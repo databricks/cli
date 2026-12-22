@@ -1,0 +1,8 @@
+# scripts.go:92-94: a hook is not run when DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set; here the postinit hook.
+bundle:
+  name: script-postinit-restricted
+workspace:
+  host: https://acme.test
+experimental:
+  scripts:
+    postinit: exit 0

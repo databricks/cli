@@ -31,6 +31,9 @@ __pycache__
 
 .ruff_cache
 
+# Output of `task spec-render`
+/bundle/spec/initialize.html
+
 # Test results from 'task test'
 test-output.json
 test-output-unit.json

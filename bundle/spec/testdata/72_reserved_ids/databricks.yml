@@ -1,0 +1,22 @@
+# The two ids of a deployment are the CLI's: a file may not write them.
+bundle:
+  name: reserved-ids
+workspace:
+  host: https://acme.test
+targets:
+  job:
+    resources:
+      jobs:
+        j:
+          name: j
+          deployment:
+            deployment_id: d
+            version_id: v
+  pipeline:
+    resources:
+      pipelines:
+        p:
+          name: p
+          deployment:
+            deployment_id: d
+            version_id: v

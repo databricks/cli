@@ -1,0 +1,32 @@
+# libs/dyn/visit.go:76-91: a reference that steps into a value of the wrong kind is an error of the lookup. A value
+# written as one whole reference is a string for a reference that steps into it (X7).
+bundle:
+  name: wrong-kind
+workspace:
+  host: https://acme.test
+variables:
+  m:
+    type: complex
+    default:
+      name: n
+  l:
+    type: complex
+    default: [1, 2]
+  c:
+    type: complex
+    default: ${var.m}
+  v:
+    default: x
+targets:
+  into_string:
+    variables:
+      v: ${bundle.name.foo}
+  into_reference:
+    variables:
+      v: ${var.c.name}
+  name_into_list:
+    variables:
+      v: ${var.l.x}
+  index_into_map:
+    variables:
+      v: ${var.m[0]}

@@ -1,0 +1,35 @@
+# Δ58: a section written under the old name environments has the rules of targets: the shorthand of a target
+# variable is rewritten for a list and for a map too. Go rewrites a scalar only (and a list or a map of a complex
+# variable); the normalization drops the others with a warning.
+bundle:
+  name: environments-as-targets
+workspace:
+  host: https://acme.test
+variables:
+  s:
+    default: base
+  u:
+    default: base
+  c:
+    type: complex
+    default:
+      a: 1
+resources:
+  jobs:
+    j:
+      name: ${var.s}
+environments:
+  scalar:
+    variables:
+      s: over
+  complex:
+    variables:
+      c:
+        b: 2
+  list:
+    variables:
+      u: [x, y]
+  map:
+    variables:
+      u:
+        k: v

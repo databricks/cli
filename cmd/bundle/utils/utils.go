@@ -1,10 +1,7 @@
 package utils
 
 import (
-	"context"
-
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
 )
 
@@ -25,11 +22,11 @@ func SetForceLock(cmd *cobra.Command, b *bundle.Bundle, forceLock bool) {
 	b.Config.Bundle.Deployment.Lock.Force = new(forceLock)
 }
 
+// configureVariables gives the --var flags and the command name to the initialize phase, which
+// assigns the variables (bundle/specphases).
 func configureVariables(cmd *cobra.Command, b *bundle.Bundle, variables []string) {
-	bundle.ApplyFuncContext(cmd.Context(), b, func(ctx context.Context, b *bundle.Bundle) {
-		err := b.Config.InitializeVariables(variables)
-		if err != nil {
-			logdiag.LogError(ctx, err)
-		}
-	})
+	if b.SpecEngine != nil {
+		b.SpecEngine.Vars = variables
+		b.SpecEngine.Command = cmd.Name()
+	}
 }

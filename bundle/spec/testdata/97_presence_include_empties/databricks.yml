@@ -1,0 +1,72 @@
+# Presence, source = an included file: empties written over values of the root file (spec §4, presence table).
+bundle:
+  name: presence
+  git:
+    branch: feature
+  deployment:
+    lock:
+      enabled: true
+workspace:
+  host: https://acme.test
+  root_path: /Workspace/Users/steve@example.com/x
+  file_path: /Workspace/Users/steve@example.com/x/f
+artifacts:
+  a:
+    type: whl
+    build: echo build
+    path: ./a
+    dynamic_version: true
+presets:
+  name_prefix: "p-"
+  jobs_max_concurrent_runs: 7
+  artifacts_dynamic_version: true
+  pipelines_development: true
+  tags:
+    t: v
+resources:
+  jobs:
+    j:
+      name: job
+      description: base
+      max_concurrent_runs: 5
+      timeout_seconds: 60
+      queue:
+        enabled: true
+      tags:
+        a: b
+      schedule:
+        quartz_cron_expression: "0 0 * * * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
+      email_notifications:
+        no_alert_for_skipped_runs: true
+        on_failure: [a@acme.test]
+      health:
+        rules:
+          - metric: RUN_DURATION_SECONDS
+            op: GREATER_THAN
+            value: 10
+      tasks:
+        - task_key: main
+          description: base task
+          notebook_task:
+            notebook_path: /Workspace/x
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
+            num_workers: 2
+            azure_attributes:
+              spot_bid_max_price: 1.5
+  pipelines:
+    p:
+      name: pipe
+      continuous: true
+      catalog: main
+      schema: s
+  schemas:
+    s:
+      name: sch
+      catalog_name: main
+      comment: c
+include:
+  - over.yml

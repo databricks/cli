@@ -1,0 +1,132 @@
+package engine
+
+import (
+	"testing"
+
+	"github.com/databricks/cli/bundle/spec/rt"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func summaries(ds Diagnostics, sev diag.Severity) []string {
+	var out []string
+	for _, d := range ds {
+		if d.Severity == sev {
+			out = append(out, d.Summary)
+		}
+	}
+	return out
+}
+
+// The input of a field (F@userconfig) is what the files wrote. A rule that writes the field
+// leaves the input as it was: the working value has the rule's text and no location.
+func TestInputIsKeptWhenARuleWrites(t *testing.T) {
+	cfg, meta, ds := loadText(t, `bundle:
+  name: in
+workspace:
+  host: https://acme.test
+  file_path: /Users/${bundle.name}/files
+sync:
+  include:
+    - "*.py"
+    - ${bundle.name}/**
+resources:
+  pipelines:
+    p:
+      name: p
+      continuous: false
+`)
+	require.Empty(t, summaries(ds, diag.Error))
+	s := &state{cfg: cfg, meta: meta, root: meta.Root}
+
+	assert.Equal(t, "/Workspace/Users/in/files", cfg.Workspace.FilePath)
+	assert.Equal(t, rt.Some("/Users/${bundle.name}/files"), s.getUserWorkspaceFilePath())
+	assert.True(t, s.hasUserWorkspaceFilePath())
+	fm := meta.Root.WorkspaceMeta.F[fWorkspace_FilePath]
+	assert.Zero(t, fm.Pos(s.meta).Line, "the value the rewrite wrote has no location")
+
+	// a field no file wrote has no input, whatever a rule gives it
+	assert.NotEmpty(t, cfg.Workspace.StatePath)
+	assert.False(t, s.getUserWorkspaceStatePath().Ok)
+
+	assert.Equal(t, []string{"*.py", "in/**"}, cfg.Sync.Include)
+}
+
+// The preset that pauses the triggers takes `continuous: true` out of a pipeline without a
+// diagnostic (apply_presets.go:110-113).
+func TestPausedPresetDropsContinuousWithoutWarning(t *testing.T) {
+	cfg, _, ds := loadText(t, `bundle:
+  name: in
+workspace:
+  host: https://acme.test
+presets:
+  trigger_pause_status: PAUSED
+resources:
+  pipelines:
+    p:
+      name: p
+      continuous: true
+`)
+	assert.Empty(t, ds)
+	//nolint:staticcheck // SA1019: pipeline continuous is deprecated in the SDK but remains a supported bundle config field
+	assert.False(t, cfg.Resources.Pipelines["p"].Continuous)
+}
+
+// An input rule gives the value of the files after the target merge: a value it leaves alone
+// keeps its location, another value is the input of a field the files wrote, and absent leaves
+// the field without an input.
+func TestInputRuleWrite(t *testing.T) {
+	cfg, meta, _ := loadText(t, refBundleHead)
+	s := &state{cfg: cfg, meta: meta, root: meta.Root}
+	fm := &meta.Root.BundleMeta.F[fBundle_ClusterId]
+
+	s.setInBundleClusterId(rt.Some("z"))
+	assert.False(t, fm.hasInput(meta), "a field no file wrote has no input")
+
+	*fm = placed(nil, Pos{File: 1, Line: 3, Col: 1}, Set)
+	cfg.Bundle.ClusterId = "a"
+	s.setInBundleClusterId(rt.Some("a"))
+	assert.Equal(t, int32(3), fm.Pos(s.meta).Line, "the same value keeps its location")
+	assert.True(t, fm.hasInput(meta))
+
+	s.setInBundleClusterId(rt.Some("b"))
+	assert.Zero(t, fm.Pos(s.meta).Line)
+	assert.Equal(t, "b", meta.inputText(fm), "the value of the target is the input")
+	assert.Equal(t, "b", cfg.Bundle.ClusterId)
+
+	s.setInBundleClusterId(rt.Opt[string]{})
+	assert.False(t, fm.hasInput(meta))
+	assert.Empty(t, cfg.Bundle.ClusterId)
+}
+
+// The checks of the two deprecated sync settings read the input of workspace.sync_mode, which the
+// rules of that field write: the read waits for no rule, so there is no cycle between them.
+func TestDeprecatedSyncSettings(t *testing.T) {
+	head := "bundle:\n  name: in\nworkspace:\n  host: https://acme.test\n"
+	for _, c := range []struct{ text, warning string }{
+		{"experimental:\n  immutable_folder: true\n", `experimental.immutable_folder is deprecated, please set workspace.sync_mode to "immutable" instead`},
+		{"experimental:\n  immutable_folder: true\nworkspace:\n  sync_mode: overwrite\n", "experimental.immutable_folder is deprecated and ignored because workspace.sync_mode is set, please remove it"},
+		{"presets:\n  source_linked_deployment: false\n", `presets.source_linked_deployment is deprecated, please set workspace.sync_mode to "overwrite" instead`},
+		{"presets:\n  source_linked_deployment: true\nworkspace:\n  sync_mode: overwrite\n", "presets.source_linked_deployment is deprecated and ignored because workspace.sync_mode is set, please remove it"},
+		{"presets:\n  source_linked_deployment: true\nexperimental:\n  immutable_folder: true\n", "presets.source_linked_deployment is deprecated and ignored because experimental.immutable_folder is set, please remove it"},
+	} {
+		text := head + c.text
+		if before, after, ok := cutWorkspace(c.text); ok {
+			text = "bundle:\n  name: in\nworkspace:\n  host: https://acme.test\n" + after + before
+		}
+		_, _, ds := loadText(t, text)
+		assert.Contains(t, summaries(ds, diag.Warning), c.warning, c.text)
+	}
+}
+
+// cutWorkspace splits a test text at its workspace section, whose fields go under the head's.
+func cutWorkspace(text string) (before, fields string, ok bool) {
+	const mark = "workspace:\n"
+	for i := 0; i+len(mark) <= len(text); i++ {
+		if text[i:i+len(mark)] == mark {
+			return text[:i], text[i+len(mark):], true
+		}
+	}
+	return text, "", false
+}

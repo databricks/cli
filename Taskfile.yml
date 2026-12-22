@@ -330,8 +330,38 @@ tasks:
     cmds:
       - "! git grep -lF databricks.com -- '*uv.lock' '*.py.lock'"
 
+  # The checks of bundle/spec/initialize.dspec itself: every rule parses (check.py), and lint.py finds
+  # no undefined name, no unused or twice-defined let or function, no two rules that exclude each other
+  # under one header, no Δ marker of the expected-differences table that the spec does not have, no
+  # header type that restates Go, no second value verb or untagged managed field outside
+  # lint_allow.txt, and no cycle between rules. tools_test.py tests the linter and the renderer.
+  spec-lint:
+    desc: Lint the bundle config spec (bundle/spec/initialize.dspec)
+    cmds:
+      - 'uv run -p ">=3.11" --no-project python bundle/spec/lint.py -q bundle/spec/initialize.dspec'
+      - 'uv run -p ">=3.11" --no-project python bundle/spec/tools_test.py -q'
+
+  # Writes the spec as one HTML page next to it. The page is not committed (.gitignore).
+  # Another place: ./task spec-render -- -o FILE
+  spec-render:
+    desc: Render the bundle config spec as an HTML page (bundle/spec/initialize.html)
+    cmds:
+      - 'uv run -p ">=3.11" --no-project python bundle/spec/render.py bundle/spec/initialize.dspec {{.CLI_ARGS | default "-o bundle/spec/initialize.html"}}'
+
+  # Runs the reference interpreter on the acceptance bundles and on bundle/spec/testdata (several
+  # minutes) and fails when a rule that is not listed in bundle/spec/unfired.txt fires on none of them.
+  spec-firing:
+    desc: List the rules of the bundle config spec that no test bundle fires (slow)
+    vars:
+      OUT:
+        sh: mktemp -d
+    cmds:
+      - go run ./bundle/spec/corpus -stage init -side interp -out {{.OUT}}/acceptance > {{.OUT}}/acceptance.txt 2>&1
+      - go run ./bundle/spec/corpus -stage init -side interp -bundles bundle/spec/testdata -out {{.OUT}}/testdata > {{.OUT}}/testdata.txt 2>&1
+      - 'uv run -p ">=3.11" --no-project python bundle/spec/firing.py bundle/spec/initialize.dspec bundle/spec/unfired.txt {{.OUT}}/acceptance/fired.json {{.OUT}}/testdata/fired.json'
+
   checks:
-    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, libs/dyn allowlist, Progress state types, lockfiles)
+    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, libs/dyn allowlist, Progress state types, lockfiles, spec lint)
     # Sequential: `tidy` rewrites go.mod/go.sum and any future tidy work
     # touching more paths should not race with the whitespace scanner.
     cmds:
@@ -344,6 +374,7 @@ tasks:
       - task: check-progress
       - task: check-lockfiles
       - task: test-cli-wheels
+      - task: spec-lint
 
   install-pythons:
     desc: Install Python 3.9-3.13 via uv
@@ -458,7 +489,7 @@ tasks:
       - libs/vendored_py_packages/**
       # libs/git tests load .gitignore rules from the real repo.
       - "**/.gitignore"
-      # bundle/tests/** are fixture bundles loaded by sibling *_test.go files.
+      # bundle/tests/basic is a fixture bundle loaded by bundle and bundle/config tests.
       - bundle/tests/**
       # internal/build reads these at test time.
       - NOTICE
@@ -890,7 +921,7 @@ tasks:
   # can be invoked standalone.
 
   generate:
-    desc: Run all generators (cligen, refschema, schema, validation, direct, pydabs)
+    desc: Run all generators (cligen, refschema, schema, validation, direct, spec, pydabs)
     cmds:
       # Runs first: regenerates CLI command stubs from the checked-in
       # .codegen/cli.json (no universe checkout needed). Refreshing cli.json
@@ -903,6 +934,7 @@ tasks:
       - task: generate-schema
       - task: generate-validation
       - task: generate-direct
+      - task: generate-spec
       - task: pydabs-codegen
 
   # Generators of `generate` that reproduce byte-for-byte on a clean checkout. The
@@ -922,7 +954,18 @@ tasks:
       - task: generate-schema
       - task: generate-validation
       - task: generate-direct
+      - task: generate-spec
       - task: pydabs-codegen
+
+  # Regenerates the spec engine (bundle/spec/engine/gen_*.go) from initialize.dspec and the bundle
+  # config types. The generator reads the types by reflection at generate time only.
+  # It prints how many executable rules are compiled, claimed by a hand-written step (the
+  # //spec: directives of bundle/spec/engine) or uncovered, and fails when the uncovered rules are
+  # not the ones listed in bundle/spec/uncovered.txt; -shrink-uncovered drops the covered entries.
+  generate-spec:
+    desc: Generate the spec engine (bundle/spec/engine) from bundle/spec/initialize.dspec
+    cmds:
+      - go run ./bundle/spec/gen -spec bundle/spec/initialize.dspec -out bundle/spec/engine
 
   # Regenerates the CLI command stubs (cmd/workspace/**, cmd/account/**),
   # .codegen/sdk-go-coverage.txt and .gitattributes from the checked-in

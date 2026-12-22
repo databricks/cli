@@ -1,0 +1,16 @@
+bundle:
+  name: explicit
+workspace:
+  host: https://acme.test
+  root_path: /Workspace/Users/someone@example.com/custom
+resources:
+  jobs:
+    j:
+      name: explicit job
+      max_concurrent_runs: 7
+targets:
+  dev:
+    mode: development
+    presets:
+      name_prefix: "[mine] "
+      jobs_max_concurrent_runs: 9

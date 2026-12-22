@@ -1,0 +1,5 @@
+# config/filename.go:26-28: a folder with two root files is not a bundle.
+bundle:
+  name: root-two
+workspace:
+  host: https://acme.test

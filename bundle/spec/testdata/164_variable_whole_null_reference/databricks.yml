@@ -1,0 +1,42 @@
+# set_variables.go:46-108: a variable is assigned when a source gives it a value, before any reference is resolved.
+# One whose value is one whole reference to a key written with no value is assigned, and its value is that null.
+# base: a reference to it from another variable is the text "<nil>" (X3), and there is no "no value assigned" error;
+#   `flagged` gets such a value from --var (inputs.json).
+# outside: so is a reference from a field outside resources.
+# resource: a reference from a resource is "reference does not exist" (X7): Go resolves the resources in a second
+#   pass, in which the variable has no value.
+bundle:
+  name: variable-whole-null-reference
+workspace:
+  host: https://acme.test
+variables:
+  c:
+    type: complex
+    default:
+      k:
+      s: text
+  alias:
+    default: ${var.c.k}
+  text:
+    default: a-${var.alias}-b
+  flagged:
+    description: assigned by --var
+  flagged_text:
+    default: f-${var.flagged}
+resources:
+  jobs:
+    j:
+      name: ${var.text}
+      description: ${var.flagged_text}
+targets:
+  base:
+    default: true
+  outside:
+    workspace:
+      file_path: /Workspace/Users/someone/${var.alias}
+  resource:
+    resources:
+      jobs:
+        j:
+          tags:
+            alias: x-${var.alias}

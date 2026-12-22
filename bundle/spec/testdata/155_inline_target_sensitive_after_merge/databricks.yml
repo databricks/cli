@@ -1,0 +1,34 @@
+# select_target.go:136-147 (checkInlinedNotSensitive): a variable that the target inlines is an error when the merged resources make it
+# sensitive. The target inlines secret_def into the secret, and that value refers to creds, which is then in a sensitive field.
+bundle:
+  name: inline-target-sensitive-after-merge
+workspace:
+  host: https://acme.test
+variables:
+  creds:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+      spark_env_vars:
+        TOKEN: not-a-real-token
+  secret_def:
+    type: complex
+    default:
+      name: token
+      catalog_name: main
+      schema_name: default
+      value: ${var.creds.spark_env_vars.TOKEN}
+resources:
+  secrets:
+    token: ${var.secret_def}
+  clusters:
+    with_creds: ${var.creds}
+targets:
+  merged:
+    resources:
+      secrets:
+        token:
+          comment: set by the target
+      clusters:
+        with_creds:
+          autotermination_minutes: 30

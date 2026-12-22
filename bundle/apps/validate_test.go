@@ -6,7 +6,6 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/internal/testutil"
@@ -33,13 +32,13 @@ func TestAppsValidateSameSourcePath(t *testing.T) {
 					"app1": {
 						App: apps.App{
 							Name:           "app1",
-							SourceCodePath: "./app1",
+							SourceCodePath: "/foo/bar/app1",
 						},
 					},
 					"app2": {
 						App: apps.App{
 							Name:           "app2",
-							SourceCodePath: "./app1",
+							SourceCodePath: "/foo/bar/app1",
 						},
 					},
 				},
@@ -49,7 +48,7 @@ func TestAppsValidateSameSourcePath(t *testing.T) {
 
 	bundletest.SetLocation(b, ".", []diag.Location{{File: filepath.Join(tmpDir, "databricks.yml")}})
 
-	diags := bundle.ApplySeq(t.Context(), b, mutator.TranslatePaths(), Validate())
+	diags := bundle.ApplySeq(t.Context(), b, Validate())
 	require.Len(t, diags, 1)
 	require.Equal(t, "Duplicate app source code path", diags[0].Summary)
 	require.Contains(t, diags[0].Detail, "has the same source code path as app resource")
@@ -237,7 +236,7 @@ func TestAppsValidateBothSourceCodePathAndGitSource(t *testing.T) {
 					"app1": {
 						App: apps.App{
 							Name:           "app1",
-							SourceCodePath: "./app1",
+							SourceCodePath: "/foo/bar/app1",
 							GitSource: &apps.GitSource{
 								Branch: "main",
 							},
@@ -250,7 +249,7 @@ func TestAppsValidateBothSourceCodePathAndGitSource(t *testing.T) {
 
 	bundletest.SetLocation(b, ".", []diag.Location{{File: filepath.Join(tmpDir, "databricks.yml")}})
 
-	diags := bundle.ApplySeq(t.Context(), b, mutator.TranslatePaths(), Validate())
+	diags := bundle.ApplySeq(t.Context(), b, Validate())
 	require.Len(t, diags, 1)
 	require.Equal(t, "Both source_code_path and git_source fields are set", diags[0].Summary)
 	require.Contains(t, diags[0].Detail, "should have either source_code_path or git_source field, not both")

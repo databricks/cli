@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"path"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
@@ -13,10 +12,6 @@ import (
 )
 
 const MetadataFileName = "metadata.json"
-
-func metadataFilePath(b *bundle.Bundle) string {
-	return path.Join(b.Config.Workspace.StatePath, MetadataFileName)
-}
 
 type upload struct{}
 

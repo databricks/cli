@@ -1,0 +1,25 @@
+bundle:
+  name: run-as-refs
+workspace:
+  host: https://acme.test
+variables:
+  embed:
+    default: true
+  runner:
+    default: runner@example.com
+run_as:
+  user_name: ${var.runner}
+resources:
+  jobs:
+    plain:
+      name: plain
+  dashboards:
+    d:
+      display_name: d
+      warehouse_id: "1234567890"
+      embed_credentials: ${var.embed}
+targets:
+  embedded: {}
+  plain:
+    variables:
+      embed: false

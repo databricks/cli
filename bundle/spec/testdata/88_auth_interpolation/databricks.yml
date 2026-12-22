@@ -1,0 +1,9 @@
+# validate/interpolation_in_auth_config.go: a field that configures authentication takes no reference.
+bundle:
+  name: auth-interpolation
+workspace:
+  host: https://acme.test
+  azure_environment: ${var.tenant}
+variables:
+  tenant:
+    default: t

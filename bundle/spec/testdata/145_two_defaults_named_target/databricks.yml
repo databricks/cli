@@ -1,0 +1,11 @@
+# select_default_target.go: several targets marked default are an error only when the default target is asked for.
+# Each target here is selected by name (the harness gives --target), so neither run looks at the marks.
+bundle:
+  name: two-defaults-named-target
+workspace:
+  host: https://acme.test
+targets:
+  a:
+    default: true
+  b:
+    default: true

@@ -1,0 +1,18 @@
+# validate/sensitive_variable_references.go: a sensitive variable may be used in a sensitive field and in the default of
+# another sensitive variable; every other reference to it is an error at the field that holds it.
+bundle:
+  name: sensitive-variable-use
+workspace:
+  host: https://acme.test
+variables:
+  token:
+    sensitive: true
+    default: t0
+  copy:
+    sensitive: true
+    default: ${var.token}
+resources:
+  jobs:
+    j:
+      name: job ${var.token}
+      description: ${var.token}

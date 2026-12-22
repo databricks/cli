@@ -1,0 +1,13 @@
+# run_as.go: the legacy run_as mode does not take a group.
+bundle:
+  name: legacy-group
+workspace:
+  host: https://acme.test
+experimental:
+  use_legacy_run_as: true
+run_as:
+  group_name: admins
+resources:
+  jobs:
+    j:
+      name: j

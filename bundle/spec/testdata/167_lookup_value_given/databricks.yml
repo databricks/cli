@@ -1,0 +1,17 @@
+# resolve_lookup_variables.go:29-38: a lookup is not run, and so not checked, for a variable that has a value: from
+# --var or from the environment (inputs.json). none names no kind of object and two names two.
+bundle:
+  name: lookup-value-given
+workspace:
+  host: https://acme.test
+variables:
+  none:
+    lookup: {}
+  two:
+    lookup:
+      cluster: a
+      job: b
+resources:
+  jobs:
+    j:
+      name: ${var.none}-${var.two}

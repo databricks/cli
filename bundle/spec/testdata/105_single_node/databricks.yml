@@ -1,0 +1,66 @@
+# validate/single_node_cluster.go (run in Initialize, resource_mutator.go:141): a cluster written with
+# num_workers 0 and without the single node settings gets a warning, at the cluster.
+bundle:
+  name: single-node
+workspace:
+  host: https://acme.test
+variables:
+  workers:
+    default: 0
+resources:
+  clusters:
+    warned:
+      spark_version: 15.4.x-scala2.12
+      num_workers: 0
+    autoscale_is_not_read:
+      spark_version: 15.4.x-scala2.12
+      num_workers: 0
+      autoscale:
+        min_workers: 1
+        max_workers: 2
+    flag:
+      spark_version: 15.4.x-scala2.12
+      num_workers: 0
+      is_single_node: true
+    policy:
+      spark_version: 15.4.x-scala2.12
+      num_workers: 0
+      policy_id: abc
+    configured:
+      spark_version: 15.4.x-scala2.12
+      num_workers: 0
+      spark_conf:
+        spark.databricks.cluster.profile: singleNode
+        spark.master: local[*]
+      custom_tags:
+        ResourceClass: SingleNode
+    by_reference:
+      spark_version: 15.4.x-scala2.12
+      num_workers: ${var.workers}
+    not_written:
+      spark_version: 15.4.x-scala2.12
+    by_target:
+      spark_version: 15.4.x-scala2.12
+      num_workers: 2
+  jobs:
+    j:
+      name: job
+      job_clusters:
+        - job_cluster_key: c
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            num_workers: 0
+  pipelines:
+    p:
+      name: pipe
+      clusters:
+        - label: default
+          num_workers: 0
+targets:
+  base:
+    default: true
+  zero:
+    resources:
+      clusters:
+        by_target:
+          num_workers: 0

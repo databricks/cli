@@ -1,0 +1,12 @@
+# cmd/root/bundle.go:22-33: without --target the target is DATABRICKS_BUNDLE_TARGET.
+bundle:
+  name: target-env
+workspace:
+  host: https://acme.test
+targets:
+  dev:
+    workspace:
+      root_path: /Workspace/dev
+  prod:
+    workspace:
+      root_path: /Workspace/prod

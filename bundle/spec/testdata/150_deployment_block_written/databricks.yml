@@ -1,0 +1,21 @@
+# annotate_jobs.go:27-30, annotate_pipelines.go:23-26: the deployment block of a job and of a pipeline is the CLI's.
+# A block a file wrote is replaced, without a diagnostic, and so are format and edit_mode of a job.
+bundle:
+  name: deployment-block
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: j
+      format: SINGLE_TASK
+      edit_mode: EDITABLE
+      deployment:
+        kind: BUNDLE
+        metadata_file_path: /tmp/metadata.json
+  pipelines:
+    p:
+      name: p
+      deployment:
+        kind: BUNDLE
+        metadata_file_path: /tmp/metadata.json

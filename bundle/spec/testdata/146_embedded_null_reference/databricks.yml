@@ -1,0 +1,17 @@
+# X3: a reference inside a string to a key written with no value takes the text Go formats a null with, "<nil>"
+# (libs/dyn/dynvar/resolve.go: fmt.Sprint of the value). A whole reference to it leaves the field without a value.
+bundle:
+  name: embedded-null-reference
+workspace:
+  host: https://acme.test
+variables:
+  c:
+    type: complex
+    default:
+      k:
+      s: text
+resources:
+  jobs:
+    j:
+      name: a-${var.c.k}-b
+      description: ${var.c.s}

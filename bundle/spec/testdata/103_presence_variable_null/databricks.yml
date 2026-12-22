@@ -1,0 +1,12 @@
+# Presence: a variable whose only default is written as null has no default (spec §4, presence table).
+bundle:
+  name: presence
+workspace:
+  host: https://acme.test
+variables:
+  root_null:
+    default: null
+resources:
+  jobs:
+    refs:
+      name: "<${var.root_null}>"

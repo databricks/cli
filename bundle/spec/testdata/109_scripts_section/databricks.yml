@@ -1,0 +1,24 @@
+# validate/scripts.go: the scripts section. A script needs content, its content holds no reference, and a
+# value of env refers only to bundle, workspace and variables. No script of the section runs in validate.
+bundle:
+  name: scripts-section
+workspace:
+  host: https://acme.test
+variables:
+  v:
+    default: x
+scripts:
+  good:
+    content: echo "$A"
+    env:
+      A: ${var.v}
+      B: ${bundle.name}
+  no_content:
+    env:
+      A: b
+  reference_in_content:
+    content: echo ${var.v}
+  reference_in_env:
+    content: echo hi
+    env:
+      A: ${resources.jobs.j.id} and ${var.v}

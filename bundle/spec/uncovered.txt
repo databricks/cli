@@ -1,0 +1,60 @@
+# Executable rules of initialize.dspec that the engine does not implement yet: neither compiled by
+# the generator nor claimed by a step. One rule id per line (see ruleIDs in gen/steps.go). The
+# generator fails when a rule is missing here or when an entry is covered, so the list is always
+# exact. An entry leaves when the engine implements its rule. An entry is added, by hand, only when
+# the spec gains a rule the generator cannot compile yet.
+**#input#1
+apps.*#check#4
+apps.*.thumbnail#check#1
+apps.*.thumbnail#check#2
+apps.*.thumbnail#check#3
+apps.*.thumbnail#managed#1
+artifacts.*.files[*]#check#1
+bundle.cluster_id#check#3
+bundle.engine#check#2
+bundle.engine#check#3
+cluster_policies.*.policy_family_definition_overrides#rewrite#1
+cluster_policies.*.{definition, policy_family_definition_overrides}#check#1
+experimental#default#1
+experimental.python#default#1
+experimental.scripts.postinit#check#1
+experimental.scripts.postinit#check#2
+experimental.scripts.preinit#check#1
+experimental.scripts.preinit#check#2
+include#check#1
+include#check#2
+include#check#3
+include[*]#check#3
+job_runs.*.lifecycle.triggers[*]#check#1
+job_runs.*.lifecycle.triggers[*]#check#2
+job_runs.*.lifecycle.triggers[*]#check#3
+job_runs.*.lifecycle.triggers[*]#check#4
+job_runs.*.lifecycle.triggers[*]#check#5
+job_runs.*.lifecycle.triggers[*]#check#6
+job_runs.*.lifecycle.triggers[*]#check#7
+job_runs.*.lifecycle.triggers[*]#check#8
+job_runs.*.lifecycle.triggers[*]#check#9
+job_runs.*.lifecycle.triggers[*].on_file_change#rewrite#1
+job_runs.*.lifecycle.triggers_state#managed#1
+jobs.*.tasks[*]#check#1
+jobs.*.tasks[*]#check#2
+jobs.*.tasks[*]#check#3
+materialization_sets.*.materialized_features#check#1
+pipelines.*.libraries#check#1
+pipelines.*.lifecycle.depends_on#rewrite#1
+python#check#1
+python#check#2
+python#check#3
+python#check#4
+resources.*.*.grants[*]#check#1
+resources.*.*.grants[*]#check#2
+resources.jobs#check#1
+resources_as_written#check#1
+root_file#check#1
+root_file#check#2
+root_file#check#3
+var.*#alias#1
+volumes.*.{schema_name, catalog_name}#check#1
+workspace.current_user#check#1
+{jobs.*.tasks[*]†.libraries[*], clusters.*.libraries[*], cluster_policies.*.libraries[*]}#check#1
+{jobs.*.tasks[*]†.libraries[*], clusters.*.libraries[*], cluster_policies.*.libraries[*]}#check#2

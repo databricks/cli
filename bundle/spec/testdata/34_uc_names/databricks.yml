@@ -1,0 +1,70 @@
+bundle:
+  name: uc_names
+
+workspace:
+  host: https://acme.test
+
+variables:
+  catalog:
+    default: main
+
+resources:
+  catalogs:
+    main:
+      name: main
+  schemas:
+    # found by its name and its catalog; the catalog of the schema is rewritten last
+    sales:
+      catalog_name: main
+      name: sales
+    # the same name in a catalog that is not of the bundle
+    other_sales:
+      catalog_name: other
+      name: sales
+    # a catalog name that comes from a variable is found after resolution
+    from_var:
+      catalog_name: ${var.catalog}
+      name: staging
+  volumes:
+    found:
+      catalog_name: main
+      schema_name: sales
+      name: files
+    other:
+      catalog_name: other
+      schema_name: sales
+      name: files
+    literal:
+      catalog_name: elsewhere
+      schema_name: nothing
+      name: files
+    explicit:
+      catalog_name: ${resources.catalogs.main.name}
+      schema_name: ${resources.schemas.sales.name}
+      name: files
+  registered_models:
+    model:
+      catalog_name: main
+      schema_name: staging
+      name: model
+  pipelines:
+    by_schema:
+      name: by_schema
+      catalog: main
+      schema: sales
+    by_target:
+      name: by_target
+      catalog: other
+      target: sales
+  quality_monitors:
+    monitor:
+      table_name: main.sales.t
+      assets_dir: /Workspace/Users/someone/monitor
+      output_schema_name: main.sales
+
+targets:
+  # the name prefix of a development target changes the schema names, so nothing is found by them
+  dev:
+    mode: development
+  prod:
+    default: true

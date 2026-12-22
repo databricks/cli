@@ -1,0 +1,9 @@
+# --var cannot set a complex variable (config/root.go:310-312).
+bundle:
+  name: var-flag-complex
+workspace:
+  host: https://acme.test
+variables:
+  c:
+    type: complex
+    default: {a: 1}

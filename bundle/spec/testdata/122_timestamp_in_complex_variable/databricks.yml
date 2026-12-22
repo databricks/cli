@@ -1,0 +1,11 @@
+# L2, Δ54: a YAML timestamp in a complex variable is a value like any other scalar. Go holds it as a time and
+# fails with an internal error when it writes its typed config back (libs/dyn/convert/from_typed.go).
+bundle:
+  name: timestamp-in-complex
+workspace:
+  host: https://acme.test
+variables:
+  payload:
+    type: complex
+    default:
+      created: 2020-01-02

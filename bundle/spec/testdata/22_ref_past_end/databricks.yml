@@ -1,0 +1,22 @@
+# X7, Δ52: a reference with an index past the end of a list stays as written. Go leaves the other
+# reference of the same pass (the job name) unresolved too; the spec resolves it.
+bundle:
+  name: past-end
+
+workspace:
+  host: https://acme.test
+
+variables:
+  l:
+    type: complex
+    default: [a, b]
+  n:
+    default: job
+
+resources:
+  jobs:
+    j:
+      name: "${var.n}"
+      description: "${var.l[7]}"
+      tags:
+        t: "x-${var.l[5]}"

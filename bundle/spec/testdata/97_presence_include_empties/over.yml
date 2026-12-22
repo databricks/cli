@@ -1,0 +1,5 @@
+bundle:
+  git: {}
+  deployment: {}
+presets:
+  tags: {}

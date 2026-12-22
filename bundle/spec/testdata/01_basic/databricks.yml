@@ -1,0 +1,21 @@
+bundle:
+  name: basic
+
+workspace:
+  host: https://acme.test
+
+resources:
+  jobs:
+    my_job:
+      name: "my job"
+      tasks:
+        - task_key: a
+
+targets:
+  dev:
+    mode: development
+    default: true
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/prod

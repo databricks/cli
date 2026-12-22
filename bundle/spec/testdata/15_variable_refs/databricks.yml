@@ -1,0 +1,13 @@
+bundle:
+  name: varref
+workspace:
+  host: https://acme.test
+  file_path: /Workspace/files/${var.env}
+variables:
+  env:
+    default: prod-env
+targets:
+  dev:
+    mode: development
+    variables:
+      env: dev-env

@@ -138,14 +138,18 @@ type warnIgnoredBundlePermissions struct{}
 // more than one. ApplyBundlePermissions copies them to the resources, where FixPermissions
 // drops them or keeps one principal; it doesn't warn about the copies, which have no location.
 // It runs once, after PythonMutator; ApplyBundlePermissions runs again for Python resources.
+//
+//deadcode:allow the spec engine gives these warnings until its rules are compared with this one
 func WarnIgnoredBundlePermissions() bundle.Mutator {
 	return &warnIgnoredBundlePermissions{}
 }
 
+//deadcode:allow see WarnIgnoredBundlePermissions
 func (m *warnIgnoredBundlePermissions) Name() string {
 	return "WarnIgnoredBundlePermissions"
 }
 
+//deadcode:allow see WarnIgnoredBundlePermissions
 func (m *warnIgnoredBundlePermissions) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	for i, p := range b.Config.Permissions {
@@ -188,6 +192,8 @@ func (m *warnIgnoredBundlePermissions) Apply(_ context.Context, b *bundle.Bundle
 
 // secretScopeHasEntryWithoutPrincipal reports whether a secret scope's final permissions
 // hold an entry with the given level and no principal.
+//
+//deadcode:allow see WarnIgnoredBundlePermissions
 func secretScopeHasEntryWithoutPrincipal(b *bundle.Bundle, level string) bool {
 	for _, scope := range b.Config.Resources.SecretScopes {
 		for _, perm := range scope.Permissions {

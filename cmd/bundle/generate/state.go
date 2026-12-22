@@ -5,7 +5,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deploy/terraform"
-	"github.com/databricks/cli/bundle/phases"
+	"github.com/databricks/cli/bundle/specphases"
 	"github.com/databricks/cli/bundle/statemgmt"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/libs/logdiag"
@@ -17,7 +17,7 @@ import (
 // against deployment state. Errors are
 // reported through logdiag; callers check logdiag.HasError on the returned context.
 func loadStateForGenerate(ctx context.Context, b *bundle.Bundle) context.Context {
-	phases.Initialize(ctx, b)
+	specphases.Initialize(ctx, b)
 	if logdiag.HasError(ctx) {
 		return ctx
 	}

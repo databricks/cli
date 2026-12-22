@@ -1,0 +1,48 @@
+# Δ15: a literal UC name that is the name of two catalogs or two schemas of the bundle. Go takes the
+# first match in map order (capture_uc_dependencies.go:42-66); the spec reports it.
+bundle:
+  name: uc-ambiguous
+workspace:
+  host: https://acme.test
+resources:
+  catalogs:
+    c1:
+      name: main
+    c2:
+      name: main
+  schemas:
+    s1:
+      name: sales
+      catalog_name: other
+    s2:
+      name: sales
+      catalog_name: other
+targets:
+  catalog:
+    resources:
+      volumes:
+        v:
+          name: v
+          catalog_name: main
+          schema_name: x
+  schema:
+    resources:
+      volumes:
+        v:
+          name: v
+          catalog_name: other
+          schema_name: sales
+  pipeline:
+    resources:
+      pipelines:
+        p:
+          name: p
+          catalog: other
+          schema: sales
+  monitor:
+    resources:
+      quality_monitors:
+        m:
+          table_name: other.sales.t
+          assets_dir: /Workspace/x
+          output_schema_name: other.sales

@@ -1,0 +1,12 @@
+# validate_target_mode.go:137-142: a production target with a development pipeline.
+bundle:
+  name: pipeline-dev-prod
+  mode: production
+workspace:
+  host: https://acme.test
+  root_path: /Workspace/Users/steve@example.com/prod
+resources:
+  pipelines:
+    p:
+      name: p
+      development: true

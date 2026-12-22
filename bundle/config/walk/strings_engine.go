@@ -8,14 +8,10 @@ import (
 	"unsafe"
 
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/libs/structs/structinfo"
 )
 
-var (
-	resourcesInfo = sync.OnceValue(func() *structinfo.Type { return structinfo.For(reflect.TypeFor[config.Resources]()) })
-	lookupInfo    = sync.OnceValue(func() *structinfo.Type { return structinfo.For(reflect.TypeFor[variable.Lookup]()) })
-)
+var resourcesInfo = sync.OnceValue(func() *structinfo.Type { return structinfo.For(reflect.TypeFor[config.Resources]()) })
 
 // strct visits the strings of the struct t at p, in field order. A value replaced by a
 // pure reference hides what is below it; the reference itself is in

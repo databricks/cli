@@ -1,0 +1,32 @@
+# apply_default_task_source.go: with a git_source the first task block without a source gets GIT.
+bundle:
+  name: git-source
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: j
+      git_source:
+        git_url: https://git.example.test/r.git
+        git_provider: gitHub
+        git_branch: main
+      tasks:
+        - task_key: gen
+          gen_ai_compute_task:
+            dl_runtime_image: img
+            training_script_path: train.py
+        - task_key: nb
+          notebook_task:
+            notebook_path: nb
+        - task_key: dbt
+          dbt_task:
+            commands: [dbt run]
+        - task_key: py
+          spark_python_task:
+            python_file: a.py
+        - task_key: sql
+          sql_task:
+            warehouse_id: w
+            file:
+              path: q.sql

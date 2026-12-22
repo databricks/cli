@@ -1,0 +1,6 @@
+# verify_cli_version.go:38-40: a constraint that is not well formed is an error.
+bundle:
+  name: cli-version-syntax
+  databricks_cli_version: "about 1.0"
+workspace:
+  host: https://acme.test

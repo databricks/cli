@@ -1,0 +1,19 @@
+# bundle/config/variable/lookup.go:91, 95: a lookup names exactly one kind of object.
+bundle:
+  name: lookup-kinds
+workspace:
+  host: https://acme.test
+variables:
+  v:
+    description: looked up
+targets:
+  two:
+    variables:
+      v:
+        lookup:
+          cluster: a
+          job: b
+  none:
+    variables:
+      v:
+        lookup: {}

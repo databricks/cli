@@ -1,0 +1,10 @@
+# select_default_target.go:45-48: two targets marked as default. Go lists them in map order, the spec sorted.
+bundle:
+  name: target-two-defaults
+workspace:
+  host: https://acme.test
+targets:
+  dev:
+    default: true
+  prod:
+    default: true

@@ -1,0 +1,8 @@
+# scripts.go:92-94: a hook does not run while DATABRICKS_BUNDLE_RESTRICTED_CODE_EXECUTION is set.
+bundle:
+  name: script-restricted
+workspace:
+  host: https://acme.test
+experimental:
+  scripts:
+    preinit: exit 0

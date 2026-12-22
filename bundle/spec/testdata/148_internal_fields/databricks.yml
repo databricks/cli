@@ -1,0 +1,50 @@
+# warn_internal_fields.go: a field the CLI sets itself is ignored where the configuration writes it, with the warning
+# "internal field: <name>" at its key. url and modified_status of a resource, the thumbnail and the source code
+# digest of an app (the thumbnail has a hint), the resolved job id and the triggers state of a job run; the app of
+# target var gets its thumbnail through a complex variable. The url of an external location is a field of the
+# resource itself (resources/external_location.go:14-18 has no internal url): it is kept, and only its
+# modified_status is internal.
+bundle:
+  name: internal-fields
+workspace:
+  host: https://acme.test
+variables:
+  app:
+    type: complex
+    default:
+      name: from-variable
+      source_code_path: ./app2
+      thumbnail: ./logo.png
+resources:
+  jobs:
+    j:
+      name: job
+      url: https://acme.test/jobs/1
+      modified_status: created
+  apps:
+    a:
+      name: app
+      source_code_path: ./app
+      thumbnail: aGVsbG8=
+      source_code_digest: abc
+  external_locations:
+    e:
+      name: e
+      url: s3://bucket/path
+      credential_name: c
+      modified_status: created
+  job_runs:
+    r:
+      job_id: 1
+      resolved_job_id: 2
+      lifecycle:
+        triggers_state:
+          on_value_change:
+            x: y
+targets:
+  dev:
+    default: true
+  var:
+    resources:
+      apps:
+        b: ${var.app}

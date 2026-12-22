@@ -1,0 +1,5 @@
+# bundle/root.go:20-40: DATABRICKS_BUNDLE_ROOT names the root; the working directory is not searched.
+bundle:
+  name: root-env
+workspace:
+  host: https://acme.test

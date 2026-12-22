@@ -1,0 +1,5 @@
+# config/filename.go:26-28 through bundle/root.go:30: the folder DATABRICKS_BUNDLE_ROOT names holds two root files.
+bundle:
+  name: root-env-two
+workspace:
+  host: https://acme.test

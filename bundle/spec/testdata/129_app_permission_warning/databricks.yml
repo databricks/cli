@@ -1,0 +1,21 @@
+# Δ60: the warning about the permissions of a resource an app refers to is given for an app that fails a source
+# check too. Go returns at the first source check that fails (apps/validate.go:27-45).
+bundle:
+  name: app-permission-warning
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: j
+      permissions:
+        - level: CAN_VIEW
+          group_name: readers
+  apps:
+    a:
+      name: a
+      resources:
+        - name: job
+          job:
+            id: ${resources.jobs.j.id}
+            permission: CAN_MANAGE_RUN

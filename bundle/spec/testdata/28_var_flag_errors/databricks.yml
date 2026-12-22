@@ -1,0 +1,8 @@
+# --var names a variable that is not defined (config/root.go:306).
+bundle:
+  name: var-flag-undefined
+workspace:
+  host: https://acme.test
+variables:
+  a:
+    default: x

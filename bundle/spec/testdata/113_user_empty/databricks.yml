@@ -1,0 +1,5 @@
+# expand_workspace_root.go:29-32: a current user without a name is an error.
+bundle:
+  name: user-empty
+workspace:
+  host: https://acme.test

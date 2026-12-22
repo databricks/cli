@@ -1,0 +1,20 @@
+# L11: the literal /Workspace (or /Workspace/) directly before a reference to one of the five workspace paths is
+# removed from the text, with a warning per pattern, in any string of the config (rewrite_workspace_prefix.go).
+bundle:
+  name: prefix-rewrite
+workspace:
+  host: https://acme.test
+variables:
+  where:
+    default: /Workspace/${workspace.file_path}/data
+resources:
+  jobs:
+    j:
+      name: j
+      description: at /Workspace${workspace.root_path} and /Workspace/${workspace.state_path}
+      tasks:
+        - task_key: t
+          notebook_task:
+            notebook_path: /Workspace/${workspace.file_path}/nb
+            base_parameters:
+              p: ${var.where}

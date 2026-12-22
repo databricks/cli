@@ -1,0 +1,17 @@
+# permission_diagnostics.go:68-120: a run_as identity that is not the deployer may not read files
+# under /Workspace/Shared, or is not in the top-level permissions.
+bundle:
+  name: run-as-shared
+workspace:
+  host: https://acme.test
+run_as:
+  user_name: other@example.com
+resources:
+  jobs:
+    j:
+      name: job
+targets:
+  shared:
+    workspace:
+      root_path: /Workspace/Shared/x
+  home: {}

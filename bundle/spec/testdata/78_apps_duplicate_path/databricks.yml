@@ -1,0 +1,13 @@
+# bundle/apps/validate.go: two apps with one source code path.
+bundle:
+  name: apps-duplicate
+workspace:
+  host: https://acme.test
+resources:
+  apps:
+    a:
+      name: a
+      source_code_path: ./app
+    b:
+      name: b
+      source_code_path: ./app

@@ -1,0 +1,10 @@
+# validate_target_mode.go:109: a user whose name has nothing before the "@" has an empty short name, which
+# every path contains, so the development path check passes for any path.
+bundle:
+  name: no-short-name
+workspace:
+  host: https://acme.test
+  root_path: /Workspace/Shared/anywhere
+targets:
+  dev:
+    mode: development

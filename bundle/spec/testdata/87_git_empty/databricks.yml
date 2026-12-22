@@ -1,0 +1,9 @@
+# load_git_details.go:41-55: a git field written as "" takes the value of the repository.
+bundle:
+  name: git-empty
+  git:
+    branch: ""
+    commit: ""
+    origin_url: ""
+workspace:
+  host: https://acme.test

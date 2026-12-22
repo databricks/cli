@@ -1,0 +1,35 @@
+# override_compute.go: bundle.cluster_id of the configuration is an override too.
+bundle:
+  name: cluster-yaml
+  cluster_id: yaml-override
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: j
+      tasks:
+        - task_key: plain
+          existing_cluster_id: yaml-cluster
+          notebook_task:
+            notebook_path: /Workspace/n
+        - task_key: no_compute
+          notebook_task:
+            notebook_path: /Workspace/n
+        - task_key: outer
+          job_cluster_key: outer-key
+          for_each_task:
+            inputs: "[1]"
+            task:
+              task_key: inner
+              environment_key: env
+              notebook_task:
+                notebook_path: /Workspace/n
+targets:
+  dev:
+    mode: development
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/prod
+  plain: {}
