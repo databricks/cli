@@ -160,9 +160,9 @@ var signalMu sync.Mutex
 // exec resets a caught signal to its default action and keeps an ignored one
 // ignored (https://pubs.opengroup.org/onlinepubs/9699919799/functions/exec.html).
 // So only a signal the parent ignores needs work: Notify makes the runtime catch
-// it while start runs, and exec then resets it to the default. Other signals are
-// left alone, so a parent's handler sees every signal during start exactly as it
-// would otherwise, and nothing is re-sent.
+// it while start runs, and exec then resets it to the default. Other signals'
+// dispositions are left alone, so a parent's handler sees a signal that arrives
+// during start as it would otherwise, and nothing is re-sent.
 //
 // The parent's ignores go back before Stop. Stop can drop the last subscription,
 // and until Ignore runs the parent's ignored signal would have the default action,

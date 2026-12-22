@@ -40,7 +40,7 @@ func TestChildStartsWithDefaultSignals(t *testing.T) {
 			var out bytes.Buffer
 			cmd.Stdout = &out
 			cmd.Stderr = &out
-			require.NoError(t, startBlocked(cmd, inheritedIgnored))
+			require.NoError(t, startBlocked(t, cmd, inheritedIgnored))
 			require.NoError(t, cmd.Wait(), "helper output:\n%s", out.String())
 		})
 	}
@@ -53,6 +53,7 @@ func TestSignalHelper(t *testing.T) {
 	if scenario == "" {
 		t.Skip("run by TestChildStartsWithDefaultSignals")
 	}
+	requireInheritedBlock(t, syscall.SIGPIPE)
 	signal.Ignore(inheritedIgnored...)
 
 	switch scenario {
