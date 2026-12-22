@@ -1,1 +1,0 @@
-* `DATABRICKS_CLI_GO_SDK=modular` now also applies to the `account federation-policy`, `account network-connectivity` and `account service-principal-federation-policy` commands, except their update commands. ([#8863](https://github.com/databricks/cli/pull/8863))
