@@ -163,14 +163,14 @@ func isPackage(name string) bool {
 	return isUrlBasedLookup(name)
 }
 
-func isUrlBasedLookup(name string) bool {
-	parts := strings.Split(name, " @ ")
-	if len(parts) != 2 {
-		return false
-	}
+// directReferenceRegex matches a PEP 508 direct reference, name[extras] @ <url>, such as
+// "my.pkg[extra]@file:///Volumes/main/default/vol/my_pkg-0.1-py3-none-any.whl". pip resolves
+// the URL on the compute, whatever its scheme (file:// included), so it is never a local file.
+// A local file with an @ in its name (dist/my@pkg.whl) has no scheme after the @ and doesn't match.
+var directReferenceRegex = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._\-]*\s*(\[[^\]]*\])?\s*@\s*[a-zA-Z][a-zA-Z0-9+.\-]*:/`)
 
-	// A file:// URL is resolved by pip on the compute, like any other URL.
-	return packageRegex.MatchString(parts[0]) && (isRemoteStorageScheme(parts[1]) || strings.HasPrefix(parts[1], "file://"))
+func isUrlBasedLookup(name string) bool {
+	return directReferenceRegex.MatchString(name)
 }
 
 func isRemoteStorageScheme(path string) bool {
