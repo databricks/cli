@@ -282,8 +282,8 @@ func TestAccountConsoleProfileNeedsWorkspaceProfile(t *testing.T) {
 			exitErr, ok := errors.AsType[*zb.ExitError](err)
 			require.True(t, ok, "error %v has no exit code", err)
 			assert.Equal(t, zb.ExitConfig, exitErr.Code)
-			assert.ErrorContains(t, err, "profile ACCOUNT points to the account console host https://accounts.example.test")
-			assert.ErrorContains(t, err, "workspace-scoped profile")
+			assert.ErrorContains(t, err, "profile ACCOUNT is for the account console, not a workspace")
+			assert.ErrorContains(t, err, "Pass --profile with a workspace profile")
 			assert.NotContains(t, err.Error(), "set workspace_id")
 		})
 	}
