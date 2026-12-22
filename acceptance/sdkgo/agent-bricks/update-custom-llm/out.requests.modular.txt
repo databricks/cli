@@ -47,3 +47,21 @@
     "update_mask": "*"
   }
 }
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "instructions": "Answer briefly."
+    },
+    "update_mask": "instructions"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {},
+    "update_mask": "guidelines"
+  }
+}

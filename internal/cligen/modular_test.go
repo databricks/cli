@@ -262,6 +262,8 @@ func TestServiceTemplateRendersModularConstructors(t *testing.T) {
 		assert.Contains(t, create, "\t"+line+"\n")
 	}
 	assert.NotContains(t, create, "compute.")
+	// The only required field is a scalar, so nothing points to a required message.
+	assert.NotContains(t, create, "A required message")
 
 	list := funcSource(t, src, "func newListModular() *cobra.Command")
 	for _, line := range []string{
@@ -406,6 +408,20 @@ func TestServiceTemplateDecodesBase64IntoBytes(t *testing.T) {
 	}
 }
 
+// TestServiceTemplateSendsAnEmptyRequiredMessage checks that the modular constructor
+// gives a required message that nothing sets an empty message of its sdk-go type.
+func TestServiceTemplateSendsAnEmptyRequiredMessage(t *testing.T) {
+	p := testPlanner()
+	create := createWidgetWithoutTimestamp()
+	requireSpec(p, create, specMessage())
+	src := renderService(t, testService(create), p, map[string]bool{"widgets": true})
+	modular := funcSource(t, src, "func newCreateModular() *cobra.Command")
+	assert.Contains(t, modular, "\t\t// A required message gets an empty one, "+
+		"whose own fields stay unset.\n"+
+		"\t\tif createReq.Spec == nil {\n"+
+		"\t\t\tcreateReq.Spec = new(widgets.Part)\n\t\t}\n")
+}
+
 // TestServiceTemplateStartsAnOffsetListAtTheFirstPage checks that the modular list
 // command of a list that pages by offset sets the classic SDK's first page before the
 // iterator runs.
@@ -510,6 +526,79 @@ func TestServiceTemplateSetsAnInt64FieldFromAnInt(t *testing.T) {
 	} {
 		assert.Contains(t, create, "\t"+line+"\n")
 	}
+}
+
+// TestServiceTemplateFailsOnAnUnscannableArgument checks that the modular constructor of
+// a command with a message and a list argument fails on them without --json, as the
+// legacy constructor's fmt.Sscan does, and shares the legacy constructor's help and
+// arguments check.
+func TestServiceTemplateFailsOnAnUnscannableArgument(t *testing.T) {
+	render := func(groups map[string]bool) string {
+		p := testPlanner()
+		create := createWidgetWithoutTimestamp()
+		unscannableArgs(p, create)
+		create.Request.HasRequiredRequestBodyFields = true
+		create.Request.RequiredInUrlFields = []*FieldJSON{fieldNamed(create, "id")}
+		create.Request.RequiredRequestBodyFields = []*FieldJSON{
+			fieldNamed(create, "spec"),
+			fieldNamed(create, "labels"),
+		}
+		return renderService(t, testService(create), p, groups)
+	}
+	legacy := funcSource(t, render(nil), "func newCreate() *cobra.Command")
+	modular := funcSource(t, render(map[string]bool{"widgets": true}),
+		"func newCreateModular() *cobra.Command")
+
+	for i, name := range []string{"SPEC", "LABELS"} {
+		arg := strconv.Itoa(i + 1)
+		assert.Contains(t, legacy, "\t\t\t_, err = fmt.Sscan(args["+arg+"], &createReq.")
+		assert.Contains(t, modular, "\t\tif !cmd.Flags().Changed(\"json\") {\n"+
+			"\t\t\t// The legacy command's fmt.Sscan fails on a message or a list.\n"+
+			"\t\t\treturn fmt.Errorf(\"invalid "+name+": %s\", args["+arg+"])\n"+
+			"\t\t}\n")
+	}
+	assert.NotContains(t, modular, "fmt.Sscan(")
+
+	surface := func(constructor string) string {
+		start := strings.Index(constructor, "\tcmd.Use = ")
+		end := strings.Index(constructor, "\tcmd.PreRunE = ")
+		require.True(t, start >= 0 && end > start, constructor)
+		return constructor[start:end]
+	}
+	assert.Contains(t, surface(legacy), `cmd.Use = "create ID SPEC LABELS"`)
+	assert.Contains(t, surface(legacy), "provide only ID as positional arguments. "+
+		"Provide 'spec', 'labels' in your JSON input")
+	assert.Contains(t, surface(legacy), "check := root.ExactArgs(3)")
+	assert.Equal(t, surface(legacy), surface(modular))
+}
+
+// TestPlanModularGroupsLeavesAnUnscannableEnumUnimported checks that a list of enums
+// argument doesn't import its enum's package, which the constructor never names, and
+// that a message argument gets no type either.
+func TestPlanModularGroupsLeavesAnUnscannableEnumUnimported(t *testing.T) {
+	p := testPlanner()
+	create := createWidgetWithoutTimestamp()
+	unscannableArgs(p, create)
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["labels"].Enum = "colors/v1.Color"
+	p.climod.Enums["colors/v1.Color"] = &sdkgo.Enum{
+		Go:     "Color",
+		Values: []sdkgo.EnumValue{{Wire: "RED", Go: "Color_Red"}},
+	}
+	s := testService(create)
+
+	_, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}},
+		p, map[string]bool{"widgets": true}, serviceTemplate())
+	require.NoError(t, err)
+	require.NotNil(t, create.Modular)
+	require.Len(t, create.Modular.Args, 3)
+	for _, a := range create.Modular.Args[1:] {
+		assert.True(t, a.Unscannable)
+		assert.Empty(t, a.GoType)
+		assert.False(t, a.Message)
+	}
+	assert.Equal(t, []ModularImport{
+		{Alias: "widgets", Path: "github.com/databricks/sdk-go/widgets/v1"},
+	}, s.ModularImports)
 }
 
 func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {
