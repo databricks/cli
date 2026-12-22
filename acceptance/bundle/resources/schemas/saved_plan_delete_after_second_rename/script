@@ -3,11 +3,13 @@ envsubst < databricks.yml.tmpl > databricks.yml
 SCHEMA="main.test-schema-${UNIQUE_NAME}"
 MOVED1="main.test-schema-moved1-${UNIQUE_NAME}"
 MOVED2="main.test-schema-moved2-${UNIQUE_NAME}"
+MOVED3="main.test-schema-moved3-${UNIQUE_NAME}"
 
 cleanup() {
     $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1 || true
     $CLI schemas delete "$MOVED1" --force >> LOG.cleanup 2>&1 || true
     $CLI schemas delete "$MOVED2" --force >> LOG.cleanup 2>&1 || true
+    $CLI schemas delete "$MOVED3" --force >> LOG.cleanup 2>&1 || true
     print_requests.py //unity-catalog &> LOG.cleanup_requests
 }
 trap cleanup EXIT
@@ -23,18 +25,32 @@ $CLI bundle plan -o json > tmp.plan.json
 trace plan_filter.py resources.schemas.schema1 < tmp.plan.json
 print_requests.py //unity-catalog &> LOG.plan_requests
 
-title "Out of band, rename the schema again, and create another schema at the name the plan holds"
+title "Out of band, rename the schema again"
 trace $CLI schemas update "$MOVED1" --new-name "test-schema-moved2-${UNIQUE_NAME}" | schema_fields
-trace $CLI schemas create "test-schema-moved1-${UNIQUE_NAME}" main | schema_fields
+print_requests.py //unity-catalog &> LOG.oob_requests
+
+title "Applying the saved plan fails: nothing is at the name the plan holds, and the schema may be under another one"
+trace musterr $CLI bundle deploy --plan tmp.plan.json --auto-approve
+trace print_requests.py //unity-catalog
+trace summary_ids
+
+title "Save another plan: it deletes the schema at its second new name"
+$CLI bundle plan -o json > tmp.plan.json
+trace plan_filter.py resources.schemas.schema1 < tmp.plan.json
+print_requests.py //unity-catalog &> LOG.plan_requests
+
+title "Out of band, rename the schema a third time, and create another schema at the name the plan holds"
+trace $CLI schemas update "$MOVED2" --new-name "test-schema-moved3-${UNIQUE_NAME}" | schema_fields
+trace $CLI schemas create "test-schema-moved2-${UNIQUE_NAME}" main | schema_fields
 print_requests.py //unity-catalog &> LOG.oob_requests
 
 title "Applying the saved plan fails and deletes nothing"
 trace musterr $CLI bundle deploy --plan tmp.plan.json --auto-approve
 trace print_requests.py //unity-catalog
-trace $CLI schemas get "$MOVED1" | schema_fields
+trace $CLI schemas get "$MOVED2" | schema_fields
 
 title "A fresh deploy finds the bundle's schema at its new name and deletes it there"
 trace $CLI bundle deploy --auto-approve
 trace print_requests.py //unity-catalog
-trace $CLI schemas get "$MOVED1" | schema_fields
-trace musterr $CLI schemas get "$MOVED2"
+trace $CLI schemas get "$MOVED2" | schema_fields
+trace musterr $CLI schemas get "$MOVED3"

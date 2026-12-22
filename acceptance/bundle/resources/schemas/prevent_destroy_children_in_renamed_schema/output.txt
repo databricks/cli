@@ -1,0 +1,70 @@
+
+=== Deploy a schema with a feature, a feature spec and an MCP service in it that must not be destroyed
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created feature_specs.spec1
+Created features.feature1
+Created mcp_services.mcp1
+Created schemas.schema1
+Files: 1 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] schemas update main.test-schema --new-name test-schema-renamed
+{
+  "full_name": "main.test-schema-renamed",
+  "schema_id": "[UUID]"
+}
+
+=== Destroy finds the schema at its new name and would delete it with everything in it, so prevent_destroy of each resource in it stops destroy
+
+>>> musterr [CLI] bundle destroy --auto-approve
+Error: resources.feature_specs.spec1 has lifecycle.prevent_destroy set, but the plan calls for this resource to be recreated or destroyed. To avoid this error, disable lifecycle.prevent_destroy for resources.feature_specs.spec1
+resources.features.feature1 has lifecycle.prevent_destroy set, but the plan calls for this resource to be recreated or destroyed. To avoid this error, disable lifecycle.prevent_destroy for resources.features.feature1
+resources.mcp_services.mcp1 has lifecycle.prevent_destroy set, but the plan calls for this resource to be recreated or destroyed. To avoid this error, disable lifecycle.prevent_destroy for resources.mcp_services.mcp1
+
+
+>>> print_requests.py //unity-catalog
+
+>>> [CLI] schemas get main.test-schema-renamed
+{
+  "full_name": "main.test-schema-renamed",
+  "schema_id": "[UUID]"
+}
+
+=== Without it, destroy deletes the schema, and the resources in it go with it
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.feature_specs.spec1
+  delete resources.features.feature1
+  delete resources.mcp_services.mcp1
+  delete resources.schemas.schema1
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.schema1
+
+This action will result in the deletion of the following Feature Views.
+Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the FeatureSpec stale:
+  delete resources.features.feature1
+
+This action will result in the deletion of the following FeatureSpecs.
+Feature Serving endpoints and training code that use them can no longer load them:
+  delete resources.feature_specs.spec1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 4 deleted
+
+>>> print_requests.py //unity-catalog
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/schemas/main.test-schema-renamed",
+  "q": {
+    "force": "true"
+  }
+}
+
+>>> musterr [CLI] schemas get main.test-schema-renamed
+Error: Schema 'main.test-schema-renamed' does not exist.

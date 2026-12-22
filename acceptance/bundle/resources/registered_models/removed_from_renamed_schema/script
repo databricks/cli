@@ -16,13 +16,13 @@ trace $CLI bundle deploy
 trace $CLI schemas update "$OLD_SCHEMA" --new-name "test-schema-renamed-${UNIQUE_NAME}" | schema_fields
 print_requests.py //unity-catalog &> LOG.deploy_requests
 
-title "Follow the rename in the config and remove the model from it: the model has no internal ID, but is found at its new path inside the bundle's schema"
+title "Follow the rename in the config and remove the model from it: a model is found at its new path inside the bundle's schema, but without an internal ID it may be another one created under that name"
 grep -v REMOVE_MODEL databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 update_file.py databricks.yml "name: test-schema-${UNIQUE_NAME}" "name: test-schema-renamed-${UNIQUE_NAME}"
 trace $CLI bundle plan
 
-title "Deploy deletes the model at its new path, and keeps the schema"
+title "Deploy leaves the model in place and drops its state entry, and keeps the schema"
 trace $CLI bundle deploy --auto-approve
 trace print_requests.py //unity-catalog
-trace musterr $CLI registered-models get "$NEW_SCHEMA.mymodel"
+trace $CLI registered-models get "$NEW_SCHEMA.mymodel" | registered_model_fields
 trace $CLI schemas get "$NEW_SCHEMA" | schema_fields

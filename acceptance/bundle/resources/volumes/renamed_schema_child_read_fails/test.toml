@@ -1,0 +1,7 @@
+# Local only: the read and list failures are injected.
+Cloud = false
+
+Ignore = [
+    ".databricks",
+    ".gitignore",
+]
