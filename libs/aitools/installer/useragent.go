@@ -23,6 +23,12 @@ const aiDevKitUserAgentKey = "aidevkit"
 // they report plugins of every tool on the machine.
 const callingAgentToolingUserAgentKey = "aitools-agent"
 
+// callingAgentSkillsUserAgentKey is the user-agent key for the release of the
+// raw Databricks skills the calling agent loads, sent with aitools-agent/skills
+// only, so skills freshness can be measured for agents without the plugin.
+// Plugin users report their release in the aitools/ pairs.
+const callingAgentSkillsUserAgentKey = "aitools-skills"
+
 // WithAiToolsInUserAgent adds one aitools/<tool>_<version> pair to the user
 // agent for each coding tool that has the Databricks plugin installed, e.g.
 // "aitools/claude-code_0.2.9 aitools/codex_0.2.9". Nothing is added when no tool
@@ -55,16 +61,53 @@ func WithAiDevKitInUserAgent(ctx context.Context) context.Context {
 }
 
 // WithCallingAgentToolingInUserAgent adds "aitools-agent/<plugin|skills|none>"
-// for the registry agent calling the CLI. Nothing is added when no agent is
-// detected, several are, or the CLI cannot install into the agent.
+// for the registry agent calling the CLI, and with skills also
+// "aitools-skills/<release>" (see callingAgentSkillsRelease). Nothing is added
+// when no agent is detected, several are, or the CLI cannot install into the
+// agent.
 func WithCallingAgentToolingInUserAgent(ctx context.Context) context.Context {
 	a := agents.CallingAgent()
 	if a == nil {
 		return ctx
 	}
-	// Only the global state is read: the CLI installs plugins in project scope
-	// only for agents with SupportsProjectPlugin (see mapAgentScope in
-	// cmd/aitools), and those have a manifest reader.
+	// Only the global state is read for the plugin record: the CLI installs
+	// plugins in project scope only for agents with SupportsProjectPlugin (see
+	// mapAgentScope in cmd/aitools), and those have a manifest reader. The
+	// skills release is read from the state of the scope the skills matched.
 	tooling := a.DatabricksTooling(ctx, func() bool { return PluginRecorded(ctx, ScopeGlobal, a.Name) })
-	return useragent.InContext(ctx, callingAgentToolingUserAgentKey, tooling.String())
+	ctx = useragent.InContext(ctx, callingAgentToolingUserAgentKey, tooling.String())
+	if tooling == agents.ToolingSkills {
+		ctx = useragent.InContext(ctx, callingAgentSkillsUserAgentKey, callingAgentSkillsRelease(ctx, a))
+	}
+	return ctx
+}
+
+// callingAgentSkillsRelease returns the skills release, without the "v", that
+// the CLI install state records where agent a loads its Databricks skills
+// from: the global state for the agent's own skills directory, the project
+// state of the matched project root otherwise. It is "unknown" when no state
+// there records a skills release, or when none of the agent's skills there is
+// one that install wrote (see HasOwnSkillsIn), for example when they were
+// placed by hand next to a state written for another agent. RecordedSkillsRelease
+// returns only a canonical semver, so the value is always one the user agent
+// accepts.
+func callingAgentSkillsRelease(ctx context.Context, a *agents.Agent) string {
+	root, found := a.DatabricksSkillsRoot(ctx)
+	if !found {
+		return "unknown"
+	}
+	dir := projectSkillsDirAt(root.ProjectRoot)
+	if root.Global {
+		var err error
+		dir, err = GlobalSkillsDir(ctx)
+		if err != nil {
+			return "unknown"
+		}
+	}
+	state := loadStateForDetect(ctx, dir)
+	release := RecordedSkillsRelease(state)
+	if release == "" || !HasOwnSkillsIn(root.Dir, dir, state) {
+		return "unknown"
+	}
+	return DisplaySkillsVersion(release)
 }

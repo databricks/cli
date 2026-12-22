@@ -29,8 +29,8 @@ run context ride in the entry's `user_agent`.
 `databricks aitools` install, update, list, version and uninstall log an `aitools_command_event`
 funnel per run: STARTED, one STEP_COMPLETED per install step reached (install only), and FINISHED
 with the outcome and error category. The CLI sets no calling-agent field on it: the upload's
-User-Agent carries the agent (`agent/<name>`), its Databricks tooling (`aitools-agent/...`) and the
-`cmd-exec-id` that every event of the run shares. It uploads at exit only when the command resolved
+User-Agent carries the agent (`agent/<name>`), its Databricks tooling (`aitools-agent/...`) and, for
+raw skills, their release (`aitools-skills/<release>`), and the `cmd-exec-id` that every event of the run shares. It uploads at exit only when the command resolved
 auth. `list` and `version` upload only if auth has already resolved when they finish; they never
 wait for it. Neither does a run of `install`, `update` or `uninstall` that ends before its plan or
 confirmation step (a flag error, a canceled prompt, no agent detected, a `--path` dump), nor an
