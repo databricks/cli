@@ -25,7 +25,9 @@ import (
 // that resets only some of them is caught. On Linux the helper is also started
 // with them blocked, since a blocked signal survives exec too; its Go runtime
 // unblocks all but SIGPIPE at startup, so SIGPIPE is the case that checks the
-// mask.
+// mask. The SIGPIPE disposition is checked only where cat leaves SIGPIPE alone,
+// as GNU cat and the macOS cat do: a Rust-built cat sets SIGPIPE itself at
+// startup, whatever it inherited (see startCat).
 var inheritedIgnored = []os.Signal{syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGPIPE}
 
 // signalHelperEnv selects the scenario that TestSignalHelper runs in the child
