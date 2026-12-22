@@ -6,8 +6,9 @@ package policy_compliance_for_clusters
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"clusters/v2.CancelPendingClusterEnforcementRequest": {Fields: map[string]*sdkgo.Field{
