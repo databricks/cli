@@ -3,8 +3,8 @@ package trampoline
 import (
 	"testing"
 
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/convert"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
@@ -32,21 +32,19 @@ func TestIsMovedTaskFieldMatchesCleanUp(t *testing.T) {
 	}
 	require.True(t, WrapsTask(task))
 
-	before, err := convert.FromTyped(task, dyn.NilValue)
-	require.NoError(t, err)
 	cleaned := task
 	require.NoError(t, (&pythonTrampoline{}).CleanUp(&cleaned))
-	after, err := convert.FromTyped(cleaned, dyn.NilValue)
-	require.NoError(t, err)
+	before := structvar.NewView(&task, nil, nil)
+	after := structvar.NewView(&cleaned, nil, nil)
 
 	leaves := 0
-	err = dyn.WalkReadOnly(before, func(p dyn.Path, v dyn.Value) error {
-		if v.Kind() == dyn.KindMap || v.Kind() == dyn.KindSequence {
+	err := structvar.Walk(before, func(p *structpath.PathNode, v structvar.View) error {
+		if v.Kind() == structvar.KindMap || v.Kind() == structvar.KindSequence {
 			return nil
 		}
 		leaves++
 		// A field CleanUp removed is missing from after, so the lookup fails.
-		got, _ := dyn.GetByPath(after, p)
+		got := after.Lookup(p)
 		removed := !got.IsValid() || got.AsAny() != v.AsAny()
 		assert.Equal(t, removed, IsMovedTaskField(p), "field %s", p)
 		return nil
