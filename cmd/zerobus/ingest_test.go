@@ -264,16 +264,29 @@ func TestResolveClientSetsConfigUsed(t *testing.T) {
 }
 
 func TestAccountConsoleProfileNeedsWorkspaceProfile(t *testing.T) {
-	w := &databricks.WorkspaceClient{Config: &config.Config{
-		Profile:     "ACCOUNT",
-		Host:        "https://accounts.example.test",
-		AccountID:   "account",
-		WorkspaceID: "none",
-	}}
-	_, _, err := profileCredentials(w)
-	require.ErrorContains(t, err, "account console host")
-	assert.ErrorContains(t, err, "workspace-scoped profile")
-	assert.NotContains(t, err.Error(), "set workspace_id")
+	for name, workspaceID := range map[string]string{
+		"workspace_id none": "none",
+		"no workspace_id":   "",
+		"real workspace_id": "1234",
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := &databricks.WorkspaceClient{Config: &config.Config{
+				Profile:      "ACCOUNT",
+				Host:         "https://accounts.example.test",
+				AccountID:    "account",
+				WorkspaceID:  workspaceID,
+				ClientID:     "id",
+				ClientSecret: "secret",
+			}}
+			_, _, err := profileCredentials(w)
+			exitErr, ok := errors.AsType[*zb.ExitError](err)
+			require.True(t, ok, "error %v has no exit code", err)
+			assert.Equal(t, zb.ExitConfig, exitErr.Code)
+			assert.ErrorContains(t, err, "profile ACCOUNT points to the account console host https://accounts.example.test")
+			assert.ErrorContains(t, err, "workspace-scoped profile")
+			assert.NotContains(t, err.Error(), "set workspace_id")
+		})
+	}
 }
 
 // newRunCommand writes profile P with zerobus_endpoint and returns an ingest

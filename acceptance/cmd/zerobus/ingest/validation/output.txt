@@ -281,6 +281,25 @@ Error: profile ACCOUNT has no workspace_id set (account-only); this command requ
 
 Exit code: 10
 
+=== an account console host is refused, with or without workspace_id
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile ACCOUNT_CONSOLE
+Warn: [hostmetadata] failed to fetch host metadata for https://accounts.cloud.databricks.test, will skip for 1m0s
+Error: profile ACCOUNT_CONSOLE points to the account console host https://accounts.cloud.databricks.test; this command requires a workspace. Pass --profile with a workspace-scoped profile
+
+Note: profile "ACCOUNT_CONSOLE" points to a Databricks account console host (https://accounts.cloud.databricks.test), which serves only account-level APIs.
+Workspace commands need a workspace host: run `databricks auth login --host https://<workspace-url>`, or use `databricks account ...` commands with this profile
+
+Exit code: 10
+
+>>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile ACCOUNT_CONSOLE_WITH_WORKSPACE
+Error: profile ACCOUNT_CONSOLE_WITH_WORKSPACE points to the account console host https://accounts.cloud.databricks.test; this command requires a workspace. Pass --profile with a workspace-scoped profile
+
+Note: profile "ACCOUNT_CONSOLE_WITH_WORKSPACE" points to a Databricks account console host (https://accounts.cloud.databricks.test), which serves only account-level APIs.
+Workspace commands need a workspace host: run `databricks auth login --host https://<workspace-url>`, or use `databricks account ...` commands with this profile
+
+Exit code: 10
+
 === a bundle directory without --profile is refused
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}

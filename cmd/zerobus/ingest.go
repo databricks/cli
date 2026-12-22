@@ -350,12 +350,17 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 // and only the client-credentials grant can issue one today.
 func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, error) {
 	cfg := w.Config
+	// An account console host serves no workspace, whatever workspace_id says.
+	if host := cfg.CanonicalHostName(); auth.IsClassicAccountHost(host) {
+		name := "the current configuration"
+		if cfg.Profile != "" {
+			name = "profile " + cfg.Profile
+		}
+		return zb.Credentials{}, "", zb.WithExit(zb.ExitConfig, fmt.Errorf(
+			"%s points to the account console host %s; this command requires a workspace. Pass --profile with a workspace-scoped profile", name, host))
+	}
 	// Same test as root's account-only check: an account profile has no workspace ID.
 	if cfg.Profile != "" && cfg.AccountID != "" && (cfg.WorkspaceID == "" || cfg.WorkspaceID == profile.WorkspaceIDNone) {
-		if auth.IsClassicAccountHost(cfg.CanonicalHostName()) {
-			return zb.Credentials{}, "", zb.WithExit(zb.ExitConfig, fmt.Errorf(
-				"profile %s points to an account console host, which serves only account-level APIs; this command requires a workspace. Pass --profile with a workspace-scoped profile", cfg.Profile))
-		}
 		return zb.Credentials{}, "", zb.WithExit(zb.ExitConfig, fmt.Errorf(
 			"profile %s has no workspace_id set (account-only); this command requires a workspace. "+
 				"Edit the profile to set workspace_id to a real ID, or pass --profile with a workspace-scoped profile", cfg.Profile))
