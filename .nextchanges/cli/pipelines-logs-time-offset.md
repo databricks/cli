@@ -1,1 +1,0 @@
-* `pipelines logs` now converts `--start-time` and `--end-time` values with a UTC offset, such as `2025-01-15T10:30:00+02:00`, to UTC; it used to drop the offset and filter events on the wrong time window. ([#9188](https://github.com/databricks/cli/pull/9188))

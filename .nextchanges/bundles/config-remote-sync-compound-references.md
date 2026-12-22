@@ -1,1 +1,0 @@
-* `bundle config-remote-sync` no longer writes a corrupted reference such as `${var.my_${var.tier}alog}` when a UI edit changes a value that mixes references and text, and one variable's value also appears inside another's. ([#9075](https://github.com/databricks/cli/pull/9075))

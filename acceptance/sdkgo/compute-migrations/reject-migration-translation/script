@@ -9,6 +9,5 @@ state $ID
 title "The rejection reason can come from --json"
 trace $CLI compute-migrations reject-migration-translation $ID --json '{"rejection_reason": "Use a smaller node type."}'
 
-# KD-20: the request body also holds the path parameter migration_id.
 title "Recorded requests"
-trace print_requests.py //compute-migrations &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py //compute-migrations
