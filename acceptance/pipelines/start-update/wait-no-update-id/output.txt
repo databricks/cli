@@ -3,7 +3,7 @@
 
 >>> musterr [CLI] pipelines start-update [UUID] --wait
 {}
-Error: cannot wait for the update: the response to start-update has no update_id
+Error: start-update succeeded, but its response has no update_id, so --wait cannot follow the update; run "databricks pipelines list-updates [UUID]" to find it
 
 === --wait sends no GET for the update
 

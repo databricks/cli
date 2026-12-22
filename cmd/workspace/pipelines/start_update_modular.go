@@ -60,13 +60,13 @@ func startUpdateModularOverride(cmd *cobra.Command, req *pipelinesv2.StartUpdate
 		if response != nil && response.UpdateId != nil {
 			updateID = *response.UpdateId
 		}
+		// The generated RunE sets the pipeline ID from its argument.
+		pipelineID := *req.PipelineId
 		if updateID == "" {
-			return errNoStartedUpdateID
+			return noStartedUpdateIDError(pipelineID)
 		}
 		ctx := cmd.Context()
 		w := cmdctx.WorkspaceClient(ctx)
-		// The generated RunE sets the pipeline ID from its argument.
-		pipelineID := *req.PipelineId
 		cmdio.Log(ctx, progress.NewPipelineUpdateUrlEvent(w.Config.Host, updateID, pipelineID))
 		return waitForStartedUpdate(ctx, w, pipelineID, updateID, timeout)
 	}

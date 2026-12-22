@@ -36,7 +36,7 @@ Error: --timeout requires --wait
 
 >>> musterr [CLI] pipelines start-update [UUID][5] --wait
 {}
-Error: cannot wait for the update: the response to start-update has no update_id
+Error: start-update succeeded, but its response has no update_id, so --wait cannot follow the update; run "databricks pipelines list-updates [UUID][5]" to find it
 
 === Recorded requests
 
