@@ -139,9 +139,9 @@ rejection stops the retries.
 batch 2 of 3: attempt 2 of 5
 ```
 
-If a retry follows an attempt that may have written the batch, the batch may
-be in the table more than once. This can happen even if the retried batch
-fails. The command warns on stderr and reports the batch's record range:
+If two attempts may have written the batch, the batch may be in the table
+more than once. This can happen even if the retried batch fails. The command
+warns on stderr and reports the batch's record range:
 
 ```
 Warning: records 1001-2000 (batch 2) may be in the table more than once: the batch was retried after an attempt that may have written it. Check the table for duplicates.
