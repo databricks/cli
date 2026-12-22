@@ -194,8 +194,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    by reading only the Go code; your shell has no TTY, so run terminal
    behavior under a pty, for example with `script`. Leave API claims to
    pass 9 (the Integration Tests run or the author) instead of calling a
-   real workspace. An example a comment cites as its reason must exist in
-   a released version of the code it describes.
+   real workspace. An example a comment cites as its reason must exist at
+   `TARGET`, and in a released version when the comment justifies
+   compatibility with what older versions wrote.
    Also look for code that works around surprising behavior of an API or
    tool (adds a suffix, strips a prefix, retries a specific error) without
    a comment saying why; ask why it happens. When a new comment states such
