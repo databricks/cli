@@ -210,7 +210,7 @@ func TestTokenErrorClassification(t *testing.T) {
 	} {
 		e := &TokenError{Source: "profile SERVICE_PRINCIPAL", Table: "c.s.t", StatusCode: tc.status}
 		_ = json.Unmarshal([]byte(`{"error":"`+tc.oauth+`"}`), &e.oauth)
-		f := describeFailure(t.Context(), fmt.Errorf("headers provider: %w", e), newTestTracker(true), "https://1.zerobus.test", 0, 1)
+		f := describeFailure(t.Context(), fmt.Errorf("headers provider: %w", e), newTestTracker(true), "https://1.zerobus.test", 0, 0, 1)
 		assert.Equal(t, tc.want, f.code, "%d %s", tc.status, tc.oauth)
 	}
 }

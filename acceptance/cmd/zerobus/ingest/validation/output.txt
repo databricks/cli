@@ -189,9 +189,9 @@ Exit code: 10
 === the profile workspace_id is not read, though it differs from the endpoint: the token request runs
 
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile OTHER_WORKSPACE
-Error: the Zerobus endpoint https://1234.zerobus.us-west-2.cloud.databricks.test is for workspace 1234, but the profile OTHER_WORKSPACE is for workspace 5678. Set zerobus_endpoint in the profile OTHER_WORKSPACE to the endpoint for its workspace
+Error: no records written: the workspace rejected the client ID or secret in profile OTHER_WORKSPACE. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
-Exit code: 10
+Exit code: 12
 
 === a record that is not a JSON object
 
@@ -237,14 +237,14 @@ Exit code: 15
 
 === DATABRICKS_CONFIG_PROFILE selects the profile
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
+>>> musterr DATABRICKS_CONFIG_PROFILE=OTHER_SERVICE_PRINCIPAL [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
 Error: no records written: the workspace rejected the client ID or secret in profile OTHER_SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
 
 === the default profile in [__settings__] is used
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
 Error: no records written: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
@@ -294,7 +294,7 @@ Exit code: 15
 
 === --profile M2M beats credentials from the environment
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
+>>> musterr DATABRICKS_CLIENT_ID=env-client [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
 Error: no records written: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
@@ -302,9 +302,9 @@ Exit code: 12
 === a profile with an account_id and workspace_id = none is not refused: the token request runs
 
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile ACCOUNT
-Error: profile ACCOUNT has no workspace_id set (account-only); this command requires a workspace. Edit the profile to set workspace_id to a real ID, or pass --profile with a workspace-scoped profile
+Error: no records written: the workspace rejected the client ID or secret in profile ACCOUNT. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
-Exit code: 10
+Exit code: 12
 
 === an account console host is refused, with or without workspace_id
 
@@ -347,14 +347,14 @@ Exit code: 10
 
 === an explicit profile ignores an invalid bundle
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
+>>> withdir invalid_bundle musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
 Error: no records written: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
 
 === a bundle directory with --profile rejects the secret without loading the bundle
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
+>>> withdir bundle musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
 Error: no records written: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
@@ -431,7 +431,7 @@ Exit code: 10
 {
   "error": {
     "exit_code": 11,
-    "message": "databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and profile my-workspace uses pat. User logins (databricks auth login) are not supported yet. Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, and pass it with --profile SERVICE_PRINCIPAL:\n\n  [SERVICE_PRINCIPAL]\n  host             = [DATABRICKS_URL]\n  workspace_id     = [WORKSPACE_ID]\n  client_id        = \u003cclient-id\u003e\n  client_secret    = \u003cclient-secret\u003e\n  zerobus_endpoint = https://\u003cworkspace-id\u003e.zerobus.\u003cregion\u003e.\u003ccloud domain\u003e\n\nSee https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication"
+    "message": "databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and profile my-workspace uses pat. User logins (databricks auth login) are not supported yet. Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, and pass it with --profile SERVICE_PRINCIPAL:\n\n  [SERVICE_PRINCIPAL]\n  host             = [DATABRICKS_URL]\n  client_id        = \u003cclient-id\u003e\n  client_secret    = \u003cclient-secret\u003e\n  zerobus_endpoint = https://\u003cworkspace-id\u003e.zerobus.\u003cregion\u003e.\u003ccloud domain\u003e\n\nSee https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication"
   }
 }
 
