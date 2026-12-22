@@ -1,0 +1,25 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Deploy an app that does not set compute_type"
+trace $CLI bundle deploy
+trace print_requests.py //apps
+$CLI apps get $UNIQUE_NAME -o json | app_fields
+
+title "Set compute_type to PROVISIONED, the compute the app already runs on"
+trace update_file.py databricks.yml '#ADD_COMPUTE_TYPE#' ''
+trace $CLI bundle plan
+
+# Deploy gets no --auto-approve and does not ask: apps are not among the resources whose
+# deletion or recreation needs approval.
+title "Deploy deletes the app, and cannot create it again while the old one is deleting"
+trace musterr $CLI bundle deploy
+trace print_requests.py //apps
+
+title "The bundle no longer tracks the app"
+trace $CLI bundle plan

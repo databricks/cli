@@ -1,0 +1,1 @@
+Badness = '''An app deployed with compute_type: PROVISIONED plans a recreate on every following deploy with no change in the config: the API accepts the field on create and does not return it, so the saved value differs from the remote one. The plan should have no change for the app.'''

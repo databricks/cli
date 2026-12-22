@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,6 +16,28 @@ const (
 	appStatusRunningMessage     = "App has status: App is running"
 	appStatusUnavailableMessage = "App status is unavailable."
 )
+
+// appUpdateMaskFields are the fields the Apps API accepts in an update's update_mask, as its
+// error for any other field lists them (seen on AWS, 2026-12-22).
+var appUpdateMaskFields = []string{
+	"description",
+	"budget_policy_id",
+	"usage_policy_id",
+	"resources",
+	"user_api_scopes",
+	"compute_size",
+	"compute_min_instances",
+	"compute_max_instances",
+	"compute_autoscaling",
+	"git_repository",
+	"git_source",
+	"telemetry_export_destinations",
+	"forward_user_access_token",
+	"compatibility_flags",
+	"compute_generation",
+	"custom_domains",
+	"source_code_path",
+}
 
 // setUcSecurableKinds mimics the platform computing an output-only
 // securable_kind (e.g. TABLE_DELTA) for UC TABLE securables. The client never
@@ -49,6 +72,18 @@ func (s *FakeWorkspace) AppsCreateUpdate(req Request, name string) Response {
 					return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 						"deployment_source.source_code_path cannot be set on UpdateApp.")
 				}
+			}
+		}
+	}
+
+	// The real API rejects any other field in update_mask, such as the immutable
+	// compute_type, with this error.
+	if updateReq.UpdateMask != "" {
+		for field := range strings.SplitSeq(updateReq.UpdateMask, ",") {
+			if !slices.Contains(appUpdateMaskFields, strings.TrimSpace(field)) {
+				return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+					"Invalid update mask. Only "+strings.Join(appUpdateMaskFields, ", ")+
+						" are allowed. Supplied update mask: "+updateReq.UpdateMask)
 			}
 		}
 	}
@@ -343,10 +378,11 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 				Body:       "name is required",
 			}
 		}
-		// Check if app already exists on create
+		// Check if app already exists on create. An app that is DELETING still holds its
+		// name. The error is the real API's (seen on AWS, 2026-12-22).
 		if _, exists := s.Apps[name]; exists {
-			return apiError(409, "RESOURCE_ALREADY_EXISTS",
-				"An app with the same name already exists: "+name)
+			return apiError(http.StatusConflict, "ALREADY_EXISTS",
+				"Failed to create app "+name+". An app with the same name already exists.")
 		}
 		// Some workspaces reject a deployment source on CreateApp, so the fake does too:
 		// the CLI must pass source_code_path and git_source to the Deploy API only.
@@ -355,6 +391,11 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 				"Setting deployment_source on CreateApp is not enabled in this workspace")
 		}
 	}
+
+	// The test workspaces accept compute_type and drop it: no read returns it, nor
+	// effective_compute_type (seen on AWS, 2026-12-22).
+	app.ComputeType = ""
+	app.ForceSendFields = slices.DeleteFunc(app.ForceSendFields, func(f string) bool { return f == "ComputeType" })
 
 	// A no_compute app is created without running compute, so on cloud it
 	// reports an UNAVAILABLE application status until it is started.

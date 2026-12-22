@@ -1,0 +1,11 @@
+title "Deploy an app, then destroy it"
+trace $CLI bundle deploy
+trace $CLI bundle destroy --auto-approve
+$CLI apps get test-app-create-while-deleting -o json | jq '{name, compute_status: .compute_status.state}'
+
+title "Deploy again while the app is deleting"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle plan
+trace musterr $CLI bundle deploy
+# One create and no read after it: the wait for the deleting app did not run.
+trace print_requests.py --get //apps
