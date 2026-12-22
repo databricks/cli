@@ -53,6 +53,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 )
 
 const (
@@ -297,6 +298,8 @@ type FakeWorkspace struct {
 	GenieSpaces           map[string]dashboards.GenieSpace
 	GenieAgents           map[string]genieagents.GenieAgent
 	GenieAgentIDsInTrash  map[string]bool
+	ZeroOpsAgents         map[string]zeroops.ZeroOpsAgent
+	ZeroOpsNotifications  map[string]zeroops.ZeroOpsAgentNotificationSubscription
 	SqlWarehouses         map[string]sql.GetWarehouseResponse
 	Alerts                map[string]sql.AlertV2
 	PurgedAlertIDs        map[string]bool
@@ -817,6 +820,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		GenieSpaces:           map[string]dashboards.GenieSpace{},
 		GenieAgents:           map[string]genieagents.GenieAgent{},
 		GenieAgentIDsInTrash:  map[string]bool{},
+		ZeroOpsAgents:         map[string]zeroops.ZeroOpsAgent{},
+		ZeroOpsNotifications:  map[string]zeroops.ZeroOpsAgentNotificationSubscription{},
 		SqlWarehouses: map[string]sql.GetWarehouseResponse{
 			TestDefaultWarehouseId: {
 				Id:    TestDefaultWarehouseId,
