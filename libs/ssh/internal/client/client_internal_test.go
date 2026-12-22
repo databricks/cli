@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1168,6 +1169,12 @@ func TestConnectOutcomeCategory(t *testing.T) {
 			want:    protos.SshTunnelErrorCategoryUserAborted,
 		},
 		{
+			// A Ctrl-C at the node picker ends only the prompt, so ctx is still live.
+			name:    "Ctrl-C at a prompt reports USER_ABORTED",
+			outcome: connectOutcome{err: fmt.Errorf("wrapped: %w", cmdio.ErrCtrlC)},
+			want:    protos.SshTunnelErrorCategoryUserAborted,
+		},
+		{
 			// Ctrl-C surfaces as a cancellation from whichever step observed it first, so the
 			// interruption must win over the category that step recorded.
 			name: "cancellation wins over the category set at the failure site",
@@ -1982,4 +1989,78 @@ func TestBuildSSHArgsChecksTheSessionKeyForANode(t *testing.T) {
 	args := buildSSHArgs("user", "/key", "/pins/air-ssh-0123", "proxy command", opts.hostAlias(), "", opts)
 	assert.Contains(t, args, "HostKeyAlias=air-ssh-0123")
 	assert.Contains(t, args, "air-ssh-0123-node-1")
+}
+
+// pickNode puts the picked node in opts, so the host alias and the ProxyCommand follow it, and
+// checks the IDE settings again only for a node other than the one already checked.
+func TestPickNode(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		pick          int
+		wantAlias     string
+		wantProxyNode bool
+		wantSettings  bool
+	}{
+		{
+			// The session's own host was checked before submit: no second check.
+			name:      "node 0",
+			pick:      0,
+			wantAlias: "air-ssh-abc",
+		},
+		{
+			name:          "another node",
+			pick:          2,
+			wantAlias:     "air-ssh-abc-node-2",
+			wantProxyNode: true,
+			wantSettings:  true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /driver-proxy-api/o/123/cluster/7772/capabilities", func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write([]byte(`{"resume_version":2,"node_count":3}`))
+			})
+			server := httptest.NewServer(mux)
+			defer server.Close()
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
+			require.NoError(t, err)
+
+			home := t.TempDir()
+			ctx := env.Set(cmdio.MockDiscard(t.Context()), env.HomeEnvVar(), home)
+			ctx = env.Set(ctx, "APPDATA", "")
+			opts := ClientOptions{
+				IDE:            vscode.VSCodeOption,
+				ConnectionName: "air-ssh-abc",
+				AutoApprove:    true,
+				ChooseNode:     func(context.Context, int) (int, error) { return tc.pick, nil },
+			}
+
+			_, err = pickNode(ctx, client, "cluster", 7772, &opts)
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.pick, opts.Node)
+			assert.Equal(t, tc.wantAlias, opts.hostAlias())
+			proxyCommand, err := opts.ToProxyCommand()
+			require.NoError(t, err)
+			if tc.wantProxyNode {
+				assert.Contains(t, proxyCommand, "--node="+strconv.Itoa(tc.pick))
+			} else {
+				assert.NotContains(t, proxyCommand, "--node=")
+			}
+			var settings strings.Builder
+			require.NoError(t, filepath.WalkDir(home, func(path string, d fs.DirEntry, err error) error {
+				if err == nil && d.Name() == "settings.json" {
+					var data []byte
+					data, err = os.ReadFile(path)
+					settings.Write(data)
+				}
+				return err
+			}))
+			if tc.wantSettings {
+				assert.Contains(t, settings.String(), `"air-ssh-abc-node-2"`)
+			} else {
+				assert.Empty(t, settings.String(), "no second settings check for the host already checked")
+			}
+		})
+	}
 }
