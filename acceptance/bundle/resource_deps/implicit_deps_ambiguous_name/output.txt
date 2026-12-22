@@ -4,7 +4,7 @@ json.resources.volumes.my_volume.schema_name = "${resources.schemas.schema_a.nam
 json.resources.volumes.other_volume.catalog_name = "${resources.catalogs.cat_a.name}";
 
 >>> [CLI] bundle validate
-Warning: catalog mycatalog is defined by several resources: resources.catalogs.cat_a, resources.catalogs.cat_b; other resources that use this name refer to resources.catalogs.cat_a
+Warning: catalog mycatalog is defined by several resources: resources.catalogs.cat_a, resources.catalogs.cat_b
   at resources.catalogs.cat_a
      resources.catalogs.cat_b
   in databricks.yml:9:7
@@ -12,7 +12,7 @@ Warning: catalog mycatalog is defined by several resources: resources.catalogs.c
 
 Unity Catalog names are unique, so deploy fails when it creates the second one.
 
-Warning: schema main.same is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b; other resources that use this name refer to resources.schemas.schema_a
+Warning: schema main.same is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b
   at resources.schemas.schema_a
      resources.schemas.schema_b
   in databricks.yml:14:7

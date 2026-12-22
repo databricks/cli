@@ -188,7 +188,7 @@ func duplicateUCNames(b *bundle.Bundle) diag.Diagnostics {
 			paths = append(paths, p)
 			names = append(names, p.String())
 		}
-		d := diag.Warningf("%s is defined by several resources: %s; other resources that use this name refer to %s", fullName, strings.Join(names, ", "), names[0])[0]
+		d := diag.Warningf("%s is defined by several resources: %s", fullName, strings.Join(names, ", "))[0]
 		d.Detail = "Unity Catalog names are unique, so deploy fails when it creates the second one."
 		d.Paths = paths
 		for _, p := range paths {

@@ -601,9 +601,9 @@ func TestCaptureUCDependenciesDuplicateNamesUseFirstKey(t *testing.T) {
 
 	diags := bundle.Apply(t.Context(), bundleWithDuplicateUCNames(), WarnDuplicateUCNames())
 	require.Len(t, diags, 3)
-	assert.Equal(t, "catalog cat is defined by several resources: resources.catalogs.cat_a, resources.catalogs.cat_b; other resources that use this name refer to resources.catalogs.cat_a", diags[0].Summary)
-	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b; other resources that use this name refer to resources.schemas.schema_a", diags[1].Summary)
-	assert.Equal(t, "volume main.x.v is defined by several resources: resources.volumes.vol_a, resources.volumes.vol_b; other resources that use this name refer to resources.volumes.vol_a", diags[2].Summary)
+	assert.Equal(t, "catalog cat is defined by several resources: resources.catalogs.cat_a, resources.catalogs.cat_b", diags[0].Summary)
+	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b", diags[1].Summary)
+	assert.Equal(t, "volume main.x.v is defined by several resources: resources.volumes.vol_a, resources.volumes.vol_b", diags[2].Summary)
 }
 
 // A schema from YAML has its catalog captured as a reference before Python adds a
@@ -629,6 +629,6 @@ func TestWarnDuplicateUCNamesComparesCapturedNames(t *testing.T) {
 
 	diags := bundle.Apply(t.Context(), b, WarnDuplicateUCNames())
 	require.Len(t, diags, 2)
-	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b; other resources that use this name refer to resources.schemas.schema_a", diags[0].Summary)
-	assert.Equal(t, "volume main.s.v is defined by several resources: resources.volumes.vol_a, resources.volumes.vol_b; other resources that use this name refer to resources.volumes.vol_a", diags[1].Summary)
+	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b", diags[0].Summary)
+	assert.Equal(t, "volume main.s.v is defined by several resources: resources.volumes.vol_a, resources.volumes.vol_b", diags[1].Summary)
 }
