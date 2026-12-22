@@ -38,7 +38,8 @@ func (d *DeploymentUnit) Destroy(ctx context.Context, db *dstate.DeploymentState
 
 	if entry.ID != "" && !strings.EqualFold(entry.ID, id) {
 		if err := d.checkMovedDeleteTarget(ctx, db, entry.ID); err != nil {
-			// Recorded at its recorded ID: the resource was not found at entry.ID.
+			// Recorded at its recorded ID: the check did not confirm the resource at entry.ID (nothing or
+			// another object there, or a failed read), so the history must not move it there.
 			db.RecordFailure(d.ResourceKey, id, nil, err)
 			return err
 		}
