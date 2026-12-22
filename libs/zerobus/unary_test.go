@@ -436,7 +436,7 @@ func TestWriteBatchesUnavailableEndpointHint(t *testing.T) {
 			writer := &failingWriter{attempts: attempts, failAt: -1, errors: tc.errors}
 			batches := [][][]byte{{[]byte("1"), []byte("2")}, {[]byte("3")}}
 			var lines []string
-			_, err := writeBatches(t.Context(), writer, attempts, testEndpoint, batches, func(line string) {
+			_, _, err := writeBatches(t.Context(), writer, attempts, testEndpoint, batches, func(line string) {
 				lines = append(lines, line)
 			})
 			require.Error(t, err)
