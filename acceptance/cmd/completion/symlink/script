@@ -4,15 +4,14 @@ sethome "./home"
 add_repl "$HOME" HOME
 export HOMEBREW_PREFIX=/nonexistent
 
-mkdir dotfiles
-echo 'autoload -U compinit && compinit' > dotfiles/zshrc
 ln -s ../dotfiles/zshrc home/.zshrc
 
 show() {
     if [ -L home/.zshrc ]; then
         echo "home/.zshrc: symlink to $(readlink home/.zshrc)"
     else
-        echo "home/.zshrc: regular file"
+        echo "home/.zshrc: regular file:"
+        cat home/.zshrc
     fi
     for f in dotfiles/*; do
         echo "--- $f:"
@@ -24,6 +23,12 @@ title "install"
 trace $CLI completion install --shell zsh --auto-approve
 show
 
+# Start uninstall from a link to a dotfile that holds the block, whatever install did.
+cat home/.zshrc > dotfiles/zshrc.new
+rm home/.zshrc
+mv dotfiles/zshrc.new dotfiles/zshrc
+ln -s ../dotfiles/zshrc home/.zshrc
+
 title "uninstall"
 trace $CLI completion uninstall --shell zsh --auto-approve
 show
@@ -34,4 +39,4 @@ ln -s ../dotfiles/missing home/.zshrc
 trace $CLI completion install --shell zsh --auto-approve
 show
 
-rm -r dotfiles home
+rm -r home

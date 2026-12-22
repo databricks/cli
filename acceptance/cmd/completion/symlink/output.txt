@@ -4,7 +4,11 @@
 >>> [CLI] completion install --shell zsh --auto-approve
 Databricks CLI completions installed for zsh.
 Restart your shell or run 'source [HOME]/.zshrc' to activate.
-home/.zshrc: regular file
+home/.zshrc: regular file:
+autoload -U compinit && compinit
+# BEGIN databricks-cli completion
+eval "$(databricks completion zsh)"
+# END databricks-cli completion
 --- dotfiles/zshrc:
 autoload -U compinit && compinit
 
@@ -12,9 +16,13 @@ autoload -U compinit && compinit
 
 >>> [CLI] completion uninstall --shell zsh --auto-approve
 Databricks CLI completions removed for zsh from [HOME]/.zshrc.
-home/.zshrc: regular file
+home/.zshrc: regular file:
+autoload -U compinit && compinit
 --- dotfiles/zshrc:
 autoload -U compinit && compinit
+# BEGIN databricks-cli completion
+eval "$(databricks completion zsh)"
+# END databricks-cli completion
 
 === install with a dangling symlink
 
@@ -25,6 +33,12 @@ Restart your shell or run 'source [HOME]/.zshrc' to activate.
 Warning: zsh completions require the completion system to be initialized.
 Add the following to your [HOME]/.zshrc:
   autoload -U compinit && compinit
-home/.zshrc: regular file
+home/.zshrc: regular file:
+# BEGIN databricks-cli completion
+eval "$(databricks completion zsh)"
+# END databricks-cli completion
 --- dotfiles/zshrc:
 autoload -U compinit && compinit
+# BEGIN databricks-cli completion
+eval "$(databricks completion zsh)"
+# END databricks-cli completion
