@@ -462,9 +462,9 @@ func TestWriteBatchesReportsProgress(t *testing.T) {
 			exitCode: ExitInvalidInput,
 		},
 		{
-			name:     "a pre-check failure leaves later records not sent",
+			name:     "a pre-check failure in a later batch leaves every record not sent",
 			batches:  [][][]byte{{[]byte("{}"), []byte("{}")}, {[]byte{0xff}}},
-			want:     WriteProgress{Failed: 2, Total: 3, Outcome: BatchNotSent},
+			want:     WriteProgress{Total: 3},
 			exitCode: ExitInvalidInput,
 		},
 	} {
