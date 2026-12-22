@@ -9,18 +9,19 @@ Created jobs.changed_ref
 Created jobs.my_job
 Created jobs.other
 Created jobs.pipeline_creator_ref
+Created jobs.run_id_ref
 Created jobs.schema_creator_ref
 Created jobs.unchanged_ref
 Created pipelines.in_place
 Created pipelines.recreate_to_update
 Created schemas.referent
 Files: 2 uploaded, 0 deleted
-Resources: 12 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 13 created, 0 changed, 0 deleted, 0 unchanged
 
 === Updating other leaves creator_user_name the same; the pipeline's name changes for real
 
 >>> actions
-{"resources.job_runs.chained":"recreate","resources.job_runs.params_ref":"skip","resources.job_runs.run_as_ref":"recreate","resources.jobs.changed_ref":"skip","resources.jobs.my_job":"skip","resources.jobs.other":"update","resources.jobs.pipeline_creator_ref":"skip","resources.jobs.schema_creator_ref":"skip","resources.jobs.unchanged_ref":"skip","resources.pipelines.in_place":"update","resources.pipelines.recreate_to_update":"recreate","resources.schemas.referent":"skip"}
+{"resources.job_runs.chained":"recreate","resources.job_runs.params_ref":"skip","resources.job_runs.run_as_ref":"recreate","resources.jobs.changed_ref":"skip","resources.jobs.my_job":"skip","resources.jobs.other":"update","resources.jobs.pipeline_creator_ref":"skip","resources.jobs.run_id_ref":"update","resources.jobs.schema_creator_ref":"skip","resources.jobs.unchanged_ref":"skip","resources.pipelines.in_place":"update","resources.pipelines.recreate_to_update":"recreate","resources.schemas.referent":"skip"}
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update/default/files...
 
 This action will result in the deletion or recreation of the following Lakeflow Spark Declarative Pipelines along with the
@@ -31,11 +32,12 @@ properties such as the 'catalog' or 'storage' are changed:
 Changed the planned recreate of pipelines.recreate_to_update to update: its references resolved to the deployed values
 Skipped job_runs.chained: its references resolved to the deployed values, so the planned recreate is not needed
 Skipped job_runs.run_as_ref: its references resolved to the deployed values, so the planned recreate is not needed
+Skipped jobs.run_id_ref: its references resolved to the deployed values, so the planned update is not needed
 Updated jobs.other
 Updated pipelines.in_place
 Updated pipelines.recreate_to_update
 Files: 2 uploaded, 0 deleted
-Resources: 0 created, 3 changed, 0 deleted, 9 unchanged
+Resources: 0 created, 3 changed, 0 deleted, 10 unchanged
 
 >>> print_requests.py --keep --sort //jobs/reset | jq -c '.body.new_settings | select(.name == "unchanged-ref") | {name, description}'
 
@@ -47,24 +49,24 @@ PUT /api/2.0/pipelines/[UUID][0]
 PUT /api/2.0/pipelines/[UUID][1]
 
 >>> actions
-{"resources.job_runs.chained":"skip","resources.job_runs.params_ref":"skip","resources.job_runs.run_as_ref":"skip","resources.jobs.changed_ref":"skip","resources.jobs.my_job":"skip","resources.jobs.other":"skip","resources.jobs.pipeline_creator_ref":"skip","resources.jobs.schema_creator_ref":"skip","resources.jobs.unchanged_ref":"skip","resources.pipelines.in_place":"skip","resources.pipelines.recreate_to_update":"skip","resources.schemas.referent":"skip"}
+{"resources.job_runs.chained":"skip","resources.job_runs.params_ref":"skip","resources.job_runs.run_as_ref":"skip","resources.jobs.changed_ref":"skip","resources.jobs.my_job":"skip","resources.jobs.other":"skip","resources.jobs.pipeline_creator_ref":"skip","resources.jobs.run_id_ref":"skip","resources.jobs.schema_creator_ref":"skip","resources.jobs.unchanged_ref":"skip","resources.pipelines.in_place":"skip","resources.pipelines.recreate_to_update":"skip","resources.schemas.referent":"skip"}
 
 === Updating the schema changes updated_at
 
 >>> actions
-{"resources.job_runs.chained":"skip","resources.job_runs.params_ref":"skip","resources.job_runs.run_as_ref":"skip","resources.jobs.changed_ref":"update","resources.jobs.my_job":"skip","resources.jobs.other":"skip","resources.jobs.pipeline_creator_ref":"skip","resources.jobs.schema_creator_ref":"skip","resources.jobs.unchanged_ref":"skip","resources.pipelines.in_place":"skip","resources.pipelines.recreate_to_update":"skip","resources.schemas.referent":"update"}
+{"resources.job_runs.chained":"skip","resources.job_runs.params_ref":"skip","resources.job_runs.run_as_ref":"skip","resources.jobs.changed_ref":"update","resources.jobs.my_job":"skip","resources.jobs.other":"skip","resources.jobs.pipeline_creator_ref":"skip","resources.jobs.run_id_ref":"skip","resources.jobs.schema_creator_ref":"skip","resources.jobs.unchanged_ref":"skip","resources.pipelines.in_place":"skip","resources.pipelines.recreate_to_update":"skip","resources.schemas.referent":"update"}
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update/default/files...
 Updated jobs.changed_ref
 Updated schemas.referent
 Files: 2 uploaded, 0 deleted
-Resources: 0 created, 2 changed, 0 deleted, 10 unchanged
+Resources: 0 created, 2 changed, 0 deleted, 11 unchanged
 
 >>> writes
 PATCH /api/2.1/unity-catalog/schemas/main.referent
 POST /api/2.2/jobs/reset
 
 >>> actions
-{"resources.job_runs.chained":"skip","resources.job_runs.params_ref":"skip","resources.job_runs.run_as_ref":"skip","resources.jobs.changed_ref":"skip","resources.jobs.my_job":"skip","resources.jobs.other":"skip","resources.jobs.pipeline_creator_ref":"skip","resources.jobs.schema_creator_ref":"skip","resources.jobs.unchanged_ref":"skip","resources.pipelines.in_place":"skip","resources.pipelines.recreate_to_update":"skip","resources.schemas.referent":"skip"}
+{"resources.job_runs.chained":"skip","resources.job_runs.params_ref":"skip","resources.job_runs.run_as_ref":"skip","resources.jobs.changed_ref":"skip","resources.jobs.my_job":"skip","resources.jobs.other":"skip","resources.jobs.pipeline_creator_ref":"skip","resources.jobs.run_id_ref":"skip","resources.jobs.schema_creator_ref":"skip","resources.jobs.unchanged_ref":"skip","resources.pipelines.in_place":"skip","resources.pipelines.recreate_to_update":"skip","resources.schemas.referent":"skip"}
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
@@ -72,6 +74,7 @@ The following resources will be deleted:
   delete resources.jobs.my_job
   delete resources.jobs.other
   delete resources.jobs.pipeline_creator_ref
+  delete resources.jobs.run_id_ref
   delete resources.jobs.schema_creator_ref
   delete resources.jobs.unchanged_ref
   delete resources.pipelines.in_place
@@ -88,4 +91,4 @@ Streaming Tables (STs) and Materialized Views (MVs) managed by them. Set 'cascad
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update/default
 
-Destroy: 9 deleted
+Destroy: 10 deleted

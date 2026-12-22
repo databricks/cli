@@ -26,6 +26,12 @@ resources:
       name: schema-creator-ref
       description: schema ${resources.schemas.referent.schema_id} created by ${resources.schemas.referent.created_by}
 
+    # A number the deploy lowers: a plan file stores it as a JSON number, and the saved plan
+    # must lower it like a fresh one.
+    run_id_ref:
+      name: run-id-ref
+      timeout_seconds: ${resources.job_runs.run_as_ref.run_id}
+
     my_job:
       name: my-job
       tasks:
