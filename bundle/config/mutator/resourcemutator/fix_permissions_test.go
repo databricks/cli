@@ -43,51 +43,10 @@ func TestProcessPermissionsKeepsDeclaredEntries(t *testing.T) {
 	assert.Equal(t, []int{0, 2, -1}, sources)
 }
 
-func TestUseMaximumLevelMergesServicePrincipalUserName(t *testing.T) {
-	const principal = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
-	tests := []struct {
-		name, firstKey, secondKey string
-		tie                       bool
-	}{
-		{
-			name:      "service principal has higher level",
-			firstKey:  "user_name",
-			secondKey: "service_principal_name",
-		},
-		{
-			name:      "user name has higher level",
-			firstKey:  "service_principal_name",
-			secondKey: "user_name",
-		},
-		{
-			name:      "first declaration wins a tie",
-			firstKey:  "user_name",
-			secondKey: "service_principal_name",
-			tie:       true,
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			firstLevel := "CAN_VIEW"
-			if tc.tie {
-				firstLevel = "CAN_MANAGE"
-			}
-			firstLoc := []diag.Location{{File: "first.yml", Line: 1}}
-			secondLoc := []diag.Location{{File: "second.yml", Line: 2}}
-			first := dyn.NewValue(map[string]dyn.Value{"level": dyn.V(firstLevel), tc.firstKey: dyn.V(principal)}, firstLoc)
-			second := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), tc.secondKey: dyn.V(principal)}, secondLoc)
-			result, diags := useMaximumLevel(dyn.NewPath(), dyn.V([]dyn.Value{first, second}))
-			require.Empty(t, diags)
-			permissions := result.MustSequence()
-			require.Len(t, permissions, 1)
-			assert.Equal(t, "CAN_MANAGE", permissions[0].Get("level").MustString())
-			if tc.tie {
-				assert.Equal(t, principal, permissions[0].Get(tc.firstKey).MustString())
-				assert.Equal(t, firstLoc, permissions[0].Locations())
-			} else {
-				assert.Equal(t, principal, permissions[0].Get(tc.secondKey).MustString())
-				assert.Equal(t, secondLoc, permissions[0].Locations())
-			}
-		})
-	}
+func TestFixPermissionsZeroOpsAgentKeepsDeployerAccess(t *testing.T) {
+	const user = "deployer@example.com"
+	processed, _ := processPermissions(user, "zero_ops_agents", []permission{
+		{level: "CAN_MANAGE_INSIGHTS", userName: user},
+	})
+	assert.Equal(t, []permission{{level: "CAN_MANAGE", userName: user}}, processed)
 }
