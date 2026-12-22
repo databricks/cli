@@ -139,8 +139,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    the cached function at BASE and at TARGET. A per-op benchmark drop can be
    a gain that no single CLI run sees.
    Ask for a before and after on a realistic input, with the cold first call
-   timed apart from warm calls, instead of a claim. Keep the input that adds
-   work to the benchmark: the shipped input can hide an allocation cliff.
+   timed apart from warm calls, instead of a claim. Ask for a benchmark case
+   on an input that takes the expensive path, not only the shipped input,
+   which can hide an allocation cliff.
    For a speed claim in the description with no measurement behind it, ask
    for the numbers in the review body, with the nits.
    Table: `cache (line) | key | inputs the result depends on | covered? |
