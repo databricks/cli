@@ -335,9 +335,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      that is on from one that never fires.
    - For a depguard entry, add a file the entry should reject, at a path its
      `files` globs match. Then run only depguard, from the repo root:
-     `go tool -modfile=tools/go.mod golangci-lint run --enable-only`
-     `depguard ./...`. The globs match absolute paths; a probe they miss
-     passes silently.
+     ```bash
+     go tool -modfile=tools/go.mod golangci-lint run \
+       --enable-only depguard ./...
+     ```
+     The globs match absolute paths; a probe they miss passes silently.
    - For an import ban, put the probe outside the banned package's own
      imports, and read the whole lint output, not only the exit code. A
      compile error in the probe can end the run before the ban is reported.
