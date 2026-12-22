@@ -30,7 +30,7 @@ const (
 
 	// The client secret that the fake rejects with invalid_client, as the real
 	// server rejects a wrong secret. Tests use it as a known-wrong secret.
-	fakeRejectedClientSecret = "service-principal-secret"
+	fakeRejectedClientSecret = "rejected-client-secret"
 )
 
 // FakeOidc holds OAuth state for acceptance tests.
