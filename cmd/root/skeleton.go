@@ -71,13 +71,15 @@ func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
 		return validateArgs(cmd, args)
 	}
 
-	preRun, apiCall := cmd.PreRunE, cmd.RunE
+	preRun := cmd.PreRunE
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
-		cmd.RunE = apiCall
 		if mode == "" {
 			return preRun(cmd, args)
 		}
+		// Swap RunE only for this run, so overrides applied after registration keep theirs.
+		apiCall := cmd.RunE
 		cmd.RunE = func(cmd *cobra.Command, args []string) error {
+			cmd.RunE = apiCall
 			skeleton, err := jsonSkeleton(reflect.TypeFor[T](), mode == "required", skeletonOutputOnlyFields)
 			if err != nil {
 				return err
@@ -134,7 +136,10 @@ func jsonSkeleton(typ reflect.Type, requiredOnly bool, outputOnly map[string][]s
 				owners[path] = append(owners[path], typ)
 			}
 		case reflect.Slice, reflect.Array:
-			if typ.Kind() == reflect.Slice && typ.Elem().Kind() == reflect.Uint8 {
+			if typ == reflect.TypeFor[json.RawMessage]() {
+				// Arbitrary JSON, not base64 bytes.
+				value = nil
+			} else if typ.Kind() == reflect.Slice && typ.Elem().Kind() == reflect.Uint8 {
 				value = ""
 			} else {
 				examples := make([]any, 0, 1)

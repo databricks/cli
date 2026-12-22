@@ -20,6 +20,9 @@ trace $CLI cluster-policies create --generate-skeleton=required
 title "Maps have no example keys"
 trace $CLI --output json instance-pools create --generate-skeleton=full | gron.py | grep custom_tags
 
+title "Arbitrary JSON fields are null"
+trace $CLI ai-functions ai-classify --generate-skeleton=required
+
 title "Recursive jobs tasks expand twice before stopping"
 trace $CLI jobs create --generate-skeleton | gron.py | grep -E '^json\.tasks\[0\]\.for_each_task\.task\.(task_key|for_each_task\.task) ='
 

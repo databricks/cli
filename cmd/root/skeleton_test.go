@@ -3,6 +3,7 @@ package root
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"reflect"
 	"testing"
@@ -138,6 +139,13 @@ func TestJSONSkeletonBytesAndArrays(t *testing.T) {
 	assert.Equal(t, `""`, skeletonJSON(t, []byte(nil), false))
 	assert.Equal(t, `[0]`, skeletonJSON(t, [1]byte{}, false))
 	assert.Equal(t, `[""]`, skeletonJSON(t, [1]string{}, false))
+}
+
+func TestJSONSkeletonRawMessageIsNull(t *testing.T) {
+	type body struct {
+		Labels json.RawMessage `json:"labels"`
+	}
+	assert.JSONEq(t, `{"labels":null}`, skeletonJSON(t, body{}, true))
 }
 
 func TestJSONSkeletonExpandsSiblingTypes(t *testing.T) {
@@ -299,10 +307,12 @@ func TestRegisterGenerateSkeletonPreservesRunAndArguments(t *testing.T) {
 	assert.Equal(t, []string{"name"}, received)
 }
 
+var errSkeletonWrite = errors.New("skeleton write failed")
+
 type skeletonErrorWriter struct{}
 
 func (skeletonErrorWriter) Write([]byte) (int, error) {
-	return 0, assert.AnError
+	return 0, errSkeletonWrite
 }
 
 func TestRegisterGenerateSkeletonWriteError(t *testing.T) {
@@ -311,5 +321,20 @@ func TestRegisterGenerateSkeletonWriteError(t *testing.T) {
 	cmd.SetErr(io.Discard)
 	cmd.SetContext(cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, skeletonErrorWriter{}, io.Discard, cmdio.TestOptions{})))
 	cmd.SetArgs([]string{"--generate-skeleton"})
-	assert.ErrorIs(t, cmd.Execute(), assert.AnError)
+	err := cmd.Execute()
+	assert.ErrorIs(t, err, errSkeletonWrite)
+	assert.NotErrorIs(t, err, assert.AnError)
+}
+
+func TestRegisterGenerateSkeletonPrintsBodyAndRestoresRun(t *testing.T) {
+	cmd := newSkeletonTestCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetContext(cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &out, &out, cmdio.TestOptions{})))
+	originalRun := reflect.ValueOf(cmd.RunE).Pointer()
+	cmd.SetArgs([]string{"--generate-skeleton=required"})
+	require.NoError(t, cmd.Execute())
+	assert.JSONEq(t, `{"name":""}`, out.String())
+	assert.Equal(t, originalRun, reflect.ValueOf(cmd.RunE).Pointer())
 }

@@ -88,6 +88,14 @@
 >>> [CLI] --output json instance-pools create --generate-skeleton=full
 json.custom_tags = {};
 
+=== Arbitrary JSON fields are null
+
+>>> [CLI] ai-functions ai-classify --generate-skeleton=required
+{
+  "content": null,
+  "labels": null
+}
+
 === Recursive jobs tasks expand twice before stopping
 
 >>> [CLI] jobs create --generate-skeleton
