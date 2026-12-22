@@ -11,8 +11,7 @@ type Action struct {
 	ActionType  ActionType
 	// Gone mirrors PlanEntry.Gone: applying the delete sends no delete call and only removes the
 	// state entry, as planning did not find the resource remotely (or found another object at its
-	// ID, or the state entry has an empty ID). With WithParent, the resource is most likely still
-	// there until its parent's delete removes it, so the action is shown and approved as a deletion.
+	// ID, or the state entry has an empty ID).
 	Gone bool
 	// OtherObject mirrors PlanEntry.OtherObject: another object holds the recorded ID.
 	OtherObject bool
@@ -21,7 +20,8 @@ type Action struct {
 	StateOnly bool
 	// ChangesID mirrors PlanEntry.ChangesID: the update may give the resource a new ID.
 	ChangesID bool
-	// WithParent mirrors PlanEntry.WithParent: the resource goes with its parent's delete.
+	// WithParent mirrors PlanEntry.WithParent: the resource goes with its parent's delete, so the
+	// action is shown and approved as a deletion, though it sends no delete call of its own.
 	WithParent bool
 }
 
@@ -31,9 +31,9 @@ func (a Action) String() string {
 
 // IsStateOnly reports whether applying this action makes no backend call and only changes the
 // state (see PlanEntry.IsStateOnly). Such actions are omitted from human output and need no
-// approval. An action with WithParent is not: its parent's delete removes the resource.
+// approval.
 func (a Action) IsStateOnly() bool {
-	return (a.Gone || a.StateOnly) && !a.WithParent
+	return a.Gone || a.StateOnly
 }
 
 func (a Action) IsChildResource() bool {
