@@ -22,7 +22,7 @@ import (
 
 // getTarget returns the name of the target to operate in.
 func getTarget(cmd *cobra.Command) (value string) {
-	target, isFlagSet := TargetFlagValue(cmd)
+	target, isFlagSet := targetFlagValue(cmd)
 	if isFlagSet {
 		return target
 	}
@@ -32,9 +32,7 @@ func getTarget(cmd *cobra.Command) (value string) {
 	return target
 }
 
-// TargetFlagValue returns the bundle target that --target, or else the deprecated --environment,
-// selects on the command line, and whether either is set.
-func TargetFlagValue(cmd *cobra.Command) (string, bool) {
+func targetFlagValue(cmd *cobra.Command) (string, bool) {
 	// Read the root's persistent flags, not cmd.Flag: a command can define its
 	// own --target with another meaning (a Postgres instance, a pipeline's
 	// schema), and that flag is not the bundle target.
@@ -58,6 +56,20 @@ func TargetFlagValue(cmd *cobra.Command) (string, bool) {
 	}
 
 	return "", false
+}
+
+// WorkspaceFlags returns the --target and --profile flags that cmd was run with, as unquoted flag
+// name and value pairs, so that a command printed for the user reaches the same workspace. A
+// target given with the deprecated --environment is returned as --target.
+func WorkspaceFlags(cmd *cobra.Command) []string {
+	var flags []string
+	if target, ok := targetFlagValue(cmd); ok {
+		flags = append(flags, "--target", target)
+	}
+	if profile, ok := profileFlagValue(cmd); ok {
+		flags = append(flags, "--profile", profile)
+	}
+	return flags
 }
 
 func getProfile(cmd *cobra.Command) (value string) {

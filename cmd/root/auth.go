@@ -414,7 +414,7 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 	applyProfileAuthPrecedence(ctx, cfg, hasProfileFlag)
 	ResolveDefaultProfile(ctx, cfg)
 
-	_, isTargetFlagSet := TargetFlagValue(cmd)
+	_, isTargetFlagSet := targetFlagValue(cmd)
 	// If the profile flag is set but the target flag is not, we should skip loading the bundle configuration.
 	if !isTargetFlagSet && hasProfileFlag {
 		cmd.SetContext(SkipLoadBundle(cmd.Context()))

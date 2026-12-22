@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/bundle/run"
 	"github.com/databricks/cli/bundle/run/progress"
 	pipelinesCli "github.com/databricks/cli/cmd/pipelines"
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/shellquote"
@@ -144,7 +145,7 @@ func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
 func checkStateHint(cmd *cobra.Command, goos, pipelineID, updateID string) string {
 	getUpdate := cmd.Parent().CommandPath() + " get-update"
 	parts := []string{getUpdate}
-	for _, arg := range append([]string{pipelineID, updateID}, pipelinesCli.WorkspaceFlags(cmd)...) {
+	for _, arg := range append([]string{pipelineID, updateID}, root.WorkspaceFlags(cmd)...) {
 		quoted, ok := shellquote.Arg(goos, arg)
 		if !ok {
 			return fmt.Sprintf("Check its state with %s, passing the pipeline ID, the update ID and the same --target and --profile as this command", getUpdate)

@@ -417,20 +417,6 @@ func resolveTestTargetInBundle(cmd *cobra.Command, args []string, resume bool) (
 	}, nil
 }
 
-// WorkspaceFlags returns the --target and --profile flags that cmd was run with, unquoted, so
-// that a command printed for the user reaches the same workspace. A target given with the
-// deprecated --environment is returned as --target.
-func WorkspaceFlags(cmd *cobra.Command) []string {
-	var flags []string
-	if target, ok := root.TargetFlagValue(cmd); ok {
-		flags = append(flags, "--target", target)
-	}
-	if profile := cmd.Flag("profile").Value.String(); profile != "" {
-		flags = append(flags, "--profile", profile)
-	}
-	return flags
-}
-
 // resumeCommand returns the command that reads the result of the update later. It keeps the
 // options that select the pipeline and its workspace, quoted so that it can be pasted into a shell.
 func (t testTarget) resumeCommand(cmd *cobra.Command, updateID string) string {
@@ -440,7 +426,7 @@ func (t testTarget) resumeCommand(cmd *cobra.Command, updateID string) string {
 	} else {
 		parts = append(parts, "--pipeline-id", shellquote.BashArg(t.pipelineID))
 	}
-	for _, arg := range WorkspaceFlags(cmd) {
+	for _, arg := range root.WorkspaceFlags(cmd) {
 		parts = append(parts, shellquote.BashArg(arg))
 	}
 	// Reading the results again replaces the partial report.
