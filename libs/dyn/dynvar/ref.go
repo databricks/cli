@@ -102,6 +102,16 @@ func NewRef(v dyn.Value) (Ref, bool) {
 	}, true
 }
 
+// RefSpans returns the byte offsets [start, end) of the unescaped references in s, in
+// order (see [Ref.Spans]), for callers that hold a plain string and no [dyn.Value].
+func RefSpans(s string) [][2]int {
+	ref, ok := NewRef(dyn.V(s))
+	if !ok {
+		return nil
+	}
+	return ref.Spans
+}
+
 // isEscapedAt reports whether the reference starting at byte offset start in s is
 // escaped by an immediately preceding "$".
 func isEscapedAt(s string, start int) bool {

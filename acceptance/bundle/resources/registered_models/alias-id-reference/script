@@ -1,0 +1,16 @@
+title "Deploy a model, register a version of it and point an alias at it"
+trace $CLI bundle deploy
+MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/mlflow/unity-catalog/model-versions/create --json '{"name": "main.default.alias-id-reference", "source": "dbfs:/tmp/model"}' > /dev/null
+update_file.py databricks.yml "#ALIAS:" ""
+trace $CLI bundle deploy
+alias_id=$($CLI registered-models get main.default.alias-id-reference --include-aliases | jq -r '.aliases[0].id')
+add_repl.py "$alias_id" ALIAS_ID
+
+title "Add a job that reads the alias's ID, which the backend assigns: the model is unchanged, so the job gets the ID it holds"
+update_file.py databricks.yml "#TO_ADD:" ""
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI jobs get $(read_id.py reader) | jq -r .settings.description
+
+title "Plan again: nothing changes"
+trace $CLI bundle plan

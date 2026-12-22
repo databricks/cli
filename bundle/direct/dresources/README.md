@@ -27,7 +27,10 @@ Choose the right category:
    - `output_only` — the field is computed by the backend; the user never sets it
    - `input_only` — accepted on create/update but not returned by GET (e.g., write-only tokens, flags)
    - `managed` — managed by the cloud provider or platform, not by the user config
- - **`ignore_local_changes`**: Ignore changes the user makes to this field. Use for fields that cannot be updated via API — either they are immutable after creation or require a separate API that is not yet implemented. Must have a comment explaining why.
+ - **`ignore_local_changes`**: Ignore changes the user makes to this field. Use for fields that cannot be updated via API — either they are immutable after creation or require a separate API that is not yet implemented. Must have a comment explaining why. The reason decides how a reference to the field reads it while its resource is updated in place:
+   - `auto` — the update sets the field (e.g. a job's `deployment.version_id`); a reference waits for the read after the update
+   - `output_only` — the backend changes the field on update (e.g. a Genie agent's `etag`); a reference waits for the read after the update
+   - any other reason (free text) — the update leaves the field as the remote holds it; a reference reads the remote value at plan time
  - **`recreate_on_changes`**: Changing this field requires delete + create. Use for truly immutable fields (name, type, location). The reason should reference API docs or TF provider.
  - **`updatable_id_fields`**: Changing this field changes the resource's ID. Requires `DoUpdateWithID` to be implemented.
 
