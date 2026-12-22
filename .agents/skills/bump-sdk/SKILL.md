@@ -99,10 +99,23 @@ Run the full `pr-checklist` (`./task fmt`, `./task checks`, `./task lint`, `./ta
 `./task checks` includes `check-lockfiles`, which fails if the internal PyPI proxy URL leaked into a `*uv.lock` or genkit `*.py.lock`.
 If a test fails, confirm whether it is pre-existing by reproducing it on the base commit in a throwaway worktree (`git worktree add --detach /tmp/base HEAD`) before assuming the bump caused it.
 
-**9. Changelog fragment.**
+**9. Changelog fragments.**
 The bumper writes `.nextchanges/dependency-updates/go-sdk-vX.Y.Z.md` as `* Update the Go SDK to [vX.Y.Z](https://github.com/databricks/databricks-sdk-go/releases/tag/vX.Y.Z).`; for a manual bump, write the same file so both read alike.
 Never reference the Terraform provider version in the changelog fragment or PR body.
 The trailing PR link is missing until the PR exists, and the `Changelog Preview` check fails until it is there: append `([#NNNN](https://github.com/databricks/cli/pull/NNNN))` after the period and commit the result.
+
+For both manual and bumper PRs, refresh the versions already named in `.nextchanges/dependency-updates/sdk-go-*.md` from the final `go.mod`. Run these commands from the repository root on the bump branch once the PR number is known. For a manual bump, return here after opening the PR in step 10.
+
+```bash
+python3 tools/refresh_sdk_go_fragments.py --pr "$(gh pr view --json number -q .number)"
+python3 tools/refresh_sdk_go_fragments.py --check
+git diff -- '.nextchanges/dependency-updates/sdk-go-*.md'
+./task check-changelog
+```
+
+The helper matches full paths like `github.com/databricks/sdk-go/jobs` and short names like `pipelines` and `uc/resourcequotas`. It does nothing if there are no pending fragments. `--check` prints each version alongside its `go.mod` requirement and fails on a mismatch. `./task check-changelog` checks format and links only.
+
+Review the diff before committing. Only stale versions should change, with the bump PR link appended once to each corrected entry's trailing link group. Preserve all prose and existing links. Commit and push the corrections with the SDK fragment's PR link.
 
 **10. Commit, push, PR.**
 If the push 403s, the active gh account lacks write access to `databricks/cli`; switch to one that has it with `gh auth switch`.
