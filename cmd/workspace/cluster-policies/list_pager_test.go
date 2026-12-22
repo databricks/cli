@@ -1,11 +1,9 @@
-package cmdiotest_test
+package cluster_policies
 
 import (
 	"context"
 	"testing"
 
-	"github.com/databricks/cli/cmd/root"
-	clusterpolicies "github.com/databricks/cli/cmd/workspace/cluster-policies"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/databricks/cli/libs/env"
@@ -16,20 +14,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRenderSeqShowsSpinnerDuringListRequest(t *testing.T) {
+func TestListShowsSpinnerDuringRequest(t *testing.T) {
 	// Keep the system environment intact so Winsock can start on Windows.
 	t.Setenv("DATABRICKS_CONFIG_PROFILE", "")
 	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
 
-	legacy := clusterPoliciesListScreen(t, "legacy")
-	modular := clusterPoliciesListScreen(t, "modular")
+	legacy := listScreen(t, "legacy")
+	modular := listScreen(t, "modular")
 	assert.Contains(t, legacy, "Test policy")
 	assert.NotContains(t, modular, "loading...")
 	assert.Equal(t, legacy, modular)
 }
 
 // Run the generated command so the test catches a request made before RenderSeq.
-func clusterPoliciesListScreen(t *testing.T, sdk string) string {
+func listScreen(t *testing.T, sdk string) string {
 	t.Helper()
 	pending, release := context.WithCancel(t.Context())
 	defer release()
@@ -45,10 +43,7 @@ func clusterPoliciesListScreen(t *testing.T, sdk string) string {
 	})
 	require.NoError(t, err)
 
-	ctx := env.Set(t.Context(), sdkgo.EnvVar, sdk)
-	group := root.NewCommand(ctx, clusterpolicies.Spec)
-	list, _, err := group.Find([]string{"list"})
-	require.NoError(t, err)
+	list := newList(env.Set(t.Context(), sdkgo.EnvVar, sdk))
 	tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{
 		CaptureStdout: true,
 		Template:      list.Annotations["template"],
