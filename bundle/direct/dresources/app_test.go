@@ -89,8 +89,8 @@ func TestAppDoCreate_StopsWhenAppIsActive(t *testing.T) {
 		return testserver.Response{
 			StatusCode: 409,
 			Body: map[string]string{
-				"error_code": "RESOURCE_ALREADY_EXISTS",
-				"message":    "An app with the same name already exists.",
+				"error_code": "ALREADY_EXISTS",
+				"message":    "Failed to create app test-app. An app with the same name already exists.",
 			},
 		}
 	})
@@ -116,7 +116,7 @@ func TestAppDoCreate_StopsWhenAppIsActive(t *testing.T) {
 	r := (&ResourceApp{}).New(client)
 	_, _, err = r.DoCreate(t.Context(), &AppState{Name: "test-app"})
 
-	require.ErrorIs(t, err, apierr.ErrResourceAlreadyExists)
+	require.ErrorIs(t, err, apierr.ErrAlreadyExists)
 	assert.Equal(t, 1, createCallCount, "expected Create to be called once")
 	assert.Equal(t, 1, getCallCount, "expected Get to be called once to check app state")
 }
