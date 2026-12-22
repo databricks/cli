@@ -73,12 +73,16 @@ is a break. Name that caller or the removed symbol in the review body, so the
 author knows what to fix on rebase. Vet and test the merged tree only when CI
 has not built it. CI builds the PR head merged with main on every run, so skip
 them when a `build` run for the head commit has every `task test (...)` job
-conclude `success`, and that run was created after main's latest push run.
+conclude `success`, the `check` run for it has its `lint` job conclude
+`success`, and both were created after main's latest push run. `task test`
+compiles only the `TEST_PACKAGES` in `Taskfile.yml`; lint type-checks the
+rest, such as the `experimental/postgres` tests.
 Get the runs with `gh run list --workflow build --branch <headRefName> --json
-databaseId,headSha,createdAt` and `gh run list --workflow build --branch
-<baseRefName> --event push -L 1 --json headSha,createdAt`. Check the jobs with
-`gh run view <id> --json jobs`. If the push run's `headSha` is not
-`origin/<baseRefName>`, main has moved since, so run them. When they run, use
+databaseId,headSha,createdAt`, the same with `--workflow check`, and
+`gh run list --workflow build --branch <baseRefName> --event push -L 1 --json
+headSha,createdAt`. Check the jobs with `gh run view <id> --json jobs`. If the
+push run's `headSha` is not `origin/<baseRefName>`, main has moved since, so
+run them. When they run, use
 `go vet ./...` in the root module and in `tools`, plus the touched
 packages' tests. Skip `tools/task`: it has no Go packages, so vet exits 1
 there. Do not use `git archive` for this:
