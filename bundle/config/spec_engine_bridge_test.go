@@ -126,7 +126,7 @@ func TestSetSpecEngineResultRoundTrip(t *testing.T) {
 			meta := res.Meta
 			wantOutput, err := engine.AppendJSON(nil, res.Config, meta, false)
 			require.NoError(t, err)
-			b := &bundle.Bundle{BundleRootPath: dir}
+			b := &bundle.Bundle{}
 			require.NoError(t, b.Config.SetSpecEngineResult(wantOutput, meta.Locate))
 
 			gotOutput, err := json.Marshal(b.Config.View().AsAny())
