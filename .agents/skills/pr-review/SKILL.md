@@ -189,9 +189,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    should say what is decided, from which input, and where the result comes
    from. Flag comments that are wrong, that blur similar nouns, or that
    describe the mechanism but not the intent. Offer the sharper sentence.
-   Check how an external tool behaves (a shell, a terminal, an API) by
-   running it, not by reading only the Go code. An example a comment cites
-   as its reason must exist in a released version of the code it describes.
+   Check how a local tool behaves (a shell, a terminal) by running it, not
+   by reading only the Go code. Leave API claims to pass 9 (the Integration
+   Tests run or the author) instead of calling a real workspace. An example
+   a comment cites as its reason must exist in a released version of the
+   code it describes.
    Also look for code that works around surprising behavior of an API or
    tool (adds a suffix, strips a prefix, retries a specific error) without
    a comment saying why; ask why it happens. When a new comment states such
