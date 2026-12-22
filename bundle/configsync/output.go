@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/atomicfile"
@@ -158,7 +159,17 @@ func WriteResult(out io.Writer, jsonOutput bool, stats *Stats, files []FileChang
 // SaveFiles writes all file changes to disk.
 func SaveFiles(ctx context.Context, b *bundle.Bundle, files []FileChange) error {
 	for _, file := range files {
-		err := atomicfile.Write(file.Path, []byte(file.ModifiedContent), 0o644, atomicfile.MkDir(0o755))
+		path := file.Path
+		// The write renames a new file over the path, which would replace a
+		// symlinked selected file with a regular one: write to its target.
+		if b != nil && b.SelectedConfigFile != "" && path == b.SelectedConfigFile {
+			target, err := filepath.EvalSymlinks(path)
+			if err != nil {
+				return err
+			}
+			path = target
+		}
+		err := atomicfile.Write(path, []byte(file.ModifiedContent), 0o644, atomicfile.MkDir(0o755))
 		if err != nil {
 			return err
 		}
