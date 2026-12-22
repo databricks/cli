@@ -70,6 +70,7 @@ Completion ended with directive: ShellCompDirectiveNoFileComp
 --target	bundle target to use (if applicable)
 --definition	Policy definition document expressed in [Databricks Cluster Policy Definition Language](https://docs.databricks.com/administration-guide/clusters/policy-definition.html).
 --description	Additional human-readable description of the cluster policy.
+--generate-skeleton	Print a JSON template and exit without authentication (full includes every field you can set; required includes only fields the request type never omits; the API may require more).
 --help	help for create
 --json	either inline JSON string or @path/to/file.json with request body
 --max-clusters-per-user	Max number of clusters per user that can be active using this policy.
@@ -84,6 +85,7 @@ Completion ended with directive: ShellCompDirectiveNoFileComp
 --output	output type: text or json
 --profile	~/.databrickscfg profile
 --target	bundle target to use (if applicable)
+--generate-skeleton	Print a JSON template and exit without authentication (full includes every field you can set; required includes only fields the request type never omits; the API may require more).
 --help	help for delete
 --json	either inline JSON string or @path/to/file.json with request body
 :4
@@ -96,6 +98,7 @@ Completion ended with directive: ShellCompDirectiveNoFileComp
 --target	bundle target to use (if applicable)
 --definition	Policy definition document expressed in [Databricks Cluster Policy Definition Language](https://docs.databricks.com/administration-guide/clusters/policy-definition.html).
 --description	Additional human-readable description of the cluster policy.
+--generate-skeleton	Print a JSON template and exit without authentication (full includes every field you can set; required includes only fields the request type never omits; the API may require more).
 --help	help for edit
 --json	either inline JSON string or @path/to/file.json with request body
 --max-clusters-per-user	Max number of clusters per user that can be active using this policy.
@@ -149,6 +152,7 @@ Completion ended with directive: ShellCompDirectiveNoFileComp
 --output	output type: text or json
 --profile	~/.databrickscfg profile
 --target	bundle target to use (if applicable)
+--generate-skeleton	Print a JSON template and exit without authentication (full includes every field you can set; required includes only fields the request type never omits; the API may require more).
 --help	help for set-permissions
 --json	either inline JSON string or @path/to/file.json with request body
 :4
@@ -159,6 +163,7 @@ Completion ended with directive: ShellCompDirectiveNoFileComp
 --output	output type: text or json
 --profile	~/.databrickscfg profile
 --target	bundle target to use (if applicable)
+--generate-skeleton	Print a JSON template and exit without authentication (full includes every field you can set; required includes only fields the request type never omits; the API may require more).
 --help	help for update-permissions
 --json	either inline JSON string or @path/to/file.json with request body
 :4
