@@ -6,9 +6,9 @@ Bundle "pipeline-destroy-after-app" path: /Workspace/Users/[USERNAME]/.bundle/pi
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/pipeline-destroy-after-app/default/files...
 Created pipelines.load
 Created schemas.src
-Created schemas.src.grants
+Updated schemas.src.grants
 Files: 2 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 2 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> jq .state | map_values(.depends_on) .databricks/bundle/default/resources.json
 {

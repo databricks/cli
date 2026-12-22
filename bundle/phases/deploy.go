@@ -31,9 +31,13 @@ import (
 
 func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) (bool, error) {
 	actions := plan.GetActions()
-	// Validate the planner's opt-in before state-only filtering or automatic approval.
+	// Validate adoption before state-only filtering or automatic approval.
 	for _, action := range actions {
-		if plan.Plan[action.ResourceKey].Import && !dresources.GetResourceConfig(config.GetResourceTypeFromKey(action.ResourceKey)).ImportOnPlan {
+		if !plan.Plan[action.ResourceKey].Import {
+			continue
+		}
+		adapter := b.DeploymentBundle.Adapters[config.GetResourceTypeFromKey(action.ResourceKey)]
+		if adapter == nil || adapter.HasDoCreate() {
 			return false, fmt.Errorf("cannot adopt %s: resource type does not support adoption", action.ResourceKey)
 		}
 	}
@@ -355,12 +359,16 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 	}
 
-	// Persist the feature fence remotely before history can record pending adoption state.
-	// Finalize drops it again when the deploy leaves no pending observation. A matching
+	// Additive grants of an existing securable leave pending file state too; other first updates
+	// can record pending history when they fail. Persist the feature fence remotely before either
+	// can be staged. Finalize drops it again when the deploy leaves no pending entry. A matching
 	// adoption only records state, so it needs no fence up front.
 	for _, action := range plan.GetActions() {
+		adapter := b.DeploymentBundle.Adapters[config.GetResourceTypeFromKey(action.ResourceKey)]
 		entry := plan.Plan[action.ResourceKey]
-		if !entry.Import || entry.StateOnly || !b.DeploymentBundle.StateDB.RecordsHistory() {
+		needsAdoptionFence := entry.LeavesAdoptionPending() || (b.DeploymentBundle.StateDB.RecordsHistory() &&
+			((entry.Import && !entry.StateOnly) || (action.ActionType == deployplan.Update && !adapter.HasDoCreate() && b.DeploymentBundle.StateDB.GetResourceID(action.ResourceKey) == "")))
+		if !needsAdoptionFence {
 			continue
 		}
 		b.DeploymentBundle.StateDB.EnableAdoptionProvenance()

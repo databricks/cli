@@ -1,0 +1,129 @@
+
+=== Own a real job projection, with no permissions projection
+
+>>> [CLI] bundle deploy
+Bundle "dms-status-only-failure-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-status-only-failure-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-status-only-failure-[UNIQUE_NAME]/default/files...
+Created jobs.job
+Files: 4 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> jq -e map(.resource_key) == ["jobs.job"] and all(.[]; has("state") and has("resource_id")) .databricks/before-resources.json
+true
+
+=== Stage UPDATE operations for the existing job and its untracked permissions
+
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments create-version deployments/[DEPLOYMENT_ID] 2 --json @version.json
+
+=== Record status and cause at the actual zero and nonzero sequences, without a snapshot
+
+>>> test 0 = 0
+
+>>> jq -e keys == ["error_message", "sequence_id", "status"] .databricks/update.json
+true
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api patch /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.job?update_mask=error_message,status --json @.databricks/update.json
+
+>>> jq -e --argjson sequence 0 --slurpfile failure failure.json .action_type == "OPERATION_ACTION_TYPE_UPDATE" and .status == $failure[0].status and .error_message == $failure[0].error_message and (.sequence_id | tonumber) == $sequence + 1 and (has("state") | not) and (has("resource_id") | not) LOG.update-operation
+true
+
+>>> test 1 = 1
+
+>>> jq -e keys == ["error_message", "sequence_id", "status"] .databricks/update.json
+true
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api patch /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.job?update_mask=error_message,status --json @.databricks/update.json
+
+>>> jq -e --argjson sequence 1 --slurpfile failure failure.json .action_type == "OPERATION_ACTION_TYPE_UPDATE" and .status == $failure[0].status and .error_message == $failure[0].error_message and (.sequence_id | tonumber) == $sequence + 1 and (has("state") | not) and (has("resource_id") | not) LOG.update-operation
+true
+
+>>> test 0 = 0
+
+>>> jq -e keys == ["error_message", "sequence_id", "status"] .databricks/update.json
+true
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api patch /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.job.permissions?update_mask=error_message,status --json @.databricks/update.json
+
+>>> jq -e --argjson sequence 0 --slurpfile failure failure.json .action_type == "OPERATION_ACTION_TYPE_UPDATE" and .status == $failure[0].status and .error_message == $failure[0].error_message and (.sequence_id | tonumber) == $sequence + 1 and (has("state") | not) and (has("resource_id") | not) LOG.update-operation
+true
+
+>>> test 1 = 1
+
+>>> jq -e keys == ["error_message", "sequence_id", "status"] .databricks/update.json
+true
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api patch /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.job.permissions?update_mask=error_message,status --json @.databricks/update.json
+
+>>> jq -e --argjson sequence 1 --slurpfile failure failure.json .action_type == "OPERATION_ACTION_TYPE_UPDATE" and .status == $failure[0].status and .error_message == $failure[0].error_message and (.sequence_id | tonumber) == $sequence + 1 and (has("state") | not) and (has("resource_id") | not) LOG.update-operation
+true
+
+=== Both UPDATEs are terminal before the version completes, with projections byte-for-byte unchanged
+
+>>> jq -e --slurpfile failure failure.json (.operations | length) == 2 and all(.operations[]; .action_type == "OPERATION_ACTION_TYPE_UPDATE" and .status == $failure[0].status and .error_message == $failure[0].error_message and (.sequence_id | tonumber) == 2 and (has("state") | not) and (has("resource_id") | not)) .databricks/operations.json
+true
+
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-version deployments/[DEPLOYMENT_ID]/versions/2 -o json
+true
+
+>>> diff -u .databricks/before-resources.json .databricks/after-resources.json
+
+=== Only status/error-only DMS PATCHes were sent, including explicit sequence zero
+
+>>> print_requests.py --dms //versions/2/operations //api/2.0/permissions
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.job",
+  "q": {
+    "update_mask": "error_message,status"
+  },
+  "body": {
+    "status": "OPERATION_STATUS_FAILED",
+    "error_message": "Status-only compatibility test: stopped before resource update",
+    "sequence_id": 0
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.job",
+  "q": {
+    "update_mask": "error_message,status"
+  },
+  "body": {
+    "status": "OPERATION_STATUS_FAILED",
+    "error_message": "Status-only compatibility test: stopped before resource update",
+    "sequence_id": 1
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.job.permissions",
+  "q": {
+    "update_mask": "error_message,status"
+  },
+  "body": {
+    "status": "OPERATION_STATUS_FAILED",
+    "error_message": "Status-only compatibility test: stopped before resource update",
+    "sequence_id": 0
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.job.permissions",
+  "q": {
+    "update_mask": "error_message,status"
+  },
+  "body": {
+    "status": "OPERATION_STATUS_FAILED",
+    "error_message": "Status-only compatibility test: stopped before resource update",
+    "sequence_id": 1
+  }
+}
+
+=== Complete the failed version without changing its resource projections
+
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments complete-version deployments/[DEPLOYMENT_ID]/versions/2 VERSION_COMPLETE_FAILURE
+
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-version deployments/[DEPLOYMENT_ID]/versions/2 -o json
+true
+
+>>> diff -u .databricks/before-resources.json .databricks/completed-resources.json

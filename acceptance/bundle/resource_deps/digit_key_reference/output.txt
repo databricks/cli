@@ -1,25 +1,25 @@
 
 >>> [CLI] bundle plan
 create jobs.00_clear
-create jobs.00_clear.permissions
+update jobs.00_clear.permissions
 create jobs.123
-create jobs.123.permissions
+update jobs.123.permissions
 create jobs.literal
 create jobs.ref
 
-Plan: 6 to add, 0 to change, 0 to delete, 0 unchanged
+Plan: 4 to add, 2 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created jobs.00_clear
-Created jobs.00_clear.permissions
 Created jobs.123
-Created jobs.123.permissions
 Created jobs.literal
 Created jobs.ref
+Updated jobs.00_clear.permissions
+Updated jobs.123.permissions
 Files: 1 uploaded, 0 deleted
-Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 4 created, 2 changed, 0 deleted, 0 unchanged
 
 === jobs.ref is created with the id of jobs.00_clear in its name, jobs.literal keeps its description
 

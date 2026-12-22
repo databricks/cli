@@ -1,0 +1,46 @@
+
+=== Grants of a schema created in the same deploy are managed right away
+
+>>> jq .plan["resources.schemas.created.grants"] | {action, add_only, new_parent} plan.json
+{
+  "action": "update",
+  "add_only": true,
+  "new_parent": true
+}
+
+>>> [CLI] bundle deploy
+Bundle "grants-new-parent" path: /Workspace/Users/[USERNAME]/.bundle/grants-new-parent/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-new-parent/default/files...
+Created schemas.created
+Created schemas.recreated
+Updated schemas.created.grants
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_state.py
+false
+
+=== A recreate can be lowered to a no-op during deploy, so its first grants stay pending
+
+>>> jq .plan["resources.schemas.recreated"].action plan.json
+"recreate"
+
+>>> jq .plan["resources.schemas.recreated.grants"] | {action, add_only, new_parent} plan.json
+{
+  "action": "update",
+  "add_only": true,
+  "new_parent": null
+}
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-new-parent/default/files...
+
+This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
+  recreate resources.schemas.recreated
+Recreated schemas.recreated
+Updated schemas.recreated.grants
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 1 deleted, 2 unchanged
+
+>>> print_state.py
+true

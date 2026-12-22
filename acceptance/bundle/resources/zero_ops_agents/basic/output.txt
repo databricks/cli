@@ -13,9 +13,9 @@
 create jobs.backup
 create jobs.etl
 create zero_ops_agents.agent1
-create zero_ops_agents.agent1.permissions
+update zero_ops_agents.agent1.permissions
 
-Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
+Plan: 3 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -o json
 {
@@ -75,9 +75,9 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agen
 Created jobs.backup
 Created jobs.etl
 Created zero_ops_agents.agent1
-Created zero_ops_agents.agent1.permissions
+Updated zero_ops_agents.agent1.permissions
 Files: 5 uploaded, 0 deleted
-Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 3 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py //api/zero-ops/v1/agents //zero-ops-agents
 {

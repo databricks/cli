@@ -1,0 +1,8 @@
+EnvMatrix.READPLAN = ["", "1"]
+EnvMatrix.DMS = ["false", "true"]
+EnvVaryOutput = "DMS"
+Ignore = ["plan.json", "LOG.*"]
+
+[[Repls]]
+Old = " --plan plan.json"
+New = ""

@@ -44,6 +44,31 @@ invariant_deploy() {
     echo INPUT_CONFIG_OK
 }
 
+invariant_adopt_matching_grants() {
+    $CLI bundle plan -o json > LOG.adoption_plan.json 2>LOG.adoption_plan.err
+    cat LOG.adoption_plan.err | contains.py '!panic:' '!internal error' > /dev/null
+
+    if ! jq -e 'any(.plan[]; .adopt == true and .state_only == true)' LOG.adoption_plan.json > /dev/null; then
+        return
+    fi
+
+    jq -e 'all(.plan | to_entries[];
+        .value.action == "skip" or
+        ((.key | endswith(".grants")) and
+            .value.action == "update" and
+            .value.adopt == true and
+            .value.state_only == true and
+            .value.add_only != true and
+            (.value.id | type) == "string" and
+            (.value.id | length) > 0 and
+            .value.remote_state != null))' LOG.adoption_plan.json > /dev/null
+
+    print_requests.py //unity-catalog/permissions > LOG.adoption_setup_requests
+    $CLI bundle deploy --plan LOG.adoption_plan.json &> LOG.adoption_deploy
+    cat LOG.adoption_deploy | contains.py '!panic:' '!internal error' > /dev/null
+    print_requests.py //unity-catalog/permissions | contains.py '!POST' '!PATCH' '!PUT' '!DELETE' > LOG.adoption_requests
+}
+
 # JSON plan asserts every action is "skip" -- a strict superset of the text
 # renderer's "Plan: 0 to add, 0 to change, 0 to delete" summary.
 # Overridable for a caller whose config the server does not round-trip exactly.

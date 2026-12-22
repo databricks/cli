@@ -35,9 +35,9 @@ No changes detected.
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
-Created cluster_policies.policy.permissions
+Updated cluster_policies.policy.permissions
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] permissions get cluster-policies [POLICY_ID]
 [{"principal":"users","level":"CAN_USE"}]

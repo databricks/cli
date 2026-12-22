@@ -38,7 +38,7 @@ type OperationUpdate struct {
 	// one left out keeps the value it had.
 	Fields Fields
 
-	// State is the serialized state after the operation, and nil for a delete.
+	// State is the actual snapshot, or nil when Fields omits or clears state.
 	State json.RawMessage
 
 	ResourceID   string
@@ -109,8 +109,8 @@ func failureUpdate(cause error) OperationUpdate {
 }
 
 // NewFailureUpdate records that an operation did not apply, so the history says why a resource
-// failed rather than leaving it pending. state is what the resource still has, which the service
-// requires of a failure on a live one; nil when nothing is left to describe.
+// failed rather than leaving it pending. state is the actual snapshot when known; nil
+// leaves the resource projection unchanged without claiming a snapshot or resource ID.
 func NewFailureUpdate(resourceID string, state json.RawMessage, cause error) OperationUpdate {
 	u := failureUpdate(cause)
 	if state != nil {
@@ -146,7 +146,7 @@ func (u OperationUpdate) Merge(newer OperationUpdate) OperationUpdate {
 }
 
 // operation builds the request body from the masked fields, plus the sequence_id check.
-// Force-send them (empty = clear, and 0 is a real sequence_id); never force state, since a missing state means the resource is gone.
+// Force-send them (empty = clear, and 0 is a real sequence_id); never force state, since a masked missing state means the resource is gone.
 func (u OperationUpdate) operation(sequenceID int64) bundledeployments.Operation {
 	operation := bundledeployments.Operation{
 		SequenceId:      sequenceID,

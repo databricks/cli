@@ -27,8 +27,8 @@ const DescribesResource = FieldState | FieldErrorMessage | FieldResourceID | Fie
 const ClearsState = FieldState | FieldErrorMessage | FieldStatus
 
 // KeepsState is what a failure claims: mark it failed and leave state alone. State means
-// the resource is as it was written; no state means a delete went through and nothing
-// replaced it, so the resource really is gone and the deployment should say so.
+// the resource is as it was written; without a known snapshot, leave any existing
+// projection untouched rather than recording invented state or deleting it.
 //
 // It cannot name resource_id: the service requires state, with a value, in any mask that names
 // the id, and naming state here would overwrite what the resource last recorded.

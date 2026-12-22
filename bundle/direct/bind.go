@@ -120,7 +120,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 	}
 
 	// Save state with ID and empty state (like migrate does)
-	err = b.StateDB.SaveState(ctx, resourceKey, resourceID, struct{}{}, nil)
+	err = b.StateDB.SaveState(ctx, resourceKey, resourceID, struct{}{}, nil, false)
 	if err != nil {
 		os.Remove(tmpStatePath)
 		return nil, err
@@ -211,7 +211,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 			return nil, err
 		}
 
-		err = b.StateDB.SaveState(ctx, resourceKey, resourceID, compacted, dependsOn)
+		err = b.StateDB.SaveState(ctx, resourceKey, resourceID, compacted, dependsOn, false)
 		if err != nil {
 			os.Remove(tmpStatePath)
 			return nil, err

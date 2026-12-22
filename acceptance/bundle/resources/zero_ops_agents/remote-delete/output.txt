@@ -4,9 +4,9 @@ Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/defau
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created jobs.etl
 Created zero_ops_agents.agent1
-Created zero_ops_agents.agent1.permissions
+Updated zero_ops_agents.agent1.permissions
 Files: 1 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 2 created, 1 changed, 0 deleted, 0 unchanged
 
 === Delete the agent out of band
 
@@ -20,16 +20,20 @@ Error: ZeroOps configuration does not exist for the caller
 
 >>> [CLI] bundle plan
 create zero_ops_agents.agent1
-create zero_ops_agents.agent1.permissions
 
-Plan: 2 to add, 0 to change, 0 to delete, 1 unchanged
+update zero_ops_agents.agent1.permissions
+  ~ object_id: (changes ID)
+      - "/zero-ops-agents/[AGENT1_ID]"
+      + "/zero-ops-agents/${resources.zero_ops_agents.agent1.id}"
+
+Plan: 1 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created zero_ops_agents.agent1
-Created zero_ops_agents.agent1.permissions
+Updated zero_ops_agents.agent1.permissions
 Files: 0 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 1 unchanged
+Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> get_agent [AGENT1_ID_2]
 {

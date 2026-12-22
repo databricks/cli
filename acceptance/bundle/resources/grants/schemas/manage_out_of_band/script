@@ -8,6 +8,7 @@ cleanup() {
 trap cleanup EXIT
 
 trace $CLI bundle deploy
+trace $CLI bundle deploy --auto-approve -qq
 
 # Out of band, grant MANAGE in addition to the ALL_PRIVILEGES the config declares
 # for the same principal. Unlike a concrete privilege, MANAGE is not implied by

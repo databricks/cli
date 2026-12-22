@@ -5,9 +5,9 @@
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[TEST_SP_APPLICATION_ID]/.bundle/test-bundle-[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[TEST_SP_APPLICATION_ID]/.bundle/test-bundle-[UNIQUE_NAME]/files...
 Created jobs.my_job
-Created jobs.my_job.permissions
+Updated jobs.my_job.permissions
 Files: 2 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 1 created, 1 changed, 0 deleted, 0 unchanged
 
 === The job's ACL after the deploy
 

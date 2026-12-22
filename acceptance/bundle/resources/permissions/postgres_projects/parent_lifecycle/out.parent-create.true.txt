@@ -1,0 +1,3 @@
+POST /api/2.0/postgres/projects project_id=test-project
+GET /api/2.0/permissions/database-projects/test-project
+PUT /api/2.0/permissions/database-projects/test-project

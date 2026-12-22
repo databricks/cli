@@ -18,7 +18,9 @@
           "label": "${resources.catalogs.grants_catalog.id}"
         }
       ],
-      "action": "create",
+      "action": "update",
+      "add_only": true,
+      "new_parent": true,
       "new_state": {
         "value": {
           "full_name": "",

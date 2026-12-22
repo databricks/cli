@@ -3,11 +3,11 @@
 Bundle "plan-text-fields" path: /Workspace/Users/[USERNAME]/.bundle/plan-text-fields/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/plan-text-fields/default/files...
 Created jobs.etl
-Created jobs.etl.permissions
 Created jobs.retired
 Created jobs.unchanged
+Updated jobs.etl.permissions
 Files: 1 uploaded, 0 deleted
-Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 3 created, 1 changed, 0 deleted, 0 unchanged
 
 === Change, add and remove fields at every depth; add a job and remove one
 

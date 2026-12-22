@@ -5,18 +5,94 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestGrantsUpdateUsesRemoteState(t *testing.T) {
+	tests := []struct {
+		name    string
+		withID  bool
+		addOnly bool
+	}{
+		{
+			name:   "renamed parent uses the supplied snapshot",
+			withID: true,
+		},
+		{
+			name: "planned snapshot needs no extra read",
+		},
+		{
+			name:    "late snapshot cannot revoke unapproved grants",
+			addOnly: true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := t.Context()
+			client := mocks.NewMockWorkspaceClient(t)
+			resource := (&ResourceGrants{}).New(client.WorkspaceClient)
+			remote := &GrantsState{
+				SecurableType: "schema",
+				FullName:      "main.resolved",
+				EmbeddedSlice: []catalog.PrivilegeAssignment{
+					{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeManage}},
+					{Principal: "bob", Privileges: []catalog.Privilege{catalog.PrivilegeManage}},
+				},
+			}
+			entry := &PlanEntry{RemoteState: remote, AddOnly: test.addOnly}
+			changes := []catalog.PermissionsChange{
+				{Principal: "alice", Add: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+			}
+			if !test.addOnly {
+				changes[0].Remove = []catalog.Privilege{catalog.PrivilegeAllPrivileges, catalog.PrivilegeManage}
+				changes = append(changes, catalog.PermissionsChange{Principal: "bob", Remove: []catalog.Privilege{catalog.PrivilegeAllPrivileges, catalog.PrivilegeManage}})
+			}
+			client.GetMockGrantsAPI().EXPECT().Update(ctx, catalog.UpdatePermissions{
+				SecurableType: "schema",
+				FullName:      "main.resolved",
+				Changes:       changes,
+			}).Return(&catalog.UpdatePermissionsResponse{}, nil).Once()
+			desired := &GrantsState{
+				SecurableType: "schema",
+				FullName:      "main.resolved",
+				EmbeddedSlice: []catalog.PrivilegeAssignment{{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}}},
+			}
+			var err error
+			if test.withID {
+				var id string
+				id, _, err = resource.DoUpdateWithID(ctx, "schema/main.old", desired, entry)
+				assert.Equal(t, "schema/main.resolved", id)
+			} else {
+				_, err = resource.DoUpdate(ctx, "schema/main.resolved", desired, entry)
+			}
+			require.NoError(t, err)
+			assert.Equal(t, remote, entry.RemoteState)
+		})
+	}
+}
 
 func TestGrantsRevocations(test *testing.T) {
 	tests := []struct {
 		name     string
 		desired  []catalog.PrivilegeAssignment
 		remote   []catalog.PrivilegeAssignment
+		addOnly  bool
 		expected []catalog.PrivilegeAssignment
 	}{
+		{
+			name: "add-only keeps extra principals and configured privileges",
+			desired: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}},
+			},
+			remote: []catalog.PrivilegeAssignment{
+				{Principal: "alice", Privileges: []catalog.Privilege{catalog.PrivilegeAllPrivileges, catalog.PrivilegeManage}},
+				{Principal: "bob", Privileges: []catalog.Privilege{catalog.PrivilegeManage}},
+			},
+			addOnly: true,
+		},
 		{
 			name: "adds grants to empty remote assignments",
 			desired: []catalog.PrivilegeAssignment{
@@ -196,6 +272,7 @@ func TestGrantsRevocations(test *testing.T) {
 					entry := &PlanEntry{
 						NewState:    newState,
 						RemoteState: &GrantsState{EmbeddedSlice: testCase.remote},
+						AddOnly:     testCase.addOnly,
 					}
 					if format.saved {
 						serialized, err := json.Marshal(entry)
@@ -206,7 +283,7 @@ func TestGrantsRevocations(test *testing.T) {
 					revocations, err := GrantsRevocations(entry)
 					require.NoError(test, err)
 					assert.Equal(test, testCase.expected, revocations)
-					_, patchRevocations := buildGrantChanges(testCase.desired, remoteGrantPrivileges(&PlanEntry{RemoteState: &GrantsState{EmbeddedSlice: testCase.remote}}))
+					_, patchRevocations := buildGrantChanges(testCase.desired, remoteGrantPrivileges(&PlanEntry{RemoteState: &GrantsState{EmbeddedSlice: testCase.remote}}), testCase.addOnly)
 					assert.Equal(test, patchRevocations, revocations)
 				})
 			}
@@ -258,7 +335,36 @@ func TestBuildGrantChanges(t *testing.T) {
 		remote   map[string][]catalog.Privilege
 		expected []catalog.PermissionsChange
 		revokes  bool
+		addOnly  bool
 	}{
+		{
+			name:    "add-only empty assignments leave every grant untouched",
+			addOnly: true,
+			remote: map[string][]catalog.Privilege{
+				"alice": {catalog.PrivilegeAllPrivileges, catalog.PrivilegeManage},
+			},
+			expected: []catalog.PermissionsChange{},
+		},
+		{
+			name:    "add-only ALL_PRIVILEGES preserves excluded privileges and remote principals",
+			addOnly: true,
+			desired: []catalog.PrivilegeAssignment{
+				{
+					Principal:  "alice",
+					Privileges: []catalog.Privilege{catalog.PrivilegeAllPrivileges},
+				},
+			},
+			remote: map[string][]catalog.Privilege{
+				"alice": {catalog.PrivilegeManage},
+				"bob":   {catalog.PrivilegeUseSchema},
+			},
+			expected: []catalog.PermissionsChange{
+				{
+					Principal: "alice",
+					Add:       []catalog.Privilege{catalog.PrivilegeAllPrivileges},
+				},
+			},
+		},
 		{
 			name: "removes all other privileges for desired principal",
 			desired: []catalog.PrivilegeAssignment{
@@ -410,7 +516,7 @@ func TestBuildGrantChanges(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			changes, revocations := buildGrantChanges(tt.desired, tt.remote)
+			changes, revocations := buildGrantChanges(tt.desired, tt.remote, tt.addOnly)
 			assert.Equal(t, tt.expected, changes)
 			assert.Equal(t, tt.revokes, len(revocations) > 0)
 		})
@@ -481,7 +587,7 @@ func TestGrantChangesExcludedPrivilegeLoss(test *testing.T) {
 				test.Run(testCase.name, func(test *testing.T) {
 					desired := []catalog.PrivilegeAssignment{{Principal: "alice", Privileges: testCase.desired}}
 					remote := &GrantsState{EmbeddedSlice: []catalog.PrivilegeAssignment{{Principal: "alice", Privileges: testCase.remote}}}
-					changes, revocations := buildGrantChanges(desired, remoteGrantPrivileges(&PlanEntry{RemoteState: remote}))
+					changes, revocations := buildGrantChanges(desired, remoteGrantPrivileges(&PlanEntry{RemoteState: remote}), false)
 					assert.Equal(test, []catalog.PermissionsChange{{Principal: "alice", Add: testCase.desired, Remove: testCase.remove}}, changes)
 					assert.Equal(test, testCase.revokes, len(revocations) > 0)
 					newState, err := structvar.NewStructVar(&GrantsState{EmbeddedSlice: desired}, nil).ToJSON()
@@ -583,35 +689,23 @@ func TestGrantsIDFromState(t *testing.T) {
 	}
 }
 
-func TestImportOnPlanValidation(t *testing.T) {
+func TestResourcesWithoutCreateRejectDestructiveLifecycle(t *testing.T) {
 	tests := []struct {
-		name          string
-		resourceType  string
-		withoutUpdate bool
-		internalID    string
-		wantErr       string
+		name         string
+		resourceType string
+		internalID   string
+		wantErr      string
 	}{
-		{
-			name:         "requires IDFromState",
-			resourceType: "jobs",
-			wantErr:      "import_on_plan requires IDFromState",
-		},
-		{
-			name:          "requires DoUpdate",
-			resourceType:  "schemas.grants",
-			withoutUpdate: true,
-			wantErr:       "import_on_plan requires DoUpdate",
-		},
 		{
 			name:         "rejects destructive resources",
 			resourceType: "schemas",
-			wantErr:      "import_on_plan is only supported without DoDelete or internal_id_field",
+			wantErr:      "resources without DoCreate cannot implement DoDelete or configure internal_id_field",
 		},
 		{
 			name:         "rejects internal IDs",
 			resourceType: "schemas.grants",
 			internalID:   "full_name",
-			wantErr:      "import_on_plan is only supported without DoDelete or internal_id_field",
+			wantErr:      "resources without DoCreate cannot implement DoDelete or configure internal_id_field",
 		},
 		{
 			name:         "accepts grants",
@@ -622,13 +716,10 @@ func TestImportOnPlanValidation(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			adapter, err := NewAdapter(SupportedResources[test.resourceType], test.resourceType, nil)
 			require.NoError(t, err)
+			adapter.doCreate = nil
 			resourceConfig := *adapter.resourceConfig
-			resourceConfig.ImportOnPlan = true
 			resourceConfig.InternalIDField = test.internalID
 			adapter.resourceConfig = &resourceConfig
-			if test.withoutUpdate {
-				adapter.doUpdate = nil
-			}
 			err = adapter.validate()
 			if test.wantErr != "" {
 				assert.EqualError(t, err, test.wantErr)

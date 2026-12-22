@@ -1,5 +1,5 @@
 grants_fields() {
-    jq '[.privilege_assignments[]? | {principal, privileges} | with_entries(select(.value != null))] | sort_by(.principal)'
+    jq --arg principal "$CURRENT_USER_NAME" '[.privilege_assignments[]? | {principal, privileges} | with_entries(select(.value != null))] | sort_by([.principal == $principal, .principal])'
 }
 
 # The current principal is a UUID on cloud and an email locally. Sort by its role

@@ -2,9 +2,9 @@
 >>> [CLI] bundle plan
 create apps.myapp
 create secret_scopes.appsecrets
-create secret_scopes.appsecrets.permissions
+update secret_scopes.appsecrets.permissions
 
-Plan: 3 to add, 0 to change, 0 to delete, 0 unchanged
+Plan: 2 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy -qq
 app service principal: [APP_SP_CLIENT_ID]

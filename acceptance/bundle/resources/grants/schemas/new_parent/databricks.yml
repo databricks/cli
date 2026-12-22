@@ -1,0 +1,16 @@
+bundle:
+  name: grants-new-parent
+
+resources:
+  schemas:
+    created:
+      catalog_name: main
+      name: grants_new_parent_created
+      grants:
+        - principal: deco-test-user@databricks.com
+          privileges:
+            - USE_SCHEMA
+    recreated:
+      catalog_name: main
+      name: grants_new_parent_recreated
+      grants: []

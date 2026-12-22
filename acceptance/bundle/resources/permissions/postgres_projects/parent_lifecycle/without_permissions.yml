@@ -1,0 +1,8 @@
+bundle:
+  name: test-bundle
+
+resources:
+  postgres_projects:
+    foo:
+      project_id: test-project
+      display_name: Test Postgres Project

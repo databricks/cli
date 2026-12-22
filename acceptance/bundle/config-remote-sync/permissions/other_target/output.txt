@@ -50,9 +50,9 @@ Resource: resources.jobs.my_job
 
 >>> [CLI] bundle deploy -t prod
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/prod/files...
-Created jobs.my_job.permissions
+Updated jobs.my_job.permissions
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 === The prod job's ACL after the deploy
 

@@ -224,7 +224,13 @@ type PlanEntry struct {
 	// Import marks an update adopting the resource at its IDFromState ID when state has
 	// no entry or only a pending observation from a failed adoption. A matching resource
 	// uses a state-only update so apply records its adoption without a backend call.
-	Import bool `json:"adopt,omitempty"`
+	Import  bool `json:"adopt,omitempty"`
+	AddOnly bool `json:"add_only,omitempty"`
+	// NewParent marks an AddOnly grants update whose securable is created in this plan. A
+	// securable the deploy just created holds no assignments the bundle did not add, so apply
+	// records the grants as managed instead of leaving their adoption pending. A recreate does
+	// not qualify, since apply can lower it to a no-op that keeps the old securable.
+	NewParent bool `json:"new_parent,omitempty"`
 	// ChangesID is set on an Update that may give the resource a new ID: one of its changes may (see
 	// ChangeDesc.ChangesID), or the plan found it at another ID than the one in state (ID). Applying
 	// it calls DoUpdateWithID, which returns the ID to record (for a rename that only changes case,
@@ -302,6 +308,13 @@ type PlanEntry struct {
 // re-key, which the textual plan shows with -v, marked "(state only)".
 func (e *PlanEntry) IsStateOnly() bool {
 	return e.Gone || e.StateOnly
+}
+
+// LeavesAdoptionPending reports whether a successful apply still leaves the grants pending
+// adoption: an additive update of a securable that existed before this deploy only adds the
+// configured assignments, so the next plan must read the others and ask before revoking them.
+func (e *PlanEntry) LeavesAdoptionPending() bool {
+	return e.AddOnly && !e.NewParent
 }
 
 // KeepsID reports whether the resource has the same ID after this entry is applied, so a

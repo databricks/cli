@@ -37,7 +37,7 @@ Resource: resources.jobs.my_job
 
 >>> musterr as-test-sp [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[TEST_SP_APPLICATION_ID]/.bundle/test-bundle-[UNIQUE_NAME]/files...
-Error: cannot create resources.jobs.my_job.permissions: [TEST_SP_APPLICATION_ID] does not have Manage permissions on Jobs: only workspace admins can change the owner of a job. Please contact the owner or an administrator for access. (403 PERMISSION_DENIED)
+Error: cannot update resources.jobs.my_job.permissions: updating id=/jobs/[MY_JOB_ID]: [TEST_SP_APPLICATION_ID] does not have Manage permissions on Jobs: only workspace admins can change the owner of a job. Please contact the owner or an administrator for access. (403 PERMISSION_DENIED)
 
 Endpoint: PUT [DATABRICKS_URL]/api/2.0/permissions/jobs/[MY_JOB_ID]
 HTTP Status: 403 Forbidden

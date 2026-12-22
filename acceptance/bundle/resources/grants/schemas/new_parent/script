@@ -1,0 +1,18 @@
+title "Grants of a schema created in the same deploy are managed right away"
+$CLI bundle plan -o json > plan.json
+trace jq '.plan["resources.schemas.created.grants"] | {action, add_only, new_parent}' plan.json
+trace $CLI bundle deploy $(readplanarg plan.json)
+trace print_state.py | jq '.state["resources.schemas.created.grants"] | has("adoption_pending")'
+
+title "A recreate can be lowered to a no-op during deploy, so its first grants stay pending"
+update_file.py databricks.yml 'name: grants_new_parent_recreated
+      grants: []' 'name: grants_new_parent_recreated
+      grants: [{principal: deco-test-user@databricks.com, privileges: [USE_SCHEMA]}]'
+update_file.py databricks.yml 'catalog_name: main
+      name: grants_new_parent_recreated' 'catalog_name: sandbox
+      name: grants_new_parent_recreated'
+$CLI bundle plan -o json > plan.json
+trace jq '.plan["resources.schemas.recreated"].action' plan.json
+trace jq '.plan["resources.schemas.recreated.grants"] | {action, add_only, new_parent}' plan.json
+trace $CLI bundle deploy --auto-approve $(readplanarg plan.json)
+trace print_state.py | jq '.state["resources.schemas.recreated.grants"].adoption_pending'
