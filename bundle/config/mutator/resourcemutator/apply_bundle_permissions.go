@@ -139,7 +139,7 @@ type warnIgnoredBundlePermissions struct{}
 // WarnIgnoredBundlePermissions warns about top-level permissions that name no principal or
 // more than one. ApplyBundlePermissions copies them to the resources, where FixPermissions
 // drops them or keeps one principal; it doesn't warn about the copies, which have no location.
-// This is a separate mutator because ApplyBundlePermissions runs again for Python resources.
+// It runs once, after PythonMutator; ApplyBundlePermissions runs again for Python resources.
 func WarnIgnoredBundlePermissions() bundle.Mutator {
 	return &warnIgnoredBundlePermissions{}
 }

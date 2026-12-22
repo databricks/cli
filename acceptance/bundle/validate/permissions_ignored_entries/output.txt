@@ -30,12 +30,6 @@ json.resources.jobs.my_job.permissions[1].user_name = "[USERNAME]";
 === top-level entry without principal
 
 >>> [CLI] bundle validate -o json -t top_level
-Warning: permission without a principal is ignored for resources
-  at permissions[0]
-  in databricks.yml:24:9
-
-Set one of user_name, group_name or service_principal_name
-
 Warning: permission without a principal is ignored
   at resources.jobs.a_job.permissions[0]
   in databricks.yml:17:11
@@ -53,6 +47,12 @@ Warning: permission without a level is ignored
   in databricks.yml:10:11
 
 Set level
+
+Warning: permission without a principal is ignored for resources
+  at permissions[0]
+  in databricks.yml:24:9
+
+Set one of user_name, group_name or service_principal_name
 
 Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
 If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
