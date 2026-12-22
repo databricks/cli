@@ -6,7 +6,6 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	clusterpolicies "github.com/databricks/cli/cmd/workspace/cluster-policies"
-	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/databricks/cli/libs/env"
@@ -18,7 +17,10 @@ import (
 )
 
 func TestRenderSeqShowsSpinnerDuringListRequest(t *testing.T) {
-	testutil.CleanupEnvironment(t)
+	// Keep the system environment intact so Winsock can start on Windows.
+	t.Setenv("DATABRICKS_CONFIG_PROFILE", "")
+	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
+
 	legacy := clusterPoliciesListScreen(t, "legacy")
 	modular := clusterPoliciesListScreen(t, "modular")
 	assert.Contains(t, legacy, "Test policy")
@@ -37,8 +39,9 @@ func clusterPoliciesListScreen(t *testing.T, sdk string) string {
 		return `{"policies":[{"policy_id":"policy-123","name":"Test policy"}]}`
 	})
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{
-		Host:  server.URL,
-		Token: "test-token",
+		Host:     server.URL,
+		Token:    "test-token",
+		AuthType: "pat",
 	})
 	require.NoError(t, err)
 
