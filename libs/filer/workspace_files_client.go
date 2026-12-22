@@ -222,13 +222,18 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 		return fileAlreadyExistsError{absPath}
 	}
 
-	// This API returns 400 if the file already exists when the object type is notebook.
-	// Both the historical "Path (<path>) already exists." format and the newer
+	// This API returns 400 if the path of a notebook upload is taken. Both the
+	// historical "Path (<path>) already exists." format and the newer
 	// "RESOURCE_ALREADY_EXISTS: <path> already exists. ..." format end with the same
 	// "already exists." marker; the JSON error_code is empty in both. The new format
 	// might not have been rolled out to all workspaces yet, so we anchor on the shared
 	// marker and return absPath rather than parsing the message.
-	if aerr.StatusCode == http.StatusBadRequest && strings.Contains(aerr.Message, "already exists.") {
+	// It also returns 400 when a file or directory holds the notebook's name.
+	// With overwrite, deleteNodeOfOtherType has declined to delete that node
+	// (a directory), so keep the message that names it.
+	if aerr.StatusCode == http.StatusBadRequest &&
+		(strings.Contains(aerr.Message, "already exists.") ||
+			(!overwrite && messageNames(fileHoldsNotebookName, aerr.Message, path.Base(absPath)))) {
 		return fileAlreadyExistsError{absPath}
 	}
 
@@ -245,11 +250,11 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 	return err
 }
 
-// Messages import-file returns when an overwrite would change a node's type. The
-// endpoint sets no error code for them. Matching is best-effort: if the wording
-// changes, the original error is returned as before.
+// Messages import-file returns when a node of another type holds the upload's
+// name. The endpoint sets no error code for them. Matching is best-effort: if the
+// wording changes, the original error is returned as before.
 var (
-	// A file holds the name of a notebook upload. Captures the file's name.
+	// A file or directory holds the name of a notebook upload. Captures the name.
 	fileHoldsNotebookName = regexp.MustCompile(`Node named '(.+)' already exists`)
 	// A notebook holds the name of a file upload (SQL notebook "x" holds "x.sql").
 	// Captures the upload's path.

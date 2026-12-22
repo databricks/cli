@@ -276,3 +276,5 @@
 5535 resources.apps.*.pending_deployment.scan_integrity_protected=false
 5536 resources.apps.*.pending_deployment.scan_suppressed_findings_count
 5537 resources.apps.*.pending_deployment.scan_vulnerability_db_update_time
+5567 resources.apps.*.compute_type
+5568 resources.apps.*.effective_compute_type

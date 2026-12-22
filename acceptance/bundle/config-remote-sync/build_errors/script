@@ -3,9 +3,7 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
-  # Restore the prebuilt file for destroy, which still fails on a missing artifact file.
-  mkdir -p lib
-  touch lib/helper.whl
+  # lib/helper.whl is still missing: destroy does not need artifact files.
   trace $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT

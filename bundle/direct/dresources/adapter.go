@@ -37,7 +37,9 @@ type IResource interface {
 	Configure(resourceType string) error
 
 	// [Optional] PrepareInputConfig converts the bundle config for a node into the value passed to PrepareState,
-	// plus references that complete it but have no source in the config. resourceKey is the full node,
+	// plus references that complete it but have no source in the config. References the config does have are
+	// found by their config path, which must also be valid in the state type; an adapter that moves a config
+	// field to another state path must return the references in it too. resourceKey is the full node,
 	// e.g. "resources.jobs.foo.permissions". Sub-resources use it to reference their parent's id.
 	// Resources that don't implement it receive their config unchanged and contribute no references.
 	// Like the other resource methods, inputConfig is never nil, so it may be declared as a concrete
@@ -58,6 +60,10 @@ type IResource interface {
 	// DoRead reads and returns remote state from the backend. The return type defines schema for remote field resolution.
 	// Example: func (r *ResourceJob) DoRead(ctx context.Context, id string) (*jobs.Job, error)
 	DoRead(ctx context.Context, id string) (remoteState any, e error)
+
+	// [Required for require_etag] DoReadEtag reads the current nonempty etag without
+	// fetching unrelated state needed only by planning, such as published content.
+	DoReadEtag(ctx context.Context, id string) (string, error)
 
 	// [Optional] DoDelete deletes the resource. The state argument is the last-persisted
 	// state for the resource; resources that don't need it should accept it as
@@ -149,6 +155,7 @@ type Adapter struct {
 	doCreate     *calladapt.BoundCaller
 
 	// Optional:
+	doReadEtag         *calladapt.BoundCaller
 	doDelete           *calladapt.BoundCaller
 	prepareInputConfig *calladapt.BoundCaller
 	isEmptyState       *calladapt.BoundCaller
@@ -194,6 +201,7 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		prepareState:            nil,
 		remapState:              nil,
 		doRefresh:               nil,
+		doReadEtag:              nil,
 		doDelete:                nil,
 		doCreate:                nil,
 		prepareInputConfig:      nil,
@@ -269,6 +277,12 @@ func (a *Adapter) initMethods(resource any) error {
 	a.doRefresh, err = prepareCallRequired(resource, "DoRead")
 	if err != nil {
 		return err
+	}
+	if a.resourceConfig.RequireEtag {
+		a.doReadEtag, err = prepareCallRequired(resource, "DoReadEtag")
+		if err != nil {
+			return fmt.Errorf("require_etag: %w", err)
+		}
 	}
 
 	a.doCreate, err = prepareCallRequired(resource, "DoCreate")
@@ -627,6 +641,14 @@ func (a *Adapter) DoRead(ctx context.Context, id string) (any, error) {
 		return nil, err
 	}
 	return outs[0], nil
+}
+
+func (a *Adapter) DoReadEtag(ctx context.Context, id string) (string, error) {
+	outs, err := a.doReadEtag.Call(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return outs[0].(string), nil
 }
 
 // HasDoDelete reports whether the resource implements DoDelete. When false, the

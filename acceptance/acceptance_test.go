@@ -427,6 +427,10 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 		if os.Getenv("TEST_SANDBOX_ID") == "" {
 			t.Setenv("TEST_SANDBOX_ID", testserver.TestDefaultSandboxId)
 		}
+
+		// The fake workspace always uses this metastore. Tests opt in with add_repl
+		// because masking it globally would renumber UUIDs in unrelated goldens.
+		t.Setenv("TEST_METASTORE_ID", testserver.TestMetastore.MetastoreId)
 	}
 
 	const sharedProxyHint = "; re-run with -debugsandbox to see which test caused this"

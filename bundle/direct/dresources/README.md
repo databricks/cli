@@ -31,6 +31,82 @@ Choose the right category:
  - **`recreate_on_changes`**: Changing this field requires delete + create. Use for truly immutable fields (name, type, location). The reason should reference API docs or TF provider.
  - **`updatable_id_fields`**: Changing this field changes the resource's ID. Requires `DoUpdateWithID` to be implemented.
 
+## Etag-protected resources
+
+Use `require_etag: true` in `configs/<resource_type>.yml` for a top-level resource
+whose API supports conditional updates and whose etag identifies edits that need
+the user's consent before a bundle overwrites them. Dashboards and Genie Agents
+opt in. Genie Spaces do not: backend migrations can change their etag without a
+user edit. An etag field alone is not a reason to enable the policy.
+
+The shared `CheckResourcesModifiedRemotely` predeploy check compares the last
+successful deployment's etag with `DoReadEtag` before scripts or uploads. `bundle plan`
+warns about a change; `bundle deploy` rejects it unless the user passes `--force`.
+Resources removed from config and legacy state without a recorded etag are not
+treated as unacknowledged edits. Missing remote resources follow normal planning
+and recreation. Failed reads are errors, not permission to overwrite.
+
+`CheckPlanModifiedRemotely` applies the same consent rule to each selected update
+or recreate in a saved plan. It also rejects missing snapshot etags, even with
+`--force`. Saved plans retain their original remote snapshot; loading one must not
+replace its etag with a fresh GET. A fresh deploy checks its computed snapshot too,
+to detect edits made between predeploy validation and planning.
+
+When onboarding another compatible resource:
+
+1. Return a nonempty top-level `etag` from `DoRead` and implement `DoReadEtag` for
+   the predeploy check. Read only what is needed for the token, not related state
+   such as a dashboard's published content. The shared `RemoteEtag` helper accepts
+   typed state and saved-plan maps. State export copies top-level etags for opted-in
+   resources without a resource-name list. Binding also records the remote etag
+   automatically for resources that opt in.
+2. Preserve the etag returned by a successful create or update in the state that
+   the engine persists. Do not replace the deployment baseline during a later
+   read-only plan. Mark server-derived etags as output-only; they are not bundle
+   inputs or local configuration changes.
+3. Set `require_etag: true` in the hand-written lifecycle config. Adapter validation
+   requires `DoReadEtag`; there is no fallback to a full `DoRead`. No new predeploy
+   mutator or resource-name switch is needed.
+4. Pass the plan snapshot's etag to every conditional update. `--force` acknowledges
+   changes observed before planning; it must never remove this API precondition.
+   A missing planned token is an error, not an unconditional update.
+5. Account for both SDK retries and the engine retrying the entire `DoUpdate`.
+   When a step after a successful write fails, return `updatedPartially` with the
+   written token, so the engine records it instead of repeating the write.
+   Never fetch a new token merely to retry a rejected write over someone else's
+   edit. Ambiguous-write recovery must prove that the complete intended write is
+   already present; if equality cannot be established, fail closed and ask the
+   user to inspect the remote resource and create a fresh plan.
+6. Extend acceptance coverage for normal and saved plans, `--force`, an edit after
+   planning, legacy state, partial failures and lost successful-write responses.
+   Use `fault.py --after-handler` to retain server side effects while replacing a
+   response. Verify the next plan and deployment baseline, not just the exit code.
+   Set `Cloud = true` for behavior that also needs verification against the API.
+
+`recoverEtagWrite` is an exceptional, time-bounded read after an ambiguous write error,
+not a second update or a general read-before-write pattern. Its resource-specific
+match predicate must compare every writable field in the request, including fields not
+covered by the backend's etag. It requires a nonempty remote token and returns the
+original write error if a read fails or the remote payload still differs at the
+deadline. It re-reads while the token is unchanged, or while the resource's
+converging predicate confirms the part of the write that the token covers; any
+other changed token stops recovery. Dashboard
+recovery also requires the token to differ from the request's token and compares
+serialized JSON after the API's known normalization. Unknown normalization fails
+closed; it is not permission to ignore additional fields. JSON comparison must
+preserve exact numbers and reject malformed or trailing input. Genie Agent etags cover
+only the definition, not metadata, and a read can show a new definition before the
+metadata written with it. Recovery of a metadata-only update may keep the
+same token. Either way it waits for the complete requested metadata and definition to
+match the read response.
+
+For Genie Agents, these token checks protect definition changes, not concurrent
+metadata changes. The [public SDK contract](https://github.com/databricks/databricks-sdk-go/blob/6722610c53c3cc468576134e4396df06584f1be9/service/genieagents/model.go#L734-L737)
+also permits metadata to have been applied when an update returns `ABORTED`.
+Failure therefore does not imply that remote metadata is unchanged. If recovery
+cannot establish complete equality, inspect the remote resource and create a
+fresh plan; do not retry automatically with a newly fetched token.
+
 ## Update mask
 
 When implementing DoUpdate, use a **static list** of updatable API field names or `*` if the API supports it.
@@ -55,6 +131,13 @@ When DoCreate or DoUpdate makes more than one call and a later one fails, or a D
 
 A partial create is recorded without the remote state, so the next plan's state-only update records any `internal_id_field`. It skips `WaitAfterCreate`, and the framework applies `StateBeforeWait` to it, so what only `WaitAfterCreate` makes true is left out. Prefer `WaitAfterCreate` with `StateBeforeWait` for a follow-up call that may be skipped under `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0`; use `createdPartially` for a call that is part of the create. A follow-up call after an update could also go in `WaitAfterUpdate`, which runs after the framework saved the state, but that hook must return the same remote state as DoUpdate (TestAll), so a call that changes what the read reports, such as a dashboard publish, uses `updatedPartially`. The framework does not retry an update that returns a partial state, since a repeated attempt that fails earlier would lose it, so retry transient failures of the later call inside DoUpdate.
 
+**Once a new resource is recorded, its create is never repeated, so an update planned for it must finish it.** A failed create request is still retried or recovered (see above). But once the resource exists and the framework recorded it (a partial create, or the state recorded before `WaitAfterCreate`), the next deploy plans from the recorded state, and only a recreate, which deletes the resource first, calls DoCreate again. That plan may find nothing left to apply, or a change that forces a recreate (a job run that finished FAILED); when it plans an update, DoUpdate must:
+
+- be idempotent: running it again with the same config, after it was applied in full or in part, changes nothing that is already right;
+- continue from every state a create can leave, not only from a state an earlier DoUpdate wrote: what DoCreate records with `createdPartially`, e.g. a catalog without `isolation_mode` or a dashboard unpublished, and what a failed or skipped `WaitAfterCreate` leaves (see `StateBeforeWait`), e.g. an app without `source_code_digest`.
+
+A test that fails a create after the resource exists and then deploys again shows both: the second deploy plans an update and converges (example: `acceptance/bundle/resources/catalogs/isolation_mode_update_fails`).
+
 ## Async APIs: WaitAfterCreate / WaitAfterUpdate
 
 For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing.
@@ -74,6 +157,8 @@ If the API may return a slice's elements in a different order between calls (e.g
 If the ID is built from the resource's own fields (a UC full name), implement `IDFromState`. Then an update that changes the ID only to follow a parent's rename is applied by the framework without calling `DoUpdateWithID` (the plan marks it `state_only`), so `DoUpdateWithID` only handles real updates.
 
 If the backend also has its own ID that a rename keeps (a volume's `volume_id`), add it to the state type, copy it in `RemapState`, and name it in the config as `internal_id_field`. The framework records it on every save and skips its changes in the plan. When nothing is at the recorded ID, the plan reads at the ID the config gives the resource and takes what it finds only if the internal ID matches. This covers a rename done out of band, or by a deploy that stopped before re-keying the resource.
+
+An object at the recorded ID with a different internal ID is someone else's (ours was renamed away and another created under its name, or ours was deleted and created again): the plan treats ours as not there, so it never updates or deletes the other object. This applies only to a resource a rename can move (it has `internal_id_field`, `IDFromState` and `DoUpdateWithID`: schemas and volumes). A resource that stays at its ID, such as a postgres project (`internal_id_field: uid`), found there with another internal ID is the bundle's, recreated out of band: the plan adopts it, and the next save records its internal ID. A deploy then looks for ours at the ID the config gives it, as above. A delete (by destroy, or of a resource removed from config) has no config to give a new name, so it only drops the state entry and leaves the other object in place.
 
 ## Empty states: IsEmptyState
 
@@ -142,7 +227,7 @@ Most resources take their bundle config straight into `PrepareState`. Sub-resour
 Two optional hooks cover this, and nothing outside the resource needs to know a node is a sub-resource:
 
  - `Configure(resourceType string) error` is called once per registered type at adapter construction, with the key from `SupportedResources` (e.g. `"jobs.permissions"`). Resolve type-level lookups here — one instance exists per type, so the result can be stored on the receiver, and an unsupported type fails at init rather than at plan time.
- - `PrepareInputConfig(inputConfig, resourceKey string) (*structvar.StructVar, error)` converts the node's config into the value handed to `PrepareState`, together with the references needed to complete it. `resourceKey` is the full node (`resources.jobs.foo.permissions`), so the parent node is available for building `${...}` references.
+ - `PrepareInputConfig(inputConfig, resourceKey string) (*structvar.StructVar, error)` converts the node's config into the value handed to `PrepareState`, together with the references needed to complete it. `resourceKey` is the full node (`resources.jobs.foo.permissions`), so the parent node is available for building `${...}` references. References in the config are found by their config path, which must also be a state path: an adapter that moves a config field elsewhere in the state (secret scope ACLs map `user_name` and the like onto `acls[i].principal`) returns the references in it as well.
 
 Declare `inputConfig` with its concrete type when every parent shares one (grants: `*[]catalog.PrivilegeAssignment`); use `any` only where the config types genuinely differ per parent, as with permissions.
 
