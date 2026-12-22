@@ -25,7 +25,7 @@ import (
 // reads it and its diagnostics, written by -record and read back by -replay as the old side, so the
 // comparison runs without the old pipeline. The values of the run that differ from run to run are
 // written as names: the folder of the copy as $ROOT, the fake workspace as $HOST, the commit of the
-// copy's repository as $COMMIT and the repository as $REPO.
+// copy's repository as $COMMIT, the repository as $REPO and the version of the build as $CLI_VERSION.
 
 // replayDir is the folder of the recordings, or a .tar.gz of one (-old).
 var replayDir string
@@ -70,7 +70,7 @@ type oldSide struct {
 
 // runNames are the values of a run that a recording names.
 type runNames struct {
-	root, host, commit string
+	root, host, commit, version string
 }
 
 // repoRoot is the absolute folder of the repository (-root): the files of the Python package that
@@ -81,6 +81,9 @@ func (n runNames) replacer(toNames bool) *strings.Replacer {
 	pairs := [][2]string{{filepath.ToSlash(n.root), "$ROOT"}, {n.host, "$HOST"}, {filepath.ToSlash(repoRoot), "$REPO"}}
 	if n.commit != "" {
 		pairs = append(pairs, [2]string{n.commit, "$COMMIT"})
+	}
+	if n.version != "" {
+		pairs = append(pairs, [2]string{n.version, "$CLI_VERSION"})
 	}
 	var args []string
 	for _, p := range pairs {

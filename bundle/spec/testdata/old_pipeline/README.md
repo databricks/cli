@@ -15,7 +15,8 @@ An archive holds one JSON file per pair, under `<stage>-<typed|encoder>/`: the c
 comparison reads it, the diagnostics (severity, summary, detail, paths, locations, id), an error or a
 panic of the run, and the files of the Python phases the pair ran. The folder of the copied bundle,
 the host of the local workspace, the commit of the copy's repository and the repository are written
-as `$ROOT`, `$HOST`, `$COMMIT` and `$REPO`, and in a recorded panic message the output folder of the
+as `$ROOT`, `$HOST`, `$COMMIT` and `$REPO`, the version of the build as `$CLI_VERSION`, and in a
+recorded panic message the output folder of the
 run as `$OUT`. Each file has a hash of the bundle's files (`source`).
 
 They were written by the corpus tool while the old pipeline existed, for each stage with and without

@@ -608,7 +608,7 @@ func comparePair(p pair, st engine.Stage, host, side, specSrc string) (res resul
 		cfg, _, ds := engine.LoadAt(context.Background(), dir, st, inputs)
 		oldCfg, oldDiags = cfg, plainDiags(ownedDiags(ds))
 	} else {
-		names := runNames{root: filepath.Dir(top), host: host}
+		names := runNames{root: filepath.Dir(top), host: host, version: build.GetInfo().Version}
 		if gitInfo != nil {
 			names.commit = gitInfo.Commit
 		}
