@@ -198,6 +198,12 @@
                         "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/apps.ComputeSize",
                         "x-databricks-launch-stage": "GA"
                       },
+                      "compute_type": {
+                        "description": "[Private Preview] The kind of compute the app asks for. LIQUID requires a space. PROVISIONED is available\noutside a space and is the default there. Omitting this field in a space creates a micro app.\nThe kind of compute can't change after the app is created. This field returns the last value\nthe client set and is omitted if the client never set it; effective_compute_type has the kind\nof compute the app runs on.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/apps.AppComputeType",
+                        "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                        "doNotSuggest": true
+                      },
                       "config": {
                         "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.AppConfig"
                       },
@@ -5044,6 +5050,26 @@
             }
           },
           "service": {
+            "apps.AppComputeType": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The kind of compute an app runs on.",
+                  "enum": [
+                    "LIQUID",
+                    "PROVISIONED"
+                  ],
+                  "enumDescriptions": [
+                    "[Private Preview]",
+                    "[Private Preview]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "apps.AppDeployment": {
               "oneOf": [
                 {
@@ -12402,6 +12428,56 @@
                 }
               ]
             },
+            "jobs.IncrementalRefreshConfig": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Configuration for Power BI incremental refresh applied to all IMPORT mode tables.\nWhen set, IMPORT tables with incremental_refresh_datetime_column will use\ndate-based partitioning for incremental imports instead of full refreshes.\nThe refresh windows and mode are shared across all tables; the partition\ncolumn is specified per-table on PowerBiTable.",
+                  "properties": {
+                    "archive_window_granularity": {
+                      "description": "[Public Preview] Granularity for the archive window. Default: MONTH",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.RefreshGranularity",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "archive_window_periods": {
+                      "description": "[Public Preview] Number of periods in the archive window (total data retained).\nMust be greater than the refresh window when using the same granularity.\nDefault: 3 (with YEAR granularity = 3 years)",
+                      "$ref": "#/$defs/int",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "detect_data_changes": {
+                      "description": "[Public Preview] If true, Power BI will check whether data has changed in each partition\nbefore reimporting. Partitions with unchanged data are skipped, reducing\nrefresh cost further. Uses MAX(datetime_column) as the change detector.",
+                      "$ref": "#/$defs/bool",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "mode": {
+                      "description": "[Public Preview] The refresh policy mode. Hybrid adds a real-time DirectQuery partition\nfor the most recent data; Import uses only batch-imported partitions.\nDefault: HYBRID",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.RefreshPolicyMode",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "only_refresh_complete_periods": {
+                      "description": "[Public Preview] If true, only refresh complete periods (e.g., skip today's partial data).",
+                      "$ref": "#/$defs/bool",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "refresh_window_granularity": {
+                      "description": "[Public Preview] Granularity for the refresh window. Default: DAY",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.RefreshGranularity",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "refresh_window_periods": {
+                      "description": "[Public Preview] Number of periods in the rolling refresh window.\nPartitions within this window are re-imported on each refresh.\nDefault: 1",
+                      "$ref": "#/$defs/int",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "jobs.JobCluster": {
               "oneOf": [
                 {
@@ -13363,6 +13439,16 @@
                       "$ref": "#/$defs/string",
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
+                    "detect_data_changes_column": {
+                      "description": "[Public Preview] The column used for Power BI's \"detect data changes\" polling expression\non this table. When the task's IncrementalRefreshConfig.detect_data_changes\nis true, Power BI evaluates MAX(this_column) per partition and skips\npartitions whose value hasn't changed since the previous refresh.\nFalls back to incremental_refresh_datetime_column when unset, which is\nfine for the common case where the partition column is also a good\nchange-detection signal. Set this explicitly when you want to partition\non one column (e.g., event_date) but detect changes on another (e.g.,\nlast_modified_at).",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "incremental_refresh_datetime_column": {
+                      "description": "[Public Preview] The datetime column used for incremental refresh partitioning on this table.\ne.g., \"order_date\", \"updated_at\"\nOnly applicable when the task has incremental_refresh_config set and\nthis table uses IMPORT storage mode.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
                     "name": {
                       "description": "[Public Preview] The table name in Databricks",
                       "$ref": "#/$defs/string",
@@ -13395,6 +13481,11 @@
                     "connection_resource_name": {
                       "description": "[Public Preview] The resource name of the UC connection to authenticate from Databricks to Power BI",
                       "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "incremental_refresh_config": {
+                      "description": "[Public Preview] Incremental refresh policy applied to all IMPORT mode tables in the model.\nWindows and mode are shared; partition columns are set per-table on PowerBiTable.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.IncrementalRefreshConfig",
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "power_bi_model": {
@@ -13556,6 +13647,50 @@
                   "additionalProperties": false,
                   "required": [
                     "enabled"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "jobs.RefreshGranularity": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Granularity for incremental refresh windows.",
+                  "enum": [
+                    "REFRESH_GRANULARITY_DAY",
+                    "REFRESH_GRANULARITY_MONTH",
+                    "REFRESH_GRANULARITY_QUARTER",
+                    "REFRESH_GRANULARITY_YEAR"
+                  ],
+                  "enumDescriptions": [
+                    "[Public Preview]",
+                    "[Public Preview]",
+                    "[Public Preview]",
+                    "[Public Preview]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "jobs.RefreshPolicyMode": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The refresh policy mode for incremental refresh.",
+                  "enum": [
+                    "REFRESH_POLICY_MODE_HYBRID",
+                    "REFRESH_POLICY_MODE_IMPORT_ONLY"
+                  ],
+                  "enumDescriptions": [
+                    "[Public Preview]",
+                    "[Public Preview]"
                   ]
                 },
                 {

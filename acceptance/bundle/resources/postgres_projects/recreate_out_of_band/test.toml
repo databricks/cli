@@ -1,0 +1,3 @@
+# The out-of-band delete is retried while another operation on the project is pending.
+Env.RETRY_MAX_ATTEMPTS = "30"
+Env.RETRY_INTERVAL_MS = "2000"
