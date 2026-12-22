@@ -241,6 +241,14 @@ func (r *FaultRun) Arm(replace func(string) string) {
 	}
 }
 
+// NoteProxyRequest tells the request faults about a request the proxy in front of the testserver
+// answered itself (see testserver.RequestFaults.NoteTestserverRequest).
+func (r *FaultRun) NoteProxyRequest(request *testserver.Request) {
+	if r != nil && r.faults != nil {
+		r.faults.NoteTestserverRequest(request.URL.Path)
+	}
+}
+
 // Fired returns the request that the planned fault was injected into, or nil if no request
 // matched it.
 func (r *FaultRun) Fired() *testserver.FiredRequestFault {

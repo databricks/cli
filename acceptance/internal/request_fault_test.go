@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/testserver"
+	sdkconfig "github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -189,6 +190,22 @@ func TestDrawFaultsSkipsSelfFaultedTests(t *testing.T) {
 	require.NoError(t, err)
 
 	resp, err = http.Post(s.URL+"/__testserver/kill", "application/json", strings.NewReader(`{"pattern": "GET /none", "times": 0}`))
+	require.NoError(t, err)
+	resp.Body.Close()
+	_, err = DrawFaults(t, TestConfig{}, run, 1)
+	assert.ErrorContains(t, err, "kills or fails requests itself")
+}
+
+// The proxy answers POST /__testserver/fault itself, so the testserver behind it never sees it.
+func TestDrawFaultsSkipsTestsFaultingThroughTheProxy(t *testing.T) {
+	run := &FaultRun{}
+	upstream, _ := startLocalServer(t, nil, false, false, nil, t.TempDir(), run)
+	proxy := startProxyServer(t, &sdkconfig.Config{Host: upstream, Token: "token"}, false, false, nil, t.TempDir(), run)
+	get(t, proxy+"/api/2.0/preview/scim/v2/Me")
+	_, err := DrawFaults(t, TestConfig{}, run, 1)
+	require.NoError(t, err)
+
+	resp, err := http.Post(proxy+"/__testserver/fault", "application/json", strings.NewReader(`{"pattern": "GET /none", "status": 503, "times": 0}`))
 	require.NoError(t, err)
 	resp.Body.Close()
 	_, err = DrawFaults(t, TestConfig{}, run, 1)

@@ -176,7 +176,7 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 		// (for recording or logging), start a proxy server.
 		if recordRequests || logRequests {
 			// An empty config resolves the real workspace from the environment.
-			host := startProxyServer(t, &sdkconfig.Config{}, recordRequests, logRequests, config.IncludeRequestHeaders, outputDir)
+			host := startProxyServer(t, &sdkconfig.Config{}, recordRequests, logRequests, config.IncludeRequestHeaders, outputDir, nil)
 			cfg = &sdkconfig.Config{
 				Host:  host,
 				Token: token,
@@ -199,7 +199,7 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 		host := startProxyServer(t, &sdkconfig.Config{
 			Host:  upstream,
 			Token: token,
-		}, recordRequests, logRequests, config.IncludeRequestHeaders, outputDir)
+		}, recordRequests, logRequests, config.IncludeRequestHeaders, outputDir, faultRun)
 
 		cfg := &sdkconfig.Config{
 			Host:  host,
@@ -713,16 +713,30 @@ func startProxyServer(t *testing.T,
 	logRequests bool,
 	includeHeaders []string,
 	outputDir string,
+	faultRun *FaultRun,
 ) string {
 	s := testproxy.New(t, upstream)
 
 	var responseCallbacks []func(request *testserver.Request, response *testserver.EncodedResponse)
 
 	// Record API requests in out.requests.txt if RecordRequests is true in test.toml.
+	var requestCallbacks []func(request *testserver.Request)
 	if recordRequests {
 		recorder := newRequestRecorder(t, includeHeaders, outputDir, true)
-		s.RequestCallback = recorder.record
+		requestCallbacks = append(requestCallbacks, recorder.record)
 		responseCallbacks = append(responseCallbacks, recorder.noteResponse)
+	}
+	// The proxy answers POST /__testserver/fault itself, so the testserver behind it doesn't see
+	// that the test fails requests itself.
+	if faultRun != nil {
+		requestCallbacks = append(requestCallbacks, faultRun.NoteProxyRequest)
+	}
+	if len(requestCallbacks) > 0 {
+		s.RequestCallback = func(request *testserver.Request) {
+			for _, callback := range requestCallbacks {
+				callback(request)
+			}
+		}
 	}
 
 	// Log API responses if the -logrequests flag is set.

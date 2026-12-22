@@ -174,9 +174,7 @@ func (f *RequestFaults) next(method string, u *url.URL, headers http.Header) str
 	path := u.Path
 	// Scripts set up kill and fault rules through these; they are not CLI traffic.
 	if strings.HasPrefix(path, "/__testserver/") {
-		if slices.Contains(selfFaultEndpoints, path) {
-			f.selfFaulted = true
-		}
+		f.noteSelfFault(path)
 		return ""
 	}
 	if headers.Get(NoFaultHeader) != "" {
@@ -232,6 +230,21 @@ func (f *RequestFaults) Keys() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.keys)
+}
+
+// NoteTestserverRequest records a request to a /__testserver/ route that reached a proxy in front
+// of the testserver and did not get forwarded, such as POST /__testserver/fault, which the proxy
+// answers itself: the test still fails requests itself.
+func (f *RequestFaults) NoteTestserverRequest(path string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.noteSelfFault(path)
+}
+
+func (f *RequestFaults) noteSelfFault(path string) {
+	if slices.Contains(selfFaultEndpoints, path) {
+		f.selfFaulted = true
+	}
 }
 
 // SelfFaulted reports whether the test called one of selfFaultEndpoints, as kill_after.py and
