@@ -33,9 +33,10 @@ instead, so the parent PR's hunks are not reviewed again here.
 
 A PR based on `main` can carry a commit cherry-picked from another open PR
 that the change needs. Review the combined diff against `BASE` once and don't
-ask for a split; if the description doesn't name the source PR, ask which one
-it is. Form your own view before reading the source PR's threads, then skip
-asks already raised there.
+ask for a split. When the description doesn't name the source PR, a
+`(cherry picked from commit <sha>)` line in a commit message marks a
+cherry-pick; ask which PR it comes from. Form your own view before reading
+the source PR's threads, then skip asks already raised there.
 
 If the description names a stacked follow-up PR, search its whole diff for
 the symbols this change adds. It shows what the new code is for: use it to
