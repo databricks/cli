@@ -1088,7 +1088,7 @@ func (p *modularPlanner) planOperation(
 		return nil, classicOnlyf("sdk-go's %s has no JSON methods", cm.Response)
 	}
 	classicKey := s.Package.Name + "." + get.Response.PascalName
-	if reason := p.missing("operation", classicKey, cm.Response); reason != "" {
+	if reason := p.missing("operation", classicKey, cm.Response, nil); reason != "" {
 		return nil, reason
 	}
 	return &OperationPlan{Get: cm, Name: name, Result: start.LongRunningOperation.Result}, ""
