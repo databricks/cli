@@ -297,7 +297,7 @@ func TestServiceTemplateRendersALongRunningOperation(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			return cmdio.Render(cmdio.WithSortedKeys(ctx), operation)
+			return sdkgo.RenderOperation(ctx, operation)
 		}
 `
 	testCases := []struct {

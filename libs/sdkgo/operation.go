@@ -1,7 +1,9 @@
 package sdkgo
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -44,6 +46,38 @@ func WaitOperationDone(
 			return nil, wait(ctx, opts...)
 		})
 	return err
+}
+
+// RenderOperation renders operation, the sdk-go operation that a command gets with --no-wait,
+// as the legacy command renders the classic SDK's: with the keys of the operation and of its
+// error sorted, and its metadata and response as the server sent them, since both SDKs hold
+// those as raw JSON. cmdio.WithSortedKeys would sort the keys inside them too.
+func RenderOperation(ctx context.Context, operation any) error {
+	b, err := json.Marshal(operation)
+	if err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	err = json.Unmarshal(b, &fields)
+	if err != nil {
+		return err
+	}
+	out := make(map[string]any, len(fields))
+	for key, value := range fields {
+		if key == "metadata" || key == "response" {
+			out[key] = value
+			continue
+		}
+		decoder := json.NewDecoder(bytes.NewReader(value))
+		decoder.UseNumber()
+		var v any
+		err = decoder.Decode(&v)
+		if err != nil {
+			return err
+		}
+		out[key] = v
+	}
+	return cmdio.Render(ctx, out)
 }
 
 // waitError returns the error of a wait as the classic SDK returns it. A wait that its time

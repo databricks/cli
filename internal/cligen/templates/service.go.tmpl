@@ -822,7 +822,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return cmdio.Render(cmdio.WithSortedKeys(ctx), operation)
+			return sdkgo.RenderOperation(ctx, operation)
 		}
 		{{- if $op.Result }}
 		response, err := sdkgo.WaitOperation(ctx, "{{.KebabName}}", {{.CamelName}}Timeout, wait.Wait)
