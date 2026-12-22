@@ -27,6 +27,17 @@ func (s *FakeWorkspace) DatabaseInstanceCreate(req Request) Response {
 		}
 	}
 
+	// Instance names are unique in the workspace.
+	if _, ok := s.DatabaseInstances[databaseInstance.Name]; ok {
+		return Response{
+			StatusCode: 409,
+			Body: map[string]string{
+				"error_code": "ALREADY_EXISTS",
+				"message":    fmt.Sprintf("Database instance with name '%s' already exists.", databaseInstance.Name),
+			},
+		}
+	}
+
 	// set default fields:
 	databaseInstance.Uid = nextUUID()
 	databaseInstance.State = database.DatabaseInstanceStateAvailable

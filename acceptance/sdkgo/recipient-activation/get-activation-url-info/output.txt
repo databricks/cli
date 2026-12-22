@@ -1,0 +1,11 @@
+
+>>> [CLI] recipient-activation get-activation-url-info [ACTIVATION_TOKEN]
+
+=== a whole activation link, which names no API, as on dogfood
+
+=== a token that names no activation link
+
+>>> musterr [CLI] recipient-activation get-activation-url-info unknown-token
+Error: Activation nonce not found. The activation link you used is invalid or has expired. Regenerate the activation link and try again.
+
+=== Recorded requests

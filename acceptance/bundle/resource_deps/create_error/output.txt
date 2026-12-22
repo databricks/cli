@@ -16,7 +16,7 @@ Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
       "kind": "BUNDLE",
       "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json"
     },
-    "description": "INJECT_ERROR",
+    "description": "REJECTED_BY_TEST",
     "edit_mode": "UI_LOCKED",
     "format": "MULTI_TASK",
     "max_concurrent_runs": 1,
@@ -75,7 +75,14 @@ create jobs.foo
 
 Plan: 3 to add, 0 to change, 0 to delete, 1 unchanged
 
-=== Expecting no difference in the output between first and second deploy
+=== Second deploy: only the summary differs, independent is now unchanged
+--- out.deploy.txt
++++ out.deploy2.txt
+@@ -12,3 +12,3 @@
+
+ Files: 0 uploaded, 0 deleted
+-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 3 failed
++Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 3 failed
 
 >>> print_requests.py --nostamp //jobs
 {
@@ -86,7 +93,7 @@ Plan: 3 to add, 0 to change, 0 to delete, 1 unchanged
       "kind": "BUNDLE",
       "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json"
     },
-    "description": "INJECT_ERROR",
+    "description": "REJECTED_BY_TEST",
     "edit_mode": "UI_LOCKED",
     "format": "MULTI_TASK",
     "max_concurrent_runs": 1,

@@ -5,8 +5,8 @@
 // Run as an agent, it appends its argv to the file named by $FAKE_AGENT_LOG, then makes the change through agentconfig's
 // direct writer, which edits the agent's user-scope config file as the agent's CLI would. The stand-in clears its PATH
 // first, so the writer finds no agent CLI there and writes the file itself, in the writer's layout. Only the add and
-// remove commands that the agents' CLI wrappers use are accepted; any other command fails, so a test that runs an
-// unexpected command fails too.
+// remove commands that the agents' CLI wrappers use are accepted, plus Claude Code's plugin commands when a test sets
+// $FAKE_CLAUDE_PLUGIN_VERSION; any other command fails, so a test that runs an unexpected command fails too.
 package main
 
 import (
@@ -90,8 +90,12 @@ func run(ctx context.Context, program string, args []string) error {
 	}
 }
 
-// claude handles `mcp add-json --scope user <name> <json>` and `mcp remove --scope user <name>`.
+// claude handles `mcp add-json --scope user <name> <json>` and `mcp remove --scope user <name>`, and the plugin
+// commands of claudePlugin when $FAKE_CLAUDE_PLUGIN_VERSION is set.
 func claude(ctx context.Context, agent *agents.Agent, args []string) error {
+	if version := env.Get(ctx, "FAKE_CLAUDE_PLUGIN_VERSION"); version != "" && len(args) > 0 && args[0] == "plugin" {
+		return claudePlugin(ctx, agent, version, args)
+	}
 	switch {
 	case len(args) == 6 && args[0] == "mcp" && args[1] == "add-json" && args[2] == "--scope" && args[3] == "user":
 		var entry struct {
@@ -107,6 +111,72 @@ func claude(ctx context.Context, agent *agents.Agent, args []string) error {
 		return remove(ctx, agent, args[4])
 	}
 	return unexpected("claude", args)
+}
+
+// claudePlugin handles the plugin commands that `aitools install` runs: `plugin --help`, `plugin marketplace list`,
+// `plugin marketplace add <source>`, `plugin marketplace update <name>` and `plugin install <id>@<marketplace> --scope
+// user`. The install records version in Claude Code's installed_plugins.json, as Claude Code does with the version its
+// marketplace resolves. Without $FAKE_CLAUDE_PLUGIN_VERSION every plugin command fails, which the tests of a failed
+// plugin install rely on.
+// Only the databricks plugin and its marketplace are accepted.
+func claudePlugin(ctx context.Context, agent *agents.Agent, version string, args []string) error {
+	spec := agent.Plugin
+	switch {
+	case len(args) == 2 && args[1] == "--help":
+		fmt.Println("Usage: claude plugin [options] [command]")
+		return nil
+	case len(args) == 3 && args[1] == "marketplace" && args[2] == "list":
+		// Claude Code lists the official marketplace that it registers by itself.
+		fmt.Println(spec.Marketplace)
+		return nil
+	case len(args) == 4 && args[1] == "marketplace" && args[2] == "add" && args[3] == spec.Source,
+		len(args) == 4 && args[1] == "marketplace" && args[2] == "update" && args[3] == spec.Marketplace:
+		return nil
+	case len(args) == 5 && args[1] == "install" && args[2] == spec.ID+"@"+spec.Marketplace && args[3] == "--scope" && args[4] == "user":
+		return recordClaudePlugin(ctx, agent, args[2], version)
+	}
+	return unexpected("claude", args)
+}
+
+// recordClaudePlugin writes a user-scope record of plugin (<id>@<marketplace>) at version to
+// <config dir>/plugins/installed_plugins.json, replacing an earlier user-scope record of the same plugin.
+func recordClaudePlugin(ctx context.Context, agent *agents.Agent, plugin, version string) error {
+	configDir, err := agent.ConfigDir(ctx)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(configDir, "plugins", "installed_plugins.json")
+	manifest := map[string]any{"version": 2, "plugins": map[string]any{}}
+	data, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		if err := json.Unmarshal(data, &manifest); err != nil {
+			return err
+		}
+	case !errors.Is(err, os.ErrNotExist):
+		return err
+	}
+	plugins, ok := manifest["plugins"].(map[string]any)
+	if !ok {
+		return fmt.Errorf("fakeagent: %s has no plugins object", path)
+	}
+	records := []any{map[string]any{"scope": "user", "version": version}}
+	if old, ok := plugins[plugin].([]any); ok {
+		for _, r := range old {
+			if rec, ok := r.(map[string]any); !ok || rec["scope"] != "user" {
+				records = append(records, r)
+			}
+		}
+	}
+	plugins[plugin] = records
+	out, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(out, '\n'), 0o644)
 }
 
 // copilot handles `mcp add <name> [--env K=V]... -- <command> <args>...` and `mcp remove <name>`, with `--tools *` after

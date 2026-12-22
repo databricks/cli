@@ -1,5 +1,9 @@
 export DATABRICKS_SKILLS_DIR="$TESTDIR/../../../cmd/skills/release"
 
+# The session id keys the catalog of the first help page. Set one, so the output
+# does not depend on the shell that runs the test.
+export CLAUDE_CODE_SESSION_ID=help-session
+
 # The root help ends with the generic hint for coding agents.
 trace $CLI --help | tail -n 3
 
@@ -16,11 +20,15 @@ trace $CLI auth --help | contains.py "!databricks skills" > /dev/null
 trace $CLI fs ls --help | tail -n 4
 
 # A coding agent also gets the hint on stderr; a person gets only the stdout footer.
+# The first help page of the session adds the catalog on stderr, the later ones only the MUST line.
 trace CLAUDECODE=1 $CLI fs --help 2>&1 >/dev/null
 trace CLAUDECODE=1 $CLI --help 2>&1 >/dev/null
 trace $CLI fs --help 2>&1 >/dev/null
 
-# A coding agent on a group no skill covers gets the fallback line on stderr and on stdout.
+# Without a session id the record is kept per machine: the first help page on this machine adds the catalog on stderr.
+trace CLAUDECODE=1 CLAUDE_CODE_SESSION_ID= $CLI fs --help 2>&1 >/dev/null
+
+# A coding agent on a group no skill covers gets the generic MUST line on stderr and stdout.
 trace CLAUDECODE=1 $CLI auth --help 2>&1 >/dev/null
 trace CLAUDECODE=1 $CLI auth --help | tail -n 2
 
@@ -32,7 +40,7 @@ trace $CLI auth --help 2>&1 >/dev/null
 trace CLAUDECODE=1 $CLI skills --help 2>&1 >/dev/null
 trace CLAUDECODE=1 $CLI skills list --help 2>&1 >/dev/null
 
-# The fallback also skips the commands the first-use hint keeps quiet, such as version.
+# The fallback also skips the commands the install hint keeps quiet, such as version.
 trace CLAUDECODE=1 $CLI version --help 2>&1 >/dev/null
 
 # A reader that closes stdout before the CLI writes does not drop the stderr hint:
@@ -42,3 +50,10 @@ trace CLAUDECODE=1 closed_stdout.py $CLI fs ls --help || true
 
 # air writes its own help, and its stderr hint also prints before it.
 trace CLAUDECODE=1 closed_stdout.py $CLI air --help || true
+
+# Custom air and schema-field help render the same contextual hint on stderr.
+title "Agent help remains available on custom help surfaces"
+CLAUDECODE=1 $CLI air --help > LOG.air-help 2> LOG.air-err
+contains.py 'databricks skills read demo-skill' < LOG.air-err > LOG.check
+CLAUDECODE=1 $CLI air run -h config > LOG.schema-help 2> LOG.schema-err
+contains.py 'databricks skills' < LOG.schema-err > LOG.check

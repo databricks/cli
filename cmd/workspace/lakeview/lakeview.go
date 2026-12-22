@@ -160,7 +160,10 @@ func newCreateSchedule() *cobra.Command {
 
 	cmd.Flags().Var(&createScheduleJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
+	// TODO: complex arg: attachment
+	cmd.Flags().StringVar(&createScheduleReq.Schedule.CustomSubject, "custom-subject", createScheduleReq.Schedule.CustomSubject, `Allows users to specify a custom subject line on the email sent to subscribers.`)
 	cmd.Flags().StringVar(&createScheduleReq.Schedule.DisplayName, "display-name", createScheduleReq.Schedule.DisplayName, `The name of the schedule, as shown in the dashboard's list of schedules.`)
+	// TODO: array: filters
 	cmd.Flags().Var(&createScheduleReq.Schedule.PauseStatus, "pause-status", `Whether the schedule is paused. Supported values: [PAUSED, UNPAUSED]`)
 	cmd.Flags().StringVar(&createScheduleReq.Schedule.WarehouseId, "warehouse-id", createScheduleReq.Schedule.WarehouseId, `The ID of the SQL warehouse that runs the dashboard's queries during scheduled refreshes.`)
 
@@ -1458,7 +1461,10 @@ func newUpdateSchedule() *cobra.Command {
 
 	cmd.Flags().Var(&updateScheduleJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
+	// TODO: complex arg: attachment
+	cmd.Flags().StringVar(&updateScheduleReq.Schedule.CustomSubject, "custom-subject", updateScheduleReq.Schedule.CustomSubject, `Allows users to specify a custom subject line on the email sent to subscribers.`)
 	cmd.Flags().StringVar(&updateScheduleReq.Schedule.DisplayName, "display-name", updateScheduleReq.Schedule.DisplayName, `The name of the schedule, as shown in the dashboard's list of schedules.`)
+	// TODO: array: filters
 	cmd.Flags().Var(&updateScheduleReq.Schedule.PauseStatus, "pause-status", `Whether the schedule is paused. Supported values: [PAUSED, UNPAUSED]`)
 	cmd.Flags().StringVar(&updateScheduleReq.Schedule.WarehouseId, "warehouse-id", updateScheduleReq.Schedule.WarehouseId, `The ID of the SQL warehouse that runs the dashboard's queries during scheduled refreshes.`)
 

@@ -2,9 +2,7 @@ package main
 
 import (
 	"bytes"
-	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -61,31 +59,21 @@ func TestParseSize(t *testing.T) {
 	}
 }
 
-// The child sees the shell's variables that the pin does not remove, then the --env
-// values. Go's exec keeps the last value of a repeated name, so an --env value
-// replaces the pinned one, as the --term flag is replaced by --env TERM.
-func TestCanonicalEnvPinsColorCIAndTerm(t *testing.T) {
-	environ := []string{
-		"HOME=/home/u", "PATH=/bin", "TZ=UTC", "LANG=C.UTF-8",
-		"TERM=linux",
-		"NO_COLOR=1", "CLICOLOR=0", "CLICOLOR_FORCE=1", "COLORTERM=truecolor", "COLORFGBG=0;15", "TERM_PROGRAM=vscode",
-		"CI=true", "GITHUB_ACTIONS=true", "BUILD_ID=7", "CODEBUILD_BUILD_ARN=arn",
-		"COLUMNS=80", "LINES=24", "CLAUDECODE=1",
-	}
-	assert.Equal(t, []string{"HOME=/home/u", "PATH=/bin", "TZ=UTC", "LANG=C.UTF-8"}, canonicalEnv(environ))
+// The program inherits the environment, then the terminal's TERM, COLUMNS and
+// LINES, then the --env values. Go's exec keeps the last value of a name, so the
+// terminal's replace the shell's and an --env TERM replaces --term.
+func TestChildEnvironmentOrder(t *testing.T) {
+	got := childEnvironment([]string{"HOME=/home/u", "TERM=linux", "COLUMNS=80"}, "xterm-256color", 120, 40, []string{"TERM=dumb"})
+	assert.Equal(t, []string{"HOME=/home/u", "TERM=linux", "COLUMNS=80", "TERM=xterm-256color", "COLUMNS=120", "LINES=40", "TERM=dumb"}, got)
 }
 
-func TestChildEnvironmentAppliesEnvLast(t *testing.T) {
-	environ := []string{"TERM=linux", "NO_COLOR=1", "HOME=/home/u"}
-
-	got := childEnvironment(environ, []string{"NO_COLOR=0", "TERM=dumb"})
-	assert.Equal(t, []string{"HOME=/home/u", "NO_COLOR=0", "TERM=dumb"}, got)
-}
-
-// The binary pins what termenv reads for color. FORCE_COLOR is not one of them:
-// termenv never reads it, and the harness removes it from its own environment.
-func TestCanonicalEnvKeepsForceColor(t *testing.T) {
-	assert.Equal(t, []string{"FORCE_COLOR=1"}, canonicalEnv([]string{"FORCE_COLOR=1"}))
+// A bad PTYTEST_SIZE names the variable, since no flag was given.
+func TestRunErrorNamesSizeEnv(t *testing.T) {
+	t.Setenv(sizeEnv, "wide")
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"--", "sh"}, strings.NewReader(""), &stdout, &stderr)
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr.String(), sizeEnv+` "wide": want COLSxROWS`)
 }
 
 func TestRunErrorExitsWithoutCommand(t *testing.T) {
@@ -137,39 +125,10 @@ func TestRunRejectsNonPositiveSettle(t *testing.T) {
 	assert.Contains(t, stderr.String(), "--settle -1s must be positive")
 }
 
-// The harness script unsets the CI variables for the runs that do not use a
-// terminal, and pinnedEnvVars removes them from the children ptytest starts. The
-// two lists must match, or a golden can pass on one path and fail on the other.
-// The color and terminal variables are pinned for ptytest only, so they are not
-// in the script.
-func TestPinnedCIVarsMatchHarnessScript(t *testing.T) {
-	colorAndTerminal := []string{"TERM", "COLORTERM", "COLORFGBG", "NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "TERM_PROGRAM", "GOOGLE_CLOUD_SHELL", "ConEmuANSI", "ANSICON", "ANSICON_VER"}
-
-	script, err := os.ReadFile(filepath.Join("..", "..", "cmd", "aitools", "auto-install", "script.prepare"))
-	require.NoError(t, err)
-	var fromScript []string
-	found := false
-	for line := range strings.SplitSeq(string(script), "\n") {
-		words := strings.Fields(line)
-		if len(words) < 2 || words[0] != "unset" || words[1] != "CI" {
-			continue
-		}
-		found = true
-		for _, name := range words[1:] {
-			if name != "DATABRICKS_AITOOLS_AUTO_INSTALL" {
-				fromScript = append(fromScript, name)
-			}
-		}
-	}
-	require.True(t, found, "script.prepare has no unset line for the CI variables")
-
-	var pinnedCI []string
-	for name := range pinnedEnvVars {
-		if !slices.Contains(colorAndTerminal, name) {
-			pinnedCI = append(pinnedCI, name)
-		}
-	}
-	slices.Sort(pinnedCI)
-	slices.Sort(fromScript)
-	assert.Equal(t, pinnedCI, fromScript)
+// The replay's title is the test's directory below the harness's replay root, even
+// when the test's own path holds "ptytest".
+func TestReplayTitleIsTestDirectory(t *testing.T) {
+	assert.Equal(t, "cmd/selftest/tui/spinner", replayTitle(filepath.FromSlash("/src/cli/acceptance/build/ptytest/cmd/selftest/tui/spinner")))
+	assert.Equal(t, "selftest/ptytest", replayTitle(filepath.FromSlash("/src/cli/acceptance/build/ptytest/selftest/ptytest")))
+	assert.Equal(t, "replays", replayTitle(filepath.FromSlash("/tmp/replays")))
 }

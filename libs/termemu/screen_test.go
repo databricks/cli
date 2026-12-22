@@ -492,30 +492,18 @@ func TestScreenCloseWhileSinkBlockedDiscardsQueuedReplies(t *testing.T) {
 	assert.Equal(t, "\x1b[1;1R", sink.delivered(), "queued replies must not be delivered after Close")
 }
 
-func TestScreenReplyQueueIsCappedAndCountsDrops(t *testing.T) {
-	release := make(chan struct{})
-	s := NewScreen(20, 5, WithReplies(blockingWriter{release: release}))
-	t.Cleanup(func() {
-		close(release)
-		_ = s.Close()
-	})
-
-	query := strings.Repeat("\x1b[6n", maxReplyQueue/4)
-	_, err := s.Write([]byte(query))
-	require.NoError(t, err)
-	require.Eventually(t, func() bool { return s.replies.droppedBytes() > 0 }, 5*time.Second, time.Millisecond)
-	assert.LessOrEqual(t, s.replies.queuedBytes(), maxReplyQueue)
-}
-
-// Overflow drops whole replies. A sink that receives the tail of a reply whose
-// head was dropped would parse it as a corrupt answer, so every byte the sink
-// gets must belong to a complete reply.
+// Overflow caps the queue and drops whole replies. A sink that receives the
+// tail of a reply whose head was dropped would parse it as a corrupt answer, so
+// every byte the sink gets must belong to a complete reply.
 func TestScreenReplyOverflowDropsWholeReplies(t *testing.T) {
 	const reply = "\x1b[1;1R"
 	sink := newGatedSink()
 	s := NewScreen(20, 5, WithReplies(sink))
 	t.Cleanup(func() { _ = s.Close() })
 
+	// The writer hands the sink everything queued when it wakes, which can be
+	// most of a burst, so the sink must hold exactly one reply before the burst
+	// or the rest may never reach the cap.
 	_, err := s.Write([]byte("\x1b[6n"))
 	require.NoError(t, err)
 	<-sink.entered
@@ -523,6 +511,7 @@ func TestScreenReplyOverflowDropsWholeReplies(t *testing.T) {
 	_, err = s.Write([]byte(strings.Repeat("\x1b[6n", maxReplyQueue/len(reply)+100)))
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return s.replies.droppedBytes() > 0 }, 5*time.Second, time.Millisecond)
+	assert.LessOrEqual(t, s.replies.queuedBytes(), maxReplyQueue)
 
 	close(sink.release)
 	// Replies are delivered in order, so the sentinel's reply arrives after every
@@ -1023,4 +1012,90 @@ func TestLFMappingRuleSkipsControlStrings(t *testing.T) {
 	off := NewScreen(10, 3)
 	t.Cleanup(func() { _ = off.Close() })
 	assert.False(t, off.isMappedLineFeed(escState{state: ansi.NormalState}, lf))
+}
+
+// A write that leaves the stream at a boundary marks it, and the run it ends with
+// stays held: committing it would split a grapheme that the next write completes.
+func TestWriteMarksBoundaryAndKeepsRunHeld(t *testing.T) {
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	_, err := s.Write([]byte("prompt> "))
+	require.NoError(t, err)
+	assert.Equal(t, s.Generation(), s.Boundary())
+	_, pending := s.Observe()
+	assert.True(t, pending)
+	assert.Equal(t, "prompt>", s.FlushSnapshot(false).Text())
+}
+
+// A write that ends inside a UTF-8 sequence is not a boundary: the next write
+// completes the rune, and the text before it may still be extended.
+func TestWriteEndingMidRuneIsNotBoundary(t *testing.T) {
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	_, err := s.Write([]byte("caf\xc3"))
+	require.NoError(t, err)
+	assert.NotEqual(t, s.Generation(), s.Boundary())
+
+	_, err = s.Write([]byte("\xa9"))
+	require.NoError(t, err)
+	assert.Equal(t, s.Generation(), s.Boundary())
+	assert.Equal(t, "café", s.FlushSnapshot(false).Text())
+}
+
+// A write that ends inside an escape sequence or a control string is not a boundary.
+func TestWriteEndingInsideSequenceIsNotBoundary(t *testing.T) {
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	steps := []struct {
+		write    string
+		boundary bool
+	}{
+		{"\x1b[3", false},
+		{"1m", true},
+		{"\x1b]0;title", false},
+		{"\a", true},
+	}
+	for _, st := range steps {
+		_, err := s.Write([]byte(st.write))
+		require.NoError(t, err)
+		assert.Equal(t, st.boundary, s.Generation() == s.Boundary(), "after %q", st.write)
+	}
+}
+
+// A flush that commits the held run is a change at a boundary, so the committed
+// frame is one too.
+func TestFlushCommitIsBoundary(t *testing.T) {
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	_, err := s.Write([]byte("a"))
+	require.NoError(t, err)
+	s.Flush()
+	assert.Equal(t, s.Generation(), s.Boundary())
+	_, pending := s.Observe()
+	assert.False(t, pending)
+}
+
+// A resize marks a boundary unless a sequence is open, as a write does.
+func TestResizeMarksBoundaryUnlessSequenceOpen(t *testing.T) {
+	s := NewScreen(20, 3)
+	t.Cleanup(func() { _ = s.Close() })
+	_, err := s.Write([]byte("ab"))
+	require.NoError(t, err)
+	s.Resize(10, 2)
+	assert.Equal(t, s.Generation(), s.Boundary())
+
+	_, err = s.Write([]byte("\x1b["))
+	require.NoError(t, err)
+	s.Resize(12, 2)
+	assert.NotEqual(t, s.Generation(), s.Boundary())
+}
+
+// Close writes out the held run, so the closed screen is final and is a boundary.
+func TestCloseCommitIsBoundary(t *testing.T) {
+	s := NewScreen(20, 3)
+	_, err := s.Write([]byte("prompt> "))
+	require.NoError(t, err)
+	require.NoError(t, s.Close())
+	assert.Equal(t, s.Generation(), s.Boundary())
+	assert.Equal(t, "prompt>", s.Snapshot().Text())
 }

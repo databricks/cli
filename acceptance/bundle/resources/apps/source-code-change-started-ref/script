@@ -16,11 +16,11 @@ trace print_state.py | jq '.state["resources.apps.bar"].state.source_code_digest
 
 title "Only a source file of bar changed: bar is planned as changed"
 trace update_file.py bar/app.py "version one" "version two"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 title "Deploy creates a new deployment of bar"
 trace $CLI bundle deploy
 trace print_app_requests
 
 title "Nothing changed since: no new app deployment"
-trace $CLI bundle plan
+trace $CLI bundle plan -q

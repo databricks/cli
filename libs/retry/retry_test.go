@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
+	"syscall"
 	"testing"
 	"time"
 
@@ -181,4 +183,71 @@ func TestWithMarksTheContextItGivesFn(t *testing.T) {
 		return 0, nil
 	})
 	require.NoError(t, err)
+}
+
+func TestIsTransientReadCoversACutOffBody(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "unexpected EOF",
+			err:  io.ErrUnexpectedEOF,
+			want: true,
+		},
+		{
+			name: "HTTP/2 stream reset",
+			err:  errors.New("stream error: stream ID 5; INTERNAL_ERROR; received from peer"),
+			want: true,
+		},
+		{
+			name: "connection dropped by the HTTP/2 health check",
+			err:  errors.New("http2: client connection lost"),
+			want: true,
+		},
+		{
+			name: "TCP reset",
+			err:  &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET},
+			want: true,
+		},
+		{
+			name: "canceled by the caller",
+			err:  &net.OpError{Op: "read", Net: "tcp", Err: context.Canceled},
+		},
+		{
+			name: "reset before the body, already retried by the SDK",
+			err:  &url.Error{Op: "Get", URL: "https://x", Err: &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}},
+		},
+		{
+			name: "failed write",
+			err:  &net.OpError{Op: "write", Net: "tcp", Err: syscall.EPIPE},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// The SDK wraps the error from reading the body this way (common/response.go).
+			err := fmt.Errorf("response body: %w", tc.err)
+			assert.Equal(t, tc.want, IsTransientRead(t.Context(), err))
+			assert.False(t, IsTransient(t.Context(), err))
+		})
+	}
+}
+
+func TestIsTransientReadOfNoError(t *testing.T) {
+	// Callers classify the result of every attempt, successful ones included.
+	assert.False(t, IsTransientRead(t.Context(), nil))
+}
+
+func TestWithPauseWaitsTheGivenPause(t *testing.T) {
+	attempts := 0
+	start := time.Now()
+	_, err := WithPause(t.Context(), 10*time.Millisecond, IsTransient, func(context.Context) (struct{}, error) {
+		attempts++
+		return struct{}{}, errTransient
+	})
+	require.ErrorIs(t, err, errTransient)
+	assert.Equal(t, 1+MaxRetries, attempts)
+	elapsed := time.Since(start)
+	assert.GreaterOrEqual(t, elapsed, MaxRetries*10*time.Millisecond)
+	assert.Less(t, elapsed, DefaultInterval)
 }

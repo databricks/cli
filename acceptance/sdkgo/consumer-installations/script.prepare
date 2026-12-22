@@ -1,0 +1,4 @@
+# installation_id reads the ID of the installation that a create printed.
+installation_id() {
+    jq -r .installation.id
+}

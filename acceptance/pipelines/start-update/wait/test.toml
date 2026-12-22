@@ -1,0 +1,10 @@
+# The test server starts and completes the update; it returns no events.
+[[Server]]
+Pattern = "GET /api/2.0/pipelines/{pipeline_id}/events"
+Response.Body = '''
+{"events": [
+  {"id": "e3", "event_type": "update_progress", "timestamp": "2026-01-01T00:00:02.000Z", "level": "INFO", "message": "Update 000000 is COMPLETED."},
+  {"id": "e2", "event_type": "update_progress", "timestamp": "2026-01-01T00:00:01.000Z", "level": "INFO", "message": "Update 000000 is RUNNING."},
+  {"id": "e1", "event_type": "update_progress", "timestamp": "2026-01-01T00:00:00.000Z", "level": "INFO", "message": "Update 000000 is CREATED."}
+]}
+'''

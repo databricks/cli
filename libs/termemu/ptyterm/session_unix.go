@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -53,17 +54,18 @@ var childSignals = []os.Signal{syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP, 
 //
 // Concurrent calls to Start run their exec one at a time. The signal setup that
 // gives the child its defaults changes process-wide state, so only one start may
-// hold it (see withDefaultSignals). The rest of Start runs in parallel.
+// hold it (see withDefaultSignals). On darwin the open of /dev/ptmx also takes
+// turns (see ptmxOpenMu). The rest of Start runs in parallel.
 func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 	if len(argv) == 0 {
 		return nil, errors.New("ptyterm: Start needs a command")
 	}
 	cols, rows := opts.Cols, opts.Rows
 	if cols == 0 {
-		cols = defaultCols
+		cols = DefaultCols
 	}
 	if rows == 0 {
-		rows = defaultRows
+		rows = DefaultRows
 	}
 	if err := checkSize(cols, rows); err != nil {
 		return nil, err
@@ -74,8 +76,11 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 	}
 	env := opts.Env
 	if env == nil {
-		// The inherited TERM must not win over Term, so it is dropped here.
-		env = slices.DeleteFunc(ScrubEnv(os.Environ()), isTermVar)
+		// The inherited TERM must not win over Term, so it is dropped here. A
+		// shell exports COLUMNS and LINES with its own window's size, so they are
+		// set to the PTY's, after the inherited values so that they win.
+		env = slices.DeleteFunc(os.Environ(), isTermVar)
+		env = append(env, "COLUMNS="+strconv.Itoa(cols), "LINES="+strconv.Itoa(rows))
 	}
 	if !slices.ContainsFunc(env, isTermVar) {
 		// Clip keeps the append from writing into the caller's spare capacity.

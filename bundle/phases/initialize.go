@@ -163,6 +163,17 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// After PythonMutator, mutators must not change bundle resources, or such changes are not
 		// going to be visible in Python code.
 
+		// Reads (dynamic): resources.*.*
+		// Rejects resource keys containing "." or "[": the direct engine cannot resolve them.
+		// Only warns when b.AllowStarInResourceKey is set (destroy, summary, unbind).
+		// Runs after PythonMutator so it also sees resources defined in Python.
+		validate.NoPathSyntaxInResourceKey(),
+
+		// Reads (dynamic and typed): resources.*.** (searches for ${resources.*} references), resources.*.*.{grants,permissions,lifecycle.depends_on}
+		// Updates (typed): resources.pipelines.*.lifecycle.depends_on (adds the grants and permissions of the resources a pipeline depends on)
+		// Runs after all Python mutators so that it sees the final config, including pipelines and grants added from Python.
+		resourcemutator.CapturePipelineDependencies(),
+
 		// Warn when the deprecated pipeline-level development property is set by the user.
 		// Must run after PythonMutator to see development values set by Python mutators.
 		validate.PipelineDevelopmentDeprecated(),
@@ -217,10 +228,9 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		validate.ValidateJobRunIdempotencyToken(),
 
 		// Reads (dynamic): resources.*.*
-		// Records in telemetry whether a resource key contains "*", which --select patterns
-		// match like any other character.
+		// Rejects resource keys containing "*"; they can't be referenced and --select treats "*" as a pattern.
 		// Runs after PythonMutator so resources defined in Python are checked too.
-		mutator.CollectStarResourceKeyTelemetry(),
+		validate.NoStarInResourceKey(),
 
 		// Reads (dynamic): resources.postgres_data_apis.*
 		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.
