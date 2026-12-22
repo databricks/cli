@@ -21,6 +21,27 @@ class PowerBiTable:
     [Public Preview] The catalog name in Databricks
     """
 
+    detect_data_changes_column: VariableOrOptional[str] = None
+    """
+    [Public Preview] The column used for Power BI's "detect data changes" polling expression
+    on this table. When the task's IncrementalRefreshConfig.detect_data_changes
+    is true, Power BI evaluates MAX(this_column) per partition and skips
+    partitions whose value hasn't changed since the previous refresh.
+    Falls back to incremental_refresh_datetime_column when unset, which is
+    fine for the common case where the partition column is also a good
+    change-detection signal. Set this explicitly when you want to partition
+    on one column (e.g., event_date) but detect changes on another (e.g.,
+    last_modified_at).
+    """
+
+    incremental_refresh_datetime_column: VariableOrOptional[str] = None
+    """
+    [Public Preview] The datetime column used for incremental refresh partitioning on this table.
+    e.g., "order_date", "updated_at"
+    Only applicable when the task has incremental_refresh_config set and
+    this table uses IMPORT storage mode.
+    """
+
     name: VariableOrOptional[str] = None
     """
     [Public Preview] The table name in Databricks
@@ -50,6 +71,27 @@ class PowerBiTableDict(TypedDict, total=False):
     catalog: VariableOrOptional[str]
     """
     [Public Preview] The catalog name in Databricks
+    """
+
+    detect_data_changes_column: VariableOrOptional[str]
+    """
+    [Public Preview] The column used for Power BI's "detect data changes" polling expression
+    on this table. When the task's IncrementalRefreshConfig.detect_data_changes
+    is true, Power BI evaluates MAX(this_column) per partition and skips
+    partitions whose value hasn't changed since the previous refresh.
+    Falls back to incremental_refresh_datetime_column when unset, which is
+    fine for the common case where the partition column is also a good
+    change-detection signal. Set this explicitly when you want to partition
+    on one column (e.g., event_date) but detect changes on another (e.g.,
+    last_modified_at).
+    """
+
+    incremental_refresh_datetime_column: VariableOrOptional[str]
+    """
+    [Public Preview] The datetime column used for incremental refresh partitioning on this table.
+    e.g., "order_date", "updated_at"
+    Only applicable when the task has incremental_refresh_config set and
+    this table uses IMPORT storage mode.
     """
 
     name: VariableOrOptional[str]

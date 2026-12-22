@@ -74,7 +74,6 @@ var climodMapping = sdkgo.Mapping{
 		"aifunctions/v1.BatchStatus": {Go: "BatchStatus", Values: []sdkgo.EnumValue{
 			{Wire: "PENDING", Go: "BatchStatus_Pending"},
 			{Wire: "IN_PROGRESS", Go: "BatchStatus_InProgress"},
-			{Wire: "FINALIZING", Go: "BatchStatus_Finalizing"},
 			{Wire: "COMPLETED", Go: "BatchStatus_Completed"},
 			{Wire: "CANCELLING", Go: "BatchStatus_Cancelling"},
 			{Wire: "CANCELLED", Go: "BatchStatus_Cancelled"},
