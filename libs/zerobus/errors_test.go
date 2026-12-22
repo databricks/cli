@@ -114,9 +114,12 @@ func TestTokenErrorClassification(t *testing.T) {
 	} {
 		e := &TokenError{Source: "profile SERVICE_PRINCIPAL", Table: "c.s.t", StatusCode: tc.status}
 		_ = json.Unmarshal([]byte(`{"error":"`+tc.oauth+`"}`), &e.oauth)
-		assert.Equal(t, tc.want, e.exitCode(), "%d %s", tc.status, tc.oauth)
-		assert.Equal(t, tc.want == ExitUnavailable, e.IsRetryable(), "%d %s", tc.status, tc.oauth)
+		assert.Equal(t, tc.want, ingestExitCode(fmt.Errorf("headers provider: %w", e)), "%d %s", tc.status, tc.oauth)
 	}
+}
+
+func TestServerHintNotAuthorized(t *testing.T) {
+	assert.Equal(t, "Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY", serverHint(ExitNotAuthorized))
 }
 
 func TestWithExit(t *testing.T) {
