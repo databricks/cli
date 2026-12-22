@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +36,8 @@ func TestMakeInteractive(t *testing.T) {
 		"FOO":                            "bar",
 		"DATABRICKS_AIR_SSH_SESSION_ID":  "air-ssh-0123456789abcdef",
 		"DATABRICKS_AIR_SSH_CLI_VERSION": "0.290.0",
+		// The launcher refuses a multi-node session without it.
+		"DATABRICKS_AIR_SSH_MULTI_NODE": "1",
 	}, cfg.EnvVariables)
 	// An interactive session is never retried.
 	assert.Equal(t, 0, *cfg.MaxRetries)
@@ -489,7 +492,8 @@ func TestRunAliveCheckEndsTheWaitOnAnErrorThatWontFixItself(t *testing.T) {
 			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
 			require.NoError(t, err)
 
-			assert.ErrorContains(t, runAliveCheck(w, 42)(t.Context()), "cannot read run 42")
+			_, err = runAliveCheck(w, 42, false)(t.Context())
+			assert.ErrorContains(t, err, "cannot read run 42")
 		})
 	}
 }
@@ -504,7 +508,10 @@ func TestRunAliveCheckKeepsWaitingOnAnErrorThatMayPass(t *testing.T) {
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
 	require.NoError(t, err)
 
-	assert.NoError(t, runAliveCheck(w, 42)(t.Context()))
+	status, err := runAliveCheck(w, 42, false)(t.Context())
+	assert.NoError(t, err)
+	// Nothing says the run is running yet, so the wait isn't put on the SSH server.
+	assert.Equal(t, waitingForWorkloadStatus, status)
 }
 
 func TestRunAliveCheckEndsTheWaitWithTheBackendMessageWhenTheRunEnds(t *testing.T) {
@@ -522,7 +529,470 @@ func TestRunAliveCheckEndsTheWaitWithTheBackendMessageWhenTheRunEnds(t *testing.
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
 	require.NoError(t, err)
 
-	assert.EqualError(t, runAliveCheck(w, 42)(t.Context()), "run 42 ended (FAILED): USER_ERROR SSH_SERVER_START_FAILED: the image has no runnable /usr/sbin/sshd")
+	_, err = runAliveCheck(w, 42, false)(t.Context())
+	assert.EqualError(t, err, "run 42 ended (FAILED): USER_ERROR SSH_SERVER_START_FAILED: the image has no runnable /usr/sbin/sshd")
+}
+
+func TestRunAliveCheckKeepsItsStatusWhenAReadFails(t *testing.T) {
+	// A failed read says nothing about whether the run started, so the spinner keeps the status
+	// it last had, here AIR's own capacity message.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	reads := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		reads++
+		if reads == 2 {
+			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
+		}
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}, Tasks: []jobs.RunTask{{RunId: 43}}}
+	})
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": "STATUS: Waiting for GPU compute capacity to become available."}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	first, err := check(t.Context())
+	require.NoError(t, err)
+	second, err := check(t.Context())
+	require.NoError(t, err)
+
+	assert.Equal(t, waitingForComputeStatus, first)
+	assert.Equal(t, waitingForComputeStatus, second)
+}
+
+func TestRunAliveCheckRefreshesAIRsStatusEveryFewPolls(t *testing.T) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}, Tasks: []jobs.RunTask{{RunId: 43}}}
+	})
+	outputs := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		outputs++
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": "STATUS: Waiting for GPU compute capacity to become available."}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	for range statusMessageRefreshEveryNPolls + 1 {
+		status, err := check(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, waitingForComputeStatus, status)
+	}
+
+	assert.Equal(t, 2, outputs)
+}
+
+func TestRunAliveCheckKeepsAIRsStatusWhenItsReadFails(t *testing.T) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}, Tasks: []jobs.RunTask{{RunId: 43}}}
+	})
+	outputs := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		outputs++
+		if outputs > 1 {
+			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
+		}
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": "STATUS: Waiting for GPU compute capacity to become available."}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	// The second read, on the first refresh poll, fails.
+	for range statusMessageRefreshEveryNPolls + 1 {
+		status, err := check(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, waitingForComputeStatus, status)
+	}
+	assert.Equal(t, 2, outputs)
+}
+
+func TestRunAliveCheckReadsAIRsStatusAfreshForALaterWait(t *testing.T) {
+	// A run that goes back to waiting after it ran reads AIR's status afresh, not the earlier one.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	states := []jobs.RunLifeCycleState{jobs.RunLifeCycleStatePending, jobs.RunLifeCycleStateRunning, jobs.RunLifeCycleStatePending}
+	messages := []string{"STATUS: Waiting for GPU compute capacity to become available.", "", ""}
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		state := states[0]
+		states = states[1:]
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: state}, Tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: state}}}}
+	})
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		message := messages[0]
+		messages = messages[1:]
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": message}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	var got []string
+	for range 3 {
+		status, err := check(t.Context())
+		require.NoError(t, err)
+		got = append(got, status)
+	}
+
+	assert.Equal(t, []string{waitingForComputeStatus, "", waitingForWorkloadStatus}, got)
+}
+
+func TestRunAliveCheckReadsARequeuedAttemptsStatusAtOnce(t *testing.T) {
+	// A preempted attempt's requeued task run appears while the run stays pending, with no
+	// running poll between.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	polls := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		polls++
+		tasks := []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}}}
+		if polls > 1 {
+			tasks = []jobs.RunTask{
+				{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated}},
+				{RunId: 44, AttemptNumber: 1, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}},
+			}
+		}
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}, Tasks: tasks}
+	})
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(r testserver.Request) any {
+		message := ""
+		if r.URL.Query().Get("run_id") == "44" {
+			message = "STATUS: Waiting for GPU compute capacity to become available."
+		}
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": message}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	first, err := check(t.Context())
+	require.NoError(t, err)
+	second, err := check(t.Context())
+	require.NoError(t, err)
+
+	assert.Equal(t, waitingForWorkloadStatus, first)
+	assert.Equal(t, waitingForComputeStatus, second)
+}
+
+func TestRunAliveCheckFollowsARequeuedAttemptUnderARunningRun(t *testing.T) {
+	// The preempted attempt ended and its requeued task run waits for compute.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}, Tasks: []jobs.RunTask{
+			{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated}},
+			{RunId: 44, AttemptNumber: 1, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}},
+		}}
+	})
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": "STATUS: Waiting for GPU compute capacity to become available."}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+
+	status, err := runAliveCheck(w, 42, false)(t.Context())
+
+	require.NoError(t, err)
+	assert.Equal(t, waitingForComputeStatus, status)
+}
+
+func TestRunAliveCheckOfARunningRunShowsNothingWhenAReadFails(t *testing.T) {
+	// A reconnect knows its run is running: a failed first read must not say it waits.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+
+	status, err := runAliveCheck(w, 42, true)(t.Context())
+
+	require.NoError(t, err)
+	assert.Empty(t, status)
+}
+
+func TestRunAliveCheckOfAReconnectReadsNoStatusOnItsFirstPoll(t *testing.T) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}, Tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}}}
+	})
+	outputs := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		outputs++
+		return map[string]any{"ai_runtime_task_output": map[string]string{}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+
+	check := runAliveCheck(w, 42, true)
+
+	status, err := check(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, status)
+	// Its server is normally up, so the first fetch shouldn't wait on a status read.
+	assert.Zero(t, outputs)
+
+	// A second poll means the server wasn't up: AIR may still be waiting for capacity.
+	_, err = check(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, 1, outputs)
+}
+
+func TestRunAliveCheckRereadsACapacityMessageUnderAStartedRunEverySecondPoll(t *testing.T) {
+	// The Jobs run reads RUNNING throughout, so only AIR clearing its message shows the GPU came.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}, Tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}}}
+	})
+	messages := []string{"STATUS: Waiting for GPU compute capacity to become available.", ""}
+	reads := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		reads++
+		message := messages[0]
+		messages = messages[1:]
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": message}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	first, err := check(t.Context())
+	require.NoError(t, err)
+	second, err := check(t.Context())
+	require.NoError(t, err)
+	third, err := check(t.Context())
+	require.NoError(t, err)
+
+	assert.Equal(t, waitingForComputeStatus, first)
+	// The second poll keeps the message without a read; the third reads that AIR cleared it.
+	assert.Equal(t, waitingForComputeStatus, second)
+	assert.Empty(t, third)
+	assert.Equal(t, 2, reads)
+}
+
+func TestRunAliveCheckDropsTheOldMessageWhenATransitionReadFails(t *testing.T) {
+	// A run that starts belongs to a new status; a failed read must not keep the capacity text.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	polls := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		polls++
+		state := jobs.RunLifeCycleStatePending
+		if polls > 1 {
+			state = jobs.RunLifeCycleStateRunning
+		}
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: state}, Tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: state}}}}
+	})
+	outputs := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		outputs++
+		if outputs > 1 {
+			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
+		}
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": "STATUS: Waiting for GPU compute capacity to become available."}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	first, err := check(t.Context())
+	require.NoError(t, err)
+	second, err := check(t.Context())
+	require.NoError(t, err)
+
+	assert.Equal(t, waitingForComputeStatus, first)
+	assert.Empty(t, second)
+}
+
+func TestRunAliveCheckRetriesAFailedTransitionReadOnTheNextPoll(t *testing.T) {
+	// The run starts while AIR still waits for capacity; the read at the start fails once.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	polls := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		polls++
+		state := jobs.RunLifeCycleStatePending
+		if polls > 1 {
+			state = jobs.RunLifeCycleStateRunning
+		}
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: state}, Tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: state}}}}
+	})
+	outputs := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		outputs++
+		if outputs == 2 {
+			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
+		}
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": "STATUS: Waiting for GPU compute capacity to become available."}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	var got []string
+	for range 3 {
+		status, err := check(t.Context())
+		require.NoError(t, err)
+		got = append(got, status)
+	}
+
+	assert.Equal(t, []string{waitingForComputeStatus, "", waitingForComputeStatus}, got)
+	assert.Equal(t, 3, outputs)
+}
+
+func TestRunAliveCheckRetriesTheReadOfAChangeThatCameDuringARetry(t *testing.T) {
+	// The first read fails; the run starts on the next poll and that read fails too. The start
+	// gets its own retry.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	polls := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		polls++
+		state := jobs.RunLifeCycleStatePending
+		if polls > 1 {
+			state = jobs.RunLifeCycleStateRunning
+		}
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: state}, Tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: state}}}}
+	})
+	outputs := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		outputs++
+		if outputs <= 2 {
+			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
+		}
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": "STATUS: Waiting for GPU compute capacity to become available."}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	var got []string
+	for range 3 {
+		status, err := check(t.Context())
+		require.NoError(t, err)
+		got = append(got, status)
+	}
+
+	assert.Equal(t, []string{waitingForWorkloadStatus, "", waitingForComputeStatus}, got)
+	assert.Equal(t, 3, outputs)
+}
+
+func TestRunAliveCheckRetriesAFailedTransitionReadOnlyOnce(t *testing.T) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}, Tasks: []jobs.RunTask{{RunId: 43}}}
+	})
+	outputs := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		outputs++
+		return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42, false)
+
+	// The first read and its one retry fail; the next read waits for the normal refresh.
+	var reads []int
+	for range statusMessageRefreshEveryNPolls + 1 {
+		_, err := check(t.Context())
+		require.NoError(t, err)
+		reads = append(reads, outputs)
+	}
+	want := make([]int, statusMessageRefreshEveryNPolls+1)
+	for i := range want {
+		want[i] = 2
+	}
+	want[0], want[statusMessageRefreshEveryNPolls] = 1, 3
+	assert.Equal(t, want, reads)
+}
+
+func TestRunAliveCheckShowsAIRsStatusUntilTheRunStarts(t *testing.T) {
+	const capacity = "STATUS: Waiting for GPU compute capacity to become available."
+	for _, tc := range []struct {
+		name          string
+		state         jobs.RunLifeCycleState
+		tasks         []jobs.RunTask
+		statusMessage string
+		want          string
+	}{
+		{
+			// AIR's own status names the wait; the CLI infers nothing from the state.
+			name:          "pending with AIR's capacity status",
+			state:         jobs.RunLifeCycleStatePending,
+			tasks:         []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}}},
+			statusMessage: capacity,
+			want:          waitingForComputeStatus,
+		},
+		{
+			name:          "running with its task pending",
+			state:         jobs.RunLifeCycleStateRunning,
+			tasks:         []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}}},
+			statusMessage: capacity,
+			want:          waitingForComputeStatus,
+		},
+		{
+			// A waiting state alone doesn't say why, so the text stays neutral.
+			name:  "task waiting to retry, no status",
+			state: jobs.RunLifeCycleStateRunning,
+			tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateWaitingForRetry}}},
+			want:  waitingForWorkloadStatus,
+		},
+		{
+			name:  "pending with no task yet",
+			state: jobs.RunLifeCycleStatePending,
+			want:  waitingForWorkloadStatus,
+		},
+		{
+			// A queued run waits as much as a pending one: only a started one is the SSH phase.
+			name:  "queued run",
+			state: jobs.RunLifeCycleStateQueued,
+			tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateQueued}}},
+			want:  waitingForWorkloadStatus,
+		},
+		{
+			// The Jobs run can read RUNNING before AIR has its GPU: AIR's status still wins.
+			name:          "running while AIR waits for capacity",
+			state:         jobs.RunLifeCycleStateRunning,
+			tasks:         []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}},
+			statusMessage: capacity,
+			want:          waitingForComputeStatus,
+		},
+		{
+			// AIR clears its status once the workload runs: the server is starting, and the
+			// client's own text applies.
+			name:  "running",
+			state: jobs.RunLifeCycleStateRunning,
+			tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			t.Cleanup(server.Close)
+			server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+				return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: tc.state}, Tasks: tc.tasks}
+			})
+			server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+				return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": tc.statusMessage}}
+			})
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+			require.NoError(t, err)
+
+			status, err := runAliveCheck(w, 42, false)(t.Context())
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, status)
+		})
+	}
 }
 
 func TestRunStillUp(t *testing.T) {
@@ -839,6 +1309,27 @@ func TestRunSSHSessionInterrupted(t *testing.T) {
 	})
 }
 
+// A Ctrl-C at the node picker ends only the prompt, so ctx stays live. Nobody connected, so the run
+// is canceled and its scope deleted as for any interrupt, and the user is told.
+func TestRunSSHSessionInterruptedAtThePicker(t *testing.T) {
+	var calls sessionCalls
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &stdout, &stderr, cmdio.TestOptions{}))
+	w, tunnel := sessionFixture(t, &calls, fmt.Errorf("failed to connect: %w", cmdio.ErrCtrlC), true)
+
+	err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef"}, submitting(&calls, nil))
+
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	assert.Equal(t, sessionCalls{
+		submitted:    []string{"42"},
+		canceled:     []string{"42"},
+		deleted:      []string{"scope-1"},
+		deletedLocal: []string{"air-ssh-0123456789abcdef"},
+		recorded:     []string{"scope-1=42"},
+	}, calls)
+	assert.Contains(t, stderr.String(), interruptedBeforeConnect)
+}
+
 func TestPrepareSSHServerOrder(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -1148,7 +1639,7 @@ func TestReconnectRunAttachesWithTheRunsSession(t *testing.T) {
 		NotConnected: func(error) bool { return true },
 	}
 
-	err := reconnectRun(cmdio.MockDiscard(t.Context()), w, tunnel, 42, SSHServer{IDE: "vscode"})
+	err := reconnectRun(cmdio.MockDiscard(t.Context()), w, tunnel, 42, SSHServer{IDE: "vscode", Node: 2})
 
 	// The attach uses the session and CLI version of the run.
 	assert.EqualError(t, err, "no session")
@@ -1156,6 +1647,7 @@ func TestReconnectRunAttachesWithTheRunsSession(t *testing.T) {
 	assert.Equal(t, "0.290.0", got.Version)
 	assert.True(t, got.Reconnect)
 	assert.Equal(t, "vscode", got.IDE)
+	assert.Equal(t, 2, got.Node)
 	// A failed reconnect leaves the run up for the next one.
 	assert.Empty(t, canceled)
 }
@@ -1334,7 +1826,12 @@ func TestReconnectRunHintsAfterASession(t *testing.T) {
 	// no idle delay, so the run was started with --time-limit.
 	assert.True(t, connected)
 	assert.Contains(t, out.String(), "The run stays up until its time limit. To stop it now: databricks air cancel 42")
-	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42")
+	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42\n")
+
+	// A reconnect to another node hints that node again.
+	out.Reset()
+	require.NoError(t, reconnectRun(ctx, w, tunnel, 42, SSHServer{Node: 2, IDE: "vscode"}))
+	assert.Contains(t, out.String(), "To reconnect, open the IDE again. For a terminal: databricks air ssh --run 42 --node 2")
 }
 
 // A reconnect, perhaps from another machine, removes that machine's copy of the session's files
@@ -1374,6 +1871,50 @@ func TestRunSSHSessionHintsReconnect(t *testing.T) {
 	assert.Contains(t, out.String(), "The run ends once no client has been connected for 10 minutes, or at its time limit. To stop it now: databricks air cancel 42")
 	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42")
 	assert.Empty(t, calls.canceled)
+}
+
+// After `air ssh --node 1`, the reconnect hint names the node, so the copied command reaches the
+// node the session was on rather than node 0.
+func TestRunSSHSessionHintsReconnectToTheNode(t *testing.T) {
+	var calls sessionCalls
+	w, tunnel := sessionFixture(t, &calls, nil, false)
+	var out bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(nil, &out, &out))
+
+	require.NoError(t, runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef", Node: 1}, submitting(&calls, nil)))
+
+	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42 --node 1")
+}
+
+// A node picked in the picker, like one passed with --node, is named in the reconnect hint, after
+// a first session and after a --run reconnect.
+func TestReconnectHintNamesThePickedNode(t *testing.T) {
+	pickTwo := func(context.Context, int) (int, error) { return 2, nil }
+	connectAndPick := func(_ context.Context, _ *databricks.WorkspaceClient, server SSHServer) error {
+		_, err := server.ChooseNode(t.Context(), 3)
+		return err
+	}
+
+	var calls sessionCalls
+	w, tunnel := sessionFixture(t, &calls, nil, false)
+	tunnel.Connect = connectAndPick
+	var out bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(nil, &out, &out))
+	require.NoError(t, runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef", ChooseNode: pickTwo}, submitting(&calls, nil)))
+	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42 --node 2")
+
+	rw := reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), stagedEnv(t,
+		envVarEntry{Name: sshSessionIDEnvVar, Value: "air-ssh-0123456789abcdef"},
+		envVarEntry{Name: sshCLIVersionEnvVar, Value: "0.290.0"},
+	), nil)
+	rtunnel := SSHTunnel{
+		Check:        func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		Connect:      connectAndPick,
+		NotConnected: func(error) bool { return false },
+	}
+	out.Reset()
+	require.NoError(t, reconnectRun(ctx, rw, rtunnel, 42, SSHServer{ChooseNode: pickTwo}))
+	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42 --node 2")
 }
 
 // The first session sends the idle delay only without --time-limit, so its presence in the staged

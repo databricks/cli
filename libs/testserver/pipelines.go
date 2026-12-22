@@ -1,12 +1,15 @@
 package testserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
@@ -21,6 +24,7 @@ func (s *FakeWorkspace) PipelineGet(pipelineId string) Response {
 			Body:       map[string]string{"message": fmt.Sprintf("The specified pipeline %s was not found.", pipelineId)},
 		}
 	}
+	value.RunAsUserName = s.pipelineRunAsUserName(value)
 	return Response{
 		Body: value,
 	}
@@ -62,7 +66,7 @@ func (s *FakeWorkspace) PipelineList(req Request) Response {
 			CreatorUserName: p.CreatorUserName,
 			Name:            p.Name,
 			PipelineId:      p.PipelineId,
-			RunAsUserName:   p.RunAsUserName,
+			RunAsUserName:   s.pipelineRunAsUserName(p),
 			State:           p.State,
 		})
 	}
@@ -132,7 +136,7 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 
 	pipelineId := nextUUID()
 	r.PipelineId = pipelineId
-	r.CreatorUserName = "tester@databricks.com"
+	r.CreatorUserName = userForToken(req.Token).UserName
 	r.LastModified = nowMilli()
 	r.Name = r.Spec.Name
 	// run_as is on CreatePipeline, not PipelineSpec, so the spec decode drops it. The backend
@@ -140,7 +144,6 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	if create.RunAs != nil {
 		r.RunAs = create.RunAs
 	}
-	r.RunAsUserName = "tester@databricks.com"
 	r.State = "IDLE"
 	r.EffectivePublishingMode = pipelines.PublishingModeDefaultPublishingMode
 
@@ -163,6 +166,19 @@ func validatePipelineRunAs(runAs *pipelines.RunAs) *Response {
 	resp := apiError(400, "INVALID_PARAMETER_VALUE",
 		"run_as object must have user_name, service_principal_name or group_name fields filled.")
 	return &resp
+}
+
+// pipelineRunAsUserName returns what the Pipelines API reports as a pipeline's
+// run_as_user_name: the user or service principal (its application ID) that run_as names,
+// else the pipeline's owner. GET and list derive it on each read, so that an owner change
+// through the Permissions API shows on the next read. A group in run_as is not modeled and
+// leaves the owner. Call with s.mu held.
+func (s *FakeWorkspace) pipelineRunAsUserName(p pipelines.GetPipelineResponse) string {
+	owner := s.objectOwner("pipelines", p.PipelineId)
+	if p.RunAs == nil {
+		return owner
+	}
+	return cmp.Or(p.RunAs.UserName, p.RunAs.ServicePrincipalName, owner)
 }
 
 func setSpecDefaults(spec *pipelines.PipelineSpec, pipelineId string) {
@@ -267,6 +283,22 @@ func (s *FakeWorkspace) PipelineStartUpdate(req Request, pipelineId string) Resp
 		FullRefreshSelectionByPath: start.FullRefreshSelectionByPath,
 	}
 
+	cause := start.Cause
+	if cause == "" {
+		cause = pipelines.StartUpdateCauseApiCall
+	}
+	// The API logs a create_update event for each update it starts. It isn't a progress
+	// event, so the progress output of bundle run and pipelines run leaves it out.
+	s.PipelineEventLog[pipelineId] = append(s.PipelineEventLog[pipelineId], pipelines.PipelineEvent{
+		Id:            nextUUID(),
+		EventType:     "create_update",
+		Level:         pipelines.EventLevelInfo,
+		MaturityLevel: pipelines.MaturityLevelStable,
+		Message:       fmt.Sprintf("Update %s started by %s.", updateId, cause),
+		Origin:        &pipelines.Origin{PipelineId: pipelineId, UpdateId: updateId},
+		Timestamp:     time.UnixMilli(req.nowMilli()).UTC().Format("2006-01-02T15:04:05.000Z"),
+	})
+
 	return Response{
 		Body: pipelines.StartUpdateResponse{
 			UpdateId: updateId,
@@ -288,7 +320,10 @@ func (s *FakeWorkspace) PipelineApplyEnvironment(pipelineId string) Response {
 	return Response{Body: pipelines.ApplyEnvironmentRequestResponse{}}
 }
 
-func (s *FakeWorkspace) PipelineEvents(pipelineId string) Response {
+// PipelineEvents lists the events of a pipeline that the request's filter selects, the most
+// recent first unless order_by asks for timestamp asc, max_results at a time. The token of
+// a next page carries the filter and order_by of the first request.
+func (s *FakeWorkspace) PipelineEvents(req Request, pipelineId string) Response {
 	defer s.LockUnlock()()
 
 	_, exists := s.Pipelines[pipelineId]
@@ -299,11 +334,148 @@ func (s *FakeWorkspace) PipelineEvents(pipelineId string) Response {
 		}
 	}
 
-	return Response{
-		Body: map[string]any{
-			"events": []pipelines.PipelineEvent{},
-		},
+	query := req.URL.Query()
+	pageQuery := query
+	if token := query.Get("page_token"); token != "" {
+		parsed, err := url.ParseQuery(token)
+		if err != nil || !parsed.Has("offset") {
+			return apiError(400, "INVALID_PARAMETER_VALUE", "Invalid page_token")
+		}
+		// Staging accepted matching fields and rejected a changed filter.
+		// See https://github.com/databricks/cli/pull/9161#issuecomment-7930056188.
+		if query.Has("filter") && !slices.Equal(query["filter"], parsed["filter"]) {
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				"When providing a page token and a filter, "+
+					"the filter must match the filter represented by the page token.")
+		}
+		// The staging requests didn't change order_by, so keep the API reference's
+		// error for that case.
+		if query.Has("order_by") && !slices.Equal(query["order_by"], parsed["order_by"]) {
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				"page_token is mutually exclusive with all fields "+
+					"in this request except max_results")
+		}
+		pageQuery = parsed
 	}
+
+	matches, err := parsePipelineEventFilter(pageQuery.Get("filter"))
+	if err == nil && len(pageQuery["order_by"]) > 1 {
+		err = fmt.Errorf("unsupported order_by: %v", pageQuery["order_by"])
+	}
+	order := strings.ToLower(pageQuery.Get("order_by"))
+	if err == nil && order != "" && order != "timestamp asc" && order != "timestamp desc" {
+		err = fmt.Errorf("unsupported order_by: %s", order)
+	}
+	if err != nil {
+		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
+	}
+
+	log := s.PipelineEventLog[pipelineId]
+	events := make([]pipelines.PipelineEvent, 0, len(log))
+	for _, event := range log {
+		if matches(event) {
+			events = append(events, event)
+		}
+	}
+	if order != "timestamp asc" {
+		slices.Reverse(events)
+	}
+
+	// pageByOffset reads the page's offset from page_token.
+	offsetQuery := url.Values{"max_results": query["max_results"], "page_token": pageQuery["offset"]}
+	offsetReq := req
+	offsetReq.URL = &url.URL{RawQuery: offsetQuery.Encode()}
+	page, nextOffset, invalid := pageByOffset(offsetReq, events, "max_results")
+	if invalid != nil {
+		return *invalid
+	}
+	body := map[string]any{"events": page}
+	if nextOffset != "" {
+		next := url.Values{"offset": {nextOffset}}
+		for _, key := range []string{"filter", "order_by"} {
+			if values, ok := pageQuery[key]; ok {
+				next[key] = values
+			}
+		}
+		body["next_page_token"] = next.Encode()
+	}
+	return Response{Body: body}
+}
+
+// pipelineEventFilterRegexps holds the patterns of parsePipelineEventFilter: a term, the AND
+// between terms, and a quoted value of an in list.
+var pipelineEventFilterRegexps = sync.OnceValue(func() struct{ term, and, quoted *regexp.Regexp } {
+	return struct{ term, and, quoted *regexp.Regexp }{
+		term:   regexp.MustCompile(`^(update_id|level|event_type|timestamp)\s*(=|>=|<=|>|<|in)\s*(?:'([^']*)'|\(\s*('[^']*'(?:\s*,\s*'[^']*')*)\s*\))$`),
+		and:    regexp.MustCompile(`\s+AND\s+`),
+		quoted: regexp.MustCompile(`'([^']*)'`),
+	}
+})
+
+// parsePipelineEventFilter parses the terms of the events API's filter that the CLI sends,
+// joined by AND: update_id, level or event_type compared with = to a value or with in to a
+// list of values, and timestamp compared to a value. It rejects other terms instead of
+// ignoring them.
+func parsePipelineEventFilter(filter string) (func(event pipelines.PipelineEvent) bool, error) {
+	filter = strings.TrimSpace(filter)
+	if filter == "" {
+		return func(pipelines.PipelineEvent) bool { return true }, nil
+	}
+	re := pipelineEventFilterRegexps()
+	var checks []func(event pipelines.PipelineEvent) bool
+	for _, text := range re.and.Split(filter, -1) {
+		m := re.term.FindStringSubmatch(text)
+		isList := m != nil && m[4] != ""
+		if m == nil || isList != (m[2] == "in") || (m[1] != "timestamp" && m[2] != "=" && m[2] != "in") {
+			return nil, fmt.Errorf("unsupported filter: %s", filter)
+		}
+		field, op, values := m[1], m[2], []string{m[3]}
+		if isList {
+			values = nil
+			for _, quoted := range re.quoted.FindAllStringSubmatch(m[4], -1) {
+				values = append(values, quoted[1])
+			}
+		}
+		checks = append(checks, func(event pipelines.PipelineEvent) bool {
+			var value string
+			switch field {
+			case "update_id":
+				if event.Origin != nil {
+					value = event.Origin.UpdateId
+				}
+			case "level":
+				value = string(event.Level)
+			case "event_type":
+				value = event.EventType
+			case "timestamp":
+				value = event.Timestamp
+			}
+			// Timestamps compare as text, which orders the fake's fixed-width RFC 3339 times.
+			c := strings.Compare(value, values[0])
+			switch op {
+			case "in":
+				return slices.Contains(values, value)
+			case ">":
+				return c > 0
+			case ">=":
+				return c >= 0
+			case "<":
+				return c < 0
+			case "<=":
+				return c <= 0
+			default:
+				return c == 0
+			}
+		})
+	}
+	return func(event pipelines.PipelineEvent) bool {
+		for _, check := range checks {
+			if !check(event) {
+				return false
+			}
+		}
+		return true
+	}, nil
 }
 
 func (s *FakeWorkspace) PipelineGetUpdate(pipelineId, updateId string) Response {

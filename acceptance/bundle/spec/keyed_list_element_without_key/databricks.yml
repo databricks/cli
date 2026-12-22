@@ -1,0 +1,48 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    tasks_without_key:
+      name: tasks_without_key
+      tasks:
+        - existing_cluster_id: cluster-1
+          notebook_task:
+            notebook_path: /Workspace/first
+        - existing_cluster_id: cluster-1
+          notebook_task:
+            notebook_path: /Workspace/second
+        - existing_cluster_id: cluster-1
+          notebook_task:
+            notebook_path: /Workspace/third
+    job_clusters_without_key:
+      name: job_clusters_without_key
+      job_clusters:
+        - new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
+            num_workers: 1
+        - new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.2xlarge
+            num_workers: 2
+    parameters_without_name:
+      name: parameters_without_name
+      parameters:
+        - default: first
+        - default: second
+  apps:
+    app_without_name:
+      name: test-app
+      source_code_path: .
+      resources:
+        - description: first
+          secret:
+            scope: scope-a
+            key: key-a
+            permission: READ
+        - description: second
+          secret:
+            scope: scope-b
+            key: key-b
+            permission: READ

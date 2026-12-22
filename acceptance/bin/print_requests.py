@@ -200,6 +200,72 @@ def filter_requests(
     return filtered_requests
 
 
+def range_of(req):
+    """Return the (start, end) of a request's "Range: bytes=START-END" header, or None.
+
+    >>> range_of({"headers": {"Range": ["bytes=10-19"]}})
+    (10, 19)
+    >>> range_of({"headers": {"Range": ["bytes=10-"]}}) is None
+    True
+    >>> range_of({"method": "GET"}) is None
+    True
+    """
+    values = (req.get("headers") or {}).get("Range") or []
+    if len(values) != 1 or not values[0].startswith("bytes="):
+        return None
+    start, _, end = values[0].removeprefix("bytes=").partition("-")
+    if not start.isdigit() or not end.isdigit():
+        return None
+    return int(start), int(end)
+
+
+def drop_resumed_ranges(requests):
+    """Drop a ranged request that resumes another: same method and path, same range end, a later start.
+
+    A download whose connection breaks mid-body asks for the rest of the range from the byte it
+    reached. Where it breaks depends on the OS and the load (macOS can fail a loopback write with
+    ENOBUFS), so a golden of these requests would change from run to run.
+
+    >>> req = lambda r: {"method": "GET", "path": "/f", "headers": {"Range": [r]}}
+    >>> [x["headers"]["Range"][0] for x in drop_resumed_ranges([req("bytes=0-9"), req("bytes=4-9"), req("bytes=10-19")])]
+    ['bytes=0-9', 'bytes=10-19']
+    >>> len(drop_resumed_ranges([req("bytes=0-9"), req("bytes=0-9")]))
+    2
+    """
+    starts = {}
+    for req in requests:
+        r = range_of(req)
+        if r is not None:
+            key = (req.get("method"), req.get("path"), r[1])
+            starts[key] = min(starts.get(key, r[0]), r[0])
+    result = []
+    for req in requests:
+        r = range_of(req)
+        if r is not None and r[0] > starts[(req.get("method"), req.get("path"), r[1])]:
+            continue
+        result.append(req)
+    return result
+
+
+def del_query(requests, keys):
+    """Delete the query parameters named in keys from each request, before any sorting.
+
+    A volatile parameter such as expire_time is masked in the output, but --sort compares raw
+    records, so two files' requests would sort by the second their URL was minted in.
+
+    acceptance/selftest/print_requests_del_query checks that main() deletes them before sorting.
+
+    >>> del_query([{"method": "POST", "q": {"expire_time": "T", "path": "/a"}}, {"method": "GET"}], ["expire_time"])
+    [{'method': 'POST', 'q': {'path': '/a'}}, {'method': 'GET'}]
+    """
+    for req in requests:
+        query = req.get("q")
+        if isinstance(query, dict):
+            for key in keys:
+                query.pop(key, None)
+    return requests
+
+
 def summary_line(req):
     """Format a request as "METHOD path key=value ...", query keys sorted.
 
@@ -317,6 +383,11 @@ def main():
         action="store_true",
         help="Collapse consecutive duplicate requests (like uniq), e.g. repeated GET polls",
     )
+    parser.add_argument(
+        "--drop-resumes",
+        action="store_true",
+        help="Drop ranged requests that resume a broken one from the byte it reached. See drop_resumed_ranges.",
+    )
     parser.add_argument("--method", metavar="METHOD", help="Only show requests with this HTTP method (e.g. DELETE)")
     parser.add_argument("--oneline", action="store_true", help="Print output with one request per line")
     parser.add_argument(
@@ -357,6 +428,14 @@ def main():
         "drop operation sequence_ids, so a test reads the same whether or not the CLI merged them. "
         "See fold_pending_operation_writes.",
     )
+    parser.add_argument(
+        "--del-query",
+        action="append",
+        default=[],
+        metavar="KEYS",
+        help="Comma-separated query parameters to delete from each request (repeatable), before "
+        "--sort, so a volatile parameter such as expire_time doesn't decide the order.",
+    )
     parser.add_argument("--fname", default=os.environ["OUT_REQUESTS"])
     args = parser.parse_args()
 
@@ -382,9 +461,12 @@ def main():
         return
 
     requests = split_batch_operation_updates(read_json_many(data))
+    del_query(requests, [key for group in args.del_query for key in group.split(",")])
     filtered_requests = filter_requests(
         requests, args.path_filters, args.get, args.sort, args.unique, args.method, args.dms
     )
+    if args.drop_resumes:
+        filtered_requests = drop_resumed_ranges(filtered_requests)
     if args.fold_pending:
         filtered_requests = fold_pending_operation_writes(filtered_requests)
 

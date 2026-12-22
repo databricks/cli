@@ -35,8 +35,10 @@ type AttachOptions struct {
 	// The first server found under the name is used, so a name is reused only for a name read back
 	// from a run that is still up and was started by the caller.
 	ConnectionName string
-	// Returns an error once the server can no longer come up, for example when its run ended.
-	Check func(ctx context.Context) error
+	// Returns an error once the server can no longer come up, for example when its run ended, and
+	// what the wait is for, shown instead of "Waiting for the SSH server to start..." when not empty,
+	// for example while the run waits for compute.
+	Check func(ctx context.Context) (status string, err error)
 	// Includes the time the run waits for compute.
 	Timeout time.Duration
 	// "vscode" or "cursor"; empty for a terminal session.
@@ -51,6 +53,9 @@ type AttachOptions struct {
 	ServerVersion string
 	// The server was started by an earlier session: see client.ClientOptions.Reconnect.
 	Reconnect bool
+	// The node of a multi-node session: see client.ClientOptions.Node and ChooseNode.
+	Node       int
+	ChooseNode func(ctx context.Context, nodeCount int) (int, error)
 }
 
 // CheckAttach runs `ssh connect`'s pre-compute checks, so a session that can't work fails early.
@@ -157,6 +162,8 @@ func attachOptions(profile string, a AttachOptions) (client.ClientOptions, error
 		ExternalServerTimeout: a.Timeout,
 		ServerVersion:         a.ServerVersion,
 		Reconnect:             a.Reconnect,
+		Node:                  a.Node,
+		ChooseNode:            a.ChooseNode,
 		ShutdownDelay:         defaultShutdownDelay,
 		MaxClients:            defaultMaxClients,
 		HandoverTimeout:       defaultHandoverTimeout,

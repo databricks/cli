@@ -1,0 +1,9 @@
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/providers/[UUID]",
+  "body": {
+    "provider": {}
+  }
+}

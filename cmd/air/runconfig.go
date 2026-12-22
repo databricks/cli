@@ -574,7 +574,7 @@ func (c *codeSourceConfig) validate() error {
 
 // snapshotSourceConfig describes a local directory to tar and upload.
 type snapshotSourceConfig struct {
-	RootPath     string   `yaml:"root_path" help:"Root of the code source to archive. A git-pinned subdirectory packages only that subtree." required:"when code_source is set"`
+	RootPath     string   `yaml:"root_path" help:"Code directory to archive, with relative paths resolved from the workload YAML's directory. A git-pinned subdirectory packages only that subtree." required:"when code_source is set"`
 	RemoteVolume *string  `yaml:"remote_volume" help:"Volume to upload the archive to. Must start with /Volumes/."`
 	Git          *gitRef  `yaml:"git" help:"Pin the snapshot to a specific git revision."`
 	IncludePaths []string `yaml:"include_paths" help:"Restrict the archive to these paths, relative to root_path and without \"..\". Omit to include everything."`
@@ -1054,13 +1054,13 @@ func renderConfigField(w io.Writer, command string, f configField, computeOption
 	showDocs := true
 	if fieldUsesComputeOptions(f.path) && computeOptions != nil {
 		showDocs = len(computeOptions) == 0
-		heading := "Supported accelerator types:"
+		heading := "Supported accelerator types in this workspace:"
 		if f.path == "config.compute.num_accelerators" {
-			heading = "Supported num_accelerators by accelerator type:"
+			heading = "Supported num_accelerators by accelerator type in this workspace:"
 		}
 		fmt.Fprintf(w, "\n  %s\n", heading)
 		if len(computeOptions) == 0 {
-			fmt.Fprintln(w, "    No accelerator types are currently available for AI Runtime in this workspace.")
+			fmt.Fprintln(w, "    No accelerator types are supported for AI Runtime in this workspace.")
 		}
 		for _, option := range computeOptions {
 			description := formatPerNodeAcceleratorCount(option)
@@ -1165,7 +1165,7 @@ var configDocsBases = []struct{ cloud, base, markdownSuffix string }{
 
 // configFieldGroupOrder lists help headings from most to least commonly needed.
 // Ungrouped fields come first; unlisted groups follow in declaration order.
-var configFieldGroupOrder = []string{"", "Workload", "Execution", "MLflow tracking", "Access and cost attribution", "Provisioned capacity (optional)"}
+var configFieldGroupOrder = []string{"", "Workload", "Execution", "MLflow tracking", "Access and cost attribution", "GPU Pools (optional)"}
 
 // groupFieldsRequiredFirst returns the visible fields under one heading, with
 // required fields first so a reader sees what every config must set.

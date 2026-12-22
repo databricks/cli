@@ -52,6 +52,10 @@ type climodMethod struct {
 type climodPagination struct {
 	Iterator string `json:"iterator"`
 	Item     string `json:"item"`
+
+	// Offset is the JSON name of the request field that the iterator pages by, set only
+	// for a method that pages by offset, which in sdk-go is a SCIM list.
+	Offset string `json:"offset,omitempty"`
 }
 
 // climodWaiter is the waiter that a method of sdk-go returns, which polls another method
@@ -129,7 +133,8 @@ func isAccountID(path string) bool {
 // that --json decodes, so the path and the body have one value. The command sets the
 // positional argument after --json, so the argument replaces the value that --json gives
 // the field, and sdk-go sends the argument in both. The classic command sends the
-// argument in the path and the --json value in the body.
+// argument in the path and the --json value in the body, or no value when the classic
+// body lacks the field, which --json then drops on both SDKs.
 func (p *modularPlanner) planPathParam(
 	cm *climodMethod, body *FieldPlan, f *FieldJSON, path string,
 ) (FieldPlan, classicOnly) {
@@ -162,27 +167,6 @@ func (p *modularPlanner) planPathParam(
 	return fp, ""
 }
 
-// pathParamInJSON returns why the command stays classic-only when sdk-go renames path
-// parameter name to path, such as name to name_arg, and the message that --json decodes,
-// jsonSchema, still has a field with the old name that the classic schema classicKey
-// lacks, or "". sdk-go would send that second field, as a rename for example, which the
-// classic command never sends. The field of a path parameter that sdk-go nests in the
-// body, such as policy.policy_id, passes, since the classic body holds it too, with the
-// difference that planPathParam names.
-func (p *modularPlanner) pathParamInJSON(
-	name, path, jsonSchema, classicKey string,
-) classicOnly {
-	if path == name {
-		return ""
-	}
-	mf := p.field(jsonSchema, name)
-	if mf == nil || p.classic[classicKey].Fields[name] != nil {
-		return ""
-	}
-	return classicOnlyf("path parameter %s is %s in sdk-go, whose --json also takes "+
-		"a field %s, which the classic --json drops", name, path, name)
-}
-
 // ModularPlan is how a command calls the modular Go SDK.
 type ModularPlan struct {
 	// Group is the command's group as sdkgo.NewCommand names it.
@@ -195,13 +179,19 @@ type ModularPlan struct {
 	// or nil when the request itself is the body.
 	Body *FieldPlan
 
-	// JSONSchema is the climod key of the message that --json decodes into, or "" for a
-	// command without --json.
-	JSONSchema string
+	// JSONRoot is the view of the message that --json decodes into as the legacy
+	// command's --json schema, or the zero view for a command without --json, and
+	// JSONViews holds it and each view of a message that its fields reach. The group's
+	// mapping leaves out the fields that a view omits, such as the account_id of an
+	// account request or a field of the path, so --json warns about each one as an
+	// unknown field and drops it, as the classic command does.
+	JSONRoot  jsonView
+	JSONViews map[jsonView]*jsonViewFields
 
-	// Flags, Args and Required are the request fields that the flags and the positional
-	// arguments set, and the required scalar fields that the request sends as their zero
-	// value when nothing sets them, as the classic SDK sends them.
+	// Flags and Args are the request fields that the flags and the positional arguments
+	// set; an Unscannable argument sets nothing. Required is the required scalar and
+	// message fields that the request sends as their zero value or an empty message when
+	// nothing sets them, as the classic SDK sends them.
 	Flags    []FlagPlan
 	Args     []FieldPlan
 	Required []FieldPlan
@@ -244,7 +234,9 @@ type WaitBinding struct {
 	Request *sdkgo.Field
 }
 
-// FieldPlan is a scalar field of an sdk-go request that an input sets.
+// FieldPlan is a field of an sdk-go request: a scalar that an input sets, a message or a
+// list that a positional argument names but can't set, or a required field that the
+// request sends when nothing sets it.
 type FieldPlan struct {
 	// Field is cli_v1's field.
 	Field *FieldJSON
@@ -261,8 +253,13 @@ type FieldPlan struct {
 	Climod *sdkgo.Field
 
 	// GoType is the field's Go type, a scalar type or the climod key of an enum, or
-	// sdkGoTime for a timestamp.
+	// sdkGoTime for a timestamp, or the climod key of the message for a required
+	// message field, or "" when Unscannable.
 	GoType string
+
+	// Unscannable reports a positional argument of a message or a list, which the classic
+	// command reads with fmt.Sscan, which fails on it.
+	Unscannable bool
 }
 
 // sameField reports whether fp and other set the same field of sdk-go's request.
@@ -326,6 +323,12 @@ type ListPlan struct {
 
 	// Item is the climod key of an item.
 	Item string
+
+	// StartIndex and Count are the Go fields of the offset and the page size of a SCIM
+	// list, which sdkgo.SCIMFirstPage sets before the iterator runs, or "" for a list that
+	// doesn't page by offset.
+	StartIndex string
+	Count      string
 }
 
 // PromptPlan is how a command's name prompt lists names through sdk-go.
@@ -359,6 +362,15 @@ type classicOnly string
 
 func classicOnlyf(format string, args ...any) classicOnly {
 	return classicOnly(fmt.Sprintf(format, args...))
+}
+
+// classicPagedReads gives, by join key, why a command stays classic-only when the
+// classic SDK's method reads every page of the response and merges them, where sdk-go's
+// method returns one page, so the modular command would print only part of it.
+var classicPagedReads = map[string]classicOnly{
+	// The API returns 100 elements of each of a job's arrays a page.
+	"GET /api/2.2/jobs/get": "the classic SDK's Jobs.Get merges every page of the job's " +
+		"tasks, job_clusters, parameters and environments, and sdk-go's GetJob returns one",
 }
 
 // modularPlanner plans the commands of one batch.
@@ -471,6 +483,24 @@ func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, classicOnly) {
 	return cm, ""
 }
 
+// jsonView is how --json sees the sdk-go message Climod: as the classic schema Classic,
+// or whole when no classic schema describes it and Classic is "". One message can have
+// several views, such as a settings message that a create request holds with fewer
+// fields than an update request does.
+type jsonView struct {
+	Climod  string
+	Classic string
+}
+
+// jsonViewFields is what a view keeps of its message.
+type jsonViewFields struct {
+	// Omits are the fields of the message that the classic schema lacks.
+	Omits []string
+
+	// Refs give the view of each kept field that holds a message, or messages.
+	Refs map[string]jsonView
+}
+
 // plan returns how method m of service s calls the modular Go SDK, or why it can't.
 func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, classicOnly) {
 	// A hook can change anything about the command, so the modular path needs its own,
@@ -479,6 +509,9 @@ func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, clas
 	if file, ok := hooks[m.CamelName()]; ok && hooks[m.CamelName()+"Modular"] == "" {
 		return nil, classicOnlyf(
 			"the override hook in %s has no modular counterpart", file)
+	}
+	if reason, ok := classicPagedReads[joinKey(m.Verb, m.Path)]; ok {
+		return nil, reason
 	}
 	plan, reason := p.planCall(s, m)
 	if reason != "" {
@@ -530,29 +563,25 @@ func (p *modularPlanner) planCall(
 		bodySchema = mf.Ref
 	}
 
-	// classicJSON is the classic schema that the legacy command's --json decodes into.
-	var classicJSON string
 	if m.HasJSONFlag() {
-		classicJSON = pkg + "." + m.Request.PascalName
+		// classicJSON is the classic schema that the legacy command's --json decodes into.
+		classicJSON := pkg + "." + m.Request.PascalName
 		if m.RequestBodyField != nil {
 			classicJSON = pkg + "." + m.RequestBodyField.Entity.PascalName
 		}
-		if reason := p.missing("request", classicJSON, bodySchema); reason != "" {
+		plan.JSONViews = map[jsonView]*jsonViewFields{}
+		reason := p.missing("request", classicJSON, bodySchema, plan.JSONViews)
+		if reason != "" {
 			return nil, reason
 		}
-		plan.JSONSchema = bodySchema
+		plan.JSONRoot = jsonView{Climod: bodySchema, Classic: classicJSON}
 	}
 
 	// target returns the plan of request field f, which the body's message holds when
 	// cli_v1 sends it in the body, and sdk-go's path names when it is a path parameter.
 	target := func(f *FieldJSON) (FieldPlan, classicOnly) {
 		if f.IsPath {
-			path := pathFields[f.Name]
-			fp, reason := p.planPathParam(cm, plan.Body, f, path)
-			if reason == "" && plan.JSONSchema != "" {
-				reason = p.pathParamInJSON(f.Name, path, plan.JSONSchema, classicJSON)
-			}
-			return fp, reason
+			return p.planPathParam(cm, plan.Body, f, pathFields[f.Name])
 		}
 		inBody := m.RequestBodyField != nil && !f.IsQuery
 		schema := cm.Request
@@ -582,6 +611,9 @@ func (p *modularPlanner) planCall(
 		plan.Flags = append(plan.Flags, flag)
 	}
 
+	// The classic command skips an argument of the request body with --json, also behind
+	// a name prompt, but the modular path plans the skip only on a command without one.
+	skippedWithJSON := m.HasJSONFlag() && !s.HasNamePrompt(m)
 	for _, f := range m.RequiredPositionalArguments {
 		fp, reason := target(f)
 		if reason != "" {
@@ -596,7 +628,12 @@ func (p *modularPlanner) planCall(
 					"which flag --%s also sets", f.Name, pathFields[f.Name], flag.Name)
 			}
 		}
-		if reason := p.planScalar(&fp); reason != "" {
+		if f.Entity.IsObject || f.Entity.ArrayValue != nil {
+			reason = planUnscannable(&fp, skippedWithJSON && f.IsRequestBodyField)
+		} else {
+			reason = p.planScalar(&fp)
+		}
+		if reason != "" {
 			return nil, classicOnlyf("positional argument %s: %s", f.Name, reason)
 		}
 		plan.Args = append(plan.Args, fp)
@@ -614,8 +651,15 @@ func (p *modularPlanner) planCall(
 		if reason != "" {
 			return nil, reason
 		}
-		if fp.Climod.Pointer && fp.Climod.OneofVariant == "" && isScalar(fp.Climod) {
+		if !fp.Climod.Pointer || fp.Climod.OneofVariant != "" {
+			continue
+		}
+		switch {
+		case isScalar(fp.Climod):
 			fp.GoType = goType(fp.Climod)
+			plan.Required = append(plan.Required, fp)
+		case isMessage(fp.Climod):
+			fp.GoType = fp.Climod.Ref
 			plan.Required = append(plan.Required, fp)
 		}
 	}
@@ -640,7 +684,7 @@ func (p *modularPlanner) planCall(
 			return nil, classicOnlyf("sdk-go's %s has no JSON methods", cm.Response)
 		}
 		classicKey := pkg + "." + m.Response.PascalName
-		if reason := p.missing("response", classicKey, cm.Response); reason != "" {
+		if reason := p.missing("response", classicKey, cm.Response, nil); reason != "" {
 			return nil, reason
 		}
 		if m.Pagination != nil {
@@ -681,7 +725,7 @@ func (p *modularPlanner) planWait(
 	}
 	object := cm.Wait.Result
 	classicKey := pkg + "." + w.Poll.Response.PascalName
-	if reason := p.missing("polled object", classicKey, object); reason != "" {
+	if reason := p.missing("polled object", classicKey, object, nil); reason != "" {
 		return nil, reason
 	}
 	status, reason := p.waitPath("status", object, w.StatusPath)
@@ -842,6 +886,18 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		return p.planEnum(fp)
 	}
 	classic := classicGoType(e)
+	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeBytes {
+		// The server takes text that sdk-go can't send as given, such as an etag that isn't
+		// standard base64, so planning the field needs a decode that takes what the server
+		// takes (DECO-30661). sdk-go leaves out only a nil value, so the decode also decides
+		// whether an empty value goes out: the classic command sends "script": "" and leaves
+		// out an empty etag. Only a flag or a positional argument stays classic-only: walk
+		// compares only messages, enums and float32s, so a bytes field that only --json sets
+		// doesn't keep its command classic-only, and --json decodes it with encoding/json.
+		return classicOnlyf("request field %s is a string in the classic SDK, "+
+			"which sends the text as given, and bytes in sdk-go, "+
+			"which sends them as canonical base64", fp.Field.Name)
+	}
 	sdkGo := goType(fp.Climod)
 	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeTimestamp {
 		return classicOnlyf("request field %s is a string in the classic SDK, "+
@@ -868,6 +924,28 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		return typeMismatch(fp.Field.Name, classic, describe(fp.Climod))
 	}
 	fp.GoType = sdkGo
+	return ""
+}
+
+// planUnscannable marks fp, a positional argument of a message or a list, Unscannable,
+// when its sdk-go field holds one too: the classic command fails on it without --json,
+// and the modular one fails the same way. skippedWithJSON reports that --json skips the
+// argument on a command without a name prompt. Otherwise the command stays classic-only,
+// also where the classic one skips the argument behind its name prompt.
+func planUnscannable(fp *FieldPlan, skippedWithJSON bool) classicOnly {
+	kind, want := "message", sdkgo.JSONTypeObject
+	if fp.Field.Entity.ArrayValue != nil {
+		kind, want = "list", sdkgo.JSONTypeArray
+	}
+	if fp.Climod.Type != want {
+		return typeMismatch(fp.Field.Name, kind, describe(fp.Climod))
+	}
+	if !skippedWithJSON {
+		return classicOnlyf("request field %s is a %s, which the modular path plans only "+
+			"as a request body field of a command with --json and no name prompt",
+			fp.Field.Name, kind)
+	}
+	fp.Unscannable = true
 	return ""
 }
 
@@ -950,7 +1028,7 @@ func (p *modularPlanner) operationMismatch(
 		// Both SDKs name the result after its proto message, and cli.json doesn't name
 		// the classic one.
 		classicKey := pkg + op.Result[strings.LastIndex(op.Result, "."):]
-		return p.missing("result", classicKey, op.Result)
+		return p.missing("result", classicKey, op.Result, nil)
 	}
 	return ""
 }
@@ -962,7 +1040,25 @@ func (p *modularPlanner) planList(
 	cm *climodMethod, pg *PaginationJSON,
 ) (*ListPlan, classicOnly) {
 	if cm.Pagination != nil {
-		return &ListPlan{Iterator: cm.Pagination.Iterator, Item: cm.Pagination.Item}, ""
+		list := &ListPlan{Iterator: cm.Pagination.Iterator, Item: cm.Pagination.Item}
+		if offset := cm.Pagination.Offset; offset != "" {
+			// sdkgo.SCIMFirstPage gives the first page of the classic SDK's SCIM List,
+			// which pages by a 1-based startIndex and a count, so another offset list
+			// stays on the classic SDK.
+			if offset != scimOffset || pg.Limit == nil || pg.Limit.Name != scimPageSize {
+				return nil, classicOnlyf("sdk-go pages by %s, "+
+					"which the modular path pages like the classic SDK only for SCIM's "+
+					"%s and %s", offset, scimOffset, scimPageSize)
+			}
+			var reason classicOnly
+			if list.StartIndex, reason = p.pageField(cm.Request, offset); reason != "" {
+				return nil, reason
+			}
+			if list.Count, reason = p.pageField(cm.Request, pg.Limit.Name); reason != "" {
+				return nil, reason
+			}
+		}
+		return list, ""
 	}
 	// The classic SDK fetches every page of a method that pages by token, offset or
 	// limit.
@@ -983,6 +1079,24 @@ func (p *modularPlanner) planList(
 		"and its response isn't one list of items"
 }
 
+// scimOffset and scimPageSize are the JSON names of the request fields that a SCIM list
+// pages by.
+const (
+	scimOffset   = "startIndex"
+	scimPageSize = "count"
+)
+
+// pageField returns the Go field of request field name of the request schema, which
+// sdkgo.SCIMFirstPage sets, or why it can't set it.
+func (p *modularPlanner) pageField(schema, name string) (string, classicOnly) {
+	f := p.field(schema, name)
+	if f == nil || !f.Pointer || goType(f) != "int64" {
+		return "", classicOnlyf(
+			"page field %s isn't an optional int64 in sdk-go's %s", name, schema)
+	}
+	return f.Go, ""
+}
+
 // planPrompt returns how the name prompt of a command of s lists names through sdk-go.
 func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	mapName := s.List.NamedIdMap.PascalName
@@ -1001,6 +1115,10 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	list := call.List
 	if list == nil {
 		return nil, classicOnlyf("the %s prompt's list method isn't paginated", mapName)
+	}
+	if list.StartIndex != "" {
+		return nil, classicOnlyf("the %s prompt's list pages by offset, "+
+			"which the modular prompt doesn't start at the first page yet", mapName)
 	}
 	fields := s.List.NamedIDFields
 	name, stop := p.promptPath(list.Item, fields.NamePath, "string")
@@ -1115,12 +1233,17 @@ func (p *modularPlanner) fieldByGo(schema, goName string) *sdkgo.Field {
 // missing returns why the fields of the classic schema classicKey, and of the messages
 // they hold, aren't all in climod's schema climodKey under the same JSON names, or why
 // sdk-go holds a request field they reach, or its items, in a float32, or "".
-func (p *modularPlanner) missing(kind, classicKey, climodKey string) classicOnly {
-	return p.walk(kind, classicKey, climodKey, "", map[[2]string]bool{})
+// Unless views is nil, it records in it each view of a climod schema that it compares,
+// starting with climodKey as classicKey.
+func (p *modularPlanner) missing(
+	kind, classicKey, climodKey string, views map[jsonView]*jsonViewFields,
+) classicOnly {
+	return p.walk(kind, classicKey, climodKey, "", map[[2]string]bool{}, views)
 }
 
 func (p *modularPlanner) walk(
-	kind, classicKey, climodKey, prefix string, seen map[[2]string]bool,
+	kind, classicKey, climodKey, prefix string,
+	seen map[[2]string]bool, views map[jsonView]*jsonViewFields,
 ) classicOnly {
 	if seen[[2]string{classicKey, climodKey}] {
 		return ""
@@ -1133,6 +1256,16 @@ func (p *modularPlanner) walk(
 	ms := p.climod.Schemas[climodKey]
 	if ms == nil {
 		return classicOnlyf("climod has no schema %s for the %s", climodKey, kind)
+	}
+	var view *jsonViewFields
+	if views != nil {
+		view = &jsonViewFields{Refs: map[string]jsonView{}}
+		for _, name := range slices.Sorted(maps.Keys(ms.Fields)) {
+			if cs.Fields[name] == nil {
+				view.Omits = append(view.Omits, name)
+			}
+		}
+		views[jsonView{Climod: climodKey, Classic: classicKey}] = view
 	}
 	for _, name := range slices.Sorted(maps.Keys(cs.Fields)) {
 		cf := cs.Fields[name]
@@ -1183,9 +1316,18 @@ func (p *modularPlanner) walk(
 		switch {
 		case mf.Type == sdkgo.JSONTypeObject:
 			if classicRef == nil {
+				// No classic schema describes the message, so the mapping keeps all of its
+				// fields, and those of the messages it holds.
+				if view != nil {
+					view.Refs[name] = jsonView{Climod: mf.Ref}
+				}
+				p.keepAll(mf.Ref, views)
 				continue
 			}
-			reason := p.walk(kind, cf.Ref, mf.Ref, prefix+name+".", seen)
+			if view != nil {
+				view.Refs[name] = jsonView{Climod: mf.Ref, Classic: cf.Ref}
+			}
+			reason := p.walk(kind, cf.Ref, mf.Ref, prefix+name+".", seen, views)
 			if reason != "" {
 				return reason
 			}
@@ -1198,13 +1340,34 @@ func (p *modularPlanner) walk(
 					"cli.json names no schema for the items of %s field %s%s",
 					kind, prefix, name)
 			}
-			reason := p.walk(kind, cf.ItemsRef, mf.Ref, prefix+name+"[*].", seen)
+			if view != nil {
+				view.Refs[name] = jsonView{Climod: mf.Ref, Classic: cf.ItemsRef}
+			}
+			reason := p.walk(kind, cf.ItemsRef, mf.Ref, prefix+name+"[*].", seen, views)
 			if reason != "" {
 				return reason
 			}
 		}
 	}
 	return ""
+}
+
+// keepAll records in views, unless it is nil, the views of climod schema key and of the
+// schemas it holds that keep all of their fields.
+func (p *modularPlanner) keepAll(key string, views map[jsonView]*jsonViewFields) {
+	v := jsonView{Climod: key}
+	if views == nil || views[v] != nil {
+		return
+	}
+	s := p.climod.Schemas[key]
+	view := &jsonViewFields{Refs: map[string]jsonView{}}
+	views[v] = view
+	for _, name := range slices.Sorted(maps.Keys(s.Fields)) {
+		if ref := s.Fields[name].Ref; ref != "" && p.climod.Schemas[ref] != nil {
+			view.Refs[name] = jsonView{Climod: ref}
+			p.keepAll(ref, views)
+		}
+	}
 }
 
 func typeMismatch(field, classic, sdkGo string) classicOnly {
@@ -1271,4 +1434,9 @@ func describe(f *sdkgo.Field) string {
 
 func isScalar(f *sdkgo.Field) bool {
 	return goType(f) != ""
+}
+
+// isMessage reports whether f holds a message, and not a Struct, which has no Ref.
+func isMessage(f *sdkgo.Field) bool {
+	return f.Type == sdkgo.JSONTypeObject && f.Ref != ""
 }

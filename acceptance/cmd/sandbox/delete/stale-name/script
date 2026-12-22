@@ -1,0 +1,27 @@
+MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/sandboxes?sandbox_id=happy-panda-1234 --json '{"display_name": "my-project"}' > LOG.seed-0
+MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/sandboxes?sandbox_id=sad-otter-5678 --json '{"display_name": "scratch"}' > LOG.seed-1
+
+# The local cache now maps my-project to happy-panda-1234.
+$CLI sandbox list
+
+# Out of band (another machine, the UI), happy-panda-1234 is renamed to
+# old-project and sad-otter-5678 takes the name my-project.
+MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/sandboxes/happy-panda-1234?update_mask=display_name" --json '{"display_name": "old-project"}' > LOG.rename-0
+MSYS_NO_PATHCONV=1 $CLI api patch "/api/2.0/sandboxes/sad-otter-5678?update_mask=display_name" --json '{"display_name": "my-project"}' > LOG.rename-1
+
+title "Names on the server after the renames"
+MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/sandboxes | sandbox_fields
+
+title "Delete by the name the server now gives sad-otter-5678"
+musterr $CLI sandbox delete my-project --auto-approve
+
+title "Which sandboxes are left"
+MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/sandboxes | sandbox_fields
+
+title "Delete by the same name again"
+musterr $CLI sandbox delete my-project --auto-approve
+
+title "After a refresh the name resolves to sad-otter-5678"
+$CLI sandbox list > LOG.refresh
+$CLI sandbox delete my-project --auto-approve
+MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/sandboxes | sandbox_fields

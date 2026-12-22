@@ -1,0 +1,25 @@
+
+>>> [CLI] account storage list
+storage-1  storage  
+
+>>> [CLI] account storage list -o json
+[
+  {
+    "account_id": "abc-123",
+    "creation_time": 1600000000000,
+    "storage_configuration_id": "storage-1",
+    "storage_configuration_name": "storage"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/storage-configurations"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/storage-configurations"
+}

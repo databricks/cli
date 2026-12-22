@@ -1,0 +1,7 @@
+trace $CLI account users-v2 create --user-name alice@example.test --display-name 'Alice Example' --external-id ext-1 --id 1234 --active
+
+# The stub answers every POST with the same body, so this call is here for its request.
+trace $CLI account users-v2 create --json '{"userName": "bob@example.test", "name": {"givenName": "Bob", "familyName": "Example"}, "emails": [{"value": "bob@example.test", "type": "work", "primary": true}], "roles": [{"value": "account_admin"}], "active": false}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

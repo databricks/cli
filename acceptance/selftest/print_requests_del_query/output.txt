@@ -1,0 +1,12 @@
+
+=== --sort alone orders the requests by expire_time
+
+>>> print_requests.py --fname requests.json --keep --sort --oneline
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/b.bin"}}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/a.bin"}}
+
+=== With --del-query expire_time, they sort by path
+
+>>> print_requests.py --fname requests.json --keep --del-query expire_time --sort --oneline
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"path": "/a.bin"}}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"path": "/b.bin"}}
