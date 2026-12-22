@@ -241,7 +241,7 @@ func TestRunIngestResult(t *testing.T) {
 					delete(result, "ingest_ms")
 					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "batches": float64(2)}, result)
 				} else {
-					assert.Regexp(t, `^Ingested 1 record \(10 bytes\) into main\.default\.events in 2 unary batch\(es\) in [0-9]+ ms\.\n$`, out.String())
+					assert.Regexp(t, `^Ingested 1 record \(10 bytes\) into main\.default\.events in 2 batches in [0-9]+ ms\.\n$`, out.String())
 				}
 			}
 		})
@@ -484,20 +484,26 @@ func TestOpenInput(t *testing.T) {
 
 func TestIngestTemplateRecordCount(t *testing.T) {
 	for _, tc := range []struct {
-		count int
-		want  string
+		count   int
+		batches int
+		want    string
 	}{
 		{
 			count: 1,
-			want:  "Ingested 1 record (0 bytes) into t in 0 unary batch(es) in 0 ms.\n",
+			want:  "Ingested 1 record (0 bytes) into t in 0 batches in 0 ms.\n",
 		},
 		{
 			count: 2,
-			want:  "Ingested 2 records (0 bytes) into t in 0 unary batch(es) in 0 ms.\n",
+			want:  "Ingested 2 records (0 bytes) into t in 0 batches in 0 ms.\n",
+		},
+		{
+			count:   2,
+			batches: 1,
+			want:    "Ingested 2 records (0 bytes) into t in 1 batch in 0 ms.\n",
 		},
 	} {
 		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
-		require.NoError(t, cmdio.RenderWithTemplate(ctx, ingestResult{Records: tc.count, Table: "t"}, "", ingestTemplate))
+		require.NoError(t, cmdio.RenderWithTemplate(ctx, ingestResult{Records: tc.count, Batches: tc.batches, Table: "t"}, "", ingestTemplate))
 		assert.Equal(t, tc.want, out.String())
 	}
 }
