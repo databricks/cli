@@ -75,7 +75,10 @@ func (m *rewriteSyncPaths) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 			// Then converts them to use Unix-style slashes.
 			// This is required for the ignore.GitIgnore we use in libs/fileset to work correctly.
 			v, err = dyn.Map(v, "include", dyn.Foreach(func(p dyn.Path, val dyn.Value) (dyn.Value, error) {
-				relPath, err := makeRelativeFn(p, val)
+				// A leading "!" negates the pattern, so it must stay in front. Joining and
+				// anchoring the rest treats "!./a.txt" like "./a.txt".
+				raw, negated := strings.CutPrefix(val.MustString(), "!")
+				relPath, err := makeRelativeFn(p, dyn.NewValue(raw, val.Locations()))
 				if err != nil {
 					return dyn.InvalidValue, err
 				}
@@ -83,14 +86,21 @@ func (m *rewriteSyncPaths) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 				if !ok {
 					return dyn.InvalidValue, fmt.Errorf("expected string value but got %s", relPath.Kind())
 				}
-				return dyn.NewValue(keepAnchor(val.MustString(), filepath.ToSlash(str)), relPath.Locations()), nil
+				pattern := keepAnchor(raw, filepath.ToSlash(str))
+				if negated {
+					pattern = "!" + pattern
+				}
+				return dyn.NewValue(pattern, relPath.Locations()), nil
 			}))
 			if err != nil {
 				return dyn.InvalidValue, err
 			}
 
 			v, err = dyn.Map(v, "exclude", dyn.Foreach(func(p dyn.Path, val dyn.Value) (dyn.Value, error) {
-				relPath, err := makeRelativeFn(p, val)
+				// A leading "!" negates the pattern, so it must stay in front. Joining and
+				// anchoring the rest treats "!./a.txt" like "./a.txt".
+				raw, negated := strings.CutPrefix(val.MustString(), "!")
+				relPath, err := makeRelativeFn(p, dyn.NewValue(raw, val.Locations()))
 				if err != nil {
 					return dyn.InvalidValue, err
 				}
@@ -98,7 +108,11 @@ func (m *rewriteSyncPaths) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 				if !ok {
 					return dyn.InvalidValue, fmt.Errorf("expected string value but got %s", relPath.Kind())
 				}
-				return dyn.NewValue(keepAnchor(val.MustString(), filepath.ToSlash(str)), relPath.Locations()), nil
+				pattern := keepAnchor(raw, filepath.ToSlash(str))
+				if negated {
+					pattern = "!" + pattern
+				}
+				return dyn.NewValue(pattern, relPath.Locations()), nil
 			}))
 			if err != nil {
 				return dyn.InvalidValue, err

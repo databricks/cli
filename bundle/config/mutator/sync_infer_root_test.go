@@ -249,6 +249,11 @@ func TestSyncInferRoot_AfterRewriteSyncPaths(t *testing.T) {
 			atParentRoot: "!/app/keep.csv",
 		},
 		{
+			pattern:      "!./keep.csv",
+			atBundleRoot: "!/keep.csv",
+			atParentRoot: "!/app/keep.csv",
+		},
+		{
 			pattern:      "src/*.csv",
 			atBundleRoot: "src/*.csv",
 			atParentRoot: "app/src/*.csv",
@@ -264,6 +269,11 @@ func TestSyncInferRoot_AfterRewriteSyncPaths(t *testing.T) {
 			pattern:      "./**",
 			atBundleRoot: "**",
 			atParentRoot: "/app/**/**",
+		},
+		{
+			pattern:      "!/**",
+			atBundleRoot: "!**",
+			atParentRoot: "!/app/**/**",
 		},
 		{
 			pattern:      "/**/x",

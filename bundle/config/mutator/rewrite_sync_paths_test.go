@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRewriteSyncPathsRelative(t *testing.T) {
@@ -88,6 +89,28 @@ func TestRewriteSyncPathsAbsolute(t *testing.T) {
 	assert.Equal(t, "a/bar", b.Config.Sync.Include[1])
 	assert.Equal(t, "a/b/baz", b.Config.Sync.Exclude[0])
 	assert.Equal(t, "a/b/c/qux", b.Config.Sync.Exclude[1])
+}
+
+// A leading "!" stays in front of the pattern joined with the directory of the file that defines it.
+func TestRewriteSyncPathsNegated(t *testing.T) {
+	b := &bundle.Bundle{
+		BundleRootPath: "/tmp/dir",
+		Config: config.Root{
+			Sync: config.Sync{
+				Include: []string{"!foo"},
+				Exclude: []string{"!./bar"},
+			},
+		},
+	}
+
+	bundletest.SetLocation(b, "sync.include[0]", []diag.Location{{File: "/tmp/dir/a/file.yml"}})
+	bundletest.SetLocation(b, "sync.exclude[0]", []diag.Location{{File: "/tmp/dir/a/b/file.yml"}})
+
+	diags := bundle.Apply(t.Context(), b, mutator.RewriteSyncPaths())
+	require.NoError(t, diags.Error())
+
+	assert.Equal(t, []string{"!a/foo"}, b.Config.Sync.Include)
+	assert.Equal(t, []string{"!a/b/bar"}, b.Config.Sync.Exclude)
 }
 
 func TestRewriteSyncPathsErrorPaths(t *testing.T) {
