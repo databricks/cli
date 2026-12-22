@@ -128,11 +128,11 @@ account network-connectivity list-network-connectivity-configurations: modular
 account network-connectivity list-private-endpoint-rules: modular
 account network-connectivity update-network-connectivity-config: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 account network-connectivity update-private-endpoint-rule: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
-account network-policies create-network-policy-rpc: classic-only: request field ingress.public_access.allow_rules[*].origin.managed_client_application isn't in sdk-go's networking/v1.IngressNetworkPolicy_PublicRequestOrigin
+account network-policies create-network-policy-rpc: modular
 account network-policies delete-network-policy-rpc: modular
-account network-policies get-network-policy-rpc: classic-only: response field ingress.public_access.allow_rules[*].origin.managed_client_application isn't in sdk-go's networking/v1.IngressNetworkPolicy_PublicRequestOrigin
-account network-policies list-network-policies-rpc: classic-only: response field items[*].ingress.public_access.allow_rules[*].origin.managed_client_application isn't in sdk-go's networking/v1.IngressNetworkPolicy_PublicRequestOrigin
-account network-policies update-network-policy-rpc: classic-only: request field ingress.public_access.allow_rules[*].origin.managed_client_application isn't in sdk-go's networking/v1.IngressNetworkPolicy_PublicRequestOrigin
+account network-policies get-network-policy-rpc: modular
+account network-policies list-network-policies-rpc: modular
+account network-policies update-network-policy-rpc: modular
 account networks create: modular
 account networks delete: modular
 account networks get: modular
@@ -296,20 +296,20 @@ ai-gateway update-mcp-service: classic-only: request field etag is a string in t
 ai-gateway update-model-provider-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
 ai-gateway update-model-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
 ai-gateway update-skill: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
-ai-search create-endpoint: classic-only: request field guidance.target_qps_increase isn't in sdk-go's aisearch/v1.EndpointGuidance
+ai-search create-endpoint: modular
 ai-search create-index: modular
 ai-search delete-endpoint: modular
 ai-search delete-index: modular
-ai-search get-endpoint: classic-only: request field include_target_qps_recommendation isn't in sdk-go's aisearch/v1.GetEndpointRequest
+ai-search get-endpoint: modular
 ai-search get-index: modular
-ai-search list-endpoints: classic-only: response field endpoints[*].guidance.target_qps_increase isn't in sdk-go's aisearch/v1.EndpointGuidance
+ai-search list-endpoints: modular
 ai-search list-indexes: modular
 ai-search metrics-endpoint: classic-only: flag --granularity is a duration, which the modular path doesn't parse yet
 ai-search query-index: classic-only: the items of request field query_vector are float32s in sdk-go, which round some values, such as 0.30000001 to 0.3, and refuse others, such as 1e39
 ai-search remove-data: modular
 ai-search scan-index: modular
 ai-search sync-index: modular
-ai-search update-endpoint: classic-only: request field guidance.target_qps_increase isn't in sdk-go's aisearch/v1.EndpointGuidance
+ai-search update-endpoint: classic-only: path parameter name is endpoint.name in sdk-go, which flag --name also sets
 ai-search upsert-data: modular
 alerts create: modular
 alerts delete: modular
@@ -333,23 +333,23 @@ apps delete-app-thumbnail: modular
 apps delete-space: classic-only: sdk-go exports no operation for --no-wait to print
 apps delete: classic-only: the override hook in overrides.go has no modular counterpart
 apps deploy: classic-only: the override hook in overrides.go has no modular counterpart
-apps get-app-deployment-scan-finding: classic-only: response field aliases isn't in sdk-go's apps/v1.AppDeploymentScanFinding
-apps get-deployment: classic-only: response field scan_integrity_protected isn't in sdk-go's apps/v1.AppDeployment
+apps get-app-deployment-scan-finding: modular
+apps get-deployment: modular
 apps get-permission-levels: modular
 apps get-permissions: modular
 apps get-space-operation: modular
 apps get-space: modular
 apps get-update: modular
-apps get: classic-only: response field active_deployment.scan_integrity_protected isn't in sdk-go's apps/v1.AppDeployment
-apps list-app-deployment-scan-findings: classic-only: response field app_deployment_scan_findings[*].aliases isn't in sdk-go's apps/v1.AppDeploymentScanFinding
+apps get: modular
+apps list-app-deployment-scan-findings: modular
 apps list-deployments: classic-only: the override hook in overrides.go has no modular counterpart
 apps list-spaces: modular
 apps list: classic-only: the override hook in overrides.go has no modular counterpart
-apps rollback: classic-only: response field scan_integrity_protected isn't in sdk-go's apps/v1.AppDeployment
+apps rollback: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 apps set-permissions: modular
 apps start: classic-only: the override hook in overrides.go has no modular counterpart
 apps stop: classic-only: the override hook in overrides.go has no modular counterpart
-apps update-app-deployment-scan-finding: classic-only: request field aliases isn't in sdk-go's apps/v1.AppDeploymentScanFinding
+apps update-app-deployment-scan-finding: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 apps update-app-thumbnail: modular
 apps update-permissions: modular
 apps update-space: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
@@ -809,7 +809,7 @@ lakeview unpublish: modular
 lakeview update-schedule: modular
 lakeview update: modular
 lakeview-embedded get-published-dashboard-token-info: modular
-lakewatch create-datasource: classic-only: request field effective_event_recovery_queue isn't in sdk-go's lakewatch/v1.Datasource
+lakewatch create-datasource: modular
 lakewatch create-parser-version: modular
 lakewatch create-parser: modular
 lakewatch create-rule: modular
@@ -823,7 +823,7 @@ lakewatch get-builtin-parser: modular
 lakewatch get-common-config: modular
 lakewatch get-content-library-rule: modular
 lakewatch get-datasource-config: modular
-lakewatch get-datasource: classic-only: response field effective_event_recovery_queue isn't in sdk-go's lakewatch/v1.Datasource
+lakewatch get-datasource: modular
 lakewatch get-parser-version: modular
 lakewatch get-parser: modular
 lakewatch get-rule-config: modular
@@ -831,14 +831,14 @@ lakewatch get-rule: modular
 lakewatch list-builtin-parser-versions: modular
 lakewatch list-builtin-parsers: modular
 lakewatch list-content-library-rules: modular
-lakewatch list-datasources: classic-only: response field datasources[*].effective_event_recovery_queue isn't in sdk-go's lakewatch/v1.Datasource
+lakewatch list-datasources: modular
 lakewatch list-parser-versions: modular
 lakewatch list-parsers: modular
 lakewatch list-rules: modular
 lakewatch update-alert-config: classic-only: path parameter name is alert_config.name in sdk-go, which flag --name also sets
 lakewatch update-common-config: classic-only: path parameter name is common_config.name in sdk-go, which flag --name also sets
 lakewatch update-datasource-config: classic-only: path parameter name is datasource_config.name in sdk-go, which flag --name also sets
-lakewatch update-datasource: classic-only: request field effective_event_recovery_queue isn't in sdk-go's lakewatch/v1.Datasource
+lakewatch update-datasource: classic-only: path parameter name is datasource.name in sdk-go, which flag --name also sets
 lakewatch update-rule-config: classic-only: path parameter name is rule_config.name in sdk-go, which flag --name also sets
 lakewatch update-rule: classic-only: path parameter name is rule.name in sdk-go, which flag --name also sets
 libraries all-cluster-statuses: modular

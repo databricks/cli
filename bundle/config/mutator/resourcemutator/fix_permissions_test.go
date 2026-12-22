@@ -39,8 +39,8 @@ func TestUseMaximumLevelKeepsDeclaredEntries(t *testing.T) {
 	lower := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "group_name": dyn.V("users")}, viewerLoc)
 	higher := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), "group_name": dyn.V("users")}, managerLoc)
 
-	result, err := useMaximumLevel(dyn.V([]dyn.Value{viewer, lower, higher}), "jobs")
-	require.NoError(t, err)
+	result, diags := useMaximumLevel(dyn.NewPath(), dyn.V([]dyn.Value{viewer, lower, higher}))
+	require.Empty(t, diags)
 
 	permissions := result.MustSequence()
 	require.Len(t, permissions, 2)
