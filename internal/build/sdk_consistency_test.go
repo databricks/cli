@@ -127,7 +127,7 @@ func (sdk goSDK) releases(t *testing.T, repo, universeSHA string) iter.Seq[strin
 			if !slices.Contains(tagged, commit) {
 				continue
 			}
-			// ls-tree prints nothing for releases that predate the marker.
+			// Releases from before the marker existed don't have it, so ls-tree prints nothing.
 			id := runGit(t, repo, "ls-tree", "--object-only", commit, sdk.marker)
 			if id == blob && sdk.hasReleaseTag(t, repo, commit) && !yield(commit) {
 				return
