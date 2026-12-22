@@ -37,7 +37,7 @@ type ingestResult struct {
 	IngestMs int64  `json:"ingest_ms"`
 }
 
-const ingestTemplate = `Ingested {{.Records}} record{{if ne .Records 1}}s{{end}} ({{.Bytes}} bytes) into {{.Table}} in {{.Batches}} unary batch(es) in {{.IngestMs}} ms.
+const ingestTemplate = `Ingested {{.Records}} record{{if ne .Records 1}}s{{end}} ({{.Bytes}} bytes) into {{.Table}} in {{.Batches}} batch{{if ne .Batches 1}}es{{end}} in {{.IngestMs}} ms.
 `
 
 // ingestUnary is a variable so tests can replace the write to Zerobus.

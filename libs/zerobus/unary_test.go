@@ -311,7 +311,7 @@ func TestWriteBatchesSingleBatchErrorUnchanged(t *testing.T) {
 		{
 			name: "unknown outcome",
 			err:  status.Error(codes.Unavailable, "down"),
-			want: "record 1 failed, so it may or may not have been written: rpc error: code = Unavailable desc = down. Check the table before you run the command again: a new run can write the records twice",
+			want: "the request failed, so the records may or may not have been written: rpc error: code = Unavailable desc = down. Check the table before you run the command again: a new run can write the records twice",
 		},
 		{
 			name: "SDK validation error",

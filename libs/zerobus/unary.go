@@ -105,7 +105,7 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 				if rejected {
 					return 0, WithExit(code, fmt.Errorf("no records written: %w", err))
 				}
-				return 0, WithExit(code, singleBatchUnknownOutcome(len(batch), err))
+				return 0, WithExit(code, fmt.Errorf("the request failed, so the records may or may not have been written: %w", err))
 			}
 
 			failure := BatchFailure{
@@ -145,15 +145,6 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 		NotSentLast:  notSentLast,
 	}
 	return writtenBatches, WithExit(exitCode, batchErr)
-}
-
-func singleBatchUnknownOutcome(records int, err error) error {
-	recordsRange := recordRange(1, records)
-	pronoun := "it"
-	if records > 1 {
-		pronoun = "they"
-	}
-	return fmt.Errorf("%s failed, so %s may or may not have been written: %w", recordsRange, pronoun, err)
 }
 
 // stopsBatches reports whether a failed batch with this exit code ends the run.
