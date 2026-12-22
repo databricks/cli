@@ -44,11 +44,8 @@ type ExitError struct {
 func (e *ExitError) Error() string { return e.Err.Error() }
 func (e *ExitError) Unwrap() error { return e.Err }
 
-// WithExit wraps err with an exit code; a nil err stays nil.
+// WithExit wraps err with an exit code.
 func WithExit(code int, err error) error {
-	if err == nil {
-		return nil
-	}
 	return &ExitError{Code: code, Err: err}
 }
 

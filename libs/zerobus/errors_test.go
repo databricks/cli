@@ -42,7 +42,6 @@ func TestIngestExitCodeTimeoutAndRetryable(t *testing.T) {
 }
 
 func TestWithExit(t *testing.T) {
-	assert.NoError(t, WithExit(ExitConfig, nil))
 	exitErr, ok := errors.AsType[*ExitError](fmt.Errorf("wrapped: %w", WithExit(ExitConfig, errors.New("x"))))
 	require.True(t, ok)
 	assert.Equal(t, 10, exitErr.Code)
