@@ -36,12 +36,24 @@ def refresh(text, versions, pr):
     True
     >>> refresh(short, versions, 9) == f"{corrected} ({bump})"
     True
+    >>> history = "* Bump `jobs` v0.1.0 to v0.2.0."
+    >>> refresh(history, versions, 9) == history
+    True
+    >>> refresh(f"* Add `{PREFIX}missing` v0.1.0.", versions, None)
+    Traceback (most recent call last):
+        ...
+    ValueError: github.com/databricks/sdk-go/missing v0.1.0 has no requirement in go.mod
     """
 
     def replace(match):
+        # The first version in "vX to vY" records the previous release.
+        if re.match(r"\s+to\s+v\d", text[match.end() :]):
+            return match[0]
         label, name, version = match.groups()
         expected = versions.get(name.removeprefix(PREFIX))
         if expected is None:
+            if name.startswith(PREFIX):
+                raise ValueError(f"{name} {version} has no requirement in go.mod")
             return match[0]
         if pr is None:
             print(f"  {name}: fragment {version}, go.mod {expected}")
@@ -78,22 +90,28 @@ def main():
     # Read pins without resolving dependencies (https://go.dev/ref/mod#go-mod-edit).
     mod = json.loads(subprocess.check_output(["go", "mod", "edit", "-json"]))
     versions = {}
-    for dep in mod["Require"]:
+    for dep in mod["Require"] or []:
         if dep["Path"].startswith(PREFIX):
             versions[dep["Path"].removeprefix(PREFIX)] = dep["Version"]
 
-    stale = False
+    changes = {}
     for path in paths:
         if args.check:
             print(path)
         # Preserve the original line endings, including CRLF.
         text = path.read_bytes().decode()
-        updated = refresh(text, versions, args.pr)
+        try:
+            updated = refresh(text, versions, args.pr)
+        except ValueError as err:
+            raise SystemExit(f"{path}: {err}") from err
         if updated != text:
-            stale = True
-            if not args.check:
-                path.write_bytes(updated.encode())
-    return int(args.check and stale)
+            changes[path] = updated
+
+    if args.check:
+        return int(bool(changes))
+    for path, updated in changes.items():
+        path.write_bytes(updated.encode())
+    return 0
 
 
 if __name__ == "__main__":
