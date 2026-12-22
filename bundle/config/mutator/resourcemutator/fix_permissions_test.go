@@ -42,3 +42,11 @@ func TestProcessPermissionsKeepsDeclaredEntries(t *testing.T) {
 	// The kept entries come from inputs 0 and 2; the added owner is new.
 	assert.Equal(t, []int{0, 2, -1}, sources)
 }
+
+func TestFixPermissionsZeroOpsAgentKeepsDeployerAccess(t *testing.T) {
+	const user = "deployer@example.com"
+	processed, _ := processPermissions(user, "zero_ops_agents", []permission{
+		{level: "CAN_MANAGE_INSIGHTS", userName: user},
+	})
+	assert.Equal(t, []permission{{level: "CAN_MANAGE", userName: user}}, processed)
+}

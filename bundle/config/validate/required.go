@@ -92,13 +92,13 @@ func errorForMissingFields(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 		})
 	}
 
-	agents := b.Config.Value().Get("resources").Get("zero_ops_agents")
+	agents := b.Config.View().Get("resources").Get("zero_ops_agents")
 	for key := range b.Config.Resources.ZeroOpsAgents {
 		maintenance := agents.Get(key).Get("automatic_maintenance")
-		if ref, ok := maintenance.AsString(); ok && dynvar.IsPureVariableReference(ref) {
+		if ref, ok := maintenance.AsString(); ok && structvar.IsPureVariableReference(ref) {
 			continue
 		}
-		if isMissingOrEmptyString(maintenance.Get("mode")) {
+		if !hasString(maintenance, "mode") {
 			path := structpath.NewPath(nil, "resources", "zero_ops_agents", key)
 			diags = diags.Append(diag.Diagnostic{
 				Severity:  diag.Error,
