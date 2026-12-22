@@ -612,11 +612,16 @@ func TestWarnDuplicateUCNamesComparesCapturedNames(t *testing.T) {
 					"schema_a": {CreateSchema: catalog.CreateSchema{CatalogName: "${resources.catalogs.c.name}", Name: "s"}},
 					"schema_b": {CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "s"}},
 				},
+				Volumes: map[string]*resources.Volume{
+					"vol_a": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "${resources.catalogs.c.name}", SchemaName: "${resources.schemas.schema_a.name}", Name: "v"}},
+					"vol_b": {CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{CatalogName: "main", SchemaName: "s", Name: "v"}},
+				},
 			},
 		},
 	}
 
 	diags := bundle.Apply(t.Context(), b, WarnDuplicateUCNames())
-	require.Len(t, diags, 1)
+	require.Len(t, diags, 2)
 	assert.Equal(t, "schema main.s is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b", diags[0].Summary)
+	assert.Equal(t, "volume main.s.v is defined by several resources: resources.volumes.vol_a, resources.volumes.vol_b", diags[1].Summary)
 }
