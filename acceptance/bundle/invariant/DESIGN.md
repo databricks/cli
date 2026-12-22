@@ -19,7 +19,7 @@ How the invariant suites (`no_drift`, `migrate`, `auto-migrate`, `continue_293`,
   - `testserver.NewInMemory(t)` creates a single shared `*testserver.Server` with `URL: "http://testserver.test"` and named hosts (`http://storage.testserver.test`) without binding TCP listeners.
   - `(*testserver.Server).RoundTripper()` dispatches HTTP requests directly to `withKillRules(..., router, ...)` via a lightweight `inMemResponseWriter` (with `sync.RWMutex` for token/host lookups), rejecting any external host.
   - Per-test `FakeWorkspace` isolation continues to work via unique `DATABRICKS_TOKEN` per variant.
-- **Matrix & config parity**: `TestInvariant` uses `internal.LoadConfig`, `internal.ExpandEnvMatrix`, `getSkipReason`, `buildTestEnv`, and `checkEnvFilters` directly from `test.toml` files, preserving all `INPUT_CONFIG x DMS x READPLAN` variants (`743` local, `413` cloud), `EnvMatrixExclude` rules, `Cloud`/`CloudEnvs`/`CloudSlow` gating, and `ENVFILTER` support.
+- **Matrix & config parity**: `TestInvariant` uses `internal.LoadConfig`, `internal.ExpandEnvMatrix`, `getSkipReason`, `buildTestEnv`, and `checkEnvFilters` directly from `test.toml` files, preserving all `INPUT_CONFIG x DMS x READPLAN` variants (`789` local, `446` cloud), `EnvMatrixExclude` rules, `Cloud`/`CloudEnvs`/`CloudSlow` gating, and `ENVFILTER` support.
 - **Go ports of acceptance helpers**:
   - `envsubstString` (exact `$VAR` / `${VAR}` substitution preserving `$$` / `$${...}` escapes)
   - `invariant.AssertNoPanicOrInternalError` (`!panic:` / `!internal error`)
@@ -27,6 +27,15 @@ How the invariant suites (`no_drift`, `migrate`, `auto-migrate`, `continue_293`,
   - `stripCanRemoveLines` (`# CAN_REMOVE` removal check in `no_drift`, preserving `# CANNOT_REMOVE`)
   - `replayTFState` (Go port of `replay_tfstate.py` using `json.Decoder` + `UseNumber()` to preserve >2^53 IDs)
   - Per-config init/cleanup hooks (`feature`, `feature_spec` + SQL statements, `materialization_set`, `synced_database_table`, `secret`, `vector_search_index`, `job_pydabs_*`)
+
+## Test selection
+
+The suites have a `test.toml` and no `script`, so they are not among the dirs `selection.FindTestDirs` finds; `selection.FindInvariantDirs` finds them, and `selection.TestName` names them `TestInvariant/<suite>`. With that, they select as `TestAccept`'s tests do:
+- Changed tests (`DATABRICKS_TEST_SELECT_CHANGED`, `./task local-select`, the PR cloud run): a changed config selects its variants in the suites whose matrix has it (read from the `test.toml` files, since nothing is materialized), a changed file in a suite's dir selects that suite, and a changed file anywhere else under `bundle/invariant/` (`data/`, `fixtures/`, `workers/`, `invariant.go`) selects every suite. The `test.toml` above the suites is the exception: a config added to its list is selected by the config's own change, one variant per suite. `tools/testmask` starts the PR cloud run for any change under `bundle/invariant/`.
+- Commit message names: `aws: TestInvariant/no_drift/...`, as `go test` names the subtests. The old `TestAccept/bundle/invariant/<suite>` names select the same suites.
+- The subset (`TESTS_SELECT_SUBSET_PCT`).
+
+Known limit: the regression report (`-regr-main`, `-regr-release`, `runRegression` in `regression_test.go`) runs `TestAccept`'s scripts against other CLI binaries. `TestInvariant` runs the CLI compiled into the test binary, so the report does not cover the invariant suites.
 
 ## How to Run
 
@@ -68,7 +77,7 @@ When `CLOUD_ENV` is non-empty, `TestInvariant` uses `internal.PrepareServerAndCl
 
 - **`continue_293` (`CLI_293` v0.293.0)**: Lazily downloads/reuses the v0.293.0 binary once (`sync.OnceValues`) and lazily starts one shared loopback `testserver.New(t)` (`CompactJSON = true`) for its seed deploy. Subsequent in-process CLI calls use `loopbackServer.RoundTripper()`.
 - **`validate_bitmap` (Python `databricks.bundles._bitmap`)**: A single persistent `python3` worker (`bitmapPythonWorker`, `PYTHONPATH=../python`) imports `databricks.bundles._bitmap` once and decodes encoded bitmaps over a mutex-guarded JSON-lines pipe.
-- **`job_pydabs_10_tasks` / `job_pydabs_1000_tasks`**: `python/pyproject.toml` declares zero external runtime dependencies, so `createEditableVenv` runs `uv venv --quiet` and writes `site-packages/databricks_bundles.pth` pointing to `../python` (avoiding `uv build` + `uv pip install` + 1500-file venv cleanup). `process.WithStub` routes `python -m databricks.bundles.build` to a warm 2-worker Python pool (`pydabsWorkerPool`, started concurrently) with `sync.OnceValues` cross-variant caching (`pyCache`, keyed on `(inputConfig, phase, canonicalized input)`). `TestInvariant` runs all 743 subtests across a weight-ordered `GOMAXPROCS` (`-parallel`) worker pool so 1000-task, `continue_293`, and `pydabs` seeders start deterministically at `t=0` without runqueue-tail stalls.
+- **`job_pydabs_10_tasks` / `job_pydabs_1000_tasks`**: `python/pyproject.toml` declares zero external runtime dependencies, so `createEditableVenv` runs `uv venv --quiet` and writes `site-packages/databricks_bundles.pth` pointing to `../python` (avoiding `uv build` + `uv pip install` + 1500-file venv cleanup). `process.WithStub` routes `python -m databricks.bundles.build` to a warm 2-worker Python pool (`pydabsWorkerPool`, started concurrently) with `sync.OnceValues` cross-variant caching (`pyCache`, keyed on `(inputConfig, phase, canonicalized input)`). `TestInvariant` runs all 789 subtests across a weight-ordered `GOMAXPROCS` (`-parallel`) worker pool so 1000-task, `continue_293`, and `pydabs` seeders start deterministically at `t=0` without runqueue-tail stalls.
 
 ## Measured Results (8-core Arclet, 2026-12-16, same CLI on both sides)
 
@@ -98,7 +107,7 @@ Before removing the bash suite, both suites ran with coverage of the CLI's own p
 None of them is part of an invariant.
 
 Checks on this branch:
-- `go test ./acceptance -run TestInvariant -count=1`: 743 variants pass, the same 743 local variants the bash suite ran (compared by name under `-v`, 2026-12-18); `TestInvariantVariants` checks the dirs and that local and cloud (413) variants expand (`auto-migrate` 42, `continue_293` 51, `delete_idempotent` 138, `destroy_idempotent` 137, `migrate` 42, `no_drift` 264, `validate_bitmap` 69).
+- `go test ./acceptance -run TestInvariant -count=1`: 789 variants pass. Before #9240 added five configs, they were the same 743 local variants the bash suite ran (compared by name under `-v`, 2026-12-18). `TestInvariantVariants` checks the dirs and that local and cloud (446) variants expand (`auto-migrate` 42, `continue_293` 52, `delete_idempotent` 148, `destroy_idempotent` 147, `migrate` 42, `no_drift` 284, `validate_bitmap` 74).
 - The same with `-race`: passes, no races reported.
 - Fidelity: an injected bug that drops the job name from the remote state failed `no_drift` in both suites before the bash suite was removed. Two more (404 on delete not tolerated, a bitmap bit flipped) failed both suites before the bash suite was removed.
 

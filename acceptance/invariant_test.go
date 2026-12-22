@@ -4,7 +4,6 @@ import (
 	"flag"
 	"math"
 	"os"
-	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -38,18 +37,8 @@ const invariantRootDir = invariant.RootDir
 // matching the discovery order of TestAccept.
 func discoverInvariantDirs(t *testing.T) []string {
 	t.Helper()
-	// A suite is a subdir with its own test.toml; configs/, data/ and fixtures/ have none.
-	entries, err := os.ReadDir(invariantRootDir)
+	dirs, err := selection.FindInvariantDirs(".")
 	require.NoError(t, err)
-	var dirs []string
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(invariantRootDir, e.Name(), "test.toml")); err == nil {
-			dirs = append(dirs, invariantRootDir+"/"+e.Name())
-		}
-	}
 	require.NotEmpty(t, dirs, "no invariant test directories found under %s", invariantRootDir)
 	return dirs
 }
@@ -146,6 +135,7 @@ func TestInvariant(t *testing.T) {
 	require.NoError(t, err)
 	selectChanged := changedLimit > 0
 	var changed map[string][]string
+	var named selection.Named
 	if selectChanged || subset.enabled {
 		dirSet := make(map[string]bool, len(invariantDirs))
 		for _, dir := range invariantDirs {
@@ -155,9 +145,25 @@ func TestInvariant(t *testing.T) {
 		require.NoError(t, err)
 		changed = result.Tests()
 		subset.changed = changed
+
+		// As in TestAccept, the suites the last commit message names run too.
+		namedCloud := ""
+		if cloudEnv := os.Getenv("CLOUD_ENV"); cloudEnv != "" {
+			namedCloud = getCloudEnvBase(cloudEnv)
+		}
+		commit, err := selection.FromCommitMessage(".", dirSet, namedCloud)
+		require.NoError(t, err)
+		named = commit.Named
+		subset.named = named
+		if len(named) > 0 {
+			t.Log(commit.Summary())
+		}
+		for _, warning := range commit.Warnings() {
+			t.Log("WARNING: " + warning)
+		}
 	}
-	if selectChanged && len(changed) == 0 {
-		t.Skip("No invariant test changed (" + selection.EnvVar + ")")
+	if selectChanged && len(changed) == 0 && len(named) == 0 {
+		t.Skip("No invariant test changed or named in the last commit message (" + selection.EnvVar + ")")
 	}
 
 	// The default GOGC spends a third of the run in GC; 400 keeps peak RSS near 1.2 GB.
@@ -220,13 +226,13 @@ func TestInvariant(t *testing.T) {
 	var queue []queuedVariant
 	seenSeed1000, seenSeed10, seenSeed293 := false, false, false
 	for _, dir := range invariantDirs {
-		filters, dirChanged := changed[dir]
-		if selectChanged && !dirChanged {
+		_, dirChanged := changed[dir]
+		if selectChanged && !dirChanged && !named.Has(dir) {
 			continue
 		}
 		suiteName := strings.TrimPrefix(dir, invariantRootDir+"/")
 		cfg, cfgPath := internal.LoadConfig(t, dir)
-		if skipReason := getSkipReason(&cfg, cfgPath, false, liteboxConfigured); skipReason != "" {
+		if skipReason := getSkipReason(&cfg, cfgPath, named.Exact(dir), liteboxConfigured); skipReason != "" {
 			t.Run(suiteName, func(t *testing.T) {
 				t.Skip(skipReason)
 			})
@@ -248,7 +254,7 @@ func TestInvariant(t *testing.T) {
 
 		for _, envset := range expanded {
 			testEnv := buildTestEnv(cfg.Env, envset)
-			if selectChanged && filters != nil && !selection.MatchesFilters(envset, filters) {
+			if selectChanged && !isSelectedVariant(changed, named, dir, envset) {
 				continue
 			}
 			if subset.skipReason(dir, envset) != "" {
