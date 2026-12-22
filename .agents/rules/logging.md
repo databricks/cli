@@ -17,7 +17,7 @@ The mechanism a message goes through sets its severity, stream and format, and w
 | Any other warning, such as a retry or a step of the CLI's own that failed | `log.Warnf(ctx, ...)` | `Warn: ...` on stderr, or in the `--log-file` |
 | Progress (`Uploading ...`) | `cmdio.LogProgress(ctx, ...)` | A plain line on stderr, left out under `cmdio.WithQuiet` |
 | A status line for people (`Deployment complete!`) | `cmdio.LogString(ctx, ...)` | A plain line on stderr, also under `cmdio.WithQuiet` |
-| Detail for troubleshooting | `log.Debugf(ctx, ...)` | Only with `--log-level=debug` or `--debug` |
+| Detail for troubleshooting | `log.Debugf(ctx, ...)` | Only when the effective log level is `debug` or `trace`, whether `--log-level`, `--debug` or `DATABRICKS_LOG_LEVEL` sets it |
 
 Warn only for things the user should know about and might act on; a warning a user can't act on goes to debug.
 
