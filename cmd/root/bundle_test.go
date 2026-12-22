@@ -443,7 +443,7 @@ func TestTargetFlagShadowedBySubcommand(t *testing.T) {
 	assert.NoError(t, err)
 
 	assert.Equal(t, "my-instance", sub.Flags().Lookup("target").Value.String())
-	_, isSet := targetFlagValue(sub)
+	_, isSet := TargetFlagValue(sub)
 	assert.False(t, isSet)
 	assert.Empty(t, getTarget(sub))
 }

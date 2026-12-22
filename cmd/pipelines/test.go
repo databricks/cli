@@ -417,17 +417,18 @@ func resolveTestTargetInBundle(cmd *cobra.Command, args []string, resume bool) (
 	}, nil
 }
 
-// WorkspaceFlags returns the --target and --profile flags that cmd was run with, quoted for a
-// shell, so that a command printed for the user reaches the same workspace.
+// WorkspaceFlags returns the --target and --profile flags that cmd was run with, unquoted, so
+// that a command printed for the user reaches the same workspace. A target given with the
+// deprecated --environment is returned as --target.
 func WorkspaceFlags(cmd *cobra.Command) []string {
-	var parts []string
-	if target := cmd.Flag("target").Value.String(); target != "" {
-		parts = append(parts, "--target", shellquote.BashArg(target))
+	var flags []string
+	if target, ok := root.TargetFlagValue(cmd); ok {
+		flags = append(flags, "--target", target)
 	}
 	if profile := cmd.Flag("profile").Value.String(); profile != "" {
-		parts = append(parts, "--profile", shellquote.BashArg(profile))
+		flags = append(flags, "--profile", profile)
 	}
-	return parts
+	return flags
 }
 
 // resumeCommand returns the command that reads the result of the update later. It keeps the
@@ -439,7 +440,9 @@ func (t testTarget) resumeCommand(cmd *cobra.Command, updateID string) string {
 	} else {
 		parts = append(parts, "--pipeline-id", shellquote.BashArg(t.pipelineID))
 	}
-	parts = append(parts, WorkspaceFlags(cmd)...)
+	for _, arg := range WorkspaceFlags(cmd) {
+		parts = append(parts, shellquote.BashArg(arg))
+	}
 	// Reading the results again replaces the partial report.
 	if flag := cmd.Flag("junit-xml"); flag != nil && flag.Value.String() != "" {
 		parts = append(parts, "--junit-xml", shellquote.BashArg(flag.Value.String()))

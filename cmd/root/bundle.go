@@ -22,7 +22,7 @@ import (
 
 // getTarget returns the name of the target to operate in.
 func getTarget(cmd *cobra.Command) (value string) {
-	target, isFlagSet := targetFlagValue(cmd)
+	target, isFlagSet := TargetFlagValue(cmd)
 	if isFlagSet {
 		return target
 	}
@@ -32,7 +32,9 @@ func getTarget(cmd *cobra.Command) (value string) {
 	return target
 }
 
-func targetFlagValue(cmd *cobra.Command) (string, bool) {
+// TargetFlagValue returns the bundle target that --target, or else the deprecated --environment,
+// selects on the command line, and whether either is set.
+func TargetFlagValue(cmd *cobra.Command) (string, bool) {
 	// Read the root's persistent flags, not cmd.Flag: a command can define its
 	// own --target with another meaning (a Postgres instance, a pipeline's
 	// schema), and that flag is not the bundle target.

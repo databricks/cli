@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -133,15 +134,24 @@ func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
 			return err
 		}
 		cmdio.Log(ctx, progress.NewPipelineUpdateUrlEvent(w.Config.Host, recorder.updateID, req.PipelineId))
-		return waitForStartedUpdate(ctx, w, req.PipelineId, recorder.updateID, timeout, getUpdateCommand(cmd, req.PipelineId, recorder.updateID))
+		return waitForStartedUpdate(ctx, w, req.PipelineId, recorder.updateID, timeout, checkStateHint(cmd, runtime.GOOS, req.PipelineId, recorder.updateID))
 	}
 }
 
-// getUpdateCommand returns the command that reads the state of the update from the workspace
-// that cmd used, quoted so that it can be pasted into a shell.
-func getUpdateCommand(cmd *cobra.Command, pipelineID, updateID string) string {
-	parts := []string{cmd.Parent().CommandPath(), "get-update", shellquote.BashArg(pipelineID), shellquote.BashArg(updateID)}
-	return strings.Join(append(parts, pipelinesCli.WorkspaceFlags(cmd)...), " ")
+// checkStateHint tells the user how to read the state of the update from the workspace that cmd
+// used. The command it prints is quoted for the shell of a user on goos, and left out when a value
+// cannot be quoted safely for that shell.
+func checkStateHint(cmd *cobra.Command, goos, pipelineID, updateID string) string {
+	getUpdate := cmd.Parent().CommandPath() + " get-update"
+	parts := []string{getUpdate}
+	for _, arg := range append([]string{pipelineID, updateID}, pipelinesCli.WorkspaceFlags(cmd)...) {
+		quoted, ok := shellquote.Arg(goos, arg)
+		if !ok {
+			return fmt.Sprintf("Check its state with %s, passing the pipeline ID, the update ID and the same --target and --profile as this command", getUpdate)
+		}
+		parts = append(parts, quoted)
+	}
+	return "Check its state with: " + strings.Join(parts, " ")
 }
 
 // startUpdateRecorder records the ID of the update that the generated command starts,
@@ -159,9 +169,9 @@ func (r *startUpdateRecorder) StartUpdate(ctx context.Context, req pipelines.Sta
 	return res, err
 }
 
-// waitForStartedUpdate waits for the update to end, or until the timeout passes. On a timeout,
-// it tells the user to run checkCommand.
-func waitForStartedUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID string, timeout time.Duration, checkCommand string) error {
+// waitForStartedUpdate waits for the update to end, or until the timeout passes. The timeout
+// error ends with checkHint.
+func waitForStartedUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID string, timeout time.Duration, checkHint string) error {
 	ctx, stop := pipelinesCli.WithWaitTimeout(ctx, timeout)
 	state, err := run.WaitForPipelineUpdate(ctx, w, pipelineID, updateID, run.WaitOptions{KeepWaitingOnEventsError: true})
 	// Stopping the timer here keeps it from relabeling a real error that it did not cause.
@@ -179,7 +189,7 @@ func waitForStartedUpdate(ctx context.Context, w *databricks.WorkspaceClient, pi
 	if state == pipelines.UpdateInfoStateFailed {
 		return fmt.Errorf("update %s failed; its error details could not be retrieved within the %s timeout", updateID, timeout)
 	}
-	return fmt.Errorf("stopped waiting for update %s after %s; the update was not canceled. Check its state with: %s", updateID, timeout, checkCommand)
+	return fmt.Errorf("stopped waiting for update %s after %s; the update was not canceled. %s", updateID, timeout, checkHint)
 }
 
 var uuidRegex = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
