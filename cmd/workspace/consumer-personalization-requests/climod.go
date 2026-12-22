@@ -6,8 +6,9 @@ package consumer_personalization_requests
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"marketplaces/v1.ConsumerTerms": {Fields: map[string]*sdkgo.Field{
@@ -21,7 +22,6 @@ var climodMapping = sdkgo.Mapping{
 			"intended_use":            {Go: "IntendedUse", Pointer: true, Type: "string"},
 			"is_from_lighthouse":      {Go: "IsFromLighthouse", Pointer: true, Type: "boolean"},
 			"last_name":               {Go: "LastName", Pointer: true, Type: "string"},
-			"listing_id":              {Go: "ListingId", Pointer: true, Type: "string"},
 			"recipient_type":          {Go: "RecipientType", Type: "string", Enum: "marketplaces/v1.DeltaSharingRecipientType"},
 		}},
 	},

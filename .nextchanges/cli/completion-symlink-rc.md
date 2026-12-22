@@ -1,0 +1,1 @@
+* Keep a symlinked shell rc file (such as a `~/.zshrc` that links into a dotfiles repo) a symlink in `databricks completion install` and `uninstall`, and edit the file it links to. A link that cannot be resolved, such as one to a file that does not exist, is now refused instead of being replaced. ([#9304](https://github.com/databricks/cli/pull/9304))
