@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
+	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
@@ -55,6 +56,14 @@ type DeploymentBundle struct {
 	RemoteStateCache sync.Map
 	StateCache       structvar.Cache
 
+	// ClusterPolicies caches the cluster policies CalculatePlan read, so that later steps of
+	// the same command (config-remote-sync) see the same definitions without reading again.
+	ClusterPolicies *clusterpolicy.Loader
+
+	// SkipClusterPolicyWarnings stops CalculatePlan from warning about a cluster policy it
+	// cannot read, for a caller that reports the failure itself.
+	SkipClusterPolicyWarnings bool
+
 	// refTypes maps a resource key to the type of the resource each of its pure-reference
 	// fields references, recorded before resolveReferences drops them (see addParentMoves).
 	refTypes sync.Map
@@ -68,6 +77,12 @@ type DeploymentBundle struct {
 	// recreate returned without WaitAfterCreate completing, because
 	// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT skipped or cut it short.
 	CreatedNotWaited sync.Map
+
+	// HistoryAutoEnrolled is set when this command records deployment history only because the
+	// workspace is enrolled by default, not because the bundle or the environment asked for it.
+	// The plan then sets deployment.deployment_id on a job or pipeline that lacks it only along
+	// with another change to that resource.
+	HistoryAutoEnrolled bool
 }
 
 // SetRemoteState updates the remote state with type validation and marks as fresh.

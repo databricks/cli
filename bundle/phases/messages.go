@@ -2,6 +2,9 @@ package phases
 
 // Messages for bundle deploy.
 const (
+	adoptGrantsMessage = `
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:`
+
 	deleteOrRecreateSchemaMessage = `
 This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:`
 
@@ -53,6 +56,10 @@ The conversation history attached to a deleted space is permanently lost:`
 	deleteOrRecreateGenieAgentMessage = `
 This action will result in the deletion or recreation of the following Genie agents.
 The conversation history attached to a deleted agent is permanently lost:`
+
+	deleteOrRecreateZeroOpsAgentMessage = `
+This action will result in the deletion or recreation of the following ZeroOps agents.
+A deleted agent and the insights it has produced are permanently lost:`
 
 	deleteOrRecreateMaterializationSetMessage = `
 This action will result in the deletion or recreation of the following materialization sets.
@@ -123,6 +130,9 @@ The conversation history attached to them is permanently lost:`
 
 	deleteGenieAgentMessage = `This action will result in the deletion of the following Genie agents.
 The conversation history attached to them is permanently lost:`
+
+	deleteZeroOpsAgentMessage = `This action will result in the deletion of the following ZeroOps agents.
+The agents and the insights they have produced are permanently lost:`
 
 	deleteFeatureMessage = `This action will result in the deletion of the following Feature Views.
 Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the FeatureSpec stale:`

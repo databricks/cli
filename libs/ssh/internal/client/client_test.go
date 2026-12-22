@@ -454,6 +454,11 @@ func TestToProxyCommand(t *testing.T) {
 			want: quoted + " ssh connect --proxy --name=my-conn --shutdown-delay=2m0s",
 		},
 		{
+			name: "a node of a multi-node session",
+			opts: client.ClientOptions{ConnectionName: "my-conn", Node: 3, ShutdownDelay: 2 * time.Minute},
+			want: quoted + " ssh connect --proxy --name=my-conn --shutdown-delay=2m0s --node=3",
+		},
+		{
 			name: "serverless with accelerator",
 			opts: client.ClientOptions{ConnectionName: "my-conn", Accelerator: "GPU_1xA10", ShutdownDelay: 2 * time.Minute},
 			want: quoted + " ssh connect --proxy --name=my-conn --shutdown-delay=2m0s --accelerator=GPU_1xA10",

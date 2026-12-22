@@ -95,6 +95,7 @@ func newCreateEndpoint() *cobra.Command {
 	cmd.Flags().IntVar(&createEndpointReq.Endpoint.TargetQps, "target-qps", createEndpointReq.Endpoint.TargetQps, `Target QPS for the endpoint.`)
 	// TODO: complex arg: throughput_info
 	cmd.Flags().StringVar(&createEndpointReq.Endpoint.UsagePolicyId, "usage-policy-id", createEndpointReq.Endpoint.UsagePolicyId, `ID of the usage policy to apply to the endpoint.`)
+	// TODO: array: warnings
 
 	cmd.Use = "create-endpoint PARENT ENDPOINT_TYPE"
 	cmd.Short = `Create an AI Search endpoint.`
@@ -406,6 +407,9 @@ func newGetEndpoint() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getEndpointReq aisearch.GetEndpointRequest
+
+	cmd.Flags().BoolVar(&getEndpointReq.IncludeTargetQpsRecommendation, "include-target-qps-recommendation", getEndpointReq.IncludeTargetQpsRecommendation, `Whether to add Target QPS recommendations (guidance.target_qps_recommendation and guidance.target_qps_increase) to the endpoint's guidance.`)
+	cmd.Flags().BoolVar(&getEndpointReq.IncludeWarnings, "include-warnings", getEndpointReq.IncludeWarnings, `Whether to compute and return the endpoint's warnings; see Endpoint.warnings for when they are returned.`)
 
 	cmd.Use = "get-endpoint NAME"
 	cmd.Short = `Get an AI Search endpoint.`
@@ -1127,6 +1131,7 @@ func newUpdateEndpoint() *cobra.Command {
 	cmd.Flags().IntVar(&updateEndpointReq.Endpoint.TargetQps, "target-qps", updateEndpointReq.Endpoint.TargetQps, `Target QPS for the endpoint.`)
 	// TODO: complex arg: throughput_info
 	cmd.Flags().StringVar(&updateEndpointReq.Endpoint.UsagePolicyId, "usage-policy-id", updateEndpointReq.Endpoint.UsagePolicyId, `ID of the usage policy to apply to the endpoint.`)
+	// TODO: array: warnings
 
 	cmd.Use = "update-endpoint NAME UPDATE_MASK ENDPOINT_TYPE"
 	cmd.Short = `Update an AI Search endpoint.`

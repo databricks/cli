@@ -155,7 +155,48 @@ func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) (merged, unsel
 		resourcemutator.MergePipelineClusters(),
 		resourcemutator.MergeApps(),
 	)
-	return alignBySource(b.Config.Value(), fresh.Config.Value()), unselected
+	merged = restoreInlinedReferences(fresh.Config.Value(), unselected)
+	return alignBySource(b.Config.Value(), merged), unselected
+}
+
+// restoreInlinedReferences puts back the variable references that target selection
+// replaced with the variable's value to merge a target override into it (for example
+// tasks: ${var.job_tasks}). The value's nodes are located in the variable's default,
+// which every target reads, so a change there is left unapplied like any other change
+// under a variable reference. Variables are skipped: a target replaces their defaults.
+func restoreInlinedReferences(merged, unselected dyn.Value) dyn.Value {
+	mm, ok := merged.AsMap()
+	if !ok {
+		return merged
+	}
+	out := mm.Clone()
+	for _, pair := range mm.Pairs() {
+		key := pair.Key.MustString()
+		if key == "variables" {
+			continue
+		}
+		out.SetLoc(key, pair.Key.Locations(), restoreInlinedReferencesAt(pair.Value, unselected.Get(key)))
+	}
+	return dyn.NewValue(out, merged.Locations())
+}
+
+func restoreInlinedReferencesAt(merged, unselected dyn.Value) dyn.Value {
+	if ref, ok := unselected.AsString(); ok && dynvar.IsPureVariableReference(ref) {
+		if k := merged.Kind(); k == dyn.KindMap || k == dyn.KindSequence {
+			return unselected
+		}
+		return merged
+	}
+	mm, ok := merged.AsMap()
+	if !ok || unselected.Kind() != dyn.KindMap {
+		return merged
+	}
+	out := mm.Clone()
+	for _, pair := range mm.Pairs() {
+		key := pair.Key.MustString()
+		out.SetLoc(key, pair.Key.Locations(), restoreInlinedReferencesAt(pair.Value, unselected.Get(key)))
+	}
+	return dyn.NewValue(out, merged.Locations())
 }
 
 // resourceIDLookup returns a function that resolves resource keys to their
@@ -459,8 +500,8 @@ func matchOriginalRef(remoteValue any, preResolved, resolved dyn.Value) (string,
 // and literal text, e.g., "/mnt/${var.account}/raw/landing".
 //
 // Algorithm: for each variable in the template, find the first occurrence of
-// its resolved value in the remote string and substitute it back to its raw
-// ${...} form. Variables whose resolved value no longer appears are dropped
+// its resolved value in the remote string that no earlier variable took, and
+// substitute it back to its raw ${...} form. Variables whose resolved value no longer appears are dropped
 // (the user changed them); literal segments can grow, shrink, or disappear
 // freely. Returns false if no variable ends up in the result (e.g., the user
 // replaced everything with an unrelated string).
@@ -483,22 +524,71 @@ func restoreCompoundInterpolation(remoteValue string, preResolved, resolved dyn.
 		return "", false
 	}
 
-	result := remoteValue
+	// Values are found in remoteValue itself, at spans that do not overlap: one
+	// searched for in the string being rewritten could match inside a reference
+	// put back before it and corrupt it, as ${var.my_${var.tier}alog}.
+	var matches []templateMatch
 	for _, seg := range segments {
 		if !seg.isVariable || seg.resolvedValue == "" {
 			continue
 		}
-		idx := strings.Index(result, seg.resolvedValue)
-		if idx < 0 {
-			continue
+		for from := 0; ; {
+			idx := strings.Index(remoteValue[from:], seg.resolvedValue)
+			if idx < 0 {
+				break
+			}
+			start, end := from+idx, from+idx+len(seg.resolvedValue)
+			if !slices.ContainsFunc(matches, func(m templateMatch) bool { return start < m.end && m.start < end }) {
+				matches = append(matches, templateMatch{start: start, end: end, raw: seg.raw})
+				break
+			}
+			from = start + 1
 		}
-		result = result[:idx] + seg.raw + result[idx+len(seg.resolvedValue):]
 	}
 
-	if !dynvar.ContainsVariableReference(result) {
-		return "", false
+	slices.SortFunc(matches, func(a, b templateMatch) int { return a.start - b.start })
+	// A reference written right after a literal $ reads as an escaped $${...}, so
+	// only the ones dynvar still recognizes where they were written are kept.
+	for {
+		result, written := spliceMatches(remoteValue, matches)
+		kept := matches[:0:0]
+		if ref, ok := dynvar.NewRef(dyn.V(result)); ok {
+			for i, m := range matches {
+				if slices.Contains(ref.Spans, [2]int{written[i], written[i] + len(m.raw)}) {
+					kept = append(kept, m)
+				}
+			}
+		}
+		if len(kept) == len(matches) {
+			if len(kept) == 0 {
+				return "", false
+			}
+			return result, true
+		}
+		matches = kept
 	}
-	return result, true
+}
+
+// templateMatch is a span of the edited value that a reference is written over.
+type templateMatch struct {
+	start, end int
+	raw        string
+}
+
+// spliceMatches writes each match's raw reference over its span of remoteValue,
+// which are sorted and do not overlap, and returns where each one starts.
+func spliceMatches(remoteValue string, matches []templateMatch) (string, []int) {
+	var sb strings.Builder
+	written := make([]int, len(matches))
+	consumed := 0
+	for i, m := range matches {
+		sb.WriteString(remoteValue[consumed:m.start])
+		written[i] = sb.Len()
+		sb.WriteString(m.raw)
+		consumed = m.end
+	}
+	sb.WriteString(remoteValue[consumed:])
+	return sb.String(), written
 }
 
 // templateSegment represents either a literal string or a variable reference

@@ -13,13 +13,13 @@ update clusters.test_cluster
     ~ min_workers: 2 → 3
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
-resize clusters.test_cluster
+update clusters.test_cluster
   ~ autoscale:
     ~ max_workers: 5 → 6
     ~ min_workers: 3 → 4
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
-resize clusters.test_cluster
+update clusters.test_cluster
   - autoscale:
       - {max_workers: 6, min_workers: 4}
   + num_workers: 3

@@ -22,7 +22,20 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
+
+// DropSecretScopeAclsNotInConfig removes the .permissions entry of every secret scope that has no
+// permissions in the config. Parsing terraform state gives every scope a .permissions entry, but
+// such a scope has no .permissions node in the direct engine; seeding one would leave a state
+// entry that the first plan has to drop.
+func DropSecretScopeAclsNotInConfig(cfg *config.Root, tfIDs map[string]string) {
+	for key, scope := range cfg.Resources.SecretScopes {
+		if scope != nil && len(scope.Permissions) == 0 {
+			delete(tfIDs, "resources.secret_scopes."+key+".permissions")
+		}
+	}
+}
 
 // SeedState records every terraform-state resource in stateDB, which must be open for write, so
 // the migrated state persists all deployed resources, including ones the current config no longer
@@ -290,9 +303,15 @@ func BuildStateFromTF(
 			return warningsSeen, fmt.Errorf("%s: reconciling id fields: %w", node, err)
 		}
 
+		// The state comes from the config, which terraform may not have fully applied.
+		state, err := adapter.StateWithoutApply(sv.Value)
+		if err != nil {
+			return warningsSeen, fmt.Errorf("%s: preparing state: %w", node, err)
+		}
+
 		// Compact hashed_fields fields so the migrated state stays small. Not needed for
 		// correctness — the first plan (CalculatePlan) compacts the saved state on read.
-		compacted, err := dresources.CompactState(adapter.ResourceConfig(), sv.Value)
+		compacted, err := dresources.CompactState(adapter.ResourceConfig(), state)
 		if err != nil {
 			return warningsSeen, fmt.Errorf("%s: compacting state: %w", node, err)
 		}
@@ -336,6 +355,10 @@ func dropEntriesWithoutPrincipal(value any) {
 	case *dresources.GrantsState:
 		state.EmbeddedSlice = slices.DeleteFunc(state.EmbeddedSlice, func(g catalog.PrivilegeAssignment) bool {
 			return g.Principal == ""
+		})
+	case *dresources.SecretScopeAclsState:
+		state.Acls = slices.DeleteFunc(state.Acls, func(a workspace.AclItem) bool {
+			return a.Principal == ""
 		})
 	}
 }

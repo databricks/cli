@@ -85,3 +85,15 @@ Selected 3 changed tests (limit=3, 7 not selected)
    10  ^selftest$/^basic$
     5  ^bundle$/^invariant$/^auto-migrate$/^DMS=$/^INPUT_CONFIG=job\.yml\.tmpl$
     5  ^bundle$/^invariant$/^continue_293$/^DMS=$/^INPUT_CONFIG=job\.yml\.tmpl$
+
+=== A change to a fixture selects the tests that subscribe to it
+
+>>> selection M:acceptance/fixtures/oldcli/oldcli.go
+Selected 7 changed tests (limit=50, 0 not selected)
+    2  ^bundle$/^hashing$/^new-cli-on-old-state$
+    2  ^bundle$/^hashing$/^old-cli-on-new-state$
+    2  ^bundle$/^invariant$/^continue_293$
+    2  ^bundle$/^state$/^feature_flags$/^accept_old$
+    2  ^bundle$/^state$/^feature_flags$/^reject_old$
+    2  ^selftest$/^selection$
+    2  ^selftest$/^selection_exclusions$

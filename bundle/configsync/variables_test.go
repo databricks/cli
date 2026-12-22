@@ -76,16 +76,64 @@ func TestRestoreFromSiblings_AmbiguousAcrossSiblings(t *testing.T) {
 	assert.Equal(t, "raw_data", result["default"])
 }
 
+// TestRestoreFromSiblings_CompoundCandidatesAgree restores an added value that
+// two sibling templates agree on, which main missed by corrupting one of them.
+func TestRestoreFromSiblings_CompoundCandidatesAgree(t *testing.T) {
+	siblings := []dyn.Value{
+		dyn.V(map[string]dyn.Value{"default": dyn.V("${var.acct}-${var.tier}")}),
+		dyn.V(map[string]dyn.Value{"default": dyn.V("${var.acct}-old")}),
+	}
+	resolved := dyn.V(map[string]dyn.Value{
+		"variables": dyn.V(map[string]dyn.Value{
+			"acct": dyn.V(map[string]dyn.Value{"value": dyn.V("acct")}),
+			"tier": dyn.V(map[string]dyn.Value{"value": dyn.V("acc")}),
+		}),
+	})
+	value := map[string]any{"default": "acct-v2"}
+	result := restoreFromSiblings(value, siblings, resolved, &RestoreStats{}).(map[string]any)
+	assert.Equal(t, "${var.acct}-v2", result["default"])
+}
+
+// TestRestoreFromSiblings_PureAndCompoundCandidatesDisagree keeps an added
+// value literal when it equals one sibling's variable and also fits another
+// sibling's template: the two candidates disagree, as with two pure references.
+func TestRestoreFromSiblings_PureAndCompoundCandidatesDisagree(t *testing.T) {
+	resolved := dyn.V(map[string]dyn.Value{
+		"variables": dyn.V(map[string]dyn.Value{
+			"whole": dyn.V(map[string]dyn.Value{"value": dyn.V("acct-v2")}),
+			"acct":  dyn.V(map[string]dyn.Value{"value": dyn.V("acct")}),
+			"brace": dyn.V(map[string]dyn.Value{"value": dyn.V("{")}),
+		}),
+	})
+	for _, other := range []string{"${var.acct}-${var.brace}", "${var.acct}-old"} {
+		t.Run(other, func(t *testing.T) {
+			siblings := []dyn.Value{
+				dyn.V(map[string]dyn.Value{"default": dyn.V("${var.whole}")}),
+				dyn.V(map[string]dyn.Value{"default": dyn.V(other)}),
+			}
+			value := map[string]any{"default": "acct-v2"}
+			result := restoreFromSiblings(value, siblings, resolved, &RestoreStats{}).(map[string]any)
+			assert.Equal(t, "acct-v2", result["default"])
+		})
+	}
+}
+
 // TestRestoreCompoundInterpolation covers the template alignment algorithm.
 // End-to-end coverage (pure ref match, sibling match, non-sequence skip, etc.)
 // lives in acceptance/bundle/config-remote-sync/resolve_variables.
 func TestRestoreCompoundInterpolation(t *testing.T) {
 	resolved := dyn.V(map[string]dyn.Value{
 		"variables": dyn.V(map[string]dyn.Value{
-			"host": dyn.V(map[string]dyn.Value{"value": dyn.V("dev-sql.example.com")}),
-			"port": dyn.V(map[string]dyn.Value{"value": dyn.V("1433")}),
-			"db":   dyn.V(map[string]dyn.Value{"value": dyn.V("analytics_dev")}),
-			"acct": dyn.V(map[string]dyn.Value{"value": dyn.V("acct")}),
+			"host":     dyn.V(map[string]dyn.Value{"value": dyn.V("dev-sql.example.com")}),
+			"port":     dyn.V(map[string]dyn.Value{"value": dyn.V("1433")}),
+			"db":       dyn.V(map[string]dyn.Value{"value": dyn.V("analytics_dev")}),
+			"acct":     dyn.V(map[string]dyn.Value{"value": dyn.V("acct")}),
+			"tier":     dyn.V(map[string]dyn.Value{"value": dyn.V("acc")}),
+			"env":      dyn.V(map[string]dyn.Value{"value": dyn.V("dev")}),
+			"brace":    dyn.V(map[string]dyn.Value{"value": dyn.V("{")}),
+			"a":        dyn.V(map[string]dyn.Value{"value": dyn.V("x$")}),
+			"b":        dyn.V(map[string]dyn.Value{"value": dyn.V("y")}),
+			"currency": dyn.V(map[string]dyn.Value{"value": dyn.V("$")}),
 		}),
 	})
 
@@ -106,6 +154,48 @@ func TestRestoreCompoundInterpolation(t *testing.T) {
 			template: "jdbc:sqlserver://${var.host}:${var.port};database=${var.db}",
 			remote:   "jdbc:sqlserver://dev-sql.example.com:5432;database=analytics_dev",
 			want:     "jdbc:sqlserver://${var.host}:5432;database=${var.db}",
+		},
+		{
+			name:     "value is not matched inside a reference restored before it",
+			template: "${var.acct}-${var.tier}",
+			remote:   "acct-acc-v2",
+			want:     "${var.acct}-${var.tier}-v2",
+		},
+		{
+			name:     "value that only shows up inside a restored reference stays literal",
+			template: "${var.acct}-${var.tier}",
+			remote:   "acct-v2",
+			want:     "${var.acct}-v2",
+		},
+		{
+			name:     "variable used twice",
+			template: "${var.env}-${var.env}",
+			remote:   "dev-dev-v2",
+			want:     "${var.env}-${var.env}-v2",
+		},
+		{
+			name:     "reference after a literal dollar sign is not written",
+			template: "${var.env}-${var.brace}",
+			remote:   "dev-${1}",
+			want:     "${var.env}-${1}",
+		},
+		{
+			name:     "dropping an escaped reference can escape the next one",
+			template: "${var.a}${var.b}",
+			remote:   "$x$y",
+			want:     "$x$y",
+		},
+		{
+			name:     "dollar sign supplied by a later reference",
+			template: "${var.acct}${var.currency}",
+			remote:   "$acct",
+			want:     "${var.currency}${var.acct}",
+		},
+		{
+			name:     "dollar sign supplied by an earlier reference",
+			template: "${var.currency}${var.acct}",
+			remote:   "$acct",
+			want:     "${var.currency}${var.acct}",
 		},
 		{
 			name:     "completely unrelated value falls back to hardcoded",
@@ -677,4 +767,42 @@ targets:
 		"resources.jobs.my_job.tasks[0].disabled":                    "${var.disabled}",
 	}, values)
 	assert.Zero(t, skipped)
+}
+
+// TestResolveChanges_TargetOverrideOfComplexVariable fences a target override merged into a
+// complex variable's value: the merged fields are located in the variable's default, which
+// every target reads, so a remote edit of them is left unapplied.
+func TestResolveChanges_TargetOverrideOfComplexVariable(t *testing.T) {
+	yamlContent := `bundle:
+  name: complex-variable-override-test
+
+variables:
+  cluster:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+      num_workers: 1
+
+resources:
+  clusters:
+    c: ${var.cluster}
+
+targets:
+  dev:
+    resources:
+      clusters:
+        c:
+          num_workers: 2
+`
+	changes := Changes{
+		"resources.clusters.c": ResourceChanges{
+			"spark_version": &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value:     "16.4.x-scala2.12",
+			},
+		},
+	}
+	values, skipped := syncTaskChanges(t, yamlContent, "dev", changes, nil)
+	assert.Empty(t, values)
+	assert.Equal(t, 1, skipped)
 }

@@ -1,0 +1,1 @@
+* `workspace import-dir` now skips a notebook whose name a workspace file or directory already holds, and other workspace uploads report it as `file already exists`, instead of failing with the raw API error. ([#9273](https://github.com/databricks/cli/pull/9273))

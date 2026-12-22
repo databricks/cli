@@ -5,7 +5,7 @@
 export DATABRICKS_HOST="${DATABRICKS_HOST/http:/https:}"
 export DATABRICKS_CONFIG_FILE="$TESTDIR/../plain-http.databrickscfg" DATABRICKS_CONFIG_PROFILE=DEFAULT
 
-# KD-16: the query encoding of a policy ID that is the invalid UTF-8 byte 0xFF. The command
-# isn't traced, since the trace would write the raw byte to the output.
+# The policy ID is the invalid UTF-8 byte 0xFF. The command isn't traced, since the trace
+# would write the raw byte to the output.
 title "get of a policy ID with invalid UTF-8"
-musterr $CLI cluster-policies get $'\xff' &> out.get.$DATABRICKS_CLI_GO_SDK.txt
+musterr $CLI cluster-policies get $'\xff'
