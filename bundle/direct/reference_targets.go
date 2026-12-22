@@ -46,7 +46,7 @@ func checkReferenceTargets(configRoot *config.Root, plan *deployplan.Plan) error
 				if dep.Node == "" {
 					continue
 				}
-				targetPath, err := structpath.ParsePath(dep.Node)
+				targetPath, err := structpath.ParseKey(dep.Node)
 				if err != nil {
 					continue
 				}
