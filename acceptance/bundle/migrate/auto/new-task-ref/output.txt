@@ -8,7 +8,7 @@
 === Plan migrates the terraform state in memory
 
 >>> [CLI] bundle plan
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 update jobs.job_a
   ~ tasks: (remote: not set)
     ~ [task_key='a'].description: "" → "b"
@@ -23,7 +23,7 @@ Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 === Deploy migrates to direct and updates both jobs
 
 >>> [CLI] bundle deploy
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "migrate-new-task-ref" path: /Workspace/Users/[USERNAME]/.bundle/migrate-new-task-ref/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-new-task-ref/default/files...
 Migrated 2 resources to direct deployment engine.
