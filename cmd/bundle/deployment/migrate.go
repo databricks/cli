@@ -95,11 +95,9 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 		ctx := cmd.Context()
 
 		if stateDesc.Lineage == "" {
-			logdiag.LogDiag(ctx, diag.Diagnostic{
-				Severity: diag.Error,
-				Summary:  "This command migrates the existing Terraform state file (terraform.tfstate) to a direct deployment state file (resources.json). However, no existing local or remote state was found.",
-				Detail:   "New bundles use the direct engine automatically, no migration is needed.",
-			})
+			d := diag.Errorf("This command migrates the existing Terraform state file (terraform.tfstate) to a direct deployment state file (resources.json). However, no existing local or remote state was found.")[0]
+			d.Detail = "New bundles use the direct engine automatically, no migration is needed."
+			logdiag.LogDiag(ctx, d)
 			return root.ErrAlreadyPrinted
 		}
 
