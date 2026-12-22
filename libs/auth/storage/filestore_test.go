@@ -160,3 +160,25 @@ func TestPutRotatedEmptyOldTokenOnlyWritesKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, noRefresh, got.Token)
 }
+
+// Two profiles on the same host are separate logins. A refresh of one must not
+// touch the other, even though both logins wrote the shared host entry.
+func TestPutRotatedLeavesOtherLoginsOnTheSameHost(t *testing.T) {
+	const host = "https://workspace.cloud.databricks.test"
+	c, err := NewFileStore(t.Context(), WithFileLocation(setup(t)))
+	require.NoError(t, err)
+	// Logins write through the dual-writing store, as `auth login` does.
+	require.NoError(t, NewDualWritingStore(c, hostArg{key: "alice", hostKey: host}).Put("alice", Entry{Token: &oauth2.Token{RefreshToken: "a1"}}))
+	require.NoError(t, NewDualWritingStore(c, hostArg{key: "bob", hostKey: host}).Put("bob", Entry{Token: &oauth2.Token{RefreshToken: "b1"}}))
+	refresh := OAuthTokenStore(t.Context(), c, StorageModePlaintext)
+
+	require.NoError(t, PutRotated(refresh, "bob", Entry{Token: &oauth2.Token{RefreshToken: "b2"}}, "b1"))
+	require.NoError(t, PutRotated(refresh, "alice", Entry{Token: &oauth2.Token{RefreshToken: "a2"}}, "a1"))
+
+	want := map[string]string{"alice": "a2", "bob": "b2", host: "b2"}
+	for key, rt := range want {
+		got, err := c.Lookup(key)
+		require.NoError(t, err)
+		assert.Equal(t, rt, got.Token.RefreshToken, key)
+	}
+}
