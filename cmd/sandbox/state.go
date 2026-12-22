@@ -25,8 +25,8 @@ type stateFile struct {
 	// sandbox ID without an extra API call). Refreshed in full by
 	// `sandbox list`; mutated in-place by `create`, `config --name`,
 	// `delete`, and `status`. Cache misses fall through to treating the
-	// argument as an ID. The one place a cache hit blocks an operation is
-	// `delete`, which refuses when the server's name no longer matches.
+	// argument as an ID. A stale name blocks only `delete`, which refuses
+	// when the server's name no longer matches.
 	Sandboxes map[string][]cachedSandbox `json:"sandboxes,omitempty"`
 }
 
