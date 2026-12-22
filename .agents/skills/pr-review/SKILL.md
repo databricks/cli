@@ -279,13 +279,19 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      `Selected N changed tests` header each line is a score and a pattern
      without the `TestAccept/` prefix, so drop the score, put `TestAccept/`
      before the pattern and run it with `-v`. `./task local-select` runs the
-     same selection in one go.
+     same selection in one go. Both select at most 50 tests by default and
+     count the rest only as `K not selected` in their `Selected` line, so
+     unless it says `0 not selected`, rerun with a higher `-limit`
+     (`DATABRICKS_TEST_SELECT_CHANGED` for `./task local-select`).
      Before trusting the run, find each changed test's own subtest:
      `--- PASS: TestAccept/<dir> (`, and for an EnvMatrix dir a `--- PASS`
-     line for each variant the selection printed, or for each variant under
-     it when the tool printed only the dir: the dir's own line passes even
-     when all of its variants were skipped. A `--- SKIP` line is not a
-     run. A bare `--- PASS: TestAccept` is printed even when every directory
+     line for each variant under each printed pattern: a pattern can end at
+     the dir or at the variable the change names, and the dir's own line
+     passes even when all of its variants were skipped. The tool ignores
+     `EnvMatrixExclude` rules that combine variables, and the harness never
+     creates a variant they exclude, so check the rules in the dir's and its
+     parents' `test.toml` before calling a variant unrun. A `--- SKIP` line
+     is not a run. A bare `--- PASS: TestAccept` is printed even when every directory
      was filtered out, and the `Summary (dirs)` line counts skips as runs,
      so neither proves that a change ran.
    - Does each new or changed test show the effect it claims? The output
