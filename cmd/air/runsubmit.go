@@ -380,7 +380,7 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 	// rides the ai_runtime_task. A run with no code_source leaves it empty.
 	// Snapshot is the only code_source type.
 	var stageSnapshot func(context.Context) (snapshotResult, error)
-	if cfg.CodeSource != nil && cfg.CodeSource.Snapshot != nil {
+	if hasSnapshot(cfg) {
 		// Default snapshot tarballs land in the user's shared repo_snapshots dir;
 		// uploadSnapshot replaces this when remote_volume is configured.
 		snapshotArtifactPath := path.Join(base, ".air", "repo_snapshots")
@@ -388,6 +388,10 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 			// Sidecars land in the run's launch dir (funcDir) via fc, next to command.sh.
 			return uploadSnapshot(ctx, w, cfg.CodeSource.Snapshot, configPath, snapshotArtifactPath, fc, funcDir)
 		}
+	}
+
+	if canSpeculate(ctx, w, cfg, idempotencyKey, commandPath) {
+		return submitWorkloadSpeculative(ctx, w, cfg, fc, items, commandPath, containers, deps, showProgress)
 	}
 
 	// Validate server-side while the run artifacts upload. The backend check does
@@ -426,18 +430,40 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 		return 0, "", err
 	}
 
-	// Resolve the usage policy to its id next, so a bad name fails with a clear
-	// (caller-fixable) message before submission. Validation guarantees name and
-	// id are mutually exclusive: a literal id is used as-is, a name is resolved
-	// against the workspace.
+	// Resolve the usage policy and experiment directory before submitting, so a bad name or a
+	// missing directory fails with a clear (caller-fixable) message before submission.
+	request, err := buildSubmitRequest(ctx, w, cfg, commandPath, token, deps, snap)
+	if err != nil {
+		return 0, "", err
+	}
+	runID, err = submitRun(context.WithoutCancel(ctx), w, request.payload, request.poolID, request.priorityClass, cfg.unityCatalogImagePath(), containers, cfg.interactive)
+	if err != nil {
+		return 0, "", err
+	}
+
+	return runID, dashboardURL(w.Config.Host, runID, workspaceID), nil
+}
+
+// submitRequest is the Jobs submit for a run, with the pool and priority class that submitRun takes
+// beside it.
+type submitRequest struct {
+	payload       jobs.SubmitRun
+	poolID        string
+	priorityClass string
+}
+
+// buildSubmitRequest resolves the usage policy and experiment directory, then assembles the Jobs
+// payload. It makes calls to the workspace but submits nothing.
+func buildSubmitRequest(ctx context.Context, w *databricks.WorkspaceClient, cfg *runConfig, commandPath, token string, deps []string, snap snapshotResult) (submitRequest, error) {
 	usagePolicyID := ""
 	if cfg.UsagePolicyID != nil {
 		usagePolicyID = strings.TrimSpace(*cfg.UsagePolicyID)
 	}
 	if cfg.UsagePolicyName != nil {
+		var err error
 		usagePolicyID, err = usagepolicy.ResolveIDByName(ctx, w, *cfg.UsagePolicyName)
 		if err != nil {
-			return 0, "", err
+			return submitRequest{}, err
 		}
 	}
 
@@ -446,33 +472,21 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 		experimentDir = *cfg.MLflowExperimentDirectory
 	}
 	if err := ensureExperimentDirectory(ctx, w, experimentDir); err != nil {
-		return 0, "", err
+		return submitRequest{}, err
 	}
 
 	runtimeVersion, _ := cfg.runtimeVersion()
 	payload := buildSubmitPayload(cfg, commandPath, dlRuntimeImage(ctx, runtimeVersion), usagePolicyID, snap, deps)
 	payload.IdempotencyToken = token
 
-	poolID := ""
+	request := submitRequest{payload: payload}
 	if selectedPoolID := cfg.Compute.AcceleratorPoolID; selectedPoolID != nil {
-		poolID = *selectedPoolID
+		request.poolID = *selectedPoolID
 	}
-	priorityClass := ""
 	if cfg.Compute.PriorityClass != nil {
-		priorityClass = *cfg.Compute.PriorityClass
+		request.priorityClass = *cfg.Compute.PriorityClass
 	}
-	// Submit returns as soon as the run is created; we don't wait for it to finish.
-	// Permissions are granted by the caller, after the submit result is shown, so
-	// the best-effort grant never delays the success line.
-	// The submit request itself isn't interrupted: Jobs may create the run before a canceled
-	// request returns, and then nobody would know its ID to cancel it. Callers without an
-	// interrupt handler are unaffected, since a Ctrl-C ends the process either way.
-	runID, err = submitRun(context.WithoutCancel(ctx), w, payload, poolID, priorityClass, cfg.unityCatalogImagePath(), containers, cfg.interactive)
-	if err != nil {
-		return 0, "", err
-	}
-
-	return runID, dashboardURL(w.Config.Host, runID, workspaceID), nil
+	return request, nil
 }
 
 // workspaceIDLookupTimeout caps workspaceIDForRunLink.

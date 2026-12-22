@@ -1,0 +1,1 @@
+* Add an opt-in speculative submit for `databricks air run` (`DATABRICKS_AIR_CLI_SPECULATIVE_SUBMIT`): the run is submitted once its config validates, while its launch files upload, when the workspace advertises the server wait for `command_path`. Default off. ([#9329](https://github.com/databricks/cli/pull/9329))

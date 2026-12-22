@@ -62,6 +62,9 @@ func (e *configValidationError) Error() string { return formatConfigErrors(e.fie
 
 type validateConfigResponse struct {
 	Errors []configFieldError `json:"errors"`
+	// AwaitCliLaunchCommandPath is true when the server waits for a CLI launch command_path, so
+	// a speculative submit may go before its launch files upload.
+	AwaitCliLaunchCommandPath bool `json:"await_cli_launch_command_path,omitempty"`
 }
 
 type validationAuthenticationError struct {
@@ -184,6 +187,7 @@ func validateConfigOnce(ctx context.Context, w *databricks.WorkspaceClient, cfg 
 	if err := json.Unmarshal(responseBody.DebugBytes, &result); err != nil {
 		return asValidationUnavailable(fmt.Errorf("failed to validate config: %w", err), true)
 	}
+	noteSubmitFirstCapability(ctx, w.Config.Host, result.AwaitCliLaunchCommandPath)
 	if len(result.Errors) == 0 {
 		return nil
 	}
