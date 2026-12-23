@@ -1,0 +1,9 @@
+create_pg_project
+$CLI postgres create-endpoint "$PG_BRANCH" replica \
+    --json '{"spec": {"endpoint_type": "ENDPOINT_TYPE_READ_ONLY"}}' >> LOG.setup
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres list-endpoints "$PG_BRANCH" --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //postgres
