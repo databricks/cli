@@ -429,10 +429,10 @@ func promptFromListWithLabel(ctx context.Context, title, emptyMessage string, it
 	options := make([]huh.Option[string], 0, len(items))
 	labels := make(map[string]string)
 	for _, it := range items {
-		// Labels are the workspace's names, and huh draws them as they are.
-		label := textutil.EscapeControlOneLine(it.Label)
-		options = append(options, huh.NewOption(label, it.ID))
-		labels[it.ID] = label
+		// Labels are the workspace's names, and huh draws them as they are. Only what is shown
+		// is escaped: the label is also returned, and callers store it as a name.
+		options = append(options, huh.NewOption(textutil.EscapeControlOneLine(it.Label), it.ID))
+		labels[it.ID] = it.Label
 	}
 	var selected string
 	err := cmdio.RunHuhField(ctx, huh.NewSelect[string]().
@@ -445,7 +445,7 @@ func promptFromListWithLabel(ctx context.Context, title, emptyMessage string, it
 	if err != nil {
 		return "", "", err
 	}
-	printAnswered(ctx, title, labels[selected])
+	printAnswered(ctx, title, textutil.EscapeControlOneLine(labels[selected]))
 	return selected, labels[selected], nil
 }
 
@@ -551,10 +551,10 @@ func promptFromPagedFetcher(ctx context.Context, title, emptyMessage string, fet
 		}
 
 		for _, it := range fetcher.Items {
-			// Labels are the workspace's names, and huh draws them as they are.
-			label := textutil.EscapeControlOneLine(it.Label)
-			options = append(options, huh.NewOption(label, it.ID))
-			labels[it.ID] = label
+			// Labels are the workspace's names, and huh draws them as they are. Only what is
+			// shown is escaped: the label is also returned, and callers store it as a name.
+			options = append(options, huh.NewOption(textutil.EscapeControlOneLine(it.Label), it.ID))
+			labels[it.ID] = it.Label
 		}
 
 		var selected string
@@ -622,7 +622,7 @@ func promptFromPagedFetcher(ctx context.Context, title, emptyMessage string, fet
 			return id, label, nil
 
 		default:
-			printAnswered(ctx, title, labels[selected])
+			printAnswered(ctx, title, textutil.EscapeControlOneLine(labels[selected]))
 			return selected, labels[selected], nil
 		}
 	}

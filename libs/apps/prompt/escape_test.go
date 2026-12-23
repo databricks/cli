@@ -18,14 +18,12 @@ func TestPickerLabelsEscapeControlCharacters(t *testing.T) {
 	const label = "wh\x1b]0;pwned\x07\x1b[31m\nnext"
 	const escaped = `wh\u001b]0;pwned\u0007\u001b[31m\nnext`
 	items := []ListItem{{ID: "a", Label: label}}
-	pickers := map[string]func(t *testing.T, ctx context.Context) error{
-		"list": func(t *testing.T, ctx context.Context) error {
-			_, err := PromptFromList(ctx, "Warehouse", "none", items, true)
-			return err
+	pickers := map[string]func(ctx context.Context) (string, string, error){
+		"list": func(ctx context.Context) (string, string, error) {
+			return promptFromListWithLabel(ctx, "Warehouse", "none", items, true)
 		},
-		"paged": func(t *testing.T, ctx context.Context) error {
-			_, _, err := promptFromPagedFetcher(ctx, "Warehouse", "none", &PagedFetcher{Items: items}, true, nil)
-			return err
+		"paged": func(ctx context.Context) (string, string, error) {
+			return promptFromPagedFetcher(ctx, "Warehouse", "none", &PagedFetcher{Items: items}, true, nil)
 		},
 	}
 	for name, pick := range pickers {
@@ -33,7 +31,11 @@ func TestPickerLabelsEscapeControlCharacters(t *testing.T) {
 			var stderr bytes.Buffer
 			opts := cmdio.TestOptions{PromptSupported: true, Environ: map[string]string{"TERM": "dumb"}}
 			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader("1\n"), &bytes.Buffer{}, &stderr, opts))
-			require.NoError(t, pick(t, ctx))
+			id, got, err := pick(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, "a", id)
+			// Only what is shown is escaped: callers store the returned label as a name.
+			assert.Equal(t, label, got)
 			assert.NotContains(t, stderr.String(), "\x1b]0;")
 			assert.NotContains(t, stderr.String(), "\x1b[31m")
 			assert.Contains(t, stderr.String(), escaped)
