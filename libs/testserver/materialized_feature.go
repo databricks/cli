@@ -71,6 +71,12 @@ func (s *FakeWorkspace) MaterializedFeaturesDelete(id string) Response {
 			for _, member := range target {
 				removed[member.MaterializedFeatureId] = true
 			}
+			failures := materializationSetTeardownFailures(targets, removed)
+			if len(failures) > 0 {
+				// The direct target comes before any members that cascade with it.
+				failure := failures[0]
+				return apiError(http.StatusInternalServerError, failure.ErrorCode, failure.Message)
+			}
 			// A concurrent GET may still be reading the old slice.
 			kept := make([]ml.MaterializedFeature, 0, len(set.MaterializedFeatures)-len(target))
 			for _, member := range set.MaterializedFeatures {
@@ -84,7 +90,7 @@ func (s *FakeWorkspace) MaterializedFeaturesDelete(id string) Response {
 			return Response{}
 		}
 	}
-	return Response{StatusCode: http.StatusNotFound}
+	return resourceNotFound[ml.MaterializedFeature](id)
 }
 
 func (s *FakeWorkspace) MaterializedFeaturesList(req Request) Response {

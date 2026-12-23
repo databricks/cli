@@ -1,0 +1,31 @@
+create_experiment() {
+    $CLI experiments create-experiment --json '{"name":"/Shared/training"}' > LOG.exp
+    EXP=$(jq -er .experiment_id LOG.exp)
+}
+
+create_run() {
+    create_experiment
+    $CLI experiments create-run --experiment-id "$EXP" --run-name baseline \
+        --start-time 1600000000000 > LOG.run
+    RUN=$(jq -er .run.info.run_id LOG.run)
+}
+
+create_model() {
+    create_run
+    $CLI experiments create-logged-model "$EXP" --name classifier \
+        --source-run-id "$RUN" > LOG.model
+    MODEL=$(jq -er .model.info.model_id LOG.model)
+}
+
+create_issue() {
+    create_experiment
+    $CLI experiments create-issue "experiments/$EXP" "Slow response" HIGH \
+        --description "Timeout on the first call" > LOG.issue
+    ISSUE=$(jq -er .name LOG.issue)
+}
+
+start_detection() {
+    create_experiment
+    $CLI experiments detect-issues "experiments/$EXP" > LOG.detect
+    DETECTION=$(jq -er .issue_detection_run.name LOG.detect)
+}
