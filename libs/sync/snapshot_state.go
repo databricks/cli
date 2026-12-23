@@ -83,11 +83,12 @@ func newSnapshotStateFrom(localFiles []fileset.File, previous *SnapshotState) (s
 		}
 		// A new remote name means the content changed since the last sync, so
 		// the diff uploads the file (see addFilesWithRemoteNameChanged). The
-		// listed mtime may predate the content just read, so the later current
-		// mtime is recorded: otherwise the next sync would see a newer mtime and
-		// upload the same content again.
+		// listed mtime may be from before the file was replaced, so a fresh
+		// stat's mtime is recorded instead: an older listed one makes the next
+		// sync upload the same content again, and a newer one makes it skip a
+		// later edit dated between the two.
 		if previousRemoteName, ok := previous.remoteName(f.Relative); ok && remoteName != previousRemoteName {
-			if current, ok := f.CurrentModified(); ok && current.After(modified) {
+			if current, ok := f.CurrentModified(); ok {
 				modified = current
 			}
 		}

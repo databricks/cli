@@ -316,28 +316,48 @@ func TestBrokenJupyterNotebookDiff(t *testing.T) {
 }
 
 func TestBrokenNotebookRepairedWithOlderMtime(t *testing.T) {
+	ctx := t.Context()
+
 	projectDir := t.TempDir()
-	fileSet, err := git.NewFileSetAtRoot(t.Context(), vfs.MustNew(projectDir))
+	fileSet, err := git.NewFileSetAtRoot(ctx, vfs.MustNew(projectDir))
 	require.NoError(t, err)
-	state := newEmptySnapshot()
-	path := filepath.Join(projectDir, "foo.ipynb")
+	state := Snapshot{
+		SnapshotState: &SnapshotState{
+			LastModifiedTimes:  make(map[string]time.Time),
+			LocalToRemoteNames: make(map[string]string),
+			RemoteToLocalNames: make(map[string]string),
+		},
+	}
 
 	uploaded := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	write := func(name, content string, mtime time.Time) {
+		path := filepath.Join(projectDir, name)
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+		require.NoError(t, os.Chtimes(path, mtime, mtime))
+	}
+	syncDiff := func() diff {
+		files, err := fileSet.Files()
+		require.NoError(t, err)
+		change, err := state.diff(ctx, files, nil)
+		require.NoError(t, err)
+		return change
+	}
+
 	const validNotebook = `{"cells":[],"metadata":{"language_info":{"name":"python"}},"nbformat":4,"nbformat_minor":2}`
-	writeFileWithMtime(t, path, validNotebook, uploaded)
-	assert.Equal(t, []string{"foo.ipynb"}, diffFileSet(t, &state, fileSet).put)
+	write("foo.ipynb", validNotebook, uploaded)
+	assert.Equal(t, []string{"foo.ipynb"}, syncDiff().put)
 
 	// While broken, nothing is synced, but the snapshot must be saved so the
 	// reset mtime survives into the next run.
-	writeFileWithMtime(t, path, `{"cells": [`, uploaded.Add(time.Hour))
-	change := diffFileSet(t, &state, fileSet)
+	write("foo.ipynb", `{"cells": [`, uploaded.Add(time.Hour))
+	change := syncDiff()
 	assert.True(t, change.IsEmpty())
 	assert.True(t, change.resetMtimes)
-	assert.False(t, diffFileSet(t, &state, fileSet).resetMtimes)
+	assert.False(t, syncDiff().resetMtimes)
 
 	// Restored with an mtime older than the last upload: still uploaded.
-	writeFileWithMtime(t, path, validNotebook, uploaded.Add(-time.Hour))
-	change = diffFileSet(t, &state, fileSet)
+	write("foo.ipynb", validNotebook, uploaded.Add(-time.Hour))
+	change = syncDiff()
 	assert.Empty(t, change.delete)
 	assert.Equal(t, []string{"foo.ipynb"}, change.put)
 }
@@ -473,6 +493,37 @@ func TestTypeChangeSeenAfterStaleListingIsSyncedOnce(t *testing.T) {
 	assert.Equal(t, []string{"foo"}, change.delete)
 	assert.Equal(t, []string{"foo.py"}, change.put)
 	assert.True(t, diffFileSet(t, &state, fileSet).IsEmpty())
+}
+
+// The listing can also be newer than the replacement, when the replacement keeps
+// an older mtime. Recording the listed mtime would make a later edit dated
+// between the two look old, so it would never be uploaded.
+func TestTypeChangeSeenAfterNewerListingKeepsLaterEdits(t *testing.T) {
+	projectDir := t.TempDir()
+	root := vfs.MustNew(projectDir)
+	fileSet, err := git.NewFileSetAtRoot(t.Context(), root)
+	require.NoError(t, err)
+	state := newEmptySnapshot()
+	path := filepath.Join(projectDir, "foo.py")
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	writeFileWithMtime(t, path, "# Databricks notebook source\nprint(1)", start)
+	assert.Equal(t, []string{"foo.py"}, diffFileSet(t, &state, fileSet).put)
+
+	writeFileWithMtime(t, path, "# Databricks notebook source\nprint(2)", start.Add(2*time.Minute))
+	entries, err := fs.ReadDir(root, ".")
+	require.NoError(t, err)
+	listed, err := entries[0].Info()
+	require.NoError(t, err)
+
+	writeFileWithMtime(t, path, "print(3)", start.Add(time.Minute))
+	stale := fileset.NewFile(root, staleEntry{entries[0], listed}, "foo.py")
+	change, err := state.diff(t.Context(), []fileset.File{stale}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"foo.py"}, change.put)
+
+	writeFileWithMtime(t, path, "print(4)", start.Add(90*time.Second))
+	assert.Equal(t, []string{"foo.py"}, diffFileSet(t, &state, fileSet).put)
 }
 
 func TestErrorWhenIdenticalRemoteName(t *testing.T) {
