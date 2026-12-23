@@ -212,21 +212,13 @@ func buildSanitizedBaseEnv(t *testing.T, cwd, cloudEnv string) map[string]string
 		m[k] = v
 	}
 
-	// Strip AI-agent, color, and host interference variables (mirrors acceptance_test.go).
-	for _, k := range []string{
-		"AGENT", "AI_AGENT", "AIDEVKIT_HOME", "AMP_CURRENT_THREAD_ID",
-		"ANTIGRAVITY_AGENT", "AUGMENT_AGENT", "CLAUDECODE", "CLINE_ACTIVE",
-		"CODEX_CI", "COPILOT_CLI", "CURSOR_AGENT", "GEMINI_CLI",
-		"GOOSE_TERMINAL", "KIRO", "OMNIGENT", "OPENCLAW_SHELL",
-		"OPENCODE", "PI_CODING_AGENT", "VSCODE_AGENT", "WINDSURF_AGENT",
-		"CLAUDE_CODE_CHILD_SESSION", "DATABRICKS_AITOOLS_AUTO_INSTALL",
-		"UV_PROJECT_ENVIRONMENT", "DATABRICKS_SKILLS_INVOKED",
-		"DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "DATABRICKS_NOT_AN_AGENT",
-		"CLICOLOR", "CLICOLOR_FORCE", "FORCE_COLOR",
-		"CODEX_HOME", "COPILOT_HOME",
-	} {
+	// Start without the host variables TestAccept also leaves out.
+	for _, k := range internal.HostEnvVars {
 		delete(m, k)
 	}
+	// HOME is per variant, and these would point codex and copilot back to the host's.
+	delete(m, "CODEX_HOME")
+	delete(m, "COPILOT_HOME")
 
 	if cloudEnv == "" {
 		// Prevent host credentials or engine overrides from leaking into local runs.
@@ -280,17 +272,10 @@ func buildSanitizedBaseEnv(t *testing.T, cwd, cloudEnv string) map[string]string
 		m["DATABRICKS_CACHE_ENABLED"] = "false"
 		m["DATABRICKS_CACHE_DIR"] = os.DevNull
 		m["GOGC"] = "800"
-		if m["TEST_DEFAULT_WAREHOUSE_ID"] == "" {
-			m["TEST_DEFAULT_WAREHOUSE_ID"] = testserver.TestDefaultWarehouseId
-		}
-		if m["TEST_DEFAULT_CLUSTER_ID"] == "" {
-			m["TEST_DEFAULT_CLUSTER_ID"] = testserver.TestDefaultClusterId
-		}
-		if m["TEST_INSTANCE_POOL_ID"] == "" {
-			m["TEST_INSTANCE_POOL_ID"] = testserver.TestDefaultInstancePoolId
-		}
-		if m["TEST_SANDBOX_ID"] == "" {
-			m["TEST_SANDBOX_ID"] = testserver.TestDefaultSandboxId
+		for name, id := range internal.LocalResourceIDs {
+			if m[name] == "" {
+				m[name] = id
+			}
 		}
 	}
 
