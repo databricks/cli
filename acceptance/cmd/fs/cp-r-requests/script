@@ -1,0 +1,30 @@
+# fs cp -r creates each target directory during the walk, so it should not
+# check the parent directory again before writing each file.
+cleanup() {
+  rm -rf downloaded "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# The Files API answers 404 under a Volume that doesn't exist.
+$CLI volumes create main default fs-cp-r-requests MANAGED > LOG.volume
+
+TARGET="dbfs:/Volumes/main/default/fs-cp-r-requests/dst"
+trace $CLI fs cp -r localdir ${TARGET} 2>&1 | sort
+
+title "Recursive copy: a directory PUT per directory, a file PUT per file, no directory HEAD per file"
+trace print_requests.py --sort --summary //api/2.0/fs/
+
+title "Single-file copy still stats the target and checks its parent directory"
+trace $CLI fs cp localdir/a.txt ${TARGET}/sub/single.txt
+trace print_requests.py --sort --summary //api/2.0/fs/
+
+title "Copied files"
+trace $CLI fs cat ${TARGET}/a.txt
+trace $CLI fs cat ${TARGET}/sub/c.txt
+
+# The walk creates each local directory before the files in it, so the
+# download, through the download engine or not, gets the same modes.
+title "Recursive copy back to a new local directory"
+trace $CLI fs cp -r ${TARGET} downloaded 2>&1 | sort
+trace find downloaded -type f | sort
+trace cat downloaded/sub/c.txt

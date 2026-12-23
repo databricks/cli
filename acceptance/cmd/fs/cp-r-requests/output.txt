@@ -1,0 +1,50 @@
+
+>>> [CLI] fs cp -r localdir dbfs:/Volumes/main/default/fs-cp-r-requests/dst
+localdir/a.txt -> dbfs:/Volumes/main/default/fs-cp-r-requests/dst/a.txt
+localdir/b.txt -> dbfs:/Volumes/main/default/fs-cp-r-requests/dst/b.txt
+localdir/sub/c.txt -> dbfs:/Volumes/main/default/fs-cp-r-requests/dst/sub/c.txt
+
+=== Recursive copy: a directory PUT per directory, a file PUT per file, no directory HEAD per file
+
+>>> print_requests.py --sort --summary //api/2.0/fs/
+PUT /api/2.0/fs/directories/Volumes/main/default/fs-cp-r-requests/dst
+PUT /api/2.0/fs/directories/Volumes/main/default/fs-cp-r-requests/dst/sub
+PUT /api/2.0/fs/files/Volumes/main/default/fs-cp-r-requests/dst/a.txt overwrite=false
+PUT /api/2.0/fs/files/Volumes/main/default/fs-cp-r-requests/dst/b.txt overwrite=false
+PUT /api/2.0/fs/files/Volumes/main/default/fs-cp-r-requests/dst/sub/c.txt overwrite=false
+
+=== Single-file copy still stats the target and checks its parent directory
+
+>>> [CLI] fs cp localdir/a.txt dbfs:/Volumes/main/default/fs-cp-r-requests/dst/sub/single.txt
+localdir/a.txt -> dbfs:/Volumes/main/default/fs-cp-r-requests/dst/sub/single.txt
+
+>>> print_requests.py --sort --summary //api/2.0/fs/
+HEAD /api/2.0/fs/directories/Volumes/main/default/fs-cp-r-requests/dst/sub
+HEAD /api/2.0/fs/directories/Volumes/main/default/fs-cp-r-requests/dst/sub/single.txt
+HEAD /api/2.0/fs/files/Volumes/main/default/fs-cp-r-requests/dst/sub/single.txt
+PUT /api/2.0/fs/files/Volumes/main/default/fs-cp-r-requests/dst/sub/single.txt overwrite=false
+
+=== Copied files
+
+>>> [CLI] fs cat dbfs:/Volumes/main/default/fs-cp-r-requests/dst/a.txt
+one
+
+>>> [CLI] fs cat dbfs:/Volumes/main/default/fs-cp-r-requests/dst/sub/c.txt
+three
+
+=== Recursive copy back to a new local directory
+
+>>> [CLI] fs cp -r dbfs:/Volumes/main/default/fs-cp-r-requests/dst downloaded
+dbfs:/Volumes/main/default/fs-cp-r-requests/dst/a.txt -> downloaded/a.txt
+dbfs:/Volumes/main/default/fs-cp-r-requests/dst/b.txt -> downloaded/b.txt
+dbfs:/Volumes/main/default/fs-cp-r-requests/dst/sub/c.txt -> downloaded/sub/c.txt
+dbfs:/Volumes/main/default/fs-cp-r-requests/dst/sub/single.txt -> downloaded/sub/single.txt
+
+>>> find downloaded -type f
+downloaded/a.txt
+downloaded/b.txt
+downloaded/sub/c.txt
+downloaded/sub/single.txt
+
+>>> cat downloaded/sub/c.txt
+three
