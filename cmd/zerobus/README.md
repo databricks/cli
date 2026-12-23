@@ -28,7 +28,8 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the
 table. Ask the table owner to grant them.
 
 Select the profile with `--profile SERVICE_PRINCIPAL`, or let the usual
-profile selection pick it. In a bundle directory, pass `--profile`. User logins
+profile selection pick it. In a bundle directory, pass `--profile`.
+`DATABRICKS_HOST` behaves as in other commands. User logins
 (`databricks auth login`) are not supported yet. A client ID or secret from
 `DATABRICKS_CLIENT_ID` or `DATABRICKS_CLIENT_SECRET` stops the command
 (exit 11). With `--profile`, the profile's values win over these variables; if
@@ -65,6 +66,9 @@ extension:
 databricks zerobus ingest main.default.events --path events.json -p SERVICE_PRINCIPAL
 ```
 
+Each record must be a JSON object. The command sends records unchanged, and the
+server validates them against the table schema.
+
 Input as a JSON array:
 
 ```json
@@ -93,8 +97,8 @@ cat events.jsonl | databricks zerobus ingest main.default.events -p SERVICE_PRIN
 
 `--path` takes one file; folders are not supported yet.
 With `--path`, the format is inferred from the `.json`, `.jsonl` or `.ndjson`
-extension. For another extension, set `--format json` (the only supported
-value):
+extension. Inline records and stdin use JSON. For another extension, set
+`--format json` (the only supported value):
 
 ```sh
 databricks zerobus ingest main.default.events --path events.data --format json -p SERVICE_PRINCIPAL
@@ -142,7 +146,10 @@ batch 2 of 3: attempt 2 of 5
 
 If two attempts may have written the batch, the batch may be in the table
 more than once. This can happen even if the retried batch fails. The command
-warns on stderr and reports the batch's record range:
+warns on stderr and reports the batch's record range. The `maybe_duplicated`
+list has one range per batch that may have been written more than once. These
+ranges are not merged. A batch lands whole, so check one identifiable record per
+range:
 
 ```
 Warning: records 1001-2000 (batch 2) may be in the table more than once: the batch was retried after an attempt that may have written it. Check the table for duplicates.
@@ -191,7 +198,7 @@ Ingested 500 records (42310 bytes) into main.default.events in 1 batch in 120 ms
 
 With `--output json`, it prints the same result as JSON. If a batch may be
 written more than once, the result also has `maybe_duplicated`, a list of
-`[first, last]` record ranges; it is left out when it is empty:
+`[first, last]` record ranges; it is left out when it is empty. For example:
 
 ```json
 {
@@ -209,7 +216,7 @@ written more than once, the result also has `maybe_duplicated`, a list of
 With `--output json`, errors that the command reports, including argument
 errors such as a missing table name or both `--records` and `--path`, are
 printed to stdout as a JSON object with the exit code. Unknown flags are
-printed as text. Retry lines and warnings go to stderr.
+printed as text. Retry lines, warnings and batch error lines go to stderr.
 
 `message` is for people and can change. Scripts can use `exit_code`, `records`
 and `batches`.
@@ -239,7 +246,7 @@ Each batch's `outcome` says what happened to it:
 written more than once, including failed batches; these ranges are not merged.
 As on success, it is omitted when empty.
 
-Example for exit 16, with the same failure as the Delivery section:
+For example, this exit 16 error has the same failure as the Delivery section:
 
 ```json
 {
@@ -278,26 +285,26 @@ Example for exit 10, without the `records` field. The profile has no
 
 ## Exit codes
 
-The command help is the source; this table copies it.
-
 | Code | Meaning |
 | --- | --- |
 | 0 | all records written |
 | 1 | unexpected error, a flag or argument error, or a failure that has no code below |
 | 10 | configuration error: the profile has no zerobus_endpoint, or it is not valid (not https, not a host that starts with a numeric workspace ID, or for another workspace than the profile's workspace_id); the config file or the profile can't be loaded, or the profile is an account profile, has no valid host, or (with DATABRICKS_HOST unset) no host; the workspace host is not found or its TLS certificate is not valid; --target or --environment is set; the command runs in a bundle directory without --profile; or the token storage setting (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid |
 | 11 | the profile is not an OAuth M2M (service principal) profile, sets another auth_type, or a credential comes from an environment variable |
-| 12 | the service principal's client ID or secret was rejected; the command stops |
-| 13 | the token request was denied (no grant on the table, or no such table), or Zerobus denied the service principal access to the table; the command stops |
-| 14 | Zerobus reports that the table does not exist after a token was issued; the command stops |
-| 15 | invalid input found before sending (parse error, unknown extension or --format, size or UTF-8 pre-check) stops the command with no records written; a batch rejected by the server for its records was not written, and the command tries later batches |
+| 12 | the service principal's client ID or secret was rejected; the command stops and does not send later batches |
+| 13 | the token request was denied (no grant on the table, or no such table), or Zerobus denied the service principal access to the table; the command stops and does not send later batches |
+| 14 | Zerobus reports that the table does not exist (rare: after a token was issued); the command stops and does not send later batches |
+| 15 | invalid input found before sending (parse error, unknown extension or --format, size or UTF-8 pre-check) stops the command with no records written; a batch rejected by the server was not written, and the command tries later batches |
 | 16 | at least one batch was written and at least one failed or was not sent, or no batch was written and failed batches had different exit codes |
-| 17 | the service or token endpoint stayed unavailable, throttled or unreachable after retries; the command tries later batches |
-| 130 | a stop signal stopped the command; later batches were not sent. The shell shows 128 plus the signal number (130 for Ctrl-C; always 130 on Windows) |
+| 17 | the service or token endpoint stayed unavailable, throttled or unreachable after retries; the command tries later batches, and the error reports the failed batch's outcome |
+| 130 | stopped by Ctrl-C, SIGTERM or the terminal closing (SIGHUP); earlier batches stay written, the batch in flight may or may not have been written, and later batches were not sent. After the report, the command ends by the signal, so a shell shows 128 plus the signal number (130 for Ctrl-C; always 130 on Windows) |
 
 Codes 12, 13, 14, 15 and 17 are final exit codes only if no batch was
-confirmed written and all failed batches share the same code. A stop signal
-stays 130 in the error's exit code. Each batch error says what to do before
-you send its records again.
+confirmed written and all failed batches share the same code. Exit code 12
+means no batch was confirmed written. A stop signal stays 130 in the error's
+exit code, even after a written batch. Each batch error says what to do before
+you send its records again. Run the command with `--debug` to see the
+underlying error.
 
 ## Other formats
 
