@@ -1,0 +1,10 @@
+Badness = "A saved plan that recreates a dashboard is applied after the dashboard was edited remotely: the delete sends no etag, so the edited dashboard is moved to trash without --force. An update from the same plan fails with ABORTED."
+
+Ignore = [
+    "databricks.yml",
+    "plan.json",
+]
+
+# The script edits the dashboard and expects the next plan to read the edit; the stale-read
+# simulation would hide it from the engine's own read, which no test-level retry can fix.
+Env.INJECT_STALE_ON_DIRECT = "0"
