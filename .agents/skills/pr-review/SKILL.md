@@ -412,9 +412,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    - One long script that walks many failure modes is hard to review:
      suggest splitting it by category, unless its sections share setup that
      is expensive to repeat in a cloud run (a deploy, a break-glass call).
-   - A test that calls its output a bug or known gap in its description or
-     script comment needs a `Badness` note, so the known bug is recorded; ask
-     for it as a nit. The note can be in the test's or a parent directory's
+   - A test whose PR description or script comment calls its output a bug or
+     known gap needs a `Badness` note, so the known bug is recorded; ask for
+     it as a nit. The note can be in the test's or a parent directory's
      `test.toml` (`Badness` is inherited, but `out.test.toml` does not list
      it), or in the script as `# Badness:` or `title "Badness: ..."`.
    - When a PR adds a `Badness`, grep other tests of the same field or rule
