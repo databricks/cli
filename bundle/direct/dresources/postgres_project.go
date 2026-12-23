@@ -2,12 +2,16 @@ package dresources
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"slices"
 	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/marshal"
@@ -284,14 +288,39 @@ func (r *ResourcePostgresProject) DoUpdate(ctx context.Context, id string, confi
 	return makePostgresProjectRemote(result), nil
 }
 
+// Tuning for DoDelete while the project is busy, variables so that tests can shorten them.
+var (
+	// projectBusyTimeout bounds how long DoDelete waits out another operation on the project.
+	projectBusyTimeout = 5 * time.Minute
+	// projectBusyPause is the pause between delete attempts while the project is busy.
+	projectBusyPause = 5 * time.Second
+)
+
 func (r *ResourcePostgresProject) DoDelete(ctx context.Context, id string, state *PostgresProjectState) error {
-	waiter, err := r.client.Postgres.DeleteProject(ctx, postgres.DeleteProjectRequest{
-		Name:            id,
-		Purge:           state.PurgeOnDelete != nil && *state.PurgeOnDelete,
-		ForceSendFields: nil,
-	})
-	if err != nil {
-		return err
+	deadline := time.Now().Add(projectBusyTimeout)
+	for {
+		waiter, err := r.client.Postgres.DeleteProject(ctx, postgres.DeleteProjectRequest{
+			Name:            id,
+			Purge:           state.PurgeOnDelete != nil && *state.PurgeOnDelete,
+			ForceSendFields: nil,
+		})
+		if err == nil {
+			return waiter.Wait(ctx)
+		}
+		if !isProjectBusy(err) || time.Now().After(deadline) {
+			return err
+		}
+		if err := retry.PauseFor(ctx, err, projectBusyPause); err != nil {
+			return err
+		}
 	}
-	return waiter.Wait(ctx)
+}
+
+// isProjectBusy reports the 409 ABORTED that the API returns while another operation on the
+// project is still pending ("Another operation on this project is pending. Please try again
+// later."), for example the creation of the default branch and endpoint right after a deploy.
+// The request was rejected, so sending it again is safe.
+func isProjectBusy(err error) bool {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	return ok && apiErr.StatusCode == http.StatusConflict && apiErr.ErrorCode == "ABORTED"
 }
