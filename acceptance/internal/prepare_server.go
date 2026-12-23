@@ -251,8 +251,8 @@ type requestRecorder struct {
 	// entries holds what was written for requests still waiting for a response; nil unless
 	// failed attempts are dropped.
 	entries map[*testserver.Request]recordedEntry
-	// failed holds, per attempt key (see attemptKey), the entries answered with a transient error
-	// and not repeated yet.
+	// failed holds, per attempt key (see attemptKey), the entries answered with a transient error,
+	// or deletes rejected while the resource is busy (isBusyConflict), and not repeated yet.
 	failed map[string][]string
 	// createLookups maps the path of a resource that a create request answered with a transient
 	// error names (the request path plus one of its query values, e.g. /api/2.0/postgres/projects
@@ -378,7 +378,7 @@ func (r *requestRecorder) record(request *testserver.Request) {
 		}
 		dropped := r.dropEntries(entries)
 		if dropped[0] {
-			r.t.Logf("Dropped from out.requests.txt, repeated after a transient error: %s %s", request.Method, request.URL.Path)
+			r.t.Logf("Dropped from out.requests.txt, repeated after a transient error or a busy conflict: %s %s", request.Method, request.URL.Path)
 		}
 		for i, lookup := range lookups {
 			if dropped[i+1] {
