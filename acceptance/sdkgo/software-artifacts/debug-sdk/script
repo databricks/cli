@@ -1,0 +1,10 @@
+# KD-17 records the SDK selection without the log timestamp.
+title "the SDK that --debug logs"
+$CLI software-artifacts list-software-artifacts "$SCHEMA" --debug 2>&1 | \
+    grep -o 'Using the .* Go SDK for software-artifacts commands' \
+    &> out.log.$DATABRICKS_CLI_GO_SDK.txt
+
+title "the default SDK"
+env -u DATABRICKS_CLI_GO_SDK $CLI software-artifacts list-software-artifacts "$SCHEMA" \
+    --debug 2>&1 | contains.py 'Using the legacy Go SDK for software-artifacts commands' \
+    &> LOG.unset

@@ -28,9 +28,6 @@
   "status": "SUCCESS"
 }
 
->>> musterr [CLI] ai-search remove-data workspaces/1234/endpoints/search/indexes/main.default.docs --json {"primary_keys":[]}
-Error: primary_keys must not be empty
-
 === Recorded requests
 
 >>> print_requests.py --get //ai-search
@@ -62,10 +59,8 @@ Error: primary_keys must not be empty
     ]
   }
 }
-{
-  "method": "POST",
-  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:removeData",
-  "body": {
-    "primary_keys": []
-  }
-}
+
+=== Empty primary keys
+
+>>> musterr [CLI] ai-search remove-data workspaces/1234/endpoints/search/indexes/main.default.docs --json {"primary_keys":[]}
+Error: primary_keys must not be empty

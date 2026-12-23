@@ -1,0 +1,1 @@
+* Support the modular Go SDK for eligible `ai-search`, `software-artifacts` and generated `sandbox` commands with `DATABRICKS_CLI_GO_SDK=modular`. The classic SDK remains the default. The public `sandbox` commands are unchanged.

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/cmd/workspace/sandbox"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
@@ -50,6 +51,11 @@ func buildCommands(t *testing.T, sdk string) map[string]*cobra.Command {
 	}
 	for _, spec := range topLevelSpecs() {
 		walk(root.NewCommand(ctx, spec))
+	}
+	// The public sandbox group replaces the generated one in topLevelSpecs.
+	for _, sub := range root.NewCommand(ctx, sandbox.Spec).Commands() {
+		require.NotContains(t, commands, sub.CommandPath())
+		walk(sub)
 	}
 	return commands
 }
@@ -256,6 +262,18 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"ai-functions create-batch",
 		"ai-functions get-batch",
 		"ai-functions list-batches",
+		"ai-search create-endpoint",
+		"ai-search create-index",
+		"ai-search delete-endpoint",
+		"ai-search delete-index",
+		"ai-search get-endpoint",
+		"ai-search get-index",
+		"ai-search list-endpoints",
+		"ai-search list-indexes",
+		"ai-search remove-data",
+		"ai-search scan-index",
+		"ai-search sync-index",
+		"ai-search upsert-data",
 		"artifact-allowlists get",
 		"artifact-allowlists update",
 		"assume-group create-restricted-sharing-group",
@@ -378,12 +396,31 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"recipient-federation-policies list",
 		"resource-quotas get-quota",
 		"resource-quotas list-quotas",
+		"sandbox create-directory",
+		"sandbox create-sandbox",
+		"sandbox delete-path",
+		"sandbox delete-sandbox",
+		"sandbox get-metadata",
+		"sandbox get-sandbox",
+		"sandbox list-commands",
+		"sandbox list-directory-contents",
+		"sandbox list-sandboxes",
+		"sandbox rename-path",
+		"sandbox start-sandbox",
+		"sandbox stop-sandbox",
 		"service-principals-v2 create",
 		"service-principals-v2 delete",
 		"service-principals-v2 get",
 		"service-principals-v2 list",
 		"service-principals-v2 patch",
 		"service-principals-v2 update",
+		"software-artifacts delete-software-artifact",
+		"software-artifacts delete-software-artifact-version",
+		"software-artifacts get-software-artifact",
+		"software-artifacts get-software-artifact-version",
+		"software-artifacts list-software-artifact-versions",
+		"software-artifacts list-software-artifacts",
+		"software-artifacts resolve-software-artifact-version",
 		"statement-execution-v2 cancel-statement",
 		"statement-execution-v2 execute-statement",
 		"statement-execution-v2 get-result-data",

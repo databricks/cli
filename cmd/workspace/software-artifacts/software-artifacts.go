@@ -12,8 +12,10 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/service/softwareartifacts"
+	softwareartifactsv1 "github.com/databricks/sdk-go/softwareartifacts/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -41,13 +43,13 @@ Manage software artifacts and their versions in Unity Catalog.`
 	}
 
 	// Add methods
-	cmd.AddCommand(newDeleteSoftwareArtifact())
-	cmd.AddCommand(newDeleteSoftwareArtifactVersion())
-	cmd.AddCommand(newGetSoftwareArtifact())
-	cmd.AddCommand(newGetSoftwareArtifactVersion())
-	cmd.AddCommand(newListSoftwareArtifactVersions())
-	cmd.AddCommand(newListSoftwareArtifacts())
-	cmd.AddCommand(newResolveSoftwareArtifactVersion())
+	cmd.AddCommand(newDeleteSoftwareArtifact(ctx))
+	cmd.AddCommand(newDeleteSoftwareArtifactVersion(ctx))
+	cmd.AddCommand(newGetSoftwareArtifact(ctx))
+	cmd.AddCommand(newGetSoftwareArtifactVersion(ctx))
+	cmd.AddCommand(newListSoftwareArtifactVersions(ctx))
+	cmd.AddCommand(newListSoftwareArtifacts(ctx))
+	cmd.AddCommand(newResolveSoftwareArtifactVersion(ctx))
 	cmd.AddCommand(newUpdateSoftwareArtifact())
 
 	// Apply optional overrides to this command.
@@ -65,7 +67,19 @@ var deleteSoftwareArtifactOverrides []func(
 	*softwareartifacts.DeleteSoftwareArtifactRequest,
 )
 
-func newDeleteSoftwareArtifact() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteSoftwareArtifactModularOverrides []func(
+	*cobra.Command,
+	*softwareartifactsv1.DeleteSoftwareArtifactRequest,
+)
+
+func newDeleteSoftwareArtifact(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "software-artifacts", newDeleteSoftwareArtifactLegacy, newDeleteSoftwareArtifactModular)
+}
+
+func newDeleteSoftwareArtifactLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteSoftwareArtifactReq softwareartifacts.DeleteSoftwareArtifactRequest
@@ -120,6 +134,63 @@ Delete a software artifact.
 	return cmd
 }
 
+func newDeleteSoftwareArtifactModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteSoftwareArtifactReq softwareartifactsv1.DeleteSoftwareArtifactRequest
+	flags.PtrVar(cmd.Flags(), &deleteSoftwareArtifactReq.Force, "force", `Force deletion even if the software artifact has versions, deleting them with it.`)
+
+	cmd.Use = "delete-software-artifact NAME"
+	cmd.Short = `*Public Preview* Delete a software artifact.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Delete a software artifact.
+
+  Deletes a software artifact. Fails if the artifact still has versions unless
+  force is set.
+
+  Arguments:
+    NAME: Resource name of the software artifact, of the form
+      software-artifacts/{catalog}.{schema}.{artifact}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, softwareartifactsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteSoftwareArtifactReq.Name = &args[0]
+
+		err = c.DeleteSoftwareArtifact(ctx, deleteSoftwareArtifactReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteSoftwareArtifactModularOverrides {
+		fn(cmd, &deleteSoftwareArtifactReq)
+	}
+
+	return cmd
+}
+
 // start delete-software-artifact-version command
 
 // Slice with functions to override default command behavior.
@@ -129,7 +200,19 @@ var deleteSoftwareArtifactVersionOverrides []func(
 	*softwareartifacts.DeleteSoftwareArtifactVersionRequest,
 )
 
-func newDeleteSoftwareArtifactVersion() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteSoftwareArtifactVersionModularOverrides []func(
+	*cobra.Command,
+	*softwareartifactsv1.DeleteSoftwareArtifactVersionRequest,
+)
+
+func newDeleteSoftwareArtifactVersion(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "software-artifacts", newDeleteSoftwareArtifactVersionLegacy, newDeleteSoftwareArtifactVersionModular)
+}
+
+func newDeleteSoftwareArtifactVersionLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteSoftwareArtifactVersionReq softwareartifacts.DeleteSoftwareArtifactVersionRequest
@@ -183,6 +266,63 @@ Delete a software artifact version.
 	return cmd
 }
 
+func newDeleteSoftwareArtifactVersionModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteSoftwareArtifactVersionReq softwareartifactsv1.DeleteSoftwareArtifactVersionRequest
+
+	cmd.Use = "delete-software-artifact-version NAME"
+	cmd.Short = `*Public Preview* Delete a software artifact version.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Delete a software artifact version.
+
+  Deletes a software artifact version.
+
+  Arguments:
+    NAME: Resource name of the version, of the form
+      software-artifacts/{catalog}.{schema}.{artifact}/versions/{version},
+      where {version} is the version's content digest, for example
+      sha256:<hex>.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, softwareartifactsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteSoftwareArtifactVersionReq.Name = &args[0]
+
+		err = c.DeleteSoftwareArtifactVersion(ctx, deleteSoftwareArtifactVersionReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteSoftwareArtifactVersionModularOverrides {
+		fn(cmd, &deleteSoftwareArtifactVersionReq)
+	}
+
+	return cmd
+}
+
 // start get-software-artifact command
 
 // Slice with functions to override default command behavior.
@@ -192,7 +332,19 @@ var getSoftwareArtifactOverrides []func(
 	*softwareartifacts.GetSoftwareArtifactRequest,
 )
 
-func newGetSoftwareArtifact() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getSoftwareArtifactModularOverrides []func(
+	*cobra.Command,
+	*softwareartifactsv1.GetSoftwareArtifactRequest,
+)
+
+func newGetSoftwareArtifact(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "software-artifacts", newGetSoftwareArtifactLegacy, newGetSoftwareArtifactModular)
+}
+
+func newGetSoftwareArtifactLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getSoftwareArtifactReq softwareartifacts.GetSoftwareArtifactRequest
@@ -246,6 +398,62 @@ Get a software artifact.
 	return cmd
 }
 
+func newGetSoftwareArtifactModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getSoftwareArtifactReq softwareartifactsv1.GetSoftwareArtifactRequest
+
+	cmd.Use = "get-software-artifact NAME"
+	cmd.Short = `*Public Preview* Get a software artifact.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Get a software artifact.
+
+  Gets a software artifact by its resource name. Returns NOT_FOUND if the
+  artifact does not exist.
+
+  Arguments:
+    NAME: Resource name of the artifact, of the form
+      software-artifacts/{catalog}.{schema}.{artifact}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, softwareartifactsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		getSoftwareArtifactReq.Name = &args[0]
+
+		response, err := c.GetSoftwareArtifact(ctx, getSoftwareArtifactReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getSoftwareArtifactModularOverrides {
+		fn(cmd, &getSoftwareArtifactReq)
+	}
+
+	return cmd
+}
+
 // start get-software-artifact-version command
 
 // Slice with functions to override default command behavior.
@@ -255,7 +463,19 @@ var getSoftwareArtifactVersionOverrides []func(
 	*softwareartifacts.GetSoftwareArtifactVersionRequest,
 )
 
-func newGetSoftwareArtifactVersion() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getSoftwareArtifactVersionModularOverrides []func(
+	*cobra.Command,
+	*softwareartifactsv1.GetSoftwareArtifactVersionRequest,
+)
+
+func newGetSoftwareArtifactVersion(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "software-artifacts", newGetSoftwareArtifactVersionLegacy, newGetSoftwareArtifactVersionModular)
+}
+
+func newGetSoftwareArtifactVersionLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getSoftwareArtifactVersionReq softwareartifacts.GetSoftwareArtifactVersionRequest
@@ -310,6 +530,63 @@ Get a software artifact version.
 	return cmd
 }
 
+func newGetSoftwareArtifactVersionModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getSoftwareArtifactVersionReq softwareartifactsv1.GetSoftwareArtifactVersionRequest
+
+	cmd.Use = "get-software-artifact-version NAME"
+	cmd.Short = `*Public Preview* Get a software artifact version.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Get a software artifact version.
+
+  Gets a software artifact version by its resource name. Returns NOT_FOUND if
+  the version does not exist.
+
+  Arguments:
+    NAME: Resource name of the version, of the form
+      software-artifacts/{catalog}.{schema}.{artifact}/versions/{version},
+      where {version} is the version's content digest.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, softwareartifactsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		getSoftwareArtifactVersionReq.Name = &args[0]
+
+		response, err := c.GetSoftwareArtifactVersion(ctx, getSoftwareArtifactVersionReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getSoftwareArtifactVersionModularOverrides {
+		fn(cmd, &getSoftwareArtifactVersionReq)
+	}
+
+	return cmd
+}
+
 // start list-software-artifact-versions command
 
 // Slice with functions to override default command behavior.
@@ -319,7 +596,19 @@ var listSoftwareArtifactVersionsOverrides []func(
 	*softwareartifacts.ListSoftwareArtifactVersionsRequest,
 )
 
-func newListSoftwareArtifactVersions() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listSoftwareArtifactVersionsModularOverrides []func(
+	*cobra.Command,
+	*softwareartifactsv1.ListSoftwareArtifactVersionsRequest,
+)
+
+func newListSoftwareArtifactVersions(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "software-artifacts", newListSoftwareArtifactVersionsLegacy, newListSoftwareArtifactVersionsModular)
+}
+
+func newListSoftwareArtifactVersionsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listSoftwareArtifactVersionsReq softwareartifacts.ListSoftwareArtifactVersionsRequest
@@ -388,6 +677,71 @@ List software artifact versions.
 	return cmd
 }
 
+func newListSoftwareArtifactVersionsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listSoftwareArtifactVersionsReq softwareartifactsv1.ListSoftwareArtifactVersionsRequest
+	var listSoftwareArtifactVersionsLimit int
+	flags.PtrVar(cmd.Flags(), &listSoftwareArtifactVersionsReq.PageSize, "page-size", `Maximum number of versions to return.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listSoftwareArtifactVersionsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listSoftwareArtifactVersionsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-software-artifact-versions PARENT"
+	cmd.Short = `*Public Preview* List software artifact versions.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+List software artifact versions.
+
+  Lists the versions of a software artifact.
+
+  Arguments:
+    PARENT: Resource name of the parent artifact, of the form
+      software-artifacts/{catalog}.{schema}.{artifact}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, softwareartifactsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		listSoftwareArtifactVersionsReq.Parent = &args[0]
+
+		if listSoftwareArtifactVersionsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listSoftwareArtifactVersionsLimit)
+		}
+		if listSoftwareArtifactVersionsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listSoftwareArtifactVersionsLimit)
+		}
+		items := c.ListSoftwareArtifactVersionsIter(sdkgo.WithPaginationUserAgent(ctx), listSoftwareArtifactVersionsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listSoftwareArtifactVersionsModularOverrides {
+		fn(cmd, &listSoftwareArtifactVersionsReq)
+	}
+
+	return cmd
+}
+
 // start list-software-artifacts command
 
 // Slice with functions to override default command behavior.
@@ -397,7 +751,19 @@ var listSoftwareArtifactsOverrides []func(
 	*softwareartifacts.ListSoftwareArtifactsRequest,
 )
 
-func newListSoftwareArtifacts() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listSoftwareArtifactsModularOverrides []func(
+	*cobra.Command,
+	*softwareartifactsv1.ListSoftwareArtifactsRequest,
+)
+
+func newListSoftwareArtifacts(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "software-artifacts", newListSoftwareArtifactsLegacy, newListSoftwareArtifactsModular)
+}
+
+func newListSoftwareArtifactsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listSoftwareArtifactsReq softwareartifacts.ListSoftwareArtifactsRequest
@@ -466,6 +832,71 @@ List software artifacts.
 	return cmd
 }
 
+func newListSoftwareArtifactsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listSoftwareArtifactsReq softwareartifactsv1.ListSoftwareArtifactsRequest
+	var listSoftwareArtifactsLimit int
+	flags.PtrVar(cmd.Flags(), &listSoftwareArtifactsReq.PageSize, "page-size", `Maximum number of software artifacts to return.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listSoftwareArtifactsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listSoftwareArtifactsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-software-artifacts PARENT"
+	cmd.Short = `*Public Preview* List software artifacts.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+List software artifacts.
+
+  Lists software artifacts in a schema.
+
+  Arguments:
+    PARENT: Resource name of the parent schema, of the form
+      schemas/{catalog}.{schema}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, softwareartifactsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		listSoftwareArtifactsReq.Parent = &args[0]
+
+		if listSoftwareArtifactsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listSoftwareArtifactsLimit)
+		}
+		if listSoftwareArtifactsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listSoftwareArtifactsLimit)
+		}
+		items := c.ListSoftwareArtifactsIter(sdkgo.WithPaginationUserAgent(ctx), listSoftwareArtifactsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listSoftwareArtifactsModularOverrides {
+		fn(cmd, &listSoftwareArtifactsReq)
+	}
+
+	return cmd
+}
+
 // start resolve-software-artifact-version command
 
 // Slice with functions to override default command behavior.
@@ -475,7 +906,19 @@ var resolveSoftwareArtifactVersionOverrides []func(
 	*softwareartifacts.ResolveSoftwareArtifactVersionRequest,
 )
 
-func newResolveSoftwareArtifactVersion() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var resolveSoftwareArtifactVersionModularOverrides []func(
+	*cobra.Command,
+	*softwareartifactsv1.ResolveSoftwareArtifactVersionRequest,
+)
+
+func newResolveSoftwareArtifactVersion(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "software-artifacts", newResolveSoftwareArtifactVersionLegacy, newResolveSoftwareArtifactVersionModular)
+}
+
+func newResolveSoftwareArtifactVersionLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var resolveSoftwareArtifactVersionReq softwareartifacts.ResolveSoftwareArtifactVersionRequest
@@ -557,6 +1000,95 @@ Resolve a software artifact version.
 	return cmd
 }
 
+func newResolveSoftwareArtifactVersionModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var resolveSoftwareArtifactVersionReq softwareartifactsv1.ResolveSoftwareArtifactVersionRequest
+	var resolveSoftwareArtifactVersionJson flags.JsonFlag
+
+	cmd.Flags().Var(&resolveSoftwareArtifactVersionJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "resolve-software-artifact-version PARENT ALIAS"
+	cmd.Short = `*Public Preview* Resolve a software artifact version.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Resolve a software artifact version.
+
+  Resolves a software artifact version from its tag alias. Returns NOT_FOUND
+  if the artifact or the alias does not exist.
+
+  Arguments:
+    PARENT: Resource name of the software artifact containing the alias, of the form
+      software-artifacts/{catalog}.{schema}.{artifact}.
+    ALIAS: Image tag alias selecting the version. The alias must be a valid OCI image
+      tag of at most 128 characters, made of letters, digits, underscores,
+      periods, and hyphens, and must not start with a period or hyphen.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(1)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, provide only PARENT as positional arguments. Provide 'alias' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, softwareartifactsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&resolveSoftwareArtifactVersionJson, &resolveSoftwareArtifactVersionReq, &climodMapping, "softwareartifacts/v1.ResolveSoftwareArtifactVersionRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		resolveSoftwareArtifactVersionReq.Parent = &args[0]
+		if !cmd.Flags().Changed("json") {
+			resolveSoftwareArtifactVersionReq.Alias = &args[1]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if resolveSoftwareArtifactVersionReq.Alias == nil {
+			resolveSoftwareArtifactVersionReq.Alias = new(string)
+		}
+
+		response, err := c.ResolveSoftwareArtifactVersion(ctx, resolveSoftwareArtifactVersionReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range resolveSoftwareArtifactVersionModularOverrides {
+		fn(cmd, &resolveSoftwareArtifactVersionReq)
+	}
+
+	return cmd
+}
+
 // start update-software-artifact command
 
 // Slice with functions to override default command behavior.
@@ -564,6 +1096,14 @@ Resolve a software artifact version.
 var updateSoftwareArtifactOverrides []func(
 	*cobra.Command,
 	*softwareartifacts.UpdateSoftwareArtifactRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateSoftwareArtifactModularOverrides []func(
+	*cobra.Command,
+	*softwareartifactsv1.UpdateSoftwareArtifactRequest,
 )
 
 func newUpdateSoftwareArtifact() *cobra.Command {
