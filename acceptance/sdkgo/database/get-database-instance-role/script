@@ -1,0 +1,10 @@
+$CLI database create-database-instance-role orders analysts \
+    --identity-type GROUP > LOG.role
+rm -f "$OUT_REQUESTS"
+
+trace $CLI database get-database-instance-role orders analysts
+
+trace musterr $CLI database get-database-instance-role orders missing
+
+title "Recorded requests"
+trace print_requests.py --get //database

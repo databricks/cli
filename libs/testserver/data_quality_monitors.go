@@ -79,3 +79,18 @@ func setDataProfilingOutputs(config *dataquality.DataProfilingConfig, version in
 		config.DashboardId = nextUUID()
 	}
 }
+
+func monitorKey(req Request) string {
+	return dataQualityMonitorKey(req.Vars["object_type"], req.Vars["object_id"])
+}
+
+func (s *FakeWorkspace) dataQualityMonitorDelete(key string) Response {
+	defer s.LockUnlock()()
+
+	if _, ok := s.DataQualityMonitors[key]; !ok {
+		return Response{StatusCode: http.StatusNotFound}
+	}
+	delete(s.DataQualityMonitors, key)
+	delete(s.monitorRefreshes, key)
+	return Response{}
+}

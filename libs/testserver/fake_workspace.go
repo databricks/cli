@@ -293,6 +293,8 @@ type FakeWorkspace struct {
 	PipelineEventLog      map[string][]pipelines.PipelineEvent // By pipeline ID, oldest first.
 	Monitors              map[string]catalog.MonitorInfo
 	DataQualityMonitors   map[string]dataquality.Monitor
+	monitorRefreshes      map[string]map[int64]dataquality.Refresh
+	lastRefreshID         int64
 	Sandboxes             map[string]sandbox.Sandbox
 	Apps                  map[string]apps.App
 	Schemas               map[string]catalog.SchemaInfo
@@ -442,6 +444,8 @@ type FakeWorkspace struct {
 	Repos map[string]workspace.RepoInfo
 
 	DatabaseInstances    map[string]database.DatabaseInstance
+	databaseRoles        map[string]map[string]database.DatabaseInstanceRole
+	DatabaseTables       map[string]database.DatabaseTable
 	DatabaseCatalogs     map[string]database.DatabaseCatalog
 	SyncedDatabaseTables map[string]database.SyncedDatabaseTable
 
@@ -710,6 +714,19 @@ func ucDoesNotExist(errorCode, securable, name string) Response {
 		fmt.Sprintf("%s '%s' does not exist.", securable, name))
 }
 
+// pagedList wraps a page of items for APIs that use page_size and page_token.
+func pagedList[T any](req Request, items []T, field string) Response {
+	page, token, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	body := map[string]any{field: page}
+	if token != "" {
+		body["next_page_token"] = token
+	}
+	return Response{Body: body}
+}
+
 func MapList[K comparable, T any](w *FakeWorkspace, collection map[K]T, responseFieldName string) Response {
 	defer w.LockUnlock()()
 
@@ -806,6 +823,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		PipelineEventLog:    map[string][]pipelines.PipelineEvent{},
 		Monitors:            map[string]catalog.MonitorInfo{},
 		DataQualityMonitors: map[string]dataquality.Monitor{},
+		monitorRefreshes:    map[string]map[int64]dataquality.Refresh{},
 		Sandboxes:           map[string]sandbox.Sandbox{},
 		Apps:                map[string]apps.App{},
 		Catalogs:            map[string]catalog.CatalogInfo{},
@@ -870,6 +888,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		RestrictedSharingGroups:   map[string]bool{},
 		CustomAppIntegrations:     map[string]oauth2.GetCustomAppIntegrationOutput{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
+		databaseRoles:             map[string]map[string]database.DatabaseInstanceRole{},
+		DatabaseTables:            map[string]database.DatabaseTable{},
 		DatabaseCatalogs:          map[string]database.DatabaseCatalog{},
 		SyncedDatabaseTables:      map[string]database.SyncedDatabaseTable{},
 		PostgresProjects:          map[string]postgres.Project{},

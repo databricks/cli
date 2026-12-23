@@ -1,0 +1,27 @@
+
+>>> [CLI] data-quality get-refresh table [UUID][0] 1
+{
+  "object_id": "[UUID][0]",
+  "object_type": "table",
+  "refresh_id": 1,
+  "start_time_ms": [UNIX_TIME_MILLIS],
+  "state": "MONITOR_REFRESH_STATE_RUNNING",
+  "trigger": "MONITOR_REFRESH_TRIGGER_MANUAL"
+}
+
+=== The refresh belongs to a different monitor
+
+>>> musterr [CLI] data-quality get-refresh table [UUID][1] 1
+Error: Resource dataquality.Refresh not found: 1
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-quality
+{
+  "method": "GET",
+  "path": "/api/data-quality/v1/monitors/table/[UUID][0]/refreshes/1"
+}
+{
+  "method": "GET",
+  "path": "/api/data-quality/v1/monitors/table/[UUID][1]/refreshes/1"
+}

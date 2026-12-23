@@ -107,3 +107,20 @@ func (s *FakeWorkspace) registerOnlineCatalogLocked(name string) {
 		CatalogType: catalog.CatalogTypeManagedOnlineCatalog,
 	}
 }
+
+func (s *FakeWorkspace) databaseCatalogList(req Request) Response {
+	defer s.LockUnlock()()
+
+	instance := req.Vars["instance_name"]
+	if _, ok := s.DatabaseInstances[instance]; !ok {
+		return resourceNotFound[database.DatabaseInstance](instance)
+	}
+	var catalogs []database.DatabaseCatalog
+	for _, item := range listChildren(s.DatabaseCatalogs, "") {
+		if item.DatabaseInstanceName == instance {
+			item.CreateDatabaseIfNotExists = false
+			catalogs = append(catalogs, item)
+		}
+	}
+	return pagedList(req, catalogs, "database_catalogs")
+}

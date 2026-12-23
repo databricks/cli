@@ -1,0 +1,19 @@
+
+>>> [CLI] database delete-database-catalog online
+
+=== Delete the same resource again
+
+>>> musterr [CLI] database delete-database-catalog online
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "DELETE",
+  "path": "/api/2.0/database/catalogs/online"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/database/catalogs/online"
+}

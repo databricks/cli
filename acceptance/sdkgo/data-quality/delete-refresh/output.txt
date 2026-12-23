@@ -1,0 +1,17 @@
+
+>>> [CLI] data-quality delete-refresh table [UUID] 1
+
+>>> musterr [CLI] data-quality delete-refresh table [UUID] 1
+Error: Resource dataquality.Refresh not found: 1
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-quality
+{
+  "method": "DELETE",
+  "path": "/api/data-quality/v1/monitors/table/[UUID]/refreshes/1"
+}
+{
+  "method": "DELETE",
+  "path": "/api/data-quality/v1/monitors/table/[UUID]/refreshes/1"
+}
