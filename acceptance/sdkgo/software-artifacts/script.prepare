@@ -1,0 +1,6 @@
+# The registry in libs/testserver/software_artifacts.go has two tags on v2.
+SCHEMA=schemas/main.default
+ARTIFACT=software-artifacts/main.default.worker
+DIGEST=sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+VERSION="$ARTIFACT/versions/$DIGEST"
+MISSING=software-artifacts/main.default.missing

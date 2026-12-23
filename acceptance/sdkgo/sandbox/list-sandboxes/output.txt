@@ -1,0 +1,62 @@
+
+>>> [CLI] sandbox list-sandboxes --page-size 1 -o json
+[
+  {
+    "display_name": "My sandbox",
+    "name": "sandboxes/demo",
+    "status": {
+      "state": "SANDBOX_STATE_RUNNING"
+    }
+  },
+  {
+    "display_name": "Second",
+    "name": "sandboxes/second",
+    "status": {
+      "state": "SANDBOX_STATE_PENDING"
+    }
+  }
+]
+
+>>> [CLI] sandbox list-sandboxes --limit 1
+[
+  {
+    "display_name": "My sandbox",
+    "name": "sandboxes/demo",
+    "status": {
+      "state": "SANDBOX_STATE_RUNNING"
+    }
+  }
+]
+
+>>> musterr [CLI] sandbox list-sandboxes --page-token invalid
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //sandboxes
+{
+  "method": "GET",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sandboxes"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "page_token": "invalid"
+  }
+}

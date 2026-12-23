@@ -1,0 +1,24 @@
+
+>>> [CLI] sandbox get-sandbox sandboxes/demo
+{
+  "display_name": "My sandbox",
+  "name": "sandboxes/demo",
+  "status": {
+    "state": "SANDBOX_STATE_RUNNING"
+  }
+}
+
+>>> musterr [CLI] sandbox get-sandbox sandboxes/missing
+Error: Sandbox not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //sandboxes
+{
+  "method": "GET",
+  "path": "/api/2.0/sandboxes/demo"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sandboxes/missing"
+}

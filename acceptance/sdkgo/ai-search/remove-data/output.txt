@@ -1,0 +1,71 @@
+
+>>> [CLI] ai-search remove-data workspaces/1234/endpoints/search/indexes/main.default.docs --json {"primary_keys":["10","42"]}
+{
+  "result": {
+    "failed_primary_keys": [
+      "42"
+    ],
+    "success_row_count": 1
+  },
+  "status": "PARTIAL_SUCCESS"
+}
+
+>>> [CLI] ai-search remove-data workspaces/1234/endpoints/search/indexes/main.default.docs --json {"primary_keys":["10"]}
+{
+  "result": {
+    "failed_primary_keys": [
+      "10"
+    ]
+  },
+  "status": "FAILURE"
+}
+
+>>> [CLI] ai-search remove-data workspaces/1234/endpoints/search/indexes/main.default.docs --json {"primary_keys":["2"]}
+{
+  "result": {
+    "success_row_count": 1
+  },
+  "status": "SUCCESS"
+}
+
+>>> musterr [CLI] ai-search remove-data workspaces/1234/endpoints/search/indexes/main.default.docs --json {"primary_keys":[]}
+Error: primary_keys must not be empty
+
+=== Recorded requests
+
+>>> print_requests.py --get //ai-search
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:removeData",
+  "body": {
+    "primary_keys": [
+      "10",
+      "42"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:removeData",
+  "body": {
+    "primary_keys": [
+      "10"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:removeData",
+  "body": {
+    "primary_keys": [
+      "2"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:removeData",
+  "body": {
+    "primary_keys": []
+  }
+}

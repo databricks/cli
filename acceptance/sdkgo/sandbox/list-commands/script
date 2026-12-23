@@ -1,0 +1,15 @@
+create_sandbox
+$CLI sandbox execute-command-sync "$SANDBOX" \
+    --json '{"cmd":"echo","args":["first"]}' > LOG.first
+$CLI sandbox execute-command-sync "$SANDBOX" \
+    --json '{"cmd":"echo","args":["second"]}' > LOG.second
+rm -f "$OUT_REQUESTS"
+
+trace $CLI sandbox list-commands "$SANDBOX" --page-size 1 > LOG.page
+cat LOG.page
+token=$(jq -er .next_page_token LOG.page)
+trace $CLI sandbox list-commands "$SANDBOX" --page-token "$token"
+trace musterr $CLI sandbox list-commands sandboxes/missing
+
+title "Recorded requests"
+trace print_requests.py --get //sandboxes

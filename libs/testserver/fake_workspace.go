@@ -22,6 +22,7 @@ import (
 
 	"github.com/databricks/databricks-sdk-go/service/agentbricks"
 	"github.com/databricks/databricks-sdk-go/service/aifunctions"
+	"github.com/databricks/databricks-sdk-go/service/aisearch"
 	"github.com/databricks/databricks-sdk-go/service/billing"
 	"github.com/databricks/databricks-sdk-go/service/cleanrooms"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -275,7 +276,12 @@ type FakeWorkspace struct {
 
 	// sandboxFiles holds the filesystem of each sandbox, created on first use (see sandbox_files.go).
 	sandboxFiles     map[string]*fakeSandboxFs
+	sandboxCommands  map[string][]sandbox.Command
 	deletedSandboxes map[string]bool
+
+	softwareArtifacts map[string]fakeSoftwareArtifact
+	searchEndpoints   map[string]aisearch.Endpoint
+	searchIndexes     map[string]*fakeSearchIndex
 
 	// snapshots records immutable-snapshot content paths. Breaking the glass on a
 	// recorded path flips it dirty for good, as in the real API.
@@ -645,9 +651,13 @@ func pageByOffset[T any](req Request, items []T, pageSizeParam string) ([]T, str
 
 // pageAtOffset is pageByOffset with a page size that the caller picks.
 func pageAtOffset[T any](req Request, items []T, pageSize int) ([]T, string, *Response) {
-	query := req.URL.Query()
-	offset, err := strconv.Atoi(query.Get("page_token"))
-	if query.Get("page_token") != "" && (err != nil || offset < 0 || offset > len(items)) {
+	return pageForToken(req.URL.Query().Get("page_token"), items, pageSize)
+}
+
+// Some APIs, including AI Search scans, pass the page token in the request body.
+func pageForToken[T any](token string, items []T, pageSize int) ([]T, string, *Response) {
+	offset, err := strconv.Atoi(token)
+	if token != "" && (err != nil || offset < 0 || offset > len(items)) {
 		resp := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			"Invalid page_token")
 		return nil, "", &resp
@@ -793,6 +803,10 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		snapshots:    make(map[string]*snapshotRecord),
 		tableNames:   make(map[string]bool),
 
+		softwareArtifacts: newSoftwareArtifacts(),
+		searchEndpoints:   make(map[string]aisearch.Endpoint),
+		searchIndexes:     make(map[string]*fakeSearchIndex),
+
 		Jobs:                map[int64]jobs.Job{},
 		JobRuns:             map[int64]jobs.Run{},
 		JobRunOutputs:       map[int64]jobs.RunOutput{},
@@ -807,6 +821,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Monitors:            map[string]catalog.MonitorInfo{},
 		DataQualityMonitors: map[string]dataquality.Monitor{},
 		Sandboxes:           map[string]sandbox.Sandbox{},
+		sandboxCommands:     map[string][]sandbox.Command{},
 		Apps:                map[string]apps.App{},
 		Catalogs:            map[string]catalog.CatalogInfo{},
 		Connections:         map[string]catalog.ConnectionInfo{},

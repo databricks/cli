@@ -1,0 +1,35 @@
+
+>>> musterr [CLI] sandbox delete-path sandboxes/demo /tmp/a
+Error: sandbox filesystem operation failed
+
+>>> [CLI] sandbox delete-path sandboxes/demo /tmp/a --recursive
+{}
+
+>>> musterr [CLI] sandbox get-metadata sandboxes/demo /tmp/a/b
+Error: sandbox filesystem operation failed
+
+=== Recorded requests
+
+>>> print_requests.py --get //sandboxes
+{
+  "method": "POST",
+  "path": "/api/2.0/sandbox-files/sandboxes/demo/paths:remove",
+  "body": {
+    "path": "/tmp/a"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sandbox-files/sandboxes/demo/paths:remove",
+  "body": {
+    "path": "/tmp/a",
+    "recursive": true
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sandbox-files/sandboxes/demo/paths:describe",
+  "q": {
+    "path": "/tmp/a/b"
+  }
+}

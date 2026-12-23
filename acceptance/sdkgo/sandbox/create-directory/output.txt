@@ -1,0 +1,25 @@
+
+>>> [CLI] sandbox create-directory sandboxes/demo /tmp/a/b --parents
+{}
+
+>>> musterr [CLI] sandbox create-directory sandboxes/demo relative
+Error: path must be an absolute UTF-8 path
+
+=== Recorded requests
+
+>>> print_requests.py --get //sandboxes
+{
+  "method": "POST",
+  "path": "/api/2.0/sandbox-files/sandboxes/demo/directories:make",
+  "body": {
+    "parents": true,
+    "path": "/tmp/a/b"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sandbox-files/sandboxes/demo/directories:make",
+  "body": {
+    "path": "relative"
+  }
+}

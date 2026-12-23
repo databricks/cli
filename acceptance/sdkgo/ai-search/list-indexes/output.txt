@@ -1,0 +1,102 @@
+
+>>> [CLI] ai-search list-indexes workspaces/1234/endpoints/search --page-size 1 -o json
+[
+  {
+    "creator": "[USERNAME]",
+    "direct_access_index_spec": {
+      "embedding_vector_columns": [
+        {
+          "embedding_dimension": 2,
+          "name": "vector"
+        }
+      ],
+      "schema_json": "{\"id\":\"long\",\"vector\":\"array\u003cfloat\u003e\"}"
+    },
+    "endpoint": "workspaces/1234/endpoints/search",
+    "index_subtype": "HYBRID",
+    "index_type": "DIRECT_ACCESS",
+    "name": "workspaces/1234/endpoints/search/indexes/main.default.docs",
+    "primary_key": "id",
+    "status": {
+      "detailed_state": "ONLINE_DIRECT_ACCESS",
+      "ready": true
+    }
+  },
+  {
+    "creator": "[USERNAME]",
+    "delta_sync_index_spec": {
+      "embedding_vector_columns": [
+        {
+          "embedding_dimension": 2,
+          "name": "vector"
+        }
+      ],
+      "pipeline_type": "TRIGGERED",
+      "source_table": "main.default.source"
+    },
+    "endpoint": "workspaces/1234/endpoints/search",
+    "index_subtype": "HYBRID",
+    "index_type": "DELTA_SYNC",
+    "name": "workspaces/1234/endpoints/search/indexes/main.default.synced",
+    "primary_key": "id",
+    "status": {
+      "detailed_state": "ONLINE_NO_PENDING_UPDATE",
+      "ready": true
+    }
+  }
+]
+
+>>> [CLI] ai-search list-indexes workspaces/1234/endpoints/search --limit 1
+[
+  {
+    "creator": "[USERNAME]",
+    "direct_access_index_spec": {
+      "embedding_vector_columns": [
+        {
+          "embedding_dimension": 2,
+          "name": "vector"
+        }
+      ],
+      "schema_json": "{\"id\":\"long\",\"vector\":\"array\u003cfloat\u003e\"}"
+    },
+    "endpoint": "workspaces/1234/endpoints/search",
+    "index_subtype": "HYBRID",
+    "index_type": "DIRECT_ACCESS",
+    "name": "workspaces/1234/endpoints/search/indexes/main.default.docs",
+    "primary_key": "id",
+    "status": {
+      "detailed_state": "ONLINE_DIRECT_ACCESS",
+      "ready": true
+    }
+  }
+]
+
+>>> musterr [CLI] ai-search list-indexes workspaces/1234/endpoints/missing
+Error: Endpoint not found: workspaces/1234/endpoints/missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //ai-search
+{
+  "method": "GET",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/missing/indexes"
+}

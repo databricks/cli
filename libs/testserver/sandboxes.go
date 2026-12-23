@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"uuid"
@@ -128,6 +129,7 @@ func (s *FakeWorkspace) SandboxesDelete(id string) Response {
 	}
 	delete(s.Sandboxes, id)
 	delete(s.sandboxFiles, id)
+	delete(s.sandboxCommands, id)
 	if s.deletedSandboxes == nil {
 		s.deletedSandboxes = map[string]bool{}
 	}
@@ -152,4 +154,55 @@ func (s *FakeWorkspace) SandboxesSetState(id string, state sandbox.SandboxState)
 	sb.Status = &sandbox.SandboxStatus{State: state}
 	s.Sandboxes[id] = sb
 	return Response{Body: sb}
+}
+
+// Simulate echo so a test can populate command history without running host processes.
+func sandboxExecuteCommand(req Request) any {
+	var exec sandbox.ExecuteCommandSyncRequest
+	if err := json.Unmarshal(req.Body, &exec); err != nil || exec.Cmd == "" {
+		return apiError(400, "INVALID_ARGUMENT", "A command is required")
+	}
+	s := req.Workspace
+	defer s.LockUnlock()()
+	id := req.Vars["sandbox_id"]
+	if _, ok := s.Sandboxes[id]; !ok {
+		return sandboxNotFound()
+	}
+	if exec.Cmd != "echo" && exec.Cmd != "/bin/echo" {
+		return apiError(400, "INVALID_ARGUMENT", "Test server only supports echo")
+	}
+
+	cmd := sandbox.Command{
+		CommandId:       nextUUID(),
+		Cmd:             exec.Cmd,
+		Args:            exec.Args,
+		Finished:        true,
+		ForceSendFields: []string{"ExitCode"},
+	}
+	s.sandboxCommands[id] = append(s.sandboxCommands[id], cmd)
+	return sandbox.ExecuteCommandSyncResponse{
+		CommandId:       cmd.CommandId,
+		Stdout:          strings.Join(exec.Args, " ") + "\n",
+		Status:          sandbox.ExecuteCommandStatusExecuteCommandStatusCompleted,
+		ForceSendFields: []string{"ExitCode"},
+	}
+}
+
+func sandboxListCommands(req Request) any {
+	s := req.Workspace
+	defer s.LockUnlock()()
+	id := req.Vars["sandbox_id"]
+	if _, ok := s.Sandboxes[id]; !ok {
+		return sandboxNotFound()
+	}
+	if n, _ := strconv.Atoi(req.URL.Query().Get("page_size")); n < 0 {
+		return apiError(400, "INVALID_ARGUMENT", "page_size must not be negative")
+	}
+	commands := slices.Clone(s.sandboxCommands[id])
+	slices.Reverse(commands)
+	page, next, invalid := pageByOffset(req, commands, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return sandbox.ListCommandsResponse{Commands: page, NextPageToken: next}
 }

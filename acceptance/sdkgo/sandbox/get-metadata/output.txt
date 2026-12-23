@@ -1,0 +1,36 @@
+
+>>> [CLI] sandbox get-metadata sandboxes/demo /tmp/a b
+{
+  "file": {
+    "file_type": "SANDBOX_FILE_TYPE_DIRECTORY",
+    "group": "sandbox-agent",
+    "mode": 493,
+    "modify_time": "[TIMESTAMP]",
+    "name": "a b",
+    "owner": "sandbox-agent",
+    "path": "/tmp/a b",
+    "permissions": "drwxr-xr-x",
+    "size": 4096
+  }
+}
+
+>>> musterr [CLI] sandbox get-metadata sandboxes/demo /missing
+Error: sandbox filesystem operation failed
+
+=== Recorded requests
+
+>>> print_requests.py --get //sandboxes
+{
+  "method": "GET",
+  "path": "/api/2.0/sandbox-files/sandboxes/demo/paths:describe",
+  "q": {
+    "path": "/tmp/a b"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sandbox-files/sandboxes/demo/paths:describe",
+  "q": {
+    "path": "/missing"
+  }
+}

@@ -1,0 +1,57 @@
+
+>>> [CLI] sandbox list-directory-contents sandboxes/demo /tmp --page-size 1 -o json
+[
+  {
+    "file_type": "SANDBOX_FILE_TYPE_DIRECTORY",
+    "group": "sandbox-agent",
+    "mode": 493,
+    "modify_time": "[TIMESTAMP]",
+    "name": "a",
+    "owner": "sandbox-agent",
+    "path": "/tmp/a",
+    "permissions": "drwxr-xr-x",
+    "size": 4096
+  },
+  {
+    "file_type": "SANDBOX_FILE_TYPE_DIRECTORY",
+    "group": "sandbox-agent",
+    "mode": 493,
+    "modify_time": "[TIMESTAMP]",
+    "name": "b",
+    "owner": "sandbox-agent",
+    "path": "/tmp/b",
+    "permissions": "drwxr-xr-x",
+    "size": 4096
+  }
+]
+
+>>> musterr [CLI] sandbox list-directory-contents sandboxes/demo /missing
+Error: sandbox filesystem operation failed
+
+=== Recorded requests
+
+>>> print_requests.py --get //sandboxes
+{
+  "method": "GET",
+  "path": "/api/2.0/sandbox-files/sandboxes/demo/directory-entries",
+  "q": {
+    "page_size": "1",
+    "path": "/tmp"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sandbox-files/sandboxes/demo/directory-entries",
+  "q": {
+    "page_size": "1",
+    "page_token": "1",
+    "path": "/tmp"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sandbox-files/sandboxes/demo/directory-entries",
+  "q": {
+    "path": "/missing"
+  }
+}

@@ -1,0 +1,11 @@
+create_sandbox
+MSYS_NO_PATHCONV=1 $CLI sandbox create-directory "$SANDBOX" /tmp/b > LOG.b
+MSYS_NO_PATHCONV=1 $CLI sandbox create-directory "$SANDBOX" /tmp/a > LOG.a
+rm -f "$OUT_REQUESTS"
+
+MSYS_NO_PATHCONV=1 trace $CLI sandbox list-directory-contents "$SANDBOX" /tmp \
+    --page-size 1 -o json
+MSYS_NO_PATHCONV=1 trace musterr $CLI sandbox list-directory-contents "$SANDBOX" /missing
+
+title "Recorded requests"
+trace print_requests.py --get //sandboxes

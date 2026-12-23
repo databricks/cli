@@ -1,0 +1,10 @@
+create_sandbox
+$CLI sandbox create-sandbox second --display-name "Second" > LOG.second
+rm -f "$OUT_REQUESTS"
+
+trace $CLI sandbox list-sandboxes --page-size 1 -o json
+trace $CLI sandbox list-sandboxes --limit 1
+trace musterr $CLI sandbox list-sandboxes --page-token invalid
+
+title "Recorded requests"
+trace print_requests.py --get //sandboxes

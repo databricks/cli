@@ -1,0 +1,8 @@
+create_sandbox
+rm -f "$OUT_REQUESTS"
+
+trace $CLI sandbox delete-sandbox "$SANDBOX"
+trace musterr $CLI sandbox delete-sandbox "$SANDBOX"
+
+title "Recorded requests"
+trace print_requests.py --get //sandboxes

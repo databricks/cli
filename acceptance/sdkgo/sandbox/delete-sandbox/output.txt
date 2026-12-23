@@ -1,0 +1,17 @@
+
+>>> [CLI] sandbox delete-sandbox sandboxes/demo
+
+>>> musterr [CLI] sandbox delete-sandbox sandboxes/demo
+Error: Sandbox not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //sandboxes
+{
+  "method": "DELETE",
+  "path": "/api/2.0/sandboxes/demo"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/sandboxes/demo"
+}

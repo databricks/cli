@@ -1,0 +1,56 @@
+
+>>> [CLI] sandbox list-commands sandboxes/demo --page-size 1
+{
+  "commands": [
+    {
+      "args": [
+        "second"
+      ],
+      "cmd": "echo",
+      "command_id": "[UUID][0]",
+      "exit_code": 0,
+      "finished": true
+    }
+  ],
+  "next_page_token": "1"
+}
+
+>>> [CLI] sandbox list-commands sandboxes/demo --page-token 1
+{
+  "commands": [
+    {
+      "args": [
+        "first"
+      ],
+      "cmd": "echo",
+      "command_id": "[UUID][1]",
+      "exit_code": 0,
+      "finished": true
+    }
+  ]
+}
+
+>>> musterr [CLI] sandbox list-commands sandboxes/missing
+Error: Sandbox not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //sandboxes
+{
+  "method": "GET",
+  "path": "/api/2.0/sandbox-exec/sandboxes/demo/commands",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sandbox-exec/sandboxes/demo/commands",
+  "q": {
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sandbox-exec/sandboxes/missing/commands"
+}

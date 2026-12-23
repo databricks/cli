@@ -10,6 +10,7 @@ import (
 	_ "github.com/databricks/cli/acceptance/fixtures/linuxreleases"
 	_ "github.com/databricks/cli/acceptance/fixtures/oldcli"
 	_ "github.com/databricks/cli/acceptance/fixtures/ptytest"
+	_ "github.com/databricks/cli/acceptance/fixtures/sandboxcli"
 	_ "github.com/databricks/cli/acceptance/fixtures/selection"
 	_ "github.com/databricks/cli/acceptance/fixtures/selftest"
 	_ "github.com/databricks/cli/acceptance/fixtures/wheel"

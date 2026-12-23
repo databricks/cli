@@ -447,6 +447,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.SandboxesSetState(req.Vars["sandbox_id"], sandbox.SandboxStateSandboxStateStopped)
 	})
 
+	sandboxExec := "/api/2.0/sandbox-exec/sandboxes/{sandbox_id}"
+	server.Handle("POST", sandboxExec+"/exec-sync", sandboxExecuteCommand)
+	server.Handle("GET", sandboxExec+"/commands", sandboxListCommands)
+
 	// Sandbox file APIs:
 	sandboxFiles := "/api/2.0/sandbox-files/sandboxes/{sandbox_id}"
 	server.Handle("PUT", sandboxFiles+"/content", func(req Request) any {
@@ -1082,6 +1086,16 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("DELETE", "/api/2.1/unity-catalog/connections/{name}", func(req Request) any {
 		return req.Workspace.ConnectionsDelete(req.Vars["name"])
 	})
+
+	artifacts := "/api/2.1/unity-catalog/software-artifacts"
+	artifact := artifacts + "/{artifact}"
+	server.Handle("GET", artifacts, listSoftwareArtifacts)
+	server.Handle("GET", artifact, softwareArtifact)
+	server.Handle("DELETE", artifact, softwareArtifact)
+	server.Handle("GET", artifact+"/versions", softwareArtifactVersions)
+	server.Handle("GET", artifact+"/versions/{digest}", softwareArtifactVersions)
+	server.Handle("DELETE", artifact+"/versions/{digest}", softwareArtifactVersions)
+	server.Handle("POST", artifact+"/versions:resolve", softwareArtifactVersions)
 
 	// Functions:
 
@@ -2217,6 +2231,18 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("PATCH", "/api/2.0/serving-endpoints/{name}/telemetry-config", func(req Request) any {
 		return req.Workspace.ServingEndpointPatchTelemetryConfig(req, req.Vars["name"])
 	})
+
+	search := aiSearchRoot + "workspaces/{workspace}/endpoints"
+	indexes := search + "/{endpoint}/indexes"
+	server.Handle("POST", search, createSearchEndpoint)
+	server.Handle("GET", search, listSearchEndpoints)
+	server.Handle("GET", search+"/{endpoint}", searchEndpoint)
+	server.Handle("DELETE", search+"/{endpoint}", searchEndpoint)
+	server.Handle("POST", indexes, searchIndexes)
+	server.Handle("GET", indexes, searchIndexes)
+	server.Handle("GET", indexes+"/{index}", searchIndex)
+	server.Handle("DELETE", indexes+"/{index}", searchIndex)
+	server.Handle("POST", indexes+"/{index}", searchIndex)
 
 	// Vector Search Endpoints:
 
