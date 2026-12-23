@@ -2,7 +2,7 @@
 >>> [CLI] serverless-compute-service delete-compute-policy [UUID]
 
 >>> musterr [CLI] serverless-compute-service delete-compute-policy [UUID]
-Error: Not Found
+Error: Compute policy [UUID] does not exist
 
 === Recorded requests
 

@@ -790,10 +790,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.ComputePoliciesList(req)
 	})
 	server.Handle("GET", "/api/2.0/policies/compute/{id}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.ComputePolicies, req.Vars["id"])
+		return req.Workspace.ComputePolicy(req)
 	})
 	server.Handle("DELETE", "/api/2.0/policies/compute/{id}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.ComputePolicies, req.Vars["id"])
+		return req.Workspace.ComputePolicy(req)
 	})
 
 	// ZeroOps Agents:

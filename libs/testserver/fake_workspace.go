@@ -661,12 +661,14 @@ func pageByOffset[T any](req Request, items []T, pageSizeParam string) ([]T, str
 	return pageAtOffset(req, items, pageSize)
 }
 
-// pageWithLimits applies the API's default and maximum to page_size.
+// pageWithLimits uses defaultSize for a missing or zero page_size and caps it at
+// maxSize. Negative or non-numeric values get a 400 response.
 func pageWithLimits[T any](
 	req Request, items []T, defaultSize, maxSize int,
 ) ([]T, string, *Response) {
-	size, err := strconv.Atoi(req.URL.Query().Get("page_size"))
-	if size < 0 || (err != nil && req.URL.Query().Has("page_size")) {
+	query := req.URL.Query()
+	size, err := strconv.Atoi(query.Get("page_size"))
+	if size < 0 || (err != nil && query.Has("page_size")) {
 		resp := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			"Invalid page_size")
 		return nil, "", &resp
@@ -674,7 +676,7 @@ func pageWithLimits[T any](
 	if size == 0 {
 		size = defaultSize
 	}
-	return pageAtOffset(req, items, min(size, maxSize))
+	return pageFromToken(items, min(size, maxSize), query.Get("page_token"))
 }
 
 // pageAtOffset is pageByOffset with a page size that the caller picks.

@@ -29,6 +29,22 @@ func (s *FakeWorkspace) ComputePolicyCreate(req Request) Response {
 	return Response{Body: policy}
 }
 
+func (s *FakeWorkspace) ComputePolicy(req Request) Response {
+	defer s.LockUnlock()()
+
+	id := req.Vars["id"]
+	policy, ok := s.ComputePolicies[id]
+	if !ok {
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			"Compute policy "+id+" does not exist")
+	}
+	if req.Method == http.MethodDelete {
+		delete(s.ComputePolicies, id)
+		return Response{}
+	}
+	return Response{Body: policy}
+}
+
 func (s *FakeWorkspace) ComputePoliciesList(req Request) Response {
 	defer s.LockUnlock()()
 

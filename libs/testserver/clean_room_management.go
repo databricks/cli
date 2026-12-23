@@ -56,6 +56,7 @@ func (s *FakeWorkspace) CleanRoomCreate(req Request) Response {
 	room.Owner = s.CurrentUser().UserName
 	room.CreatedAt = req.nowMilli()
 	room.UpdatedAt = room.CreatedAt
+	// Only CreateCleanRoomOutputCatalog sets this output-only field.
 	room.OutputCatalog = nil
 	room.Status = cleanrooms.CleanRoomStatusEnumActive
 	s.CleanRooms[room.Name] = room
@@ -88,6 +89,7 @@ func (s *FakeWorkspace) CleanRoomsList(req Request) Response {
 	if invalid != nil {
 		return *invalid
 	}
+	// ListCleanRooms omits the central clean room details returned by GetCleanRoom.
 	for i := range page {
 		page[i].RemoteDetailedInfo = nil
 	}
