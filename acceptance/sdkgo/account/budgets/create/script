@@ -4,6 +4,9 @@ trace $CLI account budgets create --json '{"budget": {"display_name": "monthly",
 title "an unknown field in --json warns"
 trace $CLI account budgets create --json '{"budget": {"display_name": "monthly"}, "not_a_field": true}'
 
+title "create without a budget object"
+trace $CLI account budgets create --json '{}'
+
 title "create without --json"
 trace musterr $CLI account budgets create
 

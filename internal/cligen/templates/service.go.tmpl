@@ -660,7 +660,8 @@ func new{{.PascalName}}Modular() *cobra.Command {
 			diags := sdkgo.UnmarshalJSONFlag(&{{.CamelName}}Json, {{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONKey}}")
 			{{template "json-diagnostics"}}
 			{{- with $mod.JSONAccountID }}
-			// sdk-go would use the JSON account ID instead of the configured account.
+			// The server takes the account from the path. Accept a conflicting body ID
+			// like the legacy CLI, but keep sdk-go from using it in the URL.
 			{{- range .Nils }}
 			if {{.}} != nil {
 			{{- end }}

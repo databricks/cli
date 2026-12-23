@@ -666,7 +666,8 @@ func newReplaceModular() *cobra.Command {
 					return err
 				}
 			}
-			// sdk-go would use the JSON account ID instead of the configured account.
+			// The server takes the account from the path. Accept a conflicting body ID
+			// like the legacy CLI, but keep sdk-go from using it in the URL.
 			replaceReq.CustomerFacingPrivateAccessSettings.AccountId = nil
 		}
 		replaceReq.CustomerFacingPrivateAccessSettings.PrivateAccessSettingsId = &args[0]

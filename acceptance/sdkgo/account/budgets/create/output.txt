@@ -26,6 +26,18 @@ Warning: unknown field: not_a_field
   }
 }
 
+=== create without a budget object
+
+>>> [CLI] account budgets create --json {}
+{
+  "budget": {
+    "account_id": "abc-123",
+    "budget_configuration_id": "budget-1",
+    "create_time": 1600000000000,
+    "display_name": "monthly"
+  }
+}
+
 === create without --json
 
 >>> musterr [CLI] account budgets create
@@ -72,6 +84,13 @@ Error: please provide command input in JSON format by specifying the --json flag
     "budget": {
       "display_name": "monthly"
     }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/accounts/abc-123/budgets",
+  "body": {
+    "budget": {}
   }
 }
 
