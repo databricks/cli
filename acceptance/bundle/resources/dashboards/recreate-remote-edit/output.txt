@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === A saved plan that recreates a dashboard edited before planning is refused
 
->>> update_file.py databricks.yml /first /second
+>>> update_file.py databricks.yml folder-one folder-two
 
 >>> [CLI] bundle plan -o json
 Warning: dashboard "my_dashboard" has been modified remotely
@@ -62,7 +62,7 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
 === A saved plan that recreates a dashboard edited after planning trashes the edit without --force
 
->>> update_file.py databricks.yml /second /third
+>>> update_file.py databricks.yml folder-two folder-three
 
 >>> [CLI] bundle plan -o json
 

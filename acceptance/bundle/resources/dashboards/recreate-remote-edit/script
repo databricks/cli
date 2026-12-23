@@ -1,3 +1,5 @@
+# Inherited MSYS_NO_PATHCONV breaks bare python helpers on Windows; this test doesn't need it.
+unset MSYS_NO_PATHCONV
 envsubst '$UNIQUE_NAME $TEST_DEFAULT_WAREHOUSE_ID' < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
@@ -21,7 +23,7 @@ add_repl "$FIRST_ID" FIRST_DASHBOARD_ID
 
 title "A saved plan that recreates a dashboard edited before planning is refused"
 edit_remotely "$FIRST_ID"
-trace update_file.py databricks.yml "/first" "/second"
+trace update_file.py databricks.yml folder-one folder-two
 trace $CLI bundle plan -o json > plan.json
 trace musterr $CLI bundle deploy --plan plan.json --auto-approve
 trace $CLI lakeview get "$FIRST_ID" | dashboard_fields
@@ -32,7 +34,7 @@ SECOND_ID=$($CLI bundle summary --output json | jq -r '.resources.dashboards.my_
 add_repl "$SECOND_ID" SECOND_DASHBOARD_ID
 
 title "A saved plan that recreates a dashboard edited after planning trashes the edit without --force"
-trace update_file.py databricks.yml "/second" "/third"
+trace update_file.py databricks.yml folder-two folder-three
 trace $CLI bundle plan -o json > plan.json
 edit_remotely "$SECOND_ID"
 trace $CLI bundle deploy --plan plan.json --auto-approve
