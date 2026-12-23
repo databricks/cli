@@ -6,6 +6,7 @@ import (
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -34,20 +35,23 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 		definition    string
 		action        deployplan.ActionType
 		reason        string
+		details       string
 	}{
 		{
-			name:   "fixed scalar",
-			field:  "spark_version",
-			remote: "15.4.x-scala2.12",
-			action: deployplan.Skip,
-			reason: deployplan.ReasonSetByPolicy,
+			name:    "fixed scalar",
+			field:   "spark_version",
+			remote:  "15.4.x-scala2.12",
+			action:  deployplan.Skip,
+			reason:  deployplan.ReasonSetByPolicy,
+			details: "policy type=fixed id=p1",
 		},
 		{
-			name:   "map with only a fixed key",
-			field:  "custom_tags",
-			remote: map[string]string{"CostCenter": "from-policy"},
-			action: deployplan.Skip,
-			reason: deployplan.ReasonSetByPolicy,
+			name:    "map with only a fixed key",
+			field:   "custom_tags",
+			remote:  map[string]string{"CostCenter": "from-policy"},
+			action:  deployplan.Skip,
+			reason:  deployplan.ReasonSetByPolicy,
+			details: "policy type=fixed id=p1",
 		},
 		{
 			name:   "map with a key the policy does not supply",
@@ -69,6 +73,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			applyDefaults: true,
 			action:        deployplan.Skip,
 			reason:        deployplan.ReasonSetByPolicy,
+			details:       "policy type=default id=p1",
 		},
 		{
 			name:          "enum default with apply_policy_default_values",
@@ -77,6 +82,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			applyDefaults: true,
 			action:        deployplan.Skip,
 			reason:        deployplan.ReasonSetByPolicy,
+			details:       "policy type=default id=p1",
 		},
 		{
 			name:          "value other than the default",
@@ -87,18 +93,20 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 		},
 		{
 			// The backend adds ResourceClass to single-node clusters (backend_defaults).
-			name:   "map with a fixed key and a backend default",
-			field:  "custom_tags",
-			remote: map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"},
-			action: deployplan.Skip,
-			reason: deployplan.ReasonSetByPolicy,
+			name:    "map with a fixed key and a backend default",
+			field:   "custom_tags",
+			remote:  map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"},
+			action:  deployplan.Skip,
+			reason:  deployplan.ReasonSetByPolicy,
+			details: "policy type=many id=p1",
 		},
 		{
-			name:   "array element under a wildcard rule",
-			field:  "init_scripts",
-			remote: []compute.InitScriptInfo{{Volumes: &compute.VolumesStorageInfo{Destination: "/Volumes/c/s/v/init.sh"}}},
-			action: deployplan.Skip,
-			reason: deployplan.ReasonSetByPolicy,
+			name:    "array element under a wildcard rule",
+			field:   "init_scripts",
+			remote:  []compute.InitScriptInfo{{Volumes: &compute.VolumesStorageInfo{Destination: "/Volumes/c/s/v/init.sh"}}},
+			action:  deployplan.Skip,
+			reason:  deployplan.ReasonSetByPolicy,
+			details: "policy type=fixed id=p1",
 		},
 		{
 			name:   "array element the policy does not supply",
@@ -115,6 +123,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			applyDefaults: true,
 			action:        deployplan.Skip,
 			reason:        deployplan.ReasonSetByPolicy,
+			details:       "policy type=default id=p1",
 		},
 		{
 			// Only spark_version resolves: other fields under the same policy still drift.
@@ -160,9 +169,10 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 
 			newState := &dresources.ClusterState{PolicyId: "p1", ApplyPolicyDefaultValues: tt.applyDefaults}
 			changes := deployplan.Changes{tt.field: &deployplan.ChangeDesc{Remote: tt.remote}}
-			require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), true), changes, newState, nil, nil))
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), true, nil), changes, newState, nil, nil))
 			assert.Equal(t, tt.action, changes[tt.field].Action)
 			assert.Equal(t, tt.reason, changes[tt.field].Reason)
+			assert.Equal(t, tt.details, changes[tt.field].ReasonDetails)
 		})
 	}
 }
@@ -184,7 +194,7 @@ func TestRemoteAdditionCheckedAgainstPolicyInJobCluster(t *testing.T) {
 		fixed:    &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"},
 		leftOver: &deployplan.ChangeDesc{Remote: "https://pypi.example.test/simple"},
 	}
-	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), true), changes, newState, nil, nil))
+	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), true, nil), changes, newState, nil, nil))
 	assert.Equal(t, deployplan.ReasonSetByPolicy, changes[fixed].Reason)
 	assert.Equal(t, deployplan.Update, changes[leftOver].Action)
 }
@@ -204,7 +214,7 @@ func TestRemoteAdditionWhenPolicyCannotBeRead(t *testing.T) {
 		"spark_version":                   &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"},
 		"spark_env_vars['PIP_INDEX_URL']": &deployplan.ChangeDesc{Remote: "https://pypi.example.test/simple"},
 	}
-	require.NoError(t, addPerFieldActions(ctx, adapter, newClusterPolicies(clusterpolicy.NewLoader(api), true), changes, newState, nil, nil))
+	require.NoError(t, addPerFieldActions(ctx, adapter, newClusterPolicies(clusterpolicy.NewLoader(api), true, nil), changes, newState, nil, nil))
 	for field, change := range changes {
 		assert.Equal(t, deployplan.Skip, change.Action, field)
 		assert.Equal(t, deployplan.ReasonRemoteAddition, change.Reason, field)
@@ -222,7 +232,18 @@ func TestRemoteAdditionWithUnresolvedPolicyReference(t *testing.T) {
 
 	newState := &dresources.ClusterState{PolicyId: "${resources.cluster_policies.p.id}"}
 	changes := deployplan.Changes{"spark_version": &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"}}
-	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), true), changes, newState, nil, nil))
+	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), true, nil), changes, newState, nil, nil))
 	assert.Equal(t, deployplan.Skip, changes["spark_version"].Action)
 	assert.Equal(t, deployplan.ReasonRemoteAddition, changes["spark_version"].Reason)
+}
+
+// A policy the bundle manages is named by its resource key.
+func TestPolicyReasonDetailsNamesBundlePolicy(t *testing.T) {
+	keys := clusterPolicyKeys(map[string]dstate.ResourceEntry{
+		"resources.cluster_policies.my_policy": {ID: "p1"},
+		"resources.jobs.my_job":                {ID: "p1"},
+	})
+	policies := newClusterPolicies(nil, false, keys)
+	assert.Equal(t, "policy type=fixed key=resources.cluster_policies.my_policy id=p1", policies.policyReasonDetails("fixed", "p1"))
+	assert.Equal(t, "policy type=fixed id=p2", policies.policyReasonDetails("fixed", "p2"))
 }

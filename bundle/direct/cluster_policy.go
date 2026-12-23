@@ -3,11 +3,14 @@ package direct
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
+	"strings"
 	"sync"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/logdiag"
@@ -20,16 +23,37 @@ import (
 const clusterPolicyGate = "policy_id"
 
 // clusterPolicies reads the policies a plan checks remote-only cluster values against, and
-// warns about a failed read once per policy when warn is set.
+// warns about a failed read once per policy when warn is set. keys maps the ID of each
+// policy the bundle manages to its resource key, for ReasonDetails.
 type clusterPolicies struct {
 	loader   *clusterpolicy.Loader
 	warn     bool
+	keys     map[string]string
 	mu       sync.Mutex
 	reported map[string]bool
 }
 
-func newClusterPolicies(loader *clusterpolicy.Loader, warn bool) *clusterPolicies {
-	return &clusterPolicies{loader: loader, warn: warn, reported: make(map[string]bool)}
+func newClusterPolicies(loader *clusterpolicy.Loader, warn bool, keys map[string]string) *clusterPolicies {
+	return &clusterPolicies{loader: loader, warn: warn, keys: keys, reported: make(map[string]bool)}
+}
+
+// clusterPolicyKeys maps the ID of each cluster policy in the state to its resource key.
+func clusterPolicyKeys(state map[string]dstate.ResourceEntry) map[string]string {
+	keys := make(map[string]string)
+	for key, entry := range state {
+		if strings.HasPrefix(key, "resources.cluster_policies.") && entry.ID != "" {
+			keys[entry.ID] = key
+		}
+	}
+	return keys
+}
+
+// policyReasonDetails renders ReasonDetails for ReasonSetByPolicy.
+func (p *clusterPolicies) policyReasonDetails(valueType, policyID string) string {
+	if key, ok := p.keys[policyID]; ok {
+		return fmt.Sprintf("policy type=%s key=%s id=%s", valueType, key, policyID)
+	}
+	return fmt.Sprintf("policy type=%s id=%s", valueType, policyID)
 }
 
 func (p *clusterPolicies) get(ctx context.Context, policyID string) (clusterpolicy.Definition, bool) {
@@ -52,47 +76,57 @@ func (p *clusterPolicies) get(ctx context.Context, policyID string) (clusterpoli
 // classifyPolicyAddition classifies a remote-only value at path inside a cluster spec gated
 // on a policy. relPath is the value's path relative to the spec.
 //
-// The value is skipped as set_by_policy only when every leaf of it is supplied by the policy
+// The value is skipped as ReasonSetByPolicy only when every leaf of it is supplied by the policy
 // or is a backend default, as in a custom_tags map with both a policy tag and the tag the
 // backend adds to single-node clusters. Anything else is drift, such as a value left behind
 // by a policy element that was removed since: the update sends the spec as configured, which
 // drops it, and the backend applies the current policy again. When the policy cannot be read,
 // the value is skipped as remote_addition, as it was before policies were read.
-func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dresources.ResourceLifecycleConfig, policyID string, spec any, path, relPath *structpath.PathNode, remote any) (string, bool) {
+func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dresources.ResourceLifecycleConfig, policyID string, spec any, path, relPath *structpath.PathNode, remote any) (reason, details string, ok bool) {
 	// A policy installs its libraries on the clusters that use it, but lists them outside its
 	// definition, so the definition cannot tell them from libraries a job run installed.
 	if key, ok := relPath.Prefix(1).StringKey(); ok && key == "libraries" {
-		return deployplan.ReasonRemoteAddition, true
+		return deployplan.ReasonRemoteAddition, "", true
 	}
 	// A policy this deploy creates has no ID yet: the reference is resolved at apply time.
 	if structpath.IsPureReference(policyID) {
-		return deployplan.ReasonRemoteAddition, true
+		return deployplan.ReasonRemoteAddition, "", true
 	}
 	definition, ok := p.get(ctx, policyID)
 	if !ok {
-		return deployplan.ReasonRemoteAddition, true
+		return deployplan.ReasonRemoteAddition, "", true
 	}
 	// apply_policy_default_values is input-only: the remote spec never has it.
 	applyDefaults, _ := structaccess.Get(spec, structpath.NewStringKey(nil, "apply_policy_default_values"))
 	// Only the plan accepts any version here: config-remote-sync must still write back a
 	// version picked in the UI.
 	if relPath.String() == "spark_version" && definition.ResolvesSparkVersion(applyDefaults == true) {
-		return deployplan.ReasonSetByPolicy, true
+		return deployplan.ReasonSetByPolicy, p.policyReasonDetails(clusterpolicy.ValueTypeDefault, policyID), true
 	}
-	setByPolicy := true
+	types := make(map[string]bool)
+	supplied := true
 	_ = structwalk.Walk(remote, func(leafPath *structpath.PathNode, value any, _ *reflect.StructField) {
-		if !setByPolicy {
+		if !supplied {
 			return
 		}
-		if definition.IsPolicyValue(appendPath(relPath, leafPath), normalizeScalar(value), applyDefaults == true) {
+		if valueType, ok := definition.PolicyValueType(appendPath(relPath, leafPath), normalizeScalar(value), applyDefaults == true); ok {
+			types[valueType] = true
 			return
 		}
-		setByPolicy = cfg.IsBackendDefault(appendPath(path, leafPath), value)
+		supplied = cfg.IsBackendDefault(appendPath(path, leafPath), value)
+		types[deployplan.ReasonBackendDefault] = true
 	})
-	if setByPolicy {
-		return deployplan.ReasonSetByPolicy, true
+	switch {
+	case !supplied:
+		return "", "", false
+	case len(types) == 1 && types[deployplan.ReasonBackendDefault]:
+		return deployplan.ReasonBackendDefault, "", true
+	case len(types) == 1:
+		for valueType := range types {
+			return deployplan.ReasonSetByPolicy, p.policyReasonDetails(valueType, policyID), true
+		}
 	}
-	return "", false
+	return deployplan.ReasonSetByPolicy, p.policyReasonDetails("many", policyID), true
 }
 
 // appendPath returns base followed by the nodes of rel. Map keys stay bracketed, as the

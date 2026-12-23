@@ -16,7 +16,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 {
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_version": {
     "action": "skip",
-    "reason": "set_by_policy"
+    "reason": "set_by_policy",
+    "reason_details": "policy type=default key=resources.cluster_policies.my_policy id=[MY_POLICY_ID]"
   }
 }
 

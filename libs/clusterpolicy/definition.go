@@ -84,20 +84,36 @@ func ValueEquals(policyValue, value any) bool {
 // log-delivery aliases are translated, and indexed rules take precedence over wildcards.
 // https://docs.databricks.com/aws/en/admin/clusters/policy-definition
 func (d Definition) IsPolicyValue(path *structpath.PathNode, value any, applyDefaults bool) bool {
+	_, ok := d.PolicyValueType(path, value, applyDefaults)
+	return ok
+}
+
+// Element types PolicyValueType reports.
+const (
+	ValueTypeFixed   = "fixed"
+	ValueTypeDefault = "default"
+)
+
+// PolicyValueType is IsPolicyValue that also says which kind of element determines the
+// value: ValueTypeFixed or ValueTypeDefault.
+func (d Definition) PolicyValueType(path *structpath.PathNode, value any, applyDefaults bool) (string, bool) {
 	indexed, wildcard := attributes(path)
 	if indexed == "cluster_log_conf.s3.region" {
-		return d["cluster_log_conf.region"].isPolicyValue(value, applyDefaults)
+		return d["cluster_log_conf.region"].policyValueType(value, applyDefaults)
 	}
 	if storage, ok := strings.CutPrefix(indexed, "cluster_log_conf."); ok && strings.HasSuffix(storage, ".destination") {
 		storage = strings.ToUpper(strings.TrimSuffix(storage, ".destination"))
 		logType := d["cluster_log_conf.type"].EffectiveValue(applyDefaults)
-		return ValueEquals(logType, storage) && d["cluster_log_conf.path"].isPolicyValue(value, applyDefaults)
+		if !ValueEquals(logType, storage) {
+			return "", false
+		}
+		return d["cluster_log_conf.path"].policyValueType(value, applyDefaults)
 	}
 	element, ok := d[indexed]
 	if !ok {
 		element = d[wildcard]
 	}
-	return element.isPolicyValue(value, applyDefaults)
+	return element.policyValueType(value, applyDefaults)
 }
 
 // ResolvesSparkVersion reports whether the policy supplies a spark_version such as
@@ -109,12 +125,15 @@ func (d Definition) ResolvesSparkVersion(applyDefaults bool) bool {
 	return ok && strings.HasPrefix(version, "auto:")
 }
 
-func (e Element) isPolicyValue(value any, applyDefaults bool) bool {
+func (e Element) policyValueType(value any, applyDefaults bool) (string, bool) {
 	if e.Type == "fixed" {
-		return true
+		return ValueTypeFixed, true
 	}
 	expected := e.EffectiveValue(applyDefaults)
-	return expected != nil && ValueEquals(expected, value)
+	if expected != nil && ValueEquals(expected, value) {
+		return ValueTypeDefault, true
+	}
+	return "", false
 }
 
 // attributes renders a path relative to the cluster in the policy language,
