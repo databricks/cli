@@ -648,8 +648,8 @@ func (s *Screen) commitCluster(cluster []byte) lastCell {
 	at := s.emu.CursorPosition()
 	_, _ = s.emu.Write(cluster)
 	// A wrap is pending when the cluster's last column is the right margin, so a
-	// wide glyph that fills the last two columns leaves one too. cvt tracks the
-	// pending wrap by the start column only, so the screen keeps its own copy.
+	// wide glyph that fills the last two columns leaves one too. cvt does not
+	// expose its pending wrap, so the screen keeps its own copy.
 	s.wrapPending = s.autoWrap && at.X+width-1 >= s.cols-1
 	cell := s.emu.CellAt(at.X, at.Y)
 	if cell == nil || cell.Content != string(cluster) || cell.Width != width {
@@ -659,8 +659,9 @@ func (s *Screen) commitCluster(cluster []byte) lastCell {
 }
 
 // wrapForWidth moves a grapheme of the given width to the next row when it does
-// not fit in the columns left, as xterm does. cvt would print it at the margin
-// and lose its last cell, so the screen wraps first, with or without insert mode.
+// not fit in the columns left, as xterm does. cvt wraps it only as it prints it,
+// so the screen wraps first, with or without insert mode: an insert then shifts
+// the row the grapheme lands on, and commitCluster knows the cell it lands in.
 func (s *Screen) wrapForWidth(width int) {
 	if s.autoWrap && width > 0 && s.emu.CursorPosition().X+width > s.cols {
 		s.wrapLine()
@@ -1282,8 +1283,7 @@ func (p *replyPump) write() {
 // close discards queued replies and stops the write goroutine once any Write
 // already in progress returns. It does not wait for that Write: the sink is an
 // arbitrary io.Writer that may never return, and Close must not hang on it.
-// Closing the emulator's input pipe, rather than the emulator, ends the read
-// goroutine without touching cvt's unsynchronized closed flag.
+// Closing the emulator's input pipe ends the read goroutine.
 func (p *replyPump) close() {
 	p.mu.Lock()
 	p.closed = true
