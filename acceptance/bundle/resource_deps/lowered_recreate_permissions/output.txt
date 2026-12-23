@@ -8,6 +8,9 @@ Created pipelines.parent.permissions
 Files: 2 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
+>>> print_requests.py --keep //permissions/pipelines
+{"access_control_list":[{"group_name":"users","permission_level":"CAN_VIEW"},{"permission_level":"IS_OWNER","user_name":"[USERNAME]"}]}
+
 === Updating other leaves run_as_user_name the same; the pipeline's name changes for real
 
 >>> actions
@@ -26,7 +29,10 @@ Updated pipelines.parent.permissions
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 3 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --summary --sort //jobs/reset //pipelines //permissions
+>>> print_requests.py --keep //permissions/pipelines
+{"access_control_list":[{"group_name":"users","permission_level":"CAN_VIEW"},{"permission_level":"IS_OWNER","user_name":"[USERNAME]"}]}
+
+>>> print_requests.py --summary --sort //jobs/reset //pipelines
 POST /api/2.2/jobs/reset
 PUT /api/2.0/permissions/pipelines/[UUID]
 PUT /api/2.0/pipelines/[UUID]

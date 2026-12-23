@@ -17,6 +17,7 @@ deploy() {
 
 title "Initial deployment"
 deploy
+trace print_requests.py --keep //permissions/pipelines | jq -c '.body'
 rm -f "$OUT_REQUESTS"
 
 title "Updating other leaves run_as_user_name the same; the pipeline's name changes for real"
@@ -24,5 +25,7 @@ update_file.py databricks.yml "description: first" "description: second"
 update_file.py databricks.yml "name: pipeline-first" "name: pipeline-second"
 trace actions
 deploy
-trace print_requests.py --summary --sort //jobs/reset //pipelines //permissions
+# The permissions this deploy sends, if any: the same as the initial deployment's.
+trace print_requests.py --keep //permissions/pipelines | jq -c '.body'
+trace print_requests.py --summary --sort //jobs/reset //pipelines
 trace actions
