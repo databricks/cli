@@ -151,6 +151,11 @@ func PullResourcesState(ctx context.Context, b *bundle.Bundle, alwaysPull Always
 	_, localPathDirect := b.StateFilenameDirect(ctx)
 	_, localPathTerraform := b.StateFilenameTerraform(ctx)
 
+	checkLegacyStatePath(ctx, b)
+	if logdiag.HasError(ctx) {
+		return nil
+	}
+
 	states := readStates(ctx, b, alwaysPull)
 
 	if logdiag.HasError(ctx) {
