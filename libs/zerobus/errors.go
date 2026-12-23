@@ -23,8 +23,9 @@ const (
 	// ExitTableNotFound is a table that doesn't exist, as reported by Zerobus after
 	// the token was issued. The failed batch was not written; later batches are not sent.
 	ExitTableNotFound = 14
-	// ExitInvalidInput is invalid input, or a record the server rejected. A rejected
-	// batch was not written, and the command tries later batches.
+	// ExitInvalidInput is invalid input, or a batch the server rejected, for its
+	// records or because the table can't take Zerobus writes. A rejected batch was
+	// not written, and the command tries later batches.
 	ExitInvalidInput = 15
 	// ExitPartiallyWritten means at least one batch was written and at least one failed
 	// or was not sent, or failed batches had different exit codes and none was written.
