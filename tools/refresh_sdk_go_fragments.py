@@ -24,7 +24,10 @@ REMOVAL = re.compile(r"^\s*\*\s+(?:remove[ds]?|drop(?:s|ped)?)\b", re.IGNORECASE
 
 
 def refresh(text, versions, pr):
-    r"""Update pinned versions and credit the bump only if a version changed.
+    r"""Return the fragment with updated versions.
+
+    With pr=None (--check), print diagnostics to stdout and return the corrected
+    text without adding a PR link. Otherwise, link the PR only if a version changes.
 
     >>> versions = {"jobs": "v0.2.0", "uc/credentials": "v0.3.0"}
     >>> old = "[#5](https://github.com/databricks/cli/pull/5)"
