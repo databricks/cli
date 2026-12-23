@@ -37,6 +37,26 @@ func TestLeafTests(t *testing.T) {
 		leafTests(parseTestOutput(sampleOutput)))
 }
 
+func TestLeafTestsInvariant(t *testing.T) {
+	// TestInvariant runs in the same child as TestAccept. A suite it skips is a leaf, a variant
+	// is named after its suite as go test prints it, and TestInvariant itself is no test.
+	output := `=== RUN   TestAccept
+--- SKIP: TestAccept (0.00s)
+=== RUN   TestInvariant
+=== RUN   TestInvariant/migrate
+=== RUN   TestInvariant/no_drift/DMS=/INPUT_CONFIG=job.yml.tmpl/READPLAN=
+    suite.go:1: drift
+--- FAIL: TestInvariant (1.00s)
+    --- SKIP: TestInvariant/migrate (0.00s)
+    --- FAIL: TestInvariant/no_drift/DMS=/INPUT_CONFIG=job.yml.tmpl/READPLAN= (0.50s)
+`
+	results := parseTestOutput(output)
+	assert.Equal(t,
+		[]string{"TestInvariant/migrate", "TestInvariant/no_drift/DMS=/INPUT_CONFIG=job.yml.tmpl/READPLAN="},
+		leafTests(results))
+	assert.Equal(t, []string{"    suite.go:1: drift"}, results["TestInvariant/no_drift/DMS=/INPUT_CONFIG=job.yml.tmpl/READPLAN="].Output)
+}
+
 func TestClassifyRegression(t *testing.T) {
 	refCats := []string{catRegression, catUnreleased}
 	tests := []struct {
