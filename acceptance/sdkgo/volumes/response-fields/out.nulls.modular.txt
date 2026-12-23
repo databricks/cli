@@ -1,0 +1,8 @@
+
+>>> [CLI] volumes read c.s.nulls -o json
+{
+  "encryption_details": {
+    "sse_encryption_details": {}
+  },
+  "name": "nulls"
+}

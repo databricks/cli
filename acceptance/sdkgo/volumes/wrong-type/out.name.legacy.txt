@@ -1,0 +1,5 @@
+
+>>> [CLI] volumes read c.s.name -o json
+{
+  "name": "{\"unexpected\":true}"
+}

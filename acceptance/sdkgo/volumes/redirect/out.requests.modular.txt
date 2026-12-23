@@ -1,0 +1,4 @@
+{"method": "GET", "path": "/api/2.1/unity-catalog/volumes/c.s.old"}
+{"headers": {"Referer": ["[DATABRICKS_URL]/api/2.1/unity-catalog/volumes/c.s.old"]}, "method": "GET", "path": "/api/2.1/unity-catalog/volumes/c.s.new"}
+{"method": "DELETE", "path": "/api/2.1/unity-catalog/volumes/c.s.old"}
+{"headers": {"Referer": ["[DATABRICKS_URL]/api/2.1/unity-catalog/volumes/c.s.old"]}, "method": "GET", "path": "/api/2.1/unity-catalog/volumes/c.s.new"}

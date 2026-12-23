@@ -29,3 +29,26 @@ Response.Body = '''
   ]
 }
 '''
+
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/volumes/c.s.nulls"
+Response.Body = '''
+{
+  "name": "nulls",
+  "browse_only": null,
+  "created_at": null,
+  "comment": null,
+  "encryption_details": {"sse_encryption_details": {"aws_kms_key_arn": null}}
+}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/volumes/c.s.empty"
+Response.Body = '''
+{
+  "volume_type": "",
+  "encryption_details": {"sse_encryption_details": {"algorithm": ""}}
+}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }

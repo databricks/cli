@@ -1,0 +1,9 @@
+
+>>> musterr [CLI] volumes read
+Error: failed to load names for Volumes drop-down. Please manually specify required arguments. Original error: Missing required fields: catalog_name, schema_name
+
+>>> musterr [CLI] volumes update --comment updated
+Error: failed to load names for Volumes drop-down. Please manually specify required arguments. Original error: Missing required fields: catalog_name, schema_name
+
+>>> musterr [CLI] volumes delete
+Error: failed to load names for Volumes drop-down. Please manually specify required arguments. Original error: Missing required fields: catalog_name, schema_name

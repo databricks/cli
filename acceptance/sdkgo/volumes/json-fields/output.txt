@@ -120,7 +120,15 @@ Error: UpdateVolume Nothing to update.
   "body": {}
 }
 
-=== Null volume type with an external storage location
+=== Missing, empty and null volume types with an external storage location
+
+>>> musterr [CLI] volumes create --json {"catalog_name":"main","schema_name":"default",
+    "name":"missing","storage_location":"s3://bucket/missing"}
+Error: CreateVolume storage_location can not be provided.
+
+>>> musterr [CLI] volumes create --json {"catalog_name":"main","schema_name":"default",
+    "name":"empty","volume_type":"","storage_location":"s3://bucket/empty"}
+Error: CreateVolume storage_location can not be provided.
 
 >>> musterr [CLI] volumes create --json {"catalog_name":"main","schema_name":"default",
     "name":"untyped","volume_type":null,"storage_location":"s3://bucket/untyped"}
