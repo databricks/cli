@@ -32,7 +32,7 @@ gcp: TestAccept/bundle/validate/enum/DMS=true
 
 - `aws:`, `azure:`, `gcp:` run the test on that cloud only; `cloud:` runs it on every cloud. Prefixes are lowercase and must start the line (surrounding whitespace is ignored). Lines with any other prefix are ignored. A line with a word that does not start with `Test` is not read either (so `aws: fix flaky TestAccept retries` is prose, not a request to run the suite), and is logged as a warning, as is ``aws: `TestAccept/x` ``.
 - Every named test is also selected for the local (testserver) runs, whatever its prefix.
-- `TestAccept/<path>` selects every test dir that is `<path>` or under `<path>/`, with all its variants. `TestAccept/<dir>/KEY=value[/KEY=value...]` selects only the matching variants of test dir `<dir>`, as `go test` names them; each `KEY=value` must be in one of the dir's variants (per its `out.test.toml`). `TestAccept` alone selects every test. A name that matches no acceptance test (including non-acceptance test names) is logged as a warning and otherwise ignored.
+- `TestAccept/<path>` selects every test dir that is `<path>` or under `<path>/`, with all its variants. `TestAccept/<dir>/KEY=value[/KEY=value...]` selects only the matching variants of test dir `<dir>`, as `go test` names them; each `KEY=value` must be in one of the dir's variants (per its `out.test.toml`). `TestAccept` alone selects every test it runs, as `go test -run TestAccept` does. The invariant suites run in `TestInvariant` and are named the same way, by suite: `TestInvariant/no_drift/DMS=/INPUT_CONFIG=job.yml.tmpl`, and `TestInvariant` alone selects every suite. Their old names, `TestAccept/bundle/invariant/<suite>/...`, still select them; a bare `TestAccept` or `TestAccept/bundle` does not. A name that matches no acceptance test (including non-acceptance test names) is logged as a warning and otherwise ignored.
 - The named tests are added to the changed-test selection (`DATABRICKS_TEST_SELECT_CHANGED`, used by the PR cloud run and `./task local-select`) and to the windows/macOS PR subset (`TESTS_SELECT_SUBSET_PCT`), without counting toward their limits. Runs with neither selection (Linux PR cell, nightly) do not read the commit message: they run every test.
 - On cloud, a named test still needs `Cloud = true` (and a matching `CloudEnvs`), but it runs even if it is `CloudSlow` when it is named by its own dir or variant name (naming any variant of a dir lifts this for the dir). A path above the dir (or a bare `TestAccept`) does not lift `CloudSlow`, so a whole subtree stays within the PR run's `-short` budget.
 - On pull requests, such a line makes `tools/testmask` select the tests and the cloud run even if the changed files alone would not. The merge queue ignores it.
@@ -92,6 +92,26 @@ The benchmarks make use of two scripts:
 - `benchmark.py` command to run command a few times and log the time measurements.
 
 The default number of runs in benchmark.py depends on BENCHMARK\_PARAMS variable. If it’s set, the default number is 5. Otherwise it is 1.
+
+## Fault injection
+
+Fault mode checks that the CLI and the tests survive a single backend error. With `-faultcount N`, each test that passes runs again `N` times, as subtests `fault_1` to `fault_N`, each time with one request failed, and must produce the same outputs:
+
+```sh
+go test ./acceptance -run TestAccept/bundle/deploy -faultcount 3
+go test ./acceptance -run TestAccept/bundle/deploy/empty-bundle -faultcount all   # every request with every kind
+go test ./acceptance -faultcountchanged 10                                       # only the tests this branch changes
+```
+
+A fault is an HTTP status (429, 500, 502, 503, 504), a 5xx after the backend applied the request (`500-after`, `502-after`, `503-after`, `504-after`), a connection reset before or after the request is applied, or a truncated response body. The CLI should retry the failed request. Retry warnings are suppressed by `SuppressLines.warn_retry`, and the failed attempt is dropped from `out.requests.txt`.
+
+The faults are drawn from the requests of the test's clean run, named by method, path and the query values that name the object (`path`, `name`, `id`, `*_id`, `*_name`), with the test's replacements applied, e.g. `GET /api/2.0/workspace/get-status?path=/Workspace/Users/[USERNAME]/.bundle/x/files #3`. The draw depends on `-faultseed` (default: the current git commit) and the test name, not on the order of the requests. Each fault run logs its fault and a command that reruns exactly that fault with `-fault`, e.g. `-fault 'GET /api/2.0/workspace/get-status?path=/Workspace/Users/[USERNAME]/.bundle/x/files #3 504'`. A `-fault` that matches no request fails the test, so a rerun can't pass without reproducing the fault.
+
+CI does not run fault mode yet. A later change will turn it on through `TESTS_FAULT_COUNT`, `TESTS_FAULT_COUNT_CHANGED` and `TESTS_FAULT_SEED`, the env defaults of `-faultcount`, `-faultcountchanged` and `-faultseed`. With `-faultcountchanged`, only the first 50 changed tests the selection keeps get fault runs (the log counts the rest), and tests named in the last commit message for a cloud run get none. Each failing fault run logs a rerun command that ends in `/^fault_1$`, so it leaves out the test dirs nested in the failing one.
+
+Tests on the shared testserver are told apart by their token, so their requests without one, such as host metadata or OAuth endpoints, are never failed. Tests with a testserver of their own (`[[Server]]` stubs or `RecordRequests`) can have any request failed.
+
+A test opts out with `FaultInjection = false` in its `test.toml`, e.g. when it pins the exact sequence of requests. Tests that set `SuppressLines.warn_retry = ""`, tests that kill, fail or interleave requests themselves (`kill_after.py`, `fault.py`, `hook.py`), and tests whose scripts run `ptytest` to render a terminal, are left out too. `FaultSkip = ["GET /api/2.0/bundle/enrollments:check"]` keeps a request from being failed; `*` matches within a path segment and `**` across segments, and an entry without a query (`?path=...`) covers the request with any query. An entry that is not `METHOD /path` fails the test. An entry can end with a kind or a pattern of kinds, e.g. `"POST /api/2.2/jobs/runs/submit *-after"`, for a write the CLI rightly reports instead of repeating, so it still gets the faults it should survive. Test helpers that are not the CLI under test send the `X-Databricks-Test-No-Fault` header, and their requests are never failed. See `acceptance/internal/request_fault.go`.
 
 ## Running acceptance tests on Windows
 
