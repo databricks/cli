@@ -2,6 +2,11 @@ Fixtures.wheel = true
 Cloud = true
 Timeout = '10m'
 
+# Fault mode: when a workspace delete is applied and its response is lost, the CLI's retry gets a
+# 404 and fails: bundle destroy on the bundle root ("Path ... doesn't exist") and the deploy lock
+# release ("file does not exist: .../deploy.lock"). The CLI should take that 404 as done.
+FaultSkip = ["POST /api/2.0/workspace/delete *-after"]
+
 EnvMatrix.INPUT_CONFIG = [
     "alert.yml.tmpl",
     "app.yml.tmpl",

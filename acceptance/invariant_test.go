@@ -350,6 +350,11 @@ func TestInvariant(t *testing.T) {
 			}
 		}
 	}
+	if internal.FaultMode() {
+		// A fault run spends most of its time asleep in the SDK's retry backoff (a second or more),
+		// not on the CPU.
+		workers *= 4
+	}
 	workers = min(workers, max(len(queue), 1))
 
 	var nextIdx atomic.Int64

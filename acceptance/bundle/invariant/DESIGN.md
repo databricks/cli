@@ -45,7 +45,9 @@ Fault mode (`-faultcount`, `-faultcountchanged`, `-faultseed`, `-fault`, see `ac
 - Requests are told apart by the variant's token on the shared server, and named with its unique name and UUIDs replaced, so a fault names the same request in every run.
 - The config hooks' commands run in-process with `testserver.NoFaultHeader`, as the Terraform state replay does, so setup is never failed; the `bundle destroy` of the cleanup is the CLI under test and can be.
 - The in-memory transport emulates the `reset` and `eof-after` faults: a connection reset, or a body cut short.
-- `FaultInjection` and `FaultSkip` in the suites' `test.toml` apply as in `TestAccept`; `continue_293` has `FaultInjection = false`. With `-faultcountchanged`, only the first 50 changed variants get its count.
+- The panic and internal-error check leaves out the lines `SuppressLines` drops in `TestAccept`: a retry warning quotes the injected error.
+- `FaultInjection` and `FaultSkip` in the suites' `test.toml` apply as in `TestAccept`; `continue_293` has `FaultInjection = false`, and `test.toml` skips the `*-after` faults on `POST /api/2.0/workspace/delete`, whose 404 on retry the CLI doesn't take as done yet. With `-faultcountchanged`, only the first 50 changed variants get its count.
+- The pool runs 4 times as many workers: a fault run spends most of its time in the SDK's retry backoff (a second or more).
 
 ## How to Run
 

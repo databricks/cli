@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -491,6 +492,10 @@ func (r *invariantRunner) runVariantOnce(
 		testdiff.PrepareReplacementsUUID(t, &repls)
 		faultRun.Arm(repls.Replace)
 	}
+	var suppressLines []*regexp.Regexp
+	if internal.FaultMode() {
+		suppressLines = compileSuppressLines(t, cfg)
+	}
 
 	// Apply Config.Env + EnvMatrix (with $VAR expansion in alphabetical key order).
 	for _, kv := range testEnv {
@@ -511,19 +516,20 @@ func (r *invariantRunner) runVariantOnce(
 	require.NotEmpty(t, inputConfig, "INPUT_CONFIG must be set in %s", dir)
 
 	vr := &variantRun{
-		t:           t,
-		runner:      r,
-		ctx:         ctx,
-		tmpDir:      tmpDir,
-		uniqueName:  uniqueName,
-		currentUser: user.UserName,
-		inputConfig: inputConfig,
-		readPlan:    variantEnv["READPLAN"] != "",
-		server:      server,
-		host:        variantEnv["DATABRICKS_HOST"],
-		token:       token,
-		variantEnv:  variantEnv,
-		faultRun:    faultRun,
+		t:             t,
+		runner:        r,
+		ctx:           ctx,
+		tmpDir:        tmpDir,
+		uniqueName:    uniqueName,
+		currentUser:   user.UserName,
+		inputConfig:   inputConfig,
+		readPlan:      variantEnv["READPLAN"] != "",
+		server:        server,
+		host:          variantEnv["DATABRICKS_HOST"],
+		token:         token,
+		variantEnv:    variantEnv,
+		faultRun:      faultRun,
+		suppressLines: suppressLines,
 	}
 	// The stub replaces the processes the in-process CLI starts; a CLI binary starts its own.
 	if strings.Contains(inputConfig, "pydabs") && r.cliPath == "" {
@@ -555,6 +561,8 @@ type variantRun struct {
 	faultRun *internal.FaultRun
 	// inHook is set while a config hook runs (see runCLI).
 	inHook bool
+	// suppressLines are the SuppressLines patterns in fault mode (see checkOutput), nil otherwise.
+	suppressLines []*regexp.Regexp
 }
 
 func (vr *variantRun) T() *testing.T            { return vr.t }
@@ -643,10 +651,19 @@ func (vr *variantRun) execCLI(stdin io.Reader, args ...string) (string, string, 
 	return stdout.String(), stderr.String(), err
 }
 
+// checkOutput fails the test if a command panicked or reported an internal error. In fault mode
+// it first drops the lines SuppressLines drops from TestAccept's outputs: a retry warning quotes
+// the injected error, such as "Injected fault: internal error.".
+func (vr *variantRun) checkOutput(output string, err error) {
+	vr.t.Helper()
+	output, _ = replaceAndSuppress(testdiff.ReplacementsContext{}, output, vr.suppressLines)
+	invariant.AssertNoPanicOrInternalError(vr.t, output, err)
+}
+
 func (vr *variantRun) MustCLI(args ...string) string {
 	vr.t.Helper()
 	stdout, stderr, err := vr.runCLI(nil, args...)
-	invariant.AssertNoPanicOrInternalError(vr.t, stdout+stderr, err)
+	vr.checkOutput(stdout+stderr, err)
 	require.NoErrorf(vr.t, err, "databricks %s failed:\nstdout:\n%s\nstderr:\n%s", strings.Join(args, " "), stdout, stderr)
 	return stdout
 }
@@ -654,7 +671,7 @@ func (vr *variantRun) MustCLI(args ...string) string {
 func (vr *variantRun) MustCLIWithStdin(stdin string, args ...string) string {
 	vr.t.Helper()
 	stdout, stderr, err := vr.runCLI(strings.NewReader(stdin), args...)
-	invariant.AssertNoPanicOrInternalError(vr.t, stdout+stderr, err)
+	vr.checkOutput(stdout+stderr, err)
 	require.NoErrorf(vr.t, err, "databricks %s failed:\nstdout:\n%s\nstderr:\n%s", strings.Join(args, " "), stdout, stderr)
 	return stdout
 }
@@ -687,7 +704,7 @@ func (vr *variantRun) RenderConfig() {
 func (vr *variantRun) Cleanup(deployed bool) {
 	if deployed {
 		stdout, stderr, err := vr.runCLI(nil, "bundle", "destroy", "--auto-approve")
-		invariant.AssertNoPanicOrInternalError(vr.t, stdout+stderr, err)
+		vr.checkOutput(stdout+stderr, err)
 		assert.NoErrorf(vr.t, err, "bundle destroy cleanup failed for %s:\nstdout:\n%s\nstderr:\n%s", vr.inputConfig, stdout, stderr)
 	}
 	vr.runConfigCleanupHook()
