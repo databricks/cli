@@ -27,9 +27,8 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 
 	bundle.ApplySeqContext(ctx, b,
 		// Reads (dynamic): resources.internal_immutable_snapshots (and other internal keys)
-		// Warns and removes any internal resource fields set by the user.
+		// Fails if the user's configuration sets an internal resource type.
 		mutator.RejectInternalResources(),
-		resourcemutator.RejectConfiguredAppThumbnail(),
 
 		// Reads (dynamic): resource.*.*
 		// Checks that none of resources.<type>.<key> is nil. Raises error otherwise.
@@ -163,6 +162,27 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// After PythonMutator, mutators must not change bundle resources, or such changes are not
 		// going to be visible in Python code.
 
+		// Reads (typed): b.Config.Permissions, b.Config.Resources.SecretScopes
+		// Warns about top-level permissions that name no principal or several. Runs after
+		// PythonMutator so it also sees secret scopes defined in Python.
+		resourcemutator.WarnIgnoredBundlePermissions(),
+
+		// Reads (dynamic): resources.*.*
+		// Rejects resource keys containing "." or "[": the direct engine cannot resolve them.
+		// Only warns when b.AllowStarInResourceKey is set (destroy, summary, unbind).
+		// Runs after PythonMutator so it also sees resources defined in Python.
+		validate.NoPathSyntaxInResourceKey(),
+
+		// Reads (typed): resources.{catalogs,schemas,volumes}.*.{name,catalog_name,schema_name}
+		// Warns about UC names that several bundle resources define. Runs after PythonMutator
+		// so it sees the whole configuration once.
+		resourcemutator.WarnDuplicateUCNames(),
+
+		// Reads (dynamic and typed): resources.*.** (searches for ${resources.*} references), resources.*.*.{grants,permissions,lifecycle.depends_on}
+		// Updates (typed): resources.pipelines.*.lifecycle.depends_on (adds the grants and permissions of the resources a pipeline depends on)
+		// Runs after all Python mutators so that it sees the final config, including pipelines and grants added from Python.
+		resourcemutator.CapturePipelineDependencies(),
+
 		// Warn when the deprecated pipeline-level development property is set by the user.
 		// Must run after PythonMutator to see development values set by Python mutators.
 		validate.PipelineDevelopmentDeprecated(),
@@ -224,6 +244,11 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reads (dynamic): resources.postgres_data_apis.*
 		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.
 		validate.PostgresDataApiSettings(),
+
+		// Reads (dynamic): libraries.LibraryListPatterns() (cluster, cluster policy and job task libraries)
+		// Rejects a library entry that sets no library type (e.g. "wheel:" instead of "whl:").
+		// Only warns when b.AllowStarInResourceKey is set (destroy, summary, unbind).
+		validate.LibraryType(),
 
 		// Reject invalid job_runs.lifecycle.triggers (empty, false, prevent_destroy).
 		mutator.ValidateJobRunTriggers(),

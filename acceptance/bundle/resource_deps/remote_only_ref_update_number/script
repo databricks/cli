@@ -1,0 +1,18 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS" plan.json
+}
+trap cleanup EXIT
+
+title "Initial deployment"
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+title "Updating other leaves created_time the same"
+update_file.py databricks.yml "description: first" "description: second"
+$CLI bundle plan -o json > plan.json
+trace plan_filter.py resources.jobs.number_ref < plan.json
+# Not traced: readplanarg varies the command line between the READPLAN variants, which must
+# produce the same output.
+$CLI bundle deploy $(readplanarg plan.json)
+trace print_requests.py --sort //jobs/reset | jq -c '.body.new_settings | {name, timeout_seconds}'

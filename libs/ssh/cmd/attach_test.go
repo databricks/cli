@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func runAlive(context.Context) error { return nil }
+func runAlive(context.Context) (string, error) { return "", nil }
 
 func TestAttachOptions(t *testing.T) {
 	opts, err := attachOptions("dogfood", AttachOptions{ConnectionName: "air-ssh-1a2b", Check: runAlive, Timeout: time.Hour, IDE: "vscode"})
@@ -29,6 +29,14 @@ func TestAttachOptions(t *testing.T) {
 	// The key names must be the ones the server reads and writes.
 	assert.Equal(t, "client-public-key", opts.ClientPublicKeyName)
 	assert.Equal(t, "server-public-key", opts.ServerPublicKeyName)
+}
+
+func TestAttachOptionsReconnect(t *testing.T) {
+	opts, err := attachOptions("dogfood", AttachOptions{ConnectionName: "air-ssh-1a2b", Check: runAlive, Timeout: time.Hour, ServerVersion: "0.290.0"})
+
+	require.NoError(t, err)
+	// The server runs the version that submitted it.
+	assert.Equal(t, "0.290.0", opts.ServerVersion)
 }
 
 func TestAttachOptionsRejects(t *testing.T) {

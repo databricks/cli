@@ -1,0 +1,4 @@
+Cloud = false
+
+# The summary waits out its 30s lookup budget; the deployment metadata service doesn't affect it.
+EnvMatrix.DMS = [""]

@@ -39,6 +39,14 @@ trace $CLI bundle deploy
 
 trace $CLI genie-agents get-genie-agent "agents/$AGENT" | agent_fields
 
+title "An external definition edit after bind requires consent"
+add_repl -- "--etag $ETAG" BOUND_ETAG_ARG
+AGENT_CONFIG=${AGENT_CONFIG/average trip distance/average fare amount}
+trace $CLI genie-agents update-genie-agent "agents/$AGENT" '*' --etag "$ETAG" --json "$AGENT_CONFIG" | agent_fields
+retry --until "average fare amount" $CLI genie-agents get-genie-agent "agents/$AGENT" > LOG.edited
+musterr trace $CLI bundle deploy
+trace $CLI genie-agents get-genie-agent "agents/$AGENT" | jq -r '.definition.config.sample_questions[0].question' | contains.py "average fare amount"
+
 trace $CLI bundle deployment unbind agent1
 
 trace $CLI bundle destroy --auto-approve

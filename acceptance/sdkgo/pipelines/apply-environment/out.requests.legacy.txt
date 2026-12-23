@@ -1,0 +1,8 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][0]/environment/apply"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][1]/environment/apply"
+}

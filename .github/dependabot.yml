@@ -7,12 +7,13 @@ updates:
     cooldown:
       default-days: 14
     groups:
-      # The new Databricks Go SDK ships as ~100 per-service submodules under
-      # github.com/databricks/sdk-go. Bumping them individually would open one PR
-      # per submodule; group them into a single PR.
-      databricks-sdk-go:
+      # The Charm libraries are released together and require each other's
+      # versions (e.g. Bubble Tea 2.2.0 requires ANSI 0.12.0). Group them to
+      # avoid overlapping PRs that bump the same dependency twice.
+      charm:
         patterns:
-          - github.com/databricks/sdk-go/*
+          - charm.land/*
+          - github.com/charmbracelet/*
       # The golang.org/x/* modules are released in lockstep and each bump pulls
       # the others in transitively (e.g. x/net requires matching x/crypto and
       # x/term). As separate PRs they all edit adjacent go.mod/go.sum lines and
@@ -23,6 +24,10 @@ updates:
     ignore:
       # Ignore Databricks Go SDK because its upgrade requires code generation
       - dependency-name: github.com/databricks/databricks-sdk-go
+      # The Go SDK update pins the github.com/databricks/sdk-go modules to a release cut
+      # from the Universe commit that .codegen/climod/ is generated from, and
+      # TestConsistentSdkGoVersions fails unless they all match one such release.
+      - dependency-name: github.com/databricks/sdk-go/*
   - package-ecosystem: "gomod"
     directory: "/tools"
     schedule:
@@ -45,6 +50,9 @@ updates:
       - "acceptance/**"
       - "cmd/labs/project/testdata/**"
       - "python/codegen/**"
+  # tools/requirements.txt is a plain pip requirements file with no pyproject.toml
+  # or uv.lock, so pip owns it. Both updaters otherwise open the same bump (e.g.
+  # #8887 from pip and #8888 from uv, both packaging 25.0 -> 26.4).
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
@@ -55,6 +63,7 @@ updates:
       - "acceptance/**"
       - "cmd/labs/project/testdata/**"
       - "python/codegen/**"
+      - "tools/**"
   # https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file#directories
   - package-ecosystem: "github-actions"
     directories:

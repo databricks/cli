@@ -1,0 +1,4 @@
+resources:
+  jobs:
+    literal_job:
+      name: literal-job

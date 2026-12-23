@@ -1,0 +1,24 @@
+# Stands for an ACL granted outside the bundle, e.g. the READ an app's service principal needs on the scope.
+OUT_OF_BAND_SP="33333333-3333-3333-3333-333333333333"
+add_repl "$OUT_OF_BAND_SP" OUT_OF_BAND_SP
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve -qq
+    rm -f out.requests.txt
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy -qq
+trace $CLI secrets put-acl appsecrets $OUT_OF_BAND_SP READ
+trace $CLI secrets list-acls appsecrets | jq -c '.[]' | sort
+print_requests.py //secrets > LOG.requests-before
+
+# The state now has the scope's ACLs, as older CLI versions recorded for every scope.
+title "remove the permissions from the config: deploy stops managing the ACLs and leaves them in place"
+grep -v REMOVE_PERMS databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle plan -o json | plan_filter.py resources.secret_scopes.appsecrets.permissions
+trace $CLI bundle deploy -qq
+trace print_requests.py //secrets
+trace $CLI secrets list-acls appsecrets | jq -c '.[]' | sort
+trace print_state.py | jq -c '.state | keys'
+trace $CLI bundle plan

@@ -1,0 +1,11 @@
+# The second catalog has no comment, which the text template prints.
+$CLI catalogs create main --comment "Main catalog" > LOG.main
+$CLI catalogs create bare > LOG.bare
+rm -f "$OUT_REQUESTS"
+
+trace $CLI catalogs list --include-browse
+trace $CLI catalogs list --max-results 1
+trace $CLI catalogs list -o json
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/catalogs

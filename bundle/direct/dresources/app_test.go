@@ -76,6 +76,51 @@ func TestAppDoCreate_RetriesWhenAppIsDeleting(t *testing.T) {
 	assert.Equal(t, 1, getCallCount, "expected Get to be called once to check app state")
 }
 
+// TestAppDoCreate_StopsWhenAppIsActive verifies that DoCreate does not retry when an app
+// with the same name exists and is not being deleted.
+func TestAppDoCreate_StopsWhenAppIsActive(t *testing.T) {
+	server := testserver.New(t)
+
+	createCallCount := 0
+	getCallCount := 0
+
+	server.Handle("POST", "/api/2.0/apps", func(req testserver.Request) any {
+		createCallCount++
+		return testserver.Response{
+			StatusCode: 409,
+			Body: map[string]string{
+				"error_code": "RESOURCE_ALREADY_EXISTS",
+				"message":    "An app with the same name already exists.",
+			},
+		}
+	})
+
+	server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
+		getCallCount++
+		return apps.App{
+			Name: req.Vars["name"],
+			ComputeStatus: &apps.ComputeStatus{
+				State: apps.ComputeStateActive,
+			},
+		}
+	})
+
+	testserver.AddDefaultHandlers(server)
+
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:  server.URL,
+		Token: "testtoken",
+	})
+	require.NoError(t, err)
+
+	r := (&ResourceApp{}).New(client)
+	_, _, err = r.DoCreate(t.Context(), &AppState{Name: "test-app"})
+
+	require.ErrorIs(t, err, apierr.ErrResourceAlreadyExists)
+	assert.Equal(t, 1, createCallCount, "expected Create to be called once")
+	assert.Equal(t, 1, getCallCount, "expected Get to be called once to check app state")
+}
+
 // TestAppDoCreate_RetriesWhenGetReturnsNotFound verifies that DoCreate retries
 // when the app was just deleted between the create call and the get call.
 func TestAppDoCreate_RetriesWhenGetReturnsNotFound(t *testing.T) {
@@ -234,13 +279,14 @@ func TestAppUpdateMask_UserApiScopes(t *testing.T) {
 	}
 }
 
-// TestAppRequestBody_StripsEmptySourceCodePathFromForceSendFields verifies that an empty
-// SourceCodePath is removed from ForceSendFields even when the plan JSON round-trip has
-// forced it in — reproduces the v1.14.0 regression (#6401) where "source_code_path": ""
-// was sent in the UpdateApp body, causing a 400.
-func TestAppRequestBody_StripsEmptySourceCodePathFromForceSendFields(t *testing.T) {
-	app := apps.App{
-		Name: "my-app",
+// TestAppRequestBody_StripsSourceCodePathFromForceSendFields verifies that
+// appRequestBody removes SourceCodePath from ForceSendFields even when the plan
+// JSON round-trip has forced it in — reproduces the v1.14.0 regression where
+// "source_code_path": "" was sent in the UpdateApp body, causing a 400.
+func TestAppRequestBody_StripsSourceCodePathFromForceSendFields(t *testing.T) {
+	config := &AppState{
+		Name:           "my-app",
+		SourceCodePath: "/Workspace/Users/me/app",
 		// Simulate ForceSendFields as populated by marshal.Unmarshal when the
 		// plan entry is deserialized from JSON (ToStructVar calls json.Unmarshal,
 		// which calls apps.App.UnmarshalJSON -> marshal.Unmarshal, which adds
@@ -248,68 +294,22 @@ func TestAppRequestBody_StripsEmptySourceCodePathFromForceSendFields(t *testing.
 		ForceSendFields: []string{"Name", "SourceCodePath"},
 	}
 
-	body := appRequestBody(app)
+	body := appRequestBody(config)
 
-	// Absent from ForceSendFields so that the SDK's marshal.Marshal omits it from the request body.
+	// SourceCodePath must be cleared and absent from ForceSendFields so that
+	// the SDK's marshal.Marshal omits it from the request body.
+	assert.Empty(t, body.SourceCodePath)
 	assert.NotContains(t, body.ForceSendFields, "SourceCodePath")
 
 	// Verify the field is absent from the marshaled JSON (the root cause of the 400).
-	assert.NotContains(t, marshalFields(t, body), "source_code_path", "source_code_path must not appear in the request body when empty")
-
-	// Other ForceSendFields entries must be preserved.
-	assert.Contains(t, body.ForceSendFields, "Name")
-	// The plan entry itself must not be modified.
-	assert.Contains(t, app.ForceSendFields, "SourceCodePath")
-}
-
-func TestAppRequestBody_SendsNonEmptySourceCodePath(t *testing.T) {
-	app := apps.App{
-		Name:            "my-app",
-		SourceCodePath:  "/Workspace/Users/me/app",
-		ForceSendFields: []string{"SourceCodePath"},
-	}
-
-	body := appRequestBody(app)
-
-	assert.Equal(t, "/Workspace/Users/me/app", body.SourceCodePath)
-	assert.Contains(t, body.ForceSendFields, "SourceCodePath")
-}
-
-// TestAppUpdateBody_OmitsSourceCodePath verifies that the UpdateApp body never carries
-// source_code_path, even when the plan entry has a value and ForceSendFields lists it,
-// while git_source is kept. Production rejects source_code_path on UpdateApp.
-func TestAppUpdateBody_OmitsSourceCodePath(t *testing.T) {
-	config := &AppState{}
-	config.App = apps.App{
-		Name:            "my-app",
-		SourceCodePath:  "/Workspace/Users/me/app",
-		GitSource:       &apps.GitSource{Branch: "main"},
-		ForceSendFields: []string{"Name", "SourceCodePath"},
-	}
-
-	body := appUpdateBody(config)
-
-	fields := marshalFields(t, body)
-	assert.NotContains(t, fields, "source_code_path")
-	assert.Contains(t, fields, "git_source")
-	assert.NotContains(t, body.ForceSendFields, "SourceCodePath")
-	// The plan entry itself must not be modified.
-	assert.Equal(t, "/Workspace/Users/me/app", config.SourceCodePath)
-	assert.Contains(t, config.ForceSendFields, "SourceCodePath")
-}
-
-func TestAppUpdateMaskOmitsSourceCodePath(t *testing.T) {
-	assert.NotContains(t, UpdateMaskFields, "source_code_path")
-	assert.Contains(t, UpdateMaskFields, "git_source")
-}
-
-// marshalFields returns the JSON field names the SDK marshaler emits for app.
-func marshalFields(t *testing.T, app apps.App) map[string]any {
-	data, err := json.Marshal(app)
+	data, err := json.Marshal(body)
 	require.NoError(t, err)
 	var m map[string]any
 	require.NoError(t, json.Unmarshal(data, &m))
-	return m
+	assert.NotContains(t, m, "source_code_path", "source_code_path must not appear in the UpdateApp request body")
+
+	// Other ForceSendFields entries must be preserved.
+	assert.Contains(t, body.ForceSendFields, "Name")
 }
 
 func TestWithMissingServicePrincipalHint(t *testing.T) {
@@ -618,4 +618,16 @@ func TestComputeUpdatingRetryMessage_SuppressedInAcceptanceTests(t *testing.T) {
 	require.NotNil(t, m, "SuppressLines.warn_retry not found in acceptance/test.toml")
 	pattern := regexp.MustCompile(string(m[1]))
 	assert.Regexp(t, pattern, "Warn: "+computeUpdatingRetryMessage("test-app"))
+}
+
+func TestAppStateWithoutApply(t *testing.T) {
+	r := &ResourceApp{}
+
+	noThumbnail := &AppState{SourceCodeDigest: "digest"}
+	assert.Same(t, noThumbnail, r.StateWithoutApply(noThumbnail))
+
+	withThumbnail := &AppState{Thumbnail: "aW1hZ2U=", SourceCodeDigest: "digest"}
+	got := r.StateWithoutApply(withThumbnail)
+	assert.Equal(t, &AppState{SourceCodeDigest: "digest"}, got)
+	assert.Equal(t, "aW1hZ2U=", withThumbnail.Thumbnail, "the input state must not change")
 }

@@ -41,6 +41,16 @@ func TestConfigFiles(t *testing.T) {
 func TestGetResourceConfig(t *testing.T) {
 	assert.NotEmpty(t, GetResourceConfig("volumes").RecreateOnChanges)
 	assert.Empty(t, GetResourceConfig("nonexistent").RecreateOnChanges)
+	assert.True(t, GetResourceConfig("dashboards").RequireEtag)
+	assert.True(t, GetResourceConfig("genie_agents").RequireEtag)
+	assert.False(t, GetResourceConfig("genie_spaces").RequireEtag)
+	assert.False(t, GetResourceConfig("dashboards.permissions").RequireEtag)
+}
+
+func TestImportOnPlanOptIn(t *testing.T) {
+	for resourceType := range SupportedResources {
+		assert.Equal(t, strings.HasSuffix(resourceType, ".grants"), GetResourceConfig(resourceType).ImportOnPlan, resourceType)
+	}
 }
 
 // TestSubResourceConfig checks that grants.yml and permissions.yml apply to the grants and

@@ -111,7 +111,7 @@ func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p dyn.Path, v 
 	for i, dep := range deps {
 		lp := p.Append(dyn.Index(i))
 		path := dep.MustString()
-		if !IsLibraryLocal(path) {
+		if !IsEnvironmentDependencyLocal(path) {
 			output = append(output, dep)
 			continue
 		}
@@ -226,6 +226,24 @@ func FieldPatterns() []dyn.Pattern {
 		pipelineEnvDepsPattern,
 		pipelineTestingEnvDepsPattern,
 		clusterLibrariesPattern,
+	}
+}
+
+var clusterPolicyLibrariesPattern = dyn.NewPattern(
+	dyn.Key("resources"),
+	dyn.Key("cluster_policies"),
+	dyn.AnyKey(),
+	dyn.Key("libraries"),
+)
+
+// LibraryListPatterns returns the fields that hold lists of compute.Library entries.
+// Cluster policy libraries are not uploaded or expanded, so only validation uses them.
+func LibraryListPatterns() []dyn.Pattern {
+	return []dyn.Pattern{
+		taskLibrariesPattern,
+		forEachTaskLibrariesPattern,
+		clusterLibrariesPattern,
+		clusterPolicyLibrariesPattern,
 	}
 }
 

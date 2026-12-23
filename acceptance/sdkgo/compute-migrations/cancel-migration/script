@@ -1,0 +1,11 @@
+$CLI compute-migrations create JOB jobs/123 > LOG.create
+ID=$(jq -r .migration_id LOG.create)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI compute-migrations cancel-migration $ID --cancellation-reason 'No longer needed.'
+
+title "A migration that ended can't be canceled"
+trace musterr $CLI compute-migrations cancel-migration $ID
+
+title "Recorded requests"
+trace print_requests.py //compute-migrations

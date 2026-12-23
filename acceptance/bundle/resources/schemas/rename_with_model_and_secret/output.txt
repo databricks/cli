@@ -14,7 +14,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml test-schema- test-schema-renamed-
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update schemas.schema1
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
@@ -31,7 +31,6 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
   "path": "/api/2.1/unity-catalog/schemas/main.test-schema-[UNIQUE_NAME]",
   "body": {
     "comment": "",
-    "custom_max_retention_hours": 0,
     "new_name": "test-schema-renamed-[UNIQUE_NAME]"
   }
 }
@@ -48,7 +47,7 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 
 === Redeploy is a no-op
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
