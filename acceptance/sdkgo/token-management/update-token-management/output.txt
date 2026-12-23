@@ -1,0 +1,79 @@
+
+>>> [CLI] token-management update-token-management [UUID] --json {
+    "token":{"comment":"renamed","scopes":["jobs"]},
+    "update_mask":"comment"
+}
+{
+  "autoscope_state": "AUTOSCOPE_STATE_DISABLED",
+  "comment": "renamed",
+  "created_by_id": [USERID],
+  "created_by_username": "[USERNAME]",
+  "creation_time": [UNIX_TIME_MILLIS][0],
+  "expiry_time": [UNIX_TIME_MILLIS][1],
+  "owner_id": [OWNER_ID],
+  "token_id": "[UUID]",
+  "workspace_id": [WORKSPACE_ID]
+}
+
+>>> [CLI] token-management update-token-management [UUID] --json {"token":{"scopes":["clusters"]},"update_mask":"scopes","disable_autoscoping":true}
+{
+  "autoscope_state": "AUTOSCOPE_STATE_USER_SELECTED",
+  "comment": "renamed",
+  "created_by_id": [USERID],
+  "created_by_username": "[USERNAME]",
+  "creation_time": [UNIX_TIME_MILLIS][0],
+  "disable_autoscoping": true,
+  "effective_scopes": [
+    "clusters"
+  ],
+  "expiry_time": [UNIX_TIME_MILLIS][1],
+  "owner_id": [OWNER_ID],
+  "scopes": [
+    "clusters"
+  ],
+  "token_id": "[UUID]",
+  "workspace_id": [WORKSPACE_ID]
+}
+
+>>> musterr [CLI] token-management update-token-management [MISSING_ID] --json {"token":{"comment":"missing"},"update_mask":"comment"}
+Error: Token not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //token-management/
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token-management/tokens/[UUID]",
+  "body": {
+    "token": {
+      "comment": "renamed",
+      "scopes": [
+        "jobs"
+      ]
+    },
+    "update_mask": "comment"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token-management/tokens/[UUID]",
+  "body": {
+    "disable_autoscoping": true,
+    "token": {
+      "scopes": [
+        "clusters"
+      ]
+    },
+    "update_mask": "scopes"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token-management/tokens/[MISSING_ID]",
+  "body": {
+    "token": {
+      "comment": "missing"
+    },
+    "update_mask": "comment"
+  }
+}

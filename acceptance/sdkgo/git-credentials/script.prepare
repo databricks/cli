@@ -1,0 +1,6 @@
+create_credential() {
+    $CLI git-credentials create gitHub --name primary --git-email dev@example.test \
+        --personal-access-token sample "$@" > LOG.create
+    ID=$(jq -r .credential_id LOG.create)
+    rm -f "$OUT_REQUESTS"
+}

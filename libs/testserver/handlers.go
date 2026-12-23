@@ -1307,6 +1307,13 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.VolumesDelete(volumeKey(req.Vars["full_name"]))
 	})
 
+	const gitCredentialsPath = "/api/2.0/git-credentials"
+	server.Handle("POST", gitCredentialsPath, writeGitCredential)
+	server.Handle("PATCH", gitCredentialsPath+"/{id}", writeGitCredential)
+	server.Handle("GET", gitCredentialsPath, readOrDeleteGitCredential)
+	server.Handle("GET", gitCredentialsPath+"/{id}", readOrDeleteGitCredential)
+	server.Handle("DELETE", gitCredentialsPath+"/{id}", readOrDeleteGitCredential)
+
 	// Repos:
 
 	server.Handle("POST", "/api/2.0/repos", func(req Request) any {
@@ -1826,6 +1833,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.SecretsPut(req)
 	})
 
+	server.Handle("POST", "/api/2.0/secrets/delete", func(req Request) any {
+		return req.Workspace.SecretsDelete(req)
+	})
+
 	server.Handle("GET", "/api/2.0/secrets/get", func(req Request) any {
 		return req.Workspace.SecretsGet(req)
 	})
@@ -1871,6 +1882,32 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.1/settings-metadata", func(req Request) any {
 		return req.Workspace.WorkspaceSettingsMetadataList(req)
 	})
+
+	server.Handle("POST", "/api/2.0/token/create", func(req Request) any {
+		return createToken(req, false)
+	})
+	server.Handle("POST", "/api/2.0/token/delete", deleteToken)
+	server.Handle("PATCH", "/api/2.0/token/{id}", func(req Request) any {
+		return updateToken(req, false)
+	})
+
+	const managedTokenPath = "/api/2.0/token-management/tokens/{id}"
+	server.Handle("POST", "/api/2.0/token-management/on-behalf-of/tokens",
+		func(req Request) any {
+			return createToken(req, true)
+		})
+	server.Handle("GET", managedTokenPath, getManagedToken)
+	server.Handle("DELETE", managedTokenPath, deleteToken)
+	server.Handle("PATCH", managedTokenPath, func(req Request) any {
+		return updateToken(req, true)
+	})
+
+	const ipAccessListsPath = "/api/2.0/ip-access-lists"
+	server.Handle("POST", ipAccessListsPath, writeIPAccessList)
+	server.Handle("GET", ipAccessListsPath+"/{id}", getIPAccessList)
+	server.Handle("PUT", ipAccessListsPath+"/{id}", writeIPAccessList)
+	server.Handle("PATCH", ipAccessListsPath+"/{id}", writeIPAccessList)
+	server.Handle("DELETE", ipAccessListsPath+"/{id}", deleteIPAccessList)
 
 	server.Handle("POST", "/api/2.0/credentials-manager/exchange-tokens/token", func(req Request) any {
 		return req.Workspace.CredentialsManagerExchangeToken(req)

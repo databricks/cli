@@ -1,0 +1,11 @@
+$CLI service-principals create --display-name "SDK tests" > LOG.sp
+APP_ID=$(jq -r .applicationId LOG.sp)
+add_repl "$APP_ID" APP_ID
+add_repl "$(jq -r .id LOG.sp)" OWNER_ID
+
+create_obo_token() {
+    $CLI token-management create-obo-token "$APP_ID" \
+        --comment "test token" --lifetime-seconds 3600 > LOG.create
+    ID=$(jq -r .token_info.token_id LOG.create)
+    rm -f "$OUT_REQUESTS"
+}

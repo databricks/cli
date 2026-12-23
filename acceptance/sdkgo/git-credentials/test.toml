@@ -1,0 +1,7 @@
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+
+[[Repls]]
+Old = '\b\d{19}\b'
+New = '[CREDENTIAL_ID]'
+Distinct = true

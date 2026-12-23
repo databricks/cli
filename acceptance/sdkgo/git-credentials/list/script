@@ -1,0 +1,11 @@
+create_credential
+$CLI git-credentials create gitHub --name secondary --git-email ci@example.test \
+    --personal-access-token example --is-default-for-provider > LOG.secondary
+create_credential --principal-id 1000012345
+
+trace $CLI git-credentials list
+trace $CLI git-credentials list --limit 1 -o json
+trace $CLI git-credentials list --principal-id 1000012345
+
+title "Recorded requests"
+trace print_requests.py --get //git-credentials

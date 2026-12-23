@@ -1,0 +1,9 @@
+MSYS_NO_PATHCONV=1 $CLI workspace mkdirs /Shared/sdk/child
+rm -f "$OUT_REQUESTS"
+
+MSYS_NO_PATHCONV=1 trace musterr $CLI workspace delete /Shared/sdk
+MSYS_NO_PATHCONV=1 trace $CLI workspace delete /Shared/sdk --recursive
+trace musterr $CLI workspace delete --json '{"path":"/Shared/sdk/child"}'
+
+title "Recorded requests"
+trace print_requests.py --get //workspace/
