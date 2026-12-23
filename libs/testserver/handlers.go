@@ -25,6 +25,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/marketplace"
 	"github.com/databricks/databricks-sdk-go/service/sandbox"
+	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
@@ -1176,6 +1177,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.ModelServicesCreate(req)
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/model-services", func(req Request) any {
+		return req.Workspace.ModelServicesList(req)
+	})
+
 	server.Handle("GET", "/api/2.1/unity-catalog/model-services/{name}", func(req Request) any {
 		return MapGet(req.Workspace, req.Workspace.ModelServices, req.Vars["name"])
 	})
@@ -1273,6 +1278,11 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.ModelProviderServicesCreate(req)
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/model-provider-services",
+		func(req Request) any {
+			return req.Workspace.ModelProviderServicesList(req)
+		})
+
 	server.Handle("GET", "/api/2.1/unity-catalog/model-provider-services/{name}", func(req Request) any {
 		return MapGet(req.Workspace, req.Workspace.ModelProviderServices, req.Vars["name"])
 	})
@@ -1283,6 +1293,23 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/model-provider-services/{name}", func(req Request) any {
 		return MapDelete(req.Workspace, req.Workspace.ModelProviderServices, req.Vars["name"])
+	})
+
+	const skills = "/api/2.1/unity-catalog/skills"
+	server.Handle("POST", skills, func(req Request) any {
+		return req.Workspace.SkillsCreate(req)
+	})
+
+	server.Handle("GET", skills, func(req Request) any {
+		return req.Workspace.SkillsList(req)
+	})
+
+	server.Handle("GET", skills+"/{name}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.Skills, req.Vars["name"])
+	})
+
+	server.Handle("POST", skills+"/{name}/finalize", func(req Request) any {
+		return req.Workspace.SkillsFinalize(req.Vars["name"])
 	})
 
 	// Volumes: looked up case-insensitively, see volumeKey.
@@ -2244,6 +2271,23 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.VectorSearchEndpointUpdateBudgetPolicy(req, req.Vars["endpoint_name"])
 	})
 
+	const endpoint = "/api/2.0/vector-search/endpoints/{endpoint_name}"
+	server.Handle("POST", endpoint+"/start", func(req Request) any {
+		return req.Workspace.setEndpointState(
+			req.Vars["endpoint_name"], vectorsearch.EndpointStatusStateOnline,
+		)
+	})
+
+	server.Handle("POST", endpoint+"/stop", func(req Request) any {
+		return req.Workspace.setEndpointState(
+			req.Vars["endpoint_name"], vectorsearch.EndpointStatusStateStopped,
+		)
+	})
+
+	server.Handle("PATCH", endpoint+"/tags", func(req Request) any {
+		return req.Workspace.updateEndpointTags(req, req.Vars["endpoint_name"])
+	})
+
 	// Vector Search Indexes:
 
 	server.Handle("POST", "/api/2.0/vector-search/indexes", func(req Request) any {
@@ -2251,7 +2295,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/vector-search/indexes", func(req Request) any {
-		return MapList(req.Workspace, req.Workspace.VectorSearchIndexes, "vector_indexes")
+		return req.Workspace.vectorSearchIndexesList(req)
 	})
 
 	server.Handle("GET", "/api/2.0/vector-search/indexes/{index_name}", func(req Request) any {
@@ -2261,6 +2305,18 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("DELETE", "/api/2.0/vector-search/indexes/{index_name}", func(req Request) any {
 		return req.Workspace.VectorSearchIndexDelete(req.Vars["index_name"])
 	})
+
+	const index = "/api/2.0/vector-search/indexes/{index_name}"
+	server.Handle("POST", index+"/upsert-data",
+		vectorIndexAction((*fakeVectorSearchIndex).upsert))
+	server.Handle("DELETE", index+"/delete-data",
+		vectorIndexAction((*fakeVectorSearchIndex).deleteData))
+	server.Handle("POST", index+"/scan", vectorIndexAction((*fakeVectorSearchIndex).scan))
+	server.Handle("POST", index+"/query",
+		vectorIndexAction((*fakeVectorSearchIndex).query))
+	server.Handle("POST", index+"/query-next-page",
+		vectorIndexAction((*fakeVectorSearchIndex).queryNextPage))
+	server.Handle("POST", index+"/sync", vectorIndexAction((*fakeVectorSearchIndex).sync))
 
 	// Generic permissions endpoints
 	server.Handle("GET", "/api/2.0/permissions/{object_type}/{object_id}", func(req Request) any {
