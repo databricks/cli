@@ -1,7 +1,7 @@
 // Package termemu models a terminal screen fed with the bytes a program writes
 // to it, and exposes the screen as plain values that tests can compare.
 //
-// Layering: nothing outside this package imports github.com/charmbracelet/x/vt
+// Layering: nothing outside this package imports charm.land/cvt
 // or github.com/charmbracelet/ultraviolet. Their types are converted to the
 // Cell, Style and Color types here, so replacing the emulator touches only this
 // package.

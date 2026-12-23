@@ -21,6 +21,10 @@ Copyright (c) 2011-2019 Canonical Ltd
 Copyright (c) 2025 The go-yaml Project Contributors
 License - https://github.com/yaml/go-yaml/blob/main/LICENSE
 
+charmbracelet/cvt - https://github.com/charmbracelet/cvt
+Copyright 2026 Charmbracelet, Inc.
+License - https://github.com/charmbracelet/cvt/blob/main/LICENSE
+
 ---
 
 This Software contains code from the following open source projects, licensed under the BSD (2-clause) license:
@@ -142,10 +146,6 @@ License - https://github.com/charmbracelet/ultraviolet/blob/main/LICENSE
 charmbracelet/x/ansi - https://github.com/charmbracelet/x
 Copyright (c) 2023-2025 Charmbracelet, Inc
 License - https://github.com/charmbracelet/x/blob/main/ansi/LICENSE
-
-charmbracelet/x/vt - https://github.com/charmbracelet/x
-Copyright (c) 2023 Charmbracelet, Inc.
-License - https://github.com/charmbracelet/x/blob/main/vt/LICENSE
 
 Masterminds/semver - https://github.com/Masterminds/semver
 Copyright (C) 2014-2019, Matt Butcher and Matt Farina

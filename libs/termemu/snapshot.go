@@ -83,7 +83,7 @@ type Color struct {
 	R, G, B uint8
 }
 
-// The conversions below are the only place x/vt and ultraviolet types are
+// The conversions below are the only place cvt and ultraviolet types are
 // visible. Attributes the plain Style does not model (rapid blink, underline
 // color, hyperlinks) are dropped. Conceal is applied to the content instead:
 // a concealed cell shows as blanks of its width, as it does on a terminal, so a
