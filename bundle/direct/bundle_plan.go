@@ -688,6 +688,33 @@ func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deploypl
 	return true, nil
 }
 
+// SelectedResourceKeys returns the keys of the resources a plan narrowed to selected (--select)
+// covers, worked out from config and state without reading any resource. It returns nil when
+// only planning the whole bundle can tell (see filterBeforeReads).
+// StateDB must already be open for read before calling this function.
+func (b *DeploymentBundle) SelectedResourceKeys(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, selected []string) (map[string]struct{}, error) {
+	b.StateDB.AssertOpenedForRead()
+	if err := b.init(client); err != nil {
+		return nil, err
+	}
+	// makePlan fills the state cache, which CalculatePlan fills again from the config as it is
+	// then; a scratch bundle keeps this call from leaving entries behind.
+	scratch := &DeploymentBundle{Adapters: b.Adapters}
+	plan, err := scratch.makePlan(ctx, configRoot, &b.StateDB.Data)
+	if err != nil {
+		return nil, fmt.Errorf("reading config: %w", err)
+	}
+	filtered, err := b.filterBeforeReads(ctx, plan, selected)
+	if err != nil || !filtered {
+		return nil, err
+	}
+	keys := make(map[string]struct{}, len(plan.Plan))
+	for key := range plan.Plan {
+		keys[key] = struct{}{}
+	}
+	return keys, nil
+}
+
 // skipDeploymentIDAttach skips setting deployment.deployment_id on a job or pipeline whose remote
 // has none, for a deployment that records history only because the workspace is enrolled by
 // default. Recording then starts without any change to the bundle, and the first deploy has no

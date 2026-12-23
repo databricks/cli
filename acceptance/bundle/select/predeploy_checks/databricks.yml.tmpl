@@ -1,0 +1,16 @@
+bundle:
+  name: select-predeploy-checks
+  deployment:
+    fail_on_active_runs: true
+
+resources:
+  jobs:
+    running:
+      name: running
+    other:
+      name: other
+  dashboards:
+    edited:
+      display_name: edited
+      file_path: ./dashboard.lvdash.json
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID

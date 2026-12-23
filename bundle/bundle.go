@@ -358,6 +358,15 @@ func TryLoad(ctx context.Context) *Bundle {
 	return b
 }
 
+// SelectedResourceKeys returns the keys of the resources a deploy with --select changes, before
+// any of them is read, or nil without --select or when only the plan can tell.
+func (b *Bundle) SelectedResourceKeys(ctx context.Context) (map[string]struct{}, error) {
+	if len(b.Select) == 0 {
+		return nil, nil
+	}
+	return b.DeploymentBundle.SelectedResourceKeys(ctx, b.WorkspaceClient(ctx), &b.Config, b.Select)
+}
+
 func (b *Bundle) initClientOnce(ctx context.Context) {
 	b.getClient = sync.OnceValues(func() (*databricks.WorkspaceClient, error) {
 		w, err := b.Config.Workspace.Client(ctx)

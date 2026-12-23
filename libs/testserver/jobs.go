@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -1274,6 +1275,52 @@ func terminateRun(run *jobs.Run) {
 			return
 		}
 	}
+}
+
+// JobsListRuns filters by job_id and active_only like the Jobs API, which "bundle deploy" relies on
+// to tell whether a job is running (fail_on_active_runs). Listing does not advance a run's state.
+// https://docs.databricks.com/api/workspace/jobs/listruns
+func (s *FakeWorkspace) JobsListRuns(req Request) Response {
+	query := req.URL.Query()
+	var jobID int64
+	if value := query.Get("job_id"); value != "" {
+		var err error
+		jobID, err = strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			return Response{StatusCode: 400, Body: fmt.Sprintf("Failed to parse job id: %s: %v", value, err)}
+		}
+	}
+	activeOnly := query.Get("active_only") == "true"
+
+	defer s.LockUnlock()()
+
+	var runs []jobs.Run
+	for _, runID := range slices.Sorted(maps.Keys(s.JobRuns)) {
+		run := s.JobRuns[runID]
+		if jobID != 0 && run.JobId != jobID {
+			continue
+		}
+		if activeOnly && !isActiveRun(run) {
+			continue
+		}
+		runs = append(runs, run)
+	}
+	return Response{Body: map[string]any{"runs": runs}}
+}
+
+// isActiveRun reports whether a run has not reached a terminal life cycle state.
+func isActiveRun(run jobs.Run) bool {
+	if run.State == nil {
+		return false
+	}
+	switch run.State.LifeCycleState {
+	case jobs.RunLifeCycleStateTerminated, jobs.RunLifeCycleStateSkipped, jobs.RunLifeCycleStateInternalError:
+		return false
+	case jobs.RunLifeCycleStateBlocked, jobs.RunLifeCycleStatePending, jobs.RunLifeCycleStateQueued,
+		jobs.RunLifeCycleStateRunning, jobs.RunLifeCycleStateTerminating, jobs.RunLifeCycleStateWaitingForRetry:
+		return true
+	}
+	return true
 }
 
 func (s *FakeWorkspace) JobsGetRun(req Request) Response {

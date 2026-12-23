@@ -1,0 +1,67 @@
+
+>>> [CLI] bundle deploy
+Bundle "select-predeploy-checks" path: /Workspace/Users/[USERNAME]/.bundle/select-predeploy-checks/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-predeploy-checks/default/files...
+Created dashboards.edited
+Created jobs.other
+Created jobs.running
+Files: 3 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Neither blocks a deploy of another job
+
+>>> [CLI] bundle plan --select jobs.other
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged, 2 not selected
+
+>>> [CLI] bundle deploy --select jobs.other
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-predeploy-checks/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 2 not selected
+
+=== Each still blocks a deploy that selects it
+
+>>> [CLI] bundle deploy --select jobs.running
+Error: job [RUNNING_ID] is running
+
+
+>>> [CLI] bundle deploy --select dashboards.edited
+Error: dashboard "edited" has been modified remotely
+  at resources.dashboards.edited
+  in databricks.yml:14:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+=== And a deploy of the whole bundle
+
+>>> [CLI] bundle deploy
+Error: dashboard "edited" has been modified remotely
+  at resources.dashboards.edited
+  in databricks.yml:14:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.dashboards.edited
+  delete resources.jobs.other
+  delete resources.jobs.running
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/select-predeploy-checks/default
+
+Destroy: 3 deleted

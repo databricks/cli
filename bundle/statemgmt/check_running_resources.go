@@ -3,6 +3,7 @@ package statemgmt
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strconv"
 
 	"github.com/databricks/cli/bundle"
@@ -35,8 +36,21 @@ func (l *checkRunningResources) Apply(ctx context.Context, b *bundle.Bundle) dia
 		return nil
 	}
 
+	state := b.DeploymentBundle.ExportState(ctx)
+	// A deploy with --select does not update the other jobs and pipelines, so their runs go on.
+	selected, err := b.SelectedResourceKeys(ctx)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	if selected != nil {
+		maps.DeleteFunc(state, func(key string, _ ResourceState) bool {
+			_, ok := selected[key]
+			return !ok
+		})
+	}
+
 	w := b.WorkspaceClient(ctx)
-	err := checkAnyResourceRunning(ctx, w, b.DeploymentBundle.ExportState(ctx))
+	err = checkAnyResourceRunning(ctx, w, state)
 	if err != nil {
 		return diag.FromErr(err)
 	}
