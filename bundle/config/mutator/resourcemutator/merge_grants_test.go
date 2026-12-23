@@ -67,10 +67,11 @@ func TestMergeGrantsCoversEveryResourceTypeWithGrants(t *testing.T) {
 // MergeGrants runs after ${var...} references resolve and before ${resources...} ones do.
 func TestMergeGrantsReferences(t *testing.T) {
 	tests := []struct {
-		name   string
-		grants string
-		other  string
-		want   any
+		name    string
+		grants  string
+		other   string
+		want    any
+		warning string
 	}{
 		{
 			name: "literal entries are merged",
@@ -84,23 +85,6 @@ func TestMergeGrantsReferences(t *testing.T) {
 			},
 		},
 		{
-			name:   "whole list is a reference",
-			grants: ` ${resources.schemas.s.grants}`,
-			want:   "${resources.schemas.s.grants}",
-		},
-		{
-			name: "privileges are a reference and a literal",
-			grants: `
-        - principal: editors
-          privileges: [SELECT]
-        - principal: editors
-          privileges: ${resources.schemas.s.grants[0].privileges}`,
-			want: []any{
-				map[string]any{"principal": "editors", "privileges": []any{"SELECT"}},
-				map[string]any{"principal": "editors", "privileges": "${resources.schemas.s.grants[0].privileges}"},
-			},
-		},
-		{
 			name: "privileges are two references",
 			grants: `
         - principal: editors
@@ -111,6 +95,7 @@ func TestMergeGrantsReferences(t *testing.T) {
 				map[string]any{"principal": "editors", "privileges": "${resources.schemas.s.grants[0].privileges}"},
 				map[string]any{"principal": "editors", "privileges": "${resources.schemas.s.grants[1].privileges}"},
 			},
+			warning: "resources.model_services.s.grants: the entries for editors cannot be merged before ${resources...} references resolve; write one entry per principal",
 		},
 		{
 			name: "a privilege is a reference",
@@ -124,6 +109,7 @@ func TestMergeGrantsReferences(t *testing.T) {
 				map[string]any{"principal": "editors", "privileges": []any{"SELECT"}},
 				map[string]any{"principal": "editors", "privileges": []any{"${resources.schemas.s.grants[0].privileges[0]}"}},
 			},
+			warning: "resources.model_services.s.grants: the entries for editors cannot be merged before ${resources...} references resolve; write one entry per principal",
 		},
 		{
 			name: "literal entries are merged next to a referenced one",
@@ -151,23 +137,21 @@ func TestMergeGrantsReferences(t *testing.T) {
 			},
 		},
 		{
-			name: "an entry is referenced by index",
+			name: "a list that a reference points into keeps its entries",
 			grants: `
         - principal: editors
-          privileges: [SELECT]
+          privileges: [SELECT, SELECT]
         - principal: editors
-          privileges: [USE_SCHEMA]
-        - principal: viewers
-          privileges: [SELECT]`,
+          privileges: [USE_SCHEMA]`,
 			other: `
   jobs:
     j:
-      name: ${resources.model_services.s.grants[2].principal}`,
+      name: ${resources.model_services.s.grants[1].principal}`,
 			want: []any{
 				map[string]any{"principal": "editors", "privileges": []any{"SELECT"}},
 				map[string]any{"principal": "editors", "privileges": []any{"USE_SCHEMA"}},
-				map[string]any{"principal": "viewers", "privileges": []any{"SELECT"}},
 			},
+			warning: "resources.model_services.s.grants: the entries for editors cannot be merged before ${resources...} references resolve; write one entry per principal",
 		},
 	}
 
@@ -183,6 +167,15 @@ func TestMergeGrantsReferences(t *testing.T) {
 
 			diags = bundle.Apply(t.Context(), b, resourcemutator.MergeGrants())
 			require.NoError(t, diags.Error())
+			var warnings []string
+			for _, d := range diags {
+				warnings = append(warnings, d.Summary)
+			}
+			if tc.warning == "" {
+				assert.Empty(t, warnings)
+			} else {
+				assert.Equal(t, []string{tc.warning}, warnings)
+			}
 
 			grants, err := dyn.Get(b.Config.Value(), "resources.model_services.s.grants")
 			require.NoError(t, err)

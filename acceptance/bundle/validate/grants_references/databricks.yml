@@ -1,5 +1,6 @@
 # Grants are merged by principal before ${resources...} references resolve, so an
-# entry or a list that holds such a reference, or that one points into, stays as written.
+# entry or a list that holds such a reference, or that one points into, stays as
+# written, with a warning for each principal left with more than one entry.
 bundle:
   name: grants-references
 
