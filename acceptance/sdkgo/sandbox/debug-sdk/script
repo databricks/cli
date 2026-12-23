@@ -1,8 +1,7 @@
-# KD-17 needs only the SDK line. The contains.py helper would include the whole log.
+# KD-17 records the SDK selected for this group.
 title "the SDK that --debug logs"
 $CLI sandbox list-sandboxes --debug 2>&1 | \
-    grep -o 'Using the .* Go SDK for sandbox commands' \
-    &> out.log.$DATABRICKS_CLI_GO_SDK.txt
+    print_sdk_selection.py > out.log.$DATABRICKS_CLI_GO_SDK.txt
 
 title "the default SDK"
 env -u DATABRICKS_CLI_GO_SDK $CLI sandbox list-sandboxes \
