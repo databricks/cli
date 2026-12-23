@@ -367,6 +367,10 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: no state cache entry found for %q", errorPrefix, resourceKey))
 			return false
 		}
+		if err := validatePostgresEndpointType(sv.Value); err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+			return false
+		}
 
 		dbentry, hasEntry := b.StateDB.GetResourceEntry(resourceKey)
 		// Missing or legacy empty-ID entries need creation or adoption. Pending observations
@@ -633,6 +637,13 @@ func skipDeploymentIDAttach(changes deployplan.Changes) {
 		ch.Action = deployplan.Skip
 		ch.Reason = deployplan.ReasonAuto
 	}
+}
+
+func validatePostgresEndpointType(state any) error {
+	if endpoint, ok := state.(*dresources.PostgresEndpointState); ok && endpoint.EndpointType == "" {
+		return errors.New("endpoint_type is required; for an existing endpoint, set its current type")
+	}
+	return nil
 }
 
 func getMaxAction(m map[string]*deployplan.ChangeDesc) deployplan.ActionType {
