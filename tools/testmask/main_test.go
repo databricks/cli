@@ -116,21 +116,6 @@ func TestSelectTargets(t *testing.T) {
 	}
 }
 
-func TestSelectTargetsOldInvariantName(t *testing.T) {
-	newRepoWithTests(t)
-	git(t, "checkout", "-q", "-b", "feature")
-	writeFile(t, "README.md", "changed\n")
-	git(t, "add", ".")
-	git(t, "commit", "-q", "-m", "change\n\naws: TestAccept/bundle/invariant/no_drift")
-
-	_, err := selectTargets(".", "feature", "main", true)
-	assert.ErrorContains(t, err, "TestAccept/bundle/invariant/no_drift is now TestInvariant/no_drift")
-
-	// Outside a pull request the message is not read.
-	_, err = selectTargets(".", "feature", "main", false)
-	assert.NoError(t, err)
-}
-
 func TestSelectTargetsFileMovedOutOfACloudTest(t *testing.T) {
 	newRepoWithTests(t)
 	git(t, "checkout", "-q", "-b", "feature")

@@ -156,10 +156,8 @@ func TestResolveNamesInvariant(t *testing.T) {
 
 	named, unmatched := selection.ResolveNames(root, []string{
 		"TestInvariant/no_drift/INPUT_CONFIG=a.yml.tmpl",
-		"TestInvariant/migrate",
 		// The name a suite had when TestAccept ran it.
 		"TestAccept/bundle/invariant/migrate",
-		"TestAccept/bundle/invariant/no_drift/INPUT_CONFIG=a.yml.tmpl",
 		"TestInvariant/no_drift/INPUT_CONFIG=c.yml.tmpl",
 		"TestInvariant/nope",
 		"TestInvariantVariants",
@@ -168,13 +166,7 @@ func TestResolveNamesInvariant(t *testing.T) {
 		"bundle/invariant/no_drift": {Filters: [][]string{{"INPUT_CONFIG=a.yml.tmpl"}}, Exact: true},
 		"bundle/invariant/migrate":  {Filters: [][]string{nil}, Exact: true},
 	}, named)
-	assert.Equal(t, []string{
-		"TestAccept/bundle/invariant/migrate",
-		"TestAccept/bundle/invariant/no_drift/INPUT_CONFIG=a.yml.tmpl",
-		"TestInvariant/no_drift/INPUT_CONFIG=c.yml.tmpl",
-		"TestInvariant/nope",
-		"TestInvariantVariants",
-	}, unmatched)
+	assert.Equal(t, []string{"TestInvariant/no_drift/INPUT_CONFIG=c.yml.tmpl", "TestInvariant/nope", "TestInvariantVariants"}, unmatched)
 
 	// A bare TestInvariant selects every suite, like a bare TestAccept every test.
 	all, unmatched := selection.ResolveNames(root, []string{"TestInvariant"}, testDirs)
@@ -184,34 +176,8 @@ func TestResolveNamesInvariant(t *testing.T) {
 	}, all)
 	assert.Empty(t, unmatched)
 
-	// Among the dirs of both tests, a TestAccept name selects only TestAccept's, so a bare
-	// TestAccept leaves the suites out, and a TestInvariant name only the suites.
-	both := map[string]bool{"bundle/jobs": true, "bundle/invariant/no_drift": true}
-	accept, unmatched := selection.ResolveNames(root, []string{"TestAccept", "TestAccept/bundle"}, both)
-	assert.Equal(t, selection.Named{"bundle/jobs": {Filters: [][]string{nil, nil}}}, accept)
-	assert.Empty(t, unmatched)
-	suites, unmatched := selection.ResolveNames(root, []string{"TestInvariant"}, both)
-	assert.Equal(t, selection.Named{"bundle/invariant/no_drift": {Filters: [][]string{nil}}}, suites)
-	assert.Empty(t, unmatched)
-
 	assert.Equal(t, "TestInvariant/no_drift", selection.TestName("bundle/invariant/no_drift"))
 	assert.Equal(t, "TestAccept/bundle/resources/jobs", selection.TestName("bundle/resources/jobs"))
-}
-
-func TestRenamedInvariantName(t *testing.T) {
-	for name, want := range map[string]string{
-		"TestAccept/bundle/invariant":                                    "TestInvariant",
-		"TestAccept/bundle/invariant/no_drift":                           "TestInvariant/no_drift",
-		"TestAccept/bundle/invariant/no_drift/DMS=/INPUT_CONFIG=job.yml": "TestInvariant/no_drift/DMS=/INPUT_CONFIG=job.yml",
-	} {
-		got, ok := selection.RenamedInvariantName(name)
-		assert.True(t, ok, name)
-		assert.Equal(t, want, got)
-	}
-	for _, name := range []string{"TestAccept", "TestAccept/bundle", "TestAccept/bundle/invariants", "TestInvariant/no_drift"} {
-		_, ok := selection.RenamedInvariantName(name)
-		assert.False(t, ok, name)
-	}
 }
 
 func TestFromCommitMessageSplitsSuites(t *testing.T) {
@@ -224,7 +190,7 @@ func TestFromCommitMessageSplitsSuites(t *testing.T) {
 		"bundle/invariant/no_drift/test.toml": "EnvMatrix.READPLAN = [\"\", \"1\"]\n",
 	})
 	runSelectionGit(t, "init", "-q", "-b", "main")
-	runSelectionGit(t, "commit", "-q", "--allow-empty", "-m", "run\n\naws: TestInvariant/no_drift TestAccept/bundle/jobs TestAccept/nope TestAccept/bundle/invariant/no_drift")
+	runSelectionGit(t, "commit", "-q", "--allow-empty", "-m", "run\n\naws: TestInvariant/no_drift TestAccept/bundle/jobs TestAccept/nope")
 
 	// Each suite selects its own tests and warns only about the name that runs nowhere.
 	accept, err := selection.FromCommitMessage("acceptance", map[string]bool{"bundle/jobs": true}, "aws")
@@ -232,14 +198,12 @@ func TestFromCommitMessageSplitsSuites(t *testing.T) {
 	assert.Equal(t, selection.Named{"bundle/jobs": {Filters: [][]string{nil}, Exact: true}}, accept.Named)
 	assert.Equal(t, []string{"TestAccept/bundle/jobs"}, accept.Matched)
 	assert.Equal(t, []string{"TestAccept/nope"}, accept.Unmatched)
-	assert.Equal(t, []string{"TestAccept/bundle/invariant/no_drift"}, accept.Renamed)
 
 	invariant, err := selection.FromCommitMessage("acceptance", map[string]bool{"bundle/invariant/no_drift": true}, "aws")
 	require.NoError(t, err)
 	assert.Equal(t, selection.Named{"bundle/invariant/no_drift": {Filters: [][]string{nil}, Exact: true}}, invariant.Named)
 	assert.Equal(t, []string{"TestInvariant/no_drift"}, invariant.Matched)
 	assert.Equal(t, []string{"TestAccept/nope"}, invariant.Unmatched)
-	assert.Equal(t, []string{"TestAccept/bundle/invariant/no_drift"}, invariant.Renamed)
 }
 
 func TestNamedMatches(t *testing.T) {
@@ -269,12 +233,10 @@ func TestNamedMatches(t *testing.T) {
 func TestCommitSelectionWarnings(t *testing.T) {
 	commit := selection.CommitSelection{
 		Unmatched: []string{"TestAccept/nope"},
-		Renamed:   []string{"TestAccept/bundle/invariant/no_drift"},
 		Rejected:  []string{"aws: `TestAccept/x`"},
 	}
 	assert.Equal(t, []string{
 		`"TestAccept/nope" in the last commit message matches no acceptance test`,
-		`"TestAccept/bundle/invariant/no_drift" in the last commit message matches no acceptance test: the invariant suites run in TestInvariant, use "TestInvariant/no_drift"`,
 		"ignoring \"aws: `TestAccept/x`\" in the last commit message: every word after the cloud prefix must be a test name such as TestAccept/<path> or TestInvariant/<suite>",
 	}, commit.Warnings())
 	assert.Empty(t, selection.CommitSelection{}.Warnings())

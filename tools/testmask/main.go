@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 )
 
 func main() {
@@ -79,11 +78,6 @@ func selectTargets(root, headRef, baseRef string, pullRequest bool) ([]string, e
 	message, err := GetCommitMessage(headRef)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "warning: taking the commit message to name tests: %v\n", err)
-	}
-	// An old name selects nothing: starting the cloud run for it would run nothing, and not
-	// starting it would leave the request unanswered, so the author is told to rename it.
-	if hints := RenamedInvariantNames(message); len(hints) > 0 {
-		return nil, fmt.Errorf("the head commit message names invariant suites by their old names, which select nothing; amend it: %s", strings.Join(hints, "; "))
 	}
 	if err != nil || NamesTests(message) {
 		cloud = true
