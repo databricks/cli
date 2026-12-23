@@ -255,7 +255,8 @@ type adapterTemplateKey struct {
 
 // adapterTemplate holds what NewAdapter derives from the implementation type and resourceType.
 // Its callers have a typed nil receiver and must be rebound before use. Errors are kept per
-// stage so NewAdapter reports them at the same point as when it computed everything per call.
+// stage so NewAdapter reports Configure errors before method and type errors, as when it computed
+// everything per call. KeyedSlices errors now come after those.
 type adapterTemplate struct {
 	configure    *calladapt.BoundCaller
 	configureErr error
@@ -326,8 +327,9 @@ func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTe
 }
 
 // bind returns a copy of the template adapter whose callers use receiver. Each copy gets its own
-// lifecycle configs, as callers of ResourceConfig may modify them; the rest (types, parsed paths)
-// is read-only and shared between copies.
+// shallow copy of the lifecycle configs, as GetResourceConfig gave each adapter before the cache:
+// callers may set their fields but must clone a slice before changing it. The rest (types, parsed
+// paths) is read-only and shared between copies.
 func (a *Adapter) bind(receiver reflect.Value) *Adapter {
 	bound := *a
 	for _, c := range bound.callers() {
