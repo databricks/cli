@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -90,4 +92,14 @@ func hasSGR(out, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestPromptModelWrapsToTerminalWidth(t *testing.T) {
+	m := newPromptModel(PromptOptions{Label: "a label longer than the terminal"}, false)
+	m.Update(tea.WindowSizeMsg{Width: 12, Height: 24})
+
+	for line := range strings.SplitSeq(m.View().Content, "\n") {
+		assert.Less(t, ansi.StringWidth(line), 12, "line %q", line)
+	}
+	assert.Contains(t, strings.ReplaceAll(ansi.Strip(m.View().Content), "\n", ""), "a label longer than the terminal:")
 }

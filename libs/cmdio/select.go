@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/cmdio/teainput"
 )
 
@@ -188,6 +189,10 @@ type selectModel struct {
 	cursor      int
 	viewportTop int
 
+	// width is the terminal width from the last tea.WindowSizeMsg; 0 until
+	// one arrives.
+	width int
+
 	submitted bool
 	canceled  bool
 }
@@ -250,6 +255,10 @@ func parsePromptTemplate(funcs template.FuncMap, name, src string) (*template.Te
 func (m *selectModel) Init() tea.Cmd { return nil }
 
 func (m *selectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if size, ok := msg.(tea.WindowSizeMsg); ok {
+		m.width = size.Width
+		return m, nil
+	}
 	in, ok := teainput.Decode(msg)
 	if !ok {
 		return m, nil
@@ -361,7 +370,7 @@ func (m *selectModel) appendFilter(s string) {
 	m.recomputeMatches()
 }
 
-func (m *selectModel) View() tea.View { return tea.NewView(m.render()) }
+func (m *selectModel) View() tea.View { return tea.NewView(wrapFrame(m.render(), m.width)) }
 
 func (m *selectModel) render() string {
 	var b strings.Builder
@@ -520,6 +529,20 @@ func normalizeItems(in any) ([]any, error) {
 		out[i] = v.Index(i).Interface()
 	}
 	return out, nil
+}
+
+// wrapFrame breaks the lines of a prompt frame so they fit the terminal.
+// Bubble Tea cuts a frame line wider than the terminal instead of letting it
+// wrap, which would lose the end of a long label or answer. The last column
+// stays free: with a final frame line that fills the whole width, the line
+// after it was lost on quit (seen under libs/termemu, which models the
+// terminal's pending wrap). A width of 0 (no tea.WindowSizeMsg yet) leaves the
+// frame as is.
+func wrapFrame(frame string, width int) string {
+	if width <= 1 {
+		return frame
+	}
+	return ansi.Hardwrap(frame, width-1, true)
 }
 
 // expandTabsFromCol replaces \t in s with spaces, advancing to the next tab

@@ -24,8 +24,7 @@ project_name [sql_project]: my_default_sql
 
 Select a SQL warehouse to use during development (you can change this in databricks.yml later).
 Search: █
-? warehouse
-:
+? warehouse:
   ● Shared Warehouse serverless [DEFAULT] (f00dcafe)
   ○ Starter Warehouse pro
 --- end snapshot ---
@@ -84,7 +83,8 @@ warehouse_id: f00dcafe (Shared Warehouse)
 Please provide an initial catalog.
 default_catalog [hive_metastore]:
 Use a personal schema for each user working on this project
-(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): no, I will customize the schema configurati
+(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): no, I will customize the schema configurat
+ion later in databricks.yml
 
 Please provide an initial schema during development.
 default_schema [default]:
@@ -106,7 +106,8 @@ warehouse_id: f00dcafe (Shared Warehouse)
 Please provide an initial catalog.
 default_catalog [hive_metastore]:
 Use a personal schema for each user working on this project
-(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): no, I will customize the schema configurati
+(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): no, I will customize the schema configurat
+ion later in databricks.yml
 
 Please provide an initial schema during development.
 default_schema [default]:

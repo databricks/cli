@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -98,4 +100,25 @@ func TestSelectPasteWithoutFirstLineKeepsCursor(t *testing.T) {
 	m = next.(*selectModel)
 	assert.Equal(t, 1, m.cursor, "a paste with no first line must not move the cursor")
 	assert.Equal(t, "a", m.filter)
+}
+
+func TestSelectModelWrapsToTerminalWidth(t *testing.T) {
+	m, err := newSelectModel(SelectOptions{
+		Label:    "a label longer than the terminal",
+		Items:    []string{"yes", "an answer longer than the terminal"},
+		HideHelp: true,
+		Selected: "{{.}}",
+	}, false)
+	require.NoError(t, err)
+	m.Update(tea.WindowSizeMsg{Width: 12, Height: 24})
+
+	m.cursorDown()
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	require.True(t, m.submitted)
+
+	frame := m.View().Content
+	for line := range strings.SplitSeq(frame, "\n") {
+		assert.Less(t, ansi.StringWidth(line), 12, "line %q", line)
+	}
+	assert.Equal(t, "an answer longer than the terminal", strings.ReplaceAll(strings.TrimSuffix(frame, "\n"), "\n", ""))
 }
