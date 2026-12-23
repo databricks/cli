@@ -286,6 +286,7 @@ func gitWebhookTriggerNotFound(triggerID string) Response {
 	return apiError(404, "NOT_FOUND", fmt.Sprintf("Webhook trigger 'webhook-triggers/%s' does not exist", triggerID))
 }
 
+// parseGitWebhooksFilter accepts only fields in gitWebhookFilterFields.
 func parseGitWebhooksFilter(filter string) (map[string]string, error) {
 	return parseEqualityFilter(filter, gitWebhookFilterFields)
 }

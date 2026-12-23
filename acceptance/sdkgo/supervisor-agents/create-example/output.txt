@@ -19,6 +19,11 @@
 }
 Error: supervisor-agents/[MISSING_ID] does not exist
 
+=== Positional guidelines fail before the request is sent
+
+>>> musterr [CLI] supervisor-agents create-example supervisor-agents/[UUID][0] How many orders shipped? Use the orders tool.
+Error: invalid GUIDELINES: Use the orders tool.
+
 === Recorded requests
 
 >>> print_requests.py --get //supervisor-agents
