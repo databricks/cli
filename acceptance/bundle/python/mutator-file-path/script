@@ -26,3 +26,15 @@ for dir in dashboard genie_space alert; do
     trace uv run $UV_ARGS -q $CLI bundle validate -o json | show_resource $dir
     cd ..
 done
+
+title "Python mutator edits the content of a dashboard loaded from file_path"
+cp requirements-latest.txt dashboard_edits/
+cd dashboard_edits
+envsubst < databricks.yml.tmpl > databricks.yml
+for edit in string switch; do
+    trace MUTATOR_EDIT=$edit uv run $UV_ARGS -q $CLI bundle validate -o json | jq -c '.resources.dashboards.my_dashboard | {file_path, serialized_dashboard}'
+done
+for edit in list switch_keep_content; do
+    trace MUTATOR_EDIT=$edit musterr uv run $UV_ARGS -q $CLI bundle validate
+done
+cd ..

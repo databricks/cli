@@ -34,3 +34,35 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> uv run [UV_ARGS] -q [CLI] bundle validate -o json
 {"display_name":"alert-[UNIQUE_NAME] (updated)","parent_path":"/Workspace/Users/[USERNAME]/.bundle/mutator-file-path-alert-[UNIQUE_NAME]/default/resources","query_text":"select 2\n","custom_description":"My alert from file\nwith multiple lines\nand a third line\n"}
+
+=== Python mutator edits the content of a dashboard loaded from file_path
+
+>>> MUTATOR_EDIT=string uv run [UV_ARGS] -q [CLI] bundle validate -o json
+{"file_path":"dashboard.lvdash.json","serialized_dashboard":"{\"edited\": true}"}
+
+>>> MUTATOR_EDIT=switch uv run [UV_ARGS] -q [CLI] bundle validate -o json
+{"file_path":"other.lvdash.json","serialized_dashboard":"{\"pages\": [{\"name\": \"other\"}]}\n"}
+
+>>> MUTATOR_EDIT=list musterr uv run [UV_ARGS] -q [CLI] bundle validate
+Error: serialized_dashboard must be a string or map, got sequence
+  in mutators.py:8:1
+
+Name: mutator-file-path-dashboard-edits-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/mutator-file-path-dashboard-edits-[UNIQUE_NAME]/default
+
+Found 1 error
+
+>>> MUTATOR_EDIT=switch_keep_content musterr uv run [UV_ARGS] -q [CLI] bundle validate
+Error: file_path changed from dashboard.lvdash.json to other.lvdash.json after the content was loaded; to load the new file, also unset serialized_dashboard
+  in mutators.py:8:1
+
+Name: mutator-file-path-dashboard-edits-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/mutator-file-path-dashboard-edits-[UNIQUE_NAME]/default
+
+Found 1 error
