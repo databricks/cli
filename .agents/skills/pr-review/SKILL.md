@@ -230,10 +230,12 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    describe the mechanism but not the intent. Offer the sharper sentence.
    Check how a local tool behaves (a shell, a terminal) by running it, not
    by reading only the Go code; your shell has no TTY, so run terminal
-   behavior under a pty with `script -qec '<cmd>' /dev/null` on Linux or
-   `script -q /dev/null <cmd>` on macOS; without `-e`, Linux `script`
-   exits 0 when `<cmd>` fails, and without the file argument, `script`
-   writes a `typescript` file into the checkout. Leave API claims to
+   behavior under a pty with
+   `env -u CI -u NO_COLOR TERM=xterm-256color script -qec '<cmd>' /dev/null`
+   on Linux or `script -q /dev/null <cmd>` on macOS; without `env`, the
+   `CI=true` that GitHub Actions sets turns color off; without `-e`, Linux
+   `script` exits 0 when `<cmd>` fails, and without the file argument,
+   `script` writes a `typescript` file into the checkout. Leave API claims to
    pass 9 (the Integration Tests run or the author) instead of calling a
    real workspace. An example a comment cites as its reason must exist at
    `TARGET`, and in a released version when the comment justifies
