@@ -1,0 +1,9 @@
+
+>>> musterr [CLI] clean-room-auto-approval-rules create cr --json {
+    "auto_approval_rule": {
+        "author_collaborator_alias": "author",
+        "author_scope": "ANY_AUTHOR",
+        "runner_collaborator_alias": "runner"
+    }
+}
+Error: CreateCleanRoomAutoApprovalRuleRequest.AutoApprovalRule: CleanRoomAutoApprovalRule.Authors: multiple oneof members set
