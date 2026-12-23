@@ -313,6 +313,10 @@ type FakeWorkspace struct {
 	Alerts                map[string]sql.AlertV2
 	PurgedAlertIDs        map[string]bool
 	Experiments           map[string]ml.GetExperimentResponse
+	issueDetectionRuns    map[string]*issueDetectionRun
+	issues                map[string]ml.Issue
+	loggedModels          map[string]*ml.LoggedModel
+	mlflowRuns            map[string]*mlflowRun
 	ModelRegistryModels   map[string]ml.Model
 	ModelRegistryModelIDs map[string]string // model name -> numeric ID
 	Clusters              map[string]compute.ClusterDetails
@@ -463,7 +467,12 @@ type FakeWorkspace struct {
 	PostgresSyncedTables      map[string]postgres.SyncedTable
 	PostgresSnapshotSchedules map[string]postgres.SnapshotSchedule
 	PostgresDataApis          map[string]postgres.DataApi
+	PostgresMigrations        map[string]postgres.Migration
+	PostgresAssessments       map[string]postgres.Assessment
+	PostgresSnapshots         map[string]postgres.Snapshot
+	PostgresCdfConfigs        map[string]postgres.CdfConfig
 	PostgresOperations        map[string]postgres.Operation
+	postgresRolePasswords     map[string]string
 
 	// Branches and endpoints that the server provisioned implicitly together
 	// with their parent (e.g. the production branch on a new project, or the
@@ -670,14 +679,24 @@ func pageWithLimits[T any](
 
 // pageAtOffset is pageByOffset with a page size that the caller picks.
 func pageAtOffset[T any](req Request, items []T, pageSize int) ([]T, string, *Response) {
-	query := req.URL.Query()
-	offset, err := strconv.Atoi(query.Get("page_token"))
-	if query.Get("page_token") != "" && (err != nil || offset < 0 || offset > len(items)) {
+	return pageFromToken(items, pageSize, req.URL.Query().Get("page_token"))
+}
+
+// Search endpoints can send the page token in the body instead of the URL.
+func pageFromToken[T any](
+	items []T, pageSize int, token string,
+) ([]T, string, *Response) {
+	if pageSize < 1 {
+		resp := apiError(400, "INVALID_PARAMETER_VALUE", "Invalid page size.")
+		return nil, "", &resp
+	}
+	offset, err := strconv.Atoi(token)
+	if token != "" && (err != nil || offset < 0 || offset > len(items)) {
 		resp := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			"Invalid page_token")
 		return nil, "", &resp
 	}
-	end := min(offset+pageSize, len(items))
+	end := offset + min(pageSize, len(items)-offset)
 	var nextPageToken string
 	if end < len(items) {
 		nextPageToken = strconv.Itoa(end)
@@ -926,7 +945,12 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		PostgresSyncedTables:      map[string]postgres.SyncedTable{},
 		PostgresSnapshotSchedules: map[string]postgres.SnapshotSchedule{},
 		PostgresDataApis:          map[string]postgres.DataApi{},
+		PostgresMigrations:        map[string]postgres.Migration{},
+		PostgresAssessments:       map[string]postgres.Assessment{},
+		PostgresSnapshots:         map[string]postgres.Snapshot{},
+		PostgresCdfConfigs:        map[string]postgres.CdfConfig{},
 		PostgresOperations:        map[string]postgres.Operation{},
+		postgresRolePasswords:     map[string]string{},
 		postgresImplicitBranches:  map[string]bool{},
 		postgresImplicitEndpoints: map[string]bool{},
 		clusterVenvs:              map[string]*clusterEnv{},
@@ -946,6 +970,10 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		DeletedComputeMigrations:  map[string]computemigrations.Migration{},
 		ComputeMigrationRequests:  map[string]string{},
 		Experiments:               map[string]ml.GetExperimentResponse{},
+		issueDetectionRuns:        map[string]*issueDetectionRun{},
+		issues:                    map[string]ml.Issue{},
+		loggedModels:              map[string]*ml.LoggedModel{},
+		mlflowRuns:                map[string]*mlflowRun{},
 		ModelRegistryModels:       map[string]ml.Model{},
 		ModelRegistryModelIDs:     map[string]string{},
 		Clusters: map[string]compute.ClusterDetails{
