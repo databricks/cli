@@ -201,7 +201,7 @@ func setModelTag(req Request, body ml.SetModelTagRequest) any {
 	return Response{}
 }
 
-func deleteModelTag(req Request) any {
+func deleteRegistryModelTag(req Request) any {
 	defer req.Workspace.LockUnlock()()
 
 	q := req.URL.Query()

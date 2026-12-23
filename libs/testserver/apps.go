@@ -137,6 +137,15 @@ func (s *FakeWorkspace) AppsCreateUpdate(req Request, name string) Response {
 		if err := json.Unmarshal(merged, &updated); err != nil {
 			return Response{Body: fmt.Sprintf("internal error: %s", err), StatusCode: http.StatusInternalServerError}
 		}
+		// Once compute_min_instances and compute_max_instances are set (the API takes them only
+		// together), the app is scalable, and the real API rejects an update that clears both,
+		// even when they were set by an earlier update rather than at create (seen on AWS, Azure
+		// and GCP, 2026-12-17).
+		isScalable := existing.ComputeMinInstances != 0 || existing.ComputeMaxInstances != 0
+		if isScalable && updated.ComputeMinInstances == 0 && updated.ComputeMaxInstances == 0 {
+			return apiError(http.StatusBadRequest, "BAD_REQUEST", "App "+name+
+				" cannot have horizontal scaling disabled. Apps created as scalable cannot be downgraded to non-scalable.")
+		}
 		existing = updated
 	}
 	setUcSecurableKinds(&existing)
@@ -383,9 +392,20 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 		}
 		// Check if app already exists on create. An app that is DELETING still holds its
 		// name. The error is the real API's (seen on AWS, 2026-12-22).
-		if _, exists := s.Apps[name]; exists {
-			return apiError(http.StatusConflict, "ALREADY_EXISTS",
-				"Failed to create app "+name+". An app with the same name already exists.")
+		if existing, exists := s.Apps[name]; exists {
+			deleting := existing.ComputeStatus != nil && existing.ComputeStatus.State == apps.ComputeStateDeleting
+			// A deleted app is gone a few seconds after the delete. The fake has no clock, so
+			// the teardown ends after the first create it rejects: a read that follows still
+			// finds the app DELETING, and the next create finds the name free.
+			if !deleting || !s.appCreateRejectedWhileDeleting[name] {
+				if deleting {
+					s.appCreateRejectedWhileDeleting[name] = true
+				}
+				return apiError(http.StatusConflict, "ALREADY_EXISTS",
+					"Failed to create app "+name+". An app with the same name already exists.")
+			}
+			delete(s.Apps, name)
+			delete(s.appCreateRejectedWhileDeleting, name)
 		}
 		// Some workspaces reject a deployment source on CreateApp, so the fake does too:
 		// the CLI must pass source_code_path and git_source to the Deploy API only.
