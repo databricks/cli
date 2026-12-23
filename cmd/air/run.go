@@ -242,10 +242,11 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
 
-		if msg := missingTorchWarning(ctx, cfg, file); msg != "" {
+		scan := newCodeSourceScan(cfg, file)
+		if msg := missingTorchWarning(ctx, cfg, scan); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
-		if msg := trainerMLflowRunWarning(ctx, cfg, file); msg != "" {
+		if msg := trainerMLflowRunWarning(ctx, cfg, scan); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
 		if msg := envIngressDeliveryWarning(cfg); msg != "" {
@@ -256,6 +257,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			// Local and credential-free, so it runs before workspace validation.
 			var snapshotFileCount *int
 			if cfg.CodeSource != nil && cfg.CodeSource.Snapshot != nil {
+				// Not the run's scan: its errors must reach the user, not be skipped as a check miss.
 				count, err := countSnapshotFiles(ctx, cfg.CodeSource.Snapshot, file)
 				if err != nil {
 					return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
