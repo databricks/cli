@@ -38,20 +38,32 @@ type Variant interface {
 	// fixtures/<config><suffix> under RootDir.
 	FixturePath(suffix string) string
 
-	// Environ returns the variant's environment as sorted KEY=VALUE pairs.
+	// Environ returns the variant's environment as sorted KEY=VALUE pairs, and SetEnv sets one
+	// for the commands that follow.
 	Environ() []string
+	SetEnv(key, value string)
 
 	// MustCLI runs the CLI (in-process, or the -clipath binary) and returns its stdout,
 	// failing the test on error.
 	MustCLI(args ...string) string
 	MustCLIWithStdin(stdin string, args ...string) string
+	// RunCLI runs the CLI as MustCLI does and returns its result instead of failing the test.
+	RunCLI(args ...string) (stdout, stderr string, err error)
+	// RunSQLStatements runs SQL statements on the default warehouse, each waiting up to
+	// waitTimeout (as the Statement Execution API takes it, e.g. "45s").
+	RunSQLStatements(statements []string, waitTimeout string)
+	// SharedVenv returns a venv with databricks-bundles that all variants share, and CreateVenv
+	// creates one at dir.
+	SharedVenv() (string, error)
+	CreateVenv(dir string) error
 
 	// ExecCLI runs another CLI binary, such as CLI293, in TmpDir with Environ and env, and
 	// returns its combined output.
 	ExecCLI(binary string, env []string, args ...string) (string, error)
 
-	// RenderConfig writes the bundle (data files and databricks.yml) into TmpDir, and Cleanup
-	// destroys the bundle if deployed and undoes the config's init hook. RunSuite calls them
+	// RenderConfig writes the bundle (data files and databricks.yml) into TmpDir, running the
+	// config's Init hook first, and Cleanup destroys the bundle if deployed and runs its Cleanup
+	// hook. RunSuite calls them
 	// around every suite; suites don't.
 	RenderConfig()
 	Cleanup(deployed bool)
@@ -77,6 +89,32 @@ func Register(name string, run Suite) {
 // Names returns the names of the registered suites, sorted.
 func Names() []string {
 	return slices.Sorted(maps.Keys(suites))
+}
+
+// ConfigHooks are what a config needs done around every suite it runs in. Init runs before
+// databricks.yml is rendered, so the environment it sets reaches the template; Cleanup runs after
+// the bundle is destroyed. Either may be nil.
+type ConfigHooks struct {
+	Init    func(v Variant)
+	Cleanup func(v Variant)
+}
+
+var configHooks = map[string]ConfigHooks{}
+
+// RegisterConfigHooks registers the hooks of the config template named config, such as
+// "feature.yml.tmpl". The package configs registers them, one file per config.
+func RegisterConfigHooks(config string, hooks ConfigHooks) {
+	configHooks[config] = hooks
+}
+
+// LookupConfigHooks returns the hooks registered for config, none if it has none.
+func LookupConfigHooks(config string) ConfigHooks {
+	return configHooks[config]
+}
+
+// ConfigHookNames returns the configs with registered hooks, sorted.
+func ConfigHookNames() []string {
+	return slices.Sorted(maps.Keys(configHooks))
 }
 
 // Lookup returns the suite registered under name, or nil.
@@ -120,6 +158,11 @@ func (v *trackedVariant) MustCLI(args ...string) string {
 func (v *trackedVariant) MustCLIWithStdin(stdin string, args ...string) string {
 	v.deployed = v.deployed || isDeploy(args)
 	return v.Variant.MustCLIWithStdin(stdin, args...)
+}
+
+func (v *trackedVariant) RunCLI(args ...string) (string, string, error) {
+	v.deployed = v.deployed || isDeploy(args)
+	return v.Variant.RunCLI(args...)
 }
 
 func (v *trackedVariant) ExecCLI(binary string, env []string, args ...string) (string, error) {

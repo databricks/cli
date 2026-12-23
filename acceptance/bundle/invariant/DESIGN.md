@@ -5,8 +5,9 @@ How the invariant suites (`no_drift`, `migrate`, `auto-migrate`, `continue_293`,
 ## Layout
 
 - `acceptance/invariant_test.go`: suite discovery, `TestInvariantVariants`, `TestInvariant` and its scheduling.
-- `invariant_runner_test.go`: shared setup, the per-variant environment, CLI calls, config rendering and per-config init/cleanup hooks. Its `variantRun` implements `invariant.Variant`, what a suite gets for one variant.
-- `bundle/invariant/invariant.go` (package `invariant`): the `Variant` interface, the suite registry (`Register`, `Lookup`) and the plan checks the suites share.
+- `invariant_runner_test.go`: shared setup, the per-variant environment, CLI calls, config rendering, which runs the config's hooks. Its `variantRun` implements `invariant.Variant`, what a suite gets for one variant.
+- `bundle/invariant/invariant.go` (package `invariant`): the `Variant` interface, the suite registry (`Register`, `Lookup`), the config hook registry (`RegisterConfigHooks`, `LookupConfigHooks`) and the plan checks the suites share.
+- `bundle/invariant/configs/<config>.go` (package `configs`): the init and cleanup hooks of a config that needs them, registered in the file's `init` under the template's name. `invariant_test.go` imports the package; `TestInvariantConfigsListed` checks that every registered name has a template.
 - `bundle/invariant/<suite>/suite.go`: one package per suite (named like the dir without `_` or `-`, e.g. `nodrift`), whose `init` registers it under its dir name. `invariant_test.go` imports them all and runs each dir's variants with the suite registered for it.
 - `invariant_tfstate_test.go`: the Terraform state replay `migrate` starts from.
 - `invariant_python_test.go`: the bitmap and PyDABs Python workers and the PyDABs cache; the workers themselves are `workers/*.py`, embedded.
@@ -28,7 +29,7 @@ How the invariant suites (`no_drift`, `migrate`, `auto-migrate`, `continue_293`,
   - `invariant.VerifyNoDrift` / `invariant.VerifyUpdate` (plan JSON action checks)
   - `stripCanRemoveLines` (`# CAN_REMOVE` removal check in `no_drift`, preserving `# CANNOT_REMOVE`)
   - `replayTFState` (Go port of `replay_tfstate.py` using `json.Decoder` + `UseNumber()` to preserve >2^53 IDs)
-  - Per-config init/cleanup hooks (`feature`, `feature_spec` + SQL statements, `materialization_set`, `synced_database_table`, `secret`, `vector_search_index`, `zero_ops_agent`, `job_pydabs_*`)
+  - Per-config init/cleanup hooks in `configs/*.go` (`feature`, `feature_spec` + SQL statements, `materialization_set`, `synced_database_table`, `secret`, `vector_search_index`, `zero_ops_agent`, `job_pydabs_*`)
 
 ## Test selection
 

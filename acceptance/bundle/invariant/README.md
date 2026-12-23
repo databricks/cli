@@ -13,8 +13,8 @@ suite and holds its `test.toml` and its code, a Go package whose `init` register
     go test ./acceptance -run TestInvariant -clipath=<databricks> # a CLI binary instead
 
 To add a test, add a config to `configs/` and list it in `test.toml`. A config that needs setup
-before its deploy or cleanup after it (a table, an env var) gets a case in `runConfigInitHook` or
-`runConfigCleanupHook`.
+before its deploy or cleanup after it (a table, an env var) gets a file in `configs/` named after
+it, whose `init` registers its hooks with `invariant.RegisterConfigHooks` (see `configs/feature.go`).
 
 The no_drift test additionally exercises removing non-required fields. Tag a field with a
 `# CAN_REMOVE` comment on each of its lines; after the baseline no-drift check the test strips those

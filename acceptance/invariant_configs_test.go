@@ -1,5 +1,5 @@
-// Checks on the invariant config templates: every resource type has one, and every template is in
-// the INPUT_CONFIG matrix.
+// Checks on the invariant config templates: every resource type has one, every template is in
+// the INPUT_CONFIG matrix, and every config with hooks has a template.
 
 package acceptance_test
 
@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/acceptance/bundle/invariant"
 	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
@@ -77,7 +78,8 @@ func TestInvariantConfigsCoverage(t *testing.T) {
 }
 
 // TestInvariantConfigsListed ensures every template in invariantConfigsDir is run by the
-// invariant matrix, and that every matrix entry names an existing template. A template
+// invariant matrix, and that every matrix entry and every config with registered hooks names an
+// existing template. A template
 // missing from the matrix is silently never run.
 func TestInvariantConfigsListed(t *testing.T) {
 	matrix := internal.DoLoadConfig(t, invariantTestConfig).EnvMatrix["INPUT_CONFIG"]
@@ -97,6 +99,11 @@ func TestInvariantConfigsListed(t *testing.T) {
 
 	for _, name := range matrix {
 		assert.True(t, existing[name], "INPUT_CONFIG entry %q has no template in %s", name, invariantConfigsDir)
+	}
+
+	// A hook registered under a misspelled or removed name would never run.
+	for _, name := range invariant.ConfigHookNames() {
+		assert.True(t, existing[name], "hooks are registered for %q, which has no template in %s", name, invariantConfigsDir)
 	}
 }
 
