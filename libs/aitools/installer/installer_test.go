@@ -31,6 +31,7 @@ import (
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -2432,8 +2433,9 @@ func TestInstallAfterAppsInitYesTopLevelFailureIncludesRecoveryStep(t *testing.T
 	assert.Contains(t, err.Error(), "install --scope=global --skills-only")
 }
 
-// The install records itself in the execution of apps init, so the
-// auto-updater does nothing after the command; the next command runs it.
+// The install stores the consent that the "yes" gives, and records itself in
+// the execution of apps init, so the auto-updater does nothing after the
+// command; the next command runs it.
 func TestInstallAfterAppsInitYesRecordsTheInstall(t *testing.T) {
 	testutil.SetAgentEnv(t)
 	tmp := setupTestHome(t)
@@ -2453,13 +2455,18 @@ func TestInstallAfterAppsInitYesRecordsTheInstall(t *testing.T) {
 	ctx := env.Set(t.Context(), "DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0")
 	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
 	ctx = telemetry.WithNewLogger(cmdio.MockDiscard(ctx))
-	// The question of apps init stores the "yes".
-	_, err := consent.Set(ctx, consent.Given)
-	require.NoError(t, err)
 	execution := WithInstallRecord(ctx)
 
 	require.NoError(t, InstallAfterAppsInitYes(execution))
 	require.FileExists(t, filepath.Join(tmp, ".cursor", "skills", "databricks-sql", "SKILL.md"))
+	state, err := consent.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, consent.Given, state.Consent())
+	assert.Equal(t, []protos.AitoolsConsentEvent{{
+		Occasion: protos.AitoolsConsentOccasionAppsInitQuestion,
+		Answer:   protos.AitoolsConsentAnswerConsented,
+		Previous: protos.AitoolsStoredConsentUnknown,
+	}}, consentEventsOf(ctx))
 
 	lookups := 0
 	u := AutoUpdater{GateOn: func(context.Context, string) (bool, error) {

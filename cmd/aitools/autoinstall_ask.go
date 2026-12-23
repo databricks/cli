@@ -107,34 +107,33 @@ type loginAnswer struct {
 	Asked bool
 	// Answer is the user's answer: consent.Unknown when the question was not
 	// answered (it ran out of time, stdin was closed, Ctrl+C was pressed, or
-	// the reply was neither yes nor no). It is stored unless saving it failed
-	// (see Stored), and a "yes" does not replace an opt-out that was stored
-	// while the question waited.
+	// the reply was neither yes nor no). A "no" is stored unless saving it
+	// failed (see Stored). The install after a "yes" stores the consent, and
+	// does not replace an opt-out that was stored while the question waited.
 	Answer consent.Status
-	// Previous is the answer that was stored before.
+	// Previous is the answer that was stored before a "no".
 	Previous consent.Status
-	// Stored is set when the answer was stored as the consent or the opt-out.
+	// Stored is set when a "no" was stored as the opt-out.
 	Stored bool
 	// Signal is the signal that ended the question, if one did.
 	Signal os.Signal
 }
 
-// logLoginAnswer logs the consent event of the question that got a. A
-// question that got no answer leaves a.Previous at its zero value,
+// logLoginAnswer logs the consent event of the question that got a, unless a
+// is a "yes": the install after a "yes" stores the consent and logs the event.
+// A question that got no answer leaves a.Previous at its zero value,
 // consent.Unknown, which is right: the question is shown only while the
 // consent is unknown (see consent.MarkAsked).
 func logLoginAnswer(ctx context.Context, a *loginAnswer) {
+	if a.Answer == consent.Given {
+		return
+	}
 	consent.Log(ctx, protos.AitoolsConsentOccasionAuthLoginQuestion, a.Answer, a.Previous)
 }
 
-// agreed reports whether the user agreed at the question and the consent was
-// stored.
-func (a loginAnswer) agreed() bool {
-	return a.Stored && a.Answer == consent.Given
-}
-
-// askConsent asks whether to install for the agents names and stores the
-// answer. Only what is typed after the question is shown answers it: what was
+// askConsent asks whether to install for the agents names, and stores a "no"
+// as the opt-out; the install after a "yes" stores the consent. Only what is
+// typed after the question is shown answers it: what was
 // typed at the terminal before, such as a "y" or an Enter typed while the
 // login ran, also a "y" not ended by Enter, is discarded once the question is
 // shown, and a line read within typedAheadWindow of the question is discarded
@@ -188,16 +187,6 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 	a.Answer = parseConsentAnswer(reply)
 	switch a.Answer {
 	case consent.Given:
-		a.Previous, err = consent.GiveIfUnknown(ctx)
-		switch {
-		case err != nil:
-			log.Warnf(ctx, "Could not save the answer: %v", err)
-			cmdio.LogString(ctx, skippedNotice)
-		case a.Previous == consent.OptedOut:
-			log.Debugf(ctx, "auto-install: kept the opt-out stored while the question waited")
-		default:
-			a.Stored = true
-		}
 	case consent.OptedOut:
 		a.Previous, a.Stored = decline(ctx)
 	default:
