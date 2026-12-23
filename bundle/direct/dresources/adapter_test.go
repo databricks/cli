@@ -54,6 +54,20 @@ func TestAdapterBindsAllCallers(t *testing.T) {
 	}
 }
 
+// TestAdapterOwnsResourceConfig checks that adapters don't share lifecycle configs through the
+// cached template: callers such as bind tests modify the config of their adapter.
+func TestAdapterOwnsResourceConfig(t *testing.T) {
+	first, err := NewAdapter(SupportedResources["jobs"], "jobs", nil)
+	require.NoError(t, err)
+	first.ResourceConfig().RequireEtag = true
+	first.GeneratedResourceConfig().RequireEtag = true
+
+	second, err := NewAdapter(SupportedResources["jobs"], "jobs", nil)
+	require.NoError(t, err)
+	assert.False(t, second.ResourceConfig().RequireEtag)
+	assert.False(t, second.GeneratedResourceConfig().RequireEtag)
+}
+
 // TestInitAllAllocs guards the per-process caching in NewAdapter: before it, InitAll redid the
 // reflection for every resource type, about 95 allocations per type.
 func TestInitAllAllocs(t *testing.T) {

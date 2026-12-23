@@ -182,7 +182,7 @@ type Adapter struct {
 
 // NewAdapter returns an adapter for resourceType backed by an implementation created with client.
 // Everything derived from the implementation's type is computed once per process and shared; only
-// New, Configure and the receiver binding run per call.
+// New, Configure, KeyedSlices and the receiver binding run per call.
 func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceClient) (*Adapter, error) {
 	newCall, err := getNewCall(typedNil)
 	if err != nil {
@@ -325,8 +325,9 @@ func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTe
 	return &adapterTemplate{configure: configure, configureErr: nil, adapter: adapter, err: err}
 }
 
-// bind returns a copy of the template adapter whose callers use receiver. The rest (types,
-// lifecycle configs, parsed paths) is read-only and shared between copies.
+// bind returns a copy of the template adapter whose callers use receiver. Each copy gets its own
+// lifecycle configs, as callers of ResourceConfig may modify them; the rest (types, parsed paths)
+// is read-only and shared between copies.
 func (a *Adapter) bind(receiver reflect.Value) *Adapter {
 	bound := *a
 	for _, c := range bound.callers() {
@@ -334,6 +335,10 @@ func (a *Adapter) bind(receiver reflect.Value) *Adapter {
 			*c = rebind(*c, receiver)
 		}
 	}
+	resourceConfig := *a.resourceConfig
+	bound.resourceConfig = &resourceConfig
+	generatedResourceConfig := *a.generatedResourceConfig
+	bound.generatedResourceConfig = &generatedResourceConfig
 	return &bound
 }
 
