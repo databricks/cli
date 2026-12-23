@@ -123,17 +123,6 @@ func Set(ctx context.Context, key, value string) context.Context {
 	return setMap(ctx, m)
 }
 
-// Unset removes key from the isolated environment of a [WithEnv] context. Outside one, the
-// process environment would still supply key, so Unset panics there.
-func Unset(ctx context.Context, key string) context.Context {
-	if !IsIsolated(ctx) {
-		panic("env.Unset needs a context from env.WithEnv")
-	}
-	m := copyMap(getMap(ctx))
-	delete(m, key)
-	return setMap(ctx, m)
-}
-
 func HomeEnvVar() string {
 	if runtime.GOOS == "windows" {
 		return "USERPROFILE"
