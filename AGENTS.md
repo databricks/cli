@@ -29,7 +29,7 @@ This is the Databricks CLI, a command-line interface for interacting with Databr
 - `./task checks` - Run quick checks (tidy, whitespace, links)
 - `./task generate` - Run all generators (see `.agents/rules/auto-generated-files.md`)
 
-Every acceptance test runs locally against the fake server in `libs/testserver`. `Cloud = true` in a `test.toml` means the test *also* runs against a real workspace — never that it skips the local run. Coverage that needs a real workspace goes into an acceptance test with `Cloud = true`. See `.agents/rules/testing.md`.
+Every acceptance test runs locally against the fake server in `libs/testserver`. `Cloud = true` in a `test.toml` means the test *also* runs against a real workspace — never that it skips the local run. The exception is a local run against Litebox, where an unset `Litebox` follows `Cloud`. Coverage that needs a real workspace goes into an acceptance test with `Cloud = true`. See `.agents/rules/testing.md`.
 
 **RULE: Use `git rm` to remove and `git mv` to rename files.**
 

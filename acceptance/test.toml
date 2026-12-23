@@ -1,6 +1,7 @@
 # Default settings that apply to all tests unless overriden by test.toml files in inner directories.
 # Tests always run locally; set Cloud = true to also run on a real workspace.
 # Cloud = false (the inherited default) therefore means local only.
+# On Litebox, an unset Litebox follows Cloud, so a Cloud = false test is skipped there.
 # CloudSlow only narrows a Cloud = true run (skipped under -short); it does not enable cloud on its own.
 Cloud = false
 
