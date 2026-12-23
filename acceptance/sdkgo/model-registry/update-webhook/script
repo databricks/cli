@@ -1,0 +1,13 @@
+create_webhook
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry update-webhook "$WEBHOOK_ID" --status DISABLED
+trace $CLI model-registry update-webhook --json "{
+    \"id\": \"$WEBHOOK_ID\",
+    \"events\": [\"COMMENT_CREATED\"],
+    \"description\": \"Send comments\"
+}"
+trace musterr $CLI model-registry update-webhook "$MISSING_ID" --status DISABLED
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

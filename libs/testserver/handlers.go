@@ -2169,21 +2169,54 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	// Model registry models.
-	server.Handle("POST", "/api/2.0/mlflow/registered-models/create", func(req Request) any {
+	const mlflow = "/api/2.0/mlflow/"
+	const models = mlflow + "registered-models/"
+	server.Handle("POST", models+"create", func(req Request) any {
 		return req.Workspace.ModelRegistryCreateModel(req)
 	})
-
-	server.Handle("GET", "/api/2.0/mlflow/databricks/registered-models/get", func(req Request) any {
+	server.Handle("GET", mlflow+"databricks/registered-models/get", func(req Request) any {
 		return req.Workspace.ModelRegistryGetModel(req)
 	})
-
-	server.Handle("PATCH", "/api/2.0/mlflow/registered-models/update", func(req Request) any {
+	server.Handle("PATCH", models+"update", func(req Request) any {
 		return req.Workspace.ModelRegistryUpdateModel(req)
 	})
+	server.Handle("DELETE", models+"delete", deleteRegistryModel)
+	server.Handle("POST", models+"rename", registryJSON(renameRegistryModel))
+	server.Handle("GET", models+"list", listRegistryModels)
+	server.Handle("GET", models+"search", listRegistryModels)
+	server.Handle("POST", models+"set-tag", registryJSON(setModelTag))
+	server.Handle("DELETE", models+"delete-tag", deleteModelTag)
+	server.Handle("POST", models+"get-latest-versions", registryJSON(latestModelVersions))
 
-	server.Handle("DELETE", "/api/2.0/mlflow/registered-models/delete", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.ModelRegistryModels, req.URL.Query().Get("name"))
-	})
+	const versions = mlflow + "model-versions/"
+	server.Handle("POST", versions+"create", registryJSON(createRegistryVersion))
+	server.Handle("GET", versions+"get", getRegistryVersion)
+	server.Handle("GET", versions+"get-download-uri", getVersionDownloadURI)
+	server.Handle("GET", versions+"search", searchRegistryVersions)
+	server.Handle("PATCH", versions+"update", registryJSON(updateRegistryVersion))
+	server.Handle("DELETE", versions+"delete", deleteRegistryVersion)
+	server.Handle("POST", versions+"set-tag", registryJSON(setModelVersionTag))
+	server.Handle("DELETE", versions+"delete-tag", deleteModelVersionTag)
+	server.Handle("POST", mlflow+"databricks/model-versions/transition-stage",
+		registryJSON(transitionStage))
+
+	const transitions = mlflow + "transition-requests/"
+	server.Handle("POST", transitions+"create", registryJSON(createTransitionRequest))
+	server.Handle("GET", transitions+"list", listTransitionRequests)
+	server.Handle("POST", transitions+"approve", registryJSON(approveTransitionRequest))
+	server.Handle("POST", transitions+"reject", registryJSON(rejectTransitionRequest))
+	server.Handle("DELETE", transitions+"delete", deleteTransitionRequest)
+
+	server.Handle("POST", mlflow+"comments/create", registryJSON(createModelComment))
+	server.Handle("PATCH", mlflow+"comments/update", registryJSON(updateModelComment))
+	server.Handle("DELETE", mlflow+"comments/delete", deleteModelComment)
+
+	const webhooks = mlflow + "registry-webhooks/"
+	server.Handle("POST", webhooks+"create", registryJSON(createRegistryWebhook))
+	server.Handle("GET", webhooks+"list", listRegistryWebhooks)
+	server.Handle("PATCH", webhooks+"update", registryJSON(updateRegistryWebhook))
+	server.Handle("DELETE", webhooks+"delete", deleteRegistryWebhook)
+	server.Handle("POST", webhooks+"test", registryJSON(testRegistryWebhook))
 
 	// Serving Endpoints:
 	server.Handle("GET", "/api/2.0/serving-endpoints/{name}", func(req Request) any {
