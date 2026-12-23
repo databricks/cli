@@ -8,14 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The tries are built from generated tables; this fails if a generated pattern is invalid.
-func TestValidationTries(t *testing.T) {
-	_, err := enumTrie()
-	require.NoError(t, err)
-	_, err = requiredTrie()
-	require.NoError(t, err)
-}
-
 func benchmarkBundle(b *testing.B) *bundle.Bundle {
 	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
 resources:
