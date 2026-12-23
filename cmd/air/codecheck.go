@@ -44,38 +44,46 @@ func newCodeSourceScan(cfg *runConfig, configPath string) *codeSourceScan {
 	return &codeSourceScan{cfg: cfg, configPath: configPath}
 }
 
-// codeSourceScan is a run's code_source, resolved and listed at most once for the
-// local source checks, which read the same snapshot, so they share the git calls and
-// the file list.
+// codeSourceScan is a run's code_source for the local source checks, which run one
+// after another. It resolves the snapshot and lists its working-tree files once,
+// and keeps each result only once it succeeds, so a transient git failure is
+// retried by the next check instead of silencing both.
 type codeSourceScan struct {
 	cfg        *runConfig
 	configPath string
 
-	resolved sync.Once
-	ok       bool
+	resolved bool
 	repoPath string
 	plan     snapshotPlan
 
-	listed  sync.Once
-	files   []snapshotFile
-	listErr error
+	listed bool
+	files  []snapshotFile
 }
 
-// resolve reports whether there is a code_source to check, resolving it on the
-// first call.
-func (s *codeSourceScan) resolve(ctx context.Context) bool {
-	s.resolved.Do(func() {
-		s.repoPath, s.plan, s.ok = resolveCodeSource(ctx, s.cfg, s.configPath)
-	})
-	return s.ok
+// ensureResolved reports whether there is a code_source to check, resolving it
+// until that succeeds.
+func (s *codeSourceScan) ensureResolved(ctx context.Context) bool {
+	if s.resolved {
+		return true
+	}
+	repoPath, plan, ok := resolveCodeSource(ctx, s.cfg, s.configPath)
+	if ok {
+		s.repoPath, s.plan, s.resolved = repoPath, plan, true
+	}
+	return ok
 }
 
-// workingTreeFiles lists the snapshot's working-tree files on the first call.
+// workingTreeFiles lists the snapshot's working-tree files until that succeeds.
 func (s *codeSourceScan) workingTreeFiles(ctx context.Context) ([]snapshotFile, error) {
-	s.listed.Do(func() {
-		s.files, s.listErr = snapshotFiles(ctx, s.repoPath, s.plan.includePaths, s.plan.isGitRepo)
-	})
-	return s.files, s.listErr
+	if s.listed {
+		return s.files, nil
+	}
+	files, err := snapshotFiles(ctx, s.repoPath, s.plan.includePaths, s.plan.isGitRepo)
+	if err != nil {
+		return nil, err
+	}
+	s.files, s.listed = files, true
+	return files, nil
 }
 
 // findPyFileMatchingAll returns the snapshot-relative path of the first .py file
@@ -103,6 +111,9 @@ func (s *codeSourceScan) findPyFileMatchingAll(ctx context.Context, patterns ...
 // lines satisfy match, or "". Each prefilter pattern must match some line of a
 // file before match sees it; on a pinned commit, git grep applies them.
 func (s *codeSourceScan) findPyFile(ctx context.Context, prefilter []string, match func(lines []string) bool) (string, error) {
+	if !s.ensureResolved(ctx) {
+		return "", nil
+	}
 	res, err := compilePatterns(prefilter)
 	if err != nil {
 		return "", err

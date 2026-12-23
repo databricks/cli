@@ -55,9 +55,6 @@ var trainerMLflowRes = sync.OnceValue(func() map[string]*regexp.Regexp {
 // Trainer's MLflowCallback starts that run again and the job fails when training
 // begins, after it has waited for a GPU.
 func trainerMLflowRunWarning(ctx context.Context, cfg *runConfig, scan *codeSourceScan) string {
-	if !scan.resolve(ctx) {
-		return ""
-	}
 	defaultReportsMLflow := aiVersionReportsMLflowByDefault(ctx, cfg)
 	file, err := scan.findPyFile(ctx, []string{startRunWithRunIDPattern}, func(lines []string) bool {
 		return trainerMLflowConflict(lines, defaultReportsMLflow)

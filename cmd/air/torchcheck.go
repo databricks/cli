@@ -37,9 +37,6 @@ func missingTorchWarning(ctx context.Context, cfg *runConfig, scan *codeSourceSc
 		return ""
 	}
 
-	if !scan.resolve(ctx) {
-		return ""
-	}
 	file, err := scan.findPyFileMatchingAll(ctx, torchImportPattern)
 	if err != nil {
 		log.Debugf(ctx, "air: skipping torch import check: %v", err)

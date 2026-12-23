@@ -1,1 +1,1 @@
-* AIR run scans a snapshot code source once for its local checks, so the MLflow and torch checks no longer repeat the git calls and file listing. ([#9317](https://github.com/databricks/cli/pull/9317))
+* AIR run resolves a snapshot code source once for its local checks, instead of once per check. ([#9317](https://github.com/databricks/cli/pull/9317))

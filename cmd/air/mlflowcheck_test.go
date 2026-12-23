@@ -151,20 +151,40 @@ func TestTrainerMLflowRunWarningScansPinnedCommit(t *testing.T) {
 }
 
 func TestSourceChecksShareOneCodeSourceScan(t *testing.T) {
-	repo := newTestRepo(t)
-	writeRepoFile(t, repo, "train.py", "import mlflow\nmlflow.start_run(run_id=rid)\nargs = TrainingArguments(report_to=['mlflow'])\ntrainer.train()\n")
-	cfg := writeTorchRunConfig(t, repo, "")
-	path := filepath.Join(repo, "run.yaml")
+	// The sentinel is gitignored, so a fresh listing of the repo cannot find it; only
+	// the scan's own listing can. Each check runs once, then the listing is swapped for
+	// one that names the sentinel, and the other check must use it.
+	const sentinelSource = "import torch\nimport mlflow\nmlflow.start_run(run_id=rid)\nargs = TrainingArguments(report_to=['mlflow'])\ntrainer.train()\n"
+	const sentinel = "sentinel/handoff.py"
+	swapListing := func(scan *codeSourceScan) {
+		scan.files = []snapshotFile{{rel: sentinel, size: int64(len(sentinelSource))}}
+	}
 
-	scan := newCodeSourceScan(cfg, path)
-	assert.Contains(t, trainerMLflowRunWarning(t.Context(), cfg, scan), "train.py passes a run ID to mlflow.start_run()")
-	require.True(t, scan.ok)
-	require.NotNil(t, scan.files, "the first check lists the working tree")
-	files := scan.files
+	t.Run("torch then mlflow", func(t *testing.T) {
+		repo := newTestRepo(t)
+		writeRepoFile(t, repo, "train.py", "import mlflow\nmlflow.start_run(run_id=rid)\nargs = TrainingArguments(report_to=['mlflow'])\ntrainer.train()\n")
+		writeRepoFile(t, repo, ".gitignore", "sentinel/\n")
+		writeRepoFile(t, repo, sentinel, sentinelSource)
+		cfg := writeTorchRunConfig(t, repo, "")
+		scan := newCodeSourceScan(cfg, filepath.Join(repo, "run.yaml"))
 
-	// The torch check of the same run reuses the resolution and the listing.
-	missingTorchWarning(t.Context(), cfg, scan)
-	assert.Equal(t, files, scan.files)
+		assert.Empty(t, missingTorchWarning(t.Context(), cfg, scan))
+		swapListing(scan)
+		assert.Contains(t, trainerMLflowRunWarning(t.Context(), cfg, scan), sentinel)
+	})
+
+	t.Run("mlflow then torch", func(t *testing.T) {
+		repo := newTestRepo(t)
+		writeRepoFile(t, repo, "train.py", "import mlflow\nmlflow.start_run(run_id=rid)\nargs = TrainingArguments(report_to=['mlflow'])\ntrainer.train()\n")
+		writeRepoFile(t, repo, ".gitignore", "sentinel/\n")
+		writeRepoFile(t, repo, sentinel, sentinelSource)
+		cfg := writeTorchRunConfig(t, repo, "")
+		scan := newCodeSourceScan(cfg, filepath.Join(repo, "run.yaml"))
+
+		assert.Contains(t, trainerMLflowRunWarning(t.Context(), cfg, scan), "train.py")
+		swapListing(scan)
+		assert.Contains(t, missingTorchWarning(t.Context(), cfg, scan), sentinel)
+	})
 }
 
 func TestTrainerMLflowRunWarningPinnedCommitIgnoresDocstrings(t *testing.T) {
