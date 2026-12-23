@@ -1,0 +1,54 @@
+RecordRequests = true
+
+# The test server models neither a model version nor its files, so these stubs answer
+# the two routes air serve reads before it changes an endpoint: the version, which was
+# registered with a command, and its MLmodel.
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/models/main.models.qwen/versions/3"
+Response.Body = '''
+{"name": "qwen", "version": 3, "status": "READY"}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/fs/files/Models/main/models/qwen/3/MLmodel"
+Response.Body = '''
+flavors:
+  python_function:
+    loader_module: mlflow.pyfunc
+    python_version: "3.12"
+metadata:
+  entrypoint: python -m vllm.entrypoints.openai.api_server --model qwen --host 0.0.0.0 --port 8080
+  task: llm/v1/chat
+'''
+
+# A workspace where Model Serving doesn't replace a registered command accepts the
+# update and leaves the command out, which the test server's endpoints don't do. So
+# endpoint qwen-registered is stubbed: it serves the version as registered, before
+# the update and after it.
+[[Server]]
+Pattern = "GET /api/2.0/serving-endpoints/qwen-registered"
+Response.Body = '''
+{
+  "name": "qwen-registered",
+  "state": {"ready": "READY", "config_update": "NOT_UPDATING"},
+  "config": {
+    "served_entities": [
+      {
+        "name": "qwen-3",
+        "entity_name": "main.models.qwen",
+        "entity_version": "3",
+        "workload_type": "GPU_MEDIUM",
+        "min_provisioned_concurrency": 4,
+        "max_provisioned_concurrency": 4,
+        "state": {"deployment": "DEPLOYMENT_READY"}
+      }
+    ]
+  }
+}
+'''
+
+[[Server]]
+Pattern = "PUT /api/2.0/serving-endpoints/qwen-registered/config"
+Response.Body = '''
+{}
+'''

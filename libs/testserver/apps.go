@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,6 +16,28 @@ const (
 	appStatusRunningMessage     = "App has status: App is running"
 	appStatusUnavailableMessage = "App status is unavailable."
 )
+
+// appUpdateMaskFields are the fields the Apps API accepts in an update's update_mask, as its
+// error for any other field lists them (seen on AWS, 2026-12-22).
+var appUpdateMaskFields = []string{
+	"description",
+	"budget_policy_id",
+	"usage_policy_id",
+	"resources",
+	"user_api_scopes",
+	"compute_size",
+	"compute_min_instances",
+	"compute_max_instances",
+	"compute_autoscaling",
+	"git_repository",
+	"git_source",
+	"telemetry_export_destinations",
+	"forward_user_access_token",
+	"compatibility_flags",
+	"compute_generation",
+	"custom_domains",
+	"source_code_path",
+}
 
 // setUcSecurableKinds mimics the platform computing an output-only
 // securable_kind (e.g. TABLE_DELTA) for UC TABLE securables. The client never
@@ -49,6 +72,21 @@ func (s *FakeWorkspace) AppsCreateUpdate(req Request, name string) Response {
 					return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 						"deployment_source.source_code_path cannot be set on UpdateApp.")
 				}
+			}
+		}
+	}
+
+	// The real API rejects any other field in update_mask with this error: the immutable
+	// compute_type, a dotted path, a field with a space around it. It takes "*", which the
+	// fake accepts without applying anything, and an empty mask, which changes nothing
+	// (seen on AWS, 2026-12-22).
+	if updateReq.UpdateMask != "" && updateReq.UpdateMask != "*" {
+		fields := strings.Split(updateReq.UpdateMask, ",")
+		for _, field := range fields {
+			if !slices.Contains(appUpdateMaskFields, field) {
+				return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+					"Invalid update mask. Only "+strings.Join(appUpdateMaskFields, ", ")+
+						" are allowed. Supplied update mask: "+strings.Join(fields, ", "))
 			}
 		}
 	}
@@ -324,12 +362,17 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 	defer s.LockUnlock()()
 
 	if name != "" {
-		_, ok := s.Apps[name]
+		existing, ok := s.Apps[name]
 		if !ok {
 			return Response{
 				StatusCode: 404,
 			}
 		}
+		// An update keeps the app's service principal (read on dogfood 2026-12-18), so
+		// its grants on jobs keep their key.
+		app.ServicePrincipalClientId = existing.ServicePrincipalClientId
+		app.ServicePrincipalId = existing.ServicePrincipalId
+		app.ServicePrincipalName = existing.ServicePrincipalName
 	} else {
 		name = app.Name
 		if name == "" {
@@ -338,10 +381,11 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 				Body:       "name is required",
 			}
 		}
-		// Check if app already exists on create
+		// Check if app already exists on create. An app that is DELETING still holds its
+		// name. The error is the real API's (seen on AWS, 2026-12-22).
 		if _, exists := s.Apps[name]; exists {
-			return apiError(409, "RESOURCE_ALREADY_EXISTS",
-				"An app with the same name already exists: "+name)
+			return apiError(http.StatusConflict, "ALREADY_EXISTS",
+				"Failed to create app "+name+". An app with the same name already exists.")
 		}
 		// Some workspaces reject a deployment source on CreateApp, so the fake does too:
 		// the CLI must pass source_code_path and git_source to the Deploy API only.
@@ -350,6 +394,11 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 				"Setting deployment_source on CreateApp is not enabled in this workspace")
 		}
 	}
+
+	// The test workspaces accept compute_type and drop it: no read returns it, nor
+	// effective_compute_type (seen on AWS, 2026-12-22).
+	app.ComputeType = ""
+	app.ForceSendFields = slices.DeleteFunc(app.ForceSendFields, func(f string) bool { return f == "ComputeType" })
 
 	// A no_compute app is created without running compute, so on cloud it
 	// reports an UNAVAILABLE application status until it is started.
@@ -418,8 +467,14 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 		if level == "IS_OWNER" {
 			level = "CAN_MANAGE"
 		}
+		// Dogfood keys the grant by the service principal's application ID and shows its
+		// name as the display name (read 2026-12-18), so a job permission that names the
+		// app's service_principal_client_id is the same entry. What the grant does to a job
+		// that the service principal owns isn't modeled: only an admin can make it the
+		// owner, so it wasn't read.
 		s.upsertPermission("jobs", res.Job.Id, iam.AccessControlResponse{
-			ServicePrincipalName: app.ServicePrincipalName,
+			ServicePrincipalName: app.ServicePrincipalClientId,
+			DisplayName:          app.ServicePrincipalName,
 			AllPermissions: []iam.Permission{{
 				PermissionLevel: level,
 				ForceSendFields: []string{"Inherited"},

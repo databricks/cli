@@ -264,7 +264,7 @@ func TestSchemaOwnerPropertyBackendDefault(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			changes := deployplan.Changes{tt.field: tt.ch}
-			require.NoError(t, addPerFieldActions(t.Context(), adapter, changes, nil, nil, nil))
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, nil, changes, nil, nil, nil))
 			assert.Equal(t, tt.expected, tt.ch.Action)
 			if tt.expected == deployplan.Skip {
 				assert.Equal(t, deployplan.ReasonBackendDefault, tt.ch.Reason)
@@ -357,7 +357,7 @@ func TestRemoteAlreadySetGuards(t *testing.T) {
 			adapter, ok := adapters[tt.resource]
 			require.True(t, ok)
 			changes := deployplan.Changes{tt.field: tt.ch}
-			err := addPerFieldActions(t.Context(), adapter, changes, nil, nil, nil)
+			err := addPerFieldActions(t.Context(), adapter, nil, changes, nil, nil, nil)
 			require.NoError(t, err)
 			assert.Equal(t, tt.expectedAction, tt.ch.Action)
 			if tt.expectedReason != "" {
@@ -424,7 +424,7 @@ func TestFollowsParentRename(t *testing.T) {
 			parentRenames := map[string]*deployplan.ChangeDesc{
 				tt.field: {Action: deployplan.Update, ChangesID: true, Reason: "id_changes", Old: "s_old", New: "s_new", Remote: "s_old"},
 			}
-			require.NoError(t, addPerFieldActions(t.Context(), adapter, deployplan.Changes{tt.field: ch}, nil, nil, parentRenames))
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, nil, deployplan.Changes{tt.field: ch}, nil, nil, parentRenames))
 			assert.Equal(t, tt.expectedAction, ch.Action)
 			assert.Equal(t, tt.changesID, ch.ChangesID)
 		})
@@ -552,7 +552,7 @@ func TestRecreateBackendDefault(t *testing.T) {
 			adapter, ok := adapters[tt.resource]
 			require.True(t, ok)
 			changes := deployplan.Changes{tt.field: tt.ch}
-			require.NoError(t, addPerFieldActions(t.Context(), adapter, changes, nil, nil, nil))
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, nil, changes, nil, nil, nil))
 			assert.Equal(t, tt.expectedAction, tt.ch.Action)
 			if tt.expectedReason != "" {
 				assert.Equal(t, tt.expectedReason, tt.ch.Reason)
@@ -683,7 +683,7 @@ func TestScalarZeroChange(t *testing.T) {
 			adapter, ok := adapters["clusters"]
 			require.True(t, ok)
 			changes := deployplan.Changes{tt.field: tt.ch}
-			require.NoError(t, addPerFieldActions(t.Context(), adapter, changes, nil, nil, nil))
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, nil, changes, nil, nil, nil))
 			assert.Equal(t, tt.expectedAction, tt.ch.Action)
 			if tt.expectedReason != "" {
 				assert.Equal(t, tt.expectedReason, tt.ch.Reason)
@@ -766,6 +766,18 @@ func TestLookupReferencePreDeploy_ImportedID(t *testing.T) {
 	}
 }
 
+// The plan and validate (checkReference) reject a reference to a missing field with the same
+// error.
+func TestLookupReferencePreDeploy_UnknownField(t *testing.T) {
+	b := bundleWithSkippedJobRun(t, &dresources.JobRunRemote{RunId: 123})
+	ref := jobRunKey + ".non_existent"
+
+	_, err := b.LookupReferencePreDeploy(t.Context(), structpath.MustParsePath(ref))
+
+	require.EqualError(t, err, `resource type "job_runs" has no field "non_existent"`)
+	assert.Equal(t, err, checkReference(b.Adapters, map[string]bool{jobRunKey: true}, ref))
+}
+
 // jobRunResultStateAction classifies the result_state drift of a run in the given
 // state. Old == New because a deploy records the outcome it asked for, and only
 // the remote says whether the run reached it.
@@ -781,7 +793,7 @@ func jobRunResultStateAction(t *testing.T, state *jobs.RunState) *deployplan.Cha
 		Remote: state.ResultState,
 	}}
 
-	require.NoError(t, addPerFieldActions(t.Context(), adapters["job_runs"], changes, nil, remote, nil))
+	require.NoError(t, addPerFieldActions(t.Context(), adapters["job_runs"], nil, changes, nil, remote, nil))
 	return changes["result_state"]
 }
 
@@ -860,7 +872,7 @@ func bundleWithSkippedJobRun(t *testing.T, remote *dresources.JobRunRemote) *Dep
 	return b
 }
 
-func TestShouldSkipRemoteAddition(t *testing.T) {
+func TestFindRemoteAdditionGate(t *testing.T) {
 	// Rules mirror clusters/jobs ignore_remote_additions in clusters.yml and jobs.yml, but the
 	// test is deliberately self-contained so edits to those files don't break it. The real wiring
 	// is covered by acceptance/bundle/resources/cluster_policies/*.
@@ -976,11 +988,8 @@ func TestShouldSkipRemoteAddition(t *testing.T) {
 			require.NoError(t, err)
 
 			change := tt.change
-			reason, ok := shouldSkipRemoteAddition(cfg, path, &change, tt.state)
+			_, _, _, ok := findRemoteAdditionGate(cfg, path, &change, tt.state)
 			assert.Equal(t, tt.expected, ok)
-			if tt.expected {
-				assert.Equal(t, deployplan.ReasonRemoteAddition, reason)
-			}
 		})
 	}
 }
@@ -1055,7 +1064,7 @@ func TestLadderBackendDefaultBeforeRemoteAddition(t *testing.T) {
 		// config-absent (Old==New==nil), present in remote: matches both rules.
 		"enable_elastic_disk": &deployplan.ChangeDesc{Remote: true},
 	}
-	require.NoError(t, addPerFieldActions(t.Context(), adapter, changes, newState, nil, nil))
+	require.NoError(t, addPerFieldActions(t.Context(), adapter, nil, changes, newState, nil, nil))
 	assert.Equal(t, deployplan.Skip, changes["enable_elastic_disk"].Action)
 	assert.Equal(t, deployplan.ReasonBackendDefault, changes["enable_elastic_disk"].Reason)
 }
@@ -1076,7 +1085,7 @@ func TestInternalIDChangesAreSkipped(t *testing.T) {
 		} {
 			t.Run(tt.resource+" "+name, func(t *testing.T) {
 				changes := deployplan.Changes{tt.field: ch}
-				require.NoError(t, addPerFieldActions(t.Context(), adapters[tt.resource], changes, nil, nil, nil))
+				require.NoError(t, addPerFieldActions(t.Context(), adapters[tt.resource], nil, changes, nil, nil, nil))
 				assert.Equal(t, deployplan.Skip, changes[tt.field].Action)
 			})
 		}

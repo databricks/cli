@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
+	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
@@ -237,6 +238,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	if err != nil {
 		return nil, err
 	}
+
+	b.ClusterPolicies = clusterpolicy.NewLoader(client.ClusterPolicies)
+	policies := newClusterPolicies(b.ClusterPolicies, !b.SkipClusterPolicyWarnings)
 
 	// We're processing resources in DAG order because we're resolving references (that can be resolved at plan stage).
 	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
@@ -515,7 +519,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			return false
 		}
 
-		err = addPerFieldActions(ctx, adapter, entry.Changes, sv.Value, remoteState, parentRenames)
+		err = addPerFieldActions(ctx, adapter, policies, entry.Changes, sv.Value, remoteState, parentRenames)
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: classifying changes: %w", errorPrefix, err))
 			return false
@@ -681,7 +685,7 @@ func prepareChanges(ctx context.Context, adapter *dresources.Adapter, localDiff,
 	return m, nil
 }
 
-func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, changes deployplan.Changes, newState, remoteState any, parentRenames map[string]*deployplan.ChangeDesc) error {
+func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, policies *clusterPolicies, changes deployplan.Changes, newState, remoteState any, parentRenames map[string]*deployplan.ChangeDesc) error {
 	cfg := adapter.ResourceConfig()
 	generatedCfg := adapter.GeneratedResourceConfig()
 
@@ -764,7 +768,7 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 			// above recreate: a policy-supplied field must not trigger a delete+create. And after
 			// backend_default (both share the Old==nil,New==nil,Remote!=nil shape) so known defaults
 			// keep their own reason for config-remote-sync (#6631). See shouldSkipRemoteAddition.
-		} else if reason, ok := shouldSkipRemoteAddition(cfg, path, ch, newState); ok {
+		} else if reason, ok := shouldSkipRemoteAddition(ctx, cfg, policies, path, ch, newState); ok {
 			ch.Action = deployplan.Skip
 			ch.Reason = reason
 		} else if recreate {
@@ -1391,7 +1395,8 @@ func shouldSkipNormalized(cfg *dresources.ResourceLifecycleConfig, path *structp
 // server-side — "fixed" elements always, "defaultValue" elements when the request sets
 // apply_policy_default_values — so the remote spec is legitimately a superset of what the
 // bundle declares. See acceptance/bundle/resources/jobs/cluster_policy (fixed_addition, default_flag)
-// for the measured backend behavior.
+// for the measured backend behavior. That gate is checked against the policy itself, so a
+// value no element supplies any more is drift again; see classifyPolicyAddition.
 //
 // Suppressed values are never echoed back on write: an update sends the config spec as-is
 // and the backend re-supplies the policy values.
@@ -1403,11 +1408,24 @@ func shouldSkipNormalized(cfg *dresources.ResourceLifecycleConfig, path *structp
 // after-backend_default part is load-bearing: the cluster rule is root-level so it also
 // matches known backend defaults; classifying those as backend_default first keeps
 // remote_addition to genuine, unrecognized additions. config-remote-sync relies on this — it
-// captures remote_addition entries but excludes backend defaults, so mislabeling a default as
-// remote_addition would sync it into config (#6631).
-func shouldSkipRemoteAddition(cfg *dresources.ResourceLifecycleConfig, path *structpath.PathNode, ch *deployplan.ChangeDesc, newState any) (string, bool) {
-	if cfg == nil || ch.Old != nil || ch.New != nil || ch.Remote == nil {
+// captures remote_addition and set_by_policy entries but excludes backend defaults, so
+// mislabeling a default as either would sync it into config (#6631).
+func shouldSkipRemoteAddition(ctx context.Context, cfg *dresources.ResourceLifecycleConfig, policies *clusterPolicies, path *structpath.PathNode, ch *deployplan.ChangeDesc, newState any) (string, bool) {
+	rule, object, gate, ok := findRemoteAdditionGate(cfg, path, ch, newState)
+	if !ok {
 		return "", false
+	}
+	if policyID, isPolicy := gate.(string); isPolicy && rule.WhenSet.String() == clusterPolicyGate {
+		return policies.classifyPolicyAddition(ctx, cfg, policyID, object, path, path.SkipPrefix(rule.Field.Len()), ch.Remote)
+	}
+	return deployplan.ReasonRemoteAddition, true
+}
+
+// findRemoteAdditionGate returns the rule a remote-only addition at path falls under, the
+// gated object from the config and the value of its gate.
+func findRemoteAdditionGate(cfg *dresources.ResourceLifecycleConfig, path *structpath.PathNode, ch *deployplan.ChangeDesc, newState any) (dresources.RemoteAdditionRule, any, any, bool) {
+	if cfg == nil || ch.Old != nil || ch.New != nil || ch.Remote == nil {
+		return dresources.RemoteAdditionRule{}, nil, nil, false
 	}
 	for _, rule := range cfg.IgnoreRemoteAdditions {
 		if !path.HasPatternPrefix(rule.Field) {
@@ -1428,9 +1446,9 @@ func shouldSkipRemoteAddition(cfg *dresources.ResourceLifecycleConfig, path *str
 		if err != nil || allEmpty(value) {
 			continue
 		}
-		return deployplan.ReasonRemoteAddition, true
+		return rule, object, value, true
 	}
-	return "", false
+	return dresources.RemoteAdditionRule{}, nil, nil, false
 }
 
 // recreateOrBackendDefault decides the action for a change that matched a
@@ -1624,14 +1642,36 @@ func splitResourcePath(path *structpath.PathNode) (string, *structpath.PathNode)
 	return path.Prefix(3).String(), path.SkipPrefix(3)
 }
 
-func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {
+// referenceTarget splits a reference path into the target resource key, its resource type and the
+// field path, translated from Terraform-style naming to DABs naming (e.g. "task" → "tasks",
+// "git_source.branch" → "git_source.git_branch"; a no-op for DABs paths). It returns an error for
+// a Terraform-only field with no DABs equivalent.
+func referenceTarget(path *structpath.PathNode) (string, string, *structpath.PathNode, error) {
 	targetResourceKey, fieldPath := splitResourcePath(path)
 	targetGroup := config.GetResourceTypeFromKey(targetResourceKey)
-
-	// Translate Terraform-style field paths to DABs naming (e.g. "task" → "tasks",
-	// "git_source.branch" → "git_source.git_branch"). No-op for already-DABs paths.
-	// Returns an error for paths that are Terraform-only with no DABs equivalent.
 	fieldPath, err := terraform_dabs_map.TerraformPathToDABs(targetGroup, fieldPath)
+	return targetResourceKey, targetGroup, fieldPath, err
+}
+
+// checkReferenceFieldExists returns the error for a reference to a field that the target resource
+// type has neither in its state nor in its remote type, so no deploy can resolve it. The id is
+// always available. fieldPath is the field in DABs naming (see referenceTarget), relative to the
+// node; the error names the field as the reference path writes it, relative to the resource, so a
+// reference into permissions or grants reads "resource type "jobs" has no field
+// "permissions[0].nope"".
+func checkReferenceFieldExists(adapter *dresources.Adapter, fieldPath, path *structpath.PathNode) error {
+	if fieldPath.String() == "id" {
+		return nil
+	}
+	if structaccess.ValidatePath(adapter.StateType(), fieldPath) == nil || structaccess.ValidatePath(adapter.RemoteType(), fieldPath) == nil {
+		return nil
+	}
+	resourceType, _ := path.SkipPrefix(1).Prefix(1).StringKey()
+	return fmt.Errorf("resource type %q has no field %q", resourceType, path.SkipPrefix(3).String())
+}
+
+func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {
+	targetResourceKey, _, fieldPath, err := referenceTarget(path)
 	if err != nil {
 		return nil, err
 	}
@@ -1690,13 +1730,13 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 		return nil, fmt.Errorf("internal error: %s: %w", targetResourceKey, err)
 	}
 
+	if err := checkReferenceFieldExists(adapter, fieldPath, path); err != nil {
+		return nil, err
+	}
+
 	configValidErr := structaccess.ValidatePath(reflect.TypeOf(localConfig), fieldPath)
 	remoteValidErr := structaccess.ValidatePath(adapter.RemoteType(), fieldPath)
 	// Note: using adapter.RemoteType() over reflect.TypeOf(remoteState) because remoteState might be untyped nil
-
-	if configValidErr != nil && remoteValidErr != nil {
-		return nil, fmt.Errorf("schema mismatch: %w; %w", configValidErr, remoteValidErr)
-	}
 
 	if configValidErr == nil && remoteValidErr != nil {
 		// The field is only present in local schema; it must be resolved here.
@@ -2059,17 +2099,30 @@ func ExtractReferences(root dyn.Value, node string, stateType reflect.Type) (map
 }
 
 func extractReferences(root dyn.Value, node string, stateType reflect.Type) (map[string]string, error) {
-	nodeType := config.GetResourceTypeFromKey(node)
 	refs := make(map[string]string)
+	err := walkReferences(root, node, stateType, func(_ dyn.Path, fieldPath *structpath.PathNode, _ dyn.Value, ref dynvar.Ref) {
+		// Store the original string that contains references, not individual references.
+		refs[fieldPath.String()] = ref.Str
+	})
+	if err != nil {
+		return nil, err
+	}
+	return refs, nil
+}
+
+// walkReferences calls fn for every value with references in the config subtree rooted at node
+// that extractReferences keeps, with its path in the config and its field path within the resource.
+func walkReferences(root dyn.Value, node string, stateType reflect.Type, fn func(path dyn.Path, fieldPath *structpath.PathNode, v dyn.Value, ref dynvar.Ref)) error {
+	nodeType := config.GetResourceTypeFromKey(node)
 
 	path, err := dyn.NewPathFromString(node)
 	if err != nil {
-		return nil, fmt.Errorf("internal error: bad node key: %q: %w", node, err)
+		return fmt.Errorf("internal error: bad node key: %q: %w", node, err)
 	}
 
 	val, err := dyn.GetByPath(root, path)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	err = dyn.WalkReadOnly(val, func(p dyn.Path, v dyn.Value) error {
@@ -2098,15 +2151,14 @@ func extractReferences(root dyn.Value, node string, stateType reflect.Type) (map
 		// reference it carries cannot resolve into state and is not a dependency here. Such
 		// references are still resolved earlier during initialize.
 		if structaccess.ValidatePath(stateType, fieldPath) == nil {
-			// Store the original string that contains references, not individual references.
-			refs[fieldPath.String()] = ref.Str
+			fn(slices.Clone(fullPath), fieldPath, v, ref)
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("parsing refs: %w", err)
+		return fmt.Errorf("parsing refs: %w", err)
 	}
-	return refs, nil
+	return nil
 }
 
 // dynPathToStructPath converts a dyn.Path to a structpath.PathNode.
