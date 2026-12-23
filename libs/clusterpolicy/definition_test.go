@@ -136,3 +136,23 @@ func TestDefinitionElementChanged(t *testing.T) {
 	assert.True(t, definition.ElementChanged(path, false, Definition{"spark_version": {Type: "fixed", Value: "15.4.x-scala2.12"}}))
 	assert.False(t, definition.ElementChanged(path, false, definition))
 }
+
+// The policy may name a mode by the alias the cluster reports under another name.
+func TestDefinitionDataSecurityModeAliases(t *testing.T) {
+	path := structpath.MustParsePath("data_security_mode")
+	fixed := Definition{"data_security_mode": {Type: "fixed", Value: "DATA_SECURITY_MODE_STANDARD"}}
+	assert.False(t, fixed.ConflictsWithFixedValue(path, "USER_ISOLATION", false))
+	assert.True(t, fixed.ConflictsWithFixedValue(path, "SINGLE_USER", false))
+	auto := Definition{"data_security_mode": {Type: "fixed", Value: "DATA_SECURITY_MODE_AUTO"}}
+	assert.False(t, auto.ConflictsWithFixedValue(path, "SINGLE_USER", false))
+	assert.False(t, auto.ConflictsWithFixedValue(path, "USER_ISOLATION", false))
+
+	defaulted := Definition{"data_security_mode": {Type: "allowlist", DefaultValue: "DATA_SECURITY_MODE_DEDICATED"}}
+	valueType, ok := defaulted.PolicyValueType(path, "SINGLE_USER", true)
+	assert.True(t, ok)
+	assert.Equal(t, ValueTypeDefault, valueType)
+	_, ok = defaulted.PolicyValueType(path, "USER_ISOLATION", true)
+	assert.False(t, ok)
+	// The alias is only for data_security_mode.
+	assert.True(t, Definition{"custom_tags.Mode": {Type: "fixed", Value: "DATA_SECURITY_MODE_STANDARD"}}.ConflictsWithFixedValue(structpath.MustParsePath("custom_tags.Mode"), "USER_ISOLATION", false))
+}

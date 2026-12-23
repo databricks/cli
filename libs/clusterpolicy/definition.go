@@ -3,6 +3,7 @@ package clusterpolicy
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -97,7 +98,7 @@ const (
 // PolicyValueType is IsPolicyValue that also says which kind of element determines the
 // value: ValueTypeFixed or ValueTypeDefault.
 func (d Definition) PolicyValueType(path *structpath.PathNode, value any, applyDefaults bool) (string, bool) {
-	return d.element(path, applyDefaults).policyValueType(value, applyDefaults)
+	return d.element(path, applyDefaults).policyValueType(attributeOf(path), value, applyDefaults)
 }
 
 // ConflictsWithFixedValue reports whether the attribute at path has a fixed element whose
@@ -106,7 +107,34 @@ func (d Definition) PolicyValueType(path *structpath.PathNode, value any, applyD
 // of the policy fixed.
 func (d Definition) ConflictsWithFixedValue(path *structpath.PathNode, value any, applyDefaults bool) bool {
 	element := d.element(path, applyDefaults)
-	return element.Type == "fixed" && !ValueEquals(element.Value, value)
+	return element.Type == "fixed" && !attributeValueEquals(attributeOf(path), element.Value, value)
+}
+
+// dataSecurityModeAliases lists the modes a cluster reports for the data_security_mode
+// names a policy can use, as the clusters resource accepts them in place of each other.
+var dataSecurityModeAliases = map[string][]string{
+	"DATA_SECURITY_MODE_STANDARD":  {"USER_ISOLATION"},
+	"DATA_SECURITY_MODE_DEDICATED": {"SINGLE_USER"},
+	"DATA_SECURITY_MODE_AUTO":      {"SINGLE_USER", "USER_ISOLATION"},
+}
+
+// attributeValueEquals is ValueEquals that also matches a cluster's data_security_mode
+// against the alias the policy names.
+func attributeValueEquals(attribute string, policyValue, value any) bool {
+	if ValueEquals(policyValue, value) {
+		return true
+	}
+	if attribute != "data_security_mode" {
+		return false
+	}
+	mode, _ := policyValue.(string)
+	reported, _ := value.(string)
+	return slices.Contains(dataSecurityModeAliases[mode], reported)
+}
+
+func attributeOf(path *structpath.PathNode) string {
+	indexed, _ := attributes(path)
+	return indexed
 }
 
 // ElementChanged reports whether d has another element for the attribute at path than
@@ -153,12 +181,12 @@ func (d Definition) ResolvesSparkVersion(applyDefaults bool) (string, bool) {
 	return ValueTypeDefault, true
 }
 
-func (e Element) policyValueType(value any, applyDefaults bool) (string, bool) {
+func (e Element) policyValueType(attribute string, value any, applyDefaults bool) (string, bool) {
 	if e.Type == "fixed" {
 		return ValueTypeFixed, true
 	}
 	expected := e.EffectiveValue(applyDefaults)
-	if expected != nil && ValueEquals(expected, value) {
+	if expected != nil && attributeValueEquals(attribute, expected, value) {
 		return ValueTypeDefault, true
 	}
 	return "", false

@@ -28,10 +28,9 @@ const clusterPolicyGate = "policy_id"
 
 // remoteClusterPolicyPrefix names the plan-only graph node that reads a cluster policy the
 // bundle doesn't manage, so that the resources using it are planned after the read. These
-// nodes are never plan entries. A policy key cannot contain ".", but the permissions of a
-// policy keyed __remote are at resources.cluster_policies.__remote.permissions, so the
-// planner also checks that a node is not a plan entry.
-const remoteClusterPolicyPrefix = "resources.cluster_policies.__remote."
+// nodes are never plan entries; they are outside "resources.", so no plan entry can share a
+// name with one.
+const remoteClusterPolicyPrefix = "remote.cluster_policies."
 
 // clusterPolicies finds the definitions a plan checks remote-only cluster values against.
 //
@@ -203,7 +202,9 @@ func clusterPolicyKeys(state map[string]dstate.ResourceEntry, inBundle func(key 
 	keys := make(map[string]string)
 	shared := make(map[string]bool)
 	for key, entry := range state {
-		if !strings.HasPrefix(key, "resources.cluster_policies.") || entry.ID == "" || !inBundle(key) {
+		// A policy's permissions entry is under its key too, with ID /cluster-policies/<id>.
+		name, ok := strings.CutPrefix(key, "resources.cluster_policies.")
+		if !ok || strings.Contains(name, ".") || entry.ID == "" || !inBundle(key) {
 			continue
 		}
 		if _, ok := keys[entry.ID]; ok {
@@ -283,7 +284,9 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 	applyDefaults, _ := structaccess.Get(spec, structpath.NewStringKey(nil, "apply_policy_default_values"))
 	// Only the plan accepts any version here: config-remote-sync must still write back a
 	// version picked in the UI. A version rule this deploy changes does not rewrite the job's
-	// version, so the version is reported then.
+	// version, so the version is reported then. The resolved version cannot be compared, so a
+	// version left by an earlier rule goes unnoticed in any later plan: after a failed job
+	// update, a deploy of the policy alone, an edit outside the bundle or a literal-ID cycle.
 	if valueType, ok := definition.ResolvesSparkVersion(applyDefaults == true); ok && relPath.String() == "spark_version" {
 		if planned.current != nil && definition.ElementChanged(relPath, applyDefaults == true, planned.current) {
 			return "", "", false

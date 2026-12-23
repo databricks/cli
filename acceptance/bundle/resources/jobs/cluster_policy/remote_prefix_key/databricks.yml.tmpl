@@ -6,8 +6,8 @@ workspace:
 
 resources:
   cluster_policies:
-    # Its permissions node is named like the planner's own nodes for policies outside the
-    # bundle: resources.cluster_policies.__remote.<policy ID>.
+    # Its permissions node, resources.cluster_policies.__remote.permissions, once matched the
+    # name of the planner's own nodes for policies outside the bundle.
     __remote:
       name: test-policy-$UNIQUE_NAME
       permissions:
