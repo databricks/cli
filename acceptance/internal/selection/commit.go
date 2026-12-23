@@ -37,28 +37,42 @@ func TestName(dir string) string {
 	return testAcceptName + "/" + dir
 }
 
+// invariantRoot is the dir of the invariant suites, bundle/invariant.
+var invariantRoot = strings.TrimSuffix(invariantDirPrefix, "/")
+
 // namePath returns the path under acceptance/ that a go test name stands for, the inverse of
 // TestName: "" for a bare TestAccept (every test), bundle/invariant for a bare TestInvariant.
-// TestAccept/bundle/invariant/<suite>, the name the suites had when TestAccept ran them, stands
-// for the same path as TestInvariant/<suite>. ok is false for a name of any other go test.
-func namePath(name string) (path string, ok bool) {
-	invariantRoot := strings.TrimSuffix(invariantDirPrefix, "/")
+// invariant is set for a TestInvariant name, which selects only the suites, as a TestAccept
+// name selects only the other dirs. ok is false for a name of any other go test.
+func namePath(name string) (path string, invariant, ok bool) {
 	for _, suite := range []struct{ name, root string }{{testAcceptName, ""}, {testInvariantName, invariantRoot}} {
 		rest, ok := strings.CutPrefix(name, suite.name)
 		if !ok || (rest != "" && !strings.HasPrefix(rest, "/")) {
 			continue
 		}
 		rest = strings.Trim(rest, "/")
+		invariant := suite.name == testInvariantName
 		switch {
 		case suite.root == "":
-			return rest, true
+			return rest, invariant, true
 		case rest == "":
-			return suite.root, true
+			return suite.root, invariant, true
 		default:
-			return suite.root + "/" + rest, true
+			return suite.root + "/" + rest, invariant, true
 		}
 	}
-	return "", false
+	return "", false, false
+}
+
+// RenamedInvariantName returns the name to use instead of name if name is one the invariant
+// suites had when TestAccept ran them: TestAccept/bundle/invariant/no_drift is now
+// TestInvariant/no_drift. Such a name selects nothing.
+func RenamedInvariantName(name string) (string, bool) {
+	rest, ok := strings.CutPrefix(name, testAcceptName+"/"+invariantRoot)
+	if !ok || (rest != "" && !strings.HasPrefix(rest, "/")) {
+		return "", false
+	}
+	return testInvariantName + rest, true
 }
 
 // CommitName is one test name from a commit message line, with the cloud it was named for.
@@ -176,7 +190,7 @@ func (n Named) add(dir string, filters []string, exact bool) {
 //     acceptance directory, read for the variants each dir runs, so a misspelled key or value
 //     is reported rather than selecting every variant or none;
 //   - "TestInvariant", "TestInvariant/<suite>" and their variants: the same for the invariant
-//     suites, as TestName names them.
+//     suites, as TestName names them. A TestAccept name selects none of them.
 func ResolveNames(root string, names []string, testDirs map[string]bool) (Named, []string) {
 	named := Named{}
 	var unmatched []string
@@ -189,13 +203,15 @@ func ResolveNames(root string, names []string, testDirs map[string]bool) (Named,
 }
 
 func resolveName(root, name string, testDirs map[string]bool, named Named) bool {
-	rest, ok := namePath(name)
+	rest, invariant, ok := namePath(name)
 	if !ok {
 		return false
 	}
-
 	found := false
 	for dir := range testDirs {
+		if !runsDir(testDirs, dir, invariant) {
+			continue
+		}
 		if rest == "" || dir == rest || strings.HasPrefix(dir, rest+"/") {
 			named.add(dir, nil, rest != "" && dir == rest)
 			found = true
@@ -208,7 +224,7 @@ func resolveName(root, name string, testDirs map[string]bool, named Named) bool 
 	// The longest test dir the name starts with, followed by the variant.
 	for i := strings.LastIndex(rest, "/"); i > 0; i = strings.LastIndex(rest[:i], "/") {
 		dir := rest[:i]
-		if !testDirs[dir] {
+		if !runsDir(testDirs, dir, invariant) {
 			continue
 		}
 		filters := strings.Split(rest[i+1:], "/")
@@ -219,6 +235,12 @@ func resolveName(root, name string, testDirs map[string]bool, named Named) bool 
 		return true
 	}
 	return false
+}
+
+// runsDir reports whether dir is in testDirs and run by TestInvariant if invariant is set, by
+// TestAccept if not.
+func runsDir(testDirs map[string]bool, dir string, invariant bool) bool {
+	return testDirs[dir] && strings.HasPrefix(dir, invariantDirPrefix) == invariant
 }
 
 // hasAll reports whether every KEY=value filter is literally in envset. Unlike MatchesFilters,
@@ -266,6 +288,10 @@ type CommitSelection struct {
 	Matched   []string
 	Unmatched []string
 
+	// Renamed lists the old names of invariant suites (RenamedInvariantName), which select
+	// nothing either but have a name to use instead.
+	Renamed []string
+
 	// Rejected lists the lines with a cloud prefix that were not read as test names (see
 	// ParseCommitMessage).
 	Rejected []string
@@ -285,6 +311,10 @@ func (c CommitSelection) Warnings() []string {
 	var warnings []string
 	for _, name := range c.Unmatched {
 		warnings = append(warnings, fmt.Sprintf("%q in the last commit message matches no acceptance test", name))
+	}
+	for _, name := range c.Renamed {
+		newName, _ := RenamedInvariantName(name)
+		warnings = append(warnings, fmt.Sprintf("%q in the last commit message matches no acceptance test: the invariant suites run in TestInvariant, use %q", name, newName))
 	}
 	for _, line := range c.Rejected {
 		warnings = append(warnings, fmt.Sprintf("ignoring %q in the last commit message: every word after the cloud prefix must be a test name such as TestAccept/<path> or TestInvariant/<suite>", line))
@@ -314,11 +344,19 @@ func FromCommitMessage(root string, testDirs map[string]bool, cloud string) (Com
 		}
 		_, unmatched = ResolveNames(root, unmatched, allDirs)
 	}
+	var renamed []string
+	unmatched = slices.DeleteFunc(unmatched, func(name string) bool {
+		_, ok := RenamedInvariantName(name)
+		if ok {
+			renamed = append(renamed, name)
+		}
+		return ok
+	})
 	where := "local"
 	if cloud != "" {
 		where = cloud
 	}
-	return CommitSelection{Named: named, Matched: matched, Unmatched: unmatched, Rejected: rejected, Where: where}, nil
+	return CommitSelection{Named: named, Matched: matched, Unmatched: unmatched, Renamed: renamed, Rejected: rejected, Where: where}, nil
 }
 
 // AllTestDirs returns the test dirs of both TestAccept and TestInvariant (FindTestDirs and

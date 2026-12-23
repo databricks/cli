@@ -27,6 +27,30 @@ func GetCommitMessage(ref string) (string, error) {
 // NamesTests reports whether message has a line naming acceptance tests to run on cloud: a
 // cloud prefix followed only by go test names, at least one of them an acceptance test.
 func NamesTests(message string) bool {
+	return slices.ContainsFunc(commitTestNames(message), isAcceptanceTestName)
+}
+
+// RenamedInvariantNames returns a hint for each name in the commit test lines of message that
+// the invariant suites had when TestAccept ran them, such as "TestAccept/bundle/invariant/no_drift
+// is now TestInvariant/no_drift". Such a name selects nothing (selection.RenamedInvariantName).
+func RenamedInvariantNames(message string) []string {
+	var hints []string
+	for _, name := range commitTestNames(message) {
+		rest, ok := strings.CutPrefix(name, oldInvariantName)
+		if ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+			hints = append(hints, name+" is now TestInvariant"+rest)
+		}
+	}
+	return hints
+}
+
+// oldInvariantName is what the invariant suites were named under when TestAccept ran them.
+const oldInvariantName = "TestAccept/bundle/invariant"
+
+// commitTestNames returns the go test names on the lines of message that name tests to run on
+// cloud: a cloud prefix followed only by go test names.
+func commitTestNames(message string) []string {
+	var names []string
 	for line := range strings.SplitSeq(message, "\n") {
 		m := commitTestLineRe.FindStringSubmatch(strings.TrimSpace(line))
 		if m == nil {
@@ -36,11 +60,9 @@ func NamesTests(message string) bool {
 		if slices.ContainsFunc(words, func(word string) bool { return !strings.HasPrefix(word, "Test") }) {
 			continue
 		}
-		if slices.ContainsFunc(words, isAcceptanceTestName) {
-			return true
-		}
+		names = append(names, words...)
 	}
-	return false
+	return names
 }
 
 // isAcceptanceTestName reports whether name is TestAccept or TestInvariant or one of their
