@@ -1,0 +1,13 @@
+$CLI postgres create-project proj-1 >> LOG.setup
+$CLI postgres create-endpoint projects/proj-1/branches/production ep-nowait >> LOG.setup
+$CLI postgres create-endpoint projects/proj-1/branches/production ep-wait >> LOG.setup
+rm -f "$OUT_REQUESTS"
+
+title "with --no-wait, the command starts the operation and gets it once"
+trace $CLI postgres delete-endpoint projects/proj-1/branches/production/endpoints/ep-nowait --no-wait
+
+title "without --no-wait, the command waits for the operation"
+trace $CLI postgres delete-endpoint projects/proj-1/branches/production/endpoints/ep-wait
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

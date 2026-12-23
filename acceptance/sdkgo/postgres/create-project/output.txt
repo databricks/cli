@@ -1,0 +1,57 @@
+
+=== with --no-wait, the command starts the operation and gets it once
+
+>>> [CLI] postgres create-project proj-nowait --no-wait
+{
+  "done": true,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.postgres.v1.ProjectOperationMetadata"
+  },
+  "name": "projects/proj-nowait/operations/[UUID][0]",
+  "response": {
+    "create_time": "[TIMESTAMP]",
+    "name": "projects/proj-nowait",
+    "project_id": "proj-nowait",
+    "uid": "[UUID][1]",
+    "update_time": "[TIMESTAMP]"
+  }
+}
+
+=== without --no-wait, the command waits for the operation and prints the project
+
+>>> [CLI] postgres create-project proj-wait
+{
+  "create_time": "[TIMESTAMP]",
+  "name": "projects/proj-wait",
+  "project_id": "proj-wait",
+  "uid": "[UUID][2]",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects",
+  "q": {
+    "project_id": "proj-nowait"
+  },
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-nowait/operations/[UUID][0]"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects",
+  "q": {
+    "project_id": "proj-wait"
+  },
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-wait/operations/[UUID][3]"
+}
