@@ -11,7 +11,7 @@ import_notebook "$root/transformations/silver/load" silver
 title "one library in a subfolder of root_path"
 PIPELINE_ID=$($CLI pipelines create --json "{\"name\": \"p1\", \"root_path\": \"$root\", \"libraries\": [
   {\"notebook\": {\"path\": \"$root/transformations/bronze/load\"}}]}" | jq -r .pipeline_id)
-trace $CLI bundle generate pipeline --existing-pipeline-id $PIPELINE_ID --key p1 --config-dir . --source-dir src 2>&1 | sort
+trace $CLI bundle generate pipeline --existing-pipeline-id $PIPELINE_ID --key p1 --config-dir . --source-dir src
 trace cat p1.pipeline.yml
 trace find.py '^src/'
 rm -rf src p1.pipeline.yml

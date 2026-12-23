@@ -2,3 +2,6 @@ Badness = "A notebook library inside the pipeline's root_path is saved twice: un
 
 # Nothing is deployed, so the DMS variant adds nothing.
 EnvMatrix.DMS = []
+
+# Files are downloaded in parallel.
+SortLines.saved_files = '^File successfully saved to '
