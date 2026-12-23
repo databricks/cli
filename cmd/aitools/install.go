@@ -15,10 +15,8 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
-	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
-	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
@@ -357,20 +355,16 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 			// STARTED events, relative to slower ones such as a canceled prompt.
 			auth.WaitAtExit = true
 
-			var outcomes []installer.AgentOutcome
-			var runErr error
-			defer func() {
-				installer.LogInstallEvent(ctx, plan, installer.InstallOpts{
-					Scope:        opts.Scope,
-					Experimental: opts.IncludeExperimental,
-				}, installer.ErrorCategory(installer.TopLevelFailure(runErr)), outcomes)
-			}()
-
-			outcomes, runErr = installer.ExecutePlan(ctx, installDeps(), src, plan, opts, rerun, jsonMode, nil)
-			// Auto-install keeps only the global scope up to date.
-			if scope == installer.ScopeGlobal && installer.AnyInstalled(outcomes) {
-				storeInstallConsent(ctx)
-			}
+			res, runErr := installer.Installer{
+				Plan:    plan,
+				Options: opts,
+				Rerun:   rerun,
+				Caller:  installer.CallerInstallCommand,
+				Quiet:   jsonMode,
+				Source:  src,
+				Deps:    installDeps(),
+			}.Run(ctx)
+			outcomes := res.Outcomes
 			for _, s := range deliverySteps(outcomes) {
 				funnel.step(ctx, s)
 			}
@@ -805,16 +799,4 @@ func pathCommand(goos string, rerun installer.InstallInvocation) string {
 	inv.Skills = ""
 	dir, _ := installer.CommandText(goos, inv, nil, "--skills=<names>", "--path=<dir>")
 	return dir
-}
-
-// storeInstallConsent records a global install as the user's consent to
-// installing the tools and keeping them up to date, unless the user answered
-// before: an earlier opt-out stays.
-func storeInstallConsent(ctx context.Context) {
-	previous, err := consent.GiveIfUnknown(ctx)
-	if err != nil {
-		log.Debugf(ctx, "Could not save the consent to install Databricks AI tools automatically: %v", err)
-		return
-	}
-	consent.Log(ctx, protos.AitoolsConsentOccasionInstall, consent.Given, previous)
 }

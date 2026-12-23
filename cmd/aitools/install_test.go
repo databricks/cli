@@ -1614,18 +1614,27 @@ func TestListStopsReportingRemovedPluginAfterFallbackInstall(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"), []byte(`{"plugins":{}}`), 0o600))
 
 	claude := agents.ByName(agents.NameClaudeCode)
+	assert.False(t, installer.PluginAlreadyInstalled(t.Context(), claude, installer.ScopeGlobal))
+
 	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
 	fakeBinsOnPath(t)
 	setupInstallMock(t)
-	ctx := cmdio.MockDiscard(t.Context())
-	plan := installer.BuildPlan(t.Context(), installDeps(), []*agents.Agent{claude}, installer.ScopeGlobal, false, false)
-	_, err := installer.ExecutePlan(ctx, installDeps(), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installer.InstallInvocation{Scope: installer.ScopeGlobal}, true, nil)
+	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
+	_, err := installer.Installer{
+		Caller:  installer.CallerInstallCommand,
+		Plan:    installer.BuildPlan(t.Context(), installDeps(), []*agents.Agent{claude}, installer.ScopeGlobal, false, false),
+		Options: installer.InstallOptions{Scope: installer.ScopeGlobal},
+		Rerun:   installer.InstallInvocation{Scope: installer.ScopeGlobal},
+		Quiet:   true,
+		Deps:    installDeps(),
+	}.Run(ctx)
 	require.NoError(t, err)
 
 	dir, err := installer.GlobalSkillsDir(ctx)
 	require.NoError(t, err)
 	state, err := installer.LoadState(dir)
 	require.NoError(t, err)
+	assert.NotContains(t, state.Plugins, agents.NameClaudeCode)
 	var found bool
 	for _, e := range buildAgentEntries(ctx, map[string]*installer.InstallState{installer.ScopeGlobal: state}) {
 		if e.Name == agents.NameClaudeCode {
