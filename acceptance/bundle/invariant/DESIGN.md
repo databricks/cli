@@ -39,7 +39,13 @@ The suites have a `test.toml` and no `script`, so they are not among the dirs `s
 - The subset (`TESTS_SELECT_SUBSET_PCT`).
 - The regression report (`-regr-main`, `-regr-release`, `runRegression` in `regression_test.go`): it runs `TestAccept` and `TestInvariant` on the changed tests, with this branch's CLI and with each other CLI (see above), and lists the variants of both.
 
-Not covered yet: fault mode (`-faultcount`, `acceptance/internal/request_fault.go`) reruns `TestAccept`'s tests with one request failed; `TestInvariant` doesn't take part, so the suites get no fault runs. Supporting it is a follow-up.
+## Fault mode
+
+Fault mode (`-faultcount`, `-faultcountchanged`, `-faultseed`, `-fault`, see `acceptance/internal/request_fault.go`) runs each variant that passes again as subtests `fault_1`, `fault_2`, ... (`TestInvariant/no_drift/DMS=/INPUT_CONFIG=job.yml.tmpl/READPLAN=/fault_1`), through `runFaultRuns`, which `TestAccept` uses too. A fault run is a fresh variant (bundle dir, unique name, token) with one request of its clean run failed, and it must pass the same way: the invariant is the check, as there are no goldens.
+- Requests are told apart by the variant's token on the shared server, and named with its unique name and UUIDs replaced, so a fault names the same request in every run.
+- The config hooks' commands run in-process with `testserver.NoFaultHeader`, as the Terraform state replay does, so setup is never failed; the `bundle destroy` of the cleanup is the CLI under test and can be.
+- The in-memory transport emulates the `reset` and `eof-after` faults: a connection reset, or a body cut short.
+- `FaultInjection` and `FaultSkip` in the suites' `test.toml` apply as in `TestAccept`; `continue_293` has `FaultInjection = false`. With `-faultcountchanged`, only the first 50 changed variants get its count.
 
 ## How to Run
 

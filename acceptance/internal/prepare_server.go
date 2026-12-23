@@ -213,8 +213,7 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 	// use the default shared server.
 	if len(config.Server) == 0 && !recordRequests {
 		if faultRun != nil {
-			faultRun.attach(t, defaultServer.RequestFaults(token))
-			t.Cleanup(func() { defaultServer.RemoveRequestFaults(token) })
+			faultRun.AttachShared(t, defaultServer, token)
 		}
 		cfg := &sdkconfig.Config{
 			Host:  env.Get(t.Context(), "DATABRICKS_DEFAULT_HOST"),

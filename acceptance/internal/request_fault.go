@@ -231,6 +231,13 @@ func (r *FaultRun) attach(t *testing.T, faults *testserver.RequestFaults) bool {
 	return r.Planned != nil
 }
 
+// AttachShared arms the run on s, a server shared by tests, for the requests made with token
+// (see testserver.Server.RequestFaults), until the test ends.
+func (r *FaultRun) AttachShared(t *testing.T, s *testserver.Server, token string) {
+	r.attach(t, s.RequestFaults(token))
+	t.Cleanup(func() { s.RemoveRequestFaults(token) })
+}
+
 // Arm makes the testserver name requests with RequestKey, using replace. It must run once the
 // replacements are complete and before the test makes requests.
 func (r *FaultRun) Arm(replace func(string) string) {
