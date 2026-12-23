@@ -461,7 +461,7 @@ func renderFields(p palette, colorOn bool, v runView) string {
 	rows := []string{
 		field(p, "Run ID", link(colorOn, p.Blue, v.runID, v.dashboardURL)),
 	}
-	if runName := stripControl(v.runName); runName != "" {
+	if runName := textutil.EscapeControlOneLine(v.runName); runName != "" {
 		rows = append(rows, field(p, "Job Run Name", p.N12.Render(runName)))
 	}
 	if v.task != "" {

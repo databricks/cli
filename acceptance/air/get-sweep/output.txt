@@ -3,7 +3,7 @@
 Job Link: [DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]
 
 Sweep Run ID: 123
-Job Run Name: sweep-training
+Job Run Name: sweep-\ntraining
 Status:       RUNNING
 Total:        2
 Completed:    0
