@@ -153,7 +153,8 @@ func TestTrainerMLflowRunWarningScansPinnedCommit(t *testing.T) {
 func TestSourceChecksShareOneCodeSourceScan(t *testing.T) {
 	// The sentinel is gitignored, so a fresh listing of the repo cannot find it; only
 	// the scan's own listing can. Each check runs once, then the listing is swapped for
-	// one that names the sentinel, and the other check must use it.
+	// one that names the sentinel and the root path is pointed at a missing dir, so the
+	// other check finds the sentinel only by reusing the scan's resolution and listing.
 	const sentinelSource = "import torch\nimport mlflow\nmlflow.start_run(run_id=rid)\nargs = TrainingArguments(report_to=['mlflow'])\ntrainer.train()\n"
 	const sentinel = "sentinel/handoff.py"
 	swapListing := func(scan *codeSourceScan) {
@@ -170,6 +171,7 @@ func TestSourceChecksShareOneCodeSourceScan(t *testing.T) {
 
 		assert.Empty(t, missingTorchWarning(t.Context(), cfg, scan))
 		swapListing(scan)
+		cfg.CodeSource.Snapshot.RootPath = filepath.Join(t.TempDir(), "missing")
 		assert.Contains(t, trainerMLflowRunWarning(t.Context(), cfg, scan), sentinel)
 	})
 
@@ -183,7 +185,38 @@ func TestSourceChecksShareOneCodeSourceScan(t *testing.T) {
 
 		assert.Contains(t, trainerMLflowRunWarning(t.Context(), cfg, scan), "train.py")
 		swapListing(scan)
+		cfg.CodeSource.Snapshot.RootPath = filepath.Join(t.TempDir(), "missing")
 		assert.Contains(t, missingTorchWarning(t.Context(), cfg, scan), sentinel)
+	})
+}
+
+func TestCodeSourceScanRetriesAfterAFailure(t *testing.T) {
+	const source = "import mlflow\nmlflow.start_run(run_id=rid)\nargs = TrainingArguments(report_to=['mlflow'])\ntrainer.train()\n"
+
+	t.Run("failed resolve", func(t *testing.T) {
+		repo := newTestRepo(t)
+		writeRepoFile(t, repo, "train.py", source)
+		cfg := writeTorchRunConfig(t, repo, "")
+		scan := newCodeSourceScan(cfg, filepath.Join(repo, "run.yaml"))
+
+		cfg.CodeSource.Snapshot.RootPath = filepath.Join(t.TempDir(), "missing")
+		assert.Empty(t, trainerMLflowRunWarning(t.Context(), cfg, scan))
+		cfg.CodeSource.Snapshot.RootPath = "."
+		assert.Contains(t, trainerMLflowRunWarning(t.Context(), cfg, scan), "train.py")
+	})
+
+	t.Run("failed listing", func(t *testing.T) {
+		repo := newTestRepo(t)
+		writeRepoFile(t, repo, "train.py", source)
+		cfg := writeTorchRunConfig(t, repo, "")
+		scan := newCodeSourceScan(cfg, filepath.Join(repo, "run.yaml"))
+		require.True(t, scan.ensureResolved(t.Context()))
+
+		// Without .git, the resolved repo's ls-files fails.
+		require.NoError(t, os.Rename(filepath.Join(repo, ".git"), filepath.Join(repo, ".git-off")))
+		assert.Empty(t, trainerMLflowRunWarning(t.Context(), cfg, scan))
+		require.NoError(t, os.Rename(filepath.Join(repo, ".git-off"), filepath.Join(repo, ".git")))
+		assert.Contains(t, trainerMLflowRunWarning(t.Context(), cfg, scan), "train.py")
 	})
 }
 
