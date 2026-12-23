@@ -410,7 +410,72 @@ func TestAppUpdateMask_ComputeSizeFollowsBody(t *testing.T) {
 			mask := strings.Split(appUpdateMask(&apps.App{ComputeSize: tt.computeSize}, &PlanEntry{}), ",")
 			assert.Equal(t, tt.wantCompute, slices.Contains(mask, "compute_size"))
 			assert.Contains(t, mask, "description")
-			assert.Contains(t, mask, "compute_min_instances")
+		})
+	}
+}
+
+func TestAppUpdateMask_ComputeInstancesFollowBody(t *testing.T) {
+	tests := []struct {
+		name    string
+		app     apps.App
+		changes deployplan.Changes
+		wantMin bool
+		wantMax bool
+	}{
+		{
+			name:    "declared",
+			app:     apps.App{ComputeMinInstances: 1, ComputeMaxInstances: 3},
+			wantMin: true,
+			wantMax: true,
+		},
+		{
+			name:    "only compute_min_instances declared",
+			app:     apps.App{ComputeMinInstances: 1},
+			wantMin: true,
+			wantMax: false,
+		},
+		{
+			name:    "undeclared",
+			wantMin: false,
+			wantMax: false,
+		},
+		{
+			name:    "explicit zero",
+			app:     apps.App{ForceSendFields: []string{"ComputeMinInstances", "ComputeMaxInstances"}},
+			wantMin: true,
+			wantMax: true,
+		},
+		{
+			name: "removed from config",
+			changes: deployplan.Changes{
+				"compute_min_instances": {Action: deployplan.Update},
+				"compute_max_instances": {Action: deployplan.Update},
+			},
+			wantMin: true,
+			wantMax: true,
+		},
+		{
+			name:    "only compute_max_instances removed from config",
+			changes: deployplan.Changes{"compute_max_instances": {Action: deployplan.Update}},
+			wantMin: false,
+			wantMax: true,
+		},
+		{
+			name: "undeclared, remote-only values skipped",
+			changes: deployplan.Changes{
+				"compute_min_instances": {Action: deployplan.Skip},
+				"compute_max_instances": {Action: deployplan.Skip},
+			},
+			wantMin: false,
+			wantMax: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mask := strings.Split(appUpdateMask(&tt.app, &PlanEntry{Changes: tt.changes}), ",")
+			assert.Equal(t, tt.wantMin, slices.Contains(mask, "compute_min_instances"))
+			assert.Equal(t, tt.wantMax, slices.Contains(mask, "compute_max_instances"))
+			assert.Contains(t, mask, "description")
 		})
 	}
 }
