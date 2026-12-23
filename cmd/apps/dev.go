@@ -207,25 +207,25 @@ Examples:
 			select {
 			case err := <-viteErr:
 				bridge.Stop()
-				<-done
+				<-done //nolint:errcheck
 				return err
 			case err := <-done:
 				cmdio.LogString(ctx, "Bridge stopped")
 				if viteCmd.Process != nil {
 					_ = viteCmd.Process.Signal(os.Interrupt)
-					<-viteErr
+					<-viteErr //nolint:errcheck
 				}
 				return err
 			case <-sigChan:
 				cmdio.LogString(ctx, "\n🛑 Shutting down...")
 				bridge.Stop()
-				<-done
+				<-done //nolint:errcheck
 				if viteCmd.Process != nil {
 					if err := viteCmd.Process.Signal(os.Interrupt); err != nil {
 						cmdio.LogString(ctx, fmt.Sprintf("Failed to interrupt Vite: %v", err))
 						_ = viteCmd.Process.Kill()
 					}
-					<-viteErr
+					<-viteErr //nolint:errcheck
 				}
 				return nil
 			}

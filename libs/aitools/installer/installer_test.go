@@ -361,7 +361,7 @@ func TestInstallSkillToDirCancelsInFlightFetchesOnError(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		cancel()
 		select {
-		case <-errCh:
+		case <-errCh: //nolint:errcheck
 		case <-time.After(time.Second):
 		}
 		require.FailNow(t, "timed out waiting for errgroup cancellation")
