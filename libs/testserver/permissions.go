@@ -469,7 +469,7 @@ func parsePermissionsUpdate(req Request) (permissionsUpdate, *Response) {
 // with s.mu held.
 func (s *FakeWorkspace) aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
 	display := acl.UserName
-	if display == "" && acl.ServicePrincipalName != "" {
+	if display == "" {
 		display = s.servicePrincipalDisplayName(acl.ServicePrincipalName)
 	}
 

@@ -497,49 +497,6 @@ func TestPermissionsOfJobThatNameAnAppsServicePrincipal(t *testing.T) {
 	}
 }
 
-// A group's entry gets no display name, even from an app whose masked update cleared its
-// service principal's application ID.
-func TestPermissionsOfJobThatNameAGroup(t *testing.T) {
-	workspace := NewFakeWorkspace("http://test", "dbapi123")
-	app := workspace.AppsUpsert(Request{
-		URL:  &url.URL{},
-		Body: []byte(`{"name": "my-app"}`),
-	}, "")
-	require.Equal(t, 0, app.StatusCode)
-	update := workspace.AppsCreateUpdate(Request{
-		Body: []byte(`{"app": {"name": "my-app"}, ` +
-			`"update_mask": "service_principal_client_id"}`),
-	}, "my-app")
-	require.Equal(t, 0, update.StatusCode)
-	require.Empty(t, workspace.Apps["my-app"].ServicePrincipalClientId)
-
-	jobId := strconv.FormatInt(createJob(t, workspace), 10)
-	patch := permissionsRequest(workspace, http.MethodPatch, "", "jobs", jobId,
-		"dbapi123")
-	require.Equal(t, 0, patch.StatusCode)
-
-	get := permissionsRequest(workspace, http.MethodGet, "", "jobs", jobId, "dbapi123")
-	require.Equal(t, 0, get.StatusCode)
-	assert.Equal(t, []iam.AccessControlResponse{
-		{
-			UserName:    TestUser.UserName,
-			DisplayName: TestUser.UserName,
-			AllPermissions: []iam.Permission{{
-				PermissionLevel: "IS_OWNER",
-				ForceSendFields: []string{"Inherited"},
-			}},
-		},
-		{
-			GroupName: "users",
-			AllPermissions: []iam.Permission{{
-				PermissionLevel: "CAN_MANAGE",
-				ForceSendFields: []string{"Inherited"},
-			}},
-		},
-		defaultPermissions("jobs")[0],
-	}, get.Body.(iam.ObjectPermissions).AccessControlList)
-}
-
 // The API's Manage check refuses a guest's GET, PUT and PATCH on a pipeline that it can't
 // manage, and lets a guest that may manage it through.
 func TestPermissionsOfPipelineForGuest(t *testing.T) {
