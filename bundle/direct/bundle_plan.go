@@ -204,8 +204,11 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 }
 
 // CalculatePlan computes the deployment plan by comparing local config against remote state.
+// A non-empty selected (--select) narrows the plan with [deployplan.Plan.FilterToSelected]
+// before any resource is read, so only the selected resources and those that must change
+// with them are read remotely.
 // StateDB must already be open for read before calling this function.
-func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root) (*deployplan.Plan, error) {
+func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, selected []string) (*deployplan.Plan, error) {
 	b.StateDB.AssertOpenedForRead()
 
 	err := b.init(client)
@@ -227,6 +230,19 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 	if err := checkReferenceTargets(configRoot, plan); err != nil {
 		return nil, err
+	}
+
+	// The closure FilterToSelected follows depends only on DependsOn and on which entries are
+	// deletions, and makePlan has set both: the remote reads below never change them.
+	if len(selected) > 0 {
+		if err := plan.FilterToSelected(ctx, selected); err != nil {
+			return nil, err
+		}
+		// FilterToSelected keeps a live dependent of a selected deletion without its own
+		// dependencies, which makeGraph would reject; such a plan fails this check anyway.
+		if err := plan.CheckReferencesToDeleted(); err != nil {
+			return nil, err
+		}
 	}
 
 	g, err := makeGraph(plan)

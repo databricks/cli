@@ -1,0 +1,20 @@
+envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    title "Destroy"
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+replace_ids.py
+rm -f "$OUT_REQUESTS"
+
+# Planning a selection reads only the selected resources and their dependencies:
+# foo pulls in bar, and baz is never read.
+trace $CLI bundle plan --select jobs.foo
+trace print_requests.py --get --oneline --sort //jobs/get
+
+trace $CLI bundle plan --select jobs.baz
+trace print_requests.py --get --oneline --sort //jobs/get
