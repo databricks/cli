@@ -1,0 +1,1 @@
+* Warn about and ignore a resource's `id` set in the bundle configuration, as for internal fields such as `url`; `bundle run` and `bundle summary` used a user-set `id` before the resource was deployed. ([#8458](https://github.com/databricks/cli/pull/8458))

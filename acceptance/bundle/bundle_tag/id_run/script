@@ -1,0 +1,11 @@
+trace $CLI bundle deploy
+replace_ids.py
+# Add job foo with an id after bar is deployed: foo is not in the state yet.
+cat >> databricks.yml <<'YAML'
+    foo:
+      name: foo
+      id: 123
+YAML
+trace $CLI bundle summary
+trace musterr $CLI bundle run foo
+trace print_requests.py --nostamp //jobs/run-now
