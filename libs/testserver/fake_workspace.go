@@ -30,6 +30,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/disasterrecovery"
+	"github.com/databricks/databricks-sdk-go/service/domains"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
 	"github.com/databricks/databricks-sdk-go/service/networking"
 	"github.com/databricks/databricks-sdk-go/service/oauth2"
@@ -280,6 +281,9 @@ type FakeWorkspace struct {
 	// snapshots records immutable-snapshot content paths. Breaking the glass on a
 	// recorded path flips it dirty for good, as in the real API.
 	snapshots map[string]*snapshotRecord
+
+	Domains   map[string]domains.Domain
+	lakewatch lakewatchState
 
 	Jobs                  map[int64]jobs.Job
 	JobRuns               map[int64]jobs.Run
@@ -820,6 +824,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 				Region:      "us-west-2",
 			},
 		},
+		Domains:   map[string]domains.Domain{},
+		lakewatch: newLakewatchState(),
+
 		Tables:                map[string]catalog.TableInfo{},
 		Schemas:               map[string]catalog.SchemaInfo{},
 		RegisteredModels:      map[string]catalog.RegisteredModelInfo{},

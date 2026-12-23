@@ -1,0 +1,50 @@
+datasource_body() {
+  cat <<JSON
+{
+  "catalog_name": "main",
+  "schema_name": "logs",
+  "datasource_name": "$1",
+  "warehouse_id": "$TEST_DEFAULT_WAREHOUSE_ID",
+  "schedule": {"at_least_every": "15m"},
+  "autoloader": {
+    "location": "/Volumes/main/logs/events/$1",
+    "format": "AUTOLOADER_FORMAT_JSONL",
+    "raw_table": {"table_name": "${1}_raw"}
+  }
+}
+JSON
+}
+
+rule_body() {
+  cat <<JSON
+{
+  "catalog_name": "main",
+  "schema_name": "security",
+  "rule_name": "$1",
+  "severity": "High",
+  "fidelity": "FIDELITY_HIGH",
+  "schedule": {"at_least_every": "1h"},
+  "batch": {
+    "warehouse_id": "$TEST_DEFAULT_WAREHOUSE_ID",
+    "sql": {"query": "SELECT * FROM main.logs.$1 WHERE failed"}
+  },
+  "output": {"summary": "Failed $1", "default_context": true}
+}
+JSON
+}
+
+setup_parser() {
+  $CLI lakewatch create-parser main logs audit 'fields: [action]' \
+    --description "Audit events" > LOG.parser
+  PARSER=$(jq -r .name LOG.parser)
+}
+
+append_version() {
+  $CLI lakewatch create-parser-version "$PARSER" 'fields: [action, user]' \
+    --description "Add user" > LOG.version
+}
+
+setup_builtin_parser() {
+  $CLI lakewatch list-builtin-parsers -o json > LOG.builtins
+  BUILTIN=$(jq -r '.[0].name' LOG.builtins)
+}

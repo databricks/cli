@@ -1,0 +1,7 @@
+trace $CLI lakewatch create-datasource --json "$(datasource_body audit)" \
+  --compute-mode DS_COMPUTE_STANDARD --description "Audit logs"
+
+trace musterr $CLI lakewatch create-datasource --json "$(datasource_body audit)"
+
+title "Recorded requests"
+trace print_requests.py --get //lakewatch

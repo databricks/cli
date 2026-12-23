@@ -1,0 +1,23 @@
+
+>>> [CLI] lakewatch get-common-config catalogs/main/commonConfig
+{
+  "etag": "[UNIX_TIME_MILLIS]",
+  "name": "catalogs/main/commonConfig",
+  "per_resource_permissions_enabled": false,
+  "version": 1
+}
+
+>>> musterr [CLI] lakewatch get-common-config catalogs/missing/commonConfig
+Error: Catalog 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/catalogs/main/commonConfig"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/catalogs/missing/commonConfig"
+}
