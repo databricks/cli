@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -71,6 +72,11 @@ var suites = map[string]Suite{}
 // Register registers a suite under the name of its dir.
 func Register(name string, run Suite) {
 	suites[name] = run
+}
+
+// Names returns the names of the registered suites, sorted.
+func Names() []string {
+	return slices.Sorted(maps.Keys(suites))
 }
 
 // Lookup returns the suite registered under name, or nil.

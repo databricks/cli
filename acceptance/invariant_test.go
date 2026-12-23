@@ -5,6 +5,7 @@ package acceptance_test
 
 import (
 	"flag"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -95,23 +96,11 @@ func runsSubtestsOnly() bool {
 	return f != nil && strings.Contains(f.Value.String(), "/")
 }
 
-// TestInvariantVariants checks that the invariant suites are the expected dirs and that their
-// matrices expand to variants, with the cloud ones a subset of the local ones.
+// TestInvariantVariants checks that every suite dir has a registered suite and every registered
+// suite a dir, and that their matrices expand to variants, with the cloud ones a subset of the
+// local ones.
 func TestInvariantVariants(t *testing.T) {
-	dirs := discoverInvariantDirs(t)
-	wantDirs := []string{
-		"bundle/invariant/auto-migrate",
-		"bundle/invariant/continue_293",
-		"bundle/invariant/delete_idempotent",
-		"bundle/invariant/destroy_idempotent",
-		"bundle/invariant/migrate",
-		"bundle/invariant/no_drift",
-		"bundle/invariant/validate_bitmap",
-	}
-	assert.Equal(t, wantDirs, dirs)
-	for _, dir := range dirs {
-		assert.NotNilf(t, invariant.Lookup(strings.TrimPrefix(dir, invariantRootDir+"/")), "no suite registered for %s", dir)
-	}
+	assert.Empty(t, unregisteredSuites(discoverInvariantDirs(t), invariant.Names()))
 
 	localVariants := expandInvariantVariants(t, false, false)
 	cloudVariants := expandInvariantVariants(t, true, false)
@@ -122,6 +111,33 @@ func TestInvariantVariants(t *testing.T) {
 		assert.Contains(t, localVariants, v)
 	}
 	t.Logf("Invariant variants: %d local, %d cloud", len(localVariants), len(cloudVariants))
+}
+
+// unregisteredSuites returns a problem for each suite dir without a registered suite (its package
+// is missing, or not imported above) and each registered suite without a dir.
+func unregisteredSuites(dirs, registered []string) []string {
+	var problems []string
+	names := make([]string, 0, len(dirs))
+	for _, dir := range dirs {
+		name := strings.TrimPrefix(dir, invariantRootDir+"/")
+		names = append(names, name)
+		if !slices.Contains(registered, name) {
+			problems = append(problems, "no suite registered for "+dir)
+		}
+	}
+	for _, name := range registered {
+		if !slices.Contains(names, name) {
+			problems = append(problems, fmt.Sprintf("suite %q is registered, but %s/%s is not a suite dir", name, invariantRootDir, name))
+		}
+	}
+	return problems
+}
+
+func TestUnregisteredSuites(t *testing.T) {
+	dirs := []string{"bundle/invariant/a", "bundle/invariant/b"}
+	assert.Empty(t, unregisteredSuites(dirs, []string{"a", "b"}))
+	assert.Equal(t, []string{"no suite registered for bundle/invariant/b"}, unregisteredSuites(dirs, []string{"a"}))
+	assert.Equal(t, []string{`suite "c" is registered, but bundle/invariant/c is not a suite dir`}, unregisteredSuites(dirs, []string{"a", "b", "c"}))
 }
 
 // TestInvariant runs the acceptance/bundle/invariant suite in memory with the CLI
