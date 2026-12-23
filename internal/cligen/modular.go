@@ -40,6 +40,7 @@ var modularGroups = map[string]bool{
 	"account workspace-assignment":                true,
 	"account workspace-network-configuration":     true,
 	"agent-bricks":                                true,
+	"agent-kit":                                   true,
 	"ai-functions":                                true,
 	"artifact-allowlists":                         true,
 	"assume-group":                                true,

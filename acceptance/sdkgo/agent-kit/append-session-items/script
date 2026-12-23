@@ -2,11 +2,13 @@ setup_session
 rm -f "$OUT_REQUESTS"
 
 title "Object-valued item data"
-trace $CLI agent-kit append-session-items "$CHAT" --json "$ITEMS"
+# KD-29: The classic SDK sends null for each object in item data.
+trace $CLI agent-kit append-session-items "$CHAT" --json "$ITEMS" \
+    &> out.items.$DATABRICKS_CLI_GO_SDK.txt
 
 title "An empty array survives normalization"
 trace $CLI agent-kit append-session-items "$CHAT" \
     --json '{"items":[{"data":[]}]}'
 
 title "Recorded requests"
-trace print_requests.py --get //agents
+trace print_requests.py --get //agents &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

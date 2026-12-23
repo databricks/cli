@@ -66,6 +66,7 @@ cmd/workspace/access-control/climod.go linguist-generated=true
 cmd/workspace/agent-bricks/agent-bricks.go linguist-generated=true
 cmd/workspace/agent-bricks/climod.go linguist-generated=true
 cmd/workspace/agent-kit/agent-kit.go linguist-generated=true
+cmd/workspace/agent-kit/climod.go linguist-generated=true
 cmd/workspace/ai-functions/ai-functions.go linguist-generated=true
 cmd/workspace/ai-functions/climod.go linguist-generated=true
 cmd/workspace/ai-gateway/ai-gateway.go linguist-generated=true

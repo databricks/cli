@@ -1,8 +1,11 @@
 setup_items
 rm -f "$OUT_REQUESTS"
 
-trace $CLI agent-kit pop-session-item "$CHAT"
-trace $CLI agent-kit pop-session-item "$CHAT"
+# KD-48: The modular command sorts keys inside raw item data.
+{
+    trace $CLI agent-kit pop-session-item "$CHAT"
+    trace $CLI agent-kit pop-session-item "$CHAT"
+} &> out.items.$DATABRICKS_CLI_GO_SDK.txt
 
 title "The session is empty"
 trace $CLI agent-kit pop-session-item "$CHAT"

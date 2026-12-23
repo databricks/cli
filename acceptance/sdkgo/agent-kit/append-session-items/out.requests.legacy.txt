@@ -1,0 +1,27 @@
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:append",
+  "body": {
+    "items": [
+      {
+        "data": null
+      },
+      {
+        "data": null
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:append",
+  "body": {
+    "items": [
+      {
+        "data": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+
+>>> [CLI] agent-kit append-session-items session-stores/support/sessions/chat --json {"items":[{"data":{"role":"user","content":"I prefer green tea."}},{"data":{"role":"assistant","content":"Got it."}}]}
+Warning: expected sequence, found map
+  at items[0].data
+  in (inline):1:19
+
+Warning: expected sequence, found map
+  at items[1].data
+  in (inline):1:76
+
+{
+  "session_items": [
+    {
+      "create_time": "[TIMESTAMP]",
+      "data": null,
+      "item_id": "[UUID][0]"
+    },
+    {
+      "create_time": "[TIMESTAMP]",
+      "data": null,
+      "item_id": "[UUID][1]"
+    }
+  ]
+}

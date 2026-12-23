@@ -69,6 +69,8 @@ github.com/databricks/databricks-sdk-go v0.215.0 h1:0EExRWAyxhucwi39Pr4jHnhNcVSp
 github.com/databricks/databricks-sdk-go v0.215.0/go.mod h1:hoYAaIva/Z1Nj5APOsf9UcQaWVRupM9J2hB0EDfRfFo=
 github.com/databricks/sdk-go/accessmanagement v0.15.0 h1:UaUhcVknm0s6ddn+9iGSnF6BExk7UfXiQpnKnSXJfcI=
 github.com/databricks/sdk-go/accessmanagement v0.15.0/go.mod h1:3sEicXlwLcCeD8C+fJK5DkgoHVQSxTIgV9tIfPAd5x8=
+github.com/databricks/sdk-go/agentkit v0.16.0 h1:r8iR4AaWeFX82iKTaiEVfIAVsOjNtIUV2ToWYV0J+gc=
+github.com/databricks/sdk-go/agentkit v0.16.0/go.mod h1:i/ED34Ov5pJy4uTaJB+JPAGlOvV4HpPYBfqUWcRdBqE=
 github.com/databricks/sdk-go/aifunctions v0.19.0 h1:mJavfR01ARM/2R3CGk0n4SLtXLnyCAEU7TgxifNI6yA=
 github.com/databricks/sdk-go/aifunctions v0.19.0/go.mod h1:LaMWUtBibyXxqp09+Mwvo+aPjjEUqeYJEAGbyJ0DcuA=
 github.com/databricks/sdk-go/auth v0.7.0 h1:xoNMq+zS8JvPVJgD51FsX9eAp5kMRiuhpj9K1L3mf8g=
