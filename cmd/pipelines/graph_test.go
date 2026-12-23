@@ -86,7 +86,7 @@ func TestFindNode(t *testing.T) {
 		datasetElement("main.sales.orders", pipelines.DatasetTypeStreamingTable),
 		datasetElement("main.sales.customers", pipelines.DatasetTypeStreamingTable),
 		datasetElement("customers", pipelines.DatasetTypeView),
-		datasetElement("main.sales.Mixed", pipelines.DatasetTypeView),
+		datasetElement("main.sales.my-table", pipelines.DatasetTypeView),
 		datasetElement("straße", pipelines.DatasetTypeView),
 		datasetElement("main.sales.kpi", pipelines.DatasetTypeView),
 		datasetElement("main.sales.+events", pipelines.DatasetTypeStreamingTable),
@@ -118,12 +118,12 @@ func TestFindNode(t *testing.T) {
 			want: "main.sales.kpi",
 		},
 		{
-			arg:  "`Mixed`",
-			want: "main.sales.Mixed",
+			arg:  "`my-table`",
+			want: "main.sales.my-table",
 		},
 		{
-			arg:     "`mixed`",
-			wantErr: notFound("`mixed`"),
+			arg:  "`My-TaBlE`",
+			want: "main.sales.my-table",
 		},
 		{
 			// An exact match wins over a suffix match.

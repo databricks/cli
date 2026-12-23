@@ -38,7 +38,7 @@ type datasetName []namePart
 
 type namePart struct {
 	text string
-	// Quoted parts were written in backticks and compare literally.
+	// Quoted parts were written in backticks.
 	quoted bool
 }
 
@@ -236,10 +236,9 @@ func invalidSelectorError(arg, reason string) error {
 }
 
 // matches reports whether the dataset identifier id is the name, or ends with
-// it at a part boundary. Bare parts compare case-insensitively, as Unity
-// Catalog names do; quoted parts compare literally. The API returns
-// identifiers unquoted, so a quoted part with a dot spans several of their
-// parts.
+// it at a part boundary. All parts compare case-insensitively, as Unity
+// Catalog names do. The API returns identifiers unquoted, so a quoted part
+// with a dot spans several of their parts.
 func (n datasetName) matches(id string) (exact, partial bool) {
 	var want []namePart
 	for _, p := range n {
@@ -258,7 +257,7 @@ func (n datasetName) matches(id string) (exact, partial bool) {
 	}
 	for i, p := range want {
 		g := got[offset+i]
-		if p.quoted && g != p.text || !p.quoted && !strings.EqualFold(g, p.text) {
+		if !strings.EqualFold(g, p.text) {
 			return false, false
 		}
 	}
