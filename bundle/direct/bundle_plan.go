@@ -319,6 +319,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 					remoteState = nil
 				} else if !findsMoved(adapter) {
 					log.Warnf(ctx, "reading %s id=%q: %s", resourceKey, id, err)
+					if !errors.Is(err, apierr.ErrPermissionDenied) {
+						b.recordedReadErrors.Store(resourceKey, err)
+					}
 					// This is not an error during deletion, so don't return false here
 				}
 				// For a resource a rename can move (see findsMoved), findDeleteTarget decides: the
@@ -1261,6 +1264,11 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 		parent, id := underMovedParent(parents, dbentry.ID)
 		if parent == nil {
 			continue
+		}
+		if readErr, ok := b.recordedReadErrors.Load(resourceKey); ok {
+			// It may still be at its recorded ID, where a delete has to go, or under the parent's new
+			// one: the parent's delete would take it along, or not.
+			return fmt.Errorf("%s: cannot tell whether it is still at its recorded id=%q, as its parent was renamed out of band: %w", resourceKey, dbentry.ID, readErr.(error))
 		}
 		remote, verified, missing, otherID, err := b.readUnderMovedParent(ctx, adapter, dbentry, id)
 		other := otherID != ""

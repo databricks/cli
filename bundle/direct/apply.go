@@ -506,7 +506,9 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 			waitAfterDelete = true
 		} else {
 			err = fmt.Errorf("deleting id=%s: %w", oldID, err)
-			db.RecordFailure(d.ResourceKey, oldID, nil, err)
+			// Recorded at its recorded ID, also when the plan found it at another one (oldID): the
+			// history must not move it, or the next plan would no longer find what is in it.
+			db.RecordFailure(d.ResourceKey, db.GetResourceID(d.ResourceKey), nil, err)
 			return err
 		}
 	}
