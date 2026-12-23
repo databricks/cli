@@ -80,6 +80,7 @@ var modularGroups = map[string]bool{
 	"temporary-table-credentials":                 true,
 	"temporary-volume-credentials":                true,
 	"users-v2":                                    true,
+	"volumes":                                     true,
 	"workspace-settings-v2":                       true,
 }
 
