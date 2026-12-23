@@ -1,0 +1,105 @@
+package httptransport
+
+import (
+	"io"
+	"net/http"
+	"syscall"
+	"testing"
+
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// sendPublicRead sends a request through RetryPublicReads(rt) and returns the status and body of
+// the answer.
+func sendPublicRead(t *testing.T, rt http.RoundTripper, method string) (int, string, error) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	req, err := http.NewRequestWithContext(ctx, method, "https://example.com/manifest.json", nil)
+	require.NoError(t, err)
+	resp, err := RetryPublicReads(rt).RoundTrip(req)
+	if err != nil {
+		return 0, "", err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return resp.StatusCode, string(body), nil
+}
+
+func TestRetryPublicReadsRepeatsTransientStatuses(t *testing.T) {
+	for _, status := range []int{429, 500, 502, 503, 504} {
+		rt, received := scriptedTransport(t, scriptedResponse{status: status}, scriptedResponse{status: http.StatusOK, body: `{"ok":true}`})
+		got, body, err := sendPublicRead(t, rt, http.MethodGet)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusOK, got, "status %d", status)
+		assert.JSONEq(t, `{"ok":true}`, body)
+		assert.Len(t, *received, 2)
+	}
+}
+
+func TestRetryPublicReadsRepeatsCutBody(t *testing.T) {
+	rt, received := scriptedTransport(t, scriptedResponse{status: http.StatusOK, body: "0123456789", cut: true}, scriptedResponse{status: http.StatusOK, body: "0123456789"})
+	_, body, err := sendPublicRead(t, rt, http.MethodGet)
+	require.NoError(t, err)
+	assert.Equal(t, "0123456789", body)
+	assert.Len(t, *received, 2)
+}
+
+func TestRetryPublicReadsRepeatsResetConnections(t *testing.T) {
+	calls := 0
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if calls == 1 {
+			return nil, syscall.ECONNRESET
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: r}, nil
+	})
+	got, _, err := sendPublicRead(t, rt, http.MethodGet)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, got)
+	assert.Equal(t, 2, calls)
+}
+
+func TestRetryPublicReadsGivesUpWithTheLastAnswer(t *testing.T) {
+	rt, received := scriptedTransport(t, statuses(503, 503, 503)...)
+	got, _, err := sendPublicRead(t, rt, http.MethodGet)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusServiceUnavailable, got)
+	assert.Len(t, *received, retry.MaxRetries+1)
+
+	calls := 0
+	failing := roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		return nil, syscall.ECONNRESET
+	})
+	_, _, err = sendPublicRead(t, failing, http.MethodGet)
+	assert.ErrorIs(t, err, syscall.ECONNRESET)
+	assert.Equal(t, retry.MaxRetries+1, calls)
+}
+
+func TestRetryPublicReadsLeavesOtherAnswersAndMethods(t *testing.T) {
+	rt, received := scriptedTransport(t, statuses(404)...)
+	got, _, err := sendPublicRead(t, rt, http.MethodGet)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusNotFound, got)
+	assert.Len(t, *received, 1)
+
+	rt, received = scriptedTransport(t, statuses(503)...)
+	got, _, err = sendPublicRead(t, rt, http.MethodPost)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusServiceUnavailable, got)
+	assert.Len(t, *received, 1)
+}
+
+func TestRetryPublicReadsLeavesRefusedConnections(t *testing.T) {
+	calls := 0
+	rt := roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		return nil, syscall.ECONNREFUSED
+	})
+	_, _, err := sendPublicRead(t, rt, http.MethodGet)
+	assert.ErrorIs(t, err, syscall.ECONNREFUSED)
+	assert.Equal(t, 1, calls)
+}
