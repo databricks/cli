@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -54,6 +55,10 @@ var (
 		"genie_agents": {
 			permissions.CAN_MANAGE: "CAN_MANAGE",
 			permissions.CAN_VIEW:   "CAN_READ",
+		},
+		"zero_ops_agents": {
+			permissions.CAN_MANAGE: "CAN_MANAGE",
+			permissions.CAN_VIEW:   "CAN_VIEW",
 		},
 		"apps": {
 			permissions.CAN_MANAGE: "CAN_MANAGE",
@@ -131,6 +136,78 @@ func (m *bundlePermissions) Apply(_ context.Context, b *bundle.Bundle) diag.Diag
 	}
 
 	return nil
+}
+
+type warnIgnoredBundlePermissions struct{}
+
+// WarnIgnoredBundlePermissions warns about top-level permissions that name no principal or
+// more than one. ApplyBundlePermissions copies them to the resources, where FixPermissions
+// drops them or keeps one principal; it doesn't warn about the copies, which have no location.
+// It runs once, after PythonMutator; ApplyBundlePermissions runs again for Python resources.
+func WarnIgnoredBundlePermissions() bundle.Mutator {
+	return &warnIgnoredBundlePermissions{}
+}
+
+func (m *warnIgnoredBundlePermissions) Name() string {
+	return "WarnIgnoredBundlePermissions"
+}
+
+func (m *warnIgnoredBundlePermissions) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	for i, p := range b.Config.Permissions {
+		// validatePermissions rejects these.
+		if !slices.Contains(allowedLevels, string(p.Level)) {
+			continue
+		}
+		values := map[string]string{
+			"user_name":              p.UserName,
+			"service_principal_name": p.ServicePrincipalName,
+			"group_name":             p.GroupName,
+		}
+		field, ignored := choosePrincipal(func(f string) string { return values[f] })
+		// The workspace folder permissions get the entry as written; only the resource
+		// permissions drop it or keep one principal.
+		var summary, detail string
+		switch {
+		case field == "":
+			// Its copy in a secret scope fails validation with a principal error already, unless
+			// a Python mutator removed the copy.
+			if level, copied := levelsMap["secret_scopes"][string(p.Level)]; copied && secretScopeHasEntryWithoutPrincipal(b, level) {
+				continue
+			}
+			summary, detail = noPrincipalSummary+" for resources", noPrincipalDetail
+		case len(ignored) > 0:
+			// Secret scopes prefer another principal than the other resources, so don't name one.
+			summary, detail = severalPrincipalsSummary, "Resource permissions use only one of them. "+onePrincipalPerEntry
+		default:
+			continue
+		}
+		path := structpath.NewPath(nil, "permissions", i)
+		d := diag.Warningf("%s", summary)
+		d[0].Detail = detail
+		d[0].Locations = b.Config.GetLocationsOf(path)
+		d[0].Paths = []*structpath.PathNode{path}
+		diags = diags.Extend(d)
+	}
+	return diags
+}
+
+// secretScopeHasEntryWithoutPrincipal reports whether a secret scope's final permissions
+// hold an entry with the given level and no principal.
+func secretScopeHasEntryWithoutPrincipal(b *bundle.Bundle, level string) bool {
+	for _, scope := range b.Config.Resources.SecretScopes {
+		for _, perm := range scope.Permissions {
+			values := map[string]string{
+				"user_name":              perm.UserName,
+				"service_principal_name": perm.ServicePrincipalName,
+				"group_name":             perm.GroupName,
+			}
+			if field, _ := choosePrincipal(func(f string) string { return values[f] }); string(perm.Level) == level && field == "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // readPermissions converts the permissions field of a resource to []resources.Permission.

@@ -1,0 +1,2 @@
+# Pins that a development root_path passes when a path segment only contains the user's short name ("tester" in "tester-tests"), with no warning.
+trace $CLI bundle validate -t dev -o json | gron.py | grep 'workspace.root_path'

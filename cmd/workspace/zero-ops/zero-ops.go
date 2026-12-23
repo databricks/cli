@@ -24,23 +24,22 @@ var cmdOverrides []func(*cobra.Command)
 // Spec declares the command for this service.
 var Spec = root.CommandSpec{
 	Use:     "zero-ops",
-	Short:   `Manage Genie ZeroOps Agents.`,
+	Short:   `*Beta* Manage Genie ZeroOps Agents.`,
 	GroupID: "dashboards",
-
-	// This service is being previewed; hide from help output.
-	Hidden: true,
-	Build:  buildCommand,
+	Build:   buildCommand,
 }
 
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
-	cmd.Long = `Manage Genie ZeroOps Agents. ZeroOps Agents run in the background to discover
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Manage Genie ZeroOps Agents. ZeroOps Agents run in the background to discover
   issues, investigate root causes, and propose fixes to keep data and AI assets
   healthy.`
 	cmd.RunE = root.ReportUnknownSubcommand
 
 	cmd.Annotations = map[string]string{
-		"launch_stage":         "PRIVATE_PREVIEW",
-		"launch_stage_display": "Private Preview",
+		"launch_stage":         "PUBLIC_BETA",
+		"launch_stage_display": "Beta",
 	}
 
 	// Add methods
@@ -86,18 +85,22 @@ func newCreateZeroOpsAgent() *cobra.Command {
 	cmd.Flags().StringVar(&createZeroOpsAgentReq.ZeroOpsAgent.Description, "description", createZeroOpsAgentReq.ZeroOpsAgent.Description, `User-provided description of the agent, at most 1,024 Unicode characters.`)
 	cmd.Flags().StringVar(&createZeroOpsAgentReq.ZeroOpsAgent.Name, "name", createZeroOpsAgentReq.ZeroOpsAgent.Name, `The agent's immutable resource name, in the format agents/{zero_ops_agent_id}.`)
 	cmd.Flags().Var(&createZeroOpsAgentReq.ZeroOpsAgent.PauseStatus, "pause-status", `Controls whether the agent investigates new issues. Supported values: [PAUSED, UNPAUSED]`)
+	// TODO: complex arg: run_as
 	// TODO: complex arg: scope
 
-	cmd.Use = "create-zero-ops-agent DISPLAY_NAME RUN_AS"
-	cmd.Short = `Create a ZeroOps Agent.`
-	cmd.Long = `Create a ZeroOps Agent.
+	cmd.Use = "create-zero-ops-agent DISPLAY_NAME"
+	cmd.Short = `*Beta* Create a ZeroOps Agent.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Create a ZeroOps Agent.
 
   Creates a ZeroOps Agent with the specified monitoring configuration. The
   creator receives the CAN_MANAGE permission. New agents have no notifications
   configured.
 
-  Requests are not idempotent: retrying a successful request creates duplicate
-  agents.
+  To make creation idempotent, specify zero_ops_agent_id and reuse it on
+  retries. If an agent with that ID already exists, the request fails and leaves
+  the agent unchanged. If you omit the ID, a retry can create another agent.
 
   The agent must run as the caller or as a service principal on which the caller
   has the CAN_USE permission.
@@ -105,28 +108,21 @@ func newCreateZeroOpsAgent() *cobra.Command {
   Arguments:
     DISPLAY_NAME: User-provided display name for the agent, between 1 and 63 Unicode
       characters. Must not be blank. Does not need to be unique. May be unset on
-      existing agents.
-    RUN_AS: The identity used to investigate issues. Create requests and update
-      requests that change this field must set it to the caller or to a service
-      principal for which the caller has the CAN_USE permission. Update
-      requests that resend the unchanged identity don't require this permission.
-
-      The agent can monitor assets and query data only if the run_as identity
-      can access them.`
+      existing agents.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
 			err := root.ExactArgs(0)(cmd, args)
 			if err != nil {
-				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'display_name', 'run_as' in your JSON input")
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'display_name' in your JSON input")
 			}
 			return nil
 		}
-		check := root.ExactArgs(2)
+		check := root.ExactArgs(1)
 		return check(cmd, args)
 	}
 
@@ -149,13 +145,6 @@ func newCreateZeroOpsAgent() *cobra.Command {
 		}
 		if !cmd.Flags().Changed("json") {
 			createZeroOpsAgentReq.ZeroOpsAgent.DisplayName = args[0]
-		}
-		if !cmd.Flags().Changed("json") {
-			_, err = fmt.Sscan(args[1], &createZeroOpsAgentReq.ZeroOpsAgent.RunAs)
-			if err != nil {
-				return fmt.Errorf("invalid RUN_AS: %s", args[1])
-			}
-
 		}
 
 		response, err := w.ZeroOps.CreateZeroOpsAgent(ctx, createZeroOpsAgentReq)
@@ -193,22 +182,24 @@ func newDeleteZeroOpsAgent() *cobra.Command {
 	var deleteZeroOpsAgentReq zeroops.DeleteZeroOpsAgentRequest
 
 	cmd.Use = "delete-zero-ops-agent NAME"
-	cmd.Short = `Delete a ZeroOps Agent.`
-	cmd.Long = `Delete a ZeroOps Agent.
+	cmd.Short = `*Beta* Delete a ZeroOps Agent.`
+	cmd.Long = `This command is in Beta and may change without notice.
 
-  Permanently deletes a ZeroOps Agent and all insights it created. Monitored
+Delete a ZeroOps Agent.
+
+  Removes a ZeroOps Agent. Its insights will no longer be available. Monitored
   assets are unaffected.
 
   The caller must have the CAN_MANAGE permission on the agent to call this
   API.
 
   Arguments:
-    NAME: The agent to delete, identified by its resource name:
+    NAME: The agent to remove, identified by its resource name:
       agents/{zero_ops_agent_id}.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -256,8 +247,10 @@ func newGetPermissionLevels() *cobra.Command {
 	var getPermissionLevelsReq zeroops.GetZeroOpsAgentPermissionLevelsRequest
 
 	cmd.Use = "get-permission-levels AGENT_ID"
-	cmd.Short = `Get ZeroOps agent permission levels.`
-	cmd.Long = `Get ZeroOps agent permission levels.
+	cmd.Short = `*Beta* Get ZeroOps agent permission levels.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get ZeroOps agent permission levels.
 
   Gets the permission levels that a user can have on an object.
 
@@ -265,8 +258,8 @@ func newGetPermissionLevels() *cobra.Command {
     AGENT_ID: The ZeroOps agent for which to get or manage permissions.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -315,8 +308,10 @@ func newGetPermissions() *cobra.Command {
 	var getPermissionsReq zeroops.GetZeroOpsAgentPermissionsRequest
 
 	cmd.Use = "get-permissions AGENT_ID"
-	cmd.Short = `Get ZeroOps agent permissions.`
-	cmd.Long = `Get ZeroOps agent permissions.
+	cmd.Short = `*Beta* Get ZeroOps agent permissions.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get ZeroOps agent permissions.
 
   Gets the permissions of a ZeroOps agent. ZeroOps agents can inherit
   permissions from their root object.
@@ -325,8 +320,8 @@ func newGetPermissions() *cobra.Command {
     AGENT_ID: The ZeroOps agent for which to get or manage permissions.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -375,8 +370,10 @@ func newGetZeroOpsAgent() *cobra.Command {
 	var getZeroOpsAgentReq zeroops.GetZeroOpsAgentRequest
 
 	cmd.Use = "get-zero-ops-agent NAME"
-	cmd.Short = `Get a ZeroOps Agent.`
-	cmd.Long = `Get a ZeroOps Agent.
+	cmd.Short = `*Beta* Get a ZeroOps Agent.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get a ZeroOps Agent.
 
   Retrieves details for a single ZeroOps Agent. The caller must have the
   CAN_VIEW permission level or higher on the agent.
@@ -386,8 +383,8 @@ func newGetZeroOpsAgent() *cobra.Command {
       agents/{zero_ops_agent_id}.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -436,8 +433,10 @@ func newGetZeroOpsAgentNotificationSubscription() *cobra.Command {
 	var getZeroOpsAgentNotificationSubscriptionReq zeroops.GetZeroOpsAgentNotificationSubscriptionRequest
 
 	cmd.Use = "get-zero-ops-agent-notification-subscription NAME"
-	cmd.Short = `Get ZeroOps Agent notification subscription.`
-	cmd.Long = `Get ZeroOps Agent notification subscription.
+	cmd.Short = `*Beta* Get ZeroOps Agent notification subscription.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get ZeroOps Agent notification subscription.
 
   Retrieves the notification subscription of a ZeroOps Agent. The caller must
   have the CAN_VIEW permission level or higher on the agent.
@@ -447,8 +446,8 @@ func newGetZeroOpsAgentNotificationSubscription() *cobra.Command {
       agents/{zero_ops_agent_id}/notificationSubscription.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -510,8 +509,10 @@ func newListZeroOpsAgents() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list-zero-ops-agents"
-	cmd.Short = `List ZeroOps Agents.`
-	cmd.Long = `List ZeroOps Agents.
+	cmd.Short = `*Beta* List ZeroOps Agents.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List ZeroOps Agents.
 
   Lists ZeroOps Agents the caller can view (CAN_VIEW permission level or
   higher). Result order may vary between listings. Following next_page_token
@@ -519,8 +520,8 @@ func newListZeroOpsAgents() *cobra.Command {
   listing.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(0)
@@ -575,8 +576,10 @@ func newSetPermissions() *cobra.Command {
 	// TODO: array: access_control_list
 
 	cmd.Use = "set-permissions AGENT_ID"
-	cmd.Short = `Set ZeroOps agent permissions.`
-	cmd.Long = `Set ZeroOps agent permissions.
+	cmd.Short = `*Beta* Set ZeroOps agent permissions.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Set ZeroOps agent permissions.
 
   Sets permissions on an object, replacing existing permissions if they exist.
   Deletes all direct permissions if none are specified. Objects can inherit
@@ -586,8 +589,8 @@ func newSetPermissions() *cobra.Command {
     AGENT_ID: The ZeroOps agent for which to get or manage permissions.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -653,8 +656,10 @@ func newUpdatePermissions() *cobra.Command {
 	// TODO: array: access_control_list
 
 	cmd.Use = "update-permissions AGENT_ID"
-	cmd.Short = `Update ZeroOps agent permissions.`
-	cmd.Long = `Update ZeroOps agent permissions.
+	cmd.Short = `*Beta* Update ZeroOps agent permissions.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Update ZeroOps agent permissions.
 
   Updates the permissions on a ZeroOps agent. ZeroOps agents can inherit
   permissions from their root object.
@@ -663,8 +668,8 @@ func newUpdatePermissions() *cobra.Command {
     AGENT_ID: The ZeroOps agent for which to get or manage permissions.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -733,11 +738,14 @@ func newUpdateZeroOpsAgent() *cobra.Command {
 	cmd.Flags().StringVar(&updateZeroOpsAgentReq.ZeroOpsAgent.Description, "description", updateZeroOpsAgentReq.ZeroOpsAgent.Description, `User-provided description of the agent, at most 1,024 Unicode characters.`)
 	cmd.Flags().StringVar(&updateZeroOpsAgentReq.ZeroOpsAgent.Name, "name", updateZeroOpsAgentReq.ZeroOpsAgent.Name, `The agent's immutable resource name, in the format agents/{zero_ops_agent_id}.`)
 	cmd.Flags().Var(&updateZeroOpsAgentReq.ZeroOpsAgent.PauseStatus, "pause-status", `Controls whether the agent investigates new issues. Supported values: [PAUSED, UNPAUSED]`)
+	// TODO: complex arg: run_as
 	// TODO: complex arg: scope
 
-	cmd.Use = "update-zero-ops-agent NAME UPDATE_MASK DISPLAY_NAME RUN_AS"
-	cmd.Short = `Update a ZeroOps Agent.`
-	cmd.Long = `Update a ZeroOps Agent.
+	cmd.Use = "update-zero-ops-agent NAME UPDATE_MASK DISPLAY_NAME"
+	cmd.Short = `*Beta* Update a ZeroOps Agent.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Update a ZeroOps Agent.
 
   Updates the configuration of a ZeroOps Agent. Set update_mask to the fields
   to change, or * to replace all mutable configuration. Changes are atomic.
@@ -768,28 +776,21 @@ func newUpdateZeroOpsAgent() *cobra.Command {
       asset, even if it remains in scope.
     DISPLAY_NAME: User-provided display name for the agent, between 1 and 63 Unicode
       characters. Must not be blank. Does not need to be unique. May be unset on
-      existing agents.
-    RUN_AS: The identity used to investigate issues. Create requests and update
-      requests that change this field must set it to the caller or to a service
-      principal for which the caller has the CAN_USE permission. Update
-      requests that resend the unchanged identity don't require this permission.
-
-      The agent can monitor assets and query data only if the run_as identity
-      can access them.`
+      existing agents.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
 			err := root.ExactArgs(2)(cmd, args)
 			if err != nil {
-				return errors.New("when --json flag is specified, provide only NAME, UPDATE_MASK as positional arguments. Provide 'display_name', 'run_as' in your JSON input")
+				return errors.New("when --json flag is specified, provide only NAME, UPDATE_MASK as positional arguments. Provide 'display_name' in your JSON input")
 			}
 			return nil
 		}
-		check := root.ExactArgs(4)
+		check := root.ExactArgs(3)
 		return check(cmd, args)
 	}
 
@@ -817,13 +818,6 @@ func newUpdateZeroOpsAgent() *cobra.Command {
 		}
 		if !cmd.Flags().Changed("json") {
 			updateZeroOpsAgentReq.ZeroOpsAgent.DisplayName = args[2]
-		}
-		if !cmd.Flags().Changed("json") {
-			_, err = fmt.Sscan(args[3], &updateZeroOpsAgentReq.ZeroOpsAgent.RunAs)
-			if err != nil {
-				return fmt.Errorf("invalid RUN_AS: %s", args[3])
-			}
-
 		}
 
 		response, err := w.ZeroOps.UpdateZeroOpsAgent(ctx, updateZeroOpsAgentReq)
@@ -868,8 +862,10 @@ func newUpdateZeroOpsAgentNotificationSubscription() *cobra.Command {
 	cmd.Flags().StringVar(&updateZeroOpsAgentNotificationSubscriptionReq.ZeroOpsAgentNotificationSubscription.Name, "name", updateZeroOpsAgentNotificationSubscriptionReq.ZeroOpsAgentNotificationSubscription.Name, `The notification subscription's resource name, in the format agents/{zero_ops_agent_id}/notificationSubscription.`)
 
 	cmd.Use = "update-zero-ops-agent-notification-subscription NAME UPDATE_MASK"
-	cmd.Short = `Update ZeroOps Agent notification subscription.`
-	cmd.Long = `Update ZeroOps Agent notification subscription.
+	cmd.Short = `*Beta* Update ZeroOps Agent notification subscription.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Update ZeroOps Agent notification subscription.
 
   Updates the notification subscription of a ZeroOps Agent. Replaces all
   event-to-receiver mappings. An empty list disables notifications.
@@ -884,8 +880,8 @@ func newUpdateZeroOpsAgentNotificationSubscription() *cobra.Command {
       event_subscriptions list.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(2)

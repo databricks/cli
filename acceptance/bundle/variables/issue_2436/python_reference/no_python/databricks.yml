@@ -1,0 +1,25 @@
+bundle:
+  name: python-reference-no_python
+
+variables:
+  cluster:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+      num_workers: 1
+
+# Other experimental settings and an empty python section do not enable Python.
+experimental:
+  skip_name_prefix_for_schema: true
+python: {}
+
+resources:
+  clusters:
+    c: ${var.cluster}
+
+targets:
+  dev:
+    resources:
+      clusters:
+        c:
+          autotermination_minutes: 30

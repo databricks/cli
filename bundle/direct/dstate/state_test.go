@@ -89,6 +89,78 @@ func TestFinalizeWithoutResourceWrites(t *testing.T) {
 	}
 }
 
+func TestAdoptionProvenanceFeature(test *testing.T) {
+	for _, testCase := range []struct {
+		name    string
+		mode    Mode
+		history bool
+		pending bool
+		// noFence skips EnableAdoptionProvenance, as for a matching adoption that needs no fence
+		// up front.
+		noFence bool
+	}{
+		{
+			name: "file-only adoption adds no feature",
+			mode: ReadingFile,
+		},
+		{
+			name:    "shadow WAL drops the fence when nothing is pending",
+			mode:    ReadingFile,
+			history: true,
+		},
+		{
+			name:    "service-only tombstone drops the fence when nothing is pending",
+			mode:    WritingDeploymentHistoryOnly,
+			history: true,
+		},
+		{
+			name:    "service-only tombstone keeps the fence for a pending observation",
+			mode:    WritingDeploymentHistoryOnly,
+			history: true,
+			pending: true,
+		},
+		{
+			name:    "service-only tombstone adds a missing fence for a pending observation",
+			mode:    WritingDeploymentHistoryOnly,
+			history: true,
+			pending: true,
+			noFence: true,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			path := filepath.Join(test.TempDir(), "resources.json")
+			var db DeploymentState
+			require.NoError(test, db.Open(test.Context(), path, testCase.mode, WithRecovery(false), OpenDmsArgs{}))
+			if testCase.history && testCase.mode == ReadingFile {
+				db.Data.Features = map[string]struct{}{FeatureDeploymentHistoryShadow: {}}
+			}
+			if testCase.pending {
+				db.Data.State["resources.schemas.foo.grants"] = ResourceEntry{ID: "schema/main.foo", State: json.RawMessage(`{}`), AdoptionPending: true}
+			}
+			if !testCase.noFence {
+				db.EnableAdoptionProvenance()
+			}
+			_, hasFeature := db.StateFeatures()[FeatureAdoptionProvenance]
+			assert.Equal(test, testCase.history && !testCase.noFence, hasFeature)
+			require.NoError(test, assertNoUnsupportedFeatures(db.StateFeatures()))
+			require.NoError(test, db.UpgradeToWrite())
+			if !testCase.history {
+				require.NoError(test, db.SaveState(test.Context(), "resources.schemas.foo", "main.foo", map[string]string{"name": "foo"}, nil))
+			}
+			mustFinalize(test, &db)
+			raw, err := os.ReadFile(path)
+			require.NoError(test, err)
+			var persisted Database
+			require.NoError(test, json.Unmarshal(raw, &persisted))
+			_, hasFeature = persisted.Features[FeatureAdoptionProvenance]
+			assert.Equal(test, testCase.pending, hasFeature)
+			if testCase.mode == WritingDeploymentHistoryOnly {
+				assert.Empty(test, persisted.State)
+			}
+		})
+	}
+}
+
 func TestDataForFileSerial(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -300,6 +372,53 @@ func TestExportStateFromDataGenieAgentEtag(t *testing.T) {
 	result := ExportStateFromData(data)
 	assert.Equal(t, "v1", result["resources.genie_agents.agent"].ETag)
 	assert.Empty(t, result["resources.genie_agents.agent.permissions"].ETag)
+}
+
+func TestExportStateFromDataEtag(t *testing.T) {
+	for _, testCase := range []struct {
+		name         string
+		resourceType string
+		state        json.RawMessage
+		etag         string
+	}{
+		{
+			name:         "opted-in resource type",
+			resourceType: "dashboards",
+			state:        json.RawMessage(`{"etag":"v1"}`),
+			etag:         "v1",
+		},
+		{
+			name:         "opted-out resource type",
+			resourceType: "genie_spaces",
+			state:        json.RawMessage(`{"etag":"v1"}`),
+		},
+		{
+			name:         "unknown resource type",
+			resourceType: "future_resource",
+			state:        json.RawMessage(`{"etag":"v1"}`),
+		},
+		{
+			name:         "nested field is not a resource token",
+			resourceType: "dashboards",
+			state:        json.RawMessage(`{"settings":{"etag":"nested"}}`),
+		},
+		{
+			name:         "invalid token type",
+			resourceType: "dashboards",
+			state:        json.RawMessage(`{"etag":42}`),
+		},
+		{
+			name:         "empty state",
+			resourceType: "dashboards",
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			data := NewDatabase("lineage", 1)
+			key := "resources." + testCase.resourceType + ".resource"
+			data.State[key] = ResourceEntry{ID: "id", State: testCase.state}
+			assert.Equal(t, testCase.etag, ExportStateFromData(data)[key].ETag)
+		})
+	}
 }
 
 func TestPanicOnDoubleOpen(t *testing.T) {

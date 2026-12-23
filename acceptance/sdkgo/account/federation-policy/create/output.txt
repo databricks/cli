@@ -1,7 +1,7 @@
 
 >>> [CLI] account federation-policy create --policy-id policy-1 --description desc --json {"oidc_policy": {"issuer": "https://issuer.example.test", "audiences": ["databricks"], "subject_claim": "sub"}}
 {
-  "create_time": "1999-01-02T03:04:05Z",
+  "create_time": "[TIMESTAMP]",
   "description": "desc",
   "name": "accounts/abc-123/federationPolicies/policy-1",
   "oidc_policy": {
@@ -12,7 +12,7 @@
     "subject_claim": "sub"
   },
   "policy_id": "policy-1",
-  "uid": "uid-1"
+  "uid": "[UUID]"
 }
 
 === Recorded requests

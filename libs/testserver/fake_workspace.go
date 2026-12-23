@@ -22,13 +22,17 @@ import (
 
 	"github.com/databricks/databricks-sdk-go/service/agentbricks"
 	"github.com/databricks/databricks-sdk-go/service/aifunctions"
+	"github.com/databricks/databricks-sdk-go/service/billing"
 	"github.com/databricks/databricks-sdk-go/service/cleanrooms"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/computemigrations"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
+	"github.com/databricks/databricks-sdk-go/service/disasterrecovery"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
+	"github.com/databricks/databricks-sdk-go/service/networking"
+	"github.com/databricks/databricks-sdk-go/service/oauth2"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/databricks/databricks-sdk-go/service/sandbox"
 
@@ -49,6 +53,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 )
 
 const (
@@ -281,9 +286,11 @@ type FakeWorkspace struct {
 	JobRunOutputs         map[int64]jobs.RunOutput
 	JobRunIdempotency     map[string]int64
 	JobTaskRunNotebooks   map[int64]string
+	taskPools             map[int64]string // Accelerator pool each task run was submitted with, by task run ID.
 	Pipelines             map[string]pipelines.GetPipelineResponse
 	PipelineGraphs        map[string][]pipelines.GraphElement // By pipelineGraphKey.
 	PipelineUpdates       map[string]pipelines.UpdateInfo
+	PipelineEventLog      map[string][]pipelines.PipelineEvent // By pipeline ID, oldest first.
 	Monitors              map[string]catalog.MonitorInfo
 	DataQualityMonitors   map[string]dataquality.Monitor
 	Sandboxes             map[string]sandbox.Sandbox
@@ -296,6 +303,8 @@ type FakeWorkspace struct {
 	GenieSpaces           map[string]dashboards.GenieSpace
 	GenieAgents           map[string]genieagents.GenieAgent
 	GenieAgentIDsInTrash  map[string]bool
+	ZeroOpsAgents         map[string]zeroops.ZeroOpsAgent
+	ZeroOpsNotifications  map[string]zeroops.ZeroOpsAgentNotificationSubscription
 	SqlWarehouses         map[string]sql.GetWarehouseResponse
 	Alerts                map[string]sql.AlertV2
 	PurgedAlertIDs        map[string]bool
@@ -362,8 +371,8 @@ type FakeWorkspace struct {
 	DeletedComputeMigrations map[string]computemigrations.Migration
 	ComputeMigrationRequests map[string]string
 
-	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
-	RegisteredModelVersions map[string]int
+	// RegisteredModelVersions holds the versions registered on each model, keyed by its modelKey.
+	RegisteredModelVersions map[string]registeredModelVersions
 
 	Features              map[string]ml.Feature
 	ServingEndpoints      map[string]serving.ServingEndpointDetailed
@@ -389,6 +398,16 @@ type FakeWorkspace struct {
 	// WorkspaceSettings holds settings written through the settings v2 public API, keyed by name.
 	WorkspaceSettings map[string]settingsv2.Setting
 
+	// Account resources, keyed by name, such as accounts/{account_id}/endpoints/{endpoint_id}.
+	NetworkingEndpoints       map[string]networking.Endpoint
+	AccountFederationPolicies map[string]oauth2.FederationPolicy
+	FailoverGroups            map[string]disasterrecovery.FailoverGroup
+	StableUrls                map[string]disasterrecovery.StableUrl
+
+	// LogDeliveryConfigurations have no name, so they are keyed by their path,
+	// accounts/{account_id}/log-delivery/{config_id}.
+	LogDeliveryConfigurations map[string]billing.LogDeliveryConfiguration
+
 	NotificationDestinations map[string]settings.NotificationDestination
 
 	// Recipients holds the Delta Sharing recipients, keyed by name.
@@ -412,6 +431,10 @@ type FakeWorkspace struct {
 
 	// RestrictedSharingGroups holds the IDs of the SCIM groups that are restricted.
 	RestrictedSharingGroups map[string]bool
+
+	// CustomAppIntegrations holds the account's custom OAuth app integrations, keyed by
+	// integration ID. The fake ignores the account ID in their paths.
+	CustomAppIntegrations map[string]oauth2.GetCustomAppIntegrationOutput
 
 	Repos map[string]workspace.RepoInfo
 
@@ -490,7 +513,8 @@ func parseUpdateFields(body []byte) (map[string]json.RawMessage, *Response) {
 // Verified against a real workspace for schemas, volumes and catalogs: {} and
 // {"comment": null} are rejected, while {"comment": ""} and
 // {"custom_max_retention_hours": 0} are accepted. Registered models accept {} instead, so
-// they use parseUpdateFields.
+// they use parseUpdateFields. UC's model version update handler rejects {} as well, but no
+// real workspace run checked it.
 func parseUCUpdate(body []byte, operation string) (map[string]json.RawMessage, *Response) {
 	fields, errResponse := parseUpdateFields(body)
 	if errResponse != nil {
@@ -590,6 +614,18 @@ func apiError(statusCode int, errorCode, message string) Response {
 		StatusCode: statusCode,
 		Body:       map[string]string{"error_code": errorCode, "message": message},
 	}
+}
+
+// listChildren returns the items of a collection keyed by resource name whose name starts
+// with prefix, such as "accounts/abc/endpoints/", in name order.
+func listChildren[T any](collection map[string]T, prefix string) []T {
+	var items []T
+	for _, name := range slices.Sorted(maps.Keys(collection)) {
+		if strings.HasPrefix(name, prefix) {
+			items = append(items, collection[name])
+		}
+	}
+	return items
 }
 
 // pageByOffset returns the page of items that a list request's page size, read from its
@@ -766,10 +802,12 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		JobRunOutputs:       map[int64]jobs.RunOutput{},
 		JobRunIdempotency:   map[string]int64{},
 		JobTaskRunNotebooks: map[int64]string{},
+		taskPools:           map[int64]string{},
 		Grants:              map[string][]catalog.PrivilegeAssignment{},
 		Pipelines:           map[string]pipelines.GetPipelineResponse{},
 		PipelineGraphs:      map[string][]pipelines.GraphElement{},
 		PipelineUpdates:     map[string]pipelines.UpdateInfo{},
+		PipelineEventLog:    map[string][]pipelines.PipelineEvent{},
 		Monitors:            map[string]catalog.MonitorInfo{},
 		DataQualityMonitors: map[string]dataquality.Monitor{},
 		Sandboxes:           map[string]sandbox.Sandbox{},
@@ -804,6 +842,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		GenieSpaces:           map[string]dashboards.GenieSpace{},
 		GenieAgents:           map[string]genieagents.GenieAgent{},
 		GenieAgentIDsInTrash:  map[string]bool{},
+		ZeroOpsAgents:         map[string]zeroops.ZeroOpsAgent{},
+		ZeroOpsNotifications:  map[string]zeroops.ZeroOpsAgentNotificationSubscription{},
 		SqlWarehouses: map[string]sql.GetWarehouseResponse{
 			TestDefaultWarehouseId: {
 				Id:    TestDefaultWarehouseId,
@@ -819,12 +859,18 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Secrets:                   map[string]map[string]string{},
 		Acls:                      map[string][]workspace.AclItem{},
 		WorkspaceSettings:         map[string]settingsv2.Setting{},
+		NetworkingEndpoints:       map[string]networking.Endpoint{},
+		AccountFederationPolicies: map[string]oauth2.FederationPolicy{},
+		FailoverGroups:            map[string]disasterrecovery.FailoverGroup{},
+		StableUrls:                map[string]disasterrecovery.StableUrl{},
+		LogDeliveryConfigurations: map[string]billing.LogDeliveryConfiguration{},
 		NotificationDestinations:  map[string]settings.NotificationDestination{},
 		Recipients:                map[string]sharing.RecipientInfo{},
 		RecipientActivationTokens: map[string]string{},
 		Permissions:               map[string]iam.ObjectPermissions{},
 		scim:                      newSCIMStore(),
 		RestrictedSharingGroups:   map[string]bool{},
+		CustomAppIntegrations:     map[string]oauth2.GetCustomAppIntegrationOutput{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
 		DatabaseCatalogs:          map[string]database.DatabaseCatalog{},
 		SyncedDatabaseTables:      map[string]database.SyncedDatabaseTable{},
@@ -878,7 +924,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 			"9876": {PolicyId: "9876", Name: "some-test-cluster-policy"},
 		},
 		VectorSearchIndexesPendingDeletion: map[string]int{},
-		RegisteredModelVersions:            map[string]int{},
+		RegisteredModelVersions:            map[string]registeredModelVersions{},
 		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
 		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
 		MarketplaceProviders:               map[string]marketplace.ProviderInfo{},

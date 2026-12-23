@@ -506,7 +506,10 @@ Run a command in a sandbox and wait for its result.
 
   Captures the first 512 KiB of stdout and stderr independently, measured as raw
   bytes before UTF-8 conversion. Excess output is discarded and truncated is set
-  without stopping the command. See execution_timeout for time limits.
+  without stopping the command.
+
+  Requests are limited to 55 seconds. Use streaming command execution for
+  longer-running commands.
 
   Arguments:
     NAME: Resource name of the sandbox to run the command in, in the form

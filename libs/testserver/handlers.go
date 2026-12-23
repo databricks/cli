@@ -280,6 +280,10 @@ func AddDefaultHandlers(server *Server) {
 		}
 	})
 
+	server.Handle("GET", "/api/2.0/identity/me", func(req Request) any {
+		return req.Workspace.MeUser(req.Token)
+	})
+
 	server.Handle("GET", "/api/2.0/workspace/get-status", func(req Request) any {
 		path := req.URL.Query().Get("path")
 		returnGitInfo := req.URL.Query().Get("return_git_info") == "true"
@@ -776,6 +780,26 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GenieAgentDelete(req)
 	})
 
+	// ZeroOps Agents:
+	server.Handle("GET", "/api/zero-ops/v1/agents/{zero_ops_agent_id}/notificationSubscription", func(req Request) any {
+		return req.Workspace.ZeroOpsNotificationSubscription(req)
+	})
+	server.Handle("PATCH", "/api/zero-ops/v1/agents/{zero_ops_agent_id}/notificationSubscription", func(req Request) any {
+		return req.Workspace.ZeroOpsNotificationSubscription(req)
+	})
+	server.Handle("POST", "/api/zero-ops/v1/agents", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentCreate(req)
+	})
+	server.Handle("GET", "/api/zero-ops/v1/agents/{zero_ops_agent_id}", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentGet(req)
+	})
+	server.Handle("PATCH", "/api/zero-ops/v1/agents/{zero_ops_agent_id}", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentUpdate(req)
+	})
+	server.Handle("DELETE", "/api/zero-ops/v1/agents/{zero_ops_agent_id}", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentDelete(req)
+	})
+
 	// Pipelines:
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}", func(req Request) any {
@@ -803,7 +827,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/events", func(req Request) any {
-		return req.Workspace.PipelineEvents(req.Vars["pipeline_id"])
+		return req.Workspace.PipelineEvents(req, req.Vars["pipeline_id"])
 	})
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/updates/{update_id}", func(req Request) any {
@@ -975,6 +999,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GrantsList(req, req.Vars["securable_type"], req.Vars["full_name"])
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/effective-privilege-assignments/{securable_type}/{full_name}", func(req Request) any {
+		return req.Workspace.GrantsListEffective(req, req.Vars["securable_type"], req.Vars["full_name"])
+	})
+
 	// Catalogs:
 
 	server.Handle("GET", "/api/2.1/unity-catalog/catalogs/{name}", func(req Request) any {
@@ -1119,6 +1147,22 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}/versions", func(req Request) any {
 		return req.Workspace.ModelVersionsList(req, req.Vars["full_name"])
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsGet(req, req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("PATCH", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsUpdate(req, req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsDelete(req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}/aliases/{alias}", func(req Request) any {
+		return req.Workspace.ModelVersionsGetByAlias(req, req.Vars["full_name"], req.Vars["alias"])
 	})
 
 	// Model versions of Unity Catalog models are registered through the MLflow registry API.
@@ -1421,6 +1465,46 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/warehouses/v1/default-warehouse-overrides", func(req Request) any {
 		return req.Workspace.DefaultWarehouseOverridesList(req)
+	})
+
+	server.Handle("POST", "/api/networking/v1/accounts/{account_id}/endpoints", func(req Request) any {
+		return req.Workspace.NetworkingEndpointsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/networking/v1/accounts/{account_id}/endpoints", func(req Request) any {
+		return req.Workspace.NetworkingEndpointsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/federationPolicies", func(req Request) any {
+		return req.Workspace.AccountFederationPoliciesCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/federationPolicies", func(req Request) any {
+		return req.Workspace.AccountFederationPoliciesList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/failover-groups", func(req Request) any {
+		return req.Workspace.FailoverGroupsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/disaster-recovery/v1/accounts/{account_id}/failover-groups", func(req Request) any {
+		return req.Workspace.FailoverGroupsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/stable-urls", func(req Request) any {
+		return req.Workspace.StableUrlsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/disaster-recovery/v1/accounts/{account_id}/stable-urls", func(req Request) any {
+		return req.Workspace.StableUrlsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/log-delivery", func(req Request) any {
+		return req.Workspace.LogDeliveryCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/log-delivery", func(req Request) any {
+		return req.Workspace.LogDeliveryList(req, req.Vars["account_id"])
 	})
 
 	// Marketplace providers:
@@ -1862,7 +1946,7 @@ func AddDefaultHandlers(server *Server) {
 	// Unity Catalog base endpoint (used for UC availability check):
 	server.Handle("GET", "/api/2.1/unity-catalog", func(req Request) any {
 		return map[string]any{
-			"metastore_id": "test-metastore-id",
+			"metastore_id": TestMetastore.MetastoreId,
 		}
 	})
 
@@ -1933,6 +2017,29 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/accounts/{account_id}/oauth2/published-apps", func(req Request) any {
 		return listPublishedOAuthApps(req)
+	})
+
+	// Account groups, which share the SCIM groups of the workspace, since the fake ignores
+	// the account ID in their paths:
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/scim/v2/Groups", func(req Request) any {
+		return req.Workspace.SCIMCreate("Groups", req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/scim/v2/Groups", func(req Request) any {
+		return req.Workspace.SCIMList("Groups", req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/scim/v2/Groups/{id}", func(req Request) any {
+		return req.Workspace.SCIMGet("Groups", req)
+	})
+
+	// Custom OAuth app integrations:
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/oauth2/custom-app-integrations", func(req Request) any {
+		return req.Workspace.CustomAppIntegrationsCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/oauth2/custom-app-integrations", func(req Request) any {
+		return req.Workspace.CustomAppIntegrationsList(req)
 	})
 
 	// Database Instances:

@@ -26,6 +26,11 @@ Next steps:
   - Check your identity: databricks auth describe
   - Consider setting up a profile: databricks auth login --profile <name>
 
+=== A missing listing
+
+>>> musterr [CLI] consumer-installations create [MISSING_ID] --catalog-name missing
+Error: Listing [MISSING_ID] has been removed by the provider. This operation cannot be performed.
+
 === Recorded requests
 
 >>> print_requests.py --get //marketplace-consumer
@@ -46,5 +51,12 @@ Next steps:
   "path": "/api/2.1/marketplace-consumer/listings/[UUID][2]/installations",
   "body": {
     "catalog_name": "retail_forecasts"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_ID]/installations",
+  "body": {
+    "catalog_name": "missing"
   }
 }

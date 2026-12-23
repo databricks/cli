@@ -5,6 +5,9 @@
   "comment": "updated",
   "created_at": [UNIX_TIME_MILLIS][0],
   "created_by": "[USERNAME]",
+  "effective_predictive_optimization_flag": {
+    "value": "ENABLE"
+  },
   "enable_predictive_optimization": "ENABLE",
   "full_name": "mycatalog",
   "isolation_mode": "ISOLATED",
@@ -21,6 +24,9 @@
   "comment": "from json",
   "created_at": [UNIX_TIME_MILLIS][0],
   "created_by": "[USERNAME]",
+  "effective_predictive_optimization_flag": {
+    "value": "ENABLE"
+  },
   "enable_predictive_optimization": "ENABLE",
   "full_name": "mycatalog",
   "isolation_mode": "ISOLATED",

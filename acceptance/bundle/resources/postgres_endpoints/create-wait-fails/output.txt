@@ -6,7 +6,7 @@ Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/defau
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created postgres_branches.main
 Created postgres_projects.my_project
-Error: cannot create resources.postgres_endpoints.custom: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+Error: created resources.postgres_endpoints.custom, but waiting for its create operation failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
 
 Endpoint: GET [DATABRICKS_URL]/api/2.0/postgres/projects/test-pg-proj/branches/main/endpoints/custom/operations/[UUID]?
 HTTP Status: 400 Bad Request
@@ -54,7 +54,7 @@ Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/defau
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created postgres_branches.main
 Created postgres_projects.my_project
-Error: cannot create resources.postgres_endpoints.custom: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+Error: created resources.postgres_endpoints.custom, but waiting for it to settle failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
 
 Endpoint: GET [DATABRICKS_URL]/api/2.0/postgres/projects/test-pg-proj/branches/main/endpoints/custom?
 HTTP Status: 400 Bad Request

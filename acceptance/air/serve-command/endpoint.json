@@ -1,0 +1,15 @@
+{
+  "name": "qwen-chat",
+  "config": {
+    "served_entities": [
+      {
+        "entity_name": "main.models.qwen",
+        "entity_version": "3",
+        "workload_type": "GPU_MEDIUM",
+        "min_provisioned_concurrency": 4,
+        "max_provisioned_concurrency": 4,
+        "scale_to_zero_enabled": false
+      }
+    ]
+  }
+}

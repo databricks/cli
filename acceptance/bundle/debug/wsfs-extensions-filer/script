@@ -97,11 +97,16 @@ musterr trace filer write conflict/dup.py --file file.py
 trace filer ls conflict
 trace filer delete conflict/dup.py
 trace filer write conflict/dup.py --file file.py
-# Unlike the other order, the filer passes this API error through unmapped.
+# The other order is refused the same way.
 musterr trace filer write conflict/dup.py --file nb.py
 # /workspace/import AUTO refuses it too, also with overwrite.
 musterr trace $CLI workspace import "$root/conflict/dup.py" --file nb.py --format AUTO
 musterr trace $CLI workspace import "$root/conflict/dup.py" --file nb.py --format AUTO --overwrite
+trace filer ls conflict
+# So does a directory; overwrite replaces only a file or notebook.
+trace filer mkdir conflict/dir.py
+musterr trace filer write conflict/dir.py --file nb.py
+musterr trace filer write conflict/dir.py --file nb.py --overwrite
 trace filer ls conflict
 
 title "deletes"

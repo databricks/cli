@@ -44,7 +44,7 @@ func (s *FakeWorkspace) ExternalLocationsCreate(req Request) Response {
 		CreatedAt:         nowMilli(),
 		CreatedBy:         s.CurrentUser().UserName,
 		UpdatedBy:         s.CurrentUser().UserName,
-		MetastoreId:       nextUUID(),
+		MetastoreId:       TestMetastore.MetastoreId,
 		Owner:             s.CurrentUser().UserName,
 	}
 	locationInfo.UpdatedAt = locationInfo.CreatedAt

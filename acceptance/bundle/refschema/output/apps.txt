@@ -26,9 +26,12 @@ resources.apps.*.active_deployment.health_check	*apps.AppHealthCheck	ALL
 resources.apps.*.active_deployment.health_check.path	string	ALL
 resources.apps.*.active_deployment.health_check.timeout	*duration.Duration	ALL
 resources.apps.*.active_deployment.mode	apps.AppDeploymentMode	ALL
+resources.apps.*.active_deployment.scan_integrity_protected	bool	ALL
 resources.apps.*.active_deployment.scan_omitted_count_is_lower_bound	bool	ALL
 resources.apps.*.active_deployment.scan_omitted_findings_count	int	ALL
 resources.apps.*.active_deployment.scan_status	apps.AppDeploymentScanStatus	ALL
+resources.apps.*.active_deployment.scan_suppressed_findings_count	int	ALL
+resources.apps.*.active_deployment.scan_vulnerability_db_update_time	*time.Time	ALL
 resources.apps.*.active_deployment.source_code_path	string	ALL
 resources.apps.*.active_deployment.status	*apps.AppDeploymentStatus	ALL
 resources.apps.*.active_deployment.status.message	string	ALL
@@ -46,6 +49,7 @@ resources.apps.*.compute_status	*apps.ComputeStatus	ALL
 resources.apps.*.compute_status.active_instances	int	ALL
 resources.apps.*.compute_status.message	string	ALL
 resources.apps.*.compute_status.state	apps.ComputeState	ALL
+resources.apps.*.compute_type	apps.AppComputeType	ALL
 resources.apps.*.config	*resources.AppConfig	ALL
 resources.apps.*.config.command	[]string	ALL
 resources.apps.*.config.command[*]	string	ALL
@@ -70,6 +74,7 @@ resources.apps.*.default_git_source.tag	string	ALL
 resources.apps.*.default_source_code_path	string	ALL
 resources.apps.*.description	string	ALL
 resources.apps.*.effective_budget_policy_id	string	ALL
+resources.apps.*.effective_compute_type	apps.AppComputeType	ALL
 resources.apps.*.effective_resources	[]apps.AppResource	ALL
 resources.apps.*.effective_resources[*]	apps.AppResource	ALL
 resources.apps.*.effective_resources[*].app	*apps.AppResourceApp	ALL
@@ -171,9 +176,12 @@ resources.apps.*.pending_deployment.health_check	*apps.AppHealthCheck	ALL
 resources.apps.*.pending_deployment.health_check.path	string	ALL
 resources.apps.*.pending_deployment.health_check.timeout	*duration.Duration	ALL
 resources.apps.*.pending_deployment.mode	apps.AppDeploymentMode	ALL
+resources.apps.*.pending_deployment.scan_integrity_protected	bool	ALL
 resources.apps.*.pending_deployment.scan_omitted_count_is_lower_bound	bool	ALL
 resources.apps.*.pending_deployment.scan_omitted_findings_count	int	ALL
 resources.apps.*.pending_deployment.scan_status	apps.AppDeploymentScanStatus	ALL
+resources.apps.*.pending_deployment.scan_suppressed_findings_count	int	ALL
+resources.apps.*.pending_deployment.scan_vulnerability_db_update_time	*time.Time	ALL
 resources.apps.*.pending_deployment.source_code_path	string	ALL
 resources.apps.*.pending_deployment.status	*apps.AppDeploymentStatus	ALL
 resources.apps.*.pending_deployment.status.message	string	ALL

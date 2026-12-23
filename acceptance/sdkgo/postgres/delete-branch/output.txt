@@ -1,0 +1,38 @@
+
+=== with --no-wait, the command starts the operation and gets it once
+
+>>> [CLI] postgres delete-branch projects/proj-1/branches/br-nowait --no-wait
+{
+  "done": true,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.postgres.v1.BranchOperationMetadata"
+  },
+  "name": "projects/proj-1/branches/br-nowait/operations/[UUID][0]",
+  "response": {
+    "@type": "type.googleapis.com/google.protobuf.Empty"
+  }
+}
+
+=== without --no-wait, the command waits for the operation
+
+>>> [CLI] postgres delete-branch projects/proj-1/branches/br-wait
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "DELETE",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/br-nowait"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/br-nowait/operations/[UUID][0]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/br-wait"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/br-wait/operations/[UUID][1]"
+}

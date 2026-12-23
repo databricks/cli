@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sync"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/calladapt"
@@ -37,7 +38,9 @@ type IResource interface {
 	Configure(resourceType string) error
 
 	// [Optional] PrepareInputConfig converts the bundle config for a node into the value passed to PrepareState,
-	// plus references that complete it but have no source in the config. resourceKey is the full node,
+	// plus references that complete it but have no source in the config. References the config does have are
+	// found by their config path, which must also be valid in the state type; an adapter that moves a config
+	// field to another state path must return the references in it too. resourceKey is the full node,
 	// e.g. "resources.jobs.foo.permissions". Sub-resources use it to reference their parent's id.
 	// Resources that don't implement it receive their config unchanged and contribute no references.
 	// Like the other resource methods, inputConfig is never nil, so it may be declared as a concrete
@@ -58,6 +61,10 @@ type IResource interface {
 	// DoRead reads and returns remote state from the backend. The return type defines schema for remote field resolution.
 	// Example: func (r *ResourceJob) DoRead(ctx context.Context, id string) (*jobs.Job, error)
 	DoRead(ctx context.Context, id string) (remoteState any, e error)
+
+	// [Required for require_etag] DoReadEtag reads the current nonempty etag without
+	// fetching unrelated state needed only by planning, such as published content.
+	DoReadEtag(ctx context.Context, id string) (string, error)
 
 	// [Optional] DoDelete deletes the resource. The state argument is the last-persisted
 	// state for the resource; resources that don't need it should accept it as
@@ -140,7 +147,7 @@ type IResource interface {
 }
 
 // Adapter wraps resource implementation, validates signatures and type consistency across methods
-// and provides a unified interface.
+// and provides a unified interface. Every BoundCaller field must be listed in callers.
 type Adapter struct {
 	// Required:
 	prepareState *calladapt.BoundCaller
@@ -149,6 +156,7 @@ type Adapter struct {
 	doCreate     *calladapt.BoundCaller
 
 	// Optional:
+	doReadEtag         *calladapt.BoundCaller
 	doDelete           *calladapt.BoundCaller
 	prepareInputConfig *calladapt.BoundCaller
 	isEmptyState       *calladapt.BoundCaller
@@ -162,6 +170,7 @@ type Adapter struct {
 	overrideChangeDesc *calladapt.BoundCaller
 	isGone             *calladapt.BoundCaller
 	idFromState        *calladapt.BoundCaller
+	keyedSlicesCall    *calladapt.BoundCaller
 
 	resourceConfig          *ResourceLifecycleConfig
 	generatedResourceConfig *ResourceLifecycleConfig
@@ -171,12 +180,16 @@ type Adapter struct {
 	internalIDPath *structpath.PathNode
 }
 
+// NewAdapter returns an adapter for resourceType backed by an implementation created with client.
+// Everything derived from the implementation's type is computed once per process and shared; only
+// New, Configure, KeyedSlices and the receiver binding run per call.
 func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceClient) (*Adapter, error) {
-	newCall, err := prepareCallRequired(typedNil, "New")
+	newCall, err := getNewCall(typedNil)
 	if err != nil {
 		return nil, err
 	}
-	outs, err := newCall.Call(client)
+	// Callers may pass a configured instance rather than a typed nil, and New may return it.
+	outs, err := rebind(newCall, reflect.ValueOf(typedNil)).Call(client)
 	if err != nil {
 		return nil, err
 	}
@@ -184,16 +197,105 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		return nil, fmt.Errorf("internal error: New returned %d values, expected 1", len(outs))
 	}
 	impl := outs[0]
+	receiver := reflect.ValueOf(impl)
 
-	err = configureImpl(impl, resourceType)
+	t := getAdapterTemplate(reflect.TypeOf(impl), resourceType)
+	if t.configureErr != nil {
+		return nil, t.configureErr
+	}
+	if t.configure != nil {
+		_, err = rebind(t.configure, receiver).Call(resourceType)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if t.err != nil {
+		return nil, t.err
+	}
+	adapter := t.adapter.bind(receiver)
+	if adapter.keyedSlicesCall != nil {
+		adapter.keyedSlices, err = loadKeyedSlices(adapter.keyedSlicesCall)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return adapter, nil
+}
+
+type newCallResult struct {
+	call *calladapt.BoundCaller
+	err  error
+}
+
+// newCalls maps the type of NewAdapter's typedNil to its *newCallResult. The cached caller has a
+// typed nil receiver and must be rebound before use.
+var newCalls sync.Map
+
+func getNewCall(typedNil any) (*calladapt.BoundCaller, error) {
+	key := reflect.TypeOf(typedNil)
+	r, ok := newCalls.Load(key)
+	if !ok {
+		// Prepared on a typed nil so the cache doesn't keep the caller's instance alive.
+		var receiver any
+		if key != nil {
+			receiver = reflect.Zero(key).Interface()
+		}
+		call, err := prepareCallRequired(receiver, "New")
+		r, _ = newCalls.LoadOrStore(key, &newCallResult{call: call, err: err})
+	}
+	result := r.(*newCallResult)
+	return result.call, result.err
+}
+
+type adapterTemplateKey struct {
+	implType     reflect.Type
+	resourceType string
+}
+
+// adapterTemplate holds what NewAdapter derives from the implementation type and resourceType.
+// Its callers have a typed nil receiver and must be rebound before use. Errors are kept per
+// stage so NewAdapter reports Configure errors before method and type errors, as when it computed
+// everything per call. KeyedSlices errors now come after those.
+type adapterTemplate struct {
+	configure    *calladapt.BoundCaller
+	configureErr error
+	adapter      *Adapter
+	err          error
+}
+
+// adapterTemplates maps adapterTemplateKey to *adapterTemplate. Building a template is
+// deterministic, so when two goroutines build the same one at once, keeping either is fine.
+var adapterTemplates sync.Map
+
+func getAdapterTemplate(implType reflect.Type, resourceType string) *adapterTemplate {
+	key := adapterTemplateKey{implType: implType, resourceType: resourceType}
+	t, ok := adapterTemplates.Load(key)
+	if !ok {
+		t, _ = adapterTemplates.LoadOrStore(key, buildAdapterTemplate(implType, resourceType))
+	}
+	return t.(*adapterTemplate)
+}
+
+func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTemplate {
+	// Method lookup and validation only need the implementation's type, so a typed nil stands in
+	// for it. This keeps the template from holding on to a client. A New that returns an
+	// untyped nil leaves implNil nil, and PrepareCall reports it.
+	var implNil any
+	if implType != nil {
+		implNil = reflect.Zero(implType).Interface()
+	}
+
+	configure, err := calladapt.PrepareCall(implNil, reflect.TypeFor[IResource](), "Configure")
 	if err != nil {
-		return nil, err
+		return &adapterTemplate{configure: nil, configureErr: err, adapter: nil, err: nil}
 	}
 
 	adapter := &Adapter{
 		prepareState:            nil,
 		remapState:              nil,
 		doRefresh:               nil,
+		doReadEtag:              nil,
 		doDelete:                nil,
 		doCreate:                nil,
 		prepareInputConfig:      nil,
@@ -208,36 +310,70 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		overrideChangeDesc:      nil,
 		isGone:                  nil,
 		idFromState:             nil,
+		keyedSlicesCall:         nil,
 		internalIDPath:          nil,
 		resourceConfig:          GetResourceConfig(resourceType),
 		generatedResourceConfig: GetGeneratedResourceConfig(resourceType),
 		keyedSlices:             nil,
 	}
-
-	err = adapter.initMethods(impl)
-	if err != nil {
-		return nil, err
+	err = adapter.initMethods(implNil)
+	if err == nil {
+		err = adapter.validate()
 	}
-
-	err = adapter.validate()
 	if err != nil {
-		return nil, err
+		adapter = nil
 	}
-
-	return adapter, nil
+	return &adapterTemplate{configure: configure, configureErr: nil, adapter: adapter, err: err}
 }
 
-// configureImpl calls the resource's Configure method, if it has one.
-func configureImpl(impl any, resourceType string) error {
-	call, err := calladapt.PrepareCall(impl, reflect.TypeFor[IResource](), "Configure")
-	if err != nil {
-		return err
+// bind returns a copy of the template adapter whose callers use receiver. Each copy gets its own
+// shallow copy of the lifecycle configs, as GetResourceConfig gave each adapter before the cache:
+// callers may set their fields but must clone a slice before changing it. The rest (types, parsed
+// paths) is read-only and shared between copies.
+func (a *Adapter) bind(receiver reflect.Value) *Adapter {
+	bound := *a
+	for _, c := range bound.callers() {
+		if *c != nil {
+			*c = rebind(*c, receiver)
+		}
 	}
-	if call == nil {
-		return nil
+	resourceConfig := *a.resourceConfig
+	bound.resourceConfig = &resourceConfig
+	generatedResourceConfig := *a.generatedResourceConfig
+	bound.generatedResourceConfig = &generatedResourceConfig
+	return &bound
+}
+
+func rebind(c *calladapt.BoundCaller, receiver reflect.Value) *calladapt.BoundCaller {
+	bound := *c
+	bound.Receiver = receiver
+	return &bound
+}
+
+// callers lists every BoundCaller field so bind can rebind them all;
+// TestAdapterBindsAllCallers fails if one is missing.
+func (a *Adapter) callers() [19]**calladapt.BoundCaller {
+	return [...]**calladapt.BoundCaller{
+		&a.prepareState,
+		&a.remapState,
+		&a.doRefresh,
+		&a.doCreate,
+		&a.doReadEtag,
+		&a.doDelete,
+		&a.prepareInputConfig,
+		&a.isEmptyState,
+		&a.doUpdate,
+		&a.doUpdateWithID,
+		&a.waitAfterCreate,
+		&a.stateBeforeWait,
+		&a.stateWithoutApply,
+		&a.waitAfterUpdate,
+		&a.waitAfterDelete,
+		&a.overrideChangeDesc,
+		&a.isGone,
+		&a.idFromState,
+		&a.keyedSlicesCall,
 	}
-	_, err = call.Call(resourceType)
-	return err
 }
 
 // loadKeyedSlices validates and calls KeyedSlices method, returning the resulting map.
@@ -269,6 +405,12 @@ func (a *Adapter) initMethods(resource any) error {
 	a.doRefresh, err = prepareCallRequired(resource, "DoRead")
 	if err != nil {
 		return err
+	}
+	if a.resourceConfig.RequireEtag {
+		a.doReadEtag, err = prepareCallRequired(resource, "DoReadEtag")
+		if err != nil {
+			return fmt.Errorf("require_etag: %w", err)
+		}
 	}
 
 	a.doCreate, err = prepareCallRequired(resource, "DoCreate")
@@ -345,15 +487,10 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
-	keyedSlicesCall, err := calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "KeyedSlices")
+	// Called per instance in NewAdapter, after Configure.
+	a.keyedSlicesCall, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "KeyedSlices")
 	if err != nil {
 		return err
-	}
-	if keyedSlicesCall != nil {
-		a.keyedSlices, err = loadKeyedSlices(keyedSlicesCall)
-		if err != nil {
-			return err
-		}
 	}
 
 	return nil
@@ -437,6 +574,17 @@ func (a *Adapter) validate() error {
 
 	if a.idFromState != nil {
 		validations = append(validations, "IDFromState state", a.idFromState.InTypes[0], stateType)
+	}
+	if a.resourceConfig.ImportOnPlan {
+		if a.idFromState == nil {
+			return errors.New("import_on_plan requires IDFromState")
+		}
+		if a.doUpdate == nil {
+			return errors.New("import_on_plan requires DoUpdate")
+		}
+		if a.doDelete != nil || a.resourceConfig.InternalIDField != "" {
+			return errors.New("import_on_plan is only supported without DoDelete or internal_id_field")
+		}
 	}
 
 	if a.resourceConfig != nil && a.resourceConfig.InternalIDField != "" {
@@ -616,6 +764,14 @@ func (a *Adapter) DoRead(ctx context.Context, id string) (any, error) {
 		return nil, err
 	}
 	return outs[0], nil
+}
+
+func (a *Adapter) DoReadEtag(ctx context.Context, id string) (string, error) {
+	outs, err := a.doReadEtag.Call(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return outs[0].(string), nil
 }
 
 // HasDoDelete reports whether the resource implements DoDelete. When false, the

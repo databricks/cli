@@ -197,6 +197,11 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
   # Validate the config against the workspace without submitting
   databricks air run -f workload.yaml --dry-run
 
+  # Validate the config with an override and an idempotency key
+  databricks air run -f workload.yaml --dry-run \
+    --override compute.accelerator_type=GPU_1xH100 \
+    --idempotency-key training-v1
+
   # Try a different GPU without editing the file
   databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100`,
 	}

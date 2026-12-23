@@ -1,0 +1,13 @@
+# The CI guard that fs cp's upload of a large file to a Volume, and its
+# download back to a local path, work against a real workspace with each
+# files/v2 engine flag on and off. The file is large enough for a multipart
+# upload and, outside Windows, a parallel ranged download, though the
+# workspace may pick an endpoint where neither happens; the test checks the
+# bytes either way. It records no requests, so its output is the same in every
+# cell, there and locally.
+Cloud = true
+EnvMatrix.DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD = ["false", "true"]
+EnvMatrix.DATABRICKS_FILES_DOWNLOAD_ENGINE = ["false", "true"]
+Ignore = ["big.bin", "local.bin"]
+# The progress lines fs cp prints for an upload to a Volume depend on timing.
+SuppressLines.upload_progress = '^Uploaded [0-9.]+ [KMG]?i?B / '

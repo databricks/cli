@@ -37,6 +37,33 @@ Initial Sync Complete
 
 >>> snapshot_files
 
+=== Turn a notebook into a plain Python file with the same mtime
+
+>>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+Action: PUT: baz.py
+Initial Sync Complete
+Uploaded baz.py
+
+>>> remote_tree
+NOTEBOOK baz PYTHON
+
+>>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+Action: PUT: baz.py, DELETE: baz
+Deleted baz
+Initial Sync Complete
+Uploaded baz.py
+
+>>> remote_tree
+FILE baz.py
+
+>>> remote_content baz.py
+# Same mtime, no longer a notebook
+
+>>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+Action: DELETE: baz.py
+Deleted baz.py
+Initial Sync Complete
+
 === Plain Python file
 
 >>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
