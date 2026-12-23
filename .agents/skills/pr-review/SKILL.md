@@ -240,9 +240,10 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    Without `-e`, Linux `script` exits 0 when `<cmd>` fails, and without the
    file argument, `script` writes a `typescript` file into the checkout.
    Leave API claims to pass 9 (the Integration Tests run or the author)
-   instead of calling a real workspace. An example a comment cites as its reason must exist at
-   `TARGET`, or, for a comment that justifies compatibility with what older
-   versions wrote, in a released version instead.
+   instead of calling a real workspace. An example a comment cites as its
+   reason must exist at `TARGET`, or, for a comment that justifies
+   compatibility with what older versions wrote, in a released version
+   instead.
    Also look for code that works around surprising behavior of an API or
    tool (adds a suffix, strips a prefix, retries a specific error) without
    a comment saying why; ask why it happens. When a new comment states such
