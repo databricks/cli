@@ -673,9 +673,6 @@ func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deploypl
 			if _, _, pure, _ := pureRefTarget(dep.Label); !pure {
 				continue
 			}
-			if _, inPlan := plan.Plan[dep.Node]; !inPlan {
-				continue
-			}
 			if _, inFiltered := filtered.Plan[dep.Node]; !inFiltered {
 				return false, nil
 			}
