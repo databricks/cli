@@ -771,8 +771,9 @@ func TestRunIngestStorageErrors(t *testing.T) {
 		return 1, err
 	}
 	for _, tc := range []struct {
-		name    string
-		corrupt bool
+		name       string
+		corrupt    bool
+		homeIsFile bool
 	}{
 		{
 			name:    "corrupt token cache",
@@ -781,6 +782,11 @@ func TestRunIngestStorageErrors(t *testing.T) {
 		{
 			name: "plaintext cache mints",
 		},
+		{
+			// No cache file exists, so no cached token is lost: no warning.
+			name:       "home can't hold the cache",
+			homeIsFile: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home, mints := setIngestProfile(t)
@@ -788,9 +794,20 @@ func TestRunIngestStorageErrors(t *testing.T) {
 				require.NoError(t, os.MkdirAll(filepath.Join(home, ".databricks"), 0o700))
 				require.NoError(t, os.WriteFile(filepath.Join(home, ".databricks", "token-cache.json"), []byte("not json"), 0o600))
 			}
+			if tc.homeIsFile {
+				// A regular file as the home directory makes creating
+				// ~/.databricks fail on every OS, without chmod.
+				file := filepath.Join(home, "file")
+				require.NoError(t, os.WriteFile(file, nil, 0o600))
+				t.Setenv("HOME", file)
+				t.Setenv("USERPROFILE", file)
+			}
 			_, stderr, err := runIngest(t)
 			require.NoError(t, err)
 			assert.Equal(t, 1, *mints)
+			if !tc.corrupt {
+				assert.NotContains(t, stderr, "Warning")
+			}
 			if tc.corrupt {
 				assert.Equal(t, 1, strings.Count(stderr, "Warning: the Zerobus token cache"))
 				assert.Contains(t, stderr, "~/.databricks/token-cache.json")
