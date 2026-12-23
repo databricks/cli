@@ -430,6 +430,11 @@ type FakeWorkspace struct {
 
 	NotificationDestinations map[string]settings.NotificationDestination
 
+	externalMetadata map[string]catalog.ExternalMetadata
+	externalLineage  []catalog.ExternalLineageRelationship
+	shares           map[string]*deltaShare
+	providers        map[string]deltaProvider
+
 	// Recipients holds the Delta Sharing recipients, keyed by name.
 	Recipients map[string]sharing.RecipientInfo
 	// RecipientActivationTokens maps the token of each unused activation link to its
@@ -903,6 +908,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		StableUrls:                map[string]disasterrecovery.StableUrl{},
 		LogDeliveryConfigurations: map[string]billing.LogDeliveryConfiguration{},
 		NotificationDestinations:  map[string]settings.NotificationDestination{},
+		externalMetadata:          map[string]catalog.ExternalMetadata{},
+		shares:                    map[string]*deltaShare{},
+		providers:                 map[string]deltaProvider{},
 		Recipients:                map[string]sharing.RecipientInfo{},
 		RecipientActivationTokens: map[string]string{},
 		Permissions:               map[string]iam.ObjectPermissions{},
