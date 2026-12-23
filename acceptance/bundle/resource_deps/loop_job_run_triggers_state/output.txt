@@ -2,7 +2,7 @@
 >>> [CLI] bundle validate
 Warning: internal field: triggers_state
   at resources.job_runs.my_run.lifecycle.triggers_state
-  in databricks.yml:22:11
+  in databricks.yml:21:9
 
 The CLI sets this field. The value in the configuration is ignored.
 
@@ -17,7 +17,7 @@ Found 1 warning
 >>> [CLI] bundle plan
 Warning: internal field: triggers_state
   at resources.job_runs.my_run.lifecycle.triggers_state
-  in databricks.yml:22:11
+  in databricks.yml:21:9
 
 The CLI sets this field. The value in the configuration is ignored.
 
@@ -29,7 +29,7 @@ Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 >>> [CLI] bundle deploy
 Warning: internal field: triggers_state
   at resources.job_runs.my_run.lifecycle.triggers_state
-  in databricks.yml:22:11
+  in databricks.yml:21:9
 
 The CLI sets this field. The value in the configuration is ignored.
 

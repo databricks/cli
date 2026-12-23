@@ -2,13 +2,13 @@
 >>> [CLI] bundle validate
 Warning: internal field: resolved_job_id
   at resources.job_runs.my_run.resolved_job_id
-  in databricks.yml:20:24
+  in databricks.yml:20:7
 
 The CLI sets this field. The value in the configuration is ignored.
 
 Warning: internal field: thumbnail
   at resources.apps.my_app.thumbnail
-  in databricks.yml:10:18
+  in databricks.yml:10:7
 
 The CLI sets this field. The value in the configuration is ignored. Set thumbnail_path to a PNG or JPEG file instead.
 

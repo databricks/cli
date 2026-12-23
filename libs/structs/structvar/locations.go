@@ -17,9 +17,11 @@ import (
 // unchanged subtrees, so copies of a struct holding one can share it safely.
 // A nil *Locations is an empty tree.
 type Locations struct {
-	locs  []diag.Location
-	keys  map[string]*Locations
-	elems []*Locations
+	locs []diag.Location
+	// keyLocs are the locations of the map key that names the value.
+	keyLocs []diag.Location
+	keys    map[string]*Locations
+	elems   []*Locations
 }
 
 // pathComponent is a key or an index of a path.
@@ -131,6 +133,15 @@ func (l *Locations) Get() []diag.Location {
 	return slices.Clone(l.locs)
 }
 
+// KeyLocations returns the locations of the map key that names the value, for diagnostics
+// about the key being there at all rather than about its value.
+func (l *Locations) KeyLocations() []diag.Location {
+	if l == nil {
+		return nil
+	}
+	return slices.Clone(l.keyLocs)
+}
+
 // Exact returns the locations of the value at path. Values without recorded locations
 // (e.g. set by code) have none.
 func (l *Locations) Exact(path *structpath.PathNode) []diag.Location {
@@ -197,8 +208,27 @@ func (l *Locations) with(path []pathComponent, sub *Locations) *Locations {
 	if len(path) == 0 {
 		return sub
 	}
-	child := l.child(path[0]).with(path[1:], sub)
+	old := l.child(path[0])
+	child := old.with(path[1:], sub)
+	if len(path) == 1 {
+		child = child.withKeyOf(old, sub)
+	}
 	return l.withChild(path[0], child)
+}
+
+// withKeyOf returns l with the key locations of b or, if b has none, of a: a value that
+// replaces or is merged with another keeps the key written last.
+func (l *Locations) withKeyOf(a, b *Locations) *Locations {
+	locs := b.KeyLocations()
+	if len(locs) == 0 {
+		locs = a.KeyLocations()
+	}
+	if slices.Equal(locs, l.KeyLocations()) {
+		return l
+	}
+	c := l.clone()
+	c.keyLocs = locs
+	return c
 }
 
 func (l *Locations) clone() *Locations {
@@ -279,7 +309,7 @@ func (l *Locations) WithSequence(path *structpath.PathNode, sources [][]int) *Lo
 // MergeLocations returns the locations of the value obtained by merging the value
 // described by b into the one described by a, following merge.Merge: maps and
 // sequences keep a's locations and accumulate b's, other values take b's and
-// accumulate a's.
+// accumulate a's. The key takes b's location, as the key written last.
 func MergeLocations(a, b *Locations) *Locations {
 	switch {
 	case a == nil:
@@ -287,12 +317,19 @@ func MergeLocations(a, b *Locations) *Locations {
 	case b == nil:
 		return a
 	}
+	keyLocs := b.keyLocs
+	if len(keyLocs) == 0 {
+		keyLocs = a.keyLocs
+	}
 	isComposite := len(a.keys) > 0 || len(a.elems) > 0 || len(b.keys) > 0 || len(b.elems) > 0
 	if !isComposite {
-		return b.WithLocations(concatLocations(b.locs, a.locs))
+		c := b.WithLocations(concatLocations(b.locs, a.locs))
+		c.keyLocs = keyLocs
+		return c
 	}
 	c := a.clone()
 	c.locs = concatLocations(a.locs, b.locs)
+	c.keyLocs = keyLocs
 	for k, bv := range b.keys {
 		if c.keys == nil {
 			c.keys = map[string]*Locations{}
