@@ -69,7 +69,8 @@ searches it without a checkout. Any caller of a deleted symbol left there,
 even in a file the PR edited, or no definition for a called one, is a break.
 Name that caller or the removed symbol in the review body, so the author knows
 what to fix on rebase. Vet and test the merged tree only when CI has not built
-it. CI builds the PR head merged with main on every run, so skip them when a `build` run for the head commit has every `task test (...)` job
+it. CI builds the PR head merged with main on every run, so skip them when
+a `build` run for the head commit has every `task test (...)` job
 conclude `success`, the `check` run for it has its `lint` job conclude
 `success`, and both were created after main's latest push run. `task test`
 compiles only the `TEST_PACKAGES` in `Taskfile.yml`; lint type-checks the
