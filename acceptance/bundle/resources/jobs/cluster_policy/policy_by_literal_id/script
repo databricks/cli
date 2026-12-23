@@ -15,6 +15,9 @@ rm full.yml
 trace $CLI bundle deploy
 job_id=$(read_id.py my_job)
 
+title "A literal ID of the bundle's policy makes the job depend on it, so the deploy updates the policy first"
+trace $CLI bundle plan -o json | jq -c '.plan["resources.jobs.my_job"].depends_on'
+
 title "A literal ID of the bundle's policy names the policy by its key"
 trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
   | with_entries(select(.key | test("spark_env_vars|spark_version")))'

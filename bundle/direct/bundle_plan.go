@@ -1964,6 +1964,7 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 // only DependsOn: it skips the new state, which only deploy reads and which costs most of the time.
 func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root, db *dstate.Database, graphOnly bool) (*deployplan.Plan, error) {
 	p := deployplan.NewPlanDirect()
+	policyKeys := clusterPolicyKeys(db.State)
 
 	// Copy state metadata to plan for validation during apply
 	p.Lineage = db.Lineage
@@ -2120,6 +2121,14 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			return nil, fmt.Errorf("%s: %w", prefix, err)
 		}
 		for _, dep := range lifecycleDeps {
+			if !slices.Contains(dependsOn, dep) {
+				dependsOn = append(dependsOn, dep)
+			}
+		}
+		// A cluster spec naming the bundle's policy by its literal ID depends on it like one
+		// that refers to it: the deploy that changes the policy updates the job after it, so
+		// the backend applies the new policy, and the plan checks the job against it.
+		for _, dep := range clusterPolicyDependsOn(adapter.ResourceConfig(), newStateConfig, policyKeys) {
 			if !slices.Contains(dependsOn, dep) {
 				dependsOn = append(dependsOn, dep)
 			}

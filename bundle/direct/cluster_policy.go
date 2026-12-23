@@ -263,10 +263,22 @@ func normalizeScalar(value any) any {
 	}
 }
 
-// addClusterPolicyEdges orders each cluster spec with a policy_id after the policy it names,
-// so its values are checked against a definition that is already known: after the bundle's
-// policy when policy_id is that policy's ID (a reference to it is an edge already), and
-// otherwise after a plan-only node that reads the policy from the workspace.
+// clusterPolicyDependsOn makes a resource depend on each bundle policy its cluster specs name
+// by literal ID.
+func clusterPolicyDependsOn(cfg *dresources.ResourceLifecycleConfig, value any, policyKeys map[string]string) []deployplan.DependsOnEntry {
+	var deps []deployplan.DependsOnEntry
+	for _, policyID := range clusterPolicyIDs(cfg, value) {
+		if key, ok := policyKeys[policyID]; ok {
+			deps = append(deps, deployplan.DependsOnEntry{Node: key, Label: clusterPolicyGate})
+		}
+	}
+	return deps
+}
+
+// addClusterPolicyEdges orders each cluster spec that names a policy the bundle doesn't
+// manage after a plan-only node that reads the policy from the workspace, so its values are
+// checked against a definition that is already known. A bundle policy is a dependency
+// already, through a reference or clusterPolicyDependsOn.
 func (b *DeploymentBundle) addClusterPolicyEdges(g *dagrun.Graph, plan *deployplan.Plan, policyKeys map[string]string) error {
 	for _, resourceKey := range slices.Sorted(maps.Keys(plan.Plan)) {
 		if plan.Plan[resourceKey].Action == deployplan.Delete {
@@ -281,11 +293,10 @@ func (b *DeploymentBundle) addClusterPolicyEdges(g *dagrun.Graph, plan *deploypl
 			continue
 		}
 		for _, policyID := range clusterPolicyIDs(adapter.ResourceConfig(), sv.Value) {
-			from, ok := policyKeys[policyID]
-			if !ok || plan.Plan[from] == nil {
-				from = remoteClusterPolicyPrefix + policyID
+			if _, inBundle := policyKeys[policyID]; inBundle {
+				continue
 			}
-			g.AddDirectedEdge(from, resourceKey, "policy_id")
+			g.AddDirectedEdge(remoteClusterPolicyPrefix+policyID, resourceKey, clusterPolicyGate)
 		}
 	}
 	return nil
