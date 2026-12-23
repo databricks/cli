@@ -294,7 +294,7 @@ func TestInvariant(t *testing.T) {
 				cfg:        cfg,
 				testEnv:    testEnv,
 				name:       suiteName,
-				faultCount: changedFaults.count(isChangedVariant(changed, dir, nil)),
+				faultCount: changedFaults.count(isChangedVariant(changed, dir, nil) && canFault(cfg, testEnv, envFilters)),
 			})
 			continue
 		}
@@ -307,7 +307,7 @@ func TestInvariant(t *testing.T) {
 			if subset.skipReason(dir, envset) != "" {
 				continue
 			}
-			faultCount := changedFaults.count(isChangedVariant(changed, dir, envset))
+			faultCount := changedFaults.count(isChangedVariant(changed, dir, envset) && canFault(cfg, testEnv, envFilters))
 			w := invariantVariantWeight(suiteName, envset)
 			switch {
 			case !seenSeed1000 && suiteName == "no_drift" && w == 3:
@@ -350,9 +350,9 @@ func TestInvariant(t *testing.T) {
 			}
 		}
 	}
-	if internal.FaultMode() {
+	if internal.FaultMode() && !flagSet("test.parallel") {
 		// A fault run spends most of its time asleep in the SDK's retry backoff (a second or more),
-		// not on the CPU.
+		// not on the CPU. An explicit -parallel is taken as is, e.g. -parallel 1 to run serially.
 		workers *= 4
 	}
 	workers = min(workers, max(len(queue), 1))
@@ -377,6 +377,19 @@ func TestInvariant(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// canFault reports whether a changed variant can get fault runs, so that only those count toward
+// changedFaultLimit: not one whose suite sets FaultInjection = false, or that ENVFILTER skips.
+func canFault(cfg internal.TestConfig, testEnv, envFilters []string) bool {
+	return (cfg.FaultInjection == nil || *cfg.FaultInjection) && selection.MatchesFilters(testEnv, envFilters)
+}
+
+// flagSet reports whether the flag named name was set on the command line.
+func flagSet(name string) bool {
+	set := false
+	flag.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
 }
 
 // changedFaultLimit gives the first limit changed variants the fault count of a changed test
@@ -455,4 +468,13 @@ func TestChangedFaultLimit(t *testing.T) {
 	assert.Equal(t, []int{10, 1, 10, 1}, counts)
 	assert.Equal(t, 2, l.given)
 	assert.Equal(t, 1, l.over)
+}
+
+func TestCanFault(t *testing.T) {
+	off := false
+	env := []string{"DMS=", "INPUT_CONFIG=job.yml.tmpl"}
+	assert.True(t, canFault(internal.TestConfig{}, env, nil))
+	assert.False(t, canFault(internal.TestConfig{FaultInjection: &off}, env, nil))
+	assert.True(t, canFault(internal.TestConfig{}, env, []string{"DMS="}))
+	assert.False(t, canFault(internal.TestConfig{}, env, []string{"DMS=true"}))
 }
