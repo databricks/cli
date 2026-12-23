@@ -36,12 +36,27 @@ func (s *FakeWorkspace) QualityMonitorUpsert(req Request, tableName string, chec
 				StatusCode: 404,
 			}
 		}
+		// As the backend does, reject an update while it still sets the monitor up.
+		if existing.Status == catalog.MonitorInfoStatusMonitorStatusPending {
+			return Response{
+				StatusCode: http.StatusConflict,
+				Body: map[string]string{
+					"error_code": "INVALID_STATE_TRANSITION",
+					"message":    "Cannot transition a monitor from `MONITOR_STATUS_PENDING` to `MONITOR_STATUS_PENDING`.",
+				},
+			}
+		}
 		// For updates, preserve fields that cannot be changed after creation
 		info.AssetsDir = existing.AssetsDir
 	}
 
+	// A new monitor is pending until it is read once (QualityMonitorGet), so a deploy that
+	// doesn't wait for it after create fails the next update, as on the backend.
+	if info.Status == "" && !checkExists {
+		info.Status = catalog.MonitorInfoStatusMonitorStatusPending
+	}
 	if info.Status == "" {
-		info.Status = "MONITOR_STATUS_ACTIVE"
+		info.Status = catalog.MonitorInfoStatusMonitorStatusActive
 	}
 
 	if info.TableName == "" {
@@ -64,4 +79,19 @@ func (s *FakeWorkspace) QualityMonitorUpsert(req Request, tableName string, chec
 	return Response{
 		Body: info,
 	}
+}
+
+// QualityMonitorGet returns the monitor; a pending one turns active for the next read.
+func (s *FakeWorkspace) QualityMonitorGet(tableName string) Response {
+	defer s.LockUnlock()()
+	info, ok := s.Monitors[tableName]
+	if !ok {
+		return resourceNotFound[catalog.MonitorInfo](tableName)
+	}
+	if info.Status == catalog.MonitorInfoStatusMonitorStatusPending {
+		active := info
+		active.Status = catalog.MonitorInfoStatusMonitorStatusActive
+		s.Monitors[tableName] = active
+	}
+	return Response{Body: info}
 }

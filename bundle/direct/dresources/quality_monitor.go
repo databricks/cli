@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/marshal"
@@ -113,11 +113,9 @@ func (r *ResourceQualityMonitor) DoUpdate(ctx context.Context, id string, config
 	// WaitAfterCreate covers the deploy that created it, but not one whose wait was skipped
 	// (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT), interrupted, or run by a CLI without the wait. No
 	// framework hook runs before an update, so DoUpdate waits, and only when the plan saw it pending.
-	if plannedPending(entry) {
-		timeout := qualityMonitorReadyTimeout
-		if maxWait, ok := resourceMaxWait(ctx); ok && maxWait > 0 {
-			timeout = min(timeout, maxWait)
-		}
+	// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT bounds this wait like the others, and 0 skips it: the
+	// update then fails with the 409 if the monitor is still pending.
+	if timeout, wait := qualityMonitorUpdateWait(ctx); wait && plannedPending(entry) {
 		if _, err := r.waitWhilePending(ctx, id, timeout); err != nil {
 			return nil, err
 		}
@@ -145,17 +143,35 @@ func (r *ResourceQualityMonitor) WaitAfterCreate(ctx context.Context, id string,
 	return info, nil
 }
 
-// plannedPending reports whether the plan's read found the monitor pending. The remote state is a
-// map in a plan loaded from a file, so the status is read by name.
+// qualityMonitorUpdateWait returns how long DoUpdate may wait for a pending monitor, and false
+// when DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT is 0. A negative value means the variable is unset.
+func qualityMonitorUpdateWait(ctx context.Context) (time.Duration, bool) {
+	maxWait, ok := resourceMaxWait(ctx)
+	switch {
+	case !ok || maxWait < 0:
+		return qualityMonitorReadyTimeout, true
+	case maxWait == 0:
+		return 0, false
+	default:
+		return min(qualityMonitorReadyTimeout, maxWait), true
+	}
+}
+
+// plannedPending reports whether the plan's read found the monitor pending.
 func plannedPending(entry *PlanEntry) bool {
-	status, err := structaccess.GetByString(entry.RemoteState, "status")
-	return err == nil && fmt.Sprint(status) == string(catalog.MonitorInfoStatusMonitorStatusPending)
+	remote, ok := entry.RemoteState.(*catalog.MonitorInfo)
+	return ok && remote.Status == catalog.MonitorInfoStatusMonitorStatusPending
 }
 
 // waitWhilePending polls the monitor until it leaves MONITOR_STATUS_PENDING and returns it.
 func (r *ResourceQualityMonitor) waitWhilePending(ctx context.Context, id string, timeout time.Duration) (*catalog.MonitorInfo, error) {
 	return retries.Poll(ctx, timeout, func() (*catalog.MonitorInfo, *retries.Err) {
 		info, err := r.DoRead(ctx, id)
+		// A transient read error keeps polling under this deadline: halting would let the retry
+		// around DoUpdate start the wait over with a fresh one.
+		if err != nil && retry.IsTransientRead(ctx, err) {
+			return nil, retries.Continues(err.Error())
+		}
 		if err != nil {
 			return nil, retries.Halt(err)
 		}

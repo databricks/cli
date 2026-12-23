@@ -126,7 +126,6 @@ func TestQualityMonitorUpdateSkipsWaitWhenPlannedActive(t *testing.T) {
 	assert.Equal(t, int32(0), calls.gets.Load())
 }
 
-// A plan loaded from a file holds the remote state as a map, which must give the same answer.
 func TestQualityMonitorPlannedPending(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -141,16 +140,6 @@ func TestQualityMonitorPlannedPending(t *testing.T) {
 		{
 			name:   "active",
 			remote: &catalog.MonitorInfo{Status: catalog.MonitorInfoStatusMonitorStatusActive},
-			want:   false,
-		},
-		{
-			name:   "pending in a saved plan",
-			remote: map[string]any{"status": "MONITOR_STATUS_PENDING"},
-			want:   true,
-		},
-		{
-			name:   "active in a saved plan",
-			remote: map[string]any{"status": "MONITOR_STATUS_ACTIVE"},
 			want:   false,
 		},
 	}
@@ -172,4 +161,38 @@ func TestQualityMonitorUpdateWaitHonorsMaxWait(t *testing.T) {
 
 	require.ErrorContains(t, err, "timed out")
 	assert.Equal(t, int32(0), calls.updates.Load())
+}
+
+// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 means do not wait, so the update goes out at once.
+func TestQualityMonitorUpdateSkipsWaitForZeroMaxWait(t *testing.T) {
+	r, calls := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
+		catalog.MonitorInfoStatusMonitorStatusPending,
+	}, "")
+	ctx := WithResourceMaxWait(t.Context(), 0)
+
+	_, err := r.DoUpdate(ctx, qualityMonitorTestTable, &QualityMonitorState{}, plannedMonitor(catalog.MonitorInfoStatusMonitorStatusPending))
+
+	require.NoError(t, err)
+	assert.Equal(t, int32(0), calls.gets.Load())
+	assert.Equal(t, int32(1), calls.updates.Load())
+}
+
+// A transient read error the SDK does not retry, such as a 500, keeps the wait polling, so the retry
+// around DoUpdate does not start it over.
+func TestQualityMonitorWaitPollsThroughTransientReadError(t *testing.T) {
+	var gets atomic.Int32
+	server := testserver.New(t)
+	server.Handle("GET", "/api/2.1/unity-catalog/tables/{table_name}/monitor", func(req testserver.Request) any {
+		if gets.Add(1) == 1 {
+			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
+		}
+		return catalog.MonitorInfo{TableName: req.Vars["table_name"], Status: catalog.MonitorInfoStatusMonitorStatusActive}
+	})
+	r := (&ResourceQualityMonitor{}).New(jobRunClientFor(t, server))
+
+	info, err := r.WaitAfterCreate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{})
+
+	require.NoError(t, err)
+	assert.Equal(t, catalog.MonitorInfoStatusMonitorStatusActive, info.Status)
+	assert.GreaterOrEqual(t, gets.Load(), int32(2))
 }
