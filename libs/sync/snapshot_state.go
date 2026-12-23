@@ -81,19 +81,15 @@ func newSnapshotStateFrom(localFiles []fileset.File, previous *SnapshotState) (s
 		} else if isNotebook {
 			remoteName = notebook.StripExtension(remoteName)
 		}
-		// A new remote name means the content changed, so the mtime should have
-		// moved too. When it has not, the content read may be newer than the
-		// listing that gave the mtime (on Windows the listing's mtime is taken
-		// when the directory is read), or a writer kept the old mtime. Either
-		// way the diff would delete the old remote copy without uploading the
-		// new one. Keeping the previous name and resetting the mtime instead
-		// makes the next diff replace the copy in one step.
+		// A new remote name means the content changed since the last sync, so
+		// the diff uploads the file (see addFilesWithRemoteNameChanged). If the
+		// listed mtime has not moved, it may predate the content just read, so
+		// the current mtime is recorded instead: otherwise the next sync would
+		// see a newer mtime and upload the same content again.
 		if previousRemoteName, ok := previous.remoteName(f.Relative); ok && remoteName != previousRemoteName &&
 			!modified.After(previous.LastModifiedTimes[f.Relative]) {
-			remoteName = previousRemoteName
-			modified = time.Unix(0, 0)
-			if !previous.LastModifiedTimes[f.Relative].Equal(modified) {
-				reset = true
+			if current, ok := f.CurrentModified(); ok && current.After(modified) {
+				modified = current
 			}
 		}
 

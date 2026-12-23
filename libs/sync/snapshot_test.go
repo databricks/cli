@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/testfile"
 	"github.com/databricks/cli/libs/vfs"
@@ -411,53 +412,87 @@ func TestUnreadableNotebookRepairedAsScript(t *testing.T) {
 	assert.Equal(t, []string{"foo.py"}, change.put)
 }
 
-// A file that turns from a notebook into a plain script while its listed mtime
-// stays the same must not lose its remote copy. This happens when a poll lists
-// the file just before it is replaced and reads the new content after: on
-// Windows the listing's mtime is taken when the directory is read.
-func TestTypeChangeWithoutNewerMtimeReplacesRemoteCopy(t *testing.T) {
-	ctx := t.Context()
-
-	projectDir := t.TempDir()
-	fileSet, err := git.NewFileSetAtRoot(ctx, vfs.MustNew(projectDir))
-	require.NoError(t, err)
-	state := Snapshot{
+func newEmptySnapshot() Snapshot {
+	return Snapshot{
 		SnapshotState: &SnapshotState{
 			LastModifiedTimes:  make(map[string]time.Time),
 			LocalToRemoteNames: make(map[string]string),
 			RemoteToLocalNames: make(map[string]string),
 		},
 	}
+}
+
+func writeFileWithMtime(t *testing.T, path, content string, mtime time.Time) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+	require.NoError(t, os.Chtimes(path, mtime, mtime))
+}
+
+func diffFileSet(t *testing.T, state *Snapshot, fileSet *git.FileSet) diff {
+	t.Helper()
+	files, err := fileSet.Files()
+	require.NoError(t, err)
+	change, err := state.diff(t.Context(), files, nil)
+	require.NoError(t, err)
+	return change
+}
+
+// A file that turns from a notebook into a plain script without a newer mtime,
+// as a tool that keeps mtimes leaves it, is replaced in the same sync: the
+// notebook must not be deleted without the script being uploaded.
+func TestTypeChangeWithoutNewerMtimeReplacesRemoteCopy(t *testing.T) {
+	projectDir := t.TempDir()
+	fileSet, err := git.NewFileSetAtRoot(t.Context(), vfs.MustNew(projectDir))
+	require.NoError(t, err)
+	state := newEmptySnapshot()
 	path := filepath.Join(projectDir, "foo.py")
 	mtime := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	write := func(content string) {
-		require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
-		require.NoError(t, os.Chtimes(path, mtime, mtime))
-	}
-	syncDiff := func() diff {
-		files, err := fileSet.Files()
-		require.NoError(t, err)
-		change, err := state.diff(ctx, files, nil)
-		require.NoError(t, err)
-		return change
-	}
 
-	write("# Databricks notebook source\nprint(1)")
-	assert.Equal(t, []string{"foo.py"}, syncDiff().put)
-	assert.Equal(t, map[string]string{"foo.py": "foo"}, state.LocalToRemoteNames)
+	writeFileWithMtime(t, path, "# Databricks notebook source\nprint(1)", mtime)
+	assert.Equal(t, []string{"foo.py"}, diffFileSet(t, &state, fileSet).put)
 
-	// The new type is not trusted on its own: the notebook stays, and the
-	// reset mtime makes the next diff replace it.
-	write("print(1)")
-	change := syncDiff()
-	assert.True(t, change.IsEmpty())
-	assert.True(t, change.resetMtimes)
-	assert.Equal(t, map[string]string{"foo.py": "foo"}, state.LocalToRemoteNames)
-
-	change = syncDiff()
+	writeFileWithMtime(t, path, "print(1)", mtime)
+	change := diffFileSet(t, &state, fileSet)
 	assert.Equal(t, []string{"foo"}, change.delete)
 	assert.Equal(t, []string{"foo.py"}, change.put)
-	assert.Equal(t, map[string]string{"foo.py": "foo.py"}, state.LocalToRemoteNames)
+	assert.True(t, diffFileSet(t, &state, fileSet).IsEmpty())
+}
+
+// staleEntry is a directory entry whose Info was taken before the file was
+// replaced, as a Windows directory listing returns it.
+type staleEntry struct {
+	fs.DirEntry
+	info fs.FileInfo
+}
+
+func (e staleEntry) Info() (fs.FileInfo, error) { return e.info, nil }
+
+// A poll can list a file just before it is replaced and read the replacement
+// after. The type change is then synced at once, with the replacement's mtime,
+// so the next poll does not upload the same content again.
+func TestTypeChangeSeenAfterStaleListingIsSyncedOnce(t *testing.T) {
+	projectDir := t.TempDir()
+	root := vfs.MustNew(projectDir)
+	fileSet, err := git.NewFileSetAtRoot(t.Context(), root)
+	require.NoError(t, err)
+	state := newEmptySnapshot()
+	path := filepath.Join(projectDir, "foo.py")
+	before := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	writeFileWithMtime(t, path, "# Databricks notebook source\nprint(1)", before)
+	assert.Equal(t, []string{"foo.py"}, diffFileSet(t, &state, fileSet).put)
+	entries, err := fs.ReadDir(root, ".")
+	require.NoError(t, err)
+	listed, err := entries[0].Info()
+	require.NoError(t, err)
+
+	writeFileWithMtime(t, path, "print(1)", before.Add(time.Minute))
+	stale := fileset.NewFile(root, staleEntry{entries[0], listed}, "foo.py")
+	change, err := state.diff(t.Context(), []fileset.File{stale}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"foo"}, change.delete)
+	assert.Equal(t, []string{"foo.py"}, change.put)
+	assert.True(t, diffFileSet(t, &state, fileSet).IsEmpty())
 }
 
 func TestErrorWhenIdenticalRemoteName(t *testing.T) {
