@@ -6,6 +6,7 @@ package invariant
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,7 +29,13 @@ type Variant interface {
 	UniqueName() string
 	CurrentUser() string
 	InputConfig() string
+	// ReadPlan reports whether the variant deploys from a saved plan (READPLAN=1). A suite run
+	// with READPLAN=1 that never asks fails (RunSuite), so the matrix can't list READPLAN for a
+	// suite that ignores it.
 	ReadPlan() bool
+	// FixturePath returns the path of the config's fixture with suffix, e.g. ".tfstate":
+	// fixtures/<config><suffix> under RootDir.
+	FixturePath(suffix string) string
 
 	// Environ returns the variant's environment as sorted KEY=VALUE pairs.
 	Environ() []string
@@ -39,10 +46,15 @@ type Variant interface {
 	MustCLI(args ...string) string
 	MustCLIWithStdin(stdin string, args ...string) string
 
-	// RenderConfig writes the bundle (data files and databricks.yml) into TmpDir.
+	// ExecCLI runs another CLI binary, such as CLI293, in TmpDir with Environ and env, and
+	// returns its combined output.
+	ExecCLI(binary string, env []string, args ...string) (string, error)
+
+	// RenderConfig writes the bundle (data files and databricks.yml) into TmpDir, and Cleanup
+	// destroys the bundle if deployed and undoes the config's init hook. RunSuite calls them
+	// around every suite; suites don't.
 	RenderConfig()
-	// SetupWithCleanup renders the config and returns the cleanup to defer.
-	SetupWithCleanup() func()
+	Cleanup(deployed bool)
 	// ReplayTFState replays recorded Terraform requests and state into the workspace.
 	ReplayTFState(requestsFile, tfstateFile string)
 
@@ -65,6 +77,60 @@ func Register(name string, run Suite) {
 // Lookup returns the suite registered under name, or nil.
 func Lookup(name string) Suite {
 	return suites[name]
+}
+
+// RunSuite runs one variant of a suite: it renders the bundle, runs the suite and then cleans
+// up, also when the suite fails. The cleanup destroys the bundle only if the suite deployed
+// something, which every suite but validate_bitmap does. A command that deploys counts before it
+// runs, so a deploy that fails partway is destroyed too. It returns an error if the variant has
+// READPLAN=1 and the suite never called ReadPlan.
+func RunSuite(v Variant, run Suite) error {
+	v.RenderConfig()
+	tracked := &trackedVariant{Variant: v}
+	defer func() { v.Cleanup(tracked.deployed) }()
+	run(tracked)
+	if v.ReadPlan() && !tracked.readPlan {
+		return errors.New("the variant has READPLAN=1 but the suite never called ReadPlan: drop READPLAN from its matrix or deploy from the plan")
+	}
+	return nil
+}
+
+// trackedVariant records what the suite did that RunSuite checks or cleans up after.
+type trackedVariant struct {
+	Variant
+	readPlan bool
+	deployed bool
+}
+
+func (v *trackedVariant) ReadPlan() bool {
+	v.readPlan = true
+	return v.Variant.ReadPlan()
+}
+
+func (v *trackedVariant) MustCLI(args ...string) string {
+	v.deployed = v.deployed || isDeploy(args)
+	return v.Variant.MustCLI(args...)
+}
+
+func (v *trackedVariant) MustCLIWithStdin(stdin string, args ...string) string {
+	v.deployed = v.deployed || isDeploy(args)
+	return v.Variant.MustCLIWithStdin(stdin, args...)
+}
+
+func (v *trackedVariant) ExecCLI(binary string, env []string, args ...string) (string, error) {
+	v.deployed = v.deployed || isDeploy(args)
+	return v.Variant.ExecCLI(binary, env, args...)
+}
+
+// ReplayTFState creates the resources of the recorded deployment on the server.
+func (v *trackedVariant) ReplayTFState(requestsFile, tfstateFile string) {
+	v.deployed = true
+	v.Variant.ReplayTFState(requestsFile, tfstateFile)
+}
+
+// isDeploy reports whether CLI args are a command that creates resources.
+func isDeploy(args []string) bool {
+	return len(args) >= 2 && args[0] == "bundle" && args[1] == "deploy"
 }
 
 func VerifyNoDrift(v Variant) {

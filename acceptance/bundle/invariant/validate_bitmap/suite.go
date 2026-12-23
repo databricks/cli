@@ -13,8 +13,6 @@ func init() {
 }
 
 func run(v invariant.Variant) {
-	v.RenderConfig()
-
 	v.MustCLI("bundle", "validate")
 	v.MustCLI("bundle", "validate", "-o", "json")
 

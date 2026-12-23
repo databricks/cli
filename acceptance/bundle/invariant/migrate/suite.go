@@ -15,8 +15,6 @@ func init() {
 // migrate" or, if autoMigrate, by a deploy, and checks that nothing is left to plan.
 func Run(v invariant.Variant, autoMigrate bool) {
 	v.UnsetEnv("DATABRICKS_BUNDLE_ENGINE")
-	defer v.SetupWithCleanup()()
-
 	reqFixture := filepath.Join(invariant.RootDir, "fixtures", v.InputConfig()+".requests.json")
 	stateFixture := filepath.Join(invariant.RootDir, "fixtures", v.InputConfig()+".tfstate")
 	v.ReplayTFState(reqFixture, stateFixture)

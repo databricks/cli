@@ -16,8 +16,6 @@ func init() {
 }
 
 func run(v invariant.Variant) {
-	defer v.SetupWithCleanup()()
-
 	deployArgs := []string{"bundle", "deploy"}
 	if v.ReadPlan() {
 		planPath := invariant.WritePlanFile(v, "plan.json")

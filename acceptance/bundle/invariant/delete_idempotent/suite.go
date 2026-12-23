@@ -17,8 +17,6 @@ func init() {
 }
 
 func run(v invariant.Variant) {
-	defer v.SetupWithCleanup()()
-
 	bundleName := "test-bundle-" + v.UniqueName()
 	statePath := "/Workspace/Users/" + v.CurrentUser() + "/.bundle/" + bundleName + "/default/state"
 

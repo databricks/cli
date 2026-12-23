@@ -506,7 +506,7 @@ func (r *invariantRunner) runVariant(
 	if run == nil {
 		t.Fatalf("unknown invariant suite %q", suiteName)
 	}
-	run(vr)
+	assert.NoError(t, invariant.RunSuite(vr, run))
 }
 
 type variantRun struct {
@@ -534,6 +534,10 @@ func (vr *variantRun) ReadPlan() bool           { return vr.readPlan }
 func (vr *variantRun) Environ() []string        { return mapToEnvSlice(vr.variantEnv) }
 
 func (vr *variantRun) CLI293() (string, error) { return vr.runner.getCLI293() }
+
+func (vr *variantRun) FixturePath(suffix string) string {
+	return filepath.Join(invariantRootDir, "fixtures", vr.inputConfig+suffix)
+}
 
 func (vr *variantRun) DecodeBitmapWithPython(encoded string) (string, string, error) {
 	worker, err := vr.runner.getBitmapWorker()
@@ -645,20 +649,23 @@ func (vr *variantRun) RenderConfig() {
 	vr.setEnv("DATABRICKS_BUNDLE_ROOT", vr.tmpDir)
 }
 
-// SetupWithCleanup renders the config and registers invariant_cleanup to run via defer.
-func (vr *variantRun) SetupWithCleanup() func() {
-	vr.t.Helper()
-	vr.RenderConfig()
-	return func() {
-		vr.cleanup()
+// Cleanup destroys the bundle if the suite deployed it. The config's cleanup hook runs either
+// way: it undoes the init hook, which RenderConfig ran for every suite.
+func (vr *variantRun) Cleanup(deployed bool) {
+	if deployed {
+		stdout, stderr, err := vr.runCLI(nil, "bundle", "destroy", "--auto-approve")
+		invariant.AssertNoPanicOrInternalError(vr.t, stdout+stderr, err)
+		assert.NoErrorf(vr.t, err, "bundle destroy cleanup failed for %s:\nstdout:\n%s\nstderr:\n%s", vr.inputConfig, stdout, stderr)
 	}
+	vr.runConfigCleanupHook()
 }
 
-func (vr *variantRun) cleanup() {
-	stdout, stderr, err := vr.runCLI(nil, "bundle", "destroy", "--auto-approve")
-	invariant.AssertNoPanicOrInternalError(vr.t, stdout+stderr, err)
-	assert.NoErrorf(vr.t, err, "bundle destroy cleanup failed for %s:\nstdout:\n%s\nstderr:\n%s", vr.inputConfig, stdout, stderr)
-	vr.runConfigCleanupHook()
+func (vr *variantRun) ExecCLI(binary string, env []string, args ...string) (string, error) {
+	cmd := exec.CommandContext(vr.ctx, binary, args...)
+	cmd.Dir = vr.tmpDir
+	cmd.Env = append(vr.Environ(), env...)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
 }
 
 func (vr *variantRun) runConfigInitHook() {
