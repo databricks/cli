@@ -1,3 +1,4 @@
+# Both cases need stubs. The server does not model restoring deleted migrations.
 # The --no-wait case needs an operation that is still running on the first poll.
 [[Server]]
 Pattern = "POST /api/2.0/postgres/migrations/mig-nowait/undelete"

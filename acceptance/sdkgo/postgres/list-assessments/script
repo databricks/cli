@@ -1,5 +1,6 @@
 create_pg_migration mig-1
-$CLI postgres assess-migration migrations/mig-1 >> LOG.setup
+# Trace the older assessment so its ID must appear on the second page.
+trace $CLI postgres assess-migration migrations/mig-1
 $CLI postgres assess-migration migrations/mig-1 >> LOG.setup
 rm -f "$OUT_REQUESTS"
 

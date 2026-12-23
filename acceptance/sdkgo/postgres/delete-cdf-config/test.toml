@@ -1,3 +1,4 @@
+# Both cases need stubs. The server does not model deleting CDF configs.
 # The --no-wait case needs an operation that is still running on the first poll.
 [[Server]]
 Pattern = "DELETE /api/2.0/postgres/projects/proj-1/branches/br-1/databases/db-1/cdf-configs/cdf-nowait"

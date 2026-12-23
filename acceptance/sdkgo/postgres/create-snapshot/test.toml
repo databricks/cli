@@ -12,17 +12,3 @@ Response.Body = '''
   "done": false
 }
 '''
-
-[[Server]]
-Pattern = "POST /api/2.0/postgres/projects/proj-wait/snapshots"
-Response.Body = '{"name": "projects/proj-wait/operations/op-2", "done": false}'
-
-[[Server]]
-Pattern = "GET /api/2.0/postgres/projects/proj-wait/operations/op-2"
-Response.Body = '''
-{
-  "name": "projects/proj-wait/operations/op-2",
-  "done": true,
-  "response": {"name": "projects/proj-wait/snapshots/snap-1"}
-}
-'''
