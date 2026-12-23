@@ -1,10 +1,10 @@
 
->>> curl -s [DATABRICKS_URL]/api/2.0/preview/scim/v2/Me
+>>> curl -s -H X-Databricks-Test-No-Fault: 1 [DATABRICKS_URL]/api/2.0/preview/scim/v2/Me
 {
     "id": "[USERID]",
     "userName": "[USERNAME]"
 }
->>> curl -sD - [DATABRICKS_URL]/custom/endpoint?query=param
+>>> curl -sD - -H X-Databricks-Test-No-Fault: 1 [DATABRICKS_URL]/custom/endpoint?query=param
 HTTP/1.1 201 Created
 X-Custom-Header: hello
 Date: (redacted)
