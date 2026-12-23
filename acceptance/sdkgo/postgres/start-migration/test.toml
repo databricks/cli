@@ -1,5 +1,5 @@
-# The test server models no migration. The operation of mig-nowait is still running when
-# --no-wait gets it, and the one of mig-wait is done.
+# Both cases need stubs. The server does not model starting migrations.
+# The --no-wait case needs an operation that is still running on the first poll.
 [[Server]]
 Pattern = "POST /api/2.0/postgres/migrations/mig-nowait/start"
 Response.Body = '''

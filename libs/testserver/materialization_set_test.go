@@ -10,6 +10,27 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestMaterializedFeaturesDeleteKeepsOtherSetMembers(t *testing.T) {
+	w := NewFakeWorkspace("https://workspace.test", "test-token")
+	w.MaterializationSets["set"] = ml.MaterializationSet{
+		MaterializationSetId: "set",
+		MaterializedFeatures: []ml.MaterializedFeature{
+			{
+				FeatureName:           "main.sales.amount",
+				MaterializedFeatureId: "amount",
+			},
+			{
+				FeatureName:           "main.sales.quantity",
+				MaterializedFeatureId: "quantity",
+			},
+		},
+	}
+
+	require.Zero(t, w.MaterializedFeaturesDelete("quantity").StatusCode)
+	assert.Equal(t, http.StatusNotFound, w.MaterializedFeaturesGet("quantity").StatusCode)
+	assert.Zero(t, w.MaterializedFeaturesGet("amount").StatusCode)
+}
+
 func TestMaterializationSetRejectsExternalTriggerChangesBeforeRemovingMembers(t *testing.T) {
 	for _, test := range []struct {
 		name     string

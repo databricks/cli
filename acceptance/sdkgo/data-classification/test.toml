@@ -1,4 +1,5 @@
-# Share matching output and keep separate files for known SDK differences.
+# Both SDKs share output.txt except for differences in libs/sdkgo/KNOWN_DIFFERENCES.md.
+# These temporary tests will be deleted after the migration.
 RecordRequests = true
 EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
 EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"
