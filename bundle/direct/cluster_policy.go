@@ -36,13 +36,22 @@ func newClusterPolicies(loader *clusterpolicy.Loader, warn bool, keys map[string
 	return &clusterPolicies{loader: loader, warn: warn, keys: keys, reported: make(map[string]bool)}
 }
 
-// clusterPolicyKeys maps the ID of each cluster policy in the state to its resource key.
+// clusterPolicyKeys maps the ID of each cluster policy in the state to its resource key. An
+// ID that several keys are bound to is left out: neither key names the policy.
 func clusterPolicyKeys(state map[string]dstate.ResourceEntry) map[string]string {
 	keys := make(map[string]string)
+	shared := make(map[string]bool)
 	for key, entry := range state {
-		if strings.HasPrefix(key, "resources.cluster_policies.") && entry.ID != "" {
-			keys[entry.ID] = key
+		if !strings.HasPrefix(key, "resources.cluster_policies.") || entry.ID == "" {
+			continue
 		}
+		if _, ok := keys[entry.ID]; ok {
+			shared[entry.ID] = true
+		}
+		keys[entry.ID] = key
+	}
+	for id := range shared {
+		delete(keys, id)
 	}
 	return keys
 }

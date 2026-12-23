@@ -266,3 +266,13 @@ func TestPolicyReasonDetailsNamesBundlePolicy(t *testing.T) {
 	assert.Equal(t, "policy fixed key=my_policy id=p1", policies.policyReasonDetails("fixed", "p1"))
 	assert.Equal(t, "policy fixed id=p2", policies.policyReasonDetails("fixed", "p2"))
 }
+
+// Two keys bound to one policy would name either at random; the ID gets no key instead.
+func TestClusterPolicyKeysLeavesOutSharedIDs(t *testing.T) {
+	keys := clusterPolicyKeys(map[string]dstate.ResourceEntry{
+		"resources.cluster_policies.a": {ID: "shared"},
+		"resources.cluster_policies.b": {ID: "shared"},
+		"resources.cluster_policies.c": {ID: "own"},
+	})
+	assert.Equal(t, map[string]string{"own": "resources.cluster_policies.c"}, keys)
+}
