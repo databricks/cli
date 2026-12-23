@@ -2,7 +2,7 @@
 >>> [CLI] feature-engineering delete-materialized-feature [UUID][0]
 
 >>> musterr [CLI] feature-engineering delete-materialized-feature [UUID][0]
-Error: Not Found
+Error: Resource ml.MaterializedFeature not found: [UUID][0]
 
 === deleting the offline member also deletes its paired online member
 
@@ -12,7 +12,7 @@ Error: Cannot delete online materialization of feature 'main.sales.quantity'. If
 >>> [CLI] feature-engineering delete-materialized-feature [UUID][2]
 
 >>> musterr [CLI] feature-engineering delete-materialized-feature [UUID][1]
-Error: Not Found
+Error: Resource ml.MaterializedFeature not found: [UUID][1]
 
 === the empty set still exists
 
