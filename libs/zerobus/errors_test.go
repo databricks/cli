@@ -104,6 +104,22 @@ func TestDescribeStatusQuotesServerMessage(t *testing.T) {
 	assert.Equal(t, `the server rejected the records (server message: "Record decoder/encoder error: invalid digit found in string.")`, f.cause)
 }
 
+func TestDescribeStatusNamesCauseAndFix(t *testing.T) {
+	for _, tc := range []struct {
+		code  codes.Code
+		cause string
+		fix   string
+	}{
+		{code: codes.InvalidArgument, cause: `the server rejected the records (server message: "m")`, fix: "fix the input"},
+		{code: codes.FailedPrecondition, cause: `the table can't take Zerobus writes now (server message: "m")`, fix: "check that the table is a managed Delta table that Zerobus supports"},
+		{code: codes.OutOfRange, cause: `a record or the batch is too big for the server (server message: "m")`, fix: "make the records smaller"},
+	} {
+		f := describeStatus(status.Error(tc.code, "m"), "profile P", "c.s.t", "https://1.zerobus.test")
+		assert.Equal(t, tc.cause, f.cause, tc.code.String())
+		assert.Equal(t, tc.fix, f.fix, tc.code.String())
+	}
+}
+
 func TestServerMessageIsCut(t *testing.T) {
 	for _, tc := range []struct {
 		name string
