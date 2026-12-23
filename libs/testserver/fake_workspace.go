@@ -382,7 +382,7 @@ type FakeWorkspace struct {
 	CatalogConfigs map[string]dataclassification.CatalogConfig
 	KafkaConfigs   map[string]ml.KafkaConfig
 	Streams        map[string]ml.Stream
-	// Set members live in MaterializationSets and are changed through the set.
+	// Only standalone features live here. Set members live in MaterializationSets.
 	MaterializedFeatures map[string]ml.MaterializedFeature
 	OnlineStores         map[string]ml.OnlineStore
 	PublishedTables      map[string]publishedTable

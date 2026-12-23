@@ -1299,7 +1299,7 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.MaterializedFeaturesGet(req.Vars["id"])
 	})
 	server.Handle("DELETE", materialized+"/{id}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.MaterializedFeatures, req.Vars["id"])
+		return req.Workspace.MaterializedFeaturesDelete(req.Vars["id"])
 	})
 
 	// Feature Engineering features:

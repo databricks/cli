@@ -2,6 +2,7 @@ package testserver
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 
@@ -39,6 +40,51 @@ func (s *FakeWorkspace) MaterializedFeaturesGet(id string) Response {
 		}
 	}
 	return resourceNotFound[ml.MaterializedFeature](id)
+}
+
+func (s *FakeWorkspace) MaterializedFeaturesDelete(id string) Response {
+	defer s.LockUnlock()()
+
+	if _, ok := s.MaterializedFeatures[id]; ok {
+		delete(s.MaterializedFeatures, id)
+		return Response{}
+	}
+
+	for setID, set := range s.MaterializationSets {
+		targets := materializationSetDeletionTargets(set.MaterializedFeatures)
+		for _, target := range targets {
+			i := slices.IndexFunc(target, func(member ml.MaterializedFeature) bool {
+				return member.MaterializedFeatureId == id
+			})
+			if i < 0 {
+				continue
+			}
+			// Only the first member can be deleted directly. The rest cascade with it.
+			if i > 0 {
+				return apiError(http.StatusBadRequest, "BAD_REQUEST", fmt.Sprintf(
+					"Cannot delete online materialization of feature '%s'. "+
+						"If this feature has an offline materialization, "+
+						"please delete that instead.", target[i].FeatureName))
+			}
+
+			removed := map[string]bool{}
+			for _, member := range target {
+				removed[member.MaterializedFeatureId] = true
+			}
+			// A concurrent GET may still be reading the old slice.
+			kept := make([]ml.MaterializedFeature, 0, len(set.MaterializedFeatures)-len(target))
+			for _, member := range set.MaterializedFeatures {
+				if !removed[member.MaterializedFeatureId] {
+					kept = append(kept, member)
+				}
+			}
+			// The set remains readable even after its last member is deleted.
+			set.MaterializedFeatures = kept
+			s.MaterializationSets[setID] = set
+			return Response{}
+		}
+	}
+	return Response{StatusCode: http.StatusNotFound}
 }
 
 func (s *FakeWorkspace) MaterializedFeaturesList(req Request) Response {
