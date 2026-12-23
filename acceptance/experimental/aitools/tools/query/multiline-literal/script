@@ -2,4 +2,4 @@
 trace $CLI experimental aitools tools query --output json --file lit.sql
 
 title "statement on the wire"
-trace print_requests.py //api/2.0/sql/statements | jq .body.statement
+trace print_requests.py //api/2.0/sql/statements | gron.py | grep body.statement

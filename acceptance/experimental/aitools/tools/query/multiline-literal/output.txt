@@ -9,4 +9,4 @@
 === statement on the wire
 
 >>> print_requests.py //api/2.0/sql/statements
-"SELECT 'first\nthird' AS v"
+json.body.statement = "SELECT 'first\nthird' AS v";
