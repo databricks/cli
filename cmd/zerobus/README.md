@@ -91,6 +91,7 @@ the command reads stdin until EOF:
 cat events.jsonl | databricks zerobus ingest main.default.events -p SERVICE_PRINCIPAL
 ```
 
+`--path` takes one file; folders are not supported yet.
 With `--path`, the format is inferred from the `.json`, `.jsonl` or `.ndjson`
 extension. For another extension, set `--format json` (the only supported
 value):
