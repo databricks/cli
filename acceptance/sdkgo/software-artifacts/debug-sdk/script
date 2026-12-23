@@ -1,4 +1,4 @@
-# KD-17 records the SDK selection without the log timestamp.
+# KD-17 needs only the SDK line. The contains.py helper would include the whole log.
 title "the SDK that --debug logs"
 $CLI software-artifacts list-software-artifacts "$SCHEMA" --debug 2>&1 | \
     grep -o 'Using the .* Go SDK for software-artifacts commands' \
