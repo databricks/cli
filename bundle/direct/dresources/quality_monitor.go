@@ -151,7 +151,7 @@ func (r *ResourceQualityMonitor) WaitAfterCreate(ctx context.Context, id string,
 }
 
 // qualityMonitorUpdateWait returns how long DoUpdate may wait for a pending monitor: 0 when
-// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT is 0, the full timeout when it is unset (negative).
+// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT is 0, the full timeout when no cap applies (negative).
 func qualityMonitorUpdateWait(ctx context.Context) time.Duration {
 	maxWait, ok := resourceMaxWait(ctx)
 	if !ok || maxWait < 0 {
