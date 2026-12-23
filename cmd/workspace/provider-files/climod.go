@@ -21,11 +21,7 @@ var climodMapping = sdkgo.Mapping{
 			"file_parent_type": {Go: "FileParentType", Type: "string", Enum: "marketplaces/v1.FileParentType"},
 			"parent_id":        {Go: "ParentId", Pointer: true, Type: "string"},
 		}},
-		"marketplaces/v1.ListFilesRequest": {Fields: map[string]*sdkgo.Field{
-			"file_parent": {Go: "FileParent", Pointer: true, Type: "object", Ref: "marketplaces/v1.FileParent"},
-			"page_size":   {Go: "PageSize", Pointer: true, Type: "integer"},
-			"page_token":  {Go: "PageToken", Pointer: true, Type: "string"},
-		}},
+		"marketplaces/v1.ListFilesRequest": {Fields: map[string]*sdkgo.Field{}},
 	},
 	Enums: map[string]*sdkgo.Enum{
 		"marketplaces/v1.FileParentType": {Go: "FileParentType", Values: []sdkgo.EnumValue{

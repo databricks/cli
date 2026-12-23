@@ -286,6 +286,7 @@ type FakeWorkspace struct {
 	JobRunOutputs         map[int64]jobs.RunOutput
 	JobRunIdempotency     map[string]int64
 	JobTaskRunNotebooks   map[int64]string
+	taskPools             map[int64]string // Accelerator pool each task run was submitted with, by task run ID.
 	Pipelines             map[string]pipelines.GetPipelineResponse
 	PipelineGraphs        map[string][]pipelines.GraphElement // By pipelineGraphKey.
 	PipelineUpdates       map[string]pipelines.UpdateInfo
@@ -430,6 +431,10 @@ type FakeWorkspace struct {
 
 	// RestrictedSharingGroups holds the IDs of the SCIM groups that are restricted.
 	RestrictedSharingGroups map[string]bool
+
+	// CustomAppIntegrations holds the account's custom OAuth app integrations, keyed by
+	// integration ID. The fake ignores the account ID in their paths.
+	CustomAppIntegrations map[string]oauth2.GetCustomAppIntegrationOutput
 
 	Repos map[string]workspace.RepoInfo
 
@@ -797,6 +802,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		JobRunOutputs:       map[int64]jobs.RunOutput{},
 		JobRunIdempotency:   map[string]int64{},
 		JobTaskRunNotebooks: map[int64]string{},
+		taskPools:           map[int64]string{},
 		Grants:              map[string][]catalog.PrivilegeAssignment{},
 		Pipelines:           map[string]pipelines.GetPipelineResponse{},
 		PipelineGraphs:      map[string][]pipelines.GraphElement{},
@@ -864,6 +870,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Permissions:               map[string]iam.ObjectPermissions{},
 		scim:                      newSCIMStore(),
 		RestrictedSharingGroups:   map[string]bool{},
+		CustomAppIntegrations:     map[string]oauth2.GetCustomAppIntegrationOutput{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
 		DatabaseCatalogs:          map[string]database.DatabaseCatalog{},
 		SyncedDatabaseTables:      map[string]database.SyncedDatabaseTable{},

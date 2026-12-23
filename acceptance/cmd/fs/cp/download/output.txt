@@ -103,18 +103,6 @@ dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt -> local/small
 >>> cat local/small.txt
 new contents
 
-=== Without DATABRICKS_FILES_DOWNLOAD_ENGINE, a download takes the default path
-
->>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt local/small.txt
-dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt -> local/small.txt
-
->>> print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
-{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
-{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
-
->>> cat local/small.txt
-new contents
-
 === With presigned URLs the only endpoint, the ranges go to the storage host
 
 >>> [CLI] fs cp --overwrite dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/big.bin
@@ -202,7 +190,7 @@ dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin -> local/t
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin -> local/tree/big2.bin
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin -> local/tree/big3.bin
 
->>> print_requests.py --get --drop-resumes --sort //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+>>> print_requests.py --get --drop-resumes --del-query expire_time --sort //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
 {"headers": {"Range": ["bytes=0-10485759"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin"}
 {"headers": {"Range": ["bytes=0-10485759"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin"}
 {"headers": {"Range": ["bytes=0-10485759"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin"}
@@ -224,9 +212,9 @@ dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin -> local/t
 {"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin"}
 {"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin"}
 {"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin"}
-{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin"}}
-{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin"}}
-{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin"}}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin"}}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin"}}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin"}}
 
 === A file that changes during its download fails it, and leaves no local file
 

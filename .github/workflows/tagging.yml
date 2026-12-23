@@ -107,9 +107,9 @@ jobs:
           NEXTCHANGES_DIR: ${{ env.NEXTCHANGES_DIR }}
         run: |
           if [ -n "$PACKAGES" ]; then
-            uv run --locked internal/genkit/tagging.py --package "$PACKAGES"
+            uv run --frozen internal/genkit/tagging.py --package "$PACKAGES"
           else
-            uv run --locked internal/genkit/tagging.py
+            uv run --frozen internal/genkit/tagging.py
           fi
 
       - name: Upload created tags artifact

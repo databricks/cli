@@ -1,0 +1,15 @@
+$CLI postgres create-project proj-1 >> LOG.setup
+$CLI postgres create-database projects/proj-1/branches/production --database-id db-nowait --json '{"spec": {"role": "owner"}}' >> LOG.setup
+$CLI postgres create-database projects/proj-1/branches/production --database-id db-wait --json '{"spec": {"role": "owner"}}' >> LOG.setup
+$CLI postgres create-data-api projects/proj-1/branches/production/databases/db-nowait --json '{"spec": {"db_schemas": ["public"]}}' >> LOG.setup
+$CLI postgres create-data-api projects/proj-1/branches/production/databases/db-wait --json '{"spec": {"db_schemas": ["public"]}}' >> LOG.setup
+rm -f "$OUT_REQUESTS"
+
+title "with --no-wait, the command starts the operation and gets it once"
+trace $CLI postgres delete-data-api projects/proj-1/branches/production/databases/db-nowait/data-api --no-wait
+
+title "without --no-wait, the command waits for the operation"
+trace $CLI postgres delete-data-api projects/proj-1/branches/production/databases/db-wait/data-api
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

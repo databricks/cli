@@ -1,1 +1,0 @@
-* Add `github.com/databricks/sdk-go/networking` v0.16.0 and `usagedashboards` v0.11.0, used by `account network-policies delete-network-policy-rpc` and the `account usage-dashboards` and `account workspace-network-configuration` commands with `DATABRICKS_CLI_GO_SDK=modular`. ([#8838](https://github.com/databricks/cli/pull/8838))
