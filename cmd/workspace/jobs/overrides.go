@@ -15,7 +15,7 @@ func listOverride(listCmd *cobra.Command, listReq *jobs.ListJobsRequest) {
 
 func listModularOverride(listCmd *cobra.Command, _ *jobsv2.ListJobsRequest) {
 	listCmd.Annotations["template"] = cmdio.Heredoc(`
-	{{range .}}{{.JobId | value | green "%d"}}	{{.Settings.Name | value}}
+	{{range .}}{{green "%d" (value .JobId)}}	{{value .Settings.Name}}
 	{{end}}`)
 }
 
