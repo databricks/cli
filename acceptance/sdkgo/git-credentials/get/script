@@ -1,7 +1,8 @@
 create_credential --principal-id 1000012345
 
 trace $CLI git-credentials get "$ID" --principal-id 1000012345
-trace musterr $CLI git-credentials get "$ID"
+trace $CLI git-credentials get "$ID"
+trace musterr $CLI git-credentials get "$ID" --principal-id 2000012345
 trace musterr $CLI git-credentials get invalid
 
 title "Recorded requests"

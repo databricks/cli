@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -68,11 +69,12 @@ func writeGitCredential(req Request) any {
 	s := req.Workspace
 	defer s.LockUnlock()()
 
-	credentials := s.gitCredentials[input.PrincipalId]
+	principalID := cmp.Or(input.PrincipalId, s.currentUserID())
+	credentials := s.gitCredentials[principalID]
 	if req.Method == http.MethodPost {
 		if credentials == nil {
 			credentials = gitCredentials{}
-			s.gitCredentials[input.PrincipalId] = credentials
+			s.gitCredentials[principalID] = credentials
 		}
 		first := credentials.firstForProvider(input.GitProvider) == 0
 		info := workspace.CredentialInfo{
@@ -82,7 +84,8 @@ func writeGitCredential(req Request) any {
 			GitProvider:          input.GitProvider,
 			Name:                 input.Name,
 			IsDefaultForProvider: first || input.IsDefaultForProvider,
-			ForceSendFields:      []string{"IsDefaultForProvider"},
+			// Non-default credentials must report false despite omitempty.
+			ForceSendFields: []string{"IsDefaultForProvider"},
 		}
 		credentials[info.CredentialId] = info
 		if info.IsDefaultForProvider {
@@ -128,7 +131,7 @@ func readOrDeleteGitCredential(req Request) any {
 	s := req.Workspace
 	defer s.LockUnlock()()
 
-	credentials := s.gitCredentials[principalID]
+	credentials := s.gitCredentials[cmp.Or(principalID, s.currentUserID())]
 	if req.Vars["id"] == "" {
 		var response workspace.ListCredentialsResponse
 		for _, id := range slices.Sorted(maps.Keys(credentials)) {

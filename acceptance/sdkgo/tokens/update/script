@@ -4,7 +4,7 @@ trace $CLI tokens update "$ID" --json '{
     "token":{"comment":"renamed","scopes":["jobs"]},
     "update_mask":"comment,scopes"
 }'
-$CLI token-management get "$ID" | jq '.token_info | {comment, scopes}'
+$CLI token-management get "$ID" | token_fields
 
 trace musterr $CLI tokens update "$MISSING_ID" --json \
     '{"token":{"comment":"missing"},"update_mask":"comment"}'

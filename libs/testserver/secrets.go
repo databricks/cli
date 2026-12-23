@@ -61,6 +61,10 @@ func (s *FakeWorkspace) SecretsDelete(req Request) Response {
 	}
 
 	scope, key := request.Scope, request.Key
+	if _, ok := s.SecretScopes[scope]; !ok {
+		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Scope %s does not exist", scope))
+	}
 	if _, ok := s.Secrets[scope][key]; !ok {
 		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
 			fmt.Sprintf("Secret %s/%s not found", scope, key))

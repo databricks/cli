@@ -1,7 +1,8 @@
 create_credential
 $CLI git-credentials create gitHub --name secondary --git-email ci@example.test \
-    --personal-access-token example --is-default-for-provider > LOG.secondary
-create_credential --principal-id 1000012345
+    --personal-access-token example --is-default-for-provider \
+    --principal-id 1000012345 > LOG.secondary
+rm -f "$OUT_REQUESTS"
 
 trace $CLI git-credentials list
 trace $CLI git-credentials list --limit 1 -o json

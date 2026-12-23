@@ -1,9 +1,13 @@
-create_obo_token
+create_obo_token --autoscope-enabled
 
 trace $CLI token-management update-token-management "$ID" --json '{
     "token":{"comment":"renamed","scopes":["jobs"]},
     "update_mask":"comment"
 }'
+trace $CLI token-management update-token-management "$ID" \
+    --json '{"disable_autoscoping":true}'
+$CLI token-management get "$ID" | autoscope_fields
+
 trace $CLI token-management update-token-management "$ID" --json \
     '{"token":{"scopes":["clusters"]},"update_mask":"scopes","disable_autoscoping":true}'
 

@@ -101,6 +101,7 @@ func writeIPAccessList(req Request) any {
 
 	list.UpdatedAt = now
 	list.UpdatedBy = userID
+	// Keep disabled lists and zero address counts explicit despite omitempty.
 	list.ForceSendFields = []string{"Enabled", "AddressCount"}
 	s.ipAccessLists[list.ListId] = list
 	if req.Method == http.MethodPost {

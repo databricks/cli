@@ -31,11 +31,18 @@
 >>> [CLI] git-credentials list --principal-id [USERID]
 [
   {
-    "credential_id": [CREDENTIAL_ID][2],
+    "credential_id": [CREDENTIAL_ID][0],
     "git_email": "dev@example.test",
     "git_provider": "gitHub",
-    "is_default_for_provider": true,
+    "is_default_for_provider": false,
     "name": "primary"
+  },
+  {
+    "credential_id": [CREDENTIAL_ID][1],
+    "git_email": "ci@example.test",
+    "git_provider": "gitHub",
+    "is_default_for_provider": true,
+    "name": "secondary"
   }
 ]
 

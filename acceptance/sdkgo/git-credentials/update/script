@@ -3,7 +3,7 @@ create_credential
 trace $CLI git-credentials update "$ID" gitHub --name renamed
 trace $CLI git-credentials update "$ID" --json \
     '{"git_provider":"github","git_username":"editor","personal_access_token":"other"}'
-$CLI git-credentials get "$ID" | jq '{name, git_username, git_email}'
+$CLI git-credentials get "$ID" | credential_fields
 
 trace musterr $CLI git-credentials update "$ID" gitLab
 trace musterr $CLI git-credentials update "$ID" --json \

@@ -7,3 +7,7 @@ create_directory() {
     add_repl "$ID" DIRECTORY_ID
     rm -f "$OUT_REQUESTS"
 }
+
+directory_fields() {
+    jq '{path, object_type} | with_entries(select(.value != null))'
+}

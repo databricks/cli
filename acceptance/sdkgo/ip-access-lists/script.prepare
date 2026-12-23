@@ -10,5 +10,6 @@ create_list() {
 
 show_list() {
     $CLI ip-access-lists get "$ID" |
-        jq '.ip_access_list | {label, list_type, enabled, address_count, ip_addresses}'
+        jq '.ip_access_list | {label, list_type, enabled, address_count, ip_addresses}
+            | with_entries(select(.value != null))'
 }

@@ -4,3 +4,7 @@ create_credential() {
     ID=$(jq -r .credential_id LOG.create)
     rm -f "$OUT_REQUESTS"
 }
+
+credential_fields() {
+    jq '{name, git_username, git_email} | with_entries(select(.value != null))'
+}
