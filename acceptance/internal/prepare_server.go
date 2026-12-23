@@ -440,9 +440,10 @@ func isTransientStatus(status int) bool {
 	return status == 0 || status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500
 }
 
-// noteResponse remembers a request answered with a transient error, so that if the CLI repeats
-// it, the failed attempt is dropped from out.requests.txt. A real workspace answers with such
-// errors now and then, so recording both attempts makes request goldens flaky. A request that is
+// noteResponse remembers a request answered with a transient error, or a delete rejected while
+// the resource is busy (see isBusyConflict), so that if the CLI repeats it, the failed attempt is
+// dropped from out.requests.txt. A real workspace answers with such errors now and
+// then, so recording both attempts makes request goldens flaky. A request that is
 // not repeated stays recorded. A request whose operation poll is answered with such an error
 // counts as failed too, since the CLI may then repeat the request rather than the poll.
 //
@@ -467,7 +468,7 @@ func (r *requestRecorder) noteResponse(request *testserver.Request, response *te
 	}
 	path := request.URL.Path
 	entry, attempt := recorded.text, recorded.key
-	failed := isTransientStatus(response.StatusCode)
+	failed := isTransientStatus(response.StatusCode) || isBusyConflict(request, response)
 	if r.onlyInjected {
 		failed = request.InjectedFault != ""
 	}
@@ -553,6 +554,23 @@ type recordedResource struct {
 		CurrentState  string `json:"current_state"`
 		DefaultBranch string `json:"default_branch"`
 	} `json:"status"`
+}
+
+// isBusyConflict reports a delete rejected with a 409 that the CLI answers by sending the same
+// delete again: ABORTED, such as the Postgres API's "Another operation on this project is
+// pending" right after a deploy, and an endpoint's "reconciliation still in progress"
+// (ResourcePostgresProject.DoDelete and ResourcePostgresEndpoint.DoDelete). The request changed
+// nothing. Other methods are not repeated after a 409, so their attempts stay recorded.
+func isBusyConflict(request *testserver.Request, response *testserver.EncodedResponse) bool {
+	if request.Method != http.MethodDelete || response.StatusCode != http.StatusConflict {
+		return false
+	}
+	var body struct {
+		ErrorCode string `json:"error_code"`
+		Message   string `json:"message"`
+	}
+	_ = json.Unmarshal(response.Body, &body)
+	return body.ErrorCode == "ABORTED" || strings.Contains(body.Message, "reconciliation")
 }
 
 // parseRecordedResource returns the zero value for a body that is not a JSON object.

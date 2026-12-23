@@ -25,6 +25,4 @@ trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,
 title "bundle destroy"
 $CLI bundle destroy --auto-approve > out.destroy.txt 2>&1
 
-# --unique: on cloud the API can reject a delete while another operation on the project is pending,
-# and the CLI sends the same delete again.
-trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --sort --unique --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.destroy.json
+trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --sort --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.destroy.json

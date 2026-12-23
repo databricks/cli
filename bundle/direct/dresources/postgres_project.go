@@ -296,6 +296,11 @@ var (
 	projectBusyPause = 5 * time.Second
 )
 
+// DoDelete repeats the delete while the project is busy, for up to projectBusyTimeout. Like any
+// repeated delete by name (the SDK's and the engine's retries), a repeat can hit a project created
+// under the same ID after ours was deleted, by an earlier attempt whose response was lost or out
+// of band, and with purge_on_delete it removes that project for good. The busy wait makes that
+// window minutes instead of seconds.
 func (r *ResourcePostgresProject) DoDelete(ctx context.Context, id string, state *PostgresProjectState) error {
 	deadline := time.Now().Add(projectBusyTimeout)
 	for retried := false; ; retried = true {
@@ -312,10 +317,12 @@ func (r *ResourcePostgresProject) DoDelete(ctx context.Context, id string, state
 		if retried && apierr.IsMissing(err) {
 			return nil
 		}
-		if !isProjectBusy(err) || !time.Now().Before(deadline) {
+		pause := retry.Interval(ctx, projectBusyPause)
+		// A repeat after the deadline would outlast projectBusyTimeout, so give up instead.
+		if !isProjectBusy(err) || !time.Now().Add(pause).Before(deadline) {
 			return err
 		}
-		if err := retry.PauseFor(ctx, err, retry.Interval(ctx, projectBusyPause)); err != nil {
+		if err := retry.PauseFor(ctx, err, pause); err != nil {
 			return err
 		}
 	}

@@ -236,7 +236,13 @@ var projectBusy = branchError(409, "ABORTED", "Another operation on this project
 // requests; nil is a delete that succeeds. It returns the number of delete requests.
 func deleteTestProject(t *testing.T, deletes []any) (int, error) {
 	t.Helper()
-	setForTest(t, &projectBusyPause, time.Millisecond)
+	return deleteTestProjectWithPause(t, time.Millisecond, deletes)
+}
+
+// deleteTestProjectWithPause is deleteTestProject with the given pause between busy attempts.
+func deleteTestProjectWithPause(t *testing.T, pause time.Duration, deletes []any) (int, error) {
+	t.Helper()
+	setForTest(t, &projectBusyPause, pause)
 	server := testserver.New(t)
 	count := 0
 	operation := &postgres.Operation{Name: testProjectName + "/operations/op", Done: true, Response: []byte("{}")}
@@ -286,6 +292,16 @@ func TestPostgresProjectDeleteGivesUpWhenProjectStaysBusy(t *testing.T) {
 	setForTest(t, &projectBusyTimeout, 0)
 
 	count, err := deleteTestProject(t, []any{projectBusy})
+
+	require.ErrorContains(t, err, "Another operation on this project is pending")
+	assert.Equal(t, 1, count)
+}
+
+func TestPostgresProjectDeleteGivesUpWhenPauseWouldPassDeadline(t *testing.T) {
+	// The next attempt would come after the deadline, so the first busy answer is final.
+	setForTest(t, &projectBusyTimeout, 50*time.Millisecond)
+
+	count, err := deleteTestProjectWithPause(t, 100*time.Millisecond, []any{projectBusy})
 
 	require.ErrorContains(t, err, "Another operation on this project is pending")
 	assert.Equal(t, 1, count)
