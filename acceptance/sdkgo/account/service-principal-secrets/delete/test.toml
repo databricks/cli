@@ -1,4 +1,5 @@
-# A delete repeated after a failed attempt takes "not found" as done, so the delete of the missing secret would succeed.
+# A delete that the CLI repeats after a failed attempt takes "not found" as done, by design (libs/httptransport
+# RetriedDelete), so the delete of the missing secret would succeed.
 FaultSkip = ["DELETE /api/2.0/accounts/*/servicePrincipals/*/credentials/secrets/missing"]
 
 [[Server]]

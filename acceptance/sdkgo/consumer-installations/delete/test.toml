@@ -1,2 +1,4 @@
-# A delete repeated after a failed attempt takes "not found" as done, so the delete of a missing listing's installation would succeed.
-FaultSkip = ["DELETE /api/2.1/marketplace-consumer/listings/[MISSING_ID]/**"]
+# A delete that the CLI repeats after a failed attempt takes "not found" as done, by design (libs/httptransport
+# RetriedDelete), so the three deletes that must fail with a 404 would succeed. A path pattern can't pick
+# out the second of two deletes of the same path, so this covers every delete in the test.
+FaultSkip = ["DELETE /api/2.1/marketplace-consumer/listings/**"]
