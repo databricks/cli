@@ -27,12 +27,12 @@ Usage:
   databricks bundle generate [command]
 
 Available Commands:
-  alert                      Generate configuration for an alert
+  alert                      Generate bundle configuration for an alert
   app                        Generate bundle configuration for a Databricks app
   catalog                    Generate bundle configuration for a catalog
   cluster                    Generate bundle configuration for a cluster
   cluster-policy             Generate bundle configuration for a cluster policy
-  dashboard                  Generate configuration for a dashboard
+  dashboard                  Generate bundle configuration for a dashboard
   data-quality-monitor       Generate bundle configuration for a data quality monitor
   database-catalog           Generate bundle configuration for a database catalog
   database-instance          Generate bundle configuration for a database instance
@@ -40,7 +40,7 @@ Available Commands:
   external-location          Generate bundle configuration for an external location
   feature                    Generate bundle configuration for a feature
   feature-spec               Generate bundle configuration for a feature spec
-  genie-space                Generate configuration for a Genie space
+  genie-space                Generate bundle configuration for a Genie space
   instance-pool              Generate bundle configuration for an instance pool
   job                        Generate bundle configuration for a job
   materialization-set        Generate bundle configuration for a materialization set
