@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/flags"
@@ -132,8 +133,8 @@ func TestAskAtLogin(t *testing.T) {
 
 		// wantState is the state after the question; nil when nothing
 		// changes.
-		wantState   *autoinstall.State
-		wantAnswer  autoinstall.Consent
+		wantState   *consent.State
+		wantAnswer  consent.Status
 		wantStderr  string
 		wantLookups int
 	}{
@@ -142,15 +143,15 @@ func TestAskAtLogin(t *testing.T) {
 			// login ran cannot agree.
 			name:        "Enter does not agree",
 			input:       "\n",
-			wantState:   &autoinstall.State{ConsentAsked: true, ID: "treatment-machine"},
-			wantAnswer:  autoinstall.ConsentUnknown,
+			wantState:   &consent.State{ConsentAsked: true, ID: "treatment-machine"},
+			wantAnswer:  consent.Unknown,
 			wantLookups: 1,
 		},
 		{
 			name:       "Enter asks again",
 			input:      "\n\ny\n",
-			wantState:  &autoinstall.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
-			wantAnswer: autoinstall.ConsentGiven,
+			wantState:  &consent.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantAnswer: consent.Given,
 			// The card is shown once; only the line that takes the answer
 			// is asked again.
 			wantStderr:  cursorQuestion + installQuestion + installQuestion,
@@ -159,30 +160,30 @@ func TestAskAtLogin(t *testing.T) {
 		{
 			name:        "yes agrees",
 			input:       "Y\n",
-			wantState:   &autoinstall.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
-			wantAnswer:  autoinstall.ConsentGiven,
+			wantState:   &consent.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantAnswer:  consent.Given,
 			wantLookups: 1,
 		},
 		{
 			name:        "no opts out",
 			input:       "no\n",
-			wantState:   &autoinstall.State{OptedOut: true, ConsentAsked: true, ID: "treatment-machine"},
-			wantAnswer:  autoinstall.ConsentOptedOut,
+			wantState:   &consent.State{OptedOut: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantAnswer:  consent.OptedOut,
 			wantStderr:  "  Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install",
 			wantLookups: 1,
 		},
 		{
 			name:        "closed stdin leaves the consent unknown",
 			input:       "",
-			wantState:   &autoinstall.State{ConsentAsked: true, ID: "treatment-machine"},
-			wantAnswer:  autoinstall.ConsentUnknown,
+			wantState:   &consent.State{ConsentAsked: true, ID: "treatment-machine"},
+			wantAnswer:  consent.Unknown,
 			wantLookups: 1,
 		},
 		{
 			name:        "an answer that is neither yes nor no leaves the consent unknown",
 			input:       "git status\n",
-			wantState:   &autoinstall.State{ConsentAsked: true, ID: "treatment-machine"},
-			wantAnswer:  autoinstall.ConsentUnknown,
+			wantState:   &consent.State{ConsentAsked: true, ID: "treatment-machine"},
+			wantAnswer:  consent.Unknown,
 			wantStderr:  "  Skipped. To install Databricks AI tools later, run: databricks aitools install",
 			wantLookups: 1,
 		},
@@ -200,8 +201,8 @@ func TestAskAtLogin(t *testing.T) {
 			name:        "a settled version still asks",
 			state:       `{"id": "treatment-machine", "last_version": "1.30.0"}`,
 			input:       "y\n",
-			wantState:   &autoinstall.State{LastVersion: "1.30.0", Consented: true, ConsentAsked: true, ID: "treatment-machine"},
-			wantAnswer:  autoinstall.ConsentGiven,
+			wantState:   &consent.State{LastVersion: "1.30.0", Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantAnswer:  consent.Given,
 			wantLookups: 1,
 		},
 		{name: "piped stdin does not ask", input: "\n", term: loginTerminal{stdinPiped: true}},
@@ -211,7 +212,7 @@ func TestAskAtLogin(t *testing.T) {
 		{name: "the agent features switch does not ask", input: "\n", env: []string{skills.AgentFeaturesDisabledEnv, "1"}},
 		{name: "DATABRICKS_NOT_AN_AGENT does not ask", input: "\n", env: []string{"DATABRICKS_NOT_AN_AGENT", "1"}},
 		{name: "CI does not ask", input: "\n", env: []string{"CI", "true"}},
-		{name: "the environment opt-out does not ask", input: "\n", env: []string{autoinstall.EnvVar, "false"}},
+		{name: "the environment opt-out does not ask", input: "\n", env: []string{consent.EnvVar, "false"}},
 		{name: "a development build does not ask", input: "\n", env: []string{"DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0-dev+abcdef123456"}},
 		{name: "a turned off cache does not ask", input: "\n", env: []string{"DATABRICKS_CACHE_ENABLED", "false"}},
 		{name: "consent given does not ask", state: `{"id": "treatment-machine", "consented": true}`, input: "\n"},
@@ -238,7 +239,7 @@ func TestAskAtLogin(t *testing.T) {
 				state = unaskedState
 			}
 			home := setupAutoInstallHome(t, state, tc.env...)
-			t.Cleanup(autoinstall.ResetDeclined)
+			t.Cleanup(consent.ResetDeclined)
 			if tc.noAgents {
 				require.NoError(t, os.RemoveAll(filepath.Join(home, ".cursor")))
 			}
@@ -263,21 +264,21 @@ func TestAskAtLogin(t *testing.T) {
 				assert.Contains(t, stderr.String(), "\x1b[1m", "the card is styled on a terminal")
 			}
 			assert.Equal(t, tc.wantAnswer, got.answer)
-			assert.Equal(t, tc.wantAnswer != autoinstall.ConsentUnknown, got.stored, "the answer is stored")
-			assert.Equal(t, autoinstall.ConsentUnknown, got.previous)
+			assert.Equal(t, tc.wantAnswer != consent.Unknown, got.stored, "the answer is stored")
+			assert.Equal(t, consent.Unknown, got.previous)
 			assert.Nil(t, got.sig)
 			if tc.wantStderr != "" {
 				assert.Contains(t, ansi.Strip(stderr.String()), tc.wantStderr)
 			}
 			assert.Equal(t, tc.wantLookups, *lookups, "gate lookups")
 			if asked {
-				s, err := autoinstall.Load(ctx)
+				s, err := consent.Load(ctx)
 				require.NoError(t, err)
 				assert.Equal(t, *tc.wantState, s)
 			} else {
 				assert.Equal(t, state, readState(t, home), "the state file is unchanged")
 			}
-			assert.Equal(t, tc.wantAnswer == autoinstall.ConsentOptedOut, autoinstall.Declined(), "this process honors a no")
+			assert.Equal(t, tc.wantAnswer == consent.OptedOut, consent.Declined(), "this process honors a no")
 			// The question logs its answer when it was shown. A first install
 			// by the run after it reports the auto-install event.
 			var wantEvents []protos.DatabricksCliLog
@@ -294,10 +295,10 @@ func TestAskAtLogin(t *testing.T) {
 
 // loginAnswerType is the answer that the consent event of the question reports
 // for each answer it got.
-var loginAnswerType = map[autoinstall.Consent]protos.AitoolsConsentAnswer{
-	autoinstall.ConsentGiven:    protos.AitoolsConsentAnswerConsented,
-	autoinstall.ConsentOptedOut: protos.AitoolsConsentAnswerOptedOut,
-	autoinstall.ConsentUnknown:  protos.AitoolsConsentAnswerUnanswered,
+var loginAnswerType = map[consent.Status]protos.AitoolsConsentAnswer{
+	consent.Given:    protos.AitoolsConsentAnswerConsented,
+	consent.OptedOut: protos.AitoolsConsentAnswerOptedOut,
+	consent.Unknown:  protos.AitoolsConsentAnswerUnanswered,
 }
 
 // A machine without a stored ID draws one only once the gate is known to be
@@ -312,19 +313,19 @@ func TestAskAtLoginSavesTheID(t *testing.T) {
 		gateErr error
 		// wantState is the state after the question; nil when nothing
 		// changes.
-		wantState *autoinstall.State
+		wantState *consent.State
 		wantAsked bool
 	}{
 		{
 			name:      "treatment",
 			drawn:     "treatment-machine",
-			wantState: &autoinstall.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState: &consent.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantAsked: true,
 		},
 		{
 			name:      "holdout",
 			drawn:     "holdout-machine",
-			wantState: &autoinstall.State{ID: "holdout-machine"},
+			wantState: &consent.State{ID: "holdout-machine"},
 		},
 		{name: "gate off", drawn: "treatment-machine", gateOff: true},
 		{name: "failed gate lookup", drawn: "treatment-machine", gateErr: errors.New("the compatibility manifest could not be fetched")},
@@ -345,7 +346,7 @@ func TestAskAtLoginSavesTheID(t *testing.T) {
 				assert.Equal(t, "{}", readState(t, home), "the state file is unchanged")
 				return
 			}
-			s, err := autoinstall.Load(ctx)
+			s, err := consent.Load(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, *tc.wantState, s)
 		})
@@ -362,7 +363,7 @@ func TestAskAtLoginKeepsAnOptOutStoredWhileItWaits(t *testing.T) {
 	origNotify := notifyInterrupt
 	t.Cleanup(func() { notifyInterrupt = origNotify })
 	notifyInterrupt = func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal) {
-		_, err := autoinstall.SetConsent(ctx, autoinstall.ConsentOptedOut)
+		_, err := consent.Set(ctx, consent.OptedOut)
 		require.NoError(t, err)
 		return origNotify(ctx, sigs...)
 	}
@@ -370,12 +371,12 @@ func TestAskAtLoginKeepsAnOptOutStoredWhileItWaits(t *testing.T) {
 	got := askConsent(ctx, []string{"Cursor"}, "test")
 
 	assert.True(t, got.asked)
-	assert.Equal(t, autoinstall.ConsentGiven, got.answer)
-	assert.Equal(t, autoinstall.ConsentOptedOut, got.previous)
+	assert.Equal(t, consent.Given, got.answer)
+	assert.Equal(t, consent.OptedOut, got.previous)
 	assert.False(t, got.stored)
-	s, err := autoinstall.Load(ctx)
+	s, err := consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{OptedOut: true, ConsentAsked: true, ID: "treatment-machine"}, s)
+	assert.Equal(t, consent.State{OptedOut: true, ConsentAsked: true, ID: "treatment-machine"}, s)
 	// The "yes" is reported with the opt-out it found, which stays.
 	assert.Equal(t, []protos.DatabricksCliLog{
 		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerConsented, protos.AitoolsStoredConsentOptedOut),
@@ -421,7 +422,7 @@ func TestAskAtLoginTimesOut(t *testing.T) {
 	got := askAtLogin(ctx, false, "test")
 
 	assert.True(t, got.asked)
-	assert.Equal(t, autoinstall.ConsentUnknown, got.answer)
+	assert.Equal(t, consent.Unknown, got.answer)
 	// Under load the timeout can end the wait before that goroutine printed.
 	select {
 	case <-stdin.read:
@@ -434,9 +435,9 @@ func TestAskAtLoginTimesOut(t *testing.T) {
 		cursorQuestion + "\n",
 		cursorCard + "\n" + installQuestion,
 	}, ansi.Strip(stderr.String()))
-	s, err := autoinstall.Load(ctx)
+	s, err := consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)
+	assert.Equal(t, consent.State{ConsentAsked: true, ID: "treatment-machine"}, s)
 	assert.Equal(t, []protos.DatabricksCliLog{
 		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerUnanswered, protos.AitoolsStoredConsentUnknown),
 	}, telemetry.BufferedEvents(ctx))
@@ -447,7 +448,7 @@ func TestAskAtLoginAsksOnce(t *testing.T) {
 	setupAutoInstallHome(t, unaskedState)
 	stubGate(t, true, nil)
 	ctx, _, stderr := loginContext(t, strings.NewReader(""), loginTerminal{})
-	marked, err := autoinstall.MarkConsentAsked(ctx)
+	marked, err := consent.MarkAsked(ctx)
 	require.NoError(t, err)
 	require.True(t, marked)
 
@@ -463,7 +464,7 @@ func TestAskAtLoginNamesMixedAgents(t *testing.T) {
 	setAgentCLIsStoppable(t, true)
 	stubGate(t, true, nil)
 	ctx, _, stderr := loginContext(t, strings.NewReader("no\n"), loginTerminal{})
-	t.Cleanup(autoinstall.ResetDeclined)
+	t.Cleanup(consent.ResetDeclined)
 
 	got := askAtLogin(ctx, false, "test")
 
@@ -510,14 +511,14 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 		wantInstall bool
 		// wantFailure is set when the run says it installed nothing.
 		wantFailure bool
-		wantState   autoinstall.State
+		wantState   consent.State
 		wantOutcome []protos.AitoolsAutoInstallOutcome
 	}{
 		{
 			name:        "yes",
 			input:       "y\n",
 			wantInstall: true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled},
 		},
 		{
@@ -527,7 +528,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			input:       "y\n",
 			state:       `{"id": "treatment-machine", "last_version": "1.30.0", "last_run": "2026-01-02T03:04:05Z"}`,
 			wantInstall: true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled},
 		},
 		{
@@ -537,7 +538,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			input:       "y\n",
 			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, autoinstall.MaxAttempts),
 			wantInstall: true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled},
 		},
 		{
@@ -548,7 +549,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, autoinstall.MaxAttempts),
 			failInstall: true,
 			wantFailure: true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, Installing: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, Installing: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeFailed},
 		},
 		{
@@ -558,7 +559,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			input:       "y\n",
 			failInstall: true,
 			wantFailure: true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, ConsentAsked: true, Installing: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, ConsentAsked: true, Installing: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeFailed},
 		},
 		{
@@ -568,19 +569,19 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			input:       "y\n",
 			holdLock:    true,
 			wantFailure: true,
-			wantState:   autoinstall.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   consent.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 		},
 		{
 			// The opt-out settles the version, as it does on any run.
 			name:        "no",
 			input:       "n\n",
-			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, OptedOut: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, OptedOut: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeSkippedOptOut},
 		},
 		{
 			name:      "no answer",
 			input:     "",
-			wantState: autoinstall.State{ConsentAsked: true, ID: "treatment-machine"},
+			wantState: consent.State{ConsentAsked: true, ID: "treatment-machine"},
 		},
 	}
 	for _, tc := range tests {
@@ -593,9 +594,9 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			if tc.failInstall {
 				t.Setenv("DATABRICKS_SKILLS_BASE_URL", "http://127.0.0.1:1")
 			}
-			t.Cleanup(autoinstall.ResetDeclined)
+			t.Cleanup(consent.ResetDeclined)
 			if tc.holdLock {
-				unlock, ok := autoinstall.TryLock(t.Context())
+				unlock, ok := consent.TryLock(t.Context())
 				require.True(t, ok)
 				t.Cleanup(unlock)
 			}
@@ -634,7 +635,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			assert.Equal(t, tc.wantFailure, strings.Contains(out, notInstalledAfterYes), "stderr: %q", out)
 			_, statErr := os.Stat(filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
 			assert.Equal(t, tc.wantInstall, statErr == nil, "Cursor has the skill")
-			s, err := autoinstall.Load(t.Context())
+			s, err := consent.Load(t.Context())
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantState, s)
 			assert.Equal(t, tc.wantOutcome, events)
@@ -684,9 +685,9 @@ func TestAskAtLoginStopsWhenInterruptedAfterAnAnswer(t *testing.T) {
 	assert.Equal(t, os.Interrupt, sig)
 	assert.Contains(t, ansi.Strip(stderr.String()), cursorQuestion)
 	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
-	s, err := autoinstall.Load(ctx)
+	s, err := consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)
+	assert.Equal(t, consent.State{ConsentAsked: true, ID: "treatment-machine"}, s)
 	// The run after the login reports nothing; the question reports that it
 	// got no answer.
 	assert.Equal(t, []protos.DatabricksCliLog{
@@ -725,9 +726,9 @@ func TestAskAtLoginLogsAPanicAfterTheQuestionWasShown(t *testing.T) {
 	cmd.SetContext(ctx)
 
 	assert.NotPanics(t, func() { AskAtLogin(cmd, "test") })
-	s, err := autoinstall.Load(ctx)
+	s, err := consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)
+	assert.Equal(t, consent.State{ConsentAsked: true, ID: "treatment-machine"}, s)
 	assert.Equal(t, []protos.DatabricksCliLog{
 		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerUnanswered, protos.AitoolsStoredConsentUnknown),
 	}, telemetry.BufferedEvents(ctx))
@@ -737,15 +738,15 @@ func TestAskAtLoginLogsAPanicAfterTheQuestionWasShown(t *testing.T) {
 }
 
 func TestParseConsentAnswer(t *testing.T) {
-	for reply, want := range map[string]autoinstall.Consent{
-		"":           autoinstall.ConsentUnknown,
-		"  \r":       autoinstall.ConsentUnknown,
-		"y":          autoinstall.ConsentGiven,
-		"YES":        autoinstall.ConsentGiven,
-		"n":          autoinstall.ConsentOptedOut,
-		" No ":       autoinstall.ConsentOptedOut,
-		"maybe":      autoinstall.ConsentUnknown,
-		"databricks": autoinstall.ConsentUnknown,
+	for reply, want := range map[string]consent.Status{
+		"":           consent.Unknown,
+		"  \r":       consent.Unknown,
+		"y":          consent.Given,
+		"YES":        consent.Given,
+		"n":          consent.OptedOut,
+		" No ":       consent.OptedOut,
+		"maybe":      consent.Unknown,
+		"databricks": consent.Unknown,
 	} {
 		assert.Equal(t, want, parseConsentAnswer(reply), "reply %q", reply)
 	}
@@ -777,14 +778,14 @@ func TestAskConsentIgnoresAYesTypedBeforeASlowQuestion(t *testing.T) {
 	got := askConsent(ctx, []string{"Cursor"}, "test")
 
 	require.True(t, got.asked)
-	assert.Equal(t, autoinstall.ConsentUnknown, got.answer)
+	assert.Equal(t, consent.Unknown, got.answer)
 	assert.False(t, got.stored)
 	// The "y" is discarded, and stdin ends at the question asked again. The
 	// card is shown once; only the line that takes the answer is asked again.
 	assert.Equal(t, cursorQuestion+"\n"+installQuestion+"\n", ansi.Strip(stderr.String()))
-	s, err := autoinstall.Load(ctx)
+	s, err := consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)
+	assert.Equal(t, consent.State{ConsentAsked: true, ID: "treatment-machine"}, s)
 }
 
 func TestJoinWithAnd(t *testing.T) {
