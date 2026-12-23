@@ -308,6 +308,7 @@ resources.jobs.*.tasks[*].clean_rooms_notebook_task.notebook_base_parameters	map
 resources.jobs.*.tasks[*].clean_rooms_notebook_task.notebook_base_parameters.*	string	ALL
 resources.jobs.*.tasks[*].clean_rooms_notebook_task.notebook_name	string	ALL
 resources.jobs.*.tasks[*].compute	*jobs.Compute	ALL
+resources.jobs.*.tasks[*].compute.accelerator_pool_id	string	ALL
 resources.jobs.*.tasks[*].compute.hardware_accelerator	compute.HardwareAcceleratorType	ALL
 resources.jobs.*.tasks[*].condition_task	*jobs.ConditionTask	ALL
 resources.jobs.*.tasks[*].condition_task.left	string	ALL
@@ -453,6 +454,7 @@ resources.jobs.*.tasks[*].for_each_task.task.clean_rooms_notebook_task.notebook_
 resources.jobs.*.tasks[*].for_each_task.task.clean_rooms_notebook_task.notebook_base_parameters.*	string	ALL
 resources.jobs.*.tasks[*].for_each_task.task.clean_rooms_notebook_task.notebook_name	string	ALL
 resources.jobs.*.tasks[*].for_each_task.task.compute	*jobs.Compute	ALL
+resources.jobs.*.tasks[*].for_each_task.task.compute.accelerator_pool_id	string	ALL
 resources.jobs.*.tasks[*].for_each_task.task.compute.hardware_accelerator	compute.HardwareAcceleratorType	ALL
 resources.jobs.*.tasks[*].for_each_task.task.condition_task	*jobs.ConditionTask	ALL
 resources.jobs.*.tasks[*].for_each_task.task.condition_task.left	string	ALL

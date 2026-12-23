@@ -19,6 +19,16 @@ if TYPE_CHECKING:
 class Compute:
     """"""
 
+    accelerator_pool_id: VariableOrOptional[str] = None
+    """
+    [Public Preview] ID of the GPU Pool to run on, `AUTO` to let AI Runtime pick an accessible pool for the
+    accelerator type, or `ON_DEMAND` for on-demand capacity. Requires `hardware_accelerator`; a
+    named pool must be accessible in the workspace and support that accelerator type. An invalid
+    or inaccessible pool, or `AUTO` with no usable pool, fails the run rather than falling back
+    to on-demand capacity.
+    When omitted, the notebook's or workspace's GPU pool setting applies.
+    """
+
     hardware_accelerator: VariableOrOptional[HardwareAcceleratorType] = None
     """
     [Public Preview] Hardware accelerator configuration for Serverless GPU workloads.
@@ -34,6 +44,16 @@ class Compute:
 
 class ComputeDict(TypedDict, total=False):
     """"""
+
+    accelerator_pool_id: VariableOrOptional[str]
+    """
+    [Public Preview] ID of the GPU Pool to run on, `AUTO` to let AI Runtime pick an accessible pool for the
+    accelerator type, or `ON_DEMAND` for on-demand capacity. Requires `hardware_accelerator`; a
+    named pool must be accessible in the workspace and support that accelerator type. An invalid
+    or inaccessible pool, or `AUTO` with no usable pool, fails the run rather than falling back
+    to on-demand capacity.
+    When omitted, the notebook's or workspace's GPU pool setting applies.
+    """
 
     hardware_accelerator: VariableOrOptional[HardwareAcceleratorTypeParam]
     """

@@ -25697,7 +25697,15 @@
     "dashboards.GenieCreateEvalRunRequest": {
       "fields": {
         "benchmark_question_ids": {
-          "description": "List of benchmark question IDs to evaluate. These questions must exist in the specified Genie space. If none are specified, then all benchmark questions are evaluated.",
+          "description": "IDs of the benchmark questions to evaluate. When empty, every benchmark question for the Agent is evaluated.",
+          "launch_stage": "PUBLIC_BETA",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
+        "execution_mode": {
+          "description": "The mode Genie uses to answer the benchmark questions. The request is rejected if the requested execution\nmode is not available for the workspace.",
+          "ref": "dashboards.GenieEvalExecutionMode",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
@@ -25760,10 +25768,23 @@
         "NEEDS_REVIEW": "PUBLIC_BETA"
       }
     },
+    "dashboards.GenieEvalExecutionMode": {
+      "description": "The mode Genie uses to answer the benchmark questions in an evaluation run.",
+      "enum": [
+        "GENIE_EVAL_EXECUTION_MODE_CHAT",
+        "GENIE_EVAL_EXECUTION_MODE_AGENT",
+        "GENIE_EVAL_EXECUTION_MODE_FLASH"
+      ],
+      "enum_launch_stages": {
+        "GENIE_EVAL_EXECUTION_MODE_AGENT": "PUBLIC_BETA",
+        "GENIE_EVAL_EXECUTION_MODE_CHAT": "PUBLIC_BETA",
+        "GENIE_EVAL_EXECUTION_MODE_FLASH": "PUBLIC_BETA"
+      }
+    },
     "dashboards.GenieEvalResponse": {
       "fields": {
         "response": {
-          "description": "The content of this entry is the SQL statement when `response_type` is SQL, or Genie's text answer when it\nis TEXT.",
+          "description": "The SQL statement when `response_type` is SQL, or the text answer when it is TEXT.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OUTPUT_ONLY"
@@ -25778,7 +25799,7 @@
           ]
         },
         "sql_execution_result": {
-          "description": "Result of executing the SQL statement, only set when `response_type` is SQL. The value has the structure of\na [Statement Execution API response](https://docs.databricks.com/api/statement-execution/v1/get-statement-result).",
+          "description": "Result of running the SQL statement. Only set when `response_type` is SQL. Has the structure of\na [Statement Execution API response](https://docs.databricks.com/api/statement-execution/v1/get-statement-result).",
           "ref": "sql.StatementResponse",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
@@ -25798,10 +25819,10 @@
       }
     },
     "dashboards.GenieEvalResult": {
-      "description": "Shows summary information for an evaluation result.\nFor detailed information including SQL execution results, actual/expected responses, and assessment scores, use GenieGetEvalResultDetails.",
+      "description": "Summary of an evaluation result. Get the result details for its assessment and responses.",
       "fields": {
         "benchmark_answer": {
-          "description": "Benchmark SQL statement that defines the expected answer, as it was when the run started.",
+          "description": "The benchmark SQL when the run started. Empty when the benchmark has no SQL answer.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OUTPUT_ONLY"
@@ -25812,14 +25833,14 @@
           "launch_stage": "PUBLIC_BETA"
         },
         "created_by_user": {
-          "description": "ID of the user who started the evaluation run.",
+          "description": "ID of the user who started the run.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
         },
         "question": {
-          "description": "Text of the benchmark question as it was when the run started. Later edits to the question do not change it.",
+          "description": "The benchmark question's text when the run started.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OUTPUT_ONLY"
@@ -25834,7 +25855,7 @@
           "launch_stage": "PUBLIC_BETA"
         },
         "status": {
-          "description": "Current status of this result. NOT_STARTED and RUNNING mean the question has not finished. DONE means Genie\nanswered and the response was assessed. EVALUATION_FAILED means Genie could not answer the question or the\nbenchmark SQL could not run. EVALUATION_CANCELLED and EVALUATION_TIMEOUT mean the run was cancelled or its\nbackground job stopped before this question finished.",
+          "description": "Status of this result. NOT_STARTED and RUNNING mean the question has not finished. DONE means Genie answered\nand the response was assessed. EVALUATION_FAILED means Genie could not answer or the benchmark SQL could not\nrun. EVALUATION_CANCELLED and EVALUATION_TIMEOUT mean the run was cancelled or its background job stopped\nbefore this question finished.",
           "ref": "dashboards.EvaluationStatusType",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
@@ -25844,10 +25865,10 @@
       }
     },
     "dashboards.GenieEvalResultDetails": {
-      "description": "Shows detailed information for an evaluation result.",
+      "description": "Details of an evaluation result.",
       "fields": {
         "actual_response": {
-          "description": "Genie's response to the benchmark question. A SQL entry carries the generated statement and its execution\nresult, and a TEXT entry carries Genie's text answer. The list is empty when Genie produced no response.",
+          "description": "Genie's response. In chat mode, it contains a SQL entry with the generated statement and its result and/or a\nTEXT entry with Genie's text answer. In Agent mode and Flash, it contains a TEXT entry with Genie's final\nanswer, or the SQL entry when there is no text answer. It is empty when Genie produced no response.",
           "items_ref": "dashboards.GenieEvalResponse",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
@@ -25855,7 +25876,7 @@
           ]
         },
         "assessment": {
-          "description": "Outcome of comparing Genie's response with the benchmark. GOOD means the results matched, BAD means they\ndiffered, and NEEDS_REVIEW means the comparison was inconclusive and a person should review the result. The\nvalue is only meaningful once the result status is DONE.",
+          "description": "Assessment of Genie's response against the expected answer: GOOD, BAD, or NEEDS_REVIEW when a person should\nreview it. Only meaningful once the status is DONE.",
           "ref": "dashboards.GenieEvalAssessment",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
@@ -25863,7 +25884,7 @@
           ]
         },
         "assessment_reasons": {
-          "description": "Reasons for the assessment score.\n\nAssessment reasons describe why a Genie response was scored as BAD.\n\nDeterministic values (compared against the ground truth result):\n- EMPTY_RESULT: Genie's generated SQL results were empty for this benchmark question.\n- RESULT_MISSING_ROWS: Genie's generated SQL response is missing rows from the provided ground truth SQL.\n- RESULT_EXTRA_ROWS: Genie's generated SQL response has more rows than the provided ground truth SQL.\n- RESULT_MISSING_COLUMNS: Genie's generated SQL response is missing columns from the provided ground truth SQL.\n- RESULT_EXTRA_COLUMNS: Genie's generated SQL response has more columns than the provided ground truth SQL.\n- SINGLE_CELL_DIFFERENCE: Single value result was produced but differs from ground truth result.\n- EMPTY_GOOD_SQL: The benchmark SQL returned an empty result.\n- COLUMN_TYPE_DIFFERENCE: The values between the results match but the column type is different.\n\nLLM judge ratings explain the factors driving BAD results:\n- LLM_JUDGE_MISSING_OR_INCORRECT_FILTER: Genie's generated SQL is missing a WHERE clause condition or has incorrect filter logic that excludes/includes wrong data.\n- LLM_JUDGE_INCOMPLETE_OR_PARTIAL_OUTPUT: Genie's generated SQL returns only some of the requested data or columns, missing parts of what the ground truth SQL returns.\n- LLM_JUDGE_MISINTERPRETATION_OF_USER_REQUEST: Genie's generated SQL fundamentally misunderstands what the user is asking for, addressing the wrong question or goal.\n- LLM_JUDGE_INSTRUCTION_COMPLIANCE_OR_MISSING_BUSINESS_LOGIC: Genie's generated SQL fails to apply specified instructions or business logic that should be followed.\n- LLM_JUDGE_INCORRECT_METRIC_CALCULATION: Genie's generated SQL uses incorrect logic or makes wrong assumptions when calculating metrics.\n- LLM_JUDGE_INCORRECT_TABLE_OR_FIELD_USAGE: Genie's generated SQL references wrong tables, columns, or uses fields that don't match the ground truth SQL's intent.\n- LLM_JUDGE_INCORRECT_FUNCTION_USAGE: Genie's generated SQL uses SQL functions incorrectly or inappropriately (wrong parameters, wrong function for the task, etc.).\n- LLM_JUDGE_MISSING_OR_INCORRECT_JOIN: Genie's generated SQL is missing necessary joins between tables or has incorrect join conditions/types that produce wrong results.\n- LLM_JUDGE_MISSING_OR_INCORRECT_AGGREGATION: Genie's generated SQL is missing GROUP BY clauses or has incorrect grouping that doesn't match the requested aggregation level.\n- LLM_JUDGE_FORMATTING_ERROR: Genie's generated SQL output has incorrect formatting, ordering (ORDER BY), or presentation issues that don't match expectations.\n- LLM_JUDGE_OTHER: LLM judge identified an error that doesn't fall into other categories.\n\nDeprecated LLM judge values (kept for backward compatibility, do not use):\n- LLM_JUDGE_MISSING_JOIN (deprecated)\n- LLM_JUDGE_WRONG_FILTER (deprecated)\n- LLM_JUDGE_WRONG_AGGREGATION (deprecated)\n- LLM_JUDGE_WRONG_COLUMNS (deprecated)\n- LLM_JUDGE_SYNTAX_ERROR (deprecated)\n- LLM_JUDGE_SEMANTIC_ERROR (deprecated)",
+          "description": "Reasons Genie's response may be incorrect.\n\nDeterministic values (compared against the ground truth result):\n- EMPTY_RESULT: Genie's generated SQL results were empty for this benchmark question.\n- RESULT_MISSING_ROWS: Genie's generated SQL response is missing rows from the provided ground truth SQL.\n- RESULT_EXTRA_ROWS: Genie's generated SQL response has more rows than the provided ground truth SQL.\n- RESULT_MISSING_COLUMNS: Genie's generated SQL response is missing columns from the provided ground truth SQL.\n- RESULT_EXTRA_COLUMNS: Genie's generated SQL response has more columns than the provided ground truth SQL.\n- SINGLE_CELL_DIFFERENCE: Single value result was produced but differs from ground truth result.\n- EMPTY_GOOD_SQL: The benchmark SQL returned an empty result.\n- COLUMN_TYPE_DIFFERENCE: The values between the results match but the column type is different.\n\nLLM judge ratings explain the factors driving BAD results:\n- LLM_JUDGE_MISSING_OR_INCORRECT_FILTER: Genie's generated SQL is missing a WHERE clause condition or has incorrect filter logic that excludes/includes wrong data.\n- LLM_JUDGE_INCOMPLETE_OR_PARTIAL_OUTPUT: Genie's generated SQL returns only some of the requested data or columns, missing parts of what the ground truth SQL returns.\n- LLM_JUDGE_MISINTERPRETATION_OF_USER_REQUEST: Genie's generated SQL fundamentally misunderstands what the user is asking for, addressing the wrong question or goal.\n- LLM_JUDGE_INSTRUCTION_COMPLIANCE_OR_MISSING_BUSINESS_LOGIC: Genie's generated SQL fails to apply specified instructions or business logic that should be followed.\n- LLM_JUDGE_INCORRECT_METRIC_CALCULATION: Genie's generated SQL uses incorrect logic or makes wrong assumptions when calculating metrics.\n- LLM_JUDGE_INCORRECT_TABLE_OR_FIELD_USAGE: Genie's generated SQL references wrong tables, columns, or uses fields that don't match the ground truth SQL's intent.\n- LLM_JUDGE_INCORRECT_FUNCTION_USAGE: Genie's generated SQL uses SQL functions incorrectly or inappropriately (wrong parameters, wrong function for the task, etc.).\n- LLM_JUDGE_MISSING_OR_INCORRECT_JOIN: Genie's generated SQL is missing necessary joins between tables or has incorrect join conditions/types that produce wrong results.\n- LLM_JUDGE_MISSING_OR_INCORRECT_AGGREGATION: Genie's generated SQL is missing GROUP BY clauses or has incorrect grouping that doesn't match the requested aggregation level.\n- LLM_JUDGE_FORMATTING_ERROR: Genie's generated SQL output has incorrect formatting, ordering (ORDER BY), or presentation issues that don't match expectations.\n- LLM_JUDGE_OTHER: LLM judge identified an error that doesn't fall into other categories.\n\nDeprecated LLM judge values (kept for backward compatibility, do not use):\n- LLM_JUDGE_MISSING_JOIN (deprecated)\n- LLM_JUDGE_WRONG_FILTER (deprecated)\n- LLM_JUDGE_WRONG_AGGREGATION (deprecated)\n- LLM_JUDGE_WRONG_COLUMNS (deprecated)\n- LLM_JUDGE_SYNTAX_ERROR (deprecated)\n- LLM_JUDGE_SEMANTIC_ERROR (deprecated)",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OUTPUT_ONLY"
@@ -25873,24 +25894,45 @@
           "description": "The ID of the benchmark question that was evaluated.",
           "launch_stage": "PUBLIC_BETA"
         },
+        "conversation_id": {
+          "description": "The conversation Genie answered the question in, for reading the full response: list its messages in chat\nmode, or its conversation items in Agent mode and Flash.",
+          "launch_stage": "PUBLIC_BETA",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
         "eval_run_status": {
-          "description": "Current status of this evaluation result, not of the whole run. Once the status is DONE,\nthe response and automatic assessment are complete. A user can still change the assessment manually.",
+          "description": "Status of this result, not of the whole run. Once DONE, the response and automatic assessment are complete.\nIn chat mode, LLM judge reasons can still be added shortly after, and a user can change the assessment\nmanually.",
           "ref": "dashboards.EvaluationStatusType",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
         },
+        "evaluation_note": {
+          "description": "The benchmark's guidance for assessing a response, such as what a correct answer contains. Not set when the\nbenchmark has no evaluation note.",
+          "launch_stage": "PUBLIC_BETA",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
         "expected_response": {
-          "description": "The expected answer from the benchmark question: one SQL entry with the benchmark SQL statement and its\nexecution result.",
+          "description": "The benchmark's expected answer: one SQL entry with the benchmark SQL and its result. Empty when the\nbenchmark has no SQL answer.",
           "items_ref": "dashboards.GenieEvalResponse",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
         },
+        "llm_judge_reasoning": {
+          "description": "The LLM judge's explanation of its verdict. In Agent mode and Flash the verdict sets the assessment. In chat\nmode it is advisory and does not change the assessment, and it can be added shortly after the result is DONE.\nA manual assessment does not change it.",
+          "launch_stage": "PUBLIC_BETA",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
         "manual_assessment": {
-          "description": "Whether a user set the assessment manually after reviewing the result. A manual assessment replaces the\nautomatic one and clears `assessment_reasons`.",
+          "description": "Whether a user set the assessment manually. A manual assessment replaces the automatic one and clears\n`assessment_reasons`.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OUTPUT_ONLY"
@@ -25907,10 +25949,10 @@
       }
     },
     "dashboards.GenieEvalRunResponse": {
-      "description": "A benchmark evaluation run. A run asks Genie each selected benchmark question in a Genie space, compares\nevery response with the benchmark SQL, and records one evaluation result per question. Runs execute\nasynchronously; poll the run until its status is terminal, then list its results. All evaluation run methods\nrequire CAN EDIT permission on the space. The public benchmark API currently evaluates chat-mode responses.",
+      "description": "A benchmark evaluation run, which records one evaluation result per benchmark question. Poll the run until\nits status is terminal, then list its results. All evaluation run methods require CAN EDIT permission on the\nAgent.",
       "fields": {
         "created_timestamp": {
-          "description": "Timestamp when the evaluation run was created (milliseconds since epoch).",
+          "description": "Timestamp when the run was created, in milliseconds since the epoch.",
           "launch_stage": "PUBLIC_BETA"
         },
         "eval_run_id": {
@@ -25918,12 +25960,20 @@
           "launch_stage": "PUBLIC_BETA"
         },
         "eval_run_status": {
-          "description": "Current status of the run, derived from the statuses of its results. Unless a result has timed out\nor the run has been cancelled, the run is RUNNING while any question has not finished. It is DONE\nonce every question has finished, whether it was scored or failed.\nEVALUATION_CANCELLED means the run was cancelled before all questions finished, and EVALUATION_TIMEOUT\nmeans the background evaluation job stopped before they did.\nDONE, EVALUATION_CANCELLED and EVALUATION_TIMEOUT are terminal run statuses.\nNOT_STARTED and EVALUATION_FAILED appear only on individual results.",
+          "description": "Status of the run, derived from its results. The run is RUNNING while any question has not finished, and DONE\nonce every question has finished, whether it was assessed or failed. EVALUATION_CANCELLED means the run was\ncancelled, and EVALUATION_TIMEOUT means its background job stopped, before every question finished. DONE,\nEVALUATION_CANCELLED and EVALUATION_TIMEOUT are terminal. NOT_STARTED and EVALUATION_FAILED appear only on\nresults.",
           "ref": "dashboards.EvaluationStatusType",
           "launch_stage": "PUBLIC_BETA"
         },
+        "execution_mode": {
+          "description": "The mode Genie used to answer the benchmark questions.",
+          "ref": "dashboards.GenieEvalExecutionMode",
+          "launch_stage": "PUBLIC_BETA",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
         "last_updated_timestamp": {
-          "description": "Timestamp when the evaluation run was last updated (milliseconds since epoch).",
+          "description": "Timestamp when the run was last updated, in milliseconds since the epoch.",
           "launch_stage": "PUBLIC_BETA"
         },
         "num_correct": {
@@ -25931,19 +25981,19 @@
           "launch_stage": "PUBLIC_BETA"
         },
         "num_done": {
-          "description": "Number of questions that have finished, either scored (DONE) or failed (EVALUATION_FAILED). Cancelled and\ntimed-out questions are not counted.",
+          "description": "Number of finished questions, whether assessed (DONE) or failed (EVALUATION_FAILED). Cancelled and timed-out\nquestions are not counted.",
           "launch_stage": "PUBLIC_BETA"
         },
         "num_needs_review": {
-          "description": "Number of finished questions whose result is assessed NEEDS_REVIEW and has not been reviewed manually yet.",
+          "description": "Number of finished questions assessed NEEDS_REVIEW and not yet reviewed manually.",
           "launch_stage": "PUBLIC_BETA"
         },
         "num_questions": {
-          "description": "Total number of questions in the evaluation run.",
+          "description": "Number of questions in the run.",
           "launch_stage": "PUBLIC_BETA"
         },
         "run_by_user": {
-          "description": "User ID who initiated the evaluation run.",
+          "description": "ID of the user who started the run.",
           "launch_stage": "PUBLIC_BETA"
         }
       }
@@ -26142,7 +26192,7 @@
     "dashboards.GenieListEvalResultsRequest": {
       "fields": {
         "page_size": {
-          "description": "Maximum number of eval results to return per page.",
+          "description": "Maximum number of results to return per page.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
@@ -26160,7 +26210,7 @@
     "dashboards.GenieListEvalResultsResponse": {
       "fields": {
         "eval_results": {
-          "description": "List of evaluation results for the specified run.",
+          "description": "The run's evaluation results.",
           "items_ref": "dashboards.GenieEvalResult",
           "launch_stage": "PUBLIC_BETA"
         },
@@ -37471,6 +37521,10 @@
     },
     "jobs.Compute": {
       "fields": {
+        "accelerator_pool_id": {
+          "description": "ID of the GPU Pool to run on, `AUTO` to let AI Runtime pick an accessible pool for the\naccelerator type, or `ON_DEMAND` for on-demand capacity. Requires `hardware_accelerator`; a\nnamed pool must be accessible in the workspace and support that accelerator type. An invalid\nor inaccessible pool, or `AUTO` with no usable pool, fails the run rather than falling back\nto on-demand capacity.\nWhen omitted, the notebook's or workspace's GPU pool setting applies.",
+          "launch_stage": "PUBLIC_PREVIEW"
+        },
         "hardware_accelerator": {
           "description": "Hardware accelerator configuration for Serverless GPU workloads.",
           "ref": "compute.HardwareAcceleratorType",
@@ -37503,7 +37557,7 @@
         },
         "accelerator_pool_id": {
           "description": "ID of the GPU Pool to use for this deployment. The pool must be accessible\nin the workspace and support the requested accelerator type. An invalid or\ninaccessible pool is rejected and the workload will not fall back to on-demand\ncapacity.\nWhen omitted, the workspace's default capacity selection applies.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_PREVIEW",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -50612,7 +50666,7 @@
       "description": "Backfill status of one requested feature.",
       "fields": {
         "date_statuses": {
-          "description": "Status of each output date range, covering each requested range plus one window after its end;\nadjacent ranges with the same state and phase are merged. Failed ranges appear while the\nbackfill is still running and turn SUCCEEDED if a retry succeeds; empty for column-selection\nfeatures.",
+          "description": "Status of each output date range, covering each requested range plus one window after its end;\nadjacent ranges with the same state and phase are merged. Failed ranges appear while the\nbackfill is still running and turn SUCCEEDED if a retry succeeds; empty for column-selection\nfeatures and for a feature deleted after the backfill was submitted.",
           "items_ref": "ml.BackfillDateRangeStatus",
           "launch_stage": "PRIVATE_PREVIEW",
           "behaviors": [
@@ -55941,7 +55995,7 @@
           ]
         },
         "update_mask": {
-          "description": "The fields to update, relative to the materialization set.\nSupported values are `materialized_features`, `*`, and the pause-only paths\n`materialized_features.*.cron_schedule_trigger.paused` and\n`materialized_features.*.table_trigger.paused`.\n\nThe `materialized_features` mask updates retained members and deletes\nomitted materialized features. The `*` mask selects all fields of the\nset and follows the same membership rules. Adding members is not\nsupported.\n\nBroad masks support changing pause and notifications together. Include every\nmember to preserve membership. An omitted `paused` is reset to `false`.\n\nPause-only paths may be combined with each other, but cannot be mixed with\n`materialized_features` or `*`, whose omitted-member semantics differ.\nEach supplied member identifies an existing member by feature name, online\nstore name (for online destinations), and streaming mode. Supply its matching\ncron or table trigger with `paused`; other settings need not be supplied and\nare ignored. The wildcard addresses supplied members, not array positions.\nOmitted members are unchanged, never deleted. Adding members or changing\ntrigger types is not supported. A selected, omitted `paused` means `false`.\nEligible automatic batch members must have a uniform pause value. Streaming and\nsawtooth members are unchanged by pause updates.\n\nFields outside the mask are unchanged. With broad masks, trigger types and\nsettings other than `paused` must remain unchanged in the request.",
+          "description": "The fields to update, relative to the materialization set.\nSupported values are `materialized_features`, `*`, the notifications-only path\n`materialized_features.*.notifications`, and the pause-only paths\n`materialized_features.*.cron_schedule_trigger.paused` and\n`materialized_features.*.table_trigger.paused`.\n\nThe `materialized_features` mask updates retained members and deletes\nomitted materialized features. The `*` mask selects all fields of the\nset and follows the same membership rules. Adding members is not\nsupported.\n\nBroad masks support changing pause and notifications together. Include every\nmember to preserve membership. An omitted `paused` is reset to `false`.\n\nThe notifications-only path updates the batch jobs for the supplied members.\nIdentify each member by feature name, online store name (for online\ndestinations), and streaming mode, as for pause-only paths. Omitted\nnotifications clear them for the affected job. Omitted members stay in the\nset. Other fields are ignored. This path cannot be combined with broad or\npause-only paths.\n\nPause-only paths may be combined with each other, but cannot be mixed with\n`materialized_features` or `*`, whose omitted-member semantics differ.\nEach supplied member identifies an existing member by feature name, online\nstore name (for online destinations), and streaming mode. Supply its matching\ncron or table trigger with `paused`; other settings need not be supplied and\nare ignored. The wildcard addresses supplied members, not array positions.\nOmitted members are unchanged, never deleted. Adding members or changing\ntrigger types is not supported. A selected, omitted `paused` means `false`.\nEligible automatic batch members must have a uniform pause value. Streaming and\nsawtooth members are unchanged by pause updates.\n\nFields outside the mask are unchanged. With broad masks, trigger types and\nsettings other than `paused` must remain unchanged in the request.",
           "launch_stage": "PRIVATE_PREVIEW"
         }
       }
@@ -56675,7 +56729,7 @@
           ]
         },
         "bandwidth_tier_gigabits_per_second": {
-          "description": "The provisioned bandwidth tier for an Azure gateway, in gigabits per second.\nRequired when creating an Azure gateway.",
+          "description": "Provisioned bandwidth tier in gigabits per second for AWS and Azure gateways.\nRequired when creating an Azure gateway. Azure tiers are 10, 30, 50, and 100,\nplus any additional tiers above 100 enabled for the account (multiples of 10,\nup to 1800). On AWS, a tier can be set only when the account is enabled for tier\nselection, and must be one of the tiers enabled for it; an AWS gateway without a\ntier runs at the 30 Gbps default. To update the tier, include this field in the\nupdate mask. Clearing it with the mask restores the 30 Gbps default.",
           "launch_stage": "PRIVATE_PREVIEW",
           "behaviors": [
             "OPTIONAL"
@@ -57947,6 +58001,7 @@
           "launch_stage": "PUBLIC_PREVIEW"
         },
         "tiktok_ads_options": {
+          "description": "TikTok Ads options for this object, such as the lookback window, sync start date and\ncustom report definition.",
           "ref": "pipelines.TikTokAdsOptions",
           "launch_stage": "PUBLIC_PREVIEW"
         },
@@ -159726,7 +159781,7 @@
                 },
                 {
                   "name": "update_mask",
-                  "description": "The fields to update, relative to the materialization set.\nSupported values are `materialized_features`, `*`, and the pause-only paths\n`materialized_features.*.cron_schedule_trigger.paused` and\n`materialized_features.*.table_trigger.paused`.\n\nThe `materialized_features` mask updates retained members and deletes\nomitted materialized features. The `*` mask selects all fields of the\nset and follows the same membership rules. Adding members is not\nsupported.\n\nBroad masks support changing pause and notifications together. Include every\nmember to preserve membership. An omitted `paused` is reset to `false`.\n\nPause-only paths may be combined with each other, but cannot be mixed with\n`materialized_features` or `*`, whose omitted-member semantics differ.\nEach supplied member identifies an existing member by feature name, online\nstore name (for online destinations), and streaming mode. Supply its matching\ncron or table trigger with `paused`; other settings need not be supplied and\nare ignored. The wildcard addresses supplied members, not array positions.\nOmitted members are unchanged, never deleted. Adding members or changing\ntrigger types is not supported. A selected, omitted `paused` means `false`.\nEligible automatic batch members must have a uniform pause value. Streaming and\nsawtooth members are unchanged by pause updates.\n\nFields outside the mask are unchanged. With broad masks, trigger types and\nsettings other than `paused` must remain unchanged in the request.",
+                  "description": "The fields to update, relative to the materialization set.\nSupported values are `materialized_features`, `*`, the notifications-only path\n`materialized_features.*.notifications`, and the pause-only paths\n`materialized_features.*.cron_schedule_trigger.paused` and\n`materialized_features.*.table_trigger.paused`.\n\nThe `materialized_features` mask updates retained members and deletes\nomitted materialized features. The `*` mask selects all fields of the\nset and follows the same membership rules. Adding members is not\nsupported.\n\nBroad masks support changing pause and notifications together. Include every\nmember to preserve membership. An omitted `paused` is reset to `false`.\n\nThe notifications-only path updates the batch jobs for the supplied members.\nIdentify each member by feature name, online store name (for online\ndestinations), and streaming mode, as for pause-only paths. Omitted\nnotifications clear them for the affected job. Omitted members stay in the\nset. Other fields are ignored. This path cannot be combined with broad or\npause-only paths.\n\nPause-only paths may be combined with each other, but cannot be mixed with\n`materialized_features` or `*`, whose omitted-member semantics differ.\nEach supplied member identifies an existing member by feature name, online\nstore name (for online destinations), and streaming mode. Supply its matching\ncron or table trigger with `paused`; other settings need not be supplied and\nare ignored. The wildcard addresses supplied members, not array positions.\nOmitted members are unchanged, never deleted. Adding members or changing\ntrigger types is not supported. A selected, omitted `paused` means `false`.\nEligible automatic batch members must have a uniform pause value. Streaming and\nsawtooth members are unchanged by pause updates.\n\nFields outside the mask are unchanged. With broad masks, trigger types and\nsettings other than `paused` must remain unchanged in the request.",
                   "required": true,
                   "is_query": true,
                   "entity": {
@@ -159746,7 +159801,7 @@
                 },
                 {
                   "name": "update_mask",
-                  "description": "The fields to update, relative to the materialization set.\nSupported values are `materialized_features`, `*`, and the pause-only paths\n`materialized_features.*.cron_schedule_trigger.paused` and\n`materialized_features.*.table_trigger.paused`.\n\nThe `materialized_features` mask updates retained members and deletes\nomitted materialized features. The `*` mask selects all fields of the\nset and follows the same membership rules. Adding members is not\nsupported.\n\nBroad masks support changing pause and notifications together. Include every\nmember to preserve membership. An omitted `paused` is reset to `false`.\n\nPause-only paths may be combined with each other, but cannot be mixed with\n`materialized_features` or `*`, whose omitted-member semantics differ.\nEach supplied member identifies an existing member by feature name, online\nstore name (for online destinations), and streaming mode. Supply its matching\ncron or table trigger with `paused`; other settings need not be supplied and\nare ignored. The wildcard addresses supplied members, not array positions.\nOmitted members are unchanged, never deleted. Adding members or changing\ntrigger types is not supported. A selected, omitted `paused` means `false`.\nEligible automatic batch members must have a uniform pause value. Streaming and\nsawtooth members are unchanged by pause updates.\n\nFields outside the mask are unchanged. With broad masks, trigger types and\nsettings other than `paused` must remain unchanged in the request.",
+                  "description": "The fields to update, relative to the materialization set.\nSupported values are `materialized_features`, `*`, the notifications-only path\n`materialized_features.*.notifications`, and the pause-only paths\n`materialized_features.*.cron_schedule_trigger.paused` and\n`materialized_features.*.table_trigger.paused`.\n\nThe `materialized_features` mask updates retained members and deletes\nomitted materialized features. The `*` mask selects all fields of the\nset and follows the same membership rules. Adding members is not\nsupported.\n\nBroad masks support changing pause and notifications together. Include every\nmember to preserve membership. An omitted `paused` is reset to `false`.\n\nThe notifications-only path updates the batch jobs for the supplied members.\nIdentify each member by feature name, online store name (for online\ndestinations), and streaming mode, as for pause-only paths. Omitted\nnotifications clear them for the affected job. Omitted members stay in the\nset. Other fields are ignored. This path cannot be combined with broad or\npause-only paths.\n\nPause-only paths may be combined with each other, but cannot be mixed with\n`materialized_features` or `*`, whose omitted-member semantics differ.\nEach supplied member identifies an existing member by feature name, online\nstore name (for online destinations), and streaming mode. Supply its matching\ncron or table trigger with `paused`; other settings need not be supplied and\nare ignored. The wildcard addresses supplied members, not array positions.\nOmitted members are unchanged, never deleted. Adding members or changing\ntrigger types is not supported. A selected, omitted `paused` means `false`.\nEligible automatic batch members must have a uniform pause value. Streaming and\nsawtooth members are unchanged by pause updates.\n\nFields outside the mask are unchanged. With broad masks, trigger types and\nsettings other than `paused` must remain unchanged in the request.",
                   "required": true,
                   "is_query": true,
                   "entity": {
@@ -159811,7 +159866,7 @@
               },
               {
                 "name": "update_mask",
-                "description": "The fields to update, relative to the materialization set.\nSupported values are `materialized_features`, `*`, and the pause-only paths\n`materialized_features.*.cron_schedule_trigger.paused` and\n`materialized_features.*.table_trigger.paused`.\n\nThe `materialized_features` mask updates retained members and deletes\nomitted materialized features. The `*` mask selects all fields of the\nset and follows the same membership rules. Adding members is not\nsupported.\n\nBroad masks support changing pause and notifications together. Include every\nmember to preserve membership. An omitted `paused` is reset to `false`.\n\nPause-only paths may be combined with each other, but cannot be mixed with\n`materialized_features` or `*`, whose omitted-member semantics differ.\nEach supplied member identifies an existing member by feature name, online\nstore name (for online destinations), and streaming mode. Supply its matching\ncron or table trigger with `paused`; other settings need not be supplied and\nare ignored. The wildcard addresses supplied members, not array positions.\nOmitted members are unchanged, never deleted. Adding members or changing\ntrigger types is not supported. A selected, omitted `paused` means `false`.\nEligible automatic batch members must have a uniform pause value. Streaming and\nsawtooth members are unchanged by pause updates.\n\nFields outside the mask are unchanged. With broad masks, trigger types and\nsettings other than `paused` must remain unchanged in the request.",
+                "description": "The fields to update, relative to the materialization set.\nSupported values are `materialized_features`, `*`, the notifications-only path\n`materialized_features.*.notifications`, and the pause-only paths\n`materialized_features.*.cron_schedule_trigger.paused` and\n`materialized_features.*.table_trigger.paused`.\n\nThe `materialized_features` mask updates retained members and deletes\nomitted materialized features. The `*` mask selects all fields of the\nset and follows the same membership rules. Adding members is not\nsupported.\n\nBroad masks support changing pause and notifications together. Include every\nmember to preserve membership. An omitted `paused` is reset to `false`.\n\nThe notifications-only path updates the batch jobs for the supplied members.\nIdentify each member by feature name, online store name (for online\ndestinations), and streaming mode, as for pause-only paths. Omitted\nnotifications clear them for the affected job. Omitted members stay in the\nset. Other fields are ignored. This path cannot be combined with broad or\npause-only paths.\n\nPause-only paths may be combined with each other, but cannot be mixed with\n`materialized_features` or `*`, whose omitted-member semantics differ.\nEach supplied member identifies an existing member by feature name, online\nstore name (for online destinations), and streaming mode. Supply its matching\ncron or table trigger with `paused`; other settings need not be supplied and\nare ignored. The wildcard addresses supplied members, not array positions.\nOmitted members are unchanged, never deleted. Adding members or changing\ntrigger types is not supported. A selected, omitted `paused` means `false`.\nEligible automatic batch members must have a uniform pause value. Streaming and\nsawtooth members are unchanged by pause updates.\n\nFields outside the mask are unchanged. With broad masks, trigger types and\nsettings other than `paused` must remain unchanged in the request.",
                 "required": true,
                 "is_query": true,
                 "entity": {
@@ -159851,7 +159906,7 @@
               },
               {
                 "name": "update_mask",
-                "description": "The fields to update, relative to the materialization set.\nSupported values are `materialized_features`, `*`, and the pause-only paths\n`materialized_features.*.cron_schedule_trigger.paused` and\n`materialized_features.*.table_trigger.paused`.\n\nThe `materialized_features` mask updates retained members and deletes\nomitted materialized features. The `*` mask selects all fields of the\nset and follows the same membership rules. Adding members is not\nsupported.\n\nBroad masks support changing pause and notifications together. Include every\nmember to preserve membership. An omitted `paused` is reset to `false`.\n\nPause-only paths may be combined with each other, but cannot be mixed with\n`materialized_features` or `*`, whose omitted-member semantics differ.\nEach supplied member identifies an existing member by feature name, online\nstore name (for online destinations), and streaming mode. Supply its matching\ncron or table trigger with `paused`; other settings need not be supplied and\nare ignored. The wildcard addresses supplied members, not array positions.\nOmitted members are unchanged, never deleted. Adding members or changing\ntrigger types is not supported. A selected, omitted `paused` means `false`.\nEligible automatic batch members must have a uniform pause value. Streaming and\nsawtooth members are unchanged by pause updates.\n\nFields outside the mask are unchanged. With broad masks, trigger types and\nsettings other than `paused` must remain unchanged in the request.",
+                "description": "The fields to update, relative to the materialization set.\nSupported values are `materialized_features`, `*`, the notifications-only path\n`materialized_features.*.notifications`, and the pause-only paths\n`materialized_features.*.cron_schedule_trigger.paused` and\n`materialized_features.*.table_trigger.paused`.\n\nThe `materialized_features` mask updates retained members and deletes\nomitted materialized features. The `*` mask selects all fields of the\nset and follows the same membership rules. Adding members is not\nsupported.\n\nBroad masks support changing pause and notifications together. Include every\nmember to preserve membership. An omitted `paused` is reset to `false`.\n\nThe notifications-only path updates the batch jobs for the supplied members.\nIdentify each member by feature name, online store name (for online\ndestinations), and streaming mode, as for pause-only paths. Omitted\nnotifications clear them for the affected job. Omitted members stay in the\nset. Other fields are ignored. This path cannot be combined with broad or\npause-only paths.\n\nPause-only paths may be combined with each other, but cannot be mixed with\n`materialized_features` or `*`, whose omitted-member semantics differ.\nEach supplied member identifies an existing member by feature name, online\nstore name (for online destinations), and streaming mode. Supply its matching\ncron or table trigger with `paused`; other settings need not be supplied and\nare ignored. The wildcard addresses supplied members, not array positions.\nOmitted members are unchanged, never deleted. Adding members or changing\ntrigger types is not supported. A selected, omitted `paused` means `false`.\nEligible automatic batch members must have a uniform pause value. Streaming and\nsawtooth members are unchanged by pause updates.\n\nFields outside the mask are unchanged. With broad masks, trigger types and\nsettings other than `paused` must remain unchanged in the request.",
                 "required": true,
                 "is_query": true,
                 "entity": {
@@ -165624,7 +165679,7 @@
           },
           {
             "name": "GenieCreateEvalRun",
-            "description": "Starts a benchmark evaluation run that asks Genie each selected benchmark question in a Genie space and\ncompares every response with the benchmark SQL. The run executes asynchronously: the response is the new\nrun with its current status. If it is still running, poll with the get method until the status is terminal.",
+            "description": "Starts a benchmark evaluation run: Genie answers each selected benchmark question, and each response is\nassessed against the benchmark's expected answer. The run executes asynchronously; poll it with\n[Get a benchmark evaluation run](:method:genie/geniegetevalrun) until its status is terminal.",
             "summary": "Start a benchmark evaluation run.",
             "verb": "POST",
             "path": "/api/2.0/genie/spaces/{space_id}/eval-runs",
@@ -165690,13 +165745,32 @@
             "all_fields": [
               {
                 "name": "benchmark_question_ids",
-                "description": "List of benchmark question IDs to evaluate. These questions must exist in the specified Genie space. If none are specified, then all benchmark questions are evaluated.",
+                "description": "IDs of the benchmark questions to evaluate. When empty, every benchmark question for the Agent is evaluated.",
                 "is_request_body_field": true,
                 "entity": {
                   "pascal_name": "List",
                   "array_value": {
                     "is_string": true
                   }
+                }
+              },
+              {
+                "name": "execution_mode",
+                "description": "The mode Genie uses to answer the benchmark questions. The request is rejected if the requested execution\nmode is not available for the workspace.",
+                "is_request_body_field": true,
+                "entity": {
+                  "pascal_name": "GenieEvalExecutionMode",
+                  "enum": [
+                    {
+                      "content": "GENIE_EVAL_EXECUTION_MODE_AGENT"
+                    },
+                    {
+                      "content": "GENIE_EVAL_EXECUTION_MODE_CHAT"
+                    },
+                    {
+                      "content": "GENIE_EVAL_EXECUTION_MODE_FLASH"
+                    }
+                  ]
                 }
               },
               {
@@ -165723,7 +165797,7 @@
           },
           {
             "name": "GenieGetEvalResultDetails",
-            "description": "Gets the full result for one benchmark question in an evaluation run: its assessment and the reasons for\nit, Genie's response with the SQL execution result, and the expected response from the benchmark. The\nresult must belong to the given run.",
+            "description": "Gets the full result for one benchmark question in an evaluation run: the assessment and its reasons,\nGenie's response, and the expected response. The result must belong to the given run.",
             "summary": "Get benchmark evaluation result details.",
             "verb": "GET",
             "path": "/api/2.0/genie/spaces/{space_id}/eval-runs/{eval_run_id}/results/{result_id}",
@@ -166113,7 +166187,7 @@
               },
               {
                 "name": "page_size",
-                "description": "Maximum number of eval results to return per page.",
+                "description": "Maximum number of results to return per page.",
                 "is_query": true,
                 "entity": {
                   "is_int": true
@@ -227227,7 +227301,7 @@
               },
               {
                 "name": "bandwidth_tier_gigabits_per_second",
-                "description": "The provisioned bandwidth tier for an Azure gateway, in gigabits per second.\nRequired when creating an Azure gateway.",
+                "description": "Provisioned bandwidth tier in gigabits per second for AWS and Azure gateways.\nRequired when creating an Azure gateway. Azure tiers are 10, 30, 50, and 100,\nplus any additional tiers above 100 enabled for the account (multiples of 10,\nup to 1800). On AWS, a tier can be set only when the account is enabled for tier\nselection, and must be one of the tiers enabled for it; an AWS gateway without a\ntier runs at the 30 Gbps default. To update the tier, include this field in the\nupdate mask. Clearing it with the mask restores the 30 Gbps default.",
                 "is_request_body_field": true,
                 "entity": {
                   "is_int": true
@@ -228037,7 +228111,7 @@
               },
               {
                 "name": "bandwidth_tier_gigabits_per_second",
-                "description": "The provisioned bandwidth tier for an Azure gateway, in gigabits per second.\nRequired when creating an Azure gateway.",
+                "description": "Provisioned bandwidth tier in gigabits per second for AWS and Azure gateways.\nRequired when creating an Azure gateway. Azure tiers are 10, 30, 50, and 100,\nplus any additional tiers above 100 enabled for the account (multiples of 10,\nup to 1800). On AWS, a tier can be set only when the account is enabled for tier\nselection, and must be one of the tiers enabled for it; an AWS gateway without a\ntier runs at the 30 Gbps default. To update the tier, include this field in the\nupdate mask. Clearing it with the mask restores the 30 Gbps default.",
                 "is_request_body_field": true,
                 "entity": {
                   "is_int": true
