@@ -1,0 +1,1 @@
+* `databricks fs cp -r` now keeps going past failed files and retries a file that hit a temporary error (HTTP 408, 429, 5xx, or a network error) once, after the rest of the copy. It stops early on an authentication or permission error, prints a summary to stderr when files were not copied, and exits with code 1. ([#7712](https://github.com/databricks/cli/pull/7712))
