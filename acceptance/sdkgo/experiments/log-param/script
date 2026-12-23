@@ -4,7 +4,7 @@ rm -f "$OUT_REQUESTS"
 trace $CLI experiments log-param depth 2 --run-id "$RUN"
 trace $CLI experiments log-param depth 2 --run-id "$RUN"
 trace musterr $CLI experiments log-param depth 3 --run-id "$RUN"
-trace $CLI experiments get-run "$RUN" | jq .run.data.params
+trace $CLI experiments get-run "$RUN" | run_data_fields params
 
 title "Recorded requests"
 trace print_requests.py --get //mlflow

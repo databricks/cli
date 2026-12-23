@@ -28,6 +28,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/computemigrations"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
+	"github.com/databricks/databricks-sdk-go/service/dataclassification"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/disasterrecovery"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
@@ -297,6 +298,7 @@ type FakeWorkspace struct {
 	PipelineUpdates       map[string]pipelines.UpdateInfo
 	PipelineEventLog      map[string][]pipelines.PipelineEvent // By pipeline ID, oldest first.
 	Monitors              map[string]catalog.MonitorInfo
+	MonitorPendingReads   map[string]int
 	DataQualityMonitors   map[string]dataquality.Monitor
 	Sandboxes             map[string]sandbox.Sandbox
 	Apps                  map[string]apps.App
@@ -335,6 +337,7 @@ type FakeWorkspace struct {
 	Tables                map[string]catalog.TableInfo
 	RegisteredModels      map[string]catalog.RegisteredModelInfo
 	OnlineTables          map[string]catalog.OnlineTable
+	Skills                map[string]catalog.Skill
 	ModelServices         map[string]catalog.ModelService
 	McpServices           map[string]catalog.McpService
 	// McpUserCredentials holds the caller's sign-in to each MCP service, keyed by the service full name. The fake has one
@@ -386,6 +389,14 @@ type FakeWorkspace struct {
 	// RegisteredModelVersions holds the versions registered on each model, keyed by its modelKey.
 	RegisteredModelVersions map[string]registeredModelVersions
 
+	CatalogConfigs map[string]dataclassification.CatalogConfig
+	KafkaConfigs   map[string]ml.KafkaConfig
+	Streams        map[string]ml.Stream
+	// Only standalone features live here. Set members live in MaterializationSets.
+	MaterializedFeatures map[string]ml.MaterializedFeature
+	OnlineStores         map[string]ml.OnlineStore
+	PublishedTables      map[string]publishedTable
+
 	Features              map[string]ml.Feature
 	ServingEndpoints      map[string]serving.ServingEndpointDetailed
 	VectorSearchEndpoints map[string]vectorsearch.EndpointInfo
@@ -424,6 +435,11 @@ type FakeWorkspace struct {
 	LogDeliveryConfigurations map[string]billing.LogDeliveryConfiguration
 
 	NotificationDestinations map[string]settings.NotificationDestination
+
+	externalMetadata map[string]catalog.ExternalMetadata
+	externalLineage  []catalog.ExternalLineageRelationship
+	shares           map[string]*deltaShare
+	providers        map[string]deltaProvider
 
 	// Recipients holds the Delta Sharing recipients, keyed by name.
 	Recipients map[string]sharing.RecipientInfo
@@ -834,6 +850,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		PipelineUpdates:     map[string]pipelines.UpdateInfo{},
 		PipelineEventLog:    map[string][]pipelines.PipelineEvent{},
 		Monitors:            map[string]catalog.MonitorInfo{},
+		MonitorPendingReads: map[string]int{},
 		DataQualityMonitors: map[string]dataquality.Monitor{},
 		Sandboxes:           map[string]sandbox.Sandbox{},
 		Apps:                map[string]apps.App{},
@@ -853,10 +870,17 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Schemas:               map[string]catalog.SchemaInfo{},
 		RegisteredModels:      map[string]catalog.RegisteredModelInfo{},
 		OnlineTables:          map[string]catalog.OnlineTable{},
+		Skills:                map[string]catalog.Skill{},
 		ModelServices:         map[string]catalog.ModelService{},
 		McpServices:           map[string]catalog.McpService{},
 		McpUserCredentials:    map[string]catalog.McpServiceUserMappedCredential{},
 		ModelProviderServices: map[string]catalog.ModelProviderService{},
+		CatalogConfigs:        map[string]dataclassification.CatalogConfig{},
+		KafkaConfigs:          map[string]ml.KafkaConfig{},
+		Streams:               map[string]ml.Stream{},
+		MaterializedFeatures:  map[string]ml.MaterializedFeature{},
+		OnlineStores:          map[string]ml.OnlineStore{},
+		PublishedTables:       map[string]publishedTable{},
 		Features:              map[string]ml.Feature{},
 		MaterializationSets:   map[string]ml.MaterializationSet{},
 		Operations:            map[string]ml.Operation{},
@@ -894,6 +918,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		StableUrls:                map[string]disasterrecovery.StableUrl{},
 		LogDeliveryConfigurations: map[string]billing.LogDeliveryConfiguration{},
 		NotificationDestinations:  map[string]settings.NotificationDestination{},
+		externalMetadata:          map[string]catalog.ExternalMetadata{},
+		shares:                    map[string]*deltaShare{},
+		providers:                 map[string]deltaProvider{},
 		Recipients:                map[string]sharing.RecipientInfo{},
 		RecipientActivationTokens: map[string]string{},
 		Permissions:               map[string]iam.ObjectPermissions{},

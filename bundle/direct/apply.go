@@ -206,9 +206,11 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 	// polling the operation it starts, keep the transport's retries. After a cut-off response the
 	// backend applied the update, and some updates (an app deployment, a cluster start, a volume
 	// rename) are not safe to apply twice, so only an update its resource marks retrySafe is
-	// repeated then.
-	remoteState, err := retry.With(ctx, isTransientNotPartial, func(context.Context) (any, error) {
-		return d.Adapter.DoUpdate(retry.WithWritesRetried(ctx), id, newState, planEntry)
+	// repeated then. DoUpdate also gets the resolved RESOURCE_MAX_WAIT, so a resource that waits
+	// before its update can bound that wait by it.
+	updateCtx := dresources.WithResourceMaxWait(ctx, d.MaxWait)
+	remoteState, err := retry.With(updateCtx, isTransientNotPartial, func(context.Context) (any, error) {
+		return d.Adapter.DoUpdate(retry.WithWritesRetried(updateCtx), id, newState, planEntry)
 	})
 	if err != nil {
 		err = d.savePartialState(ctx, db, id, err, planEntry.RemoteState)
