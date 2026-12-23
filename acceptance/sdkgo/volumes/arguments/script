@@ -1,0 +1,20 @@
+title "Missing positional arguments"
+trace musterr $CLI volumes create
+trace musterr $CLI volumes list
+
+title "Commands without a request body reject --json"
+for body in '{"unknown":true}' '{"name":null}'; do
+    trace musterr $CLI volumes read main.default.files --json "$body"
+    trace musterr $CLI volumes delete main.default.files --json "$body"
+    trace musterr $CLI volumes list main default --json "$body"
+done
+
+title "Without a name, the commands load the choices but need a terminal to ask"
+trace musterr $CLI volumes read
+trace musterr $CLI volumes update --comment updated
+trace musterr $CLI volumes delete
+
+# KD-41. Only the legacy prompts send empty catalog_name and schema_name.
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/volumes \
+    &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

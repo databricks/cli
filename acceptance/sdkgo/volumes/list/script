@@ -1,10 +1,20 @@
+title "No results"
+trace $CLI volumes list main default
+trace $CLI volumes list main default -o json
+trace print_requests.py --get //unity-catalog/volumes
+
+title "Managed and external volumes"
 $CLI volumes create main default files MANAGED > LOG.files
-$CLI volumes create main default landing EXTERNAL --storage-location s3://bucket/landing > LOG.landing
+$CLI volumes create main default landing EXTERNAL \
+    --storage-location s3://bucket/landing > LOG.landing
+$CLI volumes create main default reports MANAGED > LOG.reports
 rm -f "$OUT_REQUESTS"
 
 trace $CLI volumes list main default --include-browse --max-results 10
 trace $CLI volumes list main default
-trace $CLI volumes list main default --max-results 1
+
+title "Repeat --include-browse on every page"
+trace $CLI volumes list main default --include-browse --max-results 1 -o json
 
 title "Recorded requests"
 trace print_requests.py --get //unity-catalog/volumes

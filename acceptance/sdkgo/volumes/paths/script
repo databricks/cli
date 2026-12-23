@@ -1,0 +1,29 @@
+$CLI volumes create main default 'café files' MANAGED > LOG.space
+$CLI volumes create main default '100%' MANAGED > LOG.percent
+$CLI volumes create main default 'a b' MANAGED > LOG.decoded
+$CLI volumes create main default 'a%20b' MANAGED > LOG.encoded
+rm -f "$OUT_REQUESTS"
+
+title "A space and non-ASCII letters"
+trace $CLI volumes read 'main.default.café files'
+trace $CLI volumes update 'main.default.café files' --comment updated
+trace $CLI volumes delete 'main.default.café files'
+
+title "A slash"
+trace musterr $CLI volumes read main.default.a/b
+trace musterr $CLI volumes update main.default.a/b --comment updated
+trace musterr $CLI volumes delete main.default.a/b
+trace print_requests.py --get //unity-catalog/volumes
+
+# KD-30. A percent sign starts a URL escape only on the legacy SDK.
+title "Literal percent signs and names that look URL-encoded"
+{
+    trace_fails_on_legacy $CLI volumes read 'main.default.100%'
+    trace_fails_on_legacy $CLI volumes update 'main.default.100%' --comment updated
+    trace_fails_on_legacy $CLI volumes delete 'main.default.100%'
+
+    trace $CLI volumes read 'main.default.a%20b'
+    trace $CLI volumes update 'main.default.a%20b' --comment updated
+    trace $CLI volumes delete 'main.default.a%20b'
+    trace print_requests.py --get //unity-catalog/volumes
+} &> out.percent.$DATABRICKS_CLI_GO_SDK.txt

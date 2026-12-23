@@ -1,0 +1,83 @@
+
+=== A space and non-ASCII letters
+
+>>> [CLI] volumes read main.default.café files
+{
+  "catalog_name": "main",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "full_name": "main.default.café files",
+  "metastore_id": "[UUID][0]",
+  "name": "café files",
+  "owner": "[USERNAME]",
+  "schema_name": "default",
+  "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][0]/volumes/[UUID][1]",
+  "updated_at": [UNIX_TIME_MILLIS][0],
+  "volume_id": "[UUID][1]",
+  "volume_type": "MANAGED"
+}
+
+>>> [CLI] volumes update main.default.café files --comment updated
+{
+  "catalog_name": "main",
+  "comment": "updated",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "full_name": "main.default.café files",
+  "metastore_id": "[UUID][0]",
+  "name": "café files",
+  "owner": "[USERNAME]",
+  "schema_name": "default",
+  "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][0]/volumes/[UUID][1]",
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]",
+  "volume_id": "[UUID][1]",
+  "volume_type": "MANAGED"
+}
+
+>>> [CLI] volumes delete main.default.café files
+
+=== A slash
+
+>>> musterr [CLI] volumes read main.default.a/b
+Error: No such endpoint.
+
+>>> musterr [CLI] volumes update main.default.a/b --comment updated
+Error: No such endpoint.
+
+>>> musterr [CLI] volumes delete main.default.a/b
+Error: No such endpoint.
+
+>>> print_requests.py --get //unity-catalog/volumes
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/volumes/main.default.caf\u00e9 files"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/volumes/main.default.caf\u00e9 files",
+  "body": {
+    "comment": "updated"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/volumes/main.default.caf\u00e9 files"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/volumes/main.default.a/b"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/volumes/main.default.a/b",
+  "body": {
+    "comment": "updated"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/volumes/main.default.a/b"
+}
+
+=== Literal percent signs and names that look URL-encoded

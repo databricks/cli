@@ -3,8 +3,16 @@ $CLI schemas create myschema mycatalog > LOG.schema
 $CLI volumes create mycatalog myschema myvolume MANAGED > LOG.volume
 rm -f "$OUT_REQUESTS"
 
-trace $CLI volumes update mycatalog.myschema.myvolume --comment "updated" --owner someone@example.com
-trace $CLI volumes update mycatalog.myschema.myvolume --json '{"comment": "from json"}' --new-name renamed
+trace $CLI volumes update mycatalog.myschema.myvolume \
+    --new-name renamed --owner someone@example.com --comment updated
+
+title "An empty comment is omitted with --comment and sent with --json"
+trace musterr $CLI volumes update mycatalog.myschema.renamed --comment=""
+trace $CLI volumes update mycatalog.myschema.renamed --json '{"comment":""}' -o json
+
+title "Rename with a flag alongside a JSON body"
+trace $CLI volumes update mycatalog.myschema.renamed \
+    --json '{"comment": "from json"}' --new-name final
 
 title "Recorded requests"
 trace print_requests.py --get //unity-catalog/volumes
