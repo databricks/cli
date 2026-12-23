@@ -37,6 +37,7 @@ title "A saved plan that recreates a dashboard edited after planning trashes the
 trace update_file.py databricks.yml folder-two folder-three
 trace $CLI bundle plan -o json > plan.json
 edit_remotely "$SECOND_ID"
+trace $CLI lakeview get "$SECOND_ID" | dashboard_fields
 trace $CLI bundle deploy --plan plan.json --auto-approve
 trace $CLI lakeview get "$SECOND_ID" | jq '{lifecycle_state}'
 trace $CLI bundle plan

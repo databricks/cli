@@ -66,6 +66,14 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
 >>> [CLI] bundle plan -o json
 
+>>> [CLI] lakeview get [SECOND_DASHBOARD_ID]
+{
+  "lifecycle_state": "ACTIVE",
+  "pages": [
+    "Edited in the UI"
+  ]
+}
+
 >>> [CLI] bundle deploy --plan plan.json --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-remote-edit-[UNIQUE_NAME]/default/files...
 
