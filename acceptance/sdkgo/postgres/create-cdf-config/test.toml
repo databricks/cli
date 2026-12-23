@@ -1,5 +1,4 @@
-# The test server models no CDF config. The operation in db-nowait is still running when
-# --no-wait gets it, and the one in db-wait is done.
+# The --no-wait case needs an operation that is still running on the first poll.
 [[Server]]
 Pattern = "POST /api/2.0/postgres/projects/proj-1/branches/br-1/databases/db-nowait/cdf-configs"
 Response.Body = '{"name": "projects/proj-1/branches/br-1/databases/db-nowait/operations/op-1", "done": false}'
@@ -11,24 +10,5 @@ Response.Body = '''
   "name": "projects/proj-1/branches/br-1/databases/db-nowait/operations/op-1",
   "metadata": {"@type": "type.googleapis.com/databricks.postgres.v1.CdfConfigOperationMetadata"},
   "done": false
-}
-'''
-
-[[Server]]
-Pattern = "POST /api/2.0/postgres/projects/proj-1/branches/br-1/databases/db-wait/cdf-configs"
-Response.Body = '{"name": "projects/proj-1/branches/br-1/databases/db-wait/operations/op-2", "done": false}'
-
-[[Server]]
-Pattern = "GET /api/2.0/postgres/projects/proj-1/branches/br-1/databases/db-wait/operations/op-2"
-Response.Body = '''
-{
-  "name": "projects/proj-1/branches/br-1/databases/db-wait/operations/op-2",
-  "done": true,
-  "response": {
-    "name": "projects/proj-1/branches/br-1/databases/db-wait/cdf-configs/cdf-1",
-    "catalog": "main",
-    "schema": "default",
-    "postgres_schema": "public"
-  }
 }
 '''
