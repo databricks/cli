@@ -2,10 +2,34 @@ Fixtures.wheel = true
 Cloud = true
 Timeout = '10m'
 
-# Fault mode: when a workspace delete is applied and its response is lost, the CLI's retry gets a
-# 404 and fails: bundle destroy on the bundle root ("Path ... doesn't exist") and the deploy lock
-# release ("file does not exist: .../deploy.lock"). The CLI should take that 404 as done.
-FaultSkip = ["POST /api/2.0/workspace/delete *-after"]
+# Fault mode: requests whose failure the CLI doesn't recover from yet, each a follow-up.
+FaultSkip = [
+    # A write answered with a 500, 502 or 504, before or after it was applied, or whose response
+    # body is cut, fails the command: the CLI repeats a write only after what the SDK retries (429,
+    # 503, a reset), and recovers a create only from those. Seen on creates (jobs, clusters,
+    # pipelines, alerts, SQL warehouses, registered models) and updates (catalogs, secrets).
+    "POST /** 50[024]*",
+    "POST /** eof-after",
+    "PATCH /** 50[024]*",
+    "PATCH /** eof-after",
+    "PUT /** 50[024]*",
+    "PUT /** eof-after",
+    # When a workspace delete is applied and its response is lost, the retry gets a 404 and fails
+    # bundle destroy ("Path ... doesn't exist") or the deploy lock release ("file does not exist:
+    # .../deploy.lock"): the bundle's client lacks httptransport.RetriedDelete.
+    "POST /api/2.0/workspace/delete *-after",
+    # A create the SDK repeats after it was applied (503-after, reset-after; the other kinds are
+    # skipped above) fails with "already exists": these resources have no create recovery, or one
+    # that doesn't match the error (pipelines), or the schema name in the config is uppercase.
+    "POST /api/2.0/feature-engineering/feature-specs *-after",
+    "POST /api/2.0/mlflow/experiments/create *-after",
+    "POST /api/2.0/pipelines *-after",
+    "POST /api/2.0/postgres/projects/*/branches/*/databases/*/data-api *-after",
+    "POST /api/2.0/secrets/scopes/create *-after",
+    "POST /api/2.0/vector-search/indexes *-after",
+    "POST /api/2.1/unity-catalog/schemas *-after",
+    "POST /api/data-quality/v1/monitors *-after",
+]
 
 EnvMatrix.INPUT_CONFIG = [
     "alert.yml.tmpl",

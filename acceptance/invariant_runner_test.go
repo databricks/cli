@@ -482,7 +482,9 @@ func (r *invariantRunner) runVariantOnce(
 	variantEnv["CURRENT_USER_NAME"] = user.UserName
 
 	var faultRun *internal.FaultRun
+	var suppressLines []*regexp.Regexp
 	if internal.FaultMode() {
+		suppressLines = compileSuppressLines(t, cfg)
 		faultRun = &internal.FaultRun{Planned: planned}
 		faultRun.AttachShared(t, server, token)
 		// The ids the testserver's counters assign are generalized by RequestKey; these differ per
@@ -491,10 +493,6 @@ func (r *invariantRunner) runVariantOnce(
 		repls.Set(uniqueName, "[UNIQUE_NAME]")
 		testdiff.PrepareReplacementsUUID(t, &repls)
 		faultRun.Arm(repls.Replace)
-	}
-	var suppressLines []*regexp.Regexp
-	if internal.FaultMode() {
-		suppressLines = compileSuppressLines(t, cfg)
 	}
 
 	// Apply Config.Env + EnvMatrix (with $VAR expansion in alphabetical key order).
