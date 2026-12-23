@@ -1,12 +1,12 @@
 
 >>> [CLI] bundle deploy
-Bundle "select-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/select-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-[UNIQUE_NAME]/default/files...
+Bundle "select-reads-only-selected" path: /Workspace/Users/[USERNAME]/.bundle/select-reads-only-selected/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-reads-only-selected/default/files...
 Created jobs.bar
 Created jobs.baz
 Created jobs.foo
 Created jobs.foo.permissions
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan --select jobs.foo
@@ -52,6 +52,6 @@ The following resources will be deleted:
   delete resources.jobs.baz
   delete resources.jobs.foo
 
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/select-[UNIQUE_NAME]/default
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/select-reads-only-selected/default
 
 Destroy: 3 deleted

@@ -1,13 +1,13 @@
 bundle:
-  name: select-$UNIQUE_NAME
+  name: select-reads-only-selected
 
 resources:
   jobs:
     bar: # REMOVE
-      name: bar-$UNIQUE_NAME # REMOVE
+      name: bar # REMOVE
 
     foo: # REMOVE
-      name: foo-$UNIQUE_NAME # REMOVE
+      name: foo # REMOVE
       permissions: # REMOVE
         - level: CAN_VIEW # REMOVE
           user_name: viewer@example.com # REMOVE
@@ -17,4 +17,4 @@ resources:
             job_id: ${resources.jobs.bar.id} # REMOVE
 
     baz:
-      name: baz-$UNIQUE_NAME
+      name: baz
