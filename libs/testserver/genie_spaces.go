@@ -1,7 +1,6 @@
 package testserver
 
 import (
-	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -9,13 +8,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 )
 
 type fakeGenieSpace struct {
 	dashboards.GenieSpace
-	updated       int64
 	conversations map[string]*genieConversation
 	runs          map[string]*genieEvalRun
 }
@@ -25,7 +25,7 @@ func genieListSpaces(req Request) any {
 
 	spaces := slices.Collect(maps.Values(req.Workspace.GenieSpaces))
 	slices.SortFunc(spaces, func(a, b *fakeGenieSpace) int {
-		return cmp.Compare(b.updated, a.updated)
+		return b.UpdateTime.AsTime().Compare(a.UpdateTime.AsTime())
 	})
 	var summaries []dashboards.GenieSpace
 	for _, space := range spaces {
@@ -113,7 +113,10 @@ func (s *FakeWorkspace) GenieSpaceCreate(req Request) Response {
 		createReq.ParentPath = strings.TrimPrefix(createReq.ParentPath, "/Workspace")
 	}
 
+	now := sdktime.New(time.UnixMilli(req.nowMilli()))
 	genieSpace := dashboards.GenieSpace{
+		CreateTime:      now,
+		UpdateTime:      now,
 		SpaceId:         spaceId,
 		Title:           createReq.Title,
 		Description:     createReq.Description,
@@ -127,7 +130,6 @@ func (s *FakeWorkspace) GenieSpaceCreate(req Request) Response {
 
 	s.GenieSpaces[spaceId] = &fakeGenieSpace{
 		GenieSpace:    genieSpace,
-		updated:       req.nowMilli(),
 		conversations: make(map[string]*genieConversation),
 		runs:          make(map[string]*genieEvalRun),
 	}
@@ -246,8 +248,8 @@ func (s *FakeWorkspace) GenieSpaceUpdate(req Request) Response {
 		genieSpace.Etag = strconv.Itoa(prevEtag + 1)
 	}
 
+	genieSpace.UpdateTime = sdktime.New(time.UnixMilli(req.nowMilli()))
 	space.GenieSpace = genieSpace
-	space.updated = req.nowMilli()
 
 	return Response{
 		Body: genieSpace,

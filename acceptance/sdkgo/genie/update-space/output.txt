@@ -1,12 +1,14 @@
 
 >>> [CLI] genie update-space [SPACE_ID] --title Orders --description  --etag 1 --serialized-space {"version":2,"config":{}}
 {
+  "create_time": "[TIMESTAMP]",
   "description": "Order history",
   "etag": "2",
   "parent_path": "/Users/[USERNAME]",
   "serialized_space": "{\"version\":2,\"config\":{}}",
   "space_id": "[SPACE_ID]",
   "title": "Orders",
+  "update_time": "[TIMESTAMP]",
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
 }
 

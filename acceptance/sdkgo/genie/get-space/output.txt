@@ -1,22 +1,26 @@
 
 >>> [CLI] genie get-space [SPACE_ID]
 {
+  "create_time": "[TIMESTAMP]",
   "description": "Order history",
   "parent_path": "/Users/[USERNAME]",
   "serialized_space": "{\"data_sources\":{},\"version\":2}",
   "space_id": "[SPACE_ID]",
   "title": "Sales",
+  "update_time": "[TIMESTAMP]",
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
 }
 
 >>> [CLI] genie get-space [SPACE_ID] --include-serialized-space
 {
+  "create_time": "[TIMESTAMP]",
   "description": "Order history",
   "etag": "1",
   "parent_path": "/Users/[USERNAME]",
   "serialized_space": "{\"data_sources\":{},\"version\":2}",
   "space_id": "[SPACE_ID]",
   "title": "Sales",
+  "update_time": "[TIMESTAMP]",
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
 }
 

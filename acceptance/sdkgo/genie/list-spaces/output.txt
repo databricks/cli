@@ -4,9 +4,12 @@
   "next_page_token": "1",
   "spaces": [
     {
+      "create_time": "[ORIGINAL_CREATE_TIME]",
+      "description": "Order history",
       "parent_path": "/Users/[USERNAME]",
-      "space_id": "[GENIE_ID]",
-      "title": "Returns",
+      "space_id": "[SPACE_ID]",
+      "title": "Orders",
+      "update_time": "[NEW_UPDATE_TIME]",
       "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
     }
   ]
@@ -16,10 +19,11 @@
 {
   "spaces": [
     {
-      "description": "Order history",
+      "create_time": "[TIMESTAMP]",
       "parent_path": "/Users/[USERNAME]",
-      "space_id": "[SPACE_ID]",
-      "title": "Sales",
+      "space_id": "[GENIE_ID]",
+      "title": "Returns",
+      "update_time": "[TIMESTAMP]",
       "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
     }
   ]
