@@ -4,6 +4,7 @@ import (
 	"flag"
 	"math"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -24,6 +25,7 @@ import (
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/no_drift"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/validate_bitmap"
 
+	"github.com/databricks/cli/acceptance/fixtures/oldcli"
 	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 	"github.com/databricks/cli/libs/testserver"
@@ -121,10 +123,14 @@ func TestInvariantVariants(t *testing.T) {
 
 // TestInvariant runs the acceptance/bundle/invariant suite in memory with the CLI
 // executed in-process and the fake workspace served via an in-memory http.RoundTripper
-// (or against the real workspace when CLOUD_ENV is set).
+// (or against the real workspace when CLOUD_ENV is set). With -clipath or -useversion it
+// runs that CLI binary instead, against a loopback server (see invariantCLIPath).
 func TestInvariant(t *testing.T) {
 	if OnlyOutTestToml {
 		t.Skip("Skipping test execution (only regenerating out.test.toml)")
+	}
+	if RegrMain || RegrRelease {
+		t.Skip("TestAccept runs the regression report, for both tests")
 	}
 
 	// Select as TestAccept does: under changed-test selection only the changed dirs (and of a dir
@@ -137,11 +143,8 @@ func TestInvariant(t *testing.T) {
 	var changed map[string][]string
 	var named selection.Named
 	if selectChanged || subset.enabled {
-		dirSet := make(map[string]bool, len(invariantDirs))
-		for _, dir := range invariantDirs {
-			dirSet[dir] = true
-		}
-		result, err := selection.FromGit(".", dirSet, internal.RegisteredFixtures(), math.MaxInt)
+		suiteDirs := dirSet(invariantDirs)
+		result, err := selection.FromGit(".", suiteDirs, internal.RegisteredFixtures(), math.MaxInt)
 		require.NoError(t, err)
 		changed = result.Tests()
 		subset.changed = changed
@@ -151,7 +154,7 @@ func TestInvariant(t *testing.T) {
 		if cloudEnv := os.Getenv("CLOUD_ENV"); cloudEnv != "" {
 			namedCloud = getCloudEnvBase(cloudEnv)
 		}
-		commit, err := selection.FromCommitMessage(".", dirSet, namedCloud)
+		commit, err := selection.FromCommitMessage(".", suiteDirs, namedCloud)
 		require.NoError(t, err)
 		named = commit.Named
 		subset.named = named
@@ -165,10 +168,6 @@ func TestInvariant(t *testing.T) {
 	if selectChanged && len(changed) == 0 && len(named) == 0 {
 		t.Skip("No invariant test changed or named in the last commit message (" + selection.EnvVar + ")")
 	}
-
-	// The default GOGC spends a third of the run in GC; 400 keeps peak RSS near 1.2 GB.
-	prevGC := debug.SetGCPercent(400)
-	t.Cleanup(func() { debug.SetGCPercent(prevGC) })
 
 	cwd, err := os.Getwd()
 	require.NoError(t, err)
@@ -184,13 +183,26 @@ func TestInvariant(t *testing.T) {
 	buildDir := getBuildDir(t, cwd, runtime.GOOS, runtime.GOARCH)
 	dataFiles := loadInvariantDataFiles(t)
 	rootCfg, _ := internal.LoadConfig(t, invariantRootDir)
+	cliPath := invariantCLIPath(t, buildDir)
+	wheelPath := ""
+	if WheelPath != "" {
+		wheelPath, err = filepath.Abs(WheelPath)
+		require.NoError(t, err)
+	}
 
 	var inMemServer *testserver.Server
-	if !isCloud {
-		inMemServer = internal.NewDefaultInMemoryServer(t, rootCfg.Server, LogRequests)
+	if cliPath == "" {
+		// The default GOGC spends a third of the run in GC; 400 keeps peak RSS near 1.2 GB.
+		prevGC := debug.SetGCPercent(400)
+		t.Cleanup(func() { debug.SetGCPercent(prevGC) })
+		if !isCloud {
+			inMemServer = internal.NewDefaultInMemoryServer(t, rootCfg.Server, LogRequests)
+		}
 	}
 
 	runner := newInvariantRunner(t, cwd, buildDir, cloudEnv, dataFiles, rootCfg, inMemServer)
+	runner.cliPath = cliPath
+	runner.wheelPath = wheelPath
 	if isCloud {
 		runner.bundleNamePrefix = newBundleNamePrefix()
 	}
@@ -204,7 +216,9 @@ func TestInvariant(t *testing.T) {
 	// early Go tests when running the full suite.
 	var prewarmWG sync.WaitGroup
 	if !runsSubtestsOnly() {
-		prewarmWG.Go(func() { _, _ = runner.getPydabsPool() })
+		if cliPath == "" {
+			prewarmWG.Go(func() { _, _ = runner.getPydabsPool() })
+		}
 		prewarmWG.Go(func() { _, _ = runner.getBitmapWorker() })
 		prewarmWG.Go(func() { _, _ = runner.getCLI293() })
 		t.Cleanup(prewarmWG.Wait)
@@ -320,6 +334,28 @@ func TestInvariant(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// invariantCLIPath returns the CLI binary the suites run, as -clipath or -useversion select it
+// for TestAccept, or "" to run the CLI of this checkout in-process. The regression report runs
+// TestInvariant with them to compare the suites against other CLI builds.
+func invariantCLIPath(t *testing.T, buildDir string) string {
+	t.Helper()
+	if CLIPath != "" {
+		path, err := filepath.Abs(CLIPath)
+		require.NoError(t, err)
+		return path
+	}
+	if UseVersion == "" {
+		return ""
+	}
+	version := UseVersion
+	if version == "latest" {
+		version = resolveLatestVersion(t, buildDir)
+	}
+	path, err := oldcli.Download(t.Context(), version, filepath.Join(buildDir, "invariant_cli", version))
+	require.NoError(t, err)
+	return path
 }
 
 func invariantVariantWeight(suiteName string, envset []string) int {

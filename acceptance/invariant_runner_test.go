@@ -87,6 +87,12 @@ type invariantRunner struct {
 	rootCfg          internal.TestConfig
 	inMemServer      *testserver.Server
 
+	// cliPath is the CLI binary to run, "" to run the CLI in-process (see invariantCLIPath).
+	cliPath string
+	// wheelPath is the databricks-bundles wheel the pydabs configs and the bitmap check use,
+	// "" for the package in python/ (-wheelpath).
+	wheelPath string
+
 	// Lazy resources so filtered runs (e.g. -run TestInvariant/no_drift) avoid unused setup.
 	getLoopbackServer func() *testserver.Server
 	getCLI293         func() (string, error)
@@ -148,6 +154,9 @@ func newInvariantRunner(
 	sharedVenvDir := filepath.Join(t.TempDir(), "pydabs-venv")
 	pythonSrcDir := filepath.Join(cwd, "..", "python")
 	r.getSharedVenv = sync.OnceValues(func() (string, error) {
+		if r.wheelPath != "" {
+			return sharedVenvDir, createWheelVenv(sharedVenvDir, r.wheelPath, baseEnv)
+		}
 		if err := createEditableVenv(sharedVenvDir, pythonSrcDir, baseEnv); err != nil {
 			return "", err
 		}
@@ -155,7 +164,12 @@ func newInvariantRunner(
 	})
 
 	r.getBitmapWorker = sync.OnceValues(func() (*bitmapPythonWorker, error) {
-		w, err := startBitmapPythonWorker(pythonSrcDir, baseEnv)
+		// A wheel is a zip archive, which Python imports from PYTHONPATH as it does a directory.
+		pythonPath := pythonSrcDir
+		if r.wheelPath != "" {
+			pythonPath = r.wheelPath
+		}
+		w, err := startBitmapPythonWorker(pythonPath, baseEnv)
 		if err != nil {
 			return nil, err
 		}
@@ -338,6 +352,22 @@ func createEditableVenv(venvDir, pythonSrcDir string, baseEnv map[string]string)
 	return nil
 }
 
+// createWheelVenv creates a venv at venvDir with the databricks-bundles wheel at wheelPath.
+func createWheelVenv(venvDir, wheelPath string, baseEnv map[string]string) error {
+	envSlice := mapToEnvSlice(baseEnv)
+	for _, args := range [][]string{
+		{"venv", "--quiet", venvDir},
+		{"pip", "install", "--quiet", "--python", venvDir, wheelPath},
+	} {
+		cmd := exec.Command("uv", args...)
+		cmd.Env = envSlice
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("uv %s failed: %w\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+	return nil
+}
+
 func (r *invariantRunner) readConfigTemplate(t *testing.T, name string) string {
 	t.Helper()
 	r.configCacheMu.Lock()
@@ -417,7 +447,8 @@ func (r *invariantRunner) runVariant(
 			variantEnv["DATABRICKS_CONFIG_FILE"] = filepath.Join(homeDir, ".databrickscfg")
 		}
 	} else {
-		if suiteName == "continue_293" {
+		// A CLI binary, the one under test or v0.293.0, reaches the server over the network.
+		if suiteName == "continue_293" || r.cliPath != "" {
 			server = r.getLoopbackServer()
 		} else {
 			server = r.inMemServer
@@ -442,7 +473,7 @@ func (r *invariantRunner) runVariant(
 
 	ctx = env.WithEnv(ctx, variantEnv)
 	ctx = root.WithoutGlobalLogger(ctx)
-	if server != nil {
+	if server != nil && r.cliPath == "" {
 		ctx = httptransport.WithTransport(ctx, server.RoundTripper())
 	}
 
@@ -463,7 +494,8 @@ func (r *invariantRunner) runVariant(
 		token:       token,
 		variantEnv:  variantEnv,
 	}
-	if strings.Contains(inputConfig, "pydabs") {
+	// The stub replaces the processes the in-process CLI starts; a CLI binary starts its own.
+	if strings.Contains(inputConfig, "pydabs") && r.cliPath == "" {
 		vr.installPydabsStub()
 	}
 
@@ -537,8 +569,12 @@ func (s *syncBuffer) String() string {
 	return str
 }
 
-// runCLI executes a CLI command in-process, returning stdout, stderr, and error.
+// runCLI executes a CLI command in-process, or the -clipath binary in the bundle dir,
+// returning stdout, stderr, and error.
 func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, error) {
+	if vr.runner.cliPath != "" {
+		return vr.execCLI(stdin, args...)
+	}
 	var stdout, stderr syncBuffer
 	cli := cmd.New(vr.ctx)
 	if stdin != nil {
@@ -550,6 +586,20 @@ func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, e
 	cli.SetErr(&stderr)
 	err := cli.Execute(vr.ctx, args)
 	clearCobraFlagCompletions()
+	return stdout.String(), stderr.String(), err
+}
+
+// execCLI runs the CLI binary with the variant's environment. The in-process CLI reads the
+// same environment from vr.ctx, which setEnv and UnsetEnv keep in step with vr.variantEnv.
+func (vr *variantRun) execCLI(stdin io.Reader, args ...string) (string, string, error) {
+	var stdout, stderr bytes.Buffer
+	cmd := exec.CommandContext(vr.ctx, vr.runner.cliPath, args...)
+	cmd.Dir = vr.tmpDir
+	cmd.Env = mapToEnvSlice(vr.variantEnv)
+	cmd.Stdin = stdin
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
 	return stdout.String(), stderr.String(), err
 }
 

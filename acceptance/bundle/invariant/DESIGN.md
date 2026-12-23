@@ -15,6 +15,7 @@ How the invariant suites (`no_drift`, `migrate`, `auto-migrate`, `continue_293`,
 ## Design
 
 - **In-process CLI**: Every CLI invocation builds `cmd.New(ctx)` and calls `cli.Execute(ctx, args)` directly in memory with mutex-guarded `syncBuffer` streams for `stdin`, `stdout`, and `stderr`. No compiled `databricks` subprocess or `bash` driver is spawned for the CLI under test.
+- **CLI binary (`-clipath`, `-useversion`)**: with either flag, as for `TestAccept`, `runCLI` runs that binary in the bundle dir with the variant's environment instead, against the shared loopback server (as `continue_293` does), and `-wheelpath` replaces `python/` in the pydabs venv and the bitmap worker. What only an in-process run needs is left out: the in-memory server, the transport in `ctx`, the pydabs stub and its worker pool, and the GC setting. The regression report uses this to run the suites against the CLI of main and of the latest release.
 - **In-memory testserver (`http.RoundTripper`, zero sockets)**:
   - `testserver.NewInMemory(t)` creates a single shared `*testserver.Server` with `URL: "http://testserver.test"` and named hosts (`http://storage.testserver.test`) without binding TCP listeners.
   - `(*testserver.Server).RoundTripper()` dispatches HTTP requests directly to `withKillRules(..., router, ...)` via a lightweight `inMemResponseWriter` (with `sync.RWMutex` for token/host lookups), rejecting any external host.
@@ -31,11 +32,10 @@ How the invariant suites (`no_drift`, `migrate`, `auto-migrate`, `continue_293`,
 ## Test selection
 
 The suites have a `test.toml` and no `script`, so they are not among the dirs `selection.FindTestDirs` finds; `selection.FindInvariantDirs` finds them, and `selection.TestName` names them `TestInvariant/<suite>`. With that, they select as `TestAccept`'s tests do:
-- Changed tests (`DATABRICKS_TEST_SELECT_CHANGED`, `./task local-select`, the PR cloud run): a changed config selects its variants in the suites whose matrix has it (read from the `test.toml` files, since nothing is materialized), a changed file in a suite's dir selects that suite, and a changed file anywhere else under `bundle/invariant/` (`data/`, `fixtures/`, `workers/`, `invariant.go`) selects every suite. The `test.toml` above the suites is the exception: a config added to its list is selected by the config's own change, one variant per suite. `tools/testmask` starts the PR cloud run for any change under `bundle/invariant/`.
+- Changed tests (`DATABRICKS_TEST_SELECT_CHANGED`, `./task local-select`, the PR cloud run): a changed config selects its variants in the suites whose matrix has it (read from the `test.toml` files, since nothing is materialized), a changed file in a suite's dir selects that suite, and a changed file anywhere else under `bundle/invariant/` (`data/`, `fixtures/`, `workers/`, `invariant.go`) selects every suite. The `test.toml` above the suites is the exception: a config added to its list is selected by the config's own change, one variant per suite. `tools/testmask` starts the PR cloud run for any change under `bundle/invariant/` other than a doc (`*.md`), which selects nothing.
 - Commit message names: `aws: TestInvariant/no_drift/...`, as `go test` names the subtests. The old `TestAccept/bundle/invariant/<suite>` names select the same suites.
 - The subset (`TESTS_SELECT_SUBSET_PCT`).
-
-Known limit: the regression report (`-regr-main`, `-regr-release`, `runRegression` in `regression_test.go`) runs `TestAccept`'s scripts against other CLI binaries. `TestInvariant` runs the CLI compiled into the test binary, so the report does not cover the invariant suites.
+- The regression report (`-regr-main`, `-regr-release`, `runRegression` in `regression_test.go`): it runs `TestAccept` and `TestInvariant` on the changed tests, with this branch's CLI and with each other CLI (see above), and lists the variants of both.
 
 ## How to Run
 

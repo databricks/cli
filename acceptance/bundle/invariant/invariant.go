@@ -34,7 +34,8 @@ type Variant interface {
 	Environ() []string
 	UnsetEnv(key string)
 
-	// MustCLI runs the CLI in-process and returns its stdout, failing the test on error.
+	// MustCLI runs the CLI (in-process, or the -clipath binary) and returns its stdout,
+	// failing the test on error.
 	MustCLI(args ...string) string
 	MustCLIWithStdin(stdin string, args ...string) string
 

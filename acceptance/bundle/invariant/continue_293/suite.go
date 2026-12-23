@@ -28,7 +28,7 @@ func run(v invariant.Variant) {
 	invariant.AssertNoPanicOrInternalError(v.T(), string(seedOut), err)
 	require.NoErrorf(v.T(), err, "cli 0.293.0 bundle deploy failed:\n%s", seedOut)
 
-	// Deploy with current in-process CLI on top of v0.293.0 state.
+	// Deploy with the CLI under test on top of v0.293.0 state.
 	v.MustCLI("bundle", "deploy")
 	invariant.VerifyNoDrift(v)
 
