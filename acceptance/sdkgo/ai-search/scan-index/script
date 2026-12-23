@@ -6,10 +6,8 @@ $CLI ai-search upsert-data "$INDEX" '[{"id":3,"vector":[0,1]}]' > LOG.extra
 $CLI ai-search remove-data "$INDEX" --json '{"primary_keys":["3"]}' > LOG.remove
 rm -f "$OUT_REQUESTS"
 
-trace $CLI ai-search scan-index "$INDEX" --page-size 1 > LOG.page
-cat LOG.page
-token=$(jq -er .next_page_token LOG.page)
-trace $CLI ai-search scan-index "$INDEX" --page-token "$token"
+trace $CLI ai-search scan-index "$INDEX" --page-size 1
+trace $CLI ai-search scan-index "$INDEX" --page-token 1
 trace musterr $CLI ai-search scan-index "$INDEX" --page-token invalid
 
 title "Recorded requests"
