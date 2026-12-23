@@ -43,6 +43,7 @@ In `databricks/sdk-go`, find a release on the first-parent history of `main` who
 Run `go get github.com/databricks/databricks-sdk-go@vX.Y.Z` with a `github.com/databricks/sdk-go/<module>@<version>` argument for each required modular SDK dependency. Use each module's highest stable version tag reachable from the chosen sdk-go release. Unchanged modules can keep tags from earlier releases.
 Write the new SHA with `echo ${SHA} > .codegen/_openapi_sha`; `generate` reformats the file afterward, so a trailing newline here does not matter.
 Run `go mod tidy` and confirm the `go.mod` and `go.sum` changes are limited to the SDK upgrades and their dependencies.
+Use the final versions in step 9.
 
 **3. Regenerate both CLI specs via genkit.**
 Run `./task generate-clijson`, which clones `$UNIVERSE_DIR` (default `$HOME/universe`) into a temporary directory and builds genkit and the OpenAPI spec at `.codegen/_openapi_sha`. If that commit is absent locally, the task fetches `master` from the Universe checkout's `origin` remote into the temporary clone.
@@ -103,6 +104,37 @@ If a test fails, confirm whether it is pre-existing by reproducing it on the bas
 The bumper writes `.nextchanges/dependency-updates/go-sdk-vX.Y.Z.md` as `* Update the Go SDK to [vX.Y.Z](https://github.com/databricks/databricks-sdk-go/releases/tag/vX.Y.Z).`; for a manual bump, write the same file so both read alike.
 Never reference the Terraform provider version in the changelog fragment or PR body.
 The trailing PR link is missing until the PR exists, and the `Changelog Preview` check fails until it is there: append `([#NNNN](https://github.com/databricks/cli/pull/NNNN))` after the period and commit the result.
+
+For both manual and bumper PRs, refresh the versions already named in `.nextchanges/dependency-updates/sdk-go-*.md` from the final `go.mod`.
+Run these commands from the repository root on the bump branch once the PR number is known.
+For a manual bump, return here after opening the PR in step 10.
+
+```bash
+uv run --script tools/refresh_sdk_go_fragments.py --pr "$(gh pr view --json number -q .number)"
+uv run --script tools/refresh_sdk_go_fragments.py --check
+git diff -- '.nextchanges/dependency-updates/sdk-go-*.md'
+./task check-changelog
+```
+
+The helper scans only `sdk-go-*.md` and does nothing if none exist.
+It matches full paths like `github.com/databricks/sdk-go/jobs` and short names like `pipelines` and `uc/resourcequotas`.
+It updates plain and linked versions, including `to vY`, `vX to vY` and `from vX to vY`, preserving source versions and link destinations.
+
+If modules share a version in the entry but have different requirements in `go.mod`, repeat the original version after each name and rerun.
+If a target URL names a different version, the helper stops before writing.
+Verify the destination for the version in `go.mod` and update only the version in the target URL by hand.
+If the label is already current, add the bump PR link by hand if missing.
+Rerun `--pr` to refresh stale labels and add their bump PR links, then rerun `--check`.
+
+`--check` prints each matched version alongside its `go.mod` requirement and fails on a mismatch.
+The helper preserves the version recorded in a removal entry even if the module remains in `go.mod` as an indirect dependency.
+Investigate missing full SDK paths, unmatched short names, and entries without a recognized version.
+`./task check-changelog` checks format and links only.
+
+Review the diff before committing.
+Only stale versions should change, with the bump PR link appended once to each corrected entry's trailing link group.
+Preserve all prose and all other links.
+Commit and push the corrections with the SDK fragment's PR link.
 
 **10. Commit, push, PR.**
 If the push 403s, the active gh account lacks write access to `databricks/cli`; switch to one that has it with `gh auth switch`.

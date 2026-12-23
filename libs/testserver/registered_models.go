@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -85,10 +86,11 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 			"UpdateRegisteredModel Both new_name and name cannot be specified.")
 	}
 
-	if updateRequest.NewName != "" {
-		newFullName := existing.CatalogName + "." + existing.SchemaName + "." + strings.ToLower(updateRequest.NewName)
+	// Either field renames the model, so either can name a taken one.
+	if newName := cmp.Or(updateRequest.NewName, updateRequest.Name); newName != "" {
+		newFullName := existing.CatalogName + "." + existing.SchemaName + "." + strings.ToLower(newName)
 		if modelKey(newFullName) != modelKey(fullName) && s.routineOrModelExists(newFullName) {
-			return registeredModelAlreadyExists(updateRequest.NewName)
+			return registeredModelAlreadyExists(newName)
 		}
 	}
 
@@ -102,6 +104,9 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 
 	existing.UpdatedAt = nowMilli()
 	existing = s.moveRegisteredModel(fullName, existing)
+	// The grants API names a model as a function. A rename through new_name or name moves
+	// them, and an update that keeps the name leaves them in place.
+	s.moveGrants("function", fullName, existing.FullName)
 	return Response{
 		Body: existing,
 	}
@@ -148,12 +153,15 @@ func (s *FakeWorkspace) RegisteredModelsGet(req Request, fullName string) Respon
 func (s *FakeWorkspace) RegisteredModelsDelete(fullName string) Response {
 	defer s.LockUnlock()()
 
-	if _, ok := s.RegisteredModels[modelKey(fullName)]; !ok {
+	model, ok := s.RegisteredModels[modelKey(fullName)]
+	if !ok {
 		return registeredModelNotFound(fullName)
 	}
 	delete(s.RegisteredModels, modelKey(fullName))
 	// The model's versions are deleted with it, so a model created later under the same name starts with none.
 	delete(s.RegisteredModelVersions, modelKey(fullName))
+	// So are its grants, which the grants API names as a function's.
+	delete(s.Grants, grantsKey("function", model.FullName))
 	return Response{}
 }
 

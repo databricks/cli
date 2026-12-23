@@ -228,12 +228,15 @@ func (c *config) promptOnce(property *jsonschema.Schema, name, defaultVal, descr
 			Items:         options,
 			HideHelp:      true,
 			LabelTemplate: "{{.}}: ",
-			Selected:      label + ": {{.}}",
+			HideSelected:  true,
 		})
 		if err != nil {
 			return err
 		}
 		userInput = options[idx]
+		// Print the answer outside the picker: the picker's last frame is cut
+		// at the terminal width, while plain output wraps.
+		cmdio.LogString(c.ctx, label+": "+userInput)
 	default:
 		userInput, err = cmdio.Ask(c.ctx, description, defaultVal)
 		if err != nil {

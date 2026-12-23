@@ -52,13 +52,17 @@ func (d *diff) addRemovedFiles(after, before *SnapshotState) {
 	d.rmdir = beforeDirs.Remove(afterDirs).Slice()
 }
 
-// Cleanup previous remote files for files that had their remote targets change. For
-// example this is possible if you convert a normal python script to a notebook.
+// Replace the remote files of files whose remote targets changed. For example
+// this is possible if you convert a normal python script to a notebook. The
+// file is uploaded whatever its mtime: nothing exists under the new name yet,
+// and the mtime need not have moved (a tool that keeps mtimes, or a listing
+// taken before the file was replaced).
 func (d *diff) addFilesWithRemoteNameChanged(after, before *SnapshotState) {
 	for localName, beforeRemoteName := range before.LocalToRemoteNames {
 		afterRemoteName, ok := after.LocalToRemoteNames[localName]
 		if ok && afterRemoteName != beforeRemoteName {
 			d.delete = append(d.delete, beforeRemoteName)
+			d.put = append(d.put, localName)
 		}
 	}
 }
@@ -77,11 +81,12 @@ func (d *diff) addNewFiles(after, before *SnapshotState) {
 	d.mkdir = afterDirs.Remove(beforeDirs).Slice()
 }
 
-// Add operators for files which had their contents updated.
+// Add operators for files which had their contents updated. A file whose remote
+// name changed is already uploaded by addFilesWithRemoteNameChanged.
 func (d *diff) addUpdatedFiles(after, before *SnapshotState) {
 	for localName, modTime := range after.LastModifiedTimes {
 		prevModTime, ok := before.LastModifiedTimes[localName]
-		if ok && modTime.After(prevModTime) {
+		if ok && modTime.After(prevModTime) && after.LocalToRemoteNames[localName] == before.LocalToRemoteNames[localName] {
 			d.put = append(d.put, localName)
 		}
 	}

@@ -246,9 +246,15 @@ func TestServiceTemplateRendersModularConstructors(t *testing.T) {
 
 	list := funcSource(t, src, "func newListModular() *cobra.Command")
 	for _, line := range []string{
-		"response, err := c.ListWidgets(sdkgo.WithPaginationUserAgent(ctx), listReq)",
-		"items := sdkgo.Page(response, err, func(r *widgets.ListWidgetsResponse) " +
-			"[]widgets.Widget { return r.Widgets })",
+		"items := func(",
+		"yield func(*widgets.Widget, error) bool,",
+		"response, err := c.ListWidgets(",
+		"sdkgo.WithPaginationUserAgent(ctx), listReq,",
+		"page := sdkgo.Page(response, err, func(",
+		"r *widgets.ListWidgetsResponse,",
+		") []widgets.Widget {",
+		"return r.Widgets",
+		"page(yield)",
 		"return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)",
 	} {
 		assert.Contains(t, list, "\t"+line+"\n")

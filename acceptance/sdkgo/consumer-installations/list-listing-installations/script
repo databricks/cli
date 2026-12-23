@@ -8,5 +8,8 @@ rm -f "$OUT_REQUESTS"
 trace $CLI consumer-installations list-listing-installations $TAXI_LISTING_ID
 trace $CLI consumer-installations list-listing-installations $TAXI_LISTING_ID --page-size 1
 
+title "A missing listing"
+trace musterr $CLI consumer-installations list-listing-installations $MISSING_ID
+
 title "Recorded requests"
 trace print_requests.py --get //marketplace-consumer

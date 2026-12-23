@@ -6,6 +6,8 @@ cleanup() {
 trap cleanup EXIT
 
 trace $CLI bundle deploy
+# Masks the policy ID, which plan JSON prints in reason_details.
+read_id.py my_policy > /dev/null
 
 title "Policy-supplied spark_version and custom_tags are not drift at any cluster-spec location"
 trace $CLI bundle plan
