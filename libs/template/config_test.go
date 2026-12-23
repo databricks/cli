@@ -605,3 +605,42 @@ func TestPromptIsSkippedIntegerConstFromSchemaFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, skip)
 }
+
+func TestDefaultFirst(t *testing.T) {
+	tests := []struct {
+		name       string
+		defaultVal string
+		want       []string
+	}{
+		{
+			name:       "default already first",
+			defaultVal: "a",
+			want:       []string{"a", "b", "c"},
+		},
+		{
+			name:       "default in the middle",
+			defaultVal: "b",
+			want:       []string{"b", "a", "c"},
+		},
+		{
+			name:       "default last",
+			defaultVal: "c",
+			want:       []string{"c", "a", "b"},
+		},
+		{
+			name:       "no default",
+			defaultVal: "",
+			want:       []string{"a", "b", "c"},
+		},
+		{
+			name:       "default not in options",
+			defaultVal: "x",
+			want:       []string{"a", "b", "c"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, defaultFirst([]string{"a", "b", "c"}, tt.defaultVal))
+		})
+	}
+}
