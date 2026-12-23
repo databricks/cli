@@ -165,7 +165,7 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 					}
 					return nil, retries.Halt(err)
 				}
-				if existingApp.ComputeStatus != nil && existingApp.ComputeStatus.State == apps.ComputeStateDeleting {
+				if isAppDeleting(existingApp) {
 					if !warned {
 						warned = true
 						log.Warnf(ctx, "%s", appDeletingRetryMessage(config.Name))
@@ -183,22 +183,56 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		return "", nil, err
 	}
 
-	if config.Thumbnail != "" {
-		// DoCreate is not retried on transient errors, so retry the upload here; it is idempotent.
-		_, err := retry.With(ctx, retry.IsTransient, func(ctx context.Context) (struct{}, error) {
-			return struct{}{}, r.updateThumbnail(ctx, app.Name, config.Thumbnail)
-		})
-		if err != nil {
-			// Recorded without the thumbnail, and without the deployment that WaitAfterCreate would
-			// make (the framework applies StateBeforeWait), so the next deploy uploads the thumbnail
-			// and deploys the app.
-			partial := *config
-			partial.Thumbnail = ""
-			return "", nil, createdPartially(app.Name, &partial, "uploading its thumbnail", err)
-		}
+	if err := r.uploadNewThumbnail(ctx, app.Name, config); err != nil {
+		return "", nil, knownOutcome(err)
 	}
-
 	return app.Name, nil, nil
+}
+
+// uploadNewThumbnail uploads the thumbnail of an app that was just created.
+func (r *ResourceApp) uploadNewThumbnail(ctx context.Context, name string, config *AppState) error {
+	if config.Thumbnail == "" {
+		return nil
+	}
+	// DoCreate is not retried on transient errors, so retry the upload here; it is idempotent.
+	_, err := retry.With(ctx, retry.IsTransient, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, r.updateThumbnail(ctx, name, config.Thumbnail)
+	})
+	if err != nil {
+		// Recorded without the thumbnail, and without the deployment that WaitAfterCreate would
+		// make (the framework applies StateBeforeWait), so the next deploy uploads the thumbnail
+		// and deploys the app.
+		partial := *config
+		partial.Thumbnail = ""
+		return createdPartially(name, &partial, "uploading its thumbnail", err)
+	}
+	return nil
+}
+
+// FindCreated finds the app a create of config makes. App names are chosen by the bundle and
+// unique in the workspace. An app that is being deleted holds the name but is not ours, so it is
+// reported as missing: the repeated create waits for the deletion, as DoCreate does for a create
+// rejected with "already exists".
+func (r *ResourceApp) FindCreated(ctx context.Context, config *AppState) (string, *AppRemote, Creation, error) {
+	found, err := r.client.Apps.GetByName(ctx, config.Name)
+	if err != nil {
+		return "", nil, unknownCreation, err
+	}
+	if isAppDeleting(found) {
+		return "", nil, unknownCreation, fmt.Errorf("app %s is being deleted: %w", config.Name, apierr.ErrNotFound)
+	}
+	return found.Name, nil, Creation{Time: rfc3339Time(found.CreateTime), HasCreator: true, By: found.Creator, ThisDeploy: false}, nil
+}
+
+// RecoveryName names the app in recovery messages.
+func (*ResourceApp) RecoveryName(config *AppState) string {
+	return "app " + config.Name
+}
+
+// UseFound uploads the thumbnail of an app found after a create request with an unknown outcome,
+// as DoCreate does after a create that succeeds.
+func (r *ResourceApp) UseFound(ctx context.Context, id string, config *AppState, _ *AppRemote) (*AppRemote, error) {
+	return nil, r.uploadNewThumbnail(ctx, id, config)
 }
 
 func (r *ResourceApp) updateThumbnail(ctx context.Context, name, thumbnail string) error {
@@ -229,10 +263,22 @@ var UpdateMaskFields = []string{
 // appUserApiScopesPath is the state path of user_api_scopes, used to detect scope changes.
 var appUserApiScopesPath = structpath.MustParsePath("user_api_scopes")
 
+// The state paths of the scaling fields, used to detect their removal from the config.
+var (
+	appComputeMinInstancesPath = structpath.MustParsePath("compute_min_instances")
+	appComputeMaxInstancesPath = structpath.MustParsePath("compute_max_instances")
+)
+
 // appUpdateMask returns the update mask for an app update request. compute_size is a
 // backend default (see configs/apps.yml), so when the bundle does not declare it the field
 // is left out of the mask. Naming it while the body omits it asks the backend to reset the
 // size to its default on every deploy, even when the app was resized out of band.
+//
+// compute_min_instances and compute_max_instances follow the same rule. Naming them with no
+// value asks the backend to disable scaling, which it rejects once the app is scalable, so
+// every deploy of an app scaled outside the bundle would fail. An explicit 0 in the config is
+// still sent, and so is a removal the plan shows: the backend then rejects it with its own
+// error rather than the deploy reporting an update it never made.
 //
 // user_api_scopes follows the same rule, because scopes such as "jobs" can only be added
 // outside this API and naming the field with no value in the body clears them. The one
@@ -241,7 +287,19 @@ var appUserApiScopesPath = structpath.MustParsePath("user_api_scopes")
 func appUpdateMask(app *apps.App, entry *PlanEntry) string {
 	writeScopes := len(app.UserApiScopes) > 0 || entry.Changes.HasChange(appUserApiScopesPath)
 	fields := slices.DeleteFunc(slices.Clone(UpdateMaskFields), func(f string) bool {
-		return (f == "compute_size" && app.ComputeSize == "") || (f == "user_api_scopes" && !writeScopes)
+		switch f {
+		case "compute_size":
+			return app.ComputeSize == ""
+		case "compute_min_instances":
+			return app.ComputeMinInstances == 0 && !slices.Contains(app.ForceSendFields, "ComputeMinInstances") &&
+				!entry.Changes.HasChange(appComputeMinInstancesPath)
+		case "compute_max_instances":
+			return app.ComputeMaxInstances == 0 && !slices.Contains(app.ForceSendFields, "ComputeMaxInstances") &&
+				!entry.Changes.HasChange(appComputeMaxInstancesPath)
+		case "user_api_scopes":
+			return !writeScopes
+		}
+		return false
 	})
 	return strings.Join(fields, ",")
 }
@@ -451,6 +509,11 @@ func isComputeUpdatingError(err error) bool {
 	return slices.ContainsFunc(computeUpdatingErrorMessages, func(m string) bool {
 		return strings.Contains(apiErr.Message, m)
 	})
+}
+
+// isAppDeleting reports whether the app is being deleted. It keeps its name until it is gone.
+func isAppDeleting(app *apps.App) bool {
+	return app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateDeleting
 }
 
 // errAppGoneWhileSettling reports that the app disappeared while waiting for its compute.

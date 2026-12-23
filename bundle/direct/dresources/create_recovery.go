@@ -3,6 +3,7 @@ package dresources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -319,7 +320,7 @@ func nameOr(name, fallback string) string {
 //
 // Without the time check, a resource that existed before the deploy would be taken over: our
 // request would have failed with "already exists" only if it reached that check. Within the time
-// window, the creator tells our resource apart from one another user created under the same name.
+// window, the creator tells our resource apart from one another identity created under the same name.
 func checkCreatedByUs(ctx context.Context, id string, creation Creation, start time.Time, createErr error) error {
 	if creation.ThisDeploy {
 		return nil
@@ -335,11 +336,11 @@ func checkCreatedByUs(ctx context.Context, id string, creation Creation, start t
 	}
 	me := currentUser(ctx)
 	if me == "" {
-		log.Warnf(ctx, "checking who created %s: the deploying user is not known", id)
+		log.Warnf(ctx, "checking who created %s: the deploying identity is not known", id)
 		return createErr
 	}
 	if creation.By != me {
-		return &recoveryError{msg: id + " exists but was created by another user", err: createErr, cause: nil}
+		return &recoveryError{msg: fmt.Sprintf("%s exists but was created by %s, not by the deploying identity %s", id, creation.By, me), err: createErr, cause: nil}
 	}
 	return nil
 }
