@@ -1,3 +1,6 @@
-# The long-running commands already have cases that run with both SDKs.
+# Each command runs once on each Go SDK in the matrix, which holds only the classic one
+# until these commands support the modular one.
+# The long-running commands already use both matrix variants. Their modular variant
+# still runs the classic command until internal/cligen switches this group.
 RecordRequests = true
 EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
