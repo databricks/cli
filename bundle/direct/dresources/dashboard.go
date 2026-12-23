@@ -341,11 +341,11 @@ func (resource *ResourceDashboard) recoverFailedCreate(ctx context.Context, conf
 			}
 			return resource.client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{DashboardId: info.ResourceId})
 		},
-		createTime:      func(found *dashboards.Dashboard) (time.Time, bool) { return rfc3339Time(found.CreateTime) },
-		alreadyExists:   isAlreadyExists,
-		createdByCaller: nil,
-		use:             useFound[dashboards.Dashboard],
-		create:          repeatCreate(create),
+		createTime:    func(found *dashboards.Dashboard) (time.Time, bool) { return rfc3339Time(found.CreateTime) },
+		alreadyExists: isAlreadyExists,
+		createdBy:     nil,
+		use:           useFound[dashboards.Dashboard],
+		create:        repeatCreate(create),
 	}, createErr)
 }
 
