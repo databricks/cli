@@ -1,0 +1,11 @@
+setup_session
+$CLI agent-kit create-session "$SESSIONS" bob --session-id other > LOG.bob
+$CLI agent-kit create-session "$SESSIONS" alice --session-id follow-up \
+    --parent-session-id chat > LOG.follow
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-kit list-sessions "$SESSIONS" --page-size 1 \
+    --filter 'actor_id = "alice"' --order-by "create_time asc"
+
+title "Recorded requests"
+trace print_requests.py --get //agents

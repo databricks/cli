@@ -1,0 +1,11 @@
+setup_items
+$CLI agent-kit create-session "$SESSIONS" alice --parent-session-id chat \
+    --session-id child > LOG.child
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-kit delete-session "$CHAT"
+trace musterr $CLI agent-kit delete-session "$CHAT"
+trace musterr $CLI agent-kit delete-session "$SESSIONS/sessions/child"
+
+title "Recorded requests"
+trace print_requests.py --get //agents

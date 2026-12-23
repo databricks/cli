@@ -1,0 +1,8 @@
+setup_memory
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-kit delete-memory "$MEMORIES/entries/tea"
+trace musterr $CLI agent-kit delete-memory "$MEMORIES/entries/tea"
+
+title "Recorded requests"
+trace print_requests.py --get //agents

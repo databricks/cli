@@ -1,0 +1,15 @@
+setup_session_store
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-kit create-session "$SESSIONS" --session-id chat \
+    --json '{"actor_id":"alice","metadata":{"language":"en"}}'
+trace $CLI agent-kit create-session "$SESSIONS" alice --parent-session-id chat
+
+title "A child must have the same actor as its parent"
+trace musterr $CLI agent-kit create-session "$SESSIONS" bob --parent-session-id chat
+
+title "Duplicate session ID"
+trace musterr $CLI agent-kit create-session "$SESSIONS" alice --session-id chat
+
+title "Recorded requests"
+trace print_requests.py --get //agents

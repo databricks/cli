@@ -1,0 +1,13 @@
+setup_memory_store
+$CLI agent-kit grant-memory-store-permission "$MEMORIES" --json "$READ_GRANT" > LOG.read
+$CLI agent-kit grant-memory-store-permission "$MEMORIES" \
+    --json "$WRITE_GRANT" > LOG.write
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-kit list-memory-store-permissions "$MEMORIES" --page-size 1
+
+title "Only the owner or an admin can list grants"
+trace musterr as-test-sp $CLI agent-kit list-memory-store-permissions "$MEMORIES"
+
+title "Recorded requests"
+trace print_requests.py --get //agents

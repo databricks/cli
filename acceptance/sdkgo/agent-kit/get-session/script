@@ -1,0 +1,8 @@
+setup_session
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-kit get-session "$CHAT"
+trace musterr $CLI agent-kit get-session "$SESSIONS/sessions/missing"
+
+title "Recorded requests"
+trace print_requests.py --get //agents

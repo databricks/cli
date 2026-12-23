@@ -1,0 +1,68 @@
+
+=== Object-valued item data
+
+>>> [CLI] agent-kit append-session-items session-stores/support/sessions/chat --json {"items":[{"data":{"role":"user","content":"I prefer green tea."}},{"data":{"role":"assistant","content":"Got it."}}]}
+Warning: expected sequence, found map
+  at items[0].data
+  in (inline):1:19
+
+Warning: expected sequence, found map
+  at items[1].data
+  in (inline):1:76
+
+{
+  "session_items": [
+    {
+      "create_time": "[TIMESTAMP]",
+      "data": null,
+      "item_id": "[UUID][0]"
+    },
+    {
+      "create_time": "[TIMESTAMP]",
+      "data": null,
+      "item_id": "[UUID][1]"
+    }
+  ]
+}
+
+=== An empty array survives normalization
+
+>>> [CLI] agent-kit append-session-items session-stores/support/sessions/chat --json {"items":[{"data":[]}]}
+{
+  "session_items": [
+    {
+      "create_time": "[TIMESTAMP]",
+      "data": [],
+      "item_id": "[UUID][2]"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:append",
+  "body": {
+    "items": [
+      {
+        "data": null
+      },
+      {
+        "data": null
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:append",
+  "body": {
+    "items": [
+      {
+        "data": []
+      }
+    ]
+  }
+}

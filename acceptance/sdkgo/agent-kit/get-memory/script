@@ -1,0 +1,10 @@
+setup_memory
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-kit get-memory "$MEMORIES/entries/tea" \
+    --view MANAGED_MEMORY_ENTRY_VIEW_BASIC
+trace $CLI agent-kit get-memory "$MEMORIES/entries/tea"
+trace musterr $CLI agent-kit get-memory "$MEMORIES/entries/missing"
+
+title "Recorded requests"
+trace print_requests.py --get //agents

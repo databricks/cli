@@ -1,0 +1,69 @@
+
+>>> [CLI] agent-kit search-memories memory-stores/preferences alice tea --path-prefix /drinks --page-size 2
+[
+  {
+    "managed_memory_entry": {
+      "actor_id": "alice",
+      "content": "Iced tea",
+      "create_time": "[TIMESTAMP]",
+      "description": "Favorite tea",
+      "name": "memory-stores/preferences/entries/[UUID]",
+      "path": "/drinks/iced",
+      "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+      "update_time": "[TIMESTAMP]"
+    },
+    "score": 2
+  },
+  {
+    "managed_memory_entry": {
+      "actor_id": "alice",
+      "content": "Green tea",
+      "create_time": "[TIMESTAMP]",
+      "name": "memory-stores/preferences/entries/tea",
+      "path": "/drinks/tea",
+      "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+      "update_time": "[TIMESTAMP]"
+    },
+    "score": 1
+  }
+]
+
+>>> [CLI] agent-kit search-memories memory-stores/preferences alice tea --view MANAGED_MEMORY_ENTRY_VIEW_BASIC --page-size 1
+[
+  {
+    "managed_memory_entry": {
+      "actor_id": "alice",
+      "create_time": "[TIMESTAMP]",
+      "description": "Favorite tea",
+      "name": "memory-stores/preferences/entries/[UUID]",
+      "path": "/drinks/iced",
+      "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+      "update_time": "[TIMESTAMP]"
+    },
+    "score": 2
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries:search",
+  "body": {
+    "actor_id": "alice",
+    "page_size": 2,
+    "path_prefix": "/drinks",
+    "query": "tea"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries:search",
+  "body": {
+    "actor_id": "alice",
+    "page_size": 1,
+    "query": "tea",
+    "view": "MANAGED_MEMORY_ENTRY_VIEW_BASIC"
+  }
+}

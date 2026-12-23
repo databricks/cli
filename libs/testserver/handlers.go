@@ -223,6 +223,8 @@ func snapshotNotFound(contentPath string) Response {
 }
 
 func AddDefaultHandlers(server *Server) {
+	addAgentKitHandlers(server)
+
 	server.Handle("GET", "/api/2.0/policies/clusters/list", func(req Request) any {
 		return req.Workspace.ClusterPoliciesList(req)
 	})
