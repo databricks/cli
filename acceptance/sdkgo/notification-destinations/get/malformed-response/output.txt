@@ -1,0 +1,9 @@
+
+>>> print_requests.py --get --oneline //notification-destinations
+{"method": "GET", "path": "/api/2.0/notification-destinations/array"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/string"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/flag"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/top"}
+{"method": "GET", "path": "/api/2.0/notification-destinations"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"display_name": "Alerts"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/bad", "body": {"display_name": "Alerts"}}

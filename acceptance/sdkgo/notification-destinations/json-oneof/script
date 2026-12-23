@@ -1,0 +1,18 @@
+email='{"config":{"email":{"addresses":["ops@example.test"]}}}'
+id=$($CLI notification-destinations create --json "$email" | jq -er .id)
+: > "$OUT_REQUESTS"
+
+# KD-4. The server rejects both members when the legacy SDK sends them.
+both='{"config":{"email":{"addresses":["ops@example.test"]},
+                 "slack":{"url":"https://slack.test/alerts"}}}'
+title "Create with both email and Slack"
+trace musterr $CLI notification-destinations create --json "$both" \
+    &> out.create.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Update with both email and Slack"
+trace musterr $CLI notification-destinations update "$id" --json "$both" \
+    &> out.update.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Recorded requests"
+print_requests.py --get --oneline //notification-destinations \
+    &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

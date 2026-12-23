@@ -6,7 +6,7 @@ trace $CLI experiments log-batch --run-id "$RUN" --json '{
   "params":[{"key":"epochs","value":"8"}],
   "tags":[{"key":"team","value":"ranking"}]
 }'
-trace $CLI experiments get-run "$RUN" | jq '.run.data | {metrics, params, tags}'
+trace $CLI experiments get-run "$RUN" | run_data_fields
 
 title "Recorded requests"
 trace print_requests.py --get //mlflow

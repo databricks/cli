@@ -1,0 +1,9 @@
+$CLI feature-engineering create-materialization-set \
+    --json "$materialization_set" > LOG.set
+id=$(jq -r .materialization_set_id LOG.set)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI feature-engineering get-materialization-set "$id"
+
+title "Recorded requests"
+trace print_requests.py --get //feature-engineering

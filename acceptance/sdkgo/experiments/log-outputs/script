@@ -13,7 +13,7 @@ trace musterr $CLI experiments log-outputs --json "{
 
 # The classic SDK omits outputs from get-run.
 MSYS_NO_PATHCONV=1 trace $CLI api get "/api/2.0/mlflow/runs/get?run_id=$RUN" |
-    jq '.run.outputs.model_outputs | map({model_id, step})'
+    model_output_fields
 
 title "Recorded requests"
 trace print_requests.py --get //mlflow
