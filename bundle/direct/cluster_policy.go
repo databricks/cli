@@ -28,7 +28,9 @@ const clusterPolicyGate = "policy_id"
 
 // remoteClusterPolicyPrefix names the plan-only graph node that reads a cluster policy the
 // bundle doesn't manage, so that the resources using it are planned after the read. These
-// nodes are never plan entries, and no resource key can name one: keys cannot contain ".".
+// nodes are never plan entries. A policy key cannot contain ".", but the permissions of a
+// policy keyed __remote are at resources.cluster_policies.__remote.permissions, so the
+// planner also checks that a node is not a plan entry.
 const remoteClusterPolicyPrefix = "resources.cluster_policies.__remote."
 
 // clusterPolicies finds the definitions a plan checks remote-only cluster values against.

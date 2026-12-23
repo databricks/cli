@@ -275,7 +275,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		errorPrefix := "cannot plan " + resourceKey
 		ctx := nodeContext(log.WithPrefix(ctx, "planning "+resourceKey), resourceKey)
 
-		if policyID, ok := strings.CutPrefix(resourceKey, remoteClusterPolicyPrefix); ok {
+		if policyID, ok := strings.CutPrefix(resourceKey, remoteClusterPolicyPrefix); ok && plan.Plan[resourceKey] == nil {
 			// Never fails: a policy that cannot be read only makes its values unchecked.
 			policies.prefetch(ctx, policyID)
 			return true

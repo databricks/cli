@@ -5,7 +5,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-title "A bundle policy whose key starts with __remote_ is planned and deployed like any other"
+title "A bundle policy keyed __remote, with permissions, is planned and deployed like any other"
 trace $CLI bundle plan
 trace $CLI bundle deploy
 trace $CLI bundle plan

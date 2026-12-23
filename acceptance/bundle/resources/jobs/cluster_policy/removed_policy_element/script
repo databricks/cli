@@ -26,10 +26,5 @@ trace $CLI jobs get "$job_id" | jq '.settings.job_clusters[0].new_cluster | has(
 trace $CLI bundle plan
 
 title "A job that still refers to a policy removed from the config"
-cat > tmp.py <<'PY'
-import re, sys
-text = open("databricks.yml").read()
-open("databricks.yml", "w").write(re.sub(r"  cluster_policies:\n(    .*\n|      .*\n)+", "", text))
-PY
-python3 tmp.py && rm tmp.py
+grep -v REMOVE_POLICY databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 musterr trace $CLI bundle plan

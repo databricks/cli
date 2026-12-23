@@ -5,16 +5,16 @@ workspace:
   root_path: ~/.bundle/$UNIQUE_NAME
 
 resources:
-  cluster_policies:
-    my_policy:
-      name: test-policy-$UNIQUE_NAME
-      definition:
-        spark_version:
-          type: fixed
-          value: $DEFAULT_SPARK_VERSION
-        spark_env_vars.PIP_INDEX_URL: # REMOVE_ELEMENT
-          type: fixed # REMOVE_ELEMENT
-          value: https://pypi.example.test/simple # REMOVE_ELEMENT
+  cluster_policies: # REMOVE_POLICY
+    my_policy: # REMOVE_POLICY
+      name: test-policy-$UNIQUE_NAME # REMOVE_POLICY
+      definition: # REMOVE_POLICY
+        spark_version: # REMOVE_POLICY
+          type: fixed # REMOVE_POLICY
+          value: $DEFAULT_SPARK_VERSION # REMOVE_POLICY
+        spark_env_vars.PIP_INDEX_URL: # REMOVE_ELEMENT REMOVE_POLICY
+          type: fixed # REMOVE_ELEMENT REMOVE_POLICY
+          value: https://pypi.example.test/simple # REMOVE_ELEMENT REMOVE_POLICY
 
   jobs:
     my_job:
