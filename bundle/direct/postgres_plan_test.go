@@ -46,10 +46,26 @@ func TestPostgresConfiguredFalseRepair(t *testing.T) {
 		field    string
 		config   string
 	}{
-		{resource: "postgres_projects", field: "enable_pg_native_login", config: `{"enable_pg_native_login":false}`},
-		{resource: "postgres_branches", field: "is_protected", config: `{"is_protected":false}`},
-		{resource: "postgres_endpoints", field: "disabled", config: `{"disabled":false}`},
-		{resource: "postgres_roles", field: "attributes.createdb", config: `{"attributes":{"createdb":false}}`},
+		{
+			resource: "postgres_projects",
+			field:    "enable_pg_native_login",
+			config:   `{"enable_pg_native_login":false}`,
+		},
+		{
+			resource: "postgres_branches",
+			field:    "is_protected",
+			config:   `{"is_protected":false}`,
+		},
+		{
+			resource: "postgres_endpoints",
+			field:    "disabled",
+			config:   `{"disabled":false}`,
+		},
+		{
+			resource: "postgres_roles",
+			field:    "attributes.createdb",
+			config:   `{"attributes":{"createdb":false}}`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.resource, func(t *testing.T) {
@@ -89,10 +105,22 @@ func TestPostgresRepairPreservesIgnoredZeros(t *testing.T) {
 		resource string
 		config   string
 	}{
-		{resource: "postgres_endpoints", config: `{"replace_existing":false}`},
-		{resource: "postgres_branches", config: `{"purge_on_delete":false}`},
-		{resource: "external_locations", config: `{"skip_validation":false}`},
-		{resource: "clusters", config: `{"gcp_attributes":{"use_preemptible_executors":false,"local_ssd_count":0}}`},
+		{
+			resource: "postgres_endpoints",
+			config:   `{"replace_existing":false}`,
+		},
+		{
+			resource: "postgres_branches",
+			config:   `{"purge_on_delete":false}`,
+		},
+		{
+			resource: "external_locations",
+			config:   `{"skip_validation":false}`,
+		},
+		{
+			resource: "clusters",
+			config:   `{"gcp_attributes":{"use_preemptible_executors":false,"local_ssd_count":0}}`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.resource, func(t *testing.T) {

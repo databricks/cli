@@ -18,8 +18,8 @@ func isPostgresSpec(state any) bool {
 	return false
 }
 
-// A missing remote object and a local child edit must use the same paths. Otherwise
-// the child's narrow update mask drops the parent and leaves configured siblings unowned.
+// A missing remote Project/Role object needs sibling changes when a local child
+// edit would narrow the mask and leave configured siblings unowned.
 func expandPostgresRepairChanges(localDiff, remoteDiff []structdiff.Change) ([]structdiff.Change, error) {
 	var result []structdiff.Change
 	for _, ch := range remoteDiff {

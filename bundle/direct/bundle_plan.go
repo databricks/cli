@@ -713,6 +713,7 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 			!structdiff.IsEqual(ch.Old, ch.New) &&
 			!cfg.IsBackendDefault(path, ch.New) &&
 			!generatedCfg.IsBackendDefault(path, ch.New)
+		// Missing Postgres spec fields are unowned even when their effective value is false.
 		restoreFalse := postgresSpec && ch.New == false && ch.Remote == nil &&
 			!ignoreRemoteChanges(cfg, generatedCfg, path) && !isFieldMissingInRemote(adapter, path)
 
