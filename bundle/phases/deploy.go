@@ -442,12 +442,9 @@ func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
 		logdiag.LogError(ctx, err)
 		return nil
 	}
-	// CalculatePlan already ran this check on a selection, before reading it.
-	if len(b.Select) == 0 {
-		if err := plan.CheckReferencesToDeleted(); err != nil {
-			logdiag.LogError(ctx, err)
-			return nil
-		}
+	if err := plan.CheckReferencesToDeleted(); err != nil {
+		logdiag.LogError(ctx, err)
+		return nil
 	}
 	return plan
 }

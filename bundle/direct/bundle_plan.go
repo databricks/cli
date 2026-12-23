@@ -243,23 +243,17 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		return nil, err
 	}
 
-	// Filter before any remote read, so that only the selection is read. The closure
-	// FilterToSelected follows depends only on DependsOn and on which entries are deletions,
-	// and makePlan has set both. The one edge planning adds later (addParentMoves) points at
-	// a parent renamed in this plan, so a parent outside the selection is neither renamed
-	// nor followed: the child is addressed at the ID that parent still gives it.
+	filterEarly := false
 	if len(selected) > 0 {
-		if err := plan.FilterToSelected(ctx, selected); err != nil {
-			return nil, err
-		}
-		// FilterToSelected keeps a live dependent of a selected deletion without its own
-		// dependencies, which makeGraph would reject; such a plan fails this check anyway.
-		if err := plan.CheckReferencesToDeleted(); err != nil {
-			return nil, err
-		}
-		g, err = makeGraph(plan)
+		filterEarly, err = b.filterBeforeReads(ctx, plan, selected)
 		if err != nil {
 			return nil, err
+		}
+		if filterEarly {
+			g, err = makeGraph(plan)
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -623,6 +617,12 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		return nil, err
 	}
 
+	if len(selected) > 0 && !filterEarly {
+		if err := plan.FilterToSelected(ctx, selected); err != nil {
+			return nil, err
+		}
+	}
+
 	for _, entry := range plan.Plan {
 		if entry.Action == deployplan.Skip {
 			entry.NewState = nil
@@ -640,6 +640,45 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	}
 
 	return plan, nil
+}
+
+// filterBeforeReads narrows plan to the --select closure before any resource is read, so that
+// only the selection is read, and reports whether it did. The closure FilterToSelected follows
+// depends only on DependsOn and on which entries are deletions, both set by makePlan. The one
+// edge planning adds later is addParentMoves', from a recreated resource to the parent its state
+// records, when that parent is renamed in this plan. A resource whose state records a parent
+// outside the closure (it moved to another parent since the last deploy) could get that edge, so
+// then the whole bundle is planned and filtered afterwards, as without this optimization.
+func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deployplan.Plan, selected []string) (bool, error) {
+	filtered := &deployplan.Plan{Plan: maps.Clone(plan.Plan)}
+	if err := filtered.FilterToSelected(ctx, selected); err != nil {
+		return false, err
+	}
+	for key, entry := range filtered.Plan {
+		if entry.Action == deployplan.Delete {
+			continue
+		}
+		dbentry, ok := b.StateDB.GetResourceEntry(key)
+		if !ok {
+			continue
+		}
+		for _, dep := range dbentry.DependsOn {
+			if _, inPlan := plan.Plan[dep.Node]; !inPlan {
+				continue
+			}
+			if _, inFiltered := filtered.Plan[dep.Node]; !inFiltered {
+				return false, nil
+			}
+		}
+	}
+	// FilterToSelected keeps a live dependent of a selected deletion without its own
+	// dependencies, which makeGraph would reject; such a plan fails this check anyway.
+	if err := filtered.CheckReferencesToDeleted(); err != nil {
+		return false, err
+	}
+	plan.Plan = filtered.Plan
+	plan.NotSelected = filtered.NotSelected
+	return true, nil
 }
 
 // skipDeploymentIDAttach skips setting deployment.deployment_id on a job or pipeline whose remote
