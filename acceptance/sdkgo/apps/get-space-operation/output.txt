@@ -18,6 +18,9 @@
 >>> [CLI] apps get-space-operation retiring
 {
   "done": true,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.apps.SpaceOperationMetadata"
+  },
   "name": "retiring",
   "response": {}
 }

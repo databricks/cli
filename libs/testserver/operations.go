@@ -32,11 +32,9 @@ func pollOperation(operations map[string]longRunningOperation, name string) Resp
 		return apiError(404, "RESOURCE_DOES_NOT_EXIST", "No such operation: "+name)
 	}
 	if !op.Done {
-		operations[name] = longRunningOperation{
-			Name:     name,
-			Done:     true,
-			Response: op.Response,
-		}
+		completed := op
+		completed.Done = true
+		operations[name] = completed
 		op.Response = nil
 	}
 	return Response{Body: op}
