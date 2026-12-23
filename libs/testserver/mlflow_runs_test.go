@@ -9,12 +9,12 @@ import (
 )
 
 func TestMLflowMetricTies(t *testing.T) {
-	run := mlflowRun{Run: ml.Run{Data: &ml.RunData{}}}
+	run := mlflowRun{Data: &ml.RunData{}}
 	for _, value := range []float64{0.3, 0.8, 0.5} {
 		run.recordMetric(ml.Metric{Key: "score", Value: value, Timestamp: 10})
 	}
 	require.Len(t, run.Data.Metrics, 1)
-	assert.Equal(t, 0.8, run.Data.Metrics[0].Value)
+	assert.InDelta(t, 0.8, run.Data.Metrics[0].Value, 1e-9)
 	assert.Len(t, run.history, 3)
 }
 

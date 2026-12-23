@@ -105,7 +105,7 @@ func (s *FakeWorkspace) ExperimentUpdate(req Request) Response {
 	}
 
 	experiment, exists := s.Experiments[updateReq.ExperimentId]
-	if !exists {
+	if !exists || experiment.Experiment.LifecycleStage == "deleted" {
 		return Response{
 			StatusCode: http.StatusNotFound,
 			Body:       map[string]string{"message": fmt.Sprintf("Experiment %s not found", updateReq.ExperimentId)},
@@ -180,8 +180,10 @@ func addExperimentHandlers(server *Server) {
 		if id == "" {
 			return apiError(400, "INVALID_PARAMETER_VALUE", "experiment_id is required")
 		}
+		// Bundle reads expect a deleted ID to be gone. Lists and restores
+		// still need the experiment and its runs.
 		exp, ok := req.Workspace.Experiments[id]
-		if !ok {
+		if !ok || exp.Experiment.LifecycleStage == "deleted" {
 			return mlflowNotFound("Experiment", id)
 		}
 		return Response{Body: exp}
@@ -247,7 +249,7 @@ func (s *FakeWorkspace) setExperimentStage(id, stage string) Response {
 
 func setExperimentTag(req Request, tag ml.SetExperimentTag) Response {
 	exp := req.Workspace.Experiments[tag.ExperimentId].Experiment
-	if exp == nil {
+	if exp == nil || exp.LifecycleStage == "deleted" {
 		return mlflowNotFound("Experiment", tag.ExperimentId)
 	}
 	exp.Tags = setMLflowTag(exp.Tags, ml.ExperimentTag{Key: tag.Key, Value: tag.Value})

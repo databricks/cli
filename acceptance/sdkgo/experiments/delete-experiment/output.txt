@@ -1,8 +1,11 @@
 
 >>> [CLI] experiments delete-experiment [ID]
 
->>> [CLI] experiments get-experiment [ID]
-"deleted"
+>>> [CLI] experiments list-experiments --view-type DELETED_ONLY
+{
+  "experiment_id": "[ID]",
+  "lifecycle_stage": "deleted"
+}
 
 >>> [CLI] experiments get-run [HEX_ID]
 "deleted"
@@ -19,9 +22,9 @@
 }
 {
   "method": "GET",
-  "path": "/api/2.0/mlflow/experiments/get",
+  "path": "/api/2.0/mlflow/experiments/list",
   "q": {
-    "experiment_id": "[ID]"
+    "view_type": "DELETED_ONLY"
   }
 }
 {

@@ -65,7 +65,7 @@ func createMLflowRun(req Request, body ml.CreateRun) Response {
 		LifecycleStage: "active",
 	}
 	run := &mlflowRun{
-		Run:       ml.Run{Info: info, Data: &ml.RunData{Tags: body.Tags}},
+		Info: info, Data: &ml.RunData{Tags: body.Tags},
 		createdAt: now,
 	}
 	s.mlflowRuns[id] = run
