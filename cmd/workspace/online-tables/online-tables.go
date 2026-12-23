@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	onlinetables "github.com/databricks/sdk-go/uc/onlinetables/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -41,8 +43,8 @@ Online tables provide lower latency and higher QPS access to data from Delta
 
 	// Add methods
 	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newGet())
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newGet(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -57,6 +59,14 @@ Online tables provide lower latency and higher QPS access to data from Delta
 var createOverrides []func(
 	*cobra.Command,
 	*catalog.CreateOnlineTableRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*onlinetables.CreateOnlineTableRequest,
 )
 
 func newCreate() *cobra.Command {
@@ -154,7 +164,19 @@ var deleteOverrides []func(
 	*catalog.DeleteOnlineTableRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*onlinetables.DeleteOnlineTableRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "online-tables", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq catalog.DeleteOnlineTableRequest
@@ -207,6 +229,62 @@ Delete an Online Table.
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq onlinetables.DeleteOnlineTableRequest
+
+	cmd.Use = "delete NAME"
+	cmd.Short = `*Public Preview* Delete an Online Table.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Delete an Online Table.
+
+  Delete an online table. Warning: This will delete all the data in the online
+  table. If the source Delta table was deleted or modified since this Online
+  Table was created, this will lose the data forever!
+
+  Arguments:
+    NAME: Full three-part (catalog, schema, table) name of the table.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, onlinetables.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteReq.Name = &args[0]
+
+		err = c.DeleteOnlineTable(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -216,7 +294,19 @@ var getOverrides []func(
 	*catalog.GetOnlineTableRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*onlinetables.GetOnlineTableRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "online-tables", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq catalog.GetOnlineTableRequest
@@ -262,6 +352,60 @@ Get an Online Table.
 
 	// Apply optional overrides to this command.
 	for _, fn := range getOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq onlinetables.GetOnlineTableRequest
+
+	cmd.Use = "get NAME"
+	cmd.Short = `*Public Preview* Get an Online Table.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Get an Online Table.
+
+  Get information about an existing online table and its status.
+
+  Arguments:
+    NAME: Full three-part (catalog, schema, table) name of the table.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, onlinetables.NewClient)
+		if err != nil {
+			return err
+		}
+		getReq.Name = &args[0]
+
+		response, err := c.GetOnlineTable(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
 		fn(cmd, &getReq)
 	}
 

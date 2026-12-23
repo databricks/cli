@@ -3,6 +3,7 @@ $CLI connections create --json '{"name": "bare", "connection_type": "POSTGRESQL"
 rm -f "$OUT_REQUESTS"
 
 trace $CLI connections list
+trace $CLI connections list --max-results 0 --limit 1
 trace $CLI connections list --max-results 1
 
 title "Recorded requests"
