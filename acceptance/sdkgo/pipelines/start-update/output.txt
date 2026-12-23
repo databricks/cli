@@ -54,6 +54,12 @@ Error: expected to have The ID of the pipeline to start an update for
 >>> musterr [CLI] pipelines start-update [UUID][0] --timeout 5m
 Error: --timeout requires --wait
 
+=== --wait fails when the response names no update
+
+>>> musterr [CLI] pipelines start-update [UUID][6] --wait
+{}
+Error: start-update succeeded, but its response has no update_id, so --wait cannot follow the update; run "databricks pipelines list-updates [UUID][6]" to find it
+
 === Recorded requests
 
 >>> print_requests.py --get --unique //pipelines
@@ -123,4 +129,9 @@ Error: --timeout requires --wait
 {
   "method": "GET",
   "path": "/api/2.0/pipelines"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][6]/updates",
+  "body": {}
 }

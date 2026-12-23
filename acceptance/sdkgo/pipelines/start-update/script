@@ -27,6 +27,9 @@ trace musterr $CLI pipelines start-update --wait
 title "--timeout requires --wait"
 trace musterr $CLI pipelines start-update $PIPELINE_ID --timeout 5m
 
+title "--wait fails when the response names no update"
+trace musterr $CLI pipelines start-update 00000000-0000-0000-0000-0000000000b1 --wait
+
 # The GETs are the polls of --wait. --unique drops the repeats, whose count depends on timing.
 title "Recorded requests"
 trace print_requests.py --get --unique //pipelines

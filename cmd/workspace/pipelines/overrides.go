@@ -120,6 +120,9 @@ func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
 		if err != nil {
 			return err
 		}
+		if recorder.updateID == "" {
+			return noStartedUpdateIDError(req.PipelineId)
+		}
 		cmdio.Log(ctx, progress.NewPipelineUpdateUrlEvent(w.Config.Host, recorder.updateID, req.PipelineId))
 		return waitForStartedUpdate(ctx, w, req.PipelineId, recorder.updateID, timeout)
 	}
@@ -138,6 +141,16 @@ func (r *startUpdateRecorder) StartUpdate(ctx context.Context, req pipelines.Sta
 		r.updateID = res.UpdateId
 	}
 	return res, err
+}
+
+// noStartedUpdateIDError is the error of --wait for a response with no update_id. With an
+// empty ID, the wait would filter the events on an empty update_id and GET .../updates/,
+// and neither names the started update. The error says that the start succeeded, so a
+// script that retries on failure doesn't start a second update.
+func noStartedUpdateIDError(pipelineID string) error {
+	return fmt.Errorf("start-update succeeded, but its response has no update_id, "+
+		"so --wait cannot follow the update; run "+
+		"\"databricks pipelines list-updates %s\" to find it", pipelineID)
 }
 
 // waitForStartedUpdate waits for the update to end, or until the timeout passes.

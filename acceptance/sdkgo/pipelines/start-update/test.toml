@@ -1,0 +1,5 @@
+# A response that names no update, for one pipeline ID only: an exact path takes
+# precedence over the test server's handler of every pipeline's updates.
+[[Server]]
+Pattern = "POST /api/2.0/pipelines/00000000-0000-0000-0000-0000000000b1/updates"
+Response.Body = '{}'

@@ -1,0 +1,15 @@
+
+=== --wait fails when the response names no update
+
+>>> musterr [CLI] pipelines start-update [UUID] --wait
+{}
+Error: start-update succeeded, but its response has no update_id, so --wait cannot follow the update; run "databricks pipelines list-updates [UUID]" to find it
+
+=== --wait sends no GET for the update
+
+>>> print_requests.py --get //pipelines/
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID]/updates",
+  "body": {}
+}

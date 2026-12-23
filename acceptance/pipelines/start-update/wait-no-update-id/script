@@ -1,0 +1,5 @@
+title "--wait fails when the response names no update"
+trace musterr $CLI pipelines start-update $pipeline_id --wait
+
+title "--wait sends no GET for the update"
+trace print_requests.py --get //pipelines/

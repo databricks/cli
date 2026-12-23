@@ -70,6 +70,9 @@ func startUpdateModularOverride(cmd *cobra.Command, req *pipelinesv2.StartUpdate
 		ctx := cmd.Context()
 		w := cmdctx.WorkspaceClient(ctx)
 		pipelineID := *req.PipelineId
+		if updateID == "" {
+			return noStartedUpdateIDError(pipelineID)
+		}
 		cmdio.Log(ctx, progress.NewPipelineUpdateUrlEvent(w.Config.Host, updateID, pipelineID))
 		return waitForStartedUpdate(ctx, w, pipelineID, updateID, timeout)
 	}
