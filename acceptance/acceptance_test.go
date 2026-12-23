@@ -1928,6 +1928,7 @@ func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout ti
 	copied := make(chan struct{})
 	go func() {
 		_, _ = io.Copy(w, pr)
+		_ = pr.Close()
 		close(copied)
 	}()
 	cmd.Stdout = pw
