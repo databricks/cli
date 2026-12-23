@@ -1,3 +1,6 @@
+// Clears cobra's global map of flag completion functions after each in-process CLI run, which
+// otherwise keeps every command tree alive.
+
 package acceptance_test
 
 import (

@@ -1,3 +1,6 @@
+// The per-run setup of TestInvariant (env, Python venvs, test servers, data files) and variantRun,
+// which runs one variant's CLI calls in-process or, with -clipath, as a binary.
+
 package acceptance_test
 
 import (

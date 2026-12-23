@@ -1,3 +1,6 @@
+// The Python workers TestInvariant keeps warm across variants: the bitmap decoder for
+// validate_bitmap and the PyDABs build pool with its cross-variant cache.
+
 package acceptance_test
 
 import (

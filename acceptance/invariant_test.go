@@ -1,3 +1,6 @@
+// TestInvariant runs the invariant suites of bundle/invariant: it expands each suite's test.toml
+// matrix into variants, selects them like TestAccept and runs them on a shared worker pool.
+
 package acceptance_test
 
 import (

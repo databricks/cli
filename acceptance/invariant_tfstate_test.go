@@ -1,3 +1,6 @@
+// ReplayTFState sets up a Terraform-shaped deployment for the migrate suites by replaying a
+// recorded Terraform deploy against the test server and writing its state with the new ids.
+
 package acceptance_test
 
 import (

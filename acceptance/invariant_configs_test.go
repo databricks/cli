@@ -1,3 +1,6 @@
+// Checks on the invariant config templates: every resource type has one, and every template is in
+// the INPUT_CONFIG matrix.
+
 package acceptance_test
 
 import (
