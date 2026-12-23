@@ -1,0 +1,3 @@
+Badness = "The deploy lowers the recreate of pipelines.parent to an update but still updates its permissions, sending the same permissions again: they follow the pipeline's ID, which stays."
+Cloud = false
+EnvMatrix.READPLAN = ["", "1"]

@@ -1,0 +1,19 @@
+bundle:
+  name: lowered-recreate-permissions
+
+resources:
+  jobs:
+    other:
+      name: other-job
+      description: first
+
+  pipelines:
+    # storage is immutable and run_as_user_name unknown at plan time while other is updated:
+    # the plan shows a recreate, which the deploy lowers to the update the name change needs.
+    parent:
+      name: pipeline-first
+      storage: /tmp/${resources.jobs.other.run_as_user_name}
+      # The permissions follow the pipeline's ID, which is unknown while a recreate is planned.
+      permissions:
+        - level: CAN_VIEW
+          group_name: users

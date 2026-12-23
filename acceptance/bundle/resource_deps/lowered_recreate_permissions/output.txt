@@ -1,0 +1,48 @@
+
+=== Initial deployment
+Bundle "lowered-recreate-permissions" path: /Workspace/Users/[USERNAME]/.bundle/lowered-recreate-permissions/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/lowered-recreate-permissions/default/files...
+Created jobs.other
+Created pipelines.parent
+Created pipelines.parent.permissions
+Files: 2 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Updating other leaves run_as_user_name the same; the pipeline's name changes for real
+
+>>> actions
+{"resources.jobs.other":"update","resources.pipelines.parent":"recreate","resources.pipelines.parent.permissions":"update"}
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/lowered-recreate-permissions/default/files...
+
+This action will result in the deletion or recreation of the following Lakeflow Spark Declarative Pipelines along with the
+Streaming Tables (STs) and Materialized Views (MVs) managed by them. Recreating the pipelines will
+restore the defined STs and MVs through full refresh. Note that recreation is necessary when pipeline
+properties such as the 'catalog' or 'storage' are changed:
+  recreate resources.pipelines.parent
+Changed the planned recreate of pipelines.parent to update: its references resolved to the deployed values
+Updated jobs.other
+Updated pipelines.parent
+Updated pipelines.parent.permissions
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 3 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --summary --sort //jobs/reset //pipelines //permissions
+POST /api/2.2/jobs/reset
+PUT /api/2.0/permissions/pipelines/[UUID]
+PUT /api/2.0/pipelines/[UUID]
+
+>>> actions
+{"resources.jobs.other":"skip","resources.pipelines.parent":"skip","resources.pipelines.parent.permissions":"skip"}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.other
+  delete resources.pipelines.parent
+
+This action will result in the deletion of the following Lakeflow Spark Declarative Pipelines along with the
+Streaming Tables (STs) and Materialized Views (MVs) managed by them. Set 'cascade_on_destroy: false' on a pipeline to retain datasets on pipeline deletion:
+  delete resources.pipelines.parent
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/lowered-recreate-permissions/default
+
+Destroy: 2 deleted
