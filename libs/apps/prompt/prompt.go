@@ -612,7 +612,7 @@ func promptFromPagedFetcher(ctx context.Context, title, emptyMessage string, fet
 				return query, query, nil
 			}
 			if len(results) == 1 {
-				printAnswered(ctx, title, results[0].Label)
+				printAnswered(ctx, title, textutil.EscapeControlOneLine(results[0].Label))
 				return results[0].ID, results[0].Label, nil
 			}
 			id, label, pickErr := promptFromListWithLabel(ctx, title+" — search results", "no matches", results, required)
