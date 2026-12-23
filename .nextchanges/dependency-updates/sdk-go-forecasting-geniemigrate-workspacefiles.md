@@ -1,0 +1,1 @@
+* Add `github.com/databricks/sdk-go/forecasting` v0.11.0, `geniemigrate` v0.8.0 and `workspacefiles` v0.11.0 for commands that opt into the modular Go SDK. ([#9401](https://github.com/databricks/cli/pull/9401))

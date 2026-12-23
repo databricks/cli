@@ -1,0 +1,1 @@
+* Support `DATABRICKS_CLI_GO_SDK=modular` for `forecasting get-experiment`, `workspace-files-v2 list-objects`, `genie-migrate` (except `cancel-operation` and `update`) and `lakeview` (except `create`, `create-schedule`, `create-subscription` and `publish`). The classic SDK remains the default. ([#9401](https://github.com/databricks/cli/pull/9401))
