@@ -38,6 +38,26 @@ Error: An update must set display_name or config.
 >>> musterr [CLI] notification-destinations update [UUID] --json {"config": {"slack": {"url": "https://hooks.slack.test/services/T0/B0/secret"}}}
 Error: Cannot change the destination type from EMAIL to SLACK.
 
+=== an id in --json, which the path holds
+
+>>> [CLI] notification-destinations update [UUID] --json {"id": "other-destination", "display_name": "Pager"}
+Warning: unknown field: id
+  in (inline):1:3
+
+{
+  "config": {
+    "email": {
+      "addresses": [
+        "oncall@example.test",
+        "lead@example.test"
+      ]
+    }
+  },
+  "destination_type": "EMAIL",
+  "display_name": "Pager",
+  "id": "[UUID]"
+}
+
 === Recorded requests
 
 >>> print_requests.py --get //notification-destinations
@@ -76,5 +96,12 @@ Error: Cannot change the destination type from EMAIL to SLACK.
         "url": "https://hooks.slack.test/services/T0/B0/secret"
       }
     }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/notification-destinations/[UUID]",
+  "body": {
+    "display_name": "Pager"
   }
 }
