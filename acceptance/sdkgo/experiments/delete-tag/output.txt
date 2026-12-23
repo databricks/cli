@@ -1,7 +1,7 @@
 
 >>> [CLI] experiments delete-tag "[HEX_ID]" stage
 
->>> [CLI] experiments get-run "[HEX_ID]" | jq .run.data.tags
+>>> [CLI] experiments get-run "[HEX_ID]" | run_data_fields tags
 [
   {
     "key": "team",

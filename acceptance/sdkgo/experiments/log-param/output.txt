@@ -6,7 +6,7 @@
 >>> musterr [CLI] experiments log-param depth 3 --run-id "[HEX_ID]"
 Error: Cannot change the value of parameter depth.
 
->>> [CLI] experiments get-run "[HEX_ID]" | jq .run.data.params
+>>> [CLI] experiments get-run "[HEX_ID]" | run_data_fields params
 [
   {
     "key": "depth",

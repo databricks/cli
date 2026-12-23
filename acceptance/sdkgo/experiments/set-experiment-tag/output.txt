@@ -4,7 +4,7 @@
 >>> [CLI] experiments set-experiment-tag "[ID]" team ranking
 
 >>> [CLI] experiments get-experiment "[ID]" |
-    jq '.experiment.tags[] | select(.key == "team")'
+    experiment_tag_fields
 {
   "key": "team",
   "value": "ranking"

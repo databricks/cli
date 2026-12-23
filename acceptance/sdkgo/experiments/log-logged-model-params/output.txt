@@ -6,7 +6,7 @@
     --json '{"params":[{"key":"depth","value":"4"}]}'
 Error: Cannot change the value of parameter depth.
 
->>> [CLI] experiments get-logged-model "m-[HEX_ID]" | jq .model.data.params
+>>> [CLI] experiments get-logged-model "m-[HEX_ID]" | logged_model_param_fields
 [
   {
     "key": "depth",

@@ -7,7 +7,7 @@
   }}]
 }"
 
->>> [CLI] experiments get-run "[HEX_ID]" | jq .run.inputs.dataset_inputs
+>>> [CLI] experiments get-run "[HEX_ID]" | dataset_input_fields
 [
   {
     "dataset": {

@@ -5,7 +5,7 @@
   "tags":[{"key":"team","value":"ranking"}]
 }'
 
->>> [CLI] experiments get-run "[HEX_ID]" | jq '.run.data | {metrics, params, tags}'
+>>> [CLI] experiments get-run "[HEX_ID]" | run_data_fields
 {
   "metrics": [
     {

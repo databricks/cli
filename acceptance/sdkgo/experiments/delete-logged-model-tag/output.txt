@@ -1,7 +1,7 @@
 
 >>> [CLI] experiments delete-logged-model-tag "m-[HEX_ID]" stage
 
->>> [CLI] experiments get-logged-model "m-[HEX_ID]" | jq .model.info.tags
+>>> [CLI] experiments get-logged-model "m-[HEX_ID]" | logged_model_tag_fields
 [
   {
     "key": "team",

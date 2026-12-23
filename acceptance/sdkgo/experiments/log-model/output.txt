@@ -2,7 +2,7 @@
 >>> [CLI] experiments log-model --run-id "[HEX_ID]" \
     --model-json '{"artifact_path":"classifier","flavors":{"python_function":{}}}'
 
->>> [CLI] experiments get-run "[HEX_ID]" | jq .run.data.tags
+>>> [CLI] experiments get-run "[HEX_ID]" | run_data_fields tags
 [
   {
     "key": "mlflow.log-model.history",
