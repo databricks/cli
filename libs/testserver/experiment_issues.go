@@ -113,6 +113,7 @@ func searchIssues(req Request, body ml.SearchIssuesRequest) Response {
 	}
 	// listChildren returns copies in issue ID order. Keep that order for ties.
 	slices.SortStableFunc(issues, func(a, b ml.Issue) int {
+		// The API groups by status first in both directions (ml.IssueSortKey).
 		if a.Status != b.Status {
 			return slices.Index(statuses, a.Status) - slices.Index(statuses, b.Status)
 		}
