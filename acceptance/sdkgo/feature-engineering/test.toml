@@ -1,3 +1,4 @@
-# The long-running commands already have cases that run with both SDKs.
+# Share matching output and keep separate files for known SDK differences.
 RecordRequests = true
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"

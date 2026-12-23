@@ -14,10 +14,13 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/experimental/api"
 	"github.com/databricks/databricks-sdk-go/service/ml"
+	types "github.com/databricks/sdk-go/core/types"
+	features "github.com/databricks/sdk-go/features/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -44,33 +47,33 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newBackfillFeatures())
+	cmd.AddCommand(newBackfillFeatures(ctx))
 	cmd.AddCommand(newCancelOperation())
-	cmd.AddCommand(newCreateFeature())
-	cmd.AddCommand(newCreateFeatureSpec())
-	cmd.AddCommand(newCreateKafkaConfig())
-	cmd.AddCommand(newCreateMaterializationSet())
-	cmd.AddCommand(newCreateMaterializedFeature())
-	cmd.AddCommand(newCreateStream())
-	cmd.AddCommand(newDeleteFeature())
-	cmd.AddCommand(newDeleteFeatureSpec())
-	cmd.AddCommand(newDeleteKafkaConfig())
-	cmd.AddCommand(newDeleteMaterializationSet())
-	cmd.AddCommand(newDeleteMaterializedFeature())
-	cmd.AddCommand(newDeleteStream())
-	cmd.AddCommand(newGetFeature())
-	cmd.AddCommand(newGetFeatureSpec())
-	cmd.AddCommand(newGetKafkaConfig())
-	cmd.AddCommand(newGetMaterializationSet())
-	cmd.AddCommand(newGetMaterializedFeature())
-	cmd.AddCommand(newGetOperation())
-	cmd.AddCommand(newGetStream())
-	cmd.AddCommand(newListFeatures())
-	cmd.AddCommand(newListKafkaConfigs())
-	cmd.AddCommand(newListMaterializedFeatures())
-	cmd.AddCommand(newListStreams())
-	cmd.AddCommand(newPurgeFeatureEntities())
-	cmd.AddCommand(newTriggerMaterializationSet())
+	cmd.AddCommand(newCreateFeature(ctx))
+	cmd.AddCommand(newCreateFeatureSpec(ctx))
+	cmd.AddCommand(newCreateKafkaConfig(ctx))
+	cmd.AddCommand(newCreateMaterializationSet(ctx))
+	cmd.AddCommand(newCreateMaterializedFeature(ctx))
+	cmd.AddCommand(newCreateStream(ctx))
+	cmd.AddCommand(newDeleteFeature(ctx))
+	cmd.AddCommand(newDeleteFeatureSpec(ctx))
+	cmd.AddCommand(newDeleteKafkaConfig(ctx))
+	cmd.AddCommand(newDeleteMaterializationSet(ctx))
+	cmd.AddCommand(newDeleteMaterializedFeature(ctx))
+	cmd.AddCommand(newDeleteStream(ctx))
+	cmd.AddCommand(newGetFeature(ctx))
+	cmd.AddCommand(newGetFeatureSpec(ctx))
+	cmd.AddCommand(newGetKafkaConfig(ctx))
+	cmd.AddCommand(newGetMaterializationSet(ctx))
+	cmd.AddCommand(newGetMaterializedFeature(ctx))
+	cmd.AddCommand(newGetOperation(ctx))
+	cmd.AddCommand(newGetStream(ctx))
+	cmd.AddCommand(newListFeatures(ctx))
+	cmd.AddCommand(newListKafkaConfigs(ctx))
+	cmd.AddCommand(newListMaterializedFeatures(ctx))
+	cmd.AddCommand(newListStreams(ctx))
+	cmd.AddCommand(newPurgeFeatureEntities(ctx))
+	cmd.AddCommand(newTriggerMaterializationSet(ctx))
 	cmd.AddCommand(newUpdateFeature())
 	cmd.AddCommand(newUpdateKafkaConfig())
 	cmd.AddCommand(newUpdateMaterializationSet())
@@ -92,7 +95,19 @@ var backfillFeaturesOverrides []func(
 	*ml.BackfillFeaturesRequest,
 )
 
-func newBackfillFeatures() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var backfillFeaturesModularOverrides []func(
+	*cobra.Command,
+	*features.BackfillFeaturesRequest,
+)
+
+func newBackfillFeatures(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newBackfillFeaturesLegacy, newBackfillFeaturesModular)
+}
+
+func newBackfillFeaturesLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var backfillFeaturesReq ml.BackfillFeaturesRequest
@@ -196,6 +211,93 @@ func newBackfillFeatures() *cobra.Command {
 	return cmd
 }
 
+func newBackfillFeaturesModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var backfillFeaturesReq features.BackfillFeaturesRequest
+	var backfillFeaturesJson flags.JsonFlag
+
+	var backfillFeaturesSkipWait bool
+	var backfillFeaturesTimeout time.Duration
+
+	cmd.Flags().BoolVar(&backfillFeaturesSkipWait, "no-wait", backfillFeaturesSkipWait, `do not wait to reach DONE state`)
+	cmd.Flags().DurationVar(&backfillFeaturesTimeout, "timeout", 0, `maximum amount of time to reach DONE state`)
+
+	cmd.Flags().Var(&backfillFeaturesJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &backfillFeaturesReq.BudgetPolicyId, "budget-policy-id", `The budget policy ID, in UUID format, used to attribute the serverless compute cost of this backfill.`)
+	flags.PtrVar(cmd.Flags(), &backfillFeaturesReq.RequestId, "request-id", `Idempotency token for the request.`)
+
+	cmd.Use = "backfill-features"
+	cmd.Short = `Backfill features.`
+	cmd.Long = `Backfill features.
+
+  This is a long-running operation. By default, the command waits for the
+  operation to complete. Use --no-wait to return immediately with the raw
+  operation details. The operation's 'name' field can then be used to poll for
+  completion using the get-operation command.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&backfillFeaturesJson, &backfillFeaturesReq, &climodMapping, "features/v1.BackfillFeaturesRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		wait, err := c.BackfillFeatures(ctx, backfillFeaturesReq)
+		if err != nil {
+			return err
+		}
+		if backfillFeaturesSkipWait {
+			operation, err := c.GetOperation(ctx, features.GetOperationRequest{
+				Name: wait.Name(),
+			})
+			if err != nil {
+				return err
+			}
+			return sdkgo.RenderOperation(ctx, operation)
+		}
+		response, err := sdkgo.WaitOperation(ctx, "backfill-features", backfillFeaturesTimeout, wait.Wait)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range backfillFeaturesModularOverrides {
+		fn(cmd, &backfillFeaturesReq)
+	}
+
+	return cmd
+}
+
 // start cancel-operation command
 
 // Slice with functions to override default command behavior.
@@ -264,7 +366,19 @@ var createFeatureOverrides []func(
 	*ml.CreateFeatureRequest,
 )
 
-func newCreateFeature() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createFeatureModularOverrides []func(
+	*cobra.Command,
+	*features.CreateFeatureRequest,
+)
+
+func newCreateFeature(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newCreateFeatureLegacy, newCreateFeatureModular)
+}
+
+func newCreateFeatureLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createFeatureReq ml.CreateFeatureRequest
@@ -363,6 +477,108 @@ func newCreateFeature() *cobra.Command {
 	return cmd
 }
 
+func newCreateFeatureModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createFeatureReq features.CreateFeatureRequest
+	createFeatureReq.Feature = &features.Feature{}
+	var createFeatureJson flags.JsonFlag
+
+	cmd.Flags().Var(&createFeatureJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createFeatureReq.Feature.Description, "description", `The description of the feature.`)
+	flags.PtrVar(cmd.Flags(), &createFeatureReq.Feature.FilterCondition, "filter-condition", ``)
+
+	cmd.Use = "create-feature FULL_NAME SOURCE FUNCTION"
+	cmd.Short = `Create a feature.`
+	cmd.Long = `Create a feature.
+
+  Create a Feature.
+
+  Arguments:
+    FULL_NAME: The full three-part name (catalog, schema, name) of the feature.
+    SOURCE: The data source of the feature.
+    FUNCTION: The function by which the feature is computed.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'full_name', 'source', 'function' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(3)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createFeatureJson, createFeatureReq.Feature, &climodMapping, "features/v1.Feature")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			createFeatureReq.Feature.FullName = &args[0]
+		}
+		if !cmd.Flags().Changed("json") {
+			// The legacy command's fmt.Sscan fails on a message or a list.
+			return fmt.Errorf("invalid SOURCE: %s", args[1])
+		}
+		if !cmd.Flags().Changed("json") {
+			// The legacy command's fmt.Sscan fails on a message or a list.
+			return fmt.Errorf("invalid FUNCTION: %s", args[2])
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if createFeatureReq.Feature.FullName == nil {
+			createFeatureReq.Feature.FullName = new(string)
+		}
+		// A required message gets an empty one, whose own fields stay unset.
+		if createFeatureReq.Feature.Function == nil {
+			createFeatureReq.Feature.Function = new(features.Function)
+		}
+		// A required message gets an empty one, whose own fields stay unset.
+		if createFeatureReq.Feature.Source == nil {
+			createFeatureReq.Feature.Source = new(features.DataSource)
+		}
+
+		response, err := c.CreateFeature(ctx, createFeatureReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createFeatureModularOverrides {
+		fn(cmd, &createFeatureReq)
+	}
+
+	return cmd
+}
+
 // start create-feature-spec command
 
 // Slice with functions to override default command behavior.
@@ -372,7 +588,19 @@ var createFeatureSpecOverrides []func(
 	*ml.CreateFeatureSpecRequest,
 )
 
-func newCreateFeatureSpec() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createFeatureSpecModularOverrides []func(
+	*cobra.Command,
+	*features.CreateFeatureSpecRequest,
+)
+
+func newCreateFeatureSpec(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newCreateFeatureSpecLegacy, newCreateFeatureSpecModular)
+}
+
+func newCreateFeatureSpecLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createFeatureSpecReq ml.CreateFeatureSpecRequest
@@ -452,6 +680,89 @@ func newCreateFeatureSpec() *cobra.Command {
 	return cmd
 }
 
+func newCreateFeatureSpecModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createFeatureSpecReq features.CreateFeatureSpecRequest
+	createFeatureSpecReq.FeatureSpec = &features.FeatureSpec{}
+	var createFeatureSpecJson flags.JsonFlag
+
+	cmd.Flags().Var(&createFeatureSpecJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "create-feature-spec NAME"
+	cmd.Short = `Create a feature spec.`
+	cmd.Long = `Create a feature spec.
+
+  Arguments:
+    NAME: Three-part name (catalog.schema.feature_spec) of the feature spec.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'name' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createFeatureSpecJson, createFeatureSpecReq.FeatureSpec, &climodMapping, "features/v1.FeatureSpec")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			createFeatureSpecReq.FeatureSpec.Name = &args[0]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if createFeatureSpecReq.FeatureSpec.Name == nil {
+			createFeatureSpecReq.FeatureSpec.Name = new(string)
+		}
+
+		response, err := c.CreateFeatureSpec(ctx, createFeatureSpecReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createFeatureSpecModularOverrides {
+		fn(cmd, &createFeatureSpecReq)
+	}
+
+	return cmd
+}
+
 // start create-kafka-config command
 
 // Slice with functions to override default command behavior.
@@ -461,7 +772,19 @@ var createKafkaConfigOverrides []func(
 	*ml.CreateKafkaConfigRequest,
 )
 
-func newCreateKafkaConfig() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createKafkaConfigModularOverrides []func(
+	*cobra.Command,
+	*features.CreateKafkaConfigRequest,
+)
+
+func newCreateKafkaConfig(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newCreateKafkaConfigLegacy, newCreateKafkaConfigModular)
+}
+
+func newCreateKafkaConfigLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createKafkaConfigReq ml.CreateKafkaConfigRequest
@@ -569,6 +892,120 @@ func newCreateKafkaConfig() *cobra.Command {
 	return cmd
 }
 
+func newCreateKafkaConfigModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createKafkaConfigReq features.CreateKafkaConfigRequest
+	createKafkaConfigReq.KafkaConfig = &features.KafkaConfig{}
+	var createKafkaConfigJson flags.JsonFlag
+
+	cmd.Flags().Var(&createKafkaConfigJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "create-kafka-config NAME BOOTSTRAP_SERVERS SUBSCRIPTION_MODE AUTH_CONFIG"
+	cmd.Short = `Create a Kafka config.`
+	cmd.Long = `Create a Kafka config.
+
+  Create a Kafka config. During PrPr, Kafka configs can be read and used when
+  creating features under the entire metastore. Only the creator of the Kafka
+  config can delete it.
+
+  Arguments:
+    NAME: Name that uniquely identifies this Kafka config within the metastore. This
+      will be the identifier used from the Feature object to reference these
+      configs for a feature. Can be distinct from topic name.
+    BOOTSTRAP_SERVERS: A comma-separated list of host/port pairs pointing to Kafka cluster.
+    SUBSCRIPTION_MODE: Options to configure which Kafka topics to pull data from.
+    AUTH_CONFIG: Authentication configuration for connection to topics.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'name', 'bootstrap_servers', 'subscription_mode', 'auth_config' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(4)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createKafkaConfigJson, createKafkaConfigReq.KafkaConfig, &climodMapping, "features/v1.KafkaConfig")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			createKafkaConfigReq.KafkaConfig.Name = &args[0]
+		}
+		if !cmd.Flags().Changed("json") {
+			createKafkaConfigReq.KafkaConfig.BootstrapServers = &args[1]
+		}
+		if !cmd.Flags().Changed("json") {
+			// The legacy command's fmt.Sscan fails on a message or a list.
+			return fmt.Errorf("invalid SUBSCRIPTION_MODE: %s", args[2])
+		}
+		if !cmd.Flags().Changed("json") {
+			// The legacy command's fmt.Sscan fails on a message or a list.
+			return fmt.Errorf("invalid AUTH_CONFIG: %s", args[3])
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if createKafkaConfigReq.KafkaConfig.AuthConfig == nil {
+			createKafkaConfigReq.KafkaConfig.AuthConfig = new(features.AuthConfig)
+		}
+		if createKafkaConfigReq.KafkaConfig.BootstrapServers == nil {
+			createKafkaConfigReq.KafkaConfig.BootstrapServers = new(string)
+		}
+		if createKafkaConfigReq.KafkaConfig.Name == nil {
+			createKafkaConfigReq.KafkaConfig.Name = new(string)
+		}
+		// A required message gets an empty one, whose own fields stay unset.
+		if createKafkaConfigReq.KafkaConfig.SubscriptionMode == nil {
+			createKafkaConfigReq.KafkaConfig.SubscriptionMode = new(features.SubscriptionMode)
+		}
+
+		response, err := c.CreateKafkaConfig(ctx, createKafkaConfigReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createKafkaConfigModularOverrides {
+		fn(cmd, &createKafkaConfigReq)
+	}
+
+	return cmd
+}
+
 // start create-materialization-set command
 
 // Slice with functions to override default command behavior.
@@ -578,7 +1015,19 @@ var createMaterializationSetOverrides []func(
 	*ml.CreateMaterializationSetRequest,
 )
 
-func newCreateMaterializationSet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createMaterializationSetModularOverrides []func(
+	*cobra.Command,
+	*features.CreateMaterializationSetRequest,
+)
+
+func newCreateMaterializationSet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newCreateMaterializationSetLegacy, newCreateMaterializationSetModular)
+}
+
+func newCreateMaterializationSetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createMaterializationSetReq ml.CreateMaterializationSetRequest
@@ -686,6 +1135,97 @@ func newCreateMaterializationSet() *cobra.Command {
 	return cmd
 }
 
+func newCreateMaterializationSetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createMaterializationSetReq features.CreateMaterializationSetRequest
+	createMaterializationSetReq.MaterializationSet = &features.MaterializationSet{}
+	var createMaterializationSetJson flags.JsonFlag
+
+	var createMaterializationSetSkipWait bool
+	var createMaterializationSetTimeout time.Duration
+
+	cmd.Flags().BoolVar(&createMaterializationSetSkipWait, "no-wait", createMaterializationSetSkipWait, `do not wait to reach DONE state`)
+	cmd.Flags().DurationVar(&createMaterializationSetTimeout, "timeout", 0, `maximum amount of time to reach DONE state`)
+
+	cmd.Flags().Var(&createMaterializationSetJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createMaterializationSetReq.RequestId, "request-id", `Idempotency token for the request.`)
+	flags.PtrVar(cmd.Flags(), &createMaterializationSetReq.MaterializationSet.MaterializationSetId, "materialization-set-id", `Server-assigned unique identifier for the materialization set.`)
+
+	cmd.Use = "create-materialization-set"
+	cmd.Short = `Create a materialization set.`
+	cmd.Long = `Create a materialization set.
+
+  This is a long-running operation. By default, the command waits for the
+  operation to complete. Use --no-wait to return immediately with the raw
+  operation details. The operation's 'name' field can then be used to poll for
+  completion using the get-operation command.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createMaterializationSetJson, createMaterializationSetReq.MaterializationSet, &climodMapping, "features/v1.MaterializationSet")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		wait, err := c.CreateMaterializationSet(ctx, createMaterializationSetReq)
+		if err != nil {
+			return err
+		}
+		if createMaterializationSetSkipWait {
+			operation, err := c.GetOperation(ctx, features.GetOperationRequest{
+				Name: wait.Name(),
+			})
+			if err != nil {
+				return err
+			}
+			return sdkgo.RenderOperation(ctx, operation)
+		}
+		response, err := sdkgo.WaitOperation(ctx, "create-materialization-set", createMaterializationSetTimeout, wait.Wait)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createMaterializationSetModularOverrides {
+		fn(cmd, &createMaterializationSetReq)
+	}
+
+	return cmd
+}
+
 // start create-materialized-feature command
 
 // Slice with functions to override default command behavior.
@@ -695,7 +1235,19 @@ var createMaterializedFeatureOverrides []func(
 	*ml.CreateMaterializedFeatureRequest,
 )
 
-func newCreateMaterializedFeature() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createMaterializedFeatureModularOverrides []func(
+	*cobra.Command,
+	*features.CreateMaterializedFeatureRequest,
+)
+
+func newCreateMaterializedFeature(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newCreateMaterializedFeatureLegacy, newCreateMaterializedFeatureModular)
+}
+
+func newCreateMaterializedFeatureLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createMaterializedFeatureReq ml.CreateMaterializedFeatureRequest
@@ -782,6 +1334,90 @@ func newCreateMaterializedFeature() *cobra.Command {
 	return cmd
 }
 
+func newCreateMaterializedFeatureModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createMaterializedFeatureReq features.CreateMaterializedFeatureRequest
+	createMaterializedFeatureReq.MaterializedFeature = &features.MaterializedFeature{}
+	var createMaterializedFeatureJson flags.JsonFlag
+
+	cmd.Flags().Var(&createMaterializedFeatureJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createMaterializedFeatureReq.MaterializedFeature.BudgetPolicyId, "budget-policy-id", `The ID of the budget policy used to attribute the serverless compute cost of this materialization.`)
+	flags.PtrVar(cmd.Flags(), &createMaterializedFeatureReq.MaterializedFeature.CronSchedule, "cron-schedule", ``)
+	flags.PtrVar(cmd.Flags(), &createMaterializedFeatureReq.MaterializedFeature.MaterializedFeatureId, "materialized-feature-id", `Server-assigned unique identifier for the materialized feature.`)
+	flags.EnumVar(cmd.Flags(), &createMaterializedFeatureReq.MaterializedFeature.PipelineScheduleState, "pipeline-schedule-state", "MaterializedFeaturePipelineScheduleState", `Deprecated: This legacy pipeline setting does not control batch job scheduling. Supported values: [ACTIVE, PAUSED, SNAPSHOT]`, "ACTIVE", "PAUSED", "SNAPSHOT")
+
+	cmd.Use = "create-materialized-feature FEATURE_NAME"
+	cmd.Short = `Create a materialized feature.`
+	cmd.Long = `Create a materialized feature.
+
+  Arguments:
+    FEATURE_NAME: The full name of the feature in Unity Catalog.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'feature_name' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createMaterializedFeatureJson, createMaterializedFeatureReq.MaterializedFeature, &climodMapping, "features/v1.MaterializedFeature")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			createMaterializedFeatureReq.MaterializedFeature.FeatureName = &args[0]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if createMaterializedFeatureReq.MaterializedFeature.FeatureName == nil {
+			createMaterializedFeatureReq.MaterializedFeature.FeatureName = new(string)
+		}
+
+		response, err := c.CreateMaterializedFeature(ctx, createMaterializedFeatureReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createMaterializedFeatureModularOverrides {
+		fn(cmd, &createMaterializedFeatureReq)
+	}
+
+	return cmd
+}
+
 // start create-stream command
 
 // Slice with functions to override default command behavior.
@@ -791,7 +1427,19 @@ var createStreamOverrides []func(
 	*ml.CreateStreamRequest,
 )
 
-func newCreateStream() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createStreamModularOverrides []func(
+	*cobra.Command,
+	*features.CreateStreamRequest,
+)
+
+func newCreateStream(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newCreateStreamLegacy, newCreateStreamModular)
+}
+
+func newCreateStreamLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createStreamReq ml.CreateStreamRequest
@@ -905,6 +1553,129 @@ func newCreateStream() *cobra.Command {
 	return cmd
 }
 
+func newCreateStreamModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createStreamReq features.CreateStreamRequest
+	createStreamReq.Stream = &features.Stream{}
+	var createStreamJson flags.JsonFlag
+
+	cmd.Flags().Var(&createStreamJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createStreamReq.Stream.Description, "description", `User-provided description.`)
+	flags.PtrVar(cmd.Flags(), &createStreamReq.Stream.RecordTypeFilter, "record-type-filter", `Optional SQL predicate to filter which record types from a streaming channel (e.g.`)
+
+	cmd.Use = "create-stream NAME SOURCE_CONFIG CONNECTION_CONFIG SCHEMA_CONFIG INGESTION_CONFIG"
+	cmd.Short = `Create a Stream.`
+	cmd.Long = `Create a Stream.
+
+  Create a Stream, a governed UC entity representing an external streaming data
+  source.
+
+  Arguments:
+    NAME: Full three-part (catalog.schema.stream) name of the stream.
+    SOURCE_CONFIG: Source-specific configuration. Determines the streaming platform source.
+    CONNECTION_CONFIG: Specifies how to connect and authenticate to the stream platform.
+    SCHEMA_CONFIG: Schema definitions for the stream, provided either directly on the Stream
+      or resolved from an external schema registry through a UC Connection.
+    INGESTION_CONFIG: Configuration for streaming data ingestion: the managed table storing an
+      offline copy of forward fill data and optional historical backfill.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'name', 'source_config', 'connection_config', 'schema_config', 'ingestion_config' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(5)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createStreamJson, createStreamReq.Stream, &climodMapping, "features/v1.Stream")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			createStreamReq.Stream.Name = &args[0]
+		}
+		if !cmd.Flags().Changed("json") {
+			// The legacy command's fmt.Sscan fails on a message or a list.
+			return fmt.Errorf("invalid SOURCE_CONFIG: %s", args[1])
+		}
+		if !cmd.Flags().Changed("json") {
+			// The legacy command's fmt.Sscan fails on a message or a list.
+			return fmt.Errorf("invalid CONNECTION_CONFIG: %s", args[2])
+		}
+		if !cmd.Flags().Changed("json") {
+			// The legacy command's fmt.Sscan fails on a message or a list.
+			return fmt.Errorf("invalid SCHEMA_CONFIG: %s", args[3])
+		}
+		if !cmd.Flags().Changed("json") {
+			// The legacy command's fmt.Sscan fails on a message or a list.
+			return fmt.Errorf("invalid INGESTION_CONFIG: %s", args[4])
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if createStreamReq.Stream.ConnectionConfig == nil {
+			createStreamReq.Stream.ConnectionConfig = new(features.StreamConnectionConfig)
+		}
+		// A required message gets an empty one, whose own fields stay unset.
+		if createStreamReq.Stream.IngestionConfig == nil {
+			createStreamReq.Stream.IngestionConfig = new(features.IngestionConfig)
+		}
+		if createStreamReq.Stream.Name == nil {
+			createStreamReq.Stream.Name = new(string)
+		}
+		// A required message gets an empty one, whose own fields stay unset.
+		if createStreamReq.Stream.SchemaConfig == nil {
+			createStreamReq.Stream.SchemaConfig = new(features.StreamSchemaConfig)
+		}
+		// A required message gets an empty one, whose own fields stay unset.
+		if createStreamReq.Stream.SourceConfig == nil {
+			createStreamReq.Stream.SourceConfig = new(features.StreamSourceConfig)
+		}
+
+		response, err := c.CreateStream(ctx, createStreamReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createStreamModularOverrides {
+		fn(cmd, &createStreamReq)
+	}
+
+	return cmd
+}
+
 // start delete-feature command
 
 // Slice with functions to override default command behavior.
@@ -914,7 +1685,19 @@ var deleteFeatureOverrides []func(
 	*ml.DeleteFeatureRequest,
 )
 
-func newDeleteFeature() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteFeatureModularOverrides []func(
+	*cobra.Command,
+	*features.DeleteFeatureRequest,
+)
+
+func newDeleteFeature(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newDeleteFeatureLegacy, newDeleteFeatureModular)
+}
+
+func newDeleteFeatureLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteFeatureReq ml.DeleteFeatureRequest
@@ -963,6 +1746,58 @@ func newDeleteFeature() *cobra.Command {
 	return cmd
 }
 
+func newDeleteFeatureModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteFeatureReq features.DeleteFeatureRequest
+
+	cmd.Use = "delete-feature FULL_NAME"
+	cmd.Short = `Delete a feature.`
+	cmd.Long = `Delete a feature.
+
+  Delete a Feature.
+
+  Arguments:
+    FULL_NAME: Name of the feature to delete.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteFeatureReq.FullName = &args[0]
+
+		err = c.DeleteFeature(ctx, deleteFeatureReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteFeatureModularOverrides {
+		fn(cmd, &deleteFeatureReq)
+	}
+
+	return cmd
+}
+
 // start delete-feature-spec command
 
 // Slice with functions to override default command behavior.
@@ -972,7 +1807,19 @@ var deleteFeatureSpecOverrides []func(
 	*ml.DeleteFeatureSpecRequest,
 )
 
-func newDeleteFeatureSpec() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteFeatureSpecModularOverrides []func(
+	*cobra.Command,
+	*features.DeleteFeatureSpecRequest,
+)
+
+func newDeleteFeatureSpec(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newDeleteFeatureSpecLegacy, newDeleteFeatureSpecModular)
+}
+
+func newDeleteFeatureSpecLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteFeatureSpecReq ml.DeleteFeatureSpecRequest
@@ -1023,6 +1870,60 @@ func newDeleteFeatureSpec() *cobra.Command {
 	return cmd
 }
 
+func newDeleteFeatureSpecModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteFeatureSpecReq features.DeleteFeatureSpecRequest
+
+	cmd.Use = "delete-feature-spec NAME"
+	cmd.Short = `Delete a feature spec.`
+	cmd.Long = `Delete a feature spec.
+
+  Arguments:
+    NAME: Three-part name (catalog.schema.feature_spec) of the feature spec to
+      delete.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteFeatureSpecReq.Name = &args[0]
+
+		err = c.DeleteFeatureSpec(ctx, deleteFeatureSpecReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteFeatureSpecModularOverrides {
+		fn(cmd, &deleteFeatureSpecReq)
+	}
+
+	return cmd
+}
+
 // start delete-kafka-config command
 
 // Slice with functions to override default command behavior.
@@ -1032,7 +1933,19 @@ var deleteKafkaConfigOverrides []func(
 	*ml.DeleteKafkaConfigRequest,
 )
 
-func newDeleteKafkaConfig() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteKafkaConfigModularOverrides []func(
+	*cobra.Command,
+	*features.DeleteKafkaConfigRequest,
+)
+
+func newDeleteKafkaConfig(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newDeleteKafkaConfigLegacy, newDeleteKafkaConfigModular)
+}
+
+func newDeleteKafkaConfigLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteKafkaConfigReq ml.DeleteKafkaConfigRequest
@@ -1086,6 +1999,63 @@ func newDeleteKafkaConfig() *cobra.Command {
 	return cmd
 }
 
+func newDeleteKafkaConfigModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteKafkaConfigReq features.DeleteKafkaConfigRequest
+
+	cmd.Use = "delete-kafka-config NAME"
+	cmd.Short = `Delete a Kafka config.`
+	cmd.Long = `Delete a Kafka config.
+
+  Delete a Kafka config. During PrPr, Kafka configs can be read and used when
+  creating features under the entire metastore. Only the creator of the Kafka
+  config can delete it.
+
+  Arguments:
+    NAME: Name of the Kafka config to delete.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteKafkaConfigReq.Name = &args[0]
+
+		err = c.DeleteKafkaConfig(ctx, deleteKafkaConfigReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteKafkaConfigModularOverrides {
+		fn(cmd, &deleteKafkaConfigReq)
+	}
+
+	return cmd
+}
+
 // start delete-materialization-set command
 
 // Slice with functions to override default command behavior.
@@ -1095,7 +2065,19 @@ var deleteMaterializationSetOverrides []func(
 	*ml.DeleteMaterializationSetRequest,
 )
 
-func newDeleteMaterializationSet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteMaterializationSetModularOverrides []func(
+	*cobra.Command,
+	*features.DeleteMaterializationSetRequest,
+)
+
+func newDeleteMaterializationSet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newDeleteMaterializationSetLegacy, newDeleteMaterializationSetModular)
+}
+
+func newDeleteMaterializationSetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteMaterializationSetReq ml.DeleteMaterializationSetRequest
@@ -1195,6 +2177,85 @@ func newDeleteMaterializationSet() *cobra.Command {
 	return cmd
 }
 
+func newDeleteMaterializationSetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteMaterializationSetReq features.DeleteMaterializationSetRequest
+
+	var deleteMaterializationSetSkipWait bool
+	var deleteMaterializationSetTimeout time.Duration
+
+	cmd.Flags().BoolVar(&deleteMaterializationSetSkipWait, "no-wait", deleteMaterializationSetSkipWait, `do not wait to reach DONE state`)
+	cmd.Flags().DurationVar(&deleteMaterializationSetTimeout, "timeout", 0, `maximum amount of time to reach DONE state`)
+	flags.PtrVar(cmd.Flags(), &deleteMaterializationSetReq.AllowMissing, "allow-missing", `Return success instead of NOT_FOUND when the set does not exist, so a repeated destroy is idempotent.`)
+	flags.PtrVar(cmd.Flags(), &deleteMaterializationSetReq.RequestId, "request-id", `Idempotency token for the request.`)
+
+	cmd.Use = "delete-materialization-set MATERIALIZATION_SET_ID"
+	cmd.Short = `Delete a materialization set.`
+	cmd.Long = `Delete a materialization set.
+
+  Delete a materialization set and every materialized feature in it. The set is
+  gone afterwards, so a later read returns NOT_FOUND and the set id is free to
+  use again.
+
+  This is a long-running operation. By default, the command waits for the
+  operation to complete. Use --no-wait to return immediately with the raw
+  operation details. The operation's 'name' field can then be used to poll for
+  completion using the get-operation command.
+
+  Arguments:
+    MATERIALIZATION_SET_ID: The ID of the materialization set to delete.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteMaterializationSetReq.MaterializationSetId = &args[0]
+
+		wait, err := c.DeleteMaterializationSet(ctx, deleteMaterializationSetReq)
+		if err != nil {
+			return err
+		}
+		if deleteMaterializationSetSkipWait {
+			operation, err := c.GetOperation(ctx, features.GetOperationRequest{
+				Name: wait.Name(),
+			})
+			if err != nil {
+				return err
+			}
+			return sdkgo.RenderOperation(ctx, operation)
+		}
+		return sdkgo.WaitOperationDone(ctx, "delete-materialization-set", deleteMaterializationSetTimeout, wait.Wait)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteMaterializationSetModularOverrides {
+		fn(cmd, &deleteMaterializationSetReq)
+	}
+
+	return cmd
+}
+
 // start delete-materialized-feature command
 
 // Slice with functions to override default command behavior.
@@ -1204,7 +2265,19 @@ var deleteMaterializedFeatureOverrides []func(
 	*ml.DeleteMaterializedFeatureRequest,
 )
 
-func newDeleteMaterializedFeature() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteMaterializedFeatureModularOverrides []func(
+	*cobra.Command,
+	*features.DeleteMaterializedFeatureRequest,
+)
+
+func newDeleteMaterializedFeature(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newDeleteMaterializedFeatureLegacy, newDeleteMaterializedFeatureModular)
+}
+
+func newDeleteMaterializedFeatureLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteMaterializedFeatureReq ml.DeleteMaterializedFeatureRequest
@@ -1251,6 +2324,56 @@ func newDeleteMaterializedFeature() *cobra.Command {
 	return cmd
 }
 
+func newDeleteMaterializedFeatureModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteMaterializedFeatureReq features.DeleteMaterializedFeatureRequest
+
+	cmd.Use = "delete-materialized-feature MATERIALIZED_FEATURE_ID"
+	cmd.Short = `Delete a materialized feature.`
+	cmd.Long = `Delete a materialized feature.
+
+  Arguments:
+    MATERIALIZED_FEATURE_ID: The ID of the materialized feature to delete.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteMaterializedFeatureReq.MaterializedFeatureId = &args[0]
+
+		err = c.DeleteMaterializedFeature(ctx, deleteMaterializedFeatureReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteMaterializedFeatureModularOverrides {
+		fn(cmd, &deleteMaterializedFeatureReq)
+	}
+
+	return cmd
+}
+
 // start delete-stream command
 
 // Slice with functions to override default command behavior.
@@ -1260,7 +2383,19 @@ var deleteStreamOverrides []func(
 	*ml.DeleteStreamRequest,
 )
 
-func newDeleteStream() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteStreamModularOverrides []func(
+	*cobra.Command,
+	*features.DeleteStreamRequest,
+)
+
+func newDeleteStream(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newDeleteStreamLegacy, newDeleteStreamModular)
+}
+
+func newDeleteStreamLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteStreamReq ml.DeleteStreamRequest
@@ -1309,6 +2444,58 @@ func newDeleteStream() *cobra.Command {
 	return cmd
 }
 
+func newDeleteStreamModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteStreamReq features.DeleteStreamRequest
+
+	cmd.Use = "delete-stream NAME"
+	cmd.Short = `Delete a Stream.`
+	cmd.Long = `Delete a Stream.
+
+  Delete a Stream by its full three-part name (catalog.schema.stream).
+
+  Arguments:
+    NAME: Full three-part name (catalog.schema.stream) of the Stream to delete.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteStreamReq.Name = &args[0]
+
+		err = c.DeleteStream(ctx, deleteStreamReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteStreamModularOverrides {
+		fn(cmd, &deleteStreamReq)
+	}
+
+	return cmd
+}
+
 // start get-feature command
 
 // Slice with functions to override default command behavior.
@@ -1318,7 +2505,19 @@ var getFeatureOverrides []func(
 	*ml.GetFeatureRequest,
 )
 
-func newGetFeature() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getFeatureModularOverrides []func(
+	*cobra.Command,
+	*features.GetFeatureRequest,
+)
+
+func newGetFeature(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newGetFeatureLegacy, newGetFeatureModular)
+}
+
+func newGetFeatureLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getFeatureReq ml.GetFeatureRequest
@@ -1368,6 +2567,58 @@ func newGetFeature() *cobra.Command {
 	return cmd
 }
 
+func newGetFeatureModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getFeatureReq features.GetFeatureRequest
+
+	cmd.Use = "get-feature FULL_NAME"
+	cmd.Short = `Get a feature.`
+	cmd.Long = `Get a feature.
+
+  Get a Feature.
+
+  Arguments:
+    FULL_NAME: Name of the feature to get.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		getFeatureReq.FullName = &args[0]
+
+		response, err := c.GetFeature(ctx, getFeatureReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getFeatureModularOverrides {
+		fn(cmd, &getFeatureReq)
+	}
+
+	return cmd
+}
+
 // start get-feature-spec command
 
 // Slice with functions to override default command behavior.
@@ -1377,7 +2628,19 @@ var getFeatureSpecOverrides []func(
 	*ml.GetFeatureSpecRequest,
 )
 
-func newGetFeatureSpec() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getFeatureSpecModularOverrides []func(
+	*cobra.Command,
+	*features.GetFeatureSpecRequest,
+)
+
+func newGetFeatureSpec(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newGetFeatureSpecLegacy, newGetFeatureSpecModular)
+}
+
+func newGetFeatureSpecLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getFeatureSpecReq ml.GetFeatureSpecRequest
@@ -1428,6 +2691,59 @@ func newGetFeatureSpec() *cobra.Command {
 	return cmd
 }
 
+func newGetFeatureSpecModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getFeatureSpecReq features.GetFeatureSpecRequest
+
+	cmd.Use = "get-feature-spec NAME"
+	cmd.Short = `Get a feature spec.`
+	cmd.Long = `Get a feature spec.
+
+  Arguments:
+    NAME: Three-part name (catalog.schema.feature_spec) of the feature spec to get.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		getFeatureSpecReq.Name = &args[0]
+
+		response, err := c.GetFeatureSpec(ctx, getFeatureSpecReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getFeatureSpecModularOverrides {
+		fn(cmd, &getFeatureSpecReq)
+	}
+
+	return cmd
+}
+
 // start get-kafka-config command
 
 // Slice with functions to override default command behavior.
@@ -1437,7 +2753,19 @@ var getKafkaConfigOverrides []func(
 	*ml.GetKafkaConfigRequest,
 )
 
-func newGetKafkaConfig() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getKafkaConfigModularOverrides []func(
+	*cobra.Command,
+	*features.GetKafkaConfigRequest,
+)
+
+func newGetKafkaConfig(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newGetKafkaConfigLegacy, newGetKafkaConfigModular)
+}
+
+func newGetKafkaConfigLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getKafkaConfigReq ml.GetKafkaConfigRequest
@@ -1492,6 +2820,63 @@ func newGetKafkaConfig() *cobra.Command {
 	return cmd
 }
 
+func newGetKafkaConfigModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getKafkaConfigReq features.GetKafkaConfigRequest
+
+	cmd.Use = "get-kafka-config NAME"
+	cmd.Short = `Get a Kafka config.`
+	cmd.Long = `Get a Kafka config.
+
+  Get a Kafka config. During PrPr, Kafka configs can be read and used when
+  creating features under the entire metastore. Only the creator of the Kafka
+  config can delete it.
+
+  Arguments:
+    NAME: Name of the Kafka config to get.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		getKafkaConfigReq.Name = &args[0]
+
+		response, err := c.GetKafkaConfig(ctx, getKafkaConfigReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getKafkaConfigModularOverrides {
+		fn(cmd, &getKafkaConfigReq)
+	}
+
+	return cmd
+}
+
 // start get-materialization-set command
 
 // Slice with functions to override default command behavior.
@@ -1501,7 +2886,19 @@ var getMaterializationSetOverrides []func(
 	*ml.GetMaterializationSetRequest,
 )
 
-func newGetMaterializationSet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getMaterializationSetModularOverrides []func(
+	*cobra.Command,
+	*features.GetMaterializationSetRequest,
+)
+
+func newGetMaterializationSet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newGetMaterializationSetLegacy, newGetMaterializationSetModular)
+}
+
+func newGetMaterializationSetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getMaterializationSetReq ml.GetMaterializationSetRequest
@@ -1556,6 +2953,63 @@ func newGetMaterializationSet() *cobra.Command {
 	return cmd
 }
 
+func newGetMaterializationSetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getMaterializationSetReq features.GetMaterializationSetRequest
+
+	cmd.Use = "get-materialization-set MATERIALIZATION_SET_ID"
+	cmd.Short = `Get a materialization set.`
+	cmd.Long = `Get a materialization set.
+
+  Get a materialization set and the materialized features in it. A set whose
+  materialized feature members have all been deleted is returned with an empty
+  member list.
+
+  Arguments:
+    MATERIALIZATION_SET_ID: The ID of the materialization set.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		getMaterializationSetReq.MaterializationSetId = &args[0]
+
+		response, err := c.GetMaterializationSet(ctx, getMaterializationSetReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getMaterializationSetModularOverrides {
+		fn(cmd, &getMaterializationSetReq)
+	}
+
+	return cmd
+}
+
 // start get-materialized-feature command
 
 // Slice with functions to override default command behavior.
@@ -1565,7 +3019,19 @@ var getMaterializedFeatureOverrides []func(
 	*ml.GetMaterializedFeatureRequest,
 )
 
-func newGetMaterializedFeature() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getMaterializedFeatureModularOverrides []func(
+	*cobra.Command,
+	*features.GetMaterializedFeatureRequest,
+)
+
+func newGetMaterializedFeature(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newGetMaterializedFeatureLegacy, newGetMaterializedFeatureModular)
+}
+
+func newGetMaterializedFeatureLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getMaterializedFeatureReq ml.GetMaterializedFeatureRequest
@@ -1613,6 +3079,56 @@ func newGetMaterializedFeature() *cobra.Command {
 	return cmd
 }
 
+func newGetMaterializedFeatureModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getMaterializedFeatureReq features.GetMaterializedFeatureRequest
+
+	cmd.Use = "get-materialized-feature MATERIALIZED_FEATURE_ID"
+	cmd.Short = `Get a materialized feature.`
+	cmd.Long = `Get a materialized feature.
+
+  Arguments:
+    MATERIALIZED_FEATURE_ID: The ID of the materialized feature.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		getMaterializedFeatureReq.MaterializedFeatureId = &args[0]
+
+		response, err := c.GetMaterializedFeature(ctx, getMaterializedFeatureReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getMaterializedFeatureModularOverrides {
+		fn(cmd, &getMaterializedFeatureReq)
+	}
+
+	return cmd
+}
+
 // start get-operation command
 
 // Slice with functions to override default command behavior.
@@ -1622,7 +3138,19 @@ var getOperationOverrides []func(
 	*ml.GetOperationRequest,
 )
 
-func newGetOperation() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getOperationModularOverrides []func(
+	*cobra.Command,
+	*features.GetOperationRequest,
+)
+
+func newGetOperation(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newGetOperationLegacy, newGetOperationModular)
+}
+
+func newGetOperationLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getOperationReq ml.GetOperationRequest
@@ -1673,6 +3201,59 @@ func newGetOperation() *cobra.Command {
 	return cmd
 }
 
+func newGetOperationModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getOperationReq features.GetOperationRequest
+
+	cmd.Use = "get-operation NAME"
+	cmd.Short = `Get an operation.`
+	cmd.Long = `Get an operation.
+
+  Arguments:
+    NAME: The name of the operation resource.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		getOperationReq.Name = &args[0]
+
+		response, err := c.GetOperation(ctx, getOperationReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getOperationModularOverrides {
+		fn(cmd, &getOperationReq)
+	}
+
+	return cmd
+}
+
 // start get-stream command
 
 // Slice with functions to override default command behavior.
@@ -1682,7 +3263,19 @@ var getStreamOverrides []func(
 	*ml.GetStreamRequest,
 )
 
-func newGetStream() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getStreamModularOverrides []func(
+	*cobra.Command,
+	*features.GetStreamRequest,
+)
+
+func newGetStream(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newGetStreamLegacy, newGetStreamModular)
+}
+
+func newGetStreamLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getStreamReq ml.GetStreamRequest
@@ -1732,6 +3325,58 @@ func newGetStream() *cobra.Command {
 	return cmd
 }
 
+func newGetStreamModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getStreamReq features.GetStreamRequest
+
+	cmd.Use = "get-stream NAME"
+	cmd.Short = `Get a Stream.`
+	cmd.Long = `Get a Stream.
+
+  Get a Stream by its full three-part name (catalog.schema.stream).
+
+  Arguments:
+    NAME: Full three-part name (catalog.schema.stream) of the Stream to get.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		getStreamReq.Name = &args[0]
+
+		response, err := c.GetStream(ctx, getStreamReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getStreamModularOverrides {
+		fn(cmd, &getStreamReq)
+	}
+
+	return cmd
+}
+
 // start list-features command
 
 // Slice with functions to override default command behavior.
@@ -1741,7 +3386,19 @@ var listFeaturesOverrides []func(
 	*ml.ListFeaturesRequest,
 )
 
-func newListFeatures() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listFeaturesModularOverrides []func(
+	*cobra.Command,
+	*features.ListFeaturesRequest,
+)
+
+func newListFeatures(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newListFeaturesLegacy, newListFeaturesModular)
+}
+
+func newListFeaturesLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listFeaturesReq ml.ListFeaturesRequest
@@ -1809,6 +3466,70 @@ func newListFeatures() *cobra.Command {
 	return cmd
 }
 
+func newListFeaturesModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listFeaturesReq features.ListFeaturesRequest
+	var listFeaturesLimit int
+	flags.PtrVar(cmd.Flags(), &listFeaturesReq.PageSize, "page-size", `The maximum number of results to return.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listFeaturesLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listFeaturesReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-features CATALOG_NAME SCHEMA_NAME"
+	cmd.Short = `List features.`
+	cmd.Long = `List features.
+
+  List Features.
+
+  Arguments:
+    CATALOG_NAME: Name of parent catalog for features of interest.
+    SCHEMA_NAME: Name of parent schema relative to its parent catalog.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		listFeaturesReq.CatalogName = &args[0]
+		listFeaturesReq.SchemaName = &args[1]
+
+		if listFeaturesLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listFeaturesLimit)
+		}
+		if listFeaturesLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listFeaturesLimit)
+		}
+		items := c.ListFeaturesIter(sdkgo.WithPaginationUserAgent(ctx), listFeaturesReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listFeaturesModularOverrides {
+		fn(cmd, &listFeaturesReq)
+	}
+
+	return cmd
+}
+
 // start list-kafka-configs command
 
 // Slice with functions to override default command behavior.
@@ -1818,7 +3539,19 @@ var listKafkaConfigsOverrides []func(
 	*ml.ListKafkaConfigsRequest,
 )
 
-func newListKafkaConfigs() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listKafkaConfigsModularOverrides []func(
+	*cobra.Command,
+	*features.ListKafkaConfigsRequest,
+)
+
+func newListKafkaConfigs(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newListKafkaConfigsLegacy, newListKafkaConfigsModular)
+}
+
+func newListKafkaConfigsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listKafkaConfigsReq ml.ListKafkaConfigsRequest
@@ -1884,6 +3617,69 @@ func newListKafkaConfigs() *cobra.Command {
 	return cmd
 }
 
+func newListKafkaConfigsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listKafkaConfigsReq features.ListKafkaConfigsRequest
+	var listKafkaConfigsLimit int
+	flags.PtrVar(cmd.Flags(), &listKafkaConfigsReq.PageSize, "page-size", `The maximum number of results to return.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listKafkaConfigsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listKafkaConfigsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-kafka-configs"
+	cmd.Short = `List Kafka configs.`
+	cmd.Long = `List Kafka configs.
+
+  List Kafka configs. During PrPr, Kafka configs can be read and used when
+  creating features under the entire metastore. Only the creator of the Kafka
+  config can delete it.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listKafkaConfigsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listKafkaConfigsLimit)
+		}
+		if listKafkaConfigsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listKafkaConfigsLimit)
+		}
+		items := c.ListKafkaConfigsIter(sdkgo.WithPaginationUserAgent(ctx), listKafkaConfigsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listKafkaConfigsModularOverrides {
+		fn(cmd, &listKafkaConfigsReq)
+	}
+
+	return cmd
+}
+
 // start list-materialized-features command
 
 // Slice with functions to override default command behavior.
@@ -1893,7 +3689,19 @@ var listMaterializedFeaturesOverrides []func(
 	*ml.ListMaterializedFeaturesRequest,
 )
 
-func newListMaterializedFeatures() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listMaterializedFeaturesModularOverrides []func(
+	*cobra.Command,
+	*features.ListMaterializedFeaturesRequest,
+)
+
+func newListMaterializedFeatures(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newListMaterializedFeaturesLegacy, newListMaterializedFeaturesModular)
+}
+
+func newListMaterializedFeaturesLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listMaterializedFeaturesReq ml.ListMaterializedFeaturesRequest
@@ -1953,6 +3761,63 @@ func newListMaterializedFeatures() *cobra.Command {
 	return cmd
 }
 
+func newListMaterializedFeaturesModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listMaterializedFeaturesReq features.ListMaterializedFeaturesRequest
+	var listMaterializedFeaturesLimit int
+	flags.PtrVar(cmd.Flags(), &listMaterializedFeaturesReq.FeatureName, "feature-name", `Filter by feature name.`)
+	flags.PtrVar(cmd.Flags(), &listMaterializedFeaturesReq.PageSize, "page-size", `The maximum number of results to return.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listMaterializedFeaturesLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listMaterializedFeaturesReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-materialized-features"
+	cmd.Short = `List materialized features.`
+	cmd.Long = `List materialized features.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listMaterializedFeaturesLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listMaterializedFeaturesLimit)
+		}
+		if listMaterializedFeaturesLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listMaterializedFeaturesLimit)
+		}
+		items := c.ListMaterializedFeaturesIter(sdkgo.WithPaginationUserAgent(ctx), listMaterializedFeaturesReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listMaterializedFeaturesModularOverrides {
+		fn(cmd, &listMaterializedFeaturesReq)
+	}
+
+	return cmd
+}
+
 // start list-streams command
 
 // Slice with functions to override default command behavior.
@@ -1962,7 +3827,19 @@ var listStreamsOverrides []func(
 	*ml.ListStreamsRequest,
 )
 
-func newListStreams() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listStreamsModularOverrides []func(
+	*cobra.Command,
+	*features.ListStreamsRequest,
+)
+
+func newListStreams(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newListStreamsLegacy, newListStreamsModular)
+}
+
+func newListStreamsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listStreamsReq ml.ListStreamsRequest
@@ -2024,6 +3901,65 @@ func newListStreams() *cobra.Command {
 	return cmd
 }
 
+func newListStreamsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listStreamsReq features.ListStreamsRequest
+	var listStreamsLimit int
+	flags.PtrVar(cmd.Flags(), &listStreamsReq.PageSize, "page-size", `The maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listStreamsReq.Parent, "parent", `Two-part name (catalog.schema) of the parent under which to list Streams.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listStreamsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listStreamsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-streams"
+	cmd.Short = `List Streams.`
+	cmd.Long = `List Streams.
+
+  List Streams under a given catalog.schema parent.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listStreamsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listStreamsLimit)
+		}
+		if listStreamsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listStreamsLimit)
+		}
+		items := c.ListStreamsIter(sdkgo.WithPaginationUserAgent(ctx), listStreamsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listStreamsModularOverrides {
+		fn(cmd, &listStreamsReq)
+	}
+
+	return cmd
+}
+
 // start purge-feature-entities command
 
 // Slice with functions to override default command behavior.
@@ -2033,7 +3969,19 @@ var purgeFeatureEntitiesOverrides []func(
 	*ml.PurgeFeatureEntitiesRequest,
 )
 
-func newPurgeFeatureEntities() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var purgeFeatureEntitiesModularOverrides []func(
+	*cobra.Command,
+	*features.PurgeFeatureEntitiesRequest,
+)
+
+func newPurgeFeatureEntities(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newPurgeFeatureEntitiesLegacy, newPurgeFeatureEntitiesModular)
+}
+
+func newPurgeFeatureEntitiesLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var purgeFeatureEntitiesReq ml.PurgeFeatureEntitiesRequest
@@ -2140,6 +4088,96 @@ func newPurgeFeatureEntities() *cobra.Command {
 	return cmd
 }
 
+func newPurgeFeatureEntitiesModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var purgeFeatureEntitiesReq features.PurgeFeatureEntitiesRequest
+	var purgeFeatureEntitiesJson flags.JsonFlag
+
+	var purgeFeatureEntitiesSkipWait bool
+	var purgeFeatureEntitiesTimeout time.Duration
+
+	cmd.Flags().BoolVar(&purgeFeatureEntitiesSkipWait, "no-wait", purgeFeatureEntitiesSkipWait, `do not wait to reach DONE state`)
+	cmd.Flags().DurationVar(&purgeFeatureEntitiesTimeout, "timeout", 0, `maximum amount of time to reach DONE state`)
+
+	cmd.Flags().Var(&purgeFeatureEntitiesJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &purgeFeatureEntitiesReq.BudgetPolicyId, "budget-policy-id", `The budget policy ID, in UUID format, used to attribute the serverless compute cost of this purge.`)
+	flags.PtrVar(cmd.Flags(), &purgeFeatureEntitiesReq.DeleteRows, "delete-rows", `If false feature values are set to null on purge but rows are not deleted.`)
+	flags.PtrVar(cmd.Flags(), &purgeFeatureEntitiesReq.RequestId, "request-id", `Optional UUID4 idempotency token for the request.`)
+
+	cmd.Use = "purge-feature-entities"
+	cmd.Short = `Purge feature values for entities.`
+	cmd.Long = `Purge feature values for entities.
+
+  Purge materialized feature values for specified entities.
+
+  This is a long-running operation. By default, the command waits for the
+  operation to complete. Use --no-wait to return immediately with the raw
+  operation details. The operation's 'name' field can then be used to poll for
+  completion using the get-operation command.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&purgeFeatureEntitiesJson, &purgeFeatureEntitiesReq, &climodMapping, "features/v1.PurgeFeatureEntitiesRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		wait, err := c.PurgeFeatureEntities(ctx, purgeFeatureEntitiesReq)
+		if err != nil {
+			return err
+		}
+		if purgeFeatureEntitiesSkipWait {
+			operation, err := c.GetOperation(ctx, features.GetOperationRequest{
+				Name: wait.Name(),
+			})
+			if err != nil {
+				return err
+			}
+			return sdkgo.RenderOperation(ctx, operation)
+		}
+		response, err := sdkgo.WaitOperation(ctx, "purge-feature-entities", purgeFeatureEntitiesTimeout, wait.Wait)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range purgeFeatureEntitiesModularOverrides {
+		fn(cmd, &purgeFeatureEntitiesReq)
+	}
+
+	return cmd
+}
+
 // start trigger-materialization-set command
 
 // Slice with functions to override default command behavior.
@@ -2149,7 +4187,19 @@ var triggerMaterializationSetOverrides []func(
 	*ml.TriggerMaterializationSetRequest,
 )
 
-func newTriggerMaterializationSet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var triggerMaterializationSetModularOverrides []func(
+	*cobra.Command,
+	*features.TriggerMaterializationSetRequest,
+)
+
+func newTriggerMaterializationSet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "feature-engineering", newTriggerMaterializationSetLegacy, newTriggerMaterializationSetModular)
+}
+
+func newTriggerMaterializationSetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var triggerMaterializationSetReq ml.TriggerMaterializationSetRequest
@@ -2286,6 +4336,126 @@ func newTriggerMaterializationSet() *cobra.Command {
 	return cmd
 }
 
+func newTriggerMaterializationSetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var triggerMaterializationSetReq features.TriggerMaterializationSetRequest
+	var triggerMaterializationSetJson flags.JsonFlag
+
+	var triggerMaterializationSetSkipWait bool
+	var triggerMaterializationSetTimeout time.Duration
+
+	cmd.Flags().BoolVar(&triggerMaterializationSetSkipWait, "no-wait", triggerMaterializationSetSkipWait, `do not wait to reach DONE state`)
+	cmd.Flags().DurationVar(&triggerMaterializationSetTimeout, "timeout", 0, `maximum amount of time to reach DONE state`)
+
+	cmd.Flags().Var(&triggerMaterializationSetJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	var materializationTimeParam string
+	cmd.Flags().StringVar(&materializationTimeParam, "materialization-time", materializationTimeParam, `Time used to evaluate feature values.`)
+	flags.PtrVar(cmd.Flags(), &triggerMaterializationSetReq.RequestId, "request-id", `Idempotency token in UUID format.`)
+
+	cmd.Use = "trigger-materialization-set MATERIALIZATION_SET_ID"
+	cmd.Short = `Trigger a materialization set.`
+	cmd.Long = `Trigger a materialization set.
+
+  Requests materialization of all members of the set. The set must be nonempty
+  and contain only batch materializations. Runs are allowed while automatic
+  scheduling is paused. Requested runs may wait in a queue, subject to queue
+  limits and expiry.
+
+  Returns a long-running operation that completes when every requested run
+  reaches a terminal state. Success requires all runs and any required online
+  synchronization to succeed. Individual outcomes are available in
+  MaterializationSetTriggerProgress.
+
+  Use CancelOperation to request cancellation of this operation's unfinished
+  work. Cancellation is best effort and does not undo completed writes. Online
+  synchronization already in progress may continue.
+
+  Runs use the features' configured windows and settling delay.
+
+  This is a long-running operation. By default, the command waits for the
+  operation to complete. Use --no-wait to return immediately with the raw
+  operation details. The operation's 'name' field can then be used to poll for
+  completion using the get-operation command.
+
+  Arguments:
+    MATERIALIZATION_SET_ID: The ID of the materialization set to trigger.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, features.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&triggerMaterializationSetJson, &triggerMaterializationSetReq, &climodMapping, "features/v1.TriggerMaterializationSetRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		triggerMaterializationSetReq.MaterializationSetId = &args[0]
+		if materializationTimeParam != "" {
+			materializationTimeBytes := []byte(fmt.Sprintf("\"%s\"", materializationTimeParam))
+			var materializationTimeField types.Time
+			err = json.Unmarshal(materializationTimeBytes, &materializationTimeField)
+			if err != nil {
+				return fmt.Errorf("invalid MATERIALIZATION_TIME: %s", materializationTimeParam)
+			}
+			triggerMaterializationSetReq.MaterializationTime = &materializationTimeField
+		}
+
+		wait, err := c.TriggerMaterializationSet(ctx, triggerMaterializationSetReq)
+		if err != nil {
+			return err
+		}
+		if triggerMaterializationSetSkipWait {
+			operation, err := c.GetOperation(ctx, features.GetOperationRequest{
+				Name: wait.Name(),
+			})
+			if err != nil {
+				return err
+			}
+			return sdkgo.RenderOperation(ctx, operation)
+		}
+		response, err := sdkgo.WaitOperation(ctx, "trigger-materialization-set", triggerMaterializationSetTimeout, wait.Wait)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range triggerMaterializationSetModularOverrides {
+		fn(cmd, &triggerMaterializationSetReq)
+	}
+
+	return cmd
+}
+
 // start update-feature command
 
 // Slice with functions to override default command behavior.
@@ -2293,6 +4463,14 @@ func newTriggerMaterializationSet() *cobra.Command {
 var updateFeatureOverrides []func(
 	*cobra.Command,
 	*ml.UpdateFeatureRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateFeatureModularOverrides []func(
+	*cobra.Command,
+	*features.UpdateFeatureRequest,
 )
 
 func newUpdateFeature() *cobra.Command {
@@ -2401,6 +4579,14 @@ func newUpdateFeature() *cobra.Command {
 var updateKafkaConfigOverrides []func(
 	*cobra.Command,
 	*ml.UpdateKafkaConfigRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateKafkaConfigModularOverrides []func(
+	*cobra.Command,
+	*features.UpdateKafkaConfigRequest,
 )
 
 func newUpdateKafkaConfig() *cobra.Command {
@@ -2521,6 +4707,14 @@ func newUpdateKafkaConfig() *cobra.Command {
 var updateMaterializationSetOverrides []func(
 	*cobra.Command,
 	*ml.UpdateMaterializationSetRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateMaterializationSetModularOverrides []func(
+	*cobra.Command,
+	*features.UpdateMaterializationSetRequest,
 )
 
 func newUpdateMaterializationSet() *cobra.Command {
@@ -2682,6 +4876,14 @@ var updateMaterializedFeatureOverrides []func(
 	*ml.UpdateMaterializedFeatureRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateMaterializedFeatureModularOverrides []func(
+	*cobra.Command,
+	*features.UpdateMaterializedFeatureRequest,
+)
+
 func newUpdateMaterializedFeature() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -2782,6 +4984,14 @@ func newUpdateMaterializedFeature() *cobra.Command {
 var updateStreamOverrides []func(
 	*cobra.Command,
 	*ml.UpdateStreamRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateStreamModularOverrides []func(
+	*cobra.Command,
+	*features.UpdateStreamRequest,
 )
 
 func newUpdateStream() *cobra.Command {
