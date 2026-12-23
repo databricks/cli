@@ -186,10 +186,10 @@ type TestConfig struct {
 	// acceptance/fixtures/README.md). Set a name to false to drop an inherited fixture.
 	Fixtures map[string]bool
 
-	// In the local run, the test server runs job tasks as Databricks compute does: without
-	// DATABRICKS_* credentials, with DATABRICKS_RUNTIME_VERSION set and the run's credential
-	// at /Workspace/.proc/self. It runs them under bubblewrap (bwrap), so the test must be
-	// Linux only (GOOS) and bwrap must be on PATH. See testserver.Server.JobTaskRuntime.
+	// In the local run, the test server serves the run's credential to job tasks at
+	// /Workspace/.proc/self, as Databricks compute does. It runs them under bubblewrap
+	// (bwrap), so the test must be Linux only (GOOS) and bwrap must be on PATH. See
+	// testserver.Server.JobTaskRuntime.
 	JobTaskRuntime *bool
 }
 

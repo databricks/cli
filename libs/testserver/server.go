@@ -101,8 +101,8 @@ type Server struct {
 	RequestCallback  func(request *Request)
 	ResponseCallback func(request *Request, response *EncodedResponse)
 
-	// JobTaskRuntime runs the job tasks the server executes as Databricks compute
-	// does, with the run's credential at /Workspace/.proc/self (see
+	// JobTaskRuntime serves the job tasks the server runs the run's credential at
+	// /Workspace/.proc/self, as Databricks compute does (see
 	// FakeWorkspace.prepareTaskProcess). Linux only; set it before the first request.
 	JobTaskRuntime bool
 }

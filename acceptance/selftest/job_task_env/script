@@ -1,0 +1,5 @@
+trace $CLI bundle deploy
+replace_ids.py
+
+title "The task runs without the test's credentials"
+trace $CLI bundle run task_env
