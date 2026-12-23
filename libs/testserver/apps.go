@@ -3,6 +3,7 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -397,6 +398,11 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 					"Failed to create app "+name+". An app with the same name already exists.")
 			}
 			delete(s.Apps, name)
+			prefix := "apps/" + name + "/deployments/"
+			maps.DeleteFunc(s.deploymentFindings,
+				func(parent string, _ []apps.AppDeploymentScanFinding) bool {
+					return strings.HasPrefix(parent, prefix)
+				})
 			delete(s.appCreateRejectedWhileDeleting, name)
 		}
 		// Some workspaces reject a deployment source on CreateApp, so the fake does too:
