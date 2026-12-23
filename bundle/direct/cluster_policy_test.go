@@ -9,7 +9,6 @@ import (
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -144,6 +143,15 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			action:        deployplan.Update,
 		},
 		{
+			name:       "version resolved from a fixed auto: element",
+			field:      "spark_version",
+			remote:     "18.x-scala2.13",
+			definition: `{"spark_version": {"type": "fixed", "value": "auto:latest-lts"}}`,
+			action:     deployplan.Skip,
+			reason:     deployplan.ReasonSetByPolicy,
+			details:    "policy type=fixed id=p1",
+		},
+		{
 			// The policy's libraries are not part of its definition.
 			name:   "library",
 			field:  "libraries[whl='/Workspace/policy/lib.whl']",
@@ -247,20 +255,4 @@ func TestPolicyReasonDetailsNamesBundlePolicy(t *testing.T) {
 	policies := newClusterPolicies(nil, false, keys)
 	assert.Equal(t, "policy type=fixed key=resources.cluster_policies.my_policy id=p1", policies.policyReasonDetails("fixed", "p1"))
 	assert.Equal(t, "policy type=fixed id=p2", policies.policyReasonDetails("fixed", "p2"))
-}
-
-// A value made only of backend defaults keeps its own reason: no policy element supplies it.
-// The ladder's backend_default step catches such maps first; this pins the classifier itself.
-func TestPolicyAdditionOfBackendDefaultsOnly(t *testing.T) {
-	adapter, err := dresources.NewAdapter(dresources.SupportedResources["clusters"], "clusters", nil)
-	require.NoError(t, err)
-	api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
-	api.EXPECT().GetByPolicyId(mock.Anything, "p1").Return(&compute.Policy{Definition: testPolicyDefinition}, nil).Once()
-
-	policies := newClusterPolicies(clusterpolicy.NewLoader(api), true, nil)
-	path := structpath.MustParsePath("custom_tags")
-	reason, details, ok := policies.classifyPolicyAddition(t.Context(), adapter.ResourceConfig(), "p1", &dresources.ClusterState{PolicyId: "p1"}, path, path, map[string]string{"ResourceClass": "SingleNode"})
-	require.True(t, ok)
-	assert.Equal(t, deployplan.ReasonBackendDefault, reason)
-	assert.Empty(t, details)
 }

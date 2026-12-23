@@ -100,10 +100,11 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 	applyDefaults, _ := structaccess.Get(spec, structpath.NewStringKey(nil, "apply_policy_default_values"))
 	// Only the plan accepts any version here: config-remote-sync must still write back a
 	// version picked in the UI.
-	if relPath.String() == "spark_version" && definition.ResolvesSparkVersion(applyDefaults == true) {
-		return deployplan.ReasonSetByPolicy, p.policyReasonDetails(clusterpolicy.ValueTypeDefault, policyID), true
+	if valueType, ok := definition.ResolvesSparkVersion(applyDefaults == true); ok && relPath.String() == "spark_version" {
+		return deployplan.ReasonSetByPolicy, p.policyReasonDetails(valueType, policyID), true
 	}
 	types := make(map[string]bool)
+	backendDefault := false
 	supplied := true
 	_ = structwalk.Walk(remote, func(leafPath *structpath.PathNode, value any, _ *reflect.StructField) {
 		if !supplied {
@@ -113,15 +114,13 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 			types[valueType] = true
 			return
 		}
+		backendDefault = true
 		supplied = cfg.IsBackendDefault(appendPath(path, leafPath), value)
-		types[deployplan.ReasonBackendDefault] = true
 	})
-	switch {
-	case !supplied:
+	if !supplied {
 		return "", "", false
-	case len(types) == 1 && types[deployplan.ReasonBackendDefault]:
-		return deployplan.ReasonBackendDefault, "", true
-	case len(types) == 1:
+	}
+	if len(types) == 1 && !backendDefault {
 		for valueType := range types {
 			return deployplan.ReasonSetByPolicy, p.policyReasonDetails(valueType, policyID), true
 		}
