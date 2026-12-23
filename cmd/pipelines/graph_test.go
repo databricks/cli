@@ -146,15 +146,15 @@ func TestFindNode(t *testing.T) {
 		},
 		{
 			arg:     "+events+",
-			wantErr: notFound("events") + ". To select main.sales.+events, quote the name: '`+events`+'",
+			wantErr: notFound("events") + ". If `+` is part of a name, quote that part in backticks",
 		},
 		{
 			arg:     "2+events",
-			wantErr: notFound("events") + ". To select main.sales.2+events, quote the name: '`2+events`'",
+			wantErr: notFound("events") + ". If `+` is part of a name, quote that part in backticks",
 		},
 		{
 			arg:     "events+3",
-			wantErr: notFound("events") + ". To select main.sales.events+3, quote the name: '`events+3`'",
+			wantErr: notFound("events") + ". If `+` is part of a name, quote that part in backticks",
 		},
 	}
 	for _, tt := range tests {

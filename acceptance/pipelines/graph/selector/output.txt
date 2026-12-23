@@ -352,7 +352,7 @@ Downstream:
     └── main.s.a`b (view)
 
 >>> [CLI] experimental pipelines graph [PIPELINE_ID] +orders --update-id update-cases
-Error: dataset "orders" not found in update update-cases; omit SELECTOR to list the datasets. To select main.s.+orders, quote the name: '`+orders`'
+Error: dataset "orders" not found in update update-cases; omit SELECTOR to list the datasets. If `+` is part of a name, quote that part in backticks
 
 === same-name dataset and sink retain distinct JSON targets
 

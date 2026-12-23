@@ -10,7 +10,6 @@ import (
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/shellquote"
 	databricks "github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -232,12 +231,8 @@ func (g *pipelineGraph) findNode(sel graphSelector) (*graphNode, error) {
 	switch len(matches) {
 	case 0:
 		err := fmt.Errorf("dataset %q not found in update %s; omit SELECTOR to list the datasets", sel.name.String(), g.UpdateId)
-		// "+" is an operator only outside backticks, so a dataset whose name
-		// has a "+" at either end must be quoted.
-		for _, alt := range sel.quotedAlternatives() {
-			if literal := g.matchNodes(alt.name); len(literal) == 1 {
-				return nil, fmt.Errorf("%w. To select %s, quote the name: %s", err, literal[0].Name, shellquote.BashArg(alt.selector))
-			}
+		if sel.upstream || sel.downstream {
+			return nil, fmt.Errorf("%w. If `+` is part of a name, quote that part in backticks", err)
 		}
 		return nil, err
 	case 1:

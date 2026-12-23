@@ -15,12 +15,6 @@ func quoted(text string) namePart {
 	return namePart{text: text, quoted: true}
 }
 
-// The operator text kept for error hints is not compared.
-func withoutOperatorText(s graphSelector) graphSelector {
-	s.leadingOperator, s.trailingOperator = "", ""
-	return s
-}
-
 func TestParseGraphSelector(t *testing.T) {
 	tests := []struct {
 		arg  string
@@ -94,7 +88,7 @@ func TestParseGraphSelector(t *testing.T) {
 		t.Run(tt.arg, func(t *testing.T) {
 			got, err := parseGraphSelector(tt.arg)
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, withoutOperatorText(got))
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }

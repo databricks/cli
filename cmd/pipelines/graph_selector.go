@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -28,9 +27,6 @@ type graphSelector struct {
 	downstream bool
 	// Levels downstream; 0 means all.
 	downstreamDepth int
-
-	// The operators as written, such as "2+" and "+", for error hints.
-	leadingOperator, trailingOperator string
 }
 
 // datasetName is a name of one to three parts, such as main.sales.orders.
@@ -91,7 +87,7 @@ func parseGraphSelector(arg string) (graphSelector, error) {
 			return sel, err
 		}
 		sel.upstream, sel.upstreamDepth = true, depth
-		sel.leadingOperator, rest = rest[:i+1], rest[i+1:]
+		rest = rest[i+1:]
 	}
 	// A trailing "+", or "+" followed by a depth. A "+" inside backticks is
 	// always followed by the closing backtick, so it is never matched here.
@@ -101,7 +97,7 @@ func parseGraphSelector(arg string) (graphSelector, error) {
 			return sel, err
 		}
 		sel.downstream, sel.downstreamDepth = true, depth
-		rest, sel.trailingOperator = rest[:j-1], rest[j-1:]
+		rest = rest[:j-1]
 	}
 
 	name, err := parseDatasetName(arg, rest)
@@ -262,41 +258,4 @@ func (n datasetName) matches(id string) (exact, partial bool) {
 		}
 	}
 	return offset == 0, offset > 0
-}
-
-// quotedAlternative is a name to suggest when the selector names no dataset
-// but its operators may belong to the name, as in a dataset named "+orders".
-type quotedAlternative struct {
-	name datasetName
-	// What to type to select it.
-	selector string
-}
-
-func (s graphSelector) quotedAlternatives() []quotedAlternative {
-	var alternatives []quotedAlternative
-	if s.leadingOperator != "" && s.trailingOperator != "" {
-		alternatives = append(alternatives, s.withOperatorsInName(s.leadingOperator, s.trailingOperator))
-	}
-	if s.leadingOperator != "" {
-		alternatives = append(alternatives, s.withOperatorsInName(s.leadingOperator, ""))
-	}
-	if s.trailingOperator != "" {
-		alternatives = append(alternatives, s.withOperatorsInName("", s.trailingOperator))
-	}
-	return alternatives
-}
-
-// withOperatorsInName moves the leading and trailing operator text into the
-// first and last name parts, which then need backticks.
-func (s graphSelector) withOperatorsInName(leading, trailing string) quotedAlternative {
-	name := slices.Clone(s.name)
-	if leading != "" {
-		name[0] = namePart{text: leading + name[0].text, quoted: true}
-	}
-	if trailing != "" {
-		last := len(name) - 1
-		name[last] = namePart{text: name[last].text + trailing, quoted: true}
-	}
-	selector := strings.TrimSuffix(s.leadingOperator, leading) + name.String() + strings.TrimPrefix(s.trailingOperator, trailing)
-	return quotedAlternative{name: name, selector: selector}
 }
