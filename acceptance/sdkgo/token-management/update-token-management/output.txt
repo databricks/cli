@@ -4,7 +4,7 @@
     "update_mask":"comment"
 }
 {
-  "autoscope_state": "AUTOSCOPE_STATE_DISABLED",
+  "autoscope_state": "AUTOSCOPE_STATE_RUNNING",
   "comment": "renamed",
   "created_by_id": [USERID],
   "created_by_username": "[USERNAME]",
@@ -13,6 +13,23 @@
   "owner_id": [OWNER_ID],
   "token_id": "[UUID]",
   "workspace_id": [WORKSPACE_ID]
+}
+
+>>> [CLI] token-management update-token-management [UUID] --json {"disable_autoscoping":true}
+{
+  "autoscope_state": "AUTOSCOPE_STATE_DISABLED",
+  "comment": "renamed",
+  "created_by_id": [USERID],
+  "created_by_username": "[USERNAME]",
+  "creation_time": [UNIX_TIME_MILLIS][0],
+  "disable_autoscoping": true,
+  "expiry_time": [UNIX_TIME_MILLIS][1],
+  "owner_id": [OWNER_ID],
+  "token_id": "[UUID]",
+  "workspace_id": [WORKSPACE_ID]
+}
+{
+  "autoscope_state": "AUTOSCOPE_STATE_DISABLED"
 }
 
 >>> [CLI] token-management update-token-management [UUID] --json {"token":{"scopes":["clusters"]},"update_mask":"scopes","disable_autoscoping":true}
@@ -53,6 +70,19 @@ Error: Token not found.
     },
     "update_mask": "comment"
   }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/token-management/tokens/[UUID]",
+  "body": {
+    "disable_autoscoping": true,
+    "token": {},
+    "update_mask": ""
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/token-management/tokens/[UUID]"
 }
 {
   "method": "PATCH",

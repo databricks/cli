@@ -3,3 +3,7 @@ create_token() {
     ID=$(jq -r .token_info.token_id LOG.create)
     rm -f "$OUT_REQUESTS"
 }
+
+token_fields() {
+    jq '.token_info | {comment, scopes} | with_entries(select(.value != null))'
+}

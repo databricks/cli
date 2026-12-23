@@ -22,6 +22,17 @@ func setTokenScopes(info *settings.TokenInfo, scopes []string) {
 	}
 }
 
+// Writes echo an explicit false despite omitempty. GET only reports the state.
+func tokenWriteResponse(
+	info settings.TokenInfo, disabled bool, fields []string,
+) settings.TokenInfo {
+	info.DisableAutoscoping = disabled
+	if slices.Contains(fields, "DisableAutoscoping") {
+		info.ForceSendFields = []string{"DisableAutoscoping"}
+	}
+	return info
+}
+
 func createToken(req Request, onBehalf bool) any {
 	// The on-behalf request adds application_id to the personal token fields.
 	var input settings.CreateOboTokenRequest
@@ -67,12 +78,17 @@ func createToken(req Request, onBehalf bool) any {
 		Comment:           input.Comment,
 	}
 	setTokenScopes(&info, input.Scopes)
+	// Assume the preview is available and tokens opt in to scope collection.
+	if len(input.Scopes) == 0 && !input.DisableAutoscoping &&
+		slices.Contains(input.ForceSendFields, "DisableAutoscoping") {
+		info.AutoscopeState = iam.AutoscopeStateAutoscopeStateRunning
+	}
 	s.tokens[info.TokenId] = info
+	info = tokenWriteResponse(info, input.DisableAutoscoping, input.ForceSendFields)
 
 	// Only create returns the synthetic value, so keep it out of the stored metadata.
 	value := "test-token-" + nextUUID()
 	if onBehalf {
-		info.DisableAutoscoping = input.DisableAutoscoping
 		return settings.CreateOboTokenResponse{TokenInfo: &info, TokenValue: value}
 	}
 	return settings.CreateTokenResponse{
@@ -85,7 +101,8 @@ func createToken(req Request, onBehalf bool) any {
 			Scopes:             info.Scopes,
 			EffectiveScopes:    info.EffectiveScopes,
 			AutoscopeState:     info.AutoscopeState,
-			DisableAutoscoping: input.DisableAutoscoping,
+			DisableAutoscoping: info.DisableAutoscoping,
+			ForceSendFields:    info.ForceSendFields,
 		},
 	}
 }
@@ -157,10 +174,12 @@ func updateToken(req Request, managed bool) any {
 				"Cannot update token field: "+field)
 		}
 	}
+	if input.DisableAutoscoping && len(info.Scopes) == 0 {
+		info.AutoscopeState = iam.AutoscopeStateAutoscopeStateDisabled
+	}
 	s.tokens[id] = info
 	if managed {
-		info.DisableAutoscoping = input.DisableAutoscoping
-		return info
+		return tokenWriteResponse(info, input.DisableAutoscoping, input.ForceSendFields)
 	}
 	return settings.UpdateTokenResponse{}
 }

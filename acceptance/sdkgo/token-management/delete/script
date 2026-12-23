@@ -1,4 +1,4 @@
-create_obo_token
+create_obo_token true
 
 trace $CLI token-management delete "$ID"
 trace musterr $CLI token-management delete "$ID"

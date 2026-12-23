@@ -4,8 +4,7 @@
   "label": "remote",
   "list_type": "BLOCK",
   "enabled": false,
-  "address_count": 0,
-  "ip_addresses": null
+  "address_count": 0
 }
 
 >>> [CLI] ip-access-lists replace [UUID] --json {
