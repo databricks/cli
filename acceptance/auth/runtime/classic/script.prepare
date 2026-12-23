@@ -1,6 +1,0 @@
-# The local test server can't stand for the access modes and runtime versions that
-# these tests tell apart, so they run on cloud only.
-if [ -z "${CLOUD_ENV:-}" ]; then
-  echo "SKIP_TEST classic compute runs on cloud only"
-  exit 0
-fi

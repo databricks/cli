@@ -29,7 +29,7 @@ fi
 # Renders the notebook and the bundle. A test that adds wheels to dist/ or sets
 # TASK_SCENARIO sets TASK_RENDER_LATER and calls this from its own script.prepare.
 render_task() {
-  if [ "${SPARK_VERSION:-}" = latest ] && [ -n "${CLOUD_ENV:-}" ]; then
+  if [ "${SPARK_VERSION:-}" = latest ]; then
     # The newest Databricks Runtime the workspace offers, which needn't be an LTS release.
     SPARK_VERSION=$("$CLI" clusters spark-versions -o json | python3 -c '
 import json, re, sys
