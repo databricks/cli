@@ -1,0 +1,10 @@
+# Every upload fails for longer than the stall timeout. The first file fails
+# and is deferred, which opens the breaker. The probes alternate between the
+# deferred files and the next new one, and keep failing until no file has been
+# copied for the stall timeout. The copy then stops: every file tried is
+# reported with its error, and the command fails. How many probes ran depends
+# on timing, so the requests go to LOG.requests.
+fault.py "PUT /api/2.0/fs/files/**" 500 0 1000
+
+musterr trace cp_r localdir ${TARGET} --concurrency 1
+print_requests.py //api/ > LOG.requests
