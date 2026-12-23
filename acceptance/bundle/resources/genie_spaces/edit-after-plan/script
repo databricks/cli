@@ -29,7 +29,6 @@ trace edit_remote "Analyze sales orders by date" "Edited in the UI"
 musterr $CLI bundle deploy --plan plan.json > LOG.stale-plan 2>&1
 trace contains.py "API error_code: ABORTED" "run 'bundle plan' to create a fresh plan" < LOG.stale-plan > /dev/null
 trace remote_has "Edited in the UI" "!Analyze sales orders by date"
-trace $CLI genie get-space "$SPACE_ID" | jq '{title, description}'
 
 title "A fresh plan reads the new etag and its deploy restores the bundle content"
 trace $CLI bundle plan

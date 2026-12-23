@@ -6,6 +6,8 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
@@ -253,6 +255,34 @@ func TestGenieSpaceDoUpdateRecoversAppliedWrite(t *testing.T) {
 	state, err := r.DoUpdate(ctx, "space-id", config, entry)
 	require.NoError(t, err)
 	assert.Equal(t, "etag-8", state.Etag)
+	assert.Equal(t, "etag-8", config.Etag)
+}
+
+func TestGenieSpaceDoUpdateRecoversMetadataVisibleAfterSerializedSpace(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	m := mocks.NewMockWorkspaceClient(t)
+	r := (&ResourceGenieSpace{}).New(m.WorkspaceClient)
+	config := &resources.GenieSpaceConfig{Title: "new", SerializedSpace: `{"version":2}`}
+	entry := &deployplan.PlanEntry{RemoteState: &resources.GenieSpaceConfig{Etag: "etag-7"}}
+	getReq := dashboards.GenieGetSpaceRequest{SpaceId: "space-id", IncludeSerializedSpace: true}
+
+	// An SDK retry of an applied write conflicts with its own new etag.
+	m.GetMockGenieAPI().EXPECT().
+		UpdateSpace(ctx, mock.Anything).
+		Return(nil, &apierr.APIError{StatusCode: http.StatusConflict, ErrorCode: "ABORTED"}).
+		Once()
+	m.GetMockGenieAPI().EXPECT().
+		GetSpace(mock.Anything, getReq).
+		Return(&dashboards.GenieSpace{SpaceId: "space-id", Title: "old", SerializedSpace: `{"version":2}`, Etag: "etag-8"}, nil).
+		Once()
+	m.GetMockGenieAPI().EXPECT().
+		GetSpace(mock.Anything, getReq).
+		Return(&dashboards.GenieSpace{SpaceId: "space-id", Title: "new", SerializedSpace: `{"version":2}`, Etag: "etag-8"}, nil).
+		Once()
+
+	state, err := r.DoUpdate(ctx, "space-id", config, entry)
+	require.NoError(t, err)
+	assert.Equal(t, "new", state.Title)
 	assert.Equal(t, "etag-8", config.Etag)
 }
 
