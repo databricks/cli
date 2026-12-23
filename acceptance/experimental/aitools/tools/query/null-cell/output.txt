@@ -1,0 +1,32 @@
+
+>>> [CLI] experimental aitools tools query --output json SELECT '' AS e, NULL AS n
+[
+  {
+    "e": "",
+    "n": ""
+  }
+]
+
+>>> [CLI] experimental aitools tools query --output csv SELECT '' AS e, NULL AS n
+e,n
+,
+
+=== batch
+
+>>> [CLI] experimental aitools tools query --output json SELECT '' AS e, NULL AS n SELECT '' AS e, NULL AS n
+[["",""]]
+[["",""]]
+
+=== the API sends the NULL cell as JSON null
+
+>>> [CLI] api post /api/2.0/sql/statements --json {"statement": "SELECT '' AS e, NULL AS n", "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]", "wait_timeout": "30s"}
+[["",null]]
+
+=== statements on the wire
+
+>>> print_requests.py //api/2.0/sql/statements
+SELECT '' AS e, NULL AS n
+SELECT '' AS e, NULL AS n
+SELECT '' AS e, NULL AS n
+SELECT '' AS e, NULL AS n
+SELECT '' AS e, NULL AS n
