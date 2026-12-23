@@ -68,16 +68,17 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 {
-  "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/schemas.foo",
-  "q": {
-    "update_mask": "state,error_message,resource_id,status"
-  },
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations:batchUpdate",
   "body": {
-    "error_message": "",
-    "resource_id": "main.dms_successful_rename_schema_[UNIQUE_NAME]_renamed",
-    "state": "{\"state\":{\"catalog_name\":\"main\",\"name\":\"dms_successful_rename_schema_[UNIQUE_NAME]_renamed\",\"schema_id\":\"[UUID]\"}}",
-    "status": "OPERATION_STATUS_SUCCEEDED"
+    "operation": {
+      "error_message": "",
+      "name": "deployments/[DEPLOYMENT_ID]/versions/2/operations/schemas.foo",
+      "resource_id": "main.dms_successful_rename_schema_[UNIQUE_NAME]_renamed",
+      "state": "{\"state\":{\"catalog_name\":\"main\",\"name\":\"dms_successful_rename_schema_[UNIQUE_NAME]_renamed\",\"schema_id\":\"[UUID]\"}}",
+      "status": "OPERATION_STATUS_SUCCEEDED"
+    },
+    "update_mask": "state,error_message,resource_id,status"
   }
 }
 {

@@ -29,7 +29,7 @@ API message: Fault injected by test.
 
 === A history upload failure only warns the bind, but fails its version: the service holds no record of the binding
 
->>> fault.py PATCH /api/2.0/bundle/deployments/*/versions/*/operations/* 400 0 1
+>>> fault.py POST /api/2.0/bundle/deployments/*/versions/*/operations:batchUpdate 400 0 1
 
 >>> [CLI] bundle deployment bind history_failed [JOB_ID] --auto-approve
 Warn: Failed to record deployment history for bind: recording operation for resources.jobs.history_failed: Fault injected by test.
@@ -53,7 +53,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 === A history upload failure only warns the unbind, but fails its version
 
->>> fault.py PATCH /api/2.0/bundle/deployments/*/versions/*/operations/* 500 0 3
+>>> fault.py POST /api/2.0/bundle/deployments/*/versions/*/operations:batchUpdate 500 0 3
 
 >>> [CLI] bundle deployment unbind kept
 Warn: Failed to record deployment history for unbind: recording operation for resources.jobs.kept: Fault injected by test.
@@ -114,7 +114,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 >>> print_requests.py --dms //versions --oneline --unique
 {"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions", "q": {"version_id": "11"}, "body": {"cli_version": "[CLI_VERSION]", "operations": [{"action_type": "OPERATION_ACTION_TYPE_UPDATE", "resource_key": "jobs.completion_throttled"}], "previous_version_id": "6", "version_type": "VERSION_TYPE_DEPLOY"}}
-{"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/operations/jobs.completion_throttled", "q": {"update_mask": "state,error_message,resource_id,status"}, "body": {"error_message": "", "resource_id": "[JOB_ID]", "sequence_id": 0, "state": "{\"state\":{\"deployment\":{\"kind\":\"BUNDLE\",\"metadata_file_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-bind-upload-failure-[UNIQUE_NAME]/default/state/metadata.json\"},\"edit_mode\":\"UI_LOCKED\",\"format\":\"MULTI_TASK\",\"max_concurrent_runs\":1,\"name\":\"completion_throttled\",\"queue\":{\"enabled\":true}}}", "status": "OPERATION_STATUS_SUCCEEDED"}}
+{"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/operations:batchUpdate", "body": {"operation": {"error_message": "", "name": "deployments/[DEPLOYMENT_ID]/versions/11/operations/jobs.completion_throttled", "resource_id": "[JOB_ID]", "sequence_id": 0, "state": "{\"state\":{\"deployment\":{\"kind\":\"BUNDLE\",\"metadata_file_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-bind-upload-failure-[UNIQUE_NAME]/default/state/metadata.json\"},\"edit_mode\":\"UI_LOCKED\",\"format\":\"MULTI_TASK\",\"max_concurrent_runs\":1,\"name\":\"completion_throttled\",\"queue\":{\"enabled\":true}}}", "status": "OPERATION_STATUS_SUCCEEDED"}, "update_mask": "state,error_message,resource_id,status"}}
 {"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/complete", "body": {"completion_reason": "VERSION_COMPLETE_SUCCESS"}}
 
 === Remote state holds the three bindings whose history was throttled
