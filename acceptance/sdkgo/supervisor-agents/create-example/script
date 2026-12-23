@@ -1,0 +1,9 @@
+setup_agent
+rm -f "$OUT_REQUESTS"
+
+trace $CLI supervisor-agents create-example "$AGENT" --json "$EXAMPLE_JSON"
+trace musterr $CLI supervisor-agents create-example "supervisor-agents/$MISSING_ID" \
+    --json "$EXAMPLE_JSON"
+
+title "Recorded requests"
+trace print_requests.py --get //supervisor-agents

@@ -353,6 +353,10 @@ type FakeWorkspace struct {
 	// MarketplaceAnalyticsDashboard is the provider analytics dashboard, nil until created.
 	MarketplaceAnalyticsDashboard *marketplace.ListProviderAnalyticsDashboardResponse
 
+	KnowledgePages      map[string]*fakeKnowledgePage
+	KnowledgeAssistants map[string]*fakeKnowledgeAssistant
+	SupervisorAgents    map[string]*fakeSupervisorAgent
+
 	// CustomLlms holds the custom LLMs of Agent Bricks, keyed by ID.
 	CustomLlms map[string]agentbricks.CustomLlm
 
@@ -617,6 +621,26 @@ func apiError(statusCode int, errorCode, message string) Response {
 		StatusCode: statusCode,
 		Body:       map[string]string{"error_code": errorCode, "message": message},
 	}
+}
+
+func namedResourceNotFound(name string) Response {
+	return apiError(http.StatusNotFound, "NOT_FOUND", name+" does not exist")
+}
+
+func invalidParameter(message string) Response {
+	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", message)
+}
+
+func getOrDeleteChild[T any](req Request, children map[string]T, name string) Response {
+	item, ok := children[name]
+	if !ok {
+		return namedResourceNotFound(name)
+	}
+	if req.Method == http.MethodDelete {
+		delete(children, name)
+		return Response{}
+	}
+	return Response{Body: item}
 }
 
 // listChildren returns the items of a collection keyed by resource name whose name starts
@@ -892,6 +916,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		PurgedAlertIDs:            map[string]bool{},
 		DefaultWarehouseOverrides: map[string]sql.DefaultWarehouseOverride{},
 		MarketplaceListings:       map[string]marketplace.Listing{},
+		KnowledgePages:            map[string]*fakeKnowledgePage{},
+		KnowledgeAssistants:       map[string]*fakeKnowledgeAssistant{},
+		SupervisorAgents:          map[string]*fakeSupervisorAgent{},
 		CustomLlms:                map[string]agentbricks.CustomLlm{},
 		AiBatches:                 map[string]aifunctions.Batch{},
 		CleanRoomAssets:           map[string][]cleanrooms.CleanRoomAsset{},

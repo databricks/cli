@@ -1673,6 +1673,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.MarketplaceProviderListingDelete(req.Vars["id"])
 	})
 
+	addKnowledgeHandlers(server)
+	addKnowledgeAssistantHandlers(server)
+	addSupervisorAgentHandlers(server)
+
 	// Agent Bricks custom LLMs:
 	server.Handle("POST", "/api/2.0/custom-llms", func(req Request) any {
 		return req.Workspace.CustomLlmCreate(req)

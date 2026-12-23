@@ -289,6 +289,13 @@ func gitWebhookTriggerNotFound(triggerID string) Response {
 // parseGitWebhooksFilter parses the subset of AIP-160 that the service supports: `field = value`
 // terms joined by AND, each field at most once, with values in double quotes.
 func parseGitWebhooksFilter(filter string) (map[string]string, error) {
+	return parseEqualityFilter(filter, gitWebhookFilterFields)
+}
+
+func parseEqualityFilter[T any](
+	filter string,
+	fields map[string]T,
+) (map[string]string, error) {
 	terms := map[string]string{}
 	rest := filter
 	for rest != "" {
@@ -296,13 +303,13 @@ func parseGitWebhooksFilter(filter string) (map[string]string, error) {
 		if !ok {
 			return nil, fmt.Errorf("unsupported filter term: %s", rest)
 		}
-		if _, ok := gitWebhookFilterFields[field]; !ok {
+		if _, ok := fields[field]; !ok {
 			return nil, fmt.Errorf("unsupported filter field: %s", field)
 		}
 		if _, ok := terms[field]; ok {
 			return nil, fmt.Errorf("filter field %s appears more than once", field)
 		}
-		value, after, err := readGitWebhooksFilterString(after)
+		value, after, err := readFilterString(after)
 		if err != nil {
 			return nil, err
 		}
@@ -318,9 +325,9 @@ func parseGitWebhooksFilter(filter string) (map[string]string, error) {
 	return terms, nil
 }
 
-// readGitWebhooksFilterString reads the quoted string at the start of s, which takes only \" and \\
+// readFilterString reads the quoted string at the start of s, which takes only \" and \\
 // as escapes, and returns it with the rest of s.
-func readGitWebhooksFilterString(s string) (string, string, error) {
+func readFilterString(s string) (string, string, error) {
 	if !strings.HasPrefix(s, `"`) {
 		return "", "", fmt.Errorf("filter value is not a quoted string: %s", s)
 	}

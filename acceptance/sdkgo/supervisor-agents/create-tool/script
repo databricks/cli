@@ -1,0 +1,9 @@
+setup_agent
+rm -f "$OUT_REQUESTS"
+
+trace $CLI supervisor-agents create-tool "$AGENT" orders --json "$TOOL_JSON"
+trace musterr $CLI supervisor-agents create-tool "$AGENT" orders --json "$TOOL_JSON"
+trace musterr $CLI supervisor-agents create-tool "$AGENT" lookup uc_function
+
+title "Recorded requests"
+trace print_requests.py --get //supervisor-agents

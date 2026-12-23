@@ -1,0 +1,46 @@
+
+>>> [CLI] supervisor-agents create-example supervisor-agents/[UUID][0] --json {
+    "question": "How many orders shipped?",
+    "guidelines": ["Use the orders tool.", "Include the shipment date."]
+}
+{
+  "example_id": "[UUID][1]",
+  "guidelines": [
+    "Use the orders tool.",
+    "Include the shipment date."
+  ],
+  "name": "supervisor-agents/[UUID][0]/examples/[UUID][1]",
+  "question": "How many orders shipped?"
+}
+
+>>> musterr [CLI] supervisor-agents create-example supervisor-agents/[MISSING_ID] --json {
+    "question": "How many orders shipped?",
+    "guidelines": ["Use the orders tool.", "Include the shipment date."]
+}
+Error: supervisor-agents/[MISSING_ID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //supervisor-agents
+{
+  "method": "POST",
+  "path": "/api/2.1/supervisor-agents/[UUID][0]/examples",
+  "body": {
+    "guidelines": [
+      "Use the orders tool.",
+      "Include the shipment date."
+    ],
+    "question": "How many orders shipped?"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/supervisor-agents/[MISSING_ID]/examples",
+  "body": {
+    "guidelines": [
+      "Use the orders tool.",
+      "Include the shipment date."
+    ],
+    "question": "How many orders shipped?"
+  }
+}
