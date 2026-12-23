@@ -89,7 +89,7 @@ func TestBuilderMarkChanges(t *testing.T) {
 	before := loadValue(t, `resources: {jobs: {a: {name: x}}}`)
 	root, _ := config.LoadFromBytes("databricks.yml", []byte(`resources: {jobs: {a: {name: x, description: null}}}`))
 	after := root.View()
-	b := NewBuilder(schema)
+	b := NewBuilder()
 	b.MarkChanges(before, after)
 	bits, err := b.Bits(struct{}{})
 	require.NoError(t, err)
