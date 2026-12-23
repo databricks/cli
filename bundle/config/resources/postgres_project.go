@@ -5,7 +5,6 @@ import (
 	"net/url"
 
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/workspaceurls"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/marshal"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
@@ -40,8 +39,9 @@ type PostgresProject struct {
 
 	Permissions []Permission `json:"permissions,omitempty"`
 
-	// Uid holds the project's uid loaded from state, used only to build the URL: the workspace UI
-	// opens a project by its uid, not by its name.
+	// Uid holds the project's uid loaded from state, used only to build URLs: the workspace UI
+	// opens a project by its uid, not by its name. InitializeURLs reads it from the API when empty,
+	// as it is for state written by an older CLI or the Terraform engine.
 	Uid string `json:"uid,omitempty" bundle:"internal"`
 }
 
@@ -75,18 +75,6 @@ func (p *PostgresProject) GetName() string {
 	return p.DisplayName
 }
 
-// GetURL reports no URL for a project whose state has no uid yet (written by an older CLI), rather
-// than showing it as not deployed; its next deploy records the uid.
-func (p *PostgresProject) GetURL() (string, bool) {
-	if p.ID != "" && p.Uid == "" {
-		return "", false
-	}
-	return p.URL, true
-}
-
-func (p *PostgresProject) InitializeURL(baseURL url.URL) {
-	if p.Uid == "" {
-		return
-	}
-	p.URL = workspaceurls.PostgresProjectURL(baseURL, p.Uid)
+// UID-backed URLs are set by the InitializeURLs mutator.
+func (p *PostgresProject) InitializeURL(_ url.URL) {
 }

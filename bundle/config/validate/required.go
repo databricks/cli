@@ -49,18 +49,9 @@ func warnForMissingFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostic
 // WalkMissingRequiredFields calls fn for every field that the Go SDK / OpenAPI spec
 // marks as required of the value at p in root and that the value leaves out.
 func WalkMissingRequiredFields(root dyn.Value, fn func(p dyn.Path, v dyn.Value, field string)) error {
-	// Generate prefix tree for all required fields.
-	trie := &dyn.TrieNode{}
-	for k := range generated.RequiredFields {
-		pattern, err := dyn.NewPatternFromString(k)
-		if err != nil {
-			return fmt.Errorf("invalid pattern %q for required field validation: %w", k, err)
-		}
-
-		err = trie.Insert(pattern)
-		if err != nil {
-			return fmt.Errorf("failed to insert pattern %q into trie: %w", k, err)
-		}
+	trie, err := requiredTrie()
+	if err != nil {
+		return err
 	}
 
 	return dyn.WalkReadOnly(root, func(p dyn.Path, v dyn.Value) error {

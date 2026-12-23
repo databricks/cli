@@ -1,0 +1,13 @@
+bundle:
+  name: my_project
+
+sync: {paths: []} # don't need to copy files
+
+python:
+  resources:
+    - "resources:load_resources"
+
+# Copied into the secret scope defined in Python, where it fails with a principal error:
+# no separate warning for the top-level entry.
+permissions:
+  - level: CAN_VIEW
