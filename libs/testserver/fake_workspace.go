@@ -28,6 +28,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/computemigrations"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
+	"github.com/databricks/databricks-sdk-go/service/dataclassification"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/disasterrecovery"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
@@ -381,6 +382,14 @@ type FakeWorkspace struct {
 
 	// RegisteredModelVersions holds the versions registered on each model, keyed by its modelKey.
 	RegisteredModelVersions map[string]registeredModelVersions
+
+	CatalogConfigs map[string]dataclassification.CatalogConfig
+	KafkaConfigs   map[string]ml.KafkaConfig
+	Streams        map[string]ml.Stream
+	// Only standalone features live here. Set members live in MaterializationSets.
+	MaterializedFeatures map[string]ml.MaterializedFeature
+	OnlineStores         map[string]ml.OnlineStore
+	PublishedTables      map[string]publishedTable
 
 	Features              map[string]ml.Feature
 	ServingEndpoints      map[string]serving.ServingEndpointDetailed
@@ -853,6 +862,12 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		McpServices:           map[string]catalog.McpService{},
 		McpUserCredentials:    map[string]catalog.McpServiceUserMappedCredential{},
 		ModelProviderServices: map[string]catalog.ModelProviderService{},
+		CatalogConfigs:        map[string]dataclassification.CatalogConfig{},
+		KafkaConfigs:          map[string]ml.KafkaConfig{},
+		Streams:               map[string]ml.Stream{},
+		MaterializedFeatures:  map[string]ml.MaterializedFeature{},
+		OnlineStores:          map[string]ml.OnlineStore{},
+		PublishedTables:       map[string]publishedTable{},
 		Features:              map[string]ml.Feature{},
 		MaterializationSets:   map[string]ml.MaterializationSet{},
 		Operations:            map[string]ml.Operation{},
