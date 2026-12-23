@@ -134,6 +134,32 @@ func (s *FakeWorkspace) moveRegisteredModel(oldFullName string, model catalog.Re
 	return model
 }
 
+func listRegisteredModels(req Request) any {
+	s := req.Workspace
+	defer s.LockUnlock()()
+
+	query := req.URL.Query()
+	cat, schema := query.Get("catalog_name"), query.Get("schema_name")
+	if (cat == "") != (schema == "") {
+		return invalidParameter("Specify catalog_name and schema_name together.")
+	}
+	page, next, invalid := pageUC(req, s.RegisteredModels,
+		func(m catalog.RegisteredModelInfo) bool {
+			return (cat == "" || inUCSchema(m.CatalogName, m.SchemaName, cat, schema)) &&
+				(!m.BrowseOnly || query.Get("include_browse") == "true")
+		})
+	if invalid != nil {
+		return *invalid
+	}
+	for i := range page {
+		page[i].Aliases = nil
+	}
+	return catalog.ListRegisteredModelsResponse{
+		RegisteredModels: page,
+		NextPageToken:    next,
+	}
+}
+
 // RegisteredModelsGet mirrors UC, which lists a model's aliases only when include_aliases is set.
 func (s *FakeWorkspace) RegisteredModelsGet(req Request, fullName string) Response {
 	defer s.LockUnlock()()

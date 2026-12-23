@@ -1,0 +1,8 @@
+setup_tag
+rm -f "$OUT_REQUESTS"
+
+trace $CLI entity-tag-assignments get catalogs sales region
+trace musterr $CLI entity-tag-assignments get catalogs sales Region
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/entity-tag-assignments

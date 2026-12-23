@@ -51,6 +51,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
 	"github.com/databricks/databricks-sdk-go/service/sharing"
 	"github.com/databricks/databricks-sdk-go/service/sql"
+	"github.com/databricks/databricks-sdk-go/service/tags"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/databricks/databricks-sdk-go/service/zeroops"
@@ -306,6 +307,15 @@ type FakeWorkspace struct {
 	ZeroOpsAgents         map[string]zeroops.ZeroOpsAgent
 	ZeroOpsNotifications  map[string]zeroops.ZeroOpsAgentNotificationSubscription
 	SqlWarehouses         map[string]sql.GetWarehouseResponse
+	sqlQueries            map[string]sql.Query
+	sqlAlerts             map[string]sql.Alert
+	queryVisualizations   map[string][]sql.Visualization
+	tagPolicies           map[string]tags.TagPolicy
+	entityTags            map[string]catalog.EntityTagAssignment
+	workspaceTags         map[string]tags.TagAssignment
+	policies              map[string]catalog.PolicyInfo
+	accessDestinations    map[string][]catalog.NotificationDestination
+	principalSecrets      map[string]oauth2.SecretInfo
 	Alerts                map[string]sql.AlertV2
 	PurgedAlertIDs        map[string]bool
 	Experiments           map[string]ml.GetExperimentResponse
@@ -619,6 +629,10 @@ func apiError(statusCode int, errorCode, message string) Response {
 	}
 }
 
+func invalidParameter(message string) Response {
+	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", message)
+}
+
 // listChildren returns the items of a collection keyed by resource name whose name starts
 // with prefix, such as "accounts/abc/endpoints/", in name order.
 func listChildren[T any](collection map[string]T, prefix string) []T {
@@ -888,6 +902,15 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		DmsDeployments:            map[string]*DmsDeployment{},
 		DmsDeploymentNodes:        map[string]string{},
 		GitWebhookTriggers:        map[string]*fakeWebhookTrigger{},
+		sqlQueries:                map[string]sql.Query{},
+		sqlAlerts:                 map[string]sql.Alert{},
+		queryVisualizations:       map[string][]sql.Visualization{},
+		tagPolicies:               map[string]tags.TagPolicy{},
+		entityTags:                map[string]catalog.EntityTagAssignment{},
+		workspaceTags:             map[string]tags.TagAssignment{},
+		policies:                  map[string]catalog.PolicyInfo{},
+		accessDestinations:        map[string][]catalog.NotificationDestination{},
+		principalSecrets:          map[string]oauth2.SecretInfo{},
 		Alerts:                    map[string]sql.AlertV2{},
 		PurgedAlertIDs:            map[string]bool{},
 		DefaultWarehouseOverrides: map[string]sql.DefaultWarehouseOverride{},

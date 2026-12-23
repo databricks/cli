@@ -1,0 +1,5 @@
+$CLI catalogs create sales > LOG.catalog
+
+setup_tag() {
+    $CLI entity-tag-assignments create sales region catalogs --tag-value west > LOG.tag
+}

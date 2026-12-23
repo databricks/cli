@@ -1,0 +1,13 @@
+setup_alert
+$CLI alerts create --json "${ALERT/Low orders/Other}" > LOG.other
+rm -f "$OUT_REQUESTS"
+
+trace $CLI alerts list
+trace $CLI alerts list --page-size 1 -o json
+
+title "the list omits trashed alerts"
+$CLI alerts delete "$ID"
+trace $CLI alerts list -o json
+
+title "Recorded requests"
+trace print_requests.py --get //sql/alerts

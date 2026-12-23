@@ -1,0 +1,17 @@
+
+>>> [CLI] tag-policies delete-tag-policy region
+
+>>> musterr [CLI] tag-policies delete-tag-policy region
+Error: Tag policy not found: region
+
+=== Recorded requests
+
+>>> print_requests.py --get //tag-policies
+{
+  "method": "DELETE",
+  "path": "/api/2.1/tag-policies/region"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/tag-policies/region"
+}

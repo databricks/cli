@@ -1,0 +1,8 @@
+rm -f "$OUT_REQUESTS"
+
+trace $CLI rfa get-access-request-destinations catalog sales
+trace $CLI rfa get-access-request-destinations SCHEMA sales.orders
+trace musterr $CLI rfa get-access-request-destinations catalog missing
+
+title "Recorded requests"
+trace print_requests.py --get //rfa

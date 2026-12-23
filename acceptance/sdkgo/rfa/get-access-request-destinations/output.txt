@@ -1,0 +1,59 @@
+
+>>> [CLI] rfa get-access-request-destinations catalog sales
+{
+  "destination_source_securable": {
+    "full_name": "sales",
+    "type": "CATALOG"
+  },
+  "destinations": [
+    {
+      "destination_id": "team@example.test",
+      "destination_type": "EMAIL"
+    }
+  ],
+  "full_name": "sales",
+  "securable": {
+    "full_name": "sales",
+    "type": "CATALOG"
+  },
+  "securable_type": "CATALOG"
+}
+
+>>> [CLI] rfa get-access-request-destinations SCHEMA sales.orders
+{
+  "destination_source_securable": {
+    "full_name": "sales",
+    "type": "CATALOG"
+  },
+  "destinations": [
+    {
+      "destination_id": "team@example.test",
+      "destination_type": "EMAIL"
+    }
+  ],
+  "full_name": "sales.orders",
+  "securable": {
+    "full_name": "sales.orders",
+    "type": "SCHEMA"
+  },
+  "securable_type": "SCHEMA"
+}
+
+>>> musterr [CLI] rfa get-access-request-destinations catalog missing
+Error: Catalog 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //rfa
+{
+  "method": "GET",
+  "path": "/api/3.0/rfa/destinations/catalog/sales"
+}
+{
+  "method": "GET",
+  "path": "/api/3.0/rfa/destinations/SCHEMA/sales.orders"
+}
+{
+  "method": "GET",
+  "path": "/api/3.0/rfa/destinations/catalog/missing"
+}

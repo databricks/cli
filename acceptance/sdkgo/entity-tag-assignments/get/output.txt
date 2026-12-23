@@ -1,0 +1,25 @@
+
+>>> [CLI] entity-tag-assignments get catalogs sales region
+{
+  "entity_name": "sales",
+  "entity_type": "catalogs",
+  "tag_key": "region",
+  "tag_value": "west",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] entity-tag-assignments get catalogs sales Region
+Error: Tag not assigned: Region
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/entity-tag-assignments
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments/catalogs/sales/tags/region"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments/catalogs/sales/tags/Region"
+}
