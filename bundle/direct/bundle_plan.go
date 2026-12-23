@@ -106,6 +106,9 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 			if err != nil {
 				return fmt.Errorf("loading plan entry %s: %w", resourceKey, err)
 			}
+			if err := validatePostgresEndpointType(sv.Value); err != nil {
+				return fmt.Errorf("loading plan entry %s: %w", resourceKey, err)
+			}
 			b.StateCache.Store(resourceKey, sv)
 		}
 
