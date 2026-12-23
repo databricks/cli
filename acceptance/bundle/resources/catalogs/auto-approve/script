@@ -1,5 +1,6 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 envsubst < catalog.yml.tmpl > catalog.yml
+envsubst < schema.yml.tmpl > schema.yml
 
 CATALOG_NAME="test-catalog-${UNIQUE_NAME}"
 SCHEMA_NAME="test-schema-${UNIQUE_NAME}"
@@ -31,8 +32,12 @@ FILE_NAME="test-file-${UNIQUE_NAME}.txt"
 echo "Hello, world!" > $FILE_NAME
 trace $CLI fs cp "${FILE_NAME}" "dbfs:/Volumes/${CATALOG_NAME}/${SCHEMA_NAME}/${VOLUME_NAME}"
 
-title "Remove the UC catalog from the resource configuration."
+title "Remove the UC catalog while the schema still references it: deploy fails before uploading any files"
 trace rm catalog.yml
+trace musterr $CLI bundle deploy
+
+title "Remove the schema too"
+trace rm schema.yml
 
 title "Try to redeploy the bundle - should fail without --auto-approve"
-trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
