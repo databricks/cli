@@ -1,0 +1,18 @@
+create_environment team-cpu CPU
+create_environment team-gpu GPU
+rm -f "$OUT_REQUESTS"
+
+trace $CLI environments get-default-workspace-base-environment \
+    default-workspace-base-environment
+
+title "After setting both defaults"
+$CLI environments update-default-workspace-base-environment \
+    default-workspace-base-environment \
+    cpu_workspace_base_environment,gpu_workspace_base_environment \
+    --cpu-workspace-base-environment workspace-base-environments/team-cpu \
+    --gpu-workspace-base-environment workspace-base-environments/team-gpu > LOG.defaults
+trace $CLI environments get-default-workspace-base-environment \
+    default-workspace-base-environment
+
+title "Recorded requests"
+trace print_requests.py --get //environments

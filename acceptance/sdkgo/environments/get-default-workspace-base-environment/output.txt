@@ -1,0 +1,37 @@
+
+>>> [CLI] environments get-default-workspace-base-environment default-workspace-base-environment
+{
+  "name": "default-workspace-base-environment"
+}
+
+=== After setting both defaults
+
+>>> [CLI] environments get-default-workspace-base-environment default-workspace-base-environment
+{
+  "cpu_workspace_base_environment": "workspace-base-environments/team-cpu",
+  "gpu_workspace_base_environment": "workspace-base-environments/team-gpu",
+  "name": "default-workspace-base-environment"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //environments
+{
+  "method": "GET",
+  "path": "/api/environments/v1/default-workspace-base-environment"
+}
+{
+  "method": "PATCH",
+  "path": "/api/environments/v1/default-workspace-base-environment",
+  "q": {
+    "update_mask": "cpu_workspace_base_environment,gpu_workspace_base_environment"
+  },
+  "body": {
+    "cpu_workspace_base_environment": "workspace-base-environments/team-cpu",
+    "gpu_workspace_base_environment": "workspace-base-environments/team-gpu"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/environments/v1/default-workspace-base-environment"
+}

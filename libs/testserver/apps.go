@@ -194,6 +194,7 @@ func (s *FakeWorkspace) AppsCreateDeployment(req Request, name string) Response 
 		deployment.EnvVars[i] = apps.EnvVar{Name: ev.Name}
 	}
 
+	s.recordAppFindings(name, &deployment)
 	app.ActiveDeployment = &deployment
 	app.DefaultSourceCodePath = deployment.SourceCodePath
 	s.Apps[name] = app

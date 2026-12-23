@@ -1,0 +1,10 @@
+deploy_dashboard
+# Findings belong to the deployed version even after its source is gone.
+MSYS_NO_PATHCONV=1 $CLI workspace delete /Workspace/dashboard/app.py
+rm -f "$OUT_REQUESTS"
+
+trace $CLI apps list-app-deployment-scan-findings "$PARENT" --page-size 1 -o json
+trace musterr $CLI apps list-app-deployment-scan-findings apps/dashboard/deployments/bad
+
+title "Recorded requests"
+trace print_requests.py --get //apps

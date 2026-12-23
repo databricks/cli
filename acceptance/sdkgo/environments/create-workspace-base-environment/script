@@ -1,8 +1,10 @@
 title "with --no-wait, the command starts the operation and gets it once"
-trace $CLI environments create-workspace-base-environment "Team env" --workspace-base-environment-id env-1 --no-wait
+MSYS_NO_PATHCONV=1 trace $CLI environments create-workspace-base-environment "Team env" \
+    --workspace-base-environment-id env-1 --filepath /Workspace/team.yml --no-wait
 
 title "without --no-wait, the command waits for the operation and prints the environment"
-trace $CLI environments create-workspace-base-environment "Team env" --workspace-base-environment-id env-1
+MSYS_NO_PATHCONV=1 trace $CLI environments create-workspace-base-environment "Data env" \
+    --workspace-base-environment-id env-2 --filepath /Workspace/data.yml
 
 title "Recorded requests"
 trace print_requests.py --get //environments
