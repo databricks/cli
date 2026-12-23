@@ -327,6 +327,7 @@ func (s *FakeWorkspace) MarketplaceInstallationsDelete(listingID, installationID
 	defer s.LockUnlock()()
 	installation, ok := s.MarketplaceInstallations[installationID]
 	if !ok || installation.ListingId != listingID {
+		// The API's delete words its not-found unlike update's, with "Id" and a period.
 		return marketplaceNotFound(fmt.Sprintf(
 			"Installation Id %s is not found.", installationID))
 	}
