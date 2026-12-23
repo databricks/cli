@@ -875,9 +875,13 @@ type appCreateScript struct {
 	gets    []any
 	// transport, if set, sits under the client's tracked transport, as in createTestFeature.
 	transport http.RoundTripper
+	// thumbnail is the app's thumbnail in the config.
+	thumbnail string
 
 	createCount int
 	getCount    int
+	// thumbnails are the thumbnails uploaded.
+	thumbnails []string
 }
 
 func (s *appCreateScript) doCreate(t *testing.T) (string, error) {
@@ -892,6 +896,13 @@ func (s *appCreateScript) doCreate(t *testing.T) (string, error) {
 		require.LessOrEqual(t, s.getCount, len(s.gets), "unexpected get request")
 		return s.gets[s.getCount-1]
 	})
+	server.Handle("PATCH", "/api/2.0/apps/{name}/thumbnail", func(req testserver.Request) any {
+		var body apps.UpdateAppThumbnailRequest
+		require.NoError(t, json.Unmarshal(req.Body, &body))
+		require.NotNil(t, body.AppThumbnail)
+		s.thumbnails = append(s.thumbnails, body.AppThumbnail.Thumbnail)
+		return apps.App{Name: req.Vars["name"]}
+	})
 	testserver.AddDefaultHandlers(server)
 
 	cfg := &databricks.Config{Host: server.URL, Token: "testtoken", HTTPTransport: s.transport}
@@ -902,7 +913,7 @@ func (s *appCreateScript) doCreate(t *testing.T) (string, error) {
 	require.NoError(t, err)
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
-	name, _, err := createLikeDeploy[AppRemote](t, ctx, "apps", client, &AppState{Name: "test-app"})
+	name, _, err := createLikeDeploy[AppRemote](t, ctx, "apps", client, &AppState{Name: "test-app", Thumbnail: s.thumbnail})
 	return name, err
 }
 
@@ -1039,4 +1050,19 @@ func TestAppDoCreate_UsesAppALandedCanceledCreateMadeAfterDeletionWait(t *testin
 	assert.Equal(t, "test-app", name)
 	assert.Equal(t, 2, s.createCount)
 	assert.Equal(t, 2, s.getCount)
+}
+
+func TestAppDoCreate_UploadsThumbnailOfRecoveredApp(t *testing.T) {
+	// The timed-out create was applied: recovery uses the app, and uploads the thumbnail that
+	// DoCreate would have uploaded after the create.
+	s := &appCreateScript{
+		creates:   []any{appTimeout},
+		gets:      []any{testApp(time.Now(), apps.ComputeStateStopped)},
+		thumbnail: "aW1hZ2U=",
+	}
+	name, err := s.doCreate(t)
+	require.NoError(t, err)
+	assert.Equal(t, "test-app", name)
+	assert.Equal(t, 1, s.createCount)
+	assert.Equal(t, []string{"aW1hZ2U="}, s.thumbnails)
 }
