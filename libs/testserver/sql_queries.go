@@ -176,6 +176,8 @@ func createSQLAlert(req Request) any {
 		return *conflict
 	}
 	now := nextTimestamp()
+	// The API defaults notify_on_ok to true. ForceSendFields records an explicit false.
+	notifyOnOK := a.NotifyOnOk || !slices.Contains(a.ForceSendFields, "NotifyOnOk")
 	alert := sql.Alert{
 		Id:                 nextUUID(),
 		DisplayName:        name,
@@ -184,7 +186,7 @@ func createSQLAlert(req Request) any {
 		ParentPath:         a.ParentPath,
 		CustomBody:         a.CustomBody,
 		CustomSubject:      a.CustomSubject,
-		NotifyOnOk:         a.NotifyOnOk || !slices.Contains(a.ForceSendFields, "NotifyOnOk"),
+		NotifyOnOk:         notifyOnOK,
 		SecondsToRetrigger: a.SecondsToRetrigger,
 		ForceSendFields:    a.ForceSendFields,
 		LifecycleState:     sql.LifecycleStateActive,

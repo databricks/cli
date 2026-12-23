@@ -107,9 +107,15 @@ func tagByKey[T any](req Request, assignments map[string]T, prefix string) any {
 	return assignment
 }
 
-// UC entity names are case insensitive. Tag keys are case sensitive.
-func entityTagPrefix(kind, name string) string {
-	return kind + "/" + strings.ToLower(name) + "/"
+// Tag assignments name their UC type in the plural, such as "model-services".
+func entityKind(entityType string) string {
+	singular := strings.TrimSuffix(entityType, "s")
+	return strings.ReplaceAll(strings.ToUpper(singular), "-", "_")
+}
+
+func entityTags(req Request) map[string]catalog.EntityTagAssignment {
+	key := grantsKey(entityKind(req.Vars["type"]), req.Vars["entity"])
+	return valueOrZero(req.Workspace.ucMetadata[key]).tags
 }
 
 func createEntityTag(req Request) any {
@@ -123,8 +129,7 @@ func createEntityTag(req Request) any {
 	if tag.EntityType == "" || tag.EntityName == "" {
 		return invalidParameter("An entity type and name are required.")
 	}
-	singular := strings.TrimSuffix(tag.EntityType, "s")
-	kind := strings.ReplaceAll(strings.ToUpper(singular), "-", "_")
+	kind := entityKind(tag.EntityType)
 	missing := s.checkSecurable(catalog.SecurableType(kind), tag.EntityName)
 	if missing != nil {
 		return *missing
@@ -132,14 +137,14 @@ func createEntityTag(req Request) any {
 	if !s.validTag(tag.TagKey, tag.TagValue) {
 		return invalidParameter("Invalid tag key or value: " + tag.TagKey)
 	}
-	key := entityTagPrefix(tag.EntityType, tag.EntityName) + tag.TagKey
-	if _, exists := s.entityTags[key]; exists {
+	assignments := s.metadataForWrite(grantsKey(kind, tag.EntityName)).tags
+	if _, exists := assignments[tag.TagKey]; exists {
 		return tagConflict(tag.TagKey)
 	}
 	now := time.UnixMilli(req.nowMilli()).UTC()
 	tag.UpdateTime = sdktime.New(now)
 	tag.UpdatedBy = s.CurrentUser().UserName
-	s.entityTags[key] = tag
+	assignments[tag.TagKey] = tag
 	return tag
 }
 
@@ -147,16 +152,14 @@ func entityTagByKey(req Request) any {
 	s := req.Workspace
 	defer s.LockUnlock()()
 
-	prefix := entityTagPrefix(req.Vars["type"], req.Vars["entity"])
-	return tagByKey(req, s.entityTags, prefix)
+	return tagByKey(req, entityTags(req), "")
 }
 
 func listEntityTags(req Request) any {
 	s := req.Workspace
 	defer s.LockUnlock()()
 
-	prefix := entityTagPrefix(req.Vars["type"], req.Vars["entity"])
-	page, next, invalid := pageUCItems(req, listChildren(s.entityTags, prefix))
+	page, next, invalid := pageUC(req, entityTags(req), nil)
 	if invalid != nil {
 		return *invalid
 	}

@@ -2,7 +2,6 @@ package testserver
 
 import (
 	"encoding/json"
-	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
@@ -30,11 +29,7 @@ func updateAccessDestinations(req Request) any {
 	}
 	// The API replaces all direct destinations regardless of the update mask.
 	key := grantsKey(string(target.Type), target.FullName)
-	if len(body.Destinations) == 0 {
-		delete(s.accessDestinations, key)
-	} else {
-		s.accessDestinations[key] = body.Destinations
-	}
+	s.metadataForWrite(key).destinations = body.Destinations
 	return s.destinationsFor(target)
 }
 
@@ -59,13 +54,14 @@ func (s *FakeWorkspace) destinationsFor(
 	}
 	for _, scope := range securableHierarchy(target) {
 		key := grantsKey(string(scope.Type), scope.FullName)
-		if destinations, ok := s.accessDestinations[key]; ok {
-			result.Destinations = destinations
+		if data := s.ucMetadata[key]; data != nil && len(data.destinations) > 0 {
+			result.Destinations = data.destinations
 			result.DestinationSourceSecurable = &scope
 			break
 		}
 		if scope.Type == catalog.SecurableTypeCatalog {
-			owner := s.Catalogs[strings.ToLower(scope.FullName)].Owner
+			cat, _ := lookupSecurable(s.Catalogs, scope.FullName)
+			owner := cat.Owner
 			if owner != "" {
 				result.Destinations = []catalog.NotificationDestination{{
 					DestinationType:    catalog.DestinationTypeEmail,

@@ -1,5 +1,6 @@
 setup_alert
-$CLI alerts create --json "${ALERT/Low orders/Other}" > LOG.other
+OTHER=$(jq -c '.alert.display_name = "Other" | del(.alert.notify_on_ok)' <<< "$ALERT")
+$CLI alerts create --json "$OTHER" > LOG.other
 rm -f "$OUT_REQUESTS"
 
 trace $CLI alerts list

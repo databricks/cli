@@ -6,5 +6,9 @@ trace $CLI alerts-v2 list-alerts
 trace $CLI alerts-v2 list-alerts --page-size 1 -o json
 trace musterr $CLI alerts-v2 list-alerts --page-token invalid
 
+title "the list omits trashed alerts"
+$CLI alerts-v2 trash-alert "$ID"
+trace $CLI alerts-v2 list-alerts -o json
+
 title "Recorded requests"
 trace print_requests.py --get //alerts

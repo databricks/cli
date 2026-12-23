@@ -13,6 +13,7 @@ func createPrincipalSecret(req Request) any {
 	if err := json.Unmarshal(req.Body, &body); err != nil {
 		return invalidParameter(err.Error())
 	}
+	// The service principal secrets API defaults to 730 days.
 	lifetime := 730 * 24 * time.Hour
 	if body.Lifetime != "" {
 		duration, err := time.ParseDuration(body.Lifetime)
