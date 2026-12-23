@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/calladapt"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -98,6 +99,23 @@ func TestWithResourceConfig(t *testing.T) {
 	cfg.ImportOnPlan = true
 	_, err = jobs.WithResourceConfig(&cfg)
 	assert.EqualError(t, err, "import_on_plan requires IDFromState")
+
+	volumes, err := NewAdapter(SupportedResources["volumes"], "volumes", nil)
+	require.NoError(t, err)
+	volumeID := structpath.MustParsePath("volume_id")
+	require.True(t, volumes.IsInternalIDField(volumeID))
+	cfg = *volumes.ResourceConfig()
+	cfg.InternalIDField = ""
+	changed, err = volumes.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	assert.False(t, changed.IsInternalIDField(volumeID))
+	assert.True(t, volumes.IsInternalIDField(volumeID))
+
+	// Volumes have no DoReadEtag, which require_etag makes required.
+	cfg = *volumes.ResourceConfig()
+	cfg.RequireEtag = true
+	_, err = volumes.WithResourceConfig(&cfg)
+	assert.ErrorContains(t, err, "require_etag: ")
 }
 
 // TestInitAllAllocs guards the per-process caching in NewAdapter: before it, InitAll redid the
