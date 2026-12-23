@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"path"
 	"strings"
+	"sync"
 	"time"
 	"uuid"
 
 	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
@@ -46,12 +48,30 @@ func prospectiveLaunchPaths(ctx context.Context, w *databricks.WorkspaceClient, 
 	if err != nil {
 		return "", "", "", err
 	}
+	launchDir := launchDirFor(base, cfg)
+	return base, launchDir, path.Join(launchDir, commandScriptName), nil
+}
+
+// workspaceDirOverride returns the configured workspace home, or "" when the home
+// comes from the current user, which takes a Me call.
+func workspaceDirOverride(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
+	if override := env.Get(ctx, airio.UserWorkspaceDirEnv); override != "" {
+		return override, nil
+	}
+	override, err := airio.ProfileValue(w.Config, "databricks_internal_user_workspace_dir")
+	if err != nil {
+		return "", fmt.Errorf("failed to read selected profile: %w", err)
+	}
+	return override, nil
+}
+
+// launchDirFor returns a new launch dir for cfg under base.
+func launchDirFor(base string, cfg *runConfig) string {
 	runName := ""
 	if cfg.MLflowRunName != nil {
 		runName = *cfg.MLflowRunName
 	}
-	launchDir := cliLaunchDir(base, cfg.ExperimentName, runName)
-	return base, launchDir, path.Join(launchDir, commandScriptName), nil
+	return cliLaunchDir(base, cfg.ExperimentName, runName)
 }
 
 // launchIndexComponent names the local cache that maps a staged file set to the
@@ -66,20 +86,27 @@ const (
 // can set it to zero.
 var launchClockSkew = time.Second
 
-// launchIndexEntry is what the index remembers for a staged file set.
-type launchIndexEntry struct {
-	// Dir is the launch dir that holds the files.
-	Dir string `json:"dir"`
-	// UploadedAt is the local time, in Unix milliseconds, when the upload finished.
-	UploadedAt int64 `json:"uploaded_at"`
-}
-
-// launchIndexKey identifies a staged file set: the workspace, the user's home it
-// is staged under, and a hash of the files' names and bytes.
+// launchIndexKey identifies a staged file set on a workspace: the host and a hash
+// of the files' names and bytes. The home is not part of the key, because a
+// relaunch must find the record before Me has named the user.
 type launchIndexKey struct {
 	Host    string
-	Base    string
 	Content string
+}
+
+// launchIndexRecord is what the index holds for one staged file set: the entry of
+// each home that uploaded it, and the home of the latest upload. A speculative
+// check starts on Last's dir before Me. Homes keeps each identity's dir, so
+// identities that alternate on one machine do not discard each other's entries.
+type launchIndexRecord struct {
+	Last  string                      `json:"last"`
+	Homes map[string]launchIndexEntry `json:"homes"`
+}
+
+// launchIndexEntry is one home's launch dir and when its upload finished.
+type launchIndexEntry struct {
+	Dir        string `json:"dir"`
+	UploadedAt int64  `json:"uploaded_at"` // Unix milliseconds, local clock
 }
 
 func newLaunchIndex(ctx context.Context) *cache.Cache {
@@ -121,6 +148,78 @@ func launchFilesStaged(ctx context.Context, w *databricks.WorkspaceClient, dir s
 		})
 	}
 	return group.Wait() == nil
+}
+
+// launchChecks runs the checks for one launch dir in the background: a probe of
+// whether it already holds the files (only when probe is set), the dry-run
+// validation of its command path, and the workspace ID for the run link. They are
+// reads and a stateless dry run, so they may run before Me confirms the user name
+// that produced the dir. abort discards them, and waits for their requests to stop.
+type launchChecks struct {
+	cancel       context.CancelFunc
+	wg           sync.WaitGroup
+	probeDone    chan struct{}
+	validateDone chan struct{}
+	idDone       chan struct{}
+
+	isStaged    bool
+	unavailable bool
+	validateErr error
+	workspaceID int64
+}
+
+func startLaunchChecks(ctx context.Context, w *databricks.WorkspaceClient, cfg *runConfig, items []uploadItem, dir string, uploadedAt int64, probe bool, token string) *launchChecks {
+	checksCtx, cancel := context.WithCancel(ctx)
+	c := &launchChecks{
+		cancel:       cancel,
+		probeDone:    make(chan struct{}),
+		validateDone: make(chan struct{}),
+		idDone:       make(chan struct{}),
+	}
+	c.wg.Add(3)
+	go func() {
+		defer c.wg.Done()
+		defer close(c.probeDone)
+		if probe {
+			c.isStaged = launchFilesStaged(checksCtx, w, dir, items, uploadedAt)
+		}
+	}()
+	go func() {
+		defer c.wg.Done()
+		defer close(c.validateDone)
+		c.unavailable, c.validateErr = preflightValidate(checksCtx, w, cfg, path.Join(dir, commandScriptName), submittedContainers(cfg, dir), token)
+	}()
+	go func() {
+		defer c.wg.Done()
+		defer close(c.idDone)
+		c.workspaceID = workspaceIDForRunLink(checksCtx, w)
+	}()
+	return c
+}
+
+// staged waits for the probe and reports whether every file is already in place.
+// It is false when no probe was started.
+func (c *launchChecks) staged() bool {
+	<-c.probeDone
+	return c.isStaged
+}
+
+// validated waits for the dry run and the workspace ID. The unavailable result
+// means the validation endpoint could not answer, which is fail-open.
+func (c *launchChecks) validated() (unavailable bool, workspaceID int64, err error) {
+	<-c.validateDone
+	<-c.idDone
+	return c.unavailable, c.workspaceID, c.validateErr
+}
+
+// abort cancels the checks and waits for them to stop. It is safe to call more
+// than once, and on a nil receiver.
+func (c *launchChecks) abort() {
+	if c == nil {
+		return
+	}
+	c.cancel()
+	c.wg.Wait()
 }
 
 // ensureExperimentDirectory creates experimentDir if it is missing, matching the
