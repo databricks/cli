@@ -1,0 +1,26 @@
+git-repo-init
+git remote add origin https://github.com/acme/repo
+
+$CLI bundle deployment auto-deploy create >> LOG.setup 2>&1
+$CLI bundle deployment auto-deploy create -t prod >> LOG.setup 2>&1
+rm "$OUT_REQUESTS"
+
+title "Without a terminal, delete needs --auto-approve, and sends nothing first"
+trace musterr $CLI bundle deployment auto-deploy delete
+# No request was recorded since the setup removed the file.
+test ! -e "$OUT_REQUESTS"
+
+title "Deleting the target's trigger leaves the other target's"
+trace $CLI bundle deployment auto-deploy delete --auto-approve
+print_requests.py //git-webhooks
+trace $CLI bundle deployment auto-deploy list
+
+# The first DELETE is applied and only its response is lost, so the retry finds nothing to delete.
+title "A retried delete sends its body again"
+fault.py --after-handler --body-contains deployment_mode "DELETE /api/2.0/git-webhooks/trigger" 503 0 1 TEMPORARILY_UNAVAILABLE
+trace $CLI bundle deployment auto-deploy delete -t prod --auto-approve
+print_requests.py //git-webhooks
+trace $CLI bundle deployment auto-deploy list
+
+title "A target without a trigger"
+trace musterr $CLI bundle deployment auto-deploy delete --auto-approve

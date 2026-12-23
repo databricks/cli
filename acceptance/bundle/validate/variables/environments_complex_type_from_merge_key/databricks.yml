@@ -1,0 +1,20 @@
+# The root variable gets "type: complex" through a merge key; a map override under the
+# deprecated "environments" is then a value of that complex variable.
+bundle:
+  name: complex-type-from-merge-key
+
+x-complex: &complex
+  type: complex
+
+variables:
+  c:
+    <<: *complex
+    default:
+      k: 0
+
+environments:
+  dev:
+    default: true
+    variables:
+      c:
+        k: 1

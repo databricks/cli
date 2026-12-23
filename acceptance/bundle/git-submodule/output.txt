@@ -1,0 +1,12 @@
+
+>>> cat .git
+gitdir: ../.git/modules/sub
+
+>>> [CLI] bundle validate -o json
+{
+  "actual_branch": "main",
+  "branch": "main",
+  "bundle_root_path": ".",
+  "commit": "[SUB_COMMIT]",
+  "origin_url": "https://github.com/databricks/cli"
+}

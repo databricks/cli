@@ -33,7 +33,7 @@ resources:
       postgres_database: app_db
       role: ${resources.postgres_roles.owner.id}
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 create postgres_branches.main
 create postgres_databases.my_database
 create postgres_projects.my_project
@@ -42,6 +42,7 @@ create postgres_roles.owner
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
+Bundle "deploy-postgres-database-recreate-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-database-recreate-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-database-recreate-[UNIQUE_NAME]/default/files...
 Created postgres_branches.main
 Created postgres_databases.my_database
@@ -137,7 +138,7 @@ resources:
       postgres_database: app_db
       role: ${resources.postgres_roles.owner.id}
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 recreate postgres_databases.my_database
 
 Plan: 1 to add, 0 to change, 1 to delete, 3 unchanged

@@ -4,6 +4,7 @@ trace remote_tree
 
 title "New file"
 touch src/foo.txt
+set_mtime "2026-01-01 00:00:00.0" src/foo.txt
 sync_once
 trace remote_tree
 trace remote_content foo.txt
@@ -12,11 +13,13 @@ trace snapshot_target
 
 title "Write to file"
 echo '{"statement": "Mi Gente"}' > src/foo.txt
+set_mtime "2026-01-01 00:01:00.0" src/foo.txt
 sync_once
 trace remote_content foo.txt
 
 title "Write again"
 echo '{"statement": "Young Dumb & Broke"}' > src/foo.txt
+set_mtime "2026-01-01 00:02:00.0" src/foo.txt
 sync_once
 trace remote_content foo.txt
 

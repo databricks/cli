@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
@@ -296,6 +298,11 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				if err != nil {
 					return withCategory(err, protos.AitoolsErrorCategoryInvalidFlags)
 				}
+				if scope == installer.ScopeProject {
+					if inHome, homeErr := isHomeScopeCollision(ctx); homeErr == nil && inHome {
+						return withCategory(errors.New("cannot use --scope=project in the home directory because it shares the global skills directory; use --scope=global or run from a project directory"), protos.AitoolsErrorCategoryInvalidFlags)
+					}
+				}
 			}
 
 			// Recovery steps repeat this run with the choices made so far, so a
@@ -345,6 +352,13 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 					return withRecovery(ctx, rerun, err)
 				}
 				rerun.scope = scope
+			}
+			if scope == installer.ScopeGlobal {
+				if globalDir, dirErr := installer.GlobalSkillsDir(ctx); dirErr == nil {
+					if existing, loadErr := installer.LoadState(globalDir); loadErr == nil && existing != nil && existing.Scope == installer.ScopeProject {
+						return withCategory(errors.New("project-scoped skills are already installed in the home directory; run 'databricks aitools uninstall --scope=project' before installing globally"), protos.AitoolsErrorCategoryInvalidFlags)
+					}
+				}
 			}
 			opts.Scope = scope
 			funnel.setScope(scope)
@@ -493,15 +507,20 @@ func selectAgents(ctx context.Context, scope string, skillsOnly, interactive boo
 
 	var selected []*agents.Agent
 	for _, a := range agents.Registry {
-		detected := a.Detected(ctx)
-		if !skillsOnly {
-			detected = detected || a.HasBinary(ctx)
-		}
-		if detected {
+		if agentFound(ctx, a, skillsOnly) {
 			selected = append(selected, a)
 		}
 	}
 	return selected, nil
+}
+
+// agentFound reports whether a is detected in this mode: by its config dir, or
+// also by its CLI on PATH unless the run is --skills-only.
+func agentFound(ctx context.Context, a *agents.Agent, skillsOnly bool) bool {
+	if skillsOnly {
+		return a.Detected(ctx)
+	}
+	return a.Detected(ctx) || a.HasBinary(ctx)
 }
 
 // agentChoices builds the interactive picker rows. Every detected agent is shown
@@ -569,7 +588,7 @@ func agentStateLabel(s agents.DisplayState) string {
 	}
 }
 
-func defaultPromptAgentSelection(_ context.Context, scope string, choices []agentChoice) ([]*agents.Agent, error) {
+func defaultPromptAgentSelection(ctx context.Context, scope string, choices []agentChoice) ([]*agents.Agent, error) {
 	options := make([]huh.Option[string], 0, len(choices))
 	byName := make(map[string]*agents.Agent, len(choices))
 	for _, c := range choices {
@@ -623,7 +642,7 @@ type pickerModel struct {
 func (p *pickerModel) Init() tea.Cmd { return p.form.Init() }
 
 func (p *pickerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if key, ok := msg.(tea.KeyMsg); ok && key.Type == tea.KeyEsc && (p.searching == nil || !p.searching()) {
+	if key, ok := msg.(tea.KeyPressMsg); ok && key.Code == tea.KeyEscape && (p.searching == nil || !p.searching()) {
 		p.canceled = true
 		return p, tea.Quit
 	}
@@ -641,12 +660,14 @@ func (p *pickerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // View draws nothing once Esc canceled the picker, so Esc leaves no picker on screen. Ctrl+C interrupts the program,
-// which keeps the last frame, as huh's Run does.
-func (p *pickerModel) View() string {
+// which keeps the last frame, as huh's Run does. It reports focus, as huh's Run does.
+func (p *pickerModel) View() tea.View {
 	if p.canceled {
-		return ""
+		return tea.NewView("")
 	}
-	return p.form.View()
+	v := tea.NewView(p.form.View())
+	v.ReportFocus = true
+	return v
 }
 
 // newPicker returns the program of form, whose search searching reports (nil for
@@ -659,11 +680,22 @@ func newPicker(form *huh.Form, searching func() bool) *pickerModel {
 }
 
 // runPicker runs the picker p and returns huh.ErrUserAborted when the user
-// cancels it, with Esc or Ctrl+C. It takes the program options huh's Run sets:
-// the picker draws on stderr, so a redirected stdout gets none of it, and
-// reports focus.
+// cancels it, with Esc or Ctrl+C. The picker draws on stderr, so a redirected
+// stdout gets none of it. runPicker takes no context, so its program passes no
+// cmdio.TeaContextOptions: Bubble Tea reads the process's environment, and an
+// MSYS2 pty or FakeTTY on stderr gets no window size.
 func runPicker(p *pickerModel) error {
-	_, err := tea.NewProgram(p, tea.WithOutput(os.Stderr), tea.WithReportFocus()).Run()
+	return runPickerWith(p, os.Stdin, os.Stderr)
+}
+
+// runPickerWith is runPicker reading keys from in and drawing on out, so tests
+// can drive a picker through pipes. Shift+Enter submits and Shift+Backspace
+// deletes, as in the forms run through cmdio.RunHuhField; the picker runs its
+// form in its own program, which would otherwise miss that filter. The program
+// is cmdio's, so on a terminal it also waits for the terminal's answers before
+// it quits.
+func runPickerWith(p *pickerModel, in io.Reader, out io.Writer) error {
+	_, err := cmdio.NewTeaProgram(p, in, out, cmdio.ShiftKeysAsPlain).Run()
 	return pickerError(p.canceled, err)
 }
 
@@ -1365,6 +1397,8 @@ func resolveAgentNames(_ context.Context, names string) ([]*agents.Agent, error)
 
 // printNoAgentsMessage prints the "no agents detected" message. Its commands
 // repeat rerun, so a named agent is set up in the scope and mode this run used.
+// It suggests --path only when no agent is found at all: an agent found but
+// not usable in this scope is better served by another scope.
 func printNoAgentsMessage(ctx context.Context, rerun installInvocation) {
 	// --skills-only detects an agent by its config dir only, not by its CLI.
 	found := "No supported coding agents found on PATH."
@@ -1376,6 +1410,29 @@ func printNoAgentsMessage(ctx context.Context, rerun installInvocation) {
 	cmdio.LogString(ctx, "Supported: "+strings.Join(agents.SupportedNames(), ", ")+".")
 	named, _ := commandText(runtime.GOOS, rerun, nil, "--agents=<name>")
 	cmdio.LogString(ctx, "Install one, then re-run "+rerunPhrase(runtime.GOOS, rerun)+". To set up an agent that was not detected, name it: "+named)
+	if slices.ContainsFunc(agents.Registry, func(a *agents.Agent) bool { return agentFound(ctx, a, rerun.skillsOnly) }) {
+		return
+	}
+	write := "To write the skill files to a directory instead, run: "
+	if !rerun.skillsOnly {
+		write = "To write raw skill files to a directory instead of installing the plugin, run: "
+	}
+	cmdio.LogString(ctx, write+pathCommand(runtime.GOOS, rerun))
+}
+
+// pathCommand is the --path command for rerun. It keeps only --skills and
+// --experimental, the flags --path uses: it ignores --scope and rejects
+// --skills-only. A --skills value that cannot be printed literally becomes a
+// placeholder, since the fallback phrase "your original install command" would
+// keep --skills-only.
+func pathCommand(goos string, rerun installInvocation) string {
+	inv := installInvocation{skills: rerun.skills, experimental: rerun.experimental}
+	if dir, ok := commandText(goos, inv, nil, "--path=<dir>"); ok {
+		return dir
+	}
+	inv.skills = ""
+	dir, _ := commandText(goos, inv, nil, "--skills=<names>", "--path=<dir>")
+	return dir
 }
 
 // storeInstallConsent records a global install as the user's consent to

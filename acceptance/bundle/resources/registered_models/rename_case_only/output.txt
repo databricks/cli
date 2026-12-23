@@ -2,6 +2,7 @@
 === Deploy a model with a lowercase name
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created registered_models.model1
 Created schemas.schema1
@@ -21,7 +22,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
         "label": "${resources.schemas.schema1.name}"
       }
     ],
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "new_state": {
       "value": {
         "catalog_name": "main",
@@ -49,7 +51,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
         "remote": "main.test_schema_[UNIQUE_NAME].mymodel"
       },
       "name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "id_changes",
         "old": "mymodel",
         "new": "MyModel",
@@ -131,7 +134,6 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   "path": "/api/2.1/unity-catalog/schemas/main.test_schema_[UNIQUE_NAME]",
   "body": {
     "comment": "",
-    "custom_max_retention_hours": 0,
     "new_name": "test_schema_renamed_[UNIQUE_NAME]"
   }
 }

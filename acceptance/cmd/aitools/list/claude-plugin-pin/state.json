@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "release": "v0.2.62",
+  "last_updated": "2026-12-07T00:00:00Z",
+  "skills": {},
+  "plugins": {
+    "claude-code": {
+      "marketplace": "claude-plugins-official",
+      "plugin": "databricks",
+      "scope": "user",
+      "version": "0.2.62"
+    }
+  }
+}

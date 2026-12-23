@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -279,6 +280,13 @@ func TestVolumeArtifactListAndDownload(t *testing.T) {
 	testserver.AddDefaultHandlers(server)
 
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+	_, err = w.Volumes.Create(t.Context(), catalog.CreateVolumeRequestContent{
+		CatalogName: "main",
+		SchemaName:  "default",
+		Name:        "logs",
+		VolumeType:  catalog.VolumeTypeManaged,
+	})
 	require.NoError(t, err)
 	fc, err := filer.NewFilesClient(t.Context(), w, "/Volumes/main/default/logs/root")
 	require.NoError(t, err)

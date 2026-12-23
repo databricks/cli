@@ -27,10 +27,12 @@ cat LOG.bitmap_err | contains.py '!panic:' '!internal error' > /dev/null
 
 $CLI bundle bitmap decode < LOG.bitmap > LOG.bitmap_decoded
 $CLI bundle bitmap decode -o json < LOG.bitmap > LOG.bitmap_decoded_json
-# --reinstall-package: the wheel's version does not change with the code, and uv would reuse a
-# cached install.
-uv run --isolated --no-project --reinstall-package databricks-bundles --with "$DATABRICKS_BUNDLES_WHEEL" -q python -m databricks.bundles._bitmap < LOG.bitmap > LOG.bitmap_decoded_python
-uv run --isolated --no-project --reinstall-package databricks-bundles --with "$DATABRICKS_BUNDLES_WHEEL" -q python -m databricks.bundles._bitmap -o json < LOG.bitmap > LOG.bitmap_decoded_python_json
+# databricks-bundles is pure Python without dependencies, so it runs from the wheel on PYTHONPATH.
+# `uv run --with ... --reinstall-package` re-queried the interpreter and rewrote uv's shared
+# interpreter cache on every call; with all variants running at once, that write failed now and
+# then on macOS ("Failed to query Python interpreter").
+PYTHONPATH="$DATABRICKS_BUNDLES_WHEEL" uv run --no-project -q python -m databricks.bundles._bitmap < LOG.bitmap > LOG.bitmap_decoded_python
+PYTHONPATH="$DATABRICKS_BUNDLES_WHEEL" uv run --no-project -q python -m databricks.bundles._bitmap -o json < LOG.bitmap > LOG.bitmap_decoded_python_json
 
 diff.py LOG.bitmap_text LOG.bitmap_decoded
 diff.py LOG.bitmap_json LOG.bitmap_decoded_json

@@ -1,0 +1,4 @@
+# Use account discovery for both account and workspace logins on the unified host.
+[[Server]]
+Pattern = "GET /.well-known/databricks-config"
+Response.Body = '{"account_id":"test-account","oidc_endpoint":"localhost/oidc/accounts/test-account"}'

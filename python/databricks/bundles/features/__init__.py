@@ -25,6 +25,9 @@ __all__ = [
     "DataSource",
     "DataSourceDict",
     "DataSourceParam",
+    "DatePartition",
+    "DatePartitionDict",
+    "DatePartitionParam",
     "DeltaTableSource",
     "DeltaTableSourceDict",
     "DeltaTableSourceParam",
@@ -112,6 +115,8 @@ __all__ = [
     "SawtoothWindow",
     "SawtoothWindowDict",
     "SawtoothWindowParam",
+    "SawtoothWindowStepPolicy",
+    "SawtoothWindowStepPolicyParam",
     "ScalarDataType",
     "ScalarDataTypeParam",
     "SdpSource",
@@ -195,6 +200,11 @@ from databricks.bundles.features._models.data_source import (
     DataSource,
     DataSourceDict,
     DataSourceParam,
+)
+from databricks.bundles.features._models.date_partition import (
+    DatePartition,
+    DatePartitionDict,
+    DatePartitionParam,
 )
 from databricks.bundles.features._models.delta_table_source import (
     DeltaTableSource,
@@ -336,6 +346,10 @@ from databricks.bundles.features._models.sawtooth_window import (
     SawtoothWindow,
     SawtoothWindowDict,
     SawtoothWindowParam,
+)
+from databricks.bundles.features._models.sawtooth_window_step_policy import (
+    SawtoothWindowStepPolicy,
+    SawtoothWindowStepPolicyParam,
 )
 from databricks.bundles.features._models.scalar_data_type import (
     ScalarDataType,

@@ -352,7 +352,7 @@ func consentCard(ctx context.Context, names []string) string {
 		"\n" +
 		"  Install Databricks AI tools for " + joinWithAnd(names) + ".\n" +
 		"\n" +
-		"  Skills update automatically with each new CLI version. To update plugins, run: " + cmdio.Bold(ctx, "databricks aitools update") + "\n" +
+		"  Skills update automatically. To update plugins, run: " + cmdio.Bold(ctx, "databricks aitools update") + "\n" +
 		"  To turn off automatic installs and updates: " + cmdio.Bold(ctx, "databricks aitools auto-install disable") + "\n"
 }
 
@@ -360,10 +360,12 @@ func consentCard(ctx context.Context, names []string) string {
 const consentQuestion = "  Install? " + consentHint
 
 // joinWithAnd joins names as a sentence lists them: "a", "a and b",
-// "a, b, and c". names is never empty: askAtLogin asks nothing when no
-// coding agent would get the tools.
+// "a, b, and c". askAtLogin asks nothing when no coding agent would get the
+// tools.
 func joinWithAnd(names []string) string {
 	switch len(names) {
+	case 0:
+		return ""
 	case 1:
 		return names[0]
 	case 2:

@@ -1,0 +1,17 @@
+
+>>> [CLI] clusters list-zones
+{
+  "default_zone": "us-west-2a",
+  "zones": [
+    "us-west-2a",
+    "us-west-2b"
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //clusters
+{
+  "method": "GET",
+  "path": "/api/2.1/clusters/list-zones"
+}

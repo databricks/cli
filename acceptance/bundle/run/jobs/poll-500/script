@@ -1,0 +1,24 @@
+trace $CLI bundle deploy
+replace_ids.py
+
+title "A 500 from GET jobs/runs/get after the first poll is retried, without repeating the progress lines"
+# The first poll prints the Run URL and RUNNING, so the restarted wait must not print them again.
+fault.py "GET /api/2.2/jobs/runs/get" 500 1 1 INTERNAL_ERROR
+trace $CLI bundle run foo
+
+title "A 500 on each read of the finished run's output is retried"
+# The first two polls return RUNNING and TERMINATED; the third GET reads the finished run.
+fault.py "GET /api/2.2/jobs/runs/get" 500 2 1 INTERNAL_ERROR
+fault.py "GET /api/2.2/jobs/runs/get-output" 500 0 1 INTERNAL_ERROR
+trace $CLI bundle run foo
+
+title "--no-wait: a 500 from GET jobs/runs/get after the run started is retried"
+fault.py "GET /api/2.2/jobs/runs/get" 500 0 1 INTERNAL_ERROR
+trace $CLI bundle run foo --no-wait
+
+title "--restart: a 500 while waiting for the canceled run is retried, then the new run starts"
+# A run started by jobs run-now --no-wait stays active until something polls it, so --restart
+# cancels it and polls GET jobs/runs/get for it before run-now.
+$CLI jobs run-now $(read_id.py foo) --no-wait > LOG.run-now
+fault.py "GET /api/2.2/jobs/runs/get" 500 0 1 INTERNAL_ERROR
+trace $CLI bundle run foo --restart --no-wait

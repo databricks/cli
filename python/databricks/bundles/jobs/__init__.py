@@ -158,6 +158,9 @@ __all__ = [
     "GitSourceParam",
     "HardwareAcceleratorType",
     "HardwareAcceleratorTypeParam",
+    "IncrementalRefreshConfig",
+    "IncrementalRefreshConfigDict",
+    "IncrementalRefreshConfigParam",
     "InitScriptInfo",
     "InitScriptInfoDict",
     "InitScriptInfoParam",
@@ -290,6 +293,10 @@ __all__ = [
     "RCranLibrary",
     "RCranLibraryDict",
     "RCranLibraryParam",
+    "RefreshGranularity",
+    "RefreshGranularityParam",
+    "RefreshPolicyMode",
+    "RefreshPolicyModeParam",
     "RunIf",
     "RunIfParam",
     "RunJobTask",
@@ -317,6 +324,9 @@ __all__ = [
     "SqlConditionConfiguration",
     "SqlConditionConfigurationDict",
     "SqlConditionConfigurationParam",
+    "SqlConditionFile",
+    "SqlConditionFileDict",
+    "SqlConditionFileParam",
     "SqlConditionTriggerMode",
     "SqlConditionTriggerModeParam",
     "SqlTask",
@@ -380,6 +390,9 @@ __all__ = [
     "TaskRetryModeParam",
     "TriggerConfiguration",
     "TriggerConfigurationDict",
+    "TriggerConfigurationOverrides",
+    "TriggerConfigurationOverridesDict",
+    "TriggerConfigurationOverridesParam",
     "TriggerConfigurationParam",
     "TriggerSettings",
     "TriggerSettingsDict",
@@ -661,6 +674,11 @@ from databricks.bundles.jobs._models.hardware_accelerator_type import (
     HardwareAcceleratorType,
     HardwareAcceleratorTypeParam,
 )
+from databricks.bundles.jobs._models.incremental_refresh_config import (
+    IncrementalRefreshConfig,
+    IncrementalRefreshConfigDict,
+    IncrementalRefreshConfigParam,
+)
 from databricks.bundles.jobs._models.init_script_info import (
     InitScriptInfo,
     InitScriptInfoDict,
@@ -873,6 +891,14 @@ from databricks.bundles.jobs._models.r_cran_library import (
     RCranLibraryDict,
     RCranLibraryParam,
 )
+from databricks.bundles.jobs._models.refresh_granularity import (
+    RefreshGranularity,
+    RefreshGranularityParam,
+)
+from databricks.bundles.jobs._models.refresh_policy_mode import (
+    RefreshPolicyMode,
+    RefreshPolicyModeParam,
+)
 from databricks.bundles.jobs._models.run_if import RunIf, RunIfParam
 from databricks.bundles.jobs._models.run_job_task import (
     RunJobTask,
@@ -913,6 +939,11 @@ from databricks.bundles.jobs._models.sql_condition_configuration import (
     SqlConditionConfiguration,
     SqlConditionConfigurationDict,
     SqlConditionConfigurationParam,
+)
+from databricks.bundles.jobs._models.sql_condition_file import (
+    SqlConditionFile,
+    SqlConditionFileDict,
+    SqlConditionFileParam,
 )
 from databricks.bundles.jobs._models.sql_condition_trigger_mode import (
     SqlConditionTriggerMode,
@@ -1012,6 +1043,11 @@ from databricks.bundles.jobs._models.trigger_configuration import (
     TriggerConfiguration,
     TriggerConfigurationDict,
     TriggerConfigurationParam,
+)
+from databricks.bundles.jobs._models.trigger_configuration_overrides import (
+    TriggerConfigurationOverrides,
+    TriggerConfigurationOverridesDict,
+    TriggerConfigurationOverridesParam,
 )
 from databricks.bundles.jobs._models.trigger_settings import (
     TriggerSettings,

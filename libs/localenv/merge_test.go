@@ -1106,7 +1106,7 @@ description = """
 unterminated
 `)
 	_, _, err := MergeManaged(in, testConstraints(), MergeOptions{})
-	require.ErrorIs(t, err, errMultilineString)
+	require.ErrorContains(t, err, "pyproject.toml is not valid TOML: ")
 }
 
 func TestMergePreservesMultilineStringDelimiterEdgeCases(t *testing.T) {
@@ -1351,11 +1351,14 @@ func TestMergeToolUvBlockDottedKeyGuard(t *testing.T) {
 		wantErr bool
 	}{
 		{"workspace subtable header", "[tool.uv.workspace]\nmembers = [\"bundles/*\"]\n", false},
+		{"uv in a multiline array under [tool]", "[tool]\nruff.exclude = [\n    \"uv.lock\",\n]\n", false},
 		{"dotted key at top level", "tool.uv.workspace.members = [\"bundles/*\"]\n", true},
 		{"quoted dotted key", "\"tool\".\"uv\".workspace.members = [\"bundles/*\"]\n", true},
 		{"dotted key in [tool]", "[tool]\nuv.workspace.members = [\"bundles/*\"]\n", true},
 		{"inline tool table", "tool = { uv = { workspace = { members = [\"bundles/*\"] } } }\n", true},
 		{"inline uv table in [tool]", "[tool]\nuv = { workspace = { members = [\"bundles/*\"] } }\n", true},
+		{"dotted key in [ tool ]", "[ tool ]\nuv.workspace.members = [\"bundles/*\"]\n", true},
+		{"dotted key beside a managed block", "[tool]\nuv.workspace.members = [\"bundles/*\"]\n\n" + strings.Join(renderToolUvBlock([]string{"x==1"}, true), "\n") + "\n", true},
 		// Header spellings the line-based merge does not match; the merged file
 		// would define [tool.uv] twice.
 		{"header with spaces", "[ tool.uv ]\ndev-dependencies = []\n", true},
@@ -1372,6 +1375,218 @@ func TestMergeToolUvBlockDottedKeyGuard(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMergeManagedStandaloneRefusesToolUvWithoutPlainHeader(t *testing.T) {
+	// The standalone merge appends a [tool.uv] block when it finds no plain
+	// [tool.uv] header, which defines the table or key twice if the file already
+	// defines it another way. BurntSushi/toml accepts some of these files, but the
+	// TOML spec forbids them, so the dotted and inline spellings are refused before
+	// the merge, like the workspace root.
+	const project = "[project]\nname = \"a\"\nrequires-python = \">=3.12\"\n"
+	// The block an earlier run appended, already up to date, so the merge changes nothing.
+	managedBlock := strings.Join(renderToolUvBlock([]string{"pandas<3"}, true), "\n") + "\n"
+	c := Constraints{RequiresPython: ">=3.12", ConstraintDeps: []string{"pandas<3"}}
+	tests := []struct {
+		name   string
+		in     string
+		dotted bool
+	}{
+		{
+			name:   "dotted key in [tool]",
+			in:     project + "\n[tool]\nuv.constraint-dependencies = [\"foo==1\"]\n",
+			dotted: true,
+		},
+		{
+			name:   "other dotted uv key in [tool]",
+			in:     project + "\n[tool]\nuv.package = false\n",
+			dotted: true,
+		},
+		{
+			name:   "inline uv table in [tool]",
+			in:     project + "\n[tool]\nuv = { constraint-dependencies = [\"foo==1\"] }\n",
+			dotted: true,
+		},
+		{
+			name:   "dotted key in [ tool ]",
+			in:     project + "\n[ tool ]\nuv.package = false\n",
+			dotted: true,
+		},
+		{
+			name:   "dotted key in [\"tool\"]",
+			in:     project + "\n[\"tool\"]\nuv.package = false\n",
+			dotted: true,
+		},
+		{
+			// An earlier run appended its block beside the dotted key; the file
+			// still defines the table twice.
+			name:   "dotted key beside a managed block",
+			in:     project + "\n[tool]\nuv.package = false\n\n" + managedBlock,
+			dotted: true,
+		},
+		// Top-level keys come before the first table header.
+		{
+			name:   "dotted key at top level",
+			in:     "tool.uv.constraint-dependencies = [\"foo==1\"]\n\n" + project,
+			dotted: true,
+		},
+		{
+			name:   "quoted dotted key",
+			in:     "\"tool\".\"uv\".package = false\n\n" + project,
+			dotted: true,
+		},
+		{
+			name:   "inline tool table",
+			in:     "tool = { uv = { package = false } }\n\n" + project,
+			dotted: true,
+		},
+		{
+			// The merge cannot add [tool.uv] to an inline tool table either.
+			name:   "inline tool table without uv",
+			in:     "tool = { black = { line-length = 88 } }\n\n" + project,
+			dotted: true,
+		},
+		// Header spellings the line-based merge does not match.
+		{
+			name: "header with spaces",
+			in:   project + "\n[ tool.uv ]\nconstraint-dependencies = [\"foo==1\"]\n",
+		},
+		{
+			name: "quoted header",
+			in:   project + "\n[tool.\"uv\"]\npackage = false\n",
+		},
+		{
+			name: "quoted constraint key",
+			in:   project + "\n[tool.uv]\n\"constraint-dependencies\" = [\"foo==1\"]\n",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := MergeManaged([]byte(tc.in), c, MergeOptions{SkipDBConnect: true})
+			if tc.dotted {
+				assert.ErrorIs(t, err, errDottedToolUv)
+			} else {
+				require.ErrorContains(t, err, "merged pyproject.toml is not valid TOML")
+				// The position would point into the merged text, which the user never sees.
+				assert.NotContains(t, err.Error(), "line ")
+			}
+
+			// The member and --no-constraints merges write no [tool.uv] block, so
+			// they accept these spellings.
+			_, _, err = MergeManaged([]byte(tc.in), c, MergeOptions{SkipDBConnect: true, ConstraintsAtWorkspaceRoot: true})
+			require.NoError(t, err)
+			out, _, err := MergeManaged([]byte(tc.in), c, MergeOptions{SkipDBConnect: true, SkipConstraints: true})
+			require.NoError(t, err)
+			assert.Equal(t, tc.in, string(out))
+		})
+	}
+}
+
+func TestMergeManagedStandaloneAcceptsUvInValues(t *testing.T) {
+	// Only a key defines [tool.uv]. Text that looks like one inside a value or a
+	// comment does not, so these files are merged.
+	const project = "[project]\nname = \"a\"\nrequires-python = \">=3.12\"\n"
+	c := Constraints{RequiresPython: ">=3.12", ConstraintDeps: []string{"pandas<3"}}
+	tests := []struct {
+		name string
+		in   string
+	}{
+		{
+			name: "multiline array element in [tool]",
+			in:   project + "\n[tool]\nruff.exclude = [\n    \"uv.lock\",\n]\n",
+		},
+		{
+			name: "multiline array element at top level",
+			in:   "exclude = [\n    \"tool.uv.lock\",\n]\n\n" + project,
+		},
+		{
+			name: "quoted key with a dot in [tool]",
+			in:   project + "\n[tool]\n\"uv.lock\" = false\n",
+		},
+		{
+			name: "multiline string in [tool]",
+			in:   project + "\n[tool]\nnote = \"\"\"\nuv.package = false\n\"\"\"\n",
+		},
+		{
+			name: "comment in [tool]",
+			in:   project + "\n[tool]\n# uv.package = false\n",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			out, _, err := MergeManaged([]byte(tc.in), c, MergeOptions{SkipDBConnect: true})
+			require.NoError(t, err)
+			requireValidTOML(t, out)
+		})
+	}
+}
+
+func TestMergeManagedStandaloneStaleManagedBlockError(t *testing.T) {
+	// The user follows the dotted-key error and writes a [tool.uv] table, but the
+	// block an earlier run appended is still there, so the merge would define
+	// constraint-dependencies twice. The error says to delete that block, and
+	// the run after that works.
+	const project = "[project]\nname = \"a\"\nrequires-python = \">=3.12\"\n"
+	block := strings.Join(renderToolUvBlock([]string{"pandas<3"}, true), "\n") + "\n"
+	c := Constraints{RequiresPython: ">=3.12", ConstraintDeps: []string{"pandas<3"}}
+	for _, user := range []string{
+		"\n[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n\n",
+		// A table between them makes the block's own [tool.uv] header the duplicate.
+		"\n[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n\n[tool.ruff]\nline-length = 88\n\n",
+		"\n[ tool.uv ]\npackage = false\n\n",
+	} {
+		_, _, err := MergeManaged([]byte(project+user+block), c, MergeOptions{SkipDBConnect: true})
+		require.ErrorContains(t, err, "pyproject.toml is not valid TOML")
+		assert.ErrorContains(t, err, "delete the lines from \""+managedMarkerStart+"\" to \""+managedMarkerEnd+"\"")
+		assert.NotContains(t, err.Error(), "without quotes or spaces")
+
+		out, _, err := MergeManaged([]byte(project+user), c, MergeOptions{SkipDBConnect: true})
+		if strings.Contains(user, "[ tool.uv ]") {
+			// The next run names the spelling to fix.
+			assert.ErrorContains(t, err, "without quotes, spaces or dotted keys")
+			continue
+		}
+		require.NoError(t, err)
+		requireValidTOML(t, out)
+	}
+
+	// The dotted-key error says it too when an earlier run left its block.
+	_, _, err := MergeManaged([]byte(project+"\n[tool]\nuv.package = false\n\n"+block), c, MergeOptions{SkipDBConnect: true})
+	require.ErrorIs(t, err, errDottedToolUv)
+	assert.ErrorContains(t, err, "delete the lines from")
+}
+
+func TestMergeManagedRefusesUnparseableInput(t *testing.T) {
+	// Every merge refuses a file that does not parse, and names the user's own
+	// line, like the workspace root merge.
+	in := "[project]\nname = \"a\"\nrequires-python = \">=3.12\"\nbroken =\n\n[ tool.uv ]\npackage = false\n"
+	for _, opts := range []MergeOptions{
+		{SkipDBConnect: true},
+		{SkipDBConnect: true, ConstraintsAtWorkspaceRoot: true},
+		{SkipDBConnect: true, SkipConstraints: true},
+	} {
+		_, _, err := MergeManaged([]byte(in), Constraints{RequiresPython: ">=3.12"}, opts)
+		require.ErrorContains(t, err, "pyproject.toml is not valid TOML: ")
+		assert.ErrorContains(t, err, "line 4")
+	}
+}
+
+func TestMergeManagedRefusesOutputThatDoesNotParse(t *testing.T) {
+	// The line-based merges match only plain spellings. A quoted "requires-python"
+	// gets a second, plain one, so the merge refuses instead of writing it.
+	in := "[project]\nname = \"a\"\n\"requires-python\" = \">=3.10\"\n"
+	_, _, err := MergeManaged([]byte(in), Constraints{RequiresPython: ">=3.12"}, MergeOptions{SkipDBConnect: true})
+	require.ErrorContains(t, err, "merged pyproject.toml is not valid TOML; ")
+	assert.ErrorContains(t, err, "Key 'project.requires-python' has already been defined.")
+	assert.NotContains(t, err.Error(), "line ")
+}
+
+func TestMergeToolUvBlockNamesTheUsersSyntaxError(t *testing.T) {
+	// The position of the user's own syntax error points at their line, unlike one
+	// found only in the merged text.
+	_, _, _, err := MergeToolUvBlock([]byte("[tool.uv.workspace]\nmembers = [\"a\"]\nbroken =\n"), []string{"x==1"})
+	require.ErrorContains(t, err, "workspace root pyproject.toml is not valid TOML: ")
+	assert.ErrorContains(t, err, "line 3")
 }
 
 func TestMergeToolUvBlockReportsReplacedPins(t *testing.T) {
@@ -1398,22 +1613,25 @@ func TestMergeToolUvBlockReportsReplacedPins(t *testing.T) {
 	}
 }
 
-func TestMergeManagedConstraintsAtWorkspaceRootRemovesUnmarkedPins(t *testing.T) {
-	// A run before the managed markers wrote a plain [tool.uv] table with only
-	// constraint-dependencies; the standalone merge treats it as its own, so the
-	// member merge removes it too. Other [tool.uv] keys stay.
+func TestMergeManagedConstraintsAtWorkspaceRootKeepsUnmarkedPins(t *testing.T) {
+	// constraint-dependencies outside the current managed markers are the user's:
+	// released versions write inside them since v1.9.0, and blocks under the older
+	// "local-env python sync" markers (v1.7.0 and v1.8.0) are deliberately treated
+	// as the user's. The member merge keeps them; the pipeline warns that uv
+	// ignores them (W_UV_MEMBER_CONSTRAINTS_IGNORED).
 	c := Constraints{RequiresPython: ">=3.12"}
 	opts := MergeOptions{ConstraintsAtWorkspaceRoot: true, SkipDBConnect: true}
 	head := "[project]\nname = \"a\"\nrequires-python = \">=3.12\"\n"
 
-	out, regions, err := MergeManaged([]byte(head+"\n[tool.uv]\nconstraint-dependencies = [\"x==1\"]\n"), c, opts)
-	require.NoError(t, err)
-	assert.Equal(t, head, string(out))
-	assert.Contains(t, regions, regionToolUv)
-
-	out, _, err = MergeManaged([]byte(head+"\n[tool.uv]\npackage = false\nconstraint-dependencies = [\"x==1\"]\n"), c, opts)
-	require.NoError(t, err)
-	assert.Equal(t, head+"\n[tool.uv]\npackage = false\n", string(out))
+	for _, in := range []string{
+		head + "\n[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n",
+		head + "\n[tool.uv]\npackage = false\nconstraint-dependencies = [\"foo==1\"]\n",
+	} {
+		out, regions, err := MergeManaged([]byte(in), c, opts)
+		require.NoError(t, err)
+		assert.Equal(t, in, string(out))
+		assert.NotContains(t, regions, regionToolUv)
+	}
 }
 
 func TestMergeManagedConstraintsAtWorkspaceRootKeepsUserBlankLine(t *testing.T) {

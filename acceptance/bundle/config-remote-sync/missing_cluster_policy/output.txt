@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created jobs.array_change
 Created jobs.log_storage_change
@@ -11,7 +12,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] cluster-policies delete [POLICY_ID]
 
-=== Selecting the unaffected job does not read policies for unselected jobs
+=== Selecting the unaffected job syncs it; planning still reads the policy of every planned job
 
 >>> [CLI] bundle config-remote-sync --select-ids jobs:[UNAFFECTED_ID] -o json
 {
@@ -28,6 +29,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 >>> print_requests.py //policies/clusters/get --get --oneline
+{"method": "GET", "path": "/api/2.0/policies/clusters/get", "q": {"policy_id": "[POLICY_ID]"}}
 
 === A selected job's policy read error leaves the job unchanged without saving
 

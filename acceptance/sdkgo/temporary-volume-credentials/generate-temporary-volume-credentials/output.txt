@@ -1,0 +1,23 @@
+
+>>> [CLI] temporary-volume-credentials generate-temporary-volume-credentials --volume-id [UUID] --operation WRITE_VOLUME
+{
+  "aws_temp_credentials": {
+    "access_key_id": "AKIA",
+    "secret_access_key": "secret",
+    "session_token": "token"
+  },
+  "expiration_time": [UNIX_TIME_MILLIS],
+  "url": "s3://bucket/path"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/temporary-volume-credentials
+{
+  "method": "POST",
+  "path": "/api/2.0/unity-catalog/temporary-volume-credentials",
+  "body": {
+    "operation": "WRITE_VOLUME",
+    "volume_id": "[UUID]"
+  }
+}

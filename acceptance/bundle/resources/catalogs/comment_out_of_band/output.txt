@@ -2,6 +2,7 @@
 === Deploy a catalog that does not declare a comment
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created catalogs.catalog1
 Files: 2 uploaded, 0 deleted
@@ -58,8 +59,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
   "method": "PATCH",
   "path": "/api/2.1/unity-catalog/catalogs/test-catalog-[UNIQUE_NAME]",
   "body": {
-    "comment": "",
-    "custom_max_retention_hours": 0
+    "comment": ""
   }
 }
 

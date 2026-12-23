@@ -1,0 +1,8 @@
+title "401"
+trace musterr $CLI cluster-policies get a-policy
+
+title "403"
+trace musterr $CLI cluster-policies list
+
+title "the name prompt of a get without an argument, whose list is answered with 403"
+trace musterr $CLI cluster-policies get

@@ -37,7 +37,12 @@ targets:
     variables:
       id:
         nested: 1.0
-  # A whole float beyond int64 comes back from Python as an int we can't parse.
+  # Between 2^63 and 2^64 the float comes back from Python as an int that does not fit int64,
+  # and the loader fails to parse it.
   huge:
     variables:
       id: 0012345678901234567890
+  # From 2^64 the YAML resolver reads the integer text as a float again, so this passes.
+  above_2_64:
+    variables:
+      id: 2e19

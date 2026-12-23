@@ -1,0 +1,14 @@
+bundle:
+  name: test-bundle
+
+resources:
+  secret_scopes:
+    s:
+      name: my-scope
+      # Only a scope with permissions has an ACL node to form the cycle.
+      permissions:
+        - level: READ
+          group_name: users
+      lifecycle:
+        depends_on:
+          - resource: secret_scopes.s.permissions

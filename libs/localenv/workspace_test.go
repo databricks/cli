@@ -125,6 +125,7 @@ func TestPipelineWorkspaceMember(t *testing.T) {
 	assert.Equal(t, filepath.ToSlash(filepath.Join(root, backupFile)), res.UvWorkspaceBackupPath)
 	assert.Equal(t, filepath.ToSlash(filepath.Join(member, backupFile)), res.BackupPath)
 	assert.NotContains(t, codes(res.Warnings), WarnUvWorkspaceConstraintsReplaced, "first run must not warn")
+	assert.NotContains(t, codes(res.Warnings), WarnUvMemberConstraintsIgnored)
 }
 
 func TestPipelineWorkspaceMemberIdempotent(t *testing.T) {
@@ -157,6 +158,30 @@ func TestPipelineWorkspaceConstraintsReplacedWarning(t *testing.T) {
 	res, err := p.Run(t.Context())
 	require.NoError(t, err)
 	assert.Contains(t, codes(res.Warnings), WarnUvWorkspaceConstraintsReplaced)
+}
+
+func TestPipelineWorkspaceMemberKeepsUserConstraints(t *testing.T) {
+	p, _, member := newMemberPipeline(t)
+	path := filepath.Join(member, pyprojectFile)
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, append(b, []byte("\n[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n")...), 0o644))
+
+	res, err := p.Run(t.Context())
+	require.NoError(t, err)
+	merged, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(merged), "[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n")
+	assert.Contains(t, codes(res.Warnings), WarnUvMemberConstraintsIgnored)
+
+	// A second run changes nothing and warns again: the pins are still ignored.
+	res, err = p.Run(t.Context())
+	require.NoError(t, err)
+	again, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, merged, again)
+	assert.Empty(t, res.BackupPath)
+	assert.Contains(t, codes(res.Warnings), WarnUvMemberConstraintsIgnored)
 }
 
 func TestPipelineWorkspaceMemberNoConstraints(t *testing.T) {

@@ -1,0 +1,22 @@
+IncludeRequestHeaders = ["User-Agent"]
+
+[[Repls]]
+Old = 'darwin|linux|windows'
+New = '[OS]'
+
+[[Repls]]
+Old = " upstream/[A-Za-z0-9.-]+"
+New = ""
+
+[[Repls]]
+Old = " upstream-version/[A-Za-z0-9.-]+"
+New = ""
+
+[[Repls]]
+Old = " cicd/[A-Za-z0-9.-]+"
+New = ""
+
+# The versions of sdk-go's modules change with each bump of go.mod.
+[[Repls]]
+Old = '(sdk-go-[a-z0-9]+)/[0-9]+\.[0-9]+\.[0-9]+'
+New = '${1}/[SDK_GO_VERSION]'

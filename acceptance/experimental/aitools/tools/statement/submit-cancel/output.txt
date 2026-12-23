@@ -1,8 +1,8 @@
 
->>> [CLI] experimental aitools tools statement submit SELECT count(*) FROM range(100000000000)
+>>> [CLI] experimental aitools tools statement submit SELECT count(*) FROM range(1000000000000)
 {
   "statement_id": "[STATEMENT_ID]",
-  "state": "PENDING",
+  "state": "[PENDING_OR_RUNNING]",
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
 }
 

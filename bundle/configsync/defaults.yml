@@ -130,3 +130,14 @@ resources:
       # only SINGLE_USER is known to be the backend's own.
       - field: data_security_mode
         values: [SINGLE_USER]
+
+  apps:
+    ignore_remote_changes:
+      # source_code_digest is an internal state field (not part of the user config): it is
+      # computed from the local source files and has no remote value, so a local source change
+      # would otherwise be reported as a field to remove from the config. It cannot live in
+      # apps.yml: TestResourcesYMLNoRedundantMissingInRemote rejects entries for fields absent
+      # from the remote type. Such a rule would not stop the redeploy anyway, since it only
+      # skips changes where old equals new.
+      - field: source_code_digest
+        reason: auto

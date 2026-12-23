@@ -90,5 +90,9 @@ func (s *FakeWorkspace) ReposDelete(req Request) Response {
 
 	delete(s.Repos, req.Vars["repo_id"])
 	delete(s.repoIdByPath, repoInfo.Path)
+	// The clone goes with the repo, including what was written into it.
+	if repoInfo.Path != "" {
+		s.removePathsUnder(repoInfo.Path)
+	}
 	return Response{}
 }

@@ -1,0 +1,14 @@
+
+>>> [CLI] workspace mkdirs /Users/[USERNAME]/dashboards
+
+>>> [CLI] lakeview create --display-name Test Dashboard --parent-path /Users/[USERNAME]/dashboards
+
+>>> print_requests.py //lakeview
+{
+  "method": "POST",
+  "path": "/api/2.0/lakeview/dashboards",
+  "body": {
+    "display_name": "Test Dashboard",
+    "parent_path": "/Users/[USERNAME]/dashboards"
+  }
+}

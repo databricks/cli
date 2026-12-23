@@ -1,0 +1,29 @@
+# Errors whose body isn't JSON, as a proxy or an older API answers. The test server answers
+# with JSON errors, so these are stubs, one on each command that runs on the modular SDK.
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/get"
+Response.StatusCode = 400
+Response.Body = '<html><body><h1>Bad Request</h1></body></html>'
+Response.Headers = { "Content-Type" = ["text/html"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/list"
+Response.StatusCode = 400
+Response.Body = 'The request was rejected.'
+Response.Headers = { "Content-Type" = ["text/plain"] }
+
+[[Server]]
+Pattern = "POST /api/2.0/policies/clusters/create"
+Response.StatusCode = 400
+Response.Body = 'INVALID_STATE: The policy is locked.'
+Response.Headers = { "Content-Type" = ["text/plain"] }
+
+[[Server]]
+Pattern = "POST /api/2.0/policies/clusters/delete"
+Response.StatusCode = 400
+Response.Body = '<html><body><pre>The policy is locked.</pre></body></html>'
+Response.Headers = { "Content-Type" = ["text/html"] }
+
+[[Server]]
+Pattern = "POST /api/2.0/policies/clusters/edit"
+Response.StatusCode = 400

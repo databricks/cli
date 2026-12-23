@@ -1,0 +1,3 @@
+
+>>> [CLI] bundle validate -o json
+json.workspace.root_path = "/Workspace/Workspace";

@@ -1,4 +1,8 @@
 git-repo-init
+# git commit starts a background "git maintenance run --auto" that packs loose
+# objects. Removing them while the deploy reads the object store leaves
+# pack_size unset, so keep the object layout fixed.
+git config maintenance.auto false
 git remote add origin https://github.com/databricks/cli
 
 trace $CLI bundle deploy

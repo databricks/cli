@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"uuid"
@@ -17,21 +16,21 @@ var sandboxResourceID = sync.OnceValue(func() *regexp.Regexp {
 })
 
 func sandboxNotFound() Response {
-	return sandboxFilesError(404, "NOT_FOUND", "Sandbox not found")
+	return apiError(404, "NOT_FOUND", "Sandbox not found")
 }
 
 func (s *FakeWorkspace) SandboxesCreate(req Request) Response {
 	var sb sandbox.Sandbox
 	if err := json.Unmarshal(req.Body, &sb); err != nil {
-		return sandboxFilesError(400, "INVALID_PARAMETER_VALUE", "Invalid sandbox")
+		return apiError(400, "INVALID_PARAMETER_VALUE", "Invalid sandbox")
 	}
 	id := req.URL.Query().Get("sandbox_id")
 	if _, err := uuid.Parse(id); !sandboxResourceID().MatchString(id) || err == nil {
-		return sandboxFilesError(400, "INVALID_PARAMETER_VALUE", "Invalid sandbox_id")
+		return apiError(400, "INVALID_PARAMETER_VALUE", "Invalid sandbox_id")
 	}
 	defer s.LockUnlock()()
 	if _, exists := s.Sandboxes[id]; exists {
-		return sandboxFilesError(409, "RESOURCE_ALREADY_EXISTS", "Sandbox already exists")
+		return apiError(409, "RESOURCE_ALREADY_EXISTS", "Sandbox already exists")
 	}
 	delete(s.deletedSandboxes, id)
 	sb.Name = "sandboxes/" + id
@@ -67,22 +66,13 @@ func (s *FakeWorkspace) SandboxesList(req Request) Response {
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
-	query := req.URL.Query()
-	pageSize, _ := strconv.Atoi(query.Get("page_size"))
-	if pageSize <= 0 || pageSize > 1000 {
-		pageSize = 1000
+	page, nextPageToken, invalid := pageByOffset(req, ids, "page_size")
+	if invalid != nil {
+		return *invalid
 	}
-	offset, err := strconv.Atoi(query.Get("page_token"))
-	if query.Get("page_token") != "" && (err != nil || offset < 0 || offset > len(ids)) {
-		return sandboxFilesError(400, "INVALID_PARAMETER_VALUE", "Invalid page_token")
-	}
-	end := min(offset+pageSize, len(ids))
-	resp := sandbox.ListSandboxesResponse{}
-	for _, id := range ids[offset:end] {
+	resp := sandbox.ListSandboxesResponse{NextPageToken: nextPageToken}
+	for _, id := range page {
 		resp.Sandboxes = append(resp.Sandboxes, s.Sandboxes[id])
-	}
-	if end < len(ids) {
-		resp.NextPageToken = strconv.Itoa(end)
 	}
 	return Response{Body: resp}
 }
@@ -90,18 +80,18 @@ func (s *FakeWorkspace) SandboxesList(req Request) Response {
 func (s *FakeWorkspace) SandboxesUpdate(req Request, id string) Response {
 	var update sandbox.Sandbox
 	if err := json.Unmarshal(req.Body, &update); err != nil {
-		return sandboxFilesError(400, "INVALID_PARAMETER_VALUE", "Invalid sandbox")
+		return apiError(400, "INVALID_PARAMETER_VALUE", "Invalid sandbox")
 	}
 	mask := req.URL.Query().Get("update_mask")
 	if mask == "" {
-		return sandboxFilesError(400, "INVALID_PARAMETER_VALUE", "update_mask is required")
+		return apiError(400, "INVALID_PARAMETER_VALUE", "update_mask is required")
 	}
 	for field := range strings.SplitSeq(mask, ",") {
 		if field != "display_name" && field != "spec.compute.inactivity_timeout" {
-			return sandboxFilesError(400, "INVALID_PARAMETER_VALUE", "Invalid update_mask")
+			return apiError(400, "INVALID_PARAMETER_VALUE", "Invalid update_mask")
 		}
 		if field == "spec.compute.inactivity_timeout" && (update.Spec == nil || update.Spec.Compute == nil || update.Spec.Compute.InactivityTimeout == nil) {
-			return sandboxFilesError(400, "INVALID_PARAMETER_VALUE", "inactivity_timeout is required")
+			return apiError(400, "INVALID_PARAMETER_VALUE", "inactivity_timeout is required")
 		}
 	}
 	defer s.LockUnlock()()
@@ -152,7 +142,7 @@ func (s *FakeWorkspace) SandboxesSetState(id string, state sandbox.SandboxState)
 		return sandboxNotFound()
 	}
 	if state == sandbox.SandboxStateSandboxStateRunning && sb.Status != nil && sb.Status.State != sandbox.SandboxStateSandboxStateStopped {
-		return sandboxFilesError(400, "FAILED_PRECONDITION", "Sandbox must be stopped before starting")
+		return apiError(400, "FAILED_PRECONDITION", "Sandbox must be stopped before starting")
 	}
 	if state == sandbox.SandboxStateSandboxStateRunning {
 		state = sandbox.SandboxStateSandboxStatePending

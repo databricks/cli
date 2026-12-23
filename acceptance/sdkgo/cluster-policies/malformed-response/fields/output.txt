@@ -1,0 +1,4 @@
+
+=== a number in a boolean field
+
+=== a fractional number in an int64 field

@@ -14,7 +14,9 @@ Response.Body = '''
   "end_time": 1700000012000,
   "state": {"life_cycle_state": "TERMINATED", "result_state": "FAILED", "state_message": "Out of capacity"},
   "tasks": [
-    {"task_key": "train", "run_id": 456, "attempt_number": 0},
+    {"task_key": "train", "run_id": 456, "attempt_number": 0,
+     "state": {"life_cycle_state": "INTERNAL_ERROR", "result_state": "FAILED"},
+     "status": {"state": "TERMINATED", "termination_details": {"code": "INTERNAL_ERROR", "message": "Capacity reclaimed", "error_details": {"error_info": {"reason": "TASK_PREEMPTED", "domain": "jobs.databricks.com"}}}}},
     {"task_key": "train", "run_id": 457, "attempt_number": 1},
     {"task_key": "train", "run_id": 458, "attempt_number": 2}
   ]

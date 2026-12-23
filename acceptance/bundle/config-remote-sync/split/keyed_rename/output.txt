@@ -1,3 +1,4 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.rename_job
 Created jobs.shift_job
@@ -79,6 +80,9 @@ Resource: resources.jobs.shift_job
 === Rename the two-block task AND edit one of its fields in the same run
 
 === Sync
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.rename_job unapplied, listed below with their reasons.
+No changes could be synced.
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.rename_job
