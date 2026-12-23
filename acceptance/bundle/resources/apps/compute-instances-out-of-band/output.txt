@@ -49,7 +49,7 @@ HTTP Status: 400 Bad Request
 API error_code: BAD_REQUEST
 API message: App [UNIQUE_NAME] cannot have horizontal scaling disabled. Apps created as scalable cannot be downgraded to non-scalable.
 
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> print_requests.py //update

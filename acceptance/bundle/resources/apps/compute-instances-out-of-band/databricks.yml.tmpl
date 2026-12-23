@@ -1,6 +1,11 @@
 bundle:
   name: compute-instances-$UNIQUE_NAME
 
+# The script writes its logs next to the bundle; keep them out of the upload.
+sync:
+  exclude:
+    - LOG.*
+
 resources:
   apps:
     mykey:
