@@ -267,6 +267,19 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/policy-families", func(req Request) any { return PolicyFamiliesList(req) })
 
+	// A few Databricks Runtime releases; job tasks on clusters depend on the release
+	// (see FakeWorkspace.prepareTaskProcess).
+	server.Handle("GET", "/api/2.1/clusters/spark-versions", func(req Request) any {
+		return compute.GetSparkVersionsResponse{
+			Versions: []compute.SparkVersion{
+				{Key: "14.3.x-scala2.12", Name: "14.3 LTS (includes Apache Spark 3.5.0, Scala 2.12)"},
+				{Key: "15.4.x-scala2.12", Name: "15.4 LTS (includes Apache Spark 3.5.0, Scala 2.12)"},
+				{Key: "16.4.x-scala2.12", Name: "16.4 LTS (includes Apache Spark 3.5.2, Scala 2.12)"},
+				{Key: "17.3.x-scala2.13", Name: "17.3 LTS (includes Apache Spark 4.0.0, Scala 2.13)"},
+			},
+		}
+	})
+
 	server.Handle("GET", "/api/2.1/clusters/list", func(req Request) any {
 		return compute.ListClustersResponse{
 			Clusters: []compute.ClusterDetails{

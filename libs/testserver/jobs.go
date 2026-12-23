@@ -675,7 +675,7 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 				}
 				logs, err = s.executePythonWheelTask(job.Settings, taskToExecute)
 			} else if t.NotebookTask != nil {
-				notebookResult, err = s.executeNotebookTask(t, request.NotebookParams)
+				notebookResult, err = s.executeNotebookTask(job.Settings, t, request.NotebookParams)
 			} else if t.SparkPythonTask != nil {
 				logs, err = s.executeSparkPythonTask(job.Settings, t)
 			}
@@ -995,7 +995,7 @@ func (s *FakeWorkspace) executePythonWheelTask(jobSettings *jobs.JobSettings, ta
 		}
 	}
 
-	cleanupRuntime, err := s.prepareTaskProcess(cmd, task)
+	cleanupRuntime, err := s.prepareTaskProcess(cmd, jobSettings, task)
 	if err != nil {
 		return "", err
 	}
@@ -1073,7 +1073,7 @@ func (s *FakeWorkspace) installWheels(env *clusterEnv, whlPaths []string) error 
 // The wrapper feature transforms python_wheel_task into notebook_task that calls the wheel.
 // It returns the value the notebook passed to dbutils.notebook.exit (possibly empty), or nil if
 // it didn't call it.
-func (s *FakeWorkspace) executeNotebookTask(task jobs.Task, notebookParams map[string]string) (*string, error) {
+func (s *FakeWorkspace) executeNotebookTask(jobSettings *jobs.JobSettings, task jobs.Task, notebookParams map[string]string) (*string, error) {
 	if task.NotebookTask == nil {
 		return nil, errors.New("task has no notebook_task")
 	}
@@ -1150,7 +1150,7 @@ func (s *FakeWorkspace) executeNotebookTask(task jobs.Task, notebookParams map[s
 	testserverDir := filepath.Dir(filename)
 	exitFile := filepath.Join(tmpDir, "notebook-exit-value")
 	cmd.Env = append(os.Environ(), "PYTHONPATH="+testserverDir, "TESTSERVER_NOTEBOOK_EXIT_FILE="+exitFile)
-	cleanupRuntime, err := s.prepareTaskProcess(cmd, task)
+	cleanupRuntime, err := s.prepareTaskProcess(cmd, jobSettings, task)
 	if err != nil {
 		return nil, err
 	}
@@ -1224,7 +1224,7 @@ func (s *FakeWorkspace) executeSparkPythonTask(jobSettings *jobs.JobSettings, ta
 	runArgs = append(runArgs, task.SparkPythonTask.Parameters...)
 
 	cmd := exec.Command(venvPython(env.venvDir), runArgs...)
-	cleanupRuntime, err := s.prepareTaskProcess(cmd, task)
+	cleanupRuntime, err := s.prepareTaskProcess(cmd, jobSettings, task)
 	if err != nil {
 		return "", err
 	}
