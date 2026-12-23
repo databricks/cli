@@ -227,7 +227,7 @@ func (m *merger) merge(dst reflect.Value, dstView, src View, path *structpath.Pa
 			if err != nil {
 				return nil, err
 			}
-			out.setChild(c, locs)
+			out.setChild(c, locs.withKeyOf(dstView.loc.Key(k), sc.loc))
 		}
 		return out, nil
 	case KindSequence:
