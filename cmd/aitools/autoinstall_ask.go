@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
@@ -143,14 +144,14 @@ func setUpload(ctx context.Context, p *root.PendingAuth, wait bool) {
 type loginAnswer struct {
 	// asked is set when the question was shown.
 	asked bool
-	// answer is the user's answer: ConsentUnknown when the question was not
+	// answer is the user's answer: consent.Unknown when the question was not
 	// answered (it ran out of time, stdin was closed, Ctrl+C was pressed, or
 	// the reply was neither yes nor no). It is stored unless saving it failed
 	// (see stored), and a "yes" does not replace an opt-out that was stored
 	// while the question waited.
-	answer autoinstall.Consent
+	answer consent.Status
 	// previous is the answer that was stored before.
-	previous autoinstall.Consent
+	previous consent.Status
 	// stored is set when the answer was stored as the consent or the opt-out.
 	stored bool
 	// sig is the signal that ended the question, if one did.
@@ -159,16 +160,16 @@ type loginAnswer struct {
 
 // logLoginAnswer logs the consent event of the question that got a. A
 // question that got no answer leaves a.previous at its zero value,
-// ConsentUnknown, which is right: the question is shown only while the
-// consent is unknown (see autoinstall.MarkConsentAsked).
+// consent.Unknown, which is right: the question is shown only while the
+// consent is unknown (see consent.MarkAsked).
 func logLoginAnswer(ctx context.Context, a *loginAnswer) {
-	autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionAuthLoginQuestion, a.answer, a.previous)
+	consent.Log(ctx, protos.AitoolsConsentOccasionAuthLoginQuestion, a.answer, a.previous)
 }
 
 // agreed reports whether the user agreed at the question and the consent was
 // stored.
 func (a loginAnswer) agreed() bool {
-	return a.stored && a.answer == autoinstall.ConsentGiven
+	return a.stored && a.answer == consent.Given
 }
 
 // askAtLogin asks the question of AskAtLogin when all of these hold: the user
@@ -194,12 +195,12 @@ func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginA
 	if !autoinstall.Eligible(in) {
 		return loginAnswer{}
 	}
-	state, err := autoinstall.Load(ctx)
+	state, err := consent.Load(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: not asking: %v", err)
 		return loginAnswer{}
 	}
-	if state.Consent() != autoinstall.ConsentUnknown || state.ConsentAsked {
+	if state.Consent() != consent.Unknown || state.ConsentAsked {
 		return loginAnswer{}
 	}
 	// The install after a yes is the one with the plugins.
@@ -232,7 +233,7 @@ func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginA
 	if state.ID == "" {
 		// The holdout is the bucket of the machine's ID. It is stored, so that
 		// the run after a "yes" and every later login use the same bucket.
-		id, err := autoinstall.SaveID(ctx, newID())
+		id, err := consent.EnsureID(ctx, newID())
 		if err != nil {
 			log.Debugf(ctx, "auto-install: not asking: could not save the state: %v", err)
 			return loginAnswer{}
@@ -267,7 +268,7 @@ func asksMachine(id string) bool {
 // The config for that resolves while the user answers (see startLoginUpload).
 // A question that Ctrl+C ended does not wait for it.
 func askConsent(ctx context.Context, names []string, profile string) loginAnswer {
-	marked, err := autoinstall.MarkConsentAsked(ctx)
+	marked, err := consent.MarkAsked(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: not asking: could not save the state: %v", err)
 		return loginAnswer{}
@@ -305,18 +306,18 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 	}
 	a.answer = parseConsentAnswer(reply)
 	switch a.answer {
-	case autoinstall.ConsentGiven:
-		a.previous, err = autoinstall.GiveConsentIfUnknown(ctx)
+	case consent.Given:
+		a.previous, err = consent.GiveIfUnknown(ctx)
 		switch {
 		case err != nil:
 			log.Warnf(ctx, "Could not save the answer: %v", err)
 			cmdio.LogString(ctx, skippedNotice)
-		case a.previous == autoinstall.ConsentOptedOut:
+		case a.previous == consent.OptedOut:
 			log.Debugf(ctx, "auto-install: kept the opt-out stored while the question waited")
 		default:
 			a.stored = true
 		}
-	case autoinstall.ConsentOptedOut:
+	case consent.OptedOut:
 		a.previous, a.stored = decline(ctx)
 	default:
 		log.Debugf(ctx, "auto-install: the answer was neither yes nor no")
@@ -327,10 +328,10 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 
 // decline stores a "no" to the question as the opt-out. It returns the answer
 // stored before, and whether it stored the opt-out.
-func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
-	previous, err := autoinstall.Decline(ctx)
+func decline(ctx context.Context) (previous consent.Status, stored bool) {
+	previous, err := consent.Decline(ctx)
 	if err != nil {
-		// This process honors the answer anyway (see autoinstall.Declined),
+		// This process honors the answer anyway (see consent.Declined),
 		// and the question is not asked again.
 		log.Warnf(ctx, "Could not save the answer: %v", err)
 		cmdio.LogString(ctx, skippedNotice)
@@ -404,14 +405,14 @@ func askUntilReplied(ctx context.Context, question string) (string, error) {
 	}
 }
 
-// parseConsentAnswer returns the answer that reply gives: ConsentUnknown for
+// parseConsentAnswer returns the answer that reply gives: consent.Unknown for
 // one that is neither yes nor no.
-func parseConsentAnswer(reply string) autoinstall.Consent {
+func parseConsentAnswer(reply string) consent.Status {
 	switch strings.ToLower(strings.TrimSpace(reply)) {
 	case "y", "yes":
-		return autoinstall.ConsentGiven
+		return consent.Given
 	case "n", "no":
-		return autoinstall.ConsentOptedOut
+		return consent.OptedOut
 	}
-	return autoinstall.ConsentUnknown
+	return consent.Unknown
 }
