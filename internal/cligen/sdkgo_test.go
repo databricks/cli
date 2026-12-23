@@ -904,14 +904,43 @@ func TestResolveNeedsBothPromptPaths(t *testing.T) {
 	require.NoError(t, valid.Resolve())
 }
 
-func TestListRunsStillRequiresOtherTaskFields(t *testing.T) {
-	p := testPlanner()
-	p.classic["jobs.RunForEachTask"] = &clijson.SchemaJSON{
-		Fields: map[string]*clijson.SchemaFieldJSON{"stats": {}, "task": {}},
+func TestPlanScopesListRunsGapsToTheMethodAndPath(t *testing.T) {
+	doc, err := clijson.Parse(cliJSONPath)
+	require.NoError(t, err)
+	mod, err := parseClimod("../../.codegen/climod/.codegen/cli.json")
+	require.NoError(t, err)
+	p := newModularPlanner(mod, doc.Schemas, nil)
+	s := &ServiceJSON{Name: "Jobs", Package: &PackageRef{Name: "jobs"}}
+	list := &MethodJSON{
+		Name:     "ListRuns",
+		Verb:     "GET",
+		Path:     "/api/2.2/jobs/runs/list",
+		Response: &EntityJSON{PascalName: "ListRunsResponse"},
 	}
-	p.climod.Schemas["jobs/v2.ForEachTask"] = &sdkgo.Schema{}
-	reason := p.walk("response", "jobs.RunForEachTask", "jobs/v2.ForEachTask",
-		"runs[*].tasks[*].for_each_task.", nil, map[[2]string]bool{}, nil)
+	_, reason := p.planCall(s, list)
+	require.Empty(t, reason)
+
+	// A different endpoint returning the same response must still have stats.
+	other := *list
+	other.Path = "/api/2.2/jobs/runs/other"
+	method := *mod.Methods["jobs/v2.ListRuns"]
+	method.JoinKey = joinKey(other.Verb, other.Path)
+	p.byKey[method.JoinKey] = &method
+	_, reason = p.planCall(s, &other)
+	assert.Equal(t, classicOnly("response field runs[*].tasks[*].for_each_task.stats "+
+		"isn't in sdk-go's jobs/v2.ForEachTask"), reason)
+
+	// The same message can be reached again at a path without an exception.
+	tasks := doc.Schemas["jobs.BaseRun"].Fields
+	tasks["tasks_copy"] = tasks["tasks"]
+	fields := mod.Schemas["jobs/v2.BaseRun"].Fields
+	fields["tasks_copy"] = fields["tasks"]
+	_, reason = p.planCall(s, list)
+	assert.Equal(t, classicOnly("response field runs[*].tasks_copy[*].for_each_task.stats "+
+		"isn't in sdk-go's jobs/v2.ForEachTask"), reason)
+
+	delete(mod.Schemas["jobs/v2.ForEachTask"].Fields, "task")
+	_, reason = p.planCall(s, list)
 	assert.Equal(t, classicOnly("response field runs[*].tasks[*].for_each_task.task "+
 		"isn't in sdk-go's jobs/v2.ForEachTask"), reason)
 }
