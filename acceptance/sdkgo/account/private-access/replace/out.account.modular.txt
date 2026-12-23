@@ -1,12 +1,12 @@
 
 >>> [CLI] account private-access replace pas-1 --json {
-        "account_id": "other-account",
-        "private_access_settings_id": "pas-2",
-        "private_access_settings_name": "pas",
-        "region": "us-west-2"
-    }
+            "account_id": "other-account",
+            "private_access_settings_id": "pas-1",
+            "private_access_settings_name": "pas",
+            "region": "us-west-2"
+        }
 Warning: unknown field: account_id
-  in (inline):2:10
+  in (inline):2:14
 
 {
   "account_id": "abc-123",
@@ -14,4 +14,15 @@ Warning: unknown field: account_id
   "private_access_settings_id": "pas-1",
   "private_access_settings_name": "pas",
   "region": "us-west-2"
+}
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/private-access-settings/pas-1",
+  "body": {
+    "private_access_settings_id": "pas-1",
+    "private_access_settings_name": "pas",
+    "region": "us-west-2"
+  }
 }
