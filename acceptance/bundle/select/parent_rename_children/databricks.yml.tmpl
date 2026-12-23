@@ -1,0 +1,16 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  catalogs:
+    catalog1:
+      name: test_catalog_$UNIQUE_NAME
+  schemas:
+    schema1:
+      catalog_name: ${resources.catalogs.catalog1.name}
+      name: myschema1
+  volumes: # REMOVE_VOLUME
+    volume1: # REMOVE_VOLUME
+      catalog_name: ${resources.catalogs.catalog1.name} # REMOVE_VOLUME
+      schema_name: ${resources.schemas.schema1.name} # REMOVE_VOLUME
+      name: myvolume # REMOVE_VOLUME
