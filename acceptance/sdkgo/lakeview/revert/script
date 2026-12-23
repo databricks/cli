@@ -1,0 +1,13 @@
+publish_dashboard
+$CLI lakeview update "$dashboard" --display-name Draft \
+    --serialized-dashboard '{"pages":[]}' > LOG.draft
+etag=$(jq -r .etag LOG.draft)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakeview revert "$dashboard" --json "{\"etag\":\"$etag\"}"
+
+title "The previous draft etag is stale"
+trace musterr $CLI lakeview revert "$dashboard" --json "{\"etag\":\"$etag\"}"
+
+title "Recorded requests"
+trace print_requests.py --get //lakeview

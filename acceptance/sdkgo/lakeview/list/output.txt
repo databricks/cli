@@ -1,0 +1,68 @@
+
+>>> [CLI] lakeview list --view DASHBOARD_VIEW_BASIC --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "dashboard_id": "[ORDERS_ID]",
+    "display_name": "ORDERS",
+    "lifecycle_state": "ACTIVE",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "dashboard_id": "[SALES_ID]",
+    "display_name": "SALES",
+    "lifecycle_state": "ACTIVE",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+]
+
+>>> [CLI] lakeview list --show-trashed
+[
+  {
+    "dashboard_id": "[ARCHIVE_ID]",
+    "lifecycle_state": "TRASHED"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "dashboard_id": "[ORDERS_ID]",
+    "display_name": "ORDERS",
+    "lifecycle_state": "ACTIVE",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "dashboard_id": "[SALES_ID]",
+    "display_name": "SALES",
+    "lifecycle_state": "ACTIVE",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakeview
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards",
+  "q": {
+    "page_size": "1",
+    "view": "DASHBOARD_VIEW_BASIC"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards",
+  "q": {
+    "page_size": "1",
+    "page_token": "1",
+    "view": "DASHBOARD_VIEW_BASIC"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakeview/dashboards",
+  "q": {
+    "show_trashed": "true"
+  }
+}

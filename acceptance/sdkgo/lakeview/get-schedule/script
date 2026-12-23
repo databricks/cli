@@ -1,0 +1,8 @@
+setup_schedule
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakeview get-schedule "$dashboard" "$schedule"
+trace musterr $CLI lakeview get-schedule "$dashboard" missing
+
+title "Recorded requests"
+trace print_requests.py --get //lakeview

@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -87,6 +89,88 @@ func transformSerializedDashboard(serializedDashboard, datasetCatalog, datasetSc
 		result += "\n"
 	}
 	return result
+}
+
+type publishedDashboard struct {
+	dashboards.PublishedDashboard
+	definition string
+}
+
+func (s *FakeWorkspace) DashboardList(req Request) Response {
+	defer s.LockUnlock()()
+
+	showTrashed := req.URL.Query().Get("show_trashed") == "true"
+	var items []dashboards.Dashboard
+	for _, value := range s.Dashboards.values {
+		d := value.ReadStrong()
+		if !showTrashed && d.LifecycleState == dashboards.LifecycleStateTrashed {
+			continue
+		}
+		items = append(items, dashboards.Dashboard{
+			DashboardId:    d.DashboardId,
+			CreateTime:     d.CreateTime,
+			DisplayName:    d.DisplayName,
+			LifecycleState: d.LifecycleState,
+			WarehouseId:    d.WarehouseId,
+		})
+	}
+	slices.SortFunc(items, func(a, b dashboards.Dashboard) int {
+		return cmp.Or(cmp.Compare(a.DisplayName, b.DisplayName),
+			cmp.Compare(a.DashboardId, b.DashboardId))
+	})
+	page, token, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: dashboards.ListDashboardsResponse{
+		Dashboards: page, NextPageToken: token,
+	}}
+}
+
+func (s *FakeWorkspace) DashboardMigrate(req Request) Response {
+	var migrate dashboards.MigrateDashboardRequest
+	if err := json.Unmarshal(req.Body, &migrate); err != nil {
+		return apiError(400, "MALFORMED_REQUEST", err.Error())
+	}
+	defer s.LockUnlock()()
+	if _, ok := s.Dashboards.ReadStrong(migrate.SourceDashboardId); ok {
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"Source is already a Lakeview dashboard")
+	}
+	// The API retired migration from legacy SQL dashboards.
+	return apiError(400, "BAD_REQUEST", "Legacy dashboard migration is no longer supported")
+}
+
+func (s *FakeWorkspace) DashboardRevert(req Request) Response {
+	var revert dashboards.RevertDashboardRequest
+	if err := json.Unmarshal(req.Body, &revert); err != nil {
+		return apiError(400, "MALFORMED_REQUEST", err.Error())
+	}
+	defer s.LockUnlock()()
+	id := req.Vars["dashboard_id"]
+	published, ok := s.PublishedDashboards[id]
+	if !ok {
+		return resourceNotFound[dashboards.PublishedDashboard](id)
+	}
+	draft, _ := s.Dashboards.ReadStrong(id)
+	if revert.Etag != "" && revert.Etag != draft.Etag {
+		return apiError(409, "ABORTED", "The draft has been modified")
+	}
+
+	// Revert restores the definition, keeping the draft's other settings.
+	updated := *draft
+	if failure, ok := updated.bumpEtag(); !ok {
+		return failure
+	}
+	updated.UpdateTime = nextTimestamp()
+	updated.SerializedDashboard = published.definition
+	updated.InputSerializedDashboard = published.definition
+	s.Dashboards.Write(id, &updated)
+	filePath := path.Join("/Workspace", updated.Path)
+	entry := s.files[filePath]
+	entry.Data = []byte(updated.SerializedDashboard)
+	s.files[filePath] = entry
+	return Response{Body: dashboards.RevertDashboardResponse{Dashboard: &updated.Dashboard}}
 }
 
 func (s *FakeWorkspace) DashboardGet(req Request) Response {
@@ -178,6 +262,7 @@ func (s *FakeWorkspace) DashboardCreate(req Request) Response {
 		InputSerializedDashboard: inputSerializedDashboard,
 	})
 
+	s.Schedules[dashboard.DashboardId] = map[string]*dashboardSchedule{}
 	s.files[workspacePath] = FileEntry{
 		Info: workspace.ObjectInfo{
 			ObjectType: "DASHBOARD",
@@ -268,13 +353,11 @@ func (s *FakeWorkspace) DashboardPublish(req Request) Response {
 
 	dashboardId := req.Vars["dashboard_id"]
 	dashboard, ok := s.Dashboards.ReadStrong(dashboardId)
-	if !ok {
-		return Response{
-			StatusCode: 404,
-		}
+	if !ok || dashboard.LifecycleState == dashboards.LifecycleStateTrashed {
+		return Response{StatusCode: 404}
 	}
 
-	publishedDashboard := dashboards.PublishedDashboard{
+	published := dashboards.PublishedDashboard{
 		WarehouseId:        dashboard.WarehouseId,
 		DisplayName:        dashboard.DisplayName,
 		EmbedCredentials:   publishReq.EmbedCredentials,
@@ -283,23 +366,13 @@ func (s *FakeWorkspace) DashboardPublish(req Request) Response {
 	}
 
 	if publishReq.WarehouseId != "" {
-		publishedDashboard.WarehouseId = publishReq.WarehouseId
+		published.WarehouseId = publishReq.WarehouseId
 	}
-	if publishReq.EmbedCredentials {
-		publishedDashboard.EmbedCredentials = publishReq.EmbedCredentials
+	s.PublishedDashboards[dashboardId] = publishedDashboard{
+		PublishedDashboard: published,
+		definition:         dashboard.SerializedDashboard,
 	}
-
-	s.PublishedDashboards[dashboardId] = publishedDashboard
-
-	return Response{
-		Body: dashboards.PublishedDashboard{
-			WarehouseId:        publishedDashboard.WarehouseId,
-			DisplayName:        publishedDashboard.DisplayName,
-			EmbedCredentials:   publishedDashboard.EmbedCredentials,
-			RevisionCreateTime: publishedDashboard.RevisionCreateTime,
-			ForceSendFields:    []string{"EmbedCredentials"},
-		},
-	}
+	return Response{Body: published}
 }
 
 func (s *FakeWorkspace) DashboardTrash(req Request) Response {
@@ -329,6 +402,7 @@ func (s *FakeWorkspace) DashboardTrash(req Request) Response {
 
 	// The published dashboard is deleted.
 	delete(s.PublishedDashboards, dashboardId)
+	delete(s.Schedules, dashboardId)
 
 	return Response{
 		Body: *dashboard,
@@ -347,6 +421,12 @@ func (s *FakeWorkspace) DashboardUnpublish(req Request) Response {
 
 	// Delete the published dashboard entry.
 	delete(s.PublishedDashboards, dashboardId)
+	for _, schedule := range s.Schedules[dashboardId] {
+		if schedule.PauseStatus != dashboards.SchedulePauseStatusPaused {
+			schedule.PauseStatus = dashboards.SchedulePauseStatusPaused
+			schedule.touch()
+		}
+	}
 
 	return Response{
 		Body: "",
@@ -357,7 +437,7 @@ func (s *FakeWorkspace) DashboardGetPublished(req Request) Response {
 	defer s.LockUnlock()()
 
 	dashboardId := req.Vars["dashboard_id"]
-	publishedDashboard, ok := s.PublishedDashboards[dashboardId]
+	published, ok := s.PublishedDashboards[dashboardId]
 	if !ok {
 		return Response{
 			StatusCode: 404,
@@ -368,7 +448,7 @@ func (s *FakeWorkspace) DashboardGetPublished(req Request) Response {
 	}
 
 	return Response{
-		Body: publishedDashboard,
+		Body: published.PublishedDashboard,
 	}
 }
 

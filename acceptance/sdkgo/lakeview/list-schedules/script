@@ -1,0 +1,9 @@
+setup_schedule
+create_schedule MORNING
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakeview list-schedules "$dashboard" --page-size 1
+trace $CLI lakeview list-schedules "$dashboard" --limit 1
+
+title "Recorded requests"
+trace print_requests.py --get //lakeview

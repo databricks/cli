@@ -1,0 +1,10 @@
+create_project SALES
+create_project ORDERS
+create_project ARCHIVE 456
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie-migrate list --filter 'folder = "folders/123"' --page-size 1
+trace $CLI genie-migrate list --filter 'folder = "folders/456"'
+
+title "Recorded requests"
+trace print_requests.py --get //migrations

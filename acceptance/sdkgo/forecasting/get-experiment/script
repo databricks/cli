@@ -1,0 +1,11 @@
+$CLI forecasting create-experiment main.sales.daily amount date Daily 7 \
+    --no-wait > LOG.create
+id=$(jq -r .experiment_id LOG.create)
+add_repl "$id" EXPERIMENT_ID
+rm -f "$OUT_REQUESTS"
+
+trace $CLI forecasting get-experiment "$id"
+trace musterr $CLI forecasting get-experiment 404
+
+title "Recorded requests"
+trace print_requests.py --get //automl

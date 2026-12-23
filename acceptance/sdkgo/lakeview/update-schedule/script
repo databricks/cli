@@ -1,0 +1,18 @@
+setup_schedule
+rm -f "$OUT_REQUESTS"
+
+change="{
+  \"etag\": \"$schedule_etag\",
+  \"cron_schedule\": {
+    \"quartz_cron_expression\": \"0 0 18 * * ?\",
+    \"timezone_id\": \"UTC\"
+  }
+}"
+trace $CLI lakeview update-schedule "$dashboard" "$schedule" --pause-status PAUSED \
+    --display-name Evening --json "$change"
+
+title "The previous schedule etag is stale"
+trace musterr $CLI lakeview update-schedule "$dashboard" "$schedule" --json "$change"
+
+title "Recorded requests"
+trace print_requests.py --get //lakeview

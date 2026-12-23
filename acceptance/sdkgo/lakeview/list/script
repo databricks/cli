@@ -1,0 +1,11 @@
+create_dashboard SALES
+create_dashboard ORDERS
+create_dashboard ARCHIVE
+$CLI lakeview trash "$dashboard"
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakeview list --view DASHBOARD_VIEW_BASIC --page-size 1
+trace $CLI lakeview list --show-trashed
+
+title "Recorded requests"
+trace print_requests.py --get //lakeview
