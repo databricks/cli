@@ -235,7 +235,6 @@ func TestServiceTemplateRendersModularConstructors(t *testing.T) {
 		"createReq.Id = &args[0]",
 		"createReq.Owner = new(string)",
 		"response, err := c.CreateWidget(ctx, createReq)",
-		"sdkgo.RecordResponse(ctx, response)",
 		"return cmdio.Render(cmdio.WithSortedKeys(ctx), response)",
 		"for _, fn := range createModularOverrides {",
 	} {

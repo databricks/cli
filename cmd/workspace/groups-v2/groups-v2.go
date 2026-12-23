@@ -208,7 +208,6 @@ Create a new group.
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -462,7 +461,6 @@ Get group details.
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 

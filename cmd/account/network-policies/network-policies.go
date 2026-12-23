@@ -197,7 +197,6 @@ func newCreateNetworkPolicyRpcModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -443,7 +442,6 @@ func newGetNetworkPolicyRpcModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -745,7 +743,6 @@ func newUpdateNetworkPolicyRpcModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
