@@ -1,6 +1,6 @@
 Warning: internal field: url
   at resources.jobs.foo.url
-  in databricks.yml:8:12
+  in databricks.yml:8:7
 
 The CLI sets this field. The value in the configuration is ignored.
 
