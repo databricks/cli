@@ -1,0 +1,7 @@
+# The URL for a.bin was minted a second after the one for b.bin.
+title "--sort alone orders the requests by expire_time"
+trace print_requests.py --fname requests.json --keep --sort --oneline
+
+# --del-query runs before the sort, so the requests sort by file.
+title "With --del-query expire_time, they sort by path"
+trace print_requests.py --fname requests.json --keep --del-query expire_time --sort --oneline

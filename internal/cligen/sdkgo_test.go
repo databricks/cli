@@ -2143,35 +2143,162 @@ func TestPlanChecksThePromptsListMethod(t *testing.T) {
 }
 
 // startWidget makes createWidget start a long-running operation that returns the widget
-// once it completes, on both SDKs, as postgres create-project does.
-func startWidget(p *modularPlanner, m *MethodJSON) {
+// once it completes, on both SDKs, as postgres create-project does, and returns the
+// get-operation method of the widgets service, which the legacy command calls with
+// --no-wait.
+func startWidget(p *modularPlanner, m *MethodJSON) *MethodJSON {
 	m.Response = &EntityJSON{PascalName: "Operation"}
-	m.LongRunningOperation = &LROJSON{ResponseType: &EntityRef{}}
+	m.LongRunningOperation = &LROJSON{
+		GetOperation: &LROMethodRef{
+			KebabName:  "get-operation",
+			PascalName: "GetOperation",
+			Request:    &PascalRef{PascalName: "GetOperationRequest"},
+		},
+		ResponseType: &EntityRef{},
+	}
 	cm := p.climod.Methods["widgets/v1.CreateWidget"]
 	cm.Response = "widgets/v1.Operation"
 	cm.LongRunningOperation = &climodOperation{Result: "widgets/v1.Widget"}
+
+	getCm := &climodMethod{
+		JoinKey:      "GET /api/2.0/widgets/{=operations/*}",
+		PathParams:   []string{"name"},
+		Package:      "github.com/databricks/sdk-go/widgets/v1",
+		Constructor:  "NewClient",
+		Method:       "GetOperation",
+		Request:      "widgets/v1.GetOperationRequest",
+		Response:     "widgets/v1.Operation",
+		RequestJSON:  true,
+		ResponseJSON: true,
+	}
+	p.climod.Methods["widgets/v1.GetOperation"] = getCm
+	p.byKey[getCm.JoinKey] = getCm
+	p.climod.Schemas["widgets/v1.GetOperationRequest"] = &sdkgo.Schema{
+		Fields: map[string]*sdkgo.Field{"name": str("Name")},
+	}
+	p.climod.Schemas["widgets/v1.Operation"] = &sdkgo.Schema{Fields: map[string]*sdkgo.Field{
+		"done": {Go: "Done", Pointer: true, Type: sdkgo.JSONTypeBoolean},
+		"error": {
+			Go:           "Result.Error",
+			OneofVariant: "Operation_Result_Error",
+			Type:         sdkgo.JSONTypeObject,
+			Ref:          "widgets/v1.ApiError",
+		},
+		"metadata": {Go: "Metadata", Type: sdkgo.JSONTypeAny},
+		"name":     str("Name"),
+		"response": {
+			Go:           "Result.Response",
+			OneofVariant: "Operation_Result_Response",
+			Type:         sdkgo.JSONTypeAny,
+		},
+	}}
+	p.climod.Schemas["widgets/v1.ApiError"] = &sdkgo.Schema{
+		Fields: map[string]*sdkgo.Field{"message": str("Message")},
+	}
+	p.classic["compute.Operation"] = &clijson.SchemaJSON{
+		Fields: map[string]*clijson.SchemaFieldJSON{
+			"done":     {},
+			"error":    {Ref: "compute.ApiError"},
+			"metadata": {},
+			"name":     {},
+			"response": {},
+		},
+	}
+	p.classic["compute.ApiError"] = &clijson.SchemaJSON{
+		Fields: map[string]*clijson.SchemaFieldJSON{"message": {}},
+	}
+
+	name := &FieldJSON{
+		Name:     "name",
+		Required: true,
+		IsPath:   true,
+		Entity:   &EntityJSON{IsString: true},
+	}
+	return &MethodJSON{
+		Name: "GetOperation",
+		Verb: "GET",
+		Path: "/api/2.0/widgets/{name=operations/*}",
+		Request: &EntityJSON{
+			PascalName:     "GetOperationRequest",
+			RequiredFields: []*FieldJSON{name},
+		},
+		Response:                       &EntityJSON{PascalName: "Operation"},
+		AllFields:                      []*FieldJSON{name},
+		RequiredPositionalArguments:    []*FieldJSON{name},
+		HasRequiredPositionalArguments: true,
+	}
+}
+
+// startNothing makes the operation that startWidget gives createWidget return nothing,
+// on both SDKs, as postgres delete-project does.
+func startNothing(p *modularPlanner, m *MethodJSON) {
+	m.LongRunningOperation.ResponseType.IsEmptyResponse = true
+	p.climod.Methods["widgets/v1.CreateWidget"].LongRunningOperation.Result = ""
+}
+
+func TestPlanGetsAndWaitsForALongRunningOperation(t *testing.T) {
+	testCases := []struct {
+		name   string
+		change func(*modularPlanner, *MethodJSON)
+		result string
+	}{
+		{
+			name:   "an operation that returns a message",
+			change: func(*modularPlanner, *MethodJSON) {},
+			result: "widgets/v1.Widget",
+		},
+		{
+			name:   "an operation that returns nothing",
+			change: startNothing,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := testPlanner()
+			m := createWidgetWithoutTimestamp()
+			get := startWidget(p, m)
+			tc.change(p, m)
+			plan, reason := p.plan(testService(get, m), m)
+			require.Empty(t, reason)
+			assert.Nil(t, plan.Wait)
+			assert.Nil(t, plan.List)
+			assert.Equal(t, &OperationPlan{
+				Get:    p.climod.Methods["widgets/v1.GetOperation"],
+				Name:   p.climod.Schemas["widgets/v1.GetOperationRequest"].Fields["name"],
+				Result: tc.result,
+			}, plan.Operation)
+		})
+	}
+}
+
+// TestPlanBindsTheOperationNameByPosition checks that the operation's name sets the field
+// that sdk-go's get method binds to the position of the classic path parameter name.
+func TestPlanBindsTheOperationNameByPosition(t *testing.T) {
+	p := testPlanner()
+	m := createWidgetWithoutTimestamp()
+	get := startWidget(p, m)
+	p.climod.Methods["widgets/v1.GetOperation"].PathParams = []string{"name_arg"}
+	fields := p.climod.Schemas["widgets/v1.GetOperationRequest"].Fields
+	fields["name_arg"] = str("NameArg")
+
+	plan, reason := p.plan(testService(get, m), m)
+	require.Empty(t, reason)
+	assert.Equal(t, fields["name_arg"], plan.Operation.Name)
+
+	get.AllFields = nil
+	_, reason = p.plan(testService(get, m), m)
+	assert.Equal(t, classicOnly("the operation's get method: "+
+		"no input of the command sets path parameter name"), reason)
 }
 
 func TestPlanReasonsOfALongRunningOperation(t *testing.T) {
-	const noWait = classicOnly("sdk-go exports no operation for --no-wait to print")
+	const noName = classicOnly("sdk-go's widgets/v1.GetOperationRequest has no optional " +
+		"string field for the operation's name")
 	testCases := []struct {
 		name    string
 		change  func(*modularPlanner, *MethodJSON)
 		classic classicOnly
 	}{
-		{
-			name:    "an operation that returns a message",
-			change:  func(*modularPlanner, *MethodJSON) {},
-			classic: noWait,
-		},
-		{
-			name: "an operation that returns nothing",
-			change: func(p *modularPlanner, m *MethodJSON) {
-				m.LongRunningOperation.ResponseType.IsEmptyResponse = true
-				p.climod.Methods["widgets/v1.CreateWidget"].LongRunningOperation.Result = ""
-			},
-			classic: noWait,
-		},
 		{
 			name: "an operation that only the classic SDK waits for",
 			change: func(p *modularPlanner, _ *MethodJSON) {
@@ -2229,14 +2356,88 @@ func TestPlanReasonsOfALongRunningOperation(t *testing.T) {
 			classic: "request field size has type int in the classic SDK " +
 				"and float64 in sdk-go",
 		},
+		{
+			name: "a get method that the service lacks",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				m.LongRunningOperation.GetOperation.PascalName = "GetWidgetOperation"
+			},
+			classic: "the operation's get method GetWidgetOperation isn't in cli.json",
+		},
+		{
+			name: "a get method without an sdk-go method",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				delete(p.byKey, "GET /api/2.0/widgets/{=operations/*}")
+			},
+			classic: "the operation's get method: " +
+				"no sdk-go method for GET /api/2.0/widgets/{=operations/*}",
+		},
+		{
+			// sdk-go releases before the one that exports it keep the get method of an
+			// operation unexported.
+			name: "an unexported get method",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Methods["widgets/v1.GetOperation"].Method = "getOperation"
+			},
+			classic: "the operation's get method: sdk-go's method getOperation is unexported",
+		},
+		{
+			name: "a get request without a name",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				delete(p.climod.Schemas["widgets/v1.GetOperationRequest"].Fields, "name")
+			},
+			classic: noName,
+		},
+		{
+			name: "a get request whose name is in a message",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Methods["widgets/v1.GetOperation"].PathParams = []string{"operation.name"}
+			},
+			classic: noName,
+		},
+		{
+			name: "a get request whose name isn't a string",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Schemas["widgets/v1.GetOperationRequest"].Fields["name"] = int64Field("Name")
+			},
+			classic: noName,
+		},
+		{
+			name: "a get request whose name is held by value",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Schemas["widgets/v1.GetOperationRequest"].Fields["name"].Pointer = false
+			},
+			classic: noName,
+		},
+		{
+			name: "a get request whose name is a member of a oneof",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				name := p.climod.Schemas["widgets/v1.GetOperationRequest"].Fields["name"]
+				name.OneofVariant = "GetOperationRequest_Target_Name"
+			},
+			classic: noName,
+		},
+		{
+			name: "an operation without JSON methods",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Methods["widgets/v1.GetOperation"].ResponseJSON = false
+			},
+			classic: "sdk-go's widgets/v1.Operation has no JSON methods",
+		},
+		{
+			name: "an operation field that sdk-go lacks",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				delete(p.climod.Schemas["widgets/v1.Operation"].Fields, "metadata")
+			},
+			classic: "operation field metadata isn't in sdk-go's widgets/v1.Operation",
+		},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			p := testPlanner()
 			m := createWidgetWithoutTimestamp()
-			startWidget(p, m)
+			get := startWidget(p, m)
 			tc.change(p, m)
-			plan, reason := p.plan(testService(), m)
+			plan, reason := p.plan(testService(get, m), m)
 			assert.Nil(t, plan)
 			assert.Equal(t, tc.classic, reason)
 		})

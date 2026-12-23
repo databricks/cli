@@ -1,0 +1,8 @@
+# The request log appears both on stderr and escaped in the debug log.
+[[Repls]]
+Old = '(Date|Traceparent|User-Agent): [^\\\n]+'
+New = '$1: (redacted)'
+
+[[Repls]]
+Old = 'Host: \n'
+New = "Host:\n"

@@ -310,6 +310,78 @@ func TestServiceTemplateKeepsTheLegacyConstructor(t *testing.T) {
 		funcSource(t, modular, "func newGet() *cobra.Command"))
 }
 
+// TestServiceTemplateRendersALongRunningOperation checks that the modular constructor of a
+// command that starts a long-running operation has the legacy constructor's --no-wait and
+// --timeout flags, gets the operation with --no-wait, as the legacy command does, and
+// otherwise waits for it through libs/sdkgo.
+func TestServiceTemplateRendersALongRunningOperation(t *testing.T) {
+	start := `
+		wait, err := c.CreateWidget(ctx, createReq)
+		if err != nil {
+			return err
+		}
+		if createSkipWait {
+			operation, err := c.GetOperation(ctx, widgets.GetOperationRequest{
+				Name: wait.Name(),
+			})
+			if err != nil {
+				return err
+			}
+			return sdkgo.RenderOperation(ctx, operation)
+		}
+`
+	testCases := []struct {
+		name   string
+		change func(*modularPlanner, *MethodJSON)
+		wait   string
+	}{
+		{
+			name:   "an operation that returns a message",
+			change: func(*modularPlanner, *MethodJSON) {},
+			wait: `		response, err := sdkgo.WaitOperation(ctx, "create", createTimeout, wait.Wait)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+`,
+		},
+		{
+			name:   "an operation that returns nothing",
+			change: startNothing,
+			wait: `		return sdkgo.WaitOperationDone(ctx, "create", createTimeout, wait.Wait)
+	}
+`,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := testPlanner()
+			create := createWidgetWithoutTimestamp()
+			get := startWidget(p, create)
+			tc.change(p, create)
+			src := renderService(t, testService(get, create), p, map[string]bool{"widgets": true})
+			require.NotNil(t, create.Modular)
+			modular := funcSource(t, src, "func newCreateModular() *cobra.Command")
+			legacy := funcSource(t, src, "func newCreateLegacy() *cobra.Command")
+
+			for _, line := range []string{
+				"var createSkipWait bool",
+				"var createTimeout time.Duration",
+				`cmd.Flags().BoolVar(&createSkipWait, "no-wait", createSkipWait, ` +
+					"`do not wait to reach DONE state`)",
+				`cmd.Flags().DurationVar(&createTimeout, "timeout", 0, ` +
+					"`maximum amount of time to reach DONE state`)",
+			} {
+				assert.Contains(t, modular, "\t"+line+"\n")
+				assert.Contains(t, legacy, "\t"+line+"\n")
+			}
+			assert.Contains(t, modular, start+tc.wait)
+			assert.NotContains(t, modular, "compute.")
+		})
+	}
+}
+
 // TestServiceTemplateParsesATimestampFlag checks that the modular constructor parses a
 // timestamp flag into sdk-go's types.Time as the legacy constructor parses it into the
 // classic SDK's.

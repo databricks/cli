@@ -1,0 +1,35 @@
+
+=== with --no-wait, the command starts the operation and gets it once, still running
+
+>>> [CLI] postgres delete-cdf-config projects/proj-1/branches/br-1/databases/db-1/cdf-configs/cdf-nowait --no-wait
+{
+  "done": false,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.postgres.v1.CdfConfigOperationMetadata"
+  },
+  "name": "projects/proj-1/branches/br-1/databases/db-1/operations/op-1"
+}
+
+=== without --no-wait, the command waits for the operation
+
+>>> [CLI] postgres delete-cdf-config projects/proj-1/branches/br-1/databases/db-1/cdf-configs/cdf-wait
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "DELETE",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/br-1/databases/db-1/cdf-configs/cdf-nowait"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/br-1/databases/db-1/operations/op-1"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/br-1/databases/db-1/cdf-configs/cdf-wait"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/br-1/databases/db-1/operations/op-2"
+}
