@@ -3,6 +3,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Cache bytecode across the three CLI runs; keep it under .databricks so cleanup removes it.
 unset PYTHONDONTWRITEBYTECODE
 export PYTHONPYCACHEPREFIX="$PWD/.databricks/pycache"
 
