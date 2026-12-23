@@ -6,6 +6,7 @@ Warning: unknown field: jar_file
 
 Warning: unknown field: pypi_package
   at resources.jobs.myjob.tasks[0].libraries[0]
+  in databricks.yml:8:7
 
 Error: library type is required
   at resources.cluster_policies.mypolicy.libraries[0]

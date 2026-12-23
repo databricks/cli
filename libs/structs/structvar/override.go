@@ -80,6 +80,7 @@ func (p *OverridePlan) override(path *structpath.PathNode, left, right View, vis
 				if err != nil {
 					return nil, err
 				}
+				locs = locs.withKeyOf(lv.loc, rv.loc)
 			} else if err := visitor.VisitInsert(kp, rv); err != nil {
 				return nil, err
 			}

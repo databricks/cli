@@ -571,3 +571,28 @@ func TestResolveWithNilHook(t *testing.T) {
 		})
 	}
 }
+
+func TestKeyLocationsPointAtTheKey(t *testing.T) {
+	_, sv := decodeAPI(t, "git:\n  branch:   main\n")
+	branch := sv.View().Get("git").Get("branch")
+	require.Len(t, branch.KeyLocations(), 1)
+	assert.Equal(t, 2, branch.KeyLocations()[0].Line)
+	assert.Equal(t, 3, branch.KeyLocations()[0].Column)
+	assert.Equal(t, 13, branch.Location().Column)
+}
+
+func TestMergeTakesTheKeyLocationOfTheLaterKey(t *testing.T) {
+	var c apiConfig
+	sv, _, err := structvar.DecodeYAML("a.yml", strings.NewReader("git:\n  branch: main\n"), &c)
+	require.NoError(t, err)
+	var other apiConfig
+	src, _, err := structvar.DecodeYAML("b.yml", strings.NewReader("git:\n  branch: dev\n  origin_url: x\n"), &other)
+	require.NoError(t, err)
+
+	require.NoError(t, sv.Merge(nil, src.View().WrittenAll()))
+	for _, key := range []string{"branch", "origin_url"} {
+		locs := sv.View().Get("git").Get(key).KeyLocations()
+		require.Len(t, locs, 1, key)
+		assert.Equal(t, "b.yml", locs[0].File, key)
+	}
+}
