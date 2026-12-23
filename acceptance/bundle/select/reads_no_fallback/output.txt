@@ -20,7 +20,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged, 2 not selected
 {"method": "GET", "path": "/api/2.1/unity-catalog/schemas/mycatalog.myschema1"}
 {"method": "GET", "path": "/api/2.1/unity-catalog/volumes/mycatalog.myschema1.myvolume1"}
 
-=== A deletion: volume2's state records schema1, which is not read
+=== A deletion of a UC resource: the whole bundle is planned, as only reads tell whether volume2's schema was renamed out of band, with volume2 in it (see filterBeforeReads)
 
 >>> [CLI] bundle plan --select volumes.volume2
 delete volumes.volume2
@@ -28,6 +28,10 @@ delete volumes.volume2
 Plan: 0 to add, 0 to change, 1 to delete, 0 unchanged, 4 not selected
 
 >>> print_requests.py --get --oneline --sort //unity-catalog
+{"method": "GET", "path": "/api/2.1/unity-catalog/catalogs/mycatalog"}
+{"method": "GET", "path": "/api/2.1/unity-catalog/schemas/mycatalog.myschema1"}
+{"method": "GET", "path": "/api/2.1/unity-catalog/schemas/mycatalog.myschema2"}
+{"method": "GET", "path": "/api/2.1/unity-catalog/volumes/mycatalog.myschema1.myvolume1"}
 {"method": "GET", "path": "/api/2.1/unity-catalog/volumes/mycatalog.myschema1.myvolume2"}
 
 >>> [CLI] bundle destroy --auto-approve
