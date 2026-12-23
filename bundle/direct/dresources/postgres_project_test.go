@@ -307,6 +307,16 @@ func TestPostgresProjectDeleteGivesUpWhenPauseWouldPassDeadline(t *testing.T) {
 	assert.Equal(t, 1, count)
 }
 
+func TestPostgresProjectDeleteChecksDeadlineAfterPause(t *testing.T) {
+	// A negative pause passes the check before it; the check after it stops the repeat.
+	setForTest(t, &projectBusyTimeout, 0)
+
+	count, err := deleteTestProjectWithPause(t, -time.Hour, []any{projectBusy})
+
+	require.ErrorContains(t, err, "Another operation on this project is pending")
+	assert.Equal(t, 1, count)
+}
+
 func TestPostgresProjectDeleteDoesNotRetryOtherConflict(t *testing.T) {
 	count, err := deleteTestProject(t, []any{branchError(409, "RESOURCE_CONFLICT", "conflict")})
 

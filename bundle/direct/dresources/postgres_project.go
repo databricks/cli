@@ -296,7 +296,9 @@ var (
 	projectBusyPause = 5 * time.Second
 )
 
-// DoDelete repeats the delete while the project is busy, for up to projectBusyTimeout. Like any
+// DoDelete repeats the delete while the project is busy, for up to projectBusyTimeout. The
+// deadline bounds only these repeats: the SDK's own retries and rate limiting inside one
+// DeleteProject call can still run past it. Like any
 // repeated delete by name (the SDK's and the engine's retries), a repeat can hit a project created
 // under the same ID after ours was deleted, by an earlier attempt whose response was lost or out
 // of band, and with purge_on_delete it removes that project for good. The busy wait makes that
@@ -318,11 +320,16 @@ func (r *ResourcePostgresProject) DoDelete(ctx context.Context, id string, state
 			return nil
 		}
 		pause := retry.Interval(ctx, projectBusyPause)
-		// A repeat after the deadline would outlast projectBusyTimeout, so give up instead.
+		// A repeat after the deadline would outlast projectBusyTimeout, so give up instead. The
+		// check is repeated after the pause, which can take longer than asked (or be negative
+		// under DATABRICKS_BUNDLE_RETRY_INTERVAL_MS).
 		if !isProjectBusy(err) || !time.Now().Add(pause).Before(deadline) {
 			return err
 		}
-		if err := retry.PauseFor(ctx, err, pause); err != nil {
+		if pauseErr := retry.PauseFor(ctx, err, pause); pauseErr != nil {
+			return pauseErr
+		}
+		if !time.Now().Before(deadline) {
 			return err
 		}
 	}
