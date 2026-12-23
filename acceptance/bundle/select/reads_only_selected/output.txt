@@ -23,6 +23,17 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged, 3 not selected
 >>> print_requests.py --get --oneline --sort //jobs/get //permissions
 {"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[BAZ_ID]"}}
 
+>>> [CLI] bundle plan --select jobs.foo
+update jobs.foo
+  ~ tasks[task_key='run_bar'].run_job_task.job_id: [BAR_ID] → [BAZ_ID]
+
+Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged, 1 not selected
+
+>>> print_requests.py --get --oneline --sort //jobs/get //permissions
+{"method": "GET", "path": "/api/2.0/permissions/jobs/[FOO_ID]"}
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[BAZ_ID]"}}
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[FOO_ID]"}}
+
 >>> [CLI] bundle plan --select jobs.bar
 delete jobs.bar
 delete jobs.foo

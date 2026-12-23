@@ -19,6 +19,12 @@ trace print_requests.py --get --oneline --sort //jobs/get //permissions
 trace $CLI bundle plan --select jobs.baz
 trace print_requests.py --get --oneline --sort //jobs/get //permissions
 
+# A job that changed which job it references is not planned in full: only a resource whose ID
+# comes from its parent can follow a parent's rename. foo now reads baz instead of bar.
+update_file.py databricks.yml 'job_id: ${resources.jobs.bar.id}' 'job_id: ${resources.jobs.baz.id}'
+trace $CLI bundle plan --select jobs.foo
+trace print_requests.py --get --oneline --sort //jobs/get //permissions
+
 # Deleting bar also deletes its dependent foo, so both are read, and baz is not.
 grep -v REMOVE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 trace $CLI bundle plan --select jobs.bar

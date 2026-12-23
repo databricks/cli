@@ -204,9 +204,8 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 }
 
 // CalculatePlan computes the deployment plan by comparing local config against remote state.
-// A non-empty selected (--select) narrows the plan with [deployplan.Plan.FilterToSelected]
-// before any resource is read, so only the selected resources and those that must change
-// with them are read remotely.
+// A non-empty selected (--select) narrows the plan with [deployplan.Plan.FilterToSelected],
+// before the remote reads when that cannot change the result (see filterBeforeReads).
 // StateDB must already be open for read before calling this function.
 func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, selected []string) (*deployplan.Plan, error) {
 	b.StateDB.AssertOpenedForRead()
@@ -646,9 +645,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 // only the selection is read, and reports whether it did. The closure FilterToSelected follows
 // depends only on DependsOn and on which entries are deletions, both set by makePlan. The one
 // edge planning adds later is addParentMoves', from a recreated resource to the parent its state
-// records, when that parent is renamed in this plan. A resource whose state records a parent
-// outside the closure (it moved to another parent since the last deploy) could get that edge, so
-// then the whole bundle is planned and filtered afterwards, as without this optimization.
+// records, when that parent is renamed in this plan. A resource that can get that edge and whose
+// state records a parent outside the closure (it moved to another parent since the last deploy)
+// makes the whole bundle planned and filtered afterwards, as without this optimization.
 func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deployplan.Plan, selected []string) (bool, error) {
 	filtered := &deployplan.Plan{Plan: maps.Clone(plan.Plan)}
 	if err := filtered.FilterToSelected(ctx, selected); err != nil {
@@ -658,11 +657,22 @@ func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deploypl
 		if entry.Action == deployplan.Delete {
 			continue
 		}
+		adapter, err := b.getAdapterForKey(key)
+		if err != nil {
+			return false, err
+		}
+		// Only these can follow a parent's rename (see addParentMoves).
+		if !adapter.HasIDFromState() {
+			continue
+		}
 		dbentry, ok := b.StateDB.GetResourceEntry(key)
 		if !ok {
 			continue
 		}
 		for _, dep := range dbentry.DependsOn {
+			if _, _, pure, _ := pureRefTarget(dep.Label); !pure {
+				continue
+			}
 			if _, inPlan := plan.Plan[dep.Node]; !inPlan {
 				continue
 			}
