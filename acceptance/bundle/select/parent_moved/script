@@ -13,6 +13,8 @@ print_requests.py //unity-catalog &> LOG.deploy_requests
 title "Move the volume to schema2 and rename schema1 in the same change"
 trace update_file.py databricks.yml 'schema_name: ${resources.schemas.schema1.name}' 'schema_name: ${resources.schemas.schema2.name}'
 trace update_file.py databricks.yml "name: myschema1" "name: myschema1_renamed"
+# An unrelated change the selection must leave out, though the whole bundle is planned.
+trace update_file.py databricks.yml "comment: before" "comment: after"
 
 # The volume's state records schema1, which is outside the selection, so the whole bundle is
 # planned: schema1's rename is pulled in, and the volume is deleted under schema1's new name.
@@ -21,5 +23,5 @@ trace $CLI bundle plan --select volumes.volume1
 trace $CLI bundle deploy --select volumes.volume1 --auto-approve
 trace print_requests.py //unity-catalog
 
-title "Nothing is left to deploy"
+title "Only schema3's change is left"
 trace $CLI bundle plan

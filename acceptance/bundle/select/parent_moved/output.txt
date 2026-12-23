@@ -7,15 +7,18 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Created catalogs.catalog1
 Created schemas.schema1
 Created schemas.schema2
+Created schemas.schema3
 Created volumes.volume1
 Files: 2 uploaded, 0 deleted
-Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === Move the volume to schema2 and rename schema1 in the same change
 
 >>> update_file.py databricks.yml schema_name: ${resources.schemas.schema1.name} schema_name: ${resources.schemas.schema2.name}
 
 >>> update_file.py databricks.yml name: myschema1 name: myschema1_renamed
+
+>>> update_file.py databricks.yml comment: before comment: after
 
 === Selecting the volume also renames schema1, which it moves away from
 
@@ -26,7 +29,7 @@ update schemas.schema1
 recreate volumes.volume1
   ~ schema_name: "myschema1" → "myschema2" (forces recreate)
 
-Plan: 1 to add, 1 to change, 1 to delete, 2 unchanged, 0 not selected
+Plan: 1 to add, 1 to change, 1 to delete, 2 unchanged, 1 not selected
 
 >>> [CLI] bundle deploy --select volumes.volume1 --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
@@ -39,7 +42,7 @@ is removed from the catalog, but the underlying files are not deleted:
 Recreated volumes.volume1
 Updated schemas.schema1
 Files: 2 uploaded, 0 deleted
-Resources: 1 created, 1 changed, 1 deleted, 2 unchanged
+Resources: 1 created, 1 changed, 1 deleted, 2 unchanged, 1 not selected
 
 >>> print_requests.py //unity-catalog
 {
@@ -65,21 +68,26 @@ Resources: 1 created, 1 changed, 1 deleted, 2 unchanged
   }
 }
 
-=== Nothing is left to deploy
+=== Only schema3's change is left
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+update schemas.schema3
+  ~ comment: "before" → "after"
+
+Plan: 0 to add, 1 to change, 0 to delete, 4 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.catalogs.catalog1
   delete resources.schemas.schema1
   delete resources.schemas.schema2
+  delete resources.schemas.schema3
   delete resources.volumes.volume1
 
 This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
   delete resources.schemas.schema1
   delete resources.schemas.schema2
+  delete resources.schemas.schema3
 
 This action will result in the deletion of the following volumes.
 For managed volumes, the files stored in the volume are also deleted from your
@@ -89,4 +97,4 @@ is removed from the catalog, but the underlying files are not deleted:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Destroy: 4 deleted
+Destroy: 5 deleted
