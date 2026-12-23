@@ -193,10 +193,11 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 warehouse, cluster or Volume. TABLE is the full name of the table, catalog.schema.table.
 
 Records are read from --records, --path, or stdin, as a JSON array or as JSON
-Lines (one object per line). With --path, the format is inferred from the
-.json, .jsonl, or .ndjson extension, unless --format is set to json. Inline
-records and stdin use json. Each record must be a JSON object; records are
-sent unchanged and the server validates them against the table schema.
+Lines (one object per line). --path takes one file; folders are not supported
+yet. With --path, the format is inferred from the .json, .jsonl, or .ndjson
+extension, unless --format is set to json. Inline records and stdin use json.
+Each record must be a JSON object; records are sent unchanged and the server
+validates them against the table schema.
 
 Records are sent with the Zerobus SDK unary client, packed into batches of up
 to about 10 MB, one after another. Each batch lands completely or not at all,
@@ -458,6 +459,9 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 		return zb.WithExit(zb.ExitConfig, err)
 	}
 
+	if err := rejectFolder(path); err != nil {
+		return zb.WithExit(zb.ExitInvalidInput, err)
+	}
 	if err := validateInputFormat(path, format, cmd.Flags().Changed("format")); err != nil {
 		return zb.WithExit(zb.ExitInvalidInput, err)
 	}
@@ -764,6 +768,18 @@ func checkEndpoint(endpoint, profileName, profileWorkspaceID string) (string, er
 		return "", fmt.Errorf("the Zerobus endpoint %s is for workspace %s, but the profile %s is for workspace %s. Set zerobus_endpoint in the profile %s to the endpoint for its workspace", shown, workspaceID, profileName, profileWorkspaceID, profileName)
 	}
 	return workspaceID, nil
+}
+
+// rejectFolder runs before the format check, so a folder gets this error and
+// not one about its missing extension. Other Stat errors are left to openInput.
+func rejectFolder(path string) error {
+	if path == "" || path == "-" {
+		return nil
+	}
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		return fmt.Errorf("the --path value %s is a folder. Folders are not supported yet. Pass one file with --path, or send the records on stdin", filepath.ToSlash(path))
+	}
+	return nil
 }
 
 // validateInputFormat uses the file extension to infer the format unless --format is set.

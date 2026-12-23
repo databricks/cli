@@ -85,6 +85,29 @@ func TestRunSkipsOtherWorkspaceGuardWithoutWorkspaceID(t *testing.T) {
 	assert.ErrorContains(t, err, "no records to ingest")
 }
 
+// TestRunRejectsPathFolder checks that a folder gets the folder error, not the
+// format error (no --format) or a read error (--format json).
+func TestRunRejectsPathFolder(t *testing.T) {
+	dir := t.TempDir()
+	for name, format := range map[string]string{
+		"format from extension": "",
+		"format json":           "json",
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmd := newRunCommand(t, "[]")
+			require.NoError(t, cmd.Flags().Set("path", dir))
+			if format != "" {
+				require.NoError(t, cmd.Flags().Set("format", format))
+			}
+			err := run(cmd, []string{"main.default.events"}, dir, "", format)
+			exitErr, ok := errors.AsType[*zb.ExitError](err)
+			require.True(t, ok, "%v", err)
+			assert.Equal(t, zb.ExitInvalidInput, exitErr.Code)
+			assert.ErrorContains(t, err, "the --path value "+filepath.ToSlash(dir)+" is a folder. Folders are not supported yet")
+		})
+	}
+}
+
 type failingOutput struct{ err error }
 
 func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
