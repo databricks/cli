@@ -31,10 +31,15 @@ func (m *expandWorkspaceRoot) Apply(ctx context.Context, b *bundle.Bundle) diag.
 		return diag.Errorf("unable to expand workspace root: current user not set")
 	}
 
-	if strings.HasPrefix(root, "~/") {
-		home := "/Workspace/Users/" + currentUser.UserName
-		b.Config.Workspace.RootPath = path.Join(home, root[2:])
-	}
-
+	b.Config.Workspace.RootPath = expandWorkspaceHome(root, currentUser.UserName)
 	return nil
+}
+
+// expandWorkspaceHome replaces a leading ~ in root with the home directory of userName.
+func expandWorkspaceHome(root, userName string) string {
+	if !strings.HasPrefix(root, "~/") {
+		return root
+	}
+	home := "/Workspace/Users/" + userName
+	return path.Join(home, root[2:])
 }

@@ -38,13 +38,13 @@ func (m *defineDefaultWorkspaceRoot) Apply(ctx context.Context, b *bundle.Bundle
 		return diag.Errorf("unable to define default workspace root: bundle target not selected")
 	}
 
-	b.Config.Workspace.RootPath = fmt.Sprintf(
-		"~/.bundle/%s/%s",
-		b.Config.Bundle.Name,
-		b.Config.Bundle.Target,
-	)
+	b.Config.Workspace.RootPath = defaultWorkspaceRoot(b.Config.Bundle.Name, b.Config.Bundle.Target)
 	b.RootPathIsNameTargetScoped = true
 	return nil
+}
+
+func defaultWorkspaceRoot(name, target string) string {
+	return fmt.Sprintf("~/.bundle/%s/%s", name, target)
 }
 
 // endsWithNameAndTarget reports whether rootPath ends in the bundle name and target
