@@ -267,6 +267,21 @@ func TestPostgresProjectDeleteWaitsWhileProjectIsBusy(t *testing.T) {
 	assert.Equal(t, 3, count)
 }
 
+func TestPostgresProjectDeleteCountsProjectGoneAfterBusyAsDeleted(t *testing.T) {
+	count, err := deleteTestProject(t, []any{projectBusy, projectNotFound})
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, count)
+}
+
+func TestPostgresProjectDeleteReturnsMissingProjectOnFirstAttempt(t *testing.T) {
+	// Nothing says this run deleted it; the engine decides what a missing project means.
+	count, err := deleteTestProject(t, []any{projectNotFound})
+
+	require.ErrorContains(t, err, "project not found")
+	assert.Equal(t, 1, count)
+}
+
 func TestPostgresProjectDeleteGivesUpWhenProjectStaysBusy(t *testing.T) {
 	setForTest(t, &projectBusyTimeout, 0)
 

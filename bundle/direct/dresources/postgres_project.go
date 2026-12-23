@@ -298,7 +298,7 @@ var (
 
 func (r *ResourcePostgresProject) DoDelete(ctx context.Context, id string, state *PostgresProjectState) error {
 	deadline := time.Now().Add(projectBusyTimeout)
-	for {
+	for retried := false; ; retried = true {
 		waiter, err := r.client.Postgres.DeleteProject(ctx, postgres.DeleteProjectRequest{
 			Name:            id,
 			Purge:           state.PurgeOnDelete != nil && *state.PurgeOnDelete,
@@ -307,19 +307,25 @@ func (r *ResourcePostgresProject) DoDelete(ctx context.Context, id string, state
 		if err == nil {
 			return waiter.Wait(ctx)
 		}
+		// The pending operation may have been this delete itself, applied by an earlier
+		// request whose response was lost and then repeated by the SDK.
+		if retried && apierr.IsMissing(err) {
+			return nil
+		}
 		if !isProjectBusy(err) || time.Now().After(deadline) {
 			return err
 		}
-		if err := retry.PauseFor(ctx, err, projectBusyPause); err != nil {
+		if err := retry.PauseFor(ctx, err, retry.Interval(ctx, projectBusyPause)); err != nil {
 			return err
 		}
 	}
 }
 
-// isProjectBusy reports the 409 ABORTED that the API returns while another operation on the
-// project is still pending ("Another operation on this project is pending. Please try again
+// isProjectBusy reports a 409 ABORTED. The Postgres API returns it while another operation on
+// the project is still pending ("Another operation on this project is pending. Please try again
 // later."), for example the creation of the default branch and endpoint right after a deploy.
-// The request was rejected, so sending it again is safe.
+// Every ABORTED is treated this way: it is a concurrency conflict that rejected the request, so
+// sending it again is safe, and the timeout bounds a conflict that does not clear.
 func isProjectBusy(err error) bool {
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
 	return ok && apiErr.StatusCode == http.StatusConflict && apiErr.ErrorCode == "ABORTED"
