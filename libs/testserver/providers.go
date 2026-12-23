@@ -246,11 +246,14 @@ func (s *FakeWorkspace) providerShareAssets(req Request) Response {
 		case sharing.SharedDataObjectDataObjectTypeFunction,
 			sharing.SharedDataObjectDataObjectTypeModel,
 			sharing.SharedDataObjectDataObjectTypeFeatureSpec:
-			kind := sharing.SharedSecurableKindFunctionStandard
-			if obj.DataObjectType == sharing.SharedDataObjectDataObjectTypeModel {
+			var kind sharing.SharedSecurableKind
+			switch obj.DataObjectType {
+			case sharing.SharedDataObjectDataObjectTypeModel:
 				kind = sharing.SharedSecurableKindFunctionRegisteredModel
-			} else if obj.DataObjectType == sharing.SharedDataObjectDataObjectTypeFeatureSpec {
+			case sharing.SharedDataObjectDataObjectTypeFeatureSpec:
 				kind = sharing.SharedSecurableKindFunctionFeatureSpec
+			default:
+				kind = sharing.SharedSecurableKindFunctionStandard
 			}
 			result.Functions = append(result.Functions, sharing.DeltaSharingFunction{
 				Name: asset, Schema: schema, Share: name, Comment: obj.Comment,
