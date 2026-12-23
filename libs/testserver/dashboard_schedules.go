@@ -160,10 +160,12 @@ func (s *dashboardSchedule) subscribe(req Request) Response {
 		return apiError(403, "PERMISSION_DENIED",
 			"Without embedded credentials, you can only subscribe yourself")
 	}
+	// Lakeview disallows refresh-only subscriptions with embedded credentials.
 	if sub.SkipNotify && embedded {
 		return apiError(400, "INVALID_PARAMETER_VALUE",
 			"Cannot skip notifications with embedded credentials")
 	}
+	// Lakeview returns the original subscription for a repeat request.
 	for _, existing := range s.subscriptions {
 		if reflect.DeepEqual(existing.Subscriber, subscriber) {
 			return Response{Body: existing}
