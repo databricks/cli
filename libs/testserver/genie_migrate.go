@@ -201,7 +201,7 @@ func (p *migrationProject) listFiles(req Request) Response {
 	if size <= 0 {
 		size = 500
 	}
-	page, token, invalid := pageAtOffset(req, files, min(size, len(files)))
+	page, token, invalid := pageAtOffset(req, files, size)
 	if invalid != nil {
 		return *invalid
 	}

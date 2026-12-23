@@ -24,6 +24,10 @@ setup_schedule() {
     create_schedule DAILY
 }
 
+schedule_fields() {
+    jq '{pause_status} | with_entries(select(.value != null))'
+}
+
 create_subscription() {
     $CLI lakeview create-subscription "$dashboard" "$schedule" --skip-notify \
         --json "{\"subscriber\":{\"user_subscriber\":{\"user_id\":$1}}}" > LOG.sub

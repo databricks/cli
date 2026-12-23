@@ -1,4 +1,9 @@
 
+>>> [CLI] genie-migrate list-files projects/[EMPTY_ID]
+[
+  
+]
+
 >>> [CLI] genie-migrate list-files projects/[SALES_ID] --page-size 1
 [
   {
@@ -37,6 +42,10 @@
 === Recorded requests
 
 >>> print_requests.py --get //migrations
+{
+  "method": "GET",
+  "path": "/api/2.0/migrations/projects/[EMPTY_ID]/files"
+}
 {
   "method": "GET",
   "path": "/api/2.0/migrations/projects/[SALES_ID]/files",
