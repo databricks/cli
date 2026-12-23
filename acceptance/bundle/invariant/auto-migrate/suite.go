@@ -7,5 +7,5 @@ import (
 )
 
 func init() {
-	invariant.Register("auto-migrate", func(v invariant.Variant) { migrate.Run(v, true) })
+	invariant.Register("auto-migrate", migrate.AutoMigrate)
 }

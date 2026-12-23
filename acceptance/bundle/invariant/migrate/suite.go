@@ -2,21 +2,28 @@
 package migrate
 
 import (
-	"path/filepath"
-
 	"github.com/databricks/cli/acceptance/bundle/invariant"
 )
 
 func init() {
-	invariant.Register("migrate", func(v invariant.Variant) { Run(v, false) })
+	invariant.Register("migrate", Migrate)
 }
 
-// Run replays the config's recorded Terraform state, then migrates it, with "bundle deployment
-// migrate" or, if autoMigrate, by a deploy, and checks that nothing is left to plan.
-func Run(v invariant.Variant, autoMigrate bool) {
-	reqFixture := filepath.Join(invariant.RootDir, "fixtures", v.InputConfig()+".requests.json")
-	stateFixture := filepath.Join(invariant.RootDir, "fixtures", v.InputConfig()+".tfstate")
-	v.ReplayTFState(reqFixture, stateFixture)
+// Migrate replays the config's recorded Terraform deployment, migrates it with "bundle
+// deployment migrate" and checks that nothing is left to plan. auto-migrate runs the same
+// steps with a deploy instead (AutoMigrate).
+func Migrate(v invariant.Variant) {
+	run(v, false)
+}
+
+// AutoMigrate is Migrate with "bundle deploy" in place of "bundle deployment migrate": the
+// deploy migrates the Terraform state before it deploys.
+func AutoMigrate(v invariant.Variant) {
+	run(v, true)
+}
+
+func run(v invariant.Variant, autoMigrate bool) {
+	v.ReplayTFState(v.FixturePath(".requests.json"), v.FixturePath(".tfstate"))
 
 	if autoMigrate {
 		v.MustCLI("bundle", "deploy")
