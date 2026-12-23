@@ -174,6 +174,10 @@ func newCreateModular() *cobra.Command {
 					return err
 				}
 			}
+			// sdk-go would use the JSON account ID instead of the configured account.
+			if createReq.Budget != nil {
+				createReq.Budget.AccountId = nil
+			}
 		} else {
 			return errors.New("please provide command input in JSON format by specifying the --json flag")
 		}
@@ -1008,6 +1012,10 @@ func newUpdateModular() *cobra.Command {
 				if err != nil {
 					return err
 				}
+			}
+			// sdk-go would use the JSON account ID instead of the configured account.
+			if updateReq.Budget != nil {
+				updateReq.Budget.AccountId = nil
 			}
 		} else {
 			return errors.New("please provide command input in JSON format by specifying the --json flag")

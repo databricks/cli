@@ -666,6 +666,8 @@ func newReplaceModular() *cobra.Command {
 					return err
 				}
 			}
+			// sdk-go would use the JSON account ID instead of the configured account.
+			replaceReq.CustomerFacingPrivateAccessSettings.AccountId = nil
 		}
 		replaceReq.CustomerFacingPrivateAccessSettings.PrivateAccessSettingsId = &args[0]
 

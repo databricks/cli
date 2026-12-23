@@ -1,0 +1,1 @@
+* Stop warning about `account_id` in `--json` for `account budgets create`, `account budgets update` and `account private-access replace` with `DATABRICKS_CLI_GO_SDK=modular`. These commands continue to use the configured account. ([#9412](https://github.com/databricks/cli/pull/9412))

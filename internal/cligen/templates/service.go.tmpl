@@ -659,6 +659,16 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		if cmd.Flags().Changed("json") {
 			diags := sdkgo.UnmarshalJSONFlag(&{{.CamelName}}Json, {{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONKey}}")
 			{{template "json-diagnostics"}}
+			{{- with $mod.JSONAccountID }}
+			// sdk-go would use the JSON account ID instead of the configured account.
+			{{- range .Nils }}
+			if {{.}} != nil {
+			{{- end }}
+				{{.Value}} = nil
+			{{- range .Nils }}
+			}
+			{{- end }}
+			{{- end }}
 		}
 		{{- if .MustUseJson }} else {
 			return errors.New("{{template "must-use-json-error"}}")
