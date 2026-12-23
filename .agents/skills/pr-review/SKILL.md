@@ -230,9 +230,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    describe the mechanism but not the intent. Offer the sharper sentence.
    Check how a local tool behaves (a shell, a terminal) by running it, not
    by reading only the Go code; your shell has no TTY, so run terminal
-   behavior under a pty. Run the CLI's own prompts, pickers and color as a
-   ptytest tape in a scratch acceptance directory: `script` does not answer
-   the terminal queries they wait on, and it passes the agent variables on.
+   behavior under a pty. Run the CLI's own prompts, pickers, spinners,
+   pagers and color as a ptytest tape in a scratch acceptance directory:
+   `script` does not answer the terminal queries some of them wait on, and
+   it passes the agent variables on. The tape's text report drops colors
+   and styles; check a claim about them with `--svg` or `--raw FILE`.
    For other tools, prefix both forms with `env -u CI -u NO_COLOR`, because
    the `CI=true` that GitHub Actions sets turns color off:
    `env -u CI -u NO_COLOR TERM=xterm-256color script -qec '<cmd>' /dev/null`
