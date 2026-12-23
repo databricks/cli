@@ -1,0 +1,10 @@
+# KD-17 records the name of the selected SDK in the debug log.
+title "Selected SDK"
+$CLI vector-search-endpoints list-endpoints --debug 2>&1 |
+    grep -o 'Using the .* Go SDK for vector-search-endpoints commands' \
+    > out.log.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Default SDK"
+env -u DATABRICKS_CLI_GO_SDK \
+    $CLI vector-search-endpoints list-endpoints --debug 2>&1 |
+    grep -o 'Using the .* Go SDK for vector-search-endpoints commands'

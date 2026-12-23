@@ -41,6 +41,7 @@ var modularGroups = map[string]bool{
 	"account workspace-network-configuration":     true,
 	"agent-bricks":                                true,
 	"ai-functions":                                true,
+	"ai-gateway":                                  true,
 	"artifact-allowlists":                         true,
 	"assume-group":                                true,
 	"clean-room-asset-revisions":                  true,
@@ -80,6 +81,8 @@ var modularGroups = map[string]bool{
 	"temporary-table-credentials":                 true,
 	"temporary-volume-credentials":                true,
 	"users-v2":                                    true,
+	"vector-search-endpoints":                     true,
+	"vector-search-indexes":                       true,
 	"workspace-settings-v2":                       true,
 }
 
