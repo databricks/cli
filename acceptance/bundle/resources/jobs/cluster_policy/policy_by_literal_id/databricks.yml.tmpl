@@ -5,29 +5,29 @@ workspace:
   root_path: ~/.bundle/$UNIQUE_NAME
 
 resources:
-  cluster_policies:
-    my_policy:
-      name: test-policy-$UNIQUE_NAME
-      definition:
-        spark_version:
-          type: fixed
-          value: $DEFAULT_SPARK_VERSION
-        spark_env_vars.PIP_INDEX_URL: # REMOVE_ELEMENT
-          type: fixed # REMOVE_ELEMENT
-          value: https://pypi.example.test/simple # REMOVE_ELEMENT
+  cluster_policies: # REMOVE_POLICY
+    my_policy: # REMOVE_POLICY
+      name: test-policy-$UNIQUE_NAME # REMOVE_POLICY
+      definition: # REMOVE_POLICY
+        spark_version: # REMOVE_POLICY
+          type: fixed # REMOVE_POLICY
+          value: $DEFAULT_SPARK_VERSION # REMOVE_POLICY
+        spark_env_vars.PIP_INDEX_URL: # REMOVE_ELEMENT REMOVE_POLICY
+          type: fixed # REMOVE_ELEMENT REMOVE_POLICY
+          value: https://pypi.example.test/simple # REMOVE_ELEMENT REMOVE_POLICY
 
-  jobs:
-    my_job:
-      name: test-job-$UNIQUE_NAME
-      job_clusters:
-        # The bundle's own policy, named by its literal ID instead of a reference to it.
-        - job_cluster_key: job_cluster
-          new_cluster:
-            policy_id: POLICY_ID_PLACEHOLDER
-            node_type_id: $NODE_TYPE_ID
-            num_workers: 1
-      tasks:
-        - task_key: main
-          job_cluster_key: job_cluster
-          spark_python_task:
-            python_file: ./hello_world.py
+  #ADD_JOB#jobs:
+  #ADD_JOB#  my_job:
+  #ADD_JOB#    name: test-job-$UNIQUE_NAME
+  #ADD_JOB#    job_clusters:
+  #ADD_JOB#      # The bundle's own policy, named by its literal ID instead of a reference to it.
+  #ADD_JOB#      - job_cluster_key: job_cluster
+  #ADD_JOB#        new_cluster:
+  #ADD_JOB#          policy_id: POLICY_ID_PLACEHOLDER
+  #ADD_JOB#          node_type_id: $NODE_TYPE_ID
+  #ADD_JOB#          num_workers: 1
+  #ADD_JOB#    tasks:
+  #ADD_JOB#      - task_key: main
+  #ADD_JOB#        job_cluster_key: job_cluster
+  #ADD_JOB#        spark_python_task:
+  #ADD_JOB#          python_file: ./hello_world.py

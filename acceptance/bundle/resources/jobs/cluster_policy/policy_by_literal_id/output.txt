@@ -3,13 +3,13 @@
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created cluster_policies.my_policy
-Files: 4 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created jobs.my_job
-Files: 1 uploaded, 1 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 === A literal ID of the bundle's policy makes the job depend on it, so the deploy updates the policy first
@@ -63,6 +63,24 @@ false
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Removing the policy from the bundle while the job still names its ID checks the job against the workspace's copy
+
+>>> [CLI] bundle plan
+delete cluster_policies.my_policy
+
+Plan: 0 to add, 0 to change, 1 to delete, 1 unchanged
+
+>>> [CLI] bundle plan -o json
+{
+  "depends_on": null,
+  "spark_version": {
+    "action": "skip",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed id=[MY_POLICY_ID]",
+    "remote": "13.3.x-snapshot-scala2.12"
+  }
+}
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

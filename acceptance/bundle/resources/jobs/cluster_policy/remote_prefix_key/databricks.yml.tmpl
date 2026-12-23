@@ -1,0 +1,30 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+workspace:
+  root_path: ~/.bundle/$UNIQUE_NAME
+
+resources:
+  cluster_policies:
+    # The key starts like the planner's own nodes for policies outside the bundle.
+    __remote_team:
+      name: test-policy-$UNIQUE_NAME
+      definition:
+        spark_version:
+          type: fixed
+          value: $DEFAULT_SPARK_VERSION
+
+  jobs:
+    my_job:
+      name: test-job-$UNIQUE_NAME
+      job_clusters:
+        - job_cluster_key: job_cluster
+          new_cluster:
+            policy_id: ${resources.cluster_policies.__remote_team.id}
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+      tasks:
+        - task_key: main
+          job_cluster_key: job_cluster
+          spark_python_task:
+            python_file: ./hello_world.py

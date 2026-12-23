@@ -237,7 +237,10 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		return nil, err
 	}
 
-	policyKeys := clusterPolicyKeys(b.StateDB.Data.State)
+	policyKeys := clusterPolicyKeys(b.StateDB.Data.State, func(key string) bool {
+		entry := plan.Plan[key]
+		return entry != nil && entry.Action != deployplan.Delete
+	})
 	if err := b.addClusterPolicyEdges(g, plan, policyKeys); err != nil {
 		return nil, err
 	}
@@ -262,7 +265,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	}
 
 	b.ClusterPolicies = clusterpolicy.NewLoader(client.ClusterPolicies)
-	policies := newClusterPolicies(b.ClusterPolicies, func(key string) (string, bool) {
+	policies := newClusterPolicies(b.ClusterPolicies, func(key string) (string, string, bool) {
 		return b.plannedClusterPolicyDefinition(plan, key)
 	}, !b.SkipClusterPolicyWarnings, policyKeys)
 
@@ -271,7 +274,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		errorPrefix := "cannot plan " + resourceKey
 		ctx := nodeContext(log.WithPrefix(ctx, "planning "+resourceKey), resourceKey)
 
-		if policyID, ok := strings.CutPrefix(resourceKey, remoteClusterPolicyPrefix); ok {
+		if policyID, ok := strings.CutPrefix(resourceKey, remoteClusterPolicyPrefix); ok && plan.Plan[resourceKey] == nil {
 			// Never fails: a policy that cannot be read only makes its values unchecked.
 			policies.prefetch(ctx, policyID)
 			return true
@@ -549,7 +552,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			return false
 		}
 
-		err = addPerFieldActions(ctx, adapter, policies, entry.Changes, sv.Value, remoteState, parentRenames)
+		err = addPerFieldActions(ctx, adapter, policies.forResource(entry, sv.Value, adapter.ResourceConfig()), entry.Changes, sv.Value, remoteState, parentRenames)
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: classifying changes: %w", errorPrefix, err))
 			return false
@@ -1960,11 +1963,19 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	return true
 }
 
+func sortDependsOn(dependsOn []deployplan.DependsOnEntry) {
+	slices.SortFunc(dependsOn, func(a, b deployplan.DependsOnEntry) int {
+		if a.Node != b.Node {
+			return strings.Compare(a.Node, b.Node)
+		}
+		return strings.Compare(a.Label, b.Label)
+	})
+}
+
 // makePlan builds the plan of configRoot against db. With graphOnly, for PlanOffline, each entry has
 // only DependsOn: it skips the new state, which only deploy reads and which costs most of the time.
 func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root, db *dstate.Database, graphOnly bool) (*deployplan.Plan, error) {
 	p := deployplan.NewPlanDirect()
-	policyKeys := clusterPolicyKeys(db.State)
 
 	// Copy state metadata to plan for validation during apply
 	p.Lineage = db.Lineage
@@ -2009,6 +2020,11 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 	}
 
 	slices.Sort(nodes)
+	policyKeys := clusterPolicyKeys(db.State, func(key string) bool {
+		_, ok := slices.BinarySearch(nodes, key)
+		return ok
+	})
+	policyDeps := make(map[string][]deployplan.DependsOnEntry)
 	for _, node := range nodes {
 		delete(existingKeys, node)
 
@@ -2125,21 +2141,11 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 				dependsOn = append(dependsOn, dep)
 			}
 		}
-		// A cluster spec naming the bundle's policy by its literal ID depends on it like one
-		// that refers to it: the deploy that changes the policy updates the job after it, so
-		// the backend applies the new policy, and the plan checks the job against it.
-		for _, dep := range clusterPolicyDependsOn(adapter.ResourceConfig(), newStateConfig, policyKeys) {
-			if !slices.Contains(dependsOn, dep) {
-				dependsOn = append(dependsOn, dep)
-			}
+		if deps := clusterPolicyDependsOn(adapter.ResourceConfig(), newStateConfig, policyKeys); len(deps) > 0 {
+			policyDeps[node] = deps
 		}
 
-		slices.SortFunc(dependsOn, func(a, b deployplan.DependsOnEntry) int {
-			if a.Node != b.Node {
-				return strings.Compare(a.Node, b.Node)
-			}
-			return strings.Compare(a.Label, b.Label)
-		})
+		sortDependsOn(dependsOn)
 
 		if graphOnly {
 			p.Plan[node] = &deployplan.PlanEntry{DependsOn: dependsOn}
@@ -2191,6 +2197,8 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			return dep.Label == lifecycleDependsOnLabel && p.Plan[dep.Node] == nil
 		})
 	}
+
+	addClusterPolicyDependsOn(p, policyDeps)
 
 	for n, entry := range existingKeys {
 		if p.Plan[n] != nil {

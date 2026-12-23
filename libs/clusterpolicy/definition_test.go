@@ -118,3 +118,17 @@ func TestDefinitionAutoSparkVersion(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, ValueTypeFixed, valueType)
 }
+
+func TestDefinitionStaleFixedValue(t *testing.T) {
+	path := structpath.MustParsePath("custom_tags.Team")
+	newDefinition := Definition{"custom_tags.Team": {Type: "fixed", Value: "new"}}
+
+	// Added or changed by this deploy: the old value is stale, the new one is not.
+	assert.True(t, newDefinition.StaleFixedValue(path, "old", false, Definition{}))
+	assert.True(t, newDefinition.StaleFixedValue(path, "old", false, Definition{"custom_tags.Team": {Type: "fixed", Value: "old"}}))
+	assert.False(t, newDefinition.StaleFixedValue(path, "new", false, Definition{}))
+	// Unchanged: a fixed element supplies the value whatever it is.
+	assert.False(t, newDefinition.StaleFixedValue(path, "other", false, newDefinition))
+	// Not a fixed element.
+	assert.False(t, Definition{"custom_tags.Team": {Type: "unlimited", DefaultValue: "new"}}.StaleFixedValue(path, "old", true, Definition{}))
+}

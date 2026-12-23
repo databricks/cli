@@ -6,12 +6,10 @@ cleanup() {
 trap cleanup EXIT
 
 # The policy exists before the job names its ID, so deploy it alone first.
-mv databricks.yml full.yml
-sed '/^  jobs:/,$d' full.yml > databricks.yml
 trace $CLI bundle deploy
 policy_id=$(read_id.py my_policy)
-sed "s/POLICY_ID_PLACEHOLDER/$policy_id/" full.yml > databricks.yml
-rm full.yml
+update_file.py databricks.yml '#ADD_JOB#' ''
+update_file.py databricks.yml POLICY_ID_PLACEHOLDER "$policy_id"
 trace $CLI bundle deploy
 job_id=$(read_id.py my_job)
 
@@ -28,3 +26,8 @@ trace $CLI bundle plan
 trace $CLI bundle deploy
 trace $CLI jobs get "$job_id" | jq '.settings.job_clusters[0].new_cluster | has("spark_env_vars")'
 trace $CLI bundle plan
+
+title "Removing the policy from the bundle while the job still names its ID checks the job against the workspace's copy"
+grep -v REMOVE_POLICY databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"] | {depends_on, spark_version: .changes["job_clusters[job_cluster_key='"'"'job_cluster'"'"'].new_cluster.spark_version"]}'

@@ -97,23 +97,40 @@ const (
 // PolicyValueType is IsPolicyValue that also says which kind of element determines the
 // value: ValueTypeFixed or ValueTypeDefault.
 func (d Definition) PolicyValueType(path *structpath.PathNode, value any, applyDefaults bool) (string, bool) {
+	return d.element(path, applyDefaults).policyValueType(value, applyDefaults)
+}
+
+// StaleFixedValue reports whether value at path is left over from previous, the policy's
+// definition before a change to d: d fixes the attribute to another value, and previous
+// had another element for it. Changing a policy does not rewrite existing job settings, so
+// the value stays until the job is updated.
+func (d Definition) StaleFixedValue(path *structpath.PathNode, value any, applyDefaults bool, previous Definition) bool {
+	element := d.element(path, applyDefaults)
+	if element.Type != "fixed" || ValueEquals(element.Value, value) {
+		return false
+	}
+	return !reflect.DeepEqual(element, previous.element(path, applyDefaults))
+}
+
+// element returns the element that applies to the attribute at path, or the zero Element.
+func (d Definition) element(path *structpath.PathNode, applyDefaults bool) Element {
 	indexed, wildcard := attributes(path)
 	if indexed == "cluster_log_conf.s3.region" {
-		return d["cluster_log_conf.region"].policyValueType(value, applyDefaults)
+		return d["cluster_log_conf.region"]
 	}
 	if storage, ok := strings.CutPrefix(indexed, "cluster_log_conf."); ok && strings.HasSuffix(storage, ".destination") {
 		storage = strings.ToUpper(strings.TrimSuffix(storage, ".destination"))
 		logType := d["cluster_log_conf.type"].EffectiveValue(applyDefaults)
 		if !ValueEquals(logType, storage) {
-			return "", false
+			return Element{}
 		}
-		return d["cluster_log_conf.path"].policyValueType(value, applyDefaults)
+		return d["cluster_log_conf.path"]
 	}
 	element, ok := d[indexed]
 	if !ok {
 		element = d[wildcard]
 	}
-	return element.policyValueType(value, applyDefaults)
+	return element
 }
 
 // ResolvesSparkVersion reports whether the policy supplies a spark_version such as
