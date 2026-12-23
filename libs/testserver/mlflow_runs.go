@@ -187,8 +187,7 @@ func (s *FakeWorkspace) changeRunStages(
 			break
 		}
 	}
-	// Both bulk APIs return an explicit zero when no runs match. The SDK
-	// would omit that count without ForceSendFields.
+	// Both bulk APIs report zero matches, which the SDK omits by default.
 	if stage == "deleted" {
 		return Response{Body: ml.DeleteRunsResponse{
 			RunsDeleted: count, ForceSendFields: []string{"RunsDeleted"},
