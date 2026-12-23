@@ -91,6 +91,7 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 
 		// Delete the old entry and create with new name
 		delete(s.ExternalLocations, name)
+		s.moveGrants("external_location", name, updateRequest.NewName)
 		name = updateRequest.NewName
 	}
 
@@ -101,4 +102,16 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 	return Response{
 		Body: existing,
 	}
+}
+
+func (s *FakeWorkspace) ExternalLocationsDelete(name string) Response {
+	defer s.LockUnlock()()
+
+	if _, ok := s.ExternalLocations[name]; !ok {
+		return Response{StatusCode: http.StatusNotFound}
+	}
+	delete(s.ExternalLocations, name)
+	// UC drops an external location's grants with it, so a recreated one starts with none.
+	delete(s.Grants, grantsKey("external_location", name))
+	return Response{}
 }
