@@ -190,18 +190,12 @@ type ModularPlan struct {
 	JSONViews map[jsonView]*jsonViewFields
 
 	// Flags and Args are the request fields that the flags and the positional arguments
-	// set; an Unscannable argument sets nothing. Required is the required scalar and
-	// message fields that the request sends as their zero value or an empty message when
-	// nothing sets them, as the classic SDK sends them.
+	// set; an Unscannable argument sets nothing. Required is the required scalar, bytes
+	// and message fields that the request sends as their zero value or an empty message
+	// when nothing sets them, as the classic SDK sends them.
 	Flags    []FlagPlan
 	Args     []FieldPlan
 	Required []FieldPlan
-
-	// RequiredBytes are the required bytes fields of the body, which the classic SDK
-	// sends as "" when they are empty. sdk-go leaves out a nil one, such as the one that
-	// an empty positional argument decodes to or that --json leaves unset, so the command
-	// refuses to send them empty.
-	RequiredBytes []FieldPlan
 
 	// List is how a paginated command iterates over its items, and Prompt how its name
 	// prompt lists names; each is nil for a command without one.
@@ -397,9 +391,8 @@ type modularPlanner struct {
 	// hooks, keyed by the method's camel name.
 	hooks map[*ServiceJSON]map[string]string
 
-	// base64Decoders and emptyBytesTaken are the package's, which tests replace.
-	base64Decoders  map[string]string
-	emptyBytesTaken map[string]bool
+	// base64Decoders is the package's base64Decoders, which tests replace.
+	base64Decoders map[string]string
 }
 
 func newModularPlanner(
@@ -412,12 +405,11 @@ func newModularPlanner(
 		byKey[m.JoinKey] = m
 	}
 	return &modularPlanner{
-		climod:          doc,
-		classic:         classic,
-		byKey:           byKey,
-		hooks:           hooks,
-		base64Decoders:  base64Decoders,
-		emptyBytesTaken: emptyBytesTaken,
+		climod:         doc,
+		classic:        classic,
+		byKey:          byKey,
+		hooks:          hooks,
+		base64Decoders: base64Decoders,
 	}
 }
 
@@ -685,14 +677,14 @@ func (p *modularPlanner) planCall(
 		switch {
 		case fp.Climod.Pointer && isScalar(fp.Climod):
 			fp.GoType = goType(fp.Climod)
-			plan.Required = append(plan.Required, fp)
 		case fp.Climod.Pointer && isMessage(fp.Climod):
 			fp.GoType = fp.Climod.Ref
-			plan.Required = append(plan.Required, fp)
 		case fp.Climod.Type == sdkgo.JSONTypeBytes:
 			fp.GoType = bytesGoType
-			plan.RequiredBytes = append(plan.RequiredBytes, fp)
+		default:
+			continue
 		}
+		plan.Required = append(plan.Required, fp)
 	}
 
 	// The response of a method that starts an operation is the operation, which the
@@ -1003,15 +995,10 @@ const bytesGoType = "[]byte"
 // base64Decoders has no decoder for.
 const base64Unknown = "and cligen doesn't know which base64 text its server takes"
 
-// base64EmptyTaken ends the reason of a command whose --json sets an sdk-go bytes field
-// of emptyBytesTaken.
-const base64EmptyTaken = "which doesn't send an empty one that its server takes"
-
 // undecodedJSONBytes returns why --json can't set a bytes field of climod's schema key,
 // or of the messages that it holds, as the field's server takes it, or "". The mapping
-// that renderMapping writes gives each field of base64Decoders its decoder,
-// normalizeMessage of libs/sdkgo decodes no list or map of bytes, and sdk-go doesn't send
-// the empty value that the servers of emptyBytesTaken take.
+// that renderMapping writes gives each field of base64Decoders its decoder, and
+// normalizeMessage of libs/sdkgo decodes no list or map of bytes.
 func (p *modularPlanner) undecodedJSONBytes(
 	key, prefix string, seen map[string]bool,
 ) classicOnly {
@@ -1029,10 +1016,6 @@ func (p *modularPlanner) undecodedJSONBytes(
 			f.Type == sdkgo.JSONTypeBytes && p.base64Decoders[key+"."+name] == "" {
 			return classicOnlyf("--json field %s%s is bytes in sdk-go, %s",
 				prefix, name, base64Unknown)
-		}
-		if f.Type == sdkgo.JSONTypeBytes && p.emptyBytesTaken[key+"."+name] {
-			return classicOnlyf("--json field %s%s is bytes in sdk-go, %s",
-				prefix, name, base64EmptyTaken)
 		}
 		if f.Ref == "" {
 			continue
@@ -1055,9 +1038,10 @@ func (p *modularPlanner) undecodedJSONBytes(
 // gives it, and sdk-go writes the bytes as canonical standard base64. The function takes
 // the text that the field's server takes, so that the server decodes the same bytes from
 // either command's request; the probes in databricks/cli#8853 show what each server
-// takes, and the tests of each decoder replay them. sdk-go leaves out only a nil value,
-// so the function also decides whether an empty value goes out: the classic command
-// sends "script": "" and leaves out an empty etag.
+// takes, and the tests of each decoder replay them. sdk-go leaves out only a nil value:
+// an empty --etag decodes to nil, which stays out of the query, as the classic command
+// leaves it out, and the command sets a required field that is still nil to []byte{},
+// which sends "script": "" as the classic command does.
 var base64Decoders = map[string]string{
 	// The AI Gateway server refuses an etag query parameter that java.util.Base64's basic
 	// and URL decoders both refuse with 400 Malformed etag.
@@ -1077,18 +1061,6 @@ var base64Decoders = map[string]string{
 	"apps/v1.AppThumbnail.thumbnail":                            "DecodeJacksonBase64",
 	"globalinitscripts/v2.CreateGlobalInitScriptRequest.script": "DecodeJacksonBase64",
 	"globalinitscripts/v2.UpdateGlobalInitScriptRequest.script": "DecodeJacksonBase64",
-}
-
-// emptyBytesTaken holds the fields of base64Decoders whose server takes an empty value in
-// a JSON body, keyed alike. sdk-go leaves an empty bytes field out of the request, where
-// the classic command sends "", so a command whose --json sets such a field stays
-// classic-only until sdk-go sends "".
-var emptyBytesTaken = map[string]bool{
-	// The AI Gateway server takes an empty etag in the body of a create or an update.
-	"aigateway/v1.McpService.etag":           true,
-	"aigateway/v1.ModelProviderService.etag": true,
-	"aigateway/v1.ModelService.etag":         true,
-	"aigateway/v1.Skill.etag":                true,
 }
 
 // wellKnownUnparsed ends the reason of a command whose input is a duration, a field mask,

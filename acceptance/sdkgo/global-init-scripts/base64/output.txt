@@ -24,6 +24,29 @@ dCBsaW5l
 
 === Recorded requests of the known differences
 
+=== create and update with an empty script
+
+>>> [CLI] global-init-scripts create empty 
+{
+  "script_id": "ABCDEF0123456789"
+}
+
+>>> [CLI] global-init-scripts update ABCDEF0123456789 update-empty 
+
+>>> [CLI] global-init-scripts create --json {"name": "json-empty", "script": ""}
+{
+  "script_id": "ABCDEF0123456789"
+}
+
+>>> [CLI] global-init-scripts update ABCDEF0123456789 --json {"name": "update-json-empty", "script": ""}
+
+>>> [CLI] global-init-scripts create --json {"name": "json-missing"}
+{
+  "script_id": "ABCDEF0123456789"
+}
+
+>>> [CLI] global-init-scripts update ABCDEF0123456789 --json {"name": "update-json-missing"}
+
 === create with a script in canonical base64
 
 >>> [CLI] global-init-scripts create canonical ZWNobyBoaQ==
@@ -34,6 +57,54 @@ dCBsaW5l
 === Recorded requests
 
 >>> print_requests.py //global-init-scripts
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "empty",
+    "script": ""
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/global-init-scripts/ABCDEF0123456789",
+  "body": {
+    "name": "update-empty",
+    "script": ""
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "json-empty",
+    "script": ""
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/global-init-scripts/ABCDEF0123456789",
+  "body": {
+    "name": "update-json-empty",
+    "script": ""
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "json-missing",
+    "script": ""
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/global-init-scripts/ABCDEF0123456789",
+  "body": {
+    "name": "update-json-missing",
+    "script": ""
+  }
+}
 {
   "method": "POST",
   "path": "/api/2.0/global-init-scripts",
