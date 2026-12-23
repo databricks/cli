@@ -35,6 +35,7 @@
             "keepDetachedProcesses": "false",
             "maxClients": "10",
             "secretScopeName": "[USERNAME]-pool-test-ssh-tunnel-keys",
+            "serverTimeout": "24h0m0s",
             "serverless": "true",
             "sessionId": "pool-test",
             "shutdownDelay": "10m0s",
