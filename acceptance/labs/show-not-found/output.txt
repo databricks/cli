@@ -15,4 +15,4 @@ Error: not found: bar
 Error: not found: bar
 
 >>> [CLI] labs show .
-Error: not found: .
+Error: not inside a labs project checkout

@@ -53,6 +53,9 @@ func newShowCommand() *cobra.Command {
 					"is_python":   v.IsPythonProject(),
 				})
 			}
+			if name == "." {
+				return errors.New("not inside a labs project checkout")
+			}
 			return fmt.Errorf("not found: %s", name)
 		},
 	}
