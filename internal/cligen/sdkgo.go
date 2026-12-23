@@ -201,6 +201,9 @@ type ModularPlan struct {
 	List   *ListPlan
 	Prompt *PromptPlan
 
+	// The classic SDK sends this field even when zero to request server-sized pages.
+	MaxResults *FieldPlan
+
 	// Wait is how a command that waits for a state polls its object, or nil.
 	Wait *WaitPlan
 
@@ -355,6 +358,9 @@ type PromptPlan struct {
 	// iterated.
 	Method *climodMethod
 	List   ListPlan
+
+	// Defaults are the query fields the classic SDK sends on an empty list request.
+	Defaults []FieldPlan
 
 	// Name is the string field of an item that the prompt shows, and ID the string or
 	// int64 field whose text it returns.
@@ -639,6 +645,9 @@ func (p *modularPlanner) planCall(
 			return nil, reason
 		}
 		plan.Flags = append(plan.Flags, flag)
+		if pg := m.Pagination; pg != nil && pg.MaxResults == f.Field && flag.Climod.Pointer {
+			plan.MaxResults = &flag.FieldPlan
+		}
 	}
 
 	// The classic command skips an argument of the request body with --json, also behind
@@ -1204,7 +1213,18 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	if stop != "" {
 		return nil, classicOnlyf("the %s prompt's id %s", mapName, stop)
 	}
-	return &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}, ""
+	prompt := &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}
+	if call.MaxResults != nil {
+		prompt.Defaults = append(prompt.Defaults, *call.MaxResults)
+		// The prompt has no list arguments. The classic SDK still sends required
+		// query fields such as the catalog and schema of a function as empty strings.
+		for _, arg := range call.Args {
+			if arg.Field.IsQuery && arg.Climod.Pointer {
+				prompt.Defaults = append(prompt.Defaults, arg)
+			}
+		}
+	}
+	return prompt, ""
 }
 
 // promptPath returns the fields that the JSON names of path name from a message of

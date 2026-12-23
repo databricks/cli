@@ -4,7 +4,8 @@ rm -f "$OUT_REQUESTS"
 
 trace $CLI external-locations list --include-browse
 trace $CLI external-locations list --max-results 1
-trace $CLI external-locations list -o json
+trace $CLI external-locations list --max-results 0 -o json
+trace $CLI external-locations list --max-results 5 > LOG.five
 
 title "Recorded requests"
 trace print_requests.py --get //unity-catalog/external-locations

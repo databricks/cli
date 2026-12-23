@@ -481,6 +481,47 @@ func TestServiceTemplateSendsAnEmptyRequiredMessage(t *testing.T) {
 		"\t\t\tcreateReq.Spec = new(widgets.Part)\n\t\t}\n")
 }
 
+func TestServiceTemplateDefaultsMaxResultsForListAndPrompt(t *testing.T) {
+	p := testPlanner()
+	list := listWidgets()
+	maxResults := optional("max_results", &EntityJSON{IsInt: true})
+	parent := &FieldJSON{
+		Name:     "parent",
+		Entity:   &EntityJSON{IsString: true},
+		Required: true,
+		IsQuery:  true,
+	}
+	list.AllFields = []*FieldJSON{parent, maxResults}
+	list.RequiredPositionalArguments = []*FieldJSON{parent}
+	list.HasRequiredPositionalArguments = true
+	p.climod.Schemas["widgets/v1.ListWidgetsRequest"].Fields = map[string]*sdkgo.Field{
+		"parent":      str("Parent"),
+		"max_results": {Go: "MaxResults", Pointer: true, Type: sdkgo.JSONTypeInteger},
+	}
+	p.climod.Methods["widgets/v1.ListWidgets"].Pagination = &climodPagination{
+		Iterator: "ListWidgetsIter",
+		Item:     "widgets/v1.Widget",
+	}
+
+	// A field named max_results alone doesn't opt into server-sized pages.
+	groups := map[string]bool{"widgets": true}
+	src := renderService(t, testService(list, getWidget()), p, groups)
+	assert.NotContains(t, src, "MaxResults = new(int)")
+	assert.Contains(t, src, "c.ListWidgetsIter(ctx, widgets.ListWidgetsRequest{})")
+
+	list.Pagination.MaxResults = maxResults
+	src = renderService(t, testService(list, getWidget()), p, groups)
+	assert.Contains(t, funcSource(t, src, "func newListModular() *cobra.Command"),
+		"if listReq.MaxResults == nil {\n"+
+			"\t\t\tlistReq.MaxResults = new(int)\n\t\t}\n"+
+			"\t\titems := c.ListWidgetsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)")
+	assert.Contains(t, funcSource(t, src, "func newGetModular() *cobra.Command"),
+		`return c.ListWidgetsIter(ctx, widgets.ListWidgetsRequest{
+					MaxResults: new(int),
+					Parent:     new(string),
+				})`)
+}
+
 // TestServiceTemplateStartsAnOffsetListAtTheFirstPage checks that the modular list
 // command of a list that pages by offset sets the classic SDK's first page before the
 // iterator runs.

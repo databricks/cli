@@ -5,7 +5,8 @@ rm -f "$OUT_REQUESTS"
 
 trace $CLI schemas list main --include-browse
 trace $CLI schemas list main --max-results 1
-trace $CLI schemas list main -o json
+trace $CLI schemas list main --max-results 0 -o json
+trace $CLI schemas list main --max-results 5 > LOG.five
 
 title "Recorded requests"
 trace print_requests.py --get //unity-catalog/schemas
