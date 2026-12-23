@@ -54,7 +54,15 @@ func buildCommands(t *testing.T, sdk string) map[string]*cobra.Command {
 	return commands
 }
 
-func surfaceOf(cmd *cobra.Command) commandSurface {
+func surfaceOf(t *testing.T, cmd *cobra.Command) commandSurface {
+	annotations := cmd.Annotations
+	if cmd.CommandPath() == "jobs list" {
+		// Only the modular template dereferences pointers. The shared acceptance
+		// case compares the rendered rows.
+		require.NotEmpty(t, annotations["template"])
+		annotations = maps.Clone(annotations)
+		delete(annotations, "template")
+	}
 	return commandSurface{
 		Use:                  cmd.Use,
 		Short:                cmd.Short,
@@ -66,7 +74,7 @@ func surfaceOf(cmd *cobra.Command) commandSurface {
 		ValidArgs:            cmd.ValidArgs,
 		Hidden:               cmd.Hidden,
 		HasValidArgsFunction: cmd.ValidArgsFunction != nil,
-		Annotations:          cmd.Annotations,
+		Annotations:          annotations,
 		HasArgs:              cmd.Args != nil,
 		Usage:                cmd.UsageString(),
 		Flags:                flagSurfaces(cmd.Flags()),
@@ -152,7 +160,7 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 
 	var built []string
 	for path, cmd := range legacy {
-		assert.Equal(t, surfaceOf(cmd), surfaceOf(modular[path]), path)
+		assert.Equal(t, surfaceOf(t, cmd), surfaceOf(t, modular[path]), path)
 		// Each constructor's RunE is its own function literal.
 		legacyRunE := reflect.ValueOf(cmd.RunE).Pointer()
 		modularRunE := reflect.ValueOf(modular[path].RunE).Pointer()
@@ -310,6 +318,7 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"jobs delete",
 		"jobs delete-run",
 		"jobs export-run",
+		"jobs list",
 		"jobs reset",
 		"jobs update",
 		"lakeview-embedded get-published-dashboard-token-info",
