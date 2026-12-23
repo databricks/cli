@@ -503,11 +503,12 @@ func TestServiceTemplateDefaultsMaxResultsForListAndPrompt(t *testing.T) {
 		Item:     "widgets/v1.Widget",
 	}
 
-	// A field named max_results alone doesn't opt into server-sized pages.
+	// Without pagination.max_results the prompt still omits the required parent.
 	groups := map[string]bool{"widgets": true}
 	src := renderService(t, testService(list, getWidget()), p, groups)
 	assert.NotContains(t, src, "MaxResults = new(int)")
-	assert.Contains(t, src, "c.ListWidgetsIter(ctx, widgets.ListWidgetsRequest{})")
+	assert.Contains(t, funcSource(t, src, "func newGetModular() *cobra.Command"),
+		"c.ListWidgetsIter(ctx, widgets.ListWidgetsRequest{})")
 
 	list.Pagination.MaxResults = maxResults
 	src = renderService(t, testService(list, getWidget()), p, groups)
