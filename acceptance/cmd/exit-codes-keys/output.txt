@@ -1,0 +1,54 @@
+
+=== 2: unknown KEY
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+=== 2: missing KEY with more than one pipeline
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+=== 2: missing KEY with no pipeline
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+=== 2: the other commands that take a KEY, a table or a run ID
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2

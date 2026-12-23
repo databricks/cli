@@ -326,6 +326,16 @@ func TestSDKWaiterTimeoutIsTransient(t *testing.T) {
 	_, ok := errors.AsType[*retries.ErrTimedOut](err)
 	assert.True(t, ok, err)
 	assert.Equal(t, Transient, FromError(fmt.Errorf("waiting for the cluster: %w", err)))
+
+	// A waiter that a canceled context ended, such as on Ctrl+C, also reports a timeout.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = retries.Poll(ctx, time.Minute, func() (*struct{}, *retries.Err) {
+		return nil, retries.Continue(ctx.Err())
+	})
+	_, ok = errors.AsType[*retries.ErrTimedOut](err)
+	assert.True(t, ok, err)
+	assert.Equal(t, Failure, FromError(err))
 }
 
 func TestJoinTakesTheLowestCode(t *testing.T) {

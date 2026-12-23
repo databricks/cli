@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/spf13/cobra"
@@ -46,7 +47,7 @@ Use --existing-pipeline-dir to generate pipeline configuration from spark-pipeli
 				return err
 			}
 
-			return errors.New("required flag \"existing-pipeline-dir\" not set")
+			return exitcode.AsUsage(errors.New("required flag \"existing-pipeline-dir\" not set"))
 		}
 
 		return nil

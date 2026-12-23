@@ -24,6 +24,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/ssh/internal/openssh"
 	"github.com/databricks/cli/libs/ssh/internal/vscode"
 	sshWorkspace "github.com/databricks/cli/libs/ssh/internal/workspace"
@@ -569,6 +570,24 @@ func TestWaitForJobToStartReportsStartTimeout(t *testing.T) {
 	_, timedOut := errors.AsType[*retries.ErrTimedOut](err)
 	assert.True(t, timedOut)
 	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureTaskStartTimeout)
+}
+
+// A wait stopped with Ctrl+C reports the cancellation, which the SDK waiter would report as a timeout: the command
+// exits 1, not with the code of a failure that a retry may fix.
+func TestWaitForJobToStartReportsCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockJobsAPI().EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 1}).RunAndReturn(func(context.Context, jobs.GetRunRequest) (*jobs.Run, error) {
+		cancel()
+		return &jobs.Run{
+			RunId: 1,
+			Tasks: []jobs.RunTask{{TaskKey: sshServerTaskKey, Status: &jobs.RunStatus{State: jobs.RunLifecycleStateV2StatePending}}},
+		}, nil
+	})
+
+	err := waitForJobToStart(ctx, m.WorkspaceClient, 1, ClientOptions{TaskStartupTimeout: time.Minute})
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, exitcode.Failure, exitcode.FromError(err))
 }
 
 // The bootstrap run died after its task reached RUNNING, before the server published metadata.

@@ -1,0 +1,20 @@
+bundle:
+  name: exit-codes-keys
+
+resources:
+  pipelines:
+    etl:
+      name: etl
+      catalog: main
+      schema: default
+  jobs:
+    nightly:
+      name: nightly
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: ./main.py
+
+targets:
+  dev:
+    default: true

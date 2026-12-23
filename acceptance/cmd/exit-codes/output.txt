@@ -37,6 +37,8 @@ Exit code: 2
 
 Exit code: 2
 
+Exit code: 2
+
 === 3: a file the command reads is missing
 
 >>> musterr [CLI] jobs create --json @no-such-file.json

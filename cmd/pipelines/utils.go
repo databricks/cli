@@ -66,7 +66,7 @@ func resolveRunArgument(ctx context.Context, b *bundle.Bundle, args []string) (s
 	}
 
 	if len(args) < 1 {
-		return "", nil, errors.New("expected a KEY of the resource to run")
+		return "", nil, exitcode.AsUsage(errors.New("expected a KEY of the resource to run"))
 	}
 
 	return args[0], args[1:], nil

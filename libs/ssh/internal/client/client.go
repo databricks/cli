@@ -1702,7 +1702,7 @@ func checkClusterState(ctx context.Context, client *databricks.WorkspaceClient, 
 		sp.Update("Waiting for compute to start...")
 		err := client.Clusters.EnsureClusterIsRunning(ctx, clusterID)
 		if err != nil {
-			return fmt.Errorf("failed to ensure that the cluster is running: %w", err)
+			return fmt.Errorf("failed to ensure that the cluster is running: %w", canceledWait(ctx, err))
 		}
 	} else {
 		sp.Update("Checking cluster state...")
@@ -1796,7 +1796,16 @@ func waitForJobToStart(ctx context.Context, client *databricks.WorkspaceClient, 
 	if _, ok := errors.AsType[*retries.ErrTimedOut](err); ok {
 		reason = protos.SshTunnelServerStartFailureTaskStartTimeout
 	}
-	return &serverStartError{reason: reason, err: err}
+	return &serverStartError{reason: reason, err: canceledWait(ctx, err)}
+}
+
+// canceledWait returns the cancellation of ctx for a wait that it ended, such as on Ctrl+C. An SDK waiter reports
+// that as a timeout, which would exit as a failure a retry may fix.
+func canceledWait(ctx context.Context, err error) error {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return context.Cause(ctx)
+	}
+	return err
 }
 
 // maxRunFailureTraceBytes bounds how much of a failed run's error trace we print to the

@@ -161,8 +161,9 @@ func FromError(err error) int {
 	if _, ok := errors.AsType[*usageError](err); ok {
 		return Usage
 	}
-	// An SDK waiter that gave up: its chain holds the last state it saw, which may be an error of any class.
-	if _, ok := errors.AsType[*retries.ErrTimedOut](err); ok {
+	// An SDK waiter that gave up: its chain holds the last state it saw, which may be an error of any class. A waiter
+	// that a canceled context ended reports a timeout too; that is a user who stopped the command, see below.
+	if _, ok := errors.AsType[*retries.ErrTimedOut](err); ok && !errors.Is(err, context.Canceled) {
 		return Transient
 	}
 

@@ -1,0 +1,70 @@
+# Each missing or unknown KEY exits 2, as a usage error (docs/output.md, "Exit codes"). A missing KEY is reported
+# where the command can't prompt, as in a test. The commands' output goes to LOG files, which the test log shows.
+logs="$PWD"
+code() {
+    printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+}
+
+title "2: unknown KEY"
+cd bundle
+trace musterr $CLI pipelines run no-such-key > "$logs/LOG.pipelines-run-unknown" 2>&1
+code
+trace musterr $CLI pipelines stop no-such-key > "$logs/LOG.pipelines-stop-unknown" 2>&1
+code
+trace musterr $CLI pipelines open no-such-key > "$logs/LOG.pipelines-open-unknown" 2>&1
+code
+trace musterr $CLI bundle run no-such-key > "$logs/LOG.bundle-run-unknown" 2>&1
+code
+trace musterr $CLI bundle open no-such-key > "$logs/LOG.bundle-open-unknown" 2>&1
+code
+cd ..
+
+title "2: missing KEY with more than one pipeline"
+cd many
+trace musterr $CLI pipelines run > "$logs/LOG.pipelines-run-missing-many" 2>&1
+code
+trace musterr $CLI pipelines stop > "$logs/LOG.pipelines-stop-missing-many" 2>&1
+code
+trace musterr $CLI pipelines open > "$logs/LOG.pipelines-open-missing-many" 2>&1
+code
+trace musterr $CLI bundle run > "$logs/LOG.bundle-run-missing-many" 2>&1
+code
+trace musterr $CLI bundle open > "$logs/LOG.bundle-open-missing-many" 2>&1
+code
+cd ..
+
+title "2: missing KEY with no pipeline"
+cd none
+trace musterr $CLI pipelines run > "$logs/LOG.pipelines-run-missing-none" 2>&1
+code
+trace musterr $CLI pipelines stop > "$logs/LOG.pipelines-stop-missing-none" 2>&1
+code
+trace musterr $CLI pipelines open > "$logs/LOG.pipelines-open-missing-none" 2>&1
+code
+trace musterr $CLI bundle run > "$logs/LOG.bundle-run-missing-none" 2>&1
+code
+trace musterr $CLI bundle open > "$logs/LOG.bundle-open-missing-none" 2>&1
+code
+cd ..
+
+title "2: the other commands that take a KEY, a table or a run ID"
+cd bundle
+trace musterr $CLI pipelines history no-such-key > "$logs/LOG.pipelines-history-unknown" 2>&1
+code
+trace musterr $CLI pipelines logs no-such-key > "$logs/LOG.pipelines-logs-unknown" 2>&1
+code
+cd ..
+cd many
+trace musterr $CLI pipelines history > "$logs/LOG.pipelines-history-missing-many" 2>&1
+code
+trace musterr $CLI pipelines logs > "$logs/LOG.pipelines-logs-missing-many" 2>&1
+code
+cd ..
+trace musterr $CLI pipelines query > "$logs/LOG.pipelines-query-missing" 2>&1
+code
+trace musterr $CLI pipelines show > "$logs/LOG.pipelines-show-missing" 2>&1
+code
+trace musterr $CLI pipelines generate > "$logs/LOG.pipelines-generate-missing-dir" 2>&1
+code
+trace musterr $CLI air logs > "$logs/LOG.air-logs-missing-run-id" 2>&1
+code

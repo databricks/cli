@@ -827,14 +827,14 @@ cannot be parsed.`,
 			if !isTimeout && waitCtx.Err() == nil {
 				// The SDK client already retries transient errors, so the read failed for good.
 				readErr := fmt.Errorf("%w; the update keeps running, to get its results run: %s", err, resumeCmd)
-				return report.finish(updateID, run, readErr.Error(), readErr)
+				return report.finish(ctx, updateID, run, readErr.Error(), readErr)
 			}
 			stopErr := fmt.Errorf("stopped waiting for update %s; the update keeps running, to get its results run: %s", updateID, resumeCmd)
 			if isTimeout {
 				// A wait that timed out may finish on a longer one, as a request that timed out may pass on retry.
 				stopErr = exitcode.WithCause(fmt.Sprintf("stopped waiting for update %s after %s; the update keeps running, to get its results run: %s", updateID, f.timeout, resumeCmd), context.DeadlineExceeded)
 			}
-			return report.finish(updateID, run, stopErr.Error(), stopErr)
+			return report.finish(ctx, updateID, run, stopErr.Error(), stopErr)
 		}
 		incompleteReason := run.incompleteReason(state)
 		renderTestResult(out, run, incompleteReason, target.shortTestID)
@@ -844,7 +844,7 @@ cannot be parsed.`,
 		}
 		runErr := testRunError(updateID, state, run, incompleteReason)
 		// The report line comes before the summary, so that the summary stays the last line.
-		err = report.finish(updateID, run, testRunProblem(run, incompleteReason, runErr), runErr)
+		err = report.finish(ctx, updateID, run, testRunProblem(run, incompleteReason, runErr), runErr)
 		renderTestSummaryLine(out, run, incompleteReason)
 		return err
 	}
