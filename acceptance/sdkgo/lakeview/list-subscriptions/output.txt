@@ -7,7 +7,6 @@
     "dashboard_id": "[SALES_ID]",
     "etag": "1",
     "schedule_id": "[DAILY_ID]",
-    "skip_notify": true,
     "subscriber": {
       "user_subscriber": {
         "user_id": [USERID]
@@ -22,7 +21,6 @@
     "dashboard_id": "[SALES_ID]",
     "etag": "1",
     "schedule_id": "[DAILY_ID]",
-    "skip_notify": true,
     "subscriber": {
       "user_subscriber": {
         "user_id": 1000012346
@@ -41,7 +39,6 @@
     "dashboard_id": "[SALES_ID]",
     "etag": "1",
     "schedule_id": "[DAILY_ID]",
-    "skip_notify": true,
     "subscriber": {
       "user_subscriber": {
         "user_id": [USERID]

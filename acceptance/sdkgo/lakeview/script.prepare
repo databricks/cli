@@ -7,7 +7,7 @@ create_dashboard() {
 
 publish_dashboard() {
     create_dashboard SALES
-    $CLI lakeview publish "$dashboard" > LOG.publish
+    $CLI lakeview publish "$dashboard" "$@" > LOG.publish
 }
 
 create_schedule() {
@@ -29,7 +29,7 @@ schedule_fields() {
 }
 
 create_subscription() {
-    $CLI lakeview create-subscription "$dashboard" "$schedule" --skip-notify \
+    $CLI lakeview create-subscription "$dashboard" "$schedule" "${@:3}" \
         --json "{\"subscriber\":{\"user_subscriber\":{\"user_id\":$1}}}" > LOG.sub
     subscription=$(jq -r .subscription_id LOG.sub)
     subscription_etag=$(jq -r .etag LOG.sub)
@@ -38,5 +38,5 @@ create_subscription() {
 
 setup_subscription() {
     setup_schedule
-    create_subscription 1000012345 OWNER
+    create_subscription 1000012345 OWNER --skip-notify
 }

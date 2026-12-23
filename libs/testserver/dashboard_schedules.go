@@ -2,6 +2,7 @@ package testserver
 
 import (
 	"encoding/json"
+	"reflect"
 	"strconv"
 
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
@@ -152,14 +153,26 @@ func (s *dashboardSchedule) subscribe(req Request) Response {
 	if sub.Etag != "" {
 		return apiError(400, "INVALID_PARAMETER_VALUE", "Cannot set etag on create")
 	}
-	if sub.SkipNotify && req.Workspace.PublishedDashboards[s.DashboardId].EmbedCredentials {
+	embedded := req.Workspace.PublishedDashboards[s.DashboardId].EmbedCredentials
+	userID, _ := strconv.ParseInt(req.Workspace.CurrentUser().Id, 10, 64)
+	user := subscriber.UserSubscriber
+	if !embedded && (user == nil || user.UserId != userID) {
+		return apiError(403, "PERMISSION_DENIED",
+			"Without embedded credentials, you can only subscribe yourself")
+	}
+	if sub.SkipNotify && embedded {
 		return apiError(400, "INVALID_PARAMETER_VALUE",
 			"Cannot skip notifications with embedded credentials")
+	}
+	for _, existing := range s.subscriptions {
+		if reflect.DeepEqual(existing.Subscriber, subscriber) {
+			return Response{Body: existing}
+		}
 	}
 	sub.SubscriptionId = nextUUID()
 	sub.DashboardId = s.DashboardId
 	sub.ScheduleId = s.ScheduleId
-	sub.CreatedByUserId, _ = strconv.ParseInt(req.Workspace.CurrentUser().Id, 10, 64)
+	sub.CreatedByUserId = userID
 	sub.CreateTime = nextTimestamp()
 	sub.UpdateTime = sub.CreateTime
 	sub.Etag = "1"
