@@ -3,6 +3,7 @@ package jobs
 import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	jobsv2 "github.com/databricks/sdk-go/jobs/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -20,7 +21,19 @@ func listRunsOverride(listRunsCmd *cobra.Command, listRunsReq *jobs.ListRunsRequ
 	{{end}}`)
 }
 
+func listRunsModularOverride(cmd *cobra.Command, _ *jobsv2.ListRunsRequest) {
+	cmd.Annotations["headerTemplate"] = cmdio.Heredoc(`
+	{{header "Job ID"}}	{{header "Run ID"}}	{{header "Result State"}}	URL`)
+	cmd.Annotations["template"] = cmdio.Heredoc(`
+	{{range . -}}
+	{{$result := value (value .State).ResultState -}}
+	{{green "%d" (value .JobId)}}	{{cyan "%d" (value .RunId)}}	{{if eq $result "SUCCESS" -}}
+	{{green "SUCCESS"}}{{else}}{{red "%s" $result}}{{end}}	{{value .RunPageUrl}}
+	{{end}}`)
+}
+
 func init() {
 	listOverrides = append(listOverrides, listOverride)
 	listRunsOverrides = append(listRunsOverrides, listRunsOverride)
+	listRunsModularOverrides = append(listRunsModularOverrides, listRunsModularOverride)
 }

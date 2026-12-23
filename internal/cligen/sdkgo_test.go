@@ -389,6 +389,29 @@ func addScore(p *modularPlanner, m *MethodJSON) *FieldJSON {
 	return score
 }
 
+func TestPlanBooleanOneofFlag(t *testing.T) {
+	p := testPlanner()
+	field := &FieldJSON{
+		Name:    "active",
+		IsQuery: true,
+		Entity:  &EntityJSON{IsBool: true},
+	}
+	fp := FieldPlan{Field: field, Climod: &sdkgo.Field{
+		Go:           "Filter.Active",
+		OneofVariant: "ListWidgetsRequest_Filter_Active",
+		Type:         sdkgo.JSONTypeBoolean,
+	}}
+	f := FieldFlag{Field: field, Name: "active"}
+	flag, reason := p.planFlag(fp, f, false)
+	require.Empty(t, reason)
+	assert.Equal(t, FlagOneofBool, flag.Kind)
+
+	// A body field can also be set by --json.
+	field.IsQuery = false
+	_, reason = p.planFlag(fp, f, false)
+	assert.Equal(t, classicOnly("flag --active sets a member of a oneof"), reason)
+}
+
 // On a command with --json, such as ai-search query-index, the --json check gives a
 // float32 flag's field the reason before the flags are planned: otherwise the duration
 // flag --expire-time, which walk doesn't check, would give its own reason first.
@@ -879,6 +902,18 @@ func TestResolveNeedsBothPromptPaths(t *testing.T) {
 	}
 	valid := &CommandsBlock{Services: []*ServiceJSON{testService()}}
 	require.NoError(t, valid.Resolve())
+}
+
+func TestListRunsStillRequiresOtherTaskFields(t *testing.T) {
+	p := testPlanner()
+	p.classic["jobs.RunForEachTask"] = &clijson.SchemaJSON{
+		Fields: map[string]*clijson.SchemaFieldJSON{"stats": {}, "task": {}},
+	}
+	p.climod.Schemas["jobs/v2.ForEachTask"] = &sdkgo.Schema{}
+	reason := p.walk("response", "jobs.RunForEachTask", "jobs/v2.ForEachTask",
+		"runs[*].tasks[*].for_each_task.", nil, map[[2]string]bool{}, nil)
+	assert.Equal(t, classicOnly("response field runs[*].tasks[*].for_each_task.task "+
+		"isn't in sdk-go's jobs/v2.ForEachTask"), reason)
 }
 
 // The classic item type has another name than sdk-go's, so only items_ref pairs them.

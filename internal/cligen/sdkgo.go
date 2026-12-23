@@ -309,6 +309,9 @@ const (
 	// FlagTimestamp is a string flag that the command parses into a timestamp field, as
 	// the legacy command parses it.
 	FlagTimestamp
+
+	// FlagOneofBool selects a boolean query member only when the flag is true.
+	FlagOneofBool
 )
 
 // FlagPlan is a request field that a flag sets.
@@ -847,6 +850,11 @@ func (p *modularPlanner) planFlag(
 	e := fp.Field.Entity
 	mf := fp.Climod
 	if mf.OneofVariant != "" {
+		// The classic SDK omits false query parameters, even for an explicit =false.
+		if fp.Field.IsQuery && e.IsBool && goType(mf) == "bool" && !mf.Pointer {
+			flag.Kind = FlagOneofBool
+			return flag, ""
+		}
 		return flag, classicOnlyf("flag --%s sets a member of a oneof", f.Name)
 	}
 	switch {
@@ -1303,6 +1311,20 @@ func (p *modularPlanner) fieldByGo(schema, goName string) *sdkgo.Field {
 	return nil
 }
 
+// KD-43 and KD-44 cover the fields missing from jobs list-runs --expand-tasks.
+// They block making the modular SDK the default for jobs.
+func missingListRunsField(schema, path string) bool {
+	switch schema {
+	case "jobs/v2.ForEachTask":
+		return path == "runs[*].tasks[*].for_each_task.stats"
+	case "jobs/v2.ResolvedValues_SparkPythonTaskResolvedValues":
+		return path == "runs[*].tasks[*].resolved_values.spark_python_task.parameters"
+	case "jobs/v2.ResolvedValues_SparkSubmitTaskResolvedValues":
+		return path == "runs[*].tasks[*].resolved_values.spark_submit_task.parameters"
+	}
+	return false
+}
+
 // missing returns why the fields of the classic schema classicKey, and of the messages
 // they hold, aren't all in climod's schema climodKey under the same JSON names, or why
 // sdk-go holds a request field they reach, or its items, in a float32, or "". It skips
@@ -1348,6 +1370,9 @@ func (p *modularPlanner) walk(
 		cf := cs.Fields[name]
 		mf := ms.Fields[name]
 		if mf == nil {
+			if kind == "response" && missingListRunsField(climodKey, prefix+name) {
+				continue
+			}
 			return classicOnlyf("%s field %s%s isn't in sdk-go's %s",
 				kind, prefix, name, climodKey)
 		}
