@@ -26,21 +26,12 @@ func (f *enum) Name() string {
 func (f *enum) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	diags := diag.Diagnostics{}
 
-	// Generate prefix tree for all enum fields.
-	trie := &dyn.TrieNode{}
-	for k := range generated.EnumFields {
-		pattern, err := dyn.NewPatternFromString(k)
-		if err != nil {
-			return diag.FromErr(fmt.Errorf("invalid pattern %q for enum field validation: %w", k, err))
-		}
-
-		err = trie.Insert(pattern)
-		if err != nil {
-			return diag.FromErr(fmt.Errorf("failed to insert pattern %q into trie: %w", k, err))
-		}
+	trie, err := enumTrie()
+	if err != nil {
+		return diag.FromErr(err)
 	}
 
-	err := dyn.WalkReadOnly(b.Config.Value(), func(p dyn.Path, v dyn.Value) error {
+	err = dyn.WalkReadOnly(b.Config.Value(), func(p dyn.Path, v dyn.Value) error {
 		// If the path is not found in the prefix tree, we do not need to validate any enum
 		// fields in it.
 		pattern, ok := trie.SearchPath(p)

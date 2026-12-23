@@ -4,8 +4,8 @@ trace $CLI air run -f valid.yaml --dry-run
 title "dry-run (json)"
 trace $CLI air run -f valid.yaml --dry-run -o json
 
-title "override applies and logs the change"
-trace $CLI air run -f valid.yaml --dry-run --override compute.num_accelerators=2 --override timeout_minutes=45
+title "dry-run accepts overrides and an idempotency key"
+trace $CLI air run -f valid.yaml --dry-run --override compute.num_accelerators=2 --override timeout_minutes=45 --idempotency-key training-v1
 
 title "override of an unknown field is rejected"
 musterr trace $CLI air run -f valid.yaml --dry-run --override bogus=1

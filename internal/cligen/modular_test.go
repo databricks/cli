@@ -247,9 +247,15 @@ func TestServiceTemplateRendersModularConstructors(t *testing.T) {
 
 	list := funcSource(t, src, "func newListModular() *cobra.Command")
 	for _, line := range []string{
-		"response, err := c.ListWidgets(sdkgo.WithPaginationUserAgent(ctx), listReq)",
-		"items := sdkgo.Page(response, err, func(r *widgets.ListWidgetsResponse) " +
-			"[]widgets.Widget { return r.Widgets })",
+		"items := func(",
+		"yield func(*widgets.Widget, error) bool,",
+		"response, err := c.ListWidgets(",
+		"sdkgo.WithPaginationUserAgent(ctx), listReq,",
+		"page := sdkgo.Page(response, err, func(",
+		"r *widgets.ListWidgetsResponse,",
+		") []widgets.Widget {",
+		"return r.Widgets",
+		"page(yield)",
 		"return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)",
 	} {
 		assert.Contains(t, list, "\t"+line+"\n")
@@ -279,6 +285,78 @@ func TestServiceTemplateKeepsTheLegacyConstructor(t *testing.T) {
 	assert.Equal(t,
 		funcSource(t, classic, "func newGet() *cobra.Command"),
 		funcSource(t, modular, "func newGet() *cobra.Command"))
+}
+
+// TestServiceTemplateRendersALongRunningOperation checks that the modular constructor of a
+// command that starts a long-running operation has the legacy constructor's --no-wait and
+// --timeout flags, gets the operation with --no-wait, as the legacy command does, and
+// otherwise waits for it through libs/sdkgo.
+func TestServiceTemplateRendersALongRunningOperation(t *testing.T) {
+	start := `
+		wait, err := c.CreateWidget(ctx, createReq)
+		if err != nil {
+			return err
+		}
+		if createSkipWait {
+			operation, err := c.GetOperation(ctx, widgets.GetOperationRequest{
+				Name: wait.Name(),
+			})
+			if err != nil {
+				return err
+			}
+			return sdkgo.RenderOperation(ctx, operation)
+		}
+`
+	testCases := []struct {
+		name   string
+		change func(*modularPlanner, *MethodJSON)
+		wait   string
+	}{
+		{
+			name:   "an operation that returns a message",
+			change: func(*modularPlanner, *MethodJSON) {},
+			wait: `		response, err := sdkgo.WaitOperation(ctx, "create", createTimeout, wait.Wait)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+`,
+		},
+		{
+			name:   "an operation that returns nothing",
+			change: startNothing,
+			wait: `		return sdkgo.WaitOperationDone(ctx, "create", createTimeout, wait.Wait)
+	}
+`,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := testPlanner()
+			create := createWidgetWithoutTimestamp()
+			get := startWidget(p, create)
+			tc.change(p, create)
+			src := renderService(t, testService(get, create), p, map[string]bool{"widgets": true})
+			require.NotNil(t, create.Modular)
+			modular := funcSource(t, src, "func newCreateModular() *cobra.Command")
+			legacy := funcSource(t, src, "func newCreateLegacy() *cobra.Command")
+
+			for _, line := range []string{
+				"var createSkipWait bool",
+				"var createTimeout time.Duration",
+				`cmd.Flags().BoolVar(&createSkipWait, "no-wait", createSkipWait, ` +
+					"`do not wait to reach DONE state`)",
+				`cmd.Flags().DurationVar(&createTimeout, "timeout", 0, ` +
+					"`maximum amount of time to reach DONE state`)",
+			} {
+				assert.Contains(t, modular, "\t"+line+"\n")
+				assert.Contains(t, legacy, "\t"+line+"\n")
+			}
+			assert.Contains(t, modular, start+tc.wait)
+			assert.NotContains(t, modular, "compute.")
+		})
+	}
 }
 
 // TestServiceTemplateParsesATimestampFlag checks that the modular constructor parses a

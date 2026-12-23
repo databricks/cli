@@ -199,6 +199,113 @@ func TestServeWarnsBeforeReplacingAnEndpointsConfiguration(t *testing.T) {
 	assert.Contains(t, buf.String(), "It will serve only version 3 of main.models.qwen, on the config's compute, with no environment variables.")
 }
 
+// engine.command starts the model server in place of the registered command, until
+// air serve runs without it.
+func TestServeStartsTheConfigsCommand(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, commandServeConfig, "watch", "true"))
+	assert.Contains(t, buf.String(), "Serving version 4 of main.models.qwen on endpoint qwen-chat, started by engine.command in place of the command it was registered with")
+	require.Len(t, endpoints.rawWrites, 1)
+	assert.Contains(t, endpoints.rawWrites[0], `"environment_vars":{"DATABRICKS_SERVING_CUSTOM_ENTRYPOINT_OVERRIDE":"python serve.py --context 4096"}`)
+
+	// The endpoint already starts that command, so it isn't updated.
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, commandServeConfig, "watch", "true"))
+	assert.Equal(t, []string{"create"}, endpoints.writes)
+
+	// Another command replaces it.
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, commandServeConfig, "watch", "true", "override", "engine.command=python serve.py --context 8192"))
+	assert.Contains(t, buf.String(), "It will serve only version 4 of main.models.qwen, on the compute it has now, started by engine.command, with no other environment variables.")
+	assert.Equal(t, []string{"create", "update"}, endpoints.writes)
+	assert.Equal(t, map[string]string{commandOverrideEnvVar: "python serve.py --context 8192"}, endpoints.endpoint.Config.ServedEntities[0].EnvironmentVars)
+
+	// Without engine, the endpoint starts the registered command again, which the
+	// warning says instead of naming the variable that carried the other one.
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, minimalServeConfig, "watch", "true"))
+	assert.Contains(t, buf.String(), "It will serve only version 4 of main.models.qwen, on the compute it has now, started as it was registered, not by the command the endpoint has now, with no environment variables.")
+	assert.NotContains(t, buf.String(), commandOverrideEnvVar)
+	assert.Equal(t, []string{"create", "update", "update"}, endpoints.writes)
+	assert.Empty(t, endpoints.endpoint.Config.ServedEntities[0].EnvironmentVars)
+}
+
+// The endpoint's other environment variables are removed with a command too.
+func TestServeWarnsAboutOtherEnvironmentVariablesWithACommand(t *testing.T) {
+	existing := endpointServing(resizedEntity("2"), readyState)
+	existing.Config.ServedEntities[0].EnvironmentVars = map[string]string{"MODE": "fast", commandOverrideEnvVar: "python old.py"}
+	endpoints := newFakeEndpoints(t, existing)
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, commandServeConfig, "watch", "true"))
+	assert.Contains(t, buf.String(), "It will serve only version 4 of main.models.qwen, on the compute it has now, started by engine.command, and its other environment variables MODE are removed.")
+	assert.Equal(t, map[string]string{commandOverrideEnvVar: "python serve.py --context 4096"}, endpoints.endpoint.Config.ServedEntities[0].EnvironmentVars)
+}
+
+// A workspace that doesn't replace a registered command leaves the command out
+// without an error, which air serve reports instead of an endpoint someone changed.
+func TestServeReportsACommandTheWorkspaceLeftOut(t *testing.T) {
+	const wantErr = "endpoint qwen-chat took version 4 of main.models.qwen without engine.command: Model Serving left the command out"
+	tests := []struct {
+		name     string
+		existing *servingEndpoint
+		failure  string
+		watch    string
+	}{
+		{
+			name:  "a new endpoint",
+			watch: "false",
+		},
+		{
+			name:  "a new endpoint, watched",
+			watch: "true",
+		},
+		{
+			// The endpoint already starts the registered command, so what it took is
+			// what it had.
+			name:     "an endpoint that serves the version as registered",
+			existing: endpointServing(resizedEntity("4"), readyState),
+			watch:    "false",
+		},
+		{
+			// As a real endpoint reports an update: what it took is in its pending
+			// config, and its current config still has the version it served.
+			name:     "an endpoint that serves another version",
+			existing: endpointServing(resizedEntity("2"), readyState),
+			failure:  "Model server crashed before it became ready (exit code 3).",
+			watch:    "false",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			endpoints := newFakeEndpoints(t, tt.existing)
+			endpoints.dropsVars = true
+			endpoints.failure = tt.failure
+			srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+			var buf bytes.Buffer
+			err := runServeCmd(t, flags.OutputText, &buf, srv.URL, commandServeConfig, "watch", tt.watch)
+			assert.ErrorContains(t, err, wantErr)
+			assert.NotContains(t, err.Error(), "To try again")
+			assert.Len(t, endpoints.writes, 1)
+		})
+	}
+}
+
+func TestServeRefusesACommandForADedicatedCheckpoint(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputText, &buf, srv.URL, commandServeConfig, "watch", "true")
+	assert.ErrorContains(t, err, "engine.command can't be set: version 4 of main.models.qwen wasn't registered with a command, so there is none to replace; leave engine out")
+	assert.Empty(t, endpoints.writes)
+}
+
 func TestServeWarnsOnStderrInJSONMode(t *testing.T) {
 	endpoints := newFakeEndpoints(t, endpointServing(resizedEntity("2"), readyState))
 	srv, _ := serveServer(t, endpoints, commandMLmodel)
@@ -1429,6 +1536,14 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "dry-run", "true"))
 	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", `+defaultComputeJSON+`}`, dryRunPlanJSON(t, &buf))
+
+	// A command that replaces the registered one is part of the plan.
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", commandServeConfig, "dry-run", "true"))
+	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "engine": {"command": "python serve.py --context 4096"}, `+defaultComputeJSON+`}`, dryRunPlanJSON(t, &buf))
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", commandServeConfig, "dry-run", "true"))
+	assert.Contains(t, buf.String(), "Dry run: engine.command would start the model server, in place of the command the version was registered with. Serving checks that the version was registered with one.")
 }
 
 // A compute block with nothing in it is in the plan as written, next to the default

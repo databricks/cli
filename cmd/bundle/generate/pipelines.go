@@ -91,17 +91,19 @@ like catalogs, schemas, and compute configurations per target.`,
 		}
 
 		downloader := generate.NewDownloader(w, sourceDir, configDir)
-		for _, lib := range pipeline.Spec.Libraries {
-			err := downloader.MarkPipelineLibraryForDownload(ctx, &lib)
+
+		// The root path goes first: it sets the base path, so a library inside it keeps its place
+		// in the root path tree instead of becoming a second copy at the top of the source dir.
+		remoteRootPath := pipeline.Spec.RootPath
+		if pipeline.Spec.RootPath != "" {
+			err := downloader.MarkDirectoryForDownload(ctx, &pipeline.Spec.RootPath)
 			if err != nil {
 				return err
 			}
 		}
 
-		// If the root path is set, we need to download the files from the root path
-		remoteRootPath := pipeline.Spec.RootPath
-		if pipeline.Spec.RootPath != "" {
-			err := downloader.MarkDirectoryForDownload(ctx, &pipeline.Spec.RootPath)
+		for _, lib := range pipeline.Spec.Libraries {
+			err := downloader.MarkPipelineLibraryForDownload(ctx, &lib)
 			if err != nil {
 				return err
 			}

@@ -103,7 +103,8 @@ func (r *ResourceClusterPolicy) findByName(ctx context.Context, name string) (*c
 }
 
 func (r *ResourceClusterPolicy) DoUpdate(ctx context.Context, id string, config *compute.CreatePolicy, _ *PlanEntry) (*compute.Policy, error) {
-	return nil, r.client.ClusterPolicies.Edit(ctx, compute.EditPolicy{
+	// The edit sends the whole policy, so repeating it leaves the same policy.
+	return nil, retrySafe(r.client.ClusterPolicies.Edit(ctx, compute.EditPolicy{
 		PolicyId:                        id,
 		Name:                            config.Name,
 		Definition:                      config.Definition,
@@ -113,7 +114,7 @@ func (r *ResourceClusterPolicy) DoUpdate(ctx context.Context, id string, config 
 		PolicyFamilyDefinitionOverrides: config.PolicyFamilyDefinitionOverrides,
 		PolicyFamilyId:                  config.PolicyFamilyId,
 		ForceSendFields:                 utils.FilterFields[compute.EditPolicy](config.ForceSendFields),
-	})
+	}))
 }
 
 func (r *ResourceClusterPolicy) DoDelete(ctx context.Context, id string, _ *compute.CreatePolicy) error {

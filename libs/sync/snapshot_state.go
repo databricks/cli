@@ -81,6 +81,17 @@ func newSnapshotStateFrom(localFiles []fileset.File, previous *SnapshotState) (s
 		} else if isNotebook {
 			remoteName = notebook.StripExtension(remoteName)
 		}
+		// A new remote name means the content changed since the last sync, so
+		// the diff uploads the file (see addFilesWithRemoteNameChanged). The
+		// listed mtime may be from before the file was replaced, so a fresh
+		// stat's mtime is recorded instead: an older listed one makes the next
+		// sync upload the same content again, and a newer one makes it skip a
+		// later edit dated between the two.
+		if previousRemoteName, ok := previous.remoteName(f.Relative); ok && remoteName != previousRemoteName {
+			if current, ok := f.CurrentModified(); ok {
+				modified = current
+			}
+		}
 
 		// Add the file to snapshot state
 		fs.LastModifiedTimes[f.Relative] = modified
