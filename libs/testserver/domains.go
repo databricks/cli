@@ -40,7 +40,12 @@ func createDomain(req Request) any {
 	domain.Name = "domains/" + id
 	domain.CreateTime = nowTime()
 	domain.UpdateTime = domain.CreateTime
+	// Draft is input-only. Preserve an explicit false on the resolved field.
 	domain.EffectiveDraft = domain.Draft
+	domain.Draft = false
+	if i := slices.Index(domain.ForceSendFields, "Draft"); i >= 0 {
+		domain.ForceSendFields[i] = "EffectiveDraft"
+	}
 	s.Domains[id] = domain
 	return domain
 }

@@ -3,7 +3,6 @@
 {
   "create_time": "[TIMESTAMP]",
   "domain_id": "[UUID]",
-  "draft": true,
   "effective_draft": true,
   "name": "domains/[UUID]",
   "subtitle": "Sales data",

@@ -121,6 +121,8 @@ func getLakewatchConfig(req Request) any {
 	}
 	name := strings.TrimPrefix(req.URL.Path, lakewatchPath)
 	etag := strconv.FormatInt(catalog.CreatedAt, 10)
+	// Config reads return disabled exports and per-resource permissions as explicit
+	// false values. ForceSendFields keeps the SDK from omitting them.
 	switch path.Base(name) {
 	case "alertConfig":
 		off := &lakewatch.ExportConfig{ForceSendFields: []string{"Enabled"}}
