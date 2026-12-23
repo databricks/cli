@@ -11,26 +11,33 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/settings"
 )
 
-// The fake does not collect scopes from traffic. Explicit scopes still take
-// precedence over autoscoping, and the effective scopes match the declared ones.
-func setTokenScopes(info *settings.TokenInfo, scopes []string) {
-	info.Scopes = scopes
-	info.EffectiveScopes = scopes
-	info.AutoscopeState = iam.AutoscopeStateAutoscopeStateDisabled
-	if len(scopes) > 0 {
-		info.AutoscopeState = iam.AutoscopeStateAutoscopeStateUserSelected
+type fakeToken struct {
+	settings.TokenInfo
+
+	// Selected scopes hide the original preference until those scopes are cleared.
+	autoscopeOptIn bool
+}
+
+func (t *fakeToken) updateScopeState() {
+	// The fake does not collect scopes from traffic.
+	t.EffectiveScopes = t.Scopes
+	switch {
+	case len(t.Scopes) > 0:
+		t.AutoscopeState = iam.AutoscopeStateAutoscopeStateUserSelected
+	case t.autoscopeOptIn:
+		t.AutoscopeState = iam.AutoscopeStateAutoscopeStateRunning
+	default:
+		t.AutoscopeState = iam.AutoscopeStateAutoscopeStateDisabled
 	}
 }
 
 // Writes echo an explicit false despite omitempty. GET only reports the state.
-func tokenWriteResponse(
-	info settings.TokenInfo, disabled bool, fields []string,
-) settings.TokenInfo {
-	info.DisableAutoscoping = disabled
-	if slices.Contains(fields, "DisableAutoscoping") {
-		info.ForceSendFields = []string{"DisableAutoscoping"}
+func (t fakeToken) writeResponse(disabled, supplied bool) settings.TokenInfo {
+	if supplied {
+		t.DisableAutoscoping = disabled
+		t.ForceSendFields = []string{"DisableAutoscoping"}
 	}
-	return info
+	return t.TokenInfo
 }
 
 func createToken(req Request, onBehalf bool) any {
@@ -67,7 +74,7 @@ func createToken(req Request, onBehalf bool) any {
 		return apiError(400, "INVALID_PARAMETER_VALUE", "Lifetime must be positive.")
 	}
 	now := req.nowMilli()
-	info := settings.TokenInfo{
+	token := fakeToken{TokenInfo: settings.TokenInfo{
 		TokenId:           nextUUID(),
 		CreationTime:      now,
 		ExpiryTime:        now + lifetime*1000,
@@ -76,15 +83,19 @@ func createToken(req Request, onBehalf bool) any {
 		OwnerId:           owner,
 		WorkspaceId:       TestWorkspaceID,
 		Comment:           input.Comment,
-	}
-	setTokenScopes(&info, input.Scopes)
+		Scopes:            input.Scopes,
+	}}
 	// Assume the preview is available and tokens opt in to scope collection.
-	if len(input.Scopes) == 0 && !input.DisableAutoscoping &&
-		slices.Contains(input.ForceSendFields, "DisableAutoscoping") {
-		info.AutoscopeState = iam.AutoscopeStateAutoscopeStateRunning
+	disableSet := slices.Contains(input.ForceSendFields, "DisableAutoscoping")
+	if disableSet {
+		token.autoscopeOptIn = !input.DisableAutoscoping
+	} else {
+		//nolint:staticcheck // SA1019: The CLI still sends autoscope_enabled.
+		token.autoscopeOptIn = input.AutoscopeEnabled
 	}
-	s.tokens[info.TokenId] = info
-	info = tokenWriteResponse(info, input.DisableAutoscoping, input.ForceSendFields)
+	token.updateScopeState()
+	s.tokens[token.TokenId] = token
+	info := token.writeResponse(input.DisableAutoscoping, disableSet)
 
 	// Only create returns the synthetic value, so keep it out of the stored metadata.
 	value := "test-token-" + nextUUID()
@@ -111,11 +122,11 @@ func getManagedToken(req Request) any {
 	s := req.Workspace
 	defer s.LockUnlock()()
 
-	info, ok := s.tokens[req.Vars["id"]]
+	token, ok := s.tokens[req.Vars["id"]]
 	if !ok {
 		return apiError(404, "NOT_FOUND", "Token not found.")
 	}
-	return settings.GetTokenResponse{TokenInfo: &info}
+	return settings.GetTokenResponse{TokenInfo: &token.TokenInfo}
 }
 
 func deleteToken(req Request) any {
@@ -152,34 +163,41 @@ func updateToken(req Request, managed bool) any {
 
 	// Assume the path selects the token even if the body also names one.
 	id := req.Vars["id"]
-	info, ok := s.tokens[id]
-	if !ok || (!managed && info.OwnerId != s.currentUserID()) {
+	token, ok := s.tokens[id]
+	if !ok || (!managed && token.OwnerId != s.currentUserID()) {
 		return apiError(404, "NOT_FOUND", "Token not found.")
 	}
 	paths := input.UpdateMask.Paths
 	if slices.Equal(paths, []string{"*"}) {
 		paths = []string{"comment", "scopes"}
 	}
-	if len(paths) == 0 && !input.DisableAutoscoping {
+	disableSet := slices.Contains(input.ForceSendFields, "DisableAutoscoping")
+	if disableSet {
+		// False is allowed alongside a scope change but cannot undo an opt-out.
+		if input.DisableAutoscoping {
+			token.autoscopeOptIn = false
+		} else if !token.autoscopeOptIn && !slices.Contains(paths, "scopes") {
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				"Cannot re-enable autoscoping on this token.")
+		}
+	} else if len(paths) == 0 {
 		return apiError(400, "INVALID_PARAMETER_VALUE", "Missing update mask.")
 	}
 	for _, field := range paths {
 		switch field {
 		case "comment":
-			info.Comment = input.Token.Comment
+			token.Comment = input.Token.Comment
 		case "scopes":
-			setTokenScopes(&info, input.Token.Scopes)
+			token.Scopes = input.Token.Scopes
 		default:
 			return apiError(400, "INVALID_PARAMETER_VALUE",
 				"Cannot update token field: "+field)
 		}
 	}
-	if input.DisableAutoscoping && len(info.Scopes) == 0 {
-		info.AutoscopeState = iam.AutoscopeStateAutoscopeStateDisabled
-	}
-	s.tokens[id] = info
+	token.updateScopeState()
+	s.tokens[id] = token
 	if managed {
-		return tokenWriteResponse(info, input.DisableAutoscoping, input.ForceSendFields)
+		return token.writeResponse(input.DisableAutoscoping, disableSet)
 	}
 	return settings.UpdateTokenResponse{}
 }

@@ -393,7 +393,7 @@ type FakeWorkspace struct {
 
 	FeatureSpecs map[string]ml.FeatureSpec
 
-	tokens         map[string]settings.TokenInfo
+	tokens         map[string]fakeToken
 	gitCredentials map[int64]gitCredentials
 	ipAccessLists  map[string]settings.IpAccessListInfo
 
@@ -857,7 +857,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		VectorSearchEndpoints:     map[string]vectorsearch.EndpointInfo{},
 		VectorSearchIndexes:       map[string]fakeVectorSearchIndex{},
 		Repos:                     map[string]workspace.RepoInfo{},
-		tokens:                    map[string]settings.TokenInfo{},
+		tokens:                    map[string]fakeToken{},
 		gitCredentials:            map[int64]gitCredentials{},
 		ipAccessLists:             map[string]settings.IpAccessListInfo{},
 		SecretScopes:              map[string]workspace.SecretScope{},

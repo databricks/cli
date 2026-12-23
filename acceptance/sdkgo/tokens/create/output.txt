@@ -11,16 +11,39 @@
   "token_value": "test-token-[UUID][1]"
 }
 
->>> [CLI] tokens create --json {"lifetime_seconds":7776000,"disable_autoscoping":false}
+>>> [CLI] tokens create --autoscope-enabled --lifetime-seconds 7776000
 {
   "token_info": {
     "autoscope_state": "AUTOSCOPE_STATE_RUNNING",
     "creation_time": [UNIX_TIME_MILLIS][2],
-    "disable_autoscoping": false,
     "expiry_time": [UNIX_TIME_MILLIS][3],
     "token_id": "[UUID][2]"
   },
   "token_value": "test-token-[UUID][3]"
+}
+
+>>> [CLI] tokens create --autoscope-enabled --disable-autoscoping --lifetime-seconds 7776000
+{
+  "token_info": {
+    "autoscope_state": "AUTOSCOPE_STATE_DISABLED",
+    "creation_time": [UNIX_TIME_MILLIS][4],
+    "disable_autoscoping": true,
+    "expiry_time": [UNIX_TIME_MILLIS][5],
+    "token_id": "[UUID][4]"
+  },
+  "token_value": "test-token-[UUID][5]"
+}
+
+>>> [CLI] tokens create --json {"lifetime_seconds":7776000,"disable_autoscoping":false}
+{
+  "token_info": {
+    "autoscope_state": "AUTOSCOPE_STATE_RUNNING",
+    "creation_time": [UNIX_TIME_MILLIS][6],
+    "disable_autoscoping": false,
+    "expiry_time": [UNIX_TIME_MILLIS][7],
+    "token_id": "[UUID][6]"
+  },
+  "token_value": "test-token-[UUID][7]"
 }
 
 >>> [CLI] tokens create --json {
@@ -33,20 +56,20 @@
   "token_info": {
     "autoscope_state": "AUTOSCOPE_STATE_USER_SELECTED",
     "comment": "limited",
-    "creation_time": [UNIX_TIME_MILLIS][4],
+    "creation_time": [UNIX_TIME_MILLIS][8],
     "disable_autoscoping": true,
     "effective_scopes": [
       "jobs",
       "clusters"
     ],
-    "expiry_time": [UNIX_TIME_MILLIS][5],
+    "expiry_time": [UNIX_TIME_MILLIS][9],
     "scopes": [
       "jobs",
       "clusters"
     ],
-    "token_id": "[UUID][4]"
+    "token_id": "[UUID][8]"
   },
-  "token_value": "test-token-[UUID][5]"
+  "token_value": "test-token-[UUID][9]"
 }
 
 >>> musterr [CLI] tokens create --lifetime-seconds -1
@@ -61,6 +84,23 @@ Error: Lifetime must be positive.
   "body": {
     "comment": "build token",
     "lifetime_seconds": 3600
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/token/create",
+  "body": {
+    "autoscope_enabled": true,
+    "lifetime_seconds": 7776000
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/token/create",
+  "body": {
+    "autoscope_enabled": true,
+    "disable_autoscoping": true,
+    "lifetime_seconds": 7776000
   }
 }
 {
