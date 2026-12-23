@@ -1,3 +1,4 @@
+# Both cases need stubs. The server does not model deleting migrations.
 # The --no-wait case needs an operation that is still running on the first poll.
 [[Server]]
 Pattern = "DELETE /api/2.0/postgres/migrations/mig-nowait"
