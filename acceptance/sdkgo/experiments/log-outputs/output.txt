@@ -1,0 +1,39 @@
+
+>>> [CLI] experiments log-outputs --json {
+  "run_id":"[HEX_ID][0]", "models":[{"model_id":"m-[HEX_ID][1]","step":4}]
+}
+
+>>> musterr [CLI] experiments log-outputs --json {
+  "run_id":"[HEX_ID][0]", "models":[{"model_id":"missing"}]
+}
+Error: Logged model missing not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/outputs",
+  "body": {
+    "models": [
+      {
+        "model_id": "m-[HEX_ID][1]",
+        "step": 4
+      }
+    ],
+    "run_id": "[HEX_ID][0]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/outputs",
+  "body": {
+    "models": [
+      {
+        "model_id": "missing",
+        "step": 0
+      }
+    ],
+    "run_id": "[HEX_ID][0]"
+  }
+}
