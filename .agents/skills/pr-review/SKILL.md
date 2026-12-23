@@ -33,8 +33,8 @@ branch and take `BASE` from `git merge-base "$TARGET" origin/<baseRefName>`
 instead, so the parent PR's hunks are not reviewed again here.
 
 A PR based on `main` can carry a commit cherry-picked from another open PR
-that the change needs. Review the combined diff against `BASE` once and don't
-ask for a split. When the description doesn't name the source PR, a
+that the change needs. Review the combined diff against `BASE` once. When
+the description doesn't name the source PR, a
 `(cherry picked from commit <sha>)` line in a commit message marks a
 cherry-pick; ask which PR it comes from. Form your own view before reading
 the source PR's threads, then skip an ask settled there only when `TARGET`
@@ -49,8 +49,11 @@ If the change has a PR, read its title and description to learn the intent.
 Do not read existing review comments before forming your own view. List the
 hunks that are not part of the change the description states: a fix riding
 along with the main change belongs in its own PR (`AGENTS.md`: one change
-per PR), so ask for the split. A hunk that follows from the stated change
-needs no mention in the description.
+per PR), so ask for the split. Skip that ask for a commit cherry-picked from
+another open PR when the change builds on that commit and no rule under
+`.agents/rules/` requires the split, as `cmdio-shared-api.md` does for a
+`libs/cmdio` change. A hunk that follows from the stated change needs no
+mention in the description.
 
 When the description says the change addresses a review thread on another
 PR, that thread is part of the intent. Still form your own view first, then
