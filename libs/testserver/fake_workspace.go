@@ -435,6 +435,10 @@ type FakeWorkspace struct {
 	// RestrictedSharingGroups holds the IDs of the SCIM groups that are restricted.
 	RestrictedSharingGroups map[string]bool
 
+	// CustomAppIntegrations holds the account's custom OAuth app integrations, keyed by
+	// integration ID. The fake ignores the account ID in their paths.
+	CustomAppIntegrations map[string]oauth2.GetCustomAppIntegrationOutput
+
 	Repos map[string]workspace.RepoInfo
 
 	DatabaseInstances    map[string]database.DatabaseInstance
@@ -862,6 +866,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Permissions:               map[string]iam.ObjectPermissions{},
 		scim:                      newSCIMStore(),
 		RestrictedSharingGroups:   map[string]bool{},
+		CustomAppIntegrations:     map[string]oauth2.GetCustomAppIntegrationOutput{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
 		DatabaseCatalogs:          map[string]database.DatabaseCatalog{},
 		SyncedDatabaseTables:      map[string]database.SyncedDatabaseTable{},

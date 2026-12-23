@@ -842,8 +842,20 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- if $mod.List.Iterator }}
 		items := c.{{$mod.List.Iterator}}(sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}})
 		{{- else }}
-		response, err := c.{{$mod.List.Method}}(sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}})
-		items := sdkgo.Page(response, err, func(r *{{$mod.List.Response}}) []{{$mod.List.Item}} { return r.{{$mod.List.Items}} })
+		// Fetch on the first pull so the pager can show its spinner during the request.
+		items := func(
+			yield func(*{{$mod.List.Item}}, error) bool,
+		) {
+			response, err := c.{{$mod.List.Method}}(
+				sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}},
+			)
+			page := sdkgo.Page(response, err, func(
+				r *{{$mod.List.Response}},
+			) []{{$mod.List.Item}} {
+				return r.{{$mod.List.Items}}
+			})
+			page(yield)
+		}
 		{{- end }}
 		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
 		{{- else if .Response.IsEmptyResponse }}

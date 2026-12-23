@@ -1099,8 +1099,20 @@ func newListModular() *cobra.Command {
 		if listLimit > 0 {
 			ctx = cmdio.WithLimit(ctx, listLimit)
 		}
-		response, err := c.ListPolicies(sdkgo.WithPaginationUserAgent(ctx), listReq)
-		items := sdkgo.Page(response, err, func(r *clusterpolicies.ListPoliciesResponse) []clusterpolicies.Policy { return r.Policies })
+		// Fetch on the first pull so the pager can show its spinner during the request.
+		items := func(
+			yield func(*clusterpolicies.Policy, error) bool,
+		) {
+			response, err := c.ListPolicies(
+				sdkgo.WithPaginationUserAgent(ctx), listReq,
+			)
+			page := sdkgo.Page(response, err, func(
+				r *clusterpolicies.ListPoliciesResponse,
+			) []clusterpolicies.Policy {
+				return r.Policies
+			})
+			page(yield)
+		}
 		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
 	}
 

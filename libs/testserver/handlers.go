@@ -1058,7 +1058,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/external-locations/{name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.ExternalLocations, req.Vars["name"])
+		return req.Workspace.ExternalLocationsDelete(req.Vars["name"])
 	})
 
 	// Connections:
@@ -2017,6 +2017,29 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/accounts/{account_id}/oauth2/published-apps", func(req Request) any {
 		return listPublishedOAuthApps(req)
+	})
+
+	// Account groups, which share the SCIM groups of the workspace, since the fake ignores
+	// the account ID in their paths:
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/scim/v2/Groups", func(req Request) any {
+		return req.Workspace.SCIMCreate("Groups", req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/scim/v2/Groups", func(req Request) any {
+		return req.Workspace.SCIMList("Groups", req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/scim/v2/Groups/{id}", func(req Request) any {
+		return req.Workspace.SCIMGet("Groups", req)
+	})
+
+	// Custom OAuth app integrations:
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/oauth2/custom-app-integrations", func(req Request) any {
+		return req.Workspace.CustomAppIntegrationsCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/oauth2/custom-app-integrations", func(req Request) any {
+		return req.Workspace.CustomAppIntegrationsList(req)
 	})
 
 	// Account access-control proxy:
