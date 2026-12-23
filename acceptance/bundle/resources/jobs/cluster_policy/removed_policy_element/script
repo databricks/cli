@@ -24,3 +24,12 @@ title "One deploy removes the element and its value: PIP_INDEX_URL was the only 
 trace $CLI bundle deploy
 trace $CLI jobs get "$job_id" | jq '.settings.job_clusters[0].new_cluster | has("spark_env_vars")'
 trace $CLI bundle plan
+
+title "A job that still refers to a policy removed from the config"
+cat > tmp.py <<'PY'
+import re, sys
+text = open("databricks.yml").read()
+open("databricks.yml", "w").write(re.sub(r"  cluster_policies:\n(    .*\n|      .*\n)+", "", text))
+PY
+python3 tmp.py && rm tmp.py
+musterr trace $CLI bundle plan

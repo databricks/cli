@@ -28,8 +28,8 @@ const clusterPolicyGate = "policy_id"
 
 // remoteClusterPolicyPrefix names the plan-only graph node that reads a cluster policy the
 // bundle doesn't manage, so that the resources using it are planned after the read. These
-// nodes are never plan entries.
-const remoteClusterPolicyPrefix = "resources.cluster_policies.__remote_"
+// nodes are never plan entries, and no resource key can name one: keys cannot contain ".".
+const remoteClusterPolicyPrefix = "resources.cluster_policies.__remote."
 
 // clusterPolicies finds the definitions a plan checks remote-only cluster values against.
 //
@@ -44,6 +44,8 @@ type clusterPolicies struct {
 	planned plannedClusterPolicy
 	warn    bool
 	keys    map[string]string
+	// inBundle reports whether the bundle policy at key stays in the bundle.
+	inBundle func(key string) bool
 	// workspace holds the bundle policies that the resource being planned names by literal ID
 	// without depending on them, because the dependency would close a cycle (see
 	// addClusterPolicyDependsOn): they are read from the workspace like any other policy.
@@ -67,12 +69,13 @@ type plannedDefinition struct {
 	known      bool
 }
 
-func newClusterPolicies(loader *clusterpolicy.Loader, planned plannedClusterPolicy, warn bool, keys map[string]string) *clusterPolicies {
+func newClusterPolicies(loader *clusterpolicy.Loader, planned plannedClusterPolicy, warn bool, keys map[string]string, inBundle func(key string) bool) *clusterPolicies {
 	return &clusterPolicies{
-		loader:  loader,
-		planned: planned,
-		warn:    warn,
-		keys:    keys,
+		loader:   loader,
+		planned:  planned,
+		warn:     warn,
+		keys:     keys,
+		inBundle: inBundle,
 		cache: &clusterPolicyCache{
 			reported: make(map[string]bool),
 			parsed:   make(map[string]plannedDefinition),
@@ -104,14 +107,21 @@ func dependsOnClusterPolicy(entry *deployplan.PlanEntry, key string) bool {
 }
 
 // bundleKey returns the resource key of the bundle policy a cluster's policy_id refers to:
-// an unresolved ${resources.cluster_policies.<name>.id} for a policy this deploy creates, or
-// the ID of a policy in the state.
+// an unresolved ${resources.cluster_policies.<name>.id} or .policy_id reference, such as for
+// a policy this deploy creates or changes, or the ID of a policy in the state.
 func (p *clusterPolicies) bundleKey(policyID string) (string, bool) {
 	if path, ok := structpath.PureReferenceToPath(policyID); ok {
-		if path.Len() == 4 && path.Prefix(2).String() == "resources.cluster_policies" && path.SkipPrefix(3).String() == "id" {
-			return path.Prefix(3).String(), true
+		if path.Len() != 4 || path.Prefix(2).String() != "resources.cluster_policies" {
+			return "", false
 		}
-		return "", false
+		if field := path.SkipPrefix(3).String(); field != "id" && field != "policy_id" {
+			return "", false
+		}
+		key := path.Prefix(3).String()
+		if !p.inBundle(key) {
+			return "", false
+		}
+		return key, true
 	}
 	if p.workspace[policyID] {
 		return "", false
@@ -270,8 +280,12 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 	// apply_policy_default_values is input-only: the remote spec never has it.
 	applyDefaults, _ := structaccess.Get(spec, structpath.NewStringKey(nil, "apply_policy_default_values"))
 	// Only the plan accepts any version here: config-remote-sync must still write back a
-	// version picked in the UI.
+	// version picked in the UI. A version rule this deploy changes does not rewrite the job's
+	// version, so the version is reported then.
 	if valueType, ok := definition.ResolvesSparkVersion(applyDefaults == true); ok && relPath.String() == "spark_version" {
+		if planned.current != nil && definition.ElementChanged(relPath, applyDefaults == true, planned.current) {
+			return "", "", false
+		}
 		return deployplan.ReasonSetByPolicy, policyReasonDetails(valueType, key, policyID), true
 	}
 	types := make(map[string]bool)
@@ -283,9 +297,9 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 		}
 		leafRelPath, leafValue := appendPath(relPath, leafPath), normalizeScalar(value)
 		if valueType, ok := definition.PolicyValueType(leafRelPath, leafValue, applyDefaults == true); ok {
-			// A fixed element that this deploy adds or changes does not rewrite the value on
-			// the existing cluster spec: report it, so the update lets the backend apply it.
-			if planned.current != nil && definition.StaleFixedValue(leafRelPath, leafValue, applyDefaults == true, planned.current) {
+			// A value a fixed element doesn't match was left by an earlier version of the
+			// policy: report it, so the update lets the backend apply the current one.
+			if definition.ConflictsWithFixedValue(leafRelPath, leafValue, applyDefaults == true) {
 				supplied = false
 				return
 			}
@@ -455,7 +469,7 @@ func clusterPolicyIDs(cfg *dresources.ResourceLifecycleConfig, value any) []stri
 // this deploy, and the one it has before (see plannedClusterPolicy). The first is its
 // definition from the config, with the references the plan resolved. A policy based on a
 // policy family has no definition in the config; the backend computes it, so it is known
-// only while the policy is unchanged, from the policy's own read.
+// only while its family and overrides are unchanged, from the policy's own read.
 func (b *DeploymentBundle) plannedClusterPolicyDefinition(plan *deployplan.Plan, key string) (planned, current string, known bool) {
 	sv, _ := b.StateCache.Load(key)
 	policy := sv.Value.(*compute.CreatePolicy)
@@ -470,10 +484,21 @@ func (b *DeploymentBundle) plannedClusterPolicyDefinition(plan *deployplan.Plan,
 	if err != nil {
 		return "", "", false
 	}
-	unchanged := entry.Action == deployplan.Skip || entry.StateOnly
+	unchanged := entry.Action != deployplan.Create && !policyFamilyChanged(entry.Changes)
 	plan.ReadUnlockEntry(key)
 	if !unchanged {
 		return "", "", false
 	}
 	return current, current, true
+}
+
+// policyFamilyChanged reports whether a policy's plan changes what its family-based
+// definition is computed from. Other changes, such as a rename, keep the definition.
+func policyFamilyChanged(changes deployplan.Changes) bool {
+	for _, field := range []string{"policy_family_id", "policy_family_definition_overrides"} {
+		if ch, ok := changes[field]; ok && ch.Action != deployplan.Skip {
+			return true
+		}
+	}
+	return false
 }

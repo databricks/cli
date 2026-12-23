@@ -100,16 +100,19 @@ func (d Definition) PolicyValueType(path *structpath.PathNode, value any, applyD
 	return d.element(path, applyDefaults).policyValueType(value, applyDefaults)
 }
 
-// StaleFixedValue reports whether value at path is left over from previous, the policy's
-// definition before a change to d: d fixes the attribute to another value, and previous
-// had another element for it. Changing a policy does not rewrite existing job settings, so
-// the value stays until the job is updated.
-func (d Definition) StaleFixedValue(path *structpath.PathNode, value any, applyDefaults bool, previous Definition) bool {
+// ConflictsWithFixedValue reports whether the attribute at path has a fixed element whose
+// value is not value. The backend rejects such a value on a new cluster, but changing a
+// policy does not rewrite existing job settings, so a job can keep a value an earlier version
+// of the policy fixed.
+func (d Definition) ConflictsWithFixedValue(path *structpath.PathNode, value any, applyDefaults bool) bool {
 	element := d.element(path, applyDefaults)
-	if element.Type != "fixed" || ValueEquals(element.Value, value) {
-		return false
-	}
-	return !reflect.DeepEqual(element, previous.element(path, applyDefaults))
+	return element.Type == "fixed" && !ValueEquals(element.Value, value)
+}
+
+// ElementChanged reports whether d has another element for the attribute at path than
+// previous, an earlier definition of the same policy.
+func (d Definition) ElementChanged(path *structpath.PathNode, applyDefaults bool, previous Definition) bool {
+	return !reflect.DeepEqual(d.element(path, applyDefaults), previous.element(path, applyDefaults))
 }
 
 // element returns the element that applies to the attribute at path, or the zero Element.

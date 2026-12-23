@@ -189,7 +189,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 
 			newState := &dresources.ClusterState{PolicyId: "p1", ApplyPolicyDefaultValues: tt.applyDefaults}
 			changes := deployplan.Changes{tt.field: &deployplan.ChangeDesc{Remote: tt.remote}}
-			require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, nil), changes, newState, nil, nil))
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, nil, allInBundle), changes, newState, nil, nil))
 			assert.Equal(t, tt.action, changes[tt.field].Action)
 			assert.Equal(t, tt.reason, changes[tt.field].Reason)
 			assert.Equal(t, tt.details, changes[tt.field].ReasonDetails)
@@ -214,7 +214,7 @@ func TestRemoteAdditionCheckedAgainstPolicyInJobCluster(t *testing.T) {
 		fixed:    &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"},
 		leftOver: &deployplan.ChangeDesc{Remote: "https://pypi.example.test/simple"},
 	}
-	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, nil), changes, newState, nil, nil))
+	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, nil, allInBundle), changes, newState, nil, nil))
 	assert.Equal(t, deployplan.ReasonSetByPolicy, changes[fixed].Reason)
 	assert.Equal(t, deployplan.Update, changes[leftOver].Action)
 }
@@ -234,7 +234,7 @@ func TestRemoteAdditionWhenPolicyCannotBeRead(t *testing.T) {
 		"spark_version":                   &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"},
 		"spark_env_vars['PIP_INDEX_URL']": &deployplan.ChangeDesc{Remote: "https://pypi.example.test/simple"},
 	}
-	require.NoError(t, addPerFieldActions(ctx, adapter, newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, nil), changes, newState, nil, nil))
+	require.NoError(t, addPerFieldActions(ctx, adapter, newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, nil, allInBundle), changes, newState, nil, nil))
 	for field, change := range changes {
 		assert.Equal(t, deployplan.Skip, change.Action, field)
 		assert.Equal(t, deployplan.ReasonRemoteAddition, change.Reason, field)
@@ -257,7 +257,7 @@ func TestRemoteAdditionWithUnresolvedPolicyReference(t *testing.T) {
 
 	newState := &dresources.ClusterState{PolicyId: "${resources.cluster_policies.p.id}"}
 	changes := deployplan.Changes{"spark_version": &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"}}
-	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), planned, true, nil), changes, newState, nil, nil))
+	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), planned, true, nil, allInBundle), changes, newState, nil, nil))
 	assert.Equal(t, deployplan.Skip, changes["spark_version"].Action)
 	assert.Equal(t, deployplan.ReasonSetByPolicy, changes["spark_version"].Reason)
 	assert.Equal(t, "policy fixed key=p", changes["spark_version"].ReasonDetails)
@@ -281,10 +281,15 @@ func TestClusterPolicyBundleKey(t *testing.T) {
 		"resources.cluster_policies.my_policy": {ID: "p1"},
 		"resources.jobs.my_job":                {ID: "p2"},
 	}, allInBundle)
-	policies := newClusterPolicies(nil, noPlannedPolicies, false, keys)
+	policies := newClusterPolicies(nil, noPlannedPolicies, false, keys, func(key string) bool {
+		return key != "resources.cluster_policies.removed"
+	})
 	for policyID, want := range map[string]string{
-		"p1":                                     "resources.cluster_policies.my_policy",
-		"${resources.cluster_policies.new.id}":   "resources.cluster_policies.new",
+		"p1":                                   "resources.cluster_policies.my_policy",
+		"${resources.cluster_policies.new.id}": "resources.cluster_policies.new",
+		"${resources.cluster_policies.new.policy_id}": "resources.cluster_policies.new",
+		// A reference left to a policy removed from the config names no bundle policy.
+		"${resources.cluster_policies.removed.id}": "",
 		"p2":                                     "",
 		"external":                               "",
 		"${resources.jobs.my_job.id}":            "",
@@ -348,13 +353,13 @@ func TestRemoteAdditionCheckedAgainstPlannedDefinition(t *testing.T) {
 			details: "policy fixed key=my_policy id=p1",
 		},
 		{
-			// An unchanged fixed element supplies the value whatever it is.
+			// A failed job update or a deploy of the policy alone leaves the old value
+			// after the policy changed: later plans still report it.
 			name:    "unchanged fixed element with another value",
 			planned: `{"spark_env_vars.PIP_INDEX_URL": {"type": "fixed", "value": "https://other.example.test/simple"}}`,
 			current: `{"spark_env_vars.PIP_INDEX_URL": {"type": "fixed", "value": "https://other.example.test/simple"}}`,
 			known:   true,
-			action:  deployplan.Skip,
-			details: "policy fixed key=my_policy id=p1",
+			action:  deployplan.Update,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -362,7 +367,7 @@ func TestRemoteAdditionCheckedAgainstPlannedDefinition(t *testing.T) {
 				assert.Equal(t, "resources.cluster_policies.my_policy", key)
 				return tt.planned, tt.current, tt.known
 			}
-			policies := newClusterPolicies(clusterpolicy.NewLoader(api), planned, true, keys)
+			policies := newClusterPolicies(clusterpolicy.NewLoader(api), planned, true, keys, allInBundle)
 			field := "spark_env_vars['PIP_INDEX_URL']"
 			changes := deployplan.Changes{field: &deployplan.ChangeDesc{Remote: "https://pypi.example.test/simple"}}
 			require.NoError(t, addPerFieldActions(t.Context(), adapter, policies, changes, &dresources.ClusterState{PolicyId: "p1"}, nil, nil))
@@ -395,12 +400,13 @@ func TestClusterPolicyIDs(t *testing.T) {
 func TestPlannedClusterPolicyDefinition(t *testing.T) {
 	const key = "resources.cluster_policies.p"
 	for _, tt := range []struct {
-		name   string
-		config *compute.CreatePolicy
-		action deployplan.ActionType
-		remote string
-		want   string
-		known  bool
+		name    string
+		config  *compute.CreatePolicy
+		action  deployplan.ActionType
+		changes deployplan.Changes
+		remote  string
+		want    string
+		known   bool
 	}{
 		{
 			name:   "definition in the config",
@@ -419,10 +425,21 @@ func TestPlannedClusterPolicyDefinition(t *testing.T) {
 			known:  true,
 		},
 		{
-			name:   "changed policy family",
-			config: &compute.CreatePolicy{PolicyFamilyId: "personal-vm", PolicyFamilyDefinitionOverrides: `{}`},
-			action: deployplan.Update,
-			remote: `{"a":{"type":"fixed","value":"family"}}`,
+			name:    "changed policy family",
+			config:  &compute.CreatePolicy{PolicyFamilyId: "personal-vm", PolicyFamilyDefinitionOverrides: `{}`},
+			action:  deployplan.Update,
+			changes: deployplan.Changes{"policy_family_definition_overrides": {Action: deployplan.Update}},
+			remote:  `{"a":{"type":"fixed","value":"family"}}`,
+		},
+		{
+			// A rename keeps the definition the backend computes from the family.
+			name:    "renamed policy family",
+			config:  &compute.CreatePolicy{Name: "new", PolicyFamilyId: "personal-vm"},
+			action:  deployplan.Update,
+			changes: deployplan.Changes{"name": {Action: deployplan.Update}, "policy_family_id": {Action: deployplan.Skip}},
+			remote:  `{"a":{"type":"fixed","value":"family"}}`,
+			want:    `{"a":{"type":"fixed","value":"family"}}`,
+			known:   true,
 		},
 		{
 			name:   "created by this deploy",
@@ -442,7 +459,7 @@ func TestPlannedClusterPolicyDefinition(t *testing.T) {
 				b.RemoteStateCache.Store(key, nil)
 			}
 			plan := deployplan.NewPlanDirect()
-			plan.Plan[key] = &deployplan.PlanEntry{Action: tt.action}
+			plan.Plan[key] = &deployplan.PlanEntry{Action: tt.action, Changes: tt.changes}
 			got, current, known := b.plannedClusterPolicyDefinition(plan, key)
 			assert.Equal(t, tt.known, known)
 			assert.Equal(t, tt.want, got)
@@ -493,7 +510,7 @@ func TestAddClusterPolicyDependsOnSkipsCycles(t *testing.T) {
 	// The resource without the dependency reads the policy from the workspace.
 	api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
 	api.EXPECT().GetByPolicyId(mock.Anything, "p1").Return(&compute.Policy{Definition: `{}`}, nil).Once()
-	policies := newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, map[string]string{"p1": policy})
+	policies := newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, map[string]string{"p1": policy}, allInBundle)
 	cfg := dresources.GetResourceConfig("clusters")
 	value := &dresources.ClusterState{PolicyId: "p1"}
 	_, _, status := policies.forResource(plan.Plan[helper], value, cfg).definition(t.Context(), "p1")
@@ -501,4 +518,29 @@ func TestAddClusterPolicyDependsOnSkipsCycles(t *testing.T) {
 	_, key, status := policies.forResource(plan.Plan[other], value, cfg).definition(t.Context(), "p1")
 	assert.Equal(t, definitionUnknown, status)
 	assert.Equal(t, policy, key)
+}
+
+// A version rule this deploy makes automatic does not rewrite the job's version, so the
+// version is reported; an unchanged automatic rule accepts any version.
+func TestRemoteAdditionAutoSparkVersionChangedByDeploy(t *testing.T) {
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["clusters"], "clusters", nil)
+	require.NoError(t, err)
+	api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
+	const auto = `{"spark_version": {"type": "fixed", "value": "auto:latest-lts"}}`
+	for _, tt := range []struct {
+		name    string
+		current string
+		action  deployplan.ActionType
+	}{
+		{name: "made automatic by this deploy", current: `{"spark_version": {"type": "fixed", "value": "15.4.x-scala2.12"}}`, action: deployplan.Update},
+		{name: "automatic before", current: auto, action: deployplan.Skip},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			planned := func(string) (string, string, bool) { return auto, tt.current, true }
+			policies := newClusterPolicies(clusterpolicy.NewLoader(api), planned, true, map[string]string{"p1": "resources.cluster_policies.my_policy"}, allInBundle)
+			changes := deployplan.Changes{"spark_version": &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"}}
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, policies, changes, &dresources.ClusterState{PolicyId: "p1"}, nil, nil))
+			assert.Equal(t, tt.action, changes["spark_version"].Action)
+		})
+	}
 }

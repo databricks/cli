@@ -72,6 +72,12 @@ false
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
+=== A job that still refers to a policy removed from the config
+
+>>> [CLI] bundle plan
+Error: cannot plan resources.jobs.my_job: ${resources.cluster_policies.my_policy.id} refers to resources.cluster_policies.my_policy, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.my_job too, or add resources.cluster_policies.my_policy back to the configuration
+
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.cluster_policies.my_policy

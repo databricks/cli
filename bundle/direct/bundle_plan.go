@@ -237,10 +237,11 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		return nil, err
 	}
 
-	policyKeys := clusterPolicyKeys(b.StateDB.Data.State, func(key string) bool {
+	inBundle := func(key string) bool {
 		entry := plan.Plan[key]
 		return entry != nil && entry.Action != deployplan.Delete
-	})
+	}
+	policyKeys := clusterPolicyKeys(b.StateDB.Data.State, inBundle)
 	if err := b.addClusterPolicyEdges(g, plan, policyKeys); err != nil {
 		return nil, err
 	}
@@ -267,14 +268,14 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	b.ClusterPolicies = clusterpolicy.NewLoader(client.ClusterPolicies)
 	policies := newClusterPolicies(b.ClusterPolicies, func(key string) (string, string, bool) {
 		return b.plannedClusterPolicyDefinition(plan, key)
-	}, !b.SkipClusterPolicyWarnings, policyKeys)
+	}, !b.SkipClusterPolicyWarnings, policyKeys, inBundle)
 
 	// We're processing resources in DAG order because we're resolving references (that can be resolved at plan stage).
 	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
 		errorPrefix := "cannot plan " + resourceKey
 		ctx := nodeContext(log.WithPrefix(ctx, "planning "+resourceKey), resourceKey)
 
-		if policyID, ok := strings.CutPrefix(resourceKey, remoteClusterPolicyPrefix); ok && plan.Plan[resourceKey] == nil {
+		if policyID, ok := strings.CutPrefix(resourceKey, remoteClusterPolicyPrefix); ok {
 			// Never fails: a policy that cannot be read only makes its values unchecked.
 			policies.prefetch(ctx, policyID)
 			return true

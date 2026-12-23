@@ -119,16 +119,20 @@ func TestDefinitionAutoSparkVersion(t *testing.T) {
 	assert.Equal(t, ValueTypeFixed, valueType)
 }
 
-func TestDefinitionStaleFixedValue(t *testing.T) {
+func TestDefinitionConflictsWithFixedValue(t *testing.T) {
 	path := structpath.MustParsePath("custom_tags.Team")
-	newDefinition := Definition{"custom_tags.Team": {Type: "fixed", Value: "new"}}
+	definition := Definition{"custom_tags.Team": {Type: "fixed", Value: "new"}}
+	assert.True(t, definition.ConflictsWithFixedValue(path, "old", false))
+	assert.False(t, definition.ConflictsWithFixedValue(path, "new", false))
+	// Only a fixed element conflicts.
+	assert.False(t, Definition{"custom_tags.Team": {Type: "unlimited", DefaultValue: "new"}}.ConflictsWithFixedValue(path, "old", true))
+	assert.False(t, Definition{}.ConflictsWithFixedValue(path, "old", false))
+}
 
-	// Added or changed by this deploy: the old value is stale, the new one is not.
-	assert.True(t, newDefinition.StaleFixedValue(path, "old", false, Definition{}))
-	assert.True(t, newDefinition.StaleFixedValue(path, "old", false, Definition{"custom_tags.Team": {Type: "fixed", Value: "old"}}))
-	assert.False(t, newDefinition.StaleFixedValue(path, "new", false, Definition{}))
-	// Unchanged: a fixed element supplies the value whatever it is.
-	assert.False(t, newDefinition.StaleFixedValue(path, "other", false, newDefinition))
-	// Not a fixed element.
-	assert.False(t, Definition{"custom_tags.Team": {Type: "unlimited", DefaultValue: "new"}}.StaleFixedValue(path, "old", true, Definition{}))
+func TestDefinitionElementChanged(t *testing.T) {
+	path := structpath.MustParsePath("spark_version")
+	definition := Definition{"spark_version": {Type: "fixed", Value: "auto:latest-lts"}}
+	assert.True(t, definition.ElementChanged(path, false, Definition{}))
+	assert.True(t, definition.ElementChanged(path, false, Definition{"spark_version": {Type: "fixed", Value: "15.4.x-scala2.12"}}))
+	assert.False(t, definition.ElementChanged(path, false, definition))
 }
