@@ -39,7 +39,6 @@ type Variant interface {
 
 	// Environ returns the variant's environment as sorted KEY=VALUE pairs.
 	Environ() []string
-	UnsetEnv(key string)
 
 	// MustCLI runs the CLI (in-process, or the -clipath binary) and returns its stdout,
 	// failing the test on error.

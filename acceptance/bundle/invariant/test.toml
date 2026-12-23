@@ -2,9 +2,6 @@ Fixtures.wheel = true
 Cloud = true
 Timeout = '10m'
 
-
-Env.DATABRICKS_BUNDLE_ENGINE = "direct"
-
 EnvMatrix.INPUT_CONFIG = [
     "alert.yml.tmpl",
     "app.yml.tmpl",

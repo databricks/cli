@@ -552,11 +552,6 @@ func (vr *variantRun) setEnv(key, value string) {
 	vr.ctx = env.Set(vr.ctx, key, value)
 }
 
-func (vr *variantRun) UnsetEnv(key string) {
-	delete(vr.variantEnv, key)
-	vr.ctx = env.Unset(vr.ctx, key)
-}
-
 type syncBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -597,7 +592,7 @@ func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, e
 }
 
 // execCLI runs the CLI binary with the variant's environment. The in-process CLI reads the
-// same environment from vr.ctx, which setEnv and UnsetEnv keep in step with vr.variantEnv.
+// same environment from vr.ctx, which setEnv keeps in step with vr.variantEnv.
 func (vr *variantRun) execCLI(stdin io.Reader, args ...string) (string, string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(vr.ctx, vr.runner.cliPath, args...)

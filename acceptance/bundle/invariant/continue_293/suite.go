@@ -16,7 +16,9 @@ func run(v invariant.Variant) {
 	require.NoError(v.T(), err)
 
 	// Seed deploy with v0.293.0 CLI binary.
-	seedOut, err := v.ExecCLI(cli293, []string{"GOMAXPROCS=2"}, "bundle", "deploy")
+	// v0.293.0 defaults to the terraform engine; the current CLI has only the direct one, the
+	// default, so only this deploy is told which engine to use.
+	seedOut, err := v.ExecCLI(cli293, []string{"GOMAXPROCS=2", "DATABRICKS_BUNDLE_ENGINE=direct"}, "bundle", "deploy")
 	invariant.AssertNoPanicOrInternalError(v.T(), seedOut, err)
 	require.NoErrorf(v.T(), err, "cli 0.293.0 bundle deploy failed:\n%s", seedOut)
 
