@@ -10023,6 +10023,7 @@ genie/v1 GenieCreateConversationMessageRequest
 genie/v1 GenieCreateEvalRunRequest
   SpaceId               space_id
   BenchmarkQuestionIds  benchmark_question_ids
+  ExecutionMode         execution_mode
 
 genie/v1 GenieCreateMessageCommentRequest
   SpaceId         space_id
@@ -10156,6 +10157,9 @@ genie/v1 GenieEvalResultDetails
   ExpectedResponse[*].SqlExecutionResult.Result.NextChunkIndex                                           expected_response[*].sql_execution_result.result.next_chunk_index
   ExpectedResponse[*].SqlExecutionResult.Result.NextChunkInternalLink                                    expected_response[*].sql_execution_result.result.next_chunk_internal_link
   ExpectedResponse[*].ResponseType                                                                       expected_response[*].response_type
+  EvaluationNote                                                                                         evaluation_note
+  ConversationId                                                                                         conversation_id
+  LlmJudgeReasoning                                                                                      llm_judge_reasoning
 
 genie/v1 GenieEvalRunResponse
   EvalRunId             eval_run_id
@@ -10167,6 +10171,7 @@ genie/v1 GenieEvalRunResponse
   NumNeedsReview        num_needs_review
   NumDone               num_done
   LastUpdatedTimestamp  last_updated_timestamp
+  ExecutionMode         execution_mode
 
 genie/v1 GenieExecuteMessageAttachmentQueryRequest
   MessageId       message_id
@@ -10440,6 +10445,7 @@ genie/v1 GenieListEvalRunsResponse
   EvalRuns[*].NumNeedsReview        eval_runs[*].num_needs_review
   EvalRuns[*].NumDone               eval_runs[*].num_done
   EvalRuns[*].LastUpdatedTimestamp  eval_runs[*].last_updated_timestamp
+  EvalRuns[*].ExecutionMode         eval_runs[*].execution_mode
   NextPageToken                     next_page_token
 
 genie/v1 GenieListMessageCommentsRequest
@@ -11543,6 +11549,7 @@ jobs/v2 CreateJobRequest
   Tasks[*].EnvironmentRef.EnvironmentKey                                                           tasks[*].environment_key
   Tasks[*].Disabled                                                                                tasks[*].disabled
   Tasks[*].Compute.HardwareAccelerator                                                             tasks[*].compute.hardware_accelerator
+  Tasks[*].Compute.AcceleratorPoolId                                                               tasks[*].compute.accelerator_pool_id
   Tasks[*].EnvironmentVariablesKey                                                                 tasks[*].environment_variables_key
   Tasks[*].Task.NotebookTask.NotebookPath                                                          tasks[*].notebook_task.notebook_path
   Tasks[*].Task.NotebookTask.BaseParameters                                                        tasks[*].notebook_task.base_parameters
@@ -12075,6 +12082,7 @@ jobs/v2 EnforcePolicyComplianceResponse
   Settings.Tasks[*].EnvironmentRef.EnvironmentKey                                                           settings.tasks[*].environment_key
   Settings.Tasks[*].Disabled                                                                                settings.tasks[*].disabled
   Settings.Tasks[*].Compute.HardwareAccelerator                                                             settings.tasks[*].compute.hardware_accelerator
+  Settings.Tasks[*].Compute.AcceleratorPoolId                                                               settings.tasks[*].compute.accelerator_pool_id
   Settings.Tasks[*].EnvironmentVariablesKey                                                                 settings.tasks[*].environment_variables_key
   Settings.Tasks[*].Task.NotebookTask.NotebookPath                                                          settings.tasks[*].notebook_task.notebook_path
   Settings.Tasks[*].Task.NotebookTask.BaseParameters                                                        settings.tasks[*].notebook_task.base_parameters
@@ -12608,6 +12616,7 @@ jobs/v2 GetJobResponse
   Settings.Tasks[*].EnvironmentRef.EnvironmentKey                                                           settings.tasks[*].environment_key
   Settings.Tasks[*].Disabled                                                                                settings.tasks[*].disabled
   Settings.Tasks[*].Compute.HardwareAccelerator                                                             settings.tasks[*].compute.hardware_accelerator
+  Settings.Tasks[*].Compute.AcceleratorPoolId                                                               settings.tasks[*].compute.accelerator_pool_id
   Settings.Tasks[*].EnvironmentVariablesKey                                                                 settings.tasks[*].environment_variables_key
   Settings.Tasks[*].Task.NotebookTask.NotebookPath                                                          settings.tasks[*].notebook_task.notebook_path
   Settings.Tasks[*].Task.NotebookTask.BaseParameters                                                        settings.tasks[*].notebook_task.base_parameters
@@ -13311,6 +13320,7 @@ jobs/v2 GetRunOutputResponse
   Metadata.Tasks[*].EnvironmentRef.EnvironmentKey                                                                                 metadata.tasks[*].environment_key
   Metadata.Tasks[*].Disabled                                                                                                      metadata.tasks[*].disabled
   Metadata.Tasks[*].Compute.HardwareAccelerator                                                                                   metadata.tasks[*].compute.hardware_accelerator
+  Metadata.Tasks[*].Compute.AcceleratorPoolId                                                                                     metadata.tasks[*].compute.accelerator_pool_id
   Metadata.Tasks[*].EnvironmentVariablesKey                                                                                       metadata.tasks[*].environment_variables_key
   Metadata.Tasks[*].Task.NotebookTask.NotebookPath                                                                                metadata.tasks[*].notebook_task.notebook_path
   Metadata.Tasks[*].Task.NotebookTask.BaseParameters                                                                              metadata.tasks[*].notebook_task.base_parameters
@@ -13406,6 +13416,7 @@ jobs/v2 GetRunOutputResponse
   Metadata.Tasks[*].Task.ForEachTask.Task.EnvironmentRef.EnvironmentKey                                                           metadata.tasks[*].for_each_task.task.environment_key
   Metadata.Tasks[*].Task.ForEachTask.Task.Disabled                                                                                metadata.tasks[*].for_each_task.task.disabled
   Metadata.Tasks[*].Task.ForEachTask.Task.Compute.HardwareAccelerator                                                             metadata.tasks[*].for_each_task.task.compute.hardware_accelerator
+  Metadata.Tasks[*].Task.ForEachTask.Task.Compute.AcceleratorPoolId                                                               metadata.tasks[*].for_each_task.task.compute.accelerator_pool_id
   Metadata.Tasks[*].Task.ForEachTask.Task.EnvironmentVariablesKey                                                                 metadata.tasks[*].for_each_task.task.environment_variables_key
   Metadata.Tasks[*].Task.ForEachTask.Task.Task.NotebookTask.NotebookPath                                                          metadata.tasks[*].for_each_task.task.notebook_task.notebook_path
   Metadata.Tasks[*].Task.ForEachTask.Task.Task.NotebookTask.BaseParameters                                                        metadata.tasks[*].for_each_task.task.notebook_task.base_parameters
@@ -14306,6 +14317,7 @@ jobs/v2 GetRunResponse
   Tasks[*].EnvironmentRef.EnvironmentKey                                                                                 tasks[*].environment_key
   Tasks[*].Disabled                                                                                                      tasks[*].disabled
   Tasks[*].Compute.HardwareAccelerator                                                                                   tasks[*].compute.hardware_accelerator
+  Tasks[*].Compute.AcceleratorPoolId                                                                                     tasks[*].compute.accelerator_pool_id
   Tasks[*].EnvironmentVariablesKey                                                                                       tasks[*].environment_variables_key
   Tasks[*].Task.NotebookTask.NotebookPath                                                                                tasks[*].notebook_task.notebook_path
   Tasks[*].Task.NotebookTask.BaseParameters                                                                              tasks[*].notebook_task.base_parameters
@@ -14401,6 +14413,7 @@ jobs/v2 GetRunResponse
   Tasks[*].Task.ForEachTask.Task.EnvironmentRef.EnvironmentKey                                                           tasks[*].for_each_task.task.environment_key
   Tasks[*].Task.ForEachTask.Task.Disabled                                                                                tasks[*].for_each_task.task.disabled
   Tasks[*].Task.ForEachTask.Task.Compute.HardwareAccelerator                                                             tasks[*].for_each_task.task.compute.hardware_accelerator
+  Tasks[*].Task.ForEachTask.Task.Compute.AcceleratorPoolId                                                               tasks[*].for_each_task.task.compute.accelerator_pool_id
   Tasks[*].Task.ForEachTask.Task.EnvironmentVariablesKey                                                                 tasks[*].for_each_task.task.environment_variables_key
   Tasks[*].Task.ForEachTask.Task.Task.NotebookTask.NotebookPath                                                          tasks[*].for_each_task.task.notebook_task.notebook_path
   Tasks[*].Task.ForEachTask.Task.Task.NotebookTask.BaseParameters                                                        tasks[*].for_each_task.task.notebook_task.base_parameters
@@ -15120,6 +15133,7 @@ jobs/v2 ListJobsResponse
   Jobs[*].Settings.Tasks[*].EnvironmentRef.EnvironmentKey                                                           jobs[*].settings.tasks[*].environment_key
   Jobs[*].Settings.Tasks[*].Disabled                                                                                jobs[*].settings.tasks[*].disabled
   Jobs[*].Settings.Tasks[*].Compute.HardwareAccelerator                                                             jobs[*].settings.tasks[*].compute.hardware_accelerator
+  Jobs[*].Settings.Tasks[*].Compute.AcceleratorPoolId                                                               jobs[*].settings.tasks[*].compute.accelerator_pool_id
   Jobs[*].Settings.Tasks[*].EnvironmentVariablesKey                                                                 jobs[*].settings.tasks[*].environment_variables_key
   Jobs[*].Settings.Tasks[*].Task.NotebookTask.NotebookPath                                                          jobs[*].settings.tasks[*].notebook_task.notebook_path
   Jobs[*].Settings.Tasks[*].Task.NotebookTask.BaseParameters                                                        jobs[*].settings.tasks[*].notebook_task.base_parameters
@@ -15828,6 +15842,7 @@ jobs/v2 ListRunsResponse
   Runs[*].Tasks[*].EnvironmentRef.EnvironmentKey                                                                                 runs[*].tasks[*].environment_key
   Runs[*].Tasks[*].Disabled                                                                                                      runs[*].tasks[*].disabled
   Runs[*].Tasks[*].Compute.HardwareAccelerator                                                                                   runs[*].tasks[*].compute.hardware_accelerator
+  Runs[*].Tasks[*].Compute.AcceleratorPoolId                                                                                     runs[*].tasks[*].compute.accelerator_pool_id
   Runs[*].Tasks[*].EnvironmentVariablesKey                                                                                       runs[*].tasks[*].environment_variables_key
   Runs[*].Tasks[*].Task.NotebookTask.NotebookPath                                                                                runs[*].tasks[*].notebook_task.notebook_path
   Runs[*].Tasks[*].Task.NotebookTask.BaseParameters                                                                              runs[*].tasks[*].notebook_task.base_parameters
@@ -15923,6 +15938,7 @@ jobs/v2 ListRunsResponse
   Runs[*].Tasks[*].Task.ForEachTask.Task.EnvironmentRef.EnvironmentKey                                                           runs[*].tasks[*].for_each_task.task.environment_key
   Runs[*].Tasks[*].Task.ForEachTask.Task.Disabled                                                                                runs[*].tasks[*].for_each_task.task.disabled
   Runs[*].Tasks[*].Task.ForEachTask.Task.Compute.HardwareAccelerator                                                             runs[*].tasks[*].for_each_task.task.compute.hardware_accelerator
+  Runs[*].Tasks[*].Task.ForEachTask.Task.Compute.AcceleratorPoolId                                                               runs[*].tasks[*].for_each_task.task.compute.accelerator_pool_id
   Runs[*].Tasks[*].Task.ForEachTask.Task.EnvironmentVariablesKey                                                                 runs[*].tasks[*].for_each_task.task.environment_variables_key
   Runs[*].Tasks[*].Task.ForEachTask.Task.Task.NotebookTask.NotebookPath                                                          runs[*].tasks[*].for_each_task.task.notebook_task.notebook_path
   Runs[*].Tasks[*].Task.ForEachTask.Task.Task.NotebookTask.BaseParameters                                                        runs[*].tasks[*].for_each_task.task.notebook_task.base_parameters
@@ -16649,6 +16665,7 @@ jobs/v2 ResetJobRequest
   NewSettings.Tasks[*].EnvironmentRef.EnvironmentKey                                                           new_settings.tasks[*].environment_key
   NewSettings.Tasks[*].Disabled                                                                                new_settings.tasks[*].disabled
   NewSettings.Tasks[*].Compute.HardwareAccelerator                                                             new_settings.tasks[*].compute.hardware_accelerator
+  NewSettings.Tasks[*].Compute.AcceleratorPoolId                                                               new_settings.tasks[*].compute.accelerator_pool_id
   NewSettings.Tasks[*].EnvironmentVariablesKey                                                                 new_settings.tasks[*].environment_variables_key
   NewSettings.Tasks[*].Task.NotebookTask.NotebookPath                                                          new_settings.tasks[*].notebook_task.notebook_path
   NewSettings.Tasks[*].Task.NotebookTask.BaseParameters                                                        new_settings.tasks[*].notebook_task.base_parameters
@@ -17142,6 +17159,7 @@ jobs/v2 SubmitRunRequest
   Tasks[*].EnvironmentRef.EnvironmentKey                                                                                 tasks[*].environment_key
   Tasks[*].Disabled                                                                                                      tasks[*].disabled
   Tasks[*].Compute.HardwareAccelerator                                                                                   tasks[*].compute.hardware_accelerator
+  Tasks[*].Compute.AcceleratorPoolId                                                                                     tasks[*].compute.accelerator_pool_id
   Tasks[*].EnvironmentVariablesKey                                                                                       tasks[*].environment_variables_key
   Tasks[*].Task.NotebookTask.NotebookPath                                                                                tasks[*].notebook_task.notebook_path
   Tasks[*].Task.NotebookTask.BaseParameters                                                                              tasks[*].notebook_task.base_parameters
@@ -17237,6 +17255,7 @@ jobs/v2 SubmitRunRequest
   Tasks[*].Task.ForEachTask.Task.EnvironmentRef.EnvironmentKey                                                           tasks[*].for_each_task.task.environment_key
   Tasks[*].Task.ForEachTask.Task.Disabled                                                                                tasks[*].for_each_task.task.disabled
   Tasks[*].Task.ForEachTask.Task.Compute.HardwareAccelerator                                                             tasks[*].for_each_task.task.compute.hardware_accelerator
+  Tasks[*].Task.ForEachTask.Task.Compute.AcceleratorPoolId                                                               tasks[*].for_each_task.task.compute.accelerator_pool_id
   Tasks[*].Task.ForEachTask.Task.EnvironmentVariablesKey                                                                 tasks[*].for_each_task.task.environment_variables_key
   Tasks[*].Task.ForEachTask.Task.Task.NotebookTask.NotebookPath                                                          tasks[*].for_each_task.task.notebook_task.notebook_path
   Tasks[*].Task.ForEachTask.Task.Task.NotebookTask.BaseParameters                                                        tasks[*].for_each_task.task.notebook_task.base_parameters
@@ -17837,6 +17856,7 @@ jobs/v2 UpdateJobRequest
   NewSettings.Tasks[*].EnvironmentRef.EnvironmentKey                                                           new_settings.tasks[*].environment_key
   NewSettings.Tasks[*].Disabled                                                                                new_settings.tasks[*].disabled
   NewSettings.Tasks[*].Compute.HardwareAccelerator                                                             new_settings.tasks[*].compute.hardware_accelerator
+  NewSettings.Tasks[*].Compute.AcceleratorPoolId                                                               new_settings.tasks[*].compute.accelerator_pool_id
   NewSettings.Tasks[*].EnvironmentVariablesKey                                                                 new_settings.tasks[*].environment_variables_key
   NewSettings.Tasks[*].Task.NotebookTask.NotebookPath                                                          new_settings.tasks[*].notebook_task.notebook_path
   NewSettings.Tasks[*].Task.NotebookTask.BaseParameters                                                        new_settings.tasks[*].notebook_task.base_parameters

@@ -155,6 +155,7 @@ var climodMapping = sdkgo.Mapping{
 			"workload_type":                  {Go: "WorkloadType", Pointer: true, Type: "object", Ref: "jobs/v2.WorkloadType"},
 		}},
 		"jobs/v2.Compute": {Fields: map[string]*sdkgo.Field{
+			"accelerator_pool_id":  {Go: "AcceleratorPoolId", Pointer: true, Type: "string"},
 			"hardware_accelerator": {Go: "HardwareAccelerator", Type: "string", Enum: "jobs/v2.HardwareAcceleratorType"},
 		}},
 		"jobs/v2.ComputeConfig": {Fields: map[string]*sdkgo.Field{
