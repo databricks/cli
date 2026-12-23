@@ -26,7 +26,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.custom_tags": {
     "action": "skip",
     "reason": "set_by_policy",
-    "reason_details": "policy type=many key=cluster_policies.my_policy id=[MY_POLICY_ID]"
+    "reason_details": "policy key=my_policy id=[MY_POLICY_ID]"
   }
 }
 

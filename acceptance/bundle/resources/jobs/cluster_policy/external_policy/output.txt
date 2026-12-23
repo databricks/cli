@@ -13,7 +13,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_env_vars": {
     "action": "skip",
     "reason": "set_by_policy",
-    "reason_details": "policy type=fixed id=[POLICY_ID]",
+    "reason_details": "policy fixed id=[POLICY_ID]",
     "remote": {
       "PIP_INDEX_URL": "https://pypi.example.test/simple"
     }
@@ -21,7 +21,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_version": {
     "action": "skip",
     "reason": "set_by_policy",
-    "reason_details": "policy type=fixed id=[POLICY_ID]",
+    "reason_details": "policy fixed id=[POLICY_ID]",
     "remote": "13.3.x-snapshot-scala2.12"
   }
 }
@@ -49,7 +49,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_version": {
     "action": "skip",
     "reason": "set_by_policy",
-    "reason_details": "policy type=fixed id=[POLICY_ID]",
+    "reason_details": "policy fixed id=[POLICY_ID]",
     "remote": "13.3.x-snapshot-scala2.12"
   }
 }
