@@ -151,6 +151,7 @@ func listRegisteredModels(req Request) any {
 	if invalid != nil {
 		return *invalid
 	}
+	// UC includes aliases only on a get that requests them. List has no such option.
 	for i := range page {
 		page[i].Aliases = nil
 	}

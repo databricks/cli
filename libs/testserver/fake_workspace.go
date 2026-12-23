@@ -311,10 +311,8 @@ type FakeWorkspace struct {
 	sqlAlerts             map[string]sql.Alert
 	queryVisualizations   map[string][]sql.Visualization
 	tagPolicies           map[string]tags.TagPolicy
-	entityTags            map[string]catalog.EntityTagAssignment
+	ucMetadata            map[string]*securableMetadata
 	workspaceTags         map[string]tags.TagAssignment
-	policies              map[string]catalog.PolicyInfo
-	accessDestinations    map[string][]catalog.NotificationDestination
 	principalSecrets      map[string]oauth2.SecretInfo
 	Alerts                map[string]sql.AlertV2
 	PurgedAlertIDs        map[string]bool
@@ -906,10 +904,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		sqlAlerts:                 map[string]sql.Alert{},
 		queryVisualizations:       map[string][]sql.Visualization{},
 		tagPolicies:               map[string]tags.TagPolicy{},
-		entityTags:                map[string]catalog.EntityTagAssignment{},
+		ucMetadata:                map[string]*securableMetadata{},
 		workspaceTags:             map[string]tags.TagAssignment{},
-		policies:                  map[string]catalog.PolicyInfo{},
-		accessDestinations:        map[string][]catalog.NotificationDestination{},
 		principalSecrets:          map[string]oauth2.SecretInfo{},
 		Alerts:                    map[string]sql.AlertV2{},
 		PurgedAlertIDs:            map[string]bool{},

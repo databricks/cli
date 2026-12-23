@@ -20,10 +20,10 @@ func (s *FakeWorkspace) checkSecurable(
 	case catalog.SecurableTypeMetastore:
 		_, ok = s.Metastores[key]
 	case catalog.SecurableTypeCatalog:
-		_, ok = s.Catalogs[key]
+		_, ok = lookupSecurable(s.Catalogs, name)
 		label = "Catalog"
 	case catalog.SecurableTypeSchema:
-		_, ok = s.Schemas[key]
+		_, ok = lookupSecurable(s.Schemas, name)
 		label = "Schema"
 	case catalog.SecurableTypeTable:
 		_, ok = s.Tables[key]
@@ -42,9 +42,9 @@ func (s *FakeWorkspace) checkSecurable(
 		_, ok = s.Connections[key]
 		label = "Connection"
 	case catalog.SecurableTypeModelService:
-		_, ok = s.ModelServices[key]
+		_, ok = lookupSecurable(s.ModelServices, name)
 	case catalog.SecurableTypeMcpService:
-		_, ok = s.McpServices[key]
+		_, ok = lookupSecurable(s.McpServices, name)
 	default:
 		resp := invalidParameter("Unsupported securable type: " + string(kind))
 		return &resp
@@ -56,12 +56,7 @@ func (s *FakeWorkspace) checkSecurable(
 	return &resp
 }
 
-// Policies and access request destinations inherit from the nearest parent first.
-func securableHierarchy(target catalog.Securable) []catalog.Securable {
-	chain := []catalog.Securable{target}
-	if target.Type == catalog.SecurableTypeMetastore {
-		return chain
-	}
+func isCatalogChild(kind catalog.SecurableType) bool {
 	// Dots in external location names do not indicate UC parents.
 	catalogChildren := []catalog.SecurableType{
 		catalog.SecurableTypeSchema, catalog.SecurableTypeTable,
@@ -69,8 +64,17 @@ func securableHierarchy(target catalog.Securable) []catalog.Securable {
 		catalog.SecurableTypeModel, "REGISTERED_MODEL",
 		catalog.SecurableTypeModelService, catalog.SecurableTypeMcpService,
 	}
+	return slices.Contains(catalogChildren, kind)
+}
+
+// Policies and access request destinations inherit from the nearest parent first.
+func securableHierarchy(target catalog.Securable) []catalog.Securable {
+	chain := []catalog.Securable{target}
+	if target.Type == catalog.SecurableTypeMetastore {
+		return chain
+	}
 	var parts []string
-	if slices.Contains(catalogChildren, target.Type) {
+	if isCatalogChild(target.Type) {
 		parts = strings.Split(target.FullName, ".")
 	}
 	if len(parts) == 3 {
@@ -133,8 +137,8 @@ func createPolicy(req Request) any {
 	if missing := s.checkSecurable(kind, name); missing != nil {
 		return *missing
 	}
-	key := grantsKey(string(kind), name) + "/" + policy.Name
-	if _, exists := s.policies[key]; exists {
+	policies := s.metadataForWrite(grantsKey(string(kind), name)).policies
+	if _, exists := policies[policy.Name]; exists {
 		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
 			"Policy already exists: "+policy.Name)
 	}
@@ -143,8 +147,12 @@ func createPolicy(req Request) any {
 	policy.UpdatedAt = policy.CreatedAt
 	policy.CreatedBy = s.CurrentUser().UserName
 	policy.UpdatedBy = policy.CreatedBy
-	s.policies[key] = policy
+	policies[policy.Name] = policy
 	return policy
+}
+
+func (s *FakeWorkspace) policiesFor(kind, name string) map[string]catalog.PolicyInfo {
+	return valueOrZero(s.ucMetadata[grantsKey(kind, name)]).policies
 }
 
 func policyByName(req Request) any {
@@ -152,13 +160,13 @@ func policyByName(req Request) any {
 	defer s.LockUnlock()()
 
 	name := req.Vars["policy"]
-	key := grantsKey(req.Vars["type"], req.Vars["name"]) + "/" + name
-	policy, ok := s.policies[key]
+	policies := s.policiesFor(req.Vars["type"], req.Vars["name"])
+	policy, ok := policies[name]
 	if !ok {
 		return apiError(http.StatusNotFound, "NOT_FOUND", "Policy not found: "+name)
 	}
 	if req.Method == http.MethodDelete {
-		delete(s.policies, key)
+		delete(policies, name)
 		return catalog.DeletePolicyResponse{}
 	}
 	return policy
@@ -178,8 +186,8 @@ func listPolicies(req Request) any {
 	}
 	var policies []catalog.PolicyInfo
 	for _, scope := range scopes {
-		prefix := grantsKey(string(scope.Type), scope.FullName) + "/"
-		policies = append(policies, listChildren(s.policies, prefix)...)
+		direct := s.policiesFor(string(scope.Type), scope.FullName)
+		policies = append(policies, listChildren(direct, "")...)
 	}
 	page, next, invalid := pageUCItems(req, policies)
 	if invalid != nil {
