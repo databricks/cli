@@ -207,7 +207,6 @@ cmd/workspace/repos/repos.go linguist-generated=true
 cmd/workspace/resource-quotas/resource-quotas.go linguist-generated=true
 cmd/workspace/restrict-workspace-admins/restrict-workspace-admins.go linguist-generated=true
 cmd/workspace/rfa/rfa.go linguist-generated=true
-cmd/workspace/sandbox/climod.go linguist-generated=true
 cmd/workspace/sandbox/sandbox.go linguist-generated=true
 cmd/workspace/schemas/schemas.go linguist-generated=true
 cmd/workspace/secrets-uc/secrets-uc.go linguist-generated=true

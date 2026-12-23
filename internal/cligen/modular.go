@@ -75,7 +75,6 @@ var modularGroups = map[string]bool{
 	"recipient-activation":                        true,
 	"recipient-federation-policies":               true,
 	"resource-quotas":                             true,
-	"sandbox":                                     true,
 	"service-principals-v2":                       true,
 	"software-artifacts":                          true,
 	"statement-execution-v2":                      true,

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/cmd/workspace/sandbox"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
@@ -51,11 +50,6 @@ func buildCommands(t *testing.T, sdk string) map[string]*cobra.Command {
 	}
 	for _, spec := range topLevelSpecs() {
 		walk(root.NewCommand(ctx, spec))
-	}
-	// The public sandbox group replaces the generated one in topLevelSpecs.
-	for _, sub := range root.NewCommand(ctx, sandbox.Spec).Commands() {
-		require.NotContains(t, commands, sub.CommandPath())
-		walk(sub)
 	}
 	return commands
 }
@@ -396,18 +390,6 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"recipient-federation-policies list",
 		"resource-quotas get-quota",
 		"resource-quotas list-quotas",
-		"sandbox create-directory",
-		"sandbox create-sandbox",
-		"sandbox delete-path",
-		"sandbox delete-sandbox",
-		"sandbox get-metadata",
-		"sandbox get-sandbox",
-		"sandbox list-commands",
-		"sandbox list-directory-contents",
-		"sandbox list-sandboxes",
-		"sandbox rename-path",
-		"sandbox start-sandbox",
-		"sandbox stop-sandbox",
 		"service-principals-v2 create",
 		"service-principals-v2 delete",
 		"service-principals-v2 get",

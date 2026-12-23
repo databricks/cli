@@ -39,7 +39,6 @@ require (
 	github.com/databricks/sdk-go/pipelines v0.24.0 // Apache-2.0
 	github.com/databricks/sdk-go/policyfamilies v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/postgres v0.23.0 // Apache-2.0
-	github.com/databricks/sdk-go/sandbox v0.22.0 // Apache-2.0
 	github.com/databricks/sdk-go/scim v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/settings v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/sharing v0.17.0 // Apache-2.0

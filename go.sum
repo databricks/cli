@@ -111,8 +111,6 @@ github.com/databricks/sdk-go/policyfamilies v0.11.0 h1:OtVz7WYMTK7Zu/JXNNaVBukkt
 github.com/databricks/sdk-go/policyfamilies v0.11.0/go.mod h1:D8PfiZkwfceOUovnHt9R3cmSmPzrYJJNLCS4ABdFs2k=
 github.com/databricks/sdk-go/postgres v0.23.0 h1:p56TerMpZJ/GINcofZc7cpBuYyH/9+A1PP1IkIxZQ5U=
 github.com/databricks/sdk-go/postgres v0.23.0/go.mod h1:uju330bbBL9U3qbkTSqBMNF+pNpnZKiDgNBppCxp3zY=
-github.com/databricks/sdk-go/sandbox v0.22.0 h1:8dMVYeu1I9HPjMYFqh2qRmTShzmjRzzPbSpTHsBA6mk=
-github.com/databricks/sdk-go/sandbox v0.22.0/go.mod h1:Ha4zeUmtK1vg/nrBvLQadkDLEzWL5mZ0INFhtfyoFjw=
 github.com/databricks/sdk-go/scim v0.12.0 h1:BTG4aqKFNAR0MoFNnPNPChAyBOjstDh30AcQn6TFLHk=
 github.com/databricks/sdk-go/scim v0.12.0/go.mod h1:CJU550ify+Znb1chRj5KkkBC56x2ErV8/w+a7AFMMA4=
 github.com/databricks/sdk-go/settings v0.14.0 h1:xKnPG7j0rbEeCgpIfoJFElQoa5adwbAgVp24ceCcAk0=
