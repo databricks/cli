@@ -1289,6 +1289,16 @@ func TestRenderComputeHelpDocs(t *testing.T) {
 	}
 }
 
+func TestRenderComputeHelpEscapesTheAcceleratorType(t *testing.T) {
+	// The accelerator types come from the workspace's compute options.
+	field, err := resolveConfigField("config.compute.accelerator_type")
+	require.NoError(t, err)
+	var out strings.Builder
+	renderConfigField(&out, runCommandPath, field, []computeOption{{HardwareAccelerator: "GPU\x1b]0;t\x07\x1b[31m\nx", PerNodeAcceleratorCount: new(1)}}, false)
+	assert.NotContains(t, out.String(), "\x1b")
+	assert.Contains(t, out.String(), "\n    GPU\\u001b]0;t\\u0007\\u001b[31m\\nx - 1 accelerator per node\n")
+}
+
 func TestRunCommandHelpComputeOptionsUsesBundleTarget(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 

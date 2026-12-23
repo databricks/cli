@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v4"
 )
@@ -1069,7 +1070,8 @@ func renderConfigField(w io.Writer, command string, f configField, computeOption
 				description, needsDocs = formatSupportedAcceleratorCounts(option)
 				showDocs = showDocs || needsDocs
 			}
-			fmt.Fprintf(w, "    %s - %s%s\n", option.HardwareAccelerator, description, launchStageBadge(option.LaunchStage))
+			// The accelerator type is the workspace's text.
+			fmt.Fprintf(w, "    %s - %s%s\n", textutil.EscapeControlOneLine(option.HardwareAccelerator), description, launchStageBadge(option.LaunchStage))
 		}
 	}
 
