@@ -2,9 +2,11 @@ package validate
 
 import (
 	"context"
+	"slices"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/libraries"
@@ -21,10 +23,11 @@ type planReferences struct {
 }
 
 // PlanReferences rejects, for "bundle validate", which runs no build, what the plan rejects in the
-// references between resources and in lifecycle.depends_on: a dependency cycle, and references to
-// resource fields that do not exist, such as ${resources.volumes.bar.non_existent}. The plan
-// rejects them too, but only after deploy has uploaded the files. Both checks share one offline
-// plan (see direct.PlanOffline).
+// references between resources and in lifecycle.depends_on: a dependency cycle, references to
+// resource fields that do not exist, such as ${resources.volumes.bar.non_existent}, and references
+// to resources that are not in the config (for plan and deploy, also to resources removed from it
+// and planned for deletion). The plan rejects them too, but only after deploy has uploaded the
+// files. All checks share one offline plan (see direct.PlanOffline).
 func PlanReferences() bundle.ReadOnlyMutator {
 	return &planReferences{}
 }
@@ -55,6 +58,12 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 	}
 	plan := direct.PlanOffline(ctx, &b.Config, db)
 
+	// Before DetectDependencyCycle, which drops the edges to missing resources from the plan.
+	missing, failsPlan, err := direct.FindMissingReferenceTargets(&b.Config, plan)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
 	found, err := direct.FindUnknownReferenceFields(&b.Config, plan)
 	if err != nil {
 		return diag.FromErr(err)
@@ -73,7 +82,50 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 		d[0].Paths = dyn.ToStructPaths(f.Path)
 		diags = append(diags, d...)
 	}
+
+	switch {
+	case !failsPlan:
+		missing = referencesToDeletedAfterSelect(ctx, b, plan, missing)
+	case !m.afterBuild && !slices.ContainsFunc(missing, func(f direct.MissingReferenceTarget) bool { return !f.ID }):
+		// Validate plans without the state, so a resource removed from the config but still in the
+		// state looks undefined. Only id references to it would be left: the plan accepts those,
+		// and a deploy with a --select that leaves them out succeeds, so leave them to the plan.
+		missing = nil
+	}
+	for _, f := range missing {
+		if beforeWheelWrapper && len(f.Path) > 0 && isInWheelTask(f.Path) && mayBeWrapped(b, f.Path) {
+			continue
+		}
+		d := diag.Errorf("%s", f.Err)
+		if len(f.Path) > 0 {
+			d[0].Locations = f.Value.Locations()
+			d[0].Paths = dyn.ToStructPaths(f.Path)
+		}
+		diags = append(diags, d...)
+	}
 	return diags
+}
+
+// referencesToDeletedAfterSelect returns the id references to deleted resources in missing that
+// the plan accepts and [deployplan.Plan.CheckReferencesToDeleted] rejects once the deploy filters
+// the plan by --select. It filters plan.
+func referencesToDeletedAfterSelect(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, missing []direct.MissingReferenceTarget) []direct.MissingReferenceTarget {
+	if len(missing) == 0 {
+		return nil
+	}
+	if len(b.Select) > 0 {
+		if err := plan.FilterToSelected(ctx, b.Select); err != nil {
+			return nil // the deploy reports a bad selector
+		}
+	}
+	var result []direct.MissingReferenceTarget
+	for _, f := range missing {
+		node, target := plan.Plan[f.Node], plan.Plan[f.Target]
+		if node != nil && node.Action != deployplan.Delete && target != nil && target.Action == deployplan.Delete {
+			result = append(result, f)
+		}
+	}
+	return result
 }
 
 func cycleDiags(b *bundle.Bundle, cycle *dagrun.CycleError) diag.Diagnostics {

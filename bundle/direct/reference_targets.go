@@ -9,8 +9,10 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -25,12 +27,34 @@ import (
 // reference already fails the plan, the id ones are reported with it, so that one run lists
 // every reference to fix.
 func checkReferenceTargets(configRoot *config.Root, plan *deployplan.Plan) error {
-	// Destroy plans without a config: every entry is a delete.
-	if configRoot == nil {
+	found, failsPlan := findReferenceTargetErrors(configRoot, plan)
+	if !failsPlan {
 		return nil
 	}
+	errs := make([]error, 0, len(found))
+	for _, f := range found {
+		errs = append(errs, f.Err)
+	}
+	return errors.Join(errs...)
+}
 
-	var errs []error
+// referenceTargetError is a reference from Node to dep.Node, a resource that is not defined in
+// the config or is planned for deletion.
+type referenceTargetError struct {
+	Node string
+	Dep  deployplan.DependsOnEntry
+	Err  error
+}
+
+// findReferenceTargetErrors returns what [checkReferenceTargets] reports, and whether those
+// references fail the plan (false when they are only id references to deleted resources).
+func findReferenceTargetErrors(configRoot *config.Root, plan *deployplan.Plan) ([]referenceTargetError, bool) {
+	// Destroy plans without a config: every entry is a delete.
+	if configRoot == nil || plan == nil {
+		return nil, false
+	}
+
+	var found []referenceTargetError
 	failsPlan := false
 	for _, node := range slices.Sorted(maps.Keys(plan.Plan)) {
 		entry := plan.Plan[node]
@@ -54,20 +78,99 @@ func checkReferenceTargets(configRoot *config.Root, plan *deployplan.Plan) error
 				if v, _ := dyn.GetByPath(configRoot.Value(), targetPath); v.IsValid() {
 					continue
 				}
-				errs = append(errs, fmt.Errorf("cannot plan %s: %s refers to %s, which is not defined in the bundle configuration", node, dep.Label, dep.Node))
+				found = append(found, referenceTargetError{
+					Node: node,
+					Dep:  dep,
+					Err:  fmt.Errorf("cannot plan %s: %s refers to %s, which is not defined in the bundle configuration", node, dep.Label, dep.Node),
+				})
 				failsPlan = true
 			case target.Action == deployplan.Delete:
-				errs = append(errs, deployplan.ReferenceToDeletedError(node, dep))
+				found = append(found, referenceTargetError{
+					Node: node,
+					Dep:  dep,
+					Err:  deployplan.ReferenceToDeletedError(node, dep),
+				})
 				if !isIDReference(dep.Label) {
 					failsPlan = true
 				}
 			}
 		}
 	}
-	if !failsPlan {
-		return nil
+	return found, failsPlan
+}
+
+// MissingReferenceTarget is a reference to a resource that is not defined in the config or is
+// planned for deletion, which the plan rejects.
+type MissingReferenceTarget struct {
+	// Node is the resource that holds the reference.
+	Node string
+
+	// Target is the resource the reference names, e.g. "resources.catalogs.bar".
+	Target string
+
+	// Value is the config value that holds the reference, and Path its path in the config. They
+	// are empty for a reference the config does not hold, such as lifecycle.depends_on.
+	Value dyn.Value
+	Path  dyn.Path
+
+	// ID is set when the reference reads the target's id.
+	ID bool
+
+	// Err is the plan's error for the reference.
+	Err error
+}
+
+// FindMissingReferenceTargets returns the references in the resources of configRoot that the plan
+// of [DeploymentBundle.CalculatePlan] rejects because their target resource is not defined in the
+// config or is planned for deletion, with the same errors (see checkReferenceTargets), for plan,
+// an offline plan of configRoot (see PlanOffline). Each reference comes once per config value that
+// holds it. References to internal resources are left out.
+//
+// failsPlan is false when the result has only id references to deleted resources: the plan
+// accepts those, and [deployplan.Plan.CheckReferencesToDeleted] rejects the ones that stay in the
+// plan after --select.
+func FindMissingReferenceTargets(configRoot *config.Root, plan *deployplan.Plan) (result []MissingReferenceTarget, failsPlan bool, err error) {
+	found, _ := findReferenceTargetErrors(configRoot, plan)
+	if len(found) == 0 {
+		return nil, false, nil
 	}
-	return errors.Join(errs...)
+
+	adapters, err := dresources.InitAll(nil)
+	if err != nil {
+		return nil, false, err
+	}
+
+	for _, f := range found {
+		// Deploy adds internal resources, such as the immutable-folder snapshot, to the config
+		// after this check and before the plan, so a reference to one is left to the plan.
+		if strings.HasPrefix(config.GetResourceTypeFromKey(f.Dep.Node), "internal_") {
+			continue
+		}
+		if target := plan.Plan[f.Dep.Node]; target == nil || target.Action != deployplan.Delete || !isIDReference(f.Dep.Label) {
+			failsPlan = true
+		}
+		n := len(result)
+		adapter := adapters[config.GetResourceTypeFromKey(f.Node)]
+		if adapter != nil {
+			// An error here is the plan's to report.
+			_ = walkReferences(configRoot.Value(), f.Node, adapter.StateType(), func(path dyn.Path, _ *structpath.PathNode, v dyn.Value, ref dynvar.Ref) {
+				for _, target := range ref.References() {
+					if "${"+target+"}" == f.Dep.Label {
+						result = append(result, MissingReferenceTarget{Node: f.Node, Target: f.Dep.Node, Value: v, Path: path, ID: isIDReference(f.Dep.Label), Err: f.Err})
+						return
+					}
+				}
+			})
+		}
+		if len(result) == n {
+			result = append(result, MissingReferenceTarget{Node: f.Node, Target: f.Dep.Node, ID: isIDReference(f.Dep.Label), Err: f.Err})
+		}
+	}
+	// In config order within each resource, not in the order of its DependsOn.
+	slices.SortStableFunc(result, func(a, b MissingReferenceTarget) int {
+		return strings.Compare(a.Node+" "+a.Path.String(), b.Node+" "+b.Path.String())
+	})
+	return result, failsPlan, nil
 }
 
 // isIDReference reports whether ref ("${resources.<type>.<name>...}") reads the target's

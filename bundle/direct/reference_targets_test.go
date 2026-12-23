@@ -5,7 +5,9 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIsIDReference(t *testing.T) {
@@ -68,4 +70,67 @@ func TestCheckReferenceTargetsReportsIDReferencesWithFieldReference(t *testing.T
 	err := checkReferenceTargets(&config.Root{}, plan)
 	assert.ErrorContains(t, err, "cannot plan resources.jobs.by_name: ${resources.jobs.gone.name} refers to resources.jobs.gone")
 	assert.ErrorContains(t, err, "cannot plan resources.jobs.by_id: ${resources.jobs.gone.id} refers to resources.jobs.gone")
+}
+
+func TestFindMissingReferenceTargets(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+resources:
+  jobs:
+    live:
+      name: "${resources.jobs.absent.name}"
+      description: "${resources.jobs.gone.name} ${resources.jobs.gone.name}"
+      tags:
+        k: "${resources.jobs.gone.name}"
+    by_id: {name: "${resources.jobs.gone.id}"}
+`))
+	require.Empty(t, diags)
+	db := &dstate.Database{State: map[string]dstate.ResourceEntry{"resources.jobs.gone": {ID: "1"}}}
+
+	found, failsPlan, err := FindMissingReferenceTargets(root, PlanOffline(t.Context(), root, db))
+	require.NoError(t, err)
+	assert.True(t, failsPlan)
+	var got []string
+	for _, f := range found {
+		got = append(got, f.Path.String()+" -> "+f.Target)
+	}
+	// Each config value that holds a reference, also the id one, which the plan reports with the others.
+	assert.Equal(t, []string{
+		"resources.jobs.by_id.name -> resources.jobs.gone",
+		"resources.jobs.live.description -> resources.jobs.gone",
+		"resources.jobs.live.name -> resources.jobs.absent",
+		"resources.jobs.live.tags.k -> resources.jobs.gone",
+	}, got)
+	assert.EqualError(t, found[2].Err, "cannot plan resources.jobs.live: ${resources.jobs.absent.name} refers to resources.jobs.absent, which is not defined in the bundle configuration")
+	assert.EqualError(t, found[0].Err, "cannot plan resources.jobs.by_id: ${resources.jobs.gone.id} refers to resources.jobs.gone, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.by_id too, or add resources.jobs.gone back to the configuration")
+}
+
+// Id references to deleted resources alone do not fail the plan.
+func TestFindMissingReferenceTargetsOnlyIDReferences(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+resources:
+  jobs:
+    by_id: {name: "${resources.jobs.gone.id}"}
+`))
+	require.Empty(t, diags)
+	db := &dstate.Database{State: map[string]dstate.ResourceEntry{"resources.jobs.gone": {ID: "1"}}}
+
+	found, failsPlan, err := FindMissingReferenceTargets(root, PlanOffline(t.Context(), root, db))
+	require.NoError(t, err)
+	assert.False(t, failsPlan)
+	require.Len(t, found, 1)
+	assert.Equal(t, "resources.jobs.by_id.name", found[0].Path.String())
+}
+
+// Deploy adds the immutable-folder snapshot to the config only after the check.
+func TestFindMissingReferenceTargetsSkipsInternalResources(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+resources:
+  jobs:
+    a: {name: "${resources.internal_immutable_snapshots.immutable.full_path}"}
+`))
+	require.Empty(t, diags)
+
+	found, _, err := FindMissingReferenceTargets(root, PlanOffline(t.Context(), root, nil))
+	require.NoError(t, err)
+	assert.Empty(t, found)
 }
