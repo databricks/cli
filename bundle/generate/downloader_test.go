@@ -653,6 +653,24 @@ func TestDownloader_RelativePath(t *testing.T) {
 			fullPath: "/Workspace/p2/nb",
 			want:     "nb",
 		},
+		{
+			name:     "repeated slashes",
+			basePath: "/Workspace//p/",
+			fullPath: "/Workspace/p//sub/nb",
+			want:     "sub/nb",
+		},
+		{
+			name:     "dot segments",
+			basePath: "/Workspace/x/../p",
+			fullPath: "/Workspace/p/./sub/nb",
+			want:     "sub/nb",
+		},
+		{
+			name:     "dot segments leaving the base path",
+			basePath: "/Workspace/p",
+			fullPath: "/Workspace/p/../other/nb",
+			want:     "nb",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

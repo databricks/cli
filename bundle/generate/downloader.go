@@ -67,7 +67,13 @@ func (n *Downloader) addFile(targetPath string, f exportFile) error {
 // sameWorkspaceObject reports whether two workspace paths name the same object: "/Workspace/Users/x"
 // and "/Users/x" are aliases, and a job or pipeline may use both forms for one notebook.
 func sameWorkspaceObject(a, b string) bool {
-	return ensureWorkspacePrefix(a) == ensureWorkspacePrefix(b)
+	return normalizeWorkspacePath(a) == normalizeWorkspacePath(b)
+}
+
+// normalizeWorkspacePath returns one spelling of a workspace path, so that paths that differ only
+// in the /Workspace prefix, repeated slashes or dot segments compare equal.
+func normalizeWorkspacePath(p string) string {
+	return ensureWorkspacePrefix(path.Clean(p))
 }
 
 func (n *Downloader) MarkTaskForDownload(ctx context.Context, task *jobs.Task) error {
@@ -340,10 +346,11 @@ func commonDirPrefix(paths []string) string {
 // relativePath returns where fullPath goes under the source dir: its path below the base path, or
 // only its name when it lies outside the base path (a pipeline library outside root_path).
 func (n *Downloader) relativePath(fullPath string) string {
+	fullPath = normalizeWorkspacePath(fullPath)
 	if n.basePath != "" {
-		// A job or pipeline may name one folder both with and without the /Workspace prefix.
-		base := strings.TrimSuffix(ensureWorkspacePrefix(n.basePath), "/") + "/"
-		if rel, ok := strings.CutPrefix(ensureWorkspacePrefix(fullPath), base); ok {
+		// A pipeline's root_path and its libraries, or an app's source folder and its listing, may
+		// spell one folder differently.
+		if rel, ok := strings.CutPrefix(fullPath, normalizeWorkspacePath(n.basePath)+"/"); ok {
 			return rel
 		}
 	}
