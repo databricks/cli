@@ -1,10 +1,14 @@
 package dresources
 
 import (
+	"bytes"
+	"context"
+	"log/slog"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
@@ -163,6 +167,24 @@ func TestQualityMonitorUpdateWaitHonorsMaxWait(t *testing.T) {
 	require.NoError(t, err)
 	assert.Positive(t, calls.getsBeforeUpdate.Load())
 	assert.Equal(t, int32(1), calls.updates.Load())
+}
+
+// An interrupted deploy stops the wait and is not reported as the max wait running out, although
+// retries.Poll reports both as timed out.
+func TestQualityMonitorUpdateStopsWhenInterrupted(t *testing.T) {
+	r, calls := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
+		catalog.MonitorInfoStatusMonitorStatusPending,
+	}, "")
+	var logs bytes.Buffer
+	ctx := log.NewContext(WithResourceMaxWait(t.Context(), time.Minute), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: log.LevelDebug})))
+	ctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+
+	_, err := r.DoUpdate(ctx, qualityMonitorTestTable, &QualityMonitorState{}, plannedMonitor(catalog.MonitorInfoStatusMonitorStatusPending))
+
+	require.Error(t, err)
+	assert.Equal(t, int32(0), calls.updates.Load())
+	assert.NotContains(t, logs.String(), "Stopped waiting")
 }
 
 // DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 means do not wait, so the update goes out at once.

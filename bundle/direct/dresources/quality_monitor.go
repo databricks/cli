@@ -120,7 +120,8 @@ func (r *ResourceQualityMonitor) DoUpdate(ctx context.Context, id string, config
 	// wait short. The backend then decides, with the 409 if the monitor is still pending.
 	if timeout := qualityMonitorUpdateWait(ctx); timeout > 0 && plannedPending(entry) {
 		_, err := r.waitWhilePending(ctx, id, timeout)
-		if _, timedOut := errors.AsType[*retries.ErrTimedOut](err); timedOut && timeout < qualityMonitorReadyTimeout {
+		// retries.Poll also reports an interrupted deploy as timed out; that one must stop.
+		if _, timedOut := errors.AsType[*retries.ErrTimedOut](err); timedOut && timeout < qualityMonitorReadyTimeout && ctx.Err() == nil {
 			log.Warnf(ctx, "Stopped waiting for quality monitor %s after %s (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT); updating it while it is still pending", id, timeout)
 		} else if err != nil {
 			return nil, err
