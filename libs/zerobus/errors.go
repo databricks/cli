@@ -7,9 +7,9 @@ import (
 
 // Exit codes of `databricks zerobus ingest`, one per failure class, so a
 // script or an agent can branch without parsing the message. The command help
-// lists them.
+// lists them, and cmd/zerobus/README.md says what each one means.
 const (
-	// ExitConfig is a configuration error; the command help lists the cases.
+	// ExitConfig is a configuration error; cmd/zerobus/README.md lists the cases.
 	ExitConfig = 10
 	// ExitNoCredentials is a profile that is not an OAuth M2M (service principal)
 	// profile, or a credential that comes from an environment variable.
