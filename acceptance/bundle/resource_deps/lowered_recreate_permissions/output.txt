@@ -30,23 +30,19 @@ properties such as the 'catalog' or 'storage' are changed:
   recreate resources.pipelines.parent
 Changed the planned recreate of pipelines.parent to update: its references resolved to the deployed values
 Changed the planned recreate of schemas.parent_schema to update: its references resolved to the deployed values
+Skipped pipelines.parent.permissions: its references resolved to the deployed values, so the planned update is not needed
+Skipped schemas.parent_schema.grants: its references resolved to the deployed values, so the planned update is not needed
 Updated jobs.other
 Updated pipelines.parent
-Updated pipelines.parent.permissions
 Updated schemas.parent_schema
-Updated schemas.parent_schema.grants
 Files: 2 uploaded, 0 deleted
-Resources: 0 created, 5 changed, 0 deleted, 0 unchanged
+Resources: 0 created, 3 changed, 0 deleted, 2 unchanged
 
 >>> print_requests.py --keep --sort //permissions/pipelines //unity-catalog/permissions
-{"changes":[{"add":["USE_SCHEMA"],"principal":"users","remove":["ALL_PRIVILEGES"]}]}
-{"access_control_list":[{"group_name":"users","permission_level":"CAN_VIEW"},{"permission_level":"IS_OWNER","user_name":"[USERNAME]"}]}
 
 >>> print_requests.py --summary --sort //jobs/reset //pipelines //unity-catalog
-PATCH /api/2.1/unity-catalog/permissions/schema/main.parent
 PATCH /api/2.1/unity-catalog/schemas/main.parent
 POST /api/2.2/jobs/reset
-PUT /api/2.0/permissions/pipelines/[UUID]
 PUT /api/2.0/pipelines/[UUID]
 
 >>> actions
