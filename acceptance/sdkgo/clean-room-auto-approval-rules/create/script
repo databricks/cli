@@ -37,5 +37,13 @@ trace musterr $CLI clean-room-auto-approval-rules create cr --json '{
     }
 }' &> out.authors.$DATABRICKS_CLI_GO_SDK.txt
 
+title "An unknown author scope"
+trace musterr $CLI clean-room-auto-approval-rules create cr --json '{
+    "auto_approval_rule": {
+        "author_scope": "SOME_OTHER_SCOPE",
+        "runner_collaborator_alias": "runner"
+    }
+}'
+
 title "Recorded requests"
 trace print_requests.py --get //clean-rooms &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
