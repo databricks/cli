@@ -1,4 +1,4 @@
-Badness = "app.yml is meant to be inlined into databricks.yml as the app's config and removed (inlineAppConfigFile in cmd/apps/import.go), but the check runs before the source files are downloaded, so it never finds app.yml: databricks.yml gets no config and app.yml stays."
+Badness = "Inlining re-types the unquoted 3.10 in app.yml as a number, so PYTHON_VERSION is deployed as 3.1."
 
 # Fix path with reverse slashes in the output for Windows.
 [[Repls]]
