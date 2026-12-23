@@ -86,10 +86,6 @@ type promptModel struct {
 	// submitErr is the error from the last failed Enter attempt. Rendered
 	// below the prompt and cleared on the next edit.
 	submitErr error
-
-	// width is the terminal width from the last tea.WindowSizeMsg; 0 until
-	// one arrives.
-	width int
 }
 
 func newPromptModel(opts PromptOptions, color bool) *promptModel {
@@ -122,10 +118,6 @@ func (m *promptModel) glyph() string {
 func (m *promptModel) Init() tea.Cmd { return nil }
 
 func (m *promptModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if size, ok := msg.(tea.WindowSizeMsg); ok {
-		m.width = size.Width
-		return m, nil
-	}
 	in, ok := teainput.Decode(msg)
 	if !ok {
 		return m, nil
@@ -208,7 +200,7 @@ func (m *promptModel) insert(typed []rune) {
 	m.submitErr = nil
 }
 
-func (m *promptModel) View() tea.View { return tea.NewView(wrapFrame(m.render(), m.width)) }
+func (m *promptModel) View() tea.View { return tea.NewView(m.render()) }
 
 func (m *promptModel) render() string {
 	// HideEntered: empty final frame so the masked value isn't left in

@@ -83,8 +83,8 @@ warehouse_id: f00dcafe (Shared Warehouse)
 Please provide an initial catalog.
 default_catalog [hive_metastore]:
 Use a personal schema for each user working on this project
-(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): no, I will customize the schema configurat
-ion later in databricks.yml
+(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): no, I will customize the schema configurati
+on later in databricks.yml
 
 Please provide an initial schema during development.
 default_schema [default]:
@@ -106,8 +106,8 @@ warehouse_id: f00dcafe (Shared Warehouse)
 Please provide an initial catalog.
 default_catalog [hive_metastore]:
 Use a personal schema for each user working on this project
-(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): no, I will customize the schema configurat
-ion later in databricks.yml
+(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): no, I will customize the schema configurati
+on later in databricks.yml
 
 Please provide an initial schema during development.
 default_schema [default]:
