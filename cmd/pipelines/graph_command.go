@@ -58,12 +58,23 @@ func newGraphResultNode(n *graphNode, depth *int) graphResultNode {
 	return node
 }
 
-func newGraphResult(g *pipelineGraph, nodes []*graphNode, depths map[*graphNode]int) graphResult {
+func newGraphResult(g *pipelineGraph, selection *graphSelection) graphResult {
+	nodes := g.Nodes
+	var selected map[*graphNode]int
+	if selection != nil {
+		selected = selection.firstVisit
+		nodes = make([]*graphNode, 0, len(selected))
+		for i, visit := range selection.visits {
+			if selected[visit.node] == i {
+				nodes = append(nodes, visit.node)
+			}
+		}
+	}
 	result := graphResult{
 		PipelineId:     g.PipelineId,
 		UpdateId:       g.UpdateId,
 		Nodes:          make([]graphResultNode, 0, len(nodes)),
-		Edges:          edgesAmong(nodes),
+		Edges:          edgesAmong(nodes, selected),
 		SkippedUpdates: g.SkippedUpdates,
 	}
 	if result.SkippedUpdates == nil {
@@ -71,8 +82,8 @@ func newGraphResult(g *pipelineGraph, nodes []*graphNode, depths map[*graphNode]
 	}
 	for _, n := range nodes {
 		var depth *int
-		if d, ok := depths[n]; ok {
-			depth = &d
+		if selection != nil {
+			depth = &selection.visits[selected[n]].depth
 		}
 		result.Nodes = append(result.Nodes, newGraphResultNode(n, depth))
 	}
@@ -130,54 +141,42 @@ func (w graphWalk) nodes(start *graphNode) []reachedNode {
 type graphSelection struct {
 	start      *graphNode
 	directions []graphWalk
-	upstream   []reachedNode
-	downstream []reachedNode
-
-	// The distinct nodes, start first; a node in a cycle with start is both
-	// upstream and downstream, and is listed once.
-	nodes []*graphNode
-	// The depth of each node, negative upstream; a node in both directions
-	// keeps its upstream depth.
-	depths map[*graphNode]int
+	// Start first, then upstream (negative depth), then downstream (positive).
+	// A node in a cycle keeps both directional visits for list output.
+	visits []reachedNode
+	// The first visit gives each distinct node its JSON depth and order.
+	firstVisit map[*graphNode]int
 }
 
 func newGraphSelection(start *graphNode, directions []graphWalk) graphSelection {
 	s := graphSelection{
 		start:      start,
 		directions: directions,
-		nodes:      []*graphNode{start},
-		depths:     map[*graphNode]int{start: 0},
+		visits:     []reachedNode{{node: start}},
+		firstVisit: map[*graphNode]int{start: 0},
 	}
 	for _, walk := range directions {
-		reached := walk.nodes(start)
-		sign := 1
-		if walk.upstream {
-			s.upstream, sign = reached, -1
-		} else {
-			s.downstream = reached
-		}
-		for _, r := range reached {
-			if _, ok := s.depths[r.node]; !ok {
-				s.nodes = append(s.nodes, r.node)
-				s.depths[r.node] = sign * r.depth
+		for _, r := range walk.nodes(start) {
+			if walk.upstream {
+				r.depth = -r.depth
 			}
+			if _, ok := s.firstVisit[r.node]; !ok {
+				s.firstVisit[r.node] = len(s.visits)
+			}
+			s.visits = append(s.visits, r)
 		}
 	}
 	return s
 }
 
 // edgesAmong returns each edge between two of the nodes once, ordered by
-// target in the order given.
-func edgesAmong(nodes []*graphNode) []graphResultEdge {
-	selected := map[*graphNode]bool{}
-	for _, n := range nodes {
-		selected[n] = true
-	}
+// target in the order given. A nil selected includes all inputs.
+func edgesAmong(nodes []*graphNode, selected map[*graphNode]int) []graphResultEdge {
 	// Non-nil, so that JSON has [] when there are no edges.
 	edges := make([]graphResultEdge, 0, len(nodes))
 	for _, n := range nodes {
 		for _, e := range n.Inputs {
-			if selected[e.Node] {
+			if _, ok := selected[e.Node]; selected == nil || ok {
 				edges = append(edges, graphResultEdge{Source: e.Node.Name, Target: n.Name, TargetKind: n.Kind, Flow: e.Flow})
 			}
 		}
@@ -226,7 +225,7 @@ func (w graphWalk) writeChildren(sb *strings.Builder, n *graphNode, prefix strin
 const maxGraphTreeNodes = 5
 
 func writeSelectionList(out io.Writer, s graphSelection, empty string) error {
-	if len(s.upstream)+len(s.downstream) == 0 {
+	if len(s.visits) == 1 {
 		// The walk doesn't revisit the start node, so a flow that reads and
 		// writes it reaches nothing else.
 		if slices.ContainsFunc(s.start.Inputs, func(e graphEdge) bool { return e.Node == s.start }) {
@@ -237,16 +236,12 @@ func writeSelectionList(out io.Writer, s graphSelection, empty string) error {
 	}
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "Direction\tDepth\tName\tType")
-	for _, section := range []struct {
-		direction string
-		nodes     []reachedNode
-	}{
-		{directionUpstream, s.upstream},
-		{directionDownstream, s.downstream},
-	} {
-		for _, r := range section.nodes {
-			fmt.Fprintf(tw, "%s\t%d\t%s\t%s\n", section.direction, r.depth, r.node.Name, r.node.displayType())
+	for _, r := range s.visits[1:] {
+		direction, depth := directionDownstream, r.depth
+		if depth < 0 {
+			direction, depth = directionUpstream, -depth
 		}
+		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\n", direction, depth, r.node.Name, r.node.displayType())
 	}
 	return tw.Flush()
 }
@@ -398,7 +393,7 @@ and a larger one as a list; --list always lists it.
 
 		if sel == nil {
 			if root.OutputType(cmd) != flags.OutputText {
-				return cmdio.Render(ctx, newGraphResult(g, g.Nodes, nil))
+				return cmdio.Render(ctx, newGraphResult(g, nil))
 			}
 			return cmdio.RenderWithTemplate(ctx, newGraphTable(graphHeader(g), g), "", graphTableTemplate)
 		}
@@ -409,12 +404,12 @@ and a larger one as a list; --list always lists it.
 		}
 		s := newGraphSelection(start, sel.walks())
 		if root.OutputType(cmd) != flags.OutputText {
-			return cmdio.Render(ctx, newGraphResult(g, s.nodes, s.depths))
+			return cmdio.Render(ctx, newGraphResult(g, &s))
 		}
 
 		out := cmd.OutOrStdout()
 		fmt.Fprintf(out, "%s\n\nSelected: %s (%s)\n", graphHeader(g), start.Name, start.displayType())
-		if list || len(s.nodes) > maxGraphTreeNodes {
+		if list || len(s.firstVisit) > maxGraphTreeNodes {
 			fmt.Fprintln(out)
 			return writeSelectionList(out, s, noSelectionMessage(s.directions))
 		}

@@ -1,6 +1,7 @@
 package pipelines
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -35,7 +36,7 @@ func TestNewGraphSelection(t *testing.T) {
 
 	// A direction with nothing in it selects only the start node.
 	s := newGraphSelection(mustFindNode(t, g, "a"), []graphWalk{{upstream: true}})
-	result := newGraphResult(g, s.nodes, s.depths)
+	result := newGraphResult(g, &s)
 	zero := 0
 	assert.Equal(t, []graphResultNode{{Name: "a", Kind: nodeKindDataset, Type: "streaming table", Private: new(false), Depth: &zero}}, result.Nodes)
 	assert.Equal(t, []graphResultEdge{}, result.Edges)
@@ -44,13 +45,17 @@ func TestNewGraphSelection(t *testing.T) {
 	// In a cycle c2 is both upstream and downstream of c1; it is listed once,
 	// at its upstream depth, and its edges are listed once.
 	s = newGraphSelection(mustFindNode(t, g, "c1"), []graphWalk{{upstream: true}, {}})
-	assert.Len(t, s.nodes, 2)
-	assert.Equal(t, -1, s.depths[mustFindNode(t, g, "c2")])
-	assert.Len(t, s.downstream, 1)
+	result = newGraphResult(g, &s)
+	require.Len(t, result.Nodes, 2)
+	assert.Equal(t, "c2", result.Nodes[1].Name)
+	assert.Equal(t, new(-1), result.Nodes[1].Depth)
+	var list strings.Builder
+	require.NoError(t, writeSelectionList(&list, s, ""))
+	assert.Equal(t, "Direction   Depth  Name  Type\nupstream    1      c2    view\ndownstream  1      c2    view\n", list.String())
 	assert.Equal(t, []graphResultEdge{
 		{Source: "c2", Target: "c1", TargetKind: nodeKindDataset, Flow: "c1"},
 		{Source: "c1", Target: "c2", TargetKind: nodeKindDataset, Flow: "c2"},
-	}, newGraphResult(g, s.nodes, s.depths).Edges)
+	}, result.Edges)
 
 	// An edge between two nodes of the last level is listed.
 	s = newGraphSelection(mustFindNode(t, g, "s"), []graphWalk{{maxDepth: 1}})
@@ -58,7 +63,7 @@ func TestNewGraphSelection(t *testing.T) {
 		{Source: "s", Target: "x", TargetKind: nodeKindDataset, Flow: "x"},
 		{Source: "s", Target: "y", TargetKind: nodeKindDataset, Flow: "y"},
 		{Source: "x", Target: "y", TargetKind: nodeKindDataset, Flow: "y"},
-	}, newGraphResult(g, s.nodes, s.depths).Edges)
+	}, newGraphResult(g, &s).Edges)
 }
 
 func TestGraphSelectorWalks(t *testing.T) {
