@@ -226,11 +226,10 @@ alerts:
 		if newAlert.RunAs == nil {
 			newAlert.RunAs = alert.RunAs
 		}
-		// The schedule comes from the file again, so apply the pause preset as ApplyPresets
-		// did after the first load.
-		if wasLoaded {
-			ApplyAlertTriggerPauseStatus(&newAlert, b.Config.Presets.TriggerPauseStatus)
-		}
+		// The schedule comes from the file. A load after a Python mutator, of a file loaded
+		// before or of an alert the mutator moved to a file, runs after ApplyPresets, so
+		// apply the pause preset here. On the first load, ApplyPresets keeps the status.
+		ApplyAlertTriggerPauseStatus(&newAlert, b.Config.Presets.TriggerPauseStatus)
 
 		// write values from the file to the alert.
 		b.Config.Resources.Alerts[alertKey].AlertV2 = newAlert

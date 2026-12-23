@@ -140,17 +140,23 @@ func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
 		name string
 		// mutate is what the Python mutator does between the two passes.
 		mutate func(a *resources.Alert)
+		// inline starts with an alert that has no file_path, which the mutator sets.
+		inline bool
+		preset string
 		// keepOnly, when set, leaves only these fields, as Python output omits unset ones.
 		keepOnly   []string
 		wantQuery  string
 		wantDesc   string
 		wantParent string
 		wantRunAs  *sql.AlertV2RunAs
+		wantPause  sql.SchedulePauseStatus
 		wantErr    string
 	}{
 		{
 			name:       "fields and defaults are kept",
 			mutate:     func(a *resources.Alert) { a.DisplayName = "Updated Alert" },
+			preset:     config.Paused,
+			wantPause:  sql.SchedulePauseStatusPaused,
 			wantQuery:  "SELECT 1\n",
 			wantDesc:   "from file",
 			wantParent: defaultParent,
@@ -159,6 +165,8 @@ func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
 		{
 			name:       "edited field is kept",
 			mutate:     func(a *resources.Alert) { a.QueryText = "SELECT 3" },
+			preset:     config.Paused,
+			wantPause:  sql.SchedulePauseStatusPaused,
 			wantQuery:  "SELECT 3",
 			wantDesc:   "from file",
 			wantParent: defaultParent,
@@ -168,6 +176,8 @@ func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
 			name:      "cleared alert is loaded again",
 			mutate:    func(a *resources.Alert) {},
 			keepOnly:  []string{"display_name", "warehouse_id", "file_path"},
+			preset:    config.Paused,
+			wantPause: sql.SchedulePauseStatusPaused,
 			wantQuery: "SELECT 1\n",
 			wantDesc:  "from file",
 		},
@@ -175,6 +185,8 @@ func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
 			name:       "cleared alert is loaded again and keeps the bundle's parent_path and run_as",
 			mutate:     func(a *resources.Alert) {},
 			keepOnly:   clearedKeepingDefaults,
+			preset:     config.Paused,
+			wantPause:  sql.SchedulePauseStatusPaused,
 			wantQuery:  "SELECT 1\n",
 			wantDesc:   "from file",
 			wantParent: defaultParent,
@@ -184,12 +196,45 @@ func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
 			name:       "another file is loaded when the fields are cleared, and its parent_path and run_as win",
 			mutate:     func(a *resources.Alert) { a.FilePath = "b.dbalert.json" },
 			keepOnly:   clearedKeepingDefaults,
+			preset:     config.Paused,
+			wantPause:  sql.SchedulePauseStatusPaused,
 			wantQuery:  "SELECT 2",
 			wantParent: "/from/file",
 			wantRunAs:  &sql.AlertV2RunAs{UserName: "file-user"},
 		},
 		{
+			name:       "reload applies an UNPAUSED preset",
+			mutate:     func(a *resources.Alert) {},
+			keepOnly:   clearedKeepingDefaults,
+			preset:     config.Unpaused,
+			wantPause:  sql.SchedulePauseStatusUnpaused,
+			wantQuery:  "SELECT 1\n",
+			wantDesc:   "from file",
+			wantParent: defaultParent,
+			wantRunAs:  bundleRunAs,
+		},
+		{
+			name:       "reload without a preset leaves the pause status unset",
+			mutate:     func(a *resources.Alert) {},
+			keepOnly:   clearedKeepingDefaults,
+			wantQuery:  "SELECT 1\n",
+			wantDesc:   "from file",
+			wantParent: defaultParent,
+			wantRunAs:  bundleRunAs,
+		},
+		{
+			name:      "inline alert moved to a file gets the pause preset",
+			inline:    true,
+			mutate:    func(a *resources.Alert) { a.FilePath = "a.dbalert.json" },
+			keepOnly:  []string{"display_name", "warehouse_id", "file_path"},
+			preset:    config.Paused,
+			wantPause: sql.SchedulePauseStatusPaused,
+			wantQuery: "SELECT 1\n",
+			wantDesc:  "from file",
+		},
+		{
 			name:    "another file with the old fields is rejected",
+			preset:  config.Paused,
 			mutate:  func(a *resources.Alert) { a.FilePath = "b.dbalert.json" },
 			wantErr: "file_path changed from a.dbalert.json to b.dbalert.json after the content was loaded; to load the new file, also unset the fields loaded from it, such as custom_description",
 		},
@@ -204,7 +249,7 @@ func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
 			b := &bundle.Bundle{
 				BundleRootPath: dir,
 				Config: config.Root{
-					Presets: config.Presets{TriggerPauseStatus: config.Paused},
+					Presets: config.Presets{TriggerPauseStatus: tt.preset},
 					Resources: config.Resources{
 						Alerts: map[string]*resources.Alert{
 							"my_alert": {
@@ -214,6 +259,14 @@ func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
 						},
 					},
 				},
+			}
+			if tt.inline {
+				b.Config.Resources.Alerts["my_alert"] = &resources.Alert{
+					DisplayName: "Test Alert",
+					WarehouseId: "abc123",
+					QueryText:   "SELECT 9",
+					Schedule:    sql.CronSchedule{QuartzCronSchedule: "0 0 * * * ?", TimezoneId: "UTC"},
+				}
 			}
 			bundletest.SetLocation(b, "resources.alerts.my_alert", []diag.Location{{File: filepath.Join(dir, "databricks.yml")}})
 
@@ -249,8 +302,7 @@ func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
 			assert.Equal(t, tt.wantDesc, alert.CustomDescription)
 			assert.Equal(t, tt.wantParent, alert.ParentPath)
 			assert.Equal(t, tt.wantRunAs, alert.RunAs)
-			// The pause preset applies to the schedule, kept or loaded again.
-			assert.Equal(t, sql.SchedulePauseStatusPaused, alert.Schedule.PauseStatus)
+			assert.Equal(t, tt.wantPause, alert.Schedule.PauseStatus)
 		})
 	}
 }
