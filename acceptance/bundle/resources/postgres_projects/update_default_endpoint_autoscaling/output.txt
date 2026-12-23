@@ -8,13 +8,23 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
+=== Lose stored spec while retaining effective settings and identity
+true
+
 === Change one field inside default_endpoint_settings
 
 >>> update_file.py databricks.yml autoscaling_limit_max_cu: 4 autoscaling_limit_max_cu: 8
 
 >>> [CLI] bundle plan
 update postgres_projects.my_project
-  ~ default_endpoint_settings.autoscaling_limit_max_cu: 4 → 8
+  ~ default_endpoint_settings:
+    ~ autoscaling_limit_max_cu: 4 → 8
+    + autoscaling_limit_min_cu: 0.5 (remote: not set)
+  + display_name:
+      = "Test Project for Default Endpoint Autoscaling"
+      @ not set
+  + enable_pg_native_login: false (remote: not set)
+  + history_retention_duration: "604800s" (remote: not set)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -32,6 +42,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "autoscaling_limit_min_cu": 0.5,
   "suspend_timeout_duration": "86400s"
 }
+true
 
 === Plan again: the change must leave no drift behind
 
