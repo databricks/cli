@@ -1,5 +1,5 @@
 bundle:
-  name: lowered-recreate-permissions
+  name: lowered-recreate
 
 resources:
   jobs:
