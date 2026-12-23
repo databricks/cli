@@ -18,9 +18,9 @@ import (
 // errInterrupted is why an install or a run stopped when it caught a signal.
 var errInterrupted = errors.New("interrupted")
 
-// Installer installs Databricks AI tools for coding agents. `databricks
-// aitools install`, the install after a "yes" at `auth login`, and the repair
-// of the auto-updater use it.
+// Installer installs Databricks AI tools for coding agents. Every install goes
+// through it: `databricks aitools install`, the install after a "yes" at
+// `auth login` or `apps init`, and the repair of the auto-updater.
 //
 // A global install of `databricks aitools install` stores the user's consent
 // to keep the tools up to date once it set an agent up (an earlier opt-out
@@ -630,9 +630,16 @@ func executePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 
 	for _, it := range skipItems {
 		recovery := skipRecovery(rerun, it)
+		if it.PluginRemoval != "" && !opts.SkillsOnly {
+			// The caller did not ask for --skills-only (e.g. `apps init`), so
+			// keep the working plugin without telling the user how to remove it.
+			recovery = ""
+		}
 		if !quiet {
 			cmdio.LogString(ctx, cmdio.Yellow(ctx, "Skipped "+it.Agent.DisplayName+": "+it.Reason))
-			cmdio.LogString(ctx, "  "+recovery)
+			if recovery != "" {
+				cmdio.LogString(ctx, "  "+recovery)
+			}
 		}
 		outcome := AgentOutcome{
 			Agent:         it.Agent,
