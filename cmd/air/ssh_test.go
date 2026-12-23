@@ -1948,10 +1948,14 @@ func TestSSHFlagChecksAreUsageErrors(t *testing.T) {
 		{"--auto-approve"},
 		{"--skip-settings-check"},
 		{"--node", "-1"},
+		// Checked after the config loads, so the file must exist.
+		{"--startup-timeout", "0s"},
+		{"--time-limit", "-1h"},
 	} {
 		cmd := withOutput(newSSHCommand(SSHTunnel{}), flags.OutputText)
 		cmd.SetContext(cmdio.MockDiscard(t.Context()))
-		require.NoError(t, cmd.ParseFlags(append([]string{"-f", "run.yaml"}, flagValues...)))
+		file := writeConfigFile(t, "ssh.yaml", "experiment_name: my-run\ncompute:\n  accelerator_type: GPU_1xH100\n  num_accelerators: 1\n")
+		require.NoError(t, cmd.ParseFlags(append([]string{"-f", file}, flagValues...)))
 		err := cmd.RunE(cmd, nil)
 		require.Error(t, err, flagValues)
 		assert.Equal(t, exitcode.Usage, root.ExitStatus(err), "%v: %v", flagValues, err)

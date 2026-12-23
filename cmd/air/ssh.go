@@ -298,8 +298,9 @@ A run that stays up ends at its time limit; cancel it sooner with:
 		if err != nil {
 			return err
 		}
+		// Its checks are of flags and of names the config must not set, both input to fix.
 		if err := makeInteractive(cfg, session, build.GetInfo().Version, timeLimit, startupTimeout); err != nil {
-			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, exitcode.AsUsage(err))
 		}
 		if msg := missingTorchWarning(ctx, cfg, file); msg != "" {
 			cmdio.LogString(ctx, msg)
