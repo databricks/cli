@@ -1,6 +1,6 @@
-# Grants are merged by principal before ${resources...} references resolve, so an
-# entry or a list that holds such a reference, or that one points into, stays as
-# written, with a warning for each principal left with more than one entry.
+# Grants are merged by principal before ${resources...} references resolve. A list or
+# privileges written as such a reference cannot be merged, and an index into a merged
+# list counts the merged entries; validate warns about each.
 bundle:
   name: grants-references
 
@@ -36,6 +36,7 @@ resources:
   jobs:
     myjob:
       name: job for ${resources.mcp_services.indexed.grants[1].principal}
+      description: ${resources.model_services.mixed.grants[2].privileges[1]}
   mcp_services:
     indexed:
       mcp_service_id: indexed

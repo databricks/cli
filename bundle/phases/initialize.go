@@ -178,6 +178,11 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// so it sees the whole configuration once.
 		resourcemutator.WarnDuplicateUCNames(),
 
+		// Reads (dynamic): resources.*.*.grants, ${resources...} references; b.MergedGrants
+		// Warns about grants MergeGrants could not merge and references into grants it merged.
+		// Runs after PythonMutator so it sees the whole configuration once.
+		resourcemutator.WarnGrants(),
+
 		// Reads (dynamic and typed): resources.*.** (searches for ${resources.*} references), resources.*.*.{grants,permissions,lifecycle.depends_on}
 		// Updates (typed): resources.pipelines.*.lifecycle.depends_on (adds the grants and permissions of the resources a pipeline depends on)
 		// Runs after all Python mutators so that it sees the final config, including pipelines and grants added from Python.

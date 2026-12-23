@@ -167,6 +167,12 @@ type Bundle struct {
 	// IsFileIncluded. Set via SetIncludePatterns.
 	includePatterns []string
 
+	// MergedGrants holds the paths that MergeGrants shortened: grants lists
+	// ("resources.<type>.<key>.grants") whose entries it merged by principal, and
+	// privileges lists ("...grants[i].privileges") it deduplicated. A ${resources...}
+	// reference that indexes into one counts the shortened list; WarnGrants reports it.
+	MergedGrants map[string]bool
+
 	// ComputeIdWrittenIn lists where the deprecated bundle.compute_id was written
 	// before ComputeIdToClusterId renamed it to cluster_id: "" for the root
 	// configuration, otherwise the target's name. ClusterIdWrittenIn lists where

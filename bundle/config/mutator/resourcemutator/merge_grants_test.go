@@ -2,6 +2,7 @@ package resourcemutator_test
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,11 +68,11 @@ func TestMergeGrantsCoversEveryResourceTypeWithGrants(t *testing.T) {
 // MergeGrants runs after ${var...} references resolve and before ${resources...} ones do.
 func TestMergeGrantsReferences(t *testing.T) {
 	tests := []struct {
-		name    string
-		grants  string
-		other   string
-		want    any
-		warning string
+		name   string
+		grants string
+		other  string
+		want   any
+		merged []string
 	}{
 		{
 			name: "literal entries are merged",
@@ -83,19 +84,24 @@ func TestMergeGrantsReferences(t *testing.T) {
 			want: []any{
 				map[string]any{"principal": "editors", "privileges": []any{"SELECT", "USE_SCHEMA"}},
 			},
+			merged: []string{"resources.model_services.s.grants", "resources.model_services.s.grants[0].privileges"},
 		},
 		{
-			name: "privileges are two references",
+			name:   "whole list is a reference",
+			grants: ` ${resources.schemas.s.grants}`,
+			want:   "${resources.schemas.s.grants}",
+		},
+		{
+			name: "privileges are a reference",
 			grants: `
         - principal: editors
-          privileges: ${resources.schemas.s.grants[0].privileges}
+          privileges: [SELECT]
         - principal: editors
-          privileges: ${resources.schemas.s.grants[1].privileges}`,
+          privileges: ${resources.schemas.s.grants[0].privileges}`,
 			want: []any{
+				map[string]any{"principal": "editors", "privileges": []any{"SELECT"}},
 				map[string]any{"principal": "editors", "privileges": "${resources.schemas.s.grants[0].privileges}"},
-				map[string]any{"principal": "editors", "privileges": "${resources.schemas.s.grants[1].privileges}"},
 			},
-			warning: "resources.model_services.s.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal",
 		},
 		{
 			name: "a privilege is a reference",
@@ -104,26 +110,12 @@ func TestMergeGrantsReferences(t *testing.T) {
           privileges: [SELECT]
         - principal: editors
           privileges:
+            - ${resources.schemas.s.grants[0].privileges[0]}
             - ${resources.schemas.s.grants[0].privileges[0]}`,
 			want: []any{
-				map[string]any{"principal": "editors", "privileges": []any{"SELECT"}},
-				map[string]any{"principal": "editors", "privileges": []any{"${resources.schemas.s.grants[0].privileges[0]}"}},
+				map[string]any{"principal": "editors", "privileges": []any{"SELECT", "${resources.schemas.s.grants[0].privileges[0]}"}},
 			},
-			warning: "resources.model_services.s.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal",
-		},
-		{
-			name: "literal entries are merged next to a referenced one",
-			grants: `
-        - principal: editors
-          privileges: [SELECT]
-        - principal: viewers
-          privileges: ${resources.schemas.s.grants[0].privileges}
-        - principal: editors
-          privileges: [USE_SCHEMA, SELECT]`,
-			want: []any{
-				map[string]any{"principal": "editors", "privileges": []any{"SELECT", "USE_SCHEMA"}},
-				map[string]any{"principal": "viewers", "privileges": "${resources.schemas.s.grants[0].privileges}"},
-			},
+			merged: []string{"resources.model_services.s.grants", "resources.model_services.s.grants[0].privileges"},
 		},
 		{
 			name: "entries with the same principal reference are merged",
@@ -135,71 +127,19 @@ func TestMergeGrantsReferences(t *testing.T) {
 			want: []any{
 				map[string]any{"principal": "${resources.apps.a.service_principal_client_id}", "privileges": []any{"SELECT", "USE_SCHEMA"}},
 			},
+			merged: []string{"resources.model_services.s.grants"},
 		},
 		{
-			name: "a list referenced as a whole is merged",
+			name: "a resource written as a reference is skipped",
 			grants: `
         - principal: editors
-          privileges: [SELECT]
-        - principal: editors
-          privileges: [USE_SCHEMA]`,
+          privileges: [SELECT]`,
 			other: `
-  mcp_services:
-    m:
-      mcp_service_id: m
-      grants: ${resources.model_services.s.grants}`,
-			want: []any{
-				map[string]any{"principal": "editors", "privileges": []any{"SELECT", "USE_SCHEMA"}},
-			},
-		},
-		{
-			name: "an entry that holds a reference is deduplicated",
-			grants: `
-        - principal: editors
-          privileges:
-            - SELECT
-            - SELECT
-            - ${resources.schemas.s.grants[0].privileges[0]}
-            - ${resources.schemas.s.grants[0].privileges[0]}`,
-			want: []any{
-				map[string]any{"principal": "editors", "privileges": []any{"SELECT", "${resources.schemas.s.grants[0].privileges[0]}"}},
-			},
-		},
-		{
-			name: "a list with a referenced entry keeps its entries",
-			grants: `
-        - principal: editors
-          privileges: [SELECT]
-        - principal: editors
-          privileges: [USE_SCHEMA]`,
-			other: `
-  mcp_services:
-    m:
-      mcp_service_id: m
-      grants:
-        - ${resources.model_services.s.grants[1]}`,
+  clusters:
+    c: ${var.cluster}`,
 			want: []any{
 				map[string]any{"principal": "editors", "privileges": []any{"SELECT"}},
-				map[string]any{"principal": "editors", "privileges": []any{"USE_SCHEMA"}},
 			},
-			warning: "resources.model_services.s.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal",
-		},
-		{
-			name: "a list that a reference points into keeps its entries",
-			grants: `
-        - principal: editors
-          privileges: [SELECT, SELECT]
-        - principal: editors
-          privileges: [USE_SCHEMA]`,
-			other: `
-  jobs:
-    j:
-      name: ${resources.model_services.s.grants[1].principal}`,
-			want: []any{
-				map[string]any{"principal": "editors", "privileges": []any{"SELECT"}},
-				map[string]any{"principal": "editors", "privileges": []any{"USE_SCHEMA"}},
-			},
-			warning: "resources.model_services.s.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal",
 		},
 	}
 
@@ -215,19 +155,17 @@ func TestMergeGrantsReferences(t *testing.T) {
 
 			diags = bundle.Apply(t.Context(), b, resourcemutator.MergeGrants())
 			require.NoError(t, diags.Error())
-			var warnings []string
-			for _, d := range diags {
-				warnings = append(warnings, d.Summary)
-			}
-			if tc.warning == "" {
-				assert.Empty(t, warnings)
-			} else {
-				assert.Equal(t, []string{tc.warning}, warnings)
-			}
 
 			grants, err := dyn.Get(b.Config.Value(), "resources.model_services.s.grants")
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, grants.AsAny())
+
+			var merged []string
+			for p := range b.MergedGrants {
+				merged = append(merged, p)
+			}
+			slices.Sort(merged)
+			assert.Equal(t, tc.merged, merged)
 		})
 	}
 }

@@ -1,27 +1,39 @@
 
 === Grants after loading
-Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+Warning: ${resources.mcp_services.indexed.grants[1].principal} indexes into resources.mcp_services.indexed.grants, which was shortened by merging entries with the same principal or dropping repeated privileges, so the index counts the shortened list. Refer to a field that does not depend on the position
+  in databricks.yml:38:13
+
+Warning: ${resources.model_services.mixed.grants[2].privileges[1]} indexes into resources.model_services.mixed.grants[2].privileges, which was shortened by merging entries with the same principal or dropping repeated privileges, so the index counts the shortened list. Refer to a field that does not depend on the position
+  in databricks.yml:39:20
+
+Warning: ${resources.schemas.myschema.grants[1].privileges} indexes into resources.schemas.myschema.grants, which was shortened by merging entries with the same principal or dropping repeated privileges, so the index counts the shortened list. Refer to a field that does not depend on the position
+  in databricks.yml:31:23
+
+Warning: resources.model_services.copied.grants is a reference to another list; grants written this way are not deployed. List the entries instead
+  in databricks.yml:23:15
+
+Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged because the privileges of one are not a list (for example a reference), so each is sent as its own change and can revoke what the other grants. Write one entry per principal
   in databricks.yml:28:9
 
-Warning: resources.mcp_services.indexed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
-  in databricks.yml:44:9
-
-Warning: resources.schemas.myschema.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
-  in databricks.yml:13:9
-
-{"schema":[{"principal":"editors","privileges":["USE_SCHEMA"]},{"principal":"editors","privileges":["SELECT"]},{"principal":"viewers","privileges":["USE_SCHEMA"]}],"copied":"${resources.schemas.myschema.grants}","mixed":[{"principal":"editors","privileges":["USE_SCHEMA"]},{"principal":"editors","privileges":"${resources.schemas.myschema.grants[1].privileges}"},{"principal":"viewers","privileges":["SELECT","USE_SCHEMA"]}],"indexed":[{"principal":"editors","privileges":["USE_SCHEMA"]},{"principal":"editors","privileges":["SELECT"]},{"principal":"viewers","privileges":["SELECT"]}]}
+{"schema":[{"principal":"editors","privileges":["USE_SCHEMA","SELECT"]},{"principal":"viewers","privileges":["USE_SCHEMA"]}],"copied":"${resources.schemas.myschema.grants}","mixed":[{"principal":"editors","privileges":["USE_SCHEMA"]},{"principal":"editors","privileges":"${resources.schemas.myschema.grants[1].privileges}"},{"principal":"viewers","privileges":["SELECT","USE_SCHEMA"]}],"indexed":[{"principal":"editors","privileges":["USE_SCHEMA","SELECT"]},{"principal":"viewers","privileges":["SELECT"]}]}
 
 === Plan
 
 >>> [CLI] bundle plan
-Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+Warning: ${resources.mcp_services.indexed.grants[1].principal} indexes into resources.mcp_services.indexed.grants, which was shortened by merging entries with the same principal or dropping repeated privileges, so the index counts the shortened list. Refer to a field that does not depend on the position
+  in databricks.yml:38:13
+
+Warning: ${resources.model_services.mixed.grants[2].privileges[1]} indexes into resources.model_services.mixed.grants[2].privileges, which was shortened by merging entries with the same principal or dropping repeated privileges, so the index counts the shortened list. Refer to a field that does not depend on the position
+  in databricks.yml:39:20
+
+Warning: ${resources.schemas.myschema.grants[1].privileges} indexes into resources.schemas.myschema.grants, which was shortened by merging entries with the same principal or dropping repeated privileges, so the index counts the shortened list. Refer to a field that does not depend on the position
+  in databricks.yml:31:23
+
+Warning: resources.model_services.copied.grants is a reference to another list; grants written this way are not deployed. List the entries instead
+  in databricks.yml:23:15
+
+Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged because the privileges of one are not a list (for example a reference), so each is sent as its own change and can revoke what the other grants. Write one entry per principal
   in databricks.yml:28:9
-
-Warning: resources.mcp_services.indexed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
-  in databricks.yml:44:9
-
-Warning: resources.schemas.myschema.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
-  in databricks.yml:13:9
 
 create jobs.myjob
 create mcp_services.indexed
@@ -37,14 +49,20 @@ Plan: 8 to add, 0 to change, 0 to delete, 0 unchanged
 === Destroy
 
 >>> [CLI] bundle destroy --auto-approve
-Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+Warning: ${resources.mcp_services.indexed.grants[1].principal} indexes into resources.mcp_services.indexed.grants, which was shortened by merging entries with the same principal or dropping repeated privileges, so the index counts the shortened list. Refer to a field that does not depend on the position
+  in databricks.yml:38:13
+
+Warning: ${resources.model_services.mixed.grants[2].privileges[1]} indexes into resources.model_services.mixed.grants[2].privileges, which was shortened by merging entries with the same principal or dropping repeated privileges, so the index counts the shortened list. Refer to a field that does not depend on the position
+  in databricks.yml:39:20
+
+Warning: ${resources.schemas.myschema.grants[1].privileges} indexes into resources.schemas.myschema.grants, which was shortened by merging entries with the same principal or dropping repeated privileges, so the index counts the shortened list. Refer to a field that does not depend on the position
+  in databricks.yml:31:23
+
+Warning: resources.model_services.copied.grants is a reference to another list; grants written this way are not deployed. List the entries instead
+  in databricks.yml:23:15
+
+Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged because the privileges of one are not a list (for example a reference), so each is sent as its own change and can revoke what the other grants. Write one entry per principal
   in databricks.yml:28:9
-
-Warning: resources.mcp_services.indexed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
-  in databricks.yml:44:9
-
-Warning: resources.schemas.myschema.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
-  in databricks.yml:13:9
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/grants-references/default
 
