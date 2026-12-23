@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -60,5 +61,132 @@ func TestMergeGrantsCoversEveryResourceTypeWithGrants(t *testing.T) {
 		assert.Equal(t, []catalog.PrivilegeAssignment{
 			{Principal: "users", Privileges: []catalog.Privilege{"SELECT", "USE_SCHEMA"}},
 		}, grants, name)
+	}
+}
+
+// MergeGrants runs after ${var...} references resolve and before ${resources...} ones do.
+func TestMergeGrantsReferences(t *testing.T) {
+	tests := []struct {
+		name   string
+		grants string
+		other  string
+		want   any
+	}{
+		{
+			name: "literal entries are merged",
+			grants: `
+        - principal: editors
+          privileges: [SELECT, SELECT]
+        - principal: editors
+          privileges: [USE_SCHEMA]`,
+			want: []any{
+				map[string]any{"principal": "editors", "privileges": []any{"SELECT", "USE_SCHEMA"}},
+			},
+		},
+		{
+			name:   "whole list is a reference",
+			grants: ` ${resources.schemas.s.grants}`,
+			want:   "${resources.schemas.s.grants}",
+		},
+		{
+			name: "privileges are a reference and a literal",
+			grants: `
+        - principal: editors
+          privileges: [SELECT]
+        - principal: editors
+          privileges: ${resources.schemas.s.grants[0].privileges}`,
+			want: []any{
+				map[string]any{"principal": "editors", "privileges": []any{"SELECT"}},
+				map[string]any{"principal": "editors", "privileges": "${resources.schemas.s.grants[0].privileges}"},
+			},
+		},
+		{
+			name: "privileges are two references",
+			grants: `
+        - principal: editors
+          privileges: ${resources.schemas.s.grants[0].privileges}
+        - principal: editors
+          privileges: ${resources.schemas.s.grants[1].privileges}`,
+			want: []any{
+				map[string]any{"principal": "editors", "privileges": "${resources.schemas.s.grants[0].privileges}"},
+				map[string]any{"principal": "editors", "privileges": "${resources.schemas.s.grants[1].privileges}"},
+			},
+		},
+		{
+			name: "a privilege is a reference",
+			grants: `
+        - principal: editors
+          privileges: [SELECT]
+        - principal: editors
+          privileges:
+            - ${resources.schemas.s.grants[0].privileges[0]}`,
+			want: []any{
+				map[string]any{"principal": "editors", "privileges": []any{"SELECT"}},
+				map[string]any{"principal": "editors", "privileges": []any{"${resources.schemas.s.grants[0].privileges[0]}"}},
+			},
+		},
+		{
+			name: "literal entries are merged next to a referenced one",
+			grants: `
+        - principal: editors
+          privileges: [SELECT]
+        - principal: viewers
+          privileges: ${resources.schemas.s.grants[0].privileges}
+        - principal: editors
+          privileges: [USE_SCHEMA, SELECT]`,
+			want: []any{
+				map[string]any{"principal": "editors", "privileges": []any{"SELECT", "USE_SCHEMA"}},
+				map[string]any{"principal": "viewers", "privileges": "${resources.schemas.s.grants[0].privileges}"},
+			},
+		},
+		{
+			name: "entries with the same principal reference are merged",
+			grants: `
+        - principal: ${resources.apps.a.service_principal_client_id}
+          privileges: [SELECT]
+        - principal: ${resources.apps.a.service_principal_client_id}
+          privileges: [USE_SCHEMA]`,
+			want: []any{
+				map[string]any{"principal": "${resources.apps.a.service_principal_client_id}", "privileges": []any{"SELECT", "USE_SCHEMA"}},
+			},
+		},
+		{
+			name: "an entry is referenced by index",
+			grants: `
+        - principal: editors
+          privileges: [SELECT]
+        - principal: editors
+          privileges: [USE_SCHEMA]
+        - principal: viewers
+          privileges: [SELECT]`,
+			other: `
+  jobs:
+    j:
+      name: ${resources.model_services.s.grants[2].principal}`,
+			want: []any{
+				map[string]any{"principal": "editors", "privileges": []any{"SELECT"}},
+				map[string]any{"principal": "editors", "privileges": []any{"USE_SCHEMA"}},
+				map[string]any{"principal": "viewers", "privileges": []any{"SELECT"}},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			root, diags := config.LoadFromBytes("databricks.yml", []byte(`resources:
+  model_services:
+    s:
+      model_service_id: s
+      grants:`+tc.grants+tc.other+"\n"))
+			require.NoError(t, diags.Error())
+			b := &bundle.Bundle{Config: *root}
+
+			diags = bundle.Apply(t.Context(), b, resourcemutator.MergeGrants())
+			require.NoError(t, diags.Error())
+
+			grants, err := dyn.Get(b.Config.Value(), "resources.model_services.s.grants")
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, grants.AsAny())
+		})
 	}
 }

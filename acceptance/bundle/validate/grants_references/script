@@ -1,0 +1,8 @@
+title "Grants after loading"
+$CLI bundle validate -o json | jq -c '.resources | {schema: .schemas.myschema.grants, copied: .model_services.copied.grants, mixed: .model_services.mixed.grants, indexed: .mcp_services.indexed.grants}'
+
+title "Plan"
+trace $CLI bundle plan
+
+title "Destroy"
+trace $CLI bundle destroy --auto-approve
