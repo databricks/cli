@@ -316,8 +316,7 @@ func (idx *fakeSearchIndex) scan(data []byte) any {
 	} else {
 		slices.Sort(keys)
 	}
-	size := min(cmp.Or(body.PageSize, 10), len(keys))
-	page, next, invalid := pageForToken(body.PageToken, keys, size)
+	page, next, invalid := pageFromToken(keys, cmp.Or(body.PageSize, 10), body.PageToken)
 	if invalid != nil {
 		return *invalid
 	}
