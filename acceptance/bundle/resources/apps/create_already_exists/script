@@ -4,9 +4,7 @@ add_repl "$(sed -n 's/.*"deployment_id": "\(.*\)".*/\1/p' app.json.tmp)" APP_DEP
 add_repl "$(sed -n 's/.*"service_principal_id": \([0-9]*\).*/\1/p' app.json.tmp)" SERVICE_PRINCIPAL_ID
 rm app.json.tmp
 
-# Bundle deploy should fail because an app with this name already exists. The API answers
-# ALREADY_EXISTS, for which DoCreate does not read the app to see whether it is DELETING
-# (see the Badness note of create-while-deleting).
+# Bundle deploy should fail because app already exists and is not in DELETING state
 trace musterr $CLI bundle deploy
 
 # Cleanup: delete the app we created

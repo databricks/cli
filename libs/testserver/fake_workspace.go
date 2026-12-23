@@ -292,6 +292,10 @@ type FakeWorkspace struct {
 	environmentRequests   map[string]string
 	defaultEnvironment    environments.DefaultWorkspaceBaseEnvironment
 
+	// appCreateRejectedWhileDeleting names the DELETING apps that have rejected a create
+	// (see AppsUpsert).
+	appCreateRejectedWhileDeleting map[string]bool
+
 	Jobs                  map[int64]jobs.Job
 	JobRuns               map[int64]jobs.Run
 	JobRunOutputs         map[int64]jobs.RunOutput
@@ -816,6 +820,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		repoIdByPath: make(map[string]int64),
 		snapshots:    make(map[string]*snapshotRecord),
 		tableNames:   make(map[string]bool),
+
+		appCreateRejectedWhileDeleting: map[string]bool{},
 
 		Jobs:                map[int64]jobs.Job{},
 		JobRuns:             map[int64]jobs.Run{},
