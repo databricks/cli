@@ -14,7 +14,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 {"changes":[{"add":["USE_SCHEMA"],"principal":"users","remove":["ALL_PRIVILEGES"]}]}
 {"access_control_list":[{"group_name":"users","permission_level":"CAN_VIEW"},{"permission_level":"IS_OWNER","user_name":"[USERNAME]"}]}
 
-=== Updating other leaves run_as_user_name the same; the pipeline's name changes for real
+=== Updating other leaves run_as_user_name the same; the pipeline's name and the schema's comment change for real
 
 >>> actions
 {"resources.jobs.other":"update","resources.pipelines.parent":"recreate","resources.pipelines.parent.permissions":"update","resources.schemas.parent_schema":"recreate","resources.schemas.parent_schema.grants":"update"}
