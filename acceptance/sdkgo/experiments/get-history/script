@@ -1,0 +1,10 @@
+create_run
+$CLI experiments log-metric loss 0.75 1600000000000 --run-id "$RUN" --step 1
+$CLI experiments log-metric loss 0.25 1600000001000 --run-id "$RUN" --step 2
+$CLI experiments log-metric score 1 1600000001000 --run-id "$RUN"
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments get-history loss --run-id "$RUN" --max-results 1
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

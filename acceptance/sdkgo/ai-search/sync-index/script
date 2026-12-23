@@ -4,7 +4,7 @@ create_delta_index
 rm -f "$OUT_REQUESTS"
 
 trace $CLI ai-search sync-index "$DELTA"
-$CLI ai-search get-index "$DELTA" | jq -r .status.detailed_state
+$CLI ai-search get-index "$DELTA" | gron.py | grep -F 'json.status.detailed_state ='
 trace musterr $CLI ai-search sync-index "$INDEX"
 
 title "Recorded requests"

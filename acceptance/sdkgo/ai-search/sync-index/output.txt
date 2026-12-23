@@ -1,7 +1,7 @@
 
 >>> [CLI] ai-search sync-index workspaces/1234/endpoints/search/indexes/main.default.synced
 {}
-ONLINE_TRIGGERED_UPDATE
+json.status.detailed_state = "ONLINE_TRIGGERED_UPDATE";
 
 >>> musterr [CLI] ai-search sync-index workspaces/1234/endpoints/search/indexes/main.default.docs
 Error: Sync requires a triggered Delta Sync index
