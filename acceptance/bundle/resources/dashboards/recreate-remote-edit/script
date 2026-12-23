@@ -35,11 +35,15 @@ trace $CLI bundle deploy --force --auto-approve
 SECOND_ID=$($CLI bundle summary --output json | jq -r '.resources.dashboards.my_dashboard.id')
 add_repl "$SECOND_ID" SECOND_DASHBOARD_ID
 
-title "A saved plan that recreates a dashboard edited after planning trashes the edit without --force"
+title "A saved plan that recreates a dashboard edited after planning fails, even with --force"
 trace update_file.py databricks.yml folder-two folder-three
 trace $CLI bundle plan -o json > plan.json
 edit_remotely "$SECOND_ID"
 trace $CLI lakeview get "$SECOND_ID" | dashboard_fields
-trace $CLI bundle deploy --plan plan.json --auto-approve
+trace musterr $CLI bundle deploy --plan plan.json --auto-approve --force
+trace $CLI lakeview get "$SECOND_ID" | dashboard_fields
+
+title "A fresh forced deployment recreates it"
+trace $CLI bundle deploy --force --auto-approve
 trace $CLI lakeview get "$SECOND_ID" | jq '{lifecycle_state}'
 trace $CLI bundle plan

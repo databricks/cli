@@ -58,23 +58,36 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 >>> [CLI] genie-agents get-genie-agent "agents/[FIRST_PINNED_ID]" | sample_question
 "What was the average trip distance last month?"
 
-=== A saved plan that recreates an agent edited after planning deletes the edit without --force
+=== A saved plan that recreates an agent edited after planning fails, even with --force
 
 >>> update_file.py databricks.yml "[FIRST_PINNED_ID]" "[SECOND_PINNED_ID]"
 
 >>> [CLI] bundle plan -o json > plan.json
 
+>>> musterr [CLI] bundle deploy --plan plan.json --auto-approve --force
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-genie-agent-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following Genie agents.
+The conversation history attached to a deleted agent is permanently lost:
+  recreate resources.genie_agents.agent
+Error: cannot recreate resources.genie_agents.agent: id=[FIRST_PINNED_ID] was modified remotely after it was planned; inspect the remote resource and run 'bundle plan' to create a fresh plan before deploying again
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
 >>> [CLI] genie-agents get-genie-agent "agents/[FIRST_PINNED_ID]" | sample_question
 "What was the average fare amount last month?"
 
->>> [CLI] bundle deploy --plan plan.json --auto-approve
+=== A fresh forced deployment recreates it
+
+>>> [CLI] bundle deploy --force --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-genie-agent-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following Genie agents.
 The conversation history attached to a deleted agent is permanently lost:
   recreate resources.genie_agents.agent
 Recreated genie_agents.agent
-Files: 1 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
 >>> [CLI] genie-agents get-genie-agent "agents/[SECOND_PINNED_ID]" | sample_question
