@@ -6,6 +6,8 @@ cleanup() {
 trap cleanup EXIT
 
 trace $CLI bundle deploy
+# Masks the policy ID, which plan JSON prints in reason_details.
+read_id.py my_policy > /dev/null
 
 title "A cluster policy tag on a standalone cluster is not drift"
 trace $CLI bundle plan

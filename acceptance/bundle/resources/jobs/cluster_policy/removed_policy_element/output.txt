@@ -14,6 +14,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_env_vars": {
     "action": "skip",
     "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
     "remote": {
       "PIP_INDEX_URL": "https://pypi.example.test/simple"
     }
@@ -21,6 +22,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_version": {
     "action": "skip",
     "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
     "remote": "13.3.x-snapshot-scala2.12"
   }
 }
@@ -58,11 +60,12 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_version": {
     "action": "skip",
     "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
     "remote": "13.3.x-snapshot-scala2.12"
   }
 }
 
-=== Deploying removes it
+=== Deploying removes it: PIP_INDEX_URL was its only key, so the cluster has no spark_env_vars
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
@@ -71,7 +74,7 @@ Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] jobs get [MY_JOB_ID]
-null
+false
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
