@@ -2,7 +2,6 @@ package resourcemutator
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -61,11 +60,9 @@ func mergeAllGrants(v dyn.Value) (dyn.Value, diag.Diagnostics, error) {
 			return grants, err
 		}
 		if principals := duplicatePrincipals(out); len(principals) > 0 {
-			diags = diags.Append(diag.Diagnostic{
-				Severity:  diag.Warning,
-				Summary:   fmt.Sprintf("%s: the entries for %s cannot be merged before ${resources...} references resolve; write one entry per principal", p, strings.Join(principals, ", ")),
-				Locations: grants.Locations(),
-			})
+			d := diag.Warningf("%s: the entries for %s cannot be merged before references resolve, so each is sent as its own change; write one entry per principal", p, strings.Join(principals, ", "))
+			d[0].Locations = grants.Locations()
+			diags = diags.Extend(d)
 		}
 		return dyn.NewValue(out, grants.Locations()), nil
 	})
@@ -77,25 +74,22 @@ func mergeAllGrants(v dyn.Value) (dyn.Value, diag.Diagnostics, error) {
 // references are resolved, so an entry whose privileges hold one stays as written:
 // merging it with a literal list fails, and a value that duplicates a privilege
 // already in the list would make every plan show an update. A list that a reference
-// points into keeps its entries in place, so the reference keeps its meaning.
+// indexes into keeps its entries in place, so the reference keeps its meaning.
 func mergeGrantEntries(p dyn.Path, entries []dyn.Value, referenced []dyn.Path) ([]dyn.Value, error) {
-	keepEntries := isReferenced(referenced, p)
+	keepEntries := isIndexedInto(referenced, p)
 	out := make([]dyn.Value, 0, len(entries))
 	merged := make(map[string]int, len(entries))
 	for i, entry := range entries {
-		principal, ok := mergeablePrincipal(entry)
-		if !ok {
-			out = append(out, entry)
-			continue
-		}
-		if keepEntries {
-			if !isReferenced(referenced, p.Append(dyn.Index(i), dyn.Key("privileges"))) {
-				var err error
-				entry, err = dyn.Map(entry, "privileges", deduplicateSequence)
-				if err != nil {
-					return nil, err
-				}
+		// Identical strings, references included, are safe to drop.
+		if entry.Kind() == dyn.KindMap && !isIndexedInto(referenced, p.Append(dyn.Index(i), dyn.Key("privileges"))) {
+			var err error
+			entry, err = dyn.Map(entry, "privileges", deduplicateSequence)
+			if err != nil {
+				return nil, err
 			}
+		}
+		principal, ok := mergeablePrincipal(entry)
+		if !ok || keepEntries {
 			out = append(out, entry)
 			continue
 		}
@@ -110,11 +104,7 @@ func mergeGrantEntries(p dyn.Path, entries []dyn.Value, referenced []dyn.Path) (
 		if err != nil {
 			return nil, err
 		}
-		out[j] = nv
-	}
-
-	for _, j := range merged {
-		nv, err := dyn.Map(out[j], "privileges", deduplicateSequence)
+		nv, err = dyn.Map(nv, "privileges", deduplicateSequence)
 		if err != nil {
 			return nil, err
 		}
@@ -186,9 +176,11 @@ func referencedPaths(v dyn.Value) []dyn.Path {
 	return paths
 }
 
-func isReferenced(referenced []dyn.Path, p dyn.Path) bool {
+// isIndexedInto reports whether a reference points inside the value at p. A reference
+// to the value as a whole is not affected by merging or deduplicating it.
+func isIndexedInto(referenced []dyn.Path, p dyn.Path) bool {
 	for _, r := range referenced {
-		if r.HasPrefix(p) {
+		if len(r) > len(p) && r.HasPrefix(p) {
 			return true
 		}
 	}
@@ -206,7 +198,11 @@ func deduplicateSequence(_ dyn.Path, v dyn.Value) (dyn.Value, error) {
 	seen := make(map[string]bool, len(elements))
 	out := make([]dyn.Value, 0, len(elements))
 	for _, elem := range elements {
-		key, _ := elem.AsString()
+		key, ok := elem.AsString()
+		if !ok {
+			out = append(out, elem)
+			continue
+		}
 		if seen[key] {
 			continue
 		}
