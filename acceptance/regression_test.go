@@ -66,12 +66,15 @@ const (
 	// catCoverage passes everywhere.
 	catCoverage = "coverage"
 
+	// catSkipped skips on this branch, so the other columns say nothing about it either.
+	catSkipped = "skipped"
+
 	// catFailing fails on this branch.
 	catFailing = "failing"
 )
 
 // regrCategories lists the categories in the order reports show them.
-var regrCategories = []string{catRegression, catUnreleased, catCoverage, catFailing}
+var regrCategories = []string{catRegression, catUnreleased, catCoverage, catSkipped, catFailing}
 
 // testResult is the outcome of one test in a child run, with the log lines it produced.
 type testResult struct {
@@ -172,6 +175,9 @@ func isOK(status string) bool {
 func classifyRegression(branch string, refs, refCategories []string) string {
 	if !isOK(branch) {
 		return catFailing
+	}
+	if branch == statusSkip {
+		return catSkipped
 	}
 	for i, status := range refs {
 		if !isOK(status) {
@@ -309,7 +315,7 @@ func printRegressionSummary(columns []regrColumn, reportPath string) {
 	tests := leafTests(branch.Results)
 
 	fmt.Printf("\nRegression summary (%d tests): %s\n", len(tests), formatCounts(countByCategory(tests, branch, refs)))
-	for _, cat := range []string{catRegression, catFailing} {
+	for _, cat := range []string{catRegression, catSkipped, catFailing} {
 		for _, test := range tests {
 			if categorize(test, branch, refs) == cat {
 				fmt.Printf("  %s: %s\n", cat, test)
