@@ -100,7 +100,7 @@ type agentEntry struct {
 // (as opposed to raw skill files).
 func (a agentEntry) hasPluginInstall() bool {
 	for _, info := range a.Installed {
-		if info.Delivery == deliveryPlugin.String() {
+		if info.Delivery == installer.DeliveryPlugin.String() {
 			return true
 		}
 	}
@@ -110,8 +110,8 @@ func (a agentEntry) hasPluginInstall() bool {
 // installInfo is one agent's install in one CLI scope: how the databricks tools
 // were delivered there, and the version recorded for that delivery.
 type installInfo struct {
-	// Delivery is deliveryPlugin ("plugin") when the CLI installed the databricks
-	// plugin through the agent's own CLI, or deliverySkills ("skills") when raw
+	// Delivery is installer.DeliveryPlugin ("plugin") when the CLI installed the databricks
+	// plugin through the agent's own CLI, or installer.DeliverySkills ("skills") when raw
 	// skill files were installed instead.
 	Delivery    string `json:"delivery"`
 	Version     string `json:"version,omitempty"`
@@ -273,7 +273,7 @@ func buildAgentEntries(ctx context.Context, states map[string]*installer.Install
 		for scope, st := range states {
 			if rec, ok := st.Plugins[a.Name]; ok {
 				entry.Installed[scope] = installInfo{
-					Delivery:    deliveryPlugin.String(),
+					Delivery:    installer.DeliveryPlugin.String(),
 					Version:     rec.Version,
 					NativeScope: rec.Scope,
 				}
@@ -285,7 +285,7 @@ func buildAgentEntries(ctx context.Context, states map[string]*installer.Install
 			// --skills-only, which are otherwise indistinguishable here.
 			if agentHasSkillsInScope(ctx, a, scope) {
 				entry.Installed[scope] = installInfo{
-					Delivery: deliverySkills.String(),
+					Delivery: installer.DeliverySkills.String(),
 					Version:  installer.DisplaySkillsVersion(st.Release),
 				}
 			}
@@ -401,14 +401,14 @@ func renderListText(ctx context.Context, out listOutput, scope string) {
 		atw := tabwriter.NewWriter(&ab, 0, 4, 2, ' ', 0)
 		fmt.Fprintln(atw, "  AGENT\tSTATUS")
 		for _, a := range pluginInstalls {
-			fmt.Fprintf(atw, "  %s\t%s\n", agentDisplayName(a.Name), agentStatusLabel(a, out.Release, out.scopeReleases))
+			fmt.Fprintf(atw, "  %s\t%s\n", installer.AgentDisplayName(a.Name), agentStatusLabel(a, out.Release, out.scopeReleases))
 		}
 		atw.Flush()
 		cmdio.LogString(ctx, ab.String())
 		cmdio.LogString(ctx, "")
 	}
 
-	cmdio.LogString(ctx, "Available raw skill directories ("+versionToken(out.Release)+"):")
+	cmdio.LogString(ctx, "Available raw skill directories ("+installer.VersionToken(out.Release)+"):")
 	cmdio.LogString(ctx, "")
 	cmdio.LogString(ctx, renderSkillTable(stable, bothScopes))
 
@@ -447,7 +447,7 @@ func agentStatusLabel(a agentEntry, release string, scopeReleases map[string]str
 	version, picked, upToDate := "", false, true
 	for _, scope := range []string{installer.ScopeProject, installer.ScopeGlobal} {
 		info, ok := a.Installed[scope]
-		if !ok || info.Delivery != deliveryPlugin.String() {
+		if !ok || info.Delivery != installer.DeliveryPlugin.String() {
 			continue
 		}
 		want := release
@@ -464,9 +464,9 @@ func agentStatusLabel(a agentEntry, release string, scopeReleases map[string]str
 	}
 
 	if upToDate {
-		return "databricks plugin · " + versionToken(version) + " · up to date"
+		return "databricks plugin · " + installer.VersionToken(version) + " · up to date"
 	}
-	return "databricks plugin · " + versionToken(version) + " · update available"
+	return "databricks plugin · " + installer.VersionToken(version) + " · update available"
 }
 
 func installedStatusFromEntry(s skillEntry, bothScopes bool) string {

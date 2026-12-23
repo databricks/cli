@@ -189,7 +189,7 @@ func TestInstallFunnelNoAgentsDetected(t *testing.T) {
 	forbidSkillsInstall(t)
 
 	ctx, err := runInstall(t, cmdio.MockDiscard(t.Context()))
-	require.ErrorIs(t, err, errNoAgentSetUp)
+	require.ErrorIs(t, err, installer.ErrNoAgentSetUp)
 	assert.Equal(t, []string{
 		"STARTED", "FLAGS_VALIDATED", "SCOPE_RESOLVED", "FINISHED:NOTHING_TO_DO:",
 	}, funnelShape(funnelEvents(ctx)))
@@ -367,7 +367,7 @@ func TestInstallFunnelEmptyPickerSelectionIsCanceled(t *testing.T) {
 	origPicker := promptAgentSelection
 	t.Cleanup(func() { promptAgentSelection = origPicker })
 	promptAgentSelection = func(context.Context, string, []agentChoice) ([]*agents.Agent, error) {
-		return nil, errNoAgentsSelected
+		return nil, installer.ErrNoAgentsSelected
 	}
 
 	ioCtx, test := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
@@ -379,7 +379,7 @@ func TestInstallFunnelEmptyPickerSelectionIsCanceled(t *testing.T) {
 	cmd := newTestInstallCmd()
 	cmd.SetContext(ctx)
 	err := cmd.RunE(cmd, nil)
-	require.ErrorIs(t, err, errNoAgentsSelected)
+	require.ErrorIs(t, err, installer.ErrNoAgentsSelected)
 	assert.Equal(t, "at least one agent must be selected\nTo install without prompts, name the scope and agents, for example: databricks aitools install --scope=global --agents=<name>", err.Error())
 	assert.Equal(t, []string{"STARTED", "FLAGS_VALIDATED", "SCOPE_RESOLVED", "FINISHED:CANCELLED:"}, funnelShape(funnelEvents(ctx)))
 }
@@ -589,7 +589,7 @@ func TestInstallFunnelDetectedPluginAgents(t *testing.T) {
 			// category from the agent's outcome.
 			name:        "the only install failed",
 			codexOnPath: true,
-			wantErr:     errNoAgentSetUp,
+			wantErr:     installer.ErrNoAgentSetUp,
 			wantShape: []string{
 				"STARTED", "FLAGS_VALIDATED", "SCOPE_RESOLVED", "AGENTS_SELECTED", "PLAN_CONFIRMED",
 				"FINISHED:FAILURE:PLUGIN_INSTALL_FAILED",
@@ -666,32 +666,22 @@ func TestInstallFunnelDetectedPluginAgents(t *testing.T) {
 	}
 }
 
-func TestAnyInstalledAndFirstFailureCategory(t *testing.T) {
+func TestOnlyKeptPluginsAndDeliverySteps(t *testing.T) {
 	codex := &agents.Agent{Name: agents.NameCodex}
 	cursor := &agents.Agent{Name: agents.NameCursor}
-	failed := agentOutcome{agent: codex, delivery: deliveryPlugin, status: outcomeFailed, errorCategory: protos.AitoolsErrorCategoryPluginInstallFailed}
-	skipped := agentOutcome{agent: cursor, delivery: deliverySkip, status: outcomeSkipped, errorCategory: protos.AitoolsErrorCategoryUnsupportedScope}
-	installed := agentOutcome{agent: cursor, delivery: deliverySkills, status: outcomeInstalled}
+	failed := installer.AgentOutcome{Agent: codex, Delivery: installer.DeliveryPlugin, Status: installer.OutcomeFailed, ErrorCategory: protos.AitoolsErrorCategoryPluginInstallFailed}
+	skipped := installer.AgentOutcome{Agent: cursor, Delivery: installer.DeliverySkip, Status: installer.OutcomeSkipped, ErrorCategory: protos.AitoolsErrorCategoryUnsupportedScope}
+	installed := installer.AgentOutcome{Agent: cursor, Delivery: installer.DeliverySkills, Status: installer.OutcomeInstalled}
 
-	assert.False(t, anyInstalled(nil))
-	assert.True(t, anyInstalled([]agentOutcome{failed, installed}), "one installed agent makes the run a success")
-	assert.False(t, anyInstalled([]agentOutcome{failed, skipped}))
-	assert.Equal(t, protos.AitoolsErrorCategoryPluginInstallFailed, firstFailureCategory([]agentOutcome{failed, skipped}))
+	kept := installer.AgentOutcome{Agent: codex, Delivery: installer.DeliveryPlugin, Status: installer.OutcomeKept, ErrorCategory: protos.AitoolsErrorCategoryCLINotOnPath}
+	assert.True(t, onlyKeptPlugins([]installer.AgentOutcome{kept, skipped}))
+	assert.False(t, onlyKeptPlugins([]installer.AgentOutcome{kept, failed}), "a kept plugin counts like an installed one next to a failed install")
+	assert.False(t, onlyKeptPlugins([]installer.AgentOutcome{kept, installed}))
+	assert.False(t, onlyKeptPlugins([]installer.AgentOutcome{skipped}))
 
-	kept := agentOutcome{agent: codex, delivery: deliveryPlugin, status: outcomeKept, errorCategory: protos.AitoolsErrorCategoryCLINotOnPath}
-	assert.True(t, anyInstalled([]agentOutcome{kept, skipped}), "a kept plugin is set up")
-	assert.True(t, onlyKeptPlugins([]agentOutcome{kept, skipped}))
-	assert.False(t, onlyKeptPlugins([]agentOutcome{kept, failed}), "a kept plugin counts like an installed one next to a failed install")
-	assert.False(t, onlyKeptPlugins([]agentOutcome{kept, installed}))
-	assert.False(t, onlyKeptPlugins([]agentOutcome{skipped}))
-
-	uncategorized := agentOutcome{agent: codex, delivery: deliveryPlugin, status: outcomeFailed}
-	assert.Equal(t, protos.AitoolsErrorCategoryUnsupportedScope, firstFailureCategory([]agentOutcome{installed, uncategorized, skipped}))
-	assert.Equal(t, protos.AitoolsErrorCategoryUncategorized, firstFailureCategory([]agentOutcome{installed, uncategorized}))
-
-	assert.Equal(t, []protos.AitoolsCommandStep{protos.AitoolsCommandStepSkillsInstalled}, deliverySteps([]agentOutcome{failed, installed}))
+	assert.Equal(t, []protos.AitoolsCommandStep{protos.AitoolsCommandStepSkillsInstalled}, deliverySteps([]installer.AgentOutcome{failed, installed}))
 	assert.Equal(t, []protos.AitoolsCommandStep{protos.AitoolsCommandStepPluginsInstalled},
-		deliverySteps([]agentOutcome{failed, {agent: codex, delivery: deliveryPlugin, status: outcomeInstalled}}))
+		deliverySteps([]installer.AgentOutcome{failed, {Agent: codex, Delivery: installer.DeliveryPlugin, Status: installer.OutcomeInstalled}}))
 }
 
 // isolateCommandEnv gives a full command run an empty HOME and cwd, no calling
@@ -783,7 +773,7 @@ func TestUninstallSkillsNamingNoSkillIsRejected(t *testing.T) {
 	cmd.SetArgs([]string{"--skills", ","})
 	err := cmd.Execute()
 	require.EqualError(t, err, "--skills names no skill; pass one or more skill names, or omit --skills to remove every skill")
-	assert.Equal(t, protos.AitoolsErrorCategoryInvalidFlags, classifyInstallError(err))
+	assert.Equal(t, protos.AitoolsErrorCategoryInvalidFlags, installer.ErrorCategory(err))
 	assert.Empty(t, *calls)
 }
 
@@ -1113,7 +1103,7 @@ func TestInstallFunnelNothingInstalledKeepsTheAgentCategory(t *testing.T) {
 	setupInstallMock(t)
 
 	ctx, err := runInstall(t, cmdio.MockDiscard(t.Context()), "--skills-only", "--scope", "project")
-	require.ErrorIs(t, err, errNoAgentSetUp)
+	require.ErrorIs(t, err, installer.ErrNoAgentSetUp)
 	assert.Equal(t, []string{
 		"STARTED", "FLAGS_VALIDATED", "SCOPE_RESOLVED", "AGENTS_SELECTED", "PLAN_CONFIRMED",
 		"FINISHED:FAILURE:UNSUPPORTED_SCOPE",
