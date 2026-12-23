@@ -1,0 +1,10 @@
+bundle:
+  name: jobs-writes-retried-$UNIQUE_NAME
+
+resources:
+  jobs:
+    foo:
+      name: $JOB_NAME
+      permissions:
+        - level: $LEVEL
+          group_name: users

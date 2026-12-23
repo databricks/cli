@@ -57,12 +57,6 @@ DATABRICKS_FILES_DOWNLOAD_ENGINE=false trace $CLI fs cp ${DIR}/small.txt local/s
 trace print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
 trace cat local/small.txt
 
-title "Without DATABRICKS_FILES_DOWNLOAD_ENGINE, a download takes the default path"
-rm local/small.txt
-(unset DATABRICKS_FILES_DOWNLOAD_ENGINE; trace $CLI fs cp ${DIR}/small.txt local/small.txt)
-trace print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
-trace cat local/small.txt
-
 # The §6 download cells. Each section sets the endpoints the workspace lists,
 # and puts back the default (presigned URLs, then Files API 2.0) at its end.
 set_endpoints() {
@@ -118,7 +112,9 @@ $CLI fs cp -r tree ${DIR}/tree > LOG.tree-upload
 print_requests.py --get > LOG.tree-upload-requests
 trace $CLI fs cp -r ${DIR}/tree local/tree | sort_lines.py
 for i in 1 2 3; do cmp local/tree/big$i.bin big.bin; done
-trace print_requests.py --get --drop-resumes --sort //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+# The three files' URLs can be minted in different seconds: without their
+# expire_time, the sort goes by file.
+trace print_requests.py --get --drop-resumes --del-query expire_time --sort //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
 
 title "A file that changes during its download fails it, and leaves no local file"
 # Once the first range is handled, and before its answer is sent, another

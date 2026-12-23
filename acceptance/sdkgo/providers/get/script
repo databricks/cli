@@ -1,0 +1,8 @@
+$CLI providers create supplier DATABRICKS --comment "Orders" > LOG.provider
+rm -f "$OUT_REQUESTS"
+
+trace $CLI providers get supplier
+trace musterr $CLI providers get missing
+
+title "Recorded requests"
+trace print_requests.py --get //providers

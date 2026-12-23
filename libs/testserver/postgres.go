@@ -14,6 +14,22 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 )
 
+const postgresPrefix = "/api/2.0/postgres/"
+
+func postgresName(req Request) string {
+	return strings.TrimPrefix(req.URL.Path, postgresPrefix)
+}
+
+func postgresGet[T any](req Request, items map[string]T, kind string) Response {
+	defer req.Workspace.LockUnlock()()
+
+	item, ok := items[postgresName(req)]
+	if !ok {
+		return postgresNotFoundResponse(kind)
+	}
+	return Response{Body: item}
+}
+
 func nowTime() *sdktime.Time {
 	return sdktime.New(time.Now().UTC())
 }
@@ -165,19 +181,18 @@ func (s *FakeWorkspace) PostgresProjectGet(name string) Response {
 }
 
 // PostgresProjectList lists all postgres projects.
-func (s *FakeWorkspace) PostgresProjectList() Response {
+func (s *FakeWorkspace) PostgresProjectList(req Request) Response {
 	defer s.LockUnlock()()
 
-	projects := make([]postgres.Project, 0, len(s.PostgresProjects))
-	for _, p := range s.PostgresProjects {
-		projects = append(projects, p)
+	items := listChildren(s.PostgresProjects, "projects/")
+	page, token, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
 	}
-
-	return Response{
-		Body: postgres.ListProjectsResponse{
-			Projects: projects,
-		},
-	}
+	return Response{Body: postgres.ListProjectsResponse{
+		Projects:      page,
+		NextPageToken: token,
+	}}
 }
 
 // PostgresProjectUpdate updates a postgres project.
@@ -286,6 +301,11 @@ func (s *FakeWorkspace) PostgresProjectDelete(name string) Response {
 		}
 	}
 
+	for key := range s.PostgresSnapshots {
+		if strings.HasPrefix(key, name+"/snapshots/") {
+			delete(s.PostgresSnapshots, key)
+		}
+	}
 	delete(s.PostgresProjects, name)
 
 	return Response{
@@ -411,7 +431,7 @@ func (s *FakeWorkspace) PostgresBranchGet(name string) Response {
 }
 
 // PostgresBranchList lists all postgres branches for a project.
-func (s *FakeWorkspace) PostgresBranchList(parent string) Response {
+func (s *FakeWorkspace) PostgresBranchList(req Request, parent string) Response {
 	defer s.LockUnlock()()
 
 	// Check if parent project exists
@@ -419,19 +439,15 @@ func (s *FakeWorkspace) PostgresBranchList(parent string) Response {
 		return postgresNotFoundResponse("project")
 	}
 
-	var branches []postgres.Branch
-	prefix := parent + "/branches/"
-	for name, b := range s.PostgresBranches {
-		if strings.HasPrefix(name, prefix) {
-			branches = append(branches, b)
-		}
+	items := listChildren(s.PostgresBranches, parent+"/branches/")
+	page, token, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
 	}
-
-	return Response{
-		Body: postgres.ListBranchesResponse{
-			Branches: branches,
-		},
-	}
+	return Response{Body: postgres.ListBranchesResponse{
+		Branches:      page,
+		NextPageToken: token,
+	}}
 }
 
 // PostgresBranchUpdate updates a postgres branch.
@@ -728,7 +744,7 @@ func (s *FakeWorkspace) PostgresEndpointGet(name string) Response {
 }
 
 // PostgresEndpointList lists all postgres endpoints for a branch.
-func (s *FakeWorkspace) PostgresEndpointList(parent string) Response {
+func (s *FakeWorkspace) PostgresEndpointList(req Request, parent string) Response {
 	defer s.LockUnlock()()
 
 	// Check if parent branch exists
@@ -736,19 +752,15 @@ func (s *FakeWorkspace) PostgresEndpointList(parent string) Response {
 		return postgresNotFoundResponse("branch")
 	}
 
-	var endpoints []postgres.Endpoint
-	prefix := parent + "/endpoints/"
-	for name, e := range s.PostgresEndpoints {
-		if strings.HasPrefix(name, prefix) {
-			endpoints = append(endpoints, e)
-		}
+	items := listChildren(s.PostgresEndpoints, parent+"/endpoints/")
+	page, token, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
 	}
-
-	return Response{
-		Body: postgres.ListEndpointsResponse{
-			Endpoints: endpoints,
-		},
-	}
+	return Response{Body: postgres.ListEndpointsResponse{
+		Endpoints:     page,
+		NextPageToken: token,
+	}}
 }
 
 // PostgresEndpointUpdate updates a postgres endpoint.
@@ -1328,26 +1340,22 @@ func (s *FakeWorkspace) PostgresDatabaseGet(name string) Response {
 }
 
 // PostgresDatabaseList lists all postgres databases for a branch.
-func (s *FakeWorkspace) PostgresDatabaseList(parent string) Response {
+func (s *FakeWorkspace) PostgresDatabaseList(req Request, parent string) Response {
 	defer s.LockUnlock()()
 
 	if _, exists := s.PostgresBranches[parent]; !exists {
 		return postgresNotFoundResponse("branch")
 	}
 
-	var databases []postgres.Database
-	prefix := parent + "/databases/"
-	for name, d := range s.PostgresDatabases {
-		if strings.HasPrefix(name, prefix) {
-			databases = append(databases, d)
-		}
+	items := listChildren(s.PostgresDatabases, parent+"/databases/")
+	page, token, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
 	}
-
-	return Response{
-		Body: postgres.ListDatabasesResponse{
-			Databases: databases,
-		},
-	}
+	return Response{Body: postgres.ListDatabasesResponse{
+		Databases:     page,
+		NextPageToken: token,
+	}}
 }
 
 // PostgresDatabaseUpdate updates a postgres database.
@@ -1476,6 +1484,11 @@ func (s *FakeWorkspace) PostgresDatabaseDelete(name string) Response {
 		return postgresNotFoundResponse("database")
 	}
 
+	for key := range s.PostgresCdfConfigs {
+		if strings.HasPrefix(key, name+"/cdf-configs/") {
+			delete(s.PostgresCdfConfigs, key)
+		}
+	}
 	delete(s.PostgresDatabases, name)
 	// The Data API is a sub-resource of the database and goes away with it.
 	delete(s.PostgresDataApis, name+dataApiSuffix)
@@ -1973,26 +1986,22 @@ func (s *FakeWorkspace) PostgresRoleGet(name string) Response {
 }
 
 // PostgresRoleList lists all postgres roles for a branch.
-func (s *FakeWorkspace) PostgresRoleList(parent string) Response {
+func (s *FakeWorkspace) PostgresRoleList(req Request, parent string) Response {
 	defer s.LockUnlock()()
 
 	if _, exists := s.PostgresBranches[parent]; !exists {
 		return postgresNotFoundResponse("branch")
 	}
 
-	var roles []postgres.Role
-	prefix := parent + "/roles/"
-	for name, r := range s.PostgresRoles {
-		if strings.HasPrefix(name, prefix) {
-			roles = append(roles, r)
-		}
+	items := listChildren(s.PostgresRoles, parent+"/roles/")
+	page, token, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
 	}
-
-	return Response{
-		Body: postgres.ListRolesResponse{
-			Roles: roles,
-		},
-	}
+	return Response{Body: postgres.ListRolesResponse{
+		Roles:         page,
+		NextPageToken: token,
+	}}
 }
 
 // PostgresRoleUpdate updates a postgres role. The update_mask query parameter
@@ -2109,10 +2118,29 @@ func (s *FakeWorkspace) PostgresRoleDelete(name string) Response {
 	}
 
 	delete(s.PostgresRoles, name)
+	delete(s.postgresRolePasswords, name)
 
 	return Response{
 		Body: s.createOperationLocked(name, nil),
 	}
+}
+
+func revealPostgresRolePassword(req Request) any {
+	s := req.Workspace
+	defer s.LockUnlock()()
+
+	name := strings.TrimSuffix(postgresName(req), "/password")
+	role, ok := s.PostgresRoles[name]
+	if !ok {
+		return postgresNotFoundResponse("role")
+	}
+	if role.Status.AuthMethod != postgres.RoleAuthMethodPgPasswordScramSha256 {
+		return apiError(400, "BAD_REQUEST", "Role does not use password authentication")
+	}
+	if s.postgresRolePasswords[name] == "" {
+		s.postgresRolePasswords[name] = nextUUID()
+	}
+	return postgres.RevealRolePasswordResponse{Password: s.postgresRolePasswords[name]}
 }
 
 // PostgresOperationGet retrieves a postgres operation by name.
@@ -2131,14 +2159,13 @@ func (s *FakeWorkspace) PostgresOperationGet(name string) Response {
 
 // createOperationLocked creates and stores an operation (caller must hold lock).
 func (s *FakeWorkspace) createOperationLocked(resourceName string, response any) postgres.Operation {
-	operationID := nextUUID()
-	operationName := resourceName + "/operations/" + operationID
-
 	// Determine resource type from name for metadata @type.
 	// Check the more specific suffixes first since database/role/endpoint names
 	// also contain "/branches/".
 	resourceType := "Project"
 	switch {
+	case strings.HasPrefix(resourceName, "migrations/"):
+		resourceType = "Migration"
 	case strings.HasPrefix(resourceName, "catalogs/"):
 		resourceType = "Catalog"
 	case strings.HasPrefix(resourceName, "synced_tables/"):
@@ -2157,6 +2184,15 @@ func (s *FakeWorkspace) createOperationLocked(resourceName string, response any)
 		resourceType = "Branch"
 	}
 
+	return s.createTypedOperationLocked(resourceName, resourceType, response)
+}
+
+// Snapshot and CDF operations live under their parent, so its name alone
+// cannot identify the operation's metadata type.
+func (s *FakeWorkspace) createTypedOperationLocked(
+	parent, resourceType string, response any,
+) postgres.Operation {
+	operationName := parent + "/operations/" + nextUUID()
 	op := postgres.Operation{
 		Name:     operationName,
 		Done:     true,

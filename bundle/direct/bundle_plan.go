@@ -240,7 +240,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	}
 
 	b.ClusterPolicies = clusterpolicy.NewLoader(client.ClusterPolicies)
-	policies := newClusterPolicies(b.ClusterPolicies, !b.SkipClusterPolicyWarnings)
+	policies := newClusterPolicies(b.ClusterPolicies, !b.SkipClusterPolicyWarnings, clusterPolicyKeys(b.StateDB.Data.State))
 
 	// We're processing resources in DAG order because we're resolving references (that can be resolved at plan stage).
 	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
@@ -768,9 +768,10 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 			// above recreate: a policy-supplied field must not trigger a delete+create. And after
 			// backend_default (both share the Old==nil,New==nil,Remote!=nil shape) so known defaults
 			// keep their own reason for config-remote-sync (#6631). See shouldSkipRemoteAddition.
-		} else if reason, ok := shouldSkipRemoteAddition(ctx, cfg, policies, path, ch, newState); ok {
+		} else if reason, details, ok := shouldSkipRemoteAddition(ctx, cfg, policies, path, ch, newState); ok {
 			ch.Action = deployplan.Skip
 			ch.Reason = reason
+			ch.ReasonDetails = details
 		} else if recreate {
 			ch.Action, ch.Reason = recreateOrBackendDefault(ch, recreateReason)
 		} else {
@@ -1410,15 +1411,15 @@ func shouldSkipNormalized(cfg *dresources.ResourceLifecycleConfig, path *structp
 // remote_addition to genuine, unrecognized additions. config-remote-sync relies on this — it
 // captures remote_addition and set_by_policy entries but excludes backend defaults, so
 // mislabeling a default as either would sync it into config (#6631).
-func shouldSkipRemoteAddition(ctx context.Context, cfg *dresources.ResourceLifecycleConfig, policies *clusterPolicies, path *structpath.PathNode, ch *deployplan.ChangeDesc, newState any) (string, bool) {
+func shouldSkipRemoteAddition(ctx context.Context, cfg *dresources.ResourceLifecycleConfig, policies *clusterPolicies, path *structpath.PathNode, ch *deployplan.ChangeDesc, newState any) (reason, details string, ok bool) {
 	rule, object, gate, ok := findRemoteAdditionGate(cfg, path, ch, newState)
 	if !ok {
-		return "", false
+		return "", "", false
 	}
 	if policyID, isPolicy := gate.(string); isPolicy && rule.WhenSet.String() == clusterPolicyGate {
 		return policies.classifyPolicyAddition(ctx, cfg, policyID, object, path, path.SkipPrefix(rule.Field.Len()), ch.Remote)
 	}
-	return deployplan.ReasonRemoteAddition, true
+	return deployplan.ReasonRemoteAddition, "", true
 }
 
 // findRemoteAdditionGate returns the rule a remote-only addition at path falls under, the

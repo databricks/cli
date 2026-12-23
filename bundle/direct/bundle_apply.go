@@ -32,8 +32,8 @@ import (
 //
 // currentUser is the deploying principal's user name (workspace.current_user.userName). Create
 // recovery compares it with the creator of a resource found after a failed create request (a
-// Unity Catalog resource, a cluster policy or a database instance), so that a resource another
-// user created under the same name is not taken over.
+// Unity Catalog resource, an app, a cluster policy or a database instance), so that a resource
+// another user created under the same name is not taken over.
 func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.WorkspaceClient, plan *deployplan.Plan, currentUser string, reportApplied bool) {
 	if plan == nil {
 		panic("Planning is not done")

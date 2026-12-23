@@ -1,0 +1,13 @@
+create_issue
+$CLI experiments create-issue "experiments/$EXP" "Slow startup" LOW > LOG.slow
+$CLI experiments create-issue "experiments/$EXP" "Bad input" MEDIUM > LOG.other
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments search-issues "experiments/$EXP" --query slow \
+    --sort-key SEVERITY --sort-order ASCENDING --view FULL --page-size 1
+
+trace $CLI experiments delete-experiment "$EXP"
+trace musterr $CLI experiments search-issues "experiments/$EXP"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow
