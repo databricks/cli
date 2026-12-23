@@ -1,0 +1,17 @@
+
+>>> [CLI] clean-rooms delete cr
+
+>>> musterr [CLI] clean-rooms delete cr
+Error: Clean room cr does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "DELETE",
+  "path": "/api/2.0/clean-rooms/cr"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/clean-rooms/cr"
+}

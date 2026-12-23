@@ -780,12 +780,31 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GenieAgentDelete(req)
 	})
 
+	server.Handle("GET", "/api/2.0/serverless-compute", func(req Request) any {
+		return req.Workspace.ServerlessComputesList(req)
+	})
+	server.Handle("POST", "/api/2.0/policies/compute", func(req Request) any {
+		return req.Workspace.ComputePolicyCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/policies/compute", func(req Request) any {
+		return req.Workspace.ComputePoliciesList(req)
+	})
+	server.Handle("GET", "/api/2.0/policies/compute/{id}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.ComputePolicies, req.Vars["id"])
+	})
+	server.Handle("DELETE", "/api/2.0/policies/compute/{id}", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.ComputePolicies, req.Vars["id"])
+	})
+
 	// ZeroOps Agents:
 	server.Handle("GET", "/api/zero-ops/v1/agents/{zero_ops_agent_id}/notificationSubscription", func(req Request) any {
 		return req.Workspace.ZeroOpsNotificationSubscription(req)
 	})
 	server.Handle("PATCH", "/api/zero-ops/v1/agents/{zero_ops_agent_id}/notificationSubscription", func(req Request) any {
 		return req.Workspace.ZeroOpsNotificationSubscription(req)
+	})
+	server.Handle("GET", "/api/zero-ops/v1/agents", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentsList(req)
 	})
 	server.Handle("POST", "/api/zero-ops/v1/agents", func(req Request) any {
 		return req.Workspace.ZeroOpsAgentCreate(req)
@@ -1491,6 +1510,11 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.FailoverGroupsList(req, req.Vars["account_id"])
 	})
 
+	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/"+
+		"failover-groups/{group_id}/refreshAssetReplicationConfig", func(req Request) any {
+		return req.Workspace.RefreshAssetReplicationConfig(req)
+	})
+
 	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/stable-urls", func(req Request) any {
 		return req.Workspace.StableUrlsCreate(req, req.Vars["account_id"])
 	})
@@ -1713,23 +1737,77 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.AiBatchCancel(req.Vars["name"])
 	})
 
-	// Clean room assets, their revisions and task runs:
-	server.Handle("POST", "/api/2.0/clean-rooms/{clean_room}/assets", func(req Request) any {
+	const rooms = "/api/2.0/clean-rooms"
+	const room = rooms + "/{clean_room}"
+	server.Handle("POST", rooms, func(req Request) any {
+		return req.Workspace.CleanRoomCreate(req)
+	})
+	server.Handle("GET", rooms, func(req Request) any {
+		return req.Workspace.CleanRoomsList(req)
+	})
+	server.Handle("GET", room, func(req Request) any {
+		return req.Workspace.CleanRoomGet(req.Vars["clean_room"])
+	})
+	server.Handle("PATCH", room, func(req Request) any {
+		return req.Workspace.CleanRoomUpdate(req, req.Vars["clean_room"])
+	})
+	server.Handle("DELETE", room, func(req Request) any {
+		return req.Workspace.CleanRoomDelete(req.Vars["clean_room"])
+	})
+	server.Handle("POST", room+"/output-catalogs", func(req Request) any {
+		return req.Workspace.CleanRoomOutputCatalogCreate(req, req.Vars["clean_room"])
+	})
+
+	const rules = room + "/auto-approval-rules"
+	server.Handle("POST", rules, func(req Request) any {
+		return req.Workspace.CleanRoomRuleCreate(req, req.Vars["clean_room"])
+	})
+	server.Handle("GET", rules, func(req Request) any {
+		return req.Workspace.CleanRoomRulesList(req, req.Vars["clean_room"])
+	})
+	server.Handle("GET", rules+"/{rule_id}", func(req Request) any {
+		return req.Workspace.CleanRoomRule(req)
+	})
+	server.Handle("DELETE", rules+"/{rule_id}", func(req Request) any {
+		return req.Workspace.CleanRoomRule(req)
+	})
+
+	const asset = room + "/assets/{asset_type}/{name}"
+	server.Handle("GET", room+"/assets", func(req Request) any {
+		return req.Workspace.CleanRoomAssetsList(req, req.Vars["clean_room"])
+	})
+	server.Handle("GET", asset, func(req Request) any {
+		return req.Workspace.CleanRoomAsset(req)
+	})
+	server.Handle("DELETE", asset, func(req Request) any {
+		return req.Workspace.CleanRoomAsset(req)
+	})
+	server.Handle("POST", asset+"/reviews", func(req Request) any {
+		return req.Workspace.CleanRoomAssetReview(req)
+	})
+	server.Handle("POST", room+"/assets", func(req Request) any {
 		return req.Workspace.CleanRoomAssetCreate(req, req.Vars["clean_room"])
 	})
-	server.Handle("PATCH", "/api/2.0/clean-rooms/{clean_room}/assets/{asset_type}/{name}", func(req Request) any {
-		return req.Workspace.CleanRoomAssetUpdate(req, req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"])
+	server.Handle("PATCH", asset, func(req Request) any {
+		return req.Workspace.CleanRoomAssetUpdate(
+			req, req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"],
+		)
 	})
-	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/assets/{asset_type}/{name}/revisions", func(req Request) any {
-		return req.Workspace.CleanRoomAssetRevisionsList(req, req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"])
+	server.Handle("GET", asset+"/revisions", func(req Request) any {
+		return req.Workspace.CleanRoomAssetRevisionsList(
+			req, req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"],
+		)
 	})
-	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/assets/{asset_type}/{name}/revisions/{etag}", func(req Request) any {
-		return req.Workspace.CleanRoomAssetRevisionGet(req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"], req.Vars["etag"])
+	server.Handle("GET", asset+"/revisions/{etag}", func(req Request) any {
+		return req.Workspace.CleanRoomAssetRevisionGet(
+			req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"],
+			req.Vars["etag"],
+		)
 	})
-	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/runs", func(req Request) any {
+	server.Handle("GET", room+"/runs", func(req Request) any {
 		return req.Workspace.CleanRoomNotebookTaskRunsList(req, req.Vars["clean_room"])
 	})
-	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/task-runs", func(req Request) any {
+	server.Handle("GET", room+"/task-runs", func(req Request) any {
 		return req.Workspace.CleanRoomTaskRunsList(req, req.Vars["clean_room"])
 	})
 

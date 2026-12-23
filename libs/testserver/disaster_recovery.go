@@ -43,8 +43,42 @@ func (s *FakeWorkspace) FailoverGroupsCreate(req Request, accountID string) Resp
 	}
 	group.State = disasterrecovery.FailoverGroupStateCreating
 	group.Etag = nextUUID()
+	// Creation completes before the next request, but create returns CREATING.
+	created := group
+	group.State = disasterrecovery.FailoverGroupStateActive
 	s.FailoverGroups[group.Name] = group
-	return Response{Body: group}
+	return Response{Body: created}
+}
+
+func (s *FakeWorkspace) RefreshAssetReplicationConfig(req Request) Response {
+	var refresh disasterrecovery.RefreshAssetReplicationConfigRequest
+	if err := json.Unmarshal(req.Body, &refresh); err != nil {
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", err.Error())
+	}
+
+	defer s.LockUnlock()()
+
+	name := "accounts/" + req.Vars["account_id"] + "/failover-groups/" +
+		req.Vars["group_id"]
+	group, ok := s.FailoverGroups[name]
+	if !ok {
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			"Failover group "+name+" does not exist")
+	}
+	if group.State != disasterrecovery.FailoverGroupStateActive {
+		return apiError(http.StatusBadRequest, "INVALID_STATE",
+			"Failover group must be ACTIVE")
+	}
+	if !refresh.ValidateOnly {
+		// The API doesn't expose the set of default asset types. Model the
+		// completed refresh through the group's version and modification time.
+		group.Etag = nextUUID()
+		group.UpdateTime = nowTime()
+		s.FailoverGroups[name] = group
+	}
+	return Response{Body: disasterrecovery.RefreshAssetReplicationConfigResponse{
+		FailoverGroup: &group,
+	}}
 }
 
 func (s *FakeWorkspace) FailoverGroupsList(req Request, accountID string) Response {

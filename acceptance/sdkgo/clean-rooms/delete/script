@@ -1,0 +1,7 @@
+create_clean_room cr
+
+trace $CLI clean-rooms delete cr
+trace musterr $CLI clean-rooms delete cr
+
+title "Recorded requests"
+trace print_requests.py --get //clean-rooms
