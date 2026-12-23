@@ -230,14 +230,17 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    describe the mechanism but not the intent. Offer the sharper sentence.
    Check how a local tool behaves (a shell, a terminal) by running it, not
    by reading only the Go code; your shell has no TTY, so run terminal
-   behavior under a pty with
+   behavior under a pty. Run the CLI's own prompts, pickers and color as a
+   ptytest tape in a scratch acceptance directory: `script` does not answer
+   the terminal queries they wait on, and it passes the agent variables on.
+   For other tools, prefix both forms with `env -u CI -u NO_COLOR`, because
+   the `CI=true` that GitHub Actions sets turns color off:
    `env -u CI -u NO_COLOR TERM=xterm-256color script -qec '<cmd>' /dev/null`
-   on Linux or `script -q /dev/null <cmd>` on macOS; without `env`, the
-   `CI=true` that GitHub Actions sets turns color off; without `-e`, Linux
-   `script` exits 0 when `<cmd>` fails, and without the file argument,
-   `script` writes a `typescript` file into the checkout. Leave API claims to
-   pass 9 (the Integration Tests run or the author) instead of calling a
-   real workspace. An example a comment cites as its reason must exist at
+   on Linux or `env -u CI -u NO_COLOR script -q /dev/null <cmd>` on macOS.
+   Without `-e`, Linux `script` exits 0 when `<cmd>` fails, and without the
+   file argument, `script` writes a `typescript` file into the checkout.
+   Leave API claims to pass 9 (the Integration Tests run or the author)
+   instead of calling a real workspace. An example a comment cites as its reason must exist at
    `TARGET`, or, for a comment that justifies compatibility with what older
    versions wrote, in a released version instead.
    Also look for code that works around surprising behavior of an API or
