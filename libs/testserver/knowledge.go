@@ -77,6 +77,7 @@ func createKnowledgePage(req Request) any {
 		}
 		page.Synonyms[i] = synonym
 	}
+	// The Page contract returns a sorted set of trimmed synonyms.
 	slices.Sort(page.Synonyms)
 	page.Synonyms = slices.Compact(page.Synonyms)
 
@@ -93,6 +94,7 @@ func createKnowledgePage(req Request) any {
 	defer req.Workspace.LockUnlock()()
 
 	pages := req.Workspace.KnowledgePages
+	// A retry returns the current page even when its create payload changed.
 	if requestID != "" {
 		for _, existing := range pages {
 			if existing.requestID == requestID && existing.caller == caller.UserName {

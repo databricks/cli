@@ -286,12 +286,12 @@ func gitWebhookTriggerNotFound(triggerID string) Response {
 	return apiError(404, "NOT_FOUND", fmt.Sprintf("Webhook trigger 'webhook-triggers/%s' does not exist", triggerID))
 }
 
-// parseGitWebhooksFilter parses the subset of AIP-160 that the service supports: `field = value`
-// terms joined by AND, each field at most once, with values in double quotes.
 func parseGitWebhooksFilter(filter string) (map[string]string, error) {
 	return parseEqualityFilter(filter, gitWebhookFilterFields)
 }
 
+// parseEqualityFilter parses the AIP-160 subset shared by webhooks and pages.
+// Each allowed field can appear once in a series of field = "value" terms joined by AND.
 func parseEqualityFilter[T any](
 	filter string,
 	fields map[string]T,

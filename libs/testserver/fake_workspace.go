@@ -632,14 +632,17 @@ func apiError(statusCode int, errorCode, message string) Response {
 	}
 }
 
+// namedResourceNotFound returns a 404 with the full resource name.
 func namedResourceNotFound(name string) Response {
 	return apiError(http.StatusNotFound, "NOT_FOUND", name+" does not exist")
 }
 
+// invalidParameter returns a 400 with the API's INVALID_PARAMETER_VALUE code.
 func invalidParameter(message string) Response {
 	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", message)
 }
 
+// getOrDeleteChild looks up a child by its full name under the parent's lock.
 func getOrDeleteChild[T any](req Request, children map[string]T, name string) Response {
 	item, ok := children[name]
 	if !ok {

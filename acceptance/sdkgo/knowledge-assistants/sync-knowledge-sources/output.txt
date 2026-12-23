@@ -11,8 +11,7 @@ Error: knowledge-assistants/[MISSING_ID] does not exist
     "knowledge_cutoff_time": "[TIMESTAMP]"
   },
   {
-    "source_type": "index",
-    "knowledge_cutoff_time": null
+    "source_type": "index"
   },
   {
     "source_type": "file_table",
