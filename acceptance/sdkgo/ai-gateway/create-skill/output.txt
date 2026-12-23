@@ -10,6 +10,9 @@
   "updated_by": "[USERNAME]"
 }
 
+>>> musterr [CLI] ai-gateway create-skill schemas/main reports
+Error: Invalid skill name
+
 === Recorded requests
 
 >>> print_requests.py --get //unity-catalog/skills
@@ -23,4 +26,13 @@
   "body": {
     "comment": "Monthly reports"
   }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/main",
+    "skill_id": "reports"
+  },
+  "body": {}
 }

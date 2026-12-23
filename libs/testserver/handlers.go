@@ -1305,11 +1305,11 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", skills+"/{name}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.Skills, req.Vars["name"])
+		return MapGet(req.Workspace, req.Workspace.Skills, skillKey(req.Vars["name"]))
 	})
 
 	server.Handle("POST", skills+"/{name}/finalize", func(req Request) any {
-		return req.Workspace.SkillsFinalize(req.Vars["name"])
+		return req.Workspace.SkillsFinalize(skillKey(req.Vars["name"]))
 	})
 
 	// Volumes: looked up case-insensitively, see volumeKey.

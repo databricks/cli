@@ -3,6 +3,7 @@
   "config": {
     "provider_type": "EXTERNAL_MODEL_PROVIDER_TYPE_ANTHROPIC",
     "anthropic": {"relayed": {}},
+    "inference_table": {"parent": "schemas/main.default"},
     "allow_all_targets": true
   }
 }
@@ -11,6 +12,9 @@
     "allow_all_targets": true,
     "anthropic": {
       "relayed": {}
+    },
+    "inference_table": {
+      "parent": "schemas/main.default"
     },
     "provider_type": "EXTERNAL_MODEL_PROVIDER_TYPE_ANTHROPIC"
   },
@@ -37,6 +41,9 @@
       "allow_all_targets": true,
       "anthropic": {
         "relayed": {}
+      },
+      "inference_table": {
+        "parent": "schemas/main.default"
       },
       "provider_type": "EXTERNAL_MODEL_PROVIDER_TYPE_ANTHROPIC"
     }

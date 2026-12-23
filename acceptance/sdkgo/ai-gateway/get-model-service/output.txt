@@ -2,6 +2,9 @@
 >>> [CLI] ai-gateway get-model-service model-services/main.default.chat
 {
   "config": {
+    "inference_table": {
+      "parent": "schemas/main.default"
+    },
     "routing": {
       "destinations": [
         {
