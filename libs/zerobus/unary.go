@@ -337,8 +337,14 @@ func describeFailure(ctx context.Context, err error, attempts *attemptTracker, e
 func describeStatus(err error, source, table, endpoint string) batchFailure {
 	st := grpcStatus(err)
 	switch st.Code() {
-	case codes.InvalidArgument, codes.OutOfRange, codes.FailedPrecondition:
+	case codes.InvalidArgument:
 		return batchFailure{code: ExitInvalidInput, outcome: BatchRejected, cause: "the server rejected the records" + serverMessage(st), fix: "fix the input"}
+	case codes.FailedPrecondition:
+		// Zerobus sends this for a table that it doesn't support, but other
+		// causes are possible, so the next step stays general.
+		return batchFailure{code: ExitInvalidInput, outcome: BatchRejected, cause: "the table can't take Zerobus writes now" + serverMessage(st), fix: "check that the table is a managed Delta table that Zerobus supports"}
+	case codes.OutOfRange:
+		return batchFailure{code: ExitInvalidInput, outcome: BatchRejected, cause: "a record or the batch is too big for the server" + serverMessage(st), fix: "make the records smaller"}
 	case codes.NotFound:
 		return batchFailure{code: ExitTableNotFound, outcome: BatchRejected, cause: "Zerobus reports that the table " + table + " doesn't exist" + serverMessage(st), fix: "check the table name"}
 	case codes.PermissionDenied, codes.Unauthenticated:
