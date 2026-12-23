@@ -95,7 +95,7 @@ func TestMergeGrantsReferences(t *testing.T) {
 				map[string]any{"principal": "editors", "privileges": "${resources.schemas.s.grants[0].privileges}"},
 				map[string]any{"principal": "editors", "privileges": "${resources.schemas.s.grants[1].privileges}"},
 			},
-			warning: "resources.model_services.s.grants: the entries for editors cannot be merged before references resolve, so each is sent as its own change; write one entry per principal",
+			warning: "resources.model_services.s.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal",
 		},
 		{
 			name: "a privilege is a reference",
@@ -109,7 +109,7 @@ func TestMergeGrantsReferences(t *testing.T) {
 				map[string]any{"principal": "editors", "privileges": []any{"SELECT"}},
 				map[string]any{"principal": "editors", "privileges": []any{"${resources.schemas.s.grants[0].privileges[0]}"}},
 			},
-			warning: "resources.model_services.s.grants: the entries for editors cannot be merged before references resolve, so each is sent as its own change; write one entry per principal",
+			warning: "resources.model_services.s.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal",
 		},
 		{
 			name: "literal entries are merged next to a referenced one",
@@ -166,6 +166,25 @@ func TestMergeGrantsReferences(t *testing.T) {
 			},
 		},
 		{
+			name: "a list with a referenced entry keeps its entries",
+			grants: `
+        - principal: editors
+          privileges: [SELECT]
+        - principal: editors
+          privileges: [USE_SCHEMA]`,
+			other: `
+  mcp_services:
+    m:
+      mcp_service_id: m
+      grants:
+        - ${resources.model_services.s.grants[1]}`,
+			want: []any{
+				map[string]any{"principal": "editors", "privileges": []any{"SELECT"}},
+				map[string]any{"principal": "editors", "privileges": []any{"USE_SCHEMA"}},
+			},
+			warning: "resources.model_services.s.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal",
+		},
+		{
 			name: "a list that a reference points into keeps its entries",
 			grants: `
         - principal: editors
@@ -180,7 +199,7 @@ func TestMergeGrantsReferences(t *testing.T) {
 				map[string]any{"principal": "editors", "privileges": []any{"SELECT"}},
 				map[string]any{"principal": "editors", "privileges": []any{"USE_SCHEMA"}},
 			},
-			warning: "resources.model_services.s.grants: the entries for editors cannot be merged before references resolve, so each is sent as its own change; write one entry per principal",
+			warning: "resources.model_services.s.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal",
 		},
 	}
 

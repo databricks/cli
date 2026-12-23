@@ -60,7 +60,7 @@ func mergeAllGrants(v dyn.Value) (dyn.Value, diag.Diagnostics, error) {
 			return grants, err
 		}
 		if principals := duplicatePrincipals(out); len(principals) > 0 {
-			d := diag.Warningf("%s: the entries for %s cannot be merged before references resolve, so each is sent as its own change; write one entry per principal", p, strings.Join(principals, ", "))
+			d := diag.Warningf("%s: the entries for %s cannot be merged, so each is sent as its own change; write one entry per principal", p, strings.Join(principals, ", "))
 			d[0].Locations = grants.Locations()
 			diags = diags.Extend(d)
 		}
@@ -71,9 +71,10 @@ func mergeAllGrants(v dyn.Value) (dyn.Value, diag.Diagnostics, error) {
 
 // mergeGrantEntries merges entries with the same principal and deduplicates their
 // privileges, keeping the order of first appearance. This runs before ${resources...}
-// references are resolved, so an entry whose privileges hold one stays as written:
-// merging it with a literal list fails, and a value that duplicates a privilege
-// already in the list would make every plan show an update. A list that a reference
+// references are resolved, so an entry whose privileges hold one is not merged with
+// others (only its identical privilege strings are dropped): merging it with a literal
+// list fails, and a value that duplicates a privilege already in the list would make
+// every plan show an update. A list that a reference
 // indexes into keeps its entries in place, so the reference keeps its meaning.
 func mergeGrantEntries(p dyn.Path, entries []dyn.Value, referenced []dyn.Path) ([]dyn.Value, error) {
 	keepEntries := isIndexedInto(referenced, p)
