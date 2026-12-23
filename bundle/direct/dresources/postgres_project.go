@@ -312,7 +312,7 @@ func (r *ResourcePostgresProject) DoDelete(ctx context.Context, id string, state
 		if retried && apierr.IsMissing(err) {
 			return nil
 		}
-		if !isProjectBusy(err) || time.Now().After(deadline) {
+		if !isProjectBusy(err) || !time.Now().Before(deadline) {
 			return err
 		}
 		if err := retry.PauseFor(ctx, err, retry.Interval(ctx, projectBusyPause)); err != nil {
