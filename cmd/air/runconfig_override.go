@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/databricks/cli/libs/cmdio"
@@ -136,10 +137,11 @@ func applyOverrides(ctx context.Context, document *yaml.Node, entries []override
 				return fmt.Errorf("invalid value at override path %q: %w", e.path, err)
 			}
 			current.Content[index] = value
-			logOverride(ctx, fmt.Sprintf("Override: changing %s from %v to %v", e.path, oldValue, newValue))
+			logOverride(ctx, fmt.Sprintf("Override: changing %s from %s to %s",
+				e.path, formatOverrideLogValue(e.path, oldValue), formatOverrideLogValue(e.path, newValue)))
 		} else {
 			current.Content = append(current.Content, newStringNode(leaf), value)
-			logOverride(ctx, fmt.Sprintf("Override: setting %s to %v", e.path, newValue))
+			logOverride(ctx, fmt.Sprintf("Override: setting %s to %s", e.path, formatOverrideLogValue(e.path, newValue)))
 		}
 	}
 	return nil
@@ -203,6 +205,14 @@ func decodeYAMLNode(node *yaml.Node) (any, error) {
 		return nil, err
 	}
 	return value, nil
+}
+
+// Quote parameter strings so an override can distinguish a string from a number with the same text.
+func formatOverrideLogValue(path string, value any) string {
+	if text, ok := value.(string); ok && strings.HasPrefix(path, "parameters.") {
+		return strconv.Quote(text)
+	}
+	return fmt.Sprint(value)
 }
 
 // logOverride writes to stderr only when a cmdIO is present; cmdio.LogString

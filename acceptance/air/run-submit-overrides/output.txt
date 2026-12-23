@@ -1,8 +1,11 @@
 
 === submit with nested overrides
 
->>> [CLI] air run -f run.yaml --override compute.num_accelerators=2 --override parameters.model.hidden_size=2048 --override parameters.optimizer.learning_rate=0.001
+>>> [CLI] air run -f run.yaml --override compute.num_accelerators=2 --override parameters.batch_size="32" --override parameters.batch_size=32 --override parameters.batch_size="32" --override parameters.model.hidden_size=2048 --override parameters.optimizer.learning_rate=0.001
 Override: changing compute.num_accelerators from 1 to 2
+Override: setting parameters.batch_size to "32"
+Override: changing parameters.batch_size from "32" to 32
+Override: changing parameters.batch_size from 32 to "32"
 Override: changing parameters.model.hidden_size from 1024 to 2048
 Override: setting parameters.optimizer.learning_rate to 0.001
 Submitting experiment: overrides-smoke
@@ -17,5 +20,5 @@ Stream logs after submission using:
 
 >>> print_requests.py //api/2.0/workspace-files/import-file --oneline --sort --unique
 {"method": "POST", "path": "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.air/cli_launch/overrides-smoke/overrides-smoke_[RUN_ID]/command.sh", "q": {"overwrite": "true"}, "raw_body": "python train.py"}
-{"method": "POST", "path": "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.air/cli_launch/overrides-smoke/overrides-smoke_[RUN_ID]/hyperparameters.yaml", "q": {"overwrite": "true"}, "raw_body": "model:\n    hidden_size: 2048\noptimizer:\n    learning_rate: 0.001\n    name: adamw\n"}
-{"method": "POST", "path": "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.air/cli_launch/overrides-smoke/overrides-smoke_[RUN_ID]/training_config.yaml", "q": {"overwrite": "true"}, "raw_body": "experiment_name: overrides-smoke\ncommand: python train.py\ncompute:\n    accelerator_type: GPU_1xH100\n    num_accelerators: 2\nparameters:\n    model:\n        hidden_size: 2048\n    optimizer:\n        name: adamw\n        learning_rate: 0.001\nmlflow_artifact_location: /Volumes/main/default/air-artifacts\n"}
+{"method": "POST", "path": "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.air/cli_launch/overrides-smoke/overrides-smoke_[RUN_ID]/hyperparameters.yaml", "q": {"overwrite": "true"}, "raw_body": "batch_size: \"32\"\nmodel:\n    hidden_size: 2048\noptimizer:\n    learning_rate: 0.001\n    name: adamw\n"}
+{"method": "POST", "path": "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.air/cli_launch/overrides-smoke/overrides-smoke_[RUN_ID]/training_config.yaml", "q": {"overwrite": "true"}, "raw_body": "experiment_name: overrides-smoke\ncommand: python train.py\ncompute:\n    accelerator_type: GPU_1xH100\n    num_accelerators: 2\nparameters:\n    model:\n        hidden_size: 2048\n    optimizer:\n        name: adamw\n        learning_rate: 0.001\n    batch_size: \"32\"\nmlflow_artifact_location: /Volumes/main/default/air-artifacts\n"}
