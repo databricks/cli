@@ -22,7 +22,8 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 {
   "job_clusters[job_cluster_key='main'].new_cluster.custom_tags['CostCenter']": {
     "action": "skip",
-    "reason": "remote_addition",
+    "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
     "remote": "from-policy"
   },
   "job_clusters[job_cluster_key='main'].new_cluster.custom_tags['Mine']": {

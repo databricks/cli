@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"testing"
 
+	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -17,8 +17,15 @@ import (
 
 // permissionsRequest sends a permissions request on an object to its handler.
 func permissionsRequest(workspace *FakeWorkspace, method, prefix, objectType, objectId, token string) Response {
+	body := `{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}`
+	return permissionsRequestWithBody(workspace, method, prefix, objectType, objectId, token, body)
+}
+
+// permissionsRequestWithBody sends a permissions request with the given body on an
+// object to its handler.
+func permissionsRequestWithBody(workspace *FakeWorkspace, method, prefix, objectType, objectId, token, body string) Response {
 	req := Request{
-		Body:  []byte(`{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}`),
+		Body:  []byte(body),
 		Vars:  map[string]string{"prefix": prefix, "object_type": objectType, "object_id": objectId},
 		Token: token,
 	}
@@ -145,7 +152,7 @@ func TestPermissionsOfDeletedPipeline(t *testing.T) {
 	for _, setBeforeDelete := range []bool{false, true} {
 		t.Run(fmt.Sprintf("set before delete: %t", setBeforeDelete), func(t *testing.T) {
 			workspace := NewFakeWorkspace("http://test", "dbapi123")
-			pipelineId := createTestPipeline(t, workspace)
+			pipelineId := createTestPipeline(t, workspace, "Test Pipeline")
 			if setBeforeDelete {
 				patch := permissionsRequest(workspace, http.MethodPatch, "", "pipelines", pipelineId, "dbapi123")
 				require.Equal(t, 0, patch.StatusCode)
@@ -165,7 +172,10 @@ func TestPermissionsOfDeletedPipeline(t *testing.T) {
 }
 
 // Until its permissions are set, a job or a pipeline lists its creator, a user or a
-// service principal, as owner, and a PATCH starts from the ACL that GET lists.
+// service principal, as owner, and a PATCH starts from the ACL that GET lists. A
+// pipeline lists the admins entry after its owner, and after a PUT's entries too, in the
+// PUT's own admins entry when it names one. A principal that a PATCH adds goes before a
+// job's or a pipeline's admins entry.
 func TestPermissionsNeverSet(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 	isOwner := []iam.Permission{{
@@ -182,6 +192,37 @@ func TestPermissionsNeverSet(t *testing.T) {
 		DisplayName:          TestUserSP.UserName,
 		AllPermissions:       isOwner,
 	}
+	jobAdmins := iam.AccessControlResponse{
+		GroupName: "admins",
+		AllPermissions: []iam.Permission{{
+			Inherited:           true,
+			InheritedFromObject: []string{"/jobs/"},
+			PermissionLevel:     "CAN_MANAGE",
+		}},
+	}
+	pipelineAdmins := iam.AccessControlResponse{
+		GroupName: "admins",
+		AllPermissions: []iam.Permission{{
+			Inherited:           true,
+			InheritedFromObject: []string{"/pipelines/"},
+			PermissionLevel:     "CAN_MANAGE",
+		}},
+	}
+	usersCanView := iam.AccessControlResponse{
+		GroupName: "users",
+		AllPermissions: []iam.Permission{{
+			PermissionLevel: "CAN_VIEW",
+			ForceSendFields: []string{"Inherited"},
+		}},
+	}
+	// The admins entry after a PUT that grants admins CAN_MANAGE.
+	pipelineAdminsGranted := iam.AccessControlResponse{
+		GroupName: "admins",
+		AllPermissions: append([]iam.Permission{{
+			PermissionLevel: "CAN_MANAGE",
+			ForceSendFields: []string{"Inherited"},
+		}}, pipelineAdmins.AllPermissions...),
+	}
 	// The entry that permissionsRequest's PATCH adds.
 	usersCanManage := iam.AccessControlResponse{
 		GroupName: "users",
@@ -196,55 +237,114 @@ func TestPermissionsNeverSet(t *testing.T) {
 	require.Equal(t, 0, spJob.StatusCode)
 	spPipeline := workspace.PipelineCreate(Request{Body: []byte(`{"name": "sp-pipeline"}`), Token: spToken})
 	require.Equal(t, 0, spPipeline.StatusCode)
+	setOwner := `{"user_name": "` + TestUser.UserName + `", "permission_level": "IS_OWNER"}`
 
 	tests := []struct {
 		name       string
 		objectType string
 		objectId   string
-		want       []iam.AccessControlResponse
+		// put and patch are the bodies of a PUT and a PATCH that the case sends, in that
+		// order and before its GET, when set.
+		put   string
+		patch string
+		want  []iam.AccessControlResponse
+		// patched is the ACL after the PATCH that permissionsRequest sends after the GET.
+		patched []iam.AccessControlResponse
 	}{
 		{
 			name:       "a job",
 			objectType: "jobs",
 			objectId:   strconv.FormatInt(createJob(t, workspace), 10),
-			want:       append([]iam.AccessControlResponse{userOwner}, defaultPermissions("jobs")...),
+			want:       []iam.AccessControlResponse{userOwner, jobAdmins},
+			patched:    []iam.AccessControlResponse{userOwner, usersCanManage, jobAdmins},
 		},
 		{
 			name:       "a pipeline",
 			objectType: "pipelines",
-			objectId:   createTestPipeline(t, workspace),
-			want:       []iam.AccessControlResponse{userOwner},
+			objectId:   createTestPipeline(t, workspace, "Test Pipeline"),
+			want:       []iam.AccessControlResponse{userOwner, pipelineAdmins},
+			patched:    []iam.AccessControlResponse{userOwner, usersCanManage, pipelineAdmins},
+		},
+		{
+			name:       "a pipeline after a PUT",
+			objectType: "pipelines",
+			objectId:   createTestPipeline(t, workspace, "put"),
+			put: `{"access_control_list": [` + setOwner +
+				`, {"group_name": "users", "permission_level": "CAN_VIEW"}]}`,
+			want:    []iam.AccessControlResponse{userOwner, usersCanView, pipelineAdmins},
+			patched: []iam.AccessControlResponse{userOwner, usersCanManage, pipelineAdmins},
+		},
+		{
+			name:       "a pipeline after a PUT that names admins",
+			objectType: "pipelines",
+			objectId:   createTestPipeline(t, workspace, "put-admins"),
+			put: `{"access_control_list": [` + setOwner +
+				`, {"group_name": "admins", "permission_level": "CAN_MANAGE"}]}`,
+			want:    []iam.AccessControlResponse{userOwner, pipelineAdminsGranted},
+			patched: []iam.AccessControlResponse{userOwner, pipelineAdminsGranted, usersCanManage},
+		},
+		{
+			name:       "a pipeline after a PATCH",
+			objectType: "pipelines",
+			objectId:   createTestPipeline(t, workspace, "patch"),
+			patch:      `{"access_control_list": [{"group_name": "users", "permission_level": "CAN_VIEW"}]}`,
+			want:       []iam.AccessControlResponse{userOwner, usersCanView, pipelineAdmins},
+			patched:    []iam.AccessControlResponse{userOwner, usersCanManage, pipelineAdmins},
+		},
+		{
+			name:       "a job after a PUT and a PATCH",
+			objectType: "jobs",
+			objectId:   strconv.FormatInt(createJob(t, workspace), 10),
+			put:        `{"access_control_list": [` + setOwner + `]}`,
+			patch:      `{"access_control_list": [{"group_name": "users", "permission_level": "CAN_VIEW"}]}`,
+			want:       []iam.AccessControlResponse{userOwner, usersCanView, jobAdmins},
+			patched:    []iam.AccessControlResponse{userOwner, usersCanManage, jobAdmins},
 		},
 		{
 			name:       "a service principal's job",
 			objectType: "jobs",
 			objectId:   strconv.FormatInt(spJob.Body.(jobs.CreateResponse).JobId, 10),
-			want:       append([]iam.AccessControlResponse{spOwner}, defaultPermissions("jobs")...),
+			want:       []iam.AccessControlResponse{spOwner, jobAdmins},
+			patched:    []iam.AccessControlResponse{spOwner, usersCanManage, jobAdmins},
 		},
 		{
 			name:       "a service principal's pipeline",
 			objectType: "pipelines",
 			objectId:   spPipeline.Body.(pipelines.CreatePipelineResponse).PipelineId,
-			want:       []iam.AccessControlResponse{spOwner},
+			want:       []iam.AccessControlResponse{spOwner, pipelineAdmins},
+			patched:    []iam.AccessControlResponse{spOwner, usersCanManage, pipelineAdmins},
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			var update Response
+			if tc.put != "" {
+				update = permissionsRequestWithBody(workspace, http.MethodPut, "",
+					tc.objectType, tc.objectId, "dbapi123", tc.put)
+				require.Equal(t, 0, update.StatusCode)
+			}
+			if tc.patch != "" {
+				update = permissionsRequestWithBody(workspace, http.MethodPatch, "",
+					tc.objectType, tc.objectId, "dbapi123", tc.patch)
+				require.Equal(t, 0, update.StatusCode)
+			}
+			if update.Body != nil {
+				assert.Equal(t, tc.want, update.Body.(iam.ObjectPermissions).AccessControlList)
+			}
 			get := permissionsRequest(workspace, http.MethodGet, "", tc.objectType, tc.objectId, "dbapi123")
 			require.Equal(t, 0, get.StatusCode)
-			acl := get.Body.(iam.ObjectPermissions).AccessControlList
-			assert.Equal(t, tc.want, acl)
+			assert.Equal(t, tc.want, get.Body.(iam.ObjectPermissions).AccessControlList)
 
 			patch := permissionsRequest(workspace, http.MethodPatch, "", tc.objectType, tc.objectId, "dbapi123")
 			require.Equal(t, 0, patch.StatusCode)
-			assert.Equal(t, append(slices.Clone(acl), usersCanManage), patch.Body.(iam.ObjectPermissions).AccessControlList)
+			assert.Equal(t, tc.patched, patch.Body.(iam.ObjectPermissions).AccessControlList)
 		})
 	}
 }
 
 // An app's grant on a job whose permissions were never set keeps the job's creator as
-// owner and the admins' entry. Dogfood lists the app's entry first (read 2026-12-17);
-// the test server appends it, as a PATCH does.
+// owner and the admins' entry, and names the app's service principal by its application
+// ID. Dogfood lists the app's entry first (read 2026-12-17); the test server appends it.
 func TestPermissionsOfJobThatAnAppReferences(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -296,7 +396,8 @@ func TestPermissionsOfJobThatAnAppReferences(t *testing.T) {
 						}},
 					},
 					{
-						ServicePrincipalName: "app-my-app",
+						ServicePrincipalName: app.Body.(apps.App).ServicePrincipalClientId,
+						DisplayName:          "app-my-app",
 						AllPermissions: []iam.Permission{{
 							PermissionLevel: tc.want,
 							ForceSendFields: []string{"Inherited"},
@@ -304,6 +405,94 @@ func TestPermissionsOfJobThatAnAppReferences(t *testing.T) {
 					},
 				},
 			}, get.Body)
+		})
+	}
+}
+
+// An app's grant and a job permission that names the app's client ID, as a bundle's does,
+// are one entry, so an app update replaces the PATCH's entry. The PATCH grants another
+// level than the app, so that the result shows the update wrote the entry.
+func TestPermissionsOfJobThatAnAppAndAPatchGrant(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	jobId := strconv.FormatInt(createJob(t, workspace), 10)
+	body := []byte(`{"name": "my-app", "resources": [{"name": "job", "job": {"id": "` + jobId + `", "permission": "CAN_MANAGE_RUN"}}]}`)
+
+	app := workspace.AppsUpsert(Request{URL: &url.URL{}, Body: body}, "")
+	require.Equal(t, 0, app.StatusCode)
+	clientId := app.Body.(apps.App).ServicePrincipalClientId
+
+	patchBody := `{"access_control_list": [{"service_principal_name": "` + clientId +
+		`", "permission_level": "CAN_VIEW"}]}`
+	patch := permissionsRequestWithBody(workspace, http.MethodPatch, "", "jobs", jobId,
+		"dbapi123", patchBody)
+	require.Equal(t, 0, patch.StatusCode)
+
+	update := workspace.AppsUpsert(Request{URL: &url.URL{}, Body: body}, "my-app")
+	require.Equal(t, 0, update.StatusCode)
+
+	get := permissionsRequest(workspace, http.MethodGet, "", "jobs", jobId, "dbapi123")
+	require.Equal(t, 0, get.StatusCode)
+	var servicePrincipals []iam.AccessControlResponse
+	for _, acl := range get.Body.(iam.ObjectPermissions).AccessControlList {
+		if acl.ServicePrincipalName != "" {
+			servicePrincipals = append(servicePrincipals, acl)
+		}
+	}
+	assert.Equal(t, []iam.AccessControlResponse{{
+		ServicePrincipalName: clientId,
+		DisplayName:          "app-my-app",
+		AllPermissions: []iam.Permission{{
+			PermissionLevel: "CAN_MANAGE_RUN",
+			ForceSendFields: []string{"Inherited"},
+		}},
+	}}, servicePrincipals)
+}
+
+// A PUT or a PATCH of a job's permissions that names an app's service principal by its
+// application ID shows the app's service principal name as the entry's display name, as
+// dogfood does (read 2026-12-18), and keeps a user's name as the user's display name.
+func TestPermissionsOfJobThatNameAnAppsServicePrincipal(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	app := workspace.AppsUpsert(Request{
+		URL:  &url.URL{},
+		Body: []byte(`{"name": "my-app"}`),
+	}, "")
+	require.Equal(t, 0, app.StatusCode)
+	clientId := app.Body.(apps.App).ServicePrincipalClientId
+	body := `{"access_control_list": [{"user_name": "` + TestUser.UserName +
+		`", "permission_level": "IS_OWNER"}, {"service_principal_name": "` + clientId +
+		`", "permission_level": "CAN_MANAGE_RUN"}]}`
+
+	want := []iam.AccessControlResponse{
+		{
+			UserName:    TestUser.UserName,
+			DisplayName: TestUser.UserName,
+			AllPermissions: []iam.Permission{{
+				PermissionLevel: "IS_OWNER",
+				ForceSendFields: []string{"Inherited"},
+			}},
+		},
+		{
+			ServicePrincipalName: clientId,
+			DisplayName:          "app-my-app",
+			AllPermissions: []iam.Permission{{
+				PermissionLevel: "CAN_MANAGE_RUN",
+				ForceSendFields: []string{"Inherited"},
+			}},
+		},
+		defaultPermissions("jobs")[0],
+	}
+	for _, method := range []string{http.MethodPut, http.MethodPatch} {
+		t.Run(method, func(t *testing.T) {
+			jobId := strconv.FormatInt(createJob(t, workspace), 10)
+			update := permissionsRequestWithBody(workspace, method, "", "jobs", jobId,
+				"dbapi123", body)
+			require.Equal(t, 0, update.StatusCode)
+
+			get := permissionsRequest(workspace, http.MethodGet, "", "jobs", jobId,
+				"dbapi123")
+			require.Equal(t, 0, get.StatusCode)
+			assert.Equal(t, want, get.Body.(iam.ObjectPermissions).AccessControlList)
 		})
 	}
 }
@@ -387,6 +576,119 @@ func TestPermissionsOfPipelineForGuest(t *testing.T) {
 				assert.Equal(t, guestName+" does not have Manage permissions on Pipeline with ID: "+pipelineId+". Please contact the owner or an administrator for access.", body["message"])
 			})
 		}
+	}
+}
+
+// Only an admin can move a pipeline's owner: a guest's PUT or PATCH that moves it gets the
+// API's 403 even when the guest owns the pipeline, while one that keeps the owner passes. A
+// refused request stores no ACL, so the guest, the pipeline's creator, stays its owner.
+func TestPipelineOwnerChangeForGuest(t *testing.T) {
+	const admin = UserNameTokenPrefix + "123"
+	const guest = GuestServicePrincipalTokenPrefix + "123"
+	guestKey := "sp:" + TestUserSP.UserName
+	moveOwner := `[{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, ` + guestEntry("CAN_MANAGE") + `]`
+	usersCanView := `{"group_name": "users", "permission_level": "CAN_VIEW"}`
+	// A stored ACL ends with the admins' inherited entry, as dogfood lists it.
+	const adminsCanManage = "group:admins CAN_MANAGE"
+
+	tests := []struct {
+		name        string
+		caller      string
+		method      string
+		acl         string
+		wantStatus  int
+		wantCode    string
+		wantMessage string
+		wantACL     []string
+	}{
+		{
+			name:        "a PUT that moves the owner",
+			caller:      guest,
+			method:      http.MethodPut,
+			acl:         moveOwner,
+			wantStatus:  403,
+			wantCode:    "PERMISSION_DENIED",
+			wantMessage: "Only admins can change pipeline owners. Please contact your Databricks administrator",
+		},
+		{
+			name:        "a PATCH that moves the owner",
+			caller:      guest,
+			method:      http.MethodPatch,
+			acl:         moveOwner,
+			wantStatus:  403,
+			wantCode:    "PERMISSION_DENIED",
+			wantMessage: "Only admins can change pipeline owners. Please contact your Databricks administrator",
+		},
+		{
+			name:    "a PUT that keeps the owner and adds a viewer",
+			caller:  guest,
+			method:  http.MethodPut,
+			acl:     `[` + guestEntry("IS_OWNER") + `, ` + usersCanView + `]`,
+			wantACL: []string{guestKey + " IS_OWNER", "group:users CAN_VIEW", adminsCanManage},
+		},
+		{
+			name:    "a PATCH that keeps the owner and adds a viewer",
+			caller:  guest,
+			method:  http.MethodPatch,
+			acl:     `[` + usersCanView + `]`,
+			wantACL: []string{guestKey + " IS_OWNER", "group:users CAN_VIEW", adminsCanManage},
+		},
+		{
+			// The backend checks the number of owners first.
+			name:        "a PATCH that adds a second owner",
+			caller:      guest,
+			method:      http.MethodPatch,
+			acl:         `[{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]`,
+			wantStatus:  400,
+			wantCode:    "INVALID_PARAMETER_VALUE",
+			wantMessage: "The pipeline must have exactly one owner.",
+		},
+		{
+			name:    "a PUT that moves the owner, from the primary identity",
+			caller:  admin,
+			method:  http.MethodPut,
+			acl:     moveOwner,
+			wantACL: []string{"user:alpha@example.com IS_OWNER", guestKey + " CAN_MANAGE", adminsCanManage},
+		},
+		{
+			name:    "a PATCH that moves the owner, from the primary identity",
+			caller:  admin,
+			method:  http.MethodPatch,
+			acl:     moveOwner,
+			wantACL: []string{guestKey + " CAN_MANAGE", "user:alpha@example.com IS_OWNER", adminsCanManage},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			workspace := NewFakeWorkspace("http://test", admin)
+			created := workspace.PipelineCreate(Request{Body: []byte(`{"name": "p"}`), Token: guest})
+			require.Equal(t, 0, created.StatusCode)
+			pipelineId := created.Body.(pipelines.CreatePipelineResponse).PipelineId
+
+			req := Request{
+				Body:  []byte(`{"access_control_list": ` + tc.acl + `}`),
+				Vars:  map[string]string{"object_type": "pipelines", "object_id": pipelineId},
+				Token: tc.caller,
+			}
+			var response Response
+			if tc.method == http.MethodPut {
+				response = workspace.SetPermissions(req).(Response)
+			} else {
+				response = workspace.UpdatePermissions(req).(Response)
+			}
+			assert.Equal(t, tc.wantStatus, response.StatusCode)
+			if tc.wantStatus != 0 {
+				assert.Equal(t, map[string]string{"error_code": tc.wantCode, "message": tc.wantMessage}, response.Body)
+			}
+
+			var stored []string
+			for _, acl := range workspace.Permissions["/pipelines/"+pipelineId].AccessControlList {
+				for _, permission := range acl.AllPermissions {
+					stored = append(stored, aclPrincipalKey(acl)+" "+string(permission.PermissionLevel))
+				}
+			}
+			assert.Equal(t, tc.wantACL, stored)
+		})
 	}
 }
 

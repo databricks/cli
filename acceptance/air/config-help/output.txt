@@ -26,6 +26,11 @@ Examples:
   # Validate the config against the workspace without submitting
   databricks air run -f workload.yaml --dry-run
 
+  # Validate the config with an override and an idempotency key
+  databricks air run -f workload.yaml --dry-run \
+    --override compute.accelerator_type=GPU_1xH100 \
+    --idempotency-key training-v1
+
   # Try a different GPU without editing the file
   databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100
 
@@ -47,7 +52,7 @@ Global Flags:
 
 >>> [CLI] air run -h config
 config
-  Workload YAML schema. For details on a field, pass its path to -h, for example:
+  Workload YAML schema. For a field's full description and any documented constraints, pass its path to -h as shown below.
 
     databricks air run -h config.compute.accelerator_type
 
@@ -63,7 +68,7 @@ config
   Workload:
     experiment_name              (required) Name of the experiment.
     compute                      (required) Which accelerators to run on and how many.
-    command                      (required unless containers is set) Shell command that starts the workload.
+    command                      (required unless containers is set) Shell command run with bash -euo pipefail to start the workload.
     environment                  Python dependencies, runtime version, or a Unity Catalog image for a single-command run.
     containers                   Rank-partitioned containers for heterogeneous workloads.
     env_variables                Plain environment variables, as NAME: value.
@@ -110,13 +115,42 @@ Let a coding agent write this YAML for you with the databricks-ai-runtime skill:
   (add --scope project to install into the current project)
   https://github.com/databricks/databricks-agent-skills/tree/main/skills/databricks-ai-runtime
 
+=== command execution options
+
+>>> [CLI] air run -h config.command
+config.command
+  Shell command run with bash -euo pipefail to start the workload. Mutually exclusive with containers. Max 1000 lines; move longer logic into a script under code_source.
+
+  Type:     string
+  Required: unless containers is set
+
+>>> [CLI] air run -h config.containers
+config.containers
+  Rank-partitioned containers for heterogeneous workloads. Mutually exclusive with command.
+
+  Fields:
+    name                   (required) Unique container name: 1–32 lowercase letters, digits, or hyphens; start with a letter and end with a letter or digit.
+    command                (required) Shell command run with bash -euo pipefail on every rank assigned to this container.
+    ranks                  (required) Zero-based node ranks assigned to this container.
+    unity_catalog_image    (required) Unity Catalog image as <catalog>.<schema>.<image>:<tag>.
+    environment_variables  Environment variables scoped to this container.
+
+For details on a field, run "databricks air run -h config.containers.<field>".
+
+>>> [CLI] air run -h config.containers.command
+config.containers.command
+  Shell command run with bash -euo pipefail on every rank assigned to this container.
+
+  Type:     string
+  Required: yes
+
 === nested object lists its fields
 
 >>> [CLI] air run -h config.compute
 config.compute
   Which accelerators to run on and how many.
 
-  Supported accelerator types:
+  Supported accelerator types in this workspace:
     GPU_1xA10 - 1 accelerator per node
     GPU_1xH100 - 1 accelerator per node
     GPU_8xH100 - 8 accelerators per node
@@ -187,7 +221,7 @@ config.environment.version
 config.compute.accelerator_type
   Which accelerator to run on, e.g. GPU_1xA10. Matched case-sensitively.
 
-  Supported accelerator types:
+  Supported accelerator types in this workspace:
     GPU_1xA10 - 1 accelerator per node
     GPU_1xH100 - 1 accelerator per node
     GPU_8xH100 - 8 accelerators per node
@@ -200,7 +234,7 @@ config.compute.accelerator_type
 config.compute.num_accelerators
   Total number of GPUs to allocate. Must be a positive multiple of the per-node GPU count. Single-node types require exactly that count.
 
-  Supported num_accelerators by accelerator type:
+  Supported num_accelerators by accelerator type in this workspace:
     GPU_1xA10 - positive integers (1, 2, 3, ...)
     GPU_1xH100 - 1
     GPU_8xH100 - multiples of 8 (8, 16, 24, ...)
@@ -220,7 +254,7 @@ config.code_source
   Local code to upload and make available to the run.
 
   Fields:
-    root_path      (required when code_source is set) Root of the code source to archive.
+    root_path      (required when code_source is set) Code directory to archive, with relative paths resolved from the workload YAML's directory.
     remote_volume  Volume to upload the archive to.
     git            Pin the snapshot to a specific git revision.
     include_paths  Restrict the archive to these paths, relative to root_path and without "..".
@@ -240,7 +274,7 @@ config.code_source.git.remote
 
 >>> [CLI] air run -h config.code_source.root_path
 config.code_source.root_path
-  Root of the code source to archive. A git-pinned subdirectory packages only that subtree.
+  Code directory to archive, with relative paths resolved from the workload YAML's directory. A git-pinned subdirectory packages only that subtree.
 
   Type:     string
   Required: when code_source is set
@@ -251,7 +285,7 @@ config.code_source.root_path
 config.compute.num_accelerators
   Total number of GPUs to allocate. Must be a positive multiple of the per-node GPU count. Single-node types require exactly that count.
 
-  Supported num_accelerators by accelerator type:
+  Supported num_accelerators by accelerator type in this workspace:
     GPU_1xA10 - positive integers (1, 2, 3, ...)
     GPU_1xH100 - 1
     GPU_8xH100 - multiples of 8 (8, 16, 24, ...)

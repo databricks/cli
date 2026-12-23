@@ -13,6 +13,11 @@ Resources:
   Postgres databases:
     database1:
       Name: projects/test-project/branches/main/databases/test-database
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases?w=[WORKSPACE_ID]
+
+>>> [CLI] bundle open database1
+Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases?w=[WORKSPACE_ID]
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases?w=[WORKSPACE_ID]
 
 >>> [CLI] bundle deployment unbind database1
 
@@ -26,3 +31,4 @@ Resources:
   Postgres databases:
     database1:
       Name: 
+      URL:  (not deployed)

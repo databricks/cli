@@ -18,6 +18,21 @@ sync_once
 trace remote_tree
 trace snapshot_files
 
+# A tool that keeps mtimes (cp -p, rsync -t, unzip) changes the type without a
+# newer mtime: the notebook must still be replaced by the plain file.
+title "Turn a notebook into a plain Python file with the same mtime"
+echo "# Databricks notebook source" > src/baz.py
+set_mtime "2026-01-01 00:04:00.0" src/baz.py
+sync_once
+trace remote_tree
+echo "# Same mtime, no longer a notebook" > src/baz.py
+set_mtime "2026-01-01 00:04:00.0" src/baz.py
+sync_once
+trace remote_tree
+trace remote_content baz.py
+rm src/baz.py
+sync_once
+
 title "Plain Python file"
 touch src/bar.py
 set_mtime "2026-01-01 00:02:00.0" src/bar.py

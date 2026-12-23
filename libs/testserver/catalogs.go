@@ -59,13 +59,14 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 		CreatedAt:    nowMilli(),
 		CreatedBy:    s.CurrentUser().UserName,
 		UpdatedBy:    s.CurrentUser().UserName,
-		MetastoreId:  nextUUID(),
+		MetastoreId:  TestMetastore.MetastoreId,
 		Owner:        s.CurrentUser().UserName,
 		CatalogType:  catalog.CatalogTypeManagedCatalog,
 		// UC defaults a new catalog to OPEN; isolation_mode is only settable on update.
 		IsolationMode: catalog.CatalogIsolationModeOpen,
 	}
 	catalogInfo.UpdatedAt = catalogInfo.CreatedAt
+	catalogInfo.EffectivePredictiveOptimizationFlag = catalogPredictiveOptimization(catalogInfo)
 	if catalogInfo.Properties == nil && createRequest.Name == catalogNameManagedDefaults {
 		// Mirror UC: managed system defaults are populated when the user sets none.
 		catalogInfo.Properties = map[string]string{
@@ -83,6 +84,15 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 	return Response{
 		Body: catalogInfo,
 	}
+}
+
+// catalogPredictiveOptimization is the flag of c: its own setting when it sets one, which
+// UC reports without inherited_from fields, and the metastore's otherwise.
+func catalogPredictiveOptimization(c catalog.CatalogInfo) *catalog.EffectivePredictiveOptimizationFlag {
+	if setsPredictiveOptimization(c.EnablePredictiveOptimization) {
+		return &catalog.EffectivePredictiveOptimizationFlag{Value: c.EnablePredictiveOptimization}
+	}
+	return metastorePredictiveOptimization()
 }
 
 func (s *FakeWorkspace) CatalogsList(req Request) Response {
@@ -130,12 +140,23 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 
 		// Delete the old entry and create with new name
 		delete(s.Catalogs, name)
+		s.moveGrants("catalog", name, updateRequest.NewName)
 		s.moveCatalogChildren(name, updateRequest.NewName)
 		name = updateRequest.NewName
 	}
 
 	existing.UpdatedAt = nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
+	existing.EffectivePredictiveOptimizationFlag = catalogPredictiveOptimization(existing)
+
+	// A schema that inherits predictive optimization follows its catalog's setting and name.
+	for key, schema := range s.Schemas {
+		if schema.CatalogName != name {
+			continue
+		}
+		schema.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(schema, existing)
+		s.Schemas[key] = schema
+	}
 
 	s.Catalogs[name] = existing
 	return Response{
@@ -143,9 +164,16 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	}
 }
 
-// moveCatalogChildren mirrors UC, where the schemas, tables, volumes, functions, connections, registered models and secrets of a renamed catalog move with it.
+// moveCatalogChildren moves a renamed catalog's classification config, schemas,
+// tables, volumes, functions, connections, registered models and secrets with it.
 func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName string) {
+	if config, ok := s.CatalogConfigs[oldCatalogName]; ok {
+		delete(s.CatalogConfigs, oldCatalogName)
+		config.Name = "catalogs/" + newCatalogName + "/config"
+		s.CatalogConfigs[newCatalogName] = config
+	}
 	s.moveConnections(oldCatalogName+".", newCatalogName+".")
+	s.moveGrantsUnder(oldCatalogName+".", newCatalogName+".")
 	for key, schema := range s.Schemas {
 		if !strings.EqualFold(schema.CatalogName, oldCatalogName) {
 			continue
@@ -173,7 +201,7 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 		delete(s.Tables, key)
 		table.CatalogName = newCatalogName
 		table.FullName = newCatalogName + "." + table.SchemaName + "." + table.Name
-		s.Tables[strings.ToLower(table.FullName)] = table
+		s.putTable(table)
 	}
 	for key, function := range s.Functions {
 		if !strings.EqualFold(function.CatalogName, oldCatalogName) {
@@ -202,7 +230,9 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 	}
 }
 
-// CatalogsDelete mirrors UC, where deleting a catalog with force deletes its schemas, tables, volumes, functions, connections, registered models and secrets too.
+// CatalogsDelete always removes the catalog's classification config. With force it
+// also removes schemas, tables, volumes, functions, connections, registered models
+// and secrets.
 func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 	defer s.LockUnlock()()
 
@@ -210,6 +240,8 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 		return Response{StatusCode: http.StatusNotFound}
 	}
 	delete(s.Catalogs, name)
+	delete(s.CatalogConfigs, name)
+	delete(s.Grants, grantsKey("catalog", name))
 	if req.URL.Query().Get("force") == "true" {
 		for key, schema := range s.Schemas {
 			if strings.EqualFold(schema.CatalogName, name) {
@@ -232,6 +264,7 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 			}
 		}
 		s.deleteConnections(name + ".")
+		s.deleteGrantsUnder(name + ".")
 		for key, model := range s.RegisteredModels {
 			if strings.EqualFold(model.CatalogName, name) {
 				delete(s.RegisteredModels, key)

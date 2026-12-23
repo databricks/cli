@@ -1,0 +1,19 @@
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+
+# The test server models no purge.
+[[Server]]
+Pattern = "POST /api/2.0/feature-engineering/features:purgeFeatureEntities"
+Response.Body = '{"name": "operations/op-1", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/feature-engineering/operations/op-1"
+Response.Body = '''
+{
+  "name": "operations/op-1",
+  "done": true,
+  "response": {
+    "state": "SUCCEEDED",
+    "results": [{"feature": "main.myschema.feat", "offline_state": "SUCCEEDED", "online_state": "NOT_APPLICABLE"}]
+  }
+}
+'''

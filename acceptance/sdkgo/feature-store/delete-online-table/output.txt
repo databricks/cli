@@ -1,0 +1,17 @@
+
+>>> [CLI] feature-store delete-online-table main.sales.online_orders
+
+>>> musterr [CLI] feature-store delete-online-table main.sales.online_orders
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-store
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-store/online-tables/main.sales.online_orders"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-store/online-tables/main.sales.online_orders"
+}

@@ -1,0 +1,11 @@
+$CLI recipients create buyer TOKEN --comment "Sales team" > LOG.buyer
+ID=aws:us-east-1:0b13dffd-7225-4b28-9a68-aa657601bd60
+$CLI recipients create east DATABRICKS --data-recipient-global-metastore-id "$ID" \
+  > LOG.east
+rm -f "$OUT_REQUESTS"
+
+trace $CLI recipients list --max-results 1 -o json
+trace $CLI recipients list --data-recipient-global-metastore-id "$ID"
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/recipients

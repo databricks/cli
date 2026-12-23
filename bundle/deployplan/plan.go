@@ -328,9 +328,12 @@ type ChangeDesc struct {
 	// or that follows a parent's rename: applying it may give the resource a new ID.
 	ChangesID bool   `json:"changes_id,omitempty"`
 	Reason    string `json:"reason,omitempty"`
-	Old       any    `json:"old,omitempty"`
-	New       any    `json:"new,omitempty"`
-	Remote    any    `json:"remote,omitempty"`
+	// ReasonDetails says more about Reason where the planner knows more, such as which
+	// cluster policy supplies a value skipped as ReasonSetByPolicy.
+	ReasonDetails string `json:"reason_details,omitempty"`
+	Old           any    `json:"old,omitempty"`
+	New           any    `json:"new,omitempty"`
+	Remote        any    `json:"remote,omitempty"`
 }
 
 // Possible values for Reason field
@@ -344,10 +347,20 @@ const (
 	// Remote always appears nil, so treat the absence as a no-op when there is no local change.
 	ReasonMissingInRemote = "missing_in_remote"
 	// ReasonRemoteAddition: the field is a remote-only addition (absent from config, present
-	// in the remote) inside an object whose gate is set (e.g. a cluster with a policy_id). The
-	// backend may extend such an object beyond what the bundle declares, so the addition is not
-	// treated as drift. We do not attribute the value to any particular source.
+	// in the remote) inside an object whose gate is set. The backend may extend such an object
+	// beyond what the bundle declares, so the addition is not treated as drift. We do not
+	// attribute the value to any particular source: on a cluster with a policy_id it is the
+	// reason only when the value cannot be checked against the policy: the policy cannot be
+	// read, its ID is still an unresolved ${...} reference, or the field is libraries, which a
+	// policy lists outside its definition.
 	ReasonRemoteAddition = "remote_addition"
+	// ReasonSetByPolicy: a remote-only value inside a cluster spec that the spec's cluster
+	// policy supplies: a "fixed" element, or a "defaultValue" one with
+	// apply_policy_default_values set. ReasonDetails names the policy and the element kind:
+	// "policy [fixed|default] [key=<name>] id=<policy id>", where the kind is left out when the
+	// value's parts come from several kinds or from backend defaults, and key is the policy's
+	// name in the bundle when the bundle manages it.
+	ReasonSetByPolicy = "set_by_policy"
 	// ReasonImmutableBackendValue: an immutable (recreate_on_changes) field the config never
 	// set but the backend populated (old and new nil, remote set). It is left in place rather
 	// than recreated - the user does not manage it and the value cannot be changed anyway.

@@ -24,8 +24,7 @@ project_name [dbt_project]: my_dbt_sql
 
 Select a SQL warehouse to use during development (you can change this in databricks.yml later).
 Search: █
-? warehouse
-:
+? warehouse:
   ● Shared Warehouse serverless [DEFAULT] (f00dcafe)
   ○ Starter Warehouse pro
 --- end snapshot ---
@@ -42,8 +41,7 @@ project_name [dbt_project]: my_dbt_sql
 
 Select a SQL warehouse to use during development (you can change this in databricks.yml later).
 Search: █
-? warehouse
-:
+? warehouse:
   ● Shared Warehouse serverless [DEFAULT]
   ○ Starter Warehouse pro (deadbeef)
 --- end snapshot ---

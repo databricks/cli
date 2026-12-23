@@ -329,6 +329,20 @@ func (s *FakeWorkspace) validateSawtoothMaterializedFeatures(
 func (s *FakeWorkspace) MaterializationSetsCreate(req Request) Response {
 	defer s.LockUnlock()()
 
+	// A repeat with the request_id of an earlier create gets that create's response, as the
+	// endpoint's idempotency token promises.
+	requestID := req.URL.Query().Get("request_id")
+	if previous, ok := s.MaterializationSetCreates[requestID]; ok && requestID != "" {
+		return previous
+	}
+	response := s.createMaterializationSet(req)
+	if requestID != "" {
+		s.MaterializationSetCreates[requestID] = response
+	}
+	return response
+}
+
+func (s *FakeWorkspace) createMaterializationSet(req Request) Response {
 	var set ml.MaterializationSet
 	if err := json.Unmarshal(req.Body, &set); err != nil {
 		return materializationSetInternalError(err)
@@ -672,7 +686,8 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 					"set, and feature '%s' does not match any member of this set. Recreate the "+
 					"set instead.", member.FeatureName))
 		}
-		if isCronScheduleChangeRequested(member.CronScheduleTrigger, stored.CronScheduleTrigger) {
+		if (member.ExternalTrigger != nil) != (stored.ExternalTrigger != nil) ||
+			isCronScheduleChangeRequested(member.CronScheduleTrigger, stored.CronScheduleTrigger) {
 			return materializedFeatureFieldCannotBeChanged(member.FeatureName,
 				stored.MaterializedFeatureId, "trigger")
 		}

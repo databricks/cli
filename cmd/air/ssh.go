@@ -39,6 +39,10 @@ const (
 	// Set only without --time-limit: how long the server waits after its last client disconnects
 	// before it shuts down, which ends the run, as `ssh connect`'s server does.
 	sshShutdownDelayEnvVar = "DATABRICKS_AIR_SSH_SHUTDOWN_DELAY_SECONDS"
+	// Tells the launcher this CLI's server can serve a multi-node session: it passes a connection
+	// on to the node asked for, and only node 0 creates the host key. The launcher refuses a
+	// multi-node session without it, since an older server can do neither.
+	sshMultiNodeEnvVar = "DATABRICKS_AIR_SSH_MULTI_NODE"
 )
 
 // sshSetupCommand is the command.sh an `air ssh` run uploads and submits. It runs on the node as
@@ -111,6 +115,10 @@ type SSHServer struct {
 	Version string
 	// The server was started by an earlier session, whose stored key pair it authorized.
 	Reconnect bool
+	// The node of a multi-node session to connect to. ChooseNode, when set, picks it instead once
+	// the server reports more than one node; otherwise this node is used as it is.
+	Node       int
+	ChooseNode func(ctx context.Context, nodeCount int) (int, error)
 }
 
 // libsSSHTunnel is the tunnel `air ssh` uses: the attach hook in libs/ssh.
@@ -151,6 +159,8 @@ func attachOptions(s SSHServer) sshcmd.AttachOptions {
 		SkipSettingsCheck: s.SkipSettingsCheck,
 		ServerVersion:     s.Version,
 		Reconnect:         s.Reconnect,
+		Node:              s.Node,
+		ChooseNode:        s.ChooseNode,
 	}
 }
 
@@ -166,6 +176,7 @@ func newSSHCommand(tunnel SSHTunnel) *cobra.Command {
 		skipSettings   bool
 		releasesDir    string
 		autoApprove    bool
+		node           int
 	)
 	cmd := &cobra.Command{
 		Use:   "ssh (-f FILE | --run RUN_ID) [-- SSH_ARGS...]",
@@ -223,6 +234,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 	cmd.Flags().StringVar(&releasesDir, "releases-dir", "", "Directory with locally built server binaries to upload, as for ssh connect")
 	_ = cmd.Flags().MarkHidden("releases-dir")
 	cmd.Flags().BoolVar(&autoApprove, "auto-approve", false, "Skip confirmation prompts, installing IDE extensions and applying IDE settings without asking")
+	cmd.Flags().IntVar(&node, "node", 0, "Node of a multi-node session to connect to, numbered as in air logs --node")
 
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		// Checked here rather than as a cobra flag group, whose message names neither use.
@@ -257,6 +269,9 @@ A run that stays up ends at its time limit; cancel it sooner with:
 		if ide != "" && len(args) > 0 {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, sshcmd.ErrArgsWithIDE)
 		}
+		if node < 0 {
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, fmt.Errorf("--node must not be negative, got %d", node))
+		}
 		if cmd.Flags().Changed("run") {
 			if err := checkReconnectFlags(cmd, runID, startupTimeout); err != nil {
 				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
@@ -270,6 +285,8 @@ A run that stays up ends at its time limit; cancel it sooner with:
 				Args:              args,
 				AutoApprove:       autoApprove,
 				SkipSettingsCheck: skipSettings,
+				Node:              node,
+				ChooseNode:        nodeChooser(cmd, args),
 			})
 		}
 		cfg, err := loadSSHRunConfig(ctx, file, overrides)
@@ -283,7 +300,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 		if err := makeInteractive(cfg, session, build.GetInfo().Version, timeLimit, startupTimeout); err != nil {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
-		if msg := missingTorchWarning(ctx, cfg, file); msg != "" {
+		if msg := missingTorchWarning(ctx, cfg, newCodeSourceScan(cfg, file)); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
 
@@ -296,6 +313,8 @@ A run that stays up ends at its time limit; cancel it sooner with:
 			ReleasesDir:       releasesDir,
 			AutoApprove:       autoApprove,
 			SkipSettingsCheck: skipSettings,
+			Node:              node,
+			ChooseNode:        nodeChooser(cmd, args),
 			// Zero leaves the limit to the server and sends the idle delay, as when unset.
 			TimeLimitSet: timeLimit > 0,
 		}
@@ -427,6 +446,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	}
 	sub.submitted(ctx, runID, dashboardURL)
 
+	recordPickedNode(&server)
 	err = tunnel.Connect(ctx, w, server)
 	if err != nil && tunnel.NotConnected(err) {
 		// Nobody reached the session, so don't leave its GPUs up until the time limit, or its
@@ -437,7 +457,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 			tunnel.DeleteScope(ctx, w, scope)
 			tunnel.DeleteLocal(ctx, server.Session)
 		}
-		if ctx.Err() != nil {
+		if interrupted(ctx, err) {
 			cmdio.LogString(ctx, interruptedBeforeConnect)
 			return root.ErrAlreadyPrinted
 		}
@@ -445,28 +465,49 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	}
 	// As with `ssh connect`, leaving cancels nothing: the run ends at its time limit or, with no
 	// --time-limit, when its server has had no client for the idle delay.
-	reportRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet)
+	reportRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet, server.Node)
 	return err
+}
+
+// recordPickedNode makes the node server.ChooseNode picks also server.Node, so the reconnect hint
+// printed after the session names the node the user picked, not node 0.
+func recordPickedNode(server *SSHServer) {
+	choose := server.ChooseNode
+	if choose == nil {
+		return
+	}
+	server.ChooseNode = func(ctx context.Context, nodeCount int) (int, error) {
+		node, err := choose(ctx, nodeCount)
+		if err == nil {
+			server.Node = node
+		}
+		return node, err
+	}
 }
 
 // reportRunStillUp says how to stop a run that is still up, and how to reconnect to it, and
 // reports whether the run is up. As with `ssh connect`, the run outlives the session. Only worth
 // saying while it is up.
 // ide is the session's IDE, or empty for a terminal.
-func reportRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64, ide string, timeLimitSet bool) {
+func reportRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64, ide string, timeLimitSet bool, node int) {
 	if runStillUp(ctx, w, runID) {
-		printRunStillUp(ctx, w, runID, ide, timeLimitSet)
+		printRunStillUp(ctx, w, runID, ide, timeLimitSet, node)
 	}
 }
 
-// printRunStillUp prints how to stop a run known to be up, and how to reconnect to it.
-func printRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64, ide string, timeLimitSet bool) {
+// printRunStillUp prints how to stop a run known to be up, and how to reconnect to it. The
+// reconnect command names node when it isn't 0, so it reaches the node the session was on.
+func printRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64, ide string, timeLimitSet bool, node int) {
 	id := strconv.FormatInt(runID, 10)
 	cmdio.LogString(ctx, runStaysUpHint(timeLimitSet)+" To stop it now: "+airCancelCommand(w.Config.Profile, id))
-	reconnect := "To reconnect: " + airSSHCommand(w.Config.Profile, "--run", id)
+	args := []string{"--run", id}
+	if node > 0 {
+		args = append(args, "--node", strconv.Itoa(node))
+	}
+	reconnect := "To reconnect: " + airSSHCommand(w.Config.Profile, args...)
 	if ide != "" {
 		// The IDE reconnects through its own ProxyCommand; --run with no --ide opens a terminal.
-		reconnect = "To reconnect, open the IDE again. For a terminal: " + airSSHCommand(w.Config.Profile, "--run", id)
+		reconnect = "To reconnect, open the IDE again. For a terminal: " + airSSHCommand(w.Config.Profile, args...)
 	}
 	cmdio.LogString(ctx, reconnect)
 }
@@ -527,9 +568,10 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 	}
 	// Unlike a first session, a reconnect never cancels its run, whether it connected or not:
 	// another session, an IDE window or a terminal elsewhere, may still be using it.
+	recordPickedNode(&server)
 	err = tunnel.Connect(ctx, w, server)
 	// As in runSSHSession, an interrupt before anything connected is reported as such.
-	if err != nil && tunnel.NotConnected(err) && ctx.Err() != nil {
+	if err != nil && tunnel.NotConnected(err) && interrupted(ctx, err) {
 		cmdio.LogString(ctx, interruptedBeforeConnect)
 		return root.ErrAlreadyPrinted
 	}
@@ -541,7 +583,7 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 	// The hints are for a run a session reached and that is still up; a reconnect that never
 	// connected (no key pair in the session's scope, a refused check) ends with its error alone.
 	if up && (err == nil || !tunnel.NotConnected(err)) {
-		printRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet)
+		printRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet, server.Node)
 	}
 	// Once the run is over, this machine's copy of the session's key pair, known_hosts file and SSH
 	// config host serves nothing. A later cleanup here could miss them: whichever machine launches
@@ -730,7 +772,7 @@ func makeInteractive(cfg *runConfig, session, version string, timeLimit, startup
 	if startupTimeout <= 0 {
 		return fmt.Errorf("--startup-timeout must be positive, got %s", startupTimeout)
 	}
-	for _, name := range []string{sshSessionIDEnvVar, sshCLIVersionEnvVar, sshShutdownDelayEnvVar} {
+	for _, name := range []string{sshSessionIDEnvVar, sshCLIVersionEnvVar, sshShutdownDelayEnvVar, sshMultiNodeEnvVar} {
 		if _, ok := cfg.EnvVariables[name]; ok {
 			return fmt.Errorf("env_variables cannot set %s: air ssh sets it", name)
 		}
@@ -746,6 +788,7 @@ func makeInteractive(cfg *runConfig, session, version string, timeLimit, startup
 	}
 	cfg.EnvVariables[sshSessionIDEnvVar] = session
 	cfg.EnvVariables[sshCLIVersionEnvVar] = version
+	cfg.EnvVariables[sshMultiNodeEnvVar] = "1"
 	if timeLimit == 0 {
 		cfg.EnvVariables[sshShutdownDelayEnvVar] = strconv.Itoa(int(sshcmd.DefaultShutdownDelay.Seconds()))
 	}

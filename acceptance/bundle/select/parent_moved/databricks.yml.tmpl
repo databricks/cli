@@ -1,0 +1,23 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  catalogs:
+    catalog1:
+      name: test_catalog_$UNIQUE_NAME
+  schemas:
+    schema1:
+      catalog_name: ${resources.catalogs.catalog1.name}
+      name: myschema1
+    schema2:
+      catalog_name: ${resources.catalogs.catalog1.name}
+      name: myschema2
+    schema3:
+      catalog_name: ${resources.catalogs.catalog1.name}
+      name: myschema3
+      comment: before
+  volumes:
+    volume1:
+      catalog_name: ${resources.catalogs.catalog1.name}
+      schema_name: ${resources.schemas.schema1.name}
+      name: myvolume

@@ -2,12 +2,15 @@ package dresources
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
 
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
@@ -22,6 +25,7 @@ var permissionResourceToObjectType = map[string]string{
 	"dashboards":              "/dashboards/",
 	"genie_spaces":            "/genie/",
 	"genie_agents":            "/genie/",
+	"zero_ops_agents":         "/zero-ops-agents/",
 	"database_instances":      "/database-instances/",
 	"postgres_projects":       "/database-projects/",
 	"jobs":                    "/jobs/",
@@ -200,6 +204,13 @@ func (r *ResourcePermissions) DoRead(ctx context.Context, id string) (*Permissio
 		RequestObjectType: extractedType,
 	})
 	if err != nil {
+		// The permissions endpoint also returns 403 for a missing ZeroOps agent.
+		if extractedType == "zero-ops-agents" && errors.Is(err, apierr.ErrPermissionDenied) {
+			agent := ResourceZeroOpsAgent{client: r.client}
+			if _, readErr := agent.getAgent(ctx, extractedID); apierr.IsMissing(readErr) {
+				return nil, readErr
+			}
+		}
 		return nil, err
 	}
 
@@ -229,7 +240,8 @@ func (r *ResourcePermissions) DoRead(ctx context.Context, id string) (*Permissio
 // DoCreate calls https://docs.databricks.com/api/workspace/jobs/setjobpermissions.
 func (r *ResourcePermissions) DoCreate(ctx context.Context, newState *PermissionsState) (string, *PermissionsState, error) {
 	// should we remember the default here?
-	_, err := r.DoUpdate(ctx, newState.ObjectID, newState, nil)
+	// Create repeats the PUT on a retrySafe error, so the transport leaves the PUT to it.
+	_, err := r.DoUpdate(retry.WithWritesRetried(ctx), newState.ObjectID, newState, nil)
 	if err != nil {
 		// Permissions Set is idempotent (PUT), so retrying on transient errors is safe.
 		return "", nil, retrySafe(err)
@@ -272,7 +284,8 @@ func (r *ResourcePermissions) DoUpdate(ctx context.Context, _ string, newState *
 		AccessControlList: acl,
 	})
 
-	return nil, err
+	// The PUT replaces the whole list, so repeating it leaves the same permissions.
+	return nil, retrySafe(err)
 }
 
 // ResourcePermissions intentionally implements no DoDelete (deleting is a state-only

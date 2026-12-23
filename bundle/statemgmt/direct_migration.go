@@ -221,7 +221,7 @@ func checkPlanOnTempState(ctx context.Context, b *bundle.Bundle, tempStatePath s
 		return nil, safeerr.Errorf("opening migrated state for plan check: %w", err)
 	}
 
-	plan, err := planBundle.CalculatePlan(planCtx, b.WorkspaceClient(ctx), cfg)
+	plan, err := planBundle.CalculatePlan(planCtx, b.WorkspaceClient(ctx), cfg, nil)
 	if err != nil {
 		// The plan reports why a resource failed through planCtx and returns only "planning
 		// failed"; keep the first reason in the safe message, which is what telemetry gets.
