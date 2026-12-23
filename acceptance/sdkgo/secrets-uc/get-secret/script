@@ -1,4 +1,5 @@
-$CLI secrets-uc create-secret key main default example --comment "API key" > LOG.key
+$CLI secrets-uc create-secret key main default initial --comment "API key" > LOG.key
+$CLI secrets-uc update-secret main.default.key value key main default example > LOG.update
 rm -f "$OUT_REQUESTS"
 
 trace $CLI secrets-uc get-secret main.default.key
