@@ -44,6 +44,8 @@ EnvMatrix.INPUT_CONFIG = ["job.yml.tmpl"]
 """
 "acceptance/bundle/invariant/no_drift/test.toml" = 'EnvMatrix.READPLAN = ["", "1"]'
 "acceptance/bundle/invariant/workers/worker.py" = ""
+"acceptance/bundle/invariant/DESIGN.md" = ""
+"acceptance/bundle/invariant/no_drift/README.md" = ""
 
 "acceptance/bundle/script.prepare" = ""
 "acceptance/bin/helper.py" = ""
@@ -124,6 +126,11 @@ CloudRun = true
 Name = "file the invariant suites share"
 Changed = ["acceptance/bundle/invariant/workers/worker.py"]
 CloudRun = true
+
+[[Cases]]
+Name = "docs of the invariant suites"
+Changed = ["acceptance/bundle/invariant/DESIGN.md", "acceptance/bundle/invariant/no_drift/README.md"]
+CloudRun = false
 
 [[Cases]]
 Name = "test.toml turns off the cloud run that one above it enables"

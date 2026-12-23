@@ -673,8 +673,9 @@ func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]i
 		// INPUT_CONFIG changes; ignore it so a regenerated matrix does not unlock all
 		// variants of every invariant subdir. The test.toml beside it is hand-written, so
 		// it is a fixture like any other.
+		// Docs there (DESIGN.md, README.md) run in no suite.
 		if strings.HasPrefix(path, acceptanceDirPrefix+invariantDirPrefix) {
-			if filepath.Base(path) == internal.MaterializedConfigFile {
+			if filepath.Base(path) == internal.MaterializedConfigFile || strings.HasSuffix(path, ".md") {
 				continue
 			}
 		}

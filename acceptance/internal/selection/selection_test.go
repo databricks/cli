@@ -276,6 +276,18 @@ func TestFromDiffInvariantTestToml(t *testing.T) {
 	assert.Empty(t, result.Tests())
 }
 
+func TestFromDiffInvariantDocs(t *testing.T) {
+	// A file beside the suites is shared by all of them, but a doc there or in a suite runs in none.
+	result := fromDiff(t, diffLines("M\tacceptance/bundle/invariant/workers/worker.py"), 10)
+	assert.Equal(t, map[string][]string{"bundle/invariant/jobs": nil, "bundle/invariant/apps": nil}, result.Tests())
+
+	result = fromDiff(t, diffLines(
+		"M\tacceptance/bundle/invariant/DESIGN.md",
+		"A\tacceptance/bundle/invariant/jobs/README.md",
+	), 10)
+	assert.Empty(t, result.Tests())
+}
+
 func TestFromDiffSkipsConfigNotInMatrix(t *testing.T) {
 	// An invariant dir that does not run the changed config would be selected with every
 	// variant skipped, spending the limit on a test that runs nothing.

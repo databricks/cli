@@ -20,6 +20,12 @@ const cloudSelectTarget = "cloud-select"
 // any change under here as a change to one of them, and they run on cloud.
 const invariantPrefix = "acceptance/bundle/invariant/"
 
+// isInvariantSource reports whether file is under invariantPrefix and not a doc, which runs
+// in no suite.
+func isInvariantSource(file string) bool {
+	return strings.HasPrefix(file, invariantPrefix) && !strings.HasSuffix(file, ".md")
+}
+
 // wheelSourcesPrefix holds the Python package the wheel fixture builds, the one fixture
 // source outside acceptance/. A change there selects the tests that subscribe to the wheel.
 const wheelSourcesPrefix = "python/databricks/"
@@ -45,7 +51,7 @@ func isWheelSource(file string) bool {
 // to run. Whatever is in doubt counts as a cloud test: skipping the run must never cost a test.
 func NeedsCloudRun(root string, files []string) bool {
 	for _, file := range files {
-		if isCloudRunPlumbing(file) || strings.HasPrefix(file, invariantPrefix) || isWheelSource(file) {
+		if isCloudRunPlumbing(file) || isInvariantSource(file) || isWheelSource(file) {
 			return true
 		}
 		if !strings.HasPrefix(file, "acceptance/") {
