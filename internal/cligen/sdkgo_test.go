@@ -987,6 +987,30 @@ func TestPlanOmitsTheQueryFieldsOfTheRequest(t *testing.T) {
 	}, plan.JSONViews)
 }
 
+// A message that a query field and a kept field both hold keeps its view for the kept
+// field.
+func TestPlanKeepsAMessageThatAKeptFieldAlsoHolds(t *testing.T) {
+	p := testPlanner()
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["spare"] = &sdkgo.Field{
+		Go:    "Spare",
+		Type:  sdkgo.JSONTypeArray,
+		Items: sdkgo.JSONTypeObject,
+		Ref:   "widgets/v1.Part",
+	}
+	p.classic["compute.CreateWidget"].Fields["spare"] = &clijson.SchemaFieldJSON{
+		ItemsRef: "compute.Part",
+	}
+	m := createWidgetWithoutTimestamp()
+	fieldNamed(m, "parts").IsQuery = true
+	plan, reason := p.plan(testService(), m)
+	require.Empty(t, reason)
+	part := jsonView{Climod: "widgets/v1.Part", Classic: "compute.Part"}
+	assert.Equal(t, map[jsonView]*jsonViewFields{
+		plan.JSONRoot: {Omits: []string{"parts"}, Refs: map[string]jsonView{"spare": part}},
+		part:          {Refs: map[string]jsonView{}},
+	}, plan.JSONViews)
+}
+
 // A request whose --json decodes its body field sends no query field in that message, so
 // the message keeps a field named after one.
 func TestPlanKeepsABodyFieldNamedAfterAQueryField(t *testing.T) {

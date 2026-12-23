@@ -494,7 +494,9 @@ type jsonView struct {
 
 // jsonViewFields is what a view keeps of its message.
 type jsonViewFields struct {
-	// Omits are the fields of the message that the classic schema lacks.
+	// Omits are the fields of the message that the legacy --json drops: those that the
+	// classic schema lacks, and the request's query fields, which the classic request
+	// tags `json:"-"`.
 	Omits []string
 
 	// Refs give the view of each kept field that holds a message, or messages.
@@ -569,17 +571,22 @@ func (p *modularPlanner) planCall(
 		if m.RequestBodyField != nil {
 			classicJSON = pkg + "." + m.RequestBodyField.Entity.PascalName
 		}
+		// The classic schema names the request's query fields, but the classic request
+		// tags them `json:"-"`, so the legacy --json drops each one.
+		var queryFields []string
+		if m.RequestBodyField == nil {
+			for _, f := range m.AllFields {
+				if f.IsQuery {
+					queryFields = append(queryFields, f.Name)
+				}
+			}
+		}
 		plan.JSONViews = map[jsonView]*jsonViewFields{}
-		reason := p.missing("request", classicJSON, bodySchema, plan.JSONViews)
+		reason := p.missing("request", classicJSON, bodySchema, queryFields, plan.JSONViews)
 		if reason != "" {
 			return nil, reason
 		}
 		plan.JSONRoot = jsonView{Climod: bodySchema, Classic: classicJSON}
-		// The classic schema names the request's query fields, but the classic request
-		// tags them `json:"-"`, so the legacy --json drops each one.
-		if m.RequestBodyField == nil {
-			omitQueryFields(plan.JSONViews, plan.JSONRoot, m.AllFields)
-		}
 	}
 
 	// target returns the plan of request field f, which the body's message holds when
@@ -689,7 +696,7 @@ func (p *modularPlanner) planCall(
 			return nil, classicOnlyf("sdk-go's %s has no JSON methods", cm.Response)
 		}
 		classicKey := pkg + "." + m.Response.PascalName
-		if reason := p.missing("response", classicKey, cm.Response, nil); reason != "" {
+		if reason := p.missing("response", classicKey, cm.Response, nil, nil); reason != "" {
 			return nil, reason
 		}
 		if m.Pagination != nil {
@@ -730,7 +737,7 @@ func (p *modularPlanner) planWait(
 	}
 	object := cm.Wait.Result
 	classicKey := pkg + "." + w.Poll.Response.PascalName
-	if reason := p.missing("polled object", classicKey, object, nil); reason != "" {
+	if reason := p.missing("polled object", classicKey, object, nil, nil); reason != "" {
 		return nil, reason
 	}
 	status, reason := p.waitPath("status", object, w.StatusPath)
@@ -1033,7 +1040,7 @@ func (p *modularPlanner) operationMismatch(
 		// Both SDKs name the result after its proto message, and cli.json doesn't name
 		// the classic one.
 		classicKey := pkg + op.Result[strings.LastIndex(op.Result, "."):]
-		return p.missing("result", classicKey, op.Result, nil)
+		return p.missing("result", classicKey, op.Result, nil, nil)
 	}
 	return ""
 }
@@ -1237,17 +1244,18 @@ func (p *modularPlanner) fieldByGo(schema, goName string) *sdkgo.Field {
 
 // missing returns why the fields of the classic schema classicKey, and of the messages
 // they hold, aren't all in climod's schema climodKey under the same JSON names, or why
-// sdk-go holds a request field they reach, or its items, in a float32, or "".
+// sdk-go holds a request field they reach, or its items, in a float32, or "". It skips
+// the fields of classicKey named in omit, which --json drops.
 // Unless views is nil, it records in it each view of a climod schema that it compares,
-// starting with climodKey as classicKey.
+// starting with climodKey as classicKey, whose view omits them.
 func (p *modularPlanner) missing(
-	kind, classicKey, climodKey string, views map[jsonView]*jsonViewFields,
+	kind, classicKey, climodKey string, omit []string, views map[jsonView]*jsonViewFields,
 ) classicOnly {
-	return p.walk(kind, classicKey, climodKey, "", map[[2]string]bool{}, views)
+	return p.walk(kind, classicKey, climodKey, "", omit, map[[2]string]bool{}, views)
 }
 
 func (p *modularPlanner) walk(
-	kind, classicKey, climodKey, prefix string,
+	kind, classicKey, climodKey, prefix string, omit []string,
 	seen map[[2]string]bool, views map[jsonView]*jsonViewFields,
 ) classicOnly {
 	if seen[[2]string{classicKey, climodKey}] {
@@ -1266,13 +1274,16 @@ func (p *modularPlanner) walk(
 	if views != nil {
 		view = &jsonViewFields{Refs: map[string]jsonView{}}
 		for _, name := range slices.Sorted(maps.Keys(ms.Fields)) {
-			if cs.Fields[name] == nil {
+			if cs.Fields[name] == nil || slices.Contains(omit, name) {
 				view.Omits = append(view.Omits, name)
 			}
 		}
 		views[jsonView{Climod: climodKey, Classic: classicKey}] = view
 	}
 	for _, name := range slices.Sorted(maps.Keys(cs.Fields)) {
+		if slices.Contains(omit, name) {
+			continue
+		}
 		cf := cs.Fields[name]
 		mf := ms.Fields[name]
 		if mf == nil {
@@ -1332,7 +1343,7 @@ func (p *modularPlanner) walk(
 			if view != nil {
 				view.Refs[name] = jsonView{Climod: mf.Ref, Classic: cf.Ref}
 			}
-			reason := p.walk(kind, cf.Ref, mf.Ref, prefix+name+".", seen, views)
+			reason := p.walk(kind, cf.Ref, mf.Ref, prefix+name+".", nil, seen, views)
 			if reason != "" {
 				return reason
 			}
@@ -1348,7 +1359,7 @@ func (p *modularPlanner) walk(
 			if view != nil {
 				view.Refs[name] = jsonView{Climod: mf.Ref, Classic: cf.ItemsRef}
 			}
-			reason := p.walk(kind, cf.ItemsRef, mf.Ref, prefix+name+"[*].", seen, views)
+			reason := p.walk(kind, cf.ItemsRef, mf.Ref, prefix+name+"[*].", nil, seen, views)
 			if reason != "" {
 				return reason
 			}
@@ -1373,33 +1384,6 @@ func (p *modularPlanner) keepAll(key string, views map[jsonView]*jsonViewFields)
 			p.keepAll(ref, views)
 		}
 	}
-}
-
-// omitQueryFields adds the query fields among fields to the omits of root, the view of the
-// request, and deletes the views that only those fields reach.
-func omitQueryFields(views map[jsonView]*jsonViewFields, root jsonView, fields []*FieldJSON) {
-	view := views[root]
-	for _, f := range fields {
-		if f.IsQuery && !slices.Contains(view.Omits, f.Name) {
-			view.Omits = append(view.Omits, f.Name)
-			delete(view.Refs, f.Name)
-		}
-	}
-	slices.Sort(view.Omits)
-
-	reached := map[jsonView]bool{}
-	var reach func(v jsonView)
-	reach = func(v jsonView) {
-		if reached[v] || views[v] == nil {
-			return
-		}
-		reached[v] = true
-		for _, ref := range views[v].Refs {
-			reach(ref)
-		}
-	}
-	reach(root)
-	maps.DeleteFunc(views, func(v jsonView, _ *jsonViewFields) bool { return !reached[v] })
 }
 
 func typeMismatch(field, classic, sdkGo string) classicOnly {
