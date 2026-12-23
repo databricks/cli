@@ -4,7 +4,7 @@ resources:
       run_as:
         service_principal_name: $CURRENT_USER_NAME
       zero_ops_agent_id: zeroops-$UNIQUE_NAME # CLIENT_ID
-      display_name: test-zero-ops-agent-$UNIQUE_NAME
+      display_name: " test-zero-ops-agent-$UNIQUE_NAME "
       description: Monitors the bundle job # CLEAR_OPTIONALS
       custom_instructions_path: ../instructions.md # CLEAR_OPTIONALS
       automatic_maintenance:
@@ -14,8 +14,8 @@ resources:
         include: # CLEAR_OPTIONALS
           - job_id: ${resources.jobs.etl.id} # CLEAR_OPTIONALS
           - tag: # CLEAR_OPTIONALS
-              key: team # CLEAR_OPTIONALS
-              value: $UNIQUE_NAME # CLEAR_OPTIONALS
+              key: " team " # CLEAR_OPTIONALS
+              value: " $UNIQUE_NAME " # CLEAR_OPTIONALS
         exclude: # REMOVE_EXCLUSION
           - job_id: ${resources.jobs.backup.id} # REMOVE_EXCLUSION
       permissions:

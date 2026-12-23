@@ -13,7 +13,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-title "Summary before deploy"
+title "Validate and summarize before deploy"
+trace $CLI bundle validate -o json | jq -c '.resources.zero_ops_agents.agent1 | {display_name, tag: .scope.include[1].tag}'
 trace $CLI bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, display_name}'
 
 title "Create an agent with a chosen ID"
