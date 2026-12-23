@@ -12,6 +12,8 @@ import (
 
 type genieConversation struct {
 	dashboards.GenieConversation
+	// The test user and guest service principal share a numeric ID.
+	owner    string
 	mode     dashboards.GenieConversationType
 	messages map[string]*genieMessage
 }
@@ -33,6 +35,7 @@ func (r genieRequest) startConversation(
 		UserId:               int(r.userID),
 		CreatedTimestamp:     now,
 		LastUpdatedTimestamp: now,
+		owner:                r.userName,
 		mode:                 mode,
 		messages:             make(map[string]*genieMessage),
 	}
@@ -124,7 +127,7 @@ func genieListConversations(r genieRequest) any {
 	})
 	var summaries []dashboards.GenieConversationSummary
 	for _, c := range conversations {
-		if all || c.UserId == int(r.userID) {
+		if all || c.owner == r.userName {
 			summaries = append(summaries, dashboards.GenieConversationSummary{
 				ConversationId:   c.ConversationId,
 				AgentType:        c.mode,

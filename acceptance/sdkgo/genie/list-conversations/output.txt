@@ -17,9 +17,15 @@
   ]
 }
 
->>> [CLI] genie list-conversations [SPACE_ID] --include-all --page-size 1
+>>> [CLI] genie list-conversations [SPACE_ID] --include-all --page-size 2
 {
   "conversations": [
+    {
+      "agent_type": "GENIE_CONVERSATION_TYPE_CHAT",
+      "conversation_id": "[GUEST_CONVERSATION_ID]",
+      "created_timestamp": [UNIX_TIME_MILLIS][2],
+      "title": "How many orders?"
+    },
     {
       "agent_type": "GENIE_CONVERSATION_TYPE_CHAT",
       "conversation_id": "[GENIE_ID]",
@@ -27,10 +33,10 @@
       "title": "How many returns?"
     }
   ],
-  "next_page_token": "1"
+  "next_page_token": "2"
 }
 
->>> [CLI] genie list-conversations [SPACE_ID] --include-all --page-size 1 --page-token 1
+>>> [CLI] genie list-conversations [SPACE_ID] --include-all --page-size 2 --page-token 2
 {
   "conversations": [
     {
@@ -57,7 +63,7 @@ Error: Genie space not found
   "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations",
   "q": {
     "include_all": "true",
-    "page_size": "1"
+    "page_size": "2"
   }
 }
 {
@@ -65,8 +71,8 @@ Error: Genie space not found
   "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations",
   "q": {
     "include_all": "true",
-    "page_size": "1",
-    "page_token": "1"
+    "page_size": "2",
+    "page_token": "2"
   }
 }
 {

@@ -57,6 +57,7 @@ func (s *Server) addGenieHandlers() {
 type genieRequest struct {
 	Request
 	userID       int64
+	userName     string
 	space        *fakeGenieSpace
 	conversation *genieConversation
 	message      *genieMessage
@@ -68,8 +69,9 @@ func genieHandler(handle func(genieRequest) any) HandlerFunc {
 	return func(req Request) any {
 		defer req.Workspace.LockUnlock()()
 
-		r := genieRequest{Request: req}
-		r.userID, _ = strconv.ParseInt(req.Workspace.CurrentUser().Id, 10, 64)
+		user := userForToken(req.Token)
+		r := genieRequest{Request: req, userName: user.UserName}
+		r.userID, _ = strconv.ParseInt(user.Id, 10, 64)
 		// Agent mode calls the space an agent and the message a response.
 		spaceID := cmp.Or(req.Vars["space_id"], req.Vars["agent_id"])
 		r.space = req.Workspace.GenieSpaces[spaceID]
