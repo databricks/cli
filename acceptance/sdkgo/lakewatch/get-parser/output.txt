@@ -1,18 +1,4 @@
 
->>> [CLI] lakewatch get-parser parsers/[UUID]
-{
-  "catalog_name": "main",
-  "create_time": "[TIMESTAMP]",
-  "effective_catalog_name": "main",
-  "effective_schema_name": "logs",
-  "latest_version": 2,
-  "name": "parsers/[UUID]",
-  "parser_id": "[UUID]",
-  "parser_name": "audit",
-  "schema_name": "logs",
-  "spec": ""
-}
-
 >>> musterr [CLI] lakewatch get-parser parsers/missing
 Error: parsers/missing does not exist.
 

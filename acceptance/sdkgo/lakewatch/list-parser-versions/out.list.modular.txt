@@ -1,0 +1,16 @@
+
+>>> [CLI] lakewatch list-parser-versions parsers/[UUID] --page-size 1 -o json
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "description": "Audit events",
+    "name": "parsers/[UUID]/versions/1",
+    "version": 1
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "description": "Add user",
+    "name": "parsers/[UUID]/versions/2",
+    "version": 2
+  }
+]

@@ -2,7 +2,10 @@ setup_parser
 append_version
 rm -f "$OUT_REQUESTS"
 
-trace $CLI lakewatch list-parser-versions "$PARSER" --page-size 1 -o json
+# KD-14: version summaries omit spec.
+trace $CLI lakewatch list-parser-versions "$PARSER" --page-size 1 -o json \
+  &> out.list.$DATABRICKS_CLI_GO_SDK.txt
+
 trace musterr $CLI lakewatch list-parser-versions parsers/missing
 
 title "Recorded requests"

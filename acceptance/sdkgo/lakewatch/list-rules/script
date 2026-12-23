@@ -2,8 +2,10 @@ $CLI lakewatch create-rule --json "$(rule_body login)" > LOG.login
 $CLI lakewatch create-rule --json "$(rule_body export)" > LOG.export
 rm -f "$OUT_REQUESTS"
 
+# KD-14: the basic view omits fidelity, output and severity.
 trace $CLI lakewatch list-rules main --schema-name security --page-size 1 \
-  --view RULE_VIEW_BASIC -o json
+  --view RULE_VIEW_BASIC -o json &> out.basic.$DATABRICKS_CLI_GO_SDK.txt
+
 trace $CLI lakewatch list-rules main --filter 'rule_name = "login"'
 trace musterr $CLI lakewatch list-rules main --filter 'category = "other"'
 
