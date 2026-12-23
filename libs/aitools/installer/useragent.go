@@ -25,9 +25,11 @@ const callingAgentToolingUserAgentKey = "aitools-agent"
 
 // WithAiToolsInUserAgent adds one aitools/<tool>_<version> pair to the user
 // agent for each coding tool that has the Databricks plugin installed, e.g.
-// "aitools/claude-code_0.2.9 aitools/codex_0.2.9". Nothing is added when no tool
-// has it installed. Versions come from InstalledTools (each tool's own plugin
-// manifest, falling back to the CLI install state).
+// "aitools/claude-code_0.2.9 aitools/codex_0.2.9", plus
+// aitools/genie-code-cli_<version> for the skills Genie Code CLI stages itself.
+// Nothing is added when no tool has them installed. Versions come from
+// InstalledTools (each tool's own plugin manifest, falling back to the CLI
+// install state, and GenieCodeCLISkillsVersion for Genie Code CLI).
 func WithAiToolsInUserAgent(ctx context.Context) context.Context {
 	// Each tool appends one aitools/<tool>_<version> pair to the same context;
 	// these accumulate, so this is not the accidental context nesting fatcontext

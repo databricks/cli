@@ -43,6 +43,7 @@ var hostAgentEnv = []string{
 	"CURSOR_AGENT",
 	"GEMINI_CLI",
 	"GEMINI_CLI_HOME",
+	"GENIE_HOME",
 	"GOOSE_PATH_ROOT",
 	"GOOSE_TERMINAL",
 	"KIRO",

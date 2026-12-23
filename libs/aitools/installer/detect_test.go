@@ -23,7 +23,9 @@ func TestInstalledTools(t *testing.T) {
 		// globalPlugins / projectPlugins map agent -> recorded state version.
 		globalPlugins  map[string]string
 		projectPlugins map[string]string
-		want           []string
+		// genieCodeCLISkills, when set, are staged under ~/.genie/databricks-skills.
+		genieCodeCLISkills []string
+		want               []string
 	}{
 		{
 			name: "none installed",
@@ -76,6 +78,14 @@ func TestInstalledTools(t *testing.T) {
 			globalPlugins:         map[string]string{"codex": "0.2.8"},
 			want:                  []string{"claude-code_0.2.9", "codex_0.2.8"},
 		},
+		{
+			// Genie Code CLI's skills sort in with the plugin tokens.
+			name:                  "genie code cli sorted with plugins",
+			claudeManifestVersion: "0.2.9",
+			globalPlugins:         map[string]string{"codex": "0.2.8"},
+			genieCodeCLISkills:    []string{"0.2.75"},
+			want:                  []string{"claude-code_0.2.9", "codex_0.2.8", "genie-code-cli_0.2.75"},
+		},
 	}
 
 	for _, tc := range tests {
@@ -91,6 +101,9 @@ func TestInstalledTools(t *testing.T) {
 			}
 			savePluginState(t, GlobalSkillsDir, tc.globalPlugins)
 			savePluginState(t, ProjectSkillsDir, tc.projectPlugins)
+			for _, v := range tc.genieCodeCLISkills {
+				require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".genie", "databricks-skills", v), 0o755))
+			}
 
 			assert.Equal(t, tc.want, InstalledTools(t.Context()))
 		})
