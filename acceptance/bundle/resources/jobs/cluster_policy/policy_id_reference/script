@@ -24,4 +24,3 @@ title "One deploy removes the element and its value: PIP_INDEX_URL was the only 
 trace $CLI bundle deploy
 trace $CLI jobs get "$job_id" | jq '.settings.job_clusters[0].new_cluster | has("spark_env_vars")'
 trace $CLI bundle plan
-
