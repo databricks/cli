@@ -2275,6 +2275,46 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GetPermissionLevels(req)
 	})
 
+	const (
+		migrations  = postgresPrefix + "migrations"
+		migration   = migrations + "/{migration_id}"
+		assessments = migration + "/assessments"
+		project     = postgresPrefix + "projects/{project_id}"
+		snapshots   = project + "/snapshots"
+		branch      = project + "/branches/{branch_id}"
+		configs     = branch + "/databases/{database_id}/cdf-configs"
+		config      = configs + "/{config_id}"
+		statuses    = config + "/cdf-statuses"
+	)
+	server.Handle("POST", migrations, createPostgresMigration)
+	server.Handle("GET", migrations, listPostgresMigrations)
+	server.Handle("GET", migration, func(req Request) any {
+		return postgresGet(req, req.Workspace.PostgresMigrations, "migration")
+	})
+	server.Handle("POST", migration+"/assess", assessPostgresMigration)
+	server.Handle("GET", assessments, listPostgresAssessments)
+	server.Handle("GET", assessments+"/{assessment_id}", func(req Request) any {
+		return postgresGet(req, req.Workspace.PostgresAssessments, "assessment")
+	})
+	server.Handle("GET", migration+"/operations/{operation_id}", func(req Request) any {
+		return req.Workspace.PostgresOperationGet(postgresName(req))
+	})
+
+	server.Handle("POST", snapshots, createPostgresSnapshot)
+	server.Handle("GET", snapshots, listPostgresSnapshots)
+	server.Handle("GET", snapshots+"/{snapshot_id}", func(req Request) any {
+		return postgresGet(req, req.Workspace.PostgresSnapshots, "snapshot")
+	})
+
+	server.Handle("POST", configs, createPostgresCdfConfig)
+	server.Handle("GET", configs, listPostgresCdfConfigs)
+	server.Handle("GET", config, func(req Request) any {
+		return postgresGet(req, req.Workspace.PostgresCdfConfigs, "CDF config")
+	})
+	server.Handle("GET", statuses, listPostgresCdfStatuses)
+	server.Handle("GET", statuses+"/{table}", getPostgresCdfStatus)
+	server.Handle("POST", branch+"/roles/{role_id}/password", revealPostgresRolePassword)
+
 	// Postgres Operations (must be before specific resource routes):
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/operations/{operation_id}", func(req Request) any {
 		name := "projects/" + req.Vars["project_id"] + "/operations/" + req.Vars["operation_id"]
@@ -2318,7 +2358,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/postgres/projects", func(req Request) any {
-		return req.Workspace.PostgresProjectList()
+		return req.Workspace.PostgresProjectList(req)
 	})
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}", func(req Request) any {
@@ -2346,7 +2386,7 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches", func(req Request) any {
 		parent := "projects/" + req.Vars["project_id"]
-		return req.Workspace.PostgresBranchList(parent)
+		return req.Workspace.PostgresBranchList(req, parent)
 	})
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}", func(req Request) any {
@@ -2385,7 +2425,7 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/endpoints", func(req Request) any {
 		parent := "projects/" + req.Vars["project_id"] + "/branches/" + req.Vars["branch_id"]
-		return req.Workspace.PostgresEndpointList(parent)
+		return req.Workspace.PostgresEndpointList(req, parent)
 	})
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}", func(req Request) any {
@@ -2434,7 +2474,7 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/databases", func(req Request) any {
 		parent := "projects/" + req.Vars["project_id"] + "/branches/" + req.Vars["branch_id"]
-		return req.Workspace.PostgresDatabaseList(parent)
+		return req.Workspace.PostgresDatabaseList(req, parent)
 	})
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/databases/{database_id}", func(req Request) any {
@@ -2483,7 +2523,7 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/roles", func(req Request) any {
 		parent := "projects/" + req.Vars["project_id"] + "/branches/" + req.Vars["branch_id"]
-		return req.Workspace.PostgresRoleList(parent)
+		return req.Workspace.PostgresRoleList(req, parent)
 	})
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/roles/{role_id}", func(req Request) any {
@@ -2534,7 +2574,7 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/roles", func(req Request) any {
 		parent := "projects/" + req.Vars["project_id"] + "/branches/" + req.Vars["branch_id"]
-		return req.Workspace.PostgresRoleList(parent)
+		return req.Workspace.PostgresRoleList(req, parent)
 	})
 
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/roles/{role_id}", func(req Request) any {
