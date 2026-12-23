@@ -1,0 +1,38 @@
+# compute_min_instances and compute_max_instances are not in the config. They are set outside
+# the bundle, then the bundle deploys a change to an unrelated field (description).
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f out.requests.txt
+}
+trap cleanup EXIT
+
+instances() {
+    jq '{compute_min_instances, compute_max_instances} | with_entries(select(.value != null))'
+}
+
+envsubst < databricks.yml.tmpl > databricks.yml
+
+title "Deploy an app that does not set compute_min_instances or compute_max_instances"
+trace $CLI bundle deploy
+trace $CLI apps get $UNIQUE_NAME | instances
+
+title "Set them outside the bundle"
+# An update is accepted only once the compute is STOPPED, and it finishes asynchronously, so
+# retry the request and then wait for it. On cloud the retries are recorded too, so those
+# requests go to a log instead of the output.
+retry $CLI apps create-update $UNIQUE_NAME --no-wait --json '{"update_mask": "compute_min_instances,compute_max_instances", "app": {"compute_min_instances": 2, "compute_max_instances": 2}}' > /dev/null
+retry --until '"SUCCEEDED"' $CLI apps get-update $UNIQUE_NAME > /dev/null
+print_requests.py //apps > LOG.out-of-band-requests
+trace $CLI apps get $UNIQUE_NAME | instances
+
+title "Plan with no config change"
+trace $CLI bundle plan
+
+title "Deploy a change to the description"
+trace update_file.py databricks.yml my_app_description my_app_description_2
+trace $CLI bundle plan
+trace musterr $CLI bundle deploy
+trace print_requests.py //update
+
+title "compute_min_instances and compute_max_instances after the deploy"
+trace $CLI apps get $UNIQUE_NAME | instances

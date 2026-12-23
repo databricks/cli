@@ -137,6 +137,14 @@ func (s *FakeWorkspace) AppsCreateUpdate(req Request, name string) Response {
 		if err := json.Unmarshal(merged, &updated); err != nil {
 			return Response{Body: fmt.Sprintf("internal error: %s", err), StatusCode: http.StatusInternalServerError}
 		}
+		// Once compute_min_instances and compute_max_instances are set, the app is scalable, and
+		// the real API rejects an update that clears both, even when they were set by an earlier
+		// update rather than at create (seen on AWS, Azure and GCP, 2026-12-17).
+		isScalable := existing.ComputeMinInstances != 0 || existing.ComputeMaxInstances != 0
+		if isScalable && updated.ComputeMinInstances == 0 && updated.ComputeMaxInstances == 0 {
+			return apiError(http.StatusBadRequest, "BAD_REQUEST", "App "+name+
+				" cannot have horizontal scaling disabled. Apps created as scalable cannot be downgraded to non-scalable.")
+		}
 		existing = updated
 	}
 	setUcSecurableKinds(&existing)
