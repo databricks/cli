@@ -467,7 +467,12 @@ type FakeWorkspace struct {
 	PostgresSyncedTables      map[string]postgres.SyncedTable
 	PostgresSnapshotSchedules map[string]postgres.SnapshotSchedule
 	PostgresDataApis          map[string]postgres.DataApi
+	PostgresMigrations        map[string]postgres.Migration
+	PostgresAssessments       map[string]postgres.Assessment
+	PostgresSnapshots         map[string]postgres.Snapshot
+	PostgresCdfConfigs        map[string]postgres.CdfConfig
 	PostgresOperations        map[string]postgres.Operation
+	postgresRolePasswords     map[string]string
 
 	// Branches and endpoints that the server provisioned implicitly together
 	// with their parent (e.g. the production branch on a new project, or the
@@ -902,7 +907,12 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		PostgresSyncedTables:      map[string]postgres.SyncedTable{},
 		PostgresSnapshotSchedules: map[string]postgres.SnapshotSchedule{},
 		PostgresDataApis:          map[string]postgres.DataApi{},
+		PostgresMigrations:        map[string]postgres.Migration{},
+		PostgresAssessments:       map[string]postgres.Assessment{},
+		PostgresSnapshots:         map[string]postgres.Snapshot{},
+		PostgresCdfConfigs:        map[string]postgres.CdfConfig{},
 		PostgresOperations:        map[string]postgres.Operation{},
+		postgresRolePasswords:     map[string]string{},
 		postgresImplicitBranches:  map[string]bool{},
 		postgresImplicitEndpoints: map[string]bool{},
 		clusterVenvs:              map[string]*clusterEnv{},
