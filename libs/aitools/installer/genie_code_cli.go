@@ -14,33 +14,37 @@ import (
 // agents.Registry. It stages each skills release in its own directory,
 // $GENIE_HOME/databricks-skills/<version>/ (GENIE_HOME defaults to ~/.genie),
 // downloads newer releases at runtime, and loads the newest staged one.
+//
+// The tool name is genie-code-cli rather than genie: Genie and Genie Code (the
+// in-workspace assistant, upstream/genie-code) are separate products, and only
+// Genie Code CLI stages skills here.
 const (
-	genieToolName        = "genie"
-	genieHomeEnv         = "GENIE_HOME"
-	genieDefaultHomeDir  = ".genie"
-	genieSkillsDirectory = "databricks-skills"
+	genieCodeCLIToolName        = "genie-code-cli"
+	genieCodeCLIHomeEnv         = "GENIE_HOME"
+	genieCodeCLIDefaultHomeDir  = ".genie"
+	genieCodeCLISkillsDirectory = "databricks-skills"
 )
 
-// GenieSkillsVersion returns the newest Databricks skills release staged by
+// GenieCodeCLISkillsVersion returns the newest Databricks skills release staged by
 // Genie Code CLI, e.g. "0.2.75", or "" when none is staged. Only exact X.Y.Z
-// directory names count, as in Genie's own selection; staging and leftover
+// directory names count, as in Genie Code CLI's own selection; staging and leftover
 // directories have other names.
 //
-// Genie loads this release unless an admin turned off its update check, in
+// Genie Code CLI loads this release unless an admin turned off its update check, in
 // which case it keeps loading the release it bundles. A newer release is only
 // downloaded while that check is on, so the newest staged release is the one
-// Genie loads in practice.
-func GenieSkillsVersion(ctx context.Context) string {
-	home := env.Get(ctx, genieHomeEnv)
+// Genie Code CLI loads in practice.
+func GenieCodeCLISkillsVersion(ctx context.Context) string {
+	home := env.Get(ctx, genieCodeCLIHomeEnv)
 	if home == "" {
 		userHome, err := env.UserHomeDir(ctx)
 		if err != nil {
 			return ""
 		}
-		home = filepath.Join(userHome, genieDefaultHomeDir)
+		home = filepath.Join(userHome, genieCodeCLIDefaultHomeDir)
 	}
 
-	entries, err := os.ReadDir(filepath.Join(home, genieSkillsDirectory))
+	entries, err := os.ReadDir(filepath.Join(home, genieCodeCLISkillsDirectory))
 	if err != nil {
 		return ""
 	}

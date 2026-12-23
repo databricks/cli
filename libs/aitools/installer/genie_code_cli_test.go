@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestGenieSkillsVersion(t *testing.T) {
+func TestGenieCodeCLISkillsVersion(t *testing.T) {
 	tests := []struct {
 		name  string
 		dirs  []string
@@ -63,12 +63,12 @@ func TestGenieSkillsVersion(t *testing.T) {
 				require.NoError(t, os.WriteFile(filepath.Join(skillsHome, f), nil, 0o600))
 			}
 
-			assert.Equal(t, tc.want, GenieSkillsVersion(t.Context()))
+			assert.Equal(t, tc.want, GenieCodeCLISkillsVersion(t.Context()))
 		})
 	}
 }
 
-func TestGenieSkillsVersionFollowsGenieHome(t *testing.T) {
+func TestGenieCodeCLISkillsVersionFollowsGenieHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -78,5 +78,5 @@ func TestGenieSkillsVersionFollowsGenieHome(t *testing.T) {
 	t.Setenv("GENIE_HOME", genieHome)
 	require.NoError(t, os.MkdirAll(filepath.Join(genieHome, "databricks-skills", "0.2.75"), 0o755))
 
-	assert.Equal(t, "0.2.75", GenieSkillsVersion(t.Context()))
+	assert.Equal(t, "0.2.75", GenieCodeCLISkillsVersion(t.Context()))
 }

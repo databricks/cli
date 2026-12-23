@@ -19,8 +19,8 @@ import (
 // plugin cache reader (Codex) whose record has no version because its last
 // update ran from a marketplace copy that could not be refreshed; use
 // InstalledPluginAgents to ask whether a plugin is installed at all. Genie Code
-// CLI, which ships the skills instead of the plugin, adds a genie_<version>
-// token (see GenieSkillsVersion).
+// CLI, which ships the skills instead of the plugin, adds a
+// genie-code-cli_<version> token (see GenieCodeCLISkillsVersion).
 func InstalledTools(ctx context.Context) []string {
 	recorded := recordedPluginVersions(ctx)
 
@@ -37,8 +37,8 @@ func InstalledTools(ctx context.Context) []string {
 			tools = append(tools, a.Name+"_"+version)
 		}
 	}
-	if version := GenieSkillsVersion(ctx); version != "" {
-		tools = append(tools, genieToolName+"_"+version)
+	if version := GenieCodeCLISkillsVersion(ctx); version != "" {
+		tools = append(tools, genieCodeCLIToolName+"_"+version)
 	}
 	slices.Sort(tools)
 	return tools
