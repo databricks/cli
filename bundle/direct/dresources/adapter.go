@@ -683,9 +683,9 @@ func (a *Adapter) GeneratedResourceConfig() *ResourceLifecycleConfig {
 }
 
 // WithResourceConfig returns a copy of the adapter that uses cfg as its hand-written lifecycle
-// config, set up and checked as NewAdapter does for a type's config (require_etag, for one,
-// decides which methods are required). Tests use it to try a policy without changing the config
-// other adapters of the type share.
+// config. Its methods are prepared and validated again for cfg, since the config decides some of
+// them (require_etag requires DoReadEtag). It is for tests that try a policy without changing the
+// config other adapters of the type share; production code uses the type's config.
 func (a *Adapter) WithResourceConfig(cfg *ResourceLifecycleConfig) (*Adapter, error) {
 	adapter := *a
 	adapter.resourceConfig = cfg

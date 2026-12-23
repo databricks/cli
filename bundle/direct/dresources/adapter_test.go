@@ -54,15 +54,17 @@ func TestAdapterBindsAllCallers(t *testing.T) {
 	}
 }
 
-// TestAdaptersShareResourceConfig guards the read-only contract of ResourceConfig: adapters of a
-// type share the config loaded from configs/, so none may carry a per-adapter copy.
+// TestAdaptersShareResourceConfig checks that adapters of a type share the config loaded from
+// configs/ instead of each carrying a copy. It checks the sharing only; that no one writes to the
+// shared config is the documented contract of ResourceConfig.
 func TestAdaptersShareResourceConfig(t *testing.T) {
 	first, err := InitAll(nil)
 	require.NoError(t, err)
 	second, err := InitAll(nil)
 	require.NoError(t, err)
 	for resourceType, adapter := range first {
-		other := second[resourceType]
+		other, ok := second[resourceType]
+		require.True(t, ok, resourceType)
 		assert.Same(t, adapter.ResourceConfig(), other.ResourceConfig(), resourceType)
 		assert.Same(t, adapter.GeneratedResourceConfig(), other.GeneratedResourceConfig(), resourceType)
 		assert.Equal(t, GetResourceConfig(resourceType), adapter.ResourceConfig(), resourceType)
