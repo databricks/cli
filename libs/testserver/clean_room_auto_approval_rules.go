@@ -29,7 +29,10 @@ func (s *FakeWorkspace) CleanRoomRuleCreate(req Request, name string) Response {
 		return cleanRoomInvalid("Packaged clean rooms do not support auto-approval")
 	}
 	if rule.AuthorScope != "" {
-		if rule.AuthorScope != "ANY_AUTHOR" || len(info.Collaborators) < 3 {
+		if rule.AuthorScope != "ANY_AUTHOR" {
+			return cleanRoomInvalid("author_scope must be ANY_AUTHOR")
+		}
+		if len(info.Collaborators) < 3 {
 			return cleanRoomInvalid("ANY_AUTHOR requires at least three collaborators")
 		}
 	} else if rule.AuthorCollaboratorAlias == room.LocalCollaboratorAlias {

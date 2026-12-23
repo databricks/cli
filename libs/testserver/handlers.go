@@ -1785,29 +1785,24 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("POST", asset+"/reviews", func(req Request) any {
 		return req.Workspace.CleanRoomAssetReview(req)
 	})
-	server.Handle("POST", room+"/assets", func(req Request) any {
+
+	// Clean room assets, their revisions and task runs:
+	server.Handle("POST", "/api/2.0/clean-rooms/{clean_room}/assets", func(req Request) any {
 		return req.Workspace.CleanRoomAssetCreate(req, req.Vars["clean_room"])
 	})
-	server.Handle("PATCH", asset, func(req Request) any {
-		return req.Workspace.CleanRoomAssetUpdate(
-			req, req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"],
-		)
+	server.Handle("PATCH", "/api/2.0/clean-rooms/{clean_room}/assets/{asset_type}/{name}", func(req Request) any {
+		return req.Workspace.CleanRoomAssetUpdate(req, req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"])
 	})
-	server.Handle("GET", asset+"/revisions", func(req Request) any {
-		return req.Workspace.CleanRoomAssetRevisionsList(
-			req, req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"],
-		)
+	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/assets/{asset_type}/{name}/revisions", func(req Request) any {
+		return req.Workspace.CleanRoomAssetRevisionsList(req, req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"])
 	})
-	server.Handle("GET", asset+"/revisions/{etag}", func(req Request) any {
-		return req.Workspace.CleanRoomAssetRevisionGet(
-			req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"],
-			req.Vars["etag"],
-		)
+	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/assets/{asset_type}/{name}/revisions/{etag}", func(req Request) any {
+		return req.Workspace.CleanRoomAssetRevisionGet(req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"], req.Vars["etag"])
 	})
-	server.Handle("GET", room+"/runs", func(req Request) any {
+	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/runs", func(req Request) any {
 		return req.Workspace.CleanRoomNotebookTaskRunsList(req, req.Vars["clean_room"])
 	})
-	server.Handle("GET", room+"/task-runs", func(req Request) any {
+	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/task-runs", func(req Request) any {
 		return req.Workspace.CleanRoomTaskRunsList(req, req.Vars["clean_room"])
 	})
 
