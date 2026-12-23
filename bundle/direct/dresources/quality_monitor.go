@@ -14,7 +14,7 @@ import (
 )
 
 // qualityMonitorReadyTimeout is how long a deploy waits for a monitor to leave
-// MONITOR_STATUS_PENDING; the Terraform provider used the same limit.
+// MONITOR_STATUS_PENDING: the limit deploys had with the Terraform engine.
 const qualityMonitorReadyTimeout = 15 * time.Minute
 
 type QualityMonitorState struct {
@@ -108,6 +108,13 @@ func (r *ResourceQualityMonitor) DoUpdate(ctx context.Context, id string, config
 		ForceSendFields:          utils.FilterFields[catalog.UpdateMonitor](config.ForceSendFields),
 	}
 
+	// An update of a monitor the backend is still setting up fails with 409 INVALID_STATE_TRANSITION.
+	// WaitAfterCreate covers the deploy that created it, but not one whose wait was skipped
+	// (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT), interrupted, or run by a CLI without the wait.
+	if _, err := r.waitWhilePending(ctx, id); err != nil {
+		return nil, err
+	}
+
 	//nolint:staticcheck // Direct quality_monitor resource still uses legacy monitor endpoints; v1 data-quality migration is separate work.
 	response, err := r.client.QualityMonitors.Update(ctx, updateRequest)
 	if err != nil {
@@ -117,37 +124,38 @@ func (r *ResourceQualityMonitor) DoUpdate(ctx context.Context, id string, config
 	return response, nil
 }
 
-// WaitAfterCreate waits until the monitor is active. Create returns while the backend still sets the
-// monitor up (MONITOR_STATUS_PENDING), and an update in that state fails with 409
-// INVALID_STATE_TRANSITION, so the next deploy that changes the monitor would fail.
+// WaitAfterCreate waits until the backend has set the monitor up, so a deploy that reports success
+// leaves a monitor that works and that the next deploy can change.
 func (r *ResourceQualityMonitor) WaitAfterCreate(ctx context.Context, id string, _ *QualityMonitorState) (*catalog.MonitorInfo, error) {
-	return r.waitForActive(ctx, id)
+	info, err := r.waitWhilePending(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if info.Status != catalog.MonitorInfoStatusMonitorStatusActive {
+		return nil, qualityMonitorStatusError(id, info)
+	}
+	return info, nil
 }
 
-// WaitAfterUpdate waits until the monitor is active again: an update sends it back to
-// MONITOR_STATUS_PENDING, like create.
-func (r *ResourceQualityMonitor) WaitAfterUpdate(ctx context.Context, id string, _ *QualityMonitorState, _ *PlanEntry) (*catalog.MonitorInfo, error) {
-	return r.waitForActive(ctx, id)
-}
-
-func (r *ResourceQualityMonitor) waitForActive(ctx context.Context, id string) (*catalog.MonitorInfo, error) {
+// waitWhilePending polls the monitor until it leaves MONITOR_STATUS_PENDING and returns it.
+func (r *ResourceQualityMonitor) waitWhilePending(ctx context.Context, id string) (*catalog.MonitorInfo, error) {
 	return retries.Poll(ctx, qualityMonitorReadyTimeout, func() (*catalog.MonitorInfo, *retries.Err) {
 		info, err := r.DoRead(ctx, id)
 		if err != nil {
 			return nil, retries.Halt(err)
 		}
-		switch info.Status {
-		case catalog.MonitorInfoStatusMonitorStatusActive:
-			return info, nil
-		case catalog.MonitorInfoStatusMonitorStatusError, catalog.MonitorInfoStatusMonitorStatusFailed:
-			if info.LatestMonitorFailureMsg != "" {
-				return nil, retries.Halt(fmt.Errorf("quality monitor %s is %s: %s", id, info.Status, info.LatestMonitorFailureMsg))
-			}
-			return nil, retries.Halt(fmt.Errorf("quality monitor %s is %s", id, info.Status))
-		default:
+		if info.Status == catalog.MonitorInfoStatusMonitorStatusPending {
 			return nil, retries.Continues(fmt.Sprintf("quality monitor %s is %s", id, info.Status))
 		}
+		return info, nil
 	})
+}
+
+func qualityMonitorStatusError(id string, info *catalog.MonitorInfo) error {
+	if info.LatestMonitorFailureMsg != "" {
+		return fmt.Errorf("quality monitor %s is %s: %s", id, info.Status, info.LatestMonitorFailureMsg)
+	}
+	return fmt.Errorf("quality monitor %s is %s", id, info.Status)
 }
 
 func (r *ResourceQualityMonitor) DoDelete(ctx context.Context, id string, _ *QualityMonitorState) error {

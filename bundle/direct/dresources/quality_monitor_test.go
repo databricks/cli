@@ -12,26 +12,39 @@ import (
 
 const qualityMonitorTestTable = "main.schema.table"
 
+// qualityMonitorCalls counts the monitor requests a test server received; getsBeforeUpdate is the
+// number of GETs that came before the first PUT.
+type qualityMonitorCalls struct {
+	gets             atomic.Int32
+	updates          atomic.Int32
+	getsBeforeUpdate atomic.Int32
+}
+
 // qualityMonitorServer returns a resource whose monitor GET reports the given statuses in turn,
-// repeating the last one, and a counter of those GETs.
-func qualityMonitorServer(t *testing.T, statuses []catalog.MonitorInfoStatus, failureMsg string) (*ResourceQualityMonitor, *atomic.Int32) {
+// repeating the last one, and the counts of the requests it serves.
+func qualityMonitorServer(t *testing.T, statuses []catalog.MonitorInfoStatus, failureMsg string) (*ResourceQualityMonitor, *qualityMonitorCalls) {
 	t.Helper()
-	var gets atomic.Int32
+	calls := &qualityMonitorCalls{}
 	server := testserver.New(t)
 	server.Handle("GET", "/api/2.1/unity-catalog/tables/{table_name}/monitor", func(req testserver.Request) any {
-		n := int(gets.Add(1))
+		n := int(calls.gets.Add(1))
 		return catalog.MonitorInfo{
 			TableName:               req.Vars["table_name"],
 			Status:                  statuses[min(n, len(statuses))-1],
 			LatestMonitorFailureMsg: failureMsg,
 		}
 	})
-	return (&ResourceQualityMonitor{}).New(jobRunClientFor(t, server)), &gets
+	server.Handle("PUT", "/api/2.1/unity-catalog/tables/{table_name}/monitor", func(req testserver.Request) any {
+		if calls.updates.Add(1) == 1 {
+			calls.getsBeforeUpdate.Store(calls.gets.Load())
+		}
+		return catalog.MonitorInfo{TableName: req.Vars["table_name"], Status: catalog.MonitorInfoStatusMonitorStatusPending}
+	})
+	return (&ResourceQualityMonitor{}).New(jobRunClientFor(t, server)), calls
 }
 
 func TestQualityMonitorWaitAfterCreateWaitsUntilActive(t *testing.T) {
-	r, gets := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
-		catalog.MonitorInfoStatusMonitorStatusPending,
+	r, calls := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
 		catalog.MonitorInfoStatusMonitorStatusPending,
 		catalog.MonitorInfoStatusMonitorStatusActive,
 	}, "")
@@ -40,29 +53,56 @@ func TestQualityMonitorWaitAfterCreateWaitsUntilActive(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, catalog.MonitorInfoStatusMonitorStatusActive, info.Status)
-	assert.Equal(t, int32(3), gets.Load())
+	assert.Equal(t, int32(2), calls.gets.Load())
 }
 
-func TestQualityMonitorWaitAfterUpdateWaitsUntilActive(t *testing.T) {
-	r, gets := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
-		catalog.MonitorInfoStatusMonitorStatusPending,
-		catalog.MonitorInfoStatusMonitorStatusActive,
-	}, "")
-
-	info, err := r.WaitAfterUpdate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{}, nil)
-
-	require.NoError(t, err)
-	assert.Equal(t, catalog.MonitorInfoStatusMonitorStatusActive, info.Status)
-	assert.Equal(t, int32(2), gets.Load())
-}
-
-func TestQualityMonitorWaitStopsOnError(t *testing.T) {
-	r, gets := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
+func TestQualityMonitorWaitAfterCreateStopsOnError(t *testing.T) {
+	r, calls := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
 		catalog.MonitorInfoStatusMonitorStatusError,
 	}, "output schema does not exist")
 
 	_, err := r.WaitAfterCreate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{})
 
 	require.EqualError(t, err, "quality monitor main.schema.table is MONITOR_STATUS_ERROR: output schema does not exist")
-	assert.Equal(t, int32(1), gets.Load())
+	assert.Equal(t, int32(1), calls.gets.Load())
+}
+
+// A monitor deleted outside the bundle never becomes active, so the wait must not run out its timeout.
+func TestQualityMonitorWaitAfterCreateStopsOnDeletePending(t *testing.T) {
+	r, calls := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
+		catalog.MonitorInfoStatusMonitorStatusDeletePending,
+	}, "")
+
+	_, err := r.WaitAfterCreate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{})
+
+	require.EqualError(t, err, "quality monitor main.schema.table is MONITOR_STATUS_DELETE_PENDING")
+	assert.Equal(t, int32(1), calls.gets.Load())
+}
+
+// The update of a monitor that is still pending, e.g. because the deploy that created it skipped its
+// wait, must wait first: the backend rejects it with 409 INVALID_STATE_TRANSITION.
+func TestQualityMonitorUpdateWaitsWhilePending(t *testing.T) {
+	r, calls := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
+		catalog.MonitorInfoStatusMonitorStatusPending,
+		catalog.MonitorInfoStatusMonitorStatusActive,
+	}, "")
+
+	_, err := r.DoUpdate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{}, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), calls.updates.Load())
+	assert.Equal(t, int32(2), calls.getsBeforeUpdate.Load())
+}
+
+// A monitor in an error state is updated right away: the update may be what fixes it.
+func TestQualityMonitorUpdateDoesNotWaitOnError(t *testing.T) {
+	r, calls := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
+		catalog.MonitorInfoStatusMonitorStatusError,
+	}, "output schema does not exist")
+
+	_, err := r.DoUpdate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{}, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), calls.updates.Load())
+	assert.Equal(t, int32(1), calls.getsBeforeUpdate.Load())
 }
