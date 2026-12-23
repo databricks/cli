@@ -13,4 +13,4 @@ Validation OK!
 {"key":"resources.jobs.my_job","workload_type":{"clients":{"jobs":true,"notebooks":true}}}
 
 === Grants of the model service
-[{"principal":"users","privileges":["USE_SCHEMA"]},{"principal":"users","privileges":["SELECT"]}]
+[{"principal":"users","privileges":["USE_SCHEMA","SELECT"]}]

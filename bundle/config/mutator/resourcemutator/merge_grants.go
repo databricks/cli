@@ -18,6 +18,10 @@ var grantResourceTypes = []string{
 	"volumes",
 	"registered_models",
 	"vector_search_indexes",
+	"feature_specs",
+	"model_services",
+	"mcp_services",
+	"model_provider_services",
 }
 
 type mergeGrants struct{}

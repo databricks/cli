@@ -1,6 +1,6 @@
 # An empty block written in the configuration still gets its defaults
-# (workload_type.clients is filled in with jobs and notebooks), and the grants of a
-# resource type whose grants are not merged by principal keep one entry each.
+# (workload_type.clients is filled in with jobs and notebooks), and grant entries with the
+# same principal are merged into one.
 bundle:
   name: written-empty-blocks
 
