@@ -1,5 +1,6 @@
 RecordRequests = true
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"
 
 # Preserve which generated IDs recur in the output and the requests.
 [[Repls]]

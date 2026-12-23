@@ -1,0 +1,1 @@
+Using the legacy Go SDK for genie-agents commands
