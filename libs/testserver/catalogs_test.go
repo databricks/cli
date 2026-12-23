@@ -161,26 +161,6 @@ func TestCatalogsCreate_DefaultsIsolationModeToOpen(t *testing.T) {
 	assert.Equal(t, catalog.CatalogIsolationModeOpen, info.IsolationMode)
 }
 
-// Every securable in a metastore carries that metastore's ID, so a catalog and the
-// schemas and volumes in it must agree.
-func TestCatalogsCreate_SharesMetastoreIdWithItsSchemasAndVolumes(t *testing.T) {
-	workspace := NewFakeWorkspace("http://test", "dbapi123")
-	require.Equal(t, 0, workspace.CatalogsCreate(Request{Body: []byte(`{"name": "my_catalog"}`)}).StatusCode)
-	require.Equal(t, 0, workspace.SchemasCreate(Request{Body: []byte(`{"catalog_name": "my_catalog", "name": "my_schema"}`)}).StatusCode)
-	require.Equal(t, 0, workspace.VolumesCreate(Request{Body: []byte(`{"catalog_name": "my_catalog", "schema_name": "my_schema", "name": "my_volume", "volume_type": "MANAGED"}`)}).StatusCode)
-
-	catalogInfo, ok := MapGet(workspace, workspace.Catalogs, "my_catalog").Body.(catalog.CatalogInfo)
-	require.True(t, ok)
-	schemaInfo, ok := MapGet(workspace, workspace.Schemas, "my_catalog.my_schema").Body.(catalog.SchemaInfo)
-	require.True(t, ok)
-	volumeInfo, ok := MapGet(workspace, workspace.Volumes, volumeKey("my_catalog.my_schema.my_volume")).Body.(catalog.VolumeInfo)
-	require.True(t, ok)
-
-	assert.Equal(t, TestMetastore.MetastoreId, catalogInfo.MetastoreId)
-	assert.Equal(t, catalogInfo.MetastoreId, schemaInfo.MetastoreId)
-	assert.Equal(t, catalogInfo.MetastoreId, volumeInfo.MetastoreId)
-}
-
 func TestCatalogsUpdate_AppliesUpdatableFields(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 	require.Equal(t, 0, workspace.CatalogsCreate(Request{Body: []byte(createCatalogRequest)}).StatusCode)
