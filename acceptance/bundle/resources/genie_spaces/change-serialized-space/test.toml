@@ -10,3 +10,8 @@ Ignore = [
 [[Repls]]
 Old = '\\r\\n'
 New = '\n'
+
+# The update sends the etag the plan read; its value differs between the mock and a real workspace.
+[[Repls]]
+Old = '"etag": "[^"]+"'
+New = '"etag": "[ETAG]"'

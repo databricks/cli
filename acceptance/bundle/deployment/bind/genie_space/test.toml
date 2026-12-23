@@ -5,6 +5,8 @@
 # inherited from acceptance/bundle/deployment/test.toml).
 Cloud = false
 
+Ignore = ["plan.json", "remote.json"]
+
 [[Repls]]
 Old = "[0-9a-f]{32}"
 New = "[GENIE_SPACE_ID]"

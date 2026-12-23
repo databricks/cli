@@ -164,14 +164,14 @@ func (s *FakeWorkspace) GenieSpaceUpdate(req Request) Response {
 	fields, _ := parseUpdateFields(req.Body)
 
 	// Optimistic concurrency: if the caller sent an etag, it must match the
-	// current one. Empty etag means apply unconditionally.
+	// current one. Empty etag means apply unconditionally. The etag covers only
+	// serialized_space, and the backend rejects one sent without it.
+	if updateReq.Etag != "" && updateReq.SerializedSpace == "" {
+		return apiError(400, "BAD_REQUEST", "etag can only be provided together with serialized_space.")
+	}
 	if updateReq.Etag != "" && updateReq.Etag != genieSpace.Etag {
-		return Response{
-			StatusCode: 409,
-			Body: map[string]string{
-				"message": "Etag mismatch: expected " + genieSpace.Etag + ", got " + updateReq.Etag,
-			},
-		}
+		return apiError(409, "ABORTED", "Space configuration has been modified since this etag was issued. "+
+			"Re-fetch the space and merge your changes, or omit the etag.")
 	}
 
 	prev := genieSpace

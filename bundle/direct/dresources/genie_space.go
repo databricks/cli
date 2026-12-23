@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
@@ -23,10 +24,9 @@ import (
 //     PrepareState returns the config directly.
 //   - responseToGenieSpaceConfig maps fewer fields: Genie has no LifecycleState /
 //     CreateTime / Path / UpdateTime output-only fields to scrub.
-//   - DoUpdate omits the etag (dashboard sends it as an If-Match guard): the
-//     backend bumps the etag when it migrates serialized_space to a newer
-//     schema version, so sending a stale etag would 409 the update after a
-//     migration. Drift is still detected on read via OverrideChangeDesc.
+//   - No require_etag: the backend bumps the etag when it migrates
+//     serialized_space to a newer schema version, so a changed etag is not
+//     always a user edit. DoUpdate still sends the etag the plan read.
 //   - DoCreate has expanded missing-parent-path detection: see
 //     isMissingGenieParentPathError below.
 //
@@ -171,18 +171,26 @@ func (r *ResourceGenieSpace) DoCreate(ctx context.Context, config *resources.Gen
 // every plan. Verified against a real workspace: UpdateSpace accepts {"description": ""} as a clear.
 var genieSpaceForceSend = []string{"Description"}
 
-func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *resources.GenieSpaceConfig, _ *PlanEntry) (*resources.GenieSpaceConfig, error) {
+// DoUpdate always sends serialized_space so the deploy converges the space to
+// the bundle config, with the etag of the remote read the plan was built on: an
+// edit made after planning fails the update instead of being overwritten. The
+// etag is not the deployed one, which a schema migration may have bumped since,
+// and a fresh plan reads the migrated one. The etag covers only
+// serialized_space, and the API accepts it only together with it.
+func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *resources.GenieSpaceConfig, entry *PlanEntry) (*resources.GenieSpaceConfig, error) {
 	serializedSpace, err := prepareGenieSpaceRequest(config)
 	if err != nil {
 		return nil, err
 	}
 
-	// Always send serialized_space so the deploy converges the space to the
-	// bundle config (the bundle is the source of truth, mirroring dashboards).
-	// We cannot use the etag as an If-Match guard: the backend bumps it when it
-	// migrates serialized_space to a newer schema version, so a stale etag would
-	// 409 a legitimate update after a migration. Etag is therefore left empty;
-	// out-of-band drift is surfaced on read via OverrideChangeDesc instead.
+	var plannedEtag string
+	if serializedSpace != "" {
+		plannedEtag, err = RemoteEtag(entry.RemoteState)
+		if err != nil {
+			return nil, fmt.Errorf("cannot update Genie space without a planned etag: %w", err)
+		}
+	}
+
 	updateResp, err := r.client.Genie.UpdateSpace(ctx, dashboards.GenieUpdateSpaceRequest{
 		SpaceId:         id,
 		Description:     config.Description,
@@ -190,12 +198,31 @@ func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *re
 		WarehouseId:     config.WarehouseId,
 		ParentPath:      config.ParentPath,
 		SerializedSpace: serializedSpace,
-		Etag:            "",
+		Etag:            plannedEtag,
 
 		ForceSendFields: utils.FilterFields[dashboards.GenieUpdateSpaceRequest](append(slices.Clone(genieSpaceForceSend), config.ForceSendFields...)),
 	})
 	if err != nil {
-		return nil, err
+		if plannedEtag == "" {
+			return nil, err
+		}
+		var recovered bool
+		updateResp, recovered = recoverEtagWrite(ctx, plannedEtag, err, func(ctx context.Context) (*dashboards.GenieSpace, error) {
+			return r.client.Genie.GetSpace(ctx, dashboards.GenieGetSpaceRequest{
+				SpaceId:                id,
+				IncludeSerializedSpace: true,
+				ForceSendFields:        nil,
+			})
+		}, func(remote *dashboards.GenieSpace) bool {
+			return genieSpaceUpdateMatches(remote, config, serializedSpace)
+		}, func(remote *dashboards.GenieSpace) bool {
+			// The etag covers only serialized_space, so the metadata written with it
+			// may show up in a later read.
+			return genieSerializedSpaceMatches(remote.SerializedSpace, serializedSpace)
+		})
+		if !recovered {
+			return nil, etagUpdateError(err)
+		}
 	}
 
 	// Persist the new etag in state (see DoCreate for the rationale). Record the
@@ -203,6 +230,29 @@ func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *re
 	config.Etag = updateResp.Etag
 
 	return responseToGenieSpaceConfig(updateResp, serializedSpace), nil
+}
+
+func genieSpaceUpdateMatches(remote *dashboards.GenieSpace, desired *resources.GenieSpaceConfig, serializedSpace string) bool {
+	return remote.Title == desired.Title &&
+		remote.Description == desired.Description &&
+		remote.WarehouseId == desired.WarehouseId &&
+		ensureWorkspacePrefix(remote.ParentPath) == ensureWorkspacePrefix(desired.ParentPath) &&
+		genieSerializedSpaceMatches(remote.SerializedSpace, serializedSpace)
+}
+
+// genieSerializedSpaceMatches compares the JSON values. A backend schema
+// migration rewrites the content, so a migrated space does not match and
+// recovery fails closed.
+func genieSerializedSpaceMatches(remote, desired string) bool {
+	remoteContent, ok := decodeDashboardContent(remote)
+	if !ok {
+		return false
+	}
+	desiredContent, ok := decodeDashboardContent(desired)
+	if !ok {
+		return false
+	}
+	return structdiff.IsEqual(desiredContent, remoteContent)
 }
 
 // OverrideChangeDesc handles the etag field. The user never sets it directly;

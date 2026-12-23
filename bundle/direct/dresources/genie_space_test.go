@@ -1,6 +1,7 @@
 package dresources
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
@@ -10,6 +11,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -106,40 +108,46 @@ func TestGenieSpaceDoCreateRetriesWhenParentPathLooksMissing(t *testing.T) {
 	assert.Equal(t, "test genie space", state.Title)
 }
 
-func TestGenieSpaceDoUpdateRoundTripsEtag(t *testing.T) {
+func TestGenieSpaceDoUpdateSendsPlannedEtag(t *testing.T) {
 	ctx := t.Context()
 	m := mocks.NewMockWorkspaceClient(t)
 	r := (&ResourceGenieSpace{}).New(m.WorkspaceClient)
 
+	// A schema migration moved the remote etag past the deployed one (etag-6):
+	// the update sends the one the plan read, and state keeps the response's.
 	entry := &deployplan.PlanEntry{
 		Changes: deployplan.Changes{
 			"title": {Action: deployplan.Update, Old: "old", New: "new"},
 		},
+		RemoteState: &resources.GenieSpaceConfig{Etag: "etag-7"},
 	}
 
-	// The stored etag (etag-7) must NOT be sent as an If-Match guard — it would
-	// 409 after a backend serialized_space schema migration. Only the etag from
-	// the response is persisted, for drift detection on the next plan.
 	m.GetMockGenieAPI().EXPECT().
 		UpdateSpace(ctx, dashboards.GenieUpdateSpaceRequest{
 			SpaceId:         "space-id",
 			Title:           "new",
+			SerializedSpace: "{}",
+			Etag:            "etag-7",
 			ForceSendFields: []string{"Description"},
 		}).
 		Return(&dashboards.GenieSpace{
-			SpaceId: "space-id",
-			Title:   "new",
-			Etag:    "etag-8",
+			SpaceId:         "space-id",
+			Title:           "new",
+			SerializedSpace: "{}",
+			Etag:            "etag-8",
 		}, nil).
 		Once()
 
-	state, err := r.DoUpdate(ctx, "space-id", &resources.GenieSpaceConfig{
-		Title: "new",
-		Etag:  "etag-7",
-	}, entry)
+	config := &resources.GenieSpaceConfig{
+		Title:           "new",
+		SerializedSpace: "{}",
+		Etag:            "etag-6",
+	}
+	state, err := r.DoUpdate(ctx, "space-id", config, entry)
 	require.NoError(t, err)
 	require.NotNil(t, state)
 	assert.Equal(t, "etag-8", state.Etag)
+	assert.Equal(t, "etag-8", config.Etag)
 }
 
 func TestGenieSpaceDoUpdateAlwaysSendsSerializedSpace(t *testing.T) {
@@ -153,6 +161,7 @@ func TestGenieSpaceDoUpdateAlwaysSendsSerializedSpace(t *testing.T) {
 		Changes: deployplan.Changes{
 			"title": {Action: deployplan.Update, Old: "old", New: "new"},
 		},
+		RemoteState: &resources.GenieSpaceConfig{Etag: "etag-7"},
 	}
 
 	m.GetMockGenieAPI().EXPECT().
@@ -160,6 +169,7 @@ func TestGenieSpaceDoUpdateAlwaysSendsSerializedSpace(t *testing.T) {
 			SpaceId:         "space-id",
 			Title:           "new",
 			SerializedSpace: "{\"converge\":\"me\"}",
+			Etag:            "etag-7",
 			ForceSendFields: []string{"Description"},
 		}).
 		Return(&dashboards.GenieSpace{
@@ -176,6 +186,123 @@ func TestGenieSpaceDoUpdateAlwaysSendsSerializedSpace(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, state)
 	assert.Equal(t, "{\"converge\":\"me\"}", state.SerializedSpace)
+}
+
+func TestGenieSpaceDoUpdateWithoutSerializedSpaceSendsNoEtag(t *testing.T) {
+	ctx := t.Context()
+	m := mocks.NewMockWorkspaceClient(t)
+	r := (&ResourceGenieSpace{}).New(m.WorkspaceClient)
+
+	// The etag covers only serialized_space, and the API rejects it without one.
+	m.GetMockGenieAPI().EXPECT().
+		UpdateSpace(ctx, dashboards.GenieUpdateSpaceRequest{
+			SpaceId:         "space-id",
+			Title:           "new",
+			ForceSendFields: []string{"Description"},
+		}).
+		Return(&dashboards.GenieSpace{SpaceId: "space-id", Title: "new"}, nil).
+		Once()
+
+	_, err := r.DoUpdate(ctx, "space-id", &resources.GenieSpaceConfig{Title: "new"}, &deployplan.PlanEntry{})
+	require.NoError(t, err)
+}
+
+func TestGenieSpaceDoUpdateWithoutPlannedEtagFails(t *testing.T) {
+	ctx := t.Context()
+	m := mocks.NewMockWorkspaceClient(t)
+	r := (&ResourceGenieSpace{}).New(m.WorkspaceClient)
+
+	config := &resources.GenieSpaceConfig{Title: "new", SerializedSpace: "{}", Etag: "etag-6"}
+	_, err := r.DoUpdate(ctx, "space-id", config, &deployplan.PlanEntry{
+		RemoteState: &resources.GenieSpaceConfig{},
+	})
+	require.ErrorContains(t, err, "cannot update Genie space without a planned etag")
+}
+
+func TestGenieSpaceDoUpdateRecoversAppliedWrite(t *testing.T) {
+	ctx := t.Context()
+	m := mocks.NewMockWorkspaceClient(t)
+	r := (&ResourceGenieSpace{}).New(m.WorkspaceClient)
+	config := &resources.GenieSpaceConfig{
+		Title:           "new",
+		WarehouseId:     "wh",
+		ParentPath:      "/Workspace/Users/me",
+		SerializedSpace: `{"version":2,"config":{"sample_questions":[]}}`,
+	}
+	entry := &deployplan.PlanEntry{RemoteState: &resources.GenieSpaceConfig{Etag: "etag-7"}}
+
+	m.GetMockGenieAPI().EXPECT().
+		UpdateSpace(ctx, mock.MatchedBy(func(req dashboards.GenieUpdateSpaceRequest) bool {
+			return req.Etag == "etag-7"
+		})).
+		Return(nil, &apierr.APIError{StatusCode: http.StatusGatewayTimeout}).
+		Once()
+	// The read shows the written content in another JSON layout, and the path without /Workspace.
+	m.GetMockGenieAPI().EXPECT().
+		GetSpace(mock.Anything, dashboards.GenieGetSpaceRequest{SpaceId: "space-id", IncludeSerializedSpace: true}).
+		Return(&dashboards.GenieSpace{
+			SpaceId:         "space-id",
+			Title:           "new",
+			WarehouseId:     "wh",
+			ParentPath:      "/Users/me",
+			SerializedSpace: `{"config": {"sample_questions": []}, "version": 2}`,
+			Etag:            "etag-8",
+		}, nil).
+		Once()
+
+	state, err := r.DoUpdate(ctx, "space-id", config, entry)
+	require.NoError(t, err)
+	assert.Equal(t, "etag-8", state.Etag)
+	assert.Equal(t, "etag-8", config.Etag)
+}
+
+func TestGenieSpaceDoUpdateDoesNotAdoptConcurrentEdit(test *testing.T) {
+	for _, testCase := range []struct {
+		name       string
+		updateErr  *apierr.APIError
+		wantAdvice bool
+	}{
+		{
+			name:       "etag conflict",
+			updateErr:  &apierr.APIError{StatusCode: http.StatusConflict, ErrorCode: "ABORTED"},
+			wantAdvice: true,
+		},
+		{
+			name:      "unrecovered transient error",
+			updateErr: &apierr.APIError{StatusCode: http.StatusGatewayTimeout, ErrorCode: "DEADLINE_EXCEEDED"},
+		},
+	} {
+		test.Run(testCase.name, func(t *testing.T) {
+			ctx := t.Context()
+			m := mocks.NewMockWorkspaceClient(t)
+			r := (&ResourceGenieSpace{}).New(m.WorkspaceClient)
+			config := &resources.GenieSpaceConfig{Title: "new", SerializedSpace: `{"version":2}`}
+			entry := &deployplan.PlanEntry{RemoteState: &resources.GenieSpaceConfig{Etag: "etag-7"}}
+
+			m.GetMockGenieAPI().EXPECT().
+				UpdateSpace(ctx, mock.Anything).
+				Return(nil, testCase.updateErr).
+				Once()
+			m.GetMockGenieAPI().EXPECT().
+				GetSpace(mock.Anything, dashboards.GenieGetSpaceRequest{SpaceId: "space-id", IncludeSerializedSpace: true}).
+				Return(&dashboards.GenieSpace{
+					SpaceId:         "space-id",
+					Title:           "new",
+					SerializedSpace: `{"version":2,"text_instructions":"edited in the UI"}`,
+					Etag:            "etag-8",
+				}, nil).
+				Once()
+
+			_, err := r.DoUpdate(ctx, "space-id", config, entry)
+			require.ErrorIs(t, err, testCase.updateErr)
+			if testCase.wantAdvice {
+				assert.ErrorContains(t, err, "run 'bundle plan' to create a fresh plan")
+			} else {
+				assert.NotContains(t, err.Error(), "bundle plan")
+			}
+			assert.Empty(t, config.Etag)
+		})
+	}
 }
 
 func TestGenieSpaceOverrideChangeDescEtag(t *testing.T) {

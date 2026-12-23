@@ -6,16 +6,51 @@ Run 'bundle deploy' to deploy changes to your workspace
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle deploy
+=== A saved plan fails when the etag moves without an edit, as a schema migration does
+
+>>> update_file.py databricks.yml test genie space renamed genie space
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] genie update-space [GENIE_SPACE_ID] --json @remote.json
+{
+  "etag": "2"
+}
+
+>>> musterr [CLI] bundle deploy --plan plan.json
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Files: 2 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Error: cannot update resources.genie_spaces.genie_space1: updating id=[GENIE_SPACE_ID]: Space configuration has been modified since this etag was issued. Re-fetch the space and merge your changes, or omit the etag.; inspect the remote resource and run 'bundle plan' to create a fresh plan before deploying again (409 ABORTED)
+
+Endpoint: PATCH [DATABRICKS_URL]/api/2.0/genie/spaces/[GENIE_SPACE_ID]
+HTTP Status: 409 Conflict
+API error_code: ABORTED
+API message: Space configuration has been modified since this etag was issued. Re-fetch the space and merge your changes, or omit the etag.
+
+Files: 4 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+=== A fresh plan reads the new etag and updates the bound space
+
+>>> [CLI] bundle plan
+update genie_spaces.genie_space1
+  - etag: "1" (remote: "2")
+  ~ title:
+      - "test genie space [UNIQUE_NAME]"
+      + "renamed genie space [UNIQUE_NAME]"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated genie_spaces.genie_space1
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] genie get-space [GENIE_SPACE_ID]
 {
   "parent_path": "/Users/[USERNAME]",
-  "title": "test genie space [UNIQUE_NAME]",
+  "title": "renamed genie space [UNIQUE_NAME]",
   "warehouse_id": "test-warehouse-id"
 }
 
@@ -29,6 +64,6 @@ Destroy: 0 deleted
 >>> [CLI] genie get-space [GENIE_SPACE_ID]
 {
   "parent_path": "/Users/[USERNAME]",
-  "title": "test genie space [UNIQUE_NAME]",
+  "title": "renamed genie space [UNIQUE_NAME]",
   "warehouse_id": "test-warehouse-id"
 }

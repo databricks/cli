@@ -18,6 +18,16 @@ trace $CLI bundle deployment bind genie_space1 "${GENIE_SPACE_ID}" --auto-approv
 # produce a bogus update here.
 trace $CLI bundle plan
 
+title "A saved plan fails when the etag moves without an edit, as a schema migration does"
+trace update_file.py databricks.yml "test genie space" "renamed genie space"
+trace $CLI bundle plan -o json > plan.json
+# The same JSON in another layout gets a new etag.
+$CLI genie get-space "${GENIE_SPACE_ID}" --include-serialized-space | jq '{serialized_space: (.serialized_space | sub("^[{]"; "{ "))}' > remote.json
+trace $CLI genie update-space "${GENIE_SPACE_ID}" --json @remote.json | jq '{etag}'
+trace musterr $CLI bundle deploy --plan plan.json
+
+title "A fresh plan reads the new etag and updates the bound space"
+trace $CLI bundle plan
 trace $CLI bundle deploy
 
 trace $CLI genie get-space "${GENIE_SPACE_ID}" | jq --sort-keys '{title, parent_path, warehouse_id}'

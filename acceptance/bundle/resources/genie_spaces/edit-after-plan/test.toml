@@ -1,0 +1,7 @@
+# Cloud = true is inherited from the parent: the real API checks the etag the update sends.
+Ignore = ["databricks.yml", "remote.json", "plan.json", "LOG.stale-plan"]
+
+# Etag values differ between the mock and a real workspace.
+[[Repls]]
+Old = 'etag: "[^"]+" \(remote: "[^"]+"\)'
+New = 'etag: "[OLD_ETAG]" (remote: "[NEW_ETAG]")'
