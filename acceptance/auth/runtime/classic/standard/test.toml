@@ -7,3 +7,8 @@ EnvMatrix.SPARK_VERSION = ["16.4.x-scala2.12", "17.3.x-scala2.13", "latest"]
 [[Repls]]
 Old = '\b\d{1,3}(\.\d{1,3}){3}\b'
 New = '[NODE_IP]'
+
+# The node's proxy is on port 7073 on cloud and on a port of its own locally.
+[[Repls]]
+Old = '\[NODE_IP\]:\d+'
+New = '[NODE_IP]:[NODE_PORT]'

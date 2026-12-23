@@ -17,16 +17,16 @@ Run URL: [DATABRICKS_URL]/jobs/[RUNTIME_AUTH_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 Output:
 =======
 Task notebook:
-%sh: no credentials: fetching host metadata from "http://[NODE_IP]:7073/.well-known/databricks-config": Get "http://[NODE_IP]:7073/.well-known/databricks-config": dial tcp [NODE_IP]:7073: connect: connection refused
+%sh: no credentials: fetching host metadata from "http://[NODE_IP]:[NODE_PORT]/.well-known/databricks-config": Get "http://[NODE_IP]:[NODE_PORT]/.well-known/databricks-config": dial tcp [NODE_IP]:[NODE_PORT]: connect: connection refused
 host file: http private address
 auth type: none
-runtime auth: fetching host metadata from "http://[NODE_IP]:7073/.well-known/databricks-config": Get "http://[NODE_IP]:7073/.well-known/databricks-config": dial tcp [NODE_IP]:7073: connect: connection refused
+runtime auth: fetching host metadata from "http://[NODE_IP]:[NODE_PORT]/.well-known/databricks-config": Get "http://[NODE_IP]:[NODE_PORT]/.well-known/databricks-config": dial tcp [NODE_IP]:[NODE_PORT]: connect: connection refused
 
 =======
 Task python:
 host file: http private address
 auth type: none
-runtime auth: fetching host metadata from "http://[NODE_IP]:7073/.well-known/databricks-config": Get "http://[NODE_IP]:7073/.well-known/databricks-config": dial tcp [NODE_IP]:7073: connect: connection refused
+runtime auth: fetching host metadata from "http://[NODE_IP]:[NODE_PORT]/.well-known/databricks-config": Get "http://[NODE_IP]:[NODE_PORT]/.well-known/databricks-config": dial tcp [NODE_IP]:[NODE_PORT]: connect: connection refused
 
 
 >>> [CLI] bundle destroy --auto-approve
