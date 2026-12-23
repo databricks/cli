@@ -182,6 +182,9 @@ func (r *resolver) resolveRef(ref Ref, seen []string) (dyn.Value, error) {
 	// reference may also appear escaped ("$${foo} ${foo}"), and a search would replace
 	// that occurrence instead, corrupting the literal and leaving the real one unresolved.
 	var sb strings.Builder
+	// legacy is the string earlier CLI versions produced: they formatted a number written
+	// unquoted instead of using its source text (see [dyn.Value.LegacyText]).
+	var legacy strings.Builder
 	consumed := 0
 	for j := range ref.Matches {
 		// The value is invalid if resolution returned [ErrSkipResolution].
@@ -209,14 +212,24 @@ func (r *resolver) resolveRef(ref Ref, seen []string) (dyn.Value, error) {
 			}
 		}
 
+		legacyPart := s
+		if text, ok := resolved[j].LegacyText(); ok {
+			legacyPart = text
+		} else if _, ok := resolved[j].SourceText(); ok {
+			legacyPart = fmt.Sprint(resolved[j].AsAny())
+		}
+
 		start, end := ref.Spans[j][0], ref.Spans[j][1]
 		sb.WriteString(ref.Str[consumed:start])
 		sb.WriteString(s)
+		legacy.WriteString(ref.Str[consumed:start])
+		legacy.WriteString(legacyPart)
 		consumed = end
 	}
 	sb.WriteString(ref.Str[consumed:])
+	legacy.WriteString(ref.Str[consumed:])
 
-	return dyn.NewValue(sb.String(), ref.Value.Locations()), nil
+	return dyn.NewValue(sb.String(), ref.Value.Locations()).WithLegacyText(legacy.String()), nil
 }
 
 func (r *resolver) resolveKey(key string, seen []string) (dyn.Value, error) {
