@@ -3,7 +3,9 @@ state_file=".databricks/bundle/default/resources.json"
 # Keys containing "[" or "." can't be deployed anymore, so deploy under plain keys and
 # rename them in state, like a bundle deployed with an earlier CLI.
 rename_state_keys() {
-    jq '.state |= with_entries(.key |= sub("(?<k>foo|bar)_job"; "\(.k)[job]") | .key |= sub("baz_job"; "baz.job"))' "$state_file" > state.tmp && mv state.tmp "$state_file"
+    update_file.py "$state_file" resources.jobs.foo_job 'resources.jobs.foo[job]'
+    update_file.py "$state_file" resources.jobs.bar_job 'resources.jobs.bar[job]'
+    update_file.py "$state_file" resources.jobs.baz_job resources.jobs.baz.job
 }
 
 trace $CLI bundle deploy
