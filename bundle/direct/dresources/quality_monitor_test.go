@@ -220,3 +220,26 @@ func TestQualityMonitorWaitPollsThroughTransientReadError(t *testing.T) {
 	assert.Equal(t, catalog.MonitorInfoStatusMonitorStatusActive, info.Status)
 	assert.GreaterOrEqual(t, gets.Load(), int32(2))
 }
+
+// A read slower than the max wait is cut off at the deadline, so the wait ends on time.
+func TestQualityMonitorUpdateWaitCutsSlowRead(t *testing.T) {
+	var puts atomic.Int32
+	server := testserver.New(t)
+	server.Handle("GET", "/api/2.1/unity-catalog/tables/{table_name}/monitor", func(req testserver.Request) any {
+		time.Sleep(3 * time.Second)
+		return catalog.MonitorInfo{TableName: req.Vars["table_name"], Status: catalog.MonitorInfoStatusMonitorStatusPending}
+	})
+	server.Handle("PUT", "/api/2.1/unity-catalog/tables/{table_name}/monitor", func(req testserver.Request) any {
+		puts.Add(1)
+		return catalog.MonitorInfo{TableName: req.Vars["table_name"], Status: catalog.MonitorInfoStatusMonitorStatusActive}
+	})
+	r := (&ResourceQualityMonitor{}).New(jobRunClientFor(t, server))
+	ctx := WithResourceMaxWait(t.Context(), 500*time.Millisecond)
+
+	start := time.Now()
+	_, err := r.DoUpdate(ctx, qualityMonitorTestTable, &QualityMonitorState{}, plannedMonitor(catalog.MonitorInfoStatusMonitorStatusPending))
+
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), puts.Load())
+	assert.Less(t, time.Since(start), 2*time.Second)
+}
