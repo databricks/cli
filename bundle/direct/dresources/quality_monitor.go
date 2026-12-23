@@ -2,10 +2,12 @@ package dresources
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
@@ -113,10 +115,14 @@ func (r *ResourceQualityMonitor) DoUpdate(ctx context.Context, id string, config
 	// WaitAfterCreate covers the deploy that created it, but not one whose wait was skipped
 	// (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT), interrupted, or run by a CLI without the wait. No
 	// framework hook runs before an update, so DoUpdate waits, and only when the plan saw it pending.
-	// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT bounds this wait like the others, and 0 skips it: the
-	// update then fails with the 409 if the monitor is still pending.
-	if timeout, wait := qualityMonitorUpdateWait(ctx); wait && plannedPending(entry) {
-		if _, err := r.waitWhilePending(ctx, id, timeout); err != nil {
+	// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT bounds this wait like the others: 0 skips it, and once
+	// the cap runs out the update goes ahead, as other resources go ahead when it cuts their
+	// wait short. The backend then decides, with the 409 if the monitor is still pending.
+	if timeout := qualityMonitorUpdateWait(ctx); timeout > 0 && plannedPending(entry) {
+		_, err := r.waitWhilePending(ctx, id, timeout)
+		if _, timedOut := errors.AsType[*retries.ErrTimedOut](err); timedOut && timeout < qualityMonitorReadyTimeout {
+			log.Warnf(ctx, "Stopped waiting for quality monitor %s after %s (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT); updating it while it is still pending", id, timeout)
+		} else if err != nil {
 			return nil, err
 		}
 	}
@@ -143,18 +149,14 @@ func (r *ResourceQualityMonitor) WaitAfterCreate(ctx context.Context, id string,
 	return info, nil
 }
 
-// qualityMonitorUpdateWait returns how long DoUpdate may wait for a pending monitor, and false
-// when DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT is 0. A negative value means the variable is unset.
-func qualityMonitorUpdateWait(ctx context.Context) (time.Duration, bool) {
+// qualityMonitorUpdateWait returns how long DoUpdate may wait for a pending monitor: 0 when
+// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT is 0, the full timeout when it is unset (negative).
+func qualityMonitorUpdateWait(ctx context.Context) time.Duration {
 	maxWait, ok := resourceMaxWait(ctx)
-	switch {
-	case !ok || maxWait < 0:
-		return qualityMonitorReadyTimeout, true
-	case maxWait == 0:
-		return 0, false
-	default:
-		return min(qualityMonitorReadyTimeout, maxWait), true
+	if !ok || maxWait < 0 {
+		return qualityMonitorReadyTimeout
 	}
+	return min(qualityMonitorReadyTimeout, maxWait)
 }
 
 // plannedPending reports whether the plan's read found the monitor pending.

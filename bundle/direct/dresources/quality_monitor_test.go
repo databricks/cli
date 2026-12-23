@@ -150,7 +150,8 @@ func TestQualityMonitorPlannedPending(t *testing.T) {
 	}
 }
 
-// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT bounds the wait before an update.
+// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT bounds the wait before an update; once it runs out, the
+// update goes ahead and the backend decides.
 func TestQualityMonitorUpdateWaitHonorsMaxWait(t *testing.T) {
 	r, calls := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
 		catalog.MonitorInfoStatusMonitorStatusPending,
@@ -159,8 +160,9 @@ func TestQualityMonitorUpdateWaitHonorsMaxWait(t *testing.T) {
 
 	_, err := r.DoUpdate(ctx, qualityMonitorTestTable, &QualityMonitorState{}, plannedMonitor(catalog.MonitorInfoStatusMonitorStatusPending))
 
-	require.ErrorContains(t, err, "timed out")
-	assert.Equal(t, int32(0), calls.updates.Load())
+	require.NoError(t, err)
+	assert.Positive(t, calls.getsBeforeUpdate.Load())
+	assert.Equal(t, int32(1), calls.updates.Load())
 }
 
 // DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 means do not wait, so the update goes out at once.
