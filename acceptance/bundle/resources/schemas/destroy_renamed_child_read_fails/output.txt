@@ -1,0 +1,40 @@
+
+=== Deploy a schema with a model service in it, and rename the schema out of band
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created model_services.ms1
+Created schemas.schema1
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] schemas update main.test-schema --new-name test-schema-renamed
+{
+  "full_name": "main.test-schema-renamed",
+  "schema_id": "[UUID]"
+}
+
+=== Reading the model service at its recorded name fails, so destroy cannot tell whether the schema's delete would take it, and fails without deleting anything
+
+>>> musterr [CLI] bundle destroy --auto-approve
+Warn: planning resources.model_services.ms1: reading resources.model_services.ms1 id="main.test-schema.myservice": Fault injected by test.
+Error: resources.model_services.ms1: cannot tell whether it is still at its recorded id="main.test-schema.myservice", as its parent was renamed out of band: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.1/unity-catalog/model-services/main.test-schema.myservice?
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+
+>>> print_requests.py //unity-catalog
+
+>>> summary_ids
+{
+  "model_services": {
+    "ms1": "main.test-schema.myservice"
+  },
+  "schemas": {
+    "schema1": "main.test-schema"
+  }
+}

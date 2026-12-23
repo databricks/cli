@@ -1,0 +1,10 @@
+title "Deploy a schema with a model service in it, and rename the schema out of band"
+trace $CLI bundle deploy
+trace $CLI schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Reading the model service at its recorded name fails, so destroy cannot tell whether the schema's delete would take it, and fails without deleting anything"
+fault.py "GET /api/2.1/unity-catalog/model-services/main.test-schema.myservice" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+trace summary_ids
