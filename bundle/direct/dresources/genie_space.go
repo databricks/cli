@@ -26,7 +26,7 @@ import (
 //     CreateTime / Path / UpdateTime output-only fields to scrub.
 //   - No require_etag: the backend bumps the etag when it migrates
 //     serialized_space to a newer schema version, so a changed etag is not
-//     always a user edit. DoUpdate still sends the etag the plan read.
+//     always a user edit.
 //   - DoCreate has expanded missing-parent-path detection: see
 //     isMissingGenieParentPathError below.
 //
@@ -172,11 +172,9 @@ func (r *ResourceGenieSpace) DoCreate(ctx context.Context, config *resources.Gen
 var genieSpaceForceSend = []string{"Description"}
 
 // DoUpdate always sends serialized_space so the deploy converges the space to
-// the bundle config, with the etag of the remote read the plan was built on: an
-// edit made after planning fails the update instead of being overwritten. The
-// etag is not the deployed one, which a schema migration may have bumped since,
-// and a fresh plan reads the migrated one. The etag covers only
-// serialized_space, and the API accepts it only together with it.
+// the bundle config, with the etag the plan read: an edit made after planning
+// fails the update instead of being overwritten, and a fresh plan reads an etag
+// a schema migration bumped. The API accepts an etag only with serialized_space.
 func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *resources.GenieSpaceConfig, entry *PlanEntry) (*resources.GenieSpaceConfig, error) {
 	serializedSpace, err := prepareGenieSpaceRequest(config)
 	if err != nil {

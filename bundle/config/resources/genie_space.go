@@ -18,8 +18,7 @@ type GenieSpaceConfig struct {
 	// Etag for change detection. The bundle persists the value the backend
 	// returned on the last Create/Update as the signal for `bundle plan` to
 	// detect remote drift (see OverrideChangeDesc in
-	// bundle/direct/dresources/genie_space.go). Updates send the remote etag
-	// the plan read, not this one. Mirrors dashboards.DashboardConfig.Etag.
+	// bundle/direct/dresources/genie_space.go). Mirrors dashboards.DashboardConfig.Etag.
 	Etag string `json:"etag,omitempty"`
 	// Title of the Genie Space
 	Title string `json:"title,omitempty"`
