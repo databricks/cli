@@ -128,24 +128,34 @@ var supervisorToolID = sync.OnceValue(func() *regexp.Regexp {
 })
 
 func createSupervisorTool(a *fakeSupervisorAgent, req Request) Response {
-	var tool supervisoragents.Tool
-	if err := json.Unmarshal(req.Body, &tool); err != nil {
+	var input supervisoragents.Tool
+	if err := json.Unmarshal(req.Body, &input); err != nil {
 		return invalidParameter(err.Error())
 	}
 	id := req.URL.Query().Get("tool_id")
 	if !supervisorToolID().MatchString(id) {
 		return invalidParameter("invalid tool_id: " + id)
 	}
-	if !validToolSpec(tool) {
+	if !validToolSpec(input) {
 		return invalidParameter("provide the specification matching tool_type")
 	}
-	tool.Name = a.agent.Name + "/tools/" + id
-	if _, ok := a.tools[tool.Name]; ok {
-		return apiError(http.StatusConflict, "ALREADY_EXISTS", tool.Name+" already exists")
+	name := a.agent.Name + "/tools/" + id
+	if _, ok := a.tools[name]; ok {
+		return apiError(http.StatusConflict, "ALREADY_EXISTS", name+" already exists")
 	}
-	tool.ToolId = id
-	tool.Id = ""
-	a.tools[tool.Name] = tool
+	tool := supervisoragents.Tool{
+		Name:               name,
+		ToolId:             id,
+		ToolType:           input.ToolType,
+		Description:        input.Description,
+		App:                input.App,
+		GenieSpace:         input.GenieSpace,
+		KnowledgeAssistant: input.KnowledgeAssistant,
+		UcConnection:       input.UcConnection,
+		UcFunction:         input.UcFunction,
+		Volume:             input.Volume,
+	}
+	a.tools[name] = tool
 	return Response{Body: tool}
 }
 
@@ -155,6 +165,7 @@ func validToolSpec(tool supervisoragents.Tool) bool {
 		targets["app"] = tool.App.Name
 	}
 	if tool.GenieSpace != nil {
+		//nolint:staticcheck // The SDK still requires this ID for Genie space tools.
 		targets["genie_space"] = tool.GenieSpace.Id
 	}
 	if tool.KnowledgeAssistant != nil {
