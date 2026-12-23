@@ -218,7 +218,9 @@ and `batches`.
 these three lists, ranges of one kind that follow each other are merged, and an
 empty list is omitted. Records are numbered from 1 in input order; this is not
 the line number. A failure before the records are read (an argument, profile
-or parse error) has no `records`.
+or parse error) has no `records`. A failure before any batch is sent (the size
+or UTF-8 check, or the client setup) lists every record under `not_sent` and
+has no `batches`.
 
 For a write failure, of one batch or many, `batches` lists each failed batch
 with its 1-based batch number, inclusive record range, exit code, outcome and
