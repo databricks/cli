@@ -126,8 +126,8 @@ func isAccountID(path string) bool {
 	return path == "account_id" || strings.HasSuffix(path, ".account_id")
 }
 
-// jsonFieldPath returns the path relative to the body that --json decodes.
-// The decoder already warns about and drops fields absent from the classic schema.
+// jsonFieldPath returns the climod fields from the decoded body to the request
+// field at path, or nil if --json cannot set it.
 func (p *modularPlanner) jsonFieldPath(plan *ModularPlan, path string) FieldPath {
 	if plan.Body != nil {
 		var ok bool
@@ -215,7 +215,8 @@ type ModularPlan struct {
 	JSONRoot  jsonView
 	JSONViews map[jsonView]*jsonViewFields
 
-	// JSONAccountID is the account path parameter when --json can set it.
+	// JSONAccountID is the path from the decoded body to the account ID used in
+	// the URL, or nil if --json cannot set it.
 	JSONAccountID FieldPath
 
 	// Flags and Args are the request fields that the flags and the positional arguments

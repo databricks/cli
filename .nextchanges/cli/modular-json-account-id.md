@@ -1,0 +1,1 @@
+* Accept `budget.account_id` in `--json` for `account budgets create` and `account budgets update`, and `account_id` for `account private-access replace`, without warning when `DATABRICKS_CLI_GO_SDK=modular`. These commands always target the configured account, even when the JSON names another account. ([#9412](https://github.com/databricks/cli/pull/9412))
