@@ -14,5 +14,7 @@ MSYS_NO_PATHCONV=1 trace $CLI api get \
   "$LINEAGE?object_info.$SOURCE&lineage_direction=DOWNSTREAM" |
   jq '.external_lineage_relationships[].table_info | {catalog_name, schema_name, name}'
 
+# KD-41. The classic SDK sends an empty lineage_direction and sdk-go omits it.
 title "Recorded requests"
-trace print_requests.py --get //external-lineage
+trace print_requests.py --get //external-lineage \
+  &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

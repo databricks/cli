@@ -1,0 +1,1 @@
+* Run 36 commands across `external-lineage`, `external-metadata`, `providers`, `recipients`, `secrets-uc` and `shares` on the modular Go SDK when `DATABRICKS_CLI_GO_SDK=modular`. The classic SDK remains the default.

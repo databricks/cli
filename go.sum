@@ -121,10 +121,16 @@ github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0 h1:eGn6X8fXzEC5BDoF/r
 github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0/go.mod h1:LtD/nZIy20Q6xO2PhTcQ5aBYuktrh5P0IkL5EJFkgs8=
 github.com/databricks/sdk-go/uc/credentials v0.14.0 h1:g/xr1W5AfcweFNOLrKOCKb1bYt81DJhT1uhWaHldXek=
 github.com/databricks/sdk-go/uc/credentials v0.14.0/go.mod h1:Tme7LLPyz2JyVKzRRZLs5gdW3lvWXFM0T8lyNLwbyGM=
+github.com/databricks/sdk-go/uc/externallineage v0.12.0 h1:iuulptRk4MBw2BRVqdmaShEE8rsBuTJx/Rzq9IcScx8=
+github.com/databricks/sdk-go/uc/externallineage v0.12.0/go.mod h1:r9kPsDl2R9GRWuiqTPL5zVtSOGC/j70kF09EokNP8wc=
+github.com/databricks/sdk-go/uc/externalmetadata v0.12.0 h1:y/QwR03w4VS95uaXY8RYhSIYgeV2KZwiePf2jHq3PyI=
+github.com/databricks/sdk-go/uc/externalmetadata v0.12.0/go.mod h1:T6fsSeSVVCLXKT+8/IzSpKvPMqOCL7KBFLs+ph3YuP4=
 github.com/databricks/sdk-go/uc/metastores v0.12.0 h1:ohhhQN5HJS//6EQl9pm9mN5pwnBIQHaIiqjDpBQyAlE=
 github.com/databricks/sdk-go/uc/metastores v0.12.0/go.mod h1:pfDny3mxl16geOV3UDZOlZvp96lDM651s8RBcpNmrjs=
 github.com/databricks/sdk-go/uc/resourcequotas v0.12.0 h1:q7xs1QIhDqENcdmhUQ4nQOKI1GG28bJlnUBWOnsPYmQ=
 github.com/databricks/sdk-go/uc/resourcequotas v0.12.0/go.mod h1:zsXIN4sgdGLGd1A7wPmc2tQ+40+ZbzNsbNDaeXuPiCI=
+github.com/databricks/sdk-go/uc/secrets v0.12.0 h1:+LVGsNMSVZ1b50ajkABLSspS56ywtuV21Tp+AqpE8/0=
+github.com/databricks/sdk-go/uc/secrets v0.12.0/go.mod h1:T1c+gA6waognz8kB9w34DkU49C5erHfIF1qMWT8rE24=
 github.com/databricks/sdk-go/usagedashboards v0.12.0 h1:QcfM8K2qcX8YlyIohnWM4D0sw7ugsGs0PG5iC6S0+30=
 github.com/databricks/sdk-go/usagedashboards v0.12.0/go.mod h1:XFq4ua+HT6bIZQ5WQpXRuwMiN5icJ4pSsM8NQAIbep8=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
