@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
@@ -215,13 +216,20 @@ alerts:
 			ForceSendFields: dbalertFromFile.ForceSendFields,
 		}
 
-		// Keep what the bundle set after an earlier load, unless the file sets it. On the
-		// first load these are unset: the check above rejects them in the YAML.
+		// Keep the parent_path and run_as the bundle set after an earlier load, unless
+		// the file sets them. On the first load these are unset: the check above rejects
+		// them in the YAML. After a switch to another file, values the old file set are
+		// kept too, as nothing records where they came from.
 		if newAlert.ParentPath == "" {
 			newAlert.ParentPath = alert.ParentPath
 		}
 		if newAlert.RunAs == nil {
 			newAlert.RunAs = alert.RunAs
+		}
+		// The schedule comes from the file again, so apply the pause preset as ApplyPresets
+		// did after the first load.
+		if wasLoaded {
+			ApplyAlertTriggerPauseStatus(&newAlert, b.Config.Presets.TriggerPauseStatus)
 		}
 
 		// write values from the file to the alert.
@@ -230,6 +238,18 @@ alerts:
 	}
 
 	return nil
+}
+
+// ApplyAlertTriggerPauseStatus sets the pause status of the alert's schedule from
+// presets.trigger_pause_status, unless the alert has no schedule or sets it already.
+func ApplyAlertTriggerPauseStatus(a *sql.AlertV2, triggerPauseStatus string) {
+	if triggerPauseStatus == "" || a.Schedule.QuartzCronSchedule == "" || a.Schedule.PauseStatus != "" {
+		return
+	}
+	a.Schedule.PauseStatus = sql.SchedulePauseStatusPaused
+	if triggerPauseStatus == config.Unpaused {
+		a.Schedule.PauseStatus = sql.SchedulePauseStatusUnpaused
+	}
 }
 
 // FilePathChangedSummary is the error for a file_path that a Python mutator

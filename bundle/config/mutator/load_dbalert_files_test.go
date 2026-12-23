@@ -124,30 +124,45 @@ func TestLoadDBAlertFilesRelativeToBundleRoot(t *testing.T) {
 // A resource that a Python mutator updated is normalized again, with the fields
 // the first pass loaded from the file still set unless the mutator cleared them.
 func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
+	const (
+		// a.dbalert.json sets none of the fields the bundle sets after the load.
+		fileA = `{"query_lines": ["SELECT 1"], "custom_description": "from file", "schedule": {"quartz_cron_schedule": "0 0 * * * ?", "timezone_id": "UTC"}}`
+		// b.dbalert.json sets parent_path and run_as itself.
+		fileB = `{"query_text": "SELECT 2", "parent_path": "/from/file", "run_as": {"user_name": "file-user"}, "schedule": {"quartz_cron_schedule": "0 0 * * * ?", "timezone_id": "UTC"}}`
+	)
+	// What the initialize phase sets on the alert after the first load.
+	bundleRunAs := &sql.AlertV2RunAs{ServicePrincipalName: "bundle-sp"}
+	const defaultParent = "/Workspace/resources"
+	// The fields a mutator keeps when it clears the content but keeps the defaults.
+	clearedKeepingDefaults := []string{"display_name", "warehouse_id", "file_path", "parent_path", "run_as"}
+
 	tests := []struct {
 		name string
-		// mutate is what the Python mutator does between the two passes; the
-		// alert already has a default parent_path, as after the initialize phase.
+		// mutate is what the Python mutator does between the two passes.
 		mutate func(a *resources.Alert)
 		// keepOnly, when set, leaves only these fields, as Python output omits unset ones.
-		keepOnly  []string
-		wantQuery string
-		wantDesc  string
-		// wantParent is the parent_path after the second pass, if set.
+		keepOnly   []string
+		wantQuery  string
+		wantDesc   string
 		wantParent string
+		wantRunAs  *sql.AlertV2RunAs
 		wantErr    string
 	}{
 		{
-			name:      "fields and defaults are kept",
-			mutate:    func(a *resources.Alert) { a.DisplayName = "Updated Alert" },
-			wantQuery: "SELECT 1\n",
-			wantDesc:  "from file",
+			name:       "fields and defaults are kept",
+			mutate:     func(a *resources.Alert) { a.DisplayName = "Updated Alert" },
+			wantQuery:  "SELECT 1\n",
+			wantDesc:   "from file",
+			wantParent: defaultParent,
+			wantRunAs:  bundleRunAs,
 		},
 		{
-			name:      "edited field is kept",
-			mutate:    func(a *resources.Alert) { a.QueryText = "SELECT 3" },
-			wantQuery: "SELECT 3",
-			wantDesc:  "from file",
+			name:       "edited field is kept",
+			mutate:     func(a *resources.Alert) { a.QueryText = "SELECT 3" },
+			wantQuery:  "SELECT 3",
+			wantDesc:   "from file",
+			wantParent: defaultParent,
+			wantRunAs:  bundleRunAs,
 		},
 		{
 			name:      "cleared alert is loaded again",
@@ -157,18 +172,21 @@ func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
 			wantDesc:  "from file",
 		},
 		{
-			name:      "another file is loaded when the fields are cleared",
-			mutate:    func(a *resources.Alert) { a.FilePath = "b.dbalert.json" },
-			keepOnly:  []string{"display_name", "warehouse_id", "file_path"},
-			wantQuery: "SELECT 2",
-		},
-		{
-			name:       "cleared alert is loaded again and keeps its default parent_path",
+			name:       "cleared alert is loaded again and keeps the bundle's parent_path and run_as",
 			mutate:     func(a *resources.Alert) {},
-			keepOnly:   []string{"display_name", "warehouse_id", "file_path", "parent_path"},
+			keepOnly:   clearedKeepingDefaults,
 			wantQuery:  "SELECT 1\n",
 			wantDesc:   "from file",
-			wantParent: "/Workspace/resources",
+			wantParent: defaultParent,
+			wantRunAs:  bundleRunAs,
+		},
+		{
+			name:       "another file is loaded when the fields are cleared, and its parent_path and run_as win",
+			mutate:     func(a *resources.Alert) { a.FilePath = "b.dbalert.json" },
+			keepOnly:   clearedKeepingDefaults,
+			wantQuery:  "SELECT 2",
+			wantParent: "/from/file",
+			wantRunAs:  &sql.AlertV2RunAs{UserName: "file-user"},
 		},
 		{
 			name:    "another file with the old fields is rejected",
@@ -180,12 +198,13 @@ func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "a.dbalert.json"), []byte(`{"query_lines": ["SELECT 1"], "custom_description": "from file"}`), 0o644))
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "b.dbalert.json"), []byte(`{"query_text": "SELECT 2"}`), 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "a.dbalert.json"), []byte(fileA), 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "b.dbalert.json"), []byte(fileB), 0o644))
 
 			b := &bundle.Bundle{
 				BundleRootPath: dir,
 				Config: config.Root{
+					Presets: config.Presets{TriggerPauseStatus: config.Paused},
 					Resources: config.Resources{
 						Alerts: map[string]*resources.Alert{
 							"my_alert": {
@@ -201,7 +220,9 @@ func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
 			require.NoError(t, bundle.Apply(t.Context(), b, mutator.LoadDBAlertFiles()).Error())
 			bundle.ApplyFuncContext(t.Context(), b, func(ctx context.Context, b *bundle.Bundle) {
 				a := b.Config.Resources.Alerts["my_alert"]
-				a.ParentPath = "/Workspace/resources"
+				a.ParentPath = defaultParent
+				a.RunAs = bundleRunAs
+				mutator.ApplyAlertTriggerPauseStatus(&a.AlertV2, b.Config.Presets.TriggerPauseStatus)
 				tt.mutate(a)
 			})
 			if tt.keepOnly != nil {
@@ -226,9 +247,10 @@ func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
 			alert := b.Config.Resources.Alerts["my_alert"]
 			assert.Equal(t, tt.wantQuery, alert.QueryText)
 			assert.Equal(t, tt.wantDesc, alert.CustomDescription)
-			if tt.wantParent != "" {
-				assert.Equal(t, tt.wantParent, alert.ParentPath)
-			}
+			assert.Equal(t, tt.wantParent, alert.ParentPath)
+			assert.Equal(t, tt.wantRunAs, alert.RunAs)
+			// The pause preset applies to the schedule, kept or loaded again.
+			assert.Equal(t, sql.SchedulePauseStatusPaused, alert.Schedule.PauseStatus)
 		})
 	}
 }
