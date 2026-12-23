@@ -23,7 +23,7 @@ func setPaths(schema []string, bits []bool) []string {
 }
 
 // markedBits returns the bits a Builder sets for cfg, without telemetry.
-func markedBits(t *testing.T, cfg structvar.View, schema []string) []bool {
+func markedBits(t *testing.T, cfg structvar.View) []bool {
 	t.Helper()
 	b := NewBuilder()
 	b.Mark(cfg)
@@ -69,11 +69,10 @@ variables:
     default: x
 `))
 	require.Empty(t, diags)
-	schema0 := EmbeddedSchema()
-	assert.Equal(t, []string{"variables", "variables.*", "variables.*.default"}, setPaths(schema0, markedBits(t, odd.View(), schema0)))
-
 	schema := EmbeddedSchema()
-	bits := markedBits(t, root.View(), schema)
+	assert.Equal(t, []string{"variables", "variables.*", "variables.*.default"}, setPaths(schema, markedBits(t, odd.View())))
+
+	bits := markedBits(t, root.View())
 
 	assert.Equal(t, []string{
 		"bundle",
@@ -113,7 +112,7 @@ targets:
 	require.Empty(t, diags)
 
 	schema := EmbeddedSchema()
-	bits := markedBits(t, root.View(), schema)
+	bits := markedBits(t, root.View())
 	assert.Equal(t, []string{"bundle", "bundle.name"}, setPaths(schema, bits))
 }
 
@@ -180,7 +179,7 @@ func TestBitsBoolValues(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			root, diags := config.LoadFromBytes("databricks.yml", []byte(tc.yaml))
 			require.Empty(t, diags)
-			bits := markedBits(t, root.View(), schema)
+			bits := markedBits(t, root.View())
 			assert.Equal(t, tc.want, setPaths(schema, bits))
 		})
 	}
@@ -310,7 +309,7 @@ resources:
 	tm := struct{ SelectUsed bool }{SelectUsed: true}
 	b.ReportAllocs()
 	for b.Loop() {
-		builder := NewBuilder(schema)
+		builder := NewBuilder()
 		builder.Mark(root.View())
 		_, err := builder.Bits(tm)
 		if err != nil {
@@ -344,7 +343,7 @@ var builderSink *Builder
 // Builders share the embedded index, but each has its own bits.
 func TestNewBuilderIsIndependent(t *testing.T) {
 	marked := NewBuilder()
-	marked.Mark(dyn.V(map[string]dyn.Value{"bundle": dyn.V(map[string]dyn.Value{"name": dyn.V("x")})}))
+	marked.Mark(loadValue(t, `bundle: {name: x}`))
 	got, err := NewBuilder().Bits(struct{}{})
 	require.NoError(t, err)
 	assert.Equal(t, make([]bool, len(EmbeddedSchema())), got)
