@@ -124,6 +124,29 @@ func TestRunTakesWorkspaceIDFromEndpoint(t *testing.T) {
 	assert.Contains(t, string(data), `"zerobus|v1|`+srv.URL+`|1234|id|main.default.events"`)
 }
 
+// TestRunRejectsPathFolder checks that a folder gets the folder error, not the
+// format error (no --format) or a read error (--format json).
+func TestRunRejectsPathFolder(t *testing.T) {
+	dir := t.TempDir()
+	for name, format := range map[string]string{
+		"format from extension": "",
+		"format json":           "json",
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmd := newRunCommand(t, "[]")
+			require.NoError(t, cmd.Flags().Set("path", dir))
+			if format != "" {
+				require.NoError(t, cmd.Flags().Set("format", format))
+			}
+			err := run(cmd, []string{"main.default.events"}, dir, "", format)
+			exitErr, ok := errors.AsType[*zb.ExitError](err)
+			require.True(t, ok, "%v", err)
+			assert.Equal(t, zb.ExitInvalidInput, exitErr.Code)
+			assert.ErrorContains(t, err, "the --path value "+filepath.ToSlash(dir)+" is a folder. Folders are not supported yet")
+		})
+	}
+}
+
 type failingOutput struct{ err error }
 
 func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
@@ -686,6 +709,27 @@ func TestAccountConsoleProfileNeedsWorkspaceProfile(t *testing.T) {
 			assert.NotContains(t, err.Error(), "set workspace_id")
 		})
 	}
+}
+
+// newRunCommand writes profile P with zerobus_endpoint and returns an ingest
+// command with a service principal client and the records set as --records.
+func newRunCommand(t *testing.T, records string) *cobra.Command {
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	// The upper-case scheme checks that the https check ignores case.
+	require.NoError(t, os.WriteFile(path, []byte("[P]\nzerobus_endpoint = HTTPS://1234.zerobus.us-west-2.cloud.databricks.test\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+	cfg := &config.Config{
+		ConfigFile:   path,
+		Profile:      "P",
+		Host:         "https://ws.test",
+		ClientID:     "id",
+		ClientSecret: "secret",
+	}
+	cmd := &cobra.Command{Use: "ingest"}
+	ingestSpec.Build(t.Context(), cmd)
+	require.NoError(t, cmd.Flags().Set("records", records))
+	cmd.SetContext(cmdctx.SetConfigUsed(t.Context(), cfg))
+	return cmd
 }
 
 func TestIngestRejectsRepeatedInputFlagsBeforeAuth(t *testing.T) {
