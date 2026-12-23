@@ -6,12 +6,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/settings"
+	tokenmanagement "github.com/databricks/sdk-go/tokenmanagement/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -39,15 +42,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateOboToken())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newGet())
+	cmd.AddCommand(newCreateOboToken(ctx))
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newList())
 	cmd.AddCommand(newSetPermissions())
 	cmd.AddCommand(newUpdatePermissions())
-	cmd.AddCommand(newUpdateTokenManagement())
+	cmd.AddCommand(newUpdateTokenManagement(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -64,7 +67,19 @@ var createOboTokenOverrides []func(
 	*settings.CreateOboTokenRequest,
 )
 
-func newCreateOboToken() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createOboTokenModularOverrides []func(
+	*cobra.Command,
+	*tokenmanagement.CreateOnBehalfOfTokenRequest,
+)
+
+func newCreateOboToken(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "token-management", newCreateOboTokenLegacy, newCreateOboTokenModular)
+}
+
+func newCreateOboTokenLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createOboTokenReq settings.CreateOboTokenRequest
@@ -160,6 +175,113 @@ func newCreateOboToken() *cobra.Command {
 	return cmd
 }
 
+func newCreateOboTokenModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createOboTokenReq tokenmanagement.CreateOnBehalfOfTokenRequest
+	var createOboTokenJson flags.JsonFlag
+
+	cmd.Flags().Var(&createOboTokenJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createOboTokenReq.AutoscopeEnabled, "autoscope-enabled", `Deprecated: use disable_autoscoping instead.`)
+	flags.PtrVar(cmd.Flags(), &createOboTokenReq.Comment, "comment", `Comment that describes the purpose of the token.`)
+	flags.PtrVar(cmd.Flags(), &createOboTokenReq.DisableAutoscoping, "disable-autoscoping", `Whether to opt this token out of autoscoping.`)
+	flags.PtrVar(cmd.Flags(), &createOboTokenReq.LifetimeSeconds, "lifetime-seconds", `The number of seconds before the token expires.`)
+
+	cmd.Use = "create-obo-token APPLICATION_ID"
+	cmd.Short = `Create on-behalf token.`
+	cmd.Long = `Create on-behalf token.
+
+  Creates a token on behalf of a service principal.
+
+  Arguments:
+    APPLICATION_ID: Application ID of the service principal.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'application_id' in your JSON input")
+			}
+			return nil
+		}
+		return nil
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, tokenmanagement.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createOboTokenJson, &createOboTokenReq, &climodMapping, "tokenmanagement/v1.CreateOnBehalfOfTokenRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			if len(args) == 0 {
+				sp := cmdio.NewSpinner(ctx)
+				sp.Update("No APPLICATION_ID argument specified. Loading names for Token Management drop-down.")
+				list := func(ctx context.Context) iter.Seq2[*tokenmanagement.AdminTokenInfo, error] {
+					ctx = sdkgo.WithPaginationUserAgent(ctx)
+					response, err := c.ListTokens(ctx, tokenmanagement.ListTokensRequest{})
+					return sdkgo.Page(response, err, func(r *tokenmanagement.ListTokensResponse) []tokenmanagement.AdminTokenInfo { return r.TokenInfos })
+				}
+				name := func(item *tokenmanagement.AdminTokenInfo) *string { return item.Comment }
+				id := func(item *tokenmanagement.AdminTokenInfo) *string { return item.TokenId }
+				names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Comment")
+				sp.Close()
+				if err != nil {
+					return fmt.Errorf("failed to load names for Token Management drop-down. Please manually specify required arguments. Original error: %w", err)
+				}
+				selected, err := cmdio.Select(ctx, names, "Application ID of the service principal")
+				if err != nil {
+					return err
+				}
+				args = append(args, selected)
+			}
+			if len(args) != 1 {
+				return errors.New("expected to have application id of the service principal")
+			}
+			createOboTokenReq.ApplicationId = &args[0]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if createOboTokenReq.ApplicationId == nil {
+			createOboTokenReq.ApplicationId = new(string)
+		}
+
+		response, err := c.CreateOnBehalfOfToken(ctx, createOboTokenReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createOboTokenModularOverrides {
+		fn(cmd, &createOboTokenReq)
+	}
+
+	return cmd
+}
+
 // start delete command
 
 // Slice with functions to override default command behavior.
@@ -169,7 +291,19 @@ var deleteOverrides []func(
 	*settings.DeleteTokenManagementRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*tokenmanagement.RevokeTokenRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "token-management", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq settings.DeleteTokenManagementRequest
@@ -230,6 +364,77 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq tokenmanagement.RevokeTokenRequest
+
+	cmd.Use = "delete TOKEN_ID"
+	cmd.Short = `Delete a token.`
+	cmd.Long = `Delete a token.
+
+  Deletes a token, specified by its ID.
+
+  Arguments:
+    TOKEN_ID: The ID of the token to revoke.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, tokenmanagement.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No TOKEN_ID argument specified. Loading names for Token Management drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*tokenmanagement.AdminTokenInfo, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				response, err := c.ListTokens(ctx, tokenmanagement.ListTokensRequest{})
+				return sdkgo.Page(response, err, func(r *tokenmanagement.ListTokensResponse) []tokenmanagement.AdminTokenInfo { return r.TokenInfos })
+			}
+			name := func(item *tokenmanagement.AdminTokenInfo) *string { return item.Comment }
+			id := func(item *tokenmanagement.AdminTokenInfo) *string { return item.TokenId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Comment")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Token Management drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The ID of the token to revoke")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the id of the token to revoke")
+		}
+		deleteReq.TokenId = &args[0]
+
+		_, err = c.DeleteToken(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -239,7 +444,19 @@ var getOverrides []func(
 	*settings.GetTokenManagementRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*tokenmanagement.GetTokenRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "token-management", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq settings.GetTokenManagementRequest
@@ -295,6 +512,77 @@ func newGet() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range getOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq tokenmanagement.GetTokenRequest
+
+	cmd.Use = "get TOKEN_ID"
+	cmd.Short = `Get token info.`
+	cmd.Long = `Get token info.
+
+  Gets information about a token, specified by its ID.
+
+  Arguments:
+    TOKEN_ID: The ID of the token to get.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, tokenmanagement.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No TOKEN_ID argument specified. Loading names for Token Management drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*tokenmanagement.AdminTokenInfo, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				response, err := c.ListTokens(ctx, tokenmanagement.ListTokensRequest{})
+				return sdkgo.Page(response, err, func(r *tokenmanagement.ListTokensResponse) []tokenmanagement.AdminTokenInfo { return r.TokenInfos })
+			}
+			name := func(item *tokenmanagement.AdminTokenInfo) *string { return item.Comment }
+			id := func(item *tokenmanagement.AdminTokenInfo) *string { return item.TokenId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Comment")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Token Management drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The ID of the token to get")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the id of the token to get")
+		}
+		getReq.TokenId = &args[0]
+
+		response, err := c.GetToken(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
 		fn(cmd, &getReq)
 	}
 
@@ -399,6 +687,14 @@ func newGetPermissions() *cobra.Command {
 var listOverrides []func(
 	*cobra.Command,
 	*settings.ListTokenManagementRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*tokenmanagement.ListTokensRequest,
 )
 
 func newList() *cobra.Command {
@@ -617,7 +913,19 @@ var updateTokenManagementOverrides []func(
 	*settings.UpdateTokenManagementRequest,
 )
 
-func newUpdateTokenManagement() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateTokenManagementModularOverrides []func(
+	*cobra.Command,
+	*tokenmanagement.UpdateTokenRequest,
+)
+
+func newUpdateTokenManagement(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "token-management", newUpdateTokenManagementLegacy, newUpdateTokenManagementModular)
+}
+
+func newUpdateTokenManagementLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateTokenManagementReq settings.UpdateTokenManagementRequest
@@ -680,6 +988,85 @@ func newUpdateTokenManagement() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range updateTokenManagementOverrides {
+		fn(cmd, &updateTokenManagementReq)
+	}
+
+	return cmd
+}
+
+func newUpdateTokenManagementModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateTokenManagementReq tokenmanagement.UpdateTokenRequest
+	var updateTokenManagementJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateTokenManagementJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &updateTokenManagementReq.DisableAutoscoping, "disable-autoscoping", `Whether to opt this token out of autoscoping. Wire name: 'disable_autoscoping'.`)
+
+	cmd.Use = "update-token-management TOKEN_ID"
+	cmd.Short = `Update an on-behalf token.`
+	cmd.Long = `Update an on-behalf token.
+
+  Updates a token, specified by its ID.
+
+  Arguments:
+    TOKEN_ID: ID of the token.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, tokenmanagement.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateTokenManagementJson, &updateTokenManagementReq, &climodMapping, "tokenmanagement/v1.UpdateTokenRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+		if updateTokenManagementReq.Token == nil {
+			updateTokenManagementReq.Token = &tokenmanagement.AdminTokenInfo{}
+		}
+		updateTokenManagementReq.Token.TokenId = &args[0]
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if updateTokenManagementReq.Token == nil {
+			updateTokenManagementReq.Token = new(tokenmanagement.AdminTokenInfo)
+		}
+
+		response, err := c.UpdateToken(ctx, updateTokenManagementReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateTokenManagementModularOverrides {
 		fn(cmd, &updateTokenManagementReq)
 	}
 
