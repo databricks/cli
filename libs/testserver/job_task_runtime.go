@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -55,14 +56,18 @@ const runtimeSpogAccountID = "spog-account"
 // Adding /Workspace needs a view of the filesystem of its own, so the process
 // runs under bubblewrap (bwrap), which makes this Linux only.
 //
-// The workspace URL there is https on a name, so the task reaches the server
-// through a TLS proxy at https://test-workspace.cloud.databricks.com:<port>,
-// with that name mapped to the loopback address in the sandbox's /etc/hosts and
-// the proxy's certificate trusted through SSL_CERT_FILE. As on Databricks
-// compute, the host file names that URL for a task on a cluster, and for a
-// serverless task a loopback proxy whose /.well-known/databricks-config names
-// it.
-func (s *FakeWorkspace) prepareTaskProcess(cmd *exec.Cmd, task jobs.Task) (func(), error) {
+// The workspace URL is https on a name, so the task reaches the server through a
+// TLS proxy at https://test-workspace.cloud.databricks.com:<port>, with that name
+// mapped to the loopback address in the sandbox's /etc/hosts and the proxy's
+// certificate trusted through SSL_CERT_FILE. The host file names a proxy whose
+// /.well-known/databricks-config names that URL, as the cloud tests in
+// acceptance/auth/runtime show Databricks compute does:
+//   - serverless: a loopback proxy;
+//   - a dedicated access mode cluster from DBR 16.4: a proxy on the node's address;
+//   - a standard access mode cluster from DBR 16.4: the node's proxy, which the
+//     task's user can't connect to (here nothing listens there);
+//   - a cluster on an earlier release: no host or token file.
+func (s *FakeWorkspace) prepareTaskProcess(cmd *exec.Cmd, jobSettings *jobs.JobSettings, task jobs.Task) (func(), error) {
 	if !s.jobTaskRuntime {
 		return func() {}, nil
 	}
@@ -88,15 +93,14 @@ func (s *FakeWorkspace) prepareTaskProcess(cmd *exec.Cmd, task jobs.Task) (func(
 		return nil, err
 	}
 	workspaceURL := "https://" + net.JoinHostPort(runtimeWorkspaceHostname, port)
-	host := workspaceURL
-	closeServers := proxy.Close
-	if onServerless(task) {
-		serverlessProxy := newServerlessProxy(workspaceURL)
-		host = serverlessProxy.URL
-		closeServers = func() {
-			serverlessProxy.Close()
-			proxy.Close()
-		}
+	host, closeHostProxy, err := s.taskHost(jobSettings, task, workspaceURL)
+	if err != nil {
+		proxy.Close()
+		return nil, err
+	}
+	closeServers := func() {
+		closeHostProxy()
+		proxy.Close()
 	}
 	dir, err := os.MkdirTemp("", "job-task-runtime-*")
 	if err != nil {
@@ -160,7 +164,7 @@ func (s *FakeWorkspace) runTaskProcess(cmd *exec.Cmd) ([]byte, error) {
 }
 
 // writeTaskRuntimeFiles writes what the task's sandbox binds: the workspace
-// filesystem's token and host files in procDir, an /etc/hosts that maps
+// filesystem's token and host files in procDir (none if host is empty), an /etc/hosts that maps
 // runtimeWorkspaceHostname to the loopback address, and the TLS proxy's
 // certificate.
 func writeTaskRuntimeFiles(procDir, hostsFile, certFile, token, host string, certPEM []byte) error {
@@ -175,11 +179,13 @@ func writeTaskRuntimeFiles(procDir, hostsFile, certFile, token, host string, cer
 	if err := os.Mkdir(procDir, 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(procDir, "token"), tokenJSON, 0o600); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(procDir, "host"), []byte(host), 0o600); err != nil {
-		return err
+	if host != "" {
+		if err := os.WriteFile(filepath.Join(procDir, "token"), tokenJSON, 0o600); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(procDir, "host"), []byte(host), 0o600); err != nil {
+			return err
+		}
 	}
 	hosts := "127.0.0.1 localhost " + runtimeWorkspaceHostname + " " + runtimeSpogHostname + "\n::1 localhost\n"
 	if err := os.WriteFile(hostsFile, []byte(hosts), 0o644); err != nil {
@@ -230,10 +236,45 @@ func newTaskRuntimeProxy(target *url.URL) http.Handler {
 	})
 }
 
-// newServerlessProxy stands for the loopback proxy that serverless compute
-// names as the host: its host metadata names the workspace URL.
-func newServerlessProxy(workspaceURL string) *httptest.Server {
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// taskHost returns what the host file names for task, and a function that stops
+// the proxy it started for it, if any. An empty host means no host or token file.
+func (s *FakeWorkspace) taskHost(jobSettings *jobs.JobSettings, task jobs.Task, workspaceURL string) (string, func(), error) {
+	cluster, err := s.taskCluster(jobSettings, task)
+	if err != nil {
+		return "", nil, err
+	}
+	if cluster == nil {
+		proxy := httptest.NewServer(newHostMetadataHandler(workspaceURL))
+		return proxy.URL, proxy.Close, nil
+	}
+	if !servesRuntimeCredential(cluster.SparkVersion) {
+		return "", func() {}, nil
+	}
+	nodeIP, err := nodeAddress()
+	if err != nil {
+		return "", nil, err
+	}
+	listener, err := net.Listen("tcp", net.JoinHostPort(nodeIP, "0"))
+	if err != nil {
+		return "", nil, err
+	}
+	host := "http://" + listener.Addr().String()
+	if cluster.DataSecurityMode != compute.DataSecurityModeSingleUser {
+		// Nothing listens there, so the task's connections are refused.
+		listener.Close()
+		return host, func() {}, nil
+	}
+	proxy := httptest.NewUnstartedServer(newHostMetadataHandler(workspaceURL))
+	proxy.Listener.Close()
+	proxy.Listener = listener
+	proxy.Start()
+	return host, proxy.Close, nil
+}
+
+// newHostMetadataHandler stands for the proxy that Databricks compute names as
+// the host: its host metadata names the workspace URL.
+func newHostMetadataHandler(workspaceURL string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/.well-known/databricks-config" {
 			http.NotFound(w, r)
 			return
@@ -244,13 +285,56 @@ func newServerlessProxy(workspaceURL string) *httptest.Server {
 			"workspace_id":  strconv.Itoa(TestWorkspaceID),
 			"host_type":     "workspace",
 		})
-	}))
+	})
 }
 
-// onServerless reports whether task runs on serverless compute: it names no
-// cluster of its own, of the job's, or an existing one.
-func onServerless(task jobs.Task) bool {
-	return task.NewCluster == nil && task.ExistingClusterId == "" && task.JobClusterKey == ""
+// taskCluster returns the cluster task runs on: its own, one of the job's, or an
+// existing one, or nil for a task on serverless compute.
+func (s *FakeWorkspace) taskCluster(jobSettings *jobs.JobSettings, task jobs.Task) (*compute.ClusterSpec, error) {
+	switch {
+	case task.NewCluster != nil:
+		return task.NewCluster, nil
+	case task.JobClusterKey != "":
+		for _, jobCluster := range jobSettings.JobClusters {
+			if jobCluster.JobClusterKey == task.JobClusterKey {
+				return jobCluster.NewCluster, nil
+			}
+		}
+		return nil, fmt.Errorf("task %s: no job cluster %q", task.TaskKey, task.JobClusterKey)
+	case task.ExistingClusterId != "":
+		cluster, ok := s.Clusters[task.ExistingClusterId]
+		if !ok {
+			return nil, fmt.Errorf("task %s: no cluster %s", task.TaskKey, task.ExistingClusterId)
+		}
+		return &compute.ClusterSpec{SparkVersion: cluster.SparkVersion, DataSecurityMode: cluster.DataSecurityMode}, nil
+	}
+	return nil, nil
+}
+
+// servesRuntimeCredential reports whether a cluster on the Databricks Runtime
+// release sparkVersion (such as 16.4.x-scala2.12) serves the credential under
+// /Workspace/.proc/self: from 16.4 on.
+func servesRuntimeCredential(sparkVersion string) bool {
+	var major, minor int
+	if _, err := fmt.Sscanf(sparkVersion, "%d.%d.", &major, &minor); err != nil {
+		return false
+	}
+	return major > 16 || major == 16 && minor >= 4
+}
+
+// nodeAddress returns a private IPv4 address of this machine, standing for the
+// address of a cluster's node, which the CLI accepts a plain http proxy on.
+func nodeAddress() (string, error) {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return "", err
+	}
+	for _, addr := range addrs {
+		if ipNet, ok := addr.(*net.IPNet); ok && ipNet.IP.To4() != nil && ipNet.IP.IsPrivate() {
+			return ipNet.IP.String(), nil
+		}
+	}
+	return "", errors.New("JobTaskRuntime: no private IPv4 address for a cluster node's proxy")
 }
 
 // newTaskRuntimeCertificate returns a self-signed certificate for hostnames
