@@ -7,6 +7,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/stretchr/testify/assert"
@@ -65,7 +66,8 @@ func TestPagedPickerSingleSearchResultEscapesControlCharacters(t *testing.T) {
 	assert.Equal(t, "j", id)
 	assert.Equal(t, label, got)
 	assert.NotContains(t, stderr.String(), "\x1b]0;")
-	assert.Contains(t, stderr.String(), "Job: "+escaped, stderr.String())
+	// The answer line's title and value are styled where stderr has colors.
+	assert.Contains(t, ansi.Strip(stderr.String()), "Job: "+escaped+"\n", stderr.String())
 }
 
 func TestAppPickerLabelEscapesControlCharacters(t *testing.T) {
