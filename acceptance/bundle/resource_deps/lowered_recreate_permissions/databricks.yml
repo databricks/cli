@@ -17,3 +17,16 @@ resources:
       permissions:
         - level: CAN_VIEW
           group_name: users
+
+  schemas:
+    # The same for a schema, whose storage_root is immutable: its grants follow the schema's
+    # ID, its full name.
+    parent_schema:
+      catalog_name: main
+      name: parent
+      comment: first
+      storage_root: s3://bucket/${resources.jobs.other.run_as_user_name}
+      grants:
+        - principal: users
+          privileges:
+            - USE_SCHEMA
