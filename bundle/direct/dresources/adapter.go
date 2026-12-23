@@ -147,7 +147,7 @@ type IResource interface {
 }
 
 // Adapter wraps resource implementation, validates signatures and type consistency across methods
-// and provides a unified interface.
+// and provides a unified interface. Every BoundCaller field must be listed in callers.
 type Adapter struct {
 	// Required:
 	prepareState *calladapt.BoundCaller
@@ -345,12 +345,13 @@ func rebind(c *calladapt.BoundCaller, receiver reflect.Value) *calladapt.BoundCa
 
 // callers lists every BoundCaller field so bind can rebind them all;
 // TestAdapterBindsAllCallers fails if one is missing.
-func (a *Adapter) callers() [18]**calladapt.BoundCaller {
+func (a *Adapter) callers() [19]**calladapt.BoundCaller {
 	return [...]**calladapt.BoundCaller{
 		&a.prepareState,
 		&a.remapState,
 		&a.doRefresh,
 		&a.doCreate,
+		&a.doReadEtag,
 		&a.doDelete,
 		&a.prepareInputConfig,
 		&a.isEmptyState,
