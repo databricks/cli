@@ -356,10 +356,10 @@ const (
 	ReasonRemoteAddition = "remote_addition"
 	// ReasonSetByPolicy: a remote-only value inside a cluster spec that the spec's cluster
 	// policy supplies: a "fixed" element, or a "defaultValue" one with
-	// apply_policy_default_values set. ReasonDetails names the policy and the element type:
-	// "policy type=<fixed|default|many> [key=cluster_policies.<name>] id=<policy id>", where many is a
-	// value whose parts come from different element types or from backend defaults, and key
-	// is set when the bundle manages the policy.
+	// apply_policy_default_values set. ReasonDetails names the policy and the element kind:
+	// "policy [fixed|default] [key=<name>] id=<policy id>", where the kind is left out when the
+	// value's parts come from several kinds or from backend defaults, and key is the policy's
+	// name in the bundle when the bundle manages it.
 	ReasonSetByPolicy = "set_by_policy"
 	// ReasonImmutableBackendValue: an immutable (recreate_on_changes) field the config never
 	// set but the backend populated (old and new nil, remote set). It is left in place rather

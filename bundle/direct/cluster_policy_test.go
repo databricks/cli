@@ -44,7 +44,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			remote:  "15.4.x-scala2.12",
 			action:  deployplan.Skip,
 			reason:  deployplan.ReasonSetByPolicy,
-			details: "policy type=fixed id=p1",
+			details: "policy fixed id=p1",
 		},
 		{
 			name:    "map with only a fixed key",
@@ -52,7 +52,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			remote:  map[string]string{"CostCenter": "from-policy"},
 			action:  deployplan.Skip,
 			reason:  deployplan.ReasonSetByPolicy,
-			details: "policy type=fixed id=p1",
+			details: "policy fixed id=p1",
 		},
 		{
 			name:   "map with a key the policy does not supply",
@@ -74,7 +74,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			applyDefaults: true,
 			action:        deployplan.Skip,
 			reason:        deployplan.ReasonSetByPolicy,
-			details:       "policy type=default id=p1",
+			details:       "policy default id=p1",
 		},
 		{
 			name:          "enum default with apply_policy_default_values",
@@ -83,7 +83,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			applyDefaults: true,
 			action:        deployplan.Skip,
 			reason:        deployplan.ReasonSetByPolicy,
-			details:       "policy type=default id=p1",
+			details:       "policy default id=p1",
 		},
 		{
 			name:          "value other than the default",
@@ -99,7 +99,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			applyDefaults: true,
 			action:        deployplan.Skip,
 			reason:        deployplan.ReasonSetByPolicy,
-			details:       "policy type=many id=p1",
+			details:       "policy id=p1",
 		},
 		{
 			// The backend adds ResourceClass to single-node clusters (backend_defaults).
@@ -108,7 +108,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			remote:  map[string]string{"CostCenter": "from-policy", "ResourceClass": "SingleNode"},
 			action:  deployplan.Skip,
 			reason:  deployplan.ReasonSetByPolicy,
-			details: "policy type=many id=p1",
+			details: "policy id=p1",
 		},
 		{
 			name:    "array element under a wildcard rule",
@@ -116,7 +116,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			remote:  []compute.InitScriptInfo{{Volumes: &compute.VolumesStorageInfo{Destination: "/Volumes/c/s/v/init.sh"}}},
 			action:  deployplan.Skip,
 			reason:  deployplan.ReasonSetByPolicy,
-			details: "policy type=fixed id=p1",
+			details: "policy fixed id=p1",
 		},
 		{
 			name:   "array element the policy does not supply",
@@ -133,7 +133,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			applyDefaults: true,
 			action:        deployplan.Skip,
 			reason:        deployplan.ReasonSetByPolicy,
-			details:       "policy type=default id=p1",
+			details:       "policy default id=p1",
 		},
 		{
 			// Only spark_version resolves: other fields under the same policy still drift.
@@ -159,7 +159,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			definition: `{"spark_version": {"type": "fixed", "value": "auto:latest-lts"}}`,
 			action:     deployplan.Skip,
 			reason:     deployplan.ReasonSetByPolicy,
-			details:    "policy type=fixed id=p1",
+			details:    "policy fixed id=p1",
 		},
 		{
 			// The policy's libraries are not part of its definition.
@@ -263,6 +263,6 @@ func TestPolicyReasonDetailsNamesBundlePolicy(t *testing.T) {
 		"resources.jobs.my_job":                {ID: "p1"},
 	})
 	policies := newClusterPolicies(nil, false, keys)
-	assert.Equal(t, "policy type=fixed key=cluster_policies.my_policy id=p1", policies.policyReasonDetails("fixed", "p1"))
-	assert.Equal(t, "policy type=fixed id=p2", policies.policyReasonDetails("fixed", "p2"))
+	assert.Equal(t, "policy fixed key=my_policy id=p1", policies.policyReasonDetails("fixed", "p1"))
+	assert.Equal(t, "policy fixed id=p2", policies.policyReasonDetails("fixed", "p2"))
 }

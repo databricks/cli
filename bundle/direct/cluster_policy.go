@@ -3,7 +3,6 @@ package direct
 import (
 	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"sync"
@@ -48,13 +47,19 @@ func clusterPolicyKeys(state map[string]dstate.ResourceEntry) map[string]string 
 	return keys
 }
 
-// policyReasonDetails renders ReasonDetails for ReasonSetByPolicy. The key drops the
-// "resources." every resource key starts with.
+// policyReasonDetails renders ReasonDetails for ReasonSetByPolicy: "policy", the kind of
+// element that supplies the value (left out when its parts come from several kinds or from
+// backend defaults), the policy's name in the bundle if it has one, and its ID.
 func (p *clusterPolicies) policyReasonDetails(valueType, policyID string) string {
-	if key, ok := p.keys[policyID]; ok {
-		return fmt.Sprintf("policy type=%s key=%s id=%s", valueType, strings.TrimPrefix(key, "resources."), policyID)
+	parts := []string{"policy"}
+	if valueType != "" {
+		parts = append(parts, valueType)
 	}
-	return fmt.Sprintf("policy type=%s id=%s", valueType, policyID)
+	if key, ok := p.keys[policyID]; ok {
+		parts = append(parts, "key="+strings.TrimPrefix(key, "resources.cluster_policies."))
+	}
+	parts = append(parts, "id="+policyID)
+	return strings.Join(parts, " ")
 }
 
 func (p *clusterPolicies) get(ctx context.Context, policyID string) (clusterpolicy.Definition, bool) {
@@ -126,7 +131,7 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 			return deployplan.ReasonSetByPolicy, p.policyReasonDetails(valueType, policyID), true
 		}
 	}
-	return deployplan.ReasonSetByPolicy, p.policyReasonDetails("many", policyID), true
+	return deployplan.ReasonSetByPolicy, p.policyReasonDetails("", policyID), true
 }
 
 // appendPath returns base followed by the nodes of rel. Map keys stay bracketed, as the
