@@ -18,5 +18,9 @@ title "A large file is uploaded and reads back the same"
 trace $CLI fs cp big.bin ${DIR}/big.bin
 $CLI fs cat ${DIR}/big.bin | cmp - big.bin
 
+title "It downloads to a local path and reads back the same"
+trace $CLI fs cp ${DIR}/big.bin local.bin
+cmp local.bin big.bin
+
 title "Copying it again without --overwrite skips it"
 trace $CLI fs cp big.bin ${DIR}/big.bin

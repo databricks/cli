@@ -103,18 +103,6 @@ dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt -> local/small
 >>> cat local/small.txt
 new contents
 
-=== Without DATABRICKS_FILES_DOWNLOAD_ENGINE, a download takes the default path
-
->>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt local/small.txt
-dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt -> local/small.txt
-
->>> print_requests.py --get --drop-resumes //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
-{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
-{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
-
->>> cat local/small.txt
-new contents
-
 === With presigned URLs the only endpoint, the ranges go to the storage host
 
 >>> [CLI] fs cp --overwrite dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/big.bin
