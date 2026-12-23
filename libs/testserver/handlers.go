@@ -881,7 +881,7 @@ func AddDefaultHandlers(server *Server) {
 	// Quality monitors:
 
 	server.Handle("GET", "/api/2.1/unity-catalog/tables/{table_name}/monitor", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.Monitors, req.Vars["table_name"])
+		return req.Workspace.QualityMonitorGet(req.Vars["table_name"])
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/tables/{table_name}/monitor", func(req Request) any {
