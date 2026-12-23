@@ -20,6 +20,7 @@ import (
 
 const testPolicyDefinition = `{
 	"custom_tags.CostCenter": {"type": "fixed", "value": "from-policy"},
+	"custom_tags.Team": {"type": "unlimited", "defaultValue": "data", "isOptional": true},
 	"spark_version": {"type": "fixed", "value": "15.4.x-scala2.12"},
 	"autotermination_minutes": {"type": "range", "maxValue": 60, "defaultValue": 30},
 	"data_security_mode": {"type": "allowlist", "values": ["SINGLE_USER"], "defaultValue": "SINGLE_USER"},
@@ -90,6 +91,15 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 			remote:        45,
 			applyDefaults: true,
 			action:        deployplan.Update,
+		},
+		{
+			name:          "map with a fixed key and a default key",
+			field:         "custom_tags",
+			remote:        map[string]string{"CostCenter": "from-policy", "Team": "data"},
+			applyDefaults: true,
+			action:        deployplan.Skip,
+			reason:        deployplan.ReasonSetByPolicy,
+			details:       "policy type=many id=p1",
 		},
 		{
 			// The backend adds ResourceClass to single-node clusters (backend_defaults).
