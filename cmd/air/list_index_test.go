@@ -318,6 +318,12 @@ func TestFallbackScanWarnsAndIsBounded(t *testing.T) {
 	assert.Empty(t, stdout.String())
 }
 
+func TestFormatListIndexFallbackWarningOmitsBlankReason(t *testing.T) {
+	const want = "air list: could not list training workflows from the AI Runtime run index. Falling back to a slower scan of up to 250 recent Jobs runs."
+	assert.Equal(t, want, formatListIndexFallbackWarning(""))
+	assert.Equal(t, want, formatListIndexFallbackWarning(" "))
+}
+
 func TestRegularScanKeepsFullCap(t *testing.T) {
 	var listCalls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
