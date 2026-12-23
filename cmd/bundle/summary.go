@@ -50,6 +50,10 @@ Useful after deployment to see what was created and where to find it.`,
 		if err != nil {
 			return err
 		}
+		bundle.ApplyContext(cmd.Context(), b, mutator.InitializeURLs())
+		if logdiag.HasError(cmd.Context()) {
+			return root.ErrAlreadyPrinted
+		}
 		err = showSummary(cmd, b, includeLocations)
 		if err != nil {
 			return err
