@@ -253,6 +253,6 @@ func TestPolicyReasonDetailsNamesBundlePolicy(t *testing.T) {
 		"resources.jobs.my_job":                {ID: "p1"},
 	})
 	policies := newClusterPolicies(nil, false, keys)
-	assert.Equal(t, "policy type=fixed key=resources.cluster_policies.my_policy id=p1", policies.policyReasonDetails("fixed", "p1"))
+	assert.Equal(t, "policy type=fixed key=cluster_policies.my_policy id=p1", policies.policyReasonDetails("fixed", "p1"))
 	assert.Equal(t, "policy type=fixed id=p2", policies.policyReasonDetails("fixed", "p2"))
 }

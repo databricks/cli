@@ -48,10 +48,11 @@ func clusterPolicyKeys(state map[string]dstate.ResourceEntry) map[string]string 
 	return keys
 }
 
-// policyReasonDetails renders ReasonDetails for ReasonSetByPolicy.
+// policyReasonDetails renders ReasonDetails for ReasonSetByPolicy. The key drops the
+// "resources." every resource key starts with.
 func (p *clusterPolicies) policyReasonDetails(valueType, policyID string) string {
 	if key, ok := p.keys[policyID]; ok {
-		return fmt.Sprintf("policy type=%s key=%s id=%s", valueType, key, policyID)
+		return fmt.Sprintf("policy type=%s key=%s id=%s", valueType, strings.TrimPrefix(key, "resources."), policyID)
 	}
 	return fmt.Sprintf("policy type=%s id=%s", valueType, policyID)
 }

@@ -357,7 +357,7 @@ const (
 	// ReasonSetByPolicy: a remote-only value inside a cluster spec that the spec's cluster
 	// policy supplies: a "fixed" element, or a "defaultValue" one with
 	// apply_policy_default_values set. ReasonDetails names the policy and the element type:
-	// "policy type=<fixed|default|many> [key=<bundle key>] id=<policy id>", where many is a
+	// "policy type=<fixed|default|many> [key=cluster_policies.<name>] id=<policy id>", where many is a
 	// value whose parts come from different element types or from backend defaults, and key
 	// is set when the bundle manages the policy.
 	ReasonSetByPolicy = "set_by_policy"
