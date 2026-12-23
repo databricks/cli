@@ -154,7 +154,7 @@ func (m *warnInternalFields) Apply(_ context.Context, b *bundle.Bundle) diag.Dia
 				Severity:  diag.Warning,
 				Summary:   "internal field: " + f.key,
 				Detail:    detail,
-				Locations: v.Locations(),
+				Locations: v.KeyLocations(),
 				Paths:     []*structpath.PathNode{p},
 			})
 			drop = append(drop, p)
