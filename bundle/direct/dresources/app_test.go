@@ -336,7 +336,37 @@ func TestAppUpdateMask_ComputeSizeFollowsBody(t *testing.T) {
 			mask := strings.Split(appUpdateMask(&apps.App{ComputeSize: tt.computeSize}, &PlanEntry{}), ",")
 			assert.Equal(t, tt.wantCompute, slices.Contains(mask, "compute_size"))
 			assert.Contains(t, mask, "description")
-			assert.Contains(t, mask, "compute_min_instances")
+		})
+	}
+}
+
+func TestAppUpdateMask_ComputeInstancesFollowBody(t *testing.T) {
+	tests := []struct {
+		name          string
+		app           apps.App
+		wantInstances bool
+	}{
+		{
+			name:          "declared",
+			app:           apps.App{ComputeMinInstances: 1, ComputeMaxInstances: 3},
+			wantInstances: true,
+		},
+		{
+			name:          "undeclared",
+			wantInstances: false,
+		},
+		{
+			name:          "explicit zero",
+			app:           apps.App{ForceSendFields: []string{"ComputeMinInstances", "ComputeMaxInstances"}},
+			wantInstances: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mask := strings.Split(appUpdateMask(&tt.app, &PlanEntry{}), ",")
+			assert.Equal(t, tt.wantInstances, slices.Contains(mask, "compute_min_instances"))
+			assert.Equal(t, tt.wantInstances, slices.Contains(mask, "compute_max_instances"))
+			assert.Contains(t, mask, "description")
 		})
 	}
 }

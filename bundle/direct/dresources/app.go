@@ -234,6 +234,11 @@ var appUserApiScopesPath = structpath.MustParsePath("user_api_scopes")
 // is left out of the mask. Naming it while the body omits it asks the backend to reset the
 // size to its default on every deploy, even when the app was resized out of band.
 //
+// compute_min_instances and compute_max_instances follow the same rule. Naming them with no
+// value asks the backend to disable scaling, which it rejects once the app is scalable, so
+// every deploy of an app scaled outside the bundle would fail. An explicit 0 in the config is
+// still sent.
+//
 // user_api_scopes follows the same rule, because scopes such as "jobs" can only be added
 // outside this API and naming the field with no value in the body clears them. The one
 // exception is a bundle that removed its scopes: the plan then has a change for the field,
@@ -241,7 +246,17 @@ var appUserApiScopesPath = structpath.MustParsePath("user_api_scopes")
 func appUpdateMask(app *apps.App, entry *PlanEntry) string {
 	writeScopes := len(app.UserApiScopes) > 0 || entry.Changes.HasChange(appUserApiScopesPath)
 	fields := slices.DeleteFunc(slices.Clone(UpdateMaskFields), func(f string) bool {
-		return (f == "compute_size" && app.ComputeSize == "") || (f == "user_api_scopes" && !writeScopes)
+		switch f {
+		case "compute_size":
+			return app.ComputeSize == ""
+		case "compute_min_instances":
+			return app.ComputeMinInstances == 0 && !slices.Contains(app.ForceSendFields, "ComputeMinInstances")
+		case "compute_max_instances":
+			return app.ComputeMaxInstances == 0 && !slices.Contains(app.ForceSendFields, "ComputeMaxInstances")
+		case "user_api_scopes":
+			return !writeScopes
+		}
+		return false
 	})
 	return strings.Join(fields, ",")
 }

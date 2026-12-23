@@ -27,7 +27,7 @@ trace $CLI bundle plan
 title "Deploy a change to the description"
 trace update_file.py databricks.yml my_app_description my_app_description_2
 trace $CLI bundle plan
-trace musterr $CLI bundle deploy
+trace $CLI bundle deploy
 # The deploy retries the update while the compute settles, so collapse repeated requests.
 trace print_requests.py --unique //update
 
