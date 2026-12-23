@@ -282,6 +282,7 @@ func runIngestWithRecords(t *testing.T, records string) (string, string, error) 
 // TestRunIngestJSONErrors checks the JSON error object that --output json prints
 // for a failure raised inside the command: the exit code, the text-mode message,
 // and the record ranges when the write failed: the pre-check, the client setup or a batch.
+// A failed batch is also listed in batches, for one batch or many.
 func TestRunIngestJSONErrors(t *testing.T) {
 	setIngestProfile(t)
 	original := ingestUnary
@@ -296,11 +297,21 @@ func TestRunIngestJSONErrors(t *testing.T) {
 		exitCode int
 		// records is the parsed "records" object of the JSON error; nil means the key is absent.
 		records map[string]any
+		// batches is the "batches" list of the JSON error; empty means the key is absent.
+		// "$message" stands for the top-level message, as JSON.
 		batches string
 	}{
 		"a configuration error has no records": {
 			storage:  "bogus",
 			exitCode: 10,
+		},
+		"a pre-check failure lists records not sent and no batches": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Total: 3},
+				Err:      zb.WithExit(15, errors.New("no records written: record 2 is not valid UTF-8")),
+			},
+			exitCode: 15,
+			records:  map[string]any{"not_sent": [][]int{{1, 3}}},
 		},
 		"a rejected token on batch 1 of 1 was not sent": {
 			writeErr: &zb.WriteError{
@@ -308,7 +319,8 @@ func TestRunIngestJSONErrors(t *testing.T) {
 				Err:      zb.WithExit(12, &zb.TokenError{StatusCode: 401}),
 			},
 			exitCode: 12,
-			records:  map[string]any{"failed": [][]int{{1, 1}}, "failed_outcome": "not_sent"},
+			records:  map[string]any{"failed": [][]int{{1, 1}}},
+			batches:  `[{"batch":1,"records":[1,1],"exit_code":12,"outcome":"not_sent","message":$message}]`,
 		},
 		"a rejected first batch stops the write": {
 			writeErr: zb.WithExit(14, &zb.BatchesError{
@@ -316,7 +328,7 @@ func TestRunIngestJSONErrors(t *testing.T) {
 				Total:    3, TotalRecords: 5, NotSent: 2, NotSentFirst: 3, NotSentLast: 5,
 			}),
 			exitCode: 14,
-			records:  map[string]any{"failed": [][]int{{1, 2}}, "not_sent": [][]int{{3, 5}}, "failed_outcome": "rejected"},
+			records:  map[string]any{"failed": [][]int{{1, 2}}, "not_sent": [][]int{{3, 5}}},
 			batches:  `[{"batch":1,"records":[1,2],"exit_code":14,"outcome":"rejected","message":"batch 1 rejected"}]`,
 		},
 		"a partial write reports written, failed and not sent": {
@@ -325,7 +337,7 @@ func TestRunIngestJSONErrors(t *testing.T) {
 				Written:  1, Total: 3, TotalRecords: 5, NotSent: 1, NotSentFirst: 4, NotSentLast: 5,
 			}),
 			exitCode: 16,
-			records:  map[string]any{"written": [][]int{{1, 1}}, "failed": [][]int{{2, 3}}, "not_sent": [][]int{{4, 5}}, "failed_outcome": "rejected"},
+			records:  map[string]any{"written": [][]int{{1, 1}}, "failed": [][]int{{2, 3}}, "not_sent": [][]int{{4, 5}}},
 			batches:  `[{"batch":2,"records":[2,3],"exit_code":14,"outcome":"rejected","message":"batch 2 rejected"}]`,
 		},
 		"a not-sent batch reports its outcome": {
@@ -334,7 +346,7 @@ func TestRunIngestJSONErrors(t *testing.T) {
 				Written:  2, Total: 3, TotalRecords: 5, NotSent: 1, NotSentFirst: 5, NotSentLast: 5,
 			}),
 			exitCode: 16,
-			records:  map[string]any{"written": [][]int{{1, 2}}, "failed": [][]int{{3, 4}}, "not_sent": [][]int{{5, 5}}, "failed_outcome": "not_sent"},
+			records:  map[string]any{"written": [][]int{{1, 2}}, "failed": [][]int{{3, 4}}, "not_sent": [][]int{{5, 5}}},
 			batches:  `[{"batch":2,"records":[3,4],"exit_code":12,"outcome":"not_sent","message":"batch 2 not sent"}]`,
 		},
 		"a partial write of unknown outcome continues": {
@@ -343,7 +355,7 @@ func TestRunIngestJSONErrors(t *testing.T) {
 				Written:  2, Total: 3, TotalRecords: 5,
 			}),
 			exitCode: 16,
-			records:  map[string]any{"written": [][]int{{1, 2}, {5, 5}}, "failed": [][]int{{3, 4}}, "failed_outcome": "unknown"},
+			records:  map[string]any{"written": [][]int{{1, 2}, {5, 5}}, "failed": [][]int{{3, 4}}},
 			batches:  `[{"batch":2,"records":[3,4],"exit_code":17,"outcome":"unknown","message":"batch 2 unknown"}]`,
 		},
 		"a single-batch unknown outcome gets an endpoint hint": {
@@ -353,9 +365,10 @@ func TestRunIngestJSONErrors(t *testing.T) {
 			},
 			hint:     true,
 			exitCode: 17,
-			records:  map[string]any{"failed": [][]int{{1, 2}}, "failed_outcome": "unknown"},
+			records:  map[string]any{"failed": [][]int{{1, 2}}},
+			batches:  `[{"batch":1,"records":[1,2],"exit_code":17,"outcome":"unknown","message":$message}]`,
 		},
-		"failed batches of different outcomes report ranges without failed_outcome": {
+		"failed batches of different outcomes each report their outcome": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
 				Failures: []zb.BatchFailure{
 					{Batch: 1, First: 1, Last: 2, Code: 15, Outcome: zb.BatchRejected, Message: "batch 1 rejected"},
@@ -377,7 +390,7 @@ func TestRunIngestJSONErrors(t *testing.T) {
 				Written: 2, Total: 5, TotalRecords: 10,
 			}),
 			exitCode: 16,
-			records:  map[string]any{"written": [][]int{{1, 2}, {7, 8}}, "failed": [][]int{{3, 6}, {9, 10}}, "failed_outcome": "rejected"},
+			records:  map[string]any{"written": [][]int{{1, 2}, {7, 8}}, "failed": [][]int{{3, 6}, {9, 10}}},
 			batches:  `[{"batch":2,"records":[3,4],"exit_code":15,"outcome":"rejected","message":"batch 2 rejected"},{"batch":3,"records":[5,6],"exit_code":15,"outcome":"rejected","message":"batch 3 rejected"},{"batch":5,"records":[9,10],"exit_code":15,"outcome":"rejected","message":"batch 5 rejected"}]`,
 		},
 		"five batches with two failures keep the written ranges apart": {
@@ -401,7 +414,8 @@ func TestRunIngestJSONErrors(t *testing.T) {
 				Total: 2, TotalRecords: 4,
 			}),
 			exitCode: 15,
-			records:  map[string]any{"failed": [][]int{{1, 4}}, "failed_outcome": "rejected"},
+			records:  map[string]any{"failed": [][]int{{1, 4}}},
+			batches:  `[{"batch":1,"records":[1,2],"exit_code":15,"outcome":"rejected","message":"batch 1 rejected"},{"batch":2,"records":[3,4],"exit_code":15,"outcome":"rejected","message":"batch 2 rejected"}]`,
 		},
 		"a write failure without an exit code exits 1": {
 			writeErr: &zb.WriteError{
@@ -409,7 +423,8 @@ func TestRunIngestJSONErrors(t *testing.T) {
 				Err:      errors.New("connection refused"),
 			},
 			exitCode: 1,
-			records:  map[string]any{"failed": [][]int{{1, 1}}, "failed_outcome": "not_sent"},
+			records:  map[string]any{"failed": [][]int{{1, 1}}},
+			batches:  `[{"batch":1,"records":[1,1],"exit_code":1,"outcome":"not_sent","message":$message}]`,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -434,15 +449,19 @@ func TestRunIngestJSONErrors(t *testing.T) {
 			}
 			require.NoError(t, json.Unmarshal([]byte(out), &got))
 			assert.Equal(t, tc.exitCode, got.Error.ExitCode)
-			if tc.batches != "" {
-				assert.JSONEq(t, tc.batches, string(got.Error.Batches))
-			}
 			if tc.writeErr != nil {
 				want := tc.writeErr.Error()
 				if tc.hint {
 					want += ". Check zerobus_endpoint in the profile P. " + zb.EndpointFormatHint()
 				}
 				assert.Equal(t, want, got.Error.Message)
+			}
+			if tc.batches == "" {
+				assert.Nil(t, got.Error.Batches)
+			} else {
+				message, err := json.Marshal(got.Error.Message)
+				require.NoError(t, err)
+				assert.JSONEq(t, strings.ReplaceAll(tc.batches, "$message", string(message)), string(got.Error.Batches))
 			}
 			if tc.records == nil {
 				assert.Nil(t, got.Error.Records)
@@ -467,32 +486,32 @@ func TestBatchesFromError(t *testing.T) {
 			name:     "credentials stop before later batches",
 			failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 12, Outcome: zb.BatchNotSent, Message: "credentials failed"}},
 			notSent:  5,
-			want:     ingestJSONRecords{Written: []ingestRange{{1, 2}}, Failed: []ingestRange{{3, 4}}, NotSent: []ingestRange{{5, 6}}, FailedOutcome: "not_sent"},
+			want:     ingestJSONRecords{Written: []ingestRange{{1, 2}}, Failed: []ingestRange{{3, 4}}, NotSent: []ingestRange{{5, 6}}},
 		},
 		{
 			name:     "authorization stops before later batches",
 			failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 13, Outcome: zb.BatchRejected, Message: "authorization failed"}},
 			notSent:  3,
-			want:     ingestJSONRecords{Failed: []ingestRange{{1, 2}}, NotSent: []ingestRange{{3, 6}}, FailedOutcome: "rejected"},
+			want:     ingestJSONRecords{Failed: []ingestRange{{1, 2}}, NotSent: []ingestRange{{3, 6}}},
 		},
 		{
 			name:     "missing table stops after a write",
 			failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 14, Outcome: zb.BatchRejected, Message: "table missing"}},
 			notSent:  5,
-			want:     ingestJSONRecords{Written: []ingestRange{{1, 2}}, Failed: []ingestRange{{3, 4}}, NotSent: []ingestRange{{5, 6}}, FailedOutcome: "rejected"},
+			want:     ingestJSONRecords{Written: []ingestRange{{1, 2}}, Failed: []ingestRange{{3, 4}}, NotSent: []ingestRange{{5, 6}}},
 		},
 		{
 			name:     "rejected batches do not stop later writes",
 			failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 15, Outcome: zb.BatchRejected, Message: "bad input"}, {Batch: 3, First: 5, Last: 6, Code: 15, Outcome: zb.BatchRejected, Message: "bad input again"}},
-			want:     ingestJSONRecords{Written: []ingestRange{{3, 4}}, Failed: []ingestRange{{1, 2}, {5, 6}}, FailedOutcome: "rejected"},
+			want:     ingestJSONRecords{Written: []ingestRange{{3, 4}}, Failed: []ingestRange{{1, 2}, {5, 6}}},
 		},
 		{
 			name:     "unavailable batches have unknown outcome",
 			failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 17, Outcome: zb.BatchUnknown, Message: "service unavailable"}},
-			want:     ingestJSONRecords{Written: []ingestRange{{1, 2}, {5, 6}}, Failed: []ingestRange{{3, 4}}, FailedOutcome: "unknown"},
+			want:     ingestJSONRecords{Written: []ingestRange{{1, 2}, {5, 6}}, Failed: []ingestRange{{3, 4}}},
 		},
 		{
-			name:     "mixed outcomes omit the shared outcome",
+			name:     "mixed outcomes keep each batch outcome",
 			failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 15, Outcome: zb.BatchRejected, Message: "bad input"}, {Batch: 3, First: 5, Last: 6, Code: 17, Outcome: zb.BatchUnknown, Message: "service unavailable"}},
 			want:     ingestJSONRecords{Written: []ingestRange{{3, 4}}, Failed: []ingestRange{{1, 2}, {5, 6}}},
 		},

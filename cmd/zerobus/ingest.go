@@ -62,7 +62,7 @@ type ingestJSONError struct {
 	Batches  []ingestJSONBatch  `json:"batches,omitempty"`
 }
 
-// ingestJSONBatch describes one failed batch of a multi-batch write.
+// ingestJSONBatch describes one failed batch of a write, for one batch or many.
 type ingestJSONBatch struct {
 	Batch    int         `json:"batch"`
 	Records  ingestRange `json:"records"`
@@ -79,10 +79,9 @@ type ingestJSONErrorEnvelope struct {
 // batch or many. Each field is a list of 1-based, inclusive record ranges, and
 // a field is omitted when it is empty. Adjacent ranges of one kind are merged.
 type ingestJSONRecords struct {
-	Written       []ingestRange `json:"written,omitempty"`
-	Failed        []ingestRange `json:"failed,omitempty"`
-	FailedOutcome string        `json:"failed_outcome,omitempty"`
-	NotSent       []ingestRange `json:"not_sent,omitempty"`
+	Written []ingestRange `json:"written,omitempty"`
+	Failed  []ingestRange `json:"failed,omitempty"`
+	NotSent []ingestRange `json:"not_sent,omitempty"`
 }
 
 // ingestRange is a 1-based, inclusive record range, rendered as [first, last].
@@ -112,7 +111,6 @@ func recordsFromProgress(p zb.WriteProgress) *ingestJSONRecords {
 	}
 	if p.Failed > 0 {
 		out.Failed = []ingestRange{{First: p.Written + 1, Last: p.Written + p.Failed}}
-		out.FailedOutcome = string(p.Outcome)
 	}
 	if end := p.Written + p.Failed; end < p.Total {
 		out.NotSent = []ingestRange{{First: end + 1, Last: p.Total}}
@@ -128,12 +126,6 @@ func batchesFromError(e *zb.BatchesError) ([]ingestJSONBatch, *ingestJSONRecords
 	batches := make([]ingestJSONBatch, 0, len(e.Failures))
 	next := 1
 	for _, failure := range e.Failures {
-		outcome := string(failure.Outcome)
-		if len(batches) == 0 {
-			records.FailedOutcome = outcome
-		} else if records.FailedOutcome != outcome {
-			records.FailedOutcome = ""
-		}
 		if failure.First > next {
 			records.Written = appendRange(records.Written, ingestRange{First: next, Last: failure.First - 1})
 		}
@@ -141,7 +133,7 @@ func batchesFromError(e *zb.BatchesError) ([]ingestJSONBatch, *ingestJSONRecords
 		next = failure.Last + 1
 		batches = append(batches, ingestJSONBatch{
 			Batch: failure.Batch, Records: ingestRange{First: failure.First, Last: failure.Last},
-			ExitCode: failure.Code, Outcome: outcome, Message: failure.Message,
+			ExitCode: failure.Code, Outcome: string(failure.Outcome), Message: failure.Message,
 		})
 	}
 	if e.NotSent > 0 {
@@ -292,13 +284,12 @@ Exit codes:
 Exit code 12 means no batch was confirmed written.
 
 With --output json, errors that the command reports go to stdout as a JSON
-object. For a multi-batch failure, error.batches lists each failed batch with
-its record range, exit code, outcome and message. The outcome is not_sent,
-rejected or unknown. error.records lists the 1-based inclusive record ranges
-written, failed and not_sent, for one batch or many. Adjacent ranges merge,
-and an empty list is omitted. failed_outcome is not_sent, rejected or unknown,
-and is omitted when the failed batches have different outcomes. Unknown flags
-are printed as text, and warnings and batch error lines go to stderr.
+object. For a failed write, of one batch or many, error.batches lists each
+failed batch with its record range, exit code, outcome and message. The
+outcome is not_sent, rejected or unknown. error.records lists the 1-based
+inclusive record ranges written, failed and not_sent. Adjacent ranges merge,
+and an empty list is omitted. Unknown flags are printed as text, and warnings
+and batch error lines go to stderr.
 
 Examples:
 
@@ -434,6 +425,12 @@ func reportError(cmd *cobra.Command, err error) error {
 	object := ingestJSONError{ExitCode: exit, Message: err.Error()}
 	if w, ok := errors.AsType[*zb.WriteError](err); ok {
 		object.Records = recordsFromProgress(w.Progress)
+		if w.Progress.Failed > 0 {
+			object.Batches = []ingestJSONBatch{{
+				Batch: 1, Records: object.Records.Failed[0],
+				ExitCode: exit, Outcome: string(w.Progress.Outcome), Message: object.Message,
+			}}
+		}
 	} else if e, ok := errors.AsType[*zb.BatchesError](err); ok {
 		object.Batches, object.Records = batchesFromError(e)
 	}

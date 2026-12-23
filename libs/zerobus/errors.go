@@ -111,7 +111,7 @@ func WithExit(code int, err error) error {
 	return &ExitError{Code: code, Err: err}
 }
 
-// BatchOutcome values are the failed_outcome values printed by
+// BatchOutcome values are the error.batches outcome values printed by
 // `databricks zerobus ingest --output json`.
 type BatchOutcome string
 
