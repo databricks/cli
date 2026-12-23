@@ -6,7 +6,7 @@ trace musterr $CLI access-control check-policy
 title "check-policy with --json"
 trace musterr $CLI access-control check-policy --json '{"actor": {"actor_id": 42},"permission": "servicePrincipal/use", "resource": "accounts/abc-123/servicePrincipals/123", "consistency_token": {"value": "token"}, "authz_identity": "REQUEST_AUTHZ_IDENTITY_USER_CONTEXT"}'
 
-# KD-37: the legacy command sends the required query fields empty, and the modular command
+# KD-41: the legacy command sends the required query fields empty, and the modular command
 # leaves them out.
 title "Recorded requests"
 trace print_requests.py --get //access-control &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
