@@ -1,6 +1,8 @@
 
 >>> [CLI] ai-search sync-index workspaces/1234/endpoints/search/indexes/main.default.synced
 {}
+
+>>> [CLI] ai-search get-index workspaces/1234/endpoints/search/indexes/main.default.synced
 json.status.detailed_state = "ONLINE_TRIGGERED_UPDATE";
 
 >>> musterr [CLI] ai-search sync-index workspaces/1234/endpoints/search/indexes/main.default.docs
