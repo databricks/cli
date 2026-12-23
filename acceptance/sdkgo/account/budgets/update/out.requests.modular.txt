@@ -1,0 +1,11 @@
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PUT",
+  "path": "/api/2.1/accounts/abc-123/budgets/budget-1",
+  "body": {
+    "budget": {
+      "display_name": "renamed"
+    }
+  }
+}

@@ -21,6 +21,8 @@ require (
 	github.com/databricks/sdk-go/aifunctions v0.19.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.7.0 // Apache-2.0
 	github.com/databricks/sdk-go/authentication v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/budgetpolicy v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/budgets v0.19.0 // Apache-2.0
 	github.com/databricks/sdk-go/cleanrooms v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusterpolicies v0.17.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusters v0.16.0 // Apache-2.0
@@ -29,7 +31,9 @@ require (
 	github.com/databricks/sdk-go/customllms v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/files v0.18.0 // Apache-2.0
 	github.com/databricks/sdk-go/jobs v0.28.0 // Apache-2.0
+	github.com/databricks/sdk-go/keyconfigurations v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/lakeview v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/logdelivery v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/marketplaces v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/networking v0.18.0 // Apache-2.0
 	github.com/databricks/sdk-go/notificationdestinations v0.13.0 // Apache-2.0
@@ -42,11 +46,13 @@ require (
 	github.com/databricks/sdk-go/settings v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/sharing v0.17.0 // Apache-2.0
 	github.com/databricks/sdk-go/statementexecution v0.15.0 // Apache-2.0
+	github.com/databricks/sdk-go/storageconfigurations v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/credentials v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/metastores v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/resourcequotas v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/usagedashboards v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/workspaces v0.12.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.4 // MIT
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // BSD-2-Clause
 	github.com/hexops/gotextdiff v1.0.3 // BSD-3-Clause

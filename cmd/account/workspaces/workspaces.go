@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/provisioning"
+	workspaces "github.com/databricks/sdk-go/workspaces/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -45,8 +47,8 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 
 	// Add methods
 	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newGet())
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newList())
 	cmd.AddCommand(newUpdate())
 
@@ -63,6 +65,14 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 var createOverrides []func(
 	*cobra.Command,
 	*provisioning.CreateWorkspaceRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*workspaces.CreateWorkspaceRequest,
 )
 
 func newCreate() *cobra.Command {
@@ -213,7 +223,19 @@ var deleteOverrides []func(
 	*provisioning.DeleteWorkspaceRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*workspaces.DeleteWorkspaceRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "account workspaces", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq provisioning.DeleteWorkspaceRequest
@@ -263,6 +285,60 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq workspaces.DeleteWorkspaceRequest
+
+	cmd.Use = "delete WORKSPACE_ID"
+	cmd.Short = `Delete a workspace.`
+	cmd.Long = `Delete a workspace.
+
+  Deletes a Databricks workspace, both specified by ID.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+		c, err := sdkgo.NewClient(ctx, a.Config, workspaces.NewClient)
+		if err != nil {
+			return err
+		}
+		var workspaceIdArg int64
+		_, err = fmt.Sscan(args[0], &workspaceIdArg)
+		if err != nil {
+			return fmt.Errorf("invalid WORKSPACE_ID: %s", args[0])
+		}
+		deleteReq.WorkspaceId = &workspaceIdArg
+
+		response, err := c.DeleteWorkspacePublic(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -272,7 +348,19 @@ var getOverrides []func(
 	*provisioning.GetWorkspaceRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*workspaces.GetWorkspaceRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "account workspaces", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq provisioning.GetWorkspaceRequest
@@ -330,12 +418,82 @@ func newGet() *cobra.Command {
 	return cmd
 }
 
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq workspaces.GetWorkspaceRequest
+
+	cmd.Use = "get WORKSPACE_ID"
+	cmd.Short = `Get a workspace.`
+	cmd.Long = `Get a workspace.
+
+  Gets information including status for a Databricks workspace, specified by ID.
+  In the response, the workspace_status field indicates the current status.
+  After initial workspace creation (which is asynchronous), make repeated GET
+  requests with the workspace ID and check its status. The workspace becomes
+  available when the status changes to RUNNING. For information about how to
+  create a new workspace with this API **including error handling**, see [Create
+  a new workspace using the Account API].
+
+  [Create a new workspace using the Account API]: http://docs.databricks.com/administration-guide/account-api/new-workspace.html`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+		c, err := sdkgo.NewClient(ctx, a.Config, workspaces.NewClient)
+		if err != nil {
+			return err
+		}
+		var workspaceIdArg int64
+		_, err = fmt.Sscan(args[0], &workspaceIdArg)
+		if err != nil {
+			return fmt.Errorf("invalid WORKSPACE_ID: %s", args[0])
+		}
+		getReq.WorkspaceId = &workspaceIdArg
+
+		response, err := c.GetWorkspacePublic(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
 // start list command
 
 // Slice with functions to override default command behavior.
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var listOverrides []func(
 	*cobra.Command,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*workspaces.ListWorkspacesRequest,
 )
 
 func newList() *cobra.Command {
@@ -382,6 +540,14 @@ func newList() *cobra.Command {
 var updateOverrides []func(
 	*cobra.Command,
 	*provisioning.UpdateWorkspaceRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*workspaces.UpdateWorkspaceRequest,
 )
 
 func newUpdate() *cobra.Command {
