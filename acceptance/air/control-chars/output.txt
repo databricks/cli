@@ -6,7 +6,7 @@
 ╭─ Metadata ─────────────────────────────────────────────────────╮
 │                                                                │
 │  Run ID        123                                             │
-│  Job Run Name  qwen-train                                      │
+│  Job Run Name  qwen\u001b[2J-train                             │
 │  Status        ● FAILED                                        │
 │  Submitted     2023-11-14 22:13 UTC                            │
 │  Retries       0                                               │
@@ -33,6 +33,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1\u001b]0;pwned\u0007\u
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "run_name": "qwen\u001b[2J-train",
     "task_key": "train",
     "status": "FAILED",
     "started_at": "[TIMESTAMP]",
