@@ -157,7 +157,6 @@ func newGetPublicAccountSettingModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -295,7 +294,6 @@ Get a user preference.
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -793,7 +791,6 @@ func newPatchPublicAccountSettingModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -978,7 +975,6 @@ Update a user preference.
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 

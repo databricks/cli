@@ -223,7 +223,6 @@ Apply the latest environment to the pipeline.
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -1732,7 +1731,6 @@ func newStartUpdateModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 

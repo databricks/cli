@@ -183,7 +183,6 @@ func newCreateModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -310,7 +309,6 @@ func newDeleteModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -434,7 +432,6 @@ func newGetModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 
@@ -553,8 +550,20 @@ func newListModular() *cobra.Command {
 		if listLimit > 0 {
 			ctx = cmdio.WithLimit(ctx, listLimit)
 		}
-		response, err := c.ListAccountsMetastores(sdkgo.WithPaginationUserAgent(ctx), listReq)
-		items := sdkgo.Page(response, err, func(r *metastores.AccountsListMetastoresResponse) []metastores.MetastoreInfo { return r.Metastores })
+		// Fetch on the first pull so the pager can show its spinner during the request.
+		items := func(
+			yield func(*metastores.MetastoreInfo, error) bool,
+		) {
+			response, err := c.ListAccountsMetastores(
+				sdkgo.WithPaginationUserAgent(ctx), listReq,
+			)
+			page := sdkgo.Page(response, err, func(
+				r *metastores.AccountsListMetastoresResponse,
+			) []metastores.MetastoreInfo {
+				return r.Metastores
+			})
+			page(yield)
+		}
 		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
 	}
 
@@ -710,7 +719,6 @@ func newUpdateModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		sdkgo.RecordResponse(ctx, response)
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
 	}
 

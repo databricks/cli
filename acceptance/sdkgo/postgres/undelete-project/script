@@ -1,0 +1,8 @@
+title "with --no-wait, the command starts the operation and gets it once, still running"
+trace $CLI postgres undelete-project projects/proj-nowait --no-wait
+
+title "without --no-wait, the command waits for the operation"
+trace $CLI postgres undelete-project projects/proj-wait
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

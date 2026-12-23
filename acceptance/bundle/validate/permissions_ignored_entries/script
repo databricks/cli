@@ -14,5 +14,8 @@ musterr trace $CLI bundle validate -t top_level_unknown_level
 title "whole-entry reference: dropped, with its own warning"
 trace $CLI bundle validate -o json -t entry_reference | gron.py | grep ref_job.permissions
 
+title "top-level CAN_RUN without principal and a scope entry without principal: both reported"
+musterr trace $CLI bundle validate -t top_level_can_run_with_scope
+
 title "secret scope entry without principal"
 musterr trace $CLI bundle validate -t secret_scope_no_principal

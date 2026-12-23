@@ -98,7 +98,7 @@ type Request struct {
 	Vars      map[string]string
 	Workspace *FakeWorkspace
 	Context   context.Context
-	Token     string
+	Token     string `json:"-"`
 }
 
 type Response struct {
@@ -126,6 +126,7 @@ func NewRequest(t testing.TB, r *http.Request, fakeWorkspace *FakeWorkspace) Req
 		Body:      body,
 		Workspace: fakeWorkspace,
 		Context:   r.Context(),
+		Token:     getToken(r),
 	}
 }
 
@@ -488,6 +489,7 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 
 	request := NewRequest(s.t, r, fakeWorkspace)
 	request.Vars = vars
+	// A presigned URL carries no bearer token; its path names the token instead.
 	request.Token = token
 
 	if s.RequestCallback != nil {
