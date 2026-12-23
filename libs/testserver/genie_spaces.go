@@ -1,14 +1,41 @@
 package testserver
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 )
+
+type fakeGenieSpace struct {
+	dashboards.GenieSpace
+	updated       int64
+	conversations map[string]*genieConversation
+	runs          map[string]*genieEvalRun
+}
+
+func genieListSpaces(req Request) any {
+	defer req.Workspace.LockUnlock()()
+
+	spaces := slices.Collect(maps.Values(req.Workspace.GenieSpaces))
+	slices.SortFunc(spaces, func(a, b *fakeGenieSpace) int {
+		return cmp.Compare(b.updated, a.updated)
+	})
+	var summaries []dashboards.GenieSpace
+	for _, space := range spaces {
+		summary := space.GenieSpace
+		summary.SerializedSpace = ""
+		summary.Etag = ""
+		summaries = append(summaries, summary)
+	}
+	return geniePage(req, "spaces", summaries)
+}
 
 // generateGenieSpaceId returns a random 32-character hex string.
 func generateGenieSpaceId() (string, error) {
@@ -98,7 +125,12 @@ func (s *FakeWorkspace) GenieSpaceCreate(req Request) Response {
 		Etag: "1",
 	}
 
-	s.GenieSpaces[spaceId] = genieSpace
+	s.GenieSpaces[spaceId] = &fakeGenieSpace{
+		GenieSpace:    genieSpace,
+		updated:       req.nowMilli(),
+		conversations: make(map[string]*genieConversation),
+		runs:          make(map[string]*genieEvalRun),
+	}
 
 	// Genie spaces are not exposed as workspace files ("dataRoom is not
 	// user-facing"), so unlike dashboards we do not register a workspace path
@@ -113,7 +145,7 @@ func (s *FakeWorkspace) GenieSpaceGet(req Request) Response {
 	defer s.LockUnlock()()
 
 	spaceId := req.Vars["space_id"]
-	genieSpace, ok := s.GenieSpaces[spaceId]
+	space, ok := s.GenieSpaces[spaceId]
 	if !ok {
 		return Response{
 			StatusCode: 404,
@@ -123,6 +155,7 @@ func (s *FakeWorkspace) GenieSpaceGet(req Request) Response {
 		}
 	}
 
+	genieSpace := space.GenieSpace
 	// The GET API only returns the etag when serialized_space is requested
 	// (include_serialized_space=true). genieSpace is a copy, so clearing the
 	// field here only affects the response.
@@ -139,7 +172,7 @@ func (s *FakeWorkspace) GenieSpaceUpdate(req Request) Response {
 	defer s.LockUnlock()()
 
 	spaceId := req.Vars["space_id"]
-	genieSpace, ok := s.GenieSpaces[spaceId]
+	space, ok := s.GenieSpaces[spaceId]
 	if !ok {
 		return Response{
 			StatusCode: 404,
@@ -149,6 +182,7 @@ func (s *FakeWorkspace) GenieSpaceUpdate(req Request) Response {
 		}
 	}
 
+	genieSpace := space.GenieSpace
 	var updateReq dashboards.GenieUpdateSpaceRequest
 	if err := json.Unmarshal(req.Body, &updateReq); err != nil {
 		return Response{
@@ -212,7 +246,8 @@ func (s *FakeWorkspace) GenieSpaceUpdate(req Request) Response {
 		genieSpace.Etag = strconv.Itoa(prevEtag + 1)
 	}
 
-	s.GenieSpaces[spaceId] = genieSpace
+	space.GenieSpace = genieSpace
+	space.updated = req.nowMilli()
 
 	return Response{
 		Body: genieSpace,

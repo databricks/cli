@@ -1,0 +1,12 @@
+start_chat
+$CLI genie start-conversation "$SPACE" "How many returns?" --no-wait > LOG.second
+$CLI genie create-message "$SPACE" "$CHAT" "How many returns?" --no-wait > LOG.reply
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie list-conversations "$SPACE"
+trace $CLI genie list-conversations "$SPACE" --include-all --page-size 1
+trace $CLI genie list-conversations "$SPACE" --include-all --page-size 1 --page-token 1
+trace musterr $CLI genie list-conversations missing
+
+title "Recorded requests"
+trace print_requests.py --get //genie

@@ -753,6 +753,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	// Genie Spaces:
+	server.addGenieHandlers()
 	server.Handle("GET", "/api/2.0/genie/spaces/{space_id}", func(req Request) any {
 		return req.Workspace.GenieSpaceGet(req)
 	})
