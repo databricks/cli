@@ -15,15 +15,15 @@ trace print_state.py | jq -c '.state'
 
 title "Add the dashboard back to the configuration"
 trace update_file.py databricks.yml '#READD#' ''
-trace DATABRICKS_BUNDLE_ENGINE=direct $CLI bundle plan
+trace $CLI bundle plan
 
 title "Edit the dashboard outside the bundle"
 $CLI lakeview update "$DASHBOARD_ID" --serialized-dashboard '{"pages":[{"name":"ui","displayName":"Edited in the UI"}]}' --warehouse-id 123456 > LOG.remote-update
 trace $CLI lakeview get "$DASHBOARD_ID" | page_names
 
 title "Neither plan nor deploy reports the remote edit, and deploy overwrites it without --force"
-trace DATABRICKS_BUNDLE_ENGINE=direct $CLI bundle plan
-trace DATABRICKS_BUNDLE_ENGINE=direct $CLI bundle deploy
+trace $CLI bundle plan
+trace $CLI bundle deploy
 trace $CLI lakeview get "$DASHBOARD_ID" | page_names
 
 rm "$OUT_REQUESTS"
