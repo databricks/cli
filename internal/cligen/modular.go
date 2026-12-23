@@ -57,6 +57,7 @@ var modularGroups = map[string]bool{
 	"groups-v2":                                   true,
 	"jobs":                                        true,
 	"lakeview-embedded":                           true,
+	"model-registry":                              true,
 	"notification-destinations":                   true,
 	"permission-migration":                        true,
 	"permissions":                                 true,
