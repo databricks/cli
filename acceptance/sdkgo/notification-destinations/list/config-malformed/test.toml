@@ -1,0 +1,7 @@
+# The public API and test server omit config from list results.
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations"
+Response.Body = '''
+{"results":[{"id":"both","config":{"email":{},"slack":{"url_set":true}}}]}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }

@@ -1,0 +1,5 @@
+trace $CLI ai-gateway create-model-service schemas/main.default chat \
+    --json "$MODEL_SERVICE"
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/model-services
