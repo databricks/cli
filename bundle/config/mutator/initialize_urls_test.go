@@ -302,7 +302,11 @@ func TestInitializeResourceURLPostgresCanceledContext(t *testing.T) {
 	}
 
 	diags := initializeForWorkspace(ctx, bundleConfig, workspaceurls.NewResolver(client.WorkspaceClient.Postgres), "42", "https://workspace.test", "postgres_projects.project")
-	assert.Equal(t, diag.Errorf("Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for %q: context canceled", "projects/project-slug"), diags)
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.Error, diags[0].Severity)
+	assert.Equal(t, `Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/project-slug": context canceled`, diags[0].Summary)
+	// Telemetry gets the message without the resource key and the error.
+	assert.Equal(t, "Cannot determine workspace URL for resources.%s: %v", diags[0].Safe)
 	assert.Equal(t, map[string]bool{"postgres_projects.project": true}, bundleConfig.ResourceURLUnavailable)
 	assert.Empty(t, bundleConfig.Config.Resources.PostgresProjects["project"].URL)
 }
