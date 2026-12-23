@@ -113,3 +113,26 @@ Error: login already exists.
     "severity": "High"
   }
 }
+
+=== Missing fidelity
+
+>>> musterr [CLI] lakewatch create-rule --json {
+  "catalog_name": "main",
+  "schema_name": "security",
+  "rule_name": "audit",
+  "severity": "High",
+  "schedule": {
+    "at_least_every": "1h"
+  },
+  "batch": {
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
+    "sql": {
+      "query": "SELECT * FROM main.logs.audit WHERE failed"
+    }
+  },
+  "output": {
+    "summary": "Failed audit",
+    "default_context": true
+  }
+}
+Error: severity and fidelity are required.
