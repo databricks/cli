@@ -3,15 +3,18 @@ bundle:
 
 resources:
   jobs:
-    bar:
-      name: bar-$UNIQUE_NAME
+    bar: # REMOVE
+      name: bar-$UNIQUE_NAME # REMOVE
 
-    foo:
-      name: foo-$UNIQUE_NAME
-      tasks:
-        - task_key: run_bar
-          run_job_task:
-            job_id: ${resources.jobs.bar.id}
+    foo: # REMOVE
+      name: foo-$UNIQUE_NAME # REMOVE
+      permissions: # REMOVE
+        - level: CAN_VIEW # REMOVE
+          user_name: viewer@example.com # REMOVE
+      tasks: # REMOVE
+        - task_key: run_bar # REMOVE
+          run_job_task: # REMOVE
+            job_id: ${resources.jobs.bar.id} # REMOVE
 
     baz:
       name: baz-$UNIQUE_NAME

@@ -232,8 +232,22 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		return nil, err
 	}
 
-	// The closure FilterToSelected follows depends only on DependsOn and on which entries are
-	// deletions, and makePlan has set both: the remote reads below never change them.
+	// The whole bundle is checked for invalid dependencies and cycles, with or without --select.
+	g, err := makeGraph(plan)
+	if err != nil {
+		return nil, err
+	}
+
+	err = g.DetectCycle()
+	if err != nil {
+		return nil, err
+	}
+
+	// Filter before any remote read, so that only the selection is read. The closure
+	// FilterToSelected follows depends only on DependsOn and on which entries are deletions,
+	// and makePlan has set both. The one edge planning adds later (addParentMoves) points at
+	// a parent renamed in this plan, so a parent outside the selection is neither renamed
+	// nor followed: the child is addressed at the ID that parent still gives it.
 	if len(selected) > 0 {
 		if err := plan.FilterToSelected(ctx, selected); err != nil {
 			return nil, err
@@ -243,16 +257,10 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if err := plan.CheckReferencesToDeleted(); err != nil {
 			return nil, err
 		}
-	}
-
-	g, err := makeGraph(plan)
-	if err != nil {
-		return nil, err
-	}
-
-	err = g.DetectCycle()
-	if err != nil {
-		return nil, err
+		g, err = makeGraph(plan)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	b.ClusterPolicies = clusterpolicy.NewLoader(client.ClusterPolicies)

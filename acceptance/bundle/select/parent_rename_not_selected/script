@@ -1,0 +1,26 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    print_requests.py //unity-catalog &> LOG.destroy_requests
+}
+trap cleanup EXIT
+
+title "Deploy a volume in schema1"
+trace $CLI bundle deploy --auto-approve
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Move the volume to schema2 and rename schema1 in the same change"
+trace update_file.py databricks.yml 'schema_name: ${resources.schemas.schema1.name}' 'schema_name: ${resources.schemas.schema2.name}'
+trace update_file.py databricks.yml "name: myschema1" "name: myschema1_renamed"
+
+title "Selecting the volume leaves schema1's rename out: the volume is recreated from schema1's current name"
+trace $CLI bundle plan --select volumes.volume1
+trace $CLI bundle deploy --select volumes.volume1 --auto-approve
+trace print_requests.py //unity-catalog
+
+title "schema1 is renamed by a later deploy, with no volume left under it"
+trace $CLI bundle plan
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //unity-catalog
+trace $CLI bundle plan
