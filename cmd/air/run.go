@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -407,7 +408,8 @@ func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOptio
 
 	if !cmdctx.HasWorkspaceClient(cmd.Context()) {
 		if err := root.MustWorkspaceClient(cmd, args); err != nil {
-			cmd.PrintErrf("Warning: couldn't resolve a workspace to list accelerator types: %v\n", err)
+			// The error can carry a server's message.
+			cmd.PrintErrf("Warning: couldn't resolve a workspace to list accelerator types: %s\n", textutil.EscapeControl(err.Error()))
 			return nil
 		}
 	}
