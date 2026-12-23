@@ -270,5 +270,3 @@ func (vr *variantRun) ReplayTFState(requestsFile, tfstateFile string) {
 		"overwrite": true,
 	})
 }
-
-// --- Persistent Python worker for validate_bitmap ---

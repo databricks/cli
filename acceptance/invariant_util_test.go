@@ -69,5 +69,3 @@ func mapToEnvSlice(m map[string]string) []string {
 	slices.Sort(out)
 	return out
 }
-
-// --- replay_tfstate.py port ---
