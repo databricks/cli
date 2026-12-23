@@ -31,10 +31,13 @@ import (
 )
 
 // EmbeddedSchema returns the schema baked into the binary at build time.
+//
+// The slice is shared by every caller and every Builder, so it is read-only:
+// never write to it, sort it or append to it in place. A caller that needs to
+// change it must change a copy (slices.Clone).
 func EmbeddedSchema() []string {
 	schema, _ := embeddedSchema()
-	// A copy, so that a caller cannot change the shared schema.
-	return slices.Clone(schema)
+	return schema
 }
 
 // embeddedSchema decompresses the embedded schema and indexes it once per
