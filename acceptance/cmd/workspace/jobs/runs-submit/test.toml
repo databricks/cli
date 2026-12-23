@@ -2,6 +2,14 @@ Cloud = false
 
 RecordRequests = true
 
+# Fault mode: a submit that fails with 500, 502 or 504, or whose response is lost, may have started
+# the run, so the CLI reports it instead of repeating it: without an idempotency token a resubmit
+# would start a second run. 429, 503 and a reset before the request are still retried.
+FaultSkip = [
+  "POST /api/2.2/jobs/runs/submit 50[024]",
+  "POST /api/2.2/jobs/runs/submit *-after",
+]
+
 # This command does not touch the bundle engine; run it once.
 
 [[Repls]]

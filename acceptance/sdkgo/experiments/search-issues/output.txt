@@ -1,0 +1,75 @@
+
+>>> [CLI] experiments search-issues experiments/[ID] --query slow --sort-key SEVERITY --sort-order ASCENDING --view FULL --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "created_by": "[USERNAME]",
+    "issue_id": "iss-[HEX_ID][0]",
+    "last_seen_time": "[TIMESTAMP]",
+    "last_updated_by": "[USERNAME]",
+    "name": "experiments/[ID]/issues/iss-[HEX_ID][0]",
+    "severity": "LOW",
+    "source_type": "MANUAL",
+    "status": "PENDING",
+    "title": "Slow startup",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "created_by": "[USERNAME]",
+    "description": "Timeout on the first call",
+    "issue_id": "iss-[HEX_ID][1]",
+    "last_seen_time": "[TIMESTAMP]",
+    "last_updated_by": "[USERNAME]",
+    "name": "experiments/[ID]/issues/iss-[HEX_ID][1]",
+    "severity": "HIGH",
+    "source_type": "MANUAL",
+    "status": "PENDING",
+    "title": "Slow response",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> [CLI] experiments delete-experiment [ID]
+
+>>> musterr [CLI] experiments search-issues experiments/[ID]
+Error: Experiment [ID] not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/[ID]/issues:search",
+  "body": {
+    "page_size": 1,
+    "query": "slow",
+    "sort_key": "SEVERITY",
+    "sort_order": "ASCENDING",
+    "view": "FULL"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/[ID]/issues:search",
+  "body": {
+    "page_size": 1,
+    "page_token": "1",
+    "query": "slow",
+    "sort_key": "SEVERITY",
+    "sort_order": "ASCENDING",
+    "view": "FULL"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/delete",
+  "body": {
+    "experiment_id": "[ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/[ID]/issues:search",
+  "body": {}
+}
