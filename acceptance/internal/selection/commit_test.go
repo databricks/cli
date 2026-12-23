@@ -176,6 +176,25 @@ func TestResolveNamesInvariant(t *testing.T) {
 	}, all)
 	assert.Empty(t, unmatched)
 
+	// Among the dirs of both tests, a bare TestAccept or TestAccept/bundle selects what go test
+	// -run TestAccept runs, not the suites; the old path of a suite still names it.
+	both := map[string]bool{"bundle/jobs": true, "bundle/invariant/no_drift": true, "bundle/invariant/migrate": true}
+	accept, unmatched := selection.ResolveNames(root, []string{"TestAccept", "TestAccept/bundle"}, both)
+	assert.Equal(t, selection.Named{"bundle/jobs": {Filters: [][]string{nil, nil}}}, accept)
+	assert.Empty(t, unmatched)
+	alias, unmatched := selection.ResolveNames(root, []string{"TestAccept/bundle/invariant", "TestAccept/bundle/invariant/no_drift/INPUT_CONFIG=b.yml.tmpl"}, both)
+	assert.Equal(t, selection.Named{
+		"bundle/invariant/no_drift": {Filters: [][]string{nil, {"INPUT_CONFIG=b.yml.tmpl"}}, Exact: true},
+		"bundle/invariant/migrate":  {Filters: [][]string{nil}},
+	}, alias)
+	assert.Empty(t, unmatched)
+	suites, unmatched := selection.ResolveNames(root, []string{"TestInvariant"}, both)
+	assert.Equal(t, selection.Named{
+		"bundle/invariant/no_drift": {Filters: [][]string{nil}},
+		"bundle/invariant/migrate":  {Filters: [][]string{nil}},
+	}, suites)
+	assert.Empty(t, unmatched)
+
 	assert.Equal(t, "TestInvariant/no_drift", selection.TestName("bundle/invariant/no_drift"))
 	assert.Equal(t, "TestAccept/bundle/resources/jobs", selection.TestName("bundle/resources/jobs"))
 }
