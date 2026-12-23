@@ -29,6 +29,8 @@ require (
 	github.com/databricks/sdk-go/customllms v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/files v0.18.0 // Apache-2.0
 	github.com/databricks/sdk-go/jobs v0.28.0 // Apache-2.0
+	github.com/databricks/sdk-go/knowledge v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/knowledgeassistants v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/lakeview v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/marketplaces v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/networking v0.18.0 // Apache-2.0
@@ -42,6 +44,7 @@ require (
 	github.com/databricks/sdk-go/settings v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/sharing v0.17.0 // Apache-2.0
 	github.com/databricks/sdk-go/statementexecution v0.15.0 // Apache-2.0
+	github.com/databricks/sdk-go/supervisoragents v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/credentials v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/metastores v0.12.0 // Apache-2.0
