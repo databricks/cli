@@ -3,6 +3,7 @@ package installer
 import (
 	"context"
 	"os"
+	"slices"
 
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/log"
@@ -84,4 +85,56 @@ func manifestPluginInstalls(ctx context.Context, a *agents.Agent, scope string) 
 		return nil, err
 	}
 	return a.DatabricksProjectPluginInstallsIn(ctx, cwd)
+}
+
+// excludePluginAgents splits off agents that have the plugin in this scope, so
+// the file-skills reconcile never drops duplicate skill files onto a plugin
+// agent. That is an agent the CLI recorded a plugin install for, or one whose
+// own records show a plugin serving the scope (see AgentRecordsPlugin) while its
+// CLI is missing: install keeps such a plugin, without recording it. With
+// the CLI on PATH, raw skills next to the plugin are the user's choice (an
+// install --skills-only from before it skipped an agent with the plugin, or
+// one run before the plugin was added), so they are refreshed as before.
+// manifestPlugins lists the agents excluded for their own records.
+func excludePluginAgents(ctx context.Context, scope string, installed []*agents.Agent, state *InstallState) (fileAgents, manifestPlugins []*agents.Agent) {
+	fileAgents = make([]*agents.Agent, 0, len(installed))
+	for _, a := range installed {
+		if state != nil {
+			if _, isPlugin := state.Plugins[a.Name]; isPlugin {
+				continue
+			}
+		}
+		if !a.HasBinary(ctx) && AgentRecordsPlugin(ctx, a, scope) {
+			manifestPlugins = append(manifestPlugins, a)
+			continue
+		}
+		fileAgents = append(fileAgents, a)
+	}
+	return fileAgents, manifestPlugins
+}
+
+// excludeUnrecordedPluginAgents splits off the agents that have the plugin in
+// this scope (see PluginAlreadyInstalled) and no skill files of ours, so that
+// an update writes no skill files next to a plugin. An agent with skill files
+// of ours keeps them up to date, and so does an agent the user put on raw
+// skills (install --skills-only), even when an edited skill means none of its
+// skill files count as ours. kept lists the agents split off.
+func excludeUnrecordedPluginAgents(ctx context.Context, deps Deps, scope string, fileAgents []*agents.Agent, state *InstallState) (rest, kept []*agents.Agent, err error) {
+	deps = deps.withDefaults()
+	rest = make([]*agents.Agent, 0, len(fileAgents))
+	for _, a := range fileAgents {
+		skillsOnly := state != nil && slices.Contains(state.SkillsOnlyAgents, a.Name)
+		if a.Plugin != nil && !skillsOnly && deps.PluginInstalled(ctx, a, scope) {
+			hasRawSkills, err := deps.HasManagedRawSkills(ctx, a, scope)
+			if err != nil {
+				return nil, nil, err
+			}
+			if !hasRawSkills {
+				kept = append(kept, a)
+				continue
+			}
+		}
+		rest = append(rest, a)
+	}
+	return rest, kept, nil
 }

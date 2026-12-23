@@ -522,7 +522,7 @@ func pluginFailureText(ctx context.Context, deps Deps, inv InstallInvocation, it
 // agent skipped under --skills-only because it has the plugin gets the steps
 // that replace the plugin with skill files. Every other skip is a project-scoped
 // install the agent cannot take: an agent that reads project skill files was
-// skipped only because its plugin is user-only (see MapAgentScope), so the step
+// skipped only because its plugin is user-only (see mapAgentScope), so the step
 // is the --skills-only install in the same scope. For any other agent the step
 // is the command that sets up just this agent in the global scope.
 func skipRecovery(inv InstallInvocation, it AgentPlanItem) string {
