@@ -2,11 +2,23 @@ package aircmd
 
 import (
 	"context"
+	"net/http"
 	"time"
 
 	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
+
+// This file declares every local cache that cmd/air uses: its component name, TTL
+// and key type. Entries live in libs/cache, under DATABRICKS_CACHE_DIR. Each cache
+// stores a value that stays correct for its TTL, so serving it is safe:
+//
+//   - air-list-runs-v4 (listCache*): finished rows for `air list`. A terminal run
+//     does not change, so a row stays correct until AICM drops the run.
+//   - air-user-name (userNameCache*): the SCIM userName for one credential. It does
+//     not change within the TTL, and the key includes the Authorization header, so a
+//     credential never receives another identity's name.
 
 // The AiTrainingService index path caches hydrated terminal runs on disk:
 // terminal runs are immutable, so once we've paid for runs/get + get-output +
@@ -133,4 +145,35 @@ func updateCachedRow(ctx context.Context, c *cache.Cache, host string, runID int
 			return
 		}
 	}
+}
+
+// userNameCacheComponent names the cached SCIM userName. It is separate from the
+// bundle's "user" component, which stores the full user; sharing that entry would
+// hand a bundle a userName-only record.
+const userNameCacheComponent = "air-user-name"
+
+// userNameCacheTTL matches the bundle's user cache.
+const userNameCacheTTL = 30 * time.Minute
+
+// userNameCacheKey is keyed like bundle.UserFingerprint: the host and the
+// Authorization header the credential produces, so an entry only serves the
+// credential that stored it. libs/cache stores a hash of the key, never the header.
+type userNameCacheKey struct {
+	Host       string `json:"host"`
+	AuthHeader string `json:"auth_header"`
+}
+
+// cachedCurrentUserEmail is currentUserEmail for launch paths. A hit skips the SCIM
+// round trip that the launch path otherwise waits on before any upload or submit.
+// Credentials the SDK cannot turn into a header bypass the cache.
+func cachedCurrentUserEmail(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
+	req := &http.Request{Header: http.Header{}}
+	if err := w.Config.Authenticate(req); err != nil || req.Header.Get("Authorization") == "" {
+		return currentUserEmail(ctx, w)
+	}
+	key := userNameCacheKey{Host: w.Config.Host, AuthHeader: req.Header.Get("Authorization")}
+	c := cache.NewCache(ctx, userNameCacheComponent, userNameCacheTTL, nil)
+	return cache.GetOrCompute(ctx, c, key, func(ctx context.Context) (string, error) {
+		return currentUserEmail(ctx, w)
+	})
 }
