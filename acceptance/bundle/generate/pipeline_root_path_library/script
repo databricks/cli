@@ -20,7 +20,7 @@ title "two libraries with the same name in different subfolders of root_path"
 PIPELINE_ID=$($CLI pipelines create --json "{\"name\": \"p2\", \"root_path\": \"$root\", \"libraries\": [
   {\"notebook\": {\"path\": \"$root/transformations/bronze/load\"}},
   {\"notebook\": {\"path\": \"$root/transformations/silver/load\"}}]}" | jq -r .pipeline_id)
-trace $CLI bundle generate pipeline --existing-pipeline-id $PIPELINE_ID --key p2 --config-dir . --source-dir src 2>&1 | sort
+trace $CLI bundle generate pipeline --existing-pipeline-id $PIPELINE_ID --key p2 --config-dir . --source-dir src
 trace cat p2.pipeline.yml
 trace find.py '^src/'
 trace $CLI bundle validate
