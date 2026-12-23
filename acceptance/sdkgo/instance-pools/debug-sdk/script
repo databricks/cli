@@ -1,0 +1,5 @@
+# KD-17 records which SDK the command selected.
+title "the SDK that --debug logs"
+$CLI instance-pools create debug-sdk r5d.large --debug 2>&1 |
+    grep -o 'Using the .* Go SDK for instance-pools commands' \
+        > out.log.$DATABRICKS_CLI_GO_SDK.txt

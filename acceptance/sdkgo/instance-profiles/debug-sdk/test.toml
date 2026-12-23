@@ -1,0 +1,7 @@
+# Keep the SDK name visible in the debug log.
+EnvRepl.DATABRICKS_CLI_GO_SDK = false
+RecordRequests = false
+
+[[Server]]
+Pattern = "POST /api/2.0/instance-profiles/add"
+Response.Body = '{}'

@@ -6,12 +6,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	globalinitscripts "github.com/databricks/sdk-go/globalinitscripts/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -46,9 +49,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 
 	// Add methods
 	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
+	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newGet())
-	cmd.AddCommand(newList())
+	cmd.AddCommand(newList(ctx))
 	cmd.AddCommand(newUpdate())
 
 	// Apply optional overrides to this command.
@@ -64,6 +67,14 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 var createOverrides []func(
 	*cobra.Command,
 	*compute.GlobalInitScriptCreateRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*globalinitscripts.CreateGlobalInitScriptRequest,
 )
 
 func newCreate() *cobra.Command {
@@ -158,7 +169,19 @@ var deleteOverrides []func(
 	*compute.DeleteGlobalInitScriptRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*globalinitscripts.DeleteGlobalInitScriptRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "global-init-scripts", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq compute.DeleteGlobalInitScriptRequest
@@ -219,6 +242,79 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq globalinitscripts.DeleteGlobalInitScriptRequest
+
+	cmd.Use = "delete SCRIPT_ID"
+	cmd.Short = `Delete init script.`
+	cmd.Long = `Delete init script.
+
+  Deletes a global init script.
+
+  Arguments:
+    SCRIPT_ID: The ID of the global init script.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, globalinitscripts.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No SCRIPT_ID argument specified. Loading names for Global Init Scripts drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*globalinitscripts.GlobalInitScriptDetails, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				response, err := c.ListGlobalInitScripts(ctx, globalinitscripts.ListGlobalInitScriptsRequest{})
+				return sdkgo.Page(response, err, func(r *globalinitscripts.ListGlobalInitScriptsResponse) []globalinitscripts.GlobalInitScriptDetails {
+					return r.Scripts
+				})
+			}
+			name := func(item *globalinitscripts.GlobalInitScriptDetails) *string { return item.Name }
+			id := func(item *globalinitscripts.GlobalInitScriptDetails) *string { return item.ScriptId }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Global Init Scripts drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "The ID of the global init script")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have the id of the global init script")
+		}
+		deleteReq.ScriptId = &args[0]
+
+		_, err = c.DeleteGlobalInitScript(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -226,6 +322,14 @@ func newDelete() *cobra.Command {
 var getOverrides []func(
 	*cobra.Command,
 	*compute.GetGlobalInitScriptRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*globalinitscripts.GetGlobalInitScriptRequest,
 )
 
 func newGet() *cobra.Command {
@@ -298,7 +402,19 @@ var listOverrides []func(
 	*cobra.Command,
 )
 
-func newList() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*globalinitscripts.ListGlobalInitScriptsRequest,
+)
+
+func newList(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "global-init-scripts", newListLegacy, newListModular)
+}
+
+func newListLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 	// Registered for all paginated methods. Validated at call time in the
 	// method-call template. Paginated list methods never have Wait or LRO
@@ -350,6 +466,72 @@ func newList() *cobra.Command {
 	return cmd
 }
 
+func newListModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listReq globalinitscripts.ListGlobalInitScriptsRequest
+	var listLimit int
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
+
+	cmd.Use = "list"
+	cmd.Short = `Get init scripts.`
+	cmd.Long = `Get init scripts.
+
+  Get a list of all global init scripts for this workspace. This returns all
+  properties for each script but **not** the script contents. To retrieve the
+  contents of a script, use the [get a global init
+  script](:method:globalinitscripts/get) operation.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, globalinitscripts.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listLimit)
+		}
+		if listLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listLimit)
+		}
+		// Fetch on the first pull so the pager can show its spinner during the request.
+		items := func(
+			yield func(*globalinitscripts.GlobalInitScriptDetails, error) bool,
+		) {
+			response, err := c.ListGlobalInitScripts(
+				sdkgo.WithPaginationUserAgent(ctx), listReq,
+			)
+			page := sdkgo.Page(response, err, func(
+				r *globalinitscripts.ListGlobalInitScriptsResponse,
+			) []globalinitscripts.GlobalInitScriptDetails {
+				return r.Scripts
+			})
+			page(yield)
+		}
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listModularOverrides {
+		fn(cmd, &listReq)
+	}
+
+	return cmd
+}
+
 // start update command
 
 // Slice with functions to override default command behavior.
@@ -357,6 +539,14 @@ func newList() *cobra.Command {
 var updateOverrides []func(
 	*cobra.Command,
 	*compute.GlobalInitScriptUpdateRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*globalinitscripts.UpdateGlobalInitScriptRequest,
 )
 
 func newUpdate() *cobra.Command {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"strings"
 	"time"
 
@@ -13,8 +14,10 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/service/sql"
+	warehouses "github.com/databricks/sdk-go/warehouses/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -43,19 +46,19 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 
 	// Add methods
 	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newCreateDefaultWarehouseOverride())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newDeleteDefaultWarehouseOverride())
+	cmd.AddCommand(newCreateDefaultWarehouseOverride(ctx))
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newDeleteDefaultWarehouseOverride(ctx))
 	cmd.AddCommand(newEdit())
-	cmd.AddCommand(newGet())
-	cmd.AddCommand(newGetDefaultWarehouseOverride())
+	cmd.AddCommand(newGet(ctx))
+	cmd.AddCommand(newGetDefaultWarehouseOverride(ctx))
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
-	cmd.AddCommand(newGetWorkspaceWarehouseConfig())
+	cmd.AddCommand(newGetWorkspaceWarehouseConfig(ctx))
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newListDefaultWarehouseOverrides())
+	cmd.AddCommand(newListDefaultWarehouseOverrides(ctx))
 	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newSetWorkspaceWarehouseConfig())
+	cmd.AddCommand(newSetWorkspaceWarehouseConfig(ctx))
 	cmd.AddCommand(newStart())
 	cmd.AddCommand(newStop())
 	cmd.AddCommand(newUpdateDefaultWarehouseOverride())
@@ -74,6 +77,14 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 var createOverrides []func(
 	*cobra.Command,
 	*sql.CreateWarehouseRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*warehouses.CreateWarehouseRequest,
 )
 
 func newCreate() *cobra.Command {
@@ -187,7 +198,19 @@ var createDefaultWarehouseOverrideOverrides []func(
 	*sql.CreateDefaultWarehouseOverrideRequest,
 )
 
-func newCreateDefaultWarehouseOverride() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createDefaultWarehouseOverrideModularOverrides []func(
+	*cobra.Command,
+	*warehouses.CreateDefaultWarehouseOverrideRequest,
+)
+
+func newCreateDefaultWarehouseOverride(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "warehouses", newCreateDefaultWarehouseOverrideLegacy, newCreateDefaultWarehouseOverrideModular)
+}
+
+func newCreateDefaultWarehouseOverrideLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createDefaultWarehouseOverrideReq sql.CreateDefaultWarehouseOverrideRequest
@@ -278,6 +301,97 @@ Create default warehouse override.
 	return cmd
 }
 
+func newCreateDefaultWarehouseOverrideModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createDefaultWarehouseOverrideReq warehouses.CreateDefaultWarehouseOverrideRequest
+	createDefaultWarehouseOverrideReq.DefaultWarehouseOverride = &warehouses.DefaultWarehouseOverride{}
+	var createDefaultWarehouseOverrideJson flags.JsonFlag
+
+	cmd.Flags().Var(&createDefaultWarehouseOverrideJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.Name, "name", `The resource name of the default warehouse override.`)
+	flags.PtrVar(cmd.Flags(), &createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, "warehouse-id", `The ID of the SQL warehouse to preselect when type is CUSTOM.`)
+
+	cmd.Use = "create-default-warehouse-override DEFAULT_WAREHOUSE_OVERRIDE_ID TYPE"
+	cmd.Short = `*Beta* Create default warehouse override.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Create default warehouse override.
+
+  Creates a new default warehouse override for a user. Users can create their
+  own override. Admins can create overrides for any user. If the user already
+  has an override, the request fails with ALREADY_EXISTS.
+
+  Arguments:
+    DEFAULT_WAREHOUSE_OVERRIDE_ID: Required. The ID to use for the override, which will become the final
+      component of the override's resource name. Can be a numeric user ID or the
+      literal string "me" for the current user.
+    TYPE: The type of override behavior.
+      Supported values: [CUSTOM, LAST_SELECTED]`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(1)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, provide only DEFAULT_WAREHOUSE_OVERRIDE_ID as positional arguments. Provide 'type' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, warehouses.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createDefaultWarehouseOverrideJson, createDefaultWarehouseOverrideReq.DefaultWarehouseOverride, &climodMapping, "warehouses/v1.DefaultWarehouseOverride")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		createDefaultWarehouseOverrideReq.DefaultWarehouseOverrideId = &args[0]
+		if !cmd.Flags().Changed("json") {
+			_, err = fmt.Sscan(args[1], &createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.Type)
+			if err != nil {
+				return fmt.Errorf("invalid TYPE: %s", args[1])
+			}
+		}
+
+		response, err := c.CreateDefaultWarehouseOverride(ctx, createDefaultWarehouseOverrideReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createDefaultWarehouseOverrideModularOverrides {
+		fn(cmd, &createDefaultWarehouseOverrideReq)
+	}
+
+	return cmd
+}
+
 // start delete command
 
 // Slice with functions to override default command behavior.
@@ -287,7 +401,19 @@ var deleteOverrides []func(
 	*sql.DeleteWarehouseRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*warehouses.DeleteWarehouseRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "warehouses", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq sql.DeleteWarehouseRequest
@@ -348,6 +474,76 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq warehouses.DeleteWarehouseRequest
+
+	cmd.Use = "delete ID"
+	cmd.Short = `Delete a warehouse.`
+	cmd.Long = `Delete a warehouse.
+
+  Deletes a SQL warehouse.
+
+  Arguments:
+    ID: Required. Id of the SQL warehouse.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, warehouses.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No ID argument specified. Loading names for Warehouses drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*warehouses.EndpointInfo, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListWarehousesIter(ctx, warehouses.ListWarehousesRequest{})
+			}
+			name := func(item *warehouses.EndpointInfo) *string { return item.Name }
+			id := func(item *warehouses.EndpointInfo) *string { return item.Id }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Warehouses drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "Required")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have required")
+		}
+		deleteReq.Id = &args[0]
+
+		_, err = c.DeleteWarehouse(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start delete-default-warehouse-override command
 
 // Slice with functions to override default command behavior.
@@ -357,7 +553,19 @@ var deleteDefaultWarehouseOverrideOverrides []func(
 	*sql.DeleteDefaultWarehouseOverrideRequest,
 )
 
-func newDeleteDefaultWarehouseOverride() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteDefaultWarehouseOverrideModularOverrides []func(
+	*cobra.Command,
+	*warehouses.DeleteDefaultWarehouseOverrideRequest,
+)
+
+func newDeleteDefaultWarehouseOverride(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "warehouses", newDeleteDefaultWarehouseOverrideLegacy, newDeleteDefaultWarehouseOverrideModular)
+}
+
+func newDeleteDefaultWarehouseOverrideLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteDefaultWarehouseOverrideReq sql.DeleteDefaultWarehouseOverrideRequest
@@ -425,6 +633,83 @@ Delete default warehouse override.
 	return cmd
 }
 
+func newDeleteDefaultWarehouseOverrideModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteDefaultWarehouseOverrideReq warehouses.DeleteDefaultWarehouseOverrideRequest
+
+	cmd.Use = "delete-default-warehouse-override NAME"
+	cmd.Short = `*Beta* Delete default warehouse override.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Delete default warehouse override.
+
+  Deletes the default warehouse override for a user. Users can delete their own
+  override. Admins can delete overrides for any user. After deletion, the
+  workspace default warehouse will be used.
+
+  Arguments:
+    NAME: Required. The resource name of the default warehouse override to delete.
+      Format: default-warehouse-overrides/{default_warehouse_override_id} The
+      default_warehouse_override_id can be a numeric user ID or the literal
+      string "me" for the current user.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, warehouses.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No NAME argument specified. Loading names for Warehouses drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*warehouses.EndpointInfo, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListWarehousesIter(ctx, warehouses.ListWarehousesRequest{})
+			}
+			name := func(item *warehouses.EndpointInfo) *string { return item.Name }
+			id := func(item *warehouses.EndpointInfo) *string { return item.Id }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Warehouses drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "Required")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have required")
+		}
+		deleteDefaultWarehouseOverrideReq.Name = &args[0]
+
+		err = c.DeleteDefaultWarehouseOverride(ctx, deleteDefaultWarehouseOverrideReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteDefaultWarehouseOverrideModularOverrides {
+		fn(cmd, &deleteDefaultWarehouseOverrideReq)
+	}
+
+	return cmd
+}
+
 // start edit command
 
 // Slice with functions to override default command behavior.
@@ -432,6 +717,14 @@ Delete default warehouse override.
 var editOverrides []func(
 	*cobra.Command,
 	*sql.EditWarehouseRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var editModularOverrides []func(
+	*cobra.Command,
+	*warehouses.EditWarehouseRequest,
 )
 
 func newEdit() *cobra.Command {
@@ -561,7 +854,19 @@ var getOverrides []func(
 	*sql.GetWarehouseRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*warehouses.GetWarehouseRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "warehouses", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq sql.GetWarehouseRequest
@@ -623,6 +928,76 @@ func newGet() *cobra.Command {
 	return cmd
 }
 
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq warehouses.GetWarehouseRequest
+
+	cmd.Use = "get ID"
+	cmd.Short = `Get warehouse info.`
+	cmd.Long = `Get warehouse info.
+
+  Gets the information for a single SQL warehouse.
+
+  Arguments:
+    ID: Required. Id of the SQL warehouse.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, warehouses.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No ID argument specified. Loading names for Warehouses drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*warehouses.EndpointInfo, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListWarehousesIter(ctx, warehouses.ListWarehousesRequest{})
+			}
+			name := func(item *warehouses.EndpointInfo) *string { return item.Name }
+			id := func(item *warehouses.EndpointInfo) *string { return item.Id }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Warehouses drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "Required")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have required")
+		}
+		getReq.Id = &args[0]
+
+		response, err := c.GetWarehouse(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
 // start get-default-warehouse-override command
 
 // Slice with functions to override default command behavior.
@@ -632,7 +1007,19 @@ var getDefaultWarehouseOverrideOverrides []func(
 	*sql.GetDefaultWarehouseOverrideRequest,
 )
 
-func newGetDefaultWarehouseOverride() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getDefaultWarehouseOverrideModularOverrides []func(
+	*cobra.Command,
+	*warehouses.GetDefaultWarehouseOverrideRequest,
+)
+
+func newGetDefaultWarehouseOverride(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "warehouses", newGetDefaultWarehouseOverrideLegacy, newGetDefaultWarehouseOverrideModular)
+}
+
+func newGetDefaultWarehouseOverrideLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getDefaultWarehouseOverrideReq sql.GetDefaultWarehouseOverrideRequest
@@ -696,6 +1083,84 @@ Get default warehouse override.
 
 	// Apply optional overrides to this command.
 	for _, fn := range getDefaultWarehouseOverrideOverrides {
+		fn(cmd, &getDefaultWarehouseOverrideReq)
+	}
+
+	return cmd
+}
+
+func newGetDefaultWarehouseOverrideModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getDefaultWarehouseOverrideReq warehouses.GetDefaultWarehouseOverrideRequest
+
+	cmd.Use = "get-default-warehouse-override NAME"
+	cmd.Short = `*Beta* Get default warehouse override.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get default warehouse override.
+
+  Returns the default warehouse override for a user. Users can fetch their own
+  override. Admins can fetch overrides for any user. If the user has no
+  override, the request fails with NOT_FOUND and the workspace default
+  warehouse is used.
+
+  Arguments:
+    NAME: Required. The resource name of the default warehouse override to retrieve.
+      Format: default-warehouse-overrides/{default_warehouse_override_id} The
+      default_warehouse_override_id can be a numeric user ID or the literal
+      string "me" for the current user.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, warehouses.NewClient)
+		if err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("No NAME argument specified. Loading names for Warehouses drop-down.")
+			list := func(ctx context.Context) iter.Seq2[*warehouses.EndpointInfo, error] {
+				ctx = sdkgo.WithPaginationUserAgent(ctx)
+				return c.ListWarehousesIter(ctx, warehouses.ListWarehousesRequest{})
+			}
+			name := func(item *warehouses.EndpointInfo) *string { return item.Name }
+			id := func(item *warehouses.EndpointInfo) *string { return item.Id }
+			names, err := sdkgo.NameToIDMap(ctx, list, name, id, "Name")
+			sp.Close()
+			if err != nil {
+				return fmt.Errorf("failed to load names for Warehouses drop-down. Please manually specify required arguments. Original error: %w", err)
+			}
+			selected, err := cmdio.Select(ctx, names, "Required")
+			if err != nil {
+				return err
+			}
+			args = append(args, selected)
+		}
+		if len(args) != 1 {
+			return errors.New("expected to have required")
+		}
+		getDefaultWarehouseOverrideReq.Name = &args[0]
+
+		response, err := c.GetDefaultWarehouseOverride(ctx, getDefaultWarehouseOverrideReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getDefaultWarehouseOverrideModularOverrides {
 		fn(cmd, &getDefaultWarehouseOverrideReq)
 	}
 
@@ -853,7 +1318,19 @@ var getWorkspaceWarehouseConfigOverrides []func(
 	*cobra.Command,
 )
 
-func newGetWorkspaceWarehouseConfig() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getWorkspaceWarehouseConfigModularOverrides []func(
+	*cobra.Command,
+	*warehouses.GetWorkspaceWarehouseConfigRequest,
+)
+
+func newGetWorkspaceWarehouseConfig(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "warehouses", newGetWorkspaceWarehouseConfigLegacy, newGetWorkspaceWarehouseConfigModular)
+}
+
+func newGetWorkspaceWarehouseConfigLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	cmd.Use = "get-workspace-warehouse-config"
@@ -891,6 +1368,50 @@ func newGetWorkspaceWarehouseConfig() *cobra.Command {
 	return cmd
 }
 
+func newGetWorkspaceWarehouseConfigModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getWorkspaceWarehouseConfigReq warehouses.GetWorkspaceWarehouseConfigRequest
+
+	cmd.Use = "get-workspace-warehouse-config"
+	cmd.Short = `Get the workspace configuration.`
+	cmd.Long = `Get the workspace configuration.
+
+  Gets the workspace level configuration that is shared by all SQL warehouses in
+  a workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, warehouses.NewClient)
+		if err != nil {
+			return err
+		}
+
+		response, err := c.GetWorkspaceWarehouseConfig(ctx, getWorkspaceWarehouseConfigReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getWorkspaceWarehouseConfigModularOverrides {
+		fn(cmd, &getWorkspaceWarehouseConfigReq)
+	}
+
+	return cmd
+}
+
 // start list command
 
 // Slice with functions to override default command behavior.
@@ -898,6 +1419,14 @@ func newGetWorkspaceWarehouseConfig() *cobra.Command {
 var listOverrides []func(
 	*cobra.Command,
 	*sql.ListWarehousesRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*warehouses.ListWarehousesRequest,
 )
 
 func newList() *cobra.Command {
@@ -971,7 +1500,19 @@ var listDefaultWarehouseOverridesOverrides []func(
 	*sql.ListDefaultWarehouseOverridesRequest,
 )
 
-func newListDefaultWarehouseOverrides() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listDefaultWarehouseOverridesModularOverrides []func(
+	*cobra.Command,
+	*warehouses.ListDefaultWarehouseOverridesRequest,
+)
+
+func newListDefaultWarehouseOverrides(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "warehouses", newListDefaultWarehouseOverridesLegacy, newListDefaultWarehouseOverridesModular)
+}
+
+func newListDefaultWarehouseOverridesLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listDefaultWarehouseOverridesReq sql.ListDefaultWarehouseOverridesRequest
@@ -1029,6 +1570,67 @@ List default warehouse overrides.
 
 	// Apply optional overrides to this command.
 	for _, fn := range listDefaultWarehouseOverridesOverrides {
+		fn(cmd, &listDefaultWarehouseOverridesReq)
+	}
+
+	return cmd
+}
+
+func newListDefaultWarehouseOverridesModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listDefaultWarehouseOverridesReq warehouses.ListDefaultWarehouseOverridesRequest
+	var listDefaultWarehouseOverridesLimit int
+	flags.PtrVar(cmd.Flags(), &listDefaultWarehouseOverridesReq.PageSize, "page-size", `The maximum number of overrides to return.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listDefaultWarehouseOverridesLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listDefaultWarehouseOverridesReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-default-warehouse-overrides"
+	cmd.Short = `*Beta* List default warehouse overrides.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List default warehouse overrides.
+
+  Lists all default warehouse overrides in the workspace. Only workspace
+  administrators can list all overrides.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, warehouses.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listDefaultWarehouseOverridesLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listDefaultWarehouseOverridesLimit)
+		}
+		if listDefaultWarehouseOverridesLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listDefaultWarehouseOverridesLimit)
+		}
+		items := c.ListDefaultWarehouseOverridesIter(sdkgo.WithPaginationUserAgent(ctx), listDefaultWarehouseOverridesReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listDefaultWarehouseOverridesModularOverrides {
 		fn(cmd, &listDefaultWarehouseOverridesReq)
 	}
 
@@ -1134,7 +1736,19 @@ var setWorkspaceWarehouseConfigOverrides []func(
 	*sql.SetWorkspaceWarehouseConfigRequest,
 )
 
-func newSetWorkspaceWarehouseConfig() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var setWorkspaceWarehouseConfigModularOverrides []func(
+	*cobra.Command,
+	*warehouses.SetWorkspaceWarehouseConfigRequest,
+)
+
+func newSetWorkspaceWarehouseConfig(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "warehouses", newSetWorkspaceWarehouseConfigLegacy, newSetWorkspaceWarehouseConfigModular)
+}
+
+func newSetWorkspaceWarehouseConfigLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var setWorkspaceWarehouseConfigReq sql.SetWorkspaceWarehouseConfigRequest
@@ -1206,6 +1820,74 @@ func newSetWorkspaceWarehouseConfig() *cobra.Command {
 	return cmd
 }
 
+func newSetWorkspaceWarehouseConfigModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var setWorkspaceWarehouseConfigReq warehouses.SetWorkspaceWarehouseConfigRequest
+	var setWorkspaceWarehouseConfigJson flags.JsonFlag
+
+	cmd.Flags().Var(&setWorkspaceWarehouseConfigJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &setWorkspaceWarehouseConfigReq.EnableServerlessCompute, "enable-serverless-compute", `Deprecated: only setting this to true is allowed.`)
+	flags.PtrVar(cmd.Flags(), &setWorkspaceWarehouseConfigReq.GoogleServiceAccount, "google-service-account", `GCP only: Google service account that the warehouse clusters use to access Google Cloud Storage.`)
+	flags.PtrVar(cmd.Flags(), &setWorkspaceWarehouseConfigReq.InstanceProfileArn, "instance-profile-arn", `AWS Only: The instance profile used to pass an IAM role to the SQL warehouses.`)
+	flags.EnumVar(cmd.Flags(), &setWorkspaceWarehouseConfigReq.SecurityPolicy, "security-policy", "SetWorkspaceWarehouseConfigRequestSecurityPolicy", `Security policy for warehouses. Supported values: [DATA_ACCESS_CONTROL, NONE, PASSTHROUGH]`, "DATA_ACCESS_CONTROL", "NONE", "PASSTHROUGH")
+
+	cmd.Use = "set-workspace-warehouse-config"
+	cmd.Short = `Set the workspace configuration.`
+	cmd.Long = `Set the workspace configuration.
+
+  Sets the workspace level configuration that is shared by all SQL warehouses in
+  a workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, warehouses.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&setWorkspaceWarehouseConfigJson, &setWorkspaceWarehouseConfigReq, &climodMapping, "warehouses/v1.SetWorkspaceWarehouseConfigRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		_, err = c.SetWorkspaceWarehouseConfig(ctx, setWorkspaceWarehouseConfigReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range setWorkspaceWarehouseConfigModularOverrides {
+		fn(cmd, &setWorkspaceWarehouseConfigReq)
+	}
+
+	return cmd
+}
+
 // start start command
 
 // Slice with functions to override default command behavior.
@@ -1213,6 +1895,14 @@ func newSetWorkspaceWarehouseConfig() *cobra.Command {
 var startOverrides []func(
 	*cobra.Command,
 	*sql.StartRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var startModularOverrides []func(
+	*cobra.Command,
+	*warehouses.StartRequest,
 )
 
 func newStart() *cobra.Command {
@@ -1310,6 +2000,14 @@ var stopOverrides []func(
 	*sql.StopRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var stopModularOverrides []func(
+	*cobra.Command,
+	*warehouses.StopRequest,
+)
+
 func newStop() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1403,6 +2101,14 @@ func newStop() *cobra.Command {
 var updateDefaultWarehouseOverrideOverrides []func(
 	*cobra.Command,
 	*sql.UpdateDefaultWarehouseOverrideRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateDefaultWarehouseOverrideModularOverrides []func(
+	*cobra.Command,
+	*warehouses.UpdateDefaultWarehouseOverrideRequest,
 )
 
 func newUpdateDefaultWarehouseOverride() *cobra.Command {
