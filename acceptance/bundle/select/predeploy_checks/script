@@ -19,5 +19,6 @@ title "Each still blocks a deploy that selects it"
 musterr trace $CLI bundle deploy --select jobs.running
 musterr trace $CLI bundle deploy --select dashboards.edited
 
-title "And a deploy of the whole bundle"
+title "And a deploy of the whole bundle, with --force past the dashboard"
 musterr trace $CLI bundle deploy
+musterr trace $CLI bundle deploy --force

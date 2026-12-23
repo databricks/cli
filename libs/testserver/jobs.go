@@ -1308,10 +1308,11 @@ func (s *FakeWorkspace) JobsListRuns(req Request) Response {
 	return Response{Body: map[string]any{"runs": runs}}
 }
 
-// isActiveRun reports whether a run has not reached a terminal life cycle state.
+// isActiveRun reports whether a run has not reached a terminal life cycle state. A run a test
+// seeds without a state counts as active, as every listed run did before this filter.
 func isActiveRun(run jobs.Run) bool {
 	if run.State == nil {
-		return false
+		return true
 	}
 	switch run.State.LifeCycleState {
 	case jobs.RunLifeCycleStateTerminated, jobs.RunLifeCycleStateSkipped, jobs.RunLifeCycleStateInternalError:

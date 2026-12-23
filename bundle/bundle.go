@@ -238,6 +238,11 @@ type Bundle struct {
 	// When non-empty, only the specified resources are included in deployment.
 	Select []string
 
+	// selectedKeys caches SelectedResourceKeys, which the checks before planning share.
+	selectedKeys     map[string]struct{}
+	selectedKeysErr  error
+	selectedKeysDone bool
+
 	// MigratingToDirect is set when the existing state still uses terraform, so it is
 	// migrated to the direct engine in memory before the command runs (statemgmt.Migrate).
 	// Deploy and destroy commit the migration (statemgmt.CommitMigration); other commands
@@ -359,12 +364,18 @@ func TryLoad(ctx context.Context) *Bundle {
 }
 
 // SelectedResourceKeys returns the keys of the resources a deploy with --select changes, before
-// any of them is read, or nil without --select or when only the plan can tell.
+// any of them is read, or nil without --select or when only the plan can tell. It is worked out
+// once, by the first check before planning; the steps between those checks and planning don't add
+// references between resources, so the plan covers the same resources.
 func (b *Bundle) SelectedResourceKeys(ctx context.Context) (map[string]struct{}, error) {
 	if len(b.Select) == 0 {
 		return nil, nil
 	}
-	return b.DeploymentBundle.SelectedResourceKeys(ctx, b.WorkspaceClient(ctx), &b.Config, b.Select)
+	if !b.selectedKeysDone {
+		b.selectedKeys, b.selectedKeysErr = b.DeploymentBundle.SelectedResourceKeys(ctx, b.WorkspaceClient(ctx), &b.Config, b.Select)
+		b.selectedKeysDone = true
+	}
+	return b.selectedKeys, b.selectedKeysErr
 }
 
 func (b *Bundle) initClientOnce(ctx context.Context) {

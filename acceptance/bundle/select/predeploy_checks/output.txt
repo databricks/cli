@@ -39,7 +39,7 @@ To overwrite the remote changes with your local version, use --force.
 The remote modifications will be lost.
 
 
-=== And a deploy of the whole bundle
+=== And a deploy of the whole bundle, with --force past the dashboard
 
 >>> [CLI] bundle deploy
 Error: dashboard "edited" has been modified remotely
@@ -54,6 +54,10 @@ before proceeding with the deployment.
 
 To overwrite the remote changes with your local version, use --force.
 The remote modifications will be lost.
+
+
+>>> [CLI] bundle deploy --force
+Error: job [RUNNING_ID] is running
 
 
 >>> [CLI] bundle destroy --auto-approve
