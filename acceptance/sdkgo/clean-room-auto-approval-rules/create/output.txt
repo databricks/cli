@@ -1,4 +1,6 @@
 
+=== The body omits the room name
+
 >>> [CLI] clean-room-auto-approval-rules create cr --json {
     "auto_approval_rule": {
         "author_collaborator_alias": "author",
@@ -14,6 +16,8 @@
   "runner_collaborator_alias": "runner"
 }
 
+=== The room name matches the path
+
 >>> [CLI] clean-room-auto-approval-rules create cr --json {
     "auto_approval_rule": {
         "clean_room_name": "cr",
@@ -26,6 +30,24 @@
   "clean_room_name": "cr",
   "created_at": [UNIX_TIME_MILLIS][1],
   "rule_id": "[UUID][1]",
+  "rule_owner_collaborator_alias": "local",
+  "runner_collaborator_alias": "author"
+}
+
+=== The path selects the room even when the body names another room
+
+>>> [CLI] clean-room-auto-approval-rules create cr --json {
+    "auto_approval_rule": {
+        "clean_room_name": "other",
+        "author_collaborator_alias": "runner",
+        "runner_collaborator_alias": "author"
+    }
+}
+{
+  "author_collaborator_alias": "runner",
+  "clean_room_name": "cr",
+  "created_at": [UNIX_TIME_MILLIS][2],
+  "rule_id": "[UUID][2]",
   "rule_owner_collaborator_alias": "local",
   "runner_collaborator_alias": "author"
 }
