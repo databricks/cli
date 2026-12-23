@@ -243,6 +243,7 @@ func writeFault(proxy *ProxyServer, writer http.ResponseWriter, request *testser
 
 func writeResponse(proxy *ProxyServer, writer http.ResponseWriter, request *testserver.Request, response *testserver.EncodedResponse) {
 	maps.Copy(writer.Header(), response.Headers)
+	testserver.SetCloseDelimited(request.Method, writer.Header(), response.StatusCode, response.Body)
 	writer.WriteHeader(response.StatusCode)
 	_, err := writer.Write(response.Body)
 	assert.NoError(proxy.t, err)
