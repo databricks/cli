@@ -1,0 +1,3 @@
+$CLI vector-search-endpoints create-endpoint search STANDARD \
+    --target-qps 10 --no-wait > LOG.endpoint
+rm -f "$OUT_REQUESTS"

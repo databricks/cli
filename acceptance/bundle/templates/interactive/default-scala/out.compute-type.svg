@@ -13,8 +13,8 @@
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre">Please select the compute type.</div>
 <div style="height:150px;white-space:pre">compute_type:</div>
-<div style="height:150px;white-space:pre">  <span style="color:#d4d4d4;font-weight:bold">▸</span> <span style="color:#d4d4d4;text-decoration:underline">standard cluster</span></div>
-<div style="height:150px;white-space:pre">    serverless</div>
+<div style="height:150px;white-space:pre">  <span style="color:#d4d4d4;font-weight:bold">▸</span> <span style="color:#d4d4d4;text-decoration:underline">serverless</span></div>
+<div style="height:150px;white-space:pre">    standard cluster</div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>

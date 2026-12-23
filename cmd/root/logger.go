@@ -28,12 +28,20 @@ type logFlags struct {
 	debug  bool
 }
 
-func (f *logFlags) makeLogHandler(ctx context.Context, opts slog.HandlerOptions) (slog.Handler, error) {
+func (f *logFlags) logWriter(ctx context.Context, cmd *cobra.Command) io.Writer {
+	// An in-process run logs to the command's stderr, not the process's.
+	if withoutGlobalLogger(ctx) && f.file.String() == "stderr" {
+		return cmd.ErrOrStderr()
+	}
+	return f.file.Writer()
+}
+
+func (f *logFlags) makeLogHandler(ctx context.Context, cmd *cobra.Command, opts slog.HandlerOptions) (slog.Handler, error) {
+	w := f.logWriter(ctx, cmd)
 	switch f.output {
 	case flags.OutputJSON:
-		return slog.NewJSONHandler(f.file.Writer(), &opts), nil
+		return slog.NewJSONHandler(w, &opts), nil
 	case flags.OutputText:
-		w := f.file.Writer()
 		return handler.NewFriendlyHandler(w, &handler.Options{
 			Color:       cmdio.SupportsColor(ctx, w),
 			Level:       opts.Level,
@@ -91,13 +99,16 @@ func (f *logFlags) initializeContext(ctx context.Context, cmd *cobra.Command) (c
 		return nil, fmt.Errorf("%s writes protocol messages to stdout, so its logs cannot go to stdout; use --log-file stderr or a file", cmd.CommandPath())
 	}
 
-	handler, err := f.makeLogHandler(ctx, opts)
+	handler, err := f.makeLogHandler(ctx, cmd, opts)
 	if err != nil {
 		return nil, err
 	}
 
-	slog.SetDefault(slog.New(handler).With(slog.Int("pid", os.Getpid())))
-	return log.NewContext(ctx, slog.Default()), nil
+	logger := slog.New(handler).With(slog.Int("pid", os.Getpid()))
+	if !withoutGlobalLogger(ctx) {
+		slog.SetDefault(logger)
+	}
+	return log.NewContext(ctx, logger), nil
 }
 
 func initLogFlags(cmd *cobra.Command) *logFlags {
