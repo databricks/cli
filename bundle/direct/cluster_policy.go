@@ -3,7 +3,9 @@ package direct
 import (
 	"context"
 	"errors"
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 
@@ -11,30 +13,94 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/clusterpolicy"
+	"github.com/databricks/cli/libs/dagrun"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structwalk"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 )
 
 // clusterPolicyGate is the gate of the ignore_remote_additions rules on cluster specs.
 const clusterPolicyGate = "policy_id"
 
-// clusterPolicies reads the policies a plan checks remote-only cluster values against, and
-// warns about a failed read once per policy when warn is set. keys maps the ID of each
-// policy the bundle manages to its resource key, for ReasonDetails.
+// remoteClusterPolicyPrefix names the plan-only graph node that reads a cluster policy the
+// bundle doesn't manage, so that the resources using it are planned after the read. These
+// nodes are never plan entries.
+const remoteClusterPolicyPrefix = "resources.cluster_policies.__remote_"
+
+// clusterPolicies finds the definitions a plan checks remote-only cluster values against.
+//
+// A policy the bundle manages is checked against the definition this deploy leaves it with,
+// which planned returns, so removing an element from the policy and its leftover value from
+// the jobs takes one deploy. Any other policy is read from the workspace, once per plan,
+// warning about a failed read once per policy when warn is set. keys maps the ID of each
+// policy in the state to its resource key.
 type clusterPolicies struct {
-	loader   *clusterpolicy.Loader
-	warn     bool
-	keys     map[string]string
+	loader  *clusterpolicy.Loader
+	planned func(key string) (string, bool)
+	warn    bool
+	keys    map[string]string
+
 	mu       sync.Mutex
 	reported map[string]bool
+	parsed   map[string]plannedDefinition
 }
 
-func newClusterPolicies(loader *clusterpolicy.Loader, warn bool, keys map[string]string) *clusterPolicies {
-	return &clusterPolicies{loader: loader, warn: warn, keys: keys, reported: make(map[string]bool)}
+type plannedDefinition struct {
+	definition clusterpolicy.Definition
+	known      bool
+}
+
+func newClusterPolicies(loader *clusterpolicy.Loader, planned func(string) (string, bool), warn bool, keys map[string]string) *clusterPolicies {
+	return &clusterPolicies{
+		loader:   loader,
+		planned:  planned,
+		warn:     warn,
+		keys:     keys,
+		reported: make(map[string]bool),
+		parsed:   make(map[string]plannedDefinition),
+	}
+}
+
+// bundleKey returns the resource key of the bundle policy a cluster's policy_id refers to:
+// an unresolved ${resources.cluster_policies.<name>.id} for a policy this deploy creates, or
+// the ID of a policy in the state.
+func (p *clusterPolicies) bundleKey(policyID string) (string, bool) {
+	if path, ok := structpath.PureReferenceToPath(policyID); ok {
+		if path.Len() == 4 && path.Prefix(2).String() == "resources.cluster_policies" && path.SkipPrefix(3).String() == "id" {
+			return path.Prefix(3).String(), true
+		}
+		return "", false
+	}
+	key, ok := p.keys[policyID]
+	return key, ok
+}
+
+// plannedDefinition parses the definition the bundle's policy at key has after this deploy.
+// It is unknown for a policy based on a policy family that this deploy changes: the backend
+// computes that definition.
+func (p *clusterPolicies) plannedDefinition(key string) (clusterpolicy.Definition, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if result, ok := p.parsed[key]; ok {
+		return result.definition, result.known
+	}
+	var result plannedDefinition
+	if text, ok := p.planned(key); ok {
+		definition, err := clusterpolicy.ParseDefinition(text)
+		result = plannedDefinition{definition: definition, known: err == nil}
+	}
+	p.parsed[key] = result
+	return result.definition, result.known
+}
+
+// prefetch reads a policy the bundle doesn't manage; its plan-only graph node calls it.
+// A failed read is reported when a value is checked against the policy.
+func (p *clusterPolicies) prefetch(ctx context.Context, policyID string) {
+	_, _ = p.loader.Get(ctx, policyID)
 }
 
 // clusterPolicyKeys maps the ID of each cluster policy in the state to its resource key. An
@@ -59,16 +125,19 @@ func clusterPolicyKeys(state map[string]dstate.ResourceEntry) map[string]string 
 
 // policyReasonDetails renders ReasonDetails for ReasonSetByPolicy: "policy", the kind of
 // element that supplies the value (left out when its parts come from several kinds or from
-// backend defaults), the policy's name in the bundle if it has one, and its ID.
-func (p *clusterPolicies) policyReasonDetails(valueType, policyID string) string {
+// backend defaults), the policy's name in the bundle if it has one, and its ID. A policy this
+// deploy creates has a name but no ID yet.
+func policyReasonDetails(valueType, key, policyID string) string {
 	parts := []string{"policy"}
 	if valueType != "" {
 		parts = append(parts, valueType)
 	}
-	if key, ok := p.keys[policyID]; ok {
+	if key != "" {
 		parts = append(parts, "key="+strings.TrimPrefix(key, "resources.cluster_policies."))
 	}
-	parts = append(parts, "id="+policyID)
+	if !structpath.IsPureReference(policyID) {
+		parts = append(parts, "id="+policyID)
+	}
 	return strings.Join(parts, " ")
 }
 
@@ -105,20 +174,33 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 	if key, ok := relPath.Prefix(1).StringKey(); ok && key == "libraries" {
 		return deployplan.ReasonRemoteAddition, "", true
 	}
-	// A policy this deploy creates has no ID yet: the reference is resolved at apply time.
-	if structpath.IsPureReference(policyID) {
+	key, inBundle := p.bundleKey(policyID)
+	var definition clusterpolicy.Definition
+	switch {
+	case inBundle:
+		known := false
+		definition, known = p.plannedDefinition(key)
+		if !known {
+			// The definition this deploy leaves is the backend's to compute: report the value,
+			// and the update lets the backend apply the policy again.
+			return "", "", false
+		}
+	case structpath.IsPureReference(policyID):
+		// policy_id refers to something other than a bundle policy's ID.
 		return deployplan.ReasonRemoteAddition, "", true
-	}
-	definition, ok := p.get(ctx, policyID)
-	if !ok {
-		return deployplan.ReasonRemoteAddition, "", true
+	default:
+		var ok bool
+		definition, ok = p.get(ctx, policyID)
+		if !ok {
+			return deployplan.ReasonRemoteAddition, "", true
+		}
 	}
 	// apply_policy_default_values is input-only: the remote spec never has it.
 	applyDefaults, _ := structaccess.Get(spec, structpath.NewStringKey(nil, "apply_policy_default_values"))
 	// Only the plan accepts any version here: config-remote-sync must still write back a
 	// version picked in the UI.
 	if valueType, ok := definition.ResolvesSparkVersion(applyDefaults == true); ok && relPath.String() == "spark_version" {
-		return deployplan.ReasonSetByPolicy, p.policyReasonDetails(valueType, policyID), true
+		return deployplan.ReasonSetByPolicy, policyReasonDetails(valueType, key, policyID), true
 	}
 	types := make(map[string]bool)
 	backendDefault := false
@@ -139,10 +221,10 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 	}
 	if len(types) == 1 && !backendDefault {
 		for valueType := range types {
-			return deployplan.ReasonSetByPolicy, p.policyReasonDetails(valueType, policyID), true
+			return deployplan.ReasonSetByPolicy, policyReasonDetails(valueType, key, policyID), true
 		}
 	}
-	return deployplan.ReasonSetByPolicy, p.policyReasonDetails("", policyID), true
+	return deployplan.ReasonSetByPolicy, policyReasonDetails("", key, policyID), true
 }
 
 // appendPath returns base followed by the nodes of rel. Map keys stay bracketed, as the
@@ -179,4 +261,91 @@ func normalizeScalar(value any) any {
 	default:
 		return value
 	}
+}
+
+// addClusterPolicyEdges orders each cluster spec with a policy_id after the policy it names,
+// so its values are checked against a definition that is already known: after the bundle's
+// policy when policy_id is that policy's ID (a reference to it is an edge already), and
+// otherwise after a plan-only node that reads the policy from the workspace.
+func (b *DeploymentBundle) addClusterPolicyEdges(g *dagrun.Graph, plan *deployplan.Plan, policyKeys map[string]string) error {
+	for _, resourceKey := range slices.Sorted(maps.Keys(plan.Plan)) {
+		if plan.Plan[resourceKey].Action == deployplan.Delete {
+			continue
+		}
+		adapter, err := b.getAdapterForKey(resourceKey)
+		if err != nil {
+			return err
+		}
+		sv, ok := b.StateCache.Load(resourceKey)
+		if !ok {
+			continue
+		}
+		for _, policyID := range clusterPolicyIDs(adapter.ResourceConfig(), sv.Value) {
+			from, ok := policyKeys[policyID]
+			if !ok || plan.Plan[from] == nil {
+				from = remoteClusterPolicyPrefix + policyID
+			}
+			g.AddDirectedEdge(from, resourceKey, "policy_id")
+		}
+	}
+	return nil
+}
+
+// clusterPolicyIDs returns the literal policy IDs the cluster specs in a resource's config
+// name, in sorted order. A ${resources.cluster_policies.<name>.id} reference is left out.
+func clusterPolicyIDs(cfg *dresources.ResourceLifecycleConfig, value any) []string {
+	ids := make(map[string]bool)
+	for _, rule := range cfg.IgnoreRemoteAdditions {
+		if rule.WhenSet.String() != clusterPolicyGate {
+			continue
+		}
+		_ = structwalk.Walk(value, func(path *structpath.PathNode, leaf any, _ *reflect.StructField) {
+			if path.Len() != rule.Field.Len()+rule.WhenSet.Len() || !path.HasPatternPrefix(rule.Field) {
+				return
+			}
+			if path.SkipPrefix(rule.Field.Len()).String() != clusterPolicyGate {
+				return
+			}
+			if id, ok := leaf.(string); ok && id != "" && !structpath.IsPureReference(id) {
+				ids[id] = true
+			}
+		})
+	}
+	return slices.Sorted(maps.Keys(ids))
+}
+
+// plannedClusterPolicyDefinition returns the definition the bundle's policy at key has after
+// this deploy: its definition from the config, with the references the plan resolved. A
+// policy based on a policy family has no definition in the config; the backend computes it,
+// so it is known only while the policy is unchanged, from the policy's own read.
+func (b *DeploymentBundle) plannedClusterPolicyDefinition(plan *deployplan.Plan, key string) (string, bool) {
+	sv, ok := b.StateCache.Load(key)
+	if !ok {
+		return "", false
+	}
+	policy, ok := sv.Value.(*compute.CreatePolicy)
+	if !ok {
+		return "", false
+	}
+	if policy.Definition != "" {
+		return policy.Definition, true
+	}
+	entry, err := plan.ReadLockEntry(key)
+	if err != nil || entry == nil {
+		return "", false
+	}
+	unchanged := entry.Action == deployplan.Skip || entry.StateOnly
+	plan.ReadUnlockEntry(key)
+	if !unchanged {
+		return "", false
+	}
+	remote, ok := b.RemoteStateCache.Load(key)
+	if !ok {
+		return "", false
+	}
+	read, ok := remote.(*compute.Policy)
+	if !ok || read == nil {
+		return "", false
+	}
+	return read.Definition, true
 }

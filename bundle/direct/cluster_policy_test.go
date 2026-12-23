@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -188,7 +189,7 @@ func TestRemoteAdditionCheckedAgainstPolicy(t *testing.T) {
 
 			newState := &dresources.ClusterState{PolicyId: "p1", ApplyPolicyDefaultValues: tt.applyDefaults}
 			changes := deployplan.Changes{tt.field: &deployplan.ChangeDesc{Remote: tt.remote}}
-			require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), true, nil), changes, newState, nil, nil))
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, nil), changes, newState, nil, nil))
 			assert.Equal(t, tt.action, changes[tt.field].Action)
 			assert.Equal(t, tt.reason, changes[tt.field].Reason)
 			assert.Equal(t, tt.details, changes[tt.field].ReasonDetails)
@@ -213,7 +214,7 @@ func TestRemoteAdditionCheckedAgainstPolicyInJobCluster(t *testing.T) {
 		fixed:    &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"},
 		leftOver: &deployplan.ChangeDesc{Remote: "https://pypi.example.test/simple"},
 	}
-	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), true, nil), changes, newState, nil, nil))
+	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, nil), changes, newState, nil, nil))
 	assert.Equal(t, deployplan.ReasonSetByPolicy, changes[fixed].Reason)
 	assert.Equal(t, deployplan.Update, changes[leftOver].Action)
 }
@@ -233,7 +234,7 @@ func TestRemoteAdditionWhenPolicyCannotBeRead(t *testing.T) {
 		"spark_version":                   &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"},
 		"spark_env_vars['PIP_INDEX_URL']": &deployplan.ChangeDesc{Remote: "https://pypi.example.test/simple"},
 	}
-	require.NoError(t, addPerFieldActions(ctx, adapter, newClusterPolicies(clusterpolicy.NewLoader(api), true, nil), changes, newState, nil, nil))
+	require.NoError(t, addPerFieldActions(ctx, adapter, newClusterPolicies(clusterpolicy.NewLoader(api), noPlannedPolicies, true, nil), changes, newState, nil, nil))
 	for field, change := range changes {
 		assert.Equal(t, deployplan.Skip, change.Action, field)
 		assert.Equal(t, deployplan.ReasonRemoteAddition, change.Reason, field)
@@ -243,28 +244,168 @@ func TestRemoteAdditionWhenPolicyCannotBeRead(t *testing.T) {
 	assert.Contains(t, diags[0].Summary, "cluster policy p1")
 }
 
-// A job pointed at a policy this deploy creates still holds the reference: it is not read.
+// A job pointed at a policy this deploy creates still holds the reference. The policy is the
+// bundle's, so the value is checked against its planned definition and nothing is read.
 func TestRemoteAdditionWithUnresolvedPolicyReference(t *testing.T) {
 	adapter, err := dresources.NewAdapter(dresources.SupportedResources["clusters"], "clusters", nil)
 	require.NoError(t, err)
 	api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
+	planned := func(key string) (string, bool) {
+		assert.Equal(t, "resources.cluster_policies.p", key)
+		return `{"spark_version": {"type": "fixed", "value": "15.4.x-scala2.12"}}`, true
+	}
 
 	newState := &dresources.ClusterState{PolicyId: "${resources.cluster_policies.p.id}"}
 	changes := deployplan.Changes{"spark_version": &deployplan.ChangeDesc{Remote: "15.4.x-scala2.12"}}
-	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), true, nil), changes, newState, nil, nil))
+	require.NoError(t, addPerFieldActions(t.Context(), adapter, newClusterPolicies(clusterpolicy.NewLoader(api), planned, true, nil), changes, newState, nil, nil))
 	assert.Equal(t, deployplan.Skip, changes["spark_version"].Action)
-	assert.Equal(t, deployplan.ReasonRemoteAddition, changes["spark_version"].Reason)
+	assert.Equal(t, deployplan.ReasonSetByPolicy, changes["spark_version"].Reason)
+	assert.Equal(t, "policy fixed key=p", changes["spark_version"].ReasonDetails)
 }
 
-// A policy the bundle manages is named by its resource key.
-func TestPolicyReasonDetailsNamesBundlePolicy(t *testing.T) {
+// noPlannedPolicies is the planned-definition source of a bundle without cluster policies.
+func noPlannedPolicies(string) (string, bool) { return "", false }
+
+func TestPolicyReasonDetails(t *testing.T) {
+	assert.Equal(t, "policy fixed key=my_policy id=p1", policyReasonDetails("fixed", "resources.cluster_policies.my_policy", "p1"))
+	assert.Equal(t, "policy fixed id=p2", policyReasonDetails("fixed", "", "p2"))
+	// A policy this deploy creates has no ID yet.
+	assert.Equal(t, "policy default key=new", policyReasonDetails("default", "resources.cluster_policies.new", "${resources.cluster_policies.new.id}"))
+}
+
+func TestClusterPolicyBundleKey(t *testing.T) {
 	keys := clusterPolicyKeys(map[string]dstate.ResourceEntry{
 		"resources.cluster_policies.my_policy": {ID: "p1"},
-		"resources.jobs.my_job":                {ID: "p1"},
+		"resources.jobs.my_job":                {ID: "p2"},
 	})
-	policies := newClusterPolicies(nil, false, keys)
-	assert.Equal(t, "policy fixed key=my_policy id=p1", policies.policyReasonDetails("fixed", "p1"))
-	assert.Equal(t, "policy fixed id=p2", policies.policyReasonDetails("fixed", "p2"))
+	policies := newClusterPolicies(nil, noPlannedPolicies, false, keys)
+	for policyID, want := range map[string]string{
+		"p1":                                     "resources.cluster_policies.my_policy",
+		"${resources.cluster_policies.new.id}":   "resources.cluster_policies.new",
+		"p2":                                     "",
+		"external":                               "",
+		"${resources.jobs.my_job.id}":            "",
+		"${resources.cluster_policies.new.name}": "",
+	} {
+		key, ok := policies.bundleKey(policyID)
+		assert.Equal(t, want != "", ok, policyID)
+		assert.Equal(t, want, key, policyID)
+	}
+}
+
+// A policy the bundle manages is checked against the definition the plan gives it, without
+// reading it: the strict mock fails on any GET.
+func TestRemoteAdditionCheckedAgainstPlannedDefinition(t *testing.T) {
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["clusters"], "clusters", nil)
+	require.NoError(t, err)
+	api := mocks.NewMockWorkspaceClient(t).GetMockClusterPoliciesAPI()
+	keys := map[string]string{"p1": "resources.cluster_policies.my_policy"}
+
+	for _, tt := range []struct {
+		name    string
+		planned string
+		known   bool
+		action  deployplan.ActionType
+		details string
+	}{
+		{
+			name:    "element still in the planned definition",
+			planned: `{"spark_env_vars.PIP_INDEX_URL": {"type": "fixed", "value": "https://pypi.example.test/simple"}}`,
+			known:   true,
+			action:  deployplan.Skip,
+			details: "policy fixed key=my_policy id=p1",
+		},
+		{
+			// The deploy that removes the element also clears its leftover value.
+			name:    "element removed by this deploy",
+			planned: `{"spark_version": {"type": "fixed", "value": "15.4.x-scala2.12"}}`,
+			known:   true,
+			action:  deployplan.Update,
+		},
+		{
+			// A changed policy based on a policy family: the backend computes its definition.
+			name:   "definition unknown",
+			action: deployplan.Update,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			planned := func(key string) (string, bool) {
+				assert.Equal(t, "resources.cluster_policies.my_policy", key)
+				return tt.planned, tt.known
+			}
+			policies := newClusterPolicies(clusterpolicy.NewLoader(api), planned, true, keys)
+			field := "spark_env_vars['PIP_INDEX_URL']"
+			changes := deployplan.Changes{field: &deployplan.ChangeDesc{Remote: "https://pypi.example.test/simple"}}
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, policies, changes, &dresources.ClusterState{PolicyId: "p1"}, nil, nil))
+			assert.Equal(t, tt.action, changes[field].Action)
+			assert.Equal(t, tt.details, changes[field].ReasonDetails)
+		})
+	}
+}
+
+func TestClusterPolicyIDs(t *testing.T) {
+	jobsConfig := dresources.GetResourceConfig("jobs")
+	settings := &jobs.JobSettings{
+		JobClusters: []jobs.JobCluster{
+			{JobClusterKey: "a", NewCluster: &compute.ClusterSpec{PolicyId: "p1"}},
+			{JobClusterKey: "b", NewCluster: &compute.ClusterSpec{PolicyId: "${resources.cluster_policies.x.id}"}},
+		},
+		Tasks: []jobs.Task{
+			{TaskKey: "t", NewCluster: &compute.ClusterSpec{PolicyId: "p2"}},
+			{TaskKey: "f", ForEachTask: &jobs.ForEachTask{Task: jobs.Task{TaskKey: "inner", NewCluster: &compute.ClusterSpec{PolicyId: "p1"}}}},
+		},
+	}
+	assert.Equal(t, []string{"p1", "p2"}, clusterPolicyIDs(jobsConfig, settings))
+	assert.Equal(t, []string{"p3"}, clusterPolicyIDs(dresources.GetResourceConfig("clusters"), &dresources.ClusterState{PolicyId: "p3"}))
+}
+
+// The definition a bundle policy has after this deploy: the config's when it has one, the
+// policy's own read when it comes from an unchanged policy family, and unknown when this
+// deploy changes a family-based policy.
+func TestPlannedClusterPolicyDefinition(t *testing.T) {
+	const key = "resources.cluster_policies.p"
+	for _, tt := range []struct {
+		name   string
+		config *compute.CreatePolicy
+		action deployplan.ActionType
+		remote string
+		want   string
+		known  bool
+	}{
+		{
+			name:   "definition in the config",
+			config: &compute.CreatePolicy{Definition: `{"a":{"type":"fixed","value":"new"}}`},
+			action: deployplan.Update,
+			remote: `{"a":{"type":"fixed","value":"old"}}`,
+			want:   `{"a":{"type":"fixed","value":"new"}}`,
+			known:  true,
+		},
+		{
+			name:   "unchanged policy family",
+			config: &compute.CreatePolicy{PolicyFamilyId: "personal-vm"},
+			action: deployplan.Skip,
+			remote: `{"a":{"type":"fixed","value":"family"}}`,
+			want:   `{"a":{"type":"fixed","value":"family"}}`,
+			known:  true,
+		},
+		{
+			name:   "changed policy family",
+			config: &compute.CreatePolicy{PolicyFamilyId: "personal-vm", PolicyFamilyDefinitionOverrides: `{}`},
+			action: deployplan.Update,
+			remote: `{"a":{"type":"fixed","value":"family"}}`,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := &DeploymentBundle{}
+			b.StateCache.Store(key, structvar.NewStructVar(tt.config, nil))
+			b.RemoteStateCache.Store(key, &compute.Policy{Definition: tt.remote})
+			plan := deployplan.NewPlanDirect()
+			plan.Plan[key] = &deployplan.PlanEntry{Action: tt.action}
+			got, known := b.plannedClusterPolicyDefinition(plan, key)
+			assert.Equal(t, tt.known, known)
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }
 
 // Two keys bound to one policy would name either at random; the ID gets no key instead.
