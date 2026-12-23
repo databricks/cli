@@ -1,0 +1,6 @@
+# Loads a bundle with Python-defined resources (PyDABs) from the CLI under test in
+# the tasks, and runs the Python SDK in them the way the CLI starts it for PyDABs.
+Badness = "The Python SDK fails in any subprocess on Databricks compute: its runtime auth reads the notebook context through IPython, which a subprocess lacks (`runtime: 'NoneType' object has no attribute 'parent_header'`). So PyDABs resources and bundle scripts that call the Python SDK fail, while the CLI itself and PyDABs that don't call the SDK work. The fix belongs in the Python SDK: read /Workspace/.proc/self/{token,host} as the CLI does."
+Env.TASK_RENDER_LATER = "1"
+Env.TASK_SCENARIO = "pydabs"
+Fixtures.wheel = true

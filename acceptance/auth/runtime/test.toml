@@ -1,0 +1,63 @@
+Cloud = true
+CloudSlow = true
+
+# Each task runs the CLI several times, including a deploy; on cloud the job also
+# waits for compute.
+Timeout = "5m"
+TimeoutCloud = "45m"
+
+# The local test server runs job tasks under bubblewrap, which is Linux only.
+JobTaskRuntime = true
+GOOS.darwin = false
+GOOS.windows = false
+
+# The cloud run installs the CLI under test from its Linux release archive.
+Fixtures.linuxreleases = true
+
+Ignore = [
+  "databricks.yml",
+  "dist",
+  "task",
+]
+
+[[Repls]]
+Old = '/runs/\d+'
+New = '/runs/[RUN_ID]'
+
+# The wheel's platform tag names the architecture of the machine that runs the task.
+[[Repls]]
+Old = 'databricks-0\.0\.0-py3-none-\S+\.whl'
+New = '[CLI_WHEEL]'
+
+# Workspaces that record deployment history print this link after a deploy; the local
+# server doesn't. Dropped as in acceptance/bundle/test.toml, which this test is outside of.
+[[Repls]]
+Old = '(?m)^Current Deployment Version: .*\n'
+New = ''
+
+# The workspace URL that job tasks of the local test server see; on cloud it is
+# the workspace's own.
+[[Repls]]
+Old = 'https://test-workspace\.cloud\.databricks\.com:\d+'
+New = '[DATABRICKS_URL]'
+
+# The SPOG host that job tasks of the local test server see.
+[[Repls]]
+Old = 'https://spog\.cloud\.databricks\.com:\d+'
+New = '[SPOG_HOST]'
+
+# Which attributes the SDK resolves from a workspace's metadata, and so lists in a
+# credentials error, depends on the cloud.
+[[Repls]]
+Old = '(account_id|azure_tenant_id)=[^,\s]+, '
+New = ''
+
+# Workspaces that have used up their recorded bundle deployments warn on each deploy.
+[[Repls]]
+Old = '(?m)^Warn: Could not (enable|record) deployment history for this (deploy|destroy): .*\n'
+New = ''
+
+# The databricks-bundles wheel that the PyDABs tests install in the tasks.
+[[Repls]]
+Old = 'databricks_bundles-[\d.]+-py3-none-any\.whl'
+New = '[BUNDLES_WHEEL]'

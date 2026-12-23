@@ -1,0 +1,8 @@
+Cloud = true
+CloudSlow = true
+JobTaskRuntime = true
+GOOS.darwin = false
+GOOS.windows = false
+CloudEnvs.azure = false
+CloudEnvs.gcp = false
+EnvMatrix.SPARK_VERSION = ["17.3.x-scala2.13"]

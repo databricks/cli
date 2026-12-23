@@ -1,0 +1,40 @@
+bundle:
+  name: runtime-auth-serverless
+
+workspace:
+  root_path: "~/.bundle/$UNIQUE_NAME"
+
+# The PyDABs test under this one is a directory of its own.
+sync:
+  exclude:
+    - pydabs
+
+resources:
+  jobs:
+    runtime_auth:
+      name: "runtime auth serverless $UNIQUE_NAME"
+      tasks:
+        # The output lists tasks by end time on cloud and by key locally, so they run in
+        # key order.
+        - task_key: notebook
+          notebook_task:
+            notebook_path: ./task/cli_notebook.py
+          # A failed attempt fails the run with its error, rather than retrying out of sight.
+          disable_auto_optimization: true
+        - task_key: python
+          depends_on:
+            - task_key: notebook
+          # Still runs when the notebook task fails, so each failure shows on its own.
+          run_if: ALL_DONE
+          disable_auto_optimization: true
+          spark_python_task:
+            python_file: ./task/cli_in_task.py
+            parameters: ["${workspace.file_path}/task", "$UNIQUE_NAME", "python", "$TASK_SCENARIO"]
+          environment_key: cli
+      environments:
+        - environment_key: cli
+          spec:
+            environment_version: "$SERVERLESS_ENVIRONMENT_VERSION"
+            dependencies:
+              # The wheel the script builds, with the CLI under test.
+              - ./dist/*.whl

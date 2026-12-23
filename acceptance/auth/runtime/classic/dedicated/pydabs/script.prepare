@@ -1,0 +1,9 @@
+# The Python SDK only finds a notebook's credential on Databricks compute, which the
+# local test server doesn't stand for.
+if [ -z "${CLOUD_ENV:-}" ]; then
+  echo "SKIP_TEST the Python SDK in a task runs on cloud only"
+  exit 0
+fi
+# The tasks install databricks-bundles along with the CLI.
+cp "$DATABRICKS_BUNDLES_WHEEL" dist/
+render_task

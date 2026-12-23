@@ -1,0 +1,6 @@
+trap "trace '$CLI' bundle destroy --auto-approve" EXIT
+trace $CLI bundle deploy
+replace_ids.py
+
+title "The CLI in a serverless task, with a bundle target that names a SPOG host and this workspace's ID"
+trace $CLI bundle run runtime_auth
