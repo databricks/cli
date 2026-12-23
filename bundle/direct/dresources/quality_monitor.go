@@ -90,7 +90,7 @@ func (r *ResourceQualityMonitor) DoCreate(ctx context.Context, config *QualityMo
 	return response.TableName, response, nil
 }
 
-func (r *ResourceQualityMonitor) DoUpdate(ctx context.Context, id string, config *QualityMonitorState, _ *PlanEntry) (*catalog.MonitorInfo, error) {
+func (r *ResourceQualityMonitor) DoUpdate(ctx context.Context, id string, config *QualityMonitorState, entry *PlanEntry) (*catalog.MonitorInfo, error) {
 	updateRequest := catalog.UpdateMonitor{
 		TableName:                id,
 		BaselineTableName:        config.BaselineTableName,
@@ -110,9 +110,16 @@ func (r *ResourceQualityMonitor) DoUpdate(ctx context.Context, id string, config
 
 	// An update of a monitor the backend is still setting up fails with 409 INVALID_STATE_TRANSITION.
 	// WaitAfterCreate covers the deploy that created it, but not one whose wait was skipped
-	// (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT), interrupted, or run by a CLI without the wait.
-	if _, err := r.waitWhilePending(ctx, id); err != nil {
-		return nil, err
+	// (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT), interrupted, or run by a CLI without the wait. No
+	// framework hook runs before an update, so DoUpdate waits, and only when the plan saw it pending.
+	if plannedPending(entry) {
+		timeout := qualityMonitorReadyTimeout
+		if maxWait, ok := resourceMaxWait(ctx); ok && maxWait > 0 {
+			timeout = min(timeout, maxWait)
+		}
+		if _, err := r.waitWhilePending(ctx, id, timeout); err != nil {
+			return nil, err
+		}
 	}
 
 	//nolint:staticcheck // Direct quality_monitor resource still uses legacy monitor endpoints; v1 data-quality migration is separate work.
@@ -127,7 +134,7 @@ func (r *ResourceQualityMonitor) DoUpdate(ctx context.Context, id string, config
 // WaitAfterCreate waits until the backend has set the monitor up, so a deploy that reports success
 // leaves a monitor that works and that the next deploy can change.
 func (r *ResourceQualityMonitor) WaitAfterCreate(ctx context.Context, id string, _ *QualityMonitorState) (*catalog.MonitorInfo, error) {
-	info, err := r.waitWhilePending(ctx, id)
+	info, err := r.waitWhilePending(ctx, id, qualityMonitorReadyTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -137,9 +144,18 @@ func (r *ResourceQualityMonitor) WaitAfterCreate(ctx context.Context, id string,
 	return info, nil
 }
 
+// plannedPending reports whether the plan's read of the monitor found it pending, or has no status to go by.
+func plannedPending(entry *PlanEntry) bool {
+	remote, ok := entry.RemoteState.(*catalog.MonitorInfo)
+	if !ok {
+		return true
+	}
+	return remote.Status == "" || remote.Status == catalog.MonitorInfoStatusMonitorStatusPending
+}
+
 // waitWhilePending polls the monitor until it leaves MONITOR_STATUS_PENDING and returns it.
-func (r *ResourceQualityMonitor) waitWhilePending(ctx context.Context, id string) (*catalog.MonitorInfo, error) {
-	return retries.Poll(ctx, qualityMonitorReadyTimeout, func() (*catalog.MonitorInfo, *retries.Err) {
+func (r *ResourceQualityMonitor) waitWhilePending(ctx context.Context, id string, timeout time.Duration) (*catalog.MonitorInfo, error) {
+	return retries.Poll(ctx, timeout, func() (*catalog.MonitorInfo, *retries.Err) {
 		info, err := r.DoRead(ctx, id)
 		if err != nil {
 			return nil, retries.Halt(err)

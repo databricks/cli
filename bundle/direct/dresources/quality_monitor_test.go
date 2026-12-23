@@ -79,6 +79,11 @@ func TestQualityMonitorWaitAfterCreateStopsOnDeletePending(t *testing.T) {
 	assert.Equal(t, int32(1), calls.gets.Load())
 }
 
+// plannedMonitor returns the plan entry of an update whose read found the monitor in status.
+func plannedMonitor(status catalog.MonitorInfoStatus) *PlanEntry {
+	return &PlanEntry{RemoteState: &catalog.MonitorInfo{TableName: qualityMonitorTestTable, Status: status}}
+}
+
 // The update of a monitor that is still pending, e.g. because the deploy that created it skipped its
 // wait, must wait first: the backend rejects it with 409 INVALID_STATE_TRANSITION.
 func TestQualityMonitorUpdateWaitsWhilePending(t *testing.T) {
@@ -87,7 +92,7 @@ func TestQualityMonitorUpdateWaitsWhilePending(t *testing.T) {
 		catalog.MonitorInfoStatusMonitorStatusActive,
 	}, "")
 
-	_, err := r.DoUpdate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{}, nil)
+	_, err := r.DoUpdate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{}, plannedMonitor(catalog.MonitorInfoStatusMonitorStatusPending))
 
 	require.NoError(t, err)
 	assert.Equal(t, int32(1), calls.updates.Load())
@@ -100,9 +105,22 @@ func TestQualityMonitorUpdateDoesNotWaitOnError(t *testing.T) {
 		catalog.MonitorInfoStatusMonitorStatusError,
 	}, "output schema does not exist")
 
-	_, err := r.DoUpdate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{}, nil)
+	_, err := r.DoUpdate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{}, plannedMonitor(catalog.MonitorInfoStatusMonitorStatusPending))
 
 	require.NoError(t, err)
 	assert.Equal(t, int32(1), calls.updates.Load())
 	assert.Equal(t, int32(1), calls.getsBeforeUpdate.Load())
+}
+
+// A monitor the plan found active is updated without reading it again.
+func TestQualityMonitorUpdateSkipsWaitWhenPlannedActive(t *testing.T) {
+	r, calls := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
+		catalog.MonitorInfoStatusMonitorStatusActive,
+	}, "")
+
+	_, err := r.DoUpdate(t.Context(), qualityMonitorTestTable, &QualityMonitorState{}, plannedMonitor(catalog.MonitorInfoStatusMonitorStatusActive))
+
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), calls.updates.Load())
+	assert.Equal(t, int32(0), calls.gets.Load())
 }
