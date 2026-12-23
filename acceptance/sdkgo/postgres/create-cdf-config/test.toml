@@ -12,22 +12,3 @@ Response.Body = '''
   "done": false
 }
 '''
-
-[[Server]]
-Pattern = "POST /api/2.0/postgres/projects/proj-1/branches/br-1/databases/db-wait/cdf-configs"
-Response.Body = '{"name": "projects/proj-1/branches/br-1/databases/db-wait/operations/op-2", "done": false}'
-
-[[Server]]
-Pattern = "GET /api/2.0/postgres/projects/proj-1/branches/br-1/databases/db-wait/operations/op-2"
-Response.Body = '''
-{
-  "name": "projects/proj-1/branches/br-1/databases/db-wait/operations/op-2",
-  "done": true,
-  "response": {
-    "name": "projects/proj-1/branches/br-1/databases/db-wait/cdf-configs/cdf-1",
-    "catalog": "main",
-    "schema": "default",
-    "postgres_schema": "public"
-  }
-}
-'''
