@@ -1,7 +1,7 @@
 $CLI apps create dashboard --description "Team dashboard" --compute-size LARGE > LOG.app
 add_repl "$(jq -er .active_deployment.deployment_id LOG.app)" DEPLOYMENT_ID
 # Older jq versions round 64-bit IDs.
-sp_id=$(sed -n 's/.*"service_principal_id": \([0-9]*\).*/\1/p' LOG.app)
+sp_id=$(gron.py LOG.app | grep '^json\.service_principal_id = ' | grep -oE '[0-9]+')
 add_repl "$sp_id" SERVICE_PRINCIPAL_ID
 rm -f "$OUT_REQUESTS"
 
