@@ -1,7 +1,20 @@
 create_endpoint scoring
+$CLI serving-endpoints create --no-wait --json '{
+    "name": "forecast",
+    "config": {
+        "served_models": [{
+            "name": "weekly",
+            "model_name": "demand",
+            "model_version": "3",
+            "workload_size": "Small",
+            "scale_to_zero_enabled": true
+        }]
+    }
+}' > LOG.forecast
 rm -f "$OUT_REQUESTS"
 
 trace $CLI serving-endpoints logs scoring classifier
+trace $CLI serving-endpoints logs forecast weekly
 trace musterr $CLI serving-endpoints logs scoring unknown-model
 trace musterr $CLI serving-endpoints logs missing classifier
 

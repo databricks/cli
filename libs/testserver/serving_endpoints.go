@@ -145,6 +145,7 @@ func servedModelsInputToOutput(input []serving.ServedModelInput) []serving.Serve
 	models := make([]serving.ServedModelOutput, len(input))
 	for i, model := range input {
 		models[i] = serving.ServedModelOutput{
+			Name:                      model.Name,
 			ModelName:                 model.ModelName,
 			ModelVersion:              model.ModelVersion,
 			EnvironmentVars:           model.EnvironmentVars,
