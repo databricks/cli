@@ -8,11 +8,19 @@ cleanup() {
 }
 trap cleanup EXIT
 
+declare -A fields=(
+    [dashboard]='.resources.dashboards.my_dashboard | {display_name, serialized_dashboard_length: (.serialized_dashboard | length)}'
+    [genie_space]='.resources.genie_spaces.my_genie_space | {title, description, serialized_space_length: (.serialized_space | length)}'
+    [alert]='.resources.alerts.my_alert | {display_name, parent_path, query_text, custom_description}'
+)
+
 for dir in dashboard genie_space alert; do
     title "Python mutator changes the $dir loaded from file_path"
     cp requirements-latest.txt $dir/
     cd $dir
     envsubst < databricks.yml.tmpl > databricks.yml
-    trace musterr uv run $UV_ARGS -q $CLI bundle deploy
+    trace uv run $UV_ARGS -q $CLI bundle deploy
+    # The mutator's change is kept, and so is the content read from file_path.
+    trace uv run $UV_ARGS -q $CLI bundle validate -o json | jq -c "${fields[$dir]}"
     cd ..
 done

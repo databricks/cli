@@ -57,7 +57,24 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 			continue
 		}
 
-		alertV, err := dyn.GetByPath(b.Config.Value(), dyn.NewPath(dyn.Key("resources"), dyn.Key("alerts"), dyn.Key(alertKey)))
+		// A Python mutator updated this alert after an earlier pass loaded it. Loading
+		// again would reject the fields loaded from the file and drop the defaults set since.
+		alertPath := dyn.NewPath(dyn.Key("resources"), dyn.Key("alerts"), dyn.Key(alertKey))
+		if loaded, ok := b.ResourceFileLoaded(alertPath.String()); ok {
+			if loaded != alert.FilePath {
+				return diag.Diagnostics{{
+					ID:        diag.ID(""),
+					Severity:  diag.Error,
+					Summary:   fmt.Sprintf("file_path changed from %s to %s after the content was loaded; Python mutators cannot change file_path", loaded, alert.FilePath),
+					Detail:    "",
+					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
+					Locations: b.Config.GetLocations(alertPath.Append(dyn.Key("file_path")).String()),
+				}}
+			}
+			continue
+		}
+
+		alertV, err := dyn.GetByPath(b.Config.Value(), alertPath)
 		if err != nil {
 			return diag.FromErr(err)
 		}
@@ -186,6 +203,7 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 
 		// write values from the file to the alert.
 		b.Config.Resources.Alerts[alertKey].AlertV2 = newAlert
+		b.MarkResourceFileLoaded(alertPath.String(), alert.FilePath)
 	}
 
 	return nil

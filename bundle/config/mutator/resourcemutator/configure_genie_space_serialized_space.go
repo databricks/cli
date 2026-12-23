@@ -37,6 +37,14 @@ func (c configureGenieSpaceSerializedSpace) Apply(_ context.Context, b *bundle.B
 			ss := v.Get(serializedSpaceFieldName)
 
 			if hasFilePath {
+				// A Python mutator updated this resource after an earlier pass loaded it.
+				if loaded, ok := b.ResourceFileLoaded(p.String()); ok {
+					if loaded != filePath {
+						diags = diags.Append(fileChangedAfterLoad(v, loaded, filePath))
+					}
+					return v, nil
+				}
+
 				// file_path and serialized_space are two ways to provide the same
 				// content. Accepting both is ambiguous, so reject it instead of
 				// silently picking one.
@@ -52,6 +60,7 @@ func (c configureGenieSpaceSerializedSpace) Apply(_ context.Context, b *bundle.B
 				if err != nil {
 					return dyn.InvalidValue, fmt.Errorf("failed to read serialized genie space from file_path %s: %w", filePath, err)
 				}
+				b.MarkResourceFileLoaded(p.String(), filePath)
 				return dyn.Set(v, serializedSpaceFieldName, dyn.V(string(contents)))
 			}
 

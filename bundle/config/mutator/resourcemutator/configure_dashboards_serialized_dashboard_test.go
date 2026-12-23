@@ -1,6 +1,7 @@
 package resourcemutator_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -123,4 +124,36 @@ func TestConfigureDashboardSerializedDashboard(t *testing.T) {
 			assert.Equal(t, tt.wantSerialized, b.Config.Resources.Dashboards["my_dashboard"].SerializedDashboard)
 		})
 	}
+}
+
+// A resource that a Python mutator updated is normalized again, with the content
+// the first pass read from file_path still set.
+func TestConfigureDashboardSerializedDashboardTwice(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "a.lvdash.json"), []byte(`{"pages": 1}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "b.lvdash.json"), []byte(`{"pages": 2}`), 0o600))
+
+	b := &bundle.Bundle{
+		SyncRootPath:   dir,
+		BundleRootPath: dir,
+		SyncRoot:       vfs.MustNew(dir),
+		Config: config.Root{
+			Resources: config.Resources{
+				Dashboards: map[string]*resources.Dashboard{
+					"my_dashboard": {DisplayName: "My Dashboard", FilePath: "a.lvdash.json"},
+				},
+			},
+		},
+	}
+
+	require.NoError(t, bundle.Apply(t.Context(), b, resourcemutator.ConfigureDashboardSerializedDashboard()).Error())
+	require.NoError(t, bundle.Apply(t.Context(), b, resourcemutator.ConfigureDashboardSerializedDashboard()).Error())
+	assert.Equal(t, `{"pages": 1}`, b.Config.Resources.Dashboards["my_dashboard"].SerializedDashboard)
+
+	// The content is not loaded again from a file_path a Python mutator changed.
+	bundle.ApplyFuncContext(t.Context(), b, func(ctx context.Context, b *bundle.Bundle) {
+		b.Config.Resources.Dashboards["my_dashboard"].FilePath = "b.lvdash.json"
+	})
+	diags := bundle.Apply(t.Context(), b, resourcemutator.ConfigureDashboardSerializedDashboard())
+	assert.ErrorContains(t, diags.Error(), "file_path changed from a.")
 }

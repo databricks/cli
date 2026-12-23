@@ -44,6 +44,14 @@ func (c configureDashboardSerializedDashboard) Apply(_ context.Context, b *bundl
 			sd := v.Get(serializedDashboardFieldName)
 
 			if hasFilePath {
+				// A Python mutator updated this resource after an earlier pass loaded it.
+				if loaded, ok := b.ResourceFileLoaded(p.String()); ok {
+					if loaded != filePath {
+						diags = diags.Append(fileChangedAfterLoad(v, loaded, filePath))
+					}
+					return v, nil
+				}
+
 				// file_path and serialized_dashboard are two ways to provide the
 				// same content. Accepting both is ambiguous, so reject it instead
 				// of silently picking one.
@@ -60,6 +68,7 @@ func (c configureDashboardSerializedDashboard) Apply(_ context.Context, b *bundl
 				if err != nil {
 					return dyn.InvalidValue, fmt.Errorf("failed to read serialized dashboard from file_path %s: %w", filePath, err)
 				}
+				b.MarkResourceFileLoaded(p.String(), filePath)
 				return dyn.Set(v, serializedDashboardFieldName, dyn.V(string(contents)))
 			}
 
@@ -88,4 +97,15 @@ func (c configureDashboardSerializedDashboard) Apply(_ context.Context, b *bundl
 
 	diags = diags.Extend(diag.FromErr(err))
 	return diags
+}
+
+// fileChangedAfterLoad reports a file_path that a Python mutator changed after the
+// content was read from the old one. The resource is not loaded again: defaults set
+// by the initialize phase since the first load would be lost.
+func fileChangedAfterLoad(v dyn.Value, loaded, filePath string) diag.Diagnostic {
+	return diag.Diagnostic{
+		Severity:  diag.Error,
+		Summary:   fmt.Sprintf("file_path changed from %s to %s after the content was loaded; Python mutators cannot change file_path", loaded, filePath),
+		Locations: v.Get(filePathFieldName).Locations(),
+	}
 }

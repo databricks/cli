@@ -1,6 +1,7 @@
 package resourcemutator_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -125,4 +126,36 @@ func TestConfigureGenieSpaceSerializedSpace(t *testing.T) {
 			assert.Equal(t, tt.wantSerialized, b.Config.Resources.GenieSpaces["my_space"].SerializedSpace)
 		})
 	}
+}
+
+// A resource that a Python mutator updated is normalized again, with the content
+// the first pass read from file_path still set.
+func TestConfigureGenieSpaceSerializedSpaceTwice(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "a.geniespace.json"), []byte(`{"version": 1}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "b.geniespace.json"), []byte(`{"version": 2}`), 0o600))
+
+	b := &bundle.Bundle{
+		SyncRootPath:   dir,
+		BundleRootPath: dir,
+		SyncRoot:       vfs.MustNew(dir),
+		Config: config.Root{
+			Resources: config.Resources{
+				GenieSpaces: map[string]*resources.GenieSpace{
+					"my_space": {Title: "My Genie Space", FilePath: "a.geniespace.json"},
+				},
+			},
+		},
+	}
+
+	require.NoError(t, bundle.Apply(t.Context(), b, resourcemutator.ConfigureGenieSpaceSerializedSpace()).Error())
+	require.NoError(t, bundle.Apply(t.Context(), b, resourcemutator.ConfigureGenieSpaceSerializedSpace()).Error())
+	assert.Equal(t, `{"version": 1}`, b.Config.Resources.GenieSpaces["my_space"].SerializedSpace)
+
+	// The content is not loaded again from a file_path a Python mutator changed.
+	bundle.ApplyFuncContext(t.Context(), b, func(ctx context.Context, b *bundle.Bundle) {
+		b.Config.Resources.GenieSpaces["my_space"].FilePath = "b.geniespace.json"
+	})
+	diags := bundle.Apply(t.Context(), b, resourcemutator.ConfigureGenieSpaceSerializedSpace())
+	assert.ErrorContains(t, diags.Error(), "file_path changed from a.")
 }

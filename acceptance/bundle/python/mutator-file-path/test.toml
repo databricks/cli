@@ -1,8 +1,6 @@
 Cloud = true
 RecordRequests = false
 
-Badness = "A Python mutator that changes a dashboard, genie space or alert loaded from file_path fails the bundle. The changed resource is normalized a second time, and that pass finds both file_path and the content the first pass read from it: serialized_dashboard, serialized_space, or the alert fields from the .dbalert.json file."
-
 # Dashboards, genie spaces and alerts are only in the current wheel.
 EnvMatrix.PYDAB_VERSION = ["current"]
 
