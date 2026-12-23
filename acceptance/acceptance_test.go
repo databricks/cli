@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -1219,7 +1220,11 @@ func runTestOnce(t *testing.T,
 	require.NoError(t, err)
 	defer out.Close()
 
-	skipReason, err := runWithLog(t, cmd, out, tailOutput, timeout)
+	skipReason, leaked, err := runWithLog(t, cmd, out, tailOutput, timeout)
+	if leaked {
+		// Whatever the script's exit code, also when the test expects it to fail.
+		t.Errorf("the script exited, but a process it started kept its output open for %s; stop background jobs before the script ends", scriptOutputWaitDelay)
+	}
 
 	if skipReason != "" {
 		t.Skip("Skipping based on output: " + skipReason)
@@ -1609,7 +1614,8 @@ func shouldShowDiff(pathNew, valueNew string) bool {
 // Returns combined script.prepare (root) + script.prepare (parent) + ... + script + ... + script.cleanup (parent) + ...
 // Note, cleanups are not executed if main script fails; that's not a huge issue, since it runs it temp dir.
 func readMergedScriptContents(t *testing.T, dir string) string {
-	scriptContents := testutil.ReadFile(t, filepath.Join(dir, EntryPointScript))
+	scriptPath := filepath.Join(dir, EntryPointScript)
+	scriptContents := rewriteTraceLines(t, scriptPath, testutil.ReadFile(t, scriptPath))
 
 	// Wrap script contents in a subshell such that changing the working
 	// directory only affects the main script and not cleanup.
@@ -1621,12 +1627,12 @@ func readMergedScriptContents(t *testing.T, dir string) string {
 	for {
 		x, ok := tryReading(t, filepath.Join(dir, CleanupScript))
 		if ok {
-			cleanups = append(cleanups, x)
+			cleanups = append(cleanups, rewriteTraceLines(t, filepath.Join(dir, CleanupScript), x))
 		}
 
 		x, ok = tryReading(t, filepath.Join(dir, PrepareScript))
 		if ok {
-			prepares = append(prepares, x)
+			prepares = append(prepares, rewriteTraceLines(t, filepath.Join(dir, PrepareScript), x))
 		}
 
 		if dir == "" || dir == "." {
@@ -1641,6 +1647,12 @@ func readMergedScriptContents(t *testing.T, dir string) string {
 	prepares = append(prepares, scriptContents)
 	prepares = append(prepares, cleanups...)
 	return strings.Join(prepares, "\n")
+}
+
+func rewriteTraceLines(t *testing.T, path, contents string) string {
+	rewritten, err := internal.RewriteTraceLines(filepath.ToSlash(path), contents)
+	require.NoError(t, err)
+	return rewritten
 }
 
 func getBuildDirRoot(cwd string) string {
@@ -1901,11 +1913,27 @@ func isTruePtr(value *bool) bool {
 	return value != nil && *value
 }
 
-func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout time.Duration) (string, error) {
+// runWithLog runs the script and copies its output to out. leaked is set when a process the
+// script started still held the output open scriptOutputWaitDelay after the script exited.
+func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout time.Duration) (skipReason string, leaked bool, err error) {
+	// The script writes to an OS pipe that the runner copies itself, rather than leaving the
+	// copy to exec: a process that the script leaves running can hold that pipe open (stdout,
+	// stderr or the trace headers' fd 9), and the runner must notice that and stop reading,
+	// whatever the script's exit code.
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		return "", false, err
+	}
 	r, w := io.Pipe()
-	cmd.Stdout = w
-	cmd.Stderr = w
-	processErrCh := make(chan error, 1)
+	copied := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(w, pr)
+		close(copied)
+	}()
+	cmd.Stdout = pw
+	cmd.Stderr = pw
+	processErrCh := make(chan error, 2)
+	var leakedOutput atomic.Bool
 
 	cmd.Cancel = func() error {
 		processErrCh <- fmt.Errorf("Test script killed due to a timeout (%s)", timeout)
@@ -1915,13 +1943,26 @@ func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout ti
 	}
 
 	start := time.Now()
-	err := cmd.Start()
+	err = cmd.Start()
+	// The script's copy is the only writer left; the reader sees the end once it closes.
+	_ = pw.Close()
 	if err != nil {
-		return "", err
+		_ = pr.Close()
+		_ = w.Close()
+		return "", false, err
 	}
 
 	go func() {
-		processErrCh <- cmd.Wait()
+		waitErr := cmd.Wait()
+		select {
+		case <-copied:
+		case <-time.After(scriptOutputWaitDelay):
+			leakedOutput.Store(true)
+			// Closing the read end stops the copy.
+			_ = pr.Close()
+			<-copied
+		}
+		processErrCh <- waitErr
 		_ = w.Close()
 	}()
 
@@ -1955,13 +1996,17 @@ func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout ti
 	}
 
 	mostRecentLine = strings.TrimRight(mostRecentLine, "\n")
-	skipReason := ""
 	if strings.HasPrefix(mostRecentLine, "SKIP_TEST") {
 		skipReason = mostRecentLine
 	}
 
-	return skipReason, <-processErrCh
+	err = <-processErrCh
+	return skipReason, leakedOutput.Load(), err
 }
+
+// scriptOutputWaitDelay is how long the runner reads a test's output after its script exits.
+// It is generous, so that only a process that is never stopped fails the test.
+var scriptOutputWaitDelay = 30 * time.Second
 
 func logWithDurationSince(t *testing.T, start time.Time, msg string) {
 	d := time.Since(start)

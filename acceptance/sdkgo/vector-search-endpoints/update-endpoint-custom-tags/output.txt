@@ -1,5 +1,6 @@
 
->>> [CLI] vector-search-endpoints update-endpoint-custom-tags search --json {"custom_tags": [{"key": "team", "value": "support"}, {"key": "test"}]}
+>>> [CLI] vector-search-endpoints update-endpoint-custom-tags search \
+    --json '{"custom_tags": [{"key": "team", "value": "support"}, {"key": "test"}]}'
 {
   "custom_tags": [
     {

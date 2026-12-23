@@ -38,7 +38,7 @@ trace authorization_requests
 
 title "PAT conversion does not restore a group on browser login"
 trace $CLI auth login --host "$DATABRICKS_HOST" --profile converted --group-id 42
-echo "pat-token" | trace $CLI configure --token --host https://workspace.test --profile converted
+trace $CLI configure --token --host https://workspace.test --profile converted <<< "pat-token"
 # configure requires HTTPS, while the local OAuth server listens on HTTP.
 update_file.py home/.databrickscfg https://workspace.test "$DATABRICKS_HOST"
 trace $CLI auth describe --profile converted -o json | jq -c '{status, auth_type: .details.auth_type}' | contains.py '"auth_type":"pat"'
@@ -48,7 +48,7 @@ trace authorization_requests
 
 title "PAT conversion also permits device code login without clearing a group"
 trace $CLI auth login --profile converted --group-id 42
-echo "pat-token" | trace $CLI configure --token --host https://workspace.test --profile converted
+trace $CLI configure --token --host https://workspace.test --profile converted <<< "pat-token"
 # configure requires HTTPS, while the local OAuth server listens on HTTP.
 update_file.py home/.databrickscfg https://workspace.test "$DATABRICKS_HOST"
 trace $CLI auth describe --profile converted -o json | jq -c '{status, auth_type: .details.auth_type}' | contains.py '"auth_type":"pat"'

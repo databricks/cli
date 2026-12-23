@@ -1,5 +1,5 @@
 
->>> ptytest --svg --size 120x24 -- [CLI] air pools get
+>>> ptytest --svg --size 120x24 -- [CLI] air pools get <<'TAPE'
 --- snapshot: all-pools (120x24) ---
    POOL               TYPE        RESERVED  USED  IDLE  QUEUED
    pool-8xh100-alpha  GPU_8xH100  16        16    0     3

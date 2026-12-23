@@ -3,4 +3,4 @@ trace $CLI bundle validate
 trace musterr $CLI bundle validate -t terraform-target
 
 # bundle.engine takes priority over the env var, so the error names the config setting even when both say terraform.
-DATABRICKS_BUNDLE_ENGINE=terraform trace musterr $CLI bundle validate -t terraform-target
+trace DATABRICKS_BUNDLE_ENGINE=terraform musterr $CLI bundle validate -t terraform-target

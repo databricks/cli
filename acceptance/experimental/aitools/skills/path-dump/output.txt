@@ -8,5 +8,5 @@ Wrote 1 skill to dumped
 
 === the skill files were written
 
->>> find.py dumped.*SKILL.md --expect 1
+>>> find.py 'dumped.*SKILL.md' --expect 1
 dumped/test-stable/SKILL.md

@@ -1,7 +1,7 @@
 
 === a skill missing from the manifest fails after the plan is confirmed
 
->>> [CLI] aitools install --skills-only --scope=global --agents=cursor --skills=nonexistent
+>>> musterr [CLI] aitools install --skills-only --scope=global --agents=cursor --skills=nonexistent
 Installing Databricks skills for Cursor...
 Using skills version test-ref
 Fetching skills manifest...
@@ -19,7 +19,7 @@ Run 'databricks aitools list' to see the available skills
 
 === a manifest the server does not have is MANIFEST_NOT_FOUND
 
->>> DATABRICKS_SKILLS_REF=missing-ref [CLI] aitools install --skills-only --scope=global --agents=cursor
+>>> musterr DATABRICKS_SKILLS_REF=missing-ref [CLI] aitools install --skills-only --scope=global --agents=cursor
 Installing Databricks skills for Cursor...
 Using skills version missing-ref
 Fetching skills manifest...
@@ -37,7 +37,7 @@ No skills release exists at the version DATABRICKS_SKILLS_REF names. Unset it, o
 
 === any other HTTP error status from the manifest fetch is SKILLS_FETCH_FAILED
 
->>> DATABRICKS_SKILLS_REF=broken-ref [CLI] aitools install --skills-only --scope=global --agents=cursor
+>>> musterr DATABRICKS_SKILLS_REF=broken-ref [CLI] aitools install --skills-only --scope=global --agents=cursor
 Installing Databricks skills for Cursor...
 Using skills version broken-ref
 Fetching skills manifest...
@@ -55,7 +55,7 @@ Error: failed to fetch manifest: HTTP 500
 
 === a named agent skipped for the scope takes its category from the agent's outcome
 
->>> [CLI] aitools install --skills-only --scope=project --agents=cursor
+>>> musterr [CLI] aitools install --skills-only --scope=project --agents=cursor
 Skipped Cursor: does not support project-scoped skills
   To set up Cursor in the global scope, run: databricks aitools install --scope=global --agents=cursor --skills-only
 Error: Cursor: does not support project-scoped skills
@@ -71,7 +71,7 @@ Error: Cursor: does not support project-scoped skills
 
 === a detected agent skipped for the scope prints its recovery step and exits 1 with nothing installed
 
->>> [CLI] aitools install --skills-only --scope=project
+>>> musterr [CLI] aitools install --skills-only --scope=project
 Skipped Cursor: does not support project-scoped skills
   To set up Cursor in the global scope, run: databricks aitools install --scope=global --agents=cursor --skills-only
 Error: nothing was installed; follow the steps above

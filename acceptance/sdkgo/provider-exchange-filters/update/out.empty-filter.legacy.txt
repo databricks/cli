@@ -1,13 +1,11 @@
-
->>> [CLI] provider-exchange-filters update [UUID][0] --json {}
 {
   "filter": {
     "created_at": [UNIX_TIME_MILLIS][0],
     "created_by": "[USERNAME]",
-    "exchange_id": "[UUID][1]",
+    "exchange_id": "[UUID][0]",
     "filter_type": "",
     "filter_value": "",
-    "id": "[UUID][0]",
+    "id": "[UUID][1]",
     "name": "",
     "updated_at": [UNIX_TIME_MILLIS][1],
     "updated_by": "[USERNAME]"

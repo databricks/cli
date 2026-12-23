@@ -1,2 +1,2 @@
-musterr trace $CLI bundle run foo
+trace musterr $CLI bundle run foo
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
