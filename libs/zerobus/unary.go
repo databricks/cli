@@ -341,7 +341,7 @@ func describeStatus(err error, source, table, endpoint string) batchFailure {
 		return batchFailure{code: ExitInvalidInput, outcome: BatchRejected, cause: "the server rejected the records" + serverMessage(st), fix: "fix the input"}
 	case codes.FailedPrecondition:
 		// Zerobus sends this for a table that it doesn't support, but other
-		// causes are possible, so the next step stays general.
+		// causes are possible, so the message stays general.
 		return batchFailure{code: ExitInvalidInput, outcome: BatchRejected, cause: "the table can't take Zerobus writes now" + serverMessage(st), fix: "check that the table is a managed Delta table that Zerobus supports"}
 	case codes.OutOfRange:
 		return batchFailure{code: ExitInvalidInput, outcome: BatchRejected, cause: "a record or the batch is too big for the server" + serverMessage(st), fix: "make the records smaller"}
