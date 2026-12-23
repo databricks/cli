@@ -1,11 +1,25 @@
-# The server sends the same page to each request, so each list stops at its --limit.
+# Three groups, which --count 2 splits into two pages.
+add_repl "$($CLI account groups-v2 create --display-name alpha | jq -r .id)" ALPHA_ID
+add_repl "$($CLI account groups-v2 create --display-name beta | jq -r .id)" BETA_ID
+add_repl "$($CLI account groups-v2 create --display-name gamma | jq -r .id)" GAMMA_ID
+rm -f "$OUT_REQUESTS"
+
+title "list reads each page"
+trace $CLI account groups-v2 list --count 2
+
+title "list without --count"
+trace $CLI account groups-v2 list
+
+title "list --limit 2"
 trace $CLI account groups-v2 list --limit 2
+
+title "list with a filter, attributes and a sort"
 trace $CLI account groups-v2 list --filter 'displayName eq "beta"' --attributes displayName --excluded-attributes members --sort-by displayName --sort-order descending --limit 1
 
 # The first page starts at the first group, whatever --start-index says, and asks for
 # 10000 groups unless --count sets the page size.
-trace $CLI account groups-v2 list --start-index 3 --limit 1
-trace $CLI account groups-v2 list --count 2 --limit 1
+title "list --start-index 2"
+trace $CLI account groups-v2 list --start-index 2 --count 2
 
 title "Recorded requests"
 trace print_requests.py --get //accounts/
