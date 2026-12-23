@@ -64,8 +64,8 @@ const (
 	dockerCommandName = "docker"
 
 	// selfExecEnv marks a CLI process that the CLI itself started (see
-	// SelfExecEnv). Its output goes to the parent CLI, which already hinted
-	// if a hint was due and may embed that output mid-line in its own errors,
+	// SelfExecEnv). Its output goes to the parent CLI, which prints its own
+	// hint if one is due and may embed that output mid-line in its own errors,
 	// where Claude Code can't strip the native line.
 	selfExecEnv = "DATABRICKS_CLI_SELF_EXEC"
 
@@ -226,12 +226,14 @@ func MayHint(ctx context.Context) bool {
 // telemetry event for each hint line shown, which makes a command that resolved
 // auth upload telemetry at exit.
 //
-// When auto-install after cmd may give the agent its tools (see
-// autoinstall.InstallsFor), MaybeHint returns a function to call once the command
-// has ended. It prints the hint unless the tools were installed or turned down.
-// A failed command, a gate that turns out off or a failed install then still
-// gets the hint. Otherwise it returns nil.
-func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecordedFunc) (deferred func(failed bool)) {
+// The hint prints once the command has ended, so MaybeHint returns a function
+// to call then, or nil when no hint is due. The function prints the due hint
+// lines (the native line, if any, and the install text) unless the agent got
+// its tooling by then, from the auto-install that runs after the command, or
+// the user turned the tools down (a "no" to the skills prompt of `apps init`,
+// say). A failed command still gets the hint unless it gets the feedback
+// pointer instead.
+func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecordedFunc) (deferred func()) {
 	if !MayHint(ctx) {
 		return nil
 	}
@@ -273,22 +275,16 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	if autoInstallOptedOut(ctx) {
 		return nil
 	}
-	// The auto-install after this command prints its own notice. The install
-	// text must not ask for an install that run already makes, so both lines
-	// are withheld while it may install. No marker is written until the hint
-	// prints.
-	if autoinstall.InstallsFor != nil && autoinstall.InstallsFor(cmd, hint.agentName) {
-		return func(bool) {
-			// The command may have turned the tools down (a "no" to the
-			// skills prompt of `apps init`).
-			if hint.installed(ctx) || autoInstallOptedOut(ctx) {
-				return
-			}
-			hint.show(ctx, key, native, textDue, msg)
+	// The auto-install after this command may give the agent its tools, and
+	// the install text must not ask for an install that run already made, so
+	// the lines print once the command has ended. No marker is written until
+	// they print.
+	return func() {
+		if hint.installed(ctx) || autoInstallOptedOut(ctx) {
+			return
 		}
+		hint.show(ctx, key, native, textDue, msg)
 	}
-	hint.show(ctx, key, native, textDue, msg)
-	return nil
 }
 
 // autoInstallOptedOut reports whether the user turned the Databricks AI tools
@@ -307,12 +303,22 @@ func autoInstallOptedOut(ctx context.Context) bool {
 	return optedOut
 }
 
-// show prints the lines MaybeHint found due, records their throttle markers
-// and logs their hint-shown events.
+// show prints the lines that are still due, records their throttle markers and
+// logs their hint-shown events.
 func (h *agentHint) show(ctx context.Context, key, native string, textDue bool, msg hintMessage) {
-	// A text print starts a new native event window, unless the same text
-	// already printed within its hour.
-	startsWindow := textDue && !msg.throttle.seen(ctx, key)
+	// Another command in the same session may have printed a line while this
+	// command ran, so re-check both throttles before printing.
+	if native != "" && nativeHintThrottle.seen(ctx, key) {
+		native = ""
+	}
+	if textDue && msg.throttle.seen(ctx, key) {
+		textDue = false
+	}
+	if native == "" && !textDue {
+		return
+	}
+	// A text print starts a new native event window.
+	startsWindow := textDue
 	// Only agents without a native line have a durable throttle, so a failed
 	// claim leaves nothing to print.
 	if textDue && !h.claim(ctx, msg.throttle, key) {

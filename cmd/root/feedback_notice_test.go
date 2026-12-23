@@ -280,3 +280,54 @@ func TestPlaceholderErrorIsInvariant(t *testing.T) {
 	assert.ErrorAs(t, err, new(*InvariantError))
 	assert.Equal(t, "internal error: databricks demo was not built before running", err.Error())
 }
+
+// A failure that prints the feedback pointer drops the deferred install hint;
+// a failure that does not still gets the install hint after the error.
+func TestFeedbackNoticeDropsInstallHint(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		err          error
+		wantFeedback bool
+		wantHint     bool
+	}{
+		{
+			name:         "5xx prints feedback pointer and drops install hint",
+			err:          &apierr.APIError{StatusCode: 500, Message: "boom"},
+			wantFeedback: true,
+			wantHint:     false,
+		},
+		{
+			name:         "4xx keeps install hint",
+			err:          &apierr.APIError{StatusCode: 400, Message: "bad"},
+			wantFeedback: false,
+			wantHint:     true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := noticeCtx(t, "CLAUDECODE")
+			ctx = env.Set(ctx, "CLAUDE_CODE_SESSION_ID", "sess-"+tc.name)
+			tree := NewTree(ctx)
+			tree.Add(CommandSpec{
+				Use: "clusters",
+				Build: func(_ context.Context, cmd *cobra.Command) {
+					cmd.RunE = func(*cobra.Command, []string) error { return tc.err }
+				},
+			})
+			var stdout, stderr bytes.Buffer
+			tree.SetOut(&stdout)
+			tree.SetErr(&stderr)
+			err := tree.Execute(ctx, []string{"clusters"})
+			require.Error(t, err)
+			if tc.wantFeedback {
+				assert.Contains(t, stderr.String(), agents.FeedbackNoticeText)
+			} else {
+				assert.NotContains(t, stderr.String(), agents.FeedbackNoticeText)
+			}
+			if tc.wantHint {
+				assert.Contains(t, stderr.String(), "databricks aitools install")
+			} else {
+				assert.NotContains(t, stderr.String(), "databricks aitools install")
+			}
+		})
+	}
+}

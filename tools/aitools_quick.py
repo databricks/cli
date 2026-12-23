@@ -73,6 +73,8 @@ ACCEPTANCE = [
     "TestAccept/quickstart",
     # All of air: besides its help goldens, image-push records the aitools install hint.
     "TestAccept/air",
+    # A panic drops the aitools install hint, which prints after the command.
+    "TestAccept/panic/agent",
 ]
 
 # The agent variables aitools reads beyond the detection list in

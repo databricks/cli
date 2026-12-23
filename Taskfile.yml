@@ -736,15 +736,16 @@ tasks:
           --packages "./cmd/aitools/... ./libs/aitools/... ./experimental/aitools/... ./internal/testutil/hostenv/... ./cmd ./cmd/apps ./cmd/experimental ./cmd/root ./cmd/skills ./cmd/version ." \
           -- -timeout=${LOCAL_TIMEOUT:-60m}
       # The help golden prints the aitools command summary, cmd/version prints the
-      # aitools install tip, and air/image-push runs a child process with the
-      # aitools self-exec environment. The last part of each single-test pattern
+      # aitools install tip, air/image-push runs a child process with the aitools
+      # self-exec environment, and panic/agent shows that a panic drops the
+      # aitools install hint. The last part of each single-test pattern
       # is anchored at both ends because `-run` matches each part unanchored.
       - |
         {{.GO_TOOL}} gotestsum \
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
           --no-summary=skipped \
           --packages ./acceptance/... \
-          -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/apps|TestAccept/cmd/aitools|TestAccept/cmd/skills|TestAccept/experimental/aitools|TestAccept/^help$|TestAccept/cmd/^version$|TestAccept/air/^image-push$"
+          -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/apps|TestAccept/cmd/aitools|TestAccept/cmd/skills|TestAccept/experimental/aitools|TestAccept/^help$|TestAccept/cmd/^version$|TestAccept/air/^image-push$|TestAccept/panic/^agent$"
 
   test-exp-ssh:
     desc: Run SSH unit and acceptance tests
