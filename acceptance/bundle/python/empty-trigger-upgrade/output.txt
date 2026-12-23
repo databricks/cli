@@ -14,7 +14,22 @@ Warn: planning resources.materialization_sets.streaming_mode: the member for fea
   "serial": 1,
   "plan": {
     "resources.materialization_sets.external_trigger": {
-      "action": "skip",
+      "action": "recreate",
+      "new_state": {
+        "value": {
+          "materialized_features": [
+            {
+              "external_trigger": {},
+              "feature_name": "main.default.external_trigger_feature",
+              "offline_store_config": {
+                "catalog_name": "main",
+                "schema_name": "default",
+                "table_name_prefix": "external_trigger_off"
+              }
+            }
+          ]
+        }
+      },
       "changes": {
         "materialization_set_id": {
           "action": "skip",
@@ -22,8 +37,8 @@ Warn: planning resources.materialization_sets.streaming_mode: the member for fea
           "remote": "[UUID][1]"
         },
         "materialized_features[member='feature_name=main.default.external_trigger_feature|is_streaming_mode=false'].external_trigger": {
-          "action": "skip",
-          "reason": "empty",
+          "action": "recreate",
+          "reason": "immutable",
           "new": {}
         },
         "materialized_features[member='feature_name=main.default.external_trigger_feature|is_streaming_mode=false'].materialization_set_id": {
@@ -161,4 +176,4 @@ Warn: planning resources.materialization_sets.streaming_mode: the member for fea
 }
 
 === The same sets with the triggers: deploy
-Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
+Resources: 2 created, 0 changed, 2 deleted, 1 unchanged

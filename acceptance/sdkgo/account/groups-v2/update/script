@@ -1,0 +1,4 @@
+trace $CLI account groups-v2 update 1234 --display-name renamed --external-id ext-1
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

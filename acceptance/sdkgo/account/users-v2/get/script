@@ -1,0 +1,5 @@
+trace $CLI account users-v2 get 1234
+trace $CLI account users-v2 get 1234 --attributes userName,displayName --excluded-attributes roles --filter 'userName eq "alice@example.test"' --sort-by userName --sort-order ascending --start-index 1 --count 10
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

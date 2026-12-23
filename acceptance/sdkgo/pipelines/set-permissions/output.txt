@@ -32,6 +32,18 @@
       ],
       "display_name": "[UUID][1]",
       "service_principal_name": "[UUID][1]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
     }
   ],
   "object_id": "/pipelines/[UUID][0]",
@@ -52,6 +64,18 @@
       ],
       "display_name": "[UUID][1]",
       "service_principal_name": "[UUID][1]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
     }
   ],
   "object_id": "/pipelines/[UUID][0]",
@@ -80,6 +104,18 @@ Warning: unknown field: not_a_field
       ],
       "display_name": "alpha@example.com",
       "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
     }
   ],
   "object_id": "/pipelines/[UUID][0]",

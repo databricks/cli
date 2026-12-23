@@ -86,3 +86,14 @@
     "update_mask": "instructions,"
   }
 }
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "instructions": "",
+      "name": ""
+    },
+    "update_mask": "guidelines"
+  }
+}

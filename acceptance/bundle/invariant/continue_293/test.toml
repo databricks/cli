@@ -21,6 +21,10 @@ EnvMatrixExclude.no_genie_space = ["INPUT_CONFIG=genie_space.yml.tmpl"]
 # genie_agents resource is not supported on v0.293.0
 EnvMatrixExclude.no_genie_agent = ["INPUT_CONFIG=genie_agent.yml.tmpl"]
 
+# zero_ops_agents resource is not supported on v0.293.0
+EnvMatrixExclude.no_zero_ops_agent = ["INPUT_CONFIG=zero_ops_agent.yml.tmpl"]
+EnvMatrixExclude.no_zero_ops_agent_notifications = ["INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl"]
+
 # instance_pools resource is not supported on v0.293.0
 EnvMatrixExclude.no_instance_pool = ["INPUT_CONFIG=instance_pool.yml.tmpl"]
 
@@ -49,6 +53,13 @@ EnvMatrixExclude.no_secret = ["INPUT_CONFIG=secret.yml.tmpl"]
 
 # postgres_data_apis resource is not supported on v0.293.0
 EnvMatrixExclude.no_postgres_data_api = ["INPUT_CONFIG=postgres_data_api.yml.tmpl"]
+
+# materialization_sets, mcp_services, model_provider_services and postgres_snapshot_schedules
+# resources are not supported on v0.293.0
+EnvMatrixExclude.no_materialization_set = ["INPUT_CONFIG=materialization_set.yml.tmpl"]
+EnvMatrixExclude.no_mcp_service = ["INPUT_CONFIG=mcp_service.yml.tmpl"]
+EnvMatrixExclude.no_model_provider_service = ["INPUT_CONFIG=model_provider_service.yml.tmpl"]
+EnvMatrixExclude.no_postgres_snapshot_schedule = ["INPUT_CONFIG=postgres_snapshot_schedule.yml.tmpl"]
 
 # $${...} escaping is not supported on v0.293.0: the seed deploy fails with
 # 'invalid dependency "${batch_id}", no such node ""' (issue #6480).

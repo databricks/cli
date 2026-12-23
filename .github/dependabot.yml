@@ -14,12 +14,6 @@ updates:
         patterns:
           - charm.land/*
           - github.com/charmbracelet/*
-      # The new Databricks Go SDK ships as ~100 per-service submodules under
-      # github.com/databricks/sdk-go. Bumping them individually would open one PR
-      # per submodule; group them into a single PR.
-      databricks-sdk-go:
-        patterns:
-          - github.com/databricks/sdk-go/*
       # The golang.org/x/* modules are released in lockstep and each bump pulls
       # the others in transitively (e.g. x/net requires matching x/crypto and
       # x/term). As separate PRs they all edit adjacent go.mod/go.sum lines and
@@ -30,6 +24,10 @@ updates:
     ignore:
       # Ignore Databricks Go SDK because its upgrade requires code generation
       - dependency-name: github.com/databricks/databricks-sdk-go
+      # The Go SDK update pins the github.com/databricks/sdk-go modules to a release cut
+      # from the Universe commit that .codegen/climod/ is generated from, and
+      # TestConsistentSdkGoVersions fails unless they all match one such release.
+      - dependency-name: github.com/databricks/sdk-go/*
   - package-ecosystem: "gomod"
     directory: "/tools"
     schedule:

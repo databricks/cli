@@ -1,0 +1,18 @@
+title "create with flags"
+trace $CLI account groups-v2 create --display-name analysts --external-id ext-1 --id 42 | tee LOG.analysts
+add_repl "$(jq -r .id LOG.analysts)" ANALYSTS_ID
+
+title "create with --json"
+trace $CLI account groups-v2 create --json '{"displayName": "engineers", "members": [{"value": "100", "display": "member"}], "roles": [{"value": "account_admin"}], "meta": {"resourceType": "Group"}}' | tee LOG.engineers
+add_repl "$(jq -r .id LOG.engineers)" ENGINEERS_ID
+
+title "--json sets its keys over the flags"
+trace $CLI account groups-v2 create --display-name from-flag --external-id from-flag --json '{"displayName": "from-json"}' | tee LOG.from-json
+add_repl "$(jq -r .id LOG.from-json)" FROM_JSON_ID
+
+title "an unknown field in --json warns"
+trace $CLI account groups-v2 create --json '{"displayName": "unknown", "not_a_field": true}' | tee LOG.unknown
+add_repl "$(jq -r .id LOG.unknown)" UNKNOWN_ID
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/
