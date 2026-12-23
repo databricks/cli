@@ -11,10 +11,16 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+func aiGatewaySchema(parent string) (string, bool) {
+	name, ok := strings.CutPrefix(parent, "schemas/")
+	parts := strings.Split(name, ".")
+	return name, ok && len(parts) == 2 && parts[0] != "" && parts[1] != ""
+}
+
 // Unity Catalog matches schema names case-insensitively.
 func aiGatewayPage[T any](req Request, items map[string]T) ([]T, string, *Response) {
-	parent, ok := strings.CutPrefix(req.URL.Query().Get("parent"), "schemas/")
-	if !ok || parent == "" {
+	parent, ok := aiGatewaySchema(req.URL.Query().Get("parent"))
+	if !ok {
 		err := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			"Expected parent in the form schemas/{catalog}.{schema}")
 		return nil, "", &err
@@ -74,6 +80,10 @@ func (s *FakeWorkspace) ModelProviderServicesList(req Request) Response {
 	}}
 }
 
+func skillKey(name string) string {
+	return strings.ToLower(name)
+}
+
 func skillDirectory(name string) string {
 	return "/Skills/" + strings.ReplaceAll(name, ".", "/")
 }
@@ -86,14 +96,13 @@ func (s *FakeWorkspace) SkillsCreate(req Request) Response {
 		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", err.Error())
 	}
 	query := req.URL.Query()
-	schema, ok := strings.CutPrefix(query.Get("parent"), "schemas/")
+	schema, ok := aiGatewaySchema(query.Get("parent"))
 	id := query.Get("skill_id")
-	if !ok || strings.Count(schema, ".") != 1 || id == "" ||
-		strings.ContainsAny(id, ". /%") {
+	if !ok || id == "" || strings.ContainsAny(id, ". /%") {
 		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			"Invalid skill name")
 	}
-	key := strings.ToLower(schema + "." + id)
+	key := skillKey(schema + "." + id)
 	if _, ok := s.Skills[key]; ok {
 		return apiError(http.StatusConflict, "ALREADY_EXISTS",
 			"Skill "+key+" already exists")

@@ -8,11 +8,13 @@ PROVIDER='{
   "config": {
     "provider_type": "EXTERNAL_MODEL_PROVIDER_TYPE_ANTHROPIC",
     "anthropic": {"relayed": {}},
+    "inference_table": {"parent": "schemas/main.default"},
     "allow_all_targets": true
   }
 }'
 MODEL_SERVICE='{
   "config": {
+    "inference_table": {"parent": "schemas/main.default"},
     "routing": {
       "destinations": [{
         "name": "primary",

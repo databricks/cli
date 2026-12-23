@@ -6,6 +6,9 @@
     "anthropic": {
       "relayed": {}
     },
+    "inference_table": {
+      "parent": "schemas/main.default"
+    },
     "provider_type": "EXTERNAL_MODEL_PROVIDER_TYPE_ANTHROPIC"
   },
   "create_time": "[TIMESTAMP]",

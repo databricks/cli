@@ -1,5 +1,5 @@
 
->>> [CLI] ai-gateway finalize-skill skills/main.default.reports
+>>> [CLI] ai-gateway finalize-skill skills/Main.Default.Reports
 {
   "bundle_name": "monthly-reports",
   "comment": "Monthly reports",
@@ -19,7 +19,7 @@
 >>> print_requests.py --get //unity-catalog/skills
 {
   "method": "POST",
-  "path": "/api/2.1/unity-catalog/skills/main.default.reports/finalize"
+  "path": "/api/2.1/unity-catalog/skills/Main.Default.Reports/finalize"
 }
 
 === The skill retains the published metadata
