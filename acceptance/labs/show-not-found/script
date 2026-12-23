@@ -3,10 +3,7 @@
 sethome ./home
 LABS=home/.databricks/labs/foo
 mkdir -p $LABS/lib
-cat > $LABS/lib/labs.yml <<'YML'
-name: foo
-description: installed project
-YML
+cp foo.labs.yml $LABS/lib/labs.yml
 
 trace $CLI labs show foo
 # The text template ends without a newline.
