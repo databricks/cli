@@ -193,11 +193,12 @@ func (d *decoder) quote(v any) string {
 
 // dnode is the decoded shape of a value: what the typed value does not hold.
 type dnode struct {
-	kind  Kind
-	locs  []diag.Location
-	ref   string
-	keys  map[string]*dnode
-	elems []*dnode
+	kind    Kind
+	locs    []diag.Location
+	keyLocs []diag.Location
+	ref     string
+	keys    map[string]*dnode
+	elems   []*dnode
 }
 
 // locations returns the locations of the decoded value.
@@ -205,7 +206,7 @@ func (n *dnode) locations() *Locations {
 	if n == nil {
 		return nil
 	}
-	out := &Locations{locs: n.locs}
+	out := &Locations{locs: n.locs, keyLocs: n.keyLocs}
 	for k, c := range n.keys {
 		if out.keys == nil {
 			out.keys = make(map[string]*Locations, len(n.keys))
@@ -343,6 +344,7 @@ func (d *decoder) decode(dst reflect.Value, src source, path *structpath.PathNod
 					continue
 				}
 				out.SetMapIndex(reflect.ValueOf(p.key).Convert(typ.Key()), e)
+				en.keyLocs = p.keyLocations()
 				n.keys[p.key] = en
 			}
 			dst.Set(out)
@@ -516,6 +518,7 @@ func (d *decoder) decodeStruct(dst reflect.Value, src source, path *structpath.P
 			continue
 		}
 		GetOrNewFieldByIndex(dst, index).Set(fv)
+		fn.keyLocs = p.keyLocations()
 		n.keys[p.key] = fn
 
 		// An explicitly set zero value must still serialize: add it to ForceSendFields.
@@ -715,7 +718,7 @@ func (d *decoder) decodeAny(src source, n *dnode) (any, error) {
 		out := make(map[string]any, len(pairs))
 		n.keys = make(map[string]*dnode, len(pairs))
 		for _, p := range pairs {
-			cn := &dnode{kind: p.value.kind(), locs: p.value.locations()}
+			cn := &dnode{kind: p.value.kind(), locs: p.value.locations(), keyLocs: p.keyLocations()}
 			v, err := d.decodeAny(p.value, cn)
 			if err != nil {
 				return nil, err
@@ -769,7 +772,11 @@ func (s viewSource) scalar() any {
 func (s viewSource) pairs() ([]sourcePair, error) {
 	var out []sourcePair
 	for k, c := range s.v.MapItems() {
-		out = append(out, sourcePair{key: k, value: viewSource{c}})
+		var keyLoc diag.Location
+		if locs := c.KeyLocations(); len(locs) > 0 {
+			keyLoc = locs[0]
+		}
+		out = append(out, sourcePair{key: k, keyLoc: keyLoc, value: viewSource{c}})
 	}
 	return out, nil
 }
