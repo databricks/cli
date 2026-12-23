@@ -185,11 +185,18 @@ func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *re
 	}
 
 	plannedSerializedSpace := remoteGenieSerializedSpace(entry.RemoteState)
-	var plannedEtag string
-	if genieEtagComparable(serializedSpace, plannedSerializedSpace) {
+	var plannedEtag, requestEtag string
+	if serializedSpace != "" {
 		plannedEtag, err = RemoteEtag(entry.RemoteState)
 		if err != nil {
 			return nil, fmt.Errorf("cannot update Genie space without a planned etag: %w", err)
+		}
+		// The API cannot compare an etag sent with an older serialized_space, so
+		// for one a read just before the write compares it instead.
+		if genieEtagComparable(serializedSpace, plannedSerializedSpace) {
+			requestEtag = plannedEtag
+		} else if err := r.checkGenieSpaceEtag(ctx, id, plannedEtag); err != nil {
+			return nil, err
 		}
 	}
 
@@ -200,21 +207,17 @@ func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *re
 		WarehouseId:     config.WarehouseId,
 		ParentPath:      config.ParentPath,
 		SerializedSpace: serializedSpace,
-		Etag:            plannedEtag,
+		Etag:            requestEtag,
 
 		ForceSendFields: utils.FilterFields[dashboards.GenieUpdateSpaceRequest](append(slices.Clone(genieSpaceForceSend), config.ForceSendFields...)),
 	})
 	if err != nil {
-		if plannedEtag == "" {
+		if requestEtag == "" {
 			return nil, err
 		}
 		var recovered bool
-		updateResp, recovered = recoverEtagWrite(ctx, plannedEtag, err, func(ctx context.Context) (*dashboards.GenieSpace, error) {
-			return r.client.Genie.GetSpace(ctx, dashboards.GenieGetSpaceRequest{
-				SpaceId:                id,
-				IncludeSerializedSpace: true,
-				ForceSendFields:        nil,
-			})
+		updateResp, recovered = recoverEtagWrite(ctx, requestEtag, err, func(ctx context.Context) (*dashboards.GenieSpace, error) {
+			return r.readGenieSpace(ctx, id)
 		}, func(remote *dashboards.GenieSpace) bool {
 			return genieSpaceUpdateMatches(remote, config, serializedSpace)
 		}, func(remote *dashboards.GenieSpace) bool {
@@ -234,6 +237,27 @@ func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *re
 	config.Etag = updateResp.Etag
 
 	return responseToGenieSpaceConfig(updateResp, serializedSpace), nil
+}
+
+func (r *ResourceGenieSpace) readGenieSpace(ctx context.Context, id string) (*dashboards.GenieSpace, error) {
+	return r.client.Genie.GetSpace(ctx, dashboards.GenieGetSpaceRequest{
+		SpaceId:                id,
+		IncludeSerializedSpace: true,
+		ForceSendFields:        nil,
+	})
+}
+
+// checkGenieSpaceEtag fails when the space's etag is no longer the plan's. An
+// edit made between this read and the write is not detected.
+func (r *ResourceGenieSpace) checkGenieSpaceEtag(ctx context.Context, id, plannedEtag string) error {
+	remote, err := r.readGenieSpace(ctx, id)
+	if err != nil {
+		return err
+	}
+	if remote.Etag != plannedEtag {
+		return fmt.Errorf("the Genie space changed after the plan (etag %q, the plan read %q); inspect the remote resource and run 'bundle plan' to create a fresh plan before deploying again", remote.Etag, plannedEtag)
+	}
+	return nil
 }
 
 func genieSpaceUpdateMatches(remote *dashboards.GenieSpace, desired *resources.GenieSpaceConfig, serializedSpace string) bool {
@@ -256,7 +280,37 @@ func genieSerializedSpaceMatches(remote, desired string) bool {
 	if !ok {
 		return false
 	}
+	dropEmptyGenieSections(remoteContent)
+	dropEmptyGenieSections(desiredContent)
 	return structdiff.IsEqual(desiredContent, remoteContent)
+}
+
+// dropEmptyGenieSections removes the optional sections that the export leaves
+// out when they are empty, as the API does when it compares serialized_space.
+func dropEmptyGenieSections(content map[string]any) {
+	for _, section := range []string{"config", "data_sources", "instructions"} {
+		if isEmptyJSONValue(content[section]) {
+			delete(content, section)
+		}
+	}
+}
+
+func isEmptyJSONValue(value any) bool {
+	switch v := value.(type) {
+	case nil:
+		return true
+	case []any:
+		return len(v) == 0
+	case map[string]any:
+		for _, item := range v {
+			if !isEmptyJSONValue(item) {
+				return false
+			}
+		}
+		return true
+	default:
+		return false
+	}
 }
 
 func remoteGenieSerializedSpace(remoteState any) string {
@@ -272,7 +326,7 @@ func remoteGenieSerializedSpace(remoteState any) string {
 // desired. It rejects any etag sent with a serialized_space older than its last
 // non-cosmetic export format change, and the plan reads serialized_space at the
 // current version. So a file the backend migrates on write is updated without
-// an etag, as before updates sent one.
+// an etag.
 func genieEtagComparable(desired, planned string) bool {
 	desiredVersion, ok := genieExportVersion(desired)
 	if !ok {

@@ -3,7 +3,7 @@
 Bundle "genie-space-edit-after-plan-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/genie-space-edit-after-plan-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/genie-space-edit-after-plan-[UNIQUE_NAME]/default/files...
 Created genie_spaces.my_space
-Files: 6 uploaded, 0 deleted
+Files: 7 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === An edit after saving a plan fails that plan's update and is kept
@@ -14,7 +14,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> edit_remote Analyze sales orders by date Edited in the UI
 
->>> contains.py API error_code: ABORTED run 'bundle plan' to create a fresh plan
+>>> contains.py run 'bundle plan' to create a fresh plan
 
 >>> remote_has Edited in the UI !Analyze sales orders by date
 

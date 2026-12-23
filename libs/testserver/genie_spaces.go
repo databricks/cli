@@ -186,8 +186,8 @@ func (s *FakeWorkspace) GenieSpaceUpdate(req Request) Response {
 			"Re-export the space to get an updated etag, or omit the etag to skip conflict detection.")
 	}
 	if updateReq.Etag != "" && updateReq.Etag != genieSpace.Etag {
-		return apiError(409, "ABORTED", "Space configuration has been modified since this etag was issued. "+
-			"Re-fetch the space and merge your changes, or omit the etag.")
+		return apiError(409, "ABORTED", "Space configuration has been modified since this export was taken. "+
+			"Re-export the space and merge your changes, or omit the etag to skip conflict detection.")
 	}
 
 	prev := genieSpace

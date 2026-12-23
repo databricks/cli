@@ -163,6 +163,7 @@ func TestGenieSpaceDoUpdateAlwaysSendsSerializedSpace(t *testing.T) {
 		Changes: deployplan.Changes{
 			"title": {Action: deployplan.Update, Old: "old", New: "new"},
 		},
+		RemoteState: &resources.GenieSpaceConfig{Etag: "etag-7", SerializedSpace: "{\"converge\":\"me\"}"},
 	}
 
 	m.GetMockGenieAPI().EXPECT().
@@ -170,6 +171,7 @@ func TestGenieSpaceDoUpdateAlwaysSendsSerializedSpace(t *testing.T) {
 			SpaceId:         "space-id",
 			Title:           "new",
 			SerializedSpace: "{\"converge\":\"me\"}",
+			Etag:            "etag-7",
 			ForceSendFields: []string{"Description"},
 		}).
 		Return(&dashboards.GenieSpace{
@@ -207,7 +209,7 @@ func TestGenieSpaceDoUpdateWithoutSerializedSpaceSendsNoEtag(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestGenieSpaceDoUpdateSendsNoEtagBelowPlannedExportVersion(test *testing.T) {
+func TestGenieSpaceDoUpdateChecksEtagBeforeWriteBelowPlannedExportVersion(test *testing.T) {
 	// The plan read version 2, and the API rejects an etag sent with an older
 	// serialized_space, which it migrates on write.
 	for _, serializedSpace := range []string{`{"version":1}`, `{}`} {
@@ -217,6 +219,10 @@ func TestGenieSpaceDoUpdateSendsNoEtagBelowPlannedExportVersion(test *testing.T)
 			r := (&ResourceGenieSpace{}).New(m.WorkspaceClient)
 			entry := &deployplan.PlanEntry{RemoteState: &resources.GenieSpaceConfig{Etag: "etag-7", SerializedSpace: `{"version":2,"data_sources":{}}`}}
 
+			m.GetMockGenieAPI().EXPECT().
+				GetSpace(ctx, dashboards.GenieGetSpaceRequest{SpaceId: "space-id", IncludeSerializedSpace: true}).
+				Return(&dashboards.GenieSpace{SpaceId: "space-id", Etag: "etag-7"}, nil).
+				Once()
 			m.GetMockGenieAPI().EXPECT().
 				UpdateSpace(ctx, dashboards.GenieUpdateSpaceRequest{
 					SpaceId:         "space-id",
@@ -233,6 +239,24 @@ func TestGenieSpaceDoUpdateSendsNoEtagBelowPlannedExportVersion(test *testing.T)
 			assert.Equal(t, "etag-8", config.Etag)
 		})
 	}
+}
+
+func TestGenieSpaceDoUpdateBelowPlannedExportVersionFailsOnEditSincePlan(t *testing.T) {
+	ctx := t.Context()
+	m := mocks.NewMockWorkspaceClient(t)
+	r := (&ResourceGenieSpace{}).New(m.WorkspaceClient)
+	entry := &deployplan.PlanEntry{RemoteState: &resources.GenieSpaceConfig{Etag: "etag-7", SerializedSpace: `{"version":2}`}}
+
+	// No UpdateSpace call is expected: the space changed after the plan.
+	m.GetMockGenieAPI().EXPECT().
+		GetSpace(ctx, dashboards.GenieGetSpaceRequest{SpaceId: "space-id", IncludeSerializedSpace: true}).
+		Return(&dashboards.GenieSpace{SpaceId: "space-id", Etag: "etag-8"}, nil).
+		Once()
+
+	config := &resources.GenieSpaceConfig{Title: "new", SerializedSpace: `{"version":1}`}
+	_, err := r.DoUpdate(ctx, "space-id", config, entry)
+	require.ErrorContains(t, err, "run 'bundle plan' to create a fresh plan")
+	assert.Empty(t, config.Etag)
 }
 
 func TestGenieSpaceDoUpdateWithoutPlannedEtagFails(t *testing.T) {
@@ -265,7 +289,8 @@ func TestGenieSpaceDoUpdateRecoversAppliedWrite(t *testing.T) {
 		})).
 		Return(nil, &apierr.APIError{StatusCode: http.StatusGatewayTimeout}).
 		Once()
-	// The read shows the written content in another JSON layout, and the path without /Workspace.
+	// The read shows the written content in another JSON layout without its empty
+	// config section, as the export leaves it out, and the path without /Workspace.
 	m.GetMockGenieAPI().EXPECT().
 		GetSpace(mock.Anything, dashboards.GenieGetSpaceRequest{SpaceId: "space-id", IncludeSerializedSpace: true}).
 		Return(&dashboards.GenieSpace{
@@ -273,7 +298,7 @@ func TestGenieSpaceDoUpdateRecoversAppliedWrite(t *testing.T) {
 			Title:           "new",
 			WarehouseId:     "wh",
 			ParentPath:      "/Users/me",
-			SerializedSpace: `{"config": {"sample_questions": []}, "version": 2}`,
+			SerializedSpace: `{"version": 2}`,
 			Etag:            "etag-8",
 		}, nil).
 		Once()

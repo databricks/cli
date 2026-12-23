@@ -42,9 +42,10 @@ user edit. Their updates still send the plan snapshot's etag (step 4 below), so 
 migrated etag. The etag does not cover metadata such as the title, and the API
 accepts it only with `serialized_space`, so an update without one sends no etag.
 The API also rejects an etag sent with a `serialized_space` at an older export
-version than its current one, so a file below the version the plan read, which the
-backend migrates on write, is updated without an etag and is not protected. An
-etag field alone is not a reason to enable the policy.
+version than its current one, so for a file below the version the plan read, which
+the backend migrates on write, the update instead reads the space just before the
+write and fails if its etag is no longer the plan's. An edit between that read and
+the write is not detected. An etag field alone is not a reason to enable the policy.
 
 The shared `CheckResourcesModifiedRemotely` predeploy check compares the last
 successful deployment's etag with `DoReadEtag` before scripts or uploads. `bundle plan`
