@@ -1,0 +1,19 @@
+{
+  "name": "Continuous Classic",
+  "continuous": {
+    "pause_status": "UNPAUSED"
+  },
+  "tasks": [
+    {
+      "task_key": "stream",
+      "notebook_task": {
+        "notebook_path": "/Workspace/Shared/stream"
+      },
+      "new_cluster": {
+        "spark_version": "15.4.x-scala2.12",
+        "node_type_id": "i3.xlarge",
+        "num_workers": 1
+      }
+    }
+  ]
+}

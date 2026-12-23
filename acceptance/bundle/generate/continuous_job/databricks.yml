@@ -1,0 +1,5 @@
+bundle:
+  name: continuous_job
+
+include:
+  - resources/*.yml
