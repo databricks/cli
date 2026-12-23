@@ -104,8 +104,8 @@ func (s *FakeWorkspace) ExperimentUpdate(req Request) Response {
 		}
 	}
 
-	experiment, exists := s.Experiments[updateReq.ExperimentId]
-	if !exists || experiment.Experiment.LifecycleStage == "deleted" {
+	experiment := s.activeExperiment(updateReq.ExperimentId)
+	if experiment == nil {
 		return Response{
 			StatusCode: http.StatusNotFound,
 			Body:       map[string]string{"message": fmt.Sprintf("Experiment %s not found", updateReq.ExperimentId)},
@@ -115,21 +115,19 @@ func (s *FakeWorkspace) ExperimentUpdate(req Request) Response {
 	// Update the experiment
 	if updateReq.NewName != "" {
 		if existing := s.experimentByName(updateReq.NewName); existing != nil &&
-			existing != experiment.Experiment && existing.LifecycleStage == "active" {
+			existing != experiment && existing.LifecycleStage == "active" {
 			return apiError(409, "RESOURCE_ALREADY_EXISTS", "Experiment already exists.")
 		}
-		experiment.Experiment.Name = updateReq.NewName
+		experiment.Name = updateReq.NewName
 
 		// The server modifies the value of the tag as well. Mimic that behavior
 		// in the test server as well.
-		for i := range experiment.Experiment.Tags {
-			if experiment.Experiment.Tags[i].Key == "mlflow.experiment.sourceName" {
-				experiment.Experiment.Tags[i].Value = updateReq.NewName
+		for i := range experiment.Tags {
+			if experiment.Tags[i].Key == "mlflow.experiment.sourceName" {
+				experiment.Tags[i].Value = updateReq.NewName
 			}
 		}
 	}
-
-	s.Experiments[updateReq.ExperimentId] = experiment
 
 	return Response{}
 }
@@ -180,13 +178,13 @@ func addExperimentHandlers(server *Server) {
 		if id == "" {
 			return apiError(400, "INVALID_PARAMETER_VALUE", "experiment_id is required")
 		}
-		// Bundle reads expect a deleted ID to be gone. Lists and restores
-		// still need the experiment and its runs.
-		exp, ok := req.Workspace.Experiments[id]
-		if !ok || exp.Experiment.LifecycleStage == "deleted" {
+		// The service returns deleted experiments. The fake deliberately returns
+		// 404 to preserve the deletion contract in bundle/direct/dresources.TestAll.
+		exp := req.Workspace.activeExperiment(id)
+		if exp == nil {
 			return mlflowNotFound("Experiment", id)
 		}
-		return Response{Body: exp}
+		return Response{Body: ml.GetExperimentResponse{Experiment: exp}}
 	}))
 	server.Handle("GET", base+"get-by-name", mlflowHandler(func(req Request) Response {
 		name := req.URL.Query().Get("experiment_name")
@@ -201,6 +199,14 @@ func addExperimentHandlers(server *Server) {
 	server.Handle("POST", base+"set-experiment-tag", mlflowJSON(setExperimentTag))
 	server.Handle("GET", base+"list", mlflowHandler(listExperiments))
 	server.Handle("POST", base+"search", mlflowJSON(searchExperiments))
+}
+
+func (s *FakeWorkspace) activeExperiment(id string) *ml.Experiment {
+	exp := s.Experiments[id].Experiment
+	if exp == nil || exp.LifecycleStage != "active" {
+		return nil
+	}
+	return exp
 }
 
 func (s *FakeWorkspace) experimentByName(name string) *ml.Experiment {
@@ -248,8 +254,8 @@ func (s *FakeWorkspace) setExperimentStage(id, stage string) Response {
 }
 
 func setExperimentTag(req Request, tag ml.SetExperimentTag) Response {
-	exp := req.Workspace.Experiments[tag.ExperimentId].Experiment
-	if exp == nil || exp.LifecycleStage == "deleted" {
+	exp := req.Workspace.activeExperiment(tag.ExperimentId)
+	if exp == nil {
 		return mlflowNotFound("Experiment", tag.ExperimentId)
 	}
 	exp.Tags = setMLflowTag(exp.Tags, ml.ExperimentTag{Key: tag.Key, Value: tag.Value})

@@ -33,7 +33,7 @@ func addIssueHandlers(server *Server) {
 func createIssue(req Request, issue ml.Issue) Response {
 	s := req.Workspace
 	expID := req.Vars["experiment"]
-	if _, ok := s.Experiments[expID]; !ok {
+	if s.activeExperiment(expID) == nil {
 		return mlflowNotFound("Experiment", expID)
 	}
 	if issue.Title == "" || issue.Severity == "" {
@@ -90,7 +90,7 @@ func deleteIssue(req Request) Response {
 
 func searchIssues(req Request, body ml.SearchIssuesRequest) Response {
 	expID := req.Vars["experiment"]
-	if _, ok := req.Workspace.Experiments[expID]; !ok {
+	if req.Workspace.activeExperiment(expID) == nil {
 		return mlflowNotFound("Experiment", expID)
 	}
 	if len(body.Categories) > 0 || len(body.TagFilters) > 0 {
@@ -137,7 +137,7 @@ func searchIssues(req Request, body ml.SearchIssuesRequest) Response {
 func detectIssues(req Request, body ml.DetectIssuesRequest) Response {
 	s := req.Workspace
 	expID := req.Vars["experiment"]
-	if _, ok := s.Experiments[expID]; !ok {
+	if s.activeExperiment(expID) == nil {
 		return mlflowNotFound("Experiment", expID)
 	}
 	if len(body.TraceIds) > 0 && body.FilterString != "" {
