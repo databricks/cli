@@ -1311,8 +1311,8 @@ func (p *modularPlanner) fieldByGo(schema, goName string) *sdkgo.Field {
 	return nil
 }
 
-// KD-43 and KD-44 cover the fields missing from jobs list-runs --expand-tasks.
-// They block making the modular SDK the default for jobs.
+// missingListRunsField reports whether walk can skip a missing response field
+// covered by KD-43 or KD-44 when planning jobs list-runs for the modular SDK.
 func missingListRunsField(schema, path string) bool {
 	switch schema {
 	case "jobs/v2.ForEachTask":

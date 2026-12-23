@@ -207,7 +207,8 @@ type ModularFlagJSON struct {
 
 	Name string
 
-	// Kind mirrors FlagKind. ArgType is the FlagSet method of a value flag.
+	// Kind is "ptr", "value", "enum", "int-ptr", "timestamp" or "oneof-bool".
+	// ArgType is the FlagSet method of a value flag.
 	Kind    string
 	ArgType string
 
