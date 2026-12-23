@@ -195,7 +195,7 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 	// Same topology as cloud, with the testserver as the upstream. Both servers see
 	// the same requests, so only the proxy records and logs.
 	if isTruePtr(config.Proxy) {
-		upstream, hosts := startLocalServer(t, config.Server, false, false, nil, outputDir, faultRun)
+		upstream, hosts := startLocalServer(t, config.Server, false, false, nil, outputDir, faultRun, isTruePtr(config.JobTaskRuntime))
 		host := startProxyServer(t, &sdkconfig.Config{
 			Host:  upstream,
 			Token: token,
@@ -209,9 +209,9 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 		return cfg, testUser, strconv.Itoa(testserver.TestWorkspaceID), hosts
 	}
 
-	// If we are not recording requests, and no custom server stubs are configured,
-	// use the default shared server.
-	if len(config.Server) == 0 && !recordRequests {
+	// If we are not recording requests, no custom server stubs are configured, and the
+	// server needs no per-test settings, use the default shared server.
+	if len(config.Server) == 0 && !recordRequests && !isTruePtr(config.JobTaskRuntime) {
 		if faultRun != nil {
 			faultRun.AttachShared(t, defaultServer, token)
 		}
@@ -225,7 +225,7 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 
 	// Default case. Start a dedicated local server for the test with the server stubs configured
 	// as overrides.
-	host, hosts := startLocalServer(t, config.Server, recordRequests, logRequests, config.IncludeRequestHeaders, outputDir, faultRun)
+	host, hosts := startLocalServer(t, config.Server, recordRequests, logRequests, config.IncludeRequestHeaders, outputDir, faultRun, isTruePtr(config.JobTaskRuntime))
 	cfg := &sdkconfig.Config{
 		Host:  host,
 		Token: token,
@@ -650,8 +650,10 @@ func startLocalServer(t *testing.T,
 	includeHeaders []string,
 	outputDir string,
 	faultRun *FaultRun,
+	jobTaskRuntime bool,
 ) (string, map[string]string) {
 	s := testserver.New(t)
+	s.JobTaskRuntime = jobTaskRuntime
 
 	// Outside fault mode, the server keeps no request faults, so it doesn't name every request.
 	planned := false
