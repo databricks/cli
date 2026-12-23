@@ -1,5 +1,5 @@
 
-=== deploy with the name quoted as the number 2024.10 is formatted
+=== deploy with the name quoted as earlier versions formatted 2024.10
 
 >>> [CLI] bundle deploy
 Bundle "2024.1" path: /Workspace/Users/[USERNAME]/.bundle/2024.1/default
@@ -8,28 +8,58 @@ Created jobs.my_job
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle summary -o json | gron.py | grep 'workspace.root_path'
+>>> [CLI] bundle summary -o json
 json.workspace.root_path = "/Workspace/Users/[USERNAME]/.bundle/2024.1/default";
 
-=== the unquoted number deploys to the same root
-
->>> [CLI] bundle summary -o json | gron.py | grep 'workspace.root_path'
-json.workspace.root_path = "/Workspace/Users/[USERNAME]/.bundle/2024.1/default";
-
->>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+=== the unquoted number would move the deployed bundle, so deploy fails
 
 >>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/2024.1/default/files...
-Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Error: the bundle would move to a new workspace path because unquoted numbers are now kept as written
+  in databricks.yml:2:9
 
->>> print_requests.py //jobs/reset | jq -c '.body.new_settings.deployment | {metadata_file_path}'
+This bundle is deployed at /Workspace/Users/[USERNAME]/.bundle/2024.1/default, where earlier CLI versions put it. This version keeps unquoted numbers as written, which moves the bundle to /Workspace/Users/[USERNAME]/.bundle/2024.10/default, where no deployment exists yet.
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace list "/Workspace/Users/[USERNAME]/.bundle" -o json | jq -c '.[] | .path'
-"/Workspace/Users/[USERNAME]/.bundle/2024.1"
+The unquoted numbers that move it:
+  bundle.name: 2024.10, which earlier versions read as "2024.1"
 
-=== a fresh checkout finds the state
+To keep using the existing deployment, quote each number as earlier versions read it: "2024.1". To deploy a new copy at the new path and leave the existing one as it is, quote each number as written: "2024.10".
+
+
+=== a fresh checkout fails too, instead of deploying a second copy
+
+>>> [CLI] bundle plan
+Error: the bundle would move to a new workspace path because unquoted numbers are now kept as written
+  in databricks.yml:2:9
+
+This bundle is deployed at /Workspace/Users/[USERNAME]/.bundle/2024.1/default, where earlier CLI versions put it. This version keeps unquoted numbers as written, which moves the bundle to /Workspace/Users/[USERNAME]/.bundle/2024.10/default, where no deployment exists yet.
+
+The unquoted numbers that move it:
+  bundle.name: 2024.10, which earlier versions read as "2024.1"
+
+To keep using the existing deployment, quote each number as earlier versions read it: "2024.1". To deploy a new copy at the new path and leave the existing one as it is, quote each number as written: "2024.10".
+
+
+=== quoted as earlier versions read it, the bundle stays where it is deployed
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== quoted as written, a fresh checkout deploys a new copy
+
+>>> [CLI] bundle plan
+create jobs.my_job
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+=== an unquoted name with no deployment yet is used as written
+
+>>> [CLI] bundle deploy
+Bundle "2025.10" path: /Workspace/Users/[USERNAME]/.bundle/2025.10/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/2025.10/default/files...
+Created jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle -o json
+"/Workspace/Users/[USERNAME]/.bundle/2024.1"
+"/Workspace/Users/[USERNAME]/.bundle/2025.10"
