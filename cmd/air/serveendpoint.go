@@ -413,7 +413,7 @@ func checkTookCommand(ctx context.Context, e *endpointAPI, name string, entity s
 	}
 	endpoint, err := e.read(ctx, name)
 	if err != nil {
-		return fmt.Errorf("endpoint %s took the request, but air serve couldn't read it back to check engine.command: %w", stripControl(name), err)
+		return fmt.Errorf("endpoint %s took the request, but air serve couldn't read it back to check engine.command: %w", textutil.EscapeControlOneLine(name), err)
 	}
 	// What the endpoint took is its pending config while it updates, and its current
 	// config once it serves it.
@@ -440,7 +440,7 @@ func servesAsRegistered(served []observedEntity, entity servedEntity) bool {
 // errCommandLeftOut says that the endpoint named name took entity without its
 // command. The same request would meet the same answer, so it isn't retryable.
 func errCommandLeftOut(name string, entity servedEntity) error {
-	return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s took version %s of %s without engine.command: Model Serving left the command out, as it does in a workspace that doesn't replace a registered command yet, so the endpoint is set to start the command the version was registered with. Run air serve without engine to keep that, or register a version with the command you want and serve it without engine", stripControl(name), entity.EntityVersion, entity.EntityName))
+	return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s took version %s of %s without engine.command: Model Serving left the command out, as it does in a workspace that doesn't replace a registered command yet, so the endpoint is set to start the command the version was registered with. Run air serve without engine to keep that, or register a version with the command you want and serve it without engine", textutil.EscapeControlOneLine(name), entity.EntityVersion, entity.EntityName))
 }
 
 // checkEndpoint fails when air serve won't make endpoint serve entity: it serves
