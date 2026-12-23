@@ -26,8 +26,6 @@ const (
 var errPermissionsNotRead = errors.New("permissions were not read")
 
 // isJobRunAsPath reports whether path is a job's run_as or one of its keys.
-// Unlike other backend defaults, these are synced when the config lacks them:
-// the keys always, the whole object only as decided by skipJobRunAs.
 func isJobRunAsPath(path string) bool {
 	return matchPattern(jobRunAsPattern, path) || matchPattern(jobRunAsChildPattern, path)
 }
@@ -41,7 +39,8 @@ var appScalingPatterns = []string{
 }
 
 // isSyncedBackendDefault reports whether path is a backend default that is synced when the
-// config lacks it: a job's run_as or one of its keys, or an app's scaling field.
+// config lacks it, unlike other backend defaults: an app's scaling field, or a job's run_as
+// key always and the whole run_as object only as decided by skipJobRunAs.
 func isSyncedBackendDefault(path string) bool {
 	if isJobRunAsPath(path) {
 		return true
