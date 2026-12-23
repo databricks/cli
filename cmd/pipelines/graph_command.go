@@ -90,18 +90,18 @@ func newGraphResult(g *pipelineGraph, selection *graphSelection) graphResult {
 	return result
 }
 
-// graphWalk visits the nodes reachable from a start node, following Inputs
-// (upstream) or Outputs (downstream), up to maxDepth levels; 0 means no limit.
+// graphWalk visits the nodes reachable from a start node, following upstream
+// or downstream neighbors, up to maxDepth levels; 0 means no limit.
 type graphWalk struct {
 	upstream bool
 	maxDepth int
 }
 
-func (w graphWalk) next(n *graphNode) []graphEdge {
+func (w graphWalk) next(n *graphNode) []*graphNode {
 	if w.upstream {
-		return n.Inputs
+		return n.Upstream
 	}
-	return n.Outputs
+	return n.Downstream
 }
 
 func (w graphWalk) withinDepth(depth int) bool {
@@ -122,13 +122,13 @@ func (w graphWalk) nodes(start *graphNode) []reachedNode {
 	for depth := 1; len(level) > 0 && w.withinDepth(depth); depth++ {
 		var nextLevel []*graphNode
 		for _, n := range level {
-			for _, e := range w.next(n) {
-				if seen[e.Node] {
+			for _, child := range w.next(n) {
+				if seen[child] {
 					continue
 				}
-				seen[e.Node] = true
-				reached = append(reached, reachedNode{node: e.Node, depth: depth})
-				nextLevel = append(nextLevel, e.Node)
+				seen[child] = true
+				reached = append(reached, reachedNode{node: child, depth: depth})
+				nextLevel = append(nextLevel, child)
 			}
 		}
 		level = nextLevel
@@ -202,7 +202,7 @@ func (w graphWalk) writeChildren(sb *strings.Builder, n *graphNode, prefix strin
 	if !w.withinDepth(depth) {
 		return
 	}
-	children := distinctNodes(w.next(n))
+	children := w.next(n)
 	for i, child := range children {
 		branch, indent := "├── ", "│   "
 		if i == len(children)-1 {
@@ -228,7 +228,7 @@ func writeSelectionList(out io.Writer, s graphSelection, empty string) error {
 	if len(s.visits) == 1 {
 		// The walk doesn't revisit the start node, so a flow that reads and
 		// writes it reaches nothing else.
-		if slices.ContainsFunc(s.start.Inputs, func(e graphEdge) bool { return e.Node == s.start }) {
+		if slices.Contains(s.start.Upstream, s.start) {
 			empty = fmt.Sprintf("Only a cycle: %s reads itself.", s.start.Name)
 		}
 		_, err := fmt.Fprintln(out, empty)

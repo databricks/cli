@@ -71,11 +71,13 @@ func TestBuildPipelineGraph(t *testing.T) {
 	assert.Equal(t, []string{"main.s.a", "main.s.a", "main.s.b", "main.s.c"}, nodeNames(g.Nodes))
 	assert.Equal(t, nodeKindDataset, a.Kind)
 	assert.Equal(t, nodeKindSink, sink.Kind)
-	assert.Equal(t, []graphEdge{{Flow: "main.s.b", Node: a}}, b.Inputs)
-	assert.Equal(t, []graphEdge{{Flow: "to_sink", Node: b}}, sink.Inputs)
-	assert.Equal(t, []graphEdge{{Flow: "main.s.b", Node: b}}, a.Outputs)
-	assert.Empty(t, sink.Outputs)
-	assert.Empty(t, c.Inputs)
+	assert.Equal(t, []graphResultEdge{
+		{Source: b.Name, Target: sink.Name, TargetKind: nodeKindSink, Flow: "to_sink"},
+		{Source: a.Name, Target: b.Name, TargetKind: nodeKindDataset, Flow: "main.s.b"},
+	}, newGraphResult(g, nil).Edges)
+	assert.Equal(t, []reachedNode{{node: b, depth: 1}, {node: sink, depth: 2}}, (graphWalk{}).nodes(a))
+	assert.Empty(t, (graphWalk{}).nodes(sink))
+	assert.Empty(t, c.inputNames())
 	// One truncated read, the lost flow's output and its two reads, and the old
 	// flow's missing output.
 	assert.Equal(t, 5, g.UnresolvedReferences)
@@ -396,7 +398,7 @@ func TestFetchPipelineGraphLastRunReadsMorePagesAndSkipsTestRuns(t *testing.T) {
 	assert.Empty(t, g.SkippedUpdates)
 }
 
-func TestDistinctNodesDropsRepeatedPairs(t *testing.T) {
+func TestGraphNeighborsDropRepeatedPairs(t *testing.T) {
 	// Two flows write b from a, and one writes b from c; sorting puts the
 	// repeated pair next to each other.
 	g := buildPipelineGraph("p", "u", []pipelines.GraphElement{
@@ -408,7 +410,11 @@ func TestDistinctNodesDropsRepeatedPairs(t *testing.T) {
 		flowElement("b1", "b", "a"),
 	})
 	b := mustFindNode(t, g, "b")
-	assert.Len(t, b.Inputs, 3)
+	assert.Equal(t, []graphResultEdge{
+		{Source: "a", Target: "b", TargetKind: nodeKindDataset, Flow: "b1"},
+		{Source: "a", Target: "b", TargetKind: nodeKindDataset, Flow: "b2"},
+		{Source: "c", Target: "b", TargetKind: nodeKindDataset, Flow: "b3"},
+	}, newGraphResult(g, nil).Edges)
 	assert.Equal(t, []string{"a", "c"}, b.inputNames())
-	assert.Equal(t, []string{"b"}, nodeNames(distinctNodes(mustFindNode(t, g, "a").Outputs)))
+	assert.Equal(t, []string{"b"}, nodeNames((graphWalk{}).next(mustFindNode(t, g, "a"))))
 }

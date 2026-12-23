@@ -76,10 +76,10 @@ type graphNode struct {
 	// For sinks.
 	Format string
 
-	// Edges from the flows that write to this node (upstream) and the flows
-	// that read it (downstream).
-	Inputs  []graphEdge
-	Outputs []graphEdge
+	// Every labeled input is retained for JSON; neighbors are distinct nodes.
+	Inputs     []graphEdge
+	Upstream   []*graphNode
+	Downstream []*graphNode
 }
 
 type graphEdge struct {
@@ -119,22 +119,10 @@ func (n *graphNode) displayType() string {
 // inputNames returns the distinct names this node reads from, sorted.
 func (n *graphNode) inputNames() []string {
 	var names []string
-	for _, in := range distinctNodes(n.Inputs) {
+	for _, in := range n.Upstream {
 		names = append(names, in.Name)
 	}
 	return names
-}
-
-// distinctNodes drops repeated nodes: several flows can connect the same
-// pair. Edges are sorted by node, so repeats are adjacent.
-func distinctNodes(edges []graphEdge) []*graphNode {
-	var nodes []*graphNode
-	for i, e := range edges {
-		if i == 0 || e.Node != edges[i-1].Node {
-			nodes = append(nodes, e.Node)
-		}
-	}
-	return nodes
 }
 
 // buildPipelineGraph links datasets and sinks through the flows that write
@@ -198,14 +186,19 @@ func buildPipelineGraph(pipelineId, updateId string, elements []pipelines.GraphE
 				continue
 			}
 			target.Inputs = append(target.Inputs, graphEdge{Flow: f.Identifier, Node: source})
-			source.Outputs = append(source.Outputs, graphEdge{Flow: f.Identifier, Node: target})
 		}
 	}
 
 	slices.SortFunc(g.Nodes, compareNodes)
 	for _, n := range g.Nodes {
 		slices.SortFunc(n.Inputs, compareEdges)
-		slices.SortFunc(n.Outputs, compareEdges)
+		// Sorted targets and inputs put both neighbor lists in name/kind order.
+		for i, in := range n.Inputs {
+			if i == 0 || in.Node != n.Inputs[i-1].Node {
+				n.Upstream = append(n.Upstream, in.Node)
+				in.Node.Downstream = append(in.Node.Downstream, n)
+			}
+		}
 	}
 	return g
 }
