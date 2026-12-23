@@ -37,8 +37,8 @@ that the change needs. Review the combined diff against `BASE` once and don't
 ask for a split. When the description doesn't name the source PR, a
 `(cherry picked from commit <sha>)` line in a commit message marks a
 cherry-pick; ask which PR it comes from. Form your own view before reading
-the source PR's threads, then skip only asks settled there by a fix this PR
-carries or by a reply the maintainers accepted.
+the source PR's threads, then skip an ask settled there only when `TARGET`
+has its fix or the reason the maintainers accepted still holds at `TARGET`.
 
 If the description names a stacked follow-up PR, search its whole diff for
 the symbols this change adds. It shows what the new code is for: use it to
