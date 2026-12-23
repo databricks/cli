@@ -24,8 +24,8 @@ func addLoggedModelHandlers(server *Server) {
 
 func createLoggedModel(req Request, body ml.CreateLoggedModelRequest) Response {
 	s := req.Workspace
-	exp := s.Experiments[body.ExperimentId].Experiment
-	if exp == nil || exp.LifecycleStage != "active" {
+	exp := s.activeExperiment(body.ExperimentId)
+	if exp == nil {
 		return mlflowNotFound("Active experiment", body.ExperimentId)
 	}
 	if body.SourceRunId != "" {

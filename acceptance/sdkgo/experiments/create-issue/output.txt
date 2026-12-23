@@ -18,6 +18,11 @@
 >>> musterr [CLI] experiments create-issue experiments/[ID] Retry LOW --issue-id iss-[HEX_ID]
 Error: Issue already exists.
 
+>>> [CLI] experiments delete-experiment [ID]
+
+>>> musterr [CLI] experiments create-issue experiments/[ID] New issue LOW
+Error: Experiment [ID] not found.
+
 === Recorded requests
 
 >>> print_requests.py --get //mlflow
@@ -43,5 +48,20 @@ Error: Issue already exists.
   "body": {
     "severity": "LOW",
     "title": "Retry"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/delete",
+  "body": {
+    "experiment_id": "[ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/[ID]/issues",
+  "body": {
+    "severity": "LOW",
+    "title": "New issue"
   }
 }

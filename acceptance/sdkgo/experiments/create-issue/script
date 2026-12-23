@@ -7,5 +7,8 @@ trace $CLI experiments create-issue "experiments/$EXP" "Slow response" HIGH \
 trace musterr $CLI experiments create-issue "experiments/$EXP" "Retry" LOW \
     --issue-id "$ID"
 
+trace $CLI experiments delete-experiment "$EXP"
+trace musterr $CLI experiments create-issue "experiments/$EXP" "New issue" LOW
+
 title "Recorded requests"
 trace print_requests.py --get //mlflow

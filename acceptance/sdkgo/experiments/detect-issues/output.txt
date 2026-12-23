@@ -19,6 +19,11 @@
   }
 }
 
+>>> [CLI] experiments delete-experiment [ID][0]
+
+>>> musterr [CLI] experiments detect-issues experiments/[ID][0]
+Error: Experiment [ID][0] not found.
+
 === Recorded requests
 
 >>> print_requests.py --get //mlflow
@@ -39,4 +44,16 @@
     "idempotency_token": "batch1",
     "sql_warehouse_id": "abc123"
   }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/delete",
+  "body": {
+    "experiment_id": "[ID][0]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/[ID][0]/issues:detect",
+  "body": {}
 }

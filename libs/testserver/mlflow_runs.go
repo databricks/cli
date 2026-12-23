@@ -15,9 +15,11 @@ import (
 // independent of the caller's start_time and end_time.
 type mlflowRun struct {
 	ml.Run
-	history []ml.Metric
-	// The classic SDK accepts model outputs but omits them from ml.Run.
-	outputs   []ml.ModelOutput
+	// The classic SDK omits the outputs field of MLflow's Run message.
+	Outputs struct {
+		ModelOutputs []ml.ModelOutput `json:"model_outputs"`
+	} `json:"outputs,omitzero"`
+	history   []ml.Metric
 	createdAt int64
 	deletedAt int64
 }
@@ -47,8 +49,8 @@ func addMLflowRunHandlers(server *Server) {
 
 func createMLflowRun(req Request, body ml.CreateRun) Response {
 	s := req.Workspace
-	exp := s.Experiments[body.ExperimentId].Experiment
-	if exp == nil || exp.LifecycleStage != "active" {
+	exp := s.activeExperiment(body.ExperimentId)
+	if exp == nil {
 		return mlflowNotFound("Active experiment", body.ExperimentId)
 	}
 	id := nextDashboardID()
@@ -83,7 +85,7 @@ func getMLflowRun(req Request) Response {
 	if run == nil {
 		return mlflowNotFound("Run", id)
 	}
-	return Response{Body: ml.GetRunResponse{Run: &run.Run}}
+	return Response{Body: map[string]*mlflowRun{"run": run}}
 }
 
 func searchMLflowRuns(req Request, body ml.SearchRuns) Response {
@@ -335,7 +337,7 @@ func logOutputs(req Request, body ml.LogOutputsRequest) Response {
 			return mlflowNotFound("Logged model", output.ModelId)
 		}
 	}
-	run.outputs = append(run.outputs, body.Models...)
+	run.Outputs.ModelOutputs = append(run.Outputs.ModelOutputs, body.Models...)
 	return Response{}
 }
 

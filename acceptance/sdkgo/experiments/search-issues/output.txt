@@ -30,6 +30,11 @@
   }
 ]
 
+>>> [CLI] experiments delete-experiment [ID]
+
+>>> musterr [CLI] experiments search-issues experiments/[ID]
+Error: Experiment [ID] not found.
+
 === Recorded requests
 
 >>> print_requests.py --get //mlflow
@@ -55,4 +60,16 @@
     "sort_order": "ASCENDING",
     "view": "FULL"
   }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/delete",
+  "body": {
+    "experiment_id": "[ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/[ID]/issues:search",
+  "body": {}
 }
