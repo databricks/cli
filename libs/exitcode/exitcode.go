@@ -121,16 +121,15 @@ func (e *joinedError) Unwrap() []error { return e.errs }
 // Joined returns the failures that Join joined, when err's chain reaches them before a usage error marks it, and nil
 // otherwise.
 func Joined(err error) []error {
-	for err != nil {
-		switch e := err.(type) {
-		case *usageError:
-			return nil
-		case *joinedError:
-			return e.errs
-		}
-		err = errors.Unwrap(err)
+	joined, ok := errors.AsType[*joinedError](err)
+	if !ok {
+		return nil
 	}
-	return nil
+	// A usage error whose chain holds the join marks it as a whole.
+	if usage, ok := errors.AsType[*usageError](err); ok && errors.Is(usage, joined) {
+		return nil
+	}
+	return joined.errs
 }
 
 // Lowest returns the lowest code that classify gives the errors, as for logged diagnostics: the status does not
