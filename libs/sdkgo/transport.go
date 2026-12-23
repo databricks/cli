@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -110,6 +111,21 @@ func exchangeFrom(ctx context.Context) *exchange {
 	return ctx.Value(exchangeKey{}).(*exchange)
 }
 
+type listFieldsKey struct{}
+
+type listFields struct {
+	query url.Values
+	page  *json.RawMessage
+}
+
+// WithListFields adds query parameters missing from an SDK list request.
+// If page is set, each request stores its JSON there before the iterator yields.
+func WithListFields(
+	ctx context.Context, query url.Values, page *json.RawMessage,
+) context.Context {
+	return context.WithValue(ctx, listFieldsKey{}, listFields{query: query, page: page})
+}
+
 // transport is the transport of sdk-go's HTTP client.
 type transport struct {
 	api *httpclient.ApiClient
@@ -146,15 +162,28 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// classic call, to make the classic error for a body that isn't JSON; sdk-go then decodes
 	// the bytes it read. Any other response it hands back undecoded: the unread stream, or a
 	// reader over the bytes of a JSON response.
+	fields, _ := ctx.Value(listFieldsKey{}).(listFields)
 	var body io.ReadCloser
 	if ex.asksForJSON {
-		opts = append(opts, httpclient.WithResponseUnmarshal(new(json.RawMessage)))
+		if fields.page == nil {
+			fields.page = new(json.RawMessage)
+		}
+		opts = append(opts, httpclient.WithResponseUnmarshal(fields.page))
 	} else {
 		opts = append(opts, httpclient.WithResponseUnmarshal(&body))
 	}
 	// A classic call passes a path, so the classic client's request leaves its Host empty,
 	// which the classic request log shows.
-	err = t.api.Do(ctx, req.Method, req.URL.RequestURI(), opts...)
+	u := req.URL
+	if len(fields.query) > 0 {
+		// Preserve the SDK's pagination parameters without mutating the request.
+		pageURL := *u
+		query := u.Query()
+		maps.Copy(query, fields.query)
+		pageURL.RawQuery = query.Encode()
+		u = &pageURL
+	}
+	err = t.api.Do(ctx, req.Method, u.RequestURI(), opts...)
 	// The classic client's transport closes a stream it sends, but no one closes one it never
 	// sends, as when waiting for the rate limit fails.
 	if ex.stream != nil && !ex.sent {

@@ -272,6 +272,7 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"cluster-policies get",
 		"cluster-policies list",
 		"clusters change-owner",
+		"clusters list",
 		"clusters list-zones",
 		"compute-migrations approve-migration-execution",
 		"compute-migrations approve-migration-translation",

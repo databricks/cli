@@ -1931,6 +1931,22 @@ func TestPlanNeedsAModularOverrideHook(t *testing.T) {
 	assert.Empty(t, reason)
 }
 
+func TestListOverrideSuppliesOnlyItsResponseField(t *testing.T) {
+	p := testPlanner()
+	m := listWidgets()
+	s := testService(m)
+	p.classic["compute.Widget"].Fields["source"] = &clijson.SchemaFieldJSON{}
+
+	_, reason := p.planCall(s, m, []string{"widgets[*].source"})
+	require.Empty(t, reason)
+	_, reason = p.planPrompt(s)
+	assert.Contains(t, string(reason), "response field widgets[*].source")
+
+	p.classic["compute.Widget"].Fields["state"] = &clijson.SchemaFieldJSON{}
+	_, reason = p.planCall(s, m, []string{"widgets[*].source"})
+	assert.Contains(t, string(reason), "response field widgets[*].state")
+}
+
 // The classic SDK's Jobs.Get reads every page of a job, which sdk-go's GetJob doesn't.
 func TestPlanKeepsAReadThatTheClassicSDKPagesClassic(t *testing.T) {
 	m := getWidget()

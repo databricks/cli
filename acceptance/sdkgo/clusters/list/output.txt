@@ -1,0 +1,137 @@
+
+>>> [CLI] clusters list
+ID    Name    State
+1234  first   RUNNING
+5678  second  TERMINATED
+9012          PENDING
+
+>>> [CLI] clusters list -o json
+[
+  {
+    "cluster_id": "1234",
+    "cluster_name": "first",
+    "cluster_source": "UI",
+    "state": "RUNNING"
+  },
+  {
+    "cluster_id": "5678",
+    "cluster_name": "second",
+    "state": "TERMINATED"
+  },
+  {
+    "cluster_id": "9012",
+    "cluster_source": "JOB",
+    "state": "PENDING"
+  }
+]
+
+>>> [CLI] clusters list --is-pinned
+ID    Name    State
+1234  first   RUNNING
+5678  second  TERMINATED
+9012          PENDING
+
+>>> [CLI] clusters list --is-pinned=false
+ID    Name    State
+1234  first   RUNNING
+5678  second  TERMINATED
+9012          PENDING
+
+>>> [CLI] clusters list --policy-id policy-1
+ID    Name    State
+1234  first   RUNNING
+5678  second  TERMINATED
+9012          PENDING
+
+>>> [CLI] clusters list --cluster-sources UI,API
+ID    Name    State
+1234  first   RUNNING
+5678  second  TERMINATED
+9012          PENDING
+
+>>> [CLI] clusters list --cluster-states RUNNING,TERMINATED
+ID    Name    State
+1234  first   RUNNING
+5678  second  TERMINATED
+9012          PENDING
+
+>>> [CLI] clusters list --cluster-sources UI --cluster-sources JOB --page-size 2
+ID    Name    State
+1234  first   RUNNING
+5678  second  TERMINATED
+9012          PENDING
+
+>>> [CLI] clusters list --cluster-states PENDING --cluster-states RUNNING --limit 1
+ID    Name   State
+1234  first  RUNNING
+
+=== Recorded requests
+
+>>> print_requests.py --get //clusters
+{
+  "method": "GET",
+  "path": "/api/2.1/clusters/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/clusters/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/clusters/list",
+  "q": {
+    "filter_by.is_pinned": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/clusters/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/clusters/list",
+  "q": {
+    "filter_by.policy_id": "policy-1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/clusters/list",
+  "q": {
+    "filter_by.cluster_sources": [
+      "UI",
+      "API"
+    ]
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/clusters/list",
+  "q": {
+    "filter_by.cluster_states": [
+      "RUNNING",
+      "TERMINATED"
+    ]
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/clusters/list",
+  "q": {
+    "filter_by.cluster_sources": [
+      "UI",
+      "JOB"
+    ],
+    "page_size": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/clusters/list",
+  "q": {
+    "filter_by.cluster_states": [
+      "PENDING",
+      "RUNNING"
+    ]
+  }
+}

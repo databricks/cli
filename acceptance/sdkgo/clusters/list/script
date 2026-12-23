@@ -1,0 +1,12 @@
+trace $CLI clusters list
+trace $CLI clusters list -o json
+trace $CLI clusters list --is-pinned
+trace $CLI clusters list --is-pinned=false
+trace $CLI clusters list --policy-id policy-1
+trace $CLI clusters list --cluster-sources UI,API
+trace $CLI clusters list --cluster-states RUNNING,TERMINATED
+trace $CLI clusters list --cluster-sources UI --cluster-sources JOB --page-size 2
+trace $CLI clusters list --cluster-states PENDING --cluster-states RUNNING --limit 1
+
+title "Recorded requests"
+trace print_requests.py --get //clusters

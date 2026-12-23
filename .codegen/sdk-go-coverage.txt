@@ -426,7 +426,7 @@ clusters get-permissions: classic-only: no sdk-go method for GET /api/2.0/permis
 clusters get: classic-only: response field cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters list-node-types: classic-only: the override hook in overrides.go has no modular counterpart
 clusters list-zones: modular
-clusters list: classic-only: the override hook in overrides.go has no modular counterpart
+clusters list: modular
 clusters permanent-delete: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters pin: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters resize: classic-only: flag --num-workers sets a member of a oneof
