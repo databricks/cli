@@ -218,18 +218,19 @@ and `batches`.
 these three lists, ranges of one kind that follow each other are merged, and an
 empty list is omitted. Records are numbered from 1 in input order; this is not
 the line number. A failure before the records are read (an argument, profile
-or parse error) has no `records`. For a multi-batch write failure,
-`batches` lists each failed batch with its 1-based batch number, inclusive
-record range, exit code, outcome and the same message printed to stderr.
+or parse error) has no `records`.
 
-`failed_outcome` says what happened to a failed batch:
+For a write failure, of one batch or many, `batches` lists each failed batch
+with its 1-based batch number, inclusive record range, exit code, outcome and
+message. For a single batch, the entry has the same exit code and message as
+the error. For more batches, the message is the batch error line printed to
+stderr.
+
+Each batch's `outcome` says what happened to it:
 
 - `not_sent`: the batch never left the CLI, for example the token was refused.
 - `rejected`: the batch was not written.
 - `unknown`: the batch may or may not have been written.
-
-`failed_outcome` is omitted when failed batches have different outcomes. Each
-batch's `outcome` is `not_sent`, `rejected` or `unknown`.
 
 `records.maybe_duplicated` lists the range of each batch that may have been
 written more than once, including failed batches; these ranges are not merged.
@@ -245,7 +246,6 @@ Example for exit 16, with the same failure as the Delivery section:
     "records": {
       "written": [[1, 2], [5, 5]],
       "failed": [[3, 4]],
-      "failed_outcome": "unknown",
       "maybe_duplicated": [[3, 4]]
     },
     "batches": [
