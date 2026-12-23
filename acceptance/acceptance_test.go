@@ -253,7 +253,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	// github.com/databricks/databricks-sdk-go/useragent/agent.go and
 	// listKnownMetaHarnesses() in useragent/meta_harness.go,
 	// plus the AGENT and AI_AGENT generic fallbacks and the CLI's own
-	// AIDEVKIT_HOME detection override.
+	// AIDEVKIT_HOME detection override and the GENIE_HOME Genie Code CLI skills location.
 	for _, v := range []string{
 		"AGENT",
 		"AI_AGENT",
@@ -267,6 +267,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 		"COPILOT_CLI",
 		"CURSOR_AGENT",
 		"GEMINI_CLI",
+		"GENIE_HOME",
 		"GOOSE_TERMINAL",
 		"KIRO",
 		"OMNIGENT",

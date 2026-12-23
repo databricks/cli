@@ -20,9 +20,11 @@ func TestWithAiToolsInUserAgent(t *testing.T) {
 		// claudeManifestVersion, when set, is written to claude-code's manifest.
 		claudeManifestVersion string
 		// globalPlugins maps agent -> version recorded in the CLI install state.
-		globalPlugins  map[string]string
-		wantContains   []string
-		wantNotContain []string
+		globalPlugins map[string]string
+		// genieCodeCLISkills, when set, are staged under ~/.genie/databricks-skills.
+		genieCodeCLISkills []string
+		wantContains       []string
+		wantNotContain     []string
 	}{
 		{
 			name:           "nothing installed adds no pair",
@@ -45,6 +47,18 @@ func TestWithAiToolsInUserAgent(t *testing.T) {
 			globalPlugins:         map[string]string{"codex": "0.2.8"},
 			wantContains:          []string{"aitools/claude-code_0.2.9", "aitools/codex_0.2.8"},
 		},
+		{
+			name:               "genie code cli reports its newest staged skills release",
+			genieCodeCLISkills: []string{"0.2.73", "0.2.75"},
+			wantContains:       []string{"aitools/genie-code-cli_0.2.75"},
+			wantNotContain:     []string{"aitools/genie-code-cli_0.2.73", "aitools/genie_", "aitools/claude-code"},
+		},
+		{
+			name:                  "genie code cli next to a plugin install",
+			claudeManifestVersion: "0.2.9",
+			genieCodeCLISkills:    []string{"0.2.75"},
+			wantContains:          []string{"aitools/claude-code_0.2.9 aitools/genie-code-cli_0.2.75"},
+		},
 	}
 
 	for _, tc := range tests {
@@ -59,6 +73,10 @@ func TestWithAiToolsInUserAgent(t *testing.T) {
 				writeClaudeManifest(t, filepath.Join(tmp, ".claude"), tc.claudeManifestVersion)
 			}
 			savePluginState(t, GlobalSkillsDir, tc.globalPlugins)
+			t.Setenv("GENIE_HOME", "")
+			for _, v := range tc.genieCodeCLISkills {
+				require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".genie", "databricks-skills", v), 0o755))
+			}
 
 			ua := useragent.FromContext(WithAiToolsInUserAgent(t.Context()))
 			for _, want := range tc.wantContains {
