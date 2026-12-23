@@ -327,10 +327,12 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      its production hunk and check that the output changes where the note
      says. Otherwise, find the golden line that shows the behavior the note
      calls wrong, and check that the note or a script comment says what the
-     right output would be. For a test that asserts an invariant over existing
-     types or files, run a scratch positive control to see the check fire, and
-     compare the check with the walker or helper the repo already uses for
-     that traversal.
+     right output would be. Either way, check that the test's `Badness` notes
+     together name every wrong line in the golden, not only the first, so a
+     second cause does not stay unexplained. For a test that asserts an
+     invariant over existing types or files, run a scratch positive control
+     to see the check fire, and compare the check with the walker or helper
+     the repo already uses for that traversal.
    - When the change adds a branch, guard or wrapped return, or a new
      mechanism (batching, a lookup by index), break each one in turn in a
      scratch copy and rerun the package and the nearest acceptance
@@ -415,9 +417,6 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      for it as a nit. The note can be in the test's or a parent directory's
      `test.toml` (`Badness` is inherited, but `out.test.toml` does not list
      it), or in the script as `# Badness:` or `title "Badness: ..."`.
-   - A test's `Badness` notes together must name every wrong line in the
-     golden, not only the first, so a second cause does not stay unexplained.
-     Check each one.
    - When a PR adds a `Badness`, grep other tests of the same field or rule
      for goldens that pin the same wrong value with no note. A scratch fix to
      the rule, reverted afterwards, shows which goldens it would change. List
