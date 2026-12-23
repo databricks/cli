@@ -1,0 +1,87 @@
+package installer
+
+import (
+	"testing"
+	"time"
+
+	"github.com/databricks/cli/libs/aitools/installer/consent"
+	"github.com/databricks/cli/libs/env"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestScheduleTransitionsPreserveConsentFields(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	base := consent.State{Consented: true, ConsentAsked: true}
+
+	for name, op := range map[string]func(*consent.State){
+		"settle":      func(s *consent.State) { applyRecord(s, "1.30.0", 0, "m", at) },
+		"attempt":     func(s *consent.State) { applyStartAttempt(s, "1.30.0", 1, "m", at) },
+		"gateFailure": func(s *consent.State) { applyGateFailure(s, "1.30.0", "m", at) },
+		"unfinished":  func(s *consent.State) { applyUnfinished(s, "1.30.0", "m", at) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := base
+			op(&s)
+			assert.True(t, s.Consented)
+			assert.True(t, s.ConsentAsked)
+			assert.False(t, s.OptedOut)
+		})
+	}
+}
+
+func TestNextAttempt(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	recent := now.Add(-time.Hour)
+	stale := now.Add(-checkInterval)
+
+	assert.Equal(t, 1, nextAttempt(consent.State{}, "1.30.0", now))
+	assert.Equal(t, 1, nextAttempt(consent.State{LastVersion: "1.29.0", Attempts: 2, LastAttempt: recent}, "1.30.0", now))
+	assert.Equal(t, 3, nextAttempt(consent.State{LastVersion: "1.30.0", Attempts: 2, LastAttempt: recent}, "1.30.0", now))
+	assert.Equal(t, 2, nextAttempt(consent.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: now.Add(time.Hour)}, "1.30.0", now))
+	assert.Equal(t, 1, nextAttempt(consent.State{LastVersion: "1.30.0", Attempts: maxAttempts, LastRun: recent}, "1.30.0", now))
+	assert.Equal(t, 1, nextAttempt(consent.State{LastVersion: "1.30.0", Attempts: maxAttempts, LastAttempt: recent}, "1.30.0", now))
+	assert.Equal(t, 1, nextAttempt(consent.State{LastVersion: "1.30.0", Attempts: 2, LastAttempt: stale}, "1.30.0", now))
+}
+
+func TestSchedulePersistence(t *testing.T) {
+	t.Parallel()
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.FixedZone("UTC+2", 2*60*60))
+
+	_, err := consent.EnsureID(ctx, "first")
+	require.NoError(t, err)
+
+	require.NoError(t, consent.UpdateState(ctx, func(s *consent.State) {
+		s.Installing = true
+		s.PluginAgents = []string{"claude-code"}
+		s.InstallStateDigest = "digest"
+	}))
+	started, err := startAttempt(ctx, "1.30.0", 1, "first", at)
+	require.NoError(t, err)
+	assert.True(t, started)
+
+	require.NoError(t, recordUnfinished(ctx, "1.30.0", "first", at))
+	s, err := consent.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: at.UTC(), Installing: true, PluginAgents: []string{"claude-code"}, InstallStateDigest: "digest", ID: "first"}, s)
+
+	require.NoError(t, settleState(ctx, "1.30.0", "first", at))
+	s, err = consent.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: at.UTC(), ID: "first"}, s)
+
+	require.NoError(t, recordGateFailure(ctx, "1.30.0", "first", at))
+	s, err = consent.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, consent.State{LastVersion: "1.30.0", Attempts: maxAttempts, LastRun: at.UTC(), ID: "first"}, s)
+
+	_, err = consent.Set(ctx, consent.OptedOut)
+	require.NoError(t, err)
+	started, err = startAttempt(ctx, "1.30.0", 2, "first", at)
+	require.NoError(t, err)
+	assert.False(t, started)
+}
