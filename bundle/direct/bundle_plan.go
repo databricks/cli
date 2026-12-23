@@ -546,6 +546,19 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			logdiag.LogError(ctx, fmt.Errorf("%s: classifying changes: %w", errorPrefix, err))
 			return false
 		}
+		if legacy := b.legacyStates[resourceKey]; legacy != nil && !entry.Import {
+			diags, err := checkLegacyNumberChanges(resourceKey, adapter, legacy, entry.Changes)
+			if err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				return false
+			}
+			if len(diags) > 0 {
+				for _, d := range diags {
+					logdiag.LogDiag(ctx, d)
+				}
+				return false
+			}
+		}
 		if b.HistoryAutoEnrolled {
 			skipDeploymentIDAttach(entry.Changes)
 		}
@@ -1957,6 +1970,16 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root, db *dstate.Database, graphOnly bool) (*deployplan.Plan, error) {
 	p := deployplan.NewPlanDirect()
 
+	b.legacyStates = nil
+	var legacyRoot *config.Root
+	if configRoot != nil {
+		var err error
+		legacyRoot, _, err = configRoot.WithLegacyNumberText()
+		if err != nil {
+			return nil, fmt.Errorf("reading the configuration as earlier CLI versions did: %w", err)
+		}
+	}
+
 	// Copy state metadata to plan for validation during apply
 	p.Lineage = db.Lineage
 	p.Serial = db.Serial
@@ -2044,6 +2067,10 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			if err := unescapeRefs(newStateConfig); err != nil {
 				return nil, fmt.Errorf("%s: %w", prefix, err)
 			}
+		}
+
+		if err := b.recordLegacyState(node, adapter, configRoot, legacyRoot, newStateConfig); err != nil {
+			return nil, fmt.Errorf("%s: %w", prefix, err)
 		}
 
 		// A managed node must stay in the plan when emptied so apply can revoke its grants.

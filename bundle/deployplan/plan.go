@@ -373,6 +373,11 @@ const (
 	// which config never sets.
 	ReasonInternalID = "internal_id"
 
+	// ReasonLegacyNumberText: a job_run trigger value that differs from the saved one only
+	// because an unquoted number is now kept as written (3.10 instead of 3.1), so the run
+	// does not fire again because of the upgrade.
+	ReasonLegacyNumberText = "legacy_number_text"
+
 	// ReasonParentRenamed: an ID field that references the name of a parent being renamed in
 	// place. The backend moves the resource along with its parent, so it is re-keyed rather
 	// than recreated.

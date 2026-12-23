@@ -1,5 +1,5 @@
 
-=== deploy with the scope name quoted as the number 007 is formatted
+=== deploy with the scope name quoted as earlier versions formatted 007
 
 >>> [CLI] bundle deploy
 Bundle "resource-name" path: /Workspace/Users/[USERNAME]/.bundle/resource-name/default
@@ -10,21 +10,55 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] secrets put-secret 7 my-key --string-value my-secret-value
 
->>> [CLI] secrets list-scopes -o json | jq -r '.[].name'
+=== the unquoted number would recreate the deployed scope, so plan and deploy fail
+
+>>> [CLI] bundle plan
+Error: resources.secret_scopes.my_scope: an unquoted number would recreate the deployed resource
+  in databricks.yml:7:13
+
+Earlier CLI versions deployed scope as "7". This version keeps unquoted numbers as written, which makes it "007" and would recreate the resource.
+
+  resources.secret_scopes.my_scope.name: 007, which earlier versions read as "7"
+
+To keep the deployed resource, quote the number as earlier versions read it: "7". To recreate it, quote the number as written: "007".
+
+Error: planning failed
+
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/resource-name/default/files...
+Error: resources.secret_scopes.my_scope: an unquoted number would recreate the deployed resource
+  in databricks.yml:7:13
+
+Earlier CLI versions deployed scope as "7". This version keeps unquoted numbers as written, which makes it "007" and would recreate the resource.
+
+  resources.secret_scopes.my_scope.name: 007, which earlier versions read as "7"
+
+To keep the deployed resource, quote the number as earlier versions read it: "7". To recreate it, quote the number as written: "007".
+
+Error: planning failed
+
+Files: 1 uploaded, 0 deleted
+
+>>> [CLI] secrets list-scopes -o json
 7
 
-=== the unquoted number keeps the scope and its secret
+>>> [CLI] secrets get-secret 7 my-key
+bXktc2VjcmV0LXZhbHVl
+
+=== quoted as earlier versions read it, the scope is kept
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
+=== a new scope named by an unquoted number is created as written
+
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/resource-name/default/files...
+Created secret_scopes.new_scope
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] secrets list-scopes -o json | jq -r '.[].name'
+>>> [CLI] secrets list-scopes -o json
+008
 7
-
->>> [CLI] secrets get-secret 7 my-key | jq -r .value
-bXktc2VjcmV0LXZhbHVl
