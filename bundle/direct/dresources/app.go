@@ -229,6 +229,12 @@ var UpdateMaskFields = []string{
 // appUserApiScopesPath is the state path of user_api_scopes, used to detect scope changes.
 var appUserApiScopesPath = structpath.MustParsePath("user_api_scopes")
 
+// The state paths of the scaling fields, used to detect their removal from the config.
+var (
+	appComputeMinInstancesPath = structpath.MustParsePath("compute_min_instances")
+	appComputeMaxInstancesPath = structpath.MustParsePath("compute_max_instances")
+)
+
 // appUpdateMask returns the update mask for an app update request. compute_size is a
 // backend default (see configs/apps.yml), so when the bundle does not declare it the field
 // is left out of the mask. Naming it while the body omits it asks the backend to reset the
@@ -237,7 +243,8 @@ var appUserApiScopesPath = structpath.MustParsePath("user_api_scopes")
 // compute_min_instances and compute_max_instances follow the same rule. Naming them with no
 // value asks the backend to disable scaling, which it rejects once the app is scalable, so
 // every deploy of an app scaled outside the bundle would fail. An explicit 0 in the config is
-// still sent.
+// still sent, and so is a removal the plan shows: the backend then rejects it with its own
+// error rather than the deploy reporting an update it never made.
 //
 // user_api_scopes follows the same rule, because scopes such as "jobs" can only be added
 // outside this API and naming the field with no value in the body clears them. The one
@@ -250,9 +257,11 @@ func appUpdateMask(app *apps.App, entry *PlanEntry) string {
 		case "compute_size":
 			return app.ComputeSize == ""
 		case "compute_min_instances":
-			return app.ComputeMinInstances == 0 && !slices.Contains(app.ForceSendFields, "ComputeMinInstances")
+			return app.ComputeMinInstances == 0 && !slices.Contains(app.ForceSendFields, "ComputeMinInstances") &&
+				!entry.Changes.HasChange(appComputeMinInstancesPath)
 		case "compute_max_instances":
-			return app.ComputeMaxInstances == 0 && !slices.Contains(app.ForceSendFields, "ComputeMaxInstances")
+			return app.ComputeMaxInstances == 0 && !slices.Contains(app.ForceSendFields, "ComputeMaxInstances") &&
+				!entry.Changes.HasChange(appComputeMaxInstancesPath)
 		case "user_api_scopes":
 			return !writeScopes
 		}

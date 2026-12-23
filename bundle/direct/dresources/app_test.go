@@ -344,6 +344,7 @@ func TestAppUpdateMask_ComputeInstancesFollowBody(t *testing.T) {
 	tests := []struct {
 		name          string
 		app           apps.App
+		changes       deployplan.Changes
 		wantInstances bool
 	}{
 		{
@@ -360,10 +361,26 @@ func TestAppUpdateMask_ComputeInstancesFollowBody(t *testing.T) {
 			app:           apps.App{ForceSendFields: []string{"ComputeMinInstances", "ComputeMaxInstances"}},
 			wantInstances: true,
 		},
+		{
+			name: "removed from config",
+			changes: deployplan.Changes{
+				"compute_min_instances": {Action: deployplan.Update},
+				"compute_max_instances": {Action: deployplan.Update},
+			},
+			wantInstances: true,
+		},
+		{
+			name: "undeclared, remote-only values skipped",
+			changes: deployplan.Changes{
+				"compute_min_instances": {Action: deployplan.Skip},
+				"compute_max_instances": {Action: deployplan.Skip},
+			},
+			wantInstances: false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mask := strings.Split(appUpdateMask(&tt.app, &PlanEntry{}), ",")
+			mask := strings.Split(appUpdateMask(&tt.app, &PlanEntry{Changes: tt.changes}), ",")
 			assert.Equal(t, tt.wantInstances, slices.Contains(mask, "compute_min_instances"))
 			assert.Equal(t, tt.wantInstances, slices.Contains(mask, "compute_max_instances"))
 			assert.Contains(t, mask, "description")
