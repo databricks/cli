@@ -3,6 +3,7 @@ package dresources
 import (
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -123,4 +124,52 @@ func TestQualityMonitorUpdateSkipsWaitWhenPlannedActive(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int32(1), calls.updates.Load())
 	assert.Equal(t, int32(0), calls.gets.Load())
+}
+
+// A plan loaded from a file holds the remote state as a map, which must give the same answer.
+func TestQualityMonitorPlannedPending(t *testing.T) {
+	tests := []struct {
+		name   string
+		remote any
+		want   bool
+	}{
+		{
+			name:   "pending",
+			remote: &catalog.MonitorInfo{Status: catalog.MonitorInfoStatusMonitorStatusPending},
+			want:   true,
+		},
+		{
+			name:   "active",
+			remote: &catalog.MonitorInfo{Status: catalog.MonitorInfoStatusMonitorStatusActive},
+			want:   false,
+		},
+		{
+			name:   "pending in a saved plan",
+			remote: map[string]any{"status": "MONITOR_STATUS_PENDING"},
+			want:   true,
+		},
+		{
+			name:   "active in a saved plan",
+			remote: map[string]any{"status": "MONITOR_STATUS_ACTIVE"},
+			want:   false,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, plannedPending(&PlanEntry{RemoteState: tc.remote}))
+		})
+	}
+}
+
+// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT bounds the wait before an update.
+func TestQualityMonitorUpdateWaitHonorsMaxWait(t *testing.T) {
+	r, calls := qualityMonitorServer(t, []catalog.MonitorInfoStatus{
+		catalog.MonitorInfoStatusMonitorStatusPending,
+	}, "")
+	ctx := WithResourceMaxWait(t.Context(), time.Second)
+
+	_, err := r.DoUpdate(ctx, qualityMonitorTestTable, &QualityMonitorState{}, plannedMonitor(catalog.MonitorInfoStatusMonitorStatusPending))
+
+	require.ErrorContains(t, err, "timed out")
+	assert.Equal(t, int32(0), calls.updates.Load())
 }

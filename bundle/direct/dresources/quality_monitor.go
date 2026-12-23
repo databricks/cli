@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/marshal"
@@ -144,13 +145,11 @@ func (r *ResourceQualityMonitor) WaitAfterCreate(ctx context.Context, id string,
 	return info, nil
 }
 
-// plannedPending reports whether the plan's read of the monitor found it pending, or has no status to go by.
+// plannedPending reports whether the plan's read found the monitor pending. The remote state is a
+// map in a plan loaded from a file, so the status is read by name.
 func plannedPending(entry *PlanEntry) bool {
-	remote, ok := entry.RemoteState.(*catalog.MonitorInfo)
-	if !ok {
-		return true
-	}
-	return remote.Status == "" || remote.Status == catalog.MonitorInfoStatusMonitorStatusPending
+	status, err := structaccess.GetByString(entry.RemoteState, "status")
+	return err == nil && fmt.Sprint(status) == string(catalog.MonitorInfoStatusMonitorStatusPending)
 }
 
 // waitWhilePending polls the monitor until it leaves MONITOR_STATUS_PENDING and returns it.
