@@ -776,7 +776,7 @@ type configField struct {
 func configSchema() configField {
 	return configField{
 		path: configHelpRoot,
-		help: `Workload YAML schema. Pass a field's path to -h for its full description and any documented constraints.
+		help: `Workload YAML schema. For a field's full description and any documented constraints, pass its path to -h as shown below.
 
     databricks air run -h config.compute.accelerator_type
 

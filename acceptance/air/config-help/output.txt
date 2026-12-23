@@ -47,7 +47,7 @@ Global Flags:
 
 >>> [CLI] air run -h config
 config
-  Workload YAML schema. Pass a field's path to -h for its full description and any documented constraints.
+  Workload YAML schema. For a field's full description and any documented constraints, pass its path to -h as shown below.
 
     databricks air run -h config.compute.accelerator_type
 
