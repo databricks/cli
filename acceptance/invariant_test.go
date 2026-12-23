@@ -439,12 +439,12 @@ func invariantVariantWeight(suiteName string, envset []string) int {
 }
 
 func TestChangedFaultLimit(t *testing.T) {
-	old := []string{internal.FaultCountFlag, internal.FaultCountChangedFlag, internal.FaultSeedFlag}
+	old := []string{internal.FaultCountFlag, internal.FaultCountChangedFlag, internal.FaultSeedFlag, internal.FaultFlag}
 	t.Cleanup(func() {
-		internal.FaultCountFlag, internal.FaultCountChangedFlag, internal.FaultSeedFlag = old[0], old[1], old[2]
+		internal.FaultCountFlag, internal.FaultCountChangedFlag, internal.FaultSeedFlag, internal.FaultFlag = old[0], old[1], old[2], old[3]
 		_ = internal.ParseFaultFlags()
 	})
-	internal.FaultCountFlag, internal.FaultCountChangedFlag, internal.FaultSeedFlag = "1", "10", "seed"
+	internal.FaultCountFlag, internal.FaultCountChangedFlag, internal.FaultSeedFlag, internal.FaultFlag = "1", "10", "seed", ""
 	require.NoError(t, internal.ParseFaultFlags())
 
 	l := changedFaultLimit{limit: 2}
