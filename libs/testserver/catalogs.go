@@ -134,6 +134,11 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 
 	applyUpdatedFields(&existing, updateRequest, fields)
 	if updateRequest.NewName != "" {
+		// UC's error is expected to name the catalog lowercased, as UC stores it; this is
+		// taken from UC's server code and not checked on a workspace.
+		if s.catalogExists(updateRequest.NewName, name) {
+			return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", strings.ToLower(updateRequest.NewName))
+		}
 		existing.Name = updateRequest.NewName
 		existing.FullName = updateRequest.NewName
 
@@ -161,6 +166,20 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	return Response{
 		Body: existing,
 	}
+}
+
+// catalogExists reports whether a catalog other than the one stored under except holds
+// name in any case, since UC stores catalog names lowercased while the fake keeps them as
+// given. Create still matches a name exactly, so the fake can hold both other and OTHER,
+// and a rename of other to OTHER skips only its own key to still find the second one. The
+// caller must hold the lock.
+func (s *FakeWorkspace) catalogExists(name, except string) bool {
+	for key := range s.Catalogs {
+		if key != except && strings.EqualFold(key, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // moveCatalogChildren mirrors UC, where the schemas, tables, volumes, functions, connections, registered models and secrets of a renamed catalog move with it.
