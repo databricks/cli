@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/cmd/version"
 	"github.com/databricks/cli/cmd/workspace/sandbox"
 )
 
@@ -15,7 +16,7 @@ func main() {
 	cli := root.NewTree(ctx)
 	spec := sandbox.Spec
 	spec.GroupID = ""
-	cli.Add(spec)
+	cli.Add(spec, version.Spec)
 	if err := cli.Execute(ctx, os.Args[1:]); err != nil {
 		os.Exit(root.ExitStatus(err))
 	}

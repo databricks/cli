@@ -198,6 +198,7 @@ func sandboxListCommands(req Request) any {
 	if n, _ := strconv.Atoi(req.URL.Query().Get("page_size")); n < 0 {
 		return apiError(400, "INVALID_ARGUMENT", "page_size must not be negative")
 	}
+	// SandboxInterface.ListCommands specifies newest first, so reverse before paging.
 	commands := slices.Clone(s.sandboxCommands[id])
 	slices.Reverse(commands)
 	page, next, invalid := pageByOffset(req, commands, "page_size")

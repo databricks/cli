@@ -29,8 +29,8 @@
   }
 ]
 
->>> musterr [CLI] software-artifacts list-software-artifact-versions software-artifacts/main.default.missing
-Error: Software artifact 'main.default.missing' does not exist.
+>>> musterr [CLI] software-artifacts list-software-artifact-versions software-artifacts/Main.Default.Missing
+Error: Software artifact 'Main.Default.Missing' does not exist.
 
 === Recorded requests
 
@@ -56,5 +56,5 @@ Error: Software artifact 'main.default.missing' does not exist.
 }
 {
   "method": "GET",
-  "path": "/api/2.1/unity-catalog/software-artifacts/main.default.missing/versions"
+  "path": "/api/2.1/unity-catalog/software-artifacts/Main.Default.Missing/versions"
 }

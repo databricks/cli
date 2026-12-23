@@ -18,47 +18,56 @@ import (
 // and leave no room in the limit for the tests a branch changed.
 var Fixture = internal.Fixture{Run: run}
 
-func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
-	var cli, version string
-	var err error
+func run(
+	ctx context.Context, fx *internal.FixtureContext,
+) (internal.FixtureExports, error) {
 	if fx.Getenv("CMD_SERVER_URL") != "" {
 		// -inprocess: the test process runs the CLI and callserver.py forwards commands to it.
-		cli = filepath.Join(fx.TestRoot, "bin", "callserver.py")
-		version = build.GetInfo().Version
-	} else {
-		switch {
-		case fx.Getenv("ACC_CLIPATH") != "":
-			cli = fx.Getenv("ACC_CLIPATH")
-		case fx.Getenv("ACC_USEVERSION") != "":
-			v := fx.Getenv("ACC_USEVERSION")
-			cli, err = oldcli.Download(ctx, v, filepath.Join(fx.CacheDir, v))
-		default:
-			cli = filepath.Join(fx.CacheDir, "databricks"+internal.ExeSuffix)
-			var flags []string
-			if fx.Getenv("CLI_GOCOVERDIR") != "" {
-				flags = append(flags, "-cover")
-			}
-			err = fx.GoBuild(ctx, filepath.Dir(fx.TestRoot), cli, nil, flags, ".")
-		}
-		if err != nil {
-			return internal.FixtureExports{}, err
-		}
-		version, err = cliVersion(ctx, fx, cli)
-		if err != nil {
-			return internal.FixtureExports{}, err
-		}
+		cli := filepath.Join(fx.TestRoot, "bin", "callserver.py")
+		return exports(cli, build.GetInfo().Version), nil
 	}
+	if cli := fx.Getenv("ACC_CLIPATH"); cli != "" {
+		return binaryExports(ctx, fx, cli)
+	}
+	if v := fx.Getenv("ACC_USEVERSION"); v != "" {
+		cli, err := oldcli.Download(ctx, v, filepath.Join(fx.CacheDir, v))
+		if err != nil {
+			return internal.FixtureExports{}, err
+		}
+		return binaryExports(ctx, fx, cli)
+	}
+	return Build(ctx, fx, ".")
+}
+
+// Build exports a CLI built from pkg with coverage and version replacements.
+func Build(
+	ctx context.Context, fx *internal.FixtureContext, pkg string,
+) (internal.FixtureExports, error) {
+	cli := filepath.Join(fx.CacheDir, "databricks"+internal.ExeSuffix)
+	var flags []string
+	if fx.Getenv("CLI_GOCOVERDIR") != "" {
+		flags = append(flags, "-cover")
+	}
+	if err := fx.GoBuild(ctx, filepath.Dir(fx.TestRoot), cli, nil, flags, pkg); err != nil {
+		return internal.FixtureExports{}, err
+	}
+	return binaryExports(ctx, fx, cli)
+}
+
+func exports(cli, version string) internal.FixtureExports {
 	return internal.FixtureExports{
 		Env:   []string{"CLI=" + cli},
 		Repls: versionRepls(version),
-	}, nil
+	}
 }
 
 func init() {
 	internal.RegisterFixture("cli", Fixture)
 }
 
-func cliVersion(ctx context.Context, fx *internal.FixtureContext, cli string) (string, error) {
+func binaryExports(
+	ctx context.Context, fx *internal.FixtureContext, cli string,
+) (internal.FixtureExports, error) {
 	cmd := exec.CommandContext(ctx, cli, "version")
 	cmd.Env = fx.Env
 	var stdout bytes.Buffer
@@ -66,9 +75,10 @@ func cliVersion(ctx context.Context, fx *internal.FixtureContext, cli string) (s
 	// Only stdout is parsed: a -cover binary warns on stderr when GOCOVERDIR is not set.
 	cmd.Stderr = fx.Output
 	if err := cmd.Run(); err != nil {
-		return "", err
+		return internal.FixtureExports{}, err
 	}
-	return strings.TrimPrefix(strings.TrimSpace(stdout.String()), "Databricks CLI v"), nil
+	version := strings.TrimPrefix(strings.TrimSpace(stdout.String()), "Databricks CLI v")
+	return exports(cli, version), nil
 }
 
 func versionRepls(version string) []internal.FixtureRepl {
