@@ -17,11 +17,12 @@ trace $CLI bundle plan
 
 # Deploy gets no --auto-approve and does not ask: apps are not among the resources whose
 # deletion or recreation needs approval.
-# The create follows the delete within the same deploy, milliseconds apart, and the old app
-# takes seconds to go, so the create finds it on a real workspace too.
-title "Deploy deletes the app, and cannot create it again while the old one is deleting"
-trace musterr $CLI bundle deploy
-trace print_requests.py //apps
+title "Deploy deletes the app and creates it again"
+trace $CLI bundle deploy
+# --unique: the create is repeated until the old app is gone, which takes a few seconds
+# on a real workspace.
+trace print_requests.py //apps --unique
+$CLI apps get $UNIQUE_NAME -o json | app_fields
 
-title "The bundle no longer tracks the app"
+title "Plan again with no change"
 trace $CLI bundle plan

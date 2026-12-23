@@ -1,0 +1,9 @@
+Badness = '''Once compute_min_instances and compute_max_instances are set outside the bundle, a config that does not set them plans to remove them, and every deploy of the app fails: the update mask names both fields with no value, which asks the backend to disable scaling, and the backend rejects it. The deploy should leave them alone, as it does for compute_size.'''
+Cloud = true
+Env.RETRY_MAX_ATTEMPTS = "30"
+Env.RETRY_INTERVAL_MS = "2000"
+
+# App deployment progress messages differ between polls on cloud, so filter them out.
+[[Repls]]
+Old = '(?m)^✓ [^\n]*\n'
+New = ""
