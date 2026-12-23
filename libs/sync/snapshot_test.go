@@ -316,48 +316,28 @@ func TestBrokenJupyterNotebookDiff(t *testing.T) {
 }
 
 func TestBrokenNotebookRepairedWithOlderMtime(t *testing.T) {
-	ctx := t.Context()
-
 	projectDir := t.TempDir()
-	fileSet, err := git.NewFileSetAtRoot(ctx, vfs.MustNew(projectDir))
+	fileSet, err := git.NewFileSetAtRoot(t.Context(), vfs.MustNew(projectDir))
 	require.NoError(t, err)
-	state := Snapshot{
-		SnapshotState: &SnapshotState{
-			LastModifiedTimes:  make(map[string]time.Time),
-			LocalToRemoteNames: make(map[string]string),
-			RemoteToLocalNames: make(map[string]string),
-		},
-	}
+	state := newEmptySnapshot()
+	path := filepath.Join(projectDir, "foo.ipynb")
 
 	uploaded := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	write := func(name, content string, mtime time.Time) {
-		path := filepath.Join(projectDir, name)
-		require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
-		require.NoError(t, os.Chtimes(path, mtime, mtime))
-	}
-	syncDiff := func() diff {
-		files, err := fileSet.Files()
-		require.NoError(t, err)
-		change, err := state.diff(ctx, files, nil)
-		require.NoError(t, err)
-		return change
-	}
-
 	const validNotebook = `{"cells":[],"metadata":{"language_info":{"name":"python"}},"nbformat":4,"nbformat_minor":2}`
-	write("foo.ipynb", validNotebook, uploaded)
-	assert.Equal(t, []string{"foo.ipynb"}, syncDiff().put)
+	writeFileWithMtime(t, path, validNotebook, uploaded)
+	assert.Equal(t, []string{"foo.ipynb"}, diffFileSet(t, &state, fileSet).put)
 
 	// While broken, nothing is synced, but the snapshot must be saved so the
 	// reset mtime survives into the next run.
-	write("foo.ipynb", `{"cells": [`, uploaded.Add(time.Hour))
-	change := syncDiff()
+	writeFileWithMtime(t, path, `{"cells": [`, uploaded.Add(time.Hour))
+	change := diffFileSet(t, &state, fileSet)
 	assert.True(t, change.IsEmpty())
 	assert.True(t, change.resetMtimes)
-	assert.False(t, syncDiff().resetMtimes)
+	assert.False(t, diffFileSet(t, &state, fileSet).resetMtimes)
 
 	// Restored with an mtime older than the last upload: still uploaded.
-	write("foo.ipynb", validNotebook, uploaded.Add(-time.Hour))
-	change = syncDiff()
+	writeFileWithMtime(t, path, validNotebook, uploaded.Add(-time.Hour))
+	change = diffFileSet(t, &state, fileSet)
 	assert.Empty(t, change.delete)
 	assert.Equal(t, []string{"foo.ipynb"}, change.put)
 }
