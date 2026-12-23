@@ -1,0 +1,11 @@
+# The test server generates project fields in alphabetical order.
+[[Server]]
+Pattern = "GET /api/2.0/postgres/projects/proj-1/operations/unsorted"
+Response.Body = '''
+{
+  "name": "projects/proj-1/operations/unsorted",
+  "done": true,
+  "metadata": {"target": "projects/proj-1", "action": "create"},
+  "response": {"uid": "project-uid", "name": "projects/proj-1"}
+}
+'''
