@@ -652,6 +652,13 @@ func (vr *variantRun) runConfigInitHook() {
 		vr.setEnv("BUNDLE_VAR_secret_value", "secret-value")
 	case "vector_search_index.yml.tmpl":
 		vr.setEnv("DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT", "30")
+	// run_as names a user by email and a service principal by application ID.
+	case "zero_ops_agent.yml.tmpl":
+		field := "service_principal_name"
+		if strings.Contains(vr.variantEnv["CURRENT_USER_NAME"], "@") {
+			field = "user_name"
+		}
+		vr.setEnv("ZERO_OPS_IDENTITY_FIELD", field)
 	}
 }
 

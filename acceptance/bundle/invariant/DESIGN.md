@@ -26,7 +26,7 @@ How the invariant suites (`no_drift`, `migrate`, `auto-migrate`, `continue_293`,
   - `invariant.VerifyNoDrift` / `invariant.VerifyUpdate` (plan JSON action checks)
   - `stripCanRemoveLines` (`# CAN_REMOVE` removal check in `no_drift`, preserving `# CANNOT_REMOVE`)
   - `replayTFState` (Go port of `replay_tfstate.py` using `json.Decoder` + `UseNumber()` to preserve >2^53 IDs)
-  - Per-config init/cleanup hooks (`feature`, `feature_spec` + SQL statements, `materialization_set`, `synced_database_table`, `secret`, `vector_search_index`, `job_pydabs_*`)
+  - Per-config init/cleanup hooks (`feature`, `feature_spec` + SQL statements, `materialization_set`, `synced_database_table`, `secret`, `vector_search_index`, `zero_ops_agent`, `job_pydabs_*`)
 
 ## Test selection
 
