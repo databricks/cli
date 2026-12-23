@@ -359,7 +359,7 @@ type PromptPlan struct {
 	Method *climodMethod
 	List   ListPlan
 
-	// Defaults are the query fields the classic SDK sends on an empty list request.
+	// Defaults are the query fields a prompt sends for lists with pagination.max_results.
 	Defaults []FieldPlan
 
 	// Name is the string field of an item that the prompt shows, and ID the string or
@@ -1189,7 +1189,7 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	if i < 0 {
 		return nil, classicOnlyf("the %s prompt's list method isn't in cli.json", mapName)
 	}
-	// The prompt calls the list method as its command would, with an empty request.
+	// The prompt calls the list method without the list command's arguments or flags.
 	call, reason := p.planCall(s, s.Methods[i])
 	if reason != "" {
 		return nil, classicOnlyf("the %s prompt's list method: %s", mapName, reason)
@@ -1214,10 +1214,11 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 		return nil, classicOnlyf("the %s prompt's id %s", mapName, stop)
 	}
 	prompt := &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}
+	// Match the full classic query for lists with pagination.max_results, including
+	// empty required arguments such as catalog_name and schema_name. Other prompts
+	// keep omitting unset query fields (KD-41).
 	if call.MaxResults != nil {
 		prompt.Defaults = append(prompt.Defaults, *call.MaxResults)
-		// The prompt has no list arguments. The classic SDK still sends required
-		// query fields such as the catalog and schema of a function as empty strings.
 		for _, arg := range call.Args {
 			if arg.Field.IsQuery && arg.Climod.Pointer {
 				prompt.Defaults = append(prompt.Defaults, arg)
