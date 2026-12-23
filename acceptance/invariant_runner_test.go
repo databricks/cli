@@ -432,7 +432,7 @@ func (r *invariantRunner) runVariant(
 	var user iam.User
 	if r.isCloud {
 		outputDir := t.TempDir()
-		sdkCfg, cloudUser, _, _ := internal.PrepareServerAndClient(t, cfg, LogRequests, outputDir, testEnv)
+		sdkCfg, cloudUser, _, _ := internal.PrepareServerAndClient(t, cfg, LogRequests, outputDir, testEnv, nil)
 		user = cloudUser
 		maps.Copy(variantEnv, auth.Env(sdkCfg))
 		if sdkCfg.ConfigFile != "" {

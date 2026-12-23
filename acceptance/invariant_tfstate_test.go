@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/databricks/cli/libs/testserver"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -94,6 +96,8 @@ func (vr *variantRun) replayAPI(client *http.Client, method, path string, body a
 	require.NoError(vr.t, err)
 	req.Header.Set("Authorization", "Bearer "+vr.token)
 	req.Header.Set("User-Agent", "replay_tfstate")
+	// Setup, not the CLI under test: keep it out of fault injection (testserver.NoFaultHeader).
+	req.Header.Set(testserver.NoFaultHeader, "1")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

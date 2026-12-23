@@ -39,6 +39,8 @@ The suites have a `test.toml` and no `script`, so they are not among the dirs `s
 - The subset (`TESTS_SELECT_SUBSET_PCT`).
 - The regression report (`-regr-main`, `-regr-release`, `runRegression` in `regression_test.go`): it runs `TestAccept` and `TestInvariant` on the changed tests, with this branch's CLI and with each other CLI (see above), and lists the variants of both.
 
+Not covered yet: fault mode (`-faultcount`, `acceptance/internal/request_fault.go`) reruns `TestAccept`'s tests with one request failed; `TestInvariant` doesn't take part, so the suites get no fault runs. Supporting it is a follow-up.
+
 ## How to Run
 
 ### Local (in-memory fake server)
