@@ -1,0 +1,10 @@
+# KD-17 records which SDK the command selected.
+title "the SDK that --debug logs"
+$CLI environments list-workspace-base-environments --debug 2>&1 |
+    grep -o 'Using the .* Go SDK for environments commands' \
+    > out.log.$DATABRICKS_CLI_GO_SDK.txt
+
+title "the legacy SDK when DATABRICKS_CLI_GO_SDK is unset"
+env -u DATABRICKS_CLI_GO_SDK $CLI environments list-workspace-base-environments \
+    --debug 2>&1 | contains.py 'Using the legacy Go SDK for environments commands' \
+    > LOG.unset
