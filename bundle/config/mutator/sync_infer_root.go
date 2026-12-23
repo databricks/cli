@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/vfs"
 )
@@ -111,14 +113,44 @@ func (m *syncInferRoot) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 	// Convert include and exclude in the sync block to use Unix-style slashes.
 	// This is required for the ignore.GitIgnore we use in libs/fileset to work correctly.
 	for i, p := range b.Config.Sync.Include {
-		b.Config.Sync.Include[i] = filepath.ToSlash(filepath.Join(rel, p))
+		b.Config.Sync.Include[i] = rebasePattern(rel, p)
 	}
 	for i, p := range b.Config.Sync.Exclude {
-		b.Config.Sync.Exclude[i] = filepath.ToSlash(filepath.Join(rel, p))
+		b.Config.Sync.Exclude[i] = rebasePattern(rel, p)
 	}
 
 	// Configure the sync root path.
 	b.SyncRoot = vfs.MustNew(syncRootPath)
 	b.SyncRootPath = syncRootPath
 	return nil
+}
+
+// rebasePattern rewrites a gitignore-style include or exclude pattern that is
+// relative to the bundle root into one relative to the sync root, where rel is
+// the bundle root relative to the sync root.
+func rebasePattern(rel, pattern string) string {
+	// A leading "!" negates the pattern, so it must stay in front.
+	pattern, negated := strings.CutPrefix(pattern, "!")
+
+	switch {
+	case strings.HasPrefix(pattern, "/"):
+		// A leading slash anchors the pattern to the bundle root, but filepath.Join drops it.
+		pattern = "/" + filepath.ToSlash(filepath.Join(rel, pattern))
+	case rel != "." && !strings.Contains(pattern, "/") && !dynvar.ContainsVariableReference(pattern):
+		// A pattern without a slash matches at any depth. Joining it with rel
+		// would anchor it to rel, so match it at any depth below rel instead.
+		// The leading slash roots it: go-gitignore leaves "rel/**/name"
+		// unrooted, so it would also match "other/rel/x/name".
+		// When the sync root is the bundle root (rel is "."), no prefix is needed.
+		// Variables resolve after this mutator and may hold a slash, so a
+		// pattern with a reference keeps the plain join.
+		pattern = "/" + filepath.ToSlash(filepath.Join(rel, "**", pattern))
+	default:
+		pattern = filepath.ToSlash(filepath.Join(rel, pattern))
+	}
+
+	if negated {
+		return "!" + pattern
+	}
+	return pattern
 }

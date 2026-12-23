@@ -7,6 +7,16 @@ sync:
     - .
   include:
     - ../shared/*.py
+    - "*.csv"
   exclude:
     - tests/**
     - missing/**
+    - "*.pem"
+    - scratch.txt
+    - /top.txt
+    - ./local.txt
+    - ${var.legacy}
+
+variables:
+  legacy:
+    default: jobs/**

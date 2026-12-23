@@ -1,5 +1,18 @@
 # The sync root is the parent directory, so include/exclude patterns are rewritten
 # relative to it. Only missing/** should be reported as not matching any files.
 cd app
+
+# Patterns without a slash match at any depth below the bundle root:
+# *.csv brings back the git-ignored src/jobs/lookup.csv, while *.pem and
+# scratch.txt keep config/prod.pem and src/jobs/scratch.txt from being uploaded.
+# They match only below the bundle root, so shared/app/nested/scratch.txt is uploaded.
+# /top.txt and ./local.txt stay anchored to the bundle root: they exclude top.txt
+# and local.txt but not src/top.txt and src/local.txt.
+# ${var.legacy} resolves to jobs/** after the sync root is inferred, so it stays
+# anchored to the bundle root: it excludes jobs/old.py but not src/jobs/main.py.
+echo "*.csv" > .gitignore
+
 trace $CLI bundle validate
 trace $CLI bundle validate -o json | jq '.sync'
+trace $CLI bundle deploy
+trace print_requests.py --summary --sort //files/ | contains.py "app/src/jobs/lookup.csv" "app/src/jobs/main.py" "shared/app/nested/scratch.txt" "app/src/top.txt" "app/src/local.txt" "!prod.pem" "!app/src/jobs/scratch.txt" "!old.py" "!app/top.txt" "!app/local.txt"

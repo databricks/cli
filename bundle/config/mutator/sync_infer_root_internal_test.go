@@ -70,3 +70,97 @@ func TestSyncInferRootInternal_ComputeRoot(t *testing.T) {
 		assert.Equal(t, tc.out, filepath.ToSlash(out))
 	}
 }
+
+func TestSyncInferRootInternal_RebasePattern(t *testing.T) {
+	tcases := []struct {
+		name    string
+		rel     string
+		pattern string
+		out     string
+	}{
+		{
+			name:    "sync root is the bundle root",
+			rel:     ".",
+			pattern: "*.csv",
+			out:     "*.csv",
+		},
+		{
+			name:    "negated pattern, sync root is the bundle root",
+			rel:     ".",
+			pattern: "!*.csv",
+			out:     "!*.csv",
+		},
+		{
+			name:    "pattern with a slash, sync root is the bundle root",
+			rel:     ".",
+			pattern: "src/*.csv",
+			out:     "src/*.csv",
+		},
+		{
+			name:    "negated pattern with a leading slash, sync root is the bundle root",
+			rel:     ".",
+			pattern: "!/keep.csv",
+			out:     "!/keep.csv",
+		},
+		{
+			name:    "glob without a slash matches at any depth below the bundle root",
+			rel:     "bundle",
+			pattern: "*.csv",
+			out:     "/bundle/**/*.csv",
+		},
+		{
+			name:    "file name without a slash matches at any depth below the bundle root",
+			rel:     "bundle",
+			pattern: "lookup.csv",
+			out:     "/bundle/**/lookup.csv",
+		},
+		{
+			name:    "variable reference keeps the plain join",
+			rel:     "bundle",
+			pattern: "${var.pattern}",
+			out:     "bundle/${var.pattern}",
+		},
+		{
+			name:    "pattern with a slash stays anchored to the bundle root",
+			rel:     "bundle",
+			pattern: "src/*.csv",
+			out:     "bundle/src/*.csv",
+		},
+		{
+			name:    "pattern with a leading double star",
+			rel:     "bundle",
+			pattern: "**/*.csv",
+			out:     "bundle/**/*.csv",
+		},
+		{
+			name:    "negated pattern without a slash",
+			rel:     "bundle",
+			pattern: "!*.csv",
+			out:     "!/bundle/**/*.csv",
+		},
+		{
+			name:    "negated pattern with a slash",
+			rel:     "bundle",
+			pattern: "!src/*.csv",
+			out:     "!bundle/src/*.csv",
+		},
+		{
+			name:    "negated pattern with a leading slash stays anchored to the bundle root",
+			rel:     "bundle",
+			pattern: "!/keep.csv",
+			out:     "!/bundle/keep.csv",
+		},
+		{
+			name:    "bundle root nested below the sync root",
+			rel:     filepath.FromSlash("some/bundle"),
+			pattern: "*.csv",
+			out:     "/some/bundle/**/*.csv",
+		},
+	}
+
+	for _, tc := range tcases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.out, rebasePattern(tc.rel, tc.pattern))
+		})
+	}
+}
