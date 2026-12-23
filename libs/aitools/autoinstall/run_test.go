@@ -67,7 +67,6 @@ func TestRecordGateFailure(t *testing.T) {
 	s, err := consent.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, consent.State{LastVersion: "1.30.0", Attempts: MaxAttempts, LastRun: at.UTC(), ID: "machine"}, s)
-	assert.True(t, gateLookupFailed(s, "1.30.0"))
 }
 
 func TestNextAttempt(t *testing.T) {
@@ -119,10 +118,25 @@ func TestRunRecordsKeepConsentAsked(t *testing.T) {
 		"StartAttempt":           func() error { _, err := StartAttempt(ctx, "1.30.0", 2, "machine", at); return err },
 		"MarkInstalling":         func() error { return MarkInstalling(ctx, []string{"claude-code"}) },
 		"SaveInstallStateDigest": func() error { return SaveInstallStateDigest(ctx, "digest") },
+		"ClearInstalling":        func() error { return ClearInstalling(ctx) },
 	} {
 		require.NoError(t, change(), name)
 		s, err := consent.Load(ctx)
 		require.NoError(t, err)
 		assert.True(t, s.ConsentAsked, "after %s", name)
 	}
+}
+
+// The install after a yes at login is no run: when it finishes, it is no longer
+// in progress, and the version stays as it was.
+func TestClearInstallingSettlesNoVersion(t *testing.T) {
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	require.NoError(t, consent.UpdateState(ctx, func(s *consent.State) {
+		*s = consent.State{LastVersion: "1.29.0", Attempts: 1, Consented: true, Installing: true, PluginAgents: []string{"claude-code"}, InstallStateDigest: "digest", ID: "machine"}
+	}))
+
+	require.NoError(t, ClearInstalling(ctx))
+	s, err := consent.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, consent.State{LastVersion: "1.29.0", Attempts: 1, Consented: true, ID: "machine"}, s)
 }

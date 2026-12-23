@@ -7,18 +7,14 @@ import (
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
-	"github.com/databricks/databricks-sdk-go/useragent"
-	"github.com/spf13/cobra"
 )
 
 // promptTimeout bounds the wait for an answer at the question. Tests lower it.
@@ -50,35 +46,6 @@ type loginAnswerKey struct{}
 func loginAnswerOf(ctx context.Context) loginAnswer {
 	a, _ := ctx.Value(loginAnswerKey{}).(loginAnswer)
 	return a
-}
-
-// AskAtLogin asks the user of `databricks auth login`, after the login saved
-// the profile, whether to install Databricks AI tools for the coding agents
-// on this machine and keep them up to date (see autoinstall.AskAtLogin).
-// "Yes" stores the consent, so AutoInstall, which the root command runs after
-// the login, installs them, and says so when that fails. "No" stores the
-// opt-out. Any other end leaves the consent unknown; the question is never
-// asked again either way. It never fails the login and never writes to
-// stdout.
-//
-// Ctrl+C at the question is recorded as an unanswered question, and
-// AutoInstall then returns the signal without installing, so the root command
-// ends the CLI by it.
-//
-// profile is the profile that the login saved. A login whose question was
-// shown uploads its telemetry with it (see startLoginUpload): `auth login`
-// resolves no auth of its own, so its events would otherwise be dropped. A
-// login that asked nothing sends nothing it did not send before.
-func AskAtLogin(cmd *cobra.Command, profile string) {
-	ctx := cmd.Context()
-	defer func() {
-		if r := recover(); r != nil {
-			log.Debugf(ctx, "auto-install: panic at the question: %v", r)
-		}
-	}()
-	if a := askAtLogin(ctx, skipsAutoInstall(cmd), profile); a.asked {
-		cmd.SetContext(context.WithValue(ctx, loginAnswerKey{}, a))
-	}
 }
 
 // startLoginUpload resolves, in the background, the config that a login whose
@@ -142,114 +109,35 @@ func setUpload(ctx context.Context, p *root.PendingAuth, wait bool) {
 
 // loginAnswer is what the question at login got.
 type loginAnswer struct {
-	// asked is set when the question was shown.
-	asked bool
-	// answer is the user's answer: consent.Unknown when the question was not
+	// Asked is set when the question was shown.
+	Asked bool
+	// Answer is the user's answer: consent.Unknown when the question was not
 	// answered (it ran out of time, stdin was closed, Ctrl+C was pressed, or
 	// the reply was neither yes nor no). It is stored unless saving it failed
-	// (see stored), and a "yes" does not replace an opt-out that was stored
+	// (see Stored), and a "yes" does not replace an opt-out that was stored
 	// while the question waited.
-	answer consent.Status
-	// previous is the answer that was stored before.
-	previous consent.Status
-	// stored is set when the answer was stored as the consent or the opt-out.
-	stored bool
-	// sig is the signal that ended the question, if one did.
-	sig os.Signal
+	Answer consent.Status
+	// Previous is the answer that was stored before.
+	Previous consent.Status
+	// Stored is set when the answer was stored as the consent or the opt-out.
+	Stored bool
+	// Signal is the signal that ended the question or the install after a
+	// "yes", if one did.
+	Signal os.Signal
 }
 
 // logLoginAnswer logs the consent event of the question that got a. A
-// question that got no answer leaves a.previous at its zero value,
+// question that got no answer leaves a.Previous at its zero value,
 // consent.Unknown, which is right: the question is shown only while the
 // consent is unknown (see consent.MarkAsked).
 func logLoginAnswer(ctx context.Context, a *loginAnswer) {
-	consent.Log(ctx, protos.AitoolsConsentOccasionAuthLoginQuestion, a.answer, a.previous)
+	consent.Log(ctx, protos.AitoolsConsentOccasionAuthLoginQuestion, a.Answer, a.Previous)
 }
 
 // agreed reports whether the user agreed at the question and the consent was
 // stored.
 func (a loginAnswer) agreed() bool {
-	return a.stored && a.answer == consent.Given
-}
-
-// askAtLogin asks the question of AskAtLogin when all of these hold: the user
-// can see and answer it (stdin, stdout and stderr are terminals), no coding agent runs the CLI, the run is eligible
-// (see autoinstall.Eligible), the user never answered and was never asked, a
-// first install would give tools to at least one coding agent, and both
-// gateOn and asksMachine allow asking for this version and machine. If gateOn
-// fails, it asks nothing and records nothing. profile is that of AskAtLogin.
-func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginAnswer {
-	// Most logins stop here, before anything is read. The agent features
-	// switch turns the question off like any other nudge.
-	// A login with stdout redirected or piped is not watched at a terminal:
-	// nothing is asked, so nothing is recorded either.
-	if skills.AgentFeaturesDisabled(ctx) || !cmdio.IsPagerSupported(ctx) || useragent.AgentProvider() != "" {
-		return loginAnswer{}
-	}
-	// A run that does not notice agents (DATABRICKS_NOT_AN_AGENT) never auto-installs (see AutoInstall), so a
-	// "yes" would promise what it does not do.
-	if agent.NotAnAgent(ctx) {
-		return loginAnswer{}
-	}
-	in := autoInstallInputs(ctx, skippedCommand)
-	if !autoinstall.Eligible(in) {
-		return loginAnswer{}
-	}
-	state, err := consent.Load(ctx)
-	if err != nil {
-		log.Debugf(ctx, "auto-install: not asking: %v", err)
-		return loginAnswer{}
-	}
-	if state.Consent() != consent.Unknown || state.ConsentAsked {
-		return loginAnswer{}
-	}
-	// The install after a yes is the one with the plugins.
-	tools, err := planTools(quietContext(ctx), installDeps(), state, true)
-	if err != nil {
-		log.Debugf(ctx, "auto-install: not asking: %v", err)
-		return loginAnswer{}
-	}
-	names := tools.newAgents()
-	if len(names) == 0 {
-		log.Debugf(ctx, "auto-install: not asking: a first install would give no coding agent the tools")
-		return loginAnswer{}
-	}
-	// A stored ID decides the holdout without the gate lookup.
-	if state.ID != "" && !asksMachine(state.ID) {
-		log.Debugf(ctx, "auto-install: not asking: the machine is in the holdout")
-		return loginAnswer{}
-	}
-	gateCtx, cancel := context.WithTimeout(ctx, gateTimeout)
-	on, err := gateOn(gateCtx, in.Version)
-	cancel()
-	if err != nil {
-		log.Debugf(ctx, "auto-install: not asking: could not resolve the gate: %v", err)
-		return loginAnswer{}
-	}
-	if !on {
-		log.Debugf(ctx, "auto-install: not asking: %s", autoinstall.ReasonGateOff)
-		return loginAnswer{}
-	}
-	if state.ID == "" {
-		// The holdout is the bucket of the machine's ID. It is stored, so that
-		// the run after a "yes" and every later login use the same bucket.
-		id, err := consent.EnsureID(ctx, newID())
-		if err != nil {
-			log.Debugf(ctx, "auto-install: not asking: could not save the state: %v", err)
-			return loginAnswer{}
-		}
-		if !asksMachine(id) {
-			log.Debugf(ctx, "auto-install: not asking: the machine is in the holdout")
-			return loginAnswer{}
-		}
-	}
-	return askConsent(ctx, names, profile)
-}
-
-// asksMachine reports whether the question is asked on the machine with the
-// ID id. A machine in the holdout never auto-installs, so it is not asked.
-func asksMachine(id string) bool {
-	return !autoinstall.InHoldout(autoinstall.Bucket(id))
+	return a.Stored && a.Answer == consent.Given
 }
 
 // askConsent asks whether to install for the agents names and stores the
@@ -278,11 +166,11 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 		// was read.
 		return loginAnswer{}
 	}
-	a := loginAnswer{asked: true}
+	a := loginAnswer{Asked: true}
 	upload := startLoginUpload(ctx, profile)
 	// However the question ends, also by a panic, it is logged with the answer
 	// it got by then, and the run is then set to upload it.
-	defer func() { setUpload(ctx, upload, a.sig == nil) }()
+	defer func() { setUpload(ctx, upload, a.Signal == nil) }()
 	defer logLoginAnswer(ctx, &a)
 	actx, cancel := context.WithTimeout(ctx, promptTimeout)
 	defer cancel()
@@ -293,8 +181,8 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 	defer stop()
 	cmdio.LogString(ctx, consentCard(ctx, names))
 	reply, err := askUntilReplied(actx, consentQuestion)
-	a.sig = stop()
-	if err == nil && a.sig != nil {
+	a.Signal = stop()
+	if err == nil && a.Signal != nil {
 		// Ctrl+C right after an answer: the user asked the CLI to stop.
 		err = errInterrupted
 	}
@@ -304,21 +192,21 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 		cmdio.LogString(ctx, "")
 		return a
 	}
-	a.answer = parseConsentAnswer(reply)
-	switch a.answer {
+	a.Answer = parseConsentAnswer(reply)
+	switch a.Answer {
 	case consent.Given:
-		a.previous, err = consent.GiveIfUnknown(ctx)
+		a.Previous, err = consent.GiveIfUnknown(ctx)
 		switch {
 		case err != nil:
 			log.Warnf(ctx, "Could not save the answer: %v", err)
 			cmdio.LogString(ctx, skippedNotice)
-		case a.previous == consent.OptedOut:
+		case a.Previous == consent.OptedOut:
 			log.Debugf(ctx, "auto-install: kept the opt-out stored while the question waited")
 		default:
-			a.stored = true
+			a.Stored = true
 		}
 	case consent.OptedOut:
-		a.previous, a.stored = decline(ctx)
+		a.Previous, a.Stored = decline(ctx)
 	default:
 		log.Debugf(ctx, "auto-install: the answer was neither yes nor no")
 		cmdio.LogString(ctx, skippedNotice)
@@ -361,7 +249,7 @@ func consentCard(ctx context.Context, names []string) string {
 const consentQuestion = "  Install? " + consentHint
 
 // joinWithAnd joins names as a sentence lists them: "a", "a and b",
-// "a, b, and c". askAtLogin asks nothing when no coding agent would get the
+// "a, b, and c". loginOffer offers nothing when no coding agent would get the
 // tools.
 func joinWithAnd(names []string) string {
 	switch len(names) {
