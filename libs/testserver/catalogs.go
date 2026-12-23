@@ -37,8 +37,7 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 	}
 
 	if _, exists := s.Catalogs[createRequest.Name]; exists {
-		return apiError(http.StatusBadRequest, "CATALOG_ALREADY_EXISTS",
-			fmt.Sprintf("Catalog '%s' already exists", createRequest.Name))
+		return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", createRequest.Name)
 	}
 
 	// Echo back every field create accepts: a dropped one makes the next plan see a
