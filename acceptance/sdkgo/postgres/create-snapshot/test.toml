@@ -1,5 +1,4 @@
-# The test server models no snapshot. The operation in proj-nowait is still running when
-# --no-wait gets it, and the one in proj-wait is done.
+# The --no-wait case needs an operation that is still running on the first poll.
 [[Server]]
 Pattern = "POST /api/2.0/postgres/projects/proj-nowait/snapshots"
 Response.Body = '{"name": "projects/proj-nowait/operations/op-1", "done": false}'
