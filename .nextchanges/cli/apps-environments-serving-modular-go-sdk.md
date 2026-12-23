@@ -1,0 +1,1 @@
+* Support the experimental modular Go SDK for 33 commands in `apps`, `apps-settings`, `environments` and `serving-endpoints` with `DATABRICKS_CLI_GO_SDK=modular`. The classic SDK remains the default. ([#9396](https://github.com/databricks/cli/pull/9396))
