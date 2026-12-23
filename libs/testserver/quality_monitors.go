@@ -50,10 +50,11 @@ func (s *FakeWorkspace) QualityMonitorUpsert(req Request, tableName string, chec
 		info.AssetsDir = existing.AssetsDir
 	}
 
-	// A new monitor is pending until it is read once (QualityMonitorGet), so a deploy that
-	// doesn't wait for it after create fails the next update, as on the backend.
+	// A new monitor is pending for its first qualityMonitorPendingReads reads (QualityMonitorGet), so
+	// a deploy that doesn't wait for it after create fails the next update, as on the backend.
 	if info.Status == "" && !checkExists {
 		info.Status = catalog.MonitorInfoStatusMonitorStatusPending
+		delete(s.MonitorPendingReads, tableName)
 	}
 	if info.Status == "" {
 		info.Status = catalog.MonitorInfoStatusMonitorStatusActive
@@ -81,7 +82,11 @@ func (s *FakeWorkspace) QualityMonitorUpsert(req Request, tableName string, chec
 	}
 }
 
-// QualityMonitorGet returns the monitor; a pending one turns active for the next read.
+// qualityMonitorPendingReads is how many reads a new monitor answers with MONITOR_STATUS_PENDING. Two,
+// so that the read of a plan alone does not make it active before the update that plan schedules.
+const qualityMonitorPendingReads = 2
+
+// QualityMonitorGet returns the monitor; a pending one turns active after qualityMonitorPendingReads reads.
 func (s *FakeWorkspace) QualityMonitorGet(tableName string) Response {
 	defer s.LockUnlock()()
 	info, ok := s.Monitors[tableName]
@@ -89,9 +94,13 @@ func (s *FakeWorkspace) QualityMonitorGet(tableName string) Response {
 		return resourceNotFound[catalog.MonitorInfo](tableName)
 	}
 	if info.Status == catalog.MonitorInfoStatusMonitorStatusPending {
-		active := info
-		active.Status = catalog.MonitorInfoStatusMonitorStatusActive
-		s.Monitors[tableName] = active
+		s.MonitorPendingReads[tableName]++
+		if s.MonitorPendingReads[tableName] >= qualityMonitorPendingReads {
+			active := info
+			active.Status = catalog.MonitorInfoStatusMonitorStatusActive
+			s.Monitors[tableName] = active
+			delete(s.MonitorPendingReads, tableName)
+		}
 	}
 	return Response{Body: info}
 }

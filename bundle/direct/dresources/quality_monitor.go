@@ -166,13 +166,16 @@ func plannedPending(entry *PlanEntry) bool {
 	return ok && remote.Status == catalog.MonitorInfoStatusMonitorStatusPending
 }
 
-// waitWhilePending polls the monitor until it leaves MONITOR_STATUS_PENDING and returns it.
+// waitWhilePending polls the monitor until it leaves MONITOR_STATUS_PENDING and returns it. The reads
+// share the poll's deadline, so a slow read can't outlast it; a read cut off by it, or one that fails
+// with a transient error, keeps the poll going until it times out. Retries around a wait that
+// returned no error don't start a new one: they find the monitor active on the first read.
 func (r *ResourceQualityMonitor) waitWhilePending(ctx context.Context, id string, timeout time.Duration) (*catalog.MonitorInfo, error) {
-	return retries.Poll(ctx, timeout, func() (*catalog.MonitorInfo, *retries.Err) {
-		info, err := r.DoRead(ctx, id)
-		// A transient read error keeps polling under this deadline: halting would let the retry
-		// around DoUpdate start the wait over with a fresh one.
-		if err != nil && retry.IsTransientRead(ctx, err) {
+	pollCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return retries.Poll(pollCtx, timeout, func() (*catalog.MonitorInfo, *retries.Err) {
+		info, err := r.DoRead(pollCtx, id)
+		if err != nil && (pollCtx.Err() != nil || retry.IsTransientRead(ctx, err)) {
 			return nil, retries.Continues(err.Error())
 		}
 		if err != nil {
