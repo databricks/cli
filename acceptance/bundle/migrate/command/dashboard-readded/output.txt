@@ -3,7 +3,7 @@
 
 >>> replay_tfstate.py terraform-requests.json terraform.tfstate
 
-=== Migrate while the dashboard is not in the configuration: it is recorded without an etag
+=== Migrate while the dashboard is not in the configuration: only its id and etag are recorded
 
 >>> [CLI] bundle deployment migrate 2>&1 | contains.py 'Migrated 1 resources'
 Success! Migrated 1 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/default/resources.json
@@ -16,7 +16,7 @@ To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/default/resource
 
 
 >>> print_state.py | jq -c '.state'
-{"resources.dashboards.dashboard1":{"__id__":"[DASHBOARD1_ID]","state":{}}}
+{"resources.dashboards.dashboard1":{"__id__":"[DASHBOARD1_ID]","state":{"etag":"80611980"}}}
 
 === Add the dashboard back to the configuration
 
@@ -24,7 +24,6 @@ To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/default/resource
 
 >>> [CLI] bundle plan
 update dashboards.dashboard1
-  - etag: (remote: "80611980")
   + serialized_dashboard:
       + "sha256:[HASH]"
 
@@ -35,18 +34,51 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 >>> [CLI] lakeview get "[DASHBOARD1_ID]" | page_names
 {"etag":"80611981","pages":["Edited in the UI"]}
 
-=== Neither plan nor deploy reports the remote edit, and deploy overwrites it without --force
+=== Plan warns about the remote edit and deploy refuses to overwrite it
 
 >>> [CLI] bundle plan
+Warning: dashboard "dashboard1" has been modified remotely
+  at resources.dashboards.dashboard1
+  in databricks.yml:4:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
 update dashboards.dashboard1
-  - etag: (remote: "80611981")
+  - etag: "80611980" (remote: "80611981")
   ~ published: false → true
   + serialized_dashboard:
       + "sha256:[HASH]"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
+Error: dashboard "dashboard1" has been modified remotely
+  at resources.dashboards.dashboard1
+  in databricks.yml:4:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> [CLI] lakeview get "[DASHBOARD1_ID]" | page_names
+{"etag":"80611981","pages":["Edited in the UI"]}
+
+=== Deploy with --force overwrites it
+
+>>> [CLI] bundle deploy --force
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Updated dashboards.dashboard1
@@ -55,3 +87,6 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] lakeview get "[DASHBOARD1_ID]" | page_names
 {"etag":"80611982","pages":["Dashboard test bundle-deploy-dashboard"]}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
