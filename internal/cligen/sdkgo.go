@@ -636,7 +636,11 @@ func (p *modularPlanner) planCall(
 		}
 		plan.JSONRoot = jsonView{Climod: bodySchema, Classic: classicJSON}
 		if path := pathFields["account_id"]; isAccountID(path) {
-			plan.JSONAccountID = p.jsonFieldPath(plan, path)
+			id := p.jsonFieldPath(plan, path)
+			if len(id) > 0 && !id[len(id)-1].Pointer {
+				return nil, classicOnlyf("cannot unset %s in sdk-go", path)
+			}
+			plan.JSONAccountID = id
 		}
 	}
 

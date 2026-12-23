@@ -1454,6 +1454,11 @@ func TestPlanJSONAccountID(t *testing.T) {
 	require.Empty(t, reason)
 	assert.Equal(t, FieldPath{id}, plan.JSONAccountID)
 
+	id.Pointer = false
+	_, reason = p.plan(testService(), m)
+	assert.Equal(t, classicOnly("cannot unset widget.account_id in sdk-go"), reason)
+	id.Pointer = true
+
 	// A body field with the same name as a separate path parameter stays intact.
 	method.PathParams = []string{"account_id", "id"}
 	plan, reason = p.plan(testService(), m)
