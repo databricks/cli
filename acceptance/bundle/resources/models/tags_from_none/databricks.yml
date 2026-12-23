@@ -1,0 +1,10 @@
+bundle:
+  name: tags-from-none
+
+resources:
+  models:
+    m:
+      #ADD_TAGS#tags: # REMOVE_TAGS
+      #ADD_TAGS#  - key: team # REMOVE_TAGS
+      #ADD_TAGS#    value: ml # REMOVE_TAGS
+      name: tags-from-none

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/marshal"
@@ -77,7 +78,36 @@ func (r *ResourceMlflowModel) DoCreate(ctx context.Context, config *ml.CreateMod
 	return response.RegisteredModel.Name, nil, nil
 }
 
+func (*ResourceMlflowModel) KeyedSlices() map[string]any {
+	return map[string]any{"tags": modelTagKey}
+}
+
+func modelTagKey(tag ml.ModelTag) (string, string) {
+	return "key", tag.Key
+}
+
+// OverrideChangeDesc leaves alone the tags the config doesn't declare or no longer declares.
+func (*ResourceMlflowModel) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, change *ChangeDesc, remote *MlflowModelRemote) error {
+	if !skipUnmanagedTag(path, change) {
+		skipTagRemoval(ctx, path, change, func() string { return "model " + remote.Name })
+	}
+	return nil
+}
+
 func (r *ResourceMlflowModel) DoUpdate(ctx context.Context, id string, config *ml.CreateModelRequest, entry *PlanEntry) (*MlflowModelRemote, error) {
+	// Tags go first, so the UpdateModel response below already carries them.
+	if hasTagChange(entry.Changes) {
+		for _, tag := range changedTags(config.Tags, entry.RemoteState.(*MlflowModelRemote).Tags) {
+			err := r.client.ModelRegistry.SetModelTag(ctx, ml.SetModelTagRequest{Name: id, Key: tag.Key, Value: tag.Value})
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	if !hasNonTagChange(entry.Changes) {
+		return nil, nil
+	}
+
 	updateRequest := ml.UpdateModelRequest{
 		Name:            id,
 		Description:     config.Description,
