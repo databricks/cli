@@ -13,6 +13,11 @@ Resources:
   Postgres snapshot schedules:
     schedule1:
       Name: projects/test-project/branches/main/snapshot-schedule
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/restore?w=[WORKSPACE_ID]
+
+>>> [CLI] bundle open schedule1
+Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/restore?w=[WORKSPACE_ID]
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/restore?w=[WORKSPACE_ID]
 
 >>> [CLI] bundle deployment unbind schedule1
 
@@ -26,3 +31,4 @@ Resources:
   Postgres snapshot schedules:
     schedule1:
       Name: 
+      URL:  (not deployed)

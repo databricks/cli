@@ -1,0 +1,61 @@
+
+=== with --no-wait, the command starts the operation and gets it once
+
+>>> [CLI] postgres create-synced-table main.default.st_nowait --no-wait
+{
+  "done": true,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.postgres.v1.SyncedTableOperationMetadata"
+  },
+  "name": "synced_tables/main.default.st_nowait/operations/[UUID][0]",
+  "response": {
+    "create_time": "[TIMESTAMP]",
+    "name": "synced_tables/main.default.st_nowait",
+    "status": {
+      "detailed_state": "SYNCED_TABLE_ONLINE",
+      "unity_catalog_provisioning_state": "ACTIVE"
+    },
+    "uid": "[UUID][1]"
+  }
+}
+
+=== without --no-wait, the command waits for the operation and prints the synced table
+
+>>> [CLI] postgres create-synced-table main.default.st_wait
+{
+  "create_time": "[TIMESTAMP]",
+  "name": "synced_tables/main.default.st_wait",
+  "status": {
+    "detailed_state": "SYNCED_TABLE_ONLINE",
+    "unity_catalog_provisioning_state": "ACTIVE"
+  },
+  "uid": "[UUID][2]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/synced_tables",
+  "q": {
+    "synced_table_id": "main.default.st_nowait"
+  },
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/synced_tables/main.default.st_nowait/operations/[UUID][0]"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/synced_tables",
+  "q": {
+    "synced_table_id": "main.default.st_wait"
+  },
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/synced_tables/main.default.st_wait/operations/[UUID][3]"
+}

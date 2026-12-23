@@ -203,6 +203,24 @@ type ModularPlan struct {
 
 	// Wait is how a command that waits for a state polls its object, or nil.
 	Wait *WaitPlan
+
+	// Operation is how a command that starts a long-running operation gets it and waits
+	// for it, or nil.
+	Operation *OperationPlan
+}
+
+// OperationPlan is how a command gets the long-running operation that its sdk-go method
+// starts, which it prints with --no-wait, and what it prints once the operation completes.
+type OperationPlan struct {
+	// Get is the sdk-go method of the classic get-operation method that the legacy command
+	// calls with --no-wait, and Name the field of its request that takes the operation's
+	// name.
+	Get  *climodMethod
+	Name *sdkgo.Field
+
+	// Result is the climod key of what the operation returns, or "" when it returns
+	// nothing.
+	Result string
 }
 
 // WaitPlan is how a command polls the object of its wait through sdk-go, as its classic
@@ -682,10 +700,12 @@ func (p *modularPlanner) planCall(
 		if reason := p.operationMismatch(pkg, m, cm); reason != "" {
 			return nil, reason
 		}
-		// The legacy command prints with --no-wait the operation that get-operation
-		// returns. sdk-go's operation types give only the operation's name and
-		// metadata, and its get-operation method is unexported.
-		return nil, "sdk-go exports no operation for --no-wait to print"
+		op, reason := p.planOperation(s, m, cm)
+		if reason != "" {
+			return nil, reason
+		}
+		plan.Operation = op
+		return plan, ""
 	}
 
 	if m.Response != nil && !m.Response.IsEmptyResponse {
@@ -1043,6 +1063,47 @@ func (p *modularPlanner) operationMismatch(
 		return p.missing("result", classicKey, op.Result, nil, nil)
 	}
 	return ""
+}
+
+// planOperation returns how the command of method m of service s gets the operation that
+// start, the sdk-go method of m, starts: through the sdk-go method of the get-operation
+// method of s that the legacy command calls with --no-wait, with the same request, or why
+// it can't.
+func (p *modularPlanner) planOperation(
+	s *ServiceJSON, m *MethodJSON, start *climodMethod,
+) (*OperationPlan, classicOnly) {
+	ref := m.LongRunningOperation.GetOperation
+	i := slices.IndexFunc(s.Methods, func(g *MethodJSON) bool {
+		return g.PascalName() == ref.PascalName
+	})
+	if i < 0 {
+		return nil, classicOnlyf("the operation's get method %s isn't in cli.json", ref.PascalName)
+	}
+	get := s.Methods[i]
+	cm, reason := p.join(get)
+	if reason != "" {
+		return nil, classicOnlyf("the operation's get method: %s", reason)
+	}
+	// The command sets the request field of path parameter name to the operation's name,
+	// which the operation types of sdk-go give as a *string, and sets nothing else, as the
+	// legacy command does.
+	pathFields, reason := pathParamFields(get, cm)
+	if reason != "" {
+		return nil, classicOnlyf("the operation's get method: %s", reason)
+	}
+	name := p.field(cm.Request, pathFields["name"])
+	if name == nil || !name.Pointer || goType(name) != "string" || name.OneofVariant != "" {
+		return nil, classicOnlyf("sdk-go's %s has no optional string field "+
+			"for the operation's name", cm.Request)
+	}
+	if !cm.ResponseJSON {
+		return nil, classicOnlyf("sdk-go's %s has no JSON methods", cm.Response)
+	}
+	classicKey := s.Package.Name + "." + get.Response.PascalName
+	if reason := p.missing("operation", classicKey, cm.Response, nil, nil); reason != "" {
+		return nil, reason
+	}
+	return &OperationPlan{Get: cm, Name: name, Result: start.LongRunningOperation.Result}, ""
 }
 
 // planList returns how the items of list method cm are iterated: by its iterator, or,
