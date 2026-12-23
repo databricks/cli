@@ -97,6 +97,39 @@ func (p *clusterPolicies) plannedDefinition(key string) (clusterpolicy.Definitio
 	return result.definition, result.known
 }
 
+// definitionStatus says whether a cluster's values can be checked against its policy.
+type definitionStatus int
+
+const (
+	definitionKnown definitionStatus = iota
+	// definitionUnknown: the definition this deploy leaves is the backend's to compute.
+	definitionUnknown
+	// definitionUnchecked: the policy could not be read, or policy_id refers to something
+	// other than a bundle policy's ID.
+	definitionUnchecked
+)
+
+// definition returns the definition a cluster's policy_id is checked against, queried from
+// what the node the cluster depends on left: the planned state of the bundle's policy, or
+// the read of the plan-only node for any other policy. key is the policy's key in the bundle.
+func (p *clusterPolicies) definition(ctx context.Context, policyID string) (clusterpolicy.Definition, string, definitionStatus) {
+	if key, ok := p.bundleKey(policyID); ok {
+		definition, known := p.plannedDefinition(key)
+		if !known {
+			return nil, key, definitionUnknown
+		}
+		return definition, key, definitionKnown
+	}
+	if structpath.IsPureReference(policyID) {
+		return nil, "", definitionUnchecked
+	}
+	definition, ok := p.get(ctx, policyID)
+	if !ok {
+		return nil, "", definitionUnchecked
+	}
+	return definition, "", definitionKnown
+}
+
 // prefetch reads a policy the bundle doesn't manage; its plan-only graph node calls it.
 // A failed read is reported when a value is checked against the policy.
 func (p *clusterPolicies) prefetch(ctx context.Context, policyID string) {
@@ -174,26 +207,15 @@ func (p *clusterPolicies) classifyPolicyAddition(ctx context.Context, cfg *dreso
 	if key, ok := relPath.Prefix(1).StringKey(); ok && key == "libraries" {
 		return deployplan.ReasonRemoteAddition, "", true
 	}
-	key, inBundle := p.bundleKey(policyID)
-	var definition clusterpolicy.Definition
-	switch {
-	case inBundle:
-		known := false
-		definition, known = p.plannedDefinition(key)
-		if !known {
-			// The definition this deploy leaves is the backend's to compute: report the value,
-			// and the update lets the backend apply the policy again.
-			return "", "", false
-		}
-	case structpath.IsPureReference(policyID):
-		// policy_id refers to something other than a bundle policy's ID.
+	definition, key, status := p.definition(ctx, policyID)
+	switch status {
+	case definitionUnknown:
+		// The definition this deploy leaves is the backend's to compute: report the value,
+		// and the update lets the backend apply the policy again.
+		return "", "", false
+	case definitionUnchecked:
 		return deployplan.ReasonRemoteAddition, "", true
-	default:
-		var ok bool
-		definition, ok = p.get(ctx, policyID)
-		if !ok {
-			return deployplan.ReasonRemoteAddition, "", true
-		}
+	case definitionKnown:
 	}
 	// apply_policy_default_values is input-only: the remote spec never has it.
 	applyDefaults, _ := structaccess.Get(spec, structpath.NewStringKey(nil, "apply_policy_default_values"))
