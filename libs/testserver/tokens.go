@@ -79,9 +79,8 @@ func createToken(req Request, onBehalf bool) any {
 	}
 	setTokenScopes(&info, input.Scopes)
 	// Assume the preview is available and tokens opt in to scope collection.
-	optIn := input.AutoscopeEnabled ||
-		slices.Contains(input.ForceSendFields, "DisableAutoscoping")
-	if optIn && !input.DisableAutoscoping && len(input.Scopes) == 0 {
+	if len(input.Scopes) == 0 && !input.DisableAutoscoping &&
+		slices.Contains(input.ForceSendFields, "DisableAutoscoping") {
 		info.AutoscopeState = iam.AutoscopeStateAutoscopeStateRunning
 	}
 	s.tokens[info.TokenId] = info

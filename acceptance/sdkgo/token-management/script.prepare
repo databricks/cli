@@ -4,8 +4,13 @@ add_repl "$APP_ID" APP_ID
 add_repl "$(jq -r .id LOG.sp)" OWNER_ID
 
 create_obo_token() {
-    $CLI token-management create-obo-token "$APP_ID" \
-        --comment "test token" --lifetime-seconds 7776000 "$@" > LOG.create
+    local disable_autoscoping=$1
+    $CLI token-management create-obo-token --json "{
+        \"application_id\":\"$APP_ID\",
+        \"comment\":\"test token\",
+        \"lifetime_seconds\":7776000,
+        \"disable_autoscoping\":$disable_autoscoping
+    }" > LOG.create
     ID=$(jq -r .token_info.token_id LOG.create)
     rm -f "$OUT_REQUESTS"
 }

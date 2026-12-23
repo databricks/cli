@@ -1,4 +1,4 @@
-create_obo_token --autoscope-enabled
+create_obo_token false
 
 trace $CLI token-management update-token-management "$ID" --json '{
     "token":{"comment":"renamed","scopes":["jobs"]},
