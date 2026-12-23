@@ -1,6 +1,5 @@
 # max_concurrent_runs: 0 means that a job skips all new runs, so the preset (and the
-# development mode default of 4) should apply only to a job that does not write the
-# field (see the Badness note in test.toml).
+# development mode default of 4) applies only to a job that does not write the field.
 for target in no_preset preset development; do
     title "$target"
     trace $CLI bundle validate -o json -t $target | gron.py | grep max_concurrent_runs

@@ -10,7 +10,9 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/config/walk"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
@@ -53,7 +55,7 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 	tags := toTagArray(t.Tags)
 
 	// Jobs presets: Prefix, Tags, JobsMaxConcurrentRuns, TriggerPauseStatus
-	for _, j := range r.Jobs {
+	for name, j := range r.Jobs {
 		// Here and for other resources we follow the same approach for nil checks:
 		// If resource itself is nil, ignore it (It is currently allowed, but should have generic check with location-enriched diagnostics that disallows nils anywhere).
 		// If embedded pointer is nil, initialize it with empty struct. The fact that we embed pointer struct is implementation detail.
@@ -73,7 +75,10 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 				}
 			}
 		}
-		if j.MaxConcurrentRuns == 0 {
+		// A written max_concurrent_runs: 0 (skip all new runs) is kept, also one that a
+		// variable resolves to later; ForceSendFields records the written zero.
+		if j.MaxConcurrentRuns == 0 && !walk.Forced(j.ForceSendFields, "MaxConcurrentRuns") &&
+			!b.Config.IsReferenceAt(structpath.NewPath(nil, "resources", "jobs", name, "max_concurrent_runs")) {
 			j.MaxConcurrentRuns = t.JobsMaxConcurrentRuns
 		}
 		if t.TriggerPauseStatus != "" {
