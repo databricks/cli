@@ -21,6 +21,7 @@ title "the SDK that --debug logs"
     sdk_line delete $DELETE_JOB_ID
     sdk_line delete-run $RUN_ID
     sdk_line export-run $TASK_RUN_ID
+    sdk_line list
     sdk_line reset --json '{"job_id": '$JOB_ID', "new_settings": {"name": "debug-sdk-reset", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/n"}}]}}'
     sdk_line update $JOB_ID
 } &> out.log.$DATABRICKS_CLI_GO_SDK.txt
@@ -29,6 +30,5 @@ title "the legacy SDK when DATABRICKS_CLI_GO_SDK is unset"
 env -u DATABRICKS_CLI_GO_SDK $CLI jobs cancel-all-runs --job-id $JOB_ID --debug 2>&1 | contains.py 'Using the legacy Go SDK for jobs commands' &> LOG.unset
 
 title "a command without a modular constructor logs no SDK"
-$CLI jobs list --debug 2>&1 | contains.py '!Go SDK for' &> LOG.list
 # The classic SDK's Jobs.Get merges every page of a job, which sdk-go's GetJob doesn't.
 $CLI jobs get $JOB_ID --debug 2>&1 | contains.py '!Go SDK for' &> LOG.get

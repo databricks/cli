@@ -1,0 +1,41 @@
+
+>>> [CLI] jobs list
+[NAMED_ID]  nightly
+[UNNAMED_ID]  
+
+>>> [CLI] jobs list -o json
+[
+  {
+    "created_time": [UNIX_TIME_MILLIS][0],
+    "creator_user_name": "[USERNAME]",
+    "job_id": [NAMED_ID],
+    "settings": {
+      "email_notifications": {},
+      "name": "nightly",
+      "timeout_seconds": 0,
+      "webhook_notifications": {}
+    }
+  },
+  {
+    "created_time": [UNIX_TIME_MILLIS][1],
+    "creator_user_name": "[USERNAME]",
+    "job_id": [UNNAMED_ID],
+    "settings": {
+      "email_notifications": {},
+      "timeout_seconds": 0,
+      "webhook_notifications": {}
+    }
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //jobs/list
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/list"
+}
