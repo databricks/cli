@@ -1,0 +1,12 @@
+
+>>> [CLI] experimental aitools tools query --output json --file lit.sql
+[
+  {
+    "v": "first\nthird"
+  }
+]
+
+=== statement on the wire
+
+>>> print_requests.py //api/2.0/sql/statements
+"SELECT 'first\nthird' AS v"
