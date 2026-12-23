@@ -42,6 +42,9 @@ func (s *FakeWorkspace) ZeroOpsAgentCreate(req Request) Response {
 	agent.UpdateTime = now
 
 	s.ZeroOpsAgents[agentID] = agent
+	s.ZeroOpsNotifications[agentID] = zeroops.ZeroOpsAgentNotificationSubscription{
+		Name: agent.Name + "/notificationSubscription",
+	}
 	return Response{Body: agent}
 }
 

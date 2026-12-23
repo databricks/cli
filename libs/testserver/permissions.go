@@ -663,6 +663,16 @@ func (s *FakeWorkspace) checkOwners(update permissionsUpdate, permissions iam.Ob
 			return &response
 		}
 	}
+
+	// Only a workspace admin can change the owner of a pipeline. Unlike the rule for jobs, this
+	// refuses the owner too, as the backend refused a pipeline's owner that isn't an admin. The
+	// primary identity is treated as an admin.
+	if update.requestObjectType == "pipelines" && isGuestToken(token) &&
+		aclOwner(permissions) != s.objectOwner(update.requestObjectType, update.objectId) {
+		response := apiError(403, permissionDeniedErrorCode,
+			"Only admins can change pipeline owners. Please contact your Databricks administrator")
+		return &response
+	}
 	return nil
 }
 

@@ -622,6 +622,119 @@ func TestPermissionsOfPipelineForGuest(t *testing.T) {
 	}
 }
 
+// Only an admin can move a pipeline's owner: a guest's PUT or PATCH that moves it gets the
+// API's 403 even when the guest owns the pipeline, while one that keeps the owner passes. A
+// refused request stores no ACL, so the guest, the pipeline's creator, stays its owner.
+func TestPipelineOwnerChangeForGuest(t *testing.T) {
+	const admin = UserNameTokenPrefix + "123"
+	const guest = GuestServicePrincipalTokenPrefix + "123"
+	guestKey := "sp:" + TestUserSP.UserName
+	moveOwner := `[{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, ` + guestEntry("CAN_MANAGE") + `]`
+	usersCanView := `{"group_name": "users", "permission_level": "CAN_VIEW"}`
+	// A stored ACL ends with the admins' inherited entry, as dogfood lists it.
+	const adminsCanManage = "group:admins CAN_MANAGE"
+
+	tests := []struct {
+		name        string
+		caller      string
+		method      string
+		acl         string
+		wantStatus  int
+		wantCode    string
+		wantMessage string
+		wantACL     []string
+	}{
+		{
+			name:        "a PUT that moves the owner",
+			caller:      guest,
+			method:      http.MethodPut,
+			acl:         moveOwner,
+			wantStatus:  403,
+			wantCode:    "PERMISSION_DENIED",
+			wantMessage: "Only admins can change pipeline owners. Please contact your Databricks administrator",
+		},
+		{
+			name:        "a PATCH that moves the owner",
+			caller:      guest,
+			method:      http.MethodPatch,
+			acl:         moveOwner,
+			wantStatus:  403,
+			wantCode:    "PERMISSION_DENIED",
+			wantMessage: "Only admins can change pipeline owners. Please contact your Databricks administrator",
+		},
+		{
+			name:    "a PUT that keeps the owner and adds a viewer",
+			caller:  guest,
+			method:  http.MethodPut,
+			acl:     `[` + guestEntry("IS_OWNER") + `, ` + usersCanView + `]`,
+			wantACL: []string{guestKey + " IS_OWNER", "group:users CAN_VIEW", adminsCanManage},
+		},
+		{
+			name:    "a PATCH that keeps the owner and adds a viewer",
+			caller:  guest,
+			method:  http.MethodPatch,
+			acl:     `[` + usersCanView + `]`,
+			wantACL: []string{guestKey + " IS_OWNER", "group:users CAN_VIEW", adminsCanManage},
+		},
+		{
+			// The backend checks the number of owners first.
+			name:        "a PATCH that adds a second owner",
+			caller:      guest,
+			method:      http.MethodPatch,
+			acl:         `[{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]`,
+			wantStatus:  400,
+			wantCode:    "INVALID_PARAMETER_VALUE",
+			wantMessage: "The pipeline must have exactly one owner.",
+		},
+		{
+			name:    "a PUT that moves the owner, from the primary identity",
+			caller:  admin,
+			method:  http.MethodPut,
+			acl:     moveOwner,
+			wantACL: []string{"user:alpha@example.com IS_OWNER", guestKey + " CAN_MANAGE", adminsCanManage},
+		},
+		{
+			name:    "a PATCH that moves the owner, from the primary identity",
+			caller:  admin,
+			method:  http.MethodPatch,
+			acl:     moveOwner,
+			wantACL: []string{guestKey + " CAN_MANAGE", "user:alpha@example.com IS_OWNER", adminsCanManage},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			workspace := NewFakeWorkspace("http://test", admin)
+			created := workspace.PipelineCreate(Request{Body: []byte(`{"name": "p"}`), Token: guest})
+			require.Equal(t, 0, created.StatusCode)
+			pipelineId := created.Body.(pipelines.CreatePipelineResponse).PipelineId
+
+			req := Request{
+				Body:  []byte(`{"access_control_list": ` + tc.acl + `}`),
+				Vars:  map[string]string{"object_type": "pipelines", "object_id": pipelineId},
+				Token: tc.caller,
+			}
+			var response Response
+			if tc.method == http.MethodPut {
+				response = workspace.SetPermissions(req).(Response)
+			} else {
+				response = workspace.UpdatePermissions(req).(Response)
+			}
+			assert.Equal(t, tc.wantStatus, response.StatusCode)
+			if tc.wantStatus != 0 {
+				assert.Equal(t, map[string]string{"error_code": tc.wantCode, "message": tc.wantMessage}, response.Body)
+			}
+
+			var stored []string
+			for _, acl := range workspace.Permissions["/pipelines/"+pipelineId].AccessControlList {
+				for _, permission := range acl.AllPermissions {
+					stored = append(stored, aclPrincipalKey(acl)+" "+string(permission.PermissionLevel))
+				}
+			}
+			assert.Equal(t, tc.wantACL, stored)
+		})
+	}
+}
+
 // guestEntry returns an ACL entry of a permissions request that gives the guest a level.
 func guestEntry(level string) string {
 	return `{"service_principal_name": "` + TestUserSP.UserName + `", "permission_level": "` + level + `"}`

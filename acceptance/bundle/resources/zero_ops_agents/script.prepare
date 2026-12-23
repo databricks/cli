@@ -6,3 +6,7 @@ get_agent() {
 agent_fields() {
     jq -S '{display_name, description, pause_status, run_as, scope, custom_instructions_path, automatic_maintenance} | with_entries(select(.value != null and .value != ""))'
 }
+
+notification_fields() {
+    jq '{event_subscriptions: [.event_subscriptions[]? | {event_type, receivers: [.receivers[] | {destination_id}]}]}'
+}
