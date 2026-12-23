@@ -1,3 +1,6 @@
+# A delete repeated after a failed attempt takes "not found" as done, so the delete of the missing secret would succeed.
+FaultSkip = ["DELETE /api/2.0/accounts/*/servicePrincipals/*/credentials/secrets/missing"]
+
 [[Server]]
 Pattern = "DELETE /api/2.0/accounts/abc-123/servicePrincipals/1234/credentials/secrets/secret-1"
 Response.Body = '{}'

@@ -1,3 +1,13 @@
+# Generated commands send each write once: the SDK does not repeat a write that fails with 500, 502
+# or 504 or after the backend applied it, and the command cannot tell whether it did. See "Fault
+# injection" in acceptance/README.md.
+FaultSkip = [
+  "POST /** 50[024]", "POST /** *-after",
+  "PUT /** 50[024]", "PUT /** *-after",
+  "PATCH /** 50[024]", "PATCH /** *-after",
+  "DELETE /** 50[024]", "DELETE /** *-after",
+]
+
 # Headers name the per-SDK output files.
 [[Repls]]
 Old = '\.(legacy|modular)\.txt'

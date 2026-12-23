@@ -1,0 +1,2 @@
+# A delete repeated after a failed attempt takes "not found" as done, so the delete of a missing listing's installation would succeed.
+FaultSkip = ["DELETE /api/2.1/marketplace-consumer/listings/[MISSING_ID]/**"]
