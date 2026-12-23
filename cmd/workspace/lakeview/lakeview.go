@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
+	lakeview "github.com/databricks/sdk-go/lakeview/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -42,22 +44,22 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newCreate())
 	cmd.AddCommand(newCreateSchedule())
 	cmd.AddCommand(newCreateSubscription())
-	cmd.AddCommand(newDeleteSchedule())
-	cmd.AddCommand(newDeleteSubscription())
-	cmd.AddCommand(newGet())
-	cmd.AddCommand(newGetPublished())
-	cmd.AddCommand(newGetSchedule())
-	cmd.AddCommand(newGetSubscription())
-	cmd.AddCommand(newList())
-	cmd.AddCommand(newListSchedules())
-	cmd.AddCommand(newListSubscriptions())
-	cmd.AddCommand(newMigrate())
+	cmd.AddCommand(newDeleteSchedule(ctx))
+	cmd.AddCommand(newDeleteSubscription(ctx))
+	cmd.AddCommand(newGet(ctx))
+	cmd.AddCommand(newGetPublished(ctx))
+	cmd.AddCommand(newGetSchedule(ctx))
+	cmd.AddCommand(newGetSubscription(ctx))
+	cmd.AddCommand(newList(ctx))
+	cmd.AddCommand(newListSchedules(ctx))
+	cmd.AddCommand(newListSubscriptions(ctx))
+	cmd.AddCommand(newMigrate(ctx))
 	cmd.AddCommand(newPublish())
-	cmd.AddCommand(newRevert())
-	cmd.AddCommand(newTrash())
-	cmd.AddCommand(newUnpublish())
-	cmd.AddCommand(newUpdate())
-	cmd.AddCommand(newUpdateSchedule())
+	cmd.AddCommand(newRevert(ctx))
+	cmd.AddCommand(newTrash(ctx))
+	cmd.AddCommand(newUnpublish(ctx))
+	cmd.AddCommand(newUpdate(ctx))
+	cmd.AddCommand(newUpdateSchedule(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -72,6 +74,14 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 var createOverrides []func(
 	*cobra.Command,
 	*dashboards.CreateDashboardRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*lakeview.CreateDashboardRequest,
 )
 
 func newCreate() *cobra.Command {
@@ -149,6 +159,14 @@ func newCreate() *cobra.Command {
 var createScheduleOverrides []func(
 	*cobra.Command,
 	*dashboards.CreateScheduleRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createScheduleModularOverrides []func(
+	*cobra.Command,
+	*lakeview.CreateScheduleRequest,
 )
 
 func newCreateSchedule() *cobra.Command {
@@ -252,6 +270,14 @@ func newCreateSchedule() *cobra.Command {
 var createSubscriptionOverrides []func(
 	*cobra.Command,
 	*dashboards.CreateSubscriptionRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createSubscriptionModularOverrides []func(
+	*cobra.Command,
+	*lakeview.CreateSubscriptionRequest,
 )
 
 func newCreateSubscription() *cobra.Command {
@@ -363,7 +389,19 @@ var deleteScheduleOverrides []func(
 	*dashboards.DeleteScheduleRequest,
 )
 
-func newDeleteSchedule() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteScheduleModularOverrides []func(
+	*cobra.Command,
+	*lakeview.DeleteScheduleRequest,
+)
+
+func newDeleteSchedule(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newDeleteScheduleLegacy, newDeleteScheduleModular)
+}
+
+func newDeleteScheduleLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteScheduleReq dashboards.DeleteScheduleRequest
@@ -421,6 +459,66 @@ func newDeleteSchedule() *cobra.Command {
 	return cmd
 }
 
+func newDeleteScheduleModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteScheduleReq lakeview.DeleteScheduleRequest
+	flags.PtrVar(cmd.Flags(), &deleteScheduleReq.Etag, "etag", `The etag for the schedule.`)
+
+	cmd.Use = "delete-schedule DASHBOARD_ID SCHEDULE_ID"
+	cmd.Short = `Delete dashboard schedule.`
+	cmd.Long = `Delete dashboard schedule.
+
+  Deletes a schedule together with all of its subscriptions.
+
+  Requires the [Databricks SQL access] entitlement. Grant Databricks SQL access
+  in addition to Workspace access.
+
+  [Databricks SQL access]: https://docs.databricks.com/security/auth/entitlements
+
+  Arguments:
+    DASHBOARD_ID: UUID identifying the dashboard to which the schedule belongs.
+    SCHEDULE_ID: UUID identifying the schedule.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteScheduleReq.DashboardId = &args[0]
+		deleteScheduleReq.ScheduleId = &args[1]
+
+		err = c.DeleteSchedule(ctx, deleteScheduleReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteScheduleModularOverrides {
+		fn(cmd, &deleteScheduleReq)
+	}
+
+	return cmd
+}
+
 // start delete-subscription command
 
 // Slice with functions to override default command behavior.
@@ -430,7 +528,19 @@ var deleteSubscriptionOverrides []func(
 	*dashboards.DeleteSubscriptionRequest,
 )
 
-func newDeleteSubscription() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteSubscriptionModularOverrides []func(
+	*cobra.Command,
+	*lakeview.DeleteSubscriptionRequest,
+)
+
+func newDeleteSubscription(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newDeleteSubscriptionLegacy, newDeleteSubscriptionModular)
+}
+
+func newDeleteSubscriptionLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteSubscriptionReq dashboards.DeleteSubscriptionRequest
@@ -496,6 +606,74 @@ func newDeleteSubscription() *cobra.Command {
 	return cmd
 }
 
+func newDeleteSubscriptionModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteSubscriptionReq lakeview.DeleteSubscriptionRequest
+	flags.PtrVar(cmd.Flags(), &deleteSubscriptionReq.Etag, "etag", `The etag of the subscription, as returned when it was read.`)
+
+	cmd.Use = "delete-subscription DASHBOARD_ID SCHEDULE_ID SUBSCRIPTION_ID"
+	cmd.Short = `Delete schedule subscription.`
+	cmd.Long = `Delete schedule subscription.
+
+  Delete schedule subscription. The subscriber receives no further snapshots
+  from the schedule. Deleting your own subscription requires CAN VIEW permission
+  on the dashboard; deleting another user's or a notification destination's
+  subscription requires CAN EDIT.
+
+  The caller must be a workspace user with one of the following [entitlements]:
+  Workspace access, Databricks SQL access, or Consumer access.
+
+  Account-level users who are not members of the workspace cannot call this
+  endpoint, even if the dashboard has been shared with them.
+
+  [entitlements]: https://docs.databricks.com/security/auth/entitlements
+
+  Arguments:
+    DASHBOARD_ID: UUID identifying the dashboard to which the subscription belongs.
+    SCHEDULE_ID: UUID identifying the schedule to which the subscription belongs.
+    SUBSCRIPTION_ID: UUID identifying the subscription.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(3)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteSubscriptionReq.DashboardId = &args[0]
+		deleteSubscriptionReq.ScheduleId = &args[1]
+		deleteSubscriptionReq.SubscriptionId = &args[2]
+
+		err = c.DeleteSubscription(ctx, deleteSubscriptionReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteSubscriptionModularOverrides {
+		fn(cmd, &deleteSubscriptionReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -505,7 +683,19 @@ var getOverrides []func(
 	*dashboards.GetDashboardRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*lakeview.GetDashboardRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq dashboards.GetDashboardRequest
@@ -555,6 +745,58 @@ func newGet() *cobra.Command {
 	return cmd
 }
 
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq lakeview.GetDashboardRequest
+
+	cmd.Use = "get DASHBOARD_ID"
+	cmd.Short = `Get dashboard.`
+	cmd.Long = `Get dashboard.
+
+  Get a draft dashboard.
+
+  Arguments:
+    DASHBOARD_ID: UUID identifying the dashboard.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+		getReq.DashboardId = &args[0]
+
+		response, err := c.GetDashboard(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
 // start get-published command
 
 // Slice with functions to override default command behavior.
@@ -564,7 +806,19 @@ var getPublishedOverrides []func(
 	*dashboards.GetPublishedDashboardRequest,
 )
 
-func newGetPublished() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getPublishedModularOverrides []func(
+	*cobra.Command,
+	*lakeview.GetPublishedDashboardRequest,
+)
+
+func newGetPublished(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newGetPublishedLegacy, newGetPublishedModular)
+}
+
+func newGetPublishedLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getPublishedReq dashboards.GetPublishedDashboardRequest
@@ -621,6 +875,65 @@ func newGetPublished() *cobra.Command {
 	return cmd
 }
 
+func newGetPublishedModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getPublishedReq lakeview.GetPublishedDashboardRequest
+
+	cmd.Use = "get-published DASHBOARD_ID"
+	cmd.Short = `Get published dashboard.`
+	cmd.Long = `Get published dashboard.
+
+  Get the current published dashboard. The request fails with NOT_FOUND if the
+  dashboard has never been published or has been unpublished.
+
+  The caller must be a workspace user with one of the following entitlements:
+  Workspace access, Databricks SQL access, or Consumer access.
+
+  Account-level users who are not members of the workspace cannot call this
+  endpoint, even if the dashboard has been shared with them.
+
+  Arguments:
+    DASHBOARD_ID: UUID identifying the published dashboard.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+		getPublishedReq.DashboardId = &args[0]
+
+		response, err := c.GetPublishedDashboard(ctx, getPublishedReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getPublishedModularOverrides {
+		fn(cmd, &getPublishedReq)
+	}
+
+	return cmd
+}
+
 // start get-schedule command
 
 // Slice with functions to override default command behavior.
@@ -630,7 +943,19 @@ var getScheduleOverrides []func(
 	*dashboards.GetScheduleRequest,
 )
 
-func newGetSchedule() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getScheduleModularOverrides []func(
+	*cobra.Command,
+	*lakeview.GetScheduleRequest,
+)
+
+func newGetSchedule(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newGetScheduleLegacy, newGetScheduleModular)
+}
+
+func newGetScheduleLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getScheduleReq dashboards.GetScheduleRequest
@@ -690,6 +1015,68 @@ func newGetSchedule() *cobra.Command {
 	return cmd
 }
 
+func newGetScheduleModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getScheduleReq lakeview.GetScheduleRequest
+
+	cmd.Use = "get-schedule DASHBOARD_ID SCHEDULE_ID"
+	cmd.Short = `Get dashboard schedule.`
+	cmd.Long = `Get dashboard schedule.
+
+  Get dashboard schedule.
+
+  The caller must be a workspace user with one of the following [entitlements]:
+  Workspace access, Databricks SQL access, or Consumer access.
+
+  Account-level users who are not members of the workspace cannot call this
+  endpoint, even if the dashboard has been shared with them.
+
+  [entitlements]: https://docs.databricks.com/security/auth/entitlements
+
+  Arguments:
+    DASHBOARD_ID: UUID identifying the dashboard to which the schedule belongs.
+    SCHEDULE_ID: UUID identifying the schedule.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+		getScheduleReq.DashboardId = &args[0]
+		getScheduleReq.ScheduleId = &args[1]
+
+		response, err := c.GetSchedule(ctx, getScheduleReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getScheduleModularOverrides {
+		fn(cmd, &getScheduleReq)
+	}
+
+	return cmd
+}
+
 // start get-subscription command
 
 // Slice with functions to override default command behavior.
@@ -699,7 +1086,19 @@ var getSubscriptionOverrides []func(
 	*dashboards.GetSubscriptionRequest,
 )
 
-func newGetSubscription() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getSubscriptionModularOverrides []func(
+	*cobra.Command,
+	*lakeview.GetSubscriptionRequest,
+)
+
+func newGetSubscription(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newGetSubscriptionLegacy, newGetSubscriptionModular)
+}
+
+func newGetSubscriptionLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getSubscriptionReq dashboards.GetSubscriptionRequest
@@ -761,6 +1160,70 @@ func newGetSubscription() *cobra.Command {
 	return cmd
 }
 
+func newGetSubscriptionModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getSubscriptionReq lakeview.GetSubscriptionRequest
+
+	cmd.Use = "get-subscription DASHBOARD_ID SCHEDULE_ID SUBSCRIPTION_ID"
+	cmd.Short = `Get schedule subscription.`
+	cmd.Long = `Get schedule subscription.
+
+  Get schedule subscription.
+
+  The caller must be a workspace user with one of the following [entitlements]:
+  Workspace access, Databricks SQL access, or Consumer access.
+
+  Account-level users who are not members of the workspace cannot call this
+  endpoint, even if the dashboard has been shared with them.
+
+  [entitlements]: https://docs.databricks.com/security/auth/entitlements
+
+  Arguments:
+    DASHBOARD_ID: UUID identifying the dashboard to which the subscription belongs.
+    SCHEDULE_ID: UUID identifying the schedule to which the subscription belongs.
+    SUBSCRIPTION_ID: UUID identifying the subscription.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(3)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+		getSubscriptionReq.DashboardId = &args[0]
+		getSubscriptionReq.ScheduleId = &args[1]
+		getSubscriptionReq.SubscriptionId = &args[2]
+
+		response, err := c.GetSubscription(ctx, getSubscriptionReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getSubscriptionModularOverrides {
+		fn(cmd, &getSubscriptionReq)
+	}
+
+	return cmd
+}
+
 // start list command
 
 // Slice with functions to override default command behavior.
@@ -770,7 +1233,19 @@ var listOverrides []func(
 	*dashboards.ListDashboardsRequest,
 )
 
-func newList() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*lakeview.ListDashboardsRequest,
+)
+
+func newList(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newListLegacy, newListModular)
+}
+
+func newListLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listReq dashboards.ListDashboardsRequest
@@ -834,6 +1309,67 @@ func newList() *cobra.Command {
 	return cmd
 }
 
+func newListModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listReq lakeview.ListDashboardsRequest
+	var listLimit int
+	flags.PtrVar(cmd.Flags(), &listReq.PageSize, "page-size", `The number of dashboards to return per page.`)
+	flags.PtrVar(cmd.Flags(), &listReq.ShowTrashed, "show-trashed", `The flag to include dashboards located in the trash.`)
+	flags.EnumVar(cmd.Flags(), &listReq.View, "view", "DashboardView", `DASHBOARD_VIEW_BASIC only includes summary metadata from the dashboard. Supported values: [DASHBOARD_VIEW_BASIC]`, "DASHBOARD_VIEW_BASIC")
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list"
+	cmd.Short = `List dashboards.`
+	cmd.Long = `List dashboards.
+
+  List the dashboards that the caller can view. Each entry carries summary
+  metadata only; use Get dashboard to retrieve a dashboard's full definition.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listLimit)
+		}
+		if listLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listLimit)
+		}
+		items := c.ListDashboardsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listModularOverrides {
+		fn(cmd, &listReq)
+	}
+
+	return cmd
+}
+
 // start list-schedules command
 
 // Slice with functions to override default command behavior.
@@ -843,7 +1379,19 @@ var listSchedulesOverrides []func(
 	*dashboards.ListSchedulesRequest,
 )
 
-func newListSchedules() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listSchedulesModularOverrides []func(
+	*cobra.Command,
+	*lakeview.ListSchedulesRequest,
+)
+
+func newListSchedules(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newListSchedulesLegacy, newListSchedulesModular)
+}
+
+func newListSchedulesLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listSchedulesReq dashboards.ListSchedulesRequest
@@ -917,6 +1465,76 @@ func newListSchedules() *cobra.Command {
 	return cmd
 }
 
+func newListSchedulesModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listSchedulesReq lakeview.ListSchedulesRequest
+	var listSchedulesLimit int
+	flags.PtrVar(cmd.Flags(), &listSchedulesReq.PageSize, "page-size", `The number of schedules to return per page.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listSchedulesLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listSchedulesReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-schedules DASHBOARD_ID"
+	cmd.Short = `List dashboard schedules.`
+	cmd.Long = `List dashboard schedules.
+
+  List dashboard schedules.
+
+  The caller must be a workspace user with one of the following [entitlements]:
+  Workspace access, Databricks SQL access, or Consumer access.
+
+  Account-level users who are not members of the workspace cannot call this
+  endpoint, even if the dashboard has been shared with them.
+
+  [entitlements]: https://docs.databricks.com/security/auth/entitlements
+
+  Arguments:
+    DASHBOARD_ID: UUID identifying the dashboard to which the schedules belong.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+		listSchedulesReq.DashboardId = &args[0]
+
+		if listSchedulesLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listSchedulesLimit)
+		}
+		if listSchedulesLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listSchedulesLimit)
+		}
+		items := c.ListSchedulesIter(sdkgo.WithPaginationUserAgent(ctx), listSchedulesReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listSchedulesModularOverrides {
+		fn(cmd, &listSchedulesReq)
+	}
+
+	return cmd
+}
+
 // start list-subscriptions command
 
 // Slice with functions to override default command behavior.
@@ -926,7 +1544,19 @@ var listSubscriptionsOverrides []func(
 	*dashboards.ListSubscriptionsRequest,
 )
 
-func newListSubscriptions() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listSubscriptionsModularOverrides []func(
+	*cobra.Command,
+	*lakeview.ListSubscriptionsRequest,
+)
+
+func newListSubscriptions(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newListSubscriptionsLegacy, newListSubscriptionsModular)
+}
+
+func newListSubscriptionsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listSubscriptionsReq dashboards.ListSubscriptionsRequest
@@ -1002,6 +1632,78 @@ func newListSubscriptions() *cobra.Command {
 	return cmd
 }
 
+func newListSubscriptionsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listSubscriptionsReq lakeview.ListSubscriptionsRequest
+	var listSubscriptionsLimit int
+	flags.PtrVar(cmd.Flags(), &listSubscriptionsReq.PageSize, "page-size", `The number of subscriptions to return per page.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listSubscriptionsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listSubscriptionsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-subscriptions DASHBOARD_ID SCHEDULE_ID"
+	cmd.Short = `List schedule subscriptions.`
+	cmd.Long = `List schedule subscriptions.
+
+  List schedule subscriptions.
+
+  The caller must be a workspace user with one of the following [entitlements]:
+  Workspace access, Databricks SQL access, or Consumer access.
+
+  Account-level users who are not members of the workspace cannot call this
+  endpoint, even if the dashboard has been shared with them.
+
+  [entitlements]: https://docs.databricks.com/security/auth/entitlements
+
+  Arguments:
+    DASHBOARD_ID: UUID identifying the dashboard to which the subscriptions belong.
+    SCHEDULE_ID: UUID identifying the schedule to which the subscriptions belong.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+		listSubscriptionsReq.DashboardId = &args[0]
+		listSubscriptionsReq.ScheduleId = &args[1]
+
+		if listSubscriptionsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listSubscriptionsLimit)
+		}
+		if listSubscriptionsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listSubscriptionsLimit)
+		}
+		items := c.ListSubscriptionsIter(sdkgo.WithPaginationUserAgent(ctx), listSubscriptionsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listSubscriptionsModularOverrides {
+		fn(cmd, &listSubscriptionsReq)
+	}
+
+	return cmd
+}
+
 // start migrate command
 
 // Slice with functions to override default command behavior.
@@ -1011,7 +1713,19 @@ var migrateOverrides []func(
 	*dashboards.MigrateDashboardRequest,
 )
 
-func newMigrate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var migrateModularOverrides []func(
+	*cobra.Command,
+	*lakeview.MigrateDashboardRequest,
+)
+
+func newMigrate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newMigrateLegacy, newMigrateModular)
+}
+
+func newMigrateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var migrateReq dashboards.MigrateDashboardRequest
@@ -1090,6 +1804,91 @@ func newMigrate() *cobra.Command {
 	return cmd
 }
 
+func newMigrateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var migrateReq lakeview.MigrateDashboardRequest
+	var migrateJson flags.JsonFlag
+
+	cmd.Flags().Var(&migrateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &migrateReq.DisplayName, "display-name", `Display name for the new Lakeview dashboard.`)
+	flags.PtrVar(cmd.Flags(), &migrateReq.ParentPath, "parent-path", `The workspace path of the folder to contain the migrated Lakeview dashboard.`)
+	flags.PtrVar(cmd.Flags(), &migrateReq.UpdateParameterSyntax, "update-parameter-syntax", `Flag to indicate if mustache parameter syntax ({{ param }}) should be auto-updated to named syntax (:param) when converting datasets in the dashboard.`)
+
+	cmd.Use = "migrate SOURCE_DASHBOARD_ID"
+	cmd.Short = `Migrate dashboard.`
+	cmd.Long = `Migrate dashboard.
+
+  Deprecated: Legacy dashboard migration is no longer supported. Use Lakeview
+  (AI/BI) dashboards instead.
+
+  Arguments:
+    SOURCE_DASHBOARD_ID: UUID of the dashboard to be migrated.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'source_dashboard_id' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&migrateJson, &migrateReq, &climodMapping, "lakeview/v1.MigrateDashboardRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			migrateReq.SourceDashboardId = &args[0]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if migrateReq.SourceDashboardId == nil {
+			migrateReq.SourceDashboardId = new(string)
+		}
+
+		response, err := c.MigrateDashboard(ctx, migrateReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range migrateModularOverrides {
+		fn(cmd, &migrateReq)
+	}
+
+	return cmd
+}
+
 // start publish command
 
 // Slice with functions to override default command behavior.
@@ -1097,6 +1896,14 @@ func newMigrate() *cobra.Command {
 var publishOverrides []func(
 	*cobra.Command,
 	*dashboards.PublishRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var publishModularOverrides []func(
+	*cobra.Command,
+	*lakeview.PublishDashboardRequest,
 )
 
 func newPublish() *cobra.Command {
@@ -1176,7 +1983,19 @@ var revertOverrides []func(
 	*dashboards.RevertDashboardRequest,
 )
 
-func newRevert() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var revertModularOverrides []func(
+	*cobra.Command,
+	*lakeview.RevertDashboardRequest,
+)
+
+func newRevert(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newRevertLegacy, newRevertModular)
+}
+
+func newRevertLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var revertReq dashboards.RevertDashboardRequest
@@ -1244,6 +2063,76 @@ func newRevert() *cobra.Command {
 	return cmd
 }
 
+func newRevertModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var revertReq lakeview.RevertDashboardRequest
+	var revertJson flags.JsonFlag
+
+	cmd.Flags().Var(&revertJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "revert DASHBOARD_ID"
+	cmd.Short = `Revert dashboard.`
+	cmd.Long = `Revert dashboard.
+
+  Revert a dashboard's definition in draft mode to the last published version.
+  The draft's datasets, pages and widgets are replaced with those of the current
+  published version, and the updated draft is returned. The dashboard must have
+  been published at least once; the published version itself is not changed.
+
+  Arguments:
+    DASHBOARD_ID: UUID identifying the dashboard.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&revertJson, &revertReq, &climodMapping, "lakeview/v1.RevertDashboardRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		revertReq.DashboardId = &args[0]
+
+		response, err := c.RevertDashboard(ctx, revertReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range revertModularOverrides {
+		fn(cmd, &revertReq)
+	}
+
+	return cmd
+}
+
 // start trash command
 
 // Slice with functions to override default command behavior.
@@ -1253,7 +2142,19 @@ var trashOverrides []func(
 	*dashboards.TrashDashboardRequest,
 )
 
-func newTrash() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var trashModularOverrides []func(
+	*cobra.Command,
+	*lakeview.TrashDashboardRequest,
+)
+
+func newTrash(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newTrashLegacy, newTrashModular)
+}
+
+func newTrashLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var trashReq dashboards.TrashDashboardRequest
@@ -1302,6 +2203,58 @@ func newTrash() *cobra.Command {
 	return cmd
 }
 
+func newTrashModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var trashReq lakeview.TrashDashboardRequest
+
+	cmd.Use = "trash DASHBOARD_ID"
+	cmd.Short = `Trash dashboard.`
+	cmd.Long = `Trash dashboard.
+
+  Trash a dashboard.
+
+  Arguments:
+    DASHBOARD_ID: UUID identifying the dashboard.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+		trashReq.DashboardId = &args[0]
+
+		_, err = c.TrashDashboard(ctx, trashReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range trashModularOverrides {
+		fn(cmd, &trashReq)
+	}
+
+	return cmd
+}
+
 // start unpublish command
 
 // Slice with functions to override default command behavior.
@@ -1311,7 +2264,19 @@ var unpublishOverrides []func(
 	*dashboards.UnpublishDashboardRequest,
 )
 
-func newUnpublish() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var unpublishModularOverrides []func(
+	*cobra.Command,
+	*lakeview.UnpublishDashboardRequest,
+)
+
+func newUnpublish(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newUnpublishLegacy, newUnpublishModular)
+}
+
+func newUnpublishLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var unpublishReq dashboards.UnpublishDashboardRequest
@@ -1362,6 +2327,60 @@ func newUnpublish() *cobra.Command {
 	return cmd
 }
 
+func newUnpublishModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var unpublishReq lakeview.UnpublishDashboardRequest
+
+	cmd.Use = "unpublish DASHBOARD_ID"
+	cmd.Short = `Unpublish dashboard.`
+	cmd.Long = `Unpublish dashboard.
+
+  Unpublish the dashboard. This deletes the published version, so viewers can no
+  longer open it, and pauses the dashboard's schedules. The draft is not
+  changed; publish it again to make the dashboard available to viewers.
+
+  Arguments:
+    DASHBOARD_ID: UUID identifying the published dashboard.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+		unpublishReq.DashboardId = &args[0]
+
+		_, err = c.UnpublishDashboard(ctx, unpublishReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range unpublishModularOverrides {
+		fn(cmd, &unpublishReq)
+	}
+
+	return cmd
+}
+
 // start update command
 
 // Slice with functions to override default command behavior.
@@ -1371,7 +2390,19 @@ var updateOverrides []func(
 	*dashboards.UpdateDashboardRequest,
 )
 
-func newUpdate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*lakeview.UpdateDashboardRequest,
+)
+
+func newUpdate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newUpdateLegacy, newUpdateModular)
+}
+
+func newUpdateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateReq dashboards.UpdateDashboardRequest
@@ -1443,6 +2474,79 @@ func newUpdate() *cobra.Command {
 	return cmd
 }
 
+func newUpdateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateReq lakeview.UpdateDashboardRequest
+	updateReq.Dashboard = &lakeview.Dashboard{}
+	var updateJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &updateReq.DatasetCatalog, "dataset-catalog", `Sets the default catalog for all datasets in this dashboard.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.DatasetSchema, "dataset-schema", `Sets the default schema for all datasets in this dashboard.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.Dashboard.DisplayName, "display-name", `The display name of the dashboard.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.Dashboard.SerializedDashboard, "serialized-dashboard", `The dashboard definition (datasets, pages and widgets) as a JSON string, in the same format as a dashboard file exported from the workspace (.lvdash.json).`)
+	flags.PtrVar(cmd.Flags(), &updateReq.Dashboard.WarehouseId, "warehouse-id", `The warehouse ID used to run the dashboard.`)
+
+	cmd.Use = "update DASHBOARD_ID"
+	cmd.Short = `Update dashboard.`
+	cmd.Long = `Update dashboard.
+
+  Update a draft dashboard.
+
+  Arguments:
+    DASHBOARD_ID: UUID identifying the dashboard.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, updateReq.Dashboard, &climodMapping, "lakeview/v1.Dashboard")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		updateReq.Dashboard.DashboardId = &args[0]
+
+		response, err := c.UpdateDashboard(ctx, updateReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateModularOverrides {
+		fn(cmd, &updateReq)
+	}
+
+	return cmd
+}
+
 // start update-schedule command
 
 // Slice with functions to override default command behavior.
@@ -1452,7 +2556,19 @@ var updateScheduleOverrides []func(
 	*dashboards.UpdateScheduleRequest,
 )
 
-func newUpdateSchedule() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateScheduleModularOverrides []func(
+	*cobra.Command,
+	*lakeview.UpdateScheduleRequest,
+)
+
+func newUpdateSchedule(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "lakeview", newUpdateScheduleLegacy, newUpdateScheduleModular)
+}
+
+func newUpdateScheduleLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateScheduleReq dashboards.UpdateScheduleRequest
@@ -1542,6 +2658,104 @@ func newUpdateSchedule() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range updateScheduleOverrides {
+		fn(cmd, &updateScheduleReq)
+	}
+
+	return cmd
+}
+
+func newUpdateScheduleModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateScheduleReq lakeview.UpdateScheduleRequest
+	updateScheduleReq.Schedule = &lakeview.Schedule{}
+	var updateScheduleJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateScheduleJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &updateScheduleReq.Schedule.CustomSubject, "custom-subject", `Allows users to specify a custom subject line on the email sent to subscribers.`)
+	flags.PtrVar(cmd.Flags(), &updateScheduleReq.Schedule.DisplayName, "display-name", `The name of the schedule, as shown in the dashboard's list of schedules.`)
+	flags.EnumVar(cmd.Flags(), &updateScheduleReq.Schedule.PauseStatus, "pause-status", "SchedulePauseStatus", `Whether the schedule is paused. Supported values: [PAUSED, UNPAUSED]`, "PAUSED", "UNPAUSED")
+	flags.PtrVar(cmd.Flags(), &updateScheduleReq.Schedule.WarehouseId, "warehouse-id", `The ID of the SQL warehouse that runs the dashboard's queries during scheduled refreshes.`)
+
+	cmd.Use = "update-schedule DASHBOARD_ID SCHEDULE_ID CRON_SCHEDULE"
+	cmd.Short = `Update dashboard schedule.`
+	cmd.Long = `Update dashboard schedule.
+
+  Updates a schedule. The request body replaces the stored schedule, so fields
+  omitted from the body are reset to their defaults.
+
+  Requires the [Databricks SQL access] entitlement. Grant Databricks SQL access
+  in addition to Workspace access.
+
+  [Databricks SQL access]: https://docs.databricks.com/security/auth/entitlements
+
+  Arguments:
+    DASHBOARD_ID: UUID identifying the dashboard to which the schedule belongs.
+    SCHEDULE_ID: UUID identifying the schedule.
+    CRON_SCHEDULE: The cron expression and time zone that define when the schedule runs.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(2)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, provide only DASHBOARD_ID, SCHEDULE_ID as positional arguments. Provide 'cron_schedule' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(3)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, lakeview.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateScheduleJson, updateScheduleReq.Schedule, &climodMapping, "lakeview/v1.Schedule")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		updateScheduleReq.Schedule.DashboardId = &args[0]
+		updateScheduleReq.Schedule.ScheduleId = &args[1]
+		if !cmd.Flags().Changed("json") {
+			// The legacy command's fmt.Sscan fails on a message or a list.
+			return fmt.Errorf("invalid CRON_SCHEDULE: %s", args[2])
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if updateScheduleReq.Schedule.CronSchedule == nil {
+			updateScheduleReq.Schedule.CronSchedule = new(lakeview.CronSchedule)
+		}
+
+		response, err := c.UpdateSchedule(ctx, updateScheduleReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateScheduleModularOverrides {
 		fn(cmd, &updateScheduleReq)
 	}
 

@@ -14,5 +14,6 @@ trace $CLI lakeview update-schedule "$dashboard" "$schedule" --pause-status PAUS
 title "The previous schedule etag is stale"
 trace musterr $CLI lakeview update-schedule "$dashboard" "$schedule" --json "$change"
 
+# KD-35: The modular SDK also sends the dashboard and schedule IDs in the body.
 title "Recorded requests"
-trace print_requests.py --get //lakeview
+trace print_requests.py --get //lakeview &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
