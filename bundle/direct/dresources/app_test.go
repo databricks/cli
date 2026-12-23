@@ -608,9 +608,9 @@ func TestAppDoUpdate_RetriesWhileComputeSettles(t *testing.T) {
 	}
 }
 
-// TestComputeUpdatingRetryMessage_SuppressedInAcceptanceTests guards the wording: the warning
-// only appears when a cloud run hits the race, so it must match SuppressLines.warn_retry.
-func TestComputeUpdatingRetryMessage_SuppressedInAcceptanceTests(t *testing.T) {
+// TestAppRetryMessages_SuppressedInAcceptanceTests guards the wording: the warnings only
+// appear when a cloud run hits the race, so they must match SuppressLines.warn_retry.
+func TestAppRetryMessages_SuppressedInAcceptanceTests(t *testing.T) {
 	raw, err := os.ReadFile("../../../acceptance/test.toml")
 	require.NoError(t, err)
 	// The checkout may have CRLF line endings (Windows).
@@ -618,6 +618,7 @@ func TestComputeUpdatingRetryMessage_SuppressedInAcceptanceTests(t *testing.T) {
 	require.NotNil(t, m, "SuppressLines.warn_retry not found in acceptance/test.toml")
 	pattern := regexp.MustCompile(string(m[1]))
 	assert.Regexp(t, pattern, "Warn: "+computeUpdatingRetryMessage("test-app"))
+	assert.Regexp(t, pattern, "Warn: "+appDeletingRetryMessage("test-app"))
 }
 
 func TestAppStateWithoutApply(t *testing.T) {
