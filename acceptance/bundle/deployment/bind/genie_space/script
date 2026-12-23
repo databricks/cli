@@ -4,7 +4,7 @@ export GENIE_SPACE_TITLE
 envsubst < databricks.yml.tmpl > databricks.yml
 
 # Create a Genie space out of band, then bind the bundle resource to it.
-GENIE_SPACE_ID=$($CLI genie create-space "test-warehouse-id" '{"version":1}' --title "${GENIE_SPACE_TITLE}" | jq -r '.space_id')
+GENIE_SPACE_ID=$($CLI genie create-space "test-warehouse-id" '{"version":2}' --title "${GENIE_SPACE_TITLE}" | jq -r '.space_id')
 
 cleanupRemoveGenieSpace() {
     $CLI genie trash-space "${GENIE_SPACE_ID}"

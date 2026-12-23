@@ -5,3 +5,8 @@ Ignore = ["databricks.yml", "remote.json", "plan.json", "LOG.stale-plan"]
 [[Repls]]
 Old = 'etag: "[^"]+" \(remote: "[^"]+"\)'
 New = 'etag: "[OLD_ETAG]" (remote: "[NEW_ETAG]")'
+
+# A real workspace's etags are long enough to print on lines of their own.
+[[Repls]]
+Old = 'etag:\n\s+- "[^"]+"\n\s+@ "[^"]+"'
+New = 'etag: "[OLD_ETAG]" (remote: "[NEW_ETAG]")'

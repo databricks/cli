@@ -2,6 +2,7 @@ package dresources
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
@@ -174,15 +176,17 @@ var genieSpaceForceSend = []string{"Description"}
 // DoUpdate always sends serialized_space so the deploy converges the space to
 // the bundle config, with the etag the plan read: an edit made after planning
 // fails the update instead of being overwritten, and a fresh plan reads an etag
-// a schema migration bumped. The API accepts an etag only with serialized_space.
+// a schema migration bumped. The API accepts an etag only with serialized_space,
+// and compares it only when serialized_space is at the current export version.
 func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *resources.GenieSpaceConfig, entry *PlanEntry) (*resources.GenieSpaceConfig, error) {
 	serializedSpace, err := prepareGenieSpaceRequest(config)
 	if err != nil {
 		return nil, err
 	}
 
+	plannedSerializedSpace := remoteGenieSerializedSpace(entry.RemoteState)
 	var plannedEtag string
-	if serializedSpace != "" {
+	if genieEtagComparable(serializedSpace, plannedSerializedSpace) {
 		plannedEtag, err = RemoteEtag(entry.RemoteState)
 		if err != nil {
 			return nil, fmt.Errorf("cannot update Genie space without a planned etag: %w", err)
@@ -215,8 +219,10 @@ func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *re
 			return genieSpaceUpdateMatches(remote, config, serializedSpace)
 		}, func(remote *dashboards.GenieSpace) bool {
 			// The etag covers only serialized_space, so the metadata written with it
-			// may show up in a later read.
-			return genieSerializedSpaceMatches(remote.SerializedSpace, serializedSpace)
+			// may show up in a later read. The written serialized_space shows the
+			// write landed only if the plan read a different one.
+			return !genieSerializedSpaceMatches(plannedSerializedSpace, serializedSpace) &&
+				genieSerializedSpaceMatches(remote.SerializedSpace, serializedSpace)
 		})
 		if !recovered {
 			return nil, etagUpdateError(err)
@@ -251,6 +257,44 @@ func genieSerializedSpaceMatches(remote, desired string) bool {
 		return false
 	}
 	return structdiff.IsEqual(desiredContent, remoteContent)
+}
+
+func remoteGenieSerializedSpace(remoteState any) string {
+	value, err := structaccess.GetByString(remoteState, "serialized_space")
+	if err != nil {
+		return ""
+	}
+	serializedSpace, _ := value.(string)
+	return serializedSpace
+}
+
+// genieEtagComparable reports whether the API compares an etag sent with
+// desired. It rejects any etag sent with a serialized_space older than its last
+// non-cosmetic export format change, and the plan reads serialized_space at the
+// current version. So a file the backend migrates on write is updated without
+// an etag, as before updates sent one.
+func genieEtagComparable(desired, planned string) bool {
+	desiredVersion, ok := genieExportVersion(desired)
+	if !ok {
+		return false
+	}
+	plannedVersion, ok := genieExportVersion(planned)
+	return ok && desiredVersion >= plannedVersion
+}
+
+// genieExportVersion reads the export version of serialized_space. The API
+// reads a missing version as 1.
+func genieExportVersion(serializedSpace string) (int, bool) {
+	var space struct {
+		Version *int `json:"version"`
+	}
+	if err := json.Unmarshal([]byte(serializedSpace), &space); err != nil {
+		return 0, false
+	}
+	if space.Version == nil {
+		return 1, true
+	}
+	return *space.Version, true
 }
 
 // OverrideChangeDesc handles the etag field. The user never sets it directly;

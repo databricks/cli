@@ -51,6 +51,16 @@ func canonicalizeGenieSerializedSpace(serialized string) string {
 	return string(b)
 }
 
+func genieSerializedSpaceVersion(serialized string) float64 {
+	var space struct {
+		Version *float64 `json:"version"`
+	}
+	if err := json.Unmarshal([]byte(serialized), &space); err != nil || space.Version == nil {
+		return 1
+	}
+	return *space.Version
+}
+
 func (s *FakeWorkspace) GenieSpaceCreate(req Request) Response {
 	defer s.LockUnlock()()
 
@@ -168,6 +178,12 @@ func (s *FakeWorkspace) GenieSpaceUpdate(req Request) Response {
 	// serialized_space, and the backend rejects one sent without it.
 	if updateReq.Etag != "" && updateReq.SerializedSpace == "" {
 		return apiError(400, "BAD_REQUEST", "etag can only be provided together with serialized_space.")
+	}
+	// The backend compares an etag only with a serialized_space at version 2 or
+	// later, the last non-cosmetic export format change; a missing version is 1.
+	if updateReq.Etag != "" && genieSerializedSpaceVersion(updateReq.SerializedSpace) < 2 {
+		return apiError(409, "ABORTED", "The etag was generated under an older export format and cannot be compared. "+
+			"Re-export the space to get an updated etag, or omit the etag to skip conflict detection.")
 	}
 	if updateReq.Etag != "" && updateReq.Etag != genieSpace.Etag {
 		return apiError(409, "ABORTED", "Space configuration has been modified since this etag was issued. "+

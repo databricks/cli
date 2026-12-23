@@ -40,7 +40,10 @@ opt in. Genie Spaces do not: backend migrations can change their etag without a
 user edit. Their updates still send the plan snapshot's etag (step 4 below), so a
 `serialized_space` edit after planning fails the update, and a fresh plan reads a
 migrated etag. The etag does not cover metadata such as the title, and the API
-accepts it only with `serialized_space`, so an update without one sends no etag. An
+accepts it only with `serialized_space`, so an update without one sends no etag.
+The API also rejects an etag sent with a `serialized_space` at an older export
+version than its current one, so a file below the version the plan read, which the
+backend migrates on write, is updated without an etag and is not protected. An
 etag field alone is not a reason to enable the policy.
 
 The shared `CheckResourcesModifiedRemotely` predeploy check compares the last
