@@ -1,0 +1,17 @@
+
+>>> [CLI] providers delete supplier
+
+>>> musterr [CLI] providers delete supplier
+Error: Provider 'supplier' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //providers
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/providers/supplier"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/providers/supplier"
+}
