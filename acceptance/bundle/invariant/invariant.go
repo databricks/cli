@@ -132,12 +132,17 @@ func isDeploy(args []string) bool {
 	return len(args) >= 2 && args[0] == "bundle" && args[1] == "deploy"
 }
 
+// VerifyNoDrift checks that every action of the JSON plan is "skip", a strict superset of the
+// text plan's "Plan: 0 to add, 0 to change, 0 to delete".
 func VerifyNoDrift(v Variant) {
 	v.T().Helper()
 	planJSON := v.MustCLI("bundle", "plan", "-o", "json")
 	verifyNoDriftJSON(v.T(), planJSON)
 }
 
+// VerifyUpdate checks that the plan updates at least one resource in place and does nothing more
+// drastic: no_drift uses it after dropping an optional field, whose removal must be seen as an
+// update, never ignored (all "skip") and never a create, delete or recreate.
 func VerifyUpdate(v Variant) {
 	v.T().Helper()
 	planJSON := v.MustCLI("bundle", "plan", "-o", "json")

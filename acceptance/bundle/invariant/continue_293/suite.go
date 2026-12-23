@@ -15,7 +15,7 @@ func run(v invariant.Variant) {
 	cli293, err := v.CLI293()
 	require.NoError(v.T(), err)
 
-	// Seed deploy with v0.293.0 CLI binary.
+	// Seed deploy with v0.293.0 CLI binary, to produce its state.
 	// v0.293.0 defaults to the terraform engine; the current CLI has only the direct one, the
 	// default, so only this deploy is told which engine to use.
 	seedOut, err := v.ExecCLI(cli293, []string{"GOMAXPROCS=2", "DATABRICKS_BUNDLE_ENGINE=direct"}, "bundle", "deploy")
@@ -26,6 +26,7 @@ func run(v invariant.Variant) {
 	v.MustCLI("bundle", "deploy")
 	invariant.VerifyNoDrift(v)
 
+	// The text summary as well as the JSON plan VerifyNoDrift checks: it is what a user sees.
 	planText := v.MustCLI("bundle", "plan")
 	assert.Contains(v.T(), planText, "Plan: 0 to add, 0 to change, 0 to delete")
 }

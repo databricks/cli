@@ -666,14 +666,17 @@ func (vr *variantRun) ExecCLI(binary string, env []string, args ...string) (stri
 func (vr *variantRun) runConfigInitHook() {
 	vr.t.Helper()
 	switch vr.inputConfig {
+	// The feature's delta_table_source must already exist, and the harness provisions no tables
+	// of its own.
 	case "feature.yml.tmpl":
 		schemaName := "feat_inv_" + vr.uniqueName
 		vr.MustCLI("schemas", "create", schemaName, "main", "-o", "json")
 		vr.runSQLStatements([]string{
 			fmt.Sprintf("CREATE TABLE main.%s.source_table (id INT, value STRING, timestamp TIMESTAMP) USING DELTA", schemaName),
 		}, "45s")
-	// Does what feature_spec_fixtures in acceptance/bundle/script.prepare does for other tests:
-	// creates the schema and runs bin/create_feature_spec_fixtures.py's statements.
+	// Creating a feature spec resolves its lookup table in Unity Catalog. This does what
+	// feature_spec_fixtures in acceptance/bundle/script.prepare does for other tests: creates the
+	// schema and runs bin/create_feature_spec_fixtures.py's statements.
 	case "feature_spec.yml.tmpl":
 		schemaName := "fspec_inv_" + vr.uniqueName
 		vr.MustCLI("schemas", "create", schemaName, "main", "-o", "json")
@@ -684,18 +687,23 @@ func (vr *variantRun) runConfigInitHook() {
 			fmt.Sprintf("CREATE FUNCTION %s.score(x INT) RETURNS DOUBLE LANGUAGE PYTHON AS $$ return float(x) $$", full),
 			fmt.Sprintf("CREATE FUNCTION %s.country_score(x INT, y STRING) RETURNS DOUBLE LANGUAGE PYTHON AS $$ return float(x) + len(y) $$", full),
 		}, "50s")
+	// Its feature's delta_table_source must already exist, as for feature.yml.tmpl.
 	case "materialization_set.yml.tmpl":
 		schemaName := "matset_inv_" + vr.uniqueName
 		vr.MustCLI("schemas", "create", schemaName, "main", "-o", "json")
 		vr.runSQLStatements([]string{
 			fmt.Sprintf("CREATE TABLE main.%s.source_table (id INT, value STRING, timestamp TIMESTAMP) USING DELTA", schemaName),
 		}, "45s")
+	// A source table of its own per run, to stay under the limit of 20 synced tables per source.
 	case "synced_database_table.yml.tmpl":
 		schemaName := "test_synced_" + vr.uniqueName
 		vr.MustCLI("schemas", "create", schemaName, "main", "-o", "json")
 		vr.runSQLStatements([]string{
 			fmt.Sprintf("CREATE TABLE main.%s.trips_source AS SELECT * FROM samples.nyctaxi.trips LIMIT 10", schemaName),
 		}, "45s")
+	// The configs load their resources with databricks-bundles from the .venv beside them
+	// (python.venv_path). One venv shared by all variants saves creating one per variant; a
+	// variant gets a venv of its own only where the symlink fails (Windows without the privilege).
 	case "job_pydabs_10_tasks.yml.tmpl", "job_pydabs_1000_tasks.yml.tmpl":
 		sharedVenv, err := vr.runner.getSharedVenv()
 		require.NoError(vr.t, err)
@@ -705,6 +713,12 @@ func (vr *variantRun) runConfigInitHook() {
 		}
 	case "secret.yml.tmpl":
 		vr.setEnv("BUNDLE_VAR_secret_value", "secret-value")
+	// Provisioning an index takes 15-30 minutes, which is why this config used to be left out of
+	// cloud runs. No invariant needs a queryable index (they deploy, plan, delete and delete
+	// again), so the wait is capped instead of the coverage dropped. It is per config rather
+	// than Env in test.toml: this index is three orders of magnitude slower than the next slowest
+	// config (cluster, ~100s), and capping every config would leave nothing exercising a real
+	// wait after create against a real backend.
 	case "vector_search_index.yml.tmpl":
 		vr.setEnv("DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT", "30")
 	// run_as names a user by email and a service principal by application ID.
@@ -717,6 +731,8 @@ func (vr *variantRun) runConfigInitHook() {
 	}
 }
 
+// runConfigCleanupHook undoes runConfigInitHook. It ignores errors, as the bash hooks did with
+// "|| true": what the init hook created may not exist if it failed partway.
 func (vr *variantRun) runConfigCleanupHook() {
 	switch vr.inputConfig {
 	case "feature.yml.tmpl":
@@ -725,6 +741,8 @@ func (vr *variantRun) runConfigCleanupHook() {
 		_, _, _ = vr.runCLI(nil, "schemas", "delete", "main."+schemaName)
 	case "feature_spec.yml.tmpl":
 		_, _, _ = vr.runCLI(nil, "schemas", "delete", "main.fspec_inv_"+vr.uniqueName, "--force")
+	// The offline materialization leaves tables of its own behind, so the schema is dropped
+	// with --force (CASCADE).
 	case "materialization_set.yml.tmpl":
 		schemaName := "matset_inv_" + vr.uniqueName
 		_, _, _ = vr.runCLI(nil, "tables", "delete", fmt.Sprintf("main.%s.source_table", schemaName))

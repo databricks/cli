@@ -23,12 +23,21 @@ func AutoMigrate(v invariant.Variant) {
 }
 
 func run(v invariant.Variant, autoMigrate bool) {
+	// Replay a Terraform deployment of the config (recorded once from a real Terraform run),
+	// standing in for a Terraform deploy now that the CLI has no Terraform engine.
 	v.ReplayTFState(v.FixturePath(".requests.json"), v.FixturePath(".tfstate"))
 
 	if autoMigrate {
+		// The deploy migrates the Terraform state to the direct engine before it deploys. The
+		// config already deployed with Terraform, so a failure here is a bug, not an invalid
+		// config.
 		v.MustCLI("bundle", "deploy")
 	} else {
 		args := []string{"bundle", "deployment", "migrate"}
+		// The Terraform provider sorts depends_on by task_key on Read (terraform-provider-databricks
+		// PR #3000), and depends_on is an order-sensitive list, so the plan check reports drift
+		// when the config lists depends_on in another order than the sorted state. That is a
+		// false positive: the dependencies are the same.
 		if v.InputConfig() == "job_with_depends_on.yml.tmpl" {
 			args = append(args, "--noplancheck")
 		}
