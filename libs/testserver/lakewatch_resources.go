@@ -103,6 +103,8 @@ func listLakewatchDatasources(req Request) any {
 	s := req.Workspace
 	defer s.LockUnlock()()
 
+	// BASIC lists only identity and UC location. FULL keeps the effective datasource
+	// name, but only single-resource reads resolve the catalog, schema and principal.
 	basic := req.URL.Query().Get("view") == "DATASOURCE_VIEW_BASIC"
 	var results []any
 	for _, ds := range listChildren(s.lakewatch.datasources, "") {
@@ -220,6 +222,8 @@ func listLakewatchRules(req Request) any {
 	s := req.Workspace
 	defer s.LockUnlock()()
 
+	// BASIC lists only identity and UC location. FULL includes the effective names,
+	// but only single-rule reads resolve the run-as principal.
 	basic := req.URL.Query().Get("view") == "RULE_VIEW_BASIC"
 	var results []any
 	for _, rule := range listChildren(s.lakewatch.rules, "") {

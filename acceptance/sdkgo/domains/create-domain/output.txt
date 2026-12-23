@@ -4,7 +4,6 @@
   "create_time": "[TIMESTAMP]",
   "description": "Sales data",
   "domain_id": "sales",
-  "draft": true,
   "effective_draft": true,
   "name": "domains/sales",
   "tag_key": "sales",
@@ -14,6 +13,7 @@
 >>> [CLI] domains create-domain --json {
   "tag_key": "orders",
   "parent_domain_id": "sales",
+  "draft": false,
   "icon": {"name": "BASKET", "color": "#FF5733"},
   "business_owner_ids": [123, 456]
 }
@@ -24,6 +24,7 @@
   ],
   "create_time": "[TIMESTAMP]",
   "domain_id": "[UUID]",
+  "effective_draft": false,
   "icon": {
     "color": "#FF5733",
     "name": "BASKET"
@@ -67,6 +68,7 @@ Error: Domain missing does not exist.
       123,
       456
     ],
+    "draft": false,
     "icon": {
       "color": "#FF5733",
       "name": "BASKET"

@@ -11,7 +11,8 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/lakewatch"
 )
 
-// The SDK requires spec on writes, but parser and version summaries omit it.
+// Parser.spec is input-only. Create, get and list omit it, so the classic SDK
+// prints an empty string. GetParserVersion returns the stored spec.
 type parserInfo struct {
 	Name                 string        `json:"name"`
 	ParserID             string        `json:"parser_id"`
@@ -24,6 +25,7 @@ type parserInfo struct {
 	LatestVersion        int64         `json:"latest_version,omitempty"`
 }
 
+// ListParserVersions returns version metadata without the spec.
 type parserVersionInfo struct {
 	Name        string        `json:"name"`
 	Version     int64         `json:"version"`

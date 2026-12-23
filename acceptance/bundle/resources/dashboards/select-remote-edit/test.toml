@@ -1,0 +1,8 @@
+Ignore = [
+    "databricks.yml",
+    "plan.json",
+]
+
+# The script edits the dashboard and expects the next plan to read the edit; the stale-read
+# simulation would hide it from the engine's own read, which no test-level retry can fix.
+Env.INJECT_STALE_ON_DIRECT = "0"
