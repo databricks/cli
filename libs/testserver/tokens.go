@@ -32,12 +32,13 @@ func (t *fakeToken) updateScopeState() {
 }
 
 // Writes echo an explicit false despite omitempty. GET only reports the state.
-func (t fakeToken) writeResponse(disabled, supplied bool) settings.TokenInfo {
+func (t *fakeToken) writeResponse(disabled, supplied bool) settings.TokenInfo {
+	info := t.TokenInfo
 	if supplied {
-		t.DisableAutoscoping = disabled
-		t.ForceSendFields = []string{"DisableAutoscoping"}
+		info.DisableAutoscoping = disabled
+		info.ForceSendFields = []string{"DisableAutoscoping"}
 	}
-	return t.TokenInfo
+	return info
 }
 
 func createToken(req Request, onBehalf bool) any {
@@ -74,7 +75,7 @@ func createToken(req Request, onBehalf bool) any {
 		return apiError(400, "INVALID_PARAMETER_VALUE", "Lifetime must be positive.")
 	}
 	now := req.nowMilli()
-	token := fakeToken{TokenInfo: settings.TokenInfo{
+	token := fakeToken{
 		TokenId:           nextUUID(),
 		CreationTime:      now,
 		ExpiryTime:        now + lifetime*1000,
@@ -84,7 +85,7 @@ func createToken(req Request, onBehalf bool) any {
 		WorkspaceId:       TestWorkspaceID,
 		Comment:           input.Comment,
 		Scopes:            input.Scopes,
-	}}
+	}
 	// Assume the preview is available and tokens opt in to scope collection.
 	disableSet := slices.Contains(input.ForceSendFields, "DisableAutoscoping")
 	if disableSet {
