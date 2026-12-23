@@ -28,8 +28,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
-// TestRuntimeVersion is DATABRICKS_RUNTIME_VERSION in the job tasks of a server
-// with JobTaskRuntime.
+// TestRuntimeVersion is DATABRICKS_RUNTIME_VERSION in the job tasks the server runs.
 const TestRuntimeVersion = "client.5.0"
 
 // runtimeWorkspaceHostname is the workspace's hostname in job tasks of a server
@@ -47,14 +46,14 @@ const runtimeSpogHostname = "spog.cloud.databricks.com"
 const runtimeSpogAccountID = "spog-account"
 
 // prepareTaskProcess makes cmd, a job task's process, see what a process on
-// Databricks compute sees when the server has JobTaskRuntime set; otherwise it
-// leaves cmd as is. The returned function removes what it created.
+// Databricks compute sees. The returned function removes what it created.
 //
-// On Databricks compute a job task has no DATABRICKS_* credentials of its own,
-// DATABRICKS_RUNTIME_VERSION is set, and the workspace filesystem serves the
-// run's credential and workspace URL at /Workspace/.proc/self/{token,host}.
-// Adding /Workspace needs a view of the filesystem of its own, so the process
-// runs under bubblewrap (bwrap), which makes this Linux only.
+// On Databricks compute a job task has no credentials in its environment and
+// DATABRICKS_RUNTIME_VERSION is set; every task gets that. The workspace
+// filesystem also serves the run's credential and workspace URL at
+// /Workspace/.proc/self/{token,host}. Adding /Workspace needs a view of the
+// filesystem of its own, so with JobTaskRuntime set the process runs under
+// bubblewrap (bwrap), which makes that Linux only.
 //
 // The workspace URL is https on a name, so the task reaches the server through a
 // TLS proxy at https://test-workspace.cloud.databricks.com:<port>, with that name
@@ -68,6 +67,16 @@ const runtimeSpogAccountID = "spog-account"
 //     task's user can't connect to (here nothing listens there);
 //   - a cluster on an earlier release: no host or token file.
 func (s *FakeWorkspace) prepareTaskProcess(cmd *exec.Cmd, jobSettings *jobs.JobSettings, task jobs.Task) (func(), error) {
+	environ := cmd.Env
+	if environ == nil {
+		environ = os.Environ()
+	}
+	cmd.Env = []string{"DATABRICKS_RUNTIME_VERSION=" + TestRuntimeVersion}
+	for _, kv := range environ {
+		if !isCredentialEnv(kv) {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
 	if !s.jobTaskRuntime {
 		return func() {}, nil
 	}
@@ -134,18 +143,7 @@ func (s *FakeWorkspace) prepareTaskProcess(cmd *exec.Cmd, jobSettings *jobs.JobS
 	cmd.Args = append(append([]string{bwrap}, args...), cmd.Args[1:]...)
 	cmd.Path = bwrap
 
-	environ := cmd.Env
-	if environ == nil {
-		environ = os.Environ()
-	}
-	cmd.Env = nil
-	for _, kv := range environ {
-		if !isCredentialEnv(kv) {
-			cmd.Env = append(cmd.Env, kv)
-		}
-	}
 	cmd.Env = append(cmd.Env,
-		"DATABRICKS_RUNTIME_VERSION="+TestRuntimeVersion,
 		"SSL_CERT_FILE="+certFile,
 		"TESTSERVER_SPOG_HOST=https://"+net.JoinHostPort(runtimeSpogHostname, port))
 	return cleanup, nil

@@ -1,0 +1,5 @@
+Cloud = false
+
+[[Repls]]
+Old = '/runs/\d+'
+New = '/runs/[RUN_ID]'
