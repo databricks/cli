@@ -31,19 +31,6 @@
 }
 
 >>> [CLI] notification-destinations get [UUID][0] -o json
-{
-  "config": {
-    "email": {
-      "addresses": [
-        "oncall@example.test",
-        "lead@example.test"
-      ]
-    }
-  },
-  "destination_type": "EMAIL",
-  "display_name": "email",
-  "id": "[UUID][0]"
-}
 
 === slack
 
@@ -74,18 +61,6 @@
 }
 
 >>> [CLI] notification-destinations get [UUID][1] -o json
-{
-  "config": {
-    "slack": {
-      "channel_id_set": true,
-      "oauth_token_set": true,
-      "url_set": true
-    }
-  },
-  "destination_type": "SLACK",
-  "display_name": "slack",
-  "id": "[UUID][1]"
-}
 
 === generic_webhook
 
@@ -118,18 +93,6 @@
 }
 
 >>> [CLI] notification-destinations get [UUID][2] -o json
-{
-  "config": {
-    "generic_webhook": {
-      "password_set": true,
-      "url_set": true,
-      "username_set": true
-    }
-  },
-  "destination_type": "WEBHOOK",
-  "display_name": "generic_webhook",
-  "id": "[UUID][2]"
-}
 
 === pagerduty
 
@@ -158,16 +121,6 @@
 }
 
 >>> [CLI] notification-destinations get [UUID][3] -o json
-{
-  "config": {
-    "pagerduty": {
-      "integration_key_set": true
-    }
-  },
-  "destination_type": "PAGERDUTY",
-  "display_name": "pagerduty",
-  "id": "[UUID][3]"
-}
 
 === microsoft_teams
 
@@ -201,20 +154,6 @@
 }
 
 >>> [CLI] notification-destinations get [UUID][4] -o json
-{
-  "config": {
-    "microsoft_teams": {
-      "app_id_set": true,
-      "auth_secret_set": true,
-      "channel_url_set": true,
-      "tenant_id_set": true,
-      "url_set": true
-    }
-  },
-  "destination_type": "MICROSOFT_TEAMS",
-  "display_name": "microsoft_teams",
-  "id": "[UUID][4]"
-}
 
 === asana
 
@@ -251,6 +190,11 @@
 }
 
 >>> [CLI] notification-destinations get [UUID][5] -o json
+
+=== asana
+
+>>> [CLI] notification-destinations create --display-name asana --json {"config":{"asana":{"personal_access_token":"old",
+      "rule_trigger":{"anchor_task_gid":"456","rule_trigger_gid":"789"}}}} -o json
 {
   "config": {
     "asana": {
@@ -263,8 +207,25 @@
   },
   "destination_type": "ASANA",
   "display_name": "asana",
-  "id": "[UUID][5]"
+  "id": "[UUID][6]"
 }
+
+>>> [CLI] notification-destinations update [UUID][6] --json {"config":{"asana":{"personal_access_token":"new","task_creation":{"project_gid":"123"}}}} -o json
+{
+  "config": {
+    "asana": {
+      "personal_access_token_set": true,
+      "task_creation": {
+        "project_gid": "123"
+      }
+    }
+  },
+  "destination_type": "ASANA",
+  "display_name": "asana",
+  "id": "[UUID][6]"
+}
+
+>>> [CLI] notification-destinations get [UUID][6] -o json
 
 === event_bridge
 
@@ -279,10 +240,10 @@
   },
   "destination_type": "EVENT_BRIDGE",
   "display_name": "event_bridge",
-  "id": "[UUID][6]"
+  "id": "[UUID][7]"
 }
 
->>> [CLI] notification-destinations update [UUID][6] --json {"config":{"event_bridge":{"event_bus_arn":"arn:aws:events:us-west-2:123456789012:event-bus/alerts",
+>>> [CLI] notification-destinations update [UUID][7] --json {"config":{"event_bridge":{"event_bus_arn":"arn:aws:events:us-west-2:123456789012:event-bus/alerts",
       "role_arn":"arn:aws:iam::123456789012:role/alerts"}}} -o json
 {
   "config": {
@@ -293,21 +254,10 @@
   },
   "destination_type": "EVENT_BRIDGE",
   "display_name": "event_bridge",
-  "id": "[UUID][6]"
+  "id": "[UUID][7]"
 }
 
->>> [CLI] notification-destinations get [UUID][6] -o json
-{
-  "config": {
-    "event_bridge": {
-      "event_bus_arn": "arn:aws:events:us-west-2:123456789012:event-bus/alerts",
-      "role_arn": "arn:aws:iam::123456789012:role/alerts"
-    }
-  },
-  "destination_type": "EVENT_BRIDGE",
-  "display_name": "event_bridge",
-  "id": "[UUID][6]"
-}
+>>> [CLI] notification-destinations get [UUID][7] -o json
 
 === databricks_app_slack
 
@@ -321,10 +271,10 @@
   },
   "destination_type": "DATABRICKS_APP_SLACK",
   "display_name": "databricks_app_slack",
-  "id": "[UUID][7]"
+  "id": "[UUID][8]"
 }
 
->>> [CLI] notification-destinations update [UUID][7] --json {"config":{"databricks_app_slack":{"team_id":"T1","channel_id":"C2"}}} -o json
+>>> [CLI] notification-destinations update [UUID][8] --json {"config":{"databricks_app_slack":{"team_id":"T1","channel_id":"C2"}}} -o json
 {
   "config": {
     "databricks_app_slack": {
@@ -334,21 +284,10 @@
   },
   "destination_type": "DATABRICKS_APP_SLACK",
   "display_name": "databricks_app_slack",
-  "id": "[UUID][7]"
+  "id": "[UUID][8]"
 }
 
->>> [CLI] notification-destinations get [UUID][7] -o json
-{
-  "config": {
-    "databricks_app_slack": {
-      "channel_id_set": true,
-      "team_id_set": true
-    }
-  },
-  "destination_type": "DATABRICKS_APP_SLACK",
-  "display_name": "databricks_app_slack",
-  "id": "[UUID][7]"
-}
+>>> [CLI] notification-destinations get [UUID][8] -o json
 
 === databricks_app_teams
 
@@ -363,10 +302,10 @@
   },
   "destination_type": "DATABRICKS_APP_TEAMS",
   "display_name": "databricks_app_teams",
-  "id": "[UUID][8]"
+  "id": "[UUID][9]"
 }
 
->>> [CLI] notification-destinations update [UUID][8] --json {"config":{"databricks_app_teams":{"tenant_id":"tenant","team_id":"team","channel_id":"alerts"}}} -o json
+>>> [CLI] notification-destinations update [UUID][9] --json {"config":{"databricks_app_teams":{"tenant_id":"tenant","team_id":"team","channel_id":"alerts"}}} -o json
 {
   "config": {
     "databricks_app_teams": {
@@ -377,22 +316,10 @@
   },
   "destination_type": "DATABRICKS_APP_TEAMS",
   "display_name": "databricks_app_teams",
-  "id": "[UUID][8]"
+  "id": "[UUID][9]"
 }
 
->>> [CLI] notification-destinations get [UUID][8] -o json
-{
-  "config": {
-    "databricks_app_teams": {
-      "channel_id_set": true,
-      "team_id_set": true,
-      "tenant_id_set": true
-    }
-  },
-  "destination_type": "DATABRICKS_APP_TEAMS",
-  "display_name": "databricks_app_teams",
-  "id": "[UUID][8]"
-}
+>>> [CLI] notification-destinations get [UUID][9] -o json
 
 === service_now
 
@@ -411,10 +338,10 @@
   },
   "destination_type": "SERVICE_NOW",
   "display_name": "service_now",
-  "id": "[UUID][9]"
+  "id": "[UUID][10]"
 }
 
->>> [CLI] notification-destinations update [UUID][9] --json {"config":{"service_now":{"url":"https://now.test/api/now/table/task","oauth_client_id":"app",
+>>> [CLI] notification-destinations update [UUID][10] --json {"config":{"service_now":{"url":"https://now.test/api/now/table/task","oauth_client_id":"app",
       "oauth_client_secret":"new","oauth_token_url":"https://now.test/token",
       "table_scope":"SERVICE_NOW_TABLE_SCOPE_APPLICATION"}}} -o json
 {
@@ -429,24 +356,10 @@
   },
   "destination_type": "SERVICE_NOW",
   "display_name": "service_now",
-  "id": "[UUID][9]"
+  "id": "[UUID][10]"
 }
 
->>> [CLI] notification-destinations get [UUID][9] -o json
-{
-  "config": {
-    "service_now": {
-      "oauth_client_id_set": true,
-      "oauth_client_secret_set": true,
-      "oauth_token_url_set": true,
-      "table_scope": "SERVICE_NOW_TABLE_SCOPE_APPLICATION",
-      "url_set": true
-    }
-  },
-  "destination_type": "SERVICE_NOW",
-  "display_name": "service_now",
-  "id": "[UUID][9]"
-}
+>>> [CLI] notification-destinations get [UUID][10] -o json
 
 === Recorded requests
 
@@ -469,15 +382,18 @@
 {"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"asana": {"personal_access_token": "old", "task_creation": {"project_gid": "123"}}}, "display_name": "asana"}}
 {"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][5]", "body": {"config": {"asana": {"personal_access_token": "new", "rule_trigger": {"anchor_task_gid": "456", "rule_trigger_gid": "789"}}}}}
 {"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][5]"}
-{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"event_bridge": {"event_bus_arn": "arn:aws:events:us-west-2:123456789012:event-bus/ops", "role_arn": "arn:aws:iam::123456789012:role/ops"}}, "display_name": "event_bridge"}}
-{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][6]", "body": {"config": {"event_bridge": {"event_bus_arn": "arn:aws:events:us-west-2:123456789012:event-bus/alerts", "role_arn": "arn:aws:iam::123456789012:role/alerts"}}}}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"asana": {"personal_access_token": "old", "rule_trigger": {"anchor_task_gid": "456", "rule_trigger_gid": "789"}}}, "display_name": "asana"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][6]", "body": {"config": {"asana": {"personal_access_token": "new", "task_creation": {"project_gid": "123"}}}}}
 {"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][6]"}
-{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"databricks_app_slack": {"channel_id": "C1", "team_id": "T1"}}, "display_name": "databricks_app_slack"}}
-{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][7]", "body": {"config": {"databricks_app_slack": {"channel_id": "C2", "team_id": "T1"}}}}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"event_bridge": {"event_bus_arn": "arn:aws:events:us-west-2:123456789012:event-bus/ops", "role_arn": "arn:aws:iam::123456789012:role/ops"}}, "display_name": "event_bridge"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][7]", "body": {"config": {"event_bridge": {"event_bus_arn": "arn:aws:events:us-west-2:123456789012:event-bus/alerts", "role_arn": "arn:aws:iam::123456789012:role/alerts"}}}}
 {"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][7]"}
-{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"databricks_app_teams": {"channel_id": "ops", "team_id": "team", "tenant_id": "tenant"}}, "display_name": "databricks_app_teams"}}
-{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][8]", "body": {"config": {"databricks_app_teams": {"channel_id": "alerts", "team_id": "team", "tenant_id": "tenant"}}}}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"databricks_app_slack": {"channel_id": "C1", "team_id": "T1"}}, "display_name": "databricks_app_slack"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][8]", "body": {"config": {"databricks_app_slack": {"channel_id": "C2", "team_id": "T1"}}}}
 {"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][8]"}
-{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"service_now": {"oauth_client_id": "app", "oauth_client_secret": "old", "oauth_token_url": "https://now.test/token", "table_scope": "SERVICE_NOW_TABLE_SCOPE_GLOBAL", "url": "https://now.test/api/now/table/incident"}}, "display_name": "service_now"}}
-{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][9]", "body": {"config": {"service_now": {"oauth_client_id": "app", "oauth_client_secret": "new", "oauth_token_url": "https://now.test/token", "table_scope": "SERVICE_NOW_TABLE_SCOPE_APPLICATION", "url": "https://now.test/api/now/table/task"}}}}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"databricks_app_teams": {"channel_id": "ops", "team_id": "team", "tenant_id": "tenant"}}, "display_name": "databricks_app_teams"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][9]", "body": {"config": {"databricks_app_teams": {"channel_id": "alerts", "team_id": "team", "tenant_id": "tenant"}}}}
 {"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][9]"}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"service_now": {"oauth_client_id": "app", "oauth_client_secret": "old", "oauth_token_url": "https://now.test/token", "table_scope": "SERVICE_NOW_TABLE_SCOPE_GLOBAL", "url": "https://now.test/api/now/table/incident"}}, "display_name": "service_now"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][10]", "body": {"config": {"service_now": {"oauth_client_id": "app", "oauth_client_secret": "new", "oauth_token_url": "https://now.test/token", "table_scope": "SERVICE_NOW_TABLE_SCOPE_APPLICATION", "url": "https://now.test/api/now/table/task"}}}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/[UUID][10]"}

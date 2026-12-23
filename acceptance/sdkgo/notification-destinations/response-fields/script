@@ -12,4 +12,4 @@ trace $CLI notification-destinations get nulls -o json \
     &> out.nulls.$DATABRICKS_CLI_GO_SDK.txt
 
 title "Recorded requests"
-trace print_requests.py --get //notification-destinations
+trace print_requests.py --get --oneline //notification-destinations

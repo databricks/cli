@@ -47,24 +47,9 @@
 
 === Recorded requests
 
->>> print_requests.py --get //notification-destinations
-{
-  "method": "GET",
-  "path": "/api/2.0/notification-destinations/non-admin"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/notification-destinations/future"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/notification-destinations/missing"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/notification-destinations"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/notification-destinations/nulls"
-}
+>>> print_requests.py --get --oneline //notification-destinations
+{"method": "GET", "path": "/api/2.0/notification-destinations/non-admin"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/future"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/missing"}
+{"method": "GET", "path": "/api/2.0/notification-destinations"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/nulls"}

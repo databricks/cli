@@ -89,58 +89,10 @@ Error: An update must set display_name or config.
 
 === Recorded requests
 
->>> print_requests.py --get //notification-destinations
-{
-  "method": "POST",
-  "path": "/api/2.0/notification-destinations",
-  "body": {
-    "config": {
-      "slack": {
-        "url": "https://slack.test/a"
-      }
-    }
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/notification-destinations/[UUID][0]",
-  "body": {
-    "config": {
-      "slack": {
-        "url": "https://slack.test/a"
-      }
-    }
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/notification-destinations",
-  "body": {
-    "config": {
-      "slack": {
-        "url": "https://slack.test/b"
-      }
-    }
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/notification-destinations/[UUID][0]",
-  "body": {
-    "config": {
-      "slack": {
-        "url": "https://slack.test/b"
-      }
-    }
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/notification-destinations",
-  "body": {}
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/notification-destinations/[UUID][0]",
-  "body": {}
-}
+>>> print_requests.py --get --oneline //notification-destinations
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"slack": {"url": "https://slack.test/a"}}}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][0]", "body": {"config": {"slack": {"url": "https://slack.test/a"}}}}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {"config": {"slack": {"url": "https://slack.test/b"}}}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][0]", "body": {"config": {"slack": {"url": "https://slack.test/b"}}}}
+{"method": "POST", "path": "/api/2.0/notification-destinations", "body": {}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID][0]", "body": {}}

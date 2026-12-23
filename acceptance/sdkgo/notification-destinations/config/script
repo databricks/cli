@@ -7,8 +7,11 @@ round_trip() {
     trace $CLI notification-destinations create --display-name "$1" \
         --json "$create" -o json | tee LOG.create
     id=$(jq -er .id LOG.create)
-    trace $CLI notification-destinations update "$id" --json "$update" -o json
-    trace $CLI notification-destinations get "$id" -o json
+    trace $CLI notification-destinations update "$id" --json "$update" -o json |
+        tee LOG.update
+    # Get must return exactly the same masked config that update printed.
+    trace $CLI notification-destinations get "$id" -o json > LOG.get
+    cmp LOG.update LOG.get
 }
 
 round_trip email \
@@ -36,6 +39,11 @@ round_trip asana \
     '{"personal_access_token":"old","task_creation":{"project_gid":"123"}}' \
     '{"personal_access_token":"new",
       "rule_trigger":{"anchor_task_gid":"456","rule_trigger_gid":"789"}}'
+
+round_trip asana \
+    '{"personal_access_token":"old",
+      "rule_trigger":{"anchor_task_gid":"456","rule_trigger_gid":"789"}}' \
+    '{"personal_access_token":"new","task_creation":{"project_gid":"123"}}'
 
 round_trip event_bridge \
     '{"event_bus_arn":"arn:aws:events:us-west-2:123456789012:event-bus/ops",

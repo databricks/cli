@@ -15,4 +15,4 @@ trace musterr $CLI notification-destinations create --json '{"config":null}'
 trace musterr $CLI notification-destinations update "$id" --json '{"config":null}'
 
 title "Recorded requests"
-trace print_requests.py --get //notification-destinations
+trace print_requests.py --get --oneline //notification-destinations

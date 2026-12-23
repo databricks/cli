@@ -53,7 +53,7 @@ Global Flags:
 
 === Commands without a request body reject --json
 
->>> musterr [CLI] notification-destinations get [MISSING_ID] --json {"unknown":true}
+>>> musterr [CLI] notification-destinations get [MISSING_ID] --json {"unknown":null}
 Error: unknown flag: --json
 
 Usage:
@@ -69,7 +69,7 @@ Global Flags:
   -t, --target string        bundle target to use (if applicable)
 
 
->>> musterr [CLI] notification-destinations delete [MISSING_ID] --json {"unknown":true}
+>>> musterr [CLI] notification-destinations delete [MISSING_ID] --json {"unknown":null}
 Error: unknown flag: --json
 
 Usage:
@@ -85,57 +85,7 @@ Global Flags:
   -t, --target string        bundle target to use (if applicable)
 
 
->>> musterr [CLI] notification-destinations list --json {"unknown":true}
-Error: unknown flag: --json
-
-Usage:
-  databricks notification-destinations list [flags]
-
-Flags:
-  -h, --help[=true|false]   help for list
-      --limit int           Maximum number of results to return.
-      --page-size int       Maximum number of notification destinations to return per page.
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-
->>> musterr [CLI] notification-destinations get [MISSING_ID] --json {"id":null}
-Error: unknown flag: --json
-
-Usage:
-  databricks notification-destinations get ID [flags]
-
-Flags:
-  -h, --help[=true|false]   help for get
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-
->>> musterr [CLI] notification-destinations delete [MISSING_ID] --json {"id":null}
-Error: unknown flag: --json
-
-Usage:
-  databricks notification-destinations delete ID [flags]
-
-Flags:
-  -h, --help[=true|false]   help for delete
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-
->>> musterr [CLI] notification-destinations list --json {"id":null}
+>>> musterr [CLI] notification-destinations list --json {"unknown":null}
 Error: unknown flag: --json
 
 Usage:

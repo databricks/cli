@@ -14,5 +14,5 @@ trace musterr $CLI notification-destinations update "$id" --json "$both" \
     &> out.update.$DATABRICKS_CLI_GO_SDK.txt
 
 title "Recorded requests"
-print_requests.py --get //notification-destinations \
+print_requests.py --get --oneline //notification-destinations \
     &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

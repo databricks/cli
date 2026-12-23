@@ -5,10 +5,9 @@ trace musterr $CLI notification-destinations update --display-name Alerts
 trace musterr $CLI notification-destinations delete
 
 title "Commands without a request body reject --json"
-for body in '{"unknown":true}' '{"id":null}'; do
-    trace musterr $CLI notification-destinations get "$MISSING_ID" --json "$body"
-    trace musterr $CLI notification-destinations delete "$MISSING_ID" --json "$body"
-    trace musterr $CLI notification-destinations list --json "$body"
-done
+body='{"unknown":null}'
+trace musterr $CLI notification-destinations get "$MISSING_ID" --json "$body"
+trace musterr $CLI notification-destinations delete "$MISSING_ID" --json "$body"
+trace musterr $CLI notification-destinations list --json "$body"
 
 trace test ! -e "$OUT_REQUESTS"

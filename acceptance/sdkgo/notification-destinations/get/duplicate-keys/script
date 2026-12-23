@@ -1,0 +1,6 @@
+# KD-47. Merging the repeated objects sets two members of the same oneof.
+for id in config asana; do
+    trace_fails_on_modular $CLI notification-destinations get "$id" -o json \
+        &> out.$id.$DATABRICKS_CLI_GO_SDK.txt
+done
+trace print_requests.py --get --oneline //notification-destinations

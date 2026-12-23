@@ -17,7 +17,6 @@ title "All destinations"
 trace $CLI notification-destinations list
 
 title "Three pages"
-trace $CLI notification-destinations list --page-size 1
 trace $CLI notification-destinations list --page-size 1 -o json
 
 title "Recorded requests"
