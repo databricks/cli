@@ -166,6 +166,11 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 
 // moveCatalogChildren mirrors UC, where the schemas, tables, volumes, functions, connections, registered models and secrets of a renamed catalog move with it.
 func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName string) {
+	if config, ok := s.CatalogConfigs[oldCatalogName]; ok {
+		delete(s.CatalogConfigs, oldCatalogName)
+		config.Name = "catalogs/" + newCatalogName + "/config"
+		s.CatalogConfigs[newCatalogName] = config
+	}
 	s.moveConnections(oldCatalogName+".", newCatalogName+".")
 	s.moveGrantsUnder(oldCatalogName+".", newCatalogName+".")
 	for key, schema := range s.Schemas {
@@ -232,6 +237,7 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 		return Response{StatusCode: http.StatusNotFound}
 	}
 	delete(s.Catalogs, name)
+	delete(s.CatalogConfigs, name)
 	delete(s.Grants, grantsKey("catalog", name))
 	if req.URL.Query().Get("force") == "true" {
 		for key, schema := range s.Schemas {

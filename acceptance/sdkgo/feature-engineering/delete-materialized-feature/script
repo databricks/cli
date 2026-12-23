@@ -1,0 +1,10 @@
+$CLI feature-engineering create-materialized-feature \
+    --json "$materialized_feature" > LOG.create
+id=$(jq -r .materialized_feature_id LOG.create)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI feature-engineering delete-materialized-feature "$id"
+trace musterr $CLI feature-engineering delete-materialized-feature "$id"
+
+title "Recorded requests"
+trace print_requests.py --get //feature-engineering

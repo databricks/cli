@@ -1,0 +1,17 @@
+
+>>> [CLI] feature-engineering delete-materialized-feature [UUID]
+
+>>> musterr [CLI] feature-engineering delete-materialized-feature [UUID]
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/materialized-features/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/materialized-features/[UUID]"
+}

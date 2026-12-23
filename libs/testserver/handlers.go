@@ -1224,9 +1224,90 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.McpEndpoint(req, req.Vars["name"])
 	})
 
+	const classification = "/api/data-classification/v1/catalogs/{catalog}"
+	server.Handle("POST", classification+"/config", func(req Request) any {
+		return req.Workspace.CatalogConfigsCreate(req, req.Vars["catalog"])
+	})
+	server.Handle("GET", classification+"/config", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.CatalogConfigs, req.Vars["catalog"])
+	})
+	server.Handle("DELETE", classification+"/config", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.CatalogConfigs, req.Vars["catalog"])
+	})
+	server.Handle("POST", classification+"/rescan", func(req Request) any {
+		return req.Workspace.RescanCatalog(req.Vars["catalog"])
+	})
+
+	const stores = "/api/2.0/feature-store/online-stores"
+	server.Handle("POST", stores, func(req Request) any {
+		return req.Workspace.OnlineStoresCreate(req)
+	})
+	server.Handle("GET", stores, func(req Request) any {
+		return req.Workspace.OnlineStoresList(req)
+	})
+	server.Handle("GET", stores+"/{name}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.OnlineStores, req.Vars["name"])
+	})
+	server.Handle("DELETE", stores+"/{name}", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.OnlineStores, req.Vars["name"])
+	})
+	const publish = "/api/2.0/feature-store/tables/{source}/publish"
+	server.Handle("POST", publish, func(req Request) any {
+		return req.Workspace.PublishTable(req, req.Vars["source"])
+	})
+	const onlineTable = "/api/2.0/feature-store/online-tables/{name}"
+	server.Handle("DELETE", onlineTable, func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.PublishedTables, req.Vars["name"])
+	})
+
+	const kafkaConfigs = "/api/2.0/feature-engineering/features/kafka-configs"
+	server.Handle("POST", kafkaConfigs, func(req Request) any {
+		return req.Workspace.KafkaConfigsCreate(req)
+	})
+	server.Handle("GET", kafkaConfigs, func(req Request) any {
+		return req.Workspace.KafkaConfigsList(req)
+	})
+	server.Handle("GET", kafkaConfigs+"/{name}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.KafkaConfigs, req.Vars["name"])
+	})
+	server.Handle("DELETE", kafkaConfigs+"/{name}", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.KafkaConfigs, req.Vars["name"])
+	})
+
+	const streams = "/api/2.0/feature-engineering/streams"
+	server.Handle("POST", streams, func(req Request) any {
+		return req.Workspace.StreamsCreate(req)
+	})
+	server.Handle("GET", streams, func(req Request) any {
+		return req.Workspace.StreamsList(req)
+	})
+	server.Handle("GET", streams+"/{name}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.Streams, req.Vars["name"])
+	})
+	server.Handle("DELETE", streams+"/{name}", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.Streams, req.Vars["name"])
+	})
+
+	const materialized = "/api/2.0/feature-engineering/materialized-features"
+	server.Handle("POST", materialized, func(req Request) any {
+		return req.Workspace.MaterializedFeaturesCreate(req)
+	})
+	server.Handle("GET", materialized, func(req Request) any {
+		return req.Workspace.MaterializedFeaturesList(req)
+	})
+	server.Handle("GET", materialized+"/{id}", func(req Request) any {
+		return req.Workspace.MaterializedFeaturesGet(req.Vars["id"])
+	})
+	server.Handle("DELETE", materialized+"/{id}", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.MaterializedFeatures, req.Vars["id"])
+	})
+
 	// Feature Engineering features:
 	server.Handle("POST", "/api/2.0/feature-engineering/features", func(req Request) any {
 		return req.Workspace.FeaturesCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/feature-engineering/features", func(req Request) any {
+		return req.Workspace.FeaturesList(req)
 	})
 	server.Handle("GET", "/api/2.0/feature-engineering/features/{full_name}", func(req Request) any {
 		// Features are stored lowercased, and the cloud GET matches the name case-insensitively.
