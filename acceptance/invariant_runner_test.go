@@ -157,10 +157,7 @@ func newInvariantRunner(
 	sharedVenvDir := filepath.Join(t.TempDir(), "pydabs-venv")
 	pythonSrcDir := filepath.Join(cwd, "..", "python")
 	r.getSharedVenv = sync.OnceValues(func() (string, error) {
-		if r.wheelPath != "" {
-			return sharedVenvDir, createWheelVenv(sharedVenvDir, r.wheelPath, baseEnv)
-		}
-		if err := createEditableVenv(sharedVenvDir, pythonSrcDir, baseEnv); err != nil {
+		if err := r.createVenv(sharedVenvDir, baseEnv); err != nil {
 			return "", err
 		}
 		return sharedVenvDir, nil
@@ -353,6 +350,15 @@ func createEditableVenv(venvDir, pythonSrcDir string, baseEnv map[string]string)
 		}
 	}
 	return nil
+}
+
+// createVenv creates a venv at venvDir with databricks-bundles: the -wheelpath wheel, or the
+// package in python/.
+func (r *invariantRunner) createVenv(venvDir string, env map[string]string) error {
+	if r.wheelPath != "" {
+		return createWheelVenv(venvDir, r.wheelPath, env)
+	}
+	return createEditableVenv(venvDir, filepath.Join(r.cwd, "..", "python"), env)
 }
 
 // createWheelVenv creates a venv at venvDir with the databricks-bundles wheel at wheelPath.
@@ -709,7 +715,7 @@ func (vr *variantRun) runConfigInitHook() {
 		require.NoError(vr.t, err)
 		dstVenv := filepath.Join(vr.tmpDir, ".venv")
 		if err := os.Symlink(sharedVenv, dstVenv); err != nil {
-			require.NoError(vr.t, createEditableVenv(dstVenv, filepath.Join(vr.runner.cwd, "..", "python"), vr.variantEnv))
+			require.NoError(vr.t, vr.runner.createVenv(dstVenv, vr.variantEnv))
 		}
 	case "secret.yml.tmpl":
 		vr.setEnv("BUNDLE_VAR_secret_value", "secret-value")
