@@ -13,7 +13,7 @@ title "Migrate while the dashboard is not in the configuration: it is recorded w
 trace $CLI bundle deployment migrate 2>&1 | contains.py 'Migrated 1 resources'
 trace print_state.py | jq -c '.state'
 
-title "Add the dashboard back to the configuration"
+title "Add the dashboard back to the configuration: the plan warns that it cannot tell a remote edit"
 trace update_file.py databricks.yml '#READD#' ''
 trace $CLI bundle plan
 
@@ -21,9 +21,13 @@ title "Edit the dashboard outside the bundle"
 $CLI lakeview update "$DASHBOARD_ID" --serialized-dashboard '{"pages":[{"name":"ui","displayName":"Edited in the UI"}]}' --warehouse-id 123456 > LOG.remote-update
 trace $CLI lakeview get "$DASHBOARD_ID" | page_names
 
-title "Neither plan nor deploy reports the remote edit, and deploy overwrites it without --force"
-trace $CLI bundle plan
-trace $CLI bundle deploy
+title "Deploy refuses to overwrite the dashboard"
+trace musterr $CLI bundle deploy
 trace $CLI lakeview get "$DASHBOARD_ID" | page_names
+
+title "Deploy with --force overwrites it and records the etag"
+trace $CLI bundle deploy --force
+trace $CLI lakeview get "$DASHBOARD_ID" | page_names
+trace $CLI bundle plan
 
 rm "$OUT_REQUESTS"
