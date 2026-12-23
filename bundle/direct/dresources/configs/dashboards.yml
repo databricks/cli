@@ -1,3 +1,5 @@
+require_etag: true
+
 ignore_remote_changes:
   # "serialized_dashboard" locally and remotely will have different contents
   # We only need to rely on etag here, and can skip this field for diff computation.

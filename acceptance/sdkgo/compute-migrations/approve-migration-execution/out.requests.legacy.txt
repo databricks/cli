@@ -1,9 +1,0 @@
-
->>> print_requests.py //compute-migrations
-{
-  "method": "POST",
-  "path": "/api/compute-migrations/v1/migrations/[UUID]/approveExecution",
-  "body": {
-    "additional_feedback": "Go ahead."
-  }
-}
