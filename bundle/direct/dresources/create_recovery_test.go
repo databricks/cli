@@ -107,7 +107,7 @@ func TestCreateRecoveryRejectsResourceOfAnotherUser(t *testing.T) {
 	feature.CreatedBy = "someone-else@example.com"
 	s := &featureCreateScript{t: t, creates: []any{featureTimeout}, gets: []any{feature}}
 	_, _, err := createTestFeature(t, s, t.Context())
-	require.EqualError(t, err, "feature main.default.feat exists but was created by another user")
+	require.EqualError(t, err, "feature main.default.feat exists but was created by someone-else@example.com, not by the deploying identity "+testserver.TestUser.UserName)
 	requireStatus(t, err, 504)
 	assert.Equal(t, 1, s.createCount)
 }
@@ -125,7 +125,7 @@ func TestCreateRecoveryRejectsResourceWithoutCreator(t *testing.T) {
 	feature.CreatedBy = ""
 	s := &featureCreateScript{t: t, creates: []any{featureTimeout}, gets: []any{feature}}
 	_, _, err := createTestFeature(t, s, t.Context())
-	require.EqualError(t, err, "feature main.default.feat exists but was created by another user")
+	require.EqualError(t, err, "feature main.default.feat exists but does not name its creator, so it is not known to be created by this deployment")
 }
 
 func TestCreateRecoveryUsesResourceCreatedDespiteTimeout(t *testing.T) {

@@ -103,6 +103,7 @@ var createRecoveryStamped = map[string]string{
 var createRecoveryGuestCannotCreate = map[string]string{
 	"jobs.permissions":      "the state names the job's owner, and only a workspace admin can change it",
 	"pipelines.permissions": "the pipeline is the test identity's, and the other principal cannot manage it",
+	"zero_ops_agents":       "run_as.user_name must be the caller, and the state names the test identity",
 }
 
 // mutatingRequest is the method and path of a request that is not a read.
@@ -354,6 +355,12 @@ func TestCreateRecoveryRejectsResourceOfAnotherPrincipal(t *testing.T) {
 				// request when the value is already set.
 				return
 			}
+			if createRepeatsWithToken[resourceType] {
+				// The repeat carries this deploy's idempotency token, which the other principal's
+				// create did not use, so it creates this deploy's own resource.
+				require.NoError(t, err)
+				return
+			}
 			if reason, ok := createRecoveryStamped[resourceType]; ok {
 				require.NoError(t, err, "%s does not take a resource carrying its stamp; remove it from createRecoveryStamped (%s)", resourceType, reason)
 				return
@@ -363,7 +370,7 @@ func TestCreateRecoveryRejectsResourceOfAnotherPrincipal(t *testing.T) {
 				return
 			}
 			require.Error(t, err, "%s takes a resource that another principal created; set createdBy in its createRecovery, or add it to createRecoveryNoCreatorCheck with the reason", resourceType)
-			require.ErrorContains(t, err, "exists but was created by another user")
+			require.ErrorContains(t, err, "exists but was created by "+testserver.TestUserSP.UserName+", not by the deploying identity "+testserver.TestUser.UserName)
 		})
 	}
 }
