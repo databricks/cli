@@ -142,7 +142,8 @@ func searchIssues(req Request, body ml.SearchIssuesRequest) Response {
 	if body.View != ml.IssueViewFull {
 		for i := range page {
 			page[i].Description = ""
-			// The SDK remembers fields sent on create, even after clearing them.
+			// Decoding the create request puts Description in ForceSendFields.
+			// Leaving it there would send an empty string in BASIC results.
 			fields := page[i].ForceSendFields
 			if j := slices.Index(fields, "Description"); j >= 0 {
 				page[i].ForceSendFields = slices.Concat(fields[:j], fields[j+1:])

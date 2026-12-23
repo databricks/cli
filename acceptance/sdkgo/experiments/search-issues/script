@@ -1,7 +1,8 @@
 create_experiment
 PARENT="experiments/$EXP"
 
-# The two most recent HIGH issues tie across pages and were created in reverse ID order.
+# These two HIGH issues tie on last_seen_time and are created in reverse ID order.
+# Only the ascending search splits them across pages.
 $CLI experiments create-issue "$PARENT" "Slow response" HIGH \
     --issue-id iss-00000000000000000000000000000003 \
     --last-seen-time 2025-01-02T00:00:00Z \
