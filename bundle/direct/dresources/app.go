@@ -147,7 +147,8 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		ForceSendFields: nil,
 	}
 
-	retrier := retries.New[apps.App](retries.WithTimeout(15*time.Minute), retries.WithRetryFunc(shouldRetry))
+	// An app can stay DELETING for up to ~20 minutes (see IsGone).
+	retrier := retries.New[apps.App](retries.WithTimeout(computeSettleTimeout), retries.WithRetryFunc(shouldRetry))
 	app, err := retrier.Run(ctx, func(ctx context.Context) (*apps.App, error) {
 		waiter, err := r.client.Apps.Create(ctx, request)
 		if err != nil {
