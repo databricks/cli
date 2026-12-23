@@ -153,6 +153,11 @@ func (s *FakeWorkspace) DashboardRevert(req Request) Response {
 		return resourceNotFound[dashboards.PublishedDashboard](id)
 	}
 	draft, _ := s.Dashboards.ReadStrong(id)
+	// A workspace delete can free the path for a different dashboard.
+	entry, ok := s.dashboardEntry(draft.Path)
+	if !ok || entry.Info.ResourceId != id {
+		return resourceNotFound[dashboards.Dashboard](id)
+	}
 	if revert.Etag != "" && revert.Etag != draft.Etag {
 		return apiError(409, "ABORTED", "The draft has been modified")
 	}
@@ -166,10 +171,8 @@ func (s *FakeWorkspace) DashboardRevert(req Request) Response {
 	updated.SerializedDashboard = published.definition
 	updated.InputSerializedDashboard = published.definition
 	s.Dashboards.Write(id, &updated)
-	filePath := path.Join("/Workspace", updated.Path)
-	entry := s.files[filePath]
 	entry.Data = []byte(updated.SerializedDashboard)
-	s.files[filePath] = entry
+	s.files[entry.Info.Path] = entry
 	return Response{Body: dashboards.RevertDashboardResponse{Dashboard: &updated.Dashboard}}
 }
 
@@ -290,10 +293,8 @@ func (s *FakeWorkspace) DashboardUpdate(req Request) Response {
 
 	dashboardId := req.Vars["dashboard_id"]
 	dashboard, ok := s.Dashboards.ReadStrong(dashboardId)
-	if !ok {
-		return Response{
-			StatusCode: 404,
-		}
+	if !ok || dashboard.LifecycleState == dashboards.LifecycleStateTrashed {
+		return Response{StatusCode: 404}
 	}
 	updated := *dashboard
 	if updateReq.Etag != "" && updateReq.Etag != dashboard.Etag {
@@ -314,7 +315,6 @@ func (s *FakeWorkspace) DashboardUpdate(req Request) Response {
 	}
 
 	// Update the dashboard.
-	updated.LifecycleState = dashboards.LifecycleStateActive
 	if updateReq.DisplayName != "" {
 		updated.DisplayName = updateReq.DisplayName
 		dir := path.Dir(updated.Path)
