@@ -164,7 +164,8 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	}
 }
 
-// moveCatalogChildren mirrors UC, where the schemas, tables, volumes, functions, connections, registered models and secrets of a renamed catalog move with it.
+// moveCatalogChildren moves a renamed catalog's classification config, schemas,
+// tables, volumes, functions, connections, registered models and secrets with it.
 func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName string) {
 	if config, ok := s.CatalogConfigs[oldCatalogName]; ok {
 		delete(s.CatalogConfigs, oldCatalogName)
@@ -229,7 +230,9 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 	}
 }
 
-// CatalogsDelete mirrors UC, where deleting a catalog with force deletes its schemas, tables, volumes, functions, connections, registered models and secrets too.
+// CatalogsDelete always removes the catalog's classification config. With force it
+// also removes schemas, tables, volumes, functions, connections, registered models
+// and secrets.
 func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 	defer s.LockUnlock()()
 

@@ -147,21 +147,29 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		ForceSendFields: nil,
 	}
 
-	retrier := retries.New[apps.App](retries.WithTimeout(15*time.Minute), retries.WithRetryFunc(shouldRetry))
+	// An app can stay DELETING for up to ~20 minutes (see IsGone).
+	retrier := retries.New[apps.App](retries.WithTimeout(computeSettleTimeout), retries.WithRetryFunc(shouldRetry))
+	warned := false
+	notFoundReads := 0
 	app, err := retrier.Run(ctx, func(ctx context.Context) (*apps.App, error) {
 		waiter, err := r.client.Apps.Create(ctx, request)
 		if err != nil {
-			if errors.Is(err, apierr.ErrResourceAlreadyExists) {
+			if isAlreadyExists(err) {
 				// Check if the app is in DELETING state - only then should we retry
 				existingApp, getErr := r.client.Apps.GetByName(ctx, config.Name)
 				if getErr != nil {
 					// If we can't get the app (e.g., it was just deleted), retry the create
-					if apierr.IsMissing(getErr) {
+					if apierr.IsMissing(getErr) && notFoundReads < maxAppCreateRetriesAfterNotFound {
+						notFoundReads++
 						return nil, retries.Continues("app was deleted, retrying create")
 					}
 					return nil, retries.Halt(err)
 				}
 				if existingApp.ComputeStatus != nil && existingApp.ComputeStatus.State == apps.ComputeStateDeleting {
+					if !warned {
+						warned = true
+						log.Warnf(ctx, "%s", appDeletingRetryMessage(config.Name))
+					}
 					return nil, retries.Continues("app is deleting, retrying create")
 				}
 				// App exists and is not being deleted - this is a hard error
@@ -487,6 +495,20 @@ func (r *ResourceApp) retryWhileComputeSettles(ctx context.Context, name string,
 // (SuppressLines.warn_retry): whether a cloud run hits the race is timing dependent.
 func computeUpdatingRetryMessage(name string) string {
 	return fmt.Sprintf("app %s compute is UPDATING: retrying after it settles (waiting up to %s)", name, computeSettleTimeout)
+}
+
+// maxAppCreateRetriesAfterNotFound bounds how often DoCreate repeats a create that found the
+// name taken while a read finds no app. A deleting app stays readable until its name is free
+// (seen on AWS, 2026-12), so one repeat covers an app that went away between the two requests.
+// If it keeps happening, the name is held by something the caller cannot read and waiting
+// does not help: DoCreate returns the create's error.
+const maxAppCreateRetriesAfterNotFound = 3
+
+// appDeletingRetryMessage is the warning logged before waiting for an app that holds the name
+// of the app to create and is being deleted. It says "retrying after" for the same reason as
+// computeUpdatingRetryMessage.
+func appDeletingRetryMessage(name string) string {
+	return fmt.Sprintf("app %s is being deleted: retrying after it is gone (waiting up to %s)", name, computeSettleTimeout)
 }
 
 func isComputeTransitional(app *apps.App) bool {
