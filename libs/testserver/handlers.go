@@ -1974,9 +1974,116 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.NotificationDestinationDelete(req)
 	})
 
+	const lineage = "/api/2.0/lineage-tracking/"
+	server.Handle("POST", lineage+"external-metadata", func(req Request) any {
+		return req.Workspace.externalMetadataCreate(req)
+	})
+	server.Handle("GET", lineage+"external-metadata", func(req Request) any {
+		return req.Workspace.externalMetadataList(req)
+	})
+	server.Handle("GET", lineage+"external-metadata/{name}", func(req Request) any {
+		return req.Workspace.externalMetadataGet(req)
+	})
+	server.Handle("DELETE", lineage+"external-metadata/{name}", func(req Request) any {
+		return req.Workspace.externalMetadataDelete(req)
+	})
+	server.Handle("POST", lineage+"external-lineage", func(req Request) any {
+		return req.Workspace.externalLineageCreate(req)
+	})
+	server.Handle("GET", lineage+"external-lineage", func(req Request) any {
+		return req.Workspace.externalLineageList(req)
+	})
+	server.Handle("DELETE", lineage+"external-lineage", func(req Request) any {
+		return req.Workspace.externalLineageDelete(req)
+	})
+
+	const providers = "/api/2.1/unity-catalog/providers"
+	server.Handle("POST", providers, func(req Request) any {
+		return req.Workspace.providerCreate(req)
+	})
+	server.Handle("GET", providers, func(req Request) any {
+		return req.Workspace.providerList(req)
+	})
+	server.Handle("GET", providers+"/{name}", func(req Request) any {
+		return req.Workspace.providerGet(req)
+	})
+	server.Handle("PATCH", providers+"/{name}", func(req Request) any {
+		return req.Workspace.providerUpdate(req)
+	})
+	server.Handle("DELETE", providers+"/{name}", func(req Request) any {
+		return req.Workspace.providerDelete(req)
+	})
+	server.Handle("GET", providers+"/{name}/shares", func(req Request) any {
+		return req.Workspace.providerListShares(req)
+	})
+
+	const providerShare = "/api/2.1/data-sharing/providers/{provider}/shares/{name}"
+	server.Handle("GET", providerShare, func(req Request) any {
+		return req.Workspace.providerShareAssets(req)
+	})
+	server.Handle("GET", providerShare+"/asset-global-distribution-statuses",
+		func(req Request) any {
+			return req.Workspace.providerShareStatuses(req)
+		})
+
+	const shares = "/api/2.1/unity-catalog/shares"
+	server.Handle("POST", shares, func(req Request) any {
+		return req.Workspace.shareCreate(req)
+	})
+	server.Handle("GET", shares, func(req Request) any {
+		return req.Workspace.shareList(req)
+	})
+	server.Handle("GET", shares+"/{name}", func(req Request) any {
+		return req.Workspace.shareGet(req)
+	})
+	server.Handle("PATCH", shares+"/{name}", func(req Request) any {
+		return req.Workspace.shareUpdate(req)
+	})
+	server.Handle("DELETE", shares+"/{name}", func(req Request) any {
+		return req.Workspace.shareDelete(req)
+	})
+	server.Handle("GET", shares+"/{name}/permissions", func(req Request) any {
+		return req.Workspace.sharePermissions(req)
+	})
+	server.Handle("PATCH", shares+"/{name}/permissions", func(req Request) any {
+		return req.Workspace.shareUpdatePermissions(req)
+	})
+	server.Handle("POST", shares+"/{name}/refresh-global-distribution",
+		func(req Request) any {
+			return req.Workspace.shareRefresh(req)
+		})
+
+	const distribution = "/api/2.1/data-sharing/shares/{name}"
+	server.Handle("GET", distribution+"/asset-global-distribution-statuses",
+		func(req Request) any {
+			return req.Workspace.shareStatuses(req)
+		})
+	server.Handle("GET", distribution+"/global-distribution-regions", func(req Request) any {
+		return req.Workspace.shareRegions(req)
+	})
+
 	// Delta Sharing recipients, their activation links and their federation policies:
-	server.Handle("POST", "/api/2.1/unity-catalog/recipients", func(req Request) any {
+	const recipients = "/api/2.1/unity-catalog/recipients"
+	server.Handle("POST", recipients, func(req Request) any {
 		return req.Workspace.RecipientCreate(req)
+	})
+	server.Handle("GET", recipients, func(req Request) any {
+		return req.Workspace.recipientList(req)
+	})
+	server.Handle("GET", recipients+"/{name}", func(req Request) any {
+		return req.Workspace.recipientGet(req)
+	})
+	server.Handle("PATCH", recipients+"/{name}", func(req Request) any {
+		return req.Workspace.recipientUpdate(req)
+	})
+	server.Handle("DELETE", recipients+"/{name}", func(req Request) any {
+		return req.Workspace.recipientDelete(req)
+	})
+	server.Handle("POST", recipients+"/{name}/rotate-token", func(req Request) any {
+		return req.Workspace.recipientRotateToken(req)
+	})
+	server.Handle("GET", recipients+"/{name}/share-permissions", func(req Request) any {
+		return req.Workspace.recipientSharePermissions(req)
 	})
 	// A whole activation link spans several path segments, which the handlers answer as
 	// the backend does.
@@ -2034,6 +2141,10 @@ func AddDefaultHandlers(server *Server) {
 	// Unity Catalog Secrets:
 	server.Handle("POST", "/api/2.1/unity-catalog/secrets", func(req Request) any {
 		return req.Workspace.SecretsUcCreateSecret(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/secrets", func(req Request) any {
+		return req.Workspace.secretsUcList(req)
 	})
 
 	server.Handle("GET", "/api/2.1/unity-catalog/secrets/{full_name}", func(req Request) any {
