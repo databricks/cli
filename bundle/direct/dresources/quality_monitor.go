@@ -2,13 +2,20 @@ package dresources
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/marshal"
+	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
+
+// qualityMonitorReadyTimeout is how long a deploy waits for a monitor to leave
+// MONITOR_STATUS_PENDING; the Terraform provider used the same limit.
+const qualityMonitorReadyTimeout = 15 * time.Minute
 
 type QualityMonitorState struct {
 	catalog.CreateMonitor
@@ -108,6 +115,39 @@ func (r *ResourceQualityMonitor) DoUpdate(ctx context.Context, id string, config
 	}
 
 	return response, nil
+}
+
+// WaitAfterCreate waits until the monitor is active. Create returns while the backend still sets the
+// monitor up (MONITOR_STATUS_PENDING), and an update in that state fails with 409
+// INVALID_STATE_TRANSITION, so the next deploy that changes the monitor would fail.
+func (r *ResourceQualityMonitor) WaitAfterCreate(ctx context.Context, id string, _ *QualityMonitorState) (*catalog.MonitorInfo, error) {
+	return r.waitForActive(ctx, id)
+}
+
+// WaitAfterUpdate waits until the monitor is active again: an update sends it back to
+// MONITOR_STATUS_PENDING, like create.
+func (r *ResourceQualityMonitor) WaitAfterUpdate(ctx context.Context, id string, _ *QualityMonitorState, _ *PlanEntry) (*catalog.MonitorInfo, error) {
+	return r.waitForActive(ctx, id)
+}
+
+func (r *ResourceQualityMonitor) waitForActive(ctx context.Context, id string) (*catalog.MonitorInfo, error) {
+	return retries.Poll(ctx, qualityMonitorReadyTimeout, func() (*catalog.MonitorInfo, *retries.Err) {
+		info, err := r.DoRead(ctx, id)
+		if err != nil {
+			return nil, retries.Halt(err)
+		}
+		switch info.Status {
+		case catalog.MonitorInfoStatusMonitorStatusActive:
+			return info, nil
+		case catalog.MonitorInfoStatusMonitorStatusError, catalog.MonitorInfoStatusMonitorStatusFailed:
+			if info.LatestMonitorFailureMsg != "" {
+				return nil, retries.Halt(fmt.Errorf("quality monitor %s is %s: %s", id, info.Status, info.LatestMonitorFailureMsg))
+			}
+			return nil, retries.Halt(fmt.Errorf("quality monitor %s is %s", id, info.Status))
+		default:
+			return nil, retries.Continues(fmt.Sprintf("quality monitor %s is %s", id, info.Status))
+		}
+	})
 }
 
 func (r *ResourceQualityMonitor) DoDelete(ctx context.Context, id string, _ *QualityMonitorState) error {
