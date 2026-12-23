@@ -1,0 +1,7 @@
+Cloud = true
+CloudSlow = true
+JobTaskRuntime = true
+GOOS.darwin = false
+GOOS.windows = false
+EnvMatrix.ACCESS_MODE = ["SINGLE_USER", "USER_ISOLATION"]
+EnvMatrix.SPARK_VERSION = ["14.3.x-scala2.12", "15.4.x-scala2.12"]

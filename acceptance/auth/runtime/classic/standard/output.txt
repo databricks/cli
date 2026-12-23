@@ -1,0 +1,38 @@
+
+>>> [CLI] bundle deploy
+Bundle "runtime-auth-classic" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading dist/[CLI_WHEEL]...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created jobs.runtime_auth
+Files: 7 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The CLI in Python and notebook tasks on a standard access mode cluster finds no credentials
+
+>>> [CLI] bundle run runtime_auth
+Run URL: [DATABRICKS_URL]/jobs/[RUNTIME_AUTH_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+[TIMESTAMP] "runtime auth classic [UNIQUE_NAME]" RUNNING
+[TIMESTAMP] "runtime auth classic [UNIQUE_NAME]" TERMINATED SUCCESS
+Output:
+=======
+Task notebook:
+%sh: no credentials: fetching host metadata from "http://[NODE_IP]:7073/.well-known/databricks-config": Get "http://[NODE_IP]:7073/.well-known/databricks-config": dial tcp [NODE_IP]:7073: connect: connection refused
+host file: http private address
+auth type: none
+runtime auth: fetching host metadata from "http://[NODE_IP]:7073/.well-known/databricks-config": Get "http://[NODE_IP]:7073/.well-known/databricks-config": dial tcp [NODE_IP]:7073: connect: connection refused
+
+=======
+Task python:
+host file: http private address
+auth type: none
+runtime auth: fetching host metadata from "http://[NODE_IP]:7073/.well-known/databricks-config": Get "http://[NODE_IP]:7073/.well-known/databricks-config": dial tcp [NODE_IP]:7073: connect: connection refused
+
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.runtime_auth
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 1 deleted

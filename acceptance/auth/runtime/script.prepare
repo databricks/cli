@@ -1,0 +1,56 @@
+# Shared by the tests below: the job runs the CLI under test in a Python task and a
+# notebook task, which both run task/cli_in_task.py.
+if [ -z "${CLOUD_ENV:-}" ] && ! command -v bwrap > /dev/null; then
+  echo "SKIP_TEST bwrap (bubblewrap) not installed"
+  exit 0
+fi
+
+# Returns the nearest $1 in the test's directory or above it, so tests at any depth
+# share task/ and a parent's databricks.yml.tmpl.
+find_up() {
+  d="$TESTDIR"
+  while [ ! -e "$d/$1" ] && [ "$d" != / ]; do d=$(dirname "$d"); done
+  echo "$d/$1"
+}
+
+cp -r "$(find_up task)" .
+# Left by the doctest run, which imports the script.
+rm -rf task/__pycache__
+
+if [ -n "${CLOUD_ENV:-}" ]; then
+  # Databricks compute in the test workspaces is linux/amd64 unless a test asks for arm64.
+  arch="${TASK_ARCH:-amd64}"
+  cli_wheel.py dist "$arch" "$CLI_RELEASES_DIR/databricks_cli_linux_$arch.zip"
+else
+  # The test server runs the tasks on this machine.
+  cli_wheel.py dist host "$CLI"
+fi
+
+# Renders the notebook and the bundle. A test that adds wheels to dist/ or sets
+# TASK_SCENARIO sets TASK_RENDER_LATER and calls this from its own script.prepare.
+render_task() {
+  if [ "${SPARK_VERSION:-}" = latest ] && [ -n "${CLOUD_ENV:-}" ]; then
+    # The newest Databricks Runtime the workspace offers, which needn't be an LTS release.
+    SPARK_VERSION=$("$CLI" clusters spark-versions -o json | python3 -c '
+import json, re, sys
+keys = [v["key"] for v in json.load(sys.stdin)["versions"] if re.fullmatch(r"\d+\.\d+\.x-scala[\d.]+", v["key"])]
+print(max(keys, key=lambda k: tuple(int(n) for n in k.split(".")[:2])))')
+    export SPARK_VERSION
+  fi
+  # The notebook installs the wheels from where the deploy uploads them for the Python task.
+  bundle_root="/Workspace/Users/$CURRENT_USER_NAME/.bundle/$UNIQUE_NAME"
+  export TASK_DIR="$bundle_root/files/task"
+  TASK_WHEEL_WORKSPACE_PATHS=""
+  for wheel in dist/*.whl; do
+    TASK_WHEEL_WORKSPACE_PATHS="$TASK_WHEEL_WORKSPACE_PATHS $bundle_root/artifacts/.internal/$(basename "$wheel")"
+  done
+  export TASK_WHEEL_WORKSPACE_PATHS
+  export TASK_SCENARIO="${TASK_SCENARIO:-hosts}"
+  envsubst '$TASK_DIR $TASK_WHEEL_WORKSPACE_PATHS $UNIQUE_NAME $TASK_SCENARIO' < task/cli_notebook.py.tmpl > task/cli_notebook.py
+  rm task/cli_notebook.py.tmpl
+  envsubst < "$(find_up databricks.yml.tmpl)" > databricks.yml
+}
+
+if [ -z "${TASK_RENDER_LATER:-}" ]; then
+  render_task
+fi

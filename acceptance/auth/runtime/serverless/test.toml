@@ -1,0 +1,3 @@
+# The Python task's environment. The notebook task runs in the notebook's own
+# serverless environment.
+EnvMatrix.SERVERLESS_ENVIRONMENT_VERSION = ["2", "3", "4", "5"]

@@ -1,0 +1,204 @@
+
+>>> [CLI] bundle deploy
+Bundle "runtime-auth-classic" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading dist/[CLI_WHEEL]...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created jobs.runtime_auth
+Files: 7 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The CLI in Python and notebook tasks on an ARM dedicated cluster works as the run's user, with no configuration
+
+>>> [CLI] bundle run runtime_auth
+Run URL: [DATABRICKS_URL]/jobs/[RUNTIME_AUTH_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+[TIMESTAMP] "runtime auth classic [UNIQUE_NAME]" RUNNING
+[TIMESTAMP] "runtime auth classic [UNIQUE_NAME]" TERMINATED SUCCESS
+Output:
+=======
+Task notebook:
+%sh user: [USERNAME]
+host file: http private address
+auth type: runtime
+user: [USERNAME]
+
+>>> databricks workspace export-dir /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/inner inner
+Exporting files from /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/inner
+/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/inner/databricks.yml -> inner/databricks.yml
+Export complete
+
+>>> databricks bundle validate --var=unique_name=[UNIQUE_NAME]-notebook
+Name: runtime-auth-inner
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-notebook
+
+Validation OK!
+
+>>> databricks bundle plan --var=unique_name=[UNIQUE_NAME]-notebook
+create jobs.inner
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> databricks bundle deploy --var=unique_name=[UNIQUE_NAME]-notebook
+Bundle "runtime-auth-inner" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-notebook
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-notebook/files...
+Created jobs.inner
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> databricks bundle run --var=unique_name=[UNIQUE_NAME]-notebook whoami
+script user: [USERNAME]
+
+>>> databricks bundle destroy --auto-approve --var=unique_name=[UNIQUE_NAME]-notebook
+The following resources will be deleted:
+  delete resources.jobs.inner
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-notebook
+
+Destroy: 1 deleted
+
+>>> databricks bundle validate -t this_host --var=unique_name=[UNIQUE_NAME]-notebook
+Name: runtime-auth-inner
+Target: this_host
+Workspace:
+  Host: [DATABRICKS_URL]
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-notebook
+
+Validation OK!
+
+>>> databricks bundle validate -t this_host_and_id --var=unique_name=[UNIQUE_NAME]-notebook
+Name: runtime-auth-inner
+Target: this_host_and_id
+Workspace:
+  Host: [DATABRICKS_URL]
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-notebook
+
+Validation OK!
+
+>>> databricks bundle validate -t other_workspace_id --var=unique_name=[UNIQUE_NAME]-notebook
+Name: runtime-auth-inner
+Target: other_workspace_id
+Workspace:
+  Host: [DATABRICKS_URL]
+  Path: ~/.bundle/${var.unique_name}
+
+Found 1 error
+Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Runtime auth: workspace ID "1" is not the workspace of this Databricks Runtime ("[WORKSPACE_ID]"). Config: host=[DATABRICKS_URL], workspace_id=1, databricks_cli_path=[TASK_CLI]. Env: DATABRICKS_CLI_PATH
+
+
+Exit code: 1
+
+>>> databricks bundle validate -t other_host --var=unique_name=[UNIQUE_NAME]-notebook
+Name: runtime-auth-inner
+Target: other_host
+Workspace:
+  Host: https://other-workspace.cloud.databricks.com
+  Path: ~/.bundle/${var.unique_name}
+
+Found 1 error
+Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Runtime auth: host "https://other-workspace.cloud.databricks.com" is not the workspace of this Databricks Runtime ("[DATABRICKS_URL]"). Config: host=https://other-workspace.cloud.databricks.com, databricks_cli_path=[TASK_CLI]. Env: DATABRICKS_CLI_PATH
+
+
+Exit code: 1
+
+=======
+Task python:
+host file: http private address
+auth type: runtime
+user: [USERNAME]
+
+>>> databricks workspace export-dir /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/inner inner
+Exporting files from /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/inner
+/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/inner/databricks.yml -> inner/databricks.yml
+Export complete
+
+>>> databricks bundle validate --var=unique_name=[UNIQUE_NAME]-python
+Name: runtime-auth-inner
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-python
+
+Validation OK!
+
+>>> databricks bundle plan --var=unique_name=[UNIQUE_NAME]-python
+create jobs.inner
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> databricks bundle deploy --var=unique_name=[UNIQUE_NAME]-python
+Bundle "runtime-auth-inner" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-python
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-python/files...
+Created jobs.inner
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> databricks bundle run --var=unique_name=[UNIQUE_NAME]-python whoami
+script user: [USERNAME]
+
+>>> databricks bundle destroy --auto-approve --var=unique_name=[UNIQUE_NAME]-python
+The following resources will be deleted:
+  delete resources.jobs.inner
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-python
+
+Destroy: 1 deleted
+
+>>> databricks bundle validate -t this_host --var=unique_name=[UNIQUE_NAME]-python
+Name: runtime-auth-inner
+Target: this_host
+Workspace:
+  Host: [DATABRICKS_URL]
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-python
+
+Validation OK!
+
+>>> databricks bundle validate -t this_host_and_id --var=unique_name=[UNIQUE_NAME]-python
+Name: runtime-auth-inner
+Target: this_host_and_id
+Workspace:
+  Host: [DATABRICKS_URL]
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-python
+
+Validation OK!
+
+>>> databricks bundle validate -t other_workspace_id --var=unique_name=[UNIQUE_NAME]-python
+Name: runtime-auth-inner
+Target: other_workspace_id
+Workspace:
+  Host: [DATABRICKS_URL]
+  Path: ~/.bundle/${var.unique_name}
+
+Found 1 error
+Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Runtime auth: workspace ID "1" is not the workspace of this Databricks Runtime ("[WORKSPACE_ID]"). Config: host=[DATABRICKS_URL], workspace_id=1, databricks_cli_path=[TASK_CLI]. Env: DATABRICKS_CLI_PATH
+
+
+Exit code: 1
+
+>>> databricks bundle validate -t other_host --var=unique_name=[UNIQUE_NAME]-python
+Name: runtime-auth-inner
+Target: other_host
+Workspace:
+  Host: https://other-workspace.cloud.databricks.com
+  Path: ~/.bundle/${var.unique_name}
+
+Found 1 error
+Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Runtime auth: host "https://other-workspace.cloud.databricks.com" is not the workspace of this Databricks Runtime ("[DATABRICKS_URL]"). Config: host=https://other-workspace.cloud.databricks.com, databricks_cli_path=[TASK_CLI]. Env: DATABRICKS_CLI_PATH
+
+
+Exit code: 1
+
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.runtime_auth
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 1 deleted

@@ -1,0 +1,6 @@
+trap "trace '$CLI' bundle destroy --auto-approve" EXIT
+trace $CLI bundle deploy
+replace_ids.py
+
+title "The CLI in Python and notebook tasks on a standard access mode cluster finds no credentials"
+trace $CLI bundle run runtime_auth

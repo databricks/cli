@@ -1,0 +1,11 @@
+Cloud = true
+CloudSlow = true
+JobTaskRuntime = true
+GOOS.darwin = false
+GOOS.windows = false
+EnvMatrix.SERVERLESS_ENVIRONMENT_VERSION = [
+  "2",
+  "3",
+  "4",
+  "5"
+]
