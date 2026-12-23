@@ -23,6 +23,7 @@ and `BASE` to its merge base with the PR's base branch:
 ```bash
 TARGET=HEAD
 BASE=$(git merge-base "$TARGET" origin/main)
+git log --format=%B "$BASE..$TARGET"
 git diff --stat "$BASE" "$TARGET"
 git diff "$BASE" "$TARGET"
 ```
