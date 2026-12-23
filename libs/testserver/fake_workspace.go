@@ -387,6 +387,9 @@ type FakeWorkspace struct {
 	MaterializationSets map[string]ml.MaterializationSet
 	// Operations belongs to MaterializationSets: the operations its handlers return, keyed by name.
 	Operations map[string]ml.Operation
+	// MaterializationSetCreates maps the request_id of each materialization set create to the
+	// response it got, which a repeat with the same request_id gets again.
+	MaterializationSetCreates map[string]Response
 
 	FeatureSpecs map[string]ml.FeatureSpec
 
@@ -837,6 +840,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		GenieAgentIDsInTrash:  map[string]bool{},
 		ZeroOpsAgents:         map[string]zeroops.ZeroOpsAgent{},
 		ZeroOpsNotifications:  map[string]zeroops.ZeroOpsAgentNotificationSubscription{},
+
+		MaterializationSetCreates: map[string]Response{},
 		SqlWarehouses: map[string]sql.GetWarehouseResponse{
 			TestDefaultWarehouseId: {
 				Id:    TestDefaultWarehouseId,

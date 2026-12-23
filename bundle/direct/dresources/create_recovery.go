@@ -76,8 +76,8 @@ func repeatCreate[R any](create func(ctx context.Context) (R, error)) func(ctx c
 // Errors that leave no doubt about the outcome, and a done context, are returned as is.
 //
 // This is the one implementation of this recovery; TestCreateRecoveryCoverage checks that every
-// resource either uses it, marks an idempotent create retrySafe, or is listed in
-// createRecoveryOptOut.
+// resource either uses it, marks an idempotent create retrySafe, repeats a create that carries an
+// idempotency token with repeatTokenCreate, or is listed in createRecoveryOptOut.
 func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], createErr error) (R, error) {
 	return recoverCreateChecked(ctx, rc, rc.checkCreatedInWindow, false, createErr)
 }
@@ -231,9 +231,10 @@ func (rc createRecovery[T, R]) checkCreatedInWindow(ctx context.Context, found *
 //   - an HTTP/2 stream reset before any response, e.g. `Post "https://...": stream error: stream
 //     ID N; INTERNAL_ERROR`. It may come before or after the request was handled.
 //
-// Recovery looks the resource up right before repeating the request, so treating these as uncertain
-// makes a duplicate only when the earlier request lands after that lookup, and not at all for a
-// resource whose name the API keeps unique.
+// recoverCreate looks the resource up right before repeating the request, so treating these as
+// uncertain makes a duplicate only when the earlier request lands after that lookup, and not at all
+// for a resource whose name the API keeps unique. repeatTokenCreate repeats the request with the
+// same idempotency token, which the backend answers with what the first request created.
 func isUncertainCreateError(ctx context.Context, err error) bool {
 	if retry.IsTransientRead(ctx, err) {
 		return true
