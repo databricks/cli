@@ -1,4 +1,4 @@
-trace $CLI software-artifacts get-software-artifact-version "$VERSION"
+trace $CLI software-artifacts get-software-artifact-version "$TRAINER/versions/$DIGEST"
 trace musterr $CLI software-artifacts get-software-artifact-version \
     "$MISSING/versions/$DIGEST"
 

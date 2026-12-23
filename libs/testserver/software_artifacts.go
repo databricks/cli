@@ -82,8 +82,9 @@ var softwareArtifactTag = sync.OnceValue(func() *regexp.Regexp {
 func softwareArtifact(req Request) any {
 	s := req.Workspace
 	defer s.LockUnlock()()
-	name := strings.ToLower(req.Vars["artifact"])
-	item, ok := s.softwareArtifacts[name]
+	name := req.Vars["artifact"]
+	key := strings.ToLower(name)
+	item, ok := s.softwareArtifacts[key]
 	if !ok {
 		return ucDoesNotExist("NOT_FOUND", "Software artifact", name)
 	}
@@ -91,7 +92,7 @@ func softwareArtifact(req Request) any {
 		if len(item.versions) > 0 && req.URL.Query().Get("force") != "true" {
 			return apiError(400, "FAILED_PRECONDITION", "Software artifact has versions")
 		}
-		delete(s.softwareArtifacts, name)
+		delete(s.softwareArtifacts, key)
 		return Response{}
 	}
 	return item.artifact
@@ -100,8 +101,8 @@ func softwareArtifact(req Request) any {
 func softwareArtifactVersions(req Request) any {
 	s := req.Workspace
 	defer s.LockUnlock()()
-	name := strings.ToLower(req.Vars["artifact"])
-	item, ok := s.softwareArtifacts[name]
+	name := req.Vars["artifact"]
+	item, ok := s.softwareArtifacts[strings.ToLower(name)]
 	if !ok {
 		return ucDoesNotExist("NOT_FOUND", "Software artifact", name)
 	}

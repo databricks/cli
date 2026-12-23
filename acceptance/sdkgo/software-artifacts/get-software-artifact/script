@@ -1,4 +1,4 @@
-trace $CLI software-artifacts get-software-artifact "$ARTIFACT"
+trace $CLI software-artifacts get-software-artifact "$TRAINER"
 trace musterr $CLI software-artifacts get-software-artifact "$MISSING"
 
 title "Recorded requests"
