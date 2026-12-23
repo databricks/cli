@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -391,4 +392,30 @@ func TestCancelAllCancelsAMultiTaskRunOnce(t *testing.T) {
 	assert.Contains(t, out, "train, eval")
 	assert.Contains(t, out, "Cancel 2 run(s)")
 	assert.ElementsMatch(t, []int64{111, 222}, canceled, "each run is canceled exactly once")
+}
+
+// A run ID that isn't a positive integer is a usage error, in text and JSON mode alike.
+func TestCancelInvalidRunIDIsUsageError(t *testing.T) {
+	for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+		m := mocks.NewMockWorkspaceClient(t)
+		var buf bytes.Buffer
+		_, err := runCancel(t, m.WorkspaceClient, out, "", &buf, "abc")
+		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+		assert.Equal(t, exitcode.Usage, root.ExitStatus(err), out)
+	}
+}
+
+// When several runs fail, the exit status is that of their failures, not a generic one.
+func TestCancelFailuresExitWithTheirStatus(t *testing.T) {
+	for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+		m := mocks.NewMockWorkspaceClient(t)
+		forbidden := &apierr.APIError{StatusCode: http.StatusForbidden, ErrorCode: "PERMISSION_DENIED", Message: "denied"}
+		m.GetMockJobsAPI().EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 5}).Return(nil, forbidden)
+		m.GetMockJobsAPI().EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 6}).Return(nil, forbidden)
+
+		var buf bytes.Buffer
+		_, err := runCancel(t, m.WorkspaceClient, out, "", &buf, "5", "6")
+		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+		assert.Equal(t, exitcode.Auth, root.ExitStatus(err), out)
+	}
 }

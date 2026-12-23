@@ -888,3 +888,29 @@ func TestRegisterArgumentErrorsAreUsageErrors(t *testing.T) {
 		assert.Equal(t, exitcode.Usage, root.ExitStatus(renderInvalidArgs(cmd, errors.New("unknown flag: --bogus"))), out)
 	}
 }
+
+// A bad --override on air models register is a usage error, before anything is sent.
+func TestRegisterOverrideErrorsAreUsageErrors(t *testing.T) {
+	srv, _ := registerServer(t, stagingInProgress)
+	for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+		for _, override := range []string{"bogus=1", "uc_model="} {
+			var buf bytes.Buffer
+			err := runModelCmd(t, newRegisterCommandWithPollInterval(time.Millisecond), out, &buf, srv.URL, "override", override)
+			require.Error(t, err)
+			assert.Equal(t, exitcode.Usage, root.ExitStatus(err), "%s %s", out, override)
+		}
+	}
+}
+
+// A listing that outlasts --timeout is transient, in text and JSON mode alike.
+func TestRegisterTimeoutIsTransient(t *testing.T) {
+	for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+		srv, fake := registerServer(t, stagingReady)
+		fake.sourceListing = hangingResponse
+
+		var buf bytes.Buffer
+		err := runRegisterCmd(t, out, &buf, srv.URL, commandRegisterConfig, "timeout", "300ms")
+		require.Error(t, err)
+		assert.Equal(t, exitcode.Transient, root.ExitStatus(err), out)
+	}
+}

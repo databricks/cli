@@ -100,7 +100,7 @@ func resolveTestSelections(selections []string, toWorkspacePath func(string) (st
 	for _, selection := range selections {
 		p, testID, _ := strings.Cut(selection, "::")
 		if p == "" {
-			return nil, fmt.Errorf("test selection %q has no path", selection)
+			return nil, exitcode.AsUsage(fmt.Errorf("test selection %q has no path", selection))
 		}
 		if !strings.HasPrefix(p, "/") {
 			var err error
@@ -125,7 +125,7 @@ func bundleWorkspacePath(cwd, syncRoot, filesRoot, localPath string) (string, er
 	}
 	rel, err := filepath.Rel(syncRoot, localPath)
 	if err != nil || !filepath.IsLocal(rel) {
-		return "", fmt.Errorf("%s is not in the files synced from %s; pass its /Workspace path", filepath.ToSlash(localPath), filepath.ToSlash(syncRoot))
+		return "", exitcode.AsUsage(fmt.Errorf("%s is not in the files synced from %s; pass its /Workspace path", filepath.ToSlash(localPath), filepath.ToSlash(syncRoot)))
 	}
 	return path.Join(filesRoot, filepath.ToSlash(rel)), nil
 }
@@ -167,7 +167,7 @@ func bundleJUnitFolder(ctx context.Context, b *bundle.Bundle) string {
 // under filesRoot. The path must exist locally, so that a typo fails before compute starts.
 func bundleTestSelectionPath(cwd, syncRoot, filesRoot, localPath string) (string, error) {
 	if filesRoot == "" {
-		return "", errors.New("relative test paths need synced local files, but workspace.sync_mode is immutable; pass the /Workspace path")
+		return "", exitcode.AsUsage(errors.New("relative test paths need synced local files, but workspace.sync_mode is immutable; pass the /Workspace path"))
 	}
 	workspacePath, err := bundleWorkspacePath(cwd, syncRoot, filesRoot, localPath)
 	if err != nil {
@@ -177,7 +177,7 @@ func bundleTestSelectionPath(cwd, syncRoot, filesRoot, localPath string) (string
 		localPath = filepath.Join(cwd, localPath)
 	}
 	if _, err := os.Stat(localPath); errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("%s does not exist; pass a local path or an absolute workspace path", filepath.ToSlash(localPath))
+		return "", exitcode.WithCause(filepath.ToSlash(localPath)+" does not exist; pass a local path or an absolute workspace path", err)
 	} else if err != nil {
 		return "", err
 	}
@@ -198,7 +198,7 @@ func hasRelativeSelection(selections []string) bool {
 // so that the service checks the path as the user typed it.
 func rootPathSelection(rootPath, relPath string) (string, error) {
 	if rootPath == "" {
-		return "", errors.New("the pipeline has no root_path; use an absolute workspace path such as /Workspace/Users/someone@example.com/tests")
+		return "", exitcode.AsUsage(errors.New("the pipeline has no root_path; use an absolute workspace path such as /Workspace/Users/someone@example.com/tests"))
 	}
 	return strings.TrimSuffix(rootPath, "/") + "/" + filepath.ToSlash(relPath), nil
 }
@@ -689,13 +689,13 @@ func resolveTestTarget(cmd *cobra.Command, args []string, f testFlags, resume bo
 func notPipelineKeyError(cmd *cobra.Command, b *bundle.Bundle, key string, args []string) error {
 	keys := slices.Sorted(maps.Keys(resources.Completions(b, isPipeline)))
 	if len(keys) == 0 {
-		return fmt.Errorf("%q is not a pipeline in this bundle, and the bundle has no pipelines", key)
+		return exitcode.AsUsage(fmt.Errorf("%q is not a pipeline in this bundle, and the bundle has no pipelines", key))
 	}
 	usage := []string{cmd.CommandPath(), shellquote.BashArg(keys[0])}
 	for _, arg := range args {
 		usage = append(usage, shellquote.BashArg(arg))
 	}
-	return fmt.Errorf("%q is not a pipeline in this bundle (pipelines: %s). Usage: %s", key, strings.Join(keys, ", "), strings.Join(usage, " "))
+	return exitcode.AsUsage(fmt.Errorf("%q is not a pipeline in this bundle (pipelines: %s). Usage: %s", key, strings.Join(keys, ", "), strings.Join(usage, " ")))
 }
 
 func testCommand() *cobra.Command {
@@ -831,7 +831,8 @@ cannot be parsed.`,
 			}
 			stopErr := fmt.Errorf("stopped waiting for update %s; the update keeps running, to get its results run: %s", updateID, resumeCmd)
 			if isTimeout {
-				stopErr = fmt.Errorf("stopped waiting for update %s after %s; the update keeps running, to get its results run: %s", updateID, f.timeout, resumeCmd)
+				// A wait that timed out may finish on a longer one, as a request that timed out may pass on retry.
+				stopErr = exitcode.WithCause(fmt.Sprintf("stopped waiting for update %s after %s; the update keeps running, to get its results run: %s", updateID, f.timeout, resumeCmd), context.DeadlineExceeded)
 			}
 			return report.finish(updateID, run, stopErr.Error(), stopErr)
 		}

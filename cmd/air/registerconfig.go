@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/databricks/cli/libs/exitcode"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -363,7 +364,7 @@ func overridesConfig(ctx context.Context, overrides []string, schema configField
 	}
 	for _, e := range entries {
 		if strings.TrimSpace(e.raw) == "" {
-			return nil, nil, fmt.Errorf("invalid --override %q: the value is empty, and without --file there is no field to unset", e.path)
+			return nil, nil, exitcode.AsUsage(fmt.Errorf("invalid --override %q: the value is empty, and without --file there is no field to unset", e.path))
 		}
 	}
 	document := &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{newMappingNode()}}

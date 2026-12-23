@@ -7,3 +7,5 @@ Update: [UUID][1]
 Running tests...
 JUnit report: out.report.xml
 Error: stopped waiting for update [UUID][1] after 3s; the update keeps running, to get its results run: databricks pipelines test --pipeline-id [UUID][0] --junit-xml out.report.xml --resume [UUID][1]
+
+Exit code: 6

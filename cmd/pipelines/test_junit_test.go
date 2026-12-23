@@ -2,11 +2,14 @@ package pipelines
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/libs/exitcode"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -73,6 +76,15 @@ func TestTestReportJoinsWriteErrors(t *testing.T) {
 	err := report.finish("u1", newTestRun(), runErr.Error(), runErr)
 	require.ErrorIs(t, err, runErr)
 	assert.ErrorContains(t, err, "failed to write JUnit report")
+}
+
+// The update and the report fail independently, so the command exits with the lower code: a report directory that
+// does not exist is a file system failure, which a retry of the service request does not fix.
+func TestTestReportWriteErrorExitStatus(t *testing.T) {
+	report := &testReport{path: filepath.Join(t.TempDir(), "missing", "report.xml"), out: io.Discard, suiteName: "orders"}
+	runErr := fmt.Errorf("reading update u1: %w", &apierr.APIError{StatusCode: 500, ErrorCode: "INTERNAL_ERROR", Message: "m"})
+	assert.Equal(t, exitcode.FileSystem, exitcode.FromError(report.finish("u1", newTestRun(), runErr.Error(), runErr)))
+	assert.Equal(t, exitcode.FileSystem, exitcode.FromError(report.failed(t.Context(), runErr)))
 }
 
 func TestJUnitReportProblemEntry(t *testing.T) {

@@ -13,10 +13,12 @@ import (
 	"net/http"
 	"net/url"
 	"os/exec"
+	"slices"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
+	"github.com/databricks/databricks-sdk-go/retries"
 	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 	"github.com/databricks/sdk-go/core/apierr/codes"
 )
@@ -98,16 +100,71 @@ func (e *causeError) Error() string { return e.message }
 
 func (e *causeError) Unwrap() error { return e.cause }
 
-// FromError returns the exit status for err: 0 for nil, and otherwise the
-// first of the codes above whose condition the error chain meets, in the
-// order they are checked below.
+// Join returns an error for independent failures of one command, such as runs that each failed to cancel, that
+// exits with the lowest of their codes. Unlike errors.Join, whose callers also use it to add a cause to a failure, it
+// says that each error is a failure of its own. Nil errors are dropped, and Join returns nil if all are nil. Its text
+// is that of errors.Join.
+func Join(errs ...error) error {
+	errs = slices.DeleteFunc(slices.Clone(errs), func(err error) bool { return err == nil })
+	if len(errs) == 0 {
+		return nil
+	}
+	return &joinedError{errs: errs}
+}
+
+type joinedError struct{ errs []error }
+
+func (e *joinedError) Error() string { return errors.Join(e.errs...).Error() }
+
+func (e *joinedError) Unwrap() []error { return e.errs }
+
+// Joined returns the failures that Join joined, when err's chain reaches them before a usage error marks it, and nil
+// otherwise.
+func Joined(err error) []error {
+	for err != nil {
+		switch e := err.(type) {
+		case *usageError:
+			return nil
+		case *joinedError:
+			return e.errs
+		}
+		err = errors.Unwrap(err)
+	}
+	return nil
+}
+
+// Lowest returns the lowest code that classify gives the errors, as for logged diagnostics: the status does not
+// depend on the order in which they were joined, and a transient code means that every failure may pass on retry.
+// It is Failure when no error has a code.
+func Lowest(errs []error, classify func(error) int) int {
+	status := 0
+	for _, err := range errs {
+		if code := classify(err); code != 0 && (status == 0 || code < status) {
+			status = code
+		}
+	}
+	if status == 0 {
+		return Failure
+	}
+	return status
+}
+
+// FromError returns the exit status for err: 0 for nil, the lowest code of the failures it joins (Join), and
+// otherwise the first of the codes above whose condition the error chain meets, in the order they are checked below.
 func FromError(err error) int {
 	if err == nil {
 		return 0
 	}
+	if joined := Joined(err); joined != nil {
+		return Lowest(joined, FromError)
+	}
 
 	if _, ok := errors.AsType[*usageError](err); ok {
 		return Usage
+	}
+	// An SDK waiter that gave up: its chain holds the last state it saw, which may be an error of any class.
+	if _, ok := errors.AsType[*retries.ErrTimedOut](err); ok {
+		return Transient
 	}
 
 	if errors.Is(err, config.ErrCannotConfigureDefault) {

@@ -2,8 +2,11 @@ package aircmd
 
 import (
 	"io/fs"
+	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -229,4 +232,38 @@ func TestLoadRunConfigWithOverrides(t *testing.T) {
 		_, err := loadRunConfigWithOverrides(t.Context(), writeConfig(t, overrideBaseConfig), []string{"compute.num_accelerators"})
 		require.ErrorContains(t, err, "expected KEY=VALUE")
 	})
+}
+
+// A malformed --override is a usage error for run, ssh and every model command that reads one.
+func TestOverrideArgumentErrorsAreUsageErrors(t *testing.T) {
+	tests := []struct {
+		name      string
+		overrides []string
+	}{
+		{name: "no equals sign", overrides: []string{"compute.num_accelerators"}},
+		{name: "empty key", overrides: []string{"=8"}},
+		{name: "unknown field", overrides: []string{"bogus=1"}},
+		{name: "sub-field of a scalar", overrides: []string{"compute.num_accelerators.x=1"}},
+		{name: "value that is not YAML", overrides: []string{"timeout_minutes=[1"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := writeConfig(t, overrideBaseConfig)
+			_, err := loadRunConfigWithOverrides(t.Context(), path, tt.overrides)
+			require.Error(t, err)
+			assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
+
+			_, err = loadSSHRunConfig(t.Context(), path, tt.overrides)
+			require.Error(t, err)
+			assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
+		})
+	}
+}
+
+// A config file that can't be read is a file system error, not a bad --override.
+func TestOverrideMissingFileIsFileSystemError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "missing.yml")
+	_, err := loadRunConfigWithOverrides(t.Context(), path, []string{"compute.num_accelerators=8"})
+	require.Error(t, err)
+	assert.Equal(t, exitcode.FileSystem, root.ExitStatus(err))
 }

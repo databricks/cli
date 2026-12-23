@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/logdiag"
 	databricks "github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/client"
@@ -88,7 +89,7 @@ func resolvePipelineArgument(ctx context.Context, b *bundle.Bundle, args []strin
 			return ok
 		})
 	}
-	return "", errors.New("expected a KEY of the pipeline")
+	return "", exitcode.AsUsage(errors.New("expected a KEY of the pipeline"))
 }
 
 // resolvePipelineIdFromKey resolves a pipeline KEY to its actual pipeline ID.

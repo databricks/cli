@@ -11,10 +11,12 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+	"time"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
+	"github.com/databricks/databricks-sdk-go/retries"
 	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 	"github.com/stretchr/testify/assert"
 )
@@ -315,4 +317,35 @@ func TestCanceledIsUnclassified(t *testing.T) {
 	assert.Equal(t, Failure, FromError(context.Canceled))
 	// A connection that the canceled context ended.
 	assert.Equal(t, Failure, FromError(&net.OpError{Op: "dial", Net: "tcp", Err: context.Canceled}))
+}
+
+func TestSDKWaiterTimeoutIsTransient(t *testing.T) {
+	_, err := retries.Poll(t.Context(), time.Millisecond, func() (*struct{}, *retries.Err) {
+		return nil, retries.Continues("cluster is PENDING")
+	})
+	_, ok := errors.AsType[*retries.ErrTimedOut](err)
+	assert.True(t, ok, err)
+	assert.Equal(t, Transient, FromError(fmt.Errorf("waiting for the cluster: %w", err)))
+}
+
+func TestJoinTakesTheLowestCode(t *testing.T) {
+	_, statErr := os.Stat("/no/such/path/for/exitcode/test")
+	assert.Equal(t, FileSystem, FromError(Join(apiError(500), statErr)))
+	assert.Equal(t, FileSystem, FromError(Join(statErr, apiError(500))))
+	assert.Equal(t, Auth, FromError(fmt.Errorf("2 runs failed: %w", Join(apiError(404), apiError(403)))))
+	assert.Equal(t, Failure, FromError(Join(apiError(403), errors.New("boom"))))
+	assert.Equal(t, Usage, FromError(Join(AsUsage(errors.New("bad flag")), apiError(500))))
+	// A usage error marking the join decides, as it does any other chain.
+	assert.Equal(t, Usage, FromError(AsUsage(Join(apiError(500), statErr))))
+	assert.Equal(t, Transient, FromError(WithCause("both failed", Join(apiError(503), apiError(429)))))
+	// errors.Join and two %w verbs also add a cause to a failure, so their chain decides as before.
+	assert.Equal(t, Rejected, FromError(fmt.Errorf("%w at %s: %w", errors.New("release not found"), "https://x.test", apiError(404))))
+}
+
+func TestJoinText(t *testing.T) {
+	assert.NoError(t, Join(nil, nil))
+	b := errors.New("b")
+	err := Join(errors.New("a"), nil, b)
+	assert.EqualError(t, err, "a\nb")
+	assert.ErrorIs(t, err, b)
 }

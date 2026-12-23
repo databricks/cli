@@ -42,6 +42,8 @@ trace musterr $CLI pipelines test --pipeline-id 1234 --timeout=-1s > "$logs/LOG.
 code
 trace musterr $CLI pipelines test --pipeline-id 1234 --no-wait --timeout=1m > "$logs/LOG.pipelines-test-no-wait" 2>&1
 code
+trace musterr $CLI pipelines start-update 1234 --timeout=1m > "$logs/LOG.pipelines-start-update-timeout" 2>&1
+code
 
 title "3: a file the command reads is missing"
 trace musterr $CLI jobs create --json @no-such-file.json

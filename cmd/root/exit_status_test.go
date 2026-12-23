@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"testing"
@@ -220,4 +221,8 @@ func TestExitStatusLogin(t *testing.T) {
 	assert.Equal(t, exitcode.Auth, ExitStatus(rejected))
 	// The same in a diagnostic that a bundle command printed.
 	assert.Equal(t, exitcode.Auth, diagnosticExitStatus(diag.FromErr(rejected)[0], true))
+	// Independent failures joined take the lowest code, also when one of them needs a login.
+	assert.Equal(t, exitcode.FileSystem, ExitStatus(exitcode.Join(storage.ErrNotFound, fs.ErrNotExist)))
+	assert.Equal(t, exitcode.Auth, ExitStatus(exitcode.Join(&apierr.APIError{StatusCode: 503}, storage.ErrNotFound)))
+	assert.Equal(t, exitcode.FileSystem, ExitStatus(AlreadyPrinted(exitcode.Join(&apierr.APIError{StatusCode: 500}, fs.ErrNotExist))))
 }

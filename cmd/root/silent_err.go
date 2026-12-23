@@ -43,6 +43,10 @@ func ExitStatus(err error) int {
 // cannot import libs/auth/u2m, and before the HTTP status: a rejected refresh token is an HTTP 400 from the token
 // endpoint, which needs a login rather than a different request.
 func classify(err error) int {
+	// Each joined failure classified as a whole, so that one needing a login does not outrank the others.
+	if joined := exitcode.Joined(err); joined != nil {
+		return exitcode.Lowest(joined, ExitStatus)
+	}
 	if u2m.NeedsLogin(err) {
 		return exitcode.Auth
 	}

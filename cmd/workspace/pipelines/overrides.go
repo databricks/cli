@@ -13,6 +13,7 @@ import (
 	pipelinesCli "github.com/databricks/cli/cmd/pipelines"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/spf13/cobra"
@@ -103,11 +104,11 @@ func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
 	originalRunE := cmd.RunE
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if timeout < 0 {
-			return errors.New("--timeout must not be negative")
+			return exitcode.AsUsage(errors.New("--timeout must not be negative"))
 		}
 		if !wait {
 			if cmd.Flags().Changed("timeout") {
-				return errors.New("--timeout requires --wait")
+				return exitcode.AsUsage(errors.New("--timeout requires --wait"))
 			}
 			return originalRunE(cmd, args)
 		}
@@ -155,7 +156,8 @@ func waitForStartedUpdate(ctx context.Context, w *databricks.WorkspaceClient, pi
 	if state == pipelines.UpdateInfoStateFailed {
 		return fmt.Errorf("update %s failed; its error details could not be retrieved within the %s timeout", updateID, timeout)
 	}
-	return fmt.Errorf("stopped waiting for update %s after %s; the update was not canceled. Check its state with: databricks pipelines get-update %s %s", updateID, timeout, pipelineID, updateID)
+	// A wait that timed out may finish on a longer one, as a request that timed out may pass on retry.
+	return exitcode.WithCause(fmt.Sprintf("stopped waiting for update %s after %s; the update was not canceled. Check its state with: databricks pipelines get-update %s %s", updateID, timeout, pipelineID, updateID), context.DeadlineExceeded)
 }
 
 var uuidRegex = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)

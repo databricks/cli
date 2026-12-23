@@ -17,3 +17,8 @@ trace print_requests.py //updates
 
 title "Test selections require the pipeline KEY first"
 trace musterr $CLI pipelines test tests/test_orders.py
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A local test path that does not exist"
+trace musterr $CLI pipelines test my_pipeline tests/test_missing.py --no-wait
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

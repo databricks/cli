@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
@@ -48,6 +49,8 @@ func TestWaitForStartedUpdate_failedUpdateWhoseErrorEventsTimeOut(t *testing.T) 
 	err := waitForStartedUpdate(ctx, m.WorkspaceClient, "p1", "u1", 10*time.Millisecond)
 
 	assert.EqualError(t, err, "update u1 failed; its error details could not be retrieved within the 10ms timeout")
+	// The update failed; only reading why timed out.
+	assert.Equal(t, exitcode.Failure, exitcode.FromError(err))
 }
 
 // The SDK reports a context that ends during its retry backoff with the last API error, not the context error.
@@ -70,4 +73,5 @@ func TestWaitForStartedUpdate_timeoutDuringRetryBackoff(t *testing.T) {
 	err = waitForStartedUpdate(ctx, w, "p1", "u1", 200*time.Millisecond)
 
 	assert.EqualError(t, err, "stopped waiting for update u1 after 200ms; the update was not canceled. Check its state with: databricks pipelines get-update p1 u1")
+	assert.Equal(t, exitcode.Transient, exitcode.FromError(err))
 }

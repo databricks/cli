@@ -36,7 +36,8 @@ A request that failed with 6 may still have taken effect, so retry a command
 that creates or changes something only if repeating it is safe.
 
 A command that reports several errors, such as a deploy that fails for more
-than one resource, exits with the lowest of their codes, so 6 means that every
+than one resource or `air cancel` that fails for more than one run, exits with
+the lowest of their codes, so 6 means that every
 failure may pass on retry. A resource skipped because a resource it depends on
 failed does not count.
 
@@ -53,7 +54,10 @@ with a 5xx exits 4, and a `databricks.yml` symlink into a directory the user
 can't traverse exits 2 when the bundle root is discovered and 3 when it is set
 with `DATABRICKS_BUNDLE_ROOT`. Commands generated from the API reject a missing
 or malformed argument with exit 1, such as `jobs create` without `--json` or
-`jobs get abc`. A file that is missing in the workspace exits 3 through the file
+`jobs get abc`. `bundle init` exits 1 for a template name or path it does not
+know and for a `--config-file` that is not valid JSON, and shell completion
+exits 0 even for a command line with an unknown flag, so that the shell still
+gets the completions it can offer. A file that is missing in the workspace exits 3 through the file
 commands, such as `fs cat`, as a local one does, and 5 through other API
 commands, such as `workspace get-status`.
 

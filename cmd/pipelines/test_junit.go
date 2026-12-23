@@ -11,6 +11,7 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/atomicfile"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/logdiag"
 )
 
@@ -144,7 +145,7 @@ func (r *testReport) finish(updateID string, run *testRun, problem string, runEr
 		if runErr == nil || errors.Is(runErr, root.ErrAlreadyPrinted) {
 			return err
 		}
-		return errors.Join(runErr, err)
+		return exitcode.Join(runErr, err)
 	}
 	fmt.Fprintf(r.out, "JUnit report: %s\n", filepath.ToSlash(r.path))
 	return runErr
@@ -176,7 +177,7 @@ func (r *testReport) failed(ctx context.Context, err error) error {
 		if printed {
 			return writeErr
 		}
-		return errors.Join(err, writeErr)
+		return exitcode.Join(err, writeErr)
 	}
 	return err
 }
