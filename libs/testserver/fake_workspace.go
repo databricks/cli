@@ -287,6 +287,10 @@ type FakeWorkspace struct {
 	// recorded path flips it dirty for good, as in the real API.
 	snapshots map[string]*snapshotRecord
 
+	// appCreateRejectedWhileDeleting names the DELETING apps that have rejected a create
+	// (see AppsUpsert).
+	appCreateRejectedWhileDeleting map[string]bool
+
 	Jobs                  map[int64]jobs.Job
 	JobRuns               map[int64]jobs.Run
 	JobRunOutputs         map[int64]jobs.RunOutput
@@ -806,6 +810,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		softwareArtifacts: newSoftwareArtifacts(),
 		searchEndpoints:   make(map[string]aisearch.Endpoint),
 		searchIndexes:     make(map[string]*fakeSearchIndex),
+
+		appCreateRejectedWhileDeleting: map[string]bool{},
 
 		Jobs:                map[int64]jobs.Job{},
 		JobRuns:             map[int64]jobs.Run{},
