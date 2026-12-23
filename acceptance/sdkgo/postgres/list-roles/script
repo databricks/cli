@@ -1,0 +1,9 @@
+create_pg_project
+create_pg_role reader
+create_pg_role writer
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres list-roles "$PG_BRANCH" --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //postgres
