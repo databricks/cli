@@ -666,8 +666,8 @@ func newReplaceModular() *cobra.Command {
 					return err
 				}
 			}
-			// The server takes the account from the path. Accept a conflicting body ID
-			// like the legacy CLI, but keep sdk-go from using it in the URL.
+			// The server takes the account from the path. Drop the body's account ID
+			// so sdk-go cannot use it to redirect the write.
 			replaceReq.CustomerFacingPrivateAccessSettings.AccountId = nil
 		}
 		replaceReq.CustomerFacingPrivateAccessSettings.PrivateAccessSettingsId = &args[0]

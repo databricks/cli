@@ -174,8 +174,8 @@ func newCreateModular() *cobra.Command {
 					return err
 				}
 			}
-			// The server takes the account from the path. Accept a conflicting body ID
-			// like the legacy CLI, but keep sdk-go from using it in the URL.
+			// The server takes the account from the path. Drop the body's account ID
+			// so sdk-go cannot use it to redirect the write.
 			if createReq.Budget != nil {
 				createReq.Budget.AccountId = nil
 			}
@@ -1014,8 +1014,8 @@ func newUpdateModular() *cobra.Command {
 					return err
 				}
 			}
-			// The server takes the account from the path. Accept a conflicting body ID
-			// like the legacy CLI, but keep sdk-go from using it in the URL.
+			// The server takes the account from the path. Drop the body's account ID
+			// so sdk-go cannot use it to redirect the write.
 			if updateReq.Budget != nil {
 				updateReq.Budget.AccountId = nil
 			}
