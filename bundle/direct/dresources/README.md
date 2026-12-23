@@ -42,9 +42,11 @@ user edit. An etag field alone is not a reason to enable the policy.
 The shared `CheckResourcesModifiedRemotely` predeploy check compares the last
 successful deployment's etag with `DoReadEtag` before scripts or uploads. `bundle plan`
 warns about a change; `bundle deploy` rejects it unless the user passes `--force`.
-Resources removed from config and legacy state without a recorded etag are not
-treated as unacknowledged edits. Missing remote resources follow normal planning
-and recreation. Failed reads are errors, not permission to overwrite.
+Resources removed from config are not treated as unacknowledged edits. State
+without a recorded etag has nothing to compare the remote with, so it is treated
+as one: an edit could not be told apart, and skipping the check would overwrite
+it silently. Missing remote resources follow normal planning and recreation.
+Failed reads are errors, not permission to overwrite.
 
 `CheckPlanModifiedRemotely` applies the same consent rule to each selected update
 or recreate in a saved plan. It also rejects missing snapshot etags, even with
@@ -78,7 +80,7 @@ When onboarding another compatible resource:
    already present; if equality cannot be established, fail closed and ask the
    user to inspect the remote resource and create a fresh plan.
 6. Extend acceptance coverage for normal and saved plans, `--force`, an edit after
-   planning, legacy state, partial failures and lost successful-write responses.
+   planning, state without an etag, partial failures and lost successful-write responses.
    Use `fault.py --after-handler` to retain server side effects while replacing a
    response. Verify the next plan and deployment baseline, not just the exit code.
    Set `Cloud = true` for behavior that also needs verification against the API.
