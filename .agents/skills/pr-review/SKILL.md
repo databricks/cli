@@ -235,10 +235,13 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    `script` does not answer the terminal queries some of them wait on, and
    it passes the agent variables on. The tape's text report drops colors
    and styles; check a claim about them with `--svg` or `--raw FILE`.
-   For other tools, prefix both forms with `env -u CI -u NO_COLOR`, because
-   the `CI=true` that GitHub Actions sets turns color off:
+   For other tools, prefix both forms with
+   `env -u CI -u NO_COLOR TERM=xterm-256color`: `TERM=dumb` turns color off
+   for grep and ls, and tools built on termenv also turn it off for
+   `NO_COLOR` and for the `CI=true` that GitHub Actions sets:
    `env -u CI -u NO_COLOR TERM=xterm-256color script -qec '<cmd>' /dev/null`
-   on Linux or `env -u CI -u NO_COLOR script -q /dev/null <cmd>` on macOS.
+   on Linux, or on macOS
+   `env -u CI -u NO_COLOR TERM=xterm-256color script -q /dev/null <cmd>`.
    Without `-e`, Linux `script` exits 0 when `<cmd>` fails, and without the
    file argument, `script` writes a `typescript` file into the checkout.
    Leave API claims to pass 9 (the Integration Tests run or the author)
