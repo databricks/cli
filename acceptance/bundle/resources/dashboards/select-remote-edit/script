@@ -30,7 +30,7 @@ trace $CLI bundle plan --select jobs.my_job -o json > plan.json
 trace $CLI bundle deploy --plan plan.json
 trace $CLI lakeview get "$DASHBOARD_ID" | jq '[.serialized_dashboard | fromjson | .pages[].displayName]'
 
-title "With --force a fresh selected deploy goes through and the dashboard is left alone"
+title "--force applies only to the selection: the dashboard is still left alone"
 trace update_file.py databricks.yml "planned-job-" "again-renamed-job-"
 trace $CLI bundle deploy --select jobs.my_job --force
 trace $CLI lakeview get "$DASHBOARD_ID" | jq '[.serialized_dashboard | fromjson | .pages[].displayName]'

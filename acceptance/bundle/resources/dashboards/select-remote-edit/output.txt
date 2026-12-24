@@ -41,7 +41,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
   "Edited in the UI"
 ]
 
-=== With --force a fresh selected deploy goes through and the dashboard is left alone
+=== --force applies only to the selection: the dashboard is still left alone
 
 >>> update_file.py databricks.yml "planned-job-" "again-renamed-job-"
 
