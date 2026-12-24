@@ -60,7 +60,7 @@ const maxConstraintBytes int64 = 1 << 20
 
 // constraintHTTPClient fetches constraint artifacts with an explicit timeout, so
 // the request is bounded even when the caller's context has no deadline.
-var constraintHTTPClient = &http.Client{Timeout: 30 * time.Second, Transport: httptransport.RetryPublicReads(nil)}
+var constraintHTTPClient = &http.Client{Timeout: 30 * time.Second, Transport: httptransport.RetryPublicReads(nil, maxConstraintBytes)}
 
 // Constraints holds the parsed contents of a per-environment pyproject.toml.
 type Constraints struct {

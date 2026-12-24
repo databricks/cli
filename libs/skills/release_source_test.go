@@ -12,6 +12,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/databricks/cli/libs/retry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -359,4 +360,39 @@ func TestReleaseSourceFileReadReusesTheCatalogManifest(t *testing.T) {
 	_, err = NewReleaseSource().ReadFile(t.Context(), name, "SKILL.md")
 	require.NoError(t, err)
 	assert.Equal(t, 2, manifests)
+}
+
+func TestReleaseSourceRetriesA503(t *testing.T) {
+	t.Setenv(retry.IntervalMsVariable, "1")
+	files := http.StripPrefix("/v1.2.0/", http.FileServer(http.FS(os.DirFS("testdata/release"))))
+	requests := 0
+	serveRelease(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/manifest.json") {
+			requests++
+		}
+		if requests == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		files.ServeHTTP(w, r)
+	}))
+
+	_, err := NewReleaseSource().Catalog(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, 2, requests, "the manifest is fetched again after the 503")
+}
+
+func TestChainReportsRepeated503sWithinTheBudget(t *testing.T) {
+	// Real pauses: the second one would not fit in the budget, so the chain gets the 503.
+	serveRelease(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	c, _ := newTestChain(t, NewReleaseSource(), &fakeSource{catalog: release("1.0.0")})
+
+	start := time.Now()
+	cat, err := c.Catalog(t.Context())
+	require.NoError(t, err)
+	assert.True(t, cat.Stale)
+	assert.Equal(t, "HTTP 503 from the skills release", cat.Reason)
+	assert.Less(t, time.Since(start), liveBudget)
 }

@@ -23,7 +23,7 @@ func sendPublicRead(t *testing.T, rt http.RoundTripper, method string) (int, str
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	req, err := http.NewRequestWithContext(ctx, method, "https://example.com/manifest.json", nil)
 	require.NoError(t, err)
-	resp, err := RetryPublicReads(rt).RoundTrip(req)
+	resp, err := RetryPublicReads(rt, maxBufferedBody).RoundTrip(req)
 	if err != nil {
 		return 0, "", err
 	}
@@ -124,7 +124,7 @@ func TestRetryPublicReadsStopsBeforeTheDeadline(t *testing.T) {
 	rt, received := scriptedTransport(t, statuses(503, 200)...)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://example.com/manifest.json", nil)
 	require.NoError(t, err)
-	resp, err := RetryPublicReads(rt).RoundTrip(req)
+	resp, err := RetryPublicReads(rt, maxBufferedBody).RoundTrip(req)
 	require.NoError(t, err)
 	defer resp.Body.Close()
 	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
@@ -155,4 +155,38 @@ func TestRetryPublicReadsRepeatsResetsSeenAsFailedReads(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, got)
 	assert.Equal(t, 2, calls)
+}
+
+func TestRetryPublicReadsRepeatsHead(t *testing.T) {
+	rt, received := scriptedTransport(t, statuses(503, 200)...)
+	got, _, err := sendPublicRead(t, rt, http.MethodHead)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, got)
+	assert.Equal(t, []string{http.MethodHead, http.MethodHead}, *received)
+}
+
+func TestRetryPublicReadsLeavesCutBodiesOfOtherStatuses(t *testing.T) {
+	for _, status := range []int{403, 404, 429} {
+		rt, received := scriptedTransport(t, scriptedResponse{status: status, body: "0123456789", cut: true})
+		req, err := http.NewRequestWithContext(env.Set(t.Context(), retry.IntervalMsVariable, "1"), http.MethodGet, "https://example.com/x", nil)
+		require.NoError(t, err)
+		resp, err := RetryPublicReads(rt, 1<<20).RoundTrip(req)
+		require.NoError(t, err)
+		_, err = io.ReadAll(resp.Body)
+		resp.Body.Close()
+		assert.ErrorIs(t, err, io.ErrUnexpectedEOF, "status %d", status)
+		assert.Len(t, *received, 1, "status %d", status)
+	}
+}
+
+func TestRetryPublicReadsStopsBeforeCancelAt(t *testing.T) {
+	ctx := WithCancelAt(t.Context(), func() (time.Time, bool) { return time.Now().Add(500 * time.Millisecond), true })
+	rt, received := scriptedTransport(t, statuses(503, 200)...)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://example.com/manifest.json", nil)
+	require.NoError(t, err)
+	resp, err := RetryPublicReads(rt, 1<<20).RoundTrip(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+	assert.Len(t, *received, 1)
 }

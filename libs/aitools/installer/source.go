@@ -33,7 +33,7 @@ func (s *GitHubManifestSource) FetchManifest(ctx context.Context, ref string) (*
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	client := &http.Client{Timeout: 30 * time.Second, Transport: httptransport.RetryPublicReads(nil)}
+	client := &http.Client{Timeout: 30 * time.Second, Transport: httptransport.RetryPublicReads(nil, skills.MaxFetchBodySize)}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, &FetchError{Stage: FetchStageManifest, Err: fmt.Errorf("failed to fetch manifest: %w", err)}

@@ -2,10 +2,10 @@ package httptransport
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"slices"
 	"syscall"
@@ -15,20 +15,25 @@ import (
 )
 
 // RetryPublicReads returns base, or http.DefaultTransport if base is nil, with GET and HEAD
-// requests repeated when they fail with a reset or cut connection, a cut-off body or one of
+// requests repeated when they fail with a reset or closed connection, a cut-off body or one of
 // publicReadRetriedStatuses, up to retry.MaxRetries times with the warning of libs/retry and the
 // pauses in readRetryPauses.
 //
 // It is for clients that fetch files outside the Go SDK, such as the skills manifest or a
 // pyproject.toml from GitHub, which get none of the SDK's retries or those of RetryReads. Unlike
 // RetryReads it also repeats 503 and reset connections, which the SDK retries for its own requests.
-// It leaves 429 alone: a rate limit outlasts its pauses, and callers report it at once. A refused connection or a failed DNS lookup is not repeated: the host is likely
-// unreachable, and callers such as libs/skills fall back to a bundled copy within a short budget. It reads each response body whole, so it suits small files only.
-func RetryPublicReads(base http.RoundTripper) http.RoundTripper {
+// It leaves 429 alone, since a rate limit outlasts its pauses and callers report it at once, and a
+// refused connection or a failed DNS lookup, since the host is likely unreachable.
+//
+// To see a cut-off body it reads ahead the body of a success or a retried status, up to maxBody
+// bytes, the most the caller reads. A larger body, or the body of any other status, goes to the
+// caller as it comes, and a cut there fails the read. It returns the last answer rather than pause
+// past the request context's deadline or the time [WithCancelAt] names.
+func RetryPublicReads(base http.RoundTripper, maxBody int64) http.RoundTripper {
 	if base == nil {
 		base = http.DefaultTransport
 	}
-	return publicReadRetrier{base}
+	return publicReadRetrier{base: base, maxBody: maxBody}
 }
 
 // publicReadRetriedStatuses are the statuses RetryPublicReads repeats a read on.
@@ -39,8 +44,32 @@ var publicReadRetriedStatuses = []int{
 	http.StatusGatewayTimeout,
 }
 
+type cancelAtKey struct{}
+
+// WithCancelAt tells RetryPublicReads when the caller will cancel requests made with ctx, for a
+// caller that cancels on timers of its own rather than with a deadline. cancelAt is called before
+// each pause and reports the time, or false if there is none.
+func WithCancelAt(ctx context.Context, cancelAt func() (time.Time, bool)) context.Context {
+	return context.WithValue(ctx, cancelAtKey{}, cancelAt)
+}
+
+// canceledWithin reports whether ctx will be canceled within d, by its deadline or the time
+// WithCancelAt gave.
+func canceledWithin(ctx context.Context, d time.Duration) bool {
+	if outlastsDeadline(ctx, d) {
+		return true
+	}
+	cancelAt, ok := ctx.Value(cancelAtKey{}).(func() (time.Time, bool))
+	if !ok {
+		return false
+	}
+	at, ok := cancelAt()
+	return ok && time.Until(at) <= d
+}
+
 type publicReadRetrier struct {
-	base http.RoundTripper
+	base    http.RoundTripper
+	maxBody int64
 }
 
 func (t publicReadRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -50,17 +79,14 @@ func (t publicReadRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 	ctx := r.Context()
 	for attempt := 0; ; attempt++ {
 		attemptStart := time.Now()
-		resp, failure := t.attempt(r)
-		if p, ok := errors.AsType[permanent](failure); ok {
-			return nil, p.err
-		}
+		resp, err, failure := t.attempt(r)
 		if failure == nil || attempt >= retry.MaxRetries || ctx.Err() != nil {
-			return resp, failureErr(resp, failure)
+			return resp, err
 		}
 		pause := retry.Interval(ctx, readRetryPauses[attempt])
 		// The next attempt likely takes as long as this one.
-		if outlastsDeadline(ctx, pause+time.Since(attemptStart)) {
-			return resp, failureErr(resp, failure)
+		if canceledWithin(ctx, pause+time.Since(attemptStart)) {
+			return resp, err
 		}
 		if resp != nil {
 			resp.Body.Close()
@@ -71,54 +97,39 @@ func (t publicReadRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 }
 
-// attempt sends r once and returns the response with its body read ahead, and why the attempt is
-// worth repeating, or nil if it is not. A transport error comes back with a nil response.
-func (t publicReadRetrier) attempt(r *http.Request) (*http.Response, error) {
+// attempt sends r once. It returns what to give the caller, with the body read ahead, and why the
+// attempt is worth repeating, or nil if it is not.
+func (t publicReadRetrier) attempt(r *http.Request) (*http.Response, error, error) {
 	resp, err := t.base.RoundTrip(r)
 	if err != nil {
-		if isConnectionCut(err) {
-			return nil, err
+		if isReset(err) {
+			return nil, err, err
 		}
-		return nil, permanent{err}
+		return nil, err, nil
+	}
+	retried := slices.Contains(publicReadRetriedStatuses, resp.StatusCode)
+	if !retried && (resp.StatusCode < 200 || resp.StatusCode >= 300) {
+		return resp, nil, nil
 	}
 	original := resp.Body
-	body, err := io.ReadAll(io.LimitReader(original, maxBufferedBody+1))
+	body, err := io.ReadAll(io.LimitReader(original, t.maxBody+1))
 	resp.Body = rest(body, err, original)
 	if err != nil {
-		return resp, fmt.Errorf("a cut-off response body from %s %s: %w", r.Method, r.URL.Path, err)
+		return resp, nil, fmt.Errorf("a cut-off response body from %s %s: %w", r.Method, r.URL.Path, err)
 	}
-	if len(body) > maxBufferedBody {
-		return resp, nil
+	if int64(len(body)) > t.maxBody {
+		return resp, nil, nil
 	}
 	original.Close()
 	resp.Body = io.NopCloser(bytes.NewReader(body))
-	if slices.Contains(publicReadRetriedStatuses, resp.StatusCode) {
-		return resp, fmt.Errorf("%d %s from %s %s", resp.StatusCode, http.StatusText(resp.StatusCode), r.Method, r.URL.Path)
+	if retried {
+		return resp, nil, fmt.Errorf("%d %s from %s %s", resp.StatusCode, http.StatusText(resp.StatusCode), r.Method, r.URL.Path)
 	}
-	return resp, nil
+	return resp, nil, nil
 }
 
-// failureErr returns what the last attempt gives its caller: the transport error if it had no
-// response, else nil, leaving the status or the cut-off body to the caller.
-func failureErr(resp *http.Response, failure error) error {
-	if resp != nil {
-		return nil
-	}
-	return failure
-}
-
-// permanent wraps a transport error that RetryPublicReads does not repeat.
-type permanent struct{ err error }
-
-func (p permanent) Error() string { return p.err.Error() }
-
-// isConnectionCut reports whether err says the connection was reset or closed before the answer
-// came, which a new connection likely gets past. A reset is a failed read on the connection: on
-// Windows it is WSAECONNRESET, which syscall.ECONNRESET does not match.
-func isConnectionCut(err error) bool {
-	if errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || IsStreamError(err) {
-		return true
-	}
-	opErr, ok := errors.AsType[*net.OpError](err)
-	return ok && opErr.Op == "read"
+// isReset reports whether err says the connection was reset or closed before the answer came,
+// which a new connection likely gets past.
+func isReset(err error) bool {
+	return errors.Is(err, syscall.ECONNRESET) || IsClosedConnection(err)
 }
