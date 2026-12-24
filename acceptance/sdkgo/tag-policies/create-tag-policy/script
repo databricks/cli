@@ -1,0 +1,13 @@
+trace $CLI tag-policies create-tag-policy --json "$POLICY"
+trace $CLI tag-policies create-tag-policy audited --description "Audited data"
+
+title "a duplicate key"
+trace musterr $CLI tag-policies create-tag-policy region
+
+title "duplicate values"
+trace musterr $CLI tag-policies create-tag-policy --json '{
+  "tag_key": "color", "values": [{"name": "red"}, {"name": "red"}]
+}'
+
+title "Recorded requests"
+trace print_requests.py --get //tag-policies

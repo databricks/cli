@@ -102,6 +102,7 @@ func (s *FakeWorkspace) FunctionsDelete(name string) Response {
 	delete(s.Functions, key)
 	// UC drops a function's grants with it, so a recreated function starts with none.
 	delete(s.Grants, grantsKey("function", function.FullName))
+	s.changeMetadata("function", function.FullName, "", false)
 	return Response{}
 }
 

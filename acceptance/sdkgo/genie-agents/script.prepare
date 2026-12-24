@@ -1,0 +1,13 @@
+AGENT_ID=01f0a1b2c3d4e5f60718293a4b5c6d7e
+AGENT="agents/$AGENT_ID"
+SALES='{
+  "display_name": "Sales",
+  "description": "Order history",
+  "definition": {"resources": {"tables": [{"identifier": "main.sales.orders"}]}},
+  "warehouse_id": "'$TEST_DEFAULT_WAREHOUSE_ID'"
+}'
+
+create_agent() {
+    $CLI genie-agents create-genie-agent --genie-agent-id "$AGENT_ID" \
+        --json "$SALES" > LOG.agent
+}
