@@ -8,7 +8,7 @@ Created dashboards.my_dashboard
 Files: 5 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate -o json
+>>> uv run [UV_ARGS] -q [CLI] bundle validate -o json | show_resource dashboard
 {"display_name":"dashboard-[UNIQUE_NAME] (updated)","serialized_dashboard_length":4}
 
 === Python mutator changes the genie_space loaded from file_path
@@ -20,7 +20,7 @@ Created genie_spaces.my_genie_space
 Files: 5 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate -o json
+>>> uv run [UV_ARGS] -q [CLI] bundle validate -o json | show_resource genie_space
 {"title":"genie-[UNIQUE_NAME]","description":"genie space (updated)","serialized_space_length":205}
 
 === Python mutator changes the alert loaded from file_path
@@ -32,15 +32,15 @@ Created alerts.my_alert
 Files: 5 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate -o json
+>>> uv run [UV_ARGS] -q [CLI] bundle validate -o json | show_resource alert
 {"display_name":"alert-[UNIQUE_NAME] (updated)","parent_path":"/Workspace/Users/[USERNAME]/.bundle/mutator-file-path-alert-[UNIQUE_NAME]/default/resources","query_text":"select 2\n","custom_description":"My alert from file\nwith multiple lines\nand a third line\n"}
 
 === Python mutator edits the content of a dashboard loaded from file_path
 
->>> MUTATOR_EDIT=string uv run [UV_ARGS] -q [CLI] bundle validate -o json
+>>> MUTATOR_EDIT=string uv run [UV_ARGS] -q [CLI] bundle validate -o json | jq -c '.resources.dashboards.my_dashboard | {file_path, serialized_dashboard}'
 {"file_path":"dashboard.lvdash.json","serialized_dashboard":"{\"edited\": true}"}
 
->>> MUTATOR_EDIT=switch uv run [UV_ARGS] -q [CLI] bundle validate -o json
+>>> MUTATOR_EDIT=switch uv run [UV_ARGS] -q [CLI] bundle validate -o json | jq -c '.resources.dashboards.my_dashboard | {file_path, serialized_dashboard}'
 {"file_path":"other.lvdash.json","serialized_dashboard":"{\"pages\": [{\"name\": \"other\"}]}\n"}
 
 >>> MUTATOR_EDIT=list musterr uv run [UV_ARGS] -q [CLI] bundle validate
