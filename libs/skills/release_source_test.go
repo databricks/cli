@@ -96,6 +96,8 @@ func TestReleaseSourceReadsFileNamesWithReservedCharacters(t *testing.T) {
 }
 
 func TestReleaseSourceServerErrorIsUnreachable(t *testing.T) {
+	// The fetch client retries a 5xx; shorten its pauses.
+	t.Setenv(retry.IntervalMsVariable, "1")
 	serveRelease(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
