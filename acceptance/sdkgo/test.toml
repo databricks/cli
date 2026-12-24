@@ -7,6 +7,9 @@ FaultSkip = [
   "PUT /** 50[024]", "PUT /** *-after",
   "PATCH /** 50[024]", "PATCH /** *-after",
   "DELETE /** 50[024]", "DELETE /** *-after",
+  # A delete that the CLI repeats after a 503 or a reset takes "not found" as done, by design
+  # (libs/httptransport RetriedDelete), so a delete a test expects to fail with a 404 would succeed.
+  "DELETE /** 503", "DELETE /** reset",
 ]
 
 # Headers name the per-SDK output files.

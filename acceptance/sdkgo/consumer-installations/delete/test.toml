@@ -1,4 +1,0 @@
-# A delete that the CLI repeats after a 503 or a reset takes "not found" as done, by design (libs/httptransport
-# RetriedDelete), so the three deletes that must fail with a 404 would succeed. A path pattern can't pick
-# out the second of two deletes of the same path, so this covers every delete in the test.
-FaultSkip = ["DELETE /api/2.1/marketplace-consumer/listings/** 503", "DELETE /api/2.1/marketplace-consumer/listings/** reset"]

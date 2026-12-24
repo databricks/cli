@@ -1,3 +1,0 @@
-# A delete that the CLI repeats after a 503 or a reset takes "not found" as done, by design
-# (libs/httptransport RetriedDelete), so the delete this test expects to fail with a 404 would succeed.
-FaultSkip = ["DELETE /api/2.0/access-control/restricted-sharing-groups/* 503", "DELETE /api/2.0/access-control/restricted-sharing-groups/* reset"]
