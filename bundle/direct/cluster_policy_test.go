@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/clusterpolicy"
+	"github.com/databricks/cli/libs/dagrun"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -545,4 +546,18 @@ func TestRemoteAdditionAutoSparkVersionChangedByDeploy(t *testing.T) {
 			assert.Equal(t, tt.action, changes["spark_version"].Action)
 		})
 	}
+}
+
+// A literal policy ID only orders the job after the policy: applying the policy does not read
+// it back for the job, as it does for a reference.
+func TestLiteralPolicyIDIsNotAReferringDependent(t *testing.T) {
+	const policy = "resources.cluster_policies.my_policy"
+	g := dagrun.NewGraph()
+	g.AddNode(policy)
+	g.AddNode("resources.jobs.by_id")
+	g.AddNode("resources.jobs.by_reference")
+	g.AddDirectedEdge(policy, "resources.jobs.by_id", clusterPolicyGate)
+	assert.False(t, hasReferringDependents(g, policy))
+	g.AddDirectedEdge(policy, "resources.jobs.by_reference", "${resources.cluster_policies.my_policy.id}")
+	assert.True(t, hasReferringDependents(g, policy))
 }
