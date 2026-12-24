@@ -57,6 +57,7 @@ var modularGroups = map[string]bool{
 	"credentials-manager":                         true,
 	"current-user":                                true,
 	"entity-tag-assignments":                      true,
+	"experiments":                                 true,
 	"groups-v2":                                   true,
 	"jobs":                                        true,
 	"lakeview-embedded":                           true,

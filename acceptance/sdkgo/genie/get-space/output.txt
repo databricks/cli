@@ -1,0 +1,46 @@
+
+>>> [CLI] genie get-space "[SPACE_ID]"
+{
+  "create_time": "[TIMESTAMP]",
+  "description": "Order history",
+  "parent_path": "/Users/[USERNAME]",
+  "space_id": "[SPACE_ID]",
+  "title": "Sales",
+  "update_time": "[TIMESTAMP]",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+>>> [CLI] genie get-space "[SPACE_ID]" --include-serialized-space
+{
+  "create_time": "[TIMESTAMP]",
+  "description": "Order history",
+  "etag": "1",
+  "parent_path": "/Users/[USERNAME]",
+  "serialized_space": "{\"data_sources\":{},\"version\":2}",
+  "space_id": "[SPACE_ID]",
+  "title": "Sales",
+  "update_time": "[TIMESTAMP]",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+>>> musterr [CLI] genie get-space missing
+Error: Genie space not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]",
+  "q": {
+    "include_serialized_space": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/missing"
+}

@@ -1,0 +1,21 @@
+$CLI service-principals create --display-name "SDK tests" > LOG.sp
+APP_ID=$(jq -r .applicationId LOG.sp)
+add_repl "$APP_ID" APP_ID
+add_repl "$(jq -r .id LOG.sp)" OWNER_ID
+
+create_obo_token() {
+    local disable_autoscoping=$1
+    $CLI token-management create-obo-token --json "{
+        \"application_id\":\"$APP_ID\",
+        \"comment\":\"test token\",
+        \"lifetime_seconds\":7776000,
+        \"disable_autoscoping\":$disable_autoscoping
+    }" > LOG.create
+    ID=$(jq -r .token_info.token_id LOG.create)
+    rm -f "$OUT_REQUESTS"
+}
+
+autoscope_fields() {
+    jq '.token_info | {autoscope_state, disable_autoscoping}
+        | with_entries(select(.value != null))'
+}

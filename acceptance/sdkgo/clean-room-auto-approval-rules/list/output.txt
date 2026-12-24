@@ -1,0 +1,73 @@
+
+>>> [CLI] clean-room-auto-approval-rules list cr
+[
+  {
+    "author_scope": "ANY_AUTHOR",
+    "clean_room_name": "cr",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "rule_id": "[UUID][0]",
+    "rule_owner_collaborator_alias": "local",
+    "runner_collaborator_alias": "author"
+  },
+  {
+    "author_collaborator_alias": "author",
+    "clean_room_name": "cr",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "rule_id": "[UUID][1]",
+    "rule_owner_collaborator_alias": "local",
+    "runner_collaborator_alias": "runner"
+  }
+]
+
+>>> [CLI] clean-room-auto-approval-rules list cr --page-size 1
+[
+  {
+    "author_scope": "ANY_AUTHOR",
+    "clean_room_name": "cr",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "rule_id": "[UUID][0]",
+    "rule_owner_collaborator_alias": "local",
+    "runner_collaborator_alias": "author"
+  },
+  {
+    "author_collaborator_alias": "author",
+    "clean_room_name": "cr",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "rule_id": "[UUID][1]",
+    "rule_owner_collaborator_alias": "local",
+    "runner_collaborator_alias": "runner"
+  }
+]
+
+>>> musterr [CLI] clean-room-auto-approval-rules list cr --page-size -1
+Error: Invalid page_size
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
+  "q": {
+    "page_size": "-1"
+  }
+}

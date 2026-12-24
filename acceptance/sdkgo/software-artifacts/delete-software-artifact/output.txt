@@ -1,0 +1,30 @@
+
+>>> musterr [CLI] software-artifacts delete-software-artifact "software-artifacts/main.default.worker"
+Error: Software artifact has versions
+
+>>> [CLI] software-artifacts delete-software-artifact "software-artifacts/main.default.worker" --force
+
+>>> musterr [CLI] software-artifacts delete-software-artifact "software-artifacts/main.default.worker" --force
+Error: Software artifact 'main.default.worker' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //software-artifacts
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/software-artifacts/main.default.worker"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/software-artifacts/main.default.worker",
+  "q": {
+    "force": "true"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/software-artifacts/main.default.worker",
+  "q": {
+    "force": "true"
+  }
+}

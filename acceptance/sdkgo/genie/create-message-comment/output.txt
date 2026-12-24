@@ -1,0 +1,51 @@
+
+>>> [CLI] genie create-message-comment "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" "Check the total"
+{
+  "content": "Check the total",
+  "conversation_id": "[CONVERSATION_ID]",
+  "created_timestamp": [UNIX_TIME_MILLIS][0],
+  "message_comment_id": "[GENIE_ID][0]",
+  "message_id": "[MESSAGE_ID]",
+  "space_id": "[SPACE_ID]",
+  "user_id": [USERID]
+}
+
+>>> [CLI] genie create-message-comment "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" \
+    --json '{"content":"Looks good"}'
+{
+  "content": "Looks good",
+  "conversation_id": "[CONVERSATION_ID]",
+  "created_timestamp": [UNIX_TIME_MILLIS][1],
+  "message_comment_id": "[GENIE_ID][1]",
+  "message_id": "[MESSAGE_ID]",
+  "space_id": "[SPACE_ID]",
+  "user_id": [USERID]
+}
+
+>>> musterr [CLI] genie create-message-comment "[SPACE_ID]" "[CONVERSATION_ID]" missing "Check"
+Error: Genie message not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "POST",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/[MESSAGE_ID]/comments",
+  "body": {
+    "content": "Check the total"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/[MESSAGE_ID]/comments",
+  "body": {
+    "content": "Looks good"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/missing/comments",
+  "body": {
+    "content": "Check"
+  }
+}

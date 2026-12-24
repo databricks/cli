@@ -1,0 +1,245 @@
+
+>>> [CLI] ai-search create-index "workspaces/1234/endpoints/search" --index-id main.default.docs \
+    --index-subtype HYBRID --json "{
+  "primary_key": "id",
+  "index_type": "DIRECT_ACCESS",
+  "direct_access_index_spec": {
+    "schema_json": "{\"vector\":\"array<float>\",\"id\":\"long\"}",
+    "embedding_vector_columns": [{"name":"vector","embedding_dimension":2}]
+  }
+}"
+{
+  "creator": "[USERNAME]",
+  "direct_access_index_spec": {
+    "embedding_vector_columns": [
+      {
+        "embedding_dimension": 2,
+        "name": "vector"
+      }
+    ],
+    "schema_json": "{\"vector\":\"array\u003cfloat\u003e\",\"id\":\"long\"}"
+  },
+  "endpoint": "search",
+  "index_subtype": "HYBRID",
+  "index_type": "DIRECT_ACCESS",
+  "name": "workspaces/1234/endpoints/search/indexes/main.default.docs",
+  "primary_key": "id",
+  "status": {
+    "detailed_state": "ONLINE_DIRECT_ACCESS",
+    "ready": true
+  }
+}
+
+>>> [CLI] ai-search create-index "workspaces/1234/endpoints/search" --index-id main.default.synced \
+    --json "{
+  "primary_key": "id",
+  "index_type": "DELTA_SYNC",
+  "delta_sync_index_spec": {
+    "source_table": "main.default.source",
+    "pipeline_type": "TRIGGERED",
+    "embedding_vector_columns": [{"name":"vector","embedding_dimension":2}]
+  }
+}"
+{
+  "creator": "[USERNAME]",
+  "delta_sync_index_spec": {
+    "embedding_vector_columns": [
+      {
+        "embedding_dimension": 2,
+        "name": "vector"
+      }
+    ],
+    "pipeline_type": "TRIGGERED",
+    "source_table": "main.default.source"
+  },
+  "endpoint": "search",
+  "index_subtype": "HYBRID",
+  "index_type": "DELTA_SYNC",
+  "name": "workspaces/1234/endpoints/search/indexes/main.default.synced",
+  "primary_key": "id",
+  "status": {
+    "detailed_state": "ONLINE_NO_PENDING_UPDATE",
+    "ready": true
+  }
+}
+
+>>> musterr [CLI] ai-search create-index "workspaces/1234/endpoints/search" --index-id main.default.docs \
+    --json "{
+  "primary_key": "id",
+  "index_type": "DIRECT_ACCESS",
+  "direct_access_index_spec": {
+    "schema_json": "{\"vector\":\"array<float>\",\"id\":\"long\"}",
+    "embedding_vector_columns": [{"name":"vector","embedding_dimension":2}]
+  }
+}"
+Error: Index already exists: workspaces/1234/endpoints/search/indexes/main.default.docs
+
+>>> musterr [CLI] ai-search create-index "workspaces/1234/endpoints/search" id DIRECT_ACCESS --index-id docs
+Error: Expected index_id in the form catalog.schema.name
+
+=== Spark type names for the primary key
+
+>>> [CLI] ai-search create-index "workspaces/1234/endpoints/search" --index-id "main.default.docs_int" \
+        --json "${DIRECT_SPEC/long/$type}"
+{
+  "creator": "[USERNAME]",
+  "direct_access_index_spec": {
+    "embedding_vector_columns": [
+      {
+        "embedding_dimension": 2,
+        "name": "vector"
+      }
+    ],
+    "schema_json": "{\"vector\":\"array\u003cfloat\u003e\",\"id\":\"int\"}"
+  },
+  "endpoint": "search",
+  "index_subtype": "HYBRID",
+  "index_type": "DIRECT_ACCESS",
+  "name": "workspaces/1234/endpoints/search/indexes/main.default.docs_int",
+  "primary_key": "id",
+  "status": {
+    "detailed_state": "ONLINE_DIRECT_ACCESS",
+    "ready": true
+  }
+}
+
+>>> [CLI] ai-search create-index "workspaces/1234/endpoints/search" --index-id "main.default.docs_bigint" \
+        --json "${DIRECT_SPEC/long/$type}"
+{
+  "creator": "[USERNAME]",
+  "direct_access_index_spec": {
+    "embedding_vector_columns": [
+      {
+        "embedding_dimension": 2,
+        "name": "vector"
+      }
+    ],
+    "schema_json": "{\"vector\":\"array\u003cfloat\u003e\",\"id\":\"bigint\"}"
+  },
+  "endpoint": "search",
+  "index_subtype": "HYBRID",
+  "index_type": "DIRECT_ACCESS",
+  "name": "workspaces/1234/endpoints/search/indexes/main.default.docs_bigint",
+  "primary_key": "id",
+  "status": {
+    "detailed_state": "ONLINE_DIRECT_ACCESS",
+    "ready": true
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //ai-search
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes",
+  "q": {
+    "index_id": "main.default.docs"
+  },
+  "body": {
+    "direct_access_index_spec": {
+      "embedding_vector_columns": [
+        {
+          "embedding_dimension": 2,
+          "name": "vector"
+        }
+      ],
+      "schema_json": "{\"vector\":\"array<float>\",\"id\":\"long\"}"
+    },
+    "index_subtype": "HYBRID",
+    "index_type": "DIRECT_ACCESS",
+    "primary_key": "id"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes",
+  "q": {
+    "index_id": "main.default.synced"
+  },
+  "body": {
+    "delta_sync_index_spec": {
+      "embedding_vector_columns": [
+        {
+          "embedding_dimension": 2,
+          "name": "vector"
+        }
+      ],
+      "pipeline_type": "TRIGGERED",
+      "source_table": "main.default.source"
+    },
+    "index_type": "DELTA_SYNC",
+    "primary_key": "id"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes",
+  "q": {
+    "index_id": "main.default.docs"
+  },
+  "body": {
+    "direct_access_index_spec": {
+      "embedding_vector_columns": [
+        {
+          "embedding_dimension": 2,
+          "name": "vector"
+        }
+      ],
+      "schema_json": "{\"vector\":\"array<float>\",\"id\":\"long\"}"
+    },
+    "index_type": "DIRECT_ACCESS",
+    "primary_key": "id"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes",
+  "q": {
+    "index_id": "docs"
+  },
+  "body": {
+    "index_type": "DIRECT_ACCESS",
+    "primary_key": "id"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes",
+  "q": {
+    "index_id": "main.default.docs_int"
+  },
+  "body": {
+    "direct_access_index_spec": {
+      "embedding_vector_columns": [
+        {
+          "embedding_dimension": 2,
+          "name": "vector"
+        }
+      ],
+      "schema_json": "{\"vector\":\"array<float>\",\"id\":\"int\"}"
+    },
+    "index_type": "DIRECT_ACCESS",
+    "primary_key": "id"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes",
+  "q": {
+    "index_id": "main.default.docs_bigint"
+  },
+  "body": {
+    "direct_access_index_spec": {
+      "embedding_vector_columns": [
+        {
+          "embedding_dimension": 2,
+          "name": "vector"
+        }
+      ],
+      "schema_json": "{\"vector\":\"array<float>\",\"id\":\"bigint\"}"
+    },
+    "index_type": "DIRECT_ACCESS",
+    "primary_key": "id"
+  }
+}

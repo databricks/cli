@@ -1,0 +1,51 @@
+
+>>> [CLI] genie get-download-full-query-result "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" "[ATTACHMENT_ID]" \
+    "[GENIE_ID]" "[UUID]"
+{
+  "statement_response": {
+    "manifest": {
+      "schema": {
+        "columns": [
+          {
+            "name": "7"
+          }
+        ]
+      },
+      "total_chunk_count": 1
+    },
+    "result": {
+      "external_links": [
+        {
+          "external_link": "https://storage.test/genie/[GENIE_ID]",
+          "row_count": 1
+        }
+      ]
+    },
+    "statement_id": "statement-2",
+    "status": {
+      "state": "SUCCEEDED"
+    }
+  }
+}
+
+>>> musterr [CLI] genie get-download-full-query-result "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" \
+    "[ATTACHMENT_ID]" "[GENIE_ID]" wrong
+Error: Invalid download signature
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/[MESSAGE_ID]/attachments/[ATTACHMENT_ID]/downloads/[GENIE_ID]",
+  "q": {
+    "download_id_signature": "[UUID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/[MESSAGE_ID]/attachments/[ATTACHMENT_ID]/downloads/[GENIE_ID]",
+  "q": {
+    "download_id_signature": "wrong"
+  }
+}
