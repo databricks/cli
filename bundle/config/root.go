@@ -142,6 +142,41 @@ func Load(path string) (*Root, diag.Diagnostics) {
 }
 
 func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
+	f, diags := parseBytes(path, raw)
+	if diags.HasError() {
+		return nil, diags
+	}
+
+	var r Root
+	sv, decodeDiags, err := structvar.DecodeYAMLNode(path, f.node, &r, nil)
+	diags = diags.Extend(decodeDiags)
+	if err != nil {
+		return nil, loadError(path, diags, err)
+	}
+	r.store(sv)
+	return &r, diags
+}
+
+// ParsedFile is a configuration file that is parsed and checked, but not decoded (see
+// [Root.MergeFiles]).
+type ParsedFile struct {
+	path  string
+	node  *yaml.Node
+	diags diag.Diagnostics
+}
+
+// ParseFile reads and checks the configuration file at path like [Load], without decoding
+// it. It returns the diagnostics [Load] reports before decoding; the file is nil if they
+// have an error.
+func ParseFile(path string) (*ParsedFile, diag.Diagnostics) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, diag.FromErr(err)
+	}
+	return parseBytes(path, raw)
+}
+
+func parseBytes(path string, raw []byte) (*ParsedFile, diag.Diagnostics) {
 	node, err := structvar.ParseYAML(bytes.NewReader(raw))
 	if err != nil {
 		return nil, diag.Errorf("failed to load %s: %v", filepath.ToSlash(path), err)
@@ -164,15 +199,30 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	if err != nil {
 		return nil, diags.Extend(diag.Errorf("failed to rewrite %s: %v", filepath.ToSlash(path), err))
 	}
+	return &ParsedFile{path: path, node: node, diags: diags}, diags
+}
 
-	var r Root
-	sv, decodeDiags, err := structvar.DecodeYAMLNode(path, node, &r, nil)
-	diags = diags.Extend(decodeDiags)
-	if err != nil {
-		return nil, loadError(path, diags, err)
+// MergeFiles merges the files into the configuration, in order, like loading each with
+// [Load] and merging them with [Root.Merge] does, but decoding each value only once. It
+// returns the diagnostics of loading each file; if loading one fails, they end with that
+// file's, which have an error, and nothing is merged.
+func (r *Root) MergeFiles(files []*ParsedFile) ([]diag.Diagnostics, error) {
+	docs := make([]structvar.YAMLDocument, len(files))
+	for i, f := range files {
+		docs[i] = structvar.YAMLDocument{File: f.path, Node: f.node}
 	}
+	sv := r.vars()
+	decoded, err := sv.MergeYAML(docs)
 	r.store(sv)
-	return &r, diags
+	out := make([]diag.Diagnostics, len(decoded))
+	for i := range decoded {
+		out[i] = slices.Concat(files[i].diags, decoded[i])
+	}
+	if de, ok := errors.AsType[*structvar.DocumentError](err); ok {
+		out[de.Index] = loadError(files[de.Index].path, out[de.Index], de.Err)
+		return out, nil
+	}
+	return out, err
 }
 
 // LoadFromNode decodes the parsed configuration document node (nil if it is empty),

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -44,6 +45,39 @@ type yamlSource struct {
 	// Resolved scalar.
 	k Kind
 	v any
+
+	// The value this one is a child of, and its position there in the order decoding
+	// visits them, to sort the diagnostics of a document (see [yamlSource.position]).
+	parent *yamlSource
+	index  int
+}
+
+// position returns the indices of the values on the way from the document to s.
+// Decoding visits the values of a document in the order of their positions.
+func (s *yamlSource) position() []int {
+	var out []int
+	for ; s.parent != nil; s = s.parent {
+		out = append(out, s.index)
+	}
+	slices.Reverse(out)
+	return out
+}
+
+// root returns the document value s is in.
+func (s *yamlSource) root() *yamlSource {
+	for s.parent != nil {
+		s = s.parent
+	}
+	return s
+}
+
+// adopt records that the values of pairs are the children of s, in this order.
+func (s *yamlSource) adopt(pairs []sourcePair) []sourcePair {
+	for i, p := range pairs {
+		c := p.value.(*yamlSource)
+		c.parent, c.index = s, i
+	}
+	return pairs
 }
 
 // ParseYAML parses the YAML document in r. It returns nil for an empty document.
@@ -287,7 +321,7 @@ func (s *yamlSource) pairs() ([]sourcePair, error) {
 	}
 
 	if merge == nil {
-		return acc.pairs, nil
+		return s.adopt(acc.pairs), nil
 	}
 
 	mloc := s.loc(merge)
@@ -325,7 +359,7 @@ func (s *yamlSource) pairs() ([]sourcePair, error) {
 	for _, p := range acc.pairs {
 		out.set(p)
 	}
-	return out.pairs, nil
+	return s.adopt(out.pairs), nil
 }
 
 // validateAll reports the first YAML error in the value: a key that is not a string, two
@@ -466,6 +500,7 @@ func (s *yamlSource) elems() ([]source, error) {
 		if err != nil {
 			return nil, err
 		}
+		v.parent, v.index = s, i
 		out = append(out, v)
 	}
 	return out, nil

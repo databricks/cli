@@ -24,12 +24,14 @@ func (m *entryPoint) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	this, diags := config.Load(path)
-	b.Telemetry.MarkYAMLDuplicateKeys(diags)
+	f, diags := config.ParseFile(path)
 	if diags.HasError() {
+		b.Telemetry.MarkYAMLDuplicateKeys(diags)
 		return diags
 	}
-	err = b.Config.Merge(this)
+	loaded, err := b.Config.MergeFiles([]*config.ParsedFile{f})
+	diags = loaded[0]
+	b.Telemetry.MarkYAMLDuplicateKeys(diags)
 	if err != nil {
 		diags = diags.Extend(diag.FromErr(err))
 	}

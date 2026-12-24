@@ -175,9 +175,16 @@ func validateSource(s source) error {
 type decoder struct {
 	diags diag.Diagnostics
 
+	// diagSources holds the source each diagnostic is about, by index.
+	diagSources []source
+
 	// omitValues leaves the input values out of diagnostic messages, for input that may
 	// hold a secret.
 	omitValues bool
+
+	// asMerged decodes a value the way merging assigns it: a written null of a struct
+	// field that its view leaves out (see [View.Get]) is left out too, with its locations.
+	asMerged bool
 }
 
 // quote returns the quoted value for a diagnostic message, or "the value" with omitValues.
@@ -249,13 +256,19 @@ func (n *dnode) collectRefs(path *structpath.PathNode, fn func(*structpath.PathN
 	}
 }
 
+// add appends the diagnostic about the value src.
+func (d *decoder) add(dg diag.Diagnostic, src source) {
+	d.diags = d.diags.Append(dg)
+	d.diagSources = append(d.diagSources, src)
+}
+
 func (d *decoder) warn(summary string, src source, path *structpath.PathNode) {
-	d.diags = d.diags.Append(diag.Diagnostic{
+	d.add(diag.Diagnostic{
 		Severity:  diag.Warning,
 		Summary:   summary,
 		Locations: []diag.Location{firstLocation(src)},
 		Paths:     []*structpath.PathNode{path},
-	})
+	}, src)
 }
 
 func firstLocation(src source) diag.Location {
@@ -485,26 +498,7 @@ func (d *decoder) decodeStruct(dst reflect.Value, src source, path *structpath.P
 	for _, p := range pairs {
 		index, ok := info.Fields[p.key]
 		if !ok {
-			if isAnchorContainer(p.value) {
-				continue
-			}
-			// Special case: provide a more helpful message for "valueFrom" vs "value_from".
-			if _, hasValueFrom := info.Fields["value_from"]; p.key == "valueFrom" && hasValueFrom {
-				d.diags = d.diags.Append(diag.Diagnostic{
-					Severity:  diag.Warning,
-					Summary:   "Use 'value_from' instead of 'valueFrom'",
-					Detail:    "The field 'valueFrom' should be 'value_from' (snake_case). The 'valueFrom' field will be ignored.",
-					Locations: p.keyLocations(),
-					Paths:     []*structpath.PathNode{path},
-				})
-				continue
-			}
-			d.diags = d.diags.Append(diag.Diagnostic{
-				Severity:  diag.Warning,
-				Summary:   "unknown field: " + p.key,
-				Locations: p.keyLocations(),
-				Paths:     []*structpath.PathNode{path},
-			})
+			d.unknownField(info, p, path)
 			continue
 		}
 
@@ -521,14 +515,52 @@ func (d *decoder) decodeStruct(dst reflect.Value, src source, path *structpath.P
 		}
 		GetOrNewFieldByIndex(dst, index).Set(fv)
 		fn.keyLocs = p.keyLocations()
-		n.keys[p.key] = fn
 
 		// An explicitly set zero value must still serialize: add it to ForceSendFields.
 		if fn.isZeroValue(fv) {
 			addForceSend(dst, info, p.key)
+			if d.asMerged && isNilContainer(fv) && !info.IsForceSend(dst, p.key) {
+				continue
+			}
 		}
+		n.keys[p.key] = fn
 	}
 	return n, true, nil
+}
+
+// isNilContainer reports whether v is a nil pointer, map or slice.
+func isNilContainer(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice:
+		return v.IsNil()
+	default:
+		return false
+	}
+}
+
+// unknownField reports the pair p of a mapping decoded into the struct described by
+// info that has no field for it, unless it is a YAML anchor.
+func (d *decoder) unknownField(info *StructInfo, p sourcePair, path *structpath.PathNode) {
+	if isAnchorContainer(p.value) {
+		return
+	}
+	// Special case: provide a more helpful message for "valueFrom" vs "value_from".
+	if _, hasValueFrom := info.Fields["value_from"]; p.key == "valueFrom" && hasValueFrom {
+		d.add(diag.Diagnostic{
+			Severity:  diag.Warning,
+			Summary:   "Use 'value_from' instead of 'valueFrom'",
+			Detail:    "The field 'valueFrom' should be 'value_from' (snake_case). The 'valueFrom' field will be ignored.",
+			Locations: p.keyLocations(),
+			Paths:     []*structpath.PathNode{path},
+		}, p.value)
+		return
+	}
+	d.add(diag.Diagnostic{
+		Severity:  diag.Warning,
+		Summary:   "unknown field: " + p.key,
+		Locations: p.keyLocations(),
+		Paths:     []*structpath.PathNode{path},
+	}, p.value)
 }
 
 // isZeroValue reports whether the decoded value is zero: nil, an empty map or

@@ -15,13 +15,19 @@ import (
 )
 
 func validateFileFormat(configRoot *config.Root, filePath string) diag.Diagnostics {
+	return checkFileFormat(filePath, func() []config.FileResource { return definedResources(configRoot) })
+}
+
+// checkFileFormat checks that a file named for a single resource type (e.g. foo.job.yml)
+// defines at most one resource, of that type; resources lists the file's resources.
+func checkFileFormat(filePath string, resources func() []config.FileResource) diag.Diagnostics {
 	for _, resourceDescription := range config.SupportedResources() {
 		singularName := resourceDescription.SingularName
 
 		for _, yamlExt := range []string{"yml", "yaml"} {
 			ext := fmt.Sprintf(".%s.%s", singularName, yamlExt)
 			if strings.HasSuffix(filePath, ext) {
-				return validateSingleResourceDefined(configRoot, ext, singularName)
+				return validateSingleResourceDefined(resources(), ext, singularName)
 			}
 		}
 	}
@@ -29,23 +35,14 @@ func validateFileFormat(configRoot *config.Root, filePath string) diag.Diagnosti
 	return nil
 }
 
-func validateSingleResourceDefined(configRoot *config.Root, ext, typ string) diag.Diagnostics {
-	type resource struct {
-		path *structpath.PathNode
-		typ  string
-		key  string
+// definedResources returns the resources defined in the resources block, and in target blocks.
+func definedResources(configRoot *config.Root) []config.FileResource {
+	var resources []config.FileResource
+	add := func(path *structpath.PathNode, group, name string) {
+		resources = append(resources, config.FileResource{Group: group, Name: name, Path: path, Locations: configRoot.GetLocationsOfExact(path)})
 	}
-
-	var resources []resource
-	supportedResources := config.SupportedResources()
-
-	// Gather all resources defined in the resources block, and in target blocks.
 	configRoot.Resources.IterateAllResources(func(group, name string, _ config.ConfigResource) bool {
-		resources = append(resources, resource{
-			path: structpath.NewPath(nil, "resources", group, name),
-			typ:  supportedResources[group].SingularName,
-			key:  name,
-		})
+		add(structpath.NewPath(nil, "resources", group, name), group, name)
 		return true
 	})
 	for _, target := range slices.Sorted(maps.Keys(configRoot.Targets)) {
@@ -54,13 +51,25 @@ func validateSingleResourceDefined(configRoot *config.Root, ext, typ string) dia
 			continue
 		}
 		t.Resources.IterateAllResources(func(group, name string, _ config.ConfigResource) bool {
-			resources = append(resources, resource{
-				path: structpath.NewPath(nil, "targets", target, "resources", group, name),
-				typ:  supportedResources[group].SingularName,
-				key:  name,
-			})
+			add(structpath.NewPath(nil, "targets", target, "resources", group, name), group, name)
 			return true
 		})
+	}
+	return resources
+}
+
+func validateSingleResourceDefined(defined []config.FileResource, ext, typ string) diag.Diagnostics {
+	type resource struct {
+		path *structpath.PathNode
+		typ  string
+		key  string
+		locs []diag.Location
+	}
+
+	var resources []resource
+	supportedResources := config.SupportedResources()
+	for _, r := range defined {
+		resources = append(resources, resource{path: r.Path, typ: supportedResources[r.Group].SingularName, key: r.Name, locs: r.Locations})
 	}
 
 	typeMatch := true
@@ -100,7 +109,7 @@ func validateSingleResourceDefined(configRoot *config.Root, ext, typ string) dia
 	var locations []diag.Location
 	var paths []*structpath.PathNode
 	for _, rr := range resources {
-		locations = append(locations, configRoot.GetLocationsOfExact(rr.path)...)
+		locations = append(locations, rr.locs...)
 		paths = append(paths, rr.path)
 	}
 	// Sort the locations and paths to make the output deterministic.
@@ -167,15 +176,32 @@ func (m *processInclude) load() (*config.Root, diag.Diagnostics) {
 	}
 
 	if len(this.Include) > 0 {
-		diags = diags.Append(diag.Diagnostic{
-			Severity: diag.Warning,
-			Summary:  "Include section is defined outside root file",
-			Detail: `An include section is defined in a file that is not databricks.yml.
-Only includes defined in databricks.yml are applied.`,
-			Locations: this.GetLocations("include"),
-			Paths:     structpath.NewPathSlice("include"),
-		})
+		diags = diags.Append(includeOutsideRootWarning(this.GetLocations("include")))
 	}
 
 	return this, diags
+}
+
+func includeOutsideRootWarning(locations []diag.Location) diag.Diagnostic {
+	return diag.Diagnostic{
+		Severity: diag.Warning,
+		Summary:  "Include section is defined outside root file",
+		Detail: `An include section is defined in a file that is not databricks.yml.
+Only includes defined in databricks.yml are applied.`,
+		Locations: locations,
+		Paths:     structpath.NewPathSlice("include"),
+	}
+}
+
+// fileChecks returns the diagnostics of checking the included file f (at relPath) that
+// [processInclude.load] adds to those of loading it.
+func fileChecks(f *config.ParsedFile, relPath string) diag.Diagnostics {
+	diags := checkFileFormat(relPath, f.Resources)
+	if diags.HasError() {
+		return diags
+	}
+	if locs := f.IncludeLocations(); locs != nil {
+		diags = diags.Append(includeOutsideRootWarning(locs))
+	}
+	return diags
 }

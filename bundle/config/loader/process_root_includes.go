@@ -143,7 +143,40 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 	// to account for the root databricks.yaml file.
 	b.Metrics.ConfigurationFileCount = int64(len(files)) + 1
 
-	// Load all included files first and merge them into the configuration at once.
+	// Parse all included files first and merge them into the configuration at once,
+	// decoding each value once.
+	var parsed []*config.ParsedFile
+	for _, m := range out {
+		f, diags := config.ParseFile(m.fullPath)
+		if diags.HasError() {
+			// Load the files one by one, which reports the error after the
+			// diagnostics of the files before it.
+			return loadOneByOne(ctx, b, out)
+		}
+		parsed = append(parsed, f)
+	}
+
+	loaded, err := b.Config.MergeFiles(parsed)
+	for i, diags := range loaded {
+		if !diags.HasError() {
+			diags = diags.Extend(fileChecks(parsed[i], out[i].relPath))
+		}
+		b.Telemetry.MarkYAMLDuplicateKeys(diags)
+		for _, d := range diags {
+			logdiag.LogDiag(ctx, d)
+		}
+		if diags.HasError() {
+			return nil
+		}
+	}
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	return nil
+}
+
+// loadOneByOne loads the included files one by one and merges them into the configuration.
+func loadOneByOne(ctx context.Context, b *bundle.Bundle, out []*processInclude) diag.Diagnostics {
 	// Merging them one by one would convert the whole accumulated configuration per
 	// file, making load quadratic in the number of included files.
 	var roots []*config.Root
