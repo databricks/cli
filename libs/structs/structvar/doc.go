@@ -1,0 +1,19 @@
+// Package structvar holds configuration as a typed value with the two things a typed
+// value cannot hold: the references (${...}) in fields that cannot hold a string, and the
+// source locations of the values.
+//
+// Both are kept next to the value, keyed by position: [StructVar.Refs] by path string
+// (tasks[0].timeout_seconds) and [StructVar.Locations] as a tree with one node per map
+// key and sequence index. Under [View.Written], a location also decides whether a zero
+// value counts as written: a field holding its zero value is present only if it has one.
+//
+// So code that changes the value must keep both in step:
+//   - Write through [StructVar.Set], [StructVar.Assign], [StructVar.Delete],
+//     [StructVar.SetReference] or [StructVar.Merge], which update them.
+//   - After changing the value directly, record what moved: [StructVar.UpdateSequence]
+//     after reordering, merging, splitting or dropping sequence elements, and
+//     [StructVar.MoveMetadata] or [StructVar.CopyMetadata] after moving or copying a value.
+//
+// A direct change that skips this leaves references and locations at the old positions:
+// a reference lands in another element's field, and a written zero can appear or vanish.
+package structvar
