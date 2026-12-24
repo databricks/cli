@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Warning: unknown field: unexpected_after_failure
   at bundle
   in b.yml:2:3
