@@ -7,7 +7,7 @@ Created schemas.apps_schema.grants
 Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | normalize_uc_payload.py effective_predictive_optimization_flag updated_at updated_by > out.plan.json
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

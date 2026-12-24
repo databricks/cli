@@ -9,7 +9,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Assert the pipeline is created
 
->>> [CLI] pipelines get [UUID]
+>>> [CLI] pipelines get "[UUID]" | nostamp| jq "{spec}"
 {
   "spec": {
     "channel": "CURRENT",

@@ -44,7 +44,7 @@ Destroy: 1 deleted
 
 === Deploy plans the permissions, so it stops at the check
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Error: resource key "0job_" cannot be referenced, so its permissions cannot be deployed
   at resources.jobs.0job_
   in databricks.yml:7:7

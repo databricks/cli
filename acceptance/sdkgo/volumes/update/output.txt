@@ -1,5 +1,5 @@
 
->>> [CLI] volumes update mycatalog.myschema.myvolume --comment updated --owner someone@example.com
+>>> [CLI] volumes update mycatalog.myschema.myvolume --comment "updated" --owner someone@example.com
 {
   "catalog_name": "mycatalog",
   "comment": "updated",
@@ -17,7 +17,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update mycatalog.myschema.myvolume --json {"comment": "from json"} --new-name renamed
+>>> [CLI] volumes update mycatalog.myschema.myvolume --json '{"comment": "from json"}' --new-name renamed
 {
   "catalog_name": "mycatalog",
   "comment": "from json",

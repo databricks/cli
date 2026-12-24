@@ -1,0 +1,52 @@
+
+>>> [CLI] feature-engineering delete-materialized-feature "[UUID][0]"
+
+>>> musterr [CLI] feature-engineering delete-materialized-feature "[UUID][0]"
+Error: Resource ml.MaterializedFeature not found: [UUID][0]
+
+=== deleting the offline member also deletes its paired online member
+
+>>> musterr [CLI] feature-engineering delete-materialized-feature "[UUID][1]"
+Error: Cannot delete online materialization of feature 'main.sales.quantity'. If this feature has an offline materialization, please delete that instead.
+
+>>> [CLI] feature-engineering delete-materialized-feature "[UUID][2]"
+
+>>> musterr [CLI] feature-engineering delete-materialized-feature "[UUID][1]"
+Error: Resource ml.MaterializedFeature not found: [UUID][1]
+
+=== the empty set still exists
+
+>>> jq -e '.materialized_features | length == 0' LOG.after
+true
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/materialized-features/[UUID][0]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/materialized-features/[UUID][0]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/materialized-features/[UUID][1]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/materialized-features/[UUID][1]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/materialized-features/[UUID][2]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/materialized-features/[UUID][1]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[UUID][3]"
+}

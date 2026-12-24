@@ -34,6 +34,8 @@ func TestDowngradeAction(t *testing.T) {
 		name  string
 		entry *deployplan.PlanEntry
 		want  deployplan.ActionType
+		// wantChangesID is the entry's ChangesID after the call: a lowered entry keeps its ID.
+		wantChangesID bool
 	}{
 		{
 			name: "reference resolved to the saved value",
@@ -75,12 +77,31 @@ func TestDowngradeAction(t *testing.T) {
 			want: deployplan.Recreate,
 		},
 		{
-			// A placeholder in the name, which the ID is made from, resolved to the saved name.
-			name: "update that may change the ID",
+			// A placeholder in the name, which the ID is made from, resolved to the saved name:
+			// the ID stays, like the object_id of permissions under a lowered recreate.
+			name: "made-up change to an ID field",
 			entry: &deployplan.PlanEntry{Action: deployplan.Update, ChangesID: true, Changes: deployplan.Changes{
 				"name": {Action: deployplan.Update, ChangesID: true, Old: "consumer", New: "${resources.jobs.other.name}", Remote: "consumer"},
 			}},
+			want: deployplan.Skip,
+		},
+		{
+			// Lowered to the same action: the real change still needs an update, but not a new ID.
+			name: "made-up change to an ID field next to a real change",
+			entry: &deployplan.PlanEntry{Action: deployplan.Update, ChangesID: true, Changes: deployplan.Changes{
+				"name":        {Action: deployplan.Update, ChangesID: true, Old: "consumer", New: "${resources.jobs.other.name}", Remote: "consumer"},
+				"description": {Action: deployplan.Update, Old: "old", New: "by alice", Remote: "old"},
+			}},
 			want: deployplan.Update,
+		},
+		{
+			name: "update with a real change to an ID field",
+			entry: &deployplan.PlanEntry{Action: deployplan.Update, ChangesID: true, Changes: deployplan.Changes{
+				"description": placeholderChange(deployplan.Update, "by alice"),
+				"name":        {Action: deployplan.Update, ChangesID: true, Old: "old-name", New: "consumer", Remote: "old-name"},
+			}},
+			want:          deployplan.Update,
+			wantChangesID: true,
 		},
 		{
 			name: "dependency recreated",
@@ -92,9 +113,10 @@ func TestDowngradeAction(t *testing.T) {
 			want: deployplan.Update,
 		},
 		{
-			name:  "found at a new ID",
-			entry: &deployplan.PlanEntry{Action: deployplan.Update, ID: "new-id", ChangesID: true, Changes: deployplan.Changes{"description": placeholderChange(deployplan.Update, "by alice")}},
-			want:  deployplan.Update,
+			name:          "found at a new ID",
+			entry:         &deployplan.PlanEntry{Action: deployplan.Update, ID: "new-id", ChangesID: true, Changes: deployplan.Changes{"description": placeholderChange(deployplan.Update, "by alice")}},
+			want:          deployplan.Update,
+			wantChangesID: true,
 		},
 		{
 			name:  "state-only update",
@@ -104,6 +126,7 @@ func TestDowngradeAction(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, downgradeAction(t.Context(), adapter, "resources.jobs.consumer", tt.entry, value, testPlan()))
+			assert.Equal(t, tt.wantChangesID, tt.entry.ChangesID)
 		})
 	}
 }

@@ -5,5 +5,5 @@
 
 === The pipeline has the new target schema
 
->>> [CLI] pipelines get [UUID]
+>>> [CLI] pipelines get [UUID] | gron.py | grep spec.target
 json.spec.target = "my_schema";

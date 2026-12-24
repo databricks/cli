@@ -1,7 +1,7 @@
 
 === with --no-wait, the command starts the operation and gets it once
 
->>> [CLI] postgres create-database projects/proj-1/branches/production --database-id db-nowait --json {"spec": {"role": "owner"}} --no-wait
+>>> [CLI] postgres create-database projects/proj-1/branches/production --database-id db-nowait --json '{"spec": {"role": "owner"}}' --no-wait
 {
   "done": true,
   "metadata": {
@@ -26,7 +26,7 @@
 
 === without --no-wait, the command waits for the operation and prints the database
 
->>> [CLI] postgres create-database projects/proj-1/branches/production --database-id db-wait --json {"spec": {"role": "owner"}}
+>>> [CLI] postgres create-database projects/proj-1/branches/production --database-id db-wait --json '{"spec": {"role": "owner"}}'
 {
   "create_time": "[TIMESTAMP]",
   "database_id": "db-wait",
