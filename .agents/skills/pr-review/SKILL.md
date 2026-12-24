@@ -305,9 +305,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      and the latest release, so, for a fix in the CLI binary, a test under
      `regression=` fails without the fix, one under `unreleased=` fails
      without it only when the fix is already on main, and one under
-     `coverage=` passes without it unless the fix is already released. Revert
-     the fix locally and run the test only when the report cannot tell: a
-     unit test, a test it did not select, a released fix, a fix with several
+     `coverage=` passes without it unless the fix is already released. A test
+     under `skipped=` did not run on the branch, so the report says nothing
+     about it. Revert the fix locally and run the test only when the report
+     cannot tell: a unit test, a test it did not select or that it lists under
+     `skipped=`, a released fix, a fix with several
      parts (the main column reverts them all at once), or, for a test under
      `coverage=` or `unreleased=` (both pass with main's CLI), a fix in code
      that the test runs from the branch outside the CLI binary: `acceptance/`

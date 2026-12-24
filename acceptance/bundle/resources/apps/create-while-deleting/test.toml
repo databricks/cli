@@ -1,6 +1,7 @@
-Badness = '''A deploy that creates an app whose name is held by an app still deleting fails with 409 ALREADY_EXISTS. DoCreate has a wait for that case (retry while the existing app is DELETING), but it runs only for RESOURCE_ALREADY_EXISTS, which the Apps API does not return for a create. The deploy should wait until the old app is gone and then create the app.'''
-
 # Local only: on a real workspace the old app is gone a few seconds after the destroy, and
-# the next deploy takes about as long to reach its create, so whether the create still
-# finds the old app depends on timing.
+# the next deploy takes about as long to reach its create, so whether the create has to
+# wait depends on timing.
 Cloud = false
+
+# Show the warning about the wait: with the fake server the create always has to wait.
+SuppressLines.warn_retry = ""

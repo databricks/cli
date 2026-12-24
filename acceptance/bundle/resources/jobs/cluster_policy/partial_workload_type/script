@@ -6,6 +6,8 @@ cleanup() {
 trap cleanup EXIT
 
 trace $CLI bundle deploy
+# Masks the policy ID, which plan JSON prints in reason_details.
+read_id.py my_policy > /dev/null
 job_id=$(read_id.py my_job)
 
 title "The job stores the workload_type the policy produced"
@@ -14,4 +16,4 @@ $CLI jobs get "$job_id" | jq -S '.settings.job_clusters[0].new_cluster.workload_
 title "It is not drift"
 trace $CLI bundle plan
 trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
-  | with_entries(select(.key | test("workload_type"))) | map_values({action, reason})'
+  | with_entries(select(.key | test("workload_type"))) | map_values({action, reason, reason_details})'

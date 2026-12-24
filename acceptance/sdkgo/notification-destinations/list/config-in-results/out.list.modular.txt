@@ -1,0 +1,12 @@
+
+>>> [CLI] notification-destinations list -o json
+[
+  {
+    "config": {
+      "slack": {
+        "url_set": true
+      }
+    },
+    "id": "alerts"
+  }
+]
