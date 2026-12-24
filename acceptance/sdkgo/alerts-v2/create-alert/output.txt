@@ -1,0 +1,94 @@
+
+>>> [CLI] alerts-v2 create-alert --json "{
+  "display_name": "Low orders",
+  "query_text": "SELECT 1 AS orders",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
+  "evaluation": {
+    "source": {"name": "orders"},
+    "comparison_operator": "LESS_THAN",
+    "threshold": {"value": {"double_value": 10}}
+  },
+  "schedule": {"quartz_cron_schedule": "0 0 8 * * ?", "timezone_id": "UTC"}
+}" --custom-summary "Check orders"
+{
+  "custom_summary": "Check orders",
+  "display_name": "Low orders",
+  "evaluation": {
+    "comparison_operator": "LESS_THAN",
+    "source": {
+      "name": "orders"
+    },
+    "threshold": {
+      "value": {
+        "double_value": 10
+      }
+    }
+  },
+  "id": "[UUID]",
+  "lifecycle_state": "ACTIVE",
+  "query_text": "SELECT 1 AS orders",
+  "schedule": {
+    "quartz_cron_schedule": "0 0 8 * * ?",
+    "timezone_id": "UTC"
+  },
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+=== run_as without an identity
+
+>>> musterr [CLI] alerts-v2 create-alert --json '{"run_as": {},'"${ALERT#?}"
+Error: run_as is provided but doesn't contain any value, please remove this field if you don't want to set it
+
+=== Recorded requests
+
+>>> print_requests.py --get //alerts
+{
+  "method": "POST",
+  "path": "/api/2.0/alerts",
+  "body": {
+    "custom_summary": "Check orders",
+    "display_name": "Low orders",
+    "evaluation": {
+      "comparison_operator": "LESS_THAN",
+      "source": {
+        "name": "orders"
+      },
+      "threshold": {
+        "value": {
+          "double_value": 10
+        }
+      }
+    },
+    "query_text": "SELECT 1 AS orders",
+    "schedule": {
+      "quartz_cron_schedule": "0 0 8 * * ?",
+      "timezone_id": "UTC"
+    },
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/alerts",
+  "body": {
+    "display_name": "Low orders",
+    "evaluation": {
+      "comparison_operator": "LESS_THAN",
+      "source": {
+        "name": "orders"
+      },
+      "threshold": {
+        "value": {
+          "double_value": 10
+        }
+      }
+    },
+    "query_text": "SELECT 1 AS orders",
+    "run_as": {},
+    "schedule": {
+      "quartz_cron_schedule": "0 0 8 * * ?",
+      "timezone_id": "UTC"
+    },
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+}

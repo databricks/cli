@@ -1,0 +1,8 @@
+setup_tag
+rm -f "$OUT_REQUESTS"
+
+trace $CLI workspace-entity-tag-assignments get-tag-assignment apps reports team
+trace musterr $CLI workspace-entity-tag-assignments get-tag-assignment apps reports Team
+
+title "Recorded requests"
+trace print_requests.py --get //entity-tag-assignments
