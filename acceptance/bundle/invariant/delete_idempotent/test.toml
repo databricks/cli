@@ -4,7 +4,7 @@ EnvMatrix.DMS = [""]
 
 EnvMatrix.READPLAN = ["", "1"]
 
-# The 1000-task scale case is covered by no_drift. Running it here adds two variants (three deploys
-# and plans each at 1000 tasks) without incremental coverage: deleting the state works the same
-# whatever the size of the job.
+# The 1000-task scale case is covered by no_drift, which deploys and plans it with and without a
+# saved plan. Here it would add two of the suite's slowest variants to repeat the delete with a job
+# whose size the deletes don't depend on; large saved delete plans are left untested.
 EnvMatrixExclude.no_pydabs_1000_tasks = ["INPUT_CONFIG=job_pydabs_1000_tasks.yml.tmpl"]
