@@ -22,7 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// CrashTimeline is the crash_timeline suite. It checks that a deploy whose CLI process dies at any
+// CrashedCreate is the crashed_create suite. It checks that a deploy whose CLI process dies at any
 // point is finished by the next deploy: the backend and the direct engine state end the same as
 // after a deploy that nothing interrupted.
 //
@@ -62,9 +62,9 @@ import (
 //
 // Everything stays in the test's process and memory: the CLI, the fake servers and the WAL. Each
 // cut gets a new fake server, so the subtests don't affect each other.
-func CrashTimeline(v Variant) {
+func CrashedCreate(v Variant) {
 	t := v.T()
-	require.NotNil(t, v.RequestFaults(), "the crash_timeline suite needs the fake server")
+	require.NotNil(t, v.RequestFaults(), "the crashed_create suite needs the fake server")
 	// The resource key on each request tells which node a write belongs to.
 	v.SetEnv(direct.ResourceHeaderEnv, "1")
 
@@ -203,7 +203,7 @@ func recordTimeline(v Variant, ws *testserver.FakeWorkspace) *timeline {
 	return tl
 }
 
-// nameEvents names the events: see CrashTimeline.
+// nameEvents names the events: see CrashedCreate.
 func (tl *timeline) nameEvents(normalize func(string) string) {
 	names := map[string]map[string]bool{}
 	walLines := map[string]int{}
@@ -331,7 +331,7 @@ func (s *recordingWALStore) Remove(path string) error {
 // WriteFile replaces a WAL, which only WAL recovery does, for a corrupted one: a deploy from
 // nothing has none.
 func (s *recordingWALStore) WriteFile(path string, _ []byte) error {
-	return fmt.Errorf("the crash_timeline suite does not expect the deploy to replace %s", path)
+	return fmt.Errorf("the crashed_create suite does not expect the deploy to replace %s", path)
 }
 
 type recordingWALWriter struct {

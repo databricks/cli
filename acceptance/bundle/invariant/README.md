@@ -2,7 +2,7 @@ Invariant tests check properties that must hold for every config in `configs/`, 
 output with a recorded golden. For example, `no_drift` checks that a deploy leaves nothing to plan,
 `destroy_idempotent` that a second destroy succeeds, and `interrupted_create` that a
 create interrupted by a lasting backend error is finished by the next deploy with the same end
-state (`interrupted_update` does the same for an update), and `crash_timeline` that a deploy whose process dies between any two of its writes and WAL
+state (`interrupted_update` does the same for an update), and `crashed_create` that a deploy whose process dies between any two of its writes and WAL
 lines is too. When an invariant fails, the test prints the
 plan or command output that shows why.
 

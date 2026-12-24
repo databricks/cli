@@ -25,7 +25,7 @@ import (
 	// Each config with hooks registers them in its file's init.
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/configs"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/continue_293"
-	_ "github.com/databricks/cli/acceptance/bundle/invariant/crash_timeline"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/crashed_create"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/delete_idempotent"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/destroy_idempotent"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_create"
