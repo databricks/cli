@@ -89,8 +89,10 @@ type Server struct {
 	requestFaults map[string]*RequestFaults
 
 	sqlHandler *testsql.Handler
+	// Genie submits SQL while holding a workspace lock. Using mu here would
+	// reverse the lock order in activationWorkspace.
+	sqlStatementWarehousesMu sync.Mutex
 	// sqlStatementWarehouses names the warehouse that ran each statement, by statement ID.
-	// mu guards it.
 	sqlStatementWarehouses map[string]string
 
 	RequestCallback  func(request *Request)

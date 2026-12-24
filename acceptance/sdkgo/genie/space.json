@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "data_sources": {},
+  "instructions": {
+    "example_question_sqls": [
+      {
+        "id": "01f123456789abcd0123456789abcdef",
+        "question": ["How many orders?"],
+        "sql": ["SELECT 7"]
+      },
+      {
+        "id": "01f123456789abcd0123456789abcdee",
+        "question": ["How many returns?"],
+        "sql": ["SELECT 2"]
+      }
+    ]
+  },
+  "benchmarks": {
+    "questions": [
+      {
+        "id": "01f23456789abcde0123456789abcdef",
+        "question": ["How many orders?"],
+        "answer": [{"format": "SQL", "content": ["SELECT 7"]}]
+      },
+      {
+        "id": "01f23456789abcde0123456789abcdee",
+        "question": ["How many returns?"],
+        "answer": [{"format": "SQL", "content": ["SELECT 1"]}]
+      }
+    ]
+  }
+}

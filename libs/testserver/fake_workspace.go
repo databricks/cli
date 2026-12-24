@@ -319,7 +319,7 @@ type FakeWorkspace struct {
 	Volumes               map[string]catalog.VolumeInfo
 	Dashboards            *EventualMap[string, *fakeDashboard]
 	PublishedDashboards   map[string]dashboards.PublishedDashboard
-	GenieSpaces           map[string]dashboards.GenieSpace
+	GenieSpaces           map[string]*fakeGenieSpace
 	GenieAgents           map[string]genieagents.GenieAgent
 	GenieAgentIDsInTrash  map[string]bool
 	ZeroOpsAgents         map[string]zeroops.ZeroOpsAgent
@@ -971,7 +971,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Volumes:               map[string]catalog.VolumeInfo{},
 		Dashboards:            NewEventualMap[string, *fakeDashboard](eventualConsistency),
 		PublishedDashboards:   map[string]dashboards.PublishedDashboard{},
-		GenieSpaces:           map[string]dashboards.GenieSpace{},
+		GenieSpaces:           map[string]*fakeGenieSpace{},
 		GenieAgents:           map[string]genieagents.GenieAgent{},
 		GenieAgentIDsInTrash:  map[string]bool{},
 		ComputePolicies:       map[string]compute.ComputePolicy{},

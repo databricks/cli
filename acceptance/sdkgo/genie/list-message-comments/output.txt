@@ -1,0 +1,56 @@
+
+>>> [CLI] genie list-message-comments "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" --page-size 1
+{
+  "comments": [
+    {
+      "content": "First",
+      "conversation_id": "[CONVERSATION_ID]",
+      "created_timestamp": [UNIX_TIME_MILLIS][0],
+      "message_comment_id": "[GENIE_ID][0]",
+      "message_id": "[MESSAGE_ID]",
+      "space_id": "[SPACE_ID]",
+      "user_id": [USERID]
+    }
+  ],
+  "next_page_token": "1"
+}
+
+>>> [CLI] genie list-message-comments "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" --page-token 1
+{
+  "comments": [
+    {
+      "content": "Second",
+      "conversation_id": "[CONVERSATION_ID]",
+      "created_timestamp": [UNIX_TIME_MILLIS][1],
+      "message_comment_id": "[GENIE_ID][1]",
+      "message_id": "[MESSAGE_ID]",
+      "space_id": "[SPACE_ID]",
+      "user_id": [USERID]
+    }
+  ]
+}
+
+>>> musterr [CLI] genie list-message-comments "[SPACE_ID]" "[CONVERSATION_ID]" missing
+Error: Genie message not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/[MESSAGE_ID]/comments",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/[MESSAGE_ID]/comments",
+  "q": {
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/missing/comments"
+}

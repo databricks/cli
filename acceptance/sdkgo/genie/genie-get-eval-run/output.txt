@@ -1,0 +1,27 @@
+
+>>> [CLI] genie genie-get-eval-run "[SPACE_ID]" "[EVAL_RUN_ID]"
+{
+  "created_timestamp": [UNIX_TIME_MILLIS][0],
+  "eval_run_id": "[EVAL_RUN_ID]",
+  "eval_run_status": "DONE",
+  "last_updated_timestamp": [UNIX_TIME_MILLIS][1],
+  "num_correct": 1,
+  "num_done": 2,
+  "num_questions": 2,
+  "run_by_user": [USERID]
+}
+
+>>> musterr [CLI] genie genie-get-eval-run "[SPACE_ID]" missing
+Error: Genie evaluation run not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/eval-runs/[EVAL_RUN_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/eval-runs/missing"
+}
