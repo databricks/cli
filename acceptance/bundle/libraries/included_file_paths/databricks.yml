@@ -8,6 +8,28 @@ sync:
   exclude:
     - "**/*.tgz"
     - "**/*.whl"
+    - snapshot
 
 include:
   - resources/*.yml
+
+resources:
+  jobs:
+    root_job:
+      name: root_job
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+      tasks:
+        # An archive name with no extension is still a local file, not a PyPI package.
+        - task_key: train
+          environment_key: default
+          ai_runtime_task:
+            experiment: my-experiment
+            code_source_path: ./snapshot
+            deployments:
+              - command_path: ./resources/command.sh
+                compute:
+                  accelerator_type: GPU_1xA10
+                  accelerator_count: 1

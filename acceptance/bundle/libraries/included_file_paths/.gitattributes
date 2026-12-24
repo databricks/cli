@@ -2,3 +2,4 @@
 # so a Windows \r would change the recorded payload.
 *.tgz text eol=lf
 *.whl text eol=lf
+snapshot text eol=lf

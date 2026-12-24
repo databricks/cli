@@ -4,7 +4,7 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 )
 
-var clusterLibrariesPattern = dyn.NewPattern(
+var clusterLibraryEntriesPattern = dyn.NewPattern(
 	dyn.Key("resources"),
 	dyn.Key("clusters"),
 	dyn.AnyKey(),
@@ -15,17 +15,14 @@ var clusterLibrariesPattern = dyn.NewPattern(
 // VisitClusterLibrariesPaths visits the local library paths of cluster resources, which
 // the deploy uploads like the libraries of a job task.
 func VisitClusterLibrariesPaths(value dyn.Value, fn VisitFunc) (dyn.Value, error) {
-	return dyn.MapByPattern(value, clusterLibrariesPattern, func(p dyn.Path, library dyn.Value) (dyn.Value, error) {
-		// A library can still be a reference to another library, which is visited where
-		// it is defined.
-		if _, ok := library.AsMap(); !ok {
-			return library, nil
-		}
-
+	return dyn.MapByPattern(value, clusterLibraryEntriesPattern, func(p dyn.Path, library dyn.Value) (dyn.Value, error) {
 		var err error
 		for _, key := range []string{"whl", "jar"} {
-			library, err = dyn.MapByPattern(library, dyn.NewPattern(dyn.Key(key)), func(lp dyn.Path, v dyn.Value) (dyn.Value, error) {
-				return fn(p.Append(lp...), TranslateModeLocalRelative, v)
+			library, err = mapUnlessReference(library, p, dyn.NewPath(dyn.Key(key)), func(lp dyn.Path, v dyn.Value) (dyn.Value, error) {
+				if s, ok := v.AsString(); ok && isEmpty(s) {
+					return v, nil
+				}
+				return fn(lp, TranslateModeLocalRelative, v)
 			})
 			if err != nil {
 				return dyn.InvalidValue, err

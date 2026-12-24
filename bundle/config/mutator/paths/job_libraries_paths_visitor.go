@@ -18,10 +18,12 @@ func jobTaskLibrariesRewritePatterns(base dyn.Pattern) []jobRewritePattern {
 			noSkipRewrite,
 		},
 		{
-			// The AI Runtime task's archive is uploaded like a wheel or jar library.
+			// The AI Runtime task's archive is uploaded like a wheel or jar library. The
+			// result keeps its "./" so that an archive name with no extension is not taken
+			// for a PyPI package, and an empty value is left for validation to report.
 			base.Append(dyn.Key("ai_runtime_task"), dyn.Key("code_source_path")),
-			TranslateModeLocalRelative,
-			noSkipRewrite,
+			TranslateModeLocalRelativeWithPrefix,
+			isEmpty,
 		},
 	}
 }

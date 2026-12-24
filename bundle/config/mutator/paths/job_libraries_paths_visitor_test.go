@@ -50,6 +50,21 @@ func TestVisitJobLibrariesPaths(t *testing.T) {
 		},
 	}
 
+	task7 := jobs.Task{
+		AiRuntimeTask: &jobs.AiRuntimeTask{
+			CodeSourcePath: "code.tgz",
+		},
+	}
+	task8 := jobs.Task{
+		ForEachTask: &jobs.ForEachTask{
+			Task: jobs.Task{
+				AiRuntimeTask: &jobs.AiRuntimeTask{
+					CodeSourcePath: "code.tgz",
+				},
+			},
+		},
+	}
+
 	job0 := &resources.Job{
 		Tasks: []jobs.Task{
 			task0,
@@ -59,6 +74,8 @@ func TestVisitJobLibrariesPaths(t *testing.T) {
 			task4,
 			task5,
 			task6,
+			task7,
+			task8,
 		},
 	}
 
@@ -74,6 +91,8 @@ func TestVisitJobLibrariesPaths(t *testing.T) {
 	expected := []dyn.Path{
 		dyn.MustPathFromString("resources.jobs.job0.tasks[4].libraries[0].whl"),
 		dyn.MustPathFromString("resources.jobs.job0.tasks[5].libraries[0].jar"),
+		dyn.MustPathFromString("resources.jobs.job0.tasks[7].ai_runtime_task.code_source_path"),
+		dyn.MustPathFromString("resources.jobs.job0.tasks[8].for_each_task.task.ai_runtime_task.code_source_path"),
 	}
 
 	assert.ElementsMatch(t, expected, actual)

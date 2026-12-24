@@ -15,6 +15,10 @@ func noSkipRewrite(string) bool {
 	return false
 }
 
+func isEmpty(s string) bool {
+	return s == ""
+}
+
 func jobTaskRewritePatterns(base dyn.Pattern) []jobRewritePattern {
 	return []jobRewritePattern{
 		{
