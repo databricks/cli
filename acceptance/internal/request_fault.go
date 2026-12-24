@@ -268,6 +268,19 @@ func (r *FaultRun) Fired() *testserver.FiredRequestFault {
 // ErrNoFaults marks a test that fault mode leaves out; the error says why.
 var ErrNoFaults = errors.New("no fault runs")
 
+// ConfigAllowsFaults returns an error wrapping ErrNoFaults if a test's config leaves it out of
+// fault mode, whatever requests it makes.
+func ConfigAllowsFaults(config TestConfig) error {
+	if config.FaultInjection != nil && !*config.FaultInjection {
+		return fmt.Errorf("%w: FaultInjection = false", ErrNoFaults)
+	}
+	// Such a test asserts the retries it causes itself, so an extra retry changes its output.
+	if pattern, set := config.SuppressLines["warn_retry"]; set && pattern == "" {
+		return fmt.Errorf("%w: SuppressLines.warn_retry is off", ErrNoFaults)
+	}
+	return nil
+}
+
 // DrawFaults returns count faults (-1 for all) for a test after its clean run, or an error
 // wrapping ErrNoFaults that says why it has none. With -fault, it returns that fault.
 func DrawFaults(t *testing.T, config TestConfig, clean *FaultRun, count int) ([]testserver.RequestFault, error) {
@@ -277,12 +290,8 @@ func DrawFaults(t *testing.T, config TestConfig, clean *FaultRun, count int) ([]
 	if count == 0 {
 		return nil, fmt.Errorf("%w: no fault count for this test", ErrNoFaults)
 	}
-	if config.FaultInjection != nil && !*config.FaultInjection {
-		return nil, fmt.Errorf("%w: FaultInjection = false", ErrNoFaults)
-	}
-	// Such a test asserts the retries it causes itself, so an extra retry changes its output.
-	if pattern, set := config.SuppressLines["warn_retry"]; set && pattern == "" {
-		return nil, fmt.Errorf("%w: SuppressLines.warn_retry is off", ErrNoFaults)
+	if err := ConfigAllowsFaults(config); err != nil {
+		return nil, err
 	}
 	for _, entry := range config.FaultSkip {
 		if err := checkFaultSkip(entry); err != nil {

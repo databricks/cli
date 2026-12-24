@@ -350,9 +350,10 @@ func TestInvariant(t *testing.T) {
 			}
 		}
 	}
-	if internal.FaultMode() && !flagSet("test.parallel") {
+	if slices.ContainsFunc(queue, func(v queuedVariant) bool { return v.faultCount != 0 }) && !flagSet("test.parallel") {
 		// A fault run spends most of its time asleep in the SDK's retry backoff (a second or more),
-		// not on the CPU. An explicit -parallel is taken as is, e.g. -parallel 1 to run serially.
+		// not on the CPU. Only when some variant gets fault runs: -faultcountchanged alone gives the
+		// unchanged ones none. An explicit -parallel is taken as is, e.g. -parallel 1 to run serially.
 		workers *= 4
 	}
 	workers = min(workers, max(len(queue), 1))
@@ -380,9 +381,9 @@ func TestInvariant(t *testing.T) {
 }
 
 // canFault reports whether a changed variant can get fault runs, so that only those count toward
-// changedFaultLimit: not one whose suite sets FaultInjection = false, or that ENVFILTER skips.
+// changedFaultLimit: not one whose config leaves it out of fault mode, or that ENVFILTER skips.
 func canFault(cfg internal.TestConfig, testEnv, envFilters []string) bool {
-	return (cfg.FaultInjection == nil || *cfg.FaultInjection) && selection.MatchesFilters(testEnv, envFilters)
+	return internal.ConfigAllowsFaults(cfg) == nil && selection.MatchesFilters(testEnv, envFilters)
 }
 
 // flagSet reports whether the flag named name was set on the command line.
@@ -475,6 +476,7 @@ func TestCanFault(t *testing.T) {
 	env := []string{"DMS=", "INPUT_CONFIG=job.yml.tmpl"}
 	assert.True(t, canFault(internal.TestConfig{}, env, nil))
 	assert.False(t, canFault(internal.TestConfig{FaultInjection: &off}, env, nil))
+	assert.False(t, canFault(internal.TestConfig{SuppressLines: map[string]string{"warn_retry": ""}}, env, nil))
 	assert.True(t, canFault(internal.TestConfig{}, env, []string{"DMS="}))
 	assert.False(t, canFault(internal.TestConfig{}, env, []string{"DMS=true"}))
 }
