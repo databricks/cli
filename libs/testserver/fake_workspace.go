@@ -377,6 +377,13 @@ type FakeWorkspace struct {
 	// MarketplaceAnalyticsDashboard is the provider analytics dashboard, nil until created.
 	MarketplaceAnalyticsDashboard *marketplace.ListProviderAnalyticsDashboardResponse
 
+	// KnowledgePages uses bare page IDs. Links use full resource names.
+	KnowledgePages map[string]*fakeKnowledgePage
+	// KnowledgeAssistants uses bare IDs. Examples and sources use full resource names.
+	KnowledgeAssistants map[string]*fakeKnowledgeAssistant
+	// SupervisorAgents uses bare IDs. Examples and tools use full resource names.
+	SupervisorAgents map[string]*fakeSupervisorAgent
+
 	// CustomLlms holds the custom LLMs of Agent Bricks, keyed by ID.
 	CustomLlms map[string]agentbricks.CustomLlm
 
@@ -661,6 +668,30 @@ func apiError(statusCode int, errorCode, message string) Response {
 		StatusCode: statusCode,
 		Body:       map[string]string{"error_code": errorCode, "message": message},
 	}
+}
+
+// namedResourceNotFound returns a 404 with the full resource name.
+func namedResourceNotFound(name string) Response {
+	return apiError(http.StatusNotFound, "NOT_FOUND", name+" does not exist")
+}
+
+// invalidParameter returns a 400 with the API's INVALID_PARAMETER_VALUE code.
+func invalidParameter(message string) Response {
+	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", message)
+}
+
+// getOrDeleteChild returns the named child or removes it on DELETE.
+// A missing child gets a 404. The caller must hold the workspace lock.
+func getOrDeleteChild[T any](req Request, children map[string]T, name string) Response {
+	item, ok := children[name]
+	if !ok {
+		return namedResourceNotFound(name)
+	}
+	if req.Method == http.MethodDelete {
+		delete(children, name)
+		return Response{}
+	}
+	return Response{Body: item}
 }
 
 // listChildren returns the items of a collection keyed by resource name whose name starts
@@ -980,6 +1011,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		PurgedAlertIDs:            map[string]bool{},
 		DefaultWarehouseOverrides: map[string]sql.DefaultWarehouseOverride{},
 		MarketplaceListings:       map[string]marketplace.Listing{},
+		KnowledgePages:            map[string]*fakeKnowledgePage{},
+		KnowledgeAssistants:       map[string]*fakeKnowledgeAssistant{},
+		SupervisorAgents:          map[string]*fakeSupervisorAgent{},
 		CustomLlms:                map[string]agentbricks.CustomLlm{},
 		AiBatches:                 map[string]aifunctions.Batch{},
 		CleanRoomAssets:           map[string][]cleanrooms.CleanRoomAsset{},
