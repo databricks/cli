@@ -29,3 +29,16 @@ func IsUncertainWrite(ctx context.Context, err error) bool {
 
 // statusCanceled is the non-standard status the API uses for CANCELLED.
 const statusCanceled = 499
+
+// RepeatWithToken sends a write that carries an idempotency token again while it fails in a way
+// that leaves it unknown whether the backend applied it (IsUncertainWrite). The backend answers a
+// request whose token it has seen with what the first request made, so the repeat cannot make a
+// second one; another caller mints its own token, so it cannot get this one's result either. The
+// caller mints the token once, before the first attempt.
+func RepeatWithToken[T any](ctx context.Context, write func(ctx context.Context) (T, error)) (T, error) {
+	// The write keeps the caller's context and with it the transport's read retries for the reads
+	// it makes, and for those of a waiter it returns (see retry.With).
+	return retry.With(ctx, IsUncertainWrite, func(context.Context) (T, error) {
+		return write(ctx)
+	})
+}

@@ -166,7 +166,7 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 	// whose token it has seen with the run the first one started, so the repeat starts no second run.
 	runNow := *req
 	runNow.IdempotencyToken = uuid.New().String()
-	waiter, err := retry.With(ctx, httptransport.IsUncertainWrite, func(ctx context.Context) (*jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse], error) {
+	waiter, err := httptransport.RepeatWithToken(ctx, func(ctx context.Context) (*jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse], error) {
 		return w.Jobs.RunNow(ctx, runNow)
 	})
 	if err != nil {
