@@ -88,6 +88,9 @@ type Variant interface {
 	// UseNewWorkspace points the commands that follow at a new, empty workspace of the fake
 	// server. Only on the fake server.
 	UseNewWorkspace()
+	// InProcess reports whether the CLI under test runs in the test process against the in-memory
+	// fake server: not on cloud, and without -clipath or -useversion.
+	InProcess() bool
 	// RecordNewWorkspace points the commands that follow at a new workspace on a new in-memory
 	// fake server, and returns it. The workspace is deterministic and records every request it
 	// handles (testserver.Server.RecordWorkspaces). Only with the in-process CLI on the fake

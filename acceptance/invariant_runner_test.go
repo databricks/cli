@@ -861,6 +861,10 @@ func (vr *variantRun) UseNewWorkspace() {
 	vr.SetEnv("DATABRICKS_TOKEN", vr.token)
 }
 
+func (vr *variantRun) InProcess() bool {
+	return vr.server != nil && vr.runner.cliPath == ""
+}
+
 func (vr *variantRun) RecordNewWorkspace() *testserver.FakeWorkspace {
 	vr.t.Helper()
 	server := vr.newPrivateServer()

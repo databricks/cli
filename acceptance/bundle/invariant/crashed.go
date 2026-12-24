@@ -41,8 +41,9 @@ import (
 //   - the backend is the recording replayed up to the cut, reads included
 //     (Variant.UseReplayedWorkspace);
 //   - the WAL holds what was appended before the cut;
-//   - the bundle's local files under .databricks are as they were at the cut. Before the WAL's
-//     removal no Finalize ran, so the state file is the one from before the deploy.
+//   - the bundle's local files under .databricks are as they were at the cut. Until Finalize, the
+//     state file is the one from before the deploy. Finalize saves the new state and then removes
+//     the WAL, so the cut before deploy/wal-remove has both the new state file and the whole WAL.
 //
 // The deploy after the crash passes --force-lock: the dead process still holds the deploy lock,
 // and taking it over is what the user does then. Its end, the backend and the direct engine state,
@@ -64,6 +65,9 @@ import (
 // cut gets a new fake server, so the subtests don't affect each other.
 func CrashedCreate(v Variant) {
 	t := v.T()
+	if !v.InProcess() {
+		t.Skip("the crashed suites need the in-process CLI: its WAL and fake servers are in memory")
+	}
 	require.NotNil(t, v.RequestFaults(), "the crashed_create suite needs the fake server")
 	// The resource key on each request tells which node a write belongs to.
 	v.SetEnv(direct.ResourceHeaderEnv, "1")
@@ -192,6 +196,9 @@ func recordTimeline(v Variant, ws *testserver.FakeWorkspace) *timeline {
 		}
 	}
 	require.Lenf(t, r.writeFiles, len(writes), "the workspace recorded another number of writes than the deploy sent:\n%s", formatRequests(tl.recording.Requests[start:]))
+	// The interceptor sees concurrent writes, such as file uploads, in another order than the
+	// workspace handled them, so a write can get the snapshot of one next to it. The local files
+	// don't change while files upload, so those snapshots are the same.
 	for i := range writes {
 		writes[i].files = r.writeFiles[i]
 	}
@@ -354,10 +361,20 @@ func snapshotLocalFiles(v Variant) map[string][]byte {
 	dir := localFilesDir(v)
 	files := map[string][]byte{}
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		// A deploy from nothing has no .databricks dir until it writes one.
+		if path == dir && errors.Is(err, fs.ErrNotExist) {
+			return fs.SkipAll
+		}
 		if err != nil || d.IsDir() {
 			return err
 		}
 		data, err := os.ReadFile(path)
+		// The state save writes a temp file and renames it into place, so a file listed a moment
+		// ago may be gone: the walk then sees it under its final name, or the snapshot is from
+		// before the save.
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -365,9 +382,7 @@ func snapshotLocalFiles(v Variant) map[string][]byte {
 		files[rel] = data
 		return err
 	})
-	if !errors.Is(err, fs.ErrNotExist) {
-		require.NoError(v.T(), err)
-	}
+	require.NoError(v.T(), err)
 	return files
 }
 
