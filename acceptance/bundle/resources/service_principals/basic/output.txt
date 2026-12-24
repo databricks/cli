@@ -8,7 +8,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq ".resources.service_principals"
 {
   "sp1": {
     "display_name": "[acc] sp [UNIQUE_NAME]",
@@ -56,7 +56,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Read the service principal
 
->>> [CLI] service-principals-v2 get [SP1_ID]
+>>> [CLI] service-principals-v2 get "[SP1_ID]" | jq '{displayName, active}'
 {
   "displayName": "[acc] sp [UNIQUE_NAME]",
   "active": true

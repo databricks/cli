@@ -16,9 +16,9 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Delete two principals outside the bundle
 
->>> [CLI] service-principals-v2 delete [SP1_ID]
+>>> [CLI] service-principals-v2 delete "[SP1_ID]"
 
->>> [CLI] service-principals-v2 delete [SP3_ID]
+>>> [CLI] service-principals-v2 delete "[SP3_ID]"
 
 === Recreate the principals and restore folder access
 
@@ -29,7 +29,7 @@ Created service_principals.sp3
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] service-principals-v2 get [SP3_ID_2]
+>>> [CLI] service-principals-v2 get "[SP3_ID_2]" | jq -r .applicationId
 [PINNED_APP_ID]
 
 >>> folder_acls

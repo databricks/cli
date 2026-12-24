@@ -9,19 +9,19 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === An empty entitlement list suppresses workspace defaults
 
->>> jq -c --arg name test-sp-empty select(.method == "POST" and (.path | endswith("/scim/v2/ServicePrincipals")) and .body.displayName == $name) | .body.entitlements [OUTPUT_DIR]/out.requests.txt
+>>> jq -c --arg name "test-sp-empty" 'select(.method == "POST" and (.path | endswith("/scim/v2/ServicePrincipals")) and .body.displayName == $name) | .body.entitlements' "[OUTPUT_DIR]/out.requests.txt"
 []
 
->>> [CLI] service-principals-v2 get [SP2_ID]
+>>> [CLI] service-principals-v2 get "[SP2_ID]" | jq '[.entitlements[]?.value]'
 []
 
 === Remove application_id, active and entitlements from the config
 
->>> update_file.py databricks.yml       application_id: [UUID]
+>>> update_file.py databricks.yml "      application_id: [UUID]
       active: false
       entitlements:
         - value: allow-cluster-create
- 
+" ""
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
@@ -37,7 +37,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 === The principal keeps its application ID, active flag and entitlements
 
->>> [CLI] service-principals-v2 get [SP1_ID]
+>>> [CLI] service-principals-v2 get "[SP1_ID]" | jq '{displayName, active: (.active // false), applicationId, entitlements}'
 {
   "displayName": "test-sp",
   "active": false,
@@ -51,10 +51,10 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 === Clear the direct entitlements
 
->>> update_file.py databricks.yml       display_name: test-sp
-       display_name: test-sp
+>>> update_file.py databricks.yml "      display_name: test-sp
+" "      display_name: test-sp
       entitlements: []
-
+"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
@@ -85,7 +85,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> [CLI] service-principals-v2 get [SP1_ID]
+>>> [CLI] service-principals-v2 get "[SP1_ID]" | jq '[.entitlements[]?.value]'
 []
 
 >>> [CLI] bundle plan

@@ -1,19 +1,19 @@
 
->>> [CLI] bundle deployment bind sp1 [SP_ID] --auto-approve
+>>> [CLI] bundle deployment bind sp1 "[SP_ID]" --auto-approve
 Successfully bound service_principal with an id '[SP_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> update_file.py databricks.yml #ADD_JOB# 
+>>> update_file.py databricks.yml '#ADD_JOB#' ''
 
 === The bound principal's application ID resolves from state
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -r '.plan["resources.jobs.uses-principal"].new_state.value.run_as.service_principal_name'
 [UUID]
 
->>> print_state.py --no-dms
+>>> print_state.py --no-dms | jq -c '.state["resources.service_principals.sp1"].state.application_id'
 "[UUID]"
 
 >>> [CLI] bundle deploy
@@ -35,7 +35,7 @@ Destroy: 1 deleted
 
 === Unbound and destroyed: the principal still exists
 
->>> [CLI] service-principals-v2 get [SP_ID]
+>>> [CLI] service-principals-v2 get "[SP_ID]" | jq '{displayName}'
 {
   "displayName": "bound-sp"
 }

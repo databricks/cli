@@ -9,7 +9,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Changing the application ID recreates the service principal, which needs approval
 
->>> update_file.py databricks.yml [UUID][0] [UUID][1]
+>>> update_file.py databricks.yml "[UUID][0]" "[UUID][1]"
 
 >>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
@@ -58,7 +58,7 @@ Resources: 1 created, 1 changed, 1 deleted, 0 unchanged
 
 === The job is updated to the new application ID
 
->>> [CLI] jobs get [JOB1_ID]
+>>> [CLI] jobs get "[JOB1_ID]" | jq -r .settings.run_as.service_principal_name
 [UUID][1]
 
 === Destroy deletes the job before the principal
@@ -75,3 +75,5 @@ Resources: 1 created, 1 changed, 1 deleted, 0 unchanged
   "method": "DELETE",
   "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP1_ID_2]"
 }
+
+>>> musterr [CLI] service-principals-v2 get "[SP1_ID]" 2>/dev/null

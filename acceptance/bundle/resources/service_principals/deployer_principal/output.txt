@@ -9,7 +9,7 @@ Created service_principals.sp1.permissions
 Files: 1 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //permissions/jobs
+>>> print_requests.py //permissions/jobs | contains.py 'IS_OWNER' '!CAN_MANAGE'
 {
   "method": "PUT",
   "path": "/api/2.0/permissions/jobs/[JOB1_ID]",
@@ -25,7 +25,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Plan shows no changes after the deploy
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
 Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 === Remove the application ID pin
@@ -35,5 +35,5 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sp-deployer-p
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
 Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged

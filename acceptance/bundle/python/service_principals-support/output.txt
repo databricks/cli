@@ -1,5 +1,6 @@
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json | \
+  jq "pick(.experimental.python, .resources)"
 {
   "experimental": {
     "python": {
@@ -82,12 +83,12 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] service-principals-v2 get [MY_SERVICE_PRINCIPAL_3_ID]
+>>> [CLI] service-principals-v2 get "[MY_SERVICE_PRINCIPAL_3_ID]" | jq '[.entitlements[]?.value]'
 []
 
 === Grant entitlements outside the bundle
 
->>> [CLI] service-principals-v2 patch [MY_SERVICE_PRINCIPAL_3_ID] --json {"Operations":[{"op":"replace","path":"entitlements","value":[{"value":"allow-cluster-create"}]}],"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"]}
+>>> [CLI] service-principals-v2 patch "[MY_SERVICE_PRINCIPAL_3_ID]" --json '{"Operations":[{"op":"replace","path":"entitlements","value":[{"value":"allow-cluster-create"}]}],"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"]}'
 
 === An explicit empty Python list clears the entitlements
 
@@ -120,7 +121,7 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
   }
 }
 
->>> [CLI] service-principals-v2 get [MY_SERVICE_PRINCIPAL_3_ID]
+>>> [CLI] service-principals-v2 get "[MY_SERVICE_PRINCIPAL_3_ID]" | jq '[.entitlements[]?.value]'
 []
 
 >>> uv run [UV_ARGS] -q [CLI] bundle destroy --auto-approve

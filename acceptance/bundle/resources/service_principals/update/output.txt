@@ -8,10 +8,10 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Update active and entitlements in place
 
->>> update_file.py databricks.yml value: workspace-access value: allow-cluster-create
+>>> update_file.py databricks.yml "value: workspace-access" "value: allow-cluster-create"
 
->>> update_file.py databricks.yml       display_name: test-sp       display_name: test-sp
-      active: false
+>>> update_file.py databricks.yml "      display_name: test-sp" "      display_name: test-sp
+      active: false"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
@@ -57,7 +57,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] service-principals-v2 get [SP1_ID]
+>>> [CLI] service-principals-v2 get "[SP1_ID]" | jq '{displayName, active: (.active // false), entitlements}'
 {
   "displayName": "test-sp",
   "active": false,
@@ -73,7 +73,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === The workspace rejects a display name change
 
->>> update_file.py databricks.yml test-sp test-sp-renamed
+>>> update_file.py databricks.yml "test-sp" "test-sp-renamed"
 
 >>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...

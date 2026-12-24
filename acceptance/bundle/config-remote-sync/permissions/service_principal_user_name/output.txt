@@ -14,7 +14,7 @@ CAN_READ [USERNAME]
 
 === Sync the remote permission
 
->>> [CLI] bundle config-remote-sync --save
+>>> [CLI] bundle config-remote-sync --save "$@"
 Detected changes in 1 resource(s):
 
 Resource: resources.experiments.exp

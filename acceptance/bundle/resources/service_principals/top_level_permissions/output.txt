@@ -47,7 +47,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 === The principal holds CAN_VIEW on the job
 
->>> [CLI] jobs get-permissions [JOB1_ID]
+>>> [CLI] jobs get-permissions "[JOB1_ID]" | jq -r --arg id "[APP_ID]" '.access_control_list[] | select(.service_principal_name == $id) | .all_permissions[] | select(.inherited | not) | .permission_level'
 CAN_VIEW
 
 === Redeploy retains the principal with one folder grant
@@ -77,7 +77,7 @@ Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
 
 === Read the principal's folder permission
 
->>> RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000 retry --until [APP_ID] [CLI] workspace get-permissions directories [DIR_ID]
+>>> RETRY_MAX_ATTEMPTS=30 RETRY_INTERVAL_MS=2000 retry --until "[APP_ID]" [CLI] workspace get-permissions directories "[DIR_ID]" | jq -r --arg id "[APP_ID]" '.access_control_list[] | select(.service_principal_name == $id) | .service_principal_name'
 [APP_ID]
 
 === Destroy the resources

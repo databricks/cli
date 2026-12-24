@@ -9,9 +9,9 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Change sp1 out of band, and grant sp2 an entitlement its config does not list
 
->>> [CLI] service-principals-v2 patch [SP1_ID] --json {"Operations":[{"op":"replace","path":"entitlements","value":[{"value":"workspace-access"},{"value":"allow-cluster-create"}]}],"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"]}
+>>> [CLI] service-principals-v2 patch "[SP1_ID]" --json '{"Operations":[{"op":"replace","path":"entitlements","value":[{"value":"workspace-access"},{"value":"allow-cluster-create"}]}],"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"]}'
 
->>> [CLI] service-principals-v2 patch [SP2_ID] --json {"Operations":[{"op":"replace","path":"entitlements","value":[{"value":"allow-cluster-create"}]}],"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"]}
+>>> [CLI] service-principals-v2 patch "[SP2_ID]" --json '{"Operations":[{"op":"replace","path":"entitlements","value":[{"value":"allow-cluster-create"}]}],"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"]}'
 
 === Plan updates sp1 and leaves sp2 unchanged
 
@@ -22,7 +22,7 @@ update service_principals.sp1
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan["resources.service_principals.sp1"].changes | map_values(.action)'
 {
   "active": "skip",
   "application_id": "skip",
@@ -37,7 +37,7 @@ Updated service_principals.sp1
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> [CLI] service-principals-v2 get [SP1_ID]
+>>> [CLI] service-principals-v2 get "[SP1_ID]" | sp_fields
 {
   "displayName": "test-sp",
   "active": true,

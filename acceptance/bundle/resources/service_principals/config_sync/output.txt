@@ -40,7 +40,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sync-principa
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 === Sync a permission while the principal has a local update
@@ -76,7 +76,7 @@ Resource: resources.service_principals.sp
 
 === Two references to the same principal
 
->>> [CLI] bundle deployment bind alias [SP_ID] --auto-approve
+>>> [CLI] bundle deployment bind alias "[SP_ID]" --auto-approve
 Successfully bound service_principal with an id '[SP_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
@@ -86,10 +86,10 @@ Updated jobs.job.permissions
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
->>> [CLI] bundle config-remote-sync -o json
+>>> [CLI] bundle config-remote-sync -o json | jq -c '{status, skippedChanges}' | contains.py '"status":"success"'
 {"status":"success","skippedChanges":null}
 
->>> [CLI] bundle config-remote-sync --save
+>>> [CLI] bundle config-remote-sync --save | contains.py 'Sync is incomplete' 'service_principals.alias.application_id' 'service_principals.sp.application_id' 'Edit these entries by hand'
 Sync is incomplete: some remote changes were skipped.
 Left entries of resources.jobs.job unchanged: multiple entries name the same principal: [service_principal_name='${resources.service_principals.alias.application_id}'], [service_principal_name='${resources.service_principals.sp.application_id}']. Edit these entries by hand.
 Detected changes in 1 resource(s):
@@ -110,5 +110,5 @@ Resource: resources.jobs.job
          - service_principal_name: ${resources.service_principals.sp.application_id}
            level: CAN_VIEW
 
->>> [CLI] bundle config-remote-sync -o json
+>>> [CLI] bundle config-remote-sync -o json | jq -c '{status, skippedChanges}' | contains.py '"status":"partial"' '"reason":"ambiguous_permissions"'
 {"status":"partial","skippedChanges":[{"resourceKey":"resources.jobs.job","reason":"ambiguous_permissions","entries":["[service_principal_name='${resources.service_principals.alias.application_id}']","[service_principal_name='${resources.service_principals.sp.application_id}']"]}]}

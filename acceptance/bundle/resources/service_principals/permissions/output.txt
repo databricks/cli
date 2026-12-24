@@ -12,7 +12,7 @@ Error: service principal permissions require an account ID; set workspace.accoun
 
 Files: 1 uploaded, 0 deleted
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > .databricks/saved.plan.json
 
 >>> musterr env DATABRICKS_ACCOUNT_ID= [CLI] bundle deploy --plan .databricks/saved.plan.json
 Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile
@@ -53,9 +53,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 === Add an account group grant
 
->>> update_file.py databricks.yml           user_name: ${workspace.current_user.userName}           user_name: ${workspace.current_user.userName}
+>>> update_file.py databricks.yml '          user_name: ${workspace.current_user.userName}' '          user_name: ${workspace.current_user.userName}
         - level: CAN_USE
-          group_name: team
+          group_name: team'
 
 >>> musterr env DATABRICKS_ACCOUNT_ID= [CLI] bundle plan
 Error: service principal permissions require an account ID; set workspace.account_id, DATABRICKS_ACCOUNT_ID, or account_id in the profile
@@ -73,12 +73,12 @@ Updated service_principals.sp1.permissions
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
->>> print_requests.py //rule-sets --method PUT --oneline
+>>> print_requests.py //rule-sets --method PUT --oneline | jq -c '{method, name: .body.name, rules: .body.rule_set.grant_rules}'
 {"method":"PUT","name":"accounts/[ACCOUNT_ID]/servicePrincipals/[APP_ID]/ruleSets/default","rules":[{"principals":["users/[USERNAME]"],"role":"roles/servicePrincipal.manager"},{"principals":["groups/team","users/[USERNAME]"],"role":"roles/servicePrincipal.user"}]}
 
 === Recreate a deleted principal
 
->>> [CLI] service-principals-v2 delete [SP1_ID]
+>>> [CLI] service-principals-v2 delete "[SP1_ID]"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default/files...
@@ -88,13 +88,13 @@ Updated jobs.job1
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py //rule-sets --method PUT --oneline
+>>> print_requests.py //rule-sets --method PUT --oneline | jq -c '{name: .body.name}'
 {"name":"accounts/[ACCOUNT_ID]/servicePrincipals/[NEW_APP_ID]/ruleSets/default"}
 
 === Change the application ID
 
->>> update_file.py databricks.yml       display_name: test-principal-roles       display_name: test-principal-roles
-      application_id: [FIXED_APP_ID]
+>>> update_file.py databricks.yml '      display_name: test-principal-roles' '      display_name: test-principal-roles
+      application_id: [FIXED_APP_ID]'
 
 >>> [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-roles/default/files...
@@ -110,7 +110,7 @@ Updated service_principals.sp1.permissions
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 2 changed, 1 deleted, 1 unchanged
 
->>> print_requests.py //rule-sets --method PUT --oneline
+>>> print_requests.py //rule-sets --method PUT --oneline | jq -c '{name: .body.name}'
 {"name":"accounts/[ACCOUNT_ID]/servicePrincipals/[FIXED_APP_ID]/ruleSets/default"}
 
 === A no-op deploy does not re-read the rule set
