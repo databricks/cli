@@ -87,9 +87,9 @@ func TestAdapterBindsAllCallers(t *testing.T) {
 // configs/ instead of each carrying a copy. It checks the sharing only; that no one writes to the
 // shared config is the documented contract of ResourceConfig.
 func TestAdaptersShareResourceConfig(t *testing.T) {
-	first, err := InitAll(nil)
+	first, err := initAll(nil)
 	require.NoError(t, err)
-	second, err := InitAll(nil)
+	second, err := initAll(nil)
 	require.NoError(t, err)
 	for resourceType, adapter := range first {
 		other, ok := second[resourceType]

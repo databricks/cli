@@ -93,10 +93,10 @@ var SupportedResources = map[string]any{
 	"internal_immutable_snapshots": (*ResourceSnapshot)(nil),
 }
 
-// InitAll returns an adapter for each supported resource type, calling client. Without a client
-// it returns a copy of one map built once, since a command asks for the offline adapters several
-// times: the map is the caller's, the adapters are shared and must not be modified (use
-// WithResourceConfig for a changed copy).
+// InitAll returns an adapter for each supported resource type, backed by client. With a nil client
+// it returns a copy of a map built once per process, since a command asks for the offline adapters
+// several times: the map belongs to the caller, but the adapters are shared and must not be
+// modified (use WithResourceConfig for a changed copy).
 func InitAll(client *databricks.WorkspaceClient) (map[string]*Adapter, error) {
 	if client == nil {
 		adapters, err := offlineAdapters()
