@@ -27,4 +27,4 @@ trace $CLI bundle plan
 
 title "A job that still refers to a policy removed from the config"
 grep -v REMOVE_POLICY databricks.yml > tmp.yml && mv tmp.yml databricks.yml
-musterr trace $CLI bundle plan
+trace musterr $CLI bundle plan

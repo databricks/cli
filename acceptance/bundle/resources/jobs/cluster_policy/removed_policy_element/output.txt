@@ -9,7 +9,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Both values come from the policy
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_env_vars|spark_version")))'
 {
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_env_vars": {
     "action": "skip",
@@ -41,7 +42,8 @@ update jobs.my_job
 
 Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_env_vars|spark_version")))'
 {
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_env_vars": {
     "action": "update",
@@ -66,7 +68,7 @@ Updated jobs.my_job
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
->>> [CLI] jobs get [MY_JOB_ID]
+>>> [CLI] jobs get "[MY_JOB_ID]" | jq '.settings.job_clusters[0].new_cluster | has("spark_env_vars")'
 false
 
 >>> [CLI] bundle plan
@@ -74,7 +76,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === A job that still refers to a policy removed from the config
 
->>> [CLI] bundle plan
+>>> musterr [CLI] bundle plan
 Error: cannot plan resources.jobs.my_job: ${resources.cluster_policies.my_policy.id} refers to resources.cluster_policies.my_policy, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.my_job too, or add resources.cluster_policies.my_policy back to the configuration
 
 

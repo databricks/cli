@@ -14,12 +14,13 @@ Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 === A literal ID of the bundle's policy makes the job depend on it, so the deploy updates the policy first
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -c '.plan["resources.jobs.my_job"].depends_on'
 [{"node":"resources.cluster_policies.my_policy","label":"policy_id"}]
 
 === A literal ID of the bundle's policy names the policy by its key
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_env_vars|spark_version")))'
 {
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_env_vars": {
     "action": "skip",
@@ -58,7 +59,7 @@ Updated jobs.my_job
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
->>> [CLI] jobs get [MY_JOB_ID]
+>>> [CLI] jobs get "[MY_JOB_ID]" | jq '.settings.job_clusters[0].new_cluster | has("spark_env_vars")'
 false
 
 >>> [CLI] bundle plan
@@ -71,7 +72,7 @@ delete cluster_policies.my_policy
 
 Plan: 0 to add, 0 to change, 1 to delete, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"] | {depends_on, spark_version: .changes["job_clusters[job_cluster_key='"'"'job_cluster'"'"'].new_cluster.spark_version"]}'
 {
   "depends_on": null,
   "spark_version": {

@@ -10,7 +10,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === The policy supplied both tags, with its references resolved
 
->>> [CLI] jobs get [MY_JOB_ID]
+>>> [CLI] jobs get "[MY_JOB_ID]" | jq -S '.settings.job_clusters[0].new_cluster.custom_tags'
 {
   "Local": "test-helper-[UNIQUE_NAME]",
   "Remote": "[HELPER_ID]"
@@ -21,7 +21,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("custom_tags"))) | map_values({action, reason, reason_details})'
 {
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.custom_tags": {
     "action": "skip",
@@ -32,7 +33,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 === The remote reference now names a job this deploy creates, so the plan does not know the new default
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan | map_values(.action)'
 {
   "resources.cluster_policies.my_policy": "update",
   "resources.jobs.helper": "skip",
@@ -40,7 +41,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
   "resources.jobs.my_job": "update"
 }
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("custom_tags"))) | map_values({action, reason, reason_details})'
 {
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.custom_tags": {
     "action": "update",
@@ -59,7 +61,7 @@ Updated jobs.my_job
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 2 changed, 0 deleted, 1 unchanged
 
->>> [CLI] jobs get [MY_JOB_ID]
+>>> [CLI] jobs get "[MY_JOB_ID]" | jq -S '.settings.job_clusters[0].new_cluster.custom_tags'
 {
   "Local": "test-helper-[UNIQUE_NAME]",
   "Remote": "[HELPER2_ID]"
