@@ -30,9 +30,13 @@ func newMeCountingServer(t *testing.T) (*testserver.Server, *atomic.Int32, *atom
 	return server, &calls, &failStatus
 }
 
+// The tests use a token of a workspace that does not serve identity/me, so the SCIM
+// /Me fallback serves the stubbed Me above and the counted calls are the ones the
+// cache keys on.
+
 func TestCachedCurrentUserEmailServesRepeatLaunchesFromCache(t *testing.T) {
 	server, calls, _ := newMeCountingServer(t)
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token-a"})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: testserver.IdentityMeNotEnabledTokenPrefix + "-token-a"})
 	require.NoError(t, err)
 
 	for range 3 {
@@ -47,9 +51,9 @@ func TestCachedCurrentUserEmailServesRepeatLaunchesFromCache(t *testing.T) {
 // same host asks Me again rather than inheriting another identity's name.
 func TestCachedCurrentUserEmailMissesForAnotherCredential(t *testing.T) {
 	server, calls, _ := newMeCountingServer(t)
-	wa, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token-a"})
+	wa, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: testserver.IdentityMeNotEnabledTokenPrefix + "-token-a"})
 	require.NoError(t, err)
-	wb, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token-b"})
+	wb, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: testserver.IdentityMeNotEnabledTokenPrefix + "-token-b"})
 	require.NoError(t, err)
 
 	_, err = cachedCurrentUserEmail(t.Context(), wa)
@@ -62,7 +66,7 @@ func TestCachedCurrentUserEmailMissesForAnotherCredential(t *testing.T) {
 // A failed Me is an error, not an entry: the next launch asks again.
 func TestCachedCurrentUserEmailDoesNotCacheFailures(t *testing.T) {
 	server, calls, failStatus := newMeCountingServer(t)
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token-c"})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: testserver.IdentityMeNotEnabledTokenPrefix + "-token-c"})
 	require.NoError(t, err)
 
 	failStatus.Store(403)
@@ -80,7 +84,7 @@ func TestCachedCurrentUserEmailDoesNotCacheFailures(t *testing.T) {
 // DATABRICKS_CACHE_ENABLED=false is the opt-out and must restore one Me per launch.
 func TestCachedCurrentUserEmailHonorsCacheDisabled(t *testing.T) {
 	server, calls, _ := newMeCountingServer(t)
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token-d"})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: testserver.IdentityMeNotEnabledTokenPrefix + "-token-d"})
 	require.NoError(t, err)
 	t.Setenv("DATABRICKS_CACHE_ENABLED", "false")
 
