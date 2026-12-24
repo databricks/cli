@@ -13,13 +13,13 @@ Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
 
 === Renaming schema1 moves volume1 and volume2, so selecting only schema1 is refused
 
->>> update_file.py databricks.yml name: myschema1 name: myschema1_renamed
+>>> update_file.py databricks.yml "name: myschema1" "name: myschema1_renamed"
 
->>> [CLI] bundle plan --select schemas.schema1
+>>> musterr [CLI] bundle plan --select schemas.schema1
 Error: renaming schemas.schema1 moves volumes.volume1, volumes.volume2 with it, but --select leaves them out; add them to --select, or deploy without --select
 
 
->>> [CLI] bundle deploy --select schemas.schema1 --auto-approve
+>>> musterr [CLI] bundle deploy --select schemas.schema1 --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Error: renaming schemas.schema1 moves volumes.volume1, volumes.volume2 with it, but --select leaves them out; add them to --select, or deploy without --select
 
@@ -27,7 +27,7 @@ Files: 2 uploaded, 0 deleted
 
 === Selecting volume1 plans the rename too, which moves volume2
 
->>> [CLI] bundle deploy --select volumes.volume1 --auto-approve
+>>> musterr [CLI] bundle deploy --select volumes.volume1 --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Error: renaming schemas.schema1 moves volumes.volume2 with it, but --select leaves it out; add it to --select, or deploy without --select
 
@@ -35,7 +35,7 @@ Files: 0 uploaded, 0 deleted
 
 === Deploying a saved full plan with --select schemas.schema1 is refused too
 
->>> [CLI] bundle deploy --plan plan.json --select schemas.schema1 --auto-approve
+>>> musterr [CLI] bundle deploy --plan plan.json --select schemas.schema1 --auto-approve
 Error: plan.json: renaming schemas.schema1 moves volumes.volume1, volumes.volume2 with it, but --select leaves them out; add them to --select, or deploy without --select
 
 

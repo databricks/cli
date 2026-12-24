@@ -11,15 +11,15 @@ print_requests.py //unity-catalog &> LOG.deploy_requests
 
 title "Renaming schema1 moves volume1 and volume2, so selecting only schema1 is refused"
 trace update_file.py databricks.yml "name: myschema1" "name: myschema1_renamed"
-musterr trace $CLI bundle plan --select schemas.schema1
-musterr trace $CLI bundle deploy --select schemas.schema1 --auto-approve
+trace musterr $CLI bundle plan --select schemas.schema1
+trace musterr $CLI bundle deploy --select schemas.schema1 --auto-approve
 
 title "Selecting volume1 plans the rename too, which moves volume2"
-musterr trace $CLI bundle deploy --select volumes.volume1 --auto-approve
+trace musterr $CLI bundle deploy --select volumes.volume1 --auto-approve
 
 title "Deploying a saved full plan with --select schemas.schema1 is refused too"
 $CLI bundle plan -o json > plan.json
-musterr trace $CLI bundle deploy --plan plan.json --select schemas.schema1 --auto-approve
+trace musterr $CLI bundle deploy --plan plan.json --select schemas.schema1 --auto-approve
 rm plan.json
 trace print_requests.py //unity-catalog
 
