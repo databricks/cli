@@ -17,7 +17,8 @@ func TestVisitClusterLibrariesPaths(t *testing.T) {
 						dyn.V(map[string]dyn.Value{"whl": dyn.V("dist/foo.whl")}),
 						dyn.V(map[string]dyn.Value{"jar": dyn.V("dist/foo.jar")}),
 						dyn.V(map[string]dyn.Value{"pypi": dyn.V(map[string]dyn.Value{"package": dyn.V("foo")})}),
-						// Visited where it is defined.
+						// Visited where it is defined. Deploying a cluster with such a library
+						// still panics in libraries.ExpandGlobReferences, as before this visitor.
 						dyn.V("${resources.clusters.cluster1.libraries[0]}"),
 						// Left for validation to report.
 						dyn.V(map[string]dyn.Value{"whl": dyn.V("")}),

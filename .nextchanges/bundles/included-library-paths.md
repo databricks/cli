@@ -1,1 +1,0 @@
-* Resolve `ai_runtime_task.code_source_path` and the `whl` and `jar` libraries of `clusters` resources relative to the file that declares them, as other paths are; in an included file they were resolved against the bundle root, so deploy uploaded a different file or failed. ([#9438](https://github.com/databricks/cli/pull/9438))
