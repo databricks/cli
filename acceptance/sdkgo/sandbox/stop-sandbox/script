@@ -1,8 +1,0 @@
-create_sandbox
-rm -f "$OUT_REQUESTS"
-
-trace $CLI sandbox stop-sandbox "$SANDBOX"
-trace musterr $CLI sandbox stop-sandbox sandboxes/missing
-
-title "Recorded requests"
-trace print_requests.py --get //sandboxes

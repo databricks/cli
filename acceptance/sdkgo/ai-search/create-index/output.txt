@@ -3,7 +3,7 @@
   "primary_key": "id",
   "index_type": "DIRECT_ACCESS",
   "direct_access_index_spec": {
-    "schema_json": "{\"id\":\"long\",\"vector\":\"array<float>\"}",
+    "schema_json": "{\"vector\":\"array<float>\",\"id\":\"long\"}",
     "embedding_vector_columns": [{"name":"vector","embedding_dimension":2}]
   }
 }
@@ -16,9 +16,9 @@
         "name": "vector"
       }
     ],
-    "schema_json": "{\"id\":\"long\",\"vector\":\"array\u003cfloat\u003e\"}"
+    "schema_json": "{\"vector\":\"array\u003cfloat\u003e\",\"id\":\"long\"}"
   },
-  "endpoint": "workspaces/1234/endpoints/search",
+  "endpoint": "search",
   "index_subtype": "HYBRID",
   "index_type": "DIRECT_ACCESS",
   "name": "workspaces/1234/endpoints/search/indexes/main.default.docs",
@@ -50,7 +50,7 @@
     "pipeline_type": "TRIGGERED",
     "source_table": "main.default.source"
   },
-  "endpoint": "workspaces/1234/endpoints/search",
+  "endpoint": "search",
   "index_subtype": "HYBRID",
   "index_type": "DELTA_SYNC",
   "name": "workspaces/1234/endpoints/search/indexes/main.default.synced",
@@ -65,7 +65,7 @@
   "primary_key": "id",
   "index_type": "DIRECT_ACCESS",
   "direct_access_index_spec": {
-    "schema_json": "{\"id\":\"long\",\"vector\":\"array<float>\"}",
+    "schema_json": "{\"vector\":\"array<float>\",\"id\":\"long\"}",
     "embedding_vector_columns": [{"name":"vector","embedding_dimension":2}]
   }
 }
@@ -73,6 +73,68 @@ Error: Index already exists: workspaces/1234/endpoints/search/indexes/main.defau
 
 >>> musterr [CLI] ai-search create-index workspaces/1234/endpoints/search id DIRECT_ACCESS --index-id docs
 Error: Expected index_id in the form catalog.schema.name
+
+=== Spark type names for the primary key
+
+>>> [CLI] ai-search create-index workspaces/1234/endpoints/search --index-id main.default.docs_int --json {
+  "primary_key": "id",
+  "index_type": "DIRECT_ACCESS",
+  "direct_access_index_spec": {
+    "schema_json": "{\"vector\":\"array<float>\",\"id\":\"int\"}",
+    "embedding_vector_columns": [{"name":"vector","embedding_dimension":2}]
+  }
+}
+{
+  "creator": "[USERNAME]",
+  "direct_access_index_spec": {
+    "embedding_vector_columns": [
+      {
+        "embedding_dimension": 2,
+        "name": "vector"
+      }
+    ],
+    "schema_json": "{\"vector\":\"array\u003cfloat\u003e\",\"id\":\"int\"}"
+  },
+  "endpoint": "search",
+  "index_subtype": "HYBRID",
+  "index_type": "DIRECT_ACCESS",
+  "name": "workspaces/1234/endpoints/search/indexes/main.default.docs_int",
+  "primary_key": "id",
+  "status": {
+    "detailed_state": "ONLINE_DIRECT_ACCESS",
+    "ready": true
+  }
+}
+
+>>> [CLI] ai-search create-index workspaces/1234/endpoints/search --index-id main.default.docs_bigint --json {
+  "primary_key": "id",
+  "index_type": "DIRECT_ACCESS",
+  "direct_access_index_spec": {
+    "schema_json": "{\"vector\":\"array<float>\",\"id\":\"bigint\"}",
+    "embedding_vector_columns": [{"name":"vector","embedding_dimension":2}]
+  }
+}
+{
+  "creator": "[USERNAME]",
+  "direct_access_index_spec": {
+    "embedding_vector_columns": [
+      {
+        "embedding_dimension": 2,
+        "name": "vector"
+      }
+    ],
+    "schema_json": "{\"vector\":\"array\u003cfloat\u003e\",\"id\":\"bigint\"}"
+  },
+  "endpoint": "search",
+  "index_subtype": "HYBRID",
+  "index_type": "DIRECT_ACCESS",
+  "name": "workspaces/1234/endpoints/search/indexes/main.default.docs_bigint",
+  "primary_key": "id",
+  "status": {
+    "detailed_state": "ONLINE_DIRECT_ACCESS",
+    "ready": true
+  }
+}
 
 === Recorded requests
 
@@ -91,7 +153,7 @@ Error: Expected index_id in the form catalog.schema.name
           "name": "vector"
         }
       ],
-      "schema_json": "{\"id\":\"long\",\"vector\":\"array<float>\"}"
+      "schema_json": "{\"vector\":\"array<float>\",\"id\":\"long\"}"
     },
     "index_subtype": "HYBRID",
     "index_type": "DIRECT_ACCESS",
@@ -133,7 +195,7 @@ Error: Expected index_id in the form catalog.schema.name
           "name": "vector"
         }
       ],
-      "schema_json": "{\"id\":\"long\",\"vector\":\"array<float>\"}"
+      "schema_json": "{\"vector\":\"array<float>\",\"id\":\"long\"}"
     },
     "index_type": "DIRECT_ACCESS",
     "primary_key": "id"
@@ -146,6 +208,46 @@ Error: Expected index_id in the form catalog.schema.name
     "index_id": "docs"
   },
   "body": {
+    "index_type": "DIRECT_ACCESS",
+    "primary_key": "id"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes",
+  "q": {
+    "index_id": "main.default.docs_int"
+  },
+  "body": {
+    "direct_access_index_spec": {
+      "embedding_vector_columns": [
+        {
+          "embedding_dimension": 2,
+          "name": "vector"
+        }
+      ],
+      "schema_json": "{\"vector\":\"array<float>\",\"id\":\"int\"}"
+    },
+    "index_type": "DIRECT_ACCESS",
+    "primary_key": "id"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes",
+  "q": {
+    "index_id": "main.default.docs_bigint"
+  },
+  "body": {
+    "direct_access_index_spec": {
+      "embedding_vector_columns": [
+        {
+          "embedding_dimension": 2,
+          "name": "vector"
+        }
+      ],
+      "schema_json": "{\"vector\":\"array<float>\",\"id\":\"bigint\"}"
+    },
     "index_type": "DIRECT_ACCESS",
     "primary_key": "id"
   }

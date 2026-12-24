@@ -277,7 +277,6 @@ type FakeWorkspace struct {
 
 	// sandboxFiles holds the filesystem of each sandbox, created on first use (see sandbox_files.go).
 	sandboxFiles     map[string]*fakeSandboxFs
-	sandboxCommands  map[string][]sandbox.Command
 	deletedSandboxes map[string]bool
 
 	softwareArtifacts map[string]fakeSoftwareArtifact
@@ -859,7 +858,6 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		MonitorPendingReads: map[string]int{},
 		DataQualityMonitors: map[string]dataquality.Monitor{},
 		Sandboxes:           map[string]sandbox.Sandbox{},
-		sandboxCommands:     map[string][]sandbox.Command{},
 		Apps:                map[string]apps.App{},
 		Catalogs:            map[string]catalog.CatalogInfo{},
 		Connections:         map[string]catalog.ConnectionInfo{},

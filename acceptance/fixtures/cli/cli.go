@@ -19,13 +19,6 @@ import (
 var Fixture = internal.Fixture{Run: run}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
-	return Build(ctx, fx, ".")
-}
-
-// Build selects the CLI for a fixture, building pkg when no override is set.
-func Build(
-	ctx context.Context, fx *internal.FixtureContext, pkg string,
-) (internal.FixtureExports, error) {
 	var cli, version string
 	var err error
 	if fx.Getenv("CMD_SERVER_URL") != "" {
@@ -45,7 +38,7 @@ func Build(
 			if fx.Getenv("CLI_GOCOVERDIR") != "" {
 				flags = append(flags, "-cover")
 			}
-			err = fx.GoBuild(ctx, filepath.Dir(fx.TestRoot), cli, nil, flags, pkg)
+			err = fx.GoBuild(ctx, filepath.Dir(fx.TestRoot), cli, nil, flags, ".")
 		}
 		if err != nil {
 			return internal.FixtureExports{}, err

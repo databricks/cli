@@ -6,7 +6,7 @@ DIRECT_SPEC='{
   "primary_key": "id",
   "index_type": "DIRECT_ACCESS",
   "direct_access_index_spec": {
-    "schema_json": "{\"id\":\"long\",\"vector\":\"array<float>\"}",
+    "schema_json": "{\"vector\":\"array<float>\",\"id\":\"long\"}",
     "embedding_vector_columns": [{"name":"vector","embedding_dimension":2}]
   }
 }'

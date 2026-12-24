@@ -12,6 +12,8 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/softwareartifacts"
 )
 
+// Artifact lookups follow the case-insensitive UC convention of the other fakes.
+// The exact error messages are local fixtures.
 type fakeSoftwareArtifact struct {
 	artifact softwareartifacts.SoftwareArtifact
 	versions map[string]softwareartifacts.SoftwareArtifactVersion

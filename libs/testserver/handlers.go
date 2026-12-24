@@ -448,10 +448,6 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.SandboxesSetState(req.Vars["sandbox_id"], sandbox.SandboxStateSandboxStateStopped)
 	})
 
-	sandboxExec := "/api/2.0/sandbox-exec/sandboxes/{sandbox_id}"
-	server.Handle("POST", sandboxExec+"/exec-sync", sandboxExecuteCommand)
-	server.Handle("GET", sandboxExec+"/commands", sandboxListCommands)
-
 	// Sandbox file APIs:
 	sandboxFiles := "/api/2.0/sandbox-files/sandboxes/{sandbox_id}"
 	server.Handle("PUT", sandboxFiles+"/content", func(req Request) any {

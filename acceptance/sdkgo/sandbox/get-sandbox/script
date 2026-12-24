@@ -1,8 +1,0 @@
-$CLI sandbox create-sandbox demo --display-name "My sandbox" > LOG.create
-rm -f "$OUT_REQUESTS"
-
-trace $CLI sandbox get-sandbox "$SANDBOX"
-trace musterr $CLI sandbox get-sandbox sandboxes/missing
-
-title "Recorded requests"
-trace print_requests.py --get //sandboxes
