@@ -1,1 +1,5 @@
 RecordRequests = true
+
+# Fault mode: feedback is sent with one attempt on purpose (libs/telemetry/logger.go, newAPIClient),
+# so a failed attempt is reported.
+FaultSkip = ["POST /telemetry-ext"]

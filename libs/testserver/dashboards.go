@@ -106,6 +106,7 @@ func (s *FakeWorkspace) DashboardList(req Request) Response {
 		if !showTrashed && d.LifecycleState == dashboards.LifecycleStateTrashed {
 			continue
 		}
+		// Lakeview lists only summary fields, even when the view is omitted.
 		items = append(items, dashboards.Dashboard{
 			DashboardId:    d.DashboardId,
 			CreateTime:     d.CreateTime,

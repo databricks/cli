@@ -201,7 +201,7 @@ func (p *migrationProject) listFiles(req Request) Response {
 	if size <= 0 {
 		size = 500
 	}
-	page, token, invalid := pageAtOffset(req, files, min(size, len(files)))
+	page, token, invalid := pageAtOffset(req, files, size)
 	if invalid != nil {
 		return *invalid
 	}
@@ -279,6 +279,7 @@ func (p *migrationProject) convert(req Request) Response {
 		file.Status = "FILE_STATUS_IN_PROGRESS"
 		p.files[file.Name] = file
 	}
+	// Only the source dialect and target framework stay locked after conversion.
 	p.ChangesLocked = true
 	p.UpdateTime = nowTime()
 	name := fmt.Sprintf("%s/operations/%d", p.Name, len(p.operations)+1)

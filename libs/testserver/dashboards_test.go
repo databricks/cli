@@ -54,3 +54,44 @@ func TestTrashedDashboardCannotBeUpdatedOrPublished(t *testing.T) {
 	req.Body = []byte("{}")
 	assert.Equal(t, http.StatusNotFound, w.DashboardPublish(req).StatusCode)
 }
+
+func TestDashboardSubscribeOtherUsersAndDestinations(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		subscriber string
+	}{
+		{
+			name:       "another user",
+			subscriber: `{"user_subscriber":{"user_id":1000012346}}`,
+		},
+		{
+			name:       "notification destination",
+			subscriber: `{"destination_subscriber":{"destination_id":"alerts"}}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := NewFakeWorkspace("https://workspace.test", "dbapi123")
+			schedule := dashboardSchedule{
+				DashboardId:   "sales",
+				ScheduleId:    "daily",
+				subscriptions: map[string]dashboards.Subscription{},
+			}
+			req := Request{
+				Workspace: w,
+				Body:      []byte(`{"subscriber":` + tc.subscriber + `}`),
+			}
+
+			w.PublishedDashboards["sales"] = publishedDashboard{}
+			assert.Equal(t, http.StatusForbidden, schedule.subscribe(req).StatusCode)
+			assert.Empty(t, schedule.subscriptions)
+
+			w.PublishedDashboards["sales"] = publishedDashboard{
+				EmbedCredentials: true,
+			}
+			created := schedule.subscribe(req)
+			require.Zero(t, created.StatusCode)
+			assert.Equal(t, created, schedule.subscribe(req))
+			assert.Len(t, schedule.subscriptions, 1)
+		})
+	}
+}

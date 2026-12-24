@@ -1,0 +1,43 @@
+# The legacy SDK includes volatile response and request headers in its report.
+[[Repls]]
+Old = '(Date|Traceparent|User-Agent): [^\n]+'
+New = '$1: (redacted)'
+
+[[Repls]]
+Old = 'Host: \n'
+New = "Host:\n"
+
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/array"
+Response.Body = '{"config":[]}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/string"
+Response.Body = '{"config":"x"}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/flag"
+Response.Body = '{"config":{"slack":{"url_set":"true"}}}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/top"
+Response.Body = '[]'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations"
+Response.Body = '{"results":{}}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "POST /api/2.0/notification-destinations"
+Response.Body = '{"config":[]}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "PATCH /api/2.0/notification-destinations/bad"
+Response.Body = '{"config":[]}'
+Response.Headers = { "Content-Type" = ["application/json"] }
