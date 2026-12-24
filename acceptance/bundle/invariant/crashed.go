@@ -47,17 +47,21 @@ func CrashedCreate(v Variant) {
 }
 
 // CrashedUpdate is CrashedCreate for a second deploy that drops the fields tagged "# CAN_REMOVE"
-// (StripCanRemoveLines). Configs that tag none skip.
+// (StripCanRemoveLines). Configs that tag none skip. The second deploy must plan an update: a plan
+// of only skips would leave no update to crash, and a recreate isn't one.
 func CrashedUpdate(v Variant) {
 	if !strings.Contains(readConfig(v), "# CAN_REMOVE") {
 		v.T().Skip("the config tags no field # CAN_REMOVE")
 	}
-	runCrashed(v, StripCanRemoveLines)
+	runCrashed(v, func(v Variant) {
+		writeConfig(v, StripCanRemoveLines(readConfig(v)))
+		VerifyUpdate(v)
+	})
 }
 
-// runCrashed crashes the first deploy, or with second set, deploys the config and crashes the deploy
-// of second(config), whose cuts all replay the whole first deploy.
-func runCrashed(v Variant, second func(config string) string) {
+// runCrashed crashes the first deploy, or with second set, deploys the config, calls second to change
+// it and crashes the deploy of the changed config, whose cuts all replay the whole first deploy.
+func runCrashed(v Variant, second func(v Variant)) {
 	t := v.T()
 	if !v.InProcess() {
 		t.Skip("the crashed suites need the in-process CLI: its WAL and fake servers are in memory")
@@ -71,7 +75,7 @@ func runCrashed(v Variant, second func(config string) string) {
 	reference := newEnd()
 	if second != nil {
 		deployAndNote(v, reference)
-		writeConfig(v, second(readConfig(v)))
+		second(v)
 	}
 	timeline := recordTimeline(v, ws)
 
