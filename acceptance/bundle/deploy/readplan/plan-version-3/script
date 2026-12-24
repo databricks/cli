@@ -7,6 +7,6 @@ trace print_requests.py --get //jobs | nostamp | contains.py "POST"
 
 # A plan older than the oldest version this CLI reads is refused before it is applied.
 $CLI bundle plan -o json | jq '.plan_version = 2' > tmp.plan_v2.json
-musterr trace $CLI bundle deploy --plan tmp.plan_v2.json
+trace musterr $CLI bundle deploy --plan tmp.plan_v2.json
 
 trace $CLI bundle destroy --auto-approve

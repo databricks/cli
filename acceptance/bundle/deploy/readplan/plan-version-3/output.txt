@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan_version = 3 | .plan["resources.secrets.secret"].new_state.value.value = "stale-plaintext"' > tmp.plan_v3.json
 
 >>> [CLI] bundle deploy --plan tmp.plan_v3.json
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
@@ -21,7 +21,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> print_requests.py --get //jobs
+>>> print_requests.py --get //jobs | nostamp | contains.py "POST"
 {
   "method": "POST",
   "path": "/api/2.2/jobs/create",
@@ -40,7 +40,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle deploy --plan tmp.plan_v2.json
+>>> musterr [CLI] bundle deploy --plan tmp.plan_v2.json
 Error: plan version mismatch: plan has version 2 (generated with CLI "[CLI_VERSION]"), but current version is 4
 
 
