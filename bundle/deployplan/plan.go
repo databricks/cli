@@ -359,8 +359,8 @@ const (
 	// apply_policy_default_values set. ReasonDetails names the policy and the element kind:
 	// "policy [fixed|default] [key=<name>] [id=<policy id>]", where the kind is left out when
 	// the value's parts come from several kinds or from backend defaults, key is the policy's
-	// name in the bundle when the bundle manages it, and id is left out for a policy this
-	// deploy creates.
+	// name in the bundle when the bundle manages it, and id is left out while the spec's
+	// policy_id is an unresolved reference, such as for a policy this deploy creates.
 	ReasonSetByPolicy = "set_by_policy"
 	// ReasonImmutableBackendValue: an immutable (recreate_on_changes) field the config never
 	// set but the backend populated (old and new nil, remote set). It is left in place rather
