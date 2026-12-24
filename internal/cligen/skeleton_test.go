@@ -86,9 +86,12 @@ func TestRenderSkeletonOutputOnlyListsOutputOnlyFields(t *testing.T) {
 			"path":        {Description: "Output only. The full resource path of the widget."},
 			"secret_set":  {Description: "[Output-Only] Whether the secret is set."},
 			"kind":        {Description: "[Output-only] The kind of the widget."},
+			"snapshot":    {Description: "Read-only state of the widget at the time it ran."},
+			"paused":      {Description: "Read only field that indicates whether the widget is paused."},
 		}},
 		"testpkg.CreateWidgetRequest": {Fields: map[string]*clijson.SchemaFieldJSON{
-			"widget": {Description: "Output-only fields are ignored."},
+			"widget":    {Description: "Output-only fields are ignored."},
+			"read_only": {Description: "Whether the widget is read only."},
 		}},
 		"testpkg.Settable": {Fields: map[string]*clijson.SchemaFieldJSON{
 			"value": {Behaviors: []string{"OPTIONAL"}},
@@ -97,7 +100,7 @@ func TestRenderSkeletonOutputOnlyListsOutputOnlyFields(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Contains(t, string(src), "package root\n")
-	assert.Contains(t, string(src), `"testpkg.Widget": {"id", "kind", "path", "secret_set", "update_time"},`)
+	assert.Contains(t, string(src), `"testpkg.Widget": {"id", "kind", "path", "paused", "secret_set", "snapshot", "update_time"},`)
 	assert.NotContains(t, string(src), "testpkg.Settable")
 	assert.NotContains(t, string(src), "testpkg.CreateWidgetRequest")
 }

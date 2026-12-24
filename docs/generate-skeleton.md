@@ -4,6 +4,8 @@ Commands with a generated `--json` request-body option also accept
 `--generate-skeleton[=full|required]`. It prints a fillable JSON body to standard
 output and exits without authentication, API requests, or AI tools installation.
 You do not need a profile, workspace, account, or positional arguments.
+The hand-maintained `users`, `groups` and `service-principals` commands
+(workspace and account) and `secrets put-secret` do not have this option.
 
 ```sh
 databricks vector-search-endpoints create-endpoint --generate-skeleton

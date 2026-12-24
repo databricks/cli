@@ -15,14 +15,15 @@ import (
 const skeletonOutputOnlyFile = "cmd/root/skeleton_output_only.go"
 
 // outputOnlyDescription matches a description that starts by marking its field
-// output-only ("Output only.", "[Output-Only]"), but not one such as "Output-only
-// fields are ignored.", which describes a field the caller sets.
-var outputOnlyDescription = regexp.MustCompile(`(?i)^(output[- ]only\.|\[output[- ]only\])`)
+// output-only ("Output only.", "[Output-Only]") or read-only ("Read-only state",
+// "Read only field"), but not one such as "Output-only fields are ignored.", which
+// describes a field the caller sets.
+var outputOnlyDescription = regexp.MustCompile(`(?i)^(output[- ]only\.|\[output[- ]only\]|read[- ]only\b)`)
 
 // isSkeletonOutputOnly reports whether only the service sets a field. Some fields
 // lack the OUTPUT_ONLY behavior but say so in their description, such as the
-// resource name of most postgres types and the *_set flags of notification
-// destination configs.
+// resource name of most postgres types, the *_set flags of notification
+// destination configs and the git_snapshot of a job's git source.
 func isSkeletonOutputOnly(field *clijson.SchemaFieldJSON) bool {
 	return slices.Contains(field.Behaviors, "OUTPUT_ONLY") ||
 		outputOnlyDescription.MatchString(strings.TrimSpace(field.Description))

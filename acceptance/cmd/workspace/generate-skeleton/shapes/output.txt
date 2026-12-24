@@ -110,6 +110,9 @@ json.tasks[0].for_each_task.task.task_key = "";
 >>> [CLI] notification-destinations create --generate-skeleton=full | jq -c .config.generic_webhook
 {"password":"","url":"","username":""}
 
+>>> [CLI] jobs create --generate-skeleton=full | jq -c '.git_source | keys'
+["git_branch","git_commit","git_provider","git_tag","git_url","job_source","sparse_checkout"]
+
 === No requests were made
 
 >>> test ! -s "[OUTPUT_DIR]/out.requests.txt"
