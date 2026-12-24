@@ -36,10 +36,26 @@ func (c configureGenieSpaceSerializedSpace) Apply(_ context.Context, b *bundle.B
 		ssPath := structpath.NewPath(nil, "resources", "genie_spaces", name, serializedSpaceFieldName)
 
 		if g.FilePath != "" {
+			resourcePath := structpath.NewPath(nil, "resources", "genie_spaces", name)
+			if g.SerializedSpace == nil {
+				contents, err := b.SyncRoot.ReadFile(g.FilePath)
+				if err != nil {
+					return diags.Extend(diag.FromErr(fmt.Errorf("failed to read serialized genie space from file_path %s: %w", g.FilePath, err)))
+				}
+				if err := b.Config.Set(ssPath, string(contents)); err != nil {
+					return diags.Extend(diag.FromErr(err))
+				}
+				b.MarkResourceFileLoaded(resourcePath.String(), g.FilePath)
+				continue
+			}
+
 			// file_path and serialized_space are two ways to provide the same
 			// content. Accepting both is ambiguous, so reject it instead of
-			// silently picking one.
-			if g.SerializedSpace != nil {
+			// silently picking one. Content an earlier pass loaded from this
+			// file_path is not a conflict: a Python mutator updated the resource,
+			// and may have edited the content, so it is normalized as inline below.
+			loaded, wasLoaded := b.ResourceFileLoaded(resourcePath.String())
+			if !wasLoaded {
 				diags = diags.Append(diag.Diagnostic{
 					Severity:  diag.Error,
 					Summary:   "both file_path and serialized_space are set; specify only one",
@@ -47,14 +63,16 @@ func (c configureGenieSpaceSerializedSpace) Apply(_ context.Context, b *bundle.B
 				})
 				continue
 			}
-			contents, err := b.SyncRoot.ReadFile(g.FilePath)
-			if err != nil {
-				return diags.Extend(diag.FromErr(fmt.Errorf("failed to read serialized genie space from file_path %s: %w", g.FilePath, err)))
+			// The content may be the old file's or the mutator's own, so it is
+			// neither kept nor replaced without the user saying which.
+			if loaded != g.FilePath {
+				diags = diags.Append(diag.Diagnostic{
+					Severity:  diag.Error,
+					Summary:   mutator.FilePathChangedSummary(loaded, g.FilePath, "serialized_space"),
+					Locations: b.Config.GetLocationsOfExact(structpath.NewStringKey(resourcePath, filePathFieldName)),
+				})
+				continue
 			}
-			if err := b.Config.Set(ssPath, string(contents)); err != nil {
-				return diags.Extend(diag.FromErr(err))
-			}
-			continue
 		}
 
 		// Marshal an inline structured serialized_space to a JSON string so

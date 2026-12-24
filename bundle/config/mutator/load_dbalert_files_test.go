@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -12,7 +13,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -279,15 +280,12 @@ func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
 				tt.mutate(a)
 			})
 			if tt.keepOnly != nil {
-				bundletest.Mutate(t, b, func(v dyn.Value) (dyn.Value, error) {
-					return dyn.MapByPath(v, dyn.MustPathFromString("resources.alerts.my_alert"), func(_ dyn.Path, a dyn.Value) (dyn.Value, error) {
-						kept := map[string]dyn.Value{}
-						for _, k := range tt.keepOnly {
-							kept[k] = a.Get(k)
-						}
-						return dyn.V(kept), nil
-					})
-				})
+				alertPath := structpath.NewPath(nil, "resources", "alerts", "my_alert")
+				for k := range b.Config.View().Lookup(alertPath).MapItems() {
+					if !slices.Contains(tt.keepOnly, k) {
+						require.NoError(t, b.Config.Delete(structpath.NewStringKey(alertPath, k)))
+					}
+				}
 			}
 			diags := bundle.Apply(t.Context(), b, mutator.LoadDBAlertFiles())
 
@@ -301,7 +299,14 @@ func TestLoadDBAlertFilesAfterPythonMutator(t *testing.T) {
 			assert.Equal(t, tt.wantQuery, alert.QueryText)
 			assert.Equal(t, tt.wantDesc, alert.CustomDescription)
 			assert.Equal(t, tt.wantParent, alert.ParentPath)
-			assert.Equal(t, tt.wantRunAs, alert.RunAs)
+			// Reading the file lists its fields in ForceSendFields; a non-empty field is
+			// sent either way, so compare the fields.
+			if tt.wantRunAs == nil {
+				assert.Nil(t, alert.RunAs)
+			} else if assert.NotNil(t, alert.RunAs) {
+				assert.Equal(t, tt.wantRunAs.UserName, alert.RunAs.UserName)
+				assert.Equal(t, tt.wantRunAs.ServicePrincipalName, alert.RunAs.ServicePrincipalName)
+			}
 			assert.Equal(t, tt.wantPause, alert.Schedule.PauseStatus)
 		})
 	}
