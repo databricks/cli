@@ -210,8 +210,8 @@ func TestRecordingSurvivesHandlerPanic(t *testing.T) {
 	}
 	requests := c.workspace().Recording().Requests
 	require.Len(t, requests, 3)
-	assert.Equal(t, "/test/panic", requests[1].URI)
-	assert.Equal(t, 0, requests[1].StatusCode)
+	assert.Equal(t, "/test/panic", requests[1].Path)
+	assert.Equal(t, 0, requests[1].Status)
 }
 
 // TestReplayHookClockOffset checks that a request a hook sends is recorded with the hook's clock
@@ -235,7 +235,7 @@ func TestReplayHookClockOffset(t *testing.T) {
 	rec := c.workspace().Recording()
 	var uris []string
 	for _, r := range rec.Requests {
-		uris = append(uris, r.URI)
+		uris = append(uris, r.Path)
 	}
 	// The hook is set on the server, not the workspace, so its own request is not recorded.
 	assert.Equal(t, []string{"/api/2.0/mlflow/experiments/create", "/api/2.2/jobs/create", "/api/2.0/mlflow/runs/create"}, uris)

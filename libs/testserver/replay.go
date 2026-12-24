@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/databricks/cli/libs/httptransport"
 )
 
 // Recording is every request a recorded workspace handled, in the order its handlers ran (see
@@ -25,24 +28,6 @@ type Recording struct {
 	// Seed starts the workspace's clock and random stream (see seededIDs).
 	Seed     int64
 	Requests []RecordedRequest
-}
-
-// RecordedRequest is one request a recorded workspace's handler ran for, and what it answered.
-type RecordedRequest struct {
-	// Seq numbers the requests from 1.
-	Seq int
-	// Host is WorkspaceHost or the name AddHost gave the host the request went to.
-	Host string
-	// Method, URI (path and query), Headers and Body are the request as the handler saw it.
-	Method  string
-	URI     string
-	Headers http.Header
-	Body    []byte
-	// ClockOffsetMs is the shift of a request a hook sent (see Request.nowMilli).
-	ClockOffsetMs int64
-
-	StatusCode   int
-	ResponseBody []byte
 }
 
 // recorder records a workspace's requests. Its lock is held while a handler runs, so that the
@@ -110,17 +95,20 @@ func (s *FakeWorkspace) record(host string, request *Request) func(EncodedRespon
 	offset, _ := request.Context.Value(clockOffsetKey{}).(int64)
 	index := len(rec.requests)
 	rec.requests = append(rec.requests, RecordedRequest{
+		Key:           request.Method + " " + request.URL.Path,
+		Method:        request.Method,
+		Path:          request.URL.Path,
+		Query:         request.URL.Query(),
+		Body:          bytes.Clone(request.Body),
+		Resource:      request.Headers.Get(httptransport.ResourceKeyHeader),
 		Seq:           index + 1,
 		Host:          host,
-		Method:        request.Method,
-		URI:           request.URL.RequestURI(),
 		Headers:       request.Headers.Clone(),
-		Body:          bytes.Clone(request.Body),
 		ClockOffsetMs: offset,
 	})
 	return func(resp EncodedResponse) {
-		rec.requests[index].StatusCode = resp.StatusCode
-		rec.requests[index].ResponseBody = bytes.Clone(resp.Body)
+		rec.requests[index].Status = resp.StatusCode
+		rec.requests[index].Response = bytes.Clone(resp.Body)
 		rec.mu.Unlock()
 	}
 }
@@ -158,7 +146,7 @@ func (s *Server) Replay(ctx context.Context, rec Recording, k int) (*FakeWorkspa
 	transport := s.RoundTripper()
 	for _, recorded := range rec.Requests[:k] {
 		if err := s.replayRequest(ctx, transport, recorded); err != nil {
-			return ws, fmt.Errorf("replay: request %d, %s %s: %w", recorded.Seq, recorded.Method, recorded.URI, err)
+			return ws, fmt.Errorf("replay: request %d, %s %s: %w", recorded.Seq, recorded.Method, recorded.Path, err)
 		}
 	}
 	return ws, nil
@@ -175,7 +163,8 @@ func (s *Server) replayRequest(ctx context.Context, transport http.RoundTripper,
 	if recorded.ClockOffsetMs != 0 {
 		ctx = context.WithValue(ctx, clockOffsetKey{}, recorded.ClockOffsetMs)
 	}
-	req, err := http.NewRequestWithContext(ctx, recorded.Method, base+recorded.URI, bytes.NewReader(recorded.Body))
+	uri := (&url.URL{Path: recorded.Path, RawQuery: recorded.Query.Encode()}).RequestURI()
+	req, err := http.NewRequestWithContext(ctx, recorded.Method, base+uri, bytes.NewReader(recorded.Body))
 	if err != nil {
 		return err
 	}
@@ -189,8 +178,8 @@ func (s *Server) replayRequest(ctx context.Context, transport http.RoundTripper,
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode != recorded.StatusCode || !bytes.Equal(body, recorded.ResponseBody) {
-		return fmt.Errorf("answered %d %s, recorded %d %s", resp.StatusCode, body, recorded.StatusCode, recorded.ResponseBody)
+	if resp.StatusCode != recorded.Status || !bytes.Equal(body, recorded.Response) {
+		return fmt.Errorf("answered %d %s, recorded %d %s", resp.StatusCode, body, recorded.Status, recorded.Response)
 	}
 	return nil
 }
