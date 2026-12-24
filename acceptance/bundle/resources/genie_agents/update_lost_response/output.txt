@@ -124,7 +124,7 @@ Verified complete metadata and definition, original-CAS recorded requests, and t
 >>> verify_no_drift.py "LOG.next-plan-503.json"
 Fresh etag persisted; complete metadata and definition match; next plan is clean.
 
->>> [CLI] bundle destroy --auto-approve || cleanup_status=0
+>>> [CLI] bundle destroy --auto-approve || cleanup_status=$?
 The following resources will be deleted:
   delete resources.genie_agents.agent1
 

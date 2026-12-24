@@ -39,4 +39,4 @@ To get started, refer to the project README.md file and the documentation at htt
 
 >>> [CLI] bundle validate --output json | jq "pick(.resources)" > ../enable_pydabs=no
 
->>> diff -Naur enable_pydabs=yes enable_pydabs=no || diff_status=0
+>>> diff -Naur enable_pydabs=yes enable_pydabs=no || diff_status=$?

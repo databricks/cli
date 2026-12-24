@@ -23,7 +23,7 @@ databricks-b
 
 === the user can still remove what the failed install left
 
->>> [CLI] aitools uninstall --scope=global || uninstall_code=0
+>>> [CLI] aitools uninstall --scope=global || uninstall_code=$?
 Uninstalled 2 skills.
 uninstall exit code: 0
 

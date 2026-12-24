@@ -16,10 +16,10 @@ var groupRedirect = regexp.MustCompile(`(^|[^0-9&])(\d?>>?|&>>?)\s*[^&\s]|[^&]&\
 // assignOrAbort matches the inside of a ${...} expansion that assigns a variable or aborts.
 var assignOrAbort = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?:?[=?]`)
 
-// traceCommand matches a line that starts a trace command.
 // runsString matches commands whose string arguments run as shell code.
 var runsString = regexp.MustCompile(`(^|[^A-Za-z0-9_.-])((trap|eval)|(bash|sh|zsh)([ \t]+-[A-Za-z]+)*[ \t]+-[A-Za-z]*c[A-Za-z]*)[ \t]`)
 
+// traceCommand matches a line that starts a trace command.
 var traceCommand = regexp.MustCompile(`^[ \t]*trace[ \t]`)
 
 // RewriteTraceLines prepares a test script for the trace helper in acceptance/script.prepare.
@@ -355,7 +355,10 @@ func (r *scanResult) variable(text string) int {
 		r.writeCode(text[:n])
 		r.header.WriteString("${" + text[1:n] + `-\` + text[:n] + "}")
 		return n
-	case isDigit(c) || c == '#' || c == '?' || c == '*':
+	case c == '?':
+		// The header prints before the command runs, so $? there is the previous command's status.
+		return r.literal(text, 2)
+	case isDigit(c) || c == '#' || c == '*':
 		r.writeCode(text[:2])
 		r.header.WriteString("${" + text[1:2] + `-\` + text[:2] + "}")
 		return 2

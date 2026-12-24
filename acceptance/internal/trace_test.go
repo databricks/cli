@@ -34,6 +34,11 @@ func TestRewriteTraceLines(t *testing.T) {
 			want: `_trace_line "echo ${name-\$name} ${1-\$1} \"${*-\$@}\" \"${list[*]}\"" echo ${name} $1 "$@" "${list[@]}"`,
 		},
 		{
+			name: "$? is printed as written, since the header prints before the command runs",
+			in:   "trace false || code=$?",
+			want: "_trace_line \"false || code=\\$?\" false || code=$?",
+		},
+		{
 			name: "other ${...} forms, dynamic variables and arithmetic are printed as written",
 			in:   `trace echo ${#list} ${x:-d} ${x/a/b} $RANDOM ${SECONDS} $((i++)) $'it\'s'`,
 			want: `_trace_line "echo \${#list} \${x:-d} \${x/a/b} \$RANDOM \${SECONDS} \$((i++)) \$'it\\'s'" echo ${#list} ${x:-d} ${x/a/b} $RANDOM ${SECONDS} $((i++)) $'it\'s'`,

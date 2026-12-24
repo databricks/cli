@@ -52,7 +52,7 @@ Verified normalized draft, metadata, persisted fresh etag, and exactly one match
 >>> verify_no_drift.py "LOG.next-plan-503.json"
 Fresh etag persisted; normalized draft and publication match; next plan is clean.
 
->>> [CLI] bundle destroy --auto-approve || cleanup_status=0
+>>> [CLI] bundle destroy --auto-approve || cleanup_status=$?
 The following resources will be deleted:
   delete resources.dashboards.dashboard1
 
