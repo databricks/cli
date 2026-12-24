@@ -1,0 +1,9 @@
+setup_parser
+append_version
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakewatch delete-parser "$PARSER"
+trace musterr $CLI lakewatch delete-parser "$PARSER"
+
+title "Recorded requests"
+trace print_requests.py --get //lakewatch
