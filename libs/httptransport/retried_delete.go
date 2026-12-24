@@ -70,6 +70,13 @@ func Unwrap(rt http.RoundTripper) http.RoundTripper {
 		return &readRetrier{cfg: t.cfg, base: Unwrap(t.base)}
 	case *retriedDeleteTransport:
 		return t.base
+	case *resourceKeyTransport:
+		// A nil base is the default transport picked per request; keep it nil for the caller.
+		base := Unwrap(t.base)
+		if base == nil {
+			return nil
+		}
+		return &resourceKeyTransport{base: base}
 	}
 	return rt
 }

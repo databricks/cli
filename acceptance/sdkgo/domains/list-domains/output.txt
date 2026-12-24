@@ -1,0 +1,67 @@
+
+>>> [CLI] domains list-domains --page-size 1 -o json
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "domain_id": "orders",
+    "name": "domains/orders",
+    "parent_domain_id": "sales",
+    "tag_key": "orders",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "domain_id": "sales",
+    "name": "domains/sales",
+    "tag_key": "sales",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> [CLI] domains list-domains --parent-domain-id sales
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "domain_id": "orders",
+    "name": "domains/orders",
+    "parent_domain_id": "sales",
+    "tag_key": "orders",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> musterr [CLI] domains list-domains --page-size 1001
+Error: page_size must be between 1 and 1000.
+
+=== Recorded requests
+
+>>> print_requests.py --get //domains
+{
+  "method": "GET",
+  "path": "/api/2.0/domains",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/domains",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/domains",
+  "q": {
+    "parent_domain_id": "sales"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/domains",
+  "q": {
+    "page_size": "1001"
+  }
+}
