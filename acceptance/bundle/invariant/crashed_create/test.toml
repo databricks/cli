@@ -20,7 +20,6 @@ EnvMatrixExclude.create_not_recorded_apps = [
   "INPUT_CONFIG=app_lifecycle_ref.yml.tmpl",
   "INPUT_CONFIG=app_thumbnail.yml.tmpl",
   "SUBTEST=apps.*/write-apps",
-  "SUBTEST=apps.*/write-apps-thumbnail",
 ]
 EnvMatrixExclude.create_not_recorded_catalogs = [
   "INPUT_CONFIG=catalog.yml.tmpl",
