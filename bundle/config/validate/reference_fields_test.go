@@ -124,3 +124,48 @@ resources:
 	assert.Contains(t, diags[0].Summary, "${resources.jobs.gone.id} refers to resources.jobs.gone, which is not defined")
 	assert.NotEmpty(t, diags[0].Locations)
 }
+
+// After the build, secret scope ACLs and, with the python wheel wrapper, job task libraries no
+// longer line up with their locations in the files, so plan and deploy report references in them
+// without one; the other references keep theirs.
+func TestPlanReferencesAfterBuildOmitsReorderedLocations(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+experimental:
+  python_wheel_wrapper: true
+resources:
+  secret_scopes:
+    s:
+      name: s
+      permissions:
+        - {level: READ, user_name: "${resources.jobs.gone.name}"}
+  jobs:
+    a:
+      name: "${resources.jobs.gone.name}"
+      tasks:
+        - task_key: t
+          notebook_task: {notebook_path: /n}
+          libraries: [{pypi: {package: "${resources.jobs.gone.name}"}}]
+`))
+	require.Empty(t, diags)
+
+	for _, afterBuild := range []bool{false, true} {
+		b := &bundle.Bundle{Config: *root}
+		m := PlanReferences()
+		if afterBuild {
+			m = PlanReferencesAfterBuild()
+		}
+		located := map[string]bool{}
+		for _, d := range m.Apply(t.Context(), b) {
+			require.Equal(t, diag.Error, d.Severity, d.Summary)
+			for _, p := range d.Paths {
+				located[p.String()] = len(d.Locations) > 0
+			}
+		}
+		want := map[string]bool{"resources.jobs.a.name": true}
+		if !afterBuild {
+			want["resources.secret_scopes.s.permissions[0].user_name"] = true
+			want["resources.jobs.a.tasks[0].libraries[0].pypi.package"] = true
+		}
+		assert.Equal(t, want, located, "afterBuild=%v", afterBuild)
+	}
+}

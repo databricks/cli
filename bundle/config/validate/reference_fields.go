@@ -28,7 +28,9 @@ type planReferences struct {
 // references between resources and in lifecycle.depends_on: a dependency cycle, references to
 // resource fields that do not exist, such as ${resources.volumes.bar.non_existent}, and references
 // to resources that are not in the config (for plan and deploy, also to resources removed from it
-// and planned for deletion). The plan rejects them too, but only after deploy has uploaded the
+// and planned for deletion). Without the state, validate only warns when all of those read the id:
+// it cannot tell a resource that was never defined from one still deployed, whose id references a
+// deploy with --select accepts. The plan rejects them too, but only after deploy has uploaded the
 // files. All checks share one offline plan (see direct.PlanOffline).
 func PlanReferences() bundle.ReadOnlyMutator {
 	return &planReferences{}
@@ -61,10 +63,7 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 	plan := direct.PlanOffline(ctx, &b.Config, db)
 
 	// Before DetectDependencyCycle, which drops the edges to missing resources from the plan.
-	missing, err := direct.FindMissingReferenceTargets(&b.Config, plan)
-	if err != nil {
-		return diag.FromErr(err)
-	}
+	missing := direct.FindMissingReferenceTargets(&b.Config, plan)
 
 	found, err := direct.FindUnknownReferenceFields(&b.Config, plan)
 	if err != nil {
@@ -110,13 +109,31 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 			summary += fmt.Sprintf("; plan and deploy fail on it unless %s is still deployed and --select leaves %s out", f.Target, f.Node)
 		}
 		d := diag.Diagnostics{{Severity: severity, Summary: summary}}
-		if len(f.Path) > 0 {
+		if len(f.Path) > 0 && (!m.afterBuild || !reorderedByBuild(b, f.Path)) {
 			d[0].Locations = f.Value.Locations()
 			d[0].Paths = dyn.ToStructPaths(f.Path)
 		}
 		diags = append(diags, d...)
 	}
 	return diags
+}
+
+// reorderedByBuild reports whether path is in a list that a step before the plan rebuilds from the
+// typed config, so its entries no longer line up with their locations in the files: secret scope
+// ACLs (SecretScopeFixups deduplicates and sorts them) and, with the python wheel wrapper, job task
+// libraries (the wrapper drops the wheel libraries of the tasks it wraps).
+func reorderedByBuild(b *bundle.Bundle, path dyn.Path) bool {
+	if len(path) < 4 || path[0].Key() != "resources" {
+		return false
+	}
+	switch path[1].Key() {
+	case "secret_scopes":
+		return path[3].Key() == "permissions"
+	case "jobs":
+		wrapper := b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.PythonWheelWrapper)
+		return wrapper && len(path) >= 6 && path[3].Key() == "tasks" && path[5].Key() == "libraries"
+	}
+	return false
 }
 
 // referencesToDeletedAfterSelect returns the id references to deleted resources in missing that

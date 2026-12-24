@@ -88,8 +88,7 @@ resources:
 	require.Empty(t, diags)
 	db := &dstate.Database{State: map[string]dstate.ResourceEntry{"resources.jobs.gone": {ID: "1"}}}
 
-	found, err := FindMissingReferenceTargets(root, PlanOffline(t.Context(), root, db))
-	require.NoError(t, err)
+	found := FindMissingReferenceTargets(root, PlanOffline(t.Context(), root, db))
 	var got []string
 	for _, f := range found {
 		got = append(got, f.Path.String()+" -> "+f.Target)
@@ -115,8 +114,7 @@ resources:
 	require.Empty(t, diags)
 	db := &dstate.Database{State: map[string]dstate.ResourceEntry{"resources.jobs.gone": {ID: "1"}}}
 
-	found, err := FindMissingReferenceTargets(root, PlanOffline(t.Context(), root, db))
-	require.NoError(t, err)
+	found := FindMissingReferenceTargets(root, PlanOffline(t.Context(), root, db))
 	require.Len(t, found, 1)
 	assert.False(t, found[0].FailsPlan())
 	assert.Equal(t, "resources.jobs.by_id.name", found[0].Path.String())
@@ -137,8 +135,7 @@ resources:
 `))
 	require.Empty(t, diags)
 
-	found, err := FindMissingReferenceTargets(root, PlanOffline(t.Context(), root, nil))
-	require.NoError(t, err)
+	found := FindMissingReferenceTargets(root, PlanOffline(t.Context(), root, nil))
 	var got []string
 	for _, f := range found {
 		got = append(got, f.Path.String())
