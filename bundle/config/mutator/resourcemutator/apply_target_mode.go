@@ -5,9 +5,9 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/walk"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type applyTargetMode struct{}
@@ -73,9 +73,9 @@ func (m *applyTargetMode) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 }
 
 // isNamePrefixSet reports whether presets.name_prefix has a value: non-empty, or written
-// as "" (directly or through a variable that resolves to ""). An absent or null
-// name_prefix is not set. Presets has no ForceSendFields, so a written "" is recognized
-// only by its location.
+// as "" (directly or through a variable that resolves to ""), which ForceSendFields
+// records. An absent or null name_prefix is not set.
 func isNamePrefixSet(b *bundle.Bundle) bool {
-	return b.Config.Presets.NamePrefix != "" || len(b.Config.GetLocationsOfExact(structpath.NewPath(nil, "presets", "name_prefix"))) > 0
+	p := b.Config.Presets
+	return p.NamePrefix != "" || walk.Forced(p.ForceSendFields, "NamePrefix")
 }
