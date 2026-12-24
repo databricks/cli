@@ -113,8 +113,10 @@ type MissingReferenceTarget struct {
 	Value dyn.Value
 	Path  dyn.Path
 
-	// ID is set when the reference reads the target's id.
-	ID bool
+	// ID is set when the reference reads the target's id, and Deleted when the target is planned
+	// for deletion.
+	ID      bool
+	Deleted bool
 
 	// Err is the plan's error for the reference.
 	Err error
@@ -126,18 +128,18 @@ type MissingReferenceTarget struct {
 // an offline plan of configRoot (see PlanOffline). Each reference comes once per config value that
 // holds it. References to internal resources are left out.
 //
-// failsPlan is false when the result has only id references to deleted resources: the plan
-// accepts those, and [deployplan.Plan.CheckReferencesToDeleted] rejects the ones that stay in the
-// plan after --select.
-func FindMissingReferenceTargets(configRoot *config.Root, plan *deployplan.Plan) (result []MissingReferenceTarget, failsPlan bool, err error) {
+// The plan rejects all of them when one of them fails it (see [MissingReferenceTarget.FailsPlan]);
+// otherwise [deployplan.Plan.CheckReferencesToDeleted] rejects the ones that stay in the plan after
+// --select.
+func FindMissingReferenceTargets(configRoot *config.Root, plan *deployplan.Plan) (result []MissingReferenceTarget, err error) {
 	found, _ := findReferenceTargetErrors(configRoot, plan)
 	if len(found) == 0 {
-		return nil, false, nil
+		return nil, nil
 	}
 
 	adapters, err := dresources.InitAll(nil)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 
 	for _, f := range found {
@@ -146,9 +148,9 @@ func FindMissingReferenceTargets(configRoot *config.Root, plan *deployplan.Plan)
 		if strings.HasPrefix(config.GetResourceTypeFromKey(f.Dep.Node), "internal_") {
 			continue
 		}
-		if target := plan.Plan[f.Dep.Node]; target == nil || target.Action != deployplan.Delete || !isIDReference(f.Dep.Label) {
-			failsPlan = true
-		}
+		target := plan.Plan[f.Dep.Node]
+		deleted := target != nil && target.Action == deployplan.Delete
+		id := isIDReference(f.Dep.Label)
 		n := len(result)
 		adapter := adapters[config.GetResourceTypeFromKey(f.Node)]
 		if adapter != nil {
@@ -156,21 +158,27 @@ func FindMissingReferenceTargets(configRoot *config.Root, plan *deployplan.Plan)
 			_ = walkReferences(configRoot.Value(), f.Node, adapter.StateType(), func(path dyn.Path, _ *structpath.PathNode, v dyn.Value, ref dynvar.Ref) {
 				for _, target := range ref.References() {
 					if "${"+target+"}" == f.Dep.Label {
-						result = append(result, MissingReferenceTarget{Node: f.Node, Target: f.Dep.Node, Value: v, Path: path, ID: isIDReference(f.Dep.Label), Err: f.Err})
+						result = append(result, MissingReferenceTarget{Node: f.Node, Target: f.Dep.Node, Value: v, Path: path, ID: id, Deleted: deleted, Err: f.Err})
 						return
 					}
 				}
 			})
 		}
 		if len(result) == n {
-			result = append(result, MissingReferenceTarget{Node: f.Node, Target: f.Dep.Node, ID: isIDReference(f.Dep.Label), Err: f.Err})
+			result = append(result, MissingReferenceTarget{Node: f.Node, Target: f.Dep.Node, ID: id, Deleted: deleted, Err: f.Err})
 		}
 	}
-	// In config order within each resource, not in the order of its DependsOn.
+	// By resource, then by config path, so the order does not depend on DependsOn.
 	slices.SortStableFunc(result, func(a, b MissingReferenceTarget) int {
 		return strings.Compare(a.Node+" "+a.Path.String(), b.Node+" "+b.Path.String())
 	})
-	return result, failsPlan, nil
+	return result, nil
+}
+
+// FailsPlan reports whether the plan rejects the reference by itself; it accepts an id reference
+// to a deleted resource, unless another reference fails it.
+func (m MissingReferenceTarget) FailsPlan() bool {
+	return !m.ID || !m.Deleted
 }
 
 // isIDReference reports whether ref ("${resources.<type>.<name>...}") reads the target's

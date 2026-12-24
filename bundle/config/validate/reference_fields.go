@@ -59,7 +59,7 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 	plan := direct.PlanOffline(ctx, &b.Config, db)
 
 	// Before DetectDependencyCycle, which drops the edges to missing resources from the plan.
-	missing, failsPlan, err := direct.FindMissingReferenceTargets(&b.Config, plan)
+	missing, err := direct.FindMissingReferenceTargets(&b.Config, plan)
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -83,6 +83,14 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 		diags = append(diags, d...)
 	}
 
+	// The plan does not see the references the wrapper moves, so they neither fail it nor make the
+	// id references fail it.
+	if beforeWheelWrapper {
+		missing = slices.DeleteFunc(missing, func(f direct.MissingReferenceTarget) bool {
+			return len(f.Path) > 0 && isInWheelTask(f.Path) && mayBeWrapped(b, f.Path)
+		})
+	}
+	failsPlan := slices.ContainsFunc(missing, direct.MissingReferenceTarget.FailsPlan)
 	switch {
 	case !failsPlan:
 		missing = referencesToDeletedAfterSelect(ctx, b, plan, missing)
@@ -93,9 +101,6 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 		missing = nil
 	}
 	for _, f := range missing {
-		if beforeWheelWrapper && len(f.Path) > 0 && isInWheelTask(f.Path) && mayBeWrapped(b, f.Path) {
-			continue
-		}
 		d := diag.Errorf("%s", f.Err)
 		if len(f.Path) > 0 {
 			d[0].Locations = f.Value.Locations()
