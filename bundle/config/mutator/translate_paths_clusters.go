@@ -15,6 +15,6 @@ func (t *translateContext) applyClusterLibrariesTranslations(ctx context.Context
 			Mode:                     mode,
 			AllowPathOutsideSyncRoot: true,
 		}
-		return t.rewriteValue(ctx, p, v, t.b.BundleRootPath, opts)
+		return t.rewriteLibraryPathWithFallback(ctx, p, v, opts)
 	})
 }

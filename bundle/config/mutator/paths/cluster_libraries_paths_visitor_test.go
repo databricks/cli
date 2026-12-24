@@ -31,7 +31,7 @@ func TestVisitClusterLibrariesPaths(t *testing.T) {
 
 	var actual []dyn.Path
 	_, err := VisitClusterLibrariesPaths(root, func(p dyn.Path, mode TranslateMode, v dyn.Value) (dyn.Value, error) {
-		assert.Equal(t, TranslateModeLocalRelative, mode)
+		assert.Equal(t, TranslateModeLocalRelativeWithPrefix, mode)
 		actual = append(actual, p)
 		return v, nil
 	})

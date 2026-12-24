@@ -9,11 +9,21 @@ sync:
     - "**/*.tgz"
     - "**/*.whl"
     - snapshot
+    - "*.JAR"
 
 include:
   - resources/*.yml
 
 resources:
+  # A glob in a root-level cluster library is still a local path.
+  clusters:
+    root_cluster:
+      cluster_name: root_cluster
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+      libraries:
+        - jar: ./lib[0-9]*.[jJ][aA][rR]
   jobs:
     root_job:
       name: root_job

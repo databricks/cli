@@ -1,6 +1,9 @@
 package paths
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 )
@@ -17,10 +20,20 @@ func noSkipRewrite(string) bool {
 
 // isNotLocalLibraryPath reports values of a library field that are not a local path:
 // an empty value, or one built on a resource reference such as
-// "${resources.volumes.v.volume_path}/code.tgz". Other variables are resolved
-// before paths are normalized, so a reference left here names a remote object.
+// "${resources.volumes.v.volume_path}/code.tgz", which resolves to a remote path.
+// Other references, such as ${artifacts...}, which resolve only in the build, can
+// still name a local file.
 func isNotLocalLibraryPath(s string) bool {
-	return s == "" || dynvar.ContainsVariableReference(s)
+	if s == "" {
+		return true
+	}
+	if !dynvar.ContainsVariableReference(s) {
+		return false
+	}
+	ref, ok := dynvar.NewRef(dyn.V(s))
+	return ok && slices.ContainsFunc(ref.References(), func(r string) bool {
+		return strings.HasPrefix(r, "resources.")
+	})
 }
 
 func jobTaskRewritePatterns(base dyn.Pattern) []jobRewritePattern {

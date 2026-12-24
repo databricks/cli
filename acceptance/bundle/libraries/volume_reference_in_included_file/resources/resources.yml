@@ -23,6 +23,7 @@ resources:
             main_class_name: Main
           libraries:
             - jar: ${resources.volumes.v.volume_path}/lib.jar
+            - whl: ${resources.volumes.v.volume_path}/pkg.whl
         - task_key: train
           environment_key: default
           ai_runtime_task:
