@@ -72,8 +72,10 @@ func (m *applyTargetMode) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 	return nil
 }
 
-// isNamePrefixSet reports whether presets.name_prefix is non-empty or written, also as
-// "". Presets has no ForceSendFields, so a written "" is known only by its location.
+// isNamePrefixSet reports whether presets.name_prefix has a value: non-empty, or written
+// as "" (directly or through a variable that resolves to ""). An absent or null
+// name_prefix is not set. Presets has no ForceSendFields, so a written "" is recognized
+// only by its location.
 func isNamePrefixSet(b *bundle.Bundle) bool {
 	return b.Config.Presets.NamePrefix != "" || len(b.Config.GetLocationsOfExact(structpath.NewPath(nil, "presets", "name_prefix"))) > 0
 }
