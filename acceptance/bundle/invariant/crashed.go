@@ -28,24 +28,23 @@ import (
 // One reference deploy runs in a recorded workspace with the WAL in memory. With
 // DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 it does things in the same order in every run, except for
 // concurrent file uploads. Its timeline is its writes (requests other than GET and HEAD) and its
-// WAL changes (each appended line, and the WAL's removal in Finalize), in order.
+// WAL changes (the WAL's creation, each appended line, and its removal in Finalize), in order.
 //
 // For each cut between two events, a subtest rebuilds what the dead process left, on a new fake
 // server: the recording replayed up to the cut, reads included; the WAL lines written so far; and
 // .databricks as it was at the cut. Finalize saves the new state before it removes the WAL, so the
-// cut before deploy/wal-remove has both. The subtest deploys with --force-lock (the dead process
+// last cut before the removal has both. The subtest deploys with --force-lock (the dead process
 // still holds the lock) and compares the end with the reference (assertSameEnd).
 //
 // A subtest is named <node>/<event> after the event before its cut: jobs.foo/write-jobs-create
 // (stepName of the request) or jobs.foo/wal-1 (the node's first WAL line). Events of no node (the
-// lock, file sync, state uploads, the WAL's header and removal) are deploy/<event>, and the first
-// cut is deploy/start. EnvMatrixExclude names subtests as SUBTEST=<pattern>.
+// lock, file sync, state uploads, the WAL's creation, header and removal) are deploy/<event>, and
+// the first cut is deploy/start. EnvMatrixExclude names subtests as SUBTEST=<pattern>.
 func CrashedCreate(v Variant) {
 	t := v.T()
 	if !v.InProcess() {
 		t.Skip("the crashed suites need the in-process CLI: its WAL and fake servers are in memory")
 	}
-	require.NotNil(t, v.RequestFaults(), "the crashed_create suite needs the fake server")
 	// The resource key on each request tells which node a write belongs to.
 	v.SetEnv(direct.ResourceHeaderEnv, "1")
 
@@ -111,7 +110,7 @@ type timelineEvent struct {
 	files map[string][]byte
 }
 
-// walChange appends data to the WAL at path, or removes it.
+// walChange appends data to the WAL at path (none when it is created), or removes it.
 type walChange struct {
 	path   string
 	data   []byte
@@ -135,7 +134,7 @@ func (tl *timeline) cuts() []crashCut {
 	name := "deploy/start"
 	var cuts []crashCut
 	for _, e := range tl.events {
-		cuts = append(cuts, crashCut{name: name, requests: e.requests, wal: cloneFiles(wal), files: e.files})
+		cuts = append(cuts, crashCut{name: name, requests: e.requests, wal: maps.Clone(wal), files: e.files})
 		switch {
 		case e.wal == nil:
 		case e.wal.remove:
@@ -198,6 +197,8 @@ func (tl *timeline) nameEvents(normalize func(string) string) {
 			event = writeName(req.Path, normalize)
 		case e.wal.remove:
 			node, event = "deploy", "wal-remove"
+		case len(e.wal.data) == 0:
+			node, event = "deploy", "wal-create"
 		default:
 			var line dstate.WALEntry
 			// The WAL's first line is its header, which has no key.
@@ -301,6 +302,8 @@ func (s *recordingWALStore) Create(path string) (io.WriteCloser, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A process that dies before the header leaves an empty WAL.
+	s.recorder.noteWAL(walChange{path: path})
 	return &recordingWALWriter{WriteCloser: w, path: path, recorder: s.recorder}, nil
 }
 
@@ -366,12 +369,4 @@ func restoreLocalFiles(v Variant, files map[string][]byte) {
 		require.NoError(v.T(), os.MkdirAll(filepath.Dir(path), 0o755))
 		require.NoError(v.T(), os.WriteFile(path, data, 0o600))
 	}
-}
-
-func cloneFiles(files map[string][]byte) map[string][]byte {
-	out := make(map[string][]byte, len(files))
-	for k, v := range files {
-		out[k] = slices.Clone(v)
-	}
-	return out
 }
