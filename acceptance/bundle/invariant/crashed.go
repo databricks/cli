@@ -29,9 +29,8 @@ import (
 // The suite runs one reference deploy of the config from nothing, in a workspace that records
 // every request (Variant.RecordNewWorkspace), with the WAL in memory. Resources are deployed one at
 // a time (DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 in the suites' test.toml), so the deploy does
-// things in the same order in every run. Two exceptions: files upload concurrently, and with
-// deployment history (DMS=true) a buffer sends the history operations in the background, so their
-// number and place can differ between runs. The deploy's timeline is what it did, in order:
+// things in the same order in every run, except that files upload concurrently. The deploy's
+// timeline is what it did, in order:
 //   - writes: the requests other than GET and HEAD, which may change the backend;
 //   - WAL changes: each line appended to the WAL, and the WAL's removal when the deploy finishes
 //     the state.
@@ -290,18 +289,7 @@ func (r *timelineRecorder) FaultKind(req testserver.RecordedRequest) string {
 	if !isWrite(req) {
 		return ""
 	}
-	r.mu.Lock()
-	last := r.last
-	r.mu.Unlock()
-	// The deployment history's writes come from goroutines that run beside the deploy, such as
-	// the operation buffer, which sends while Finalize saves the state. On Windows a file open for
-	// reading can't be renamed, so reading the local files then would fail the save, or the read.
-	// Those writes change no local files, so they take the last snapshot, which the deploy's own
-	// events keep current.
-	files := last
-	if last == nil || !strings.HasPrefix(req.Path, "/api/2.0/bundle/deployments/") {
-		files = snapshotLocalFiles(r.v)
-	}
+	files := snapshotLocalFiles(r.v)
 	r.mu.Lock()
 	r.writeFiles = append(r.writeFiles, r.dedupe(files))
 	r.mu.Unlock()

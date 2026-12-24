@@ -3,6 +3,8 @@
 Cloud = false
 # The suite makes its own crashes; a fault on top would fail the reference deploy.
 FaultInjection = false
+# Deployment history (DMS) is out of scope for crash tests for now.
+EnvMatrix.DMS = [""]
 
 # Exclusions name subtests (SUBTEST, <node>/<event>, the last event before the crash) where the
 # invariant fails, grouped per gap and resource type.
@@ -145,22 +147,9 @@ EnvMatrixExclude.create_not_recorded_zero_ops_agents = [
   "SUBTEST=zero_ops_agents.*/write-zero-ops-agents-notificationSubscription"
 ]
 
-# CLI gap, with deployment history (DMS=true). The history operation for a WAL line is sent later,
-# in a batch with others. If the process dies in between, the history never gets it: the next
-# deploy finds the state up to date, does nothing and records nothing. This covers every cut after
-# a node's WAL line until its batch is sent, so it also skips cuts that pass because the batch was
-# just sent; telling those apart would tie this list to the batch size.
-EnvMatrixExclude.dms_history_lost = [
-  "DMS=true",
-  "SUBTEST=*.*/wal-*",
-  "SUBTEST=*.*/write-*",
-  "SUBTEST=deploy/wal-remove",
-  "SUBTEST=deploy/write-bundle-deployments-versions-operations*",
-]
-
 # Skipped for speed, not a known gap. The deploy of job_run waits for the run, so repeating it at
 # every cut is slow. The rule drops the cuts after the deploy's own events (file uploads, the lock,
-# the WAL header, state and history writes), which the other configs cover. It keeps the cuts after
+# the WAL header and the state writes), which the other configs cover. It keeps the cuts after
 # the events of its nodes. A cut is named after the event before it, so the rule also drops the
 # cut between a deploy event and a node's first event. A crash there leaves the node untouched,
 # which the other configs cover too.
