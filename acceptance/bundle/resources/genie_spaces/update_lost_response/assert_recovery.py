@@ -22,6 +22,9 @@ for record in Path(f"LOG.sdk-{status}.json").read_text().splitlines():
     lines = message.splitlines()
     request = json.loads("\n".join(line.removeprefix("> ") for line in lines if line.startswith("> ")))
     response_status = next(int(line.split()[2]) for line in lines if line.startswith("< HTTP/"))
+    # A workspace may rate-limit the retry; the SDK then resends the same request.
+    if response_status == 429:
+        continue
     attempts.append((response_status, request.get("etag", "")))
 
 # At version 2 the update sends the planned etag: after a 504 a read shows the
