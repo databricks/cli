@@ -8,11 +8,10 @@ FaultInjection = false
 # invariant fails, grouped per failure and resource type. A rule excludes a subtest when its config
 # is one of the rule's INPUT_CONFIG values and its name matches one of the SUBTEST patterns.
 
-# Engine bug: an update that the backend applied but the state doesn't record is never written to
-# the state. The update applied, but the CLI got an error before saving the state. The next plan
-# finds the backend already matching the config and says skip instead of a state-only update
-# (ReasonRemoteAlreadySet), so the saved state keeps the values from before the update for good.
-# These rules go once that bug is fixed.
+# Engine bug: the deploy stopped after the backend applied an update and before the state saved it.
+# The next deploy sees the backend already matching the config and plans skip instead of a
+# state-only update (ReasonRemoteAlreadySet), so the state keeps the old values for good. These
+# rules go once that bug is fixed.
 EnvMatrixExclude.bug_stale_state_after_update_genie_spaces = [
   "INPUT_CONFIG=genie_space.yml.tmpl",
   "SUBTEST=genie_spaces.*/genie-spaces/after",
@@ -47,9 +46,9 @@ EnvMatrixExclude.bug_stale_state_after_update_zero_ops_agents = [
   "SUBTEST=zero_ops_agents.*/zero-ops-agents-notificationSubscription/after",
 ]
 
-# Engine bug: a failed wait after an update is never retried. The engine saves the state before
-# the wait until the resource is ready again (WaitAfterUpdate), so after the wait failed the plan
-# says skip and no deploy waits for the update to finish. These rules go once that bug is fixed.
+# Engine bug: the deploy stopped in the wait after an update (WaitAfterUpdate), until the resource
+# is ready again. The engine saved the state before that wait, so the next deploy plans skip and
+# never waits for the update to finish. These rules go once that bug is fixed.
 EnvMatrixExclude.bug_wait_lost_after_update_model_serving_endpoints = [
   "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
   "SUBTEST=model_serving_endpoints.*/serving-endpoints/before",
