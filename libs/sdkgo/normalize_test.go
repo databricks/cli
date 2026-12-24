@@ -122,7 +122,7 @@ func TestNormalizeMessageMatchesClassic(t *testing.T) {
 			input: `{"params": [1], "rows": {"a": 1}, "labels": 1, "counts": "x", "child": [], "children": {"name": "x"}, "value_from": {"a": 1}}`,
 		},
 		{
-			name:  "dropped elements don't count in a path",
+			name:  "dropped elements keep the index as written",
 			input: `{"children": [1, {"nme": "a"}, null, "x", {"nme": "b"}], "counts": ["x", "y", null]}`,
 		},
 		{
@@ -250,9 +250,9 @@ func TestNormalizeMessageUnsupportedType(t *testing.T) {
 			want:  `unsupported climod type "odd" at children[1].odd`,
 		},
 		{
-			name:  "list element counts only the kept ones",
+			name:  "list element index as written",
 			input: `{"children": [1, {"name": "a"}, {"odd": null}]}`,
-			want:  `unsupported climod type "odd" at children[1].odd`,
+			want:  `unsupported climod type "odd" at children[2].odd`,
 		},
 		{
 			name:  "list of lists",

@@ -1,0 +1,24 @@
+
+>>> [CLI] agent-kit get-session-store "session-stores/support"
+{
+  "create_time": "[TIMESTAMP]",
+  "creator_user_id": "[USERID]",
+  "description": "Chats",
+  "name": "session-stores/support",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] agent-kit get-session-store session-stores/missing
+Error: session-stores/missing does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/missing"
+}
