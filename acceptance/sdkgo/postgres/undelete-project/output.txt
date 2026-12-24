@@ -1,0 +1,37 @@
+
+=== with --no-wait, the command starts the operation and gets it once, still running
+
+>>> [CLI] postgres undelete-project projects/proj-nowait --no-wait
+{
+  "done": false,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.postgres.v1.ProjectOperationMetadata"
+  },
+  "name": "projects/proj-nowait/operations/op-1"
+}
+
+=== without --no-wait, the command waits for the operation
+
+>>> [CLI] postgres undelete-project projects/proj-wait
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects/proj-nowait/undelete",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-nowait/operations/op-1"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects/proj-wait/undelete",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-wait/operations/op-2"
+}

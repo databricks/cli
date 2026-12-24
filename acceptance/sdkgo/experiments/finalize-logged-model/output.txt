@@ -1,0 +1,37 @@
+
+>>> [CLI] experiments finalize-logged-model "m-[HEX_ID][0]" LOGGED_MODEL_READY
+{
+  "model": {
+    "data": {},
+    "info": {
+      "artifact_uri": "dbfs:/databricks/mlflow-tracking/[ID]/models/m-[HEX_ID][0]/artifacts",
+      "creation_timestamp_ms": [UNIX_TIME_MILLIS][0],
+      "creator_id": [USERID],
+      "experiment_id": "[ID]",
+      "last_updated_timestamp_ms": [UNIX_TIME_MILLIS][1],
+      "model_id": "m-[HEX_ID][0]",
+      "name": "classifier",
+      "source_run_id": "[HEX_ID][1]",
+      "status": "LOGGED_MODEL_READY"
+    }
+  }
+}
+
+>>> [CLI] experiments get-logged-model "m-[HEX_ID][0]" |
+    gron.py | grep -F 'json.model.info.status ='
+json.model.info.status = "LOGGED_MODEL_READY";
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/logged-models/m-[HEX_ID][0]",
+  "body": {
+    "status": "LOGGED_MODEL_READY"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/logged-models/m-[HEX_ID][0]"
+}

@@ -8,17 +8,16 @@ add_repl "$(jq -r .file_info.id LOG.file)" FILE_ID
 add_repl "$(jq -r .file_info.id LOG.other-file)" OTHER_FILE_ID
 rm -f "$OUT_REQUESTS"
 
-# The classic SDK's request keeps the file parent out of JSON, so --json can't set it, and
-# the API refuses a list without one.
-# KD-21: on the modular SDK, --json sets the file parent, which goes in the query.
-trace_fails_on_legacy $CLI provider-files list --page-size 1 --json '{"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "'$PROVIDER_ID'"}}' &> out.list.$DATABRICKS_CLI_GO_SDK.txt
+# The request sends the file parent in the query, so --json can't set it, and the API
+# refuses a list without one.
+trace musterr $CLI provider-files list --page-size 1 --json '{"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "'$PROVIDER_ID'"}}'
 
 # The classic SDK writes a nested query field as file_parent.file_parent_type
 # (makeQueryString in httpclient/request.go), so a raw request that sets
 # file_parent.file_parent_type and file_parent.parent_id in the query lists the parent's
 # files.
 title "a list that names the parent in the query"
-MSYS_NO_PATHCONV=1 trace $CLI api get "/api/2.0/marketplace-provider/files?file_parent.file_parent_type=PROVIDER&file_parent.parent_id=$PROVIDER_ID" | file_info_ids
+trace MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/marketplace-provider/files?file_parent.file_parent_type=PROVIDER&file_parent.parent_id=$PROVIDER_ID" | file_info_ids
 
 title "Recorded requests"
-print_requests.py --get //marketplace-provider &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+print_requests.py --get //marketplace-provider

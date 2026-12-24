@@ -5,6 +5,7 @@
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "run_name": "",
     "task_key": "train",
     "status": "PENDING",
     "started_at": null,

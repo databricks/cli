@@ -17,7 +17,7 @@ Created pipelines.test_pipeline
 Files: 6 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body.environments [OUTPUT_DIR]/out.requests.txt
+>>> jq -s '.[] | select(.path=="/api/2.2/jobs/create") | .body.environments' "[OUTPUT_DIR]/out.requests.txt" | nostamp
 [
   {
     "environment_key": "test_env",
@@ -60,7 +60,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 ]
 
->>> jq -s .[] | select(.path=="/api/2.0/pipelines") [OUTPUT_DIR]/out.requests.txt
+>>> jq -s '.[] | select(.path=="/api/2.0/pipelines")' "[OUTPUT_DIR]/out.requests.txt" | nostamp
 {
   "method": "POST",
   "path": "/api/2.0/pipelines",
@@ -104,7 +104,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | nostamp | jq '.resources.jobs.test_job.environments'
 [
   {
     "environment_key": "test_env",
@@ -147,7 +147,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 ]
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | nostamp | jq '.resources.pipelines.test_pipeline.environment'
 {
   "dependencies": [
     "-r /Workspace/Users/[USERNAME]/.bundle/dependencies/default/files/requirements.txt",

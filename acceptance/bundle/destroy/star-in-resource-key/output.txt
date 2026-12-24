@@ -9,7 +9,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Deploy rejects the keys and sets the telemetry bit
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Error: resource key "bar*job" contains "*", which is not allowed
   at resources.jobs.bar*job
   in databricks.yml:9:7
@@ -39,7 +39,7 @@ Rename the key. Renaming a deployed resource deletes it and creates it again und
 
 === Keep foo*job: unbind it, rename both keys, bind it again under the new key
 
->>> [CLI] bundle deployment unbind foo*job
+>>> [CLI] bundle deployment unbind 'foo*job'
 Warning: resource key "bar*job" contains "*", which is not allowed
   at resources.jobs.bar*job
   in databricks.yml:9:7
@@ -53,7 +53,7 @@ Warning: resource key "foo*job" contains "*", which is not allowed
 Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
 
 
->>> [CLI] bundle deployment bind foo_job [FOO_JOB_ID] --auto-approve
+>>> [CLI] bundle deployment bind foo_job "[FOO_JOB_ID]" --auto-approve
 Successfully bound job with an id '[FOO_JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 

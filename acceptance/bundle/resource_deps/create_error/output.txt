@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan 2>&1
 create jobs.bar
 create jobs.baz
 create jobs.foo

@@ -11,7 +11,7 @@ rm out.submit.json
 trace $CLI experimental aitools tools statement cancel "$STATEMENT_ID"
 
 # get polls to the terminal state and exits nonzero for any state but SUCCEEDED.
-musterr trace $CLI experimental aitools tools statement get "$STATEMENT_ID"
+trace musterr $CLI experimental aitools tools statement get "$STATEMENT_ID"
 
 title "cancel request"
 print_requests.py --summary //cancel

@@ -1,0 +1,19 @@
+
+>>> musterr "[CLI] notification-destinations get [UUID]?x=1" 9>&2
+Error: Notification destination [UUID]?x=1 does not exist.
+Error: Notification destination a?b does not exist.
+Error: Notification destination a#b does not exist.
+Error: Notification destination a%2Fb does not exist.
+Error: Notification destination a%20b does not exist.
+Error: Notification destination a%zz does not exist.
+Error: Notification destination a	b does not exist.
+Error: Notification destination a
+b does not exist.
+{"method": "GET", "path": "/api/2.0/notification-destinations/[UUID]?x=1"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/a?b"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/a#b"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/a%2Fb"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/a%20b"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/a%zz"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/a\tb"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/a\nb"}

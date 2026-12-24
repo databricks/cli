@@ -1,7 +1,7 @@
 
 === a named agent whose skills directory is read-only fails
 
->>> [CLI] aitools install --skills-only --scope=global --agents=cursor
+>>> musterr [CLI] aitools install --skills-only --scope=global --agents=cursor
 Installing Databricks skills for Cursor...
 Using skills version test-ref
 Fetching skills manifest...
@@ -21,7 +21,7 @@ Error: Cursor: could not install 1 skill: mkdir [TEST_TMP_DIR]/home/.cursor/skil
 
 === --output json reports the agent as failed
 
->>> [CLI] aitools install --skills-only --scope=global --agents=cursor --output json
+>>> musterr [CLI] aitools install --skills-only --scope=global --agents=cursor --output json
 Warn: Failed to install for Cursor: mkdir [TEST_TMP_DIR]/home/.cursor/skills/databricks-test: permission denied
 {
   "scope": "global",
@@ -68,5 +68,5 @@ Skipped Cursor: could not install 1 skill: mkdir [TEST_TMP_DIR]/home2/.cursor/sk
 {"command":"aitools_install","exit_code":0,"aitools_install_event":{"agents":["CURSOR","OPENCODE"],"scope":"GLOBAL","error_category":"TYPE_UNSPECIFIED","agent_results":[{"agent":"CURSOR","error_category":"PERMISSION_DENIED"}]}}
 {"command":"aitools_install","exit_code":0,"aitools_command_event":{"command":"INSTALL","stage":"FINISHED","outcome":"SUCCESS","interactive":false,"install_mode":"SKILLS_ONLY","agents":["CURSOR","OPENCODE"],"scope":"GLOBAL"}}
 
->>> ls [TEST_TMP_DIR]/home2/.config/opencode/skills
+>>> ls "[TEST_TMP_DIR]/home2/.config/opencode/skills"
 databricks-test

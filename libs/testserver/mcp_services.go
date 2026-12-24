@@ -3,9 +3,7 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -43,7 +41,7 @@ func (s *FakeWorkspace) McpServicesCreate(req Request) Response {
 	ms.CreatedBy = s.CurrentUser().UserName
 	ms.UpdatedBy = s.CurrentUser().UserName
 	ms.EffectiveOwner = s.CurrentUser().UserName
-	ms.MetastoreId = nextUUID()
+	ms.MetastoreId = TestMetastore.MetastoreId
 	ms.CreateTime = sdktime.New(time.Unix(0, nowNano()).UTC())
 
 	s.McpServices[key] = ms
@@ -81,35 +79,29 @@ func (s *FakeWorkspace) McpServicesUpdate(req Request, name string) Response {
 	}
 }
 
-// McpServicesList fakes GET /api/2.1/unity-catalog/mcp-services. It filters by parent
-// (schemas/{catalog}.{schema}, in any casing, as Unity Catalog names are case-insensitive) and
-// drops the source connection unless view is FULL. Other BASIC-view omissions, such as rate-limit
-// principal names, are not faked. Pagination is not faked either: every match is returned in one page.
+// The BASIC view omits the source connection but keeps rate-limit principals
+// in the fake.
 func (s *FakeWorkspace) McpServicesList(req Request) Response {
 	defer s.LockUnlock()()
 
-	query := req.URL.Query()
-	prefix := strings.ToLower(strings.TrimPrefix(query.Get("parent"), mcpSchemaParentPrefix)) + "."
-	full := query.Get("view") == string(catalog.ListMcpServicesRequestViewFull)
-
-	var services []catalog.McpService
-	for _, key := range slices.Sorted(maps.Keys(s.McpServices)) {
-		if !strings.HasPrefix(strings.ToLower(key), prefix) {
-			continue
-		}
-		ms := s.McpServices[key]
-		if !full && ms.Config != nil {
-			// Copy so the stored service keeps its source connection for later FULL reads.
-			config := *ms.Config
-			config.SourceConnection = nil
-			ms.Config = &config
-		}
-		services = append(services, ms)
+	page, token, invalid := aiGatewayPage(req, s.McpServices)
+	if invalid != nil {
+		return *invalid
 	}
-
-	return Response{
-		Body: catalog.ListMcpServicesResponse{McpServices: services},
+	if req.URL.Query().Get("view") != string(catalog.ListMcpServicesRequestViewFull) {
+		for i, service := range page {
+			if service.Config != nil {
+				// A later FULL read still needs the stored connection.
+				config := *service.Config
+				config.SourceConnection = nil
+				page[i].Config = &config
+			}
+		}
 	}
+	return Response{Body: catalog.ListMcpServicesResponse{
+		McpServices:   page,
+		NextPageToken: token,
+	}}
 }
 
 // McpUserCredentialCreate fakes POST .../mcp-services/{name}/user-credentials, which completes a

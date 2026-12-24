@@ -103,7 +103,7 @@ func (s *FakeWorkspace) registerOnlineCatalogLocked(name string) {
 		CreatedBy:   s.CurrentUser().UserName,
 		UpdatedBy:   s.CurrentUser().UserName,
 		Owner:       s.CurrentUser().UserName,
-		MetastoreId: nextUUID(),
+		MetastoreId: TestMetastore.MetastoreId,
 		CatalogType: catalog.CatalogTypeManagedOnlineCatalog,
 	}
 }

@@ -1,5 +1,5 @@
 
->>> [CLI] jobs create --json {"name":"abc"}
+>>> [CLI] jobs create --json '{"name":"abc"}'
 Error: Invalid access token.
 
 Host:      [DATABRICKS_URL]

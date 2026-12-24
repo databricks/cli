@@ -1,0 +1,67 @@
+
+>>> [CLI] external-metadata list-external-metadata --page-size 1 -o json
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "created_by": "[USERNAME]",
+    "entity_type": "TABLE",
+    "id": "[UUID][0]",
+    "metastore_id": "[UUID][1]",
+    "name": "orders",
+    "owner": "[USERNAME]",
+    "system_type": "POSTGRESQL",
+    "update_time": "[TIMESTAMP]",
+    "updated_by": "[USERNAME]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "created_by": "[USERNAME]",
+    "entity_type": "DASHBOARD",
+    "id": "[UUID][2]",
+    "metastore_id": "[UUID][1]",
+    "name": "sales",
+    "owner": "[USERNAME]",
+    "system_type": "TABLEAU",
+    "update_time": "[TIMESTAMP]",
+    "updated_by": "[USERNAME]"
+  }
+]
+
+>>> [CLI] external-metadata list-external-metadata --limit 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "created_by": "[USERNAME]",
+    "entity_type": "TABLE",
+    "id": "[UUID][0]",
+    "metastore_id": "[UUID][1]",
+    "name": "orders",
+    "owner": "[USERNAME]",
+    "system_type": "POSTGRESQL",
+    "update_time": "[TIMESTAMP]",
+    "updated_by": "[USERNAME]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //external-metadata
+{
+  "method": "GET",
+  "path": "/api/2.0/lineage-tracking/external-metadata",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lineage-tracking/external-metadata",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lineage-tracking/external-metadata"
+}

@@ -431,7 +431,7 @@ func TestGetRunMLflowRetryJSON(t *testing.T) {
 	t.Run("an older retry's mlflow run names the retry", func(t *testing.T) {
 		data := getRunJSON(t, srv, "123")
 		assert.JSONEq(t, `{
-			"run_id":"123","task_key":null,"status":"FAILED","started_at":"2023-11-14T22:13:20+00:00",
+			"run_id":"123","run_name":"","task_key":null,"status":"FAILED","started_at":"2023-11-14T22:13:20+00:00",
 			"duration_seconds":12,"attempt_number":2,"experiment_name":null,
 			"dashboard_url":"`+host+`/jobs/runs/123?o=9999",
 			"mlflow_url":"`+host+`/ml/experiments/E1/runs/R0/logs",
@@ -447,7 +447,7 @@ func TestGetRunMLflowRetryJSON(t *testing.T) {
 	t.Run("the latest attempt's mlflow run has no mlflow_retry key", func(t *testing.T) {
 		data := getRunJSON(t, srv, "124")
 		assert.JSONEq(t, `{
-			"run_id":"124","task_key":null,"status":"SUCCESS","started_at":"2023-11-14T22:13:20+00:00",
+			"run_id":"124","run_name":"","task_key":null,"status":"SUCCESS","started_at":"2023-11-14T22:13:20+00:00",
 			"duration_seconds":12,"attempt_number":0,"experiment_name":null,
 			"dashboard_url":"`+host+`/jobs/runs/124?o=9999",
 			"mlflow_url":"`+host+`/ml/experiments/E1/runs/R1/logs",
@@ -469,8 +469,9 @@ func mustJSON(t *testing.T, v any) string {
 
 func TestGetTemplateSweep(t *testing.T) {
 	out := renderGet(t, getData{
-		RunID:  "456",
-		Status: "RUNNING",
+		RunID:   "456",
+		RunName: "my-sweep",
+		Status:  "RUNNING",
 		Sweep: &sweepInfo{
 			Total: 4, Completed: 2, Succeeded: 1, Failed: 1, Active: 2,
 			Tasks: []sweepTask{
@@ -479,7 +480,7 @@ func TestGetTemplateSweep(t *testing.T) {
 			},
 		},
 	})
-	assert.Contains(t, out, "Sweep Run ID: 456")
+	assert.Contains(t, out, "Sweep Run ID: 456\nJob Run Name: my-sweep")
 	assert.Contains(t, out, "Total:        4")
 	assert.Contains(t, out, "Sweep Tasks:")
 	assert.Contains(t, out, "iter_0")
@@ -542,7 +543,7 @@ func TestBuildGetDataTerminationReasonJSON(t *testing.T) {
 	body, err := json.Marshal(failed)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{
-		"run_id":"5","task_key":null,"status":"FAILED","started_at":null,"duration_seconds":null,
+		"run_id":"5","run_name":"","task_key":null,"status":"FAILED","started_at":null,"duration_seconds":null,
 		"attempt_number":0,"experiment_name":null,"dashboard_url":"","mlflow_url":null,
 		"mlflow_experiment_id":null,"mlflow_run_id":null,
 		"termination_reason":"out of memory","est_remaining_seconds":null,"est_percent_complete":null,
@@ -572,7 +573,7 @@ func TestBuildGetDataWaitingForComputeStatus(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.JSONEq(t, `{
-		"run_id":"8","task_key":null,"status":"PENDING","started_at":null,"duration_seconds":null,
+		"run_id":"8","run_name":"","task_key":null,"status":"PENDING","started_at":null,"duration_seconds":null,
 		"attempt_number":0,"experiment_name":null,"dashboard_url":"","mlflow_url":null,
 		"mlflow_experiment_id":null,"mlflow_run_id":null,
 		"est_remaining_seconds":null,"est_percent_complete":null,

@@ -120,7 +120,7 @@ resources:
 			assert.Equal(test, testCase.wantEtag, boundState.Etag)
 			assert.Equal(test, "123", entry.ID)
 
-			nextPlan, err := deployment.CalculatePlan(ctx, client, configRoot)
+			nextPlan, err := deployment.CalculatePlan(ctx, client, configRoot, nil)
 			require.NoError(test, err)
 			assert.Equal(test, testCase.wantAction, nextPlan.Plan[resourceKey].Action)
 			_, err = deployment.StateDB.Finalize(ctx)
