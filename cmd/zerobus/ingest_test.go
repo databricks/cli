@@ -227,6 +227,58 @@ func newRunCommand(t *testing.T, records string) *cobra.Command {
 	return cmd
 }
 
+func TestIngestRejectsRepeatedInputFlagsBeforeAuth(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		calls++
+	}))
+	t.Cleanup(srv.Close)
+	testutil.CleanupEnvironment(t)
+	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	profile := fmt.Sprintf("[P]\nhost = %s\ndiscovery_url = %s/oidc/.well-known/oauth-authorization-server\nclient_id = id\nclient_secret = secret\n", srv.URL, srv.URL)
+	require.NoError(t, os.WriteFile(path, []byte(profile), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		message string
+	}{
+		{
+			name:    "path",
+			args:    []string{"--path", "a.json", "--path", "b.json"},
+			message: "--path is given more than once. Pass one file with --path, or join the records into one file",
+		},
+		{
+			name:    "records",
+			args:    []string{"--records", `{"id":1}`, "--records", `{"id":2}`},
+			message: "--records is given more than once. Pass all records in one --records value",
+		},
+		{
+			name:    "format",
+			args:    []string{"--format", "json", "--format", "json"},
+			message: "--format is given more than once. Pass --format once",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cli := root.NewTree(t.Context())
+			cli.Add(Spec)
+			cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
+			cli.SetOut(io.Discard)
+			cli.SetErr(io.Discard)
+			args := append([]string{"zerobus", "ingest", "main.default.events", "--profile", "P"}, tc.args...)
+			err := cli.Execute(t.Context(), args)
+			exitErr, ok := errors.AsType[*zb.ExitError](err)
+			require.True(t, ok, "%v", err)
+			assert.Equal(t, zb.ExitInvalidInput, exitErr.Code)
+			assert.Equal(t, 15, root.ExitStatus(err))
+			assert.EqualError(t, err, tc.message)
+			assert.Zero(t, calls)
+		})
+	}
+}
+
 func TestIngestRejectsDashPathBeforeAuth(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {

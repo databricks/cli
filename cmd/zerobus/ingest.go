@@ -46,8 +46,32 @@ var ingestSpec = root.CommandSpec{
 	Build: buildCommand,
 }
 
+type inputFlagValue struct {
+	value    string
+	set      bool
+	repeated bool
+}
+
+func (f *inputFlagValue) Set(value string) error {
+	if f.set {
+		f.repeated = true
+		return nil
+	}
+	f.value = value
+	f.set = true
+	return nil
+}
+
+func (f *inputFlagValue) String() string {
+	return f.value
+}
+
+func (f *inputFlagValue) Type() string {
+	return "string"
+}
+
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
-	var path, records, format string
+	var path, records, format inputFlagValue
 	cmd.Long = `Load JSON records into a Unity Catalog table with Zerobus, with no SQL
 warehouse, cluster or Volume. TABLE is the full name of the table, catalog.schema.table.
 
@@ -105,18 +129,27 @@ Examples:
   cat events.jsonl | databricks zerobus ingest main.default.events -p SERVICE_PRINCIPAL`
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
-		if path == "-" {
+		if path.repeated {
+			return withExitStatus(zb.WithExit(zb.ExitInvalidInput, errors.New("--path is given more than once. Pass one file with --path, or join the records into one file")))
+		}
+		if records.repeated {
+			return withExitStatus(zb.WithExit(zb.ExitInvalidInput, errors.New("--records is given more than once. Pass all records in one --records value")))
+		}
+		if format.repeated {
+			return withExitStatus(zb.WithExit(zb.ExitInvalidInput, errors.New("--format is given more than once. Pass --format once")))
+		}
+		if path.value == "-" {
 			return withExitStatus(zb.WithExit(zb.ExitInvalidInput, errors.New("--path takes a file path. To read records from stdin, omit --path")))
 		}
 		return root.MustWorkspaceClient(cmd, args)
 	}
-	cmd.Flags().StringVar(&path, "path", "", "Read records from this file")
-	cmd.Flags().StringVar(&records, "records", "", "Records as an inline JSON object, array, or JSON Lines")
-	cmd.Flags().StringVar(&format, "format", "", "Input format (json)")
+	cmd.Flags().Var(&path, "path", "Read records from this file")
+	cmd.Flags().Var(&records, "records", "Records as an inline JSON object, array, or JSON Lines")
+	cmd.Flags().Var(&format, "format", "Input format (json)")
 	cmd.MarkFlagsMutuallyExclusive("path", "records")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		return withExitStatus(run(cmd, args, path, records, format))
+		return withExitStatus(run(cmd, args, path.value, records.value, format.value))
 	}
 }
 
