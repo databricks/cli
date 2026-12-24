@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -2130,4 +2131,36 @@ func TestPickNode(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A connection that reuses a running server started with other settings says so, instead of
+// ignoring the flags it set. Jobs.Submit has no mock expectation, so a submit fails the test.
+func TestEnsureSSHServerIsRunningWarnsOnSettingsMismatch(t *testing.T) {
+	// The server's /metadata endpoint, reached through the driver proxy.
+	mux := http.NewServeMux()
+	addTestIdentityMe(mux)
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("spark-user"))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	m := newProxyModeTestClient(t, srv)
+
+	m.GetMockWorkspaceAPI().EXPECT().Download(mock.Anything, mock.Anything).
+		Return(io.NopCloser(strings.NewReader(`{"port":7772,"max_clients":3,"shutdown_delay":300000000000,"lifecycle_recorded":true}`)), nil).Once()
+
+	opts := ClientOptions{
+		ClusterID:        "cluster-123",
+		MaxClients:       5,
+		MaxClientsSet:    true,
+		ShutdownDelay:    5 * time.Minute,
+		ShutdownDelaySet: true,
+		StartupDeadline:  time.Now().Add(time.Minute),
+	}
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	_, port, _, err := ensureSSHServerIsRunning(ctx, m.WorkspaceClient, "1.0.0", "scope", opts)
+	require.NoError(t, err)
+	assert.Equal(t, 7772, port)
+	assert.Contains(t, stderr.String(), "--max-clients: running 3, requested 5")
+	assert.NotContains(t, stderr.String(), "--shutdown-delay:")
 }
