@@ -31,7 +31,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
 >>> sort -n -c ids.txt && echo "8 reads in key order: $(wc -l < ids.txt | tr -d ' ')"
 8 reads in key order: 8
 
-=== A value that is not a positive integer is rejected by every command, before it starts
+=== A value that is not a positive integer is rejected by bundle, apps and pipelines commands, before they start
 
 >>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 musterr [CLI] bundle validate
 Error: invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="0": expected a positive integer
@@ -39,8 +39,25 @@ Error: invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="0": expected a positive int
 >>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=two musterr [CLI] bundle deploy
 Error: invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="two": expected a positive integer
 
->>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=-1 musterr [CLI] current-user me
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=-1 musterr [CLI] apps list
 Error: invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="-1": expected a positive integer
+
+=== Other commands ignore it, and an empty value means the default
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 [CLI] current-user me
+{
+  "id": "[USERID]",
+  "userName": "[USERNAME]"
+}
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM= [CLI] bundle validate
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Validation OK!
 
 >>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

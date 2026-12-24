@@ -52,10 +52,10 @@ func TestParallelism(t *testing.T) {
 			wantErr: `invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="ten": expected a positive integer`,
 		},
 		{
-			name:    "empty",
-			value:   "",
-			set:     true,
-			wantErr: `invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="": expected a positive integer`,
+			name:  "empty means unset",
+			value: "",
+			set:   true,
+			want:  defaultParallelism,
 		},
 	}
 

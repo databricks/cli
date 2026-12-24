@@ -86,9 +86,12 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 
 		// Many commands reach the deployment engine (deploy, generate --bind, apps import, the state
 		// migration that summary and run also do) only after they've written files or changed state,
-		// so an invalid value is rejected here, before any command starts.
-		if _, err := direct.Parallelism(ctx); err != nil {
-			return err
+		// so an invalid value is rejected here, before the command starts. Only the command groups
+		// that can reach the engine check it, so help, version or auth keep working.
+		if reachesDeploymentEngine(cmd) {
+			if _, err := direct.Parallelism(ctx); err != nil {
+				return err
+			}
 		}
 
 		logger := log.GetLogger(ctx)
@@ -140,6 +143,18 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 	cmd.SetVersionTemplate("Databricks CLI v{{.Version}}\n")
 	setHelpFunc(cmd)
 	return cmd
+}
+
+// reachesDeploymentEngine reports whether cmd is in a command group that can run the deployment
+// engine. The root is included for the pipelines executable, whose root is the pipelines group.
+func reachesDeploymentEngine(cmd *cobra.Command) bool {
+	for c := cmd; c != nil; c = c.Parent() {
+		switch c.Name() {
+		case "bundle", "apps", "pipelines":
+			return true
+		}
+	}
+	return false
 }
 
 // setJsonFlagStdin makes "--json @-" read the command's input stream, the

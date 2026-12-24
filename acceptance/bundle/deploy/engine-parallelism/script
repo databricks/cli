@@ -8,10 +8,14 @@ print_requests.py --get //jobs/get | jq -r .q.job_id > ids.txt
 trace sort -n -c ids.txt && echo "8 reads in key order: $(wc -l < ids.txt | tr -d ' ')"
 rm ids.txt
 
-title "A value that is not a positive integer is rejected by every command, before it starts"
+title "A value that is not a positive integer is rejected by bundle, apps and pipelines commands, before they start"
 trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 musterr $CLI bundle validate
 trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=two musterr $CLI bundle deploy
-trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=-1 musterr $CLI current-user me
+trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=-1 musterr $CLI apps list
+
+title "Other commands ignore it, and an empty value means the default"
+trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 $CLI current-user me
+trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM= $CLI bundle validate
 
 rm -f "$OUT_REQUESTS"
 trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 $CLI bundle destroy --auto-approve
