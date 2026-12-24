@@ -122,7 +122,7 @@ func (b *DeploymentBundle) movingParent(state map[string]dstate.ResourceEntry, r
 		return key, nil
 	}
 	entry, ok := state[key]
-	if !ok {
+	if !ok || len(renamed) == 0 {
 		return "", nil
 	}
 	adapter, err := b.getAdapterForKey(key)
