@@ -1,0 +1,31 @@
+create_model() {
+    $CLI model-registry create-model forecast --description "Daily demand" > LOG.model
+}
+
+create_version() {
+    create_model
+    $CLI model-registry create-model-version forecast dbfs:/runs/first > LOG.version
+}
+
+request_staging() {
+    create_version
+    $CLI model-registry create-transition-request forecast 1 Staging > LOG.request
+}
+
+create_comment() {
+    create_version
+    $CLI model-registry create-comment forecast 1 "Ready for review" > LOG.comment
+    COMMENT_ID=$(jq -er .comment.id LOG.comment)
+}
+
+create_webhook() {
+    $CLI model-registry create-webhook "$@" --json '{
+        "events": ["MODEL_VERSION_CREATED"],
+        "http_url_spec": {"url": "https://hooks.example.test/versions"}
+    }' > LOG.webhook
+    WEBHOOK_ID=$(jq -er .webhook.id LOG.webhook)
+}
+
+webhook_models() {
+    jq '[.[].model_name]'
+}

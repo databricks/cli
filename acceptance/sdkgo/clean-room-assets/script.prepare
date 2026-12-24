@@ -1,0 +1,10 @@
+create_jar_analysis() {
+    $CLI clean-room-assets create cr --json '{
+        "asset_type": "JAR_ANALYSIS", "name": "aggregate",
+        "jar_analysis": {
+            "main_class_name": "com.example.Aggregate",
+            "central_jar_file_paths": ["/Volumes/local/data/libs/aggregate.jar"]
+        }
+    }' > LOG.jar
+    rm -f "$OUT_REQUESTS"
+}

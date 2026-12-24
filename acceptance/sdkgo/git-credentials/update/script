@@ -1,0 +1,16 @@
+create_credential
+create_secondary_credential --is-default-for-provider
+
+$CLI git-credentials list -o json | credential_default_fields
+trace $CLI git-credentials update "$ID" gitHub --name renamed --is-default-for-provider
+$CLI git-credentials list -o json | credential_default_fields
+trace $CLI git-credentials update "$ID" --json \
+    '{"git_provider":"github","git_username":"editor","personal_access_token":"other"}'
+$CLI git-credentials get "$ID" | credential_fields
+
+trace musterr $CLI git-credentials update "$ID" gitLab
+trace musterr $CLI git-credentials update "$ID" --json \
+    '{"git_provider":"gitHub","is_default_for_provider":false}'
+
+title "Recorded requests"
+trace print_requests.py --get //git-credentials

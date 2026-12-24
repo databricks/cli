@@ -1,0 +1,10 @@
+$CLI database create-database-catalog online orders sales \
+    --create-database-if-not-exists > LOG.catalog
+rm -f "$OUT_REQUESTS"
+
+trace $CLI database get-database-catalog online
+
+trace musterr $CLI database get-database-catalog missing
+
+title "Recorded requests"
+trace print_requests.py --get //database

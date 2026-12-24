@@ -40,7 +40,7 @@ Found 1 error
 
 === toplevel
 
->>> withdir toplevel [CLI] bundle validate -o json -t dev | gron.py | grep '^json/.variables/..*/.value'
+>>> withdir toplevel [CLI] bundle validate -o json -t dev | gron.py | grep '^json\.variables\..*\.value'
 Warning: expected map, found bool
   at environments
   in databricks.yml:3:15
