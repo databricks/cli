@@ -20,6 +20,6 @@ json.body.libraries[0].whl = "/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3
 
 >>> print_requests.py --sort //import-file/Workspace/foo/bar/artifacts | gron.py | grep -E "\.(path|raw_body) ="
 json[0].path = "/api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/code.tgz";
-json[0].raw_body = "decoy in the bundle root\n";
+json[0].raw_body = "code\n";
 json[1].path = "/api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl";
-json[1].raw_body = "decoy in the bundle root\n";
+json[1].raw_body = "wheel\n";
