@@ -1,0 +1,15 @@
+create_list() {
+    $CLI ip-access-lists create --json '{
+        "label":"office",
+        "list_type":"ALLOW",
+        "ip_addresses":["192.0.2.0/24","198.51.100.7"]
+    }' > LOG.create
+    ID=$(jq -r .ip_access_list.list_id LOG.create)
+    rm -f "$OUT_REQUESTS"
+}
+
+show_list() {
+    $CLI ip-access-lists get "$ID" |
+        jq '.ip_access_list | {label, list_type, enabled, address_count, ip_addresses}
+            | with_entries(select(.value != null))'
+}

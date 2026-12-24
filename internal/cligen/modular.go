@@ -55,6 +55,7 @@ var modularGroups = map[string]bool{
 	"consumer-providers":                          true,
 	"credentials-manager":                         true,
 	"current-user":                                true,
+	"experiments":                                 true,
 	"functions":                                   true,
 	"grants":                                      true,
 	"groups-v2":                                   true,

@@ -1,0 +1,35 @@
+create_obo_token false
+
+trace $CLI token-management update-token-management "$ID" --json '{
+    "token":{"comment":"renamed","scopes":["jobs"]},
+    "update_mask":"comment"
+}'
+
+title "Clearing selected scopes restores autoscoping"
+trace $CLI token-management update-token-management "$ID" --json \
+    '{"token":{"scopes":["jobs"]},"update_mask":"scopes"}'
+trace $CLI token-management update-token-management "$ID" --json \
+    '{"token":{"scopes":[]},"update_mask":"scopes"}'
+$CLI token-management get "$ID" | autoscope_fields
+
+title "Opting out persists across scope changes"
+trace $CLI token-management update-token-management "$ID" \
+    --json '{"disable_autoscoping":true}'
+$CLI token-management get "$ID" | autoscope_fields
+trace musterr $CLI token-management update-token-management "$ID" --json '{
+    "token":{"comment":"ignored"},
+    "update_mask":"comment",
+    "disable_autoscoping":false
+}'
+
+trace $CLI token-management update-token-management "$ID" --json \
+    '{"token":{"scopes":["clusters"]},"update_mask":"scopes","disable_autoscoping":true}'
+trace $CLI token-management update-token-management "$ID" --json \
+    '{"token":{"scopes":[]},"update_mask":"scopes","disable_autoscoping":false}'
+$CLI token-management get "$ID" | autoscope_fields
+
+trace musterr $CLI token-management update-token-management "$MISSING_ID" --json \
+    '{"token":{"comment":"missing"},"update_mask":"comment"}'
+
+title "Recorded requests"
+trace print_requests.py --get //token-management/
