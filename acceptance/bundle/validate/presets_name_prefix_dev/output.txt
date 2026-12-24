@@ -37,4 +37,23 @@ Warning: expected a string value, found null
   in databricks.yml:25:15
 
 
+=== Set name_prefix="" in the target - out.with_empty_prefix_in_target.json
+
+>>> grep -C 1 prefix: databricks.yml
+    presets:
+      name_prefix: ""
+
+>>> [CLI] bundle validate -o json
+
+=== Set name_prefix to a variable that is empty - out.with_empty_variable_prefix.json
+
+>>> grep -C 1 prefix: databricks.yml
+    presets:
+      name_prefix: ${var.prefix}
+variables:
+  prefix:
+    default: ""
+
+>>> [CLI] bundle validate -o json
+
 === The end
