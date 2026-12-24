@@ -2,6 +2,7 @@
 === Deploy a model with a description
 
 >>> [CLI] bundle deploy
+Bundle "model-clear-description-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/model-clear-description-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/model-clear-description-[UNIQUE_NAME]/default/files...
 Created models.foo
 Files: 2 uploaded, 0 deleted
@@ -9,7 +10,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Clearing the description fails on update
 
->>> update_file.py databricks.yml description: This is a test model description: ""
+>>> update_file.py databricks.yml 'description: This is a test model' 'description: ""'
 
 >>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/model-clear-description-[UNIQUE_NAME]/default/files...
@@ -21,6 +22,7 @@ API error_code: INVALID_PARAMETER_VALUE
 API message: Description cannot be empty.
 
 Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> print_requests.py //mlflow/registered-models/update
 {
@@ -33,7 +35,7 @@ Files: 1 uploaded, 0 deleted
 
 === The description is unchanged
 
->>> [CLI] model-registry get-model test-model-[UNIQUE_NAME]
+>>> [CLI] model-registry get-model "test-model-[UNIQUE_NAME]" | jq '{name: .registered_model_databricks.name, description: .registered_model_databricks.description}'
 {
   "name": "test-model-[UNIQUE_NAME]",
   "description": "This is a test model"
