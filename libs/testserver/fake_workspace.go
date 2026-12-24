@@ -332,8 +332,8 @@ type FakeWorkspace struct {
 	issues                map[string]ml.Issue
 	loggedModels          map[string]*ml.LoggedModel
 	mlflowRuns            map[string]*mlflowRun
-	ModelRegistryModels   map[string]ml.Model
-	ModelRegistryModelIDs map[string]string // model name -> numeric ID
+	ModelRegistryModels   map[string]*registryModel
+	ModelRegistryWebhooks map[string]ml.RegistryWebhook
 	Clusters              map[string]compute.ClusterDetails
 	ClusterLibraries      map[string][]compute.Library // cluster id -> installed libraries
 	InstancePools         map[string]compute.GetInstancePool
@@ -1075,8 +1075,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		issues:                    map[string]ml.Issue{},
 		loggedModels:              map[string]*ml.LoggedModel{},
 		mlflowRuns:                map[string]*mlflowRun{},
-		ModelRegistryModels:       map[string]ml.Model{},
-		ModelRegistryModelIDs:     map[string]string{},
+		ModelRegistryModels:       map[string]*registryModel{},
+		ModelRegistryWebhooks:     map[string]ml.RegistryWebhook{},
 		Clusters: map[string]compute.ClusterDetails{
 			// A running dedicated single-user cluster: the shape `ssh connect --cluster`
 			// requires (ValidateClusterAccess rejects anything else), matching the cloud

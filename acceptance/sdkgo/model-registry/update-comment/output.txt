@@ -1,0 +1,32 @@
+
+>>> [CLI] model-registry update-comment "[UUID]" "Ready for staging"
+{
+  "comment": {
+    "comment": "Ready for staging",
+    "id": "[UUID]",
+    "user_id": "[USERNAME]"
+  }
+}
+
+>>> musterr [CLI] model-registry update-comment "[MISSING_ID]" "Missing comment"
+Error: Comment not found: [MISSING_ID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/comments/update",
+  "body": {
+    "comment": "Ready for staging",
+    "id": "[UUID]"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/comments/update",
+  "body": {
+    "comment": "Missing comment",
+    "id": "[MISSING_ID]"
+  }
+}
