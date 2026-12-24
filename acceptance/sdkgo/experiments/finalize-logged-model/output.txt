@@ -18,7 +18,7 @@
 }
 
 >>> [CLI] experiments get-logged-model m-[HEX_ID][0]
-"LOGGED_MODEL_READY"
+json.model.info.status = "LOGGED_MODEL_READY";
 
 === Recorded requests
 
