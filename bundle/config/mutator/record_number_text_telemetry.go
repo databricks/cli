@@ -2,7 +2,8 @@ package mutator
 
 import (
 	"context"
-	"regexp"
+	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
@@ -67,9 +68,10 @@ func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) dia
 	numbers, refs := b.Config.NumberTexts()
 	target := b.Config.Bundle.Target
 
-	// selected returns path without the targets.<name> prefix, or false for another target.
+	// selected returns path without the targets.<name> prefix (or the legacy
+	// environments.<name>), or false for another target.
 	selected := func(path dyn.Path) (dyn.Path, bool) {
-		if len(path) >= 2 && path[0].Key() == "targets" {
+		if len(path) >= 2 && (path[0].Key() == "targets" || path[0].Key() == "environments") {
 			if path[1].Key() != target {
 				return nil, false
 			}
@@ -81,9 +83,9 @@ func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) dia
 	groups := map[numberTextGroup]bool{}
 	record := func(n config.NumberText) {
 		switch {
-		case leadingZero.MatchString(n.Text):
+		case hasLeadingZero(n.Text):
 			b.Telemetry.YAMLNumberLeadingZero = true
-		case trailingZero.MatchString(n.Text):
+		case hasTrailingZero(n.Text):
 			b.Telemetry.YAMLNumberTrailingZero = true
 		default:
 			b.Telemetry.YAMLNumberOtherSpelling = true
@@ -98,22 +100,30 @@ func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) dia
 			continue
 		}
 		if path[0].Key() == "variables" && len(path) >= 2 {
+			// A value passed with --var or the environment is a string and replaces the default.
+			if b.Config.Value().Get("variables").Get(path[1].Key()).Get("value").Kind() == dyn.KindString {
+				continue
+			}
 			variables[path[1].Key()] = append(variables[path[1].Key()], n)
 			continue
 		}
-		if !isStringDestination(b, path) {
+		if !isStringDestination(b, path) || !stillHasNumber(b, path, n) {
 			continue
 		}
 		if path.String() == "bundle.name" {
 			bundleName = true
 		}
-		groups[classifyNumberTextPath(path)] = true
+		groups[classifyNumberTextPath(path, isMapKey(b, path))] = true
 		record(n)
 	}
 
 	for _, r := range refs {
 		path, ok := selected(r.Path)
 		if !ok || len(path) == 0 || path[0].Key() == "variables" || !isStringDestination(b, path) {
+			continue
+		}
+		// Resources are resolved later, so the reference is still there unless an override replaced it.
+		if path[0].Key() == "resources" && !strings.Contains(stringAt(b, path), "${") {
 			continue
 		}
 		used := false
@@ -131,7 +141,7 @@ func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) dia
 			}
 		}
 		if used {
-			groups[classifyNumberTextPath(path)] = true
+			groups[classifyNumberTextPath(path, isMapKey(b, path))] = true
 		}
 	}
 
@@ -145,12 +155,16 @@ func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) dia
 	return nil
 }
 
-var (
-	// 007, -01: a leading zero before another digit.
-	leadingZero = regexp.MustCompile(`^[+-]?0[0-9]`)
-	// 3.10, 1.0: a trailing zero after the decimal point, without an exponent.
-	trailingZero = regexp.MustCompile(`^[^eE]*\.[0-9]*0$`)
-)
+// hasLeadingZero reports a leading zero before another digit: 007, -01.
+func hasLeadingZero(text string) bool {
+	text = strings.TrimLeft(text, "+-")
+	return len(text) >= 2 && text[0] == '0' && text[1] >= '0' && text[1] <= '9'
+}
+
+// hasTrailingZero reports a trailing zero after the decimal point, without an exponent: 3.10, 1.0.
+func hasTrailingZero(text string) bool {
+	return strings.Contains(text, ".") && !strings.ContainsAny(text, "eE") && strings.HasSuffix(text, "0")
+}
 
 // isStringDestination reports whether the number at path is used as a string: the field is a
 // string, or it is a job_run trigger, whose value is stored as text.
@@ -158,12 +172,45 @@ func isStringDestination(b *bundle.Bundle, path dyn.Path) bool {
 	if isJobRunTrigger(path) {
 		return true
 	}
-	v, err := structaccess.GetByString(&b.Config, path.String())
+	v, err := structaccess.Get(&b.Config, numberTextStructPath(path))
 	if err != nil {
 		return false
 	}
 	_, ok := v.(string)
 	return ok
+}
+
+// stillHasNumber reports whether the configuration still has the number n at path: a target
+// override or a merged file can replace it.
+func stillHasNumber(b *bundle.Bundle, path dyn.Path, n config.NumberText) bool {
+	v, err := dyn.GetByPath(b.Config.Value(), path)
+	if err != nil {
+		return false
+	}
+	if s, ok := v.AsString(); ok {
+		return s == config.FormatNumber(dyn.V(n.Value))
+	}
+	return v.AsAny() == n.Value
+}
+
+// stringAt returns the string at path, or "" when there is none.
+func stringAt(b *bundle.Bundle, path dyn.Path) string {
+	v, err := dyn.GetByPath(b.Config.Value(), path)
+	if err != nil {
+		return ""
+	}
+	s, _ := v.AsString()
+	return s
+}
+
+// isMapKey reports whether the last component of path is a key of a map, which the user
+// names, rather than a field the configuration declares.
+func isMapKey(b *bundle.Bundle, path dyn.Path) bool {
+	parent, err := structaccess.Get(&b.Config, numberTextStructPath(path[:len(path)-1]))
+	if err != nil || parent == nil {
+		return false
+	}
+	return reflect.ValueOf(parent).Kind() == reflect.Map
 }
 
 func isJobRunTrigger(path dyn.Path) bool {
@@ -173,14 +220,17 @@ func isJobRunTrigger(path dyn.Path) bool {
 
 // classifyNumberTextPath returns what keeping a number's text in the field at path would
 // change for a deployed bundle.
-func classifyNumberTextPath(path dyn.Path) numberTextGroup {
+func classifyNumberTextPath(path dyn.Path, mapKey bool) numberTextGroup {
 	switch path[0].Key() {
 	case "bundle":
 		if len(path) >= 2 && path[1].Key() == "name" {
 			return numberTextDeploymentPath
 		}
 	case "workspace":
-		return numberTextDeploymentPath
+		// The paths a deployment lives at; other workspace settings, such as the profile, are not.
+		if len(path) == 2 && slices.Contains([]string{"root_path", "state_path", "file_path", "artifact_path", "resource_path"}, path[1].Key()) {
+			return numberTextDeploymentPath
+		}
 	case "presets":
 		// The prefix goes into resource names, some of which are IDs.
 		if len(path) >= 2 && path[1].Key() == "name_prefix" {
@@ -188,13 +238,13 @@ func classifyNumberTextPath(path dyn.Path) numberTextGroup {
 		}
 	case "resources":
 		if len(path) >= 4 {
-			return classifyResourceField(path[1].Key(), path[3:])
+			return classifyResourceField(path[1].Key(), path[3:], mapKey)
 		}
 	}
 	return numberTextOtherString
 }
 
-func classifyResourceField(resourceType string, field dyn.Path) numberTextGroup {
+func classifyResourceField(resourceType string, field dyn.Path, mapKey bool) numberTextGroup {
 	if resourceType == "job_runs" && len(field) >= 2 && field[0].Key() == "lifecycle" && field[1].Key() == "triggers" {
 		return numberTextJobRunTrigger
 	}
@@ -216,7 +266,8 @@ func classifyResourceField(resourceType string, field dyn.Path) numberTextGroup 
 			return numberTextRenameField
 		}
 	}
-	if last := field[len(field)-1].Key(); strings.HasSuffix(last, "_id") {
+	// A declared field such as policy_id; a map key the user names, such as a tag, is not one.
+	if last := field[len(field)-1].Key(); !mapKey && strings.HasSuffix(last, "_id") {
 		return numberTextExternalID
 	}
 	return numberTextOtherString

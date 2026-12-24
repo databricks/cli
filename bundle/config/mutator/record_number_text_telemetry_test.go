@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -64,7 +65,7 @@ func numberTextTelemetry(t *testing.T, yaml, target string) bundle.Telemetry {
 	require.NoError(t, diags.Error())
 	b := &bundle.Bundle{Config: *root}
 	if target != "" {
-		require.NoError(t, bundle.Apply(t.Context(), b, SelectTarget(target)).Error())
+		require.NoError(t, bundle.ApplySeq(t.Context(), b, EnvironmentsToTargets(), SelectTarget(target)).Error())
 	}
 	require.NoError(t, bundle.Apply(t.Context(), b, RecordNumberTextTelemetry()).Error())
 	return b.Telemetry
@@ -118,6 +119,44 @@ func TestRecordNumberTextTelemetryGroups(t *testing.T) {
 			want: bundle.Telemetry{},
 		},
 		{
+			// The walk reuses path storage; a sibling visited later must not change the saved path.
+			name: "sibling of an external ID",
+			yaml: "resources:\n  jobs:\n    j:\n      tasks:\n        - task_key: t\n          new_cluster:\n            policy_id: 007\n            num_workers: 1\n            spark_version: x\n",
+			want: bundle.Telemetry{YAMLNumberInExternalID: true, YAMLNumberLeadingZero: true},
+		},
+		{
+			name: "map key with a dot",
+			yaml: "resources:\n  jobs:\n    j:\n      tasks:\n        - task_key: t\n          new_cluster:\n            spark_conf:\n              spark.sql.shuffle.partitions: 0200\n",
+			want: bundle.Telemetry{YAMLNumberInOtherString: true, YAMLNumberLeadingZero: true},
+		},
+		{
+			// A tag the user names build_id is ordinary text, not a reference by ID.
+			name: "tag named like an ID",
+			yaml: "resources:\n  jobs:\n    j:\n      tags:\n        build_id: 007\n",
+			want: bundle.Telemetry{YAMLNumberInOtherString: true, YAMLNumberLeadingZero: true},
+		},
+		{
+			name: "workspace profile",
+			yaml: "workspace:\n  profile: 007\n",
+			want: bundle.Telemetry{YAMLNumberInOtherString: true, YAMLNumberLeadingZero: true},
+		},
+		{
+			name: "variable element",
+			yaml: "variables:\n  versions:\n    type: complex\n    default: [3.10]\nresources:\n  jobs:\n    j:\n      description: v${var.versions[0]}\n",
+			want: bundle.Telemetry{YAMLNumberInOtherString: true, YAMLNumberViaVariable: true, YAMLNumberTrailingZero: true},
+		},
+		{
+			// 0.00001 is formatted as written in a field, but interpolated as 1e-05.
+			name: "small float interpolated",
+			yaml: "variables:\n  rate:\n    default: 0.00001\nresources:\n  jobs:\n    j:\n      description: rate=${var.rate}\n",
+			want: bundle.Telemetry{YAMLNumberInOtherString: true, YAMLNumberViaVariable: true, YAMLNumberOtherSpelling: true},
+		},
+		{
+			name: "anchor",
+			yaml: "resources:\n  jobs:\n    j:\n      name: &v 3.10\n    k:\n      name: *v\n",
+			want: bundle.Telemetry{YAMLNumberInOtherString: true, YAMLNumberTrailingZero: true},
+		},
+		{
 			name: "unused variable",
 			yaml: "variables:\n  v:\n    default: 3.10\n",
 			want: bundle.Telemetry{},
@@ -127,6 +166,39 @@ func TestRecordNumberTextTelemetryGroups(t *testing.T) {
 			assert.Equal(t, tc.want, numberTextTelemetry(t, tc.yaml, ""))
 		})
 	}
+}
+
+func TestRecordNumberTextTelemetryOverrides(t *testing.T) {
+	// A target that replaces the number does not count it.
+	yaml := `
+resources:
+  secret_scopes:
+    s:
+      name: 007
+targets:
+  dev: {}
+  prod:
+    resources:
+      secret_scopes:
+        s:
+          name: production
+`
+	assert.Equal(t, bundle.Telemetry{YAMLNumberInResourceID: true, YAMLNumberLeadingZero: true}, numberTextTelemetry(t, yaml, "dev"))
+	assert.Equal(t, bundle.Telemetry{}, numberTextTelemetry(t, yaml, "prod"))
+
+	// A variable set with --var is a string and replaces its numeric default.
+	root, diags := config.LoadFromBytes("databricks.yml", []byte("variables:\n  policy:\n    default: 007\nresources:\n  jobs:\n    j:\n      description: ${var.policy}\n"))
+	require.NoError(t, diags.Error())
+	b := &bundle.Bundle{Config: *root}
+	require.NoError(t, b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
+		return dyn.SetByPath(v, dyn.MustPathFromString("variables.policy.value"), dyn.V("abc"))
+	}))
+	require.NoError(t, bundle.Apply(t.Context(), b, RecordNumberTextTelemetry()).Error())
+	assert.Equal(t, bundle.Telemetry{}, b.Telemetry)
+
+	// The legacy environments key is a target too.
+	assert.Equal(t, bundle.Telemetry{YAMLNumberInResourceID: true, YAMLNumberLeadingZero: true},
+		numberTextTelemetry(t, "resources:\n  secret_scopes:\n    s:\n      name: x\nenvironments:\n  dev:\n    resources:\n      secret_scopes:\n        s:\n          name: 007\n", "dev"))
 }
 
 func TestRecordNumberTextTelemetryTargets(t *testing.T) {

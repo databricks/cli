@@ -206,6 +206,8 @@ func (v Value) MarkAnchor() Value {
 		l: v.l,
 
 		anchor: true,
+
+		src: v.src,
 	}
 }
 

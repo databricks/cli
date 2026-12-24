@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -32,13 +33,16 @@ type NumberReference struct {
 
 // collectNumberTexts returns the numbers in v, as loaded from YAML and before
 // normalization turns some of them into strings, whose source text differs from how the
-// CLI formats them, and the strings in v that reference a variable or the bundle name.
+// CLI formats them (in a string field, or interpolated into one), and the strings in v that
+// reference a variable or the bundle name.
 func collectNumberTexts(v dyn.Value) ([]NumberText, []NumberReference) {
 	var numbers []NumberText
 	var refs []NumberReference
 	_ = dyn.WalkReadOnly(v, func(p dyn.Path, v dyn.Value) error {
+		// The walk reuses the path's storage for siblings, so keep a copy.
+		p = slices.Clone(p)
 		if text, ok := v.SourceText(); ok {
-			if formatNumber(v) != text {
+			if FormatNumber(v) != text || fmt.Sprint(v.AsAny()) != text {
 				numbers = append(numbers, NumberText{Path: p, Text: text, Value: v.AsAny()})
 			}
 			return nil
@@ -53,9 +57,9 @@ func collectNumberTexts(v dyn.Value) ([]NumberText, []NumberReference) {
 			case r == "bundle.name":
 				names = append(names, r)
 			case strings.HasPrefix(r, "var."):
-				names = append(names, strings.SplitN(strings.TrimPrefix(r, "var."), ".", 2)[0])
+				names = append(names, variableName(strings.TrimPrefix(r, "var.")))
 			case strings.HasPrefix(r, "variables."):
-				names = append(names, strings.SplitN(strings.TrimPrefix(r, "variables."), ".", 2)[0])
+				names = append(names, variableName(strings.TrimPrefix(r, "variables.")))
 			}
 		}
 		if len(names) > 0 {
@@ -66,8 +70,17 @@ func collectNumberTexts(v dyn.Value) ([]NumberText, []NumberReference) {
 	return numbers, refs
 }
 
-// formatNumber returns the text the CLI uses for the number v in a string field.
-func formatNumber(v dyn.Value) string {
+// variableName returns the variable a reference selects from: "cfg" for "cfg.label" and
+// "versions" for "versions[0]".
+func variableName(ref string) string {
+	if i := strings.IndexAny(ref, ".["); i >= 0 {
+		return ref[:i]
+	}
+	return ref
+}
+
+// FormatNumber returns the text the CLI uses for the number v in a string field.
+func FormatNumber(v dyn.Value) string {
 	switch v.Kind() {
 	case dyn.KindInt:
 		return strconv.FormatInt(v.MustInt(), 10)
