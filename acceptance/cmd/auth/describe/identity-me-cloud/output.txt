@@ -1,7 +1,7 @@
 
 === auth describe resolves the current user through identity/me
 
->>> [CLI] auth describe -o json
+>>> [CLI] auth describe -o json | jq '{status, username}'
 {
   "status": "success",
   "username": "[USERNAME]"

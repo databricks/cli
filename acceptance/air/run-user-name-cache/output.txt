@@ -23,5 +23,5 @@
   }
 }
 
->>> print_requests.py --get //api/2.0/preview/scim/v2/Me --oneline --sort
-{"method": "GET", "path": "/api/2.0/preview/scim/v2/Me", "q": {"attributes": "userName"}}
+>>> print_requests.py --get //identity/me --oneline --sort
+{"method": "GET", "path": "/api/2.0/identity/me"}
