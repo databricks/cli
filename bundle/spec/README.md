@@ -12,13 +12,15 @@ Nothing here is part of the shipped CLI. The packages are used by tests and tool
 | `initialize.dspec` | the spec |
 | `LANG.md` | the language of the rules |
 | `check.py`, `dspec/` | the parser of the rule language (Python, and the same in Go) |
-| `lint.py` | the linter of the spec: every rule is executable, every name is defined and used |
-| `render.py` | renders the spec as one HTML page |
+| `lint.py`, `lint_allow.txt` | the linter of the spec: every rule is executable, every name is defined and used, a header type says more than the Go type, a field has one value verb, a managed field is tagged, no rules make a cycle; the allowlist names the exceptions with their reasons |
+| `render.py` | renders the spec as one HTML page, with the Go type of each field |
+| `tools_test.py` | tests of the linter and the renderer (part of `./task spec-lint`) |
 | `interp/` | the reference interpreter: runs the spec from its text |
 | `corpus/` | runs the interpreter and the typed engine on bundles and compares them with the old pipeline's recorded answers (`testdata/old_pipeline`) |
 | `testdata/` | test bundles, one folder each |
 | `firing.py`, `unfired.txt` | which rules no bundle exercises |
 | `gen/`, `engine/`, `rt/`, `uncovered.txt` | the typed engine generated from the spec, and the rules it does not run yet |
+| `engine/gen_fields.json` | written by the generator for the Python tools: the Go type of every path a header names, and the fields tagged readonly or internal |
 
 ## Reading the spec
 

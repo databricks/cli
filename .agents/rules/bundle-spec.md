@@ -18,11 +18,13 @@ paths:
 
 **RULE: A rule that exists only so that another rule can run is a finding.** A `fill` with an entry to add creates the blocks above its field (`LANG.md`, "Existence"): no `default {}` on the parent. Go's first-match order over several fields is one helper that names the match, not a guard that repeats the earlier cases in every rule.
 
+**RULE: A field has one value verb (`default`, `fill`, `rewrite`, `drop`, `managed`); a second one needs an entry in `bundle/spec/lint_allow.txt` with its reason, and a `managed` field is tagged `readonly` or `internal` in Go.** `./task spec-lint` checks both, and that a header type says more than the Go type of its field.
+
 **RULE: A rule taken from a step of `resourcemutator.applyInitializeMutators` carries `python: skip`.** Such a rule does not apply to a value a Python mutator wrote (spec section 9).
 
 **RULE: Do not rename, remove or reorder a rule that a step claims or a test names without changing the step in the same PR.** A rule id is header, kind and position (`jobs.*.name#default#1`): a new rule goes after the rules of its kind under its header. `grep -rn 'spec:claims\|stepRule(' bundle/spec/engine` lists the claimed ids.
 
-**RULE: A change to the language changes `LANG.md`, `check.py`, `lint.py`, `render.py`, `bundle/spec/dspec` and `bundle/spec/interp` together.** A kernel clause (L, N, X, Y, K, E, G) is named by a rule or tested by a bundle.
+**RULE: A change to the language changes `LANG.md`, `check.py`, `lint.py`, `render.py`, `bundle/spec/dspec`, `bundle/spec/interp` and `bundle/spec/gen` together.** A kernel clause (L, N, X, Y, K, E, G) is named by a rule or tested by a bundle.
 
 ## A change to the engine or a step (`bundle/spec/gen`, `engine`, `rt`)
 
