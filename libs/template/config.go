@@ -216,6 +216,7 @@ func (c *config) promptOnce(property *jsonschema.Schema, name, defaultVal, descr
 		if err != nil {
 			return err
 		}
+		options = defaultFirst(property, options, defaultVal)
 		// RunSelect's Label is single-line, so render any preceding lines
 		// of the description separately.
 		label := description
@@ -260,6 +261,28 @@ func (c *config) promptOnce(property *jsonschema.Schema, name, defaultVal, descr
 		return retriableError{err: err}
 	}
 	return nil
+}
+
+// defaultFirst moves the property's default to the front of options. The
+// picker starts on the first item, so Enter then accepts the default, as it
+// does in text prompts. Values are compared parsed, so that numbers that are
+// equal but print differently (-0 and 0) still match.
+func defaultFirst(property *jsonschema.Schema, options []string, defaultVal string) []string {
+	if property.Default == nil {
+		return options
+	}
+	want, err := property.ParseString(defaultVal)
+	if err != nil {
+		return options
+	}
+	i := slices.IndexFunc(options, func(option string) bool {
+		v, err := property.ParseString(option)
+		return err == nil && v == want
+	})
+	if i <= 0 {
+		return options
+	}
+	return slices.Concat(options[i:i+1], options[:i], options[i+1:])
 }
 
 // Prompts user for values for properties that do not have a value set yet
