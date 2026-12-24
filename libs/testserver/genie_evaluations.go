@@ -63,7 +63,8 @@ func (s *Server) genieCreateEvalRun(r genieRequest) any {
 		details := s.evaluateGenieQuestion(r.space, *result, config.query(result.Question))
 		result.Status = details.EvalRunStatus
 		run.details[result.ResultId] = details
-		if result.Status == dashboards.EvaluationStatusTypeDone {
+		if result.Status == dashboards.EvaluationStatusTypeDone ||
+			result.Status == dashboards.EvaluationStatusTypeEvaluationFailed {
 			run.NumDone++
 		}
 		if details.Assessment == dashboards.GenieEvalAssessmentGood {
@@ -104,7 +105,8 @@ func (s *Server) evaluateGenieQuestion(
 	}
 	details.EvalRunStatus = dashboards.EvaluationStatusTypeDone
 	details.Assessment = dashboards.GenieEvalAssessmentBad
-	if reflect.DeepEqual(actual.Result.DataArray, expected.Result.DataArray) {
+	// The fake scores exact row matches in order, including every result chunk.
+	if reflect.DeepEqual(s.genieRows(actual), s.genieRows(expected)) {
 		details.Assessment = dashboards.GenieEvalAssessmentGood
 	}
 	return details

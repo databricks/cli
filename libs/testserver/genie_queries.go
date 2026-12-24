@@ -2,6 +2,7 @@ package testserver
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
@@ -42,12 +43,30 @@ func (c genieConfig) query(question string) string {
 	return ""
 }
 
+// Only the first chunk is inline. Genie needs the complete result for
+// row counts and scoring, without changing the Statement API response.
+func (s *Server) genieRows(statement *sql.StatementResponse) [][]string {
+	rows := slices.Clip(statement.Result.DataArray)
+	for i := 1; i < statement.Manifest.TotalChunkCount; i++ {
+		chunk := s.sqlHandler.Chunk(statement.StatementId, i)
+		rows = append(rows, chunk.DataArray...)
+	}
+	return rows
+}
+
 func (s *Server) runGenieQuery(
 	space *fakeGenieSpace, m *genieMessage, id, query string,
 ) *sql.StatementResponse {
 	statement := s.sqlSubmit(sql.ExecuteStatementRequest{
 		Statement: query,
 	}, space.WarehouseId)
+	s.setGenieQueryResult(m, id, query, statement)
+	return statement
+}
+
+func (s *Server) setGenieQueryResult(
+	m *genieMessage, id, query string, statement *sql.StatementResponse,
+) {
 	attachment := dashboards.GenieQueryAttachment{
 		Query:       query,
 		StatementId: statement.StatementId,
@@ -56,14 +75,25 @@ func (s *Server) runGenieQuery(
 	case sql.StatementStateSucceeded:
 		m.Status = dashboards.MessageStatusCompleted
 		attachment.QueryResultMetadata = &dashboards.GenieResultMetadata{
-			RowCount: int64(len(statement.Result.DataArray)),
+			RowCount: int64(len(s.genieRows(statement))),
 		}
 	case sql.StatementStateFailed:
 		m.Status = dashboards.MessageStatusFailed
+	case sql.StatementStateCanceled:
+		m.Status = dashboards.MessageStatusCancelled
 	default:
 		m.Status = dashboards.MessageStatusExecutingQuery
 	}
 	m.Attachments = []dashboards.GenieAttachment{{AttachmentId: id, Query: &attachment}}
+}
+
+func (s *Server) pollGenieQuery(
+	m *genieMessage, a *dashboards.GenieAttachment,
+) *sql.StatementResponse {
+	statement := s.sqlHandler.Get(a.Query.StatementId)
+	if m.Status == dashboards.MessageStatusExecutingQuery {
+		s.setGenieQueryResult(m, a.AttachmentId, a.Query.Query, statement)
+	}
 	return statement
 }
 
@@ -93,7 +123,7 @@ func (s *Server) genieQueryResult(r genieRequest) any {
 		return genieNotFound("query attachment")
 	}
 	return dashboards.GenieGetMessageQueryResultResponse{
-		StatementResponse: s.sqlHandler.Get(a.Query.StatementId),
+		StatementResponse: s.pollGenieQuery(r.message, a),
 	}
 }
 
@@ -140,7 +170,7 @@ func (s *Server) genieGetDownload(r genieRequest) any {
 		statement.Result = &sql.ResultData{
 			ExternalLinks: []sql.ExternalLink{{
 				ExternalLink: "https://storage.test/genie/" + id,
-				RowCount:     int64(len(statement.Result.DataArray)),
+				RowCount:     int64(len(s.genieRows(statement))),
 			}},
 		}
 	}

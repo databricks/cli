@@ -158,11 +158,11 @@ func (s *FakeWorkspace) GenieSpaceGet(req Request) Response {
 	}
 
 	genieSpace := space.GenieSpace
-	// The GET API only returns the etag when serialized_space is requested
-	// (include_serialized_space=true). genieSpace is a copy, so clearing the
-	// field here only affects the response.
+	// Only the export includes the configuration and its etag. Clear them
+	// on the response copy so a later export still sees both.
 	if req.URL.Query().Get("include_serialized_space") != "true" {
 		genieSpace.Etag = ""
+		genieSpace.SerializedSpace = ""
 	}
 
 	return Response{

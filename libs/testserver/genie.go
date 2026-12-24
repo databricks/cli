@@ -25,7 +25,7 @@ func (s *Server) addGenieHandlers() {
 	s.Handle("DELETE", conversation, genieHandler(genieDeleteConversation))
 	s.Handle("POST", messages, genieHandler(s.genieCreateMessage))
 	s.Handle("GET", messages, genieHandler(genieListMessages))
-	s.Handle("GET", message, genieHandler(genieGetMessage))
+	s.Handle("GET", message, genieHandler(s.genieGetMessage))
 	s.Handle("DELETE", message, genieHandler(genieDeleteMessage))
 	s.Handle("POST", message+"/feedback", genieHandler(genieFeedback))
 	s.Handle("POST", message+"/comments", genieHandler(genieCreateComment))

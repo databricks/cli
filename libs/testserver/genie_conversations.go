@@ -144,7 +144,11 @@ func genieDeleteConversation(r genieRequest) any {
 	return Response{}
 }
 
-func genieGetMessage(r genieRequest) any {
+func (s *Server) genieGetMessage(r genieRequest) any {
+	// Polling the message is how the SDK waiter observes SQL progress.
+	if r.message.Status == dashboards.MessageStatusExecutingQuery {
+		s.pollGenieQuery(r.message, r.queryAttachment())
+	}
 	return r.message.GenieMessage
 }
 
