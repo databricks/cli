@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -127,11 +128,28 @@ resources:
 
 // After the build, secret scope ACLs and, with the python wheel wrapper, job task libraries no
 // longer line up with their locations in the files, so plan and deploy report references in them
-// without one; the other references keep theirs.
+// without one; every other reference keeps its location, and none is dropped.
 func TestPlanReferencesAfterBuildOmitsReorderedLocations(t *testing.T) {
-	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+	const acl = "resources.secret_scopes.s.permissions[0].user_name"
+	const name = "resources.jobs.a.name"
+	const param = "resources.jobs.a.tasks[0].notebook_task.base_parameters.p"
+	const library = "resources.jobs.a.tasks[0].libraries[0].pypi.package"
+	all := []string{acl, name, param, library}
+
+	for _, tc := range []struct {
+		wrapper    bool
+		afterBuild bool
+		located    []string
+	}{
+		{wrapper: false, afterBuild: false, located: all},
+		{wrapper: false, afterBuild: true, located: []string{name, param, library}},
+		{wrapper: true, afterBuild: false, located: all},
+		{wrapper: true, afterBuild: true, located: []string{name, param}},
+	} {
+		t.Run(fmt.Sprintf("wrapper=%v/afterBuild=%v", tc.wrapper, tc.afterBuild), func(t *testing.T) {
+			root, diags := config.LoadFromBytes("databricks.yml", []byte(fmt.Sprintf(`
 experimental:
-  python_wheel_wrapper: true
+  python_wheel_wrapper: %v
 resources:
   secret_scopes:
     s:
@@ -143,29 +161,30 @@ resources:
       name: "${resources.jobs.gone.name}"
       tasks:
         - task_key: t
-          notebook_task: {notebook_path: /n}
+          notebook_task:
+            notebook_path: /n
+            base_parameters: {p: "${resources.jobs.gone.name}"}
           libraries: [{pypi: {package: "${resources.jobs.gone.name}"}}]
-`))
-	require.Empty(t, diags)
+`, tc.wrapper)))
+			require.Empty(t, diags)
 
-	for _, afterBuild := range []bool{false, true} {
-		b := &bundle.Bundle{Config: *root}
-		m := PlanReferences()
-		if afterBuild {
-			m = PlanReferencesAfterBuild()
-		}
-		located := map[string]bool{}
-		for _, d := range m.Apply(t.Context(), b) {
-			require.Equal(t, diag.Error, d.Severity, d.Summary)
-			for _, p := range d.Paths {
-				located[p.String()] = len(d.Locations) > 0
+			m := PlanReferences()
+			if tc.afterBuild {
+				m = PlanReferencesAfterBuild()
 			}
-		}
-		want := map[string]bool{"resources.jobs.a.name": true}
-		if !afterBuild {
-			want["resources.secret_scopes.s.permissions[0].user_name"] = true
-			want["resources.jobs.a.tasks[0].libraries[0].pypi.package"] = true
-		}
-		assert.Equal(t, want, located, "afterBuild=%v", afterBuild)
+			diags = m.Apply(t.Context(), &bundle.Bundle{Config: *root})
+
+			// One error per reference, located or not.
+			require.Len(t, diags, len(all))
+			var located []string
+			for _, d := range diags {
+				require.Equal(t, diag.Error, d.Severity, d.Summary)
+				if len(d.Locations) > 0 {
+					require.Len(t, d.Paths, 1)
+					located = append(located, d.Paths[0].String())
+				}
+			}
+			assert.ElementsMatch(t, tc.located, located)
+		})
 	}
 }
