@@ -1,0 +1,8 @@
+trace $CLI software-artifacts resolve-software-artifact-version "$ARTIFACT" latest
+trace $CLI software-artifacts resolve-software-artifact-version "$ARTIFACT" \
+    --json '{"alias":"v1"}'
+trace musterr $CLI software-artifacts resolve-software-artifact-version "$ARTIFACT" old
+trace musterr $CLI software-artifacts resolve-software-artifact-version "$ARTIFACT" .bad
+
+title "Recorded requests"
+trace print_requests.py --get //software-artifacts

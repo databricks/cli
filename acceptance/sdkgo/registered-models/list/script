@@ -1,0 +1,18 @@
+for name in forecast demand; do
+    $CLI registered-models create --catalog-name main --schema-name default \
+        --name "$name" > LOG.model
+done
+$CLI registered-models create --catalog-name main --schema-name other \
+    --name outside > LOG.other
+MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/mlflow/unity-catalog/model-versions/create \
+    --json '{"name": "main.default.forecast", "source": "dbfs:/tmp/model"}' > LOG.version
+$CLI registered-models set-alias main.default.forecast champion 1 > LOG.alias
+rm -f "$OUT_REQUESTS"
+
+trace $CLI registered-models list
+trace $CLI registered-models list --catalog-name main --schema-name default \
+    --include-browse --max-results 1 -o json
+trace musterr $CLI registered-models list --catalog-name main
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/models

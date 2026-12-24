@@ -1,0 +1,70 @@
+
+>>> [CLI] model-registry search-model-versions --filter "name = 'forecast'" \
+    --max-results 1
+[
+  {
+    "current_stage": "None",
+    "name": "forecast",
+    "run_id": "run2",
+    "source": "dbfs:/runs/second",
+    "status": "READY",
+    "version": "2"
+  },
+  {
+    "current_stage": "None",
+    "name": "forecast",
+    "source": "dbfs:/runs/first",
+    "status": "READY",
+    "version": "1"
+  }
+]
+
+>>> [CLI] model-registry search-model-versions --filter "run_id = 'run2'"
+[
+  {
+    "current_stage": "None",
+    "name": "forecast",
+    "run_id": "run2",
+    "source": "dbfs:/runs/second",
+    "status": "READY",
+    "version": "2"
+  }
+]
+
+>>> musterr [CLI] model-registry search-model-versions --filter "stage = 'Staging'"
+Error: Expected a filter on name, source or run_id.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/model-versions/search",
+  "q": {
+    "filter": "name = 'forecast'",
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/model-versions/search",
+  "q": {
+    "filter": "name = 'forecast'",
+    "max_results": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/model-versions/search",
+  "q": {
+    "filter": "run_id = 'run2'"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/model-versions/search",
+  "q": {
+    "filter": "stage = 'Staging'"
+  }
+}

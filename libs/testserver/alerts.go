@@ -249,3 +249,19 @@ func (s *FakeWorkspace) AlertsDelete(alertId string, purge bool) Response {
 		StatusCode: 200,
 	}
 }
+
+func listAlertsV2(req Request) any {
+	s := req.Workspace
+	defer s.LockUnlock()()
+
+	// The fake allocates increasing IDs, so their order is creation order.
+	alerts := listChildren(s.Alerts, "")
+	alerts = slices.DeleteFunc(alerts, func(alert sql.AlertV2) bool {
+		return alert.LifecycleState == sql.AlertLifecycleStateDeleted
+	})
+	page, next, invalid := pageByOffset(req, alerts, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return sql.ListAlertsV2Response{Alerts: page, NextPageToken: next}
+}

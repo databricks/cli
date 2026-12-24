@@ -4,20 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 
 	"github.com/databricks/databricks-sdk-go/service/disasterrecovery"
 )
-
-// disasterRecoveryPage is pageByOffset for the Disaster Recovery list APIs, which reject a
-// negative page_size instead of using their default page size.
-func disasterRecoveryPage[T any](req Request, items []T) ([]T, string, *Response) {
-	if pageSize, err := strconv.Atoi(req.URL.Query().Get("page_size")); err == nil && pageSize < 0 {
-		invalid := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "page_size must not be negative")
-		return nil, "", &invalid
-	}
-	return pageByOffset(req, items, "page_size")
-}
 
 func (s *FakeWorkspace) FailoverGroupsCreate(req Request, accountID string) Response {
 	var group disasterrecovery.FailoverGroup
@@ -43,15 +32,45 @@ func (s *FakeWorkspace) FailoverGroupsCreate(req Request, accountID string) Resp
 	}
 	group.State = disasterrecovery.FailoverGroupStateCreating
 	group.Etag = nextUUID()
+	// Creation completes before the next request, but create returns CREATING.
+	created := group
+	group.State = disasterrecovery.FailoverGroupStateActive
 	s.FailoverGroups[group.Name] = group
-	return Response{Body: group}
+	return Response{Body: created}
+}
+
+func (s *FakeWorkspace) RefreshAssetReplicationConfig(req Request) Response {
+	var refresh disasterrecovery.RefreshAssetReplicationConfigRequest
+	if err := json.Unmarshal(req.Body, &refresh); err != nil {
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", err.Error())
+	}
+
+	defer s.LockUnlock()()
+
+	name := "accounts/" + req.Vars["account_id"] + "/failover-groups/" +
+		req.Vars["group_id"]
+	group, ok := s.FailoverGroups[name]
+	if !ok {
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			"Failover group "+name+" does not exist")
+	}
+	if !refresh.ValidateOnly {
+		// The API doesn't expose the set of default asset types. Model the
+		// completed refresh through the group's version and modification time.
+		group.Etag = nextUUID()
+		group.UpdateTime = nowTime()
+		s.FailoverGroups[name] = group
+	}
+	return Response{Body: disasterrecovery.RefreshAssetReplicationConfigResponse{
+		FailoverGroup: &group,
+	}}
 }
 
 func (s *FakeWorkspace) FailoverGroupsList(req Request, accountID string) Response {
 	defer s.LockUnlock()()
 
 	groups := listChildren(s.FailoverGroups, "accounts/"+accountID+"/failover-groups/")
-	page, nextPageToken, invalid := disasterRecoveryPage(req, groups)
+	page, nextPageToken, invalid := pageWithLimits(req, groups, 1000, 1000)
 	if invalid != nil {
 		return *invalid
 	}
@@ -100,7 +119,7 @@ func (s *FakeWorkspace) StableUrlsList(req Request, accountID string) Response {
 	defer s.LockUnlock()()
 
 	stableURLs := listChildren(s.StableUrls, "accounts/"+accountID+"/stable-urls/")
-	page, nextPageToken, invalid := disasterRecoveryPage(req, stableURLs)
+	page, nextPageToken, invalid := pageWithLimits(req, stableURLs, 1000, 1000)
 	if invalid != nil {
 		return *invalid
 	}

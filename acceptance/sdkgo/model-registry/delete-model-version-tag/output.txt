@@ -1,0 +1,35 @@
+
+>>> [CLI] model-registry delete-model-version-tag forecast 1 team
+
+>>> musterr [CLI] model-registry delete-model-version-tag forecast 2 team
+Error: Model version not found: forecast version 2
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/model-versions/delete-tag",
+  "q": {
+    "key": "team",
+    "name": "forecast",
+    "version": "1"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/model-versions/delete-tag",
+  "q": {
+    "key": "team",
+    "name": "forecast",
+    "version": "2"
+  }
+}
+
+>>> [CLI] model-registry get-model-version forecast 1 | jq '.model_version.tags'
+[
+  {
+    "key": "score",
+    "value": "95"
+  }
+]
