@@ -64,7 +64,7 @@ Usage:
 Flags:
       --format string       Input format (json)
   -h, --help[=true|false]   help for ingest
-      --path string         Read records from this file (- for stdin)
+      --path string         Read records from this file
       --records string      Records as an inline JSON object, array, or JSON Lines
 
 Global Flags:
@@ -134,7 +134,14 @@ Exit code: 15
 === an empty --path value does not read stdin
 
 >>> [CLI] zerobus ingest main.default.events --path  --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
-Error: the --path value is empty. Pass a file path, - for stdin, or omit --path to read from stdin
+Error: the --path value is empty. Pass a file path, or omit --path to read from stdin
+
+Exit code: 15
+
+=== a dash --path value is refused before authentication
+
+>>> [CLI] zerobus ingest main.default.events --path - --profile my-workspace
+Error: --path takes a file path. To read records from stdin, omit --path
 
 Exit code: 15
 

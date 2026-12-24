@@ -227,6 +227,51 @@ func newRunCommand(t *testing.T, records string) *cobra.Command {
 	return cmd
 }
 
+func TestIngestRejectsDashPathBeforeAuth(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		calls++
+	}))
+	t.Cleanup(srv.Close)
+	testutil.CleanupEnvironment(t)
+	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	profile := fmt.Sprintf("[P]\nhost = %s\ndiscovery_url = %s/oidc/.well-known/oauth-authorization-server\nclient_id = id\nclient_secret = secret\n", srv.URL, srv.URL)
+	require.NoError(t, os.WriteFile(path, []byte(profile), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+
+	for _, format := range [][]string{nil, {"--format", "json"}} {
+		cli := root.NewTree(t.Context())
+		cli.Add(Spec)
+		cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
+		cli.SetOut(io.Discard)
+		cli.SetErr(io.Discard)
+		cli.SetIn(strings.NewReader(`{"stdin":1}`))
+		args := []string{"zerobus", "ingest", "main.default.events", "--profile", "P", "--path", "-"}
+		err := cli.Execute(t.Context(), append(args, format...))
+		exitErr, ok := errors.AsType[*zb.ExitError](err)
+		require.True(t, ok, "%v", err)
+		assert.Equal(t, zb.ExitInvalidInput, exitErr.Code)
+		assert.Equal(t, 15, root.ExitStatus(err))
+		assert.EqualError(t, err, "--path takes a file path. To read records from stdin, omit --path")
+		assert.Zero(t, calls)
+	}
+}
+
+func TestOpenInputDashFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.WriteFile("-", []byte(`{"file":1}`), 0o600))
+	cmd := &cobra.Command{}
+	ingestSpec.Build(t.Context(), cmd)
+	require.NoError(t, cmd.Flags().Set("path", "./-"))
+	in, err := openInput(cmd, "./-", "")
+	require.NoError(t, err)
+	defer in.Close()
+	got, err := io.ReadAll(in)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"file":1}`, string(got))
+}
+
 func TestValidateInputFormat(t *testing.T) {
 	for name, tc := range map[string]struct {
 		path      string
@@ -235,8 +280,10 @@ func TestValidateInputFormat(t *testing.T) {
 		wantError string
 	}{
 		"inline or stdin": {},
-		"stdin path": {
-			path: "-",
+		"dash file with explicit json": {
+			path:      "./-",
+			format:    "json",
+			formatSet: true,
 		},
 		"json extension": {
 			path: "rows.json",
@@ -295,11 +342,6 @@ func TestOpenInput(t *testing.T) {
 	}{
 		"stdin by default": {
 			want: `{"stdin":1}`,
-		},
-		"stdin by path": {
-			flag:  "path",
-			value: "-",
-			want:  `{"stdin":1}`,
 		},
 		"inline records": {
 			flag:  "records",

@@ -42,6 +42,10 @@ title "an empty --path value does not read stdin"
 trace musterr $CLI zerobus ingest main.default.events --path '' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT <<<"$ROW"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "a dash --path value is refused before authentication"
+trace musterr $CLI zerobus ingest main.default.events --path - --profile my-workspace <<<"$ROW"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "credentials from the environment are refused"
 trace musterr DATABRICKS_HOST="$FAKE_HOST" DATABRICKS_CLIENT_ID=env-client DATABRICKS_CLIENT_SECRET=env-secret $CLI zerobus ingest main.default.events --records "$ROW"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

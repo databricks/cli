@@ -104,8 +104,13 @@ Examples:
   databricks zerobus ingest main.default.events --path events.jsonl -p SERVICE_PRINCIPAL
   cat events.jsonl | databricks zerobus ingest main.default.events -p SERVICE_PRINCIPAL`
 	cmd.Args = cobra.ExactArgs(1)
-	cmd.PreRunE = root.MustWorkspaceClient
-	cmd.Flags().StringVar(&path, "path", "", "Read records from this file (- for stdin)")
+	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
+		if path == "-" {
+			return withExitStatus(zb.WithExit(zb.ExitInvalidInput, errors.New("--path takes a file path. To read records from stdin, omit --path")))
+		}
+		return root.MustWorkspaceClient(cmd, args)
+	}
+	cmd.Flags().StringVar(&path, "path", "", "Read records from this file")
 	cmd.Flags().StringVar(&records, "records", "", "Records as an inline JSON object, array, or JSON Lines")
 	cmd.Flags().StringVar(&format, "format", "", "Input format (json)")
 	cmd.MarkFlagsMutuallyExclusive("path", "records")
@@ -293,7 +298,7 @@ func validateInputFormat(path, format string, formatSet bool) error {
 		}
 		return nil
 	}
-	if path == "" || path == "-" {
+	if path == "" {
 		return nil
 	}
 	switch strings.ToLower(filepath.Ext(path)) {
@@ -314,8 +319,8 @@ func openInput(cmd *cobra.Command, path, records string) (io.ReadCloser, error) 
 	case cmd.Flags().Changed("records"):
 		return io.NopCloser(strings.NewReader(records)), nil
 	case cmd.Flags().Changed("path") && path == "":
-		return nil, errors.New("the --path value is empty. Pass a file path, - for stdin, or omit --path to read from stdin")
-	case path == "" || path == "-":
+		return nil, errors.New("the --path value is empty. Pass a file path, or omit --path to read from stdin")
+	case path == "":
 		return io.NopCloser(cmd.InOrStdin()), nil
 	default:
 		return os.Open(path)
