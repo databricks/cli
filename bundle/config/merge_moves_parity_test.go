@@ -131,12 +131,13 @@ func checkParity(t *testing.T, docs []string) {
 	}
 }
 
-// TestMergeMovesParity merges the YAML files of every acceptance test bundle with
+// TestMergeMovesParity merges the YAML files of every acceptance test bundle, single-file
+// ones included (the root file is merged into an empty configuration too), with
 // Root.Merge of roots loaded to merge and with Merge of each root's WrittenAll view, in
 // three orders (as listed, with the included files reversed, and every file twice), and
 // expects the same result.
 func TestMergeMovesParity(t *testing.T) {
-	root := "../../acceptance/bundle"
+	root := "../../acceptance"
 	var dirs []string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err == nil && d.Name() == "databricks.yml" {
@@ -168,9 +169,6 @@ func TestMergeMovesParity(t *testing.T) {
 			}
 			return nil
 		})
-		if len(docs) < 2 {
-			continue
-		}
 		n++
 		t.Run(dir, func(t *testing.T) {
 			checkParity(t, docs)

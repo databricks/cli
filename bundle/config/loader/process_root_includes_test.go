@@ -246,17 +246,27 @@ func TestProcessRootIncludesGlobInRootPath(t *testing.T) {
 	}
 }
 
-// TestLoadDropsLocationOfMergedOutNull expects a written null that merging leaves out
-// (run_as of a target) to have no location, in the root file and in an included one.
+// TestLoadDropsLocationOfMergedOutNull expects a written null that merging leaves out (a
+// nil pointer, map or slice: run_as, variables, permissions) to have no location, in the
+// root file and in an included one.
 func TestLoadDropsLocationOfMergedOutNull(t *testing.T) {
 	dir := t.TempDir()
-	testutil.WriteFile(t, filepath.Join(dir, "databricks.yml"), "bundle:\n  name: x\ninclude:\n  - b.yml\ntargets:\n  dev:\n    run_as:\n")
-	testutil.WriteFile(t, filepath.Join(dir, "b.yml"), "targets:\n  prod:\n    run_as:\n")
+	testutil.WriteFile(t, filepath.Join(dir, "databricks.yml"), "bundle:\n  name: x\ninclude:\n  - b.yml\nvariables:\npermissions:\ntargets:\n  dev:\n    run_as:\n    variables:\n    permissions:\n")
+	testutil.WriteFile(t, filepath.Join(dir, "b.yml"), "targets:\n  prod:\n    run_as:\n    variables:\n    permissions:\n")
 	b := &bundle.Bundle{BundleRootPath: dir}
 	diags := bundle.ApplySeq(t.Context(), b, loader.EntryPoint(), loader.ProcessRootIncludes())
 	require.NoError(t, diags.Error())
+	var paths []*structpath.PathNode
+	for _, field := range []string{"variables", "permissions"} {
+		paths = append(paths, structpath.NewPath(nil, field))
+	}
 	for _, target := range []string{"dev", "prod"} {
-		assert.Empty(t, b.Config.GetLocationsOfExact(structpath.NewPath(nil, "targets", target, "run_as")), target)
 		assert.NotEmpty(t, b.Config.GetLocationsOfExact(structpath.NewPath(nil, "targets", target)), target)
+		for _, field := range []string{"run_as", "variables", "permissions"} {
+			paths = append(paths, structpath.NewPath(nil, "targets", target, field))
+		}
+	}
+	for _, p := range paths {
+		assert.Empty(t, b.Config.GetLocationsOfExact(p), p.String())
 	}
 }
