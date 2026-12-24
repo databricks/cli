@@ -1,6 +1,7 @@
 package direct
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -126,7 +127,7 @@ type MissingReferenceTarget struct {
 // of [DeploymentBundle.CalculatePlan] rejects because their target resource is not defined in the
 // config or is planned for deletion, with the same errors (see checkReferenceTargets), for plan,
 // an offline plan of configRoot (see PlanOffline). Each reference comes once per config value that
-// holds it. References to internal resources are left out.
+// holds it.
 //
 // The plan rejects all of them when one of them fails it (see [MissingReferenceTarget.FailsPlan]);
 // otherwise [deployplan.Plan.CheckReferencesToDeleted] rejects the ones that stay in the plan after
@@ -143,11 +144,6 @@ func FindMissingReferenceTargets(configRoot *config.Root, plan *deployplan.Plan)
 	}
 
 	for _, f := range found {
-		// Deploy adds internal resources, such as the immutable-folder snapshot, to the config
-		// after this check and before the plan, so a reference to one is left to the plan.
-		if strings.HasPrefix(config.GetResourceTypeFromKey(f.Dep.Node), "internal_") {
-			continue
-		}
 		target := plan.Plan[f.Dep.Node]
 		deleted := target != nil && target.Action == deployplan.Delete
 		id := isIDReference(f.Dep.Label)
@@ -164,15 +160,75 @@ func FindMissingReferenceTargets(configRoot *config.Root, plan *deployplan.Plan)
 				}
 			})
 		}
+		// A reference the adapter registers itself, under a state path the config does not
+		// have (e.g. a secret scope ACL's principal, from user_name), is found by its value in
+		// the node's config.
+		for _, loc := range findReferenceInConfig(configRoot.Value(), f.Node, f.Dep.Label) {
+			if !slices.ContainsFunc(result[n:], func(r MissingReferenceTarget) bool { return r.Path.Equal(loc.path) }) {
+				result = append(result, MissingReferenceTarget{Node: f.Node, Target: f.Dep.Node, Value: loc.value, Path: loc.path, ID: id, Deleted: deleted, Err: f.Err})
+			}
+		}
 		if len(result) == n {
 			result = append(result, MissingReferenceTarget{Node: f.Node, Target: f.Dep.Node, ID: id, Deleted: deleted, Err: f.Err})
 		}
 	}
-	// By resource, then by config path, so the order does not depend on DependsOn.
+	// By resource, then in config path order, so the order does not depend on DependsOn.
 	slices.SortStableFunc(result, func(a, b MissingReferenceTarget) int {
-		return strings.Compare(a.Node+" "+a.Path.String(), b.Node+" "+b.Path.String())
+		if c := strings.Compare(a.Node, b.Node); c != 0 {
+			return c
+		}
+		return comparePaths(a.Path, b.Path)
 	})
 	return result, nil
+}
+
+// comparePaths orders paths component by component, indexes as numbers, so tasks[2] comes before
+// tasks[10].
+func comparePaths(a, b dyn.Path) int {
+	for i := range min(len(a), len(b)) {
+		if c := strings.Compare(a[i].Key(), b[i].Key()); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(a[i].Index(), b[i].Index()); c != 0 {
+			return c
+		}
+	}
+	return cmp.Compare(len(a), len(b))
+}
+
+type configReference struct {
+	path  dyn.Path
+	value dyn.Value
+}
+
+// findReferenceInConfig returns the values in the config of node, not in its permissions or grants
+// nodes, that hold label, e.g. "${resources.jobs.a.name}".
+func findReferenceInConfig(root dyn.Value, node, label string) []configReference {
+	path, err := dyn.NewPathFromString(node)
+	if err != nil {
+		return nil
+	}
+	val, err := dyn.GetByPath(root, path)
+	if err != nil {
+		return nil
+	}
+	nodeType := config.GetResourceTypeFromKey(node)
+	var result []configReference
+	_ = dyn.WalkReadOnly(val, func(p dyn.Path, v dyn.Value) error {
+		fullPath := append(slices.Clone(path), p...)
+		if config.GetResourceTypeFromKey(fullPath.String()) != nodeType {
+			return nil
+		}
+		ref, ok := dynvar.NewRef(v)
+		if !ok {
+			return nil
+		}
+		if slices.ContainsFunc(ref.References(), func(target string) bool { return "${"+target+"}" == label }) {
+			result = append(result, configReference{path: fullPath, value: v})
+		}
+		return nil
+	})
+	return result
 }
 
 // FailsPlan reports whether the plan rejects the reference by itself; it accepts an id reference

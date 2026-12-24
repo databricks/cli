@@ -6,6 +6,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -51,7 +52,7 @@ func TestMayBeWrapped(t *testing.T) {
 }
 
 // A reference the python wheel wrapper moves out of the job is not seen by the plan, so it does not
-// make validate report an id reference to a missing resource, which a deploy with --select accepts.
+// turn the warning about an id reference to a missing resource into an error.
 func TestPlanReferencesWrappedReferenceDoesNotFailIDReferences(t *testing.T) {
 	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
 experimental:
@@ -72,5 +73,54 @@ resources:
 	require.Empty(t, diags)
 	b := &bundle.Bundle{Config: *root}
 
-	assert.Empty(t, PlanReferences().Apply(t.Context(), b))
+	diags = PlanReferences().Apply(t.Context(), b)
+	assert.False(t, diags.HasError(), diags)
+	require.Len(t, diags, 1)
+	assert.Contains(t, diags[0].Summary, "${resources.jobs.gone.id}")
+}
+
+func planReferencesDiags(t *testing.T, yaml string) diag.Diagnostics {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
+	require.Empty(t, diags)
+	return PlanReferences().Apply(t.Context(), &bundle.Bundle{Config: *root})
+}
+
+// Deploy adds the immutable-folder snapshot to the config only in an immutable bundle, after the
+// check; in any other bundle the plan rejects a reference to it.
+func TestPlanReferencesSnapshotReference(t *testing.T) {
+	job := `
+resources:
+  jobs:
+    a: {name: "${resources.internal_immutable_snapshots.immutable.full_path}"}
+`
+	assert.Empty(t, planReferencesDiags(t, "workspace: {sync_mode: immutable}\n"+job))
+
+	// Only the snapshot itself is exempt, not a misspelled key.
+	diags := planReferencesDiags(t, `
+workspace: {sync_mode: immutable}
+resources:
+  jobs:
+    a: {name: "${resources.internal_immutable_snapshots.immutabl.full_path}"}
+`)
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.Error, diags[0].Severity)
+
+	diags = planReferencesDiags(t, job)
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.Error, diags[0].Severity)
+	assert.Contains(t, diags[0].Summary, "refers to resources.internal_immutable_snapshots.immutable, which is not defined")
+}
+
+// Without the state, validate cannot tell a never-defined resource from a removed one whose id
+// references a deploy with --select accepts, so it warns about id-only references.
+func TestPlanReferencesIDOnlyReferencesWarn(t *testing.T) {
+	diags := planReferencesDiags(t, `
+resources:
+  jobs:
+    a: {name: "${resources.jobs.gone.id}"}
+`)
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.Warning, diags[0].Severity)
+	assert.Contains(t, diags[0].Summary, "${resources.jobs.gone.id} refers to resources.jobs.gone, which is not defined")
+	assert.NotEmpty(t, diags[0].Locations)
 }

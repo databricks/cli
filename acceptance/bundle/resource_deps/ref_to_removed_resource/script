@@ -20,7 +20,7 @@ trace musterr $CLI bundle plan
 trace musterr $CLI bundle deploy
 trace musterr $CLI bundle deploy --select jobs.foo
 
-title "Validate, which reads no state, leaves the id reference to the deploy; selecting an unrelated resource still works"
+title "Validate, which reads no state, warns about the id reference; selecting an unrelated resource still works"
 trace $CLI bundle validate
 trace $CLI bundle plan --select jobs.keep
 
