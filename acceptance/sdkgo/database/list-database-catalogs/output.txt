@@ -31,6 +31,9 @@
   }
 ]
 
+>>> musterr [CLI] database list-database-catalogs orders --page-token bad
+Error: Invalid page_token
+
 === Recorded requests
 
 >>> print_requests.py --get //database
@@ -51,5 +54,12 @@
   "q": {
     "page_size": "1",
     "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders/catalogs",
+  "q": {
+    "page_token": "bad"
   }
 }

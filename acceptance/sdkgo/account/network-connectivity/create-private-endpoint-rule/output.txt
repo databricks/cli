@@ -1,5 +1,5 @@
 
->>> [CLI] account network-connectivity create-private-endpoint-rule ncc-1 --resource-id /subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa --group-id blob
+>>> MSYS_NO_PATHCONV=1 [CLI] account network-connectivity create-private-endpoint-rule ncc-1 --resource-id /subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa --group-id blob
 {
   "account_id": "abc-123",
   "connection_state": "PENDING",

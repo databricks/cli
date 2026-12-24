@@ -1,7 +1,7 @@
 
 === New file in nested folders
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: PUT: dir1/dir2/dir3/foo.txt
 Initial Sync Complete
 Uploaded dir1/dir2/dir3
@@ -18,7 +18,7 @@ dir1/dir2/dir3/foo.txt
 
 === Delete the file; the empty remote folders are removed too
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: DELETE: dir1/dir2/dir3/foo.txt
 Deleted dir1
 Deleted dir1/dir2
@@ -32,7 +32,7 @@ Initial Sync Complete
 
 === Spaces, plus and hash in folder and file names
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: PUT: dir1/a b+c/c+d e/e+f g#i.txt
 Initial Sync Complete
 Uploaded dir1/a b+c/c+d e
@@ -49,7 +49,7 @@ dir1/a b+c/c+d e/e+f g#i.txt
 
 === Delete the file with special characters
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: DELETE: dir1/a b+c/c+d e/e+f g#i.txt
 Deleted dir1
 Deleted dir1/a b+c

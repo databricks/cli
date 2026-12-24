@@ -157,7 +157,14 @@ func databaseInstanceList(req Request) any {
 	defer req.Workspace.LockUnlock()()
 
 	items := listChildren(req.Workspace.DatabaseInstances, "")
-	return pagedList(req, items, "database_instances")
+	page, next, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return database.ListDatabaseInstancesResponse{
+		DatabaseInstances: page,
+		NextPageToken:     next,
+	}
 }
 
 func (s *FakeWorkspace) databaseInstanceByUID(uid string) Response {

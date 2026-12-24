@@ -57,19 +57,30 @@ func (s *FakeWorkspace) dataQualityRefreshList(req Request) Response {
 	for _, id := range slices.Sorted(maps.Keys(refreshes)) {
 		items = append(items, refreshes[id])
 	}
-	return pagedList(req, items, "refreshes")
+	page, next, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: dataquality.ListRefreshResponse{
+		Refreshes:     page,
+		NextPageToken: next,
+	}}
 }
 
 func dataQualityRefresh(req Request) any {
 	s := req.Workspace
 	defer s.LockUnlock()()
 
+	key := monitorKey(req)
+	if _, ok := s.DataQualityMonitors[key]; !ok {
+		return resourceNotFound[dataquality.Monitor](key)
+	}
 	id, err := strconv.ParseInt(req.Vars["refresh_id"], 10, 64)
 	if err != nil {
 		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			"Invalid refresh ID.")
 	}
-	refreshes := s.monitorRefreshes[monitorKey(req)]
+	refreshes := s.monitorRefreshes[key]
 	refresh, ok := refreshes[id]
 	if !ok {
 		return resourceNotFound[dataquality.Refresh](req.Vars["refresh_id"])

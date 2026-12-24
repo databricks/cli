@@ -1,3 +1,6 @@
+# These cases cover the database commands during the migration to the modular Go SDK
+# (github.com/databricks/sdk-go). Each command runs once on each SDK.
+# Both SDKs share output.txt unless a case shows a known difference.
 RecordRequests = true
 EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
 EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"

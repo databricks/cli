@@ -133,3 +133,10 @@ func TestChildNodeLimitError(t *testing.T) {
 	require.ErrorAs(t, err, &got)
 	assert.Equal(t, maxChildNodeSizeExceeded, got.ErrorCode)
 }
+
+// Remote filers build POSIX paths, where a backslash is an ordinary character: Error() must
+// print it as is, so the message names the path that was sent.
+func TestErrorKeepsBackslashesInPath(t *testing.T) {
+	err := noSuchDirectoryError{path: `/\Volumes\main`}
+	assert.Equal(t, `no such directory: /\Volumes\main`, err.Error())
+}

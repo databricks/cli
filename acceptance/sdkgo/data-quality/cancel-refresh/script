@@ -2,6 +2,10 @@ create_table_monitor
 create_refresh
 rm -f "$OUT_REQUESTS"
 
+title "A missing monitor"
+trace musterr $CLI data-quality cancel-refresh table "$SCHEMA_ID" "$REFRESH_ID"
+
+title "Cancel the refresh on its own monitor"
 trace $CLI data-quality cancel-refresh table "$TABLE_ID" "$REFRESH_ID"
 
 title "Cancel the same refresh again"

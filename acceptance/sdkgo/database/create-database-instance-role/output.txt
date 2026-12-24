@@ -1,16 +1,17 @@
 
->>> [CLI] database create-database-instance-role orders analysts --database-instance-name orders --identity-type GROUP
+>>> [CLI] database create-database-instance-role orders analysts \
+    --database-instance-name orders --identity-type GROUP
 {
   "identity_type": "GROUP",
   "instance_name": "orders",
   "name": "analysts"
 }
 
->>> [CLI] database create-database-instance-role orders --json {
+>>> [CLI] database create-database-instance-role orders --json '{
   "name": "owner",
   "identity_type": "PG_ONLY",
   "attributes": {"createdb": true, "createrole": false}
-}
+}'
 {
   "attributes": {
     "createdb": true,

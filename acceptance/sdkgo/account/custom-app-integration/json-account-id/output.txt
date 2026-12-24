@@ -1,7 +1,7 @@
 
 === create with another account_id in --json
 
->>> [CLI] account custom-app-integration create --name app --json {"account_id": "other-456", "redirect_urls": ["https://example.test/callback"]}
+>>> [CLI] account custom-app-integration create --name app --json '{"account_id": "other-456", "redirect_urls": ["https://example.test/callback"]}'
 Warning: unknown field: account_id
   in (inline):1:3
 

@@ -1,5 +1,3 @@
-
->>> print_requests.py --get //data-quality
 {
   "method": "POST",
   "path": "/api/data-quality/v1/monitors/table/[UUID][0]/refreshes",

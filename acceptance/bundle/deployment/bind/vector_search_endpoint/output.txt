@@ -1,12 +1,12 @@
 
->>> [CLI] vector-search-endpoints create-endpoint test-vs-endpoint-[UNIQUE_NAME] STANDARD
+>>> [CLI] vector-search-endpoints create-endpoint "test-vs-endpoint-[UNIQUE_NAME]" STANDARD | jq '{id, name, endpoint_type}'
 {
   "id": "[UUID]",
   "name": "test-vs-endpoint-[UNIQUE_NAME]",
   "endpoint_type": "STANDARD"
 }
 
->>> [CLI] bundle deployment bind endpoint1 test-vs-endpoint-[UNIQUE_NAME] --auto-approve
+>>> [CLI] bundle deployment bind endpoint1 "test-vs-endpoint-[UNIQUE_NAME]" --auto-approve
 Successfully bound vector_search_endpoint with an id 'test-vs-endpoint-[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
 
@@ -16,7 +16,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] vector-search-endpoints get-endpoint test-vs-endpoint-[UNIQUE_NAME]
+>>> [CLI] vector-search-endpoints get-endpoint "test-vs-endpoint-[UNIQUE_NAME]" | jq '{id, name, endpoint_type}'
 {
   "id": "[UUID]",
   "name": "test-vs-endpoint-[UNIQUE_NAME]",
@@ -30,11 +30,11 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 0 deleted
 
->>> [CLI] vector-search-endpoints get-endpoint test-vs-endpoint-[UNIQUE_NAME]
+>>> [CLI] vector-search-endpoints get-endpoint "test-vs-endpoint-[UNIQUE_NAME]" | jq '{id, name, endpoint_type}'
 {
   "id": "[UUID]",
   "name": "test-vs-endpoint-[UNIQUE_NAME]",
   "endpoint_type": "STANDARD"
 }
 
->>> [CLI] vector-search-endpoints delete-endpoint test-vs-endpoint-[UNIQUE_NAME]
+>>> [CLI] vector-search-endpoints delete-endpoint "test-vs-endpoint-[UNIQUE_NAME]"

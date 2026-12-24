@@ -1,4 +1,4 @@
-musterr trace $CLI bundle validate
+trace musterr $CLI bundle validate
 
 update_file.py databricks.yml "            <<: *cluster1
             <<: *cluster2" "            <<: [*cluster1, *cluster2]"

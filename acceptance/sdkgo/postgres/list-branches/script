@@ -1,0 +1,8 @@
+create_pg_project
+$CLI postgres create-branch projects/proj-1 staging --no-expiry >> LOG.setup
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres list-branches projects/proj-1 --show-deleted --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

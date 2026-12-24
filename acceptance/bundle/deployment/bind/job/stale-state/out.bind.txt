@@ -1,5 +1,3 @@
-
->>> musterr [CLI] bundle deployment bind job_2 [EXTERNAL_JOB_ID] --auto-approve
 Error: Resource already managed
 
 The bundle is already managing a resource for resources.jobs.job_2 with ID '[JOB_2_ID]'.

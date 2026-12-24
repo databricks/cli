@@ -1,5 +1,6 @@
 
->>> [CLI] database create-database-catalog online orders sales --create-database-if-not-exists
+>>> [CLI] database create-database-catalog online orders sales \
+    --create-database-if-not-exists
 {
   "create_database_if_not_exists": true,
   "database_instance_name": "orders",

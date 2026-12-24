@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: multiple resources or scripts have been defined with the same key: foo
   at resources.pipelines.foo
      scripts.foo
@@ -10,7 +10,7 @@ Name: test
 
 Found 1 error
 
->>> [CLI] bundle run foo
+>>> musterr [CLI] bundle run foo
 Error: multiple resources or scripts have been defined with the same key: foo
   at resources.pipelines.foo
      scripts.foo

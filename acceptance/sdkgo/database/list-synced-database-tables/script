@@ -7,8 +7,8 @@ $CLI database create-synced-database-table online.public.returns > LOG.returns
 rm -f "$OUT_REQUESTS"
 
 trace $CLI database list-synced-database-tables orders
-
 trace $CLI database list-synced-database-tables orders --page-size 1 -o json
+trace musterr $CLI database list-synced-database-tables orders --page-token bad
 
 title "Recorded requests"
 trace print_requests.py --get //database

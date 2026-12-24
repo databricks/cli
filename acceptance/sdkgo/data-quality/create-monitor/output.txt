@@ -1,5 +1,5 @@
 
->>> [CLI] data-quality create-monitor --json {
+>>> [CLI] data-quality create-monitor --json "{
   "object_type": "table",
   "object_id": "[UUID][0]",
   "data_profiling_config": {
@@ -7,7 +7,7 @@
     "snapshot": {},
     "slicing_exprs": ["region", "amount > 100"]
   }
-}
+}"
 {
   "data_profiling_config": {
     "dashboard_id": "[UUID][2]",
@@ -24,11 +24,11 @@
   "object_type": "table"
 }
 
->>> [CLI] data-quality create-monitor --json {
+>>> [CLI] data-quality create-monitor --json "{
   "object_type": "schema",
   "object_id": "[UUID][1]",
   "anomaly_detection_config": {"excluded_table_full_names": ["main.sales.staging"]}
-}
+}"
 {
   "anomaly_detection_config": {
     "excluded_table_full_names": [
@@ -41,7 +41,7 @@
 
 === A duplicate monitor
 
->>> musterr [CLI] data-quality create-monitor --json {
+>>> musterr [CLI] data-quality create-monitor --json "{
   "object_type": "table",
   "object_id": "[UUID][0]",
   "data_profiling_config": {
@@ -49,7 +49,7 @@
     "snapshot": {},
     "slicing_exprs": ["region", "amount > 100"]
   }
-}
+}"
 Error: Monitor already exists for table/[UUID][0]
 
 === Recorded requests

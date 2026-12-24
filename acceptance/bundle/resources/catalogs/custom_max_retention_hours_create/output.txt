@@ -1,7 +1,7 @@
 
 === UC rejects a retention window below the metastore's minimum on create
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Error: cannot create resources.catalogs.catalog1: The recovery period must be 0 or between 7 and 30 days. (400 INVALID_PARAMETER_VALUE)

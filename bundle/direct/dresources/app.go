@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle/appdeploy"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -147,30 +148,21 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		ForceSendFields: nil,
 	}
 
-	retrier := retries.New[apps.App](retries.WithTimeout(15*time.Minute), retries.WithRetryFunc(shouldRetry))
-	app, err := retrier.Run(ctx, func(ctx context.Context) (*apps.App, error) {
-		waiter, err := r.client.Apps.Create(ctx, request)
-		if err != nil {
-			if errors.Is(err, apierr.ErrResourceAlreadyExists) {
-				// Check if the app is in DELETING state - only then should we retry
-				existingApp, getErr := r.client.Apps.GetByName(ctx, config.Name)
-				if getErr != nil {
-					// If we can't get the app (e.g., it was just deleted), retry the create
-					if apierr.IsMissing(getErr) {
-						return nil, retries.Continues("app was deleted, retrying create")
-					}
-					return nil, retries.Halt(err)
-				}
-				if existingApp.ComputeStatus != nil && existingApp.ComputeStatus.State == apps.ComputeStateDeleting {
-					return nil, retries.Continues("app is deleting, retrying create")
-				}
-				// App exists and is not being deleted - this is a hard error
-				return nil, retries.Halt(err)
-			}
-			return nil, retries.Halt(err)
-		}
-		return waiter.Response, nil
-	})
+	c := &appCreate{
+		client:         r.client,
+		name:           config.Name,
+		request:        request,
+		uncertainErr:   nil,
+		uncertainSince: time.Time{},
+		lookedUp:       nil,
+		lookedUpErr:    nil,
+		haveLookup:     false,
+		warned:         false,
+		notFoundReads:  0,
+	}
+	// An app can stay DELETING for up to ~20 minutes (see IsGone).
+	retrier := retries.New[apps.App](retries.WithTimeout(computeSettleTimeout), retries.WithRetryFunc(shouldRetry))
+	app, err := retrier.Run(ctx, c.attempt)
 	if err != nil {
 		return "", nil, err
 	}
@@ -191,6 +183,153 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 	}
 
 	return app.Name, nil, nil
+}
+
+// appCreate is one DoCreate of an app, across the create attempts that its retrier makes.
+type appCreate struct {
+	client  *databricks.WorkspaceClient
+	name    string
+	request apps.CreateAppRequest
+
+	// uncertainErr is the first create error that left it unknown whether the app was created,
+	// and uncertainSince is when that attempt's request was sent. Any attempt from then on may
+	// land late, so a later "already exists" can be for our own app, and only an app created
+	// since then can be ours: the attempts before it were rejected or not applied.
+	uncertainErr   error
+	uncertainSince time.Time
+
+	// The lookup that the DELETING check in attempt made, handed to recovery's first lookup so
+	// that every uncertain create costs one GET.
+	lookedUp    *apps.App
+	lookedUpErr error
+	haveLookup  bool
+
+	// warned is set once the wait for a DELETING app has been logged, and notFoundReads counts the
+	// reads that found no app after a rejected create (see maxAppCreateRetriesAfterNotFound).
+	warned        bool
+	notFoundReads int
+}
+
+// attempt is one try of the retrier in DoCreate.
+func (c *appCreate) attempt(ctx context.Context) (*apps.App, error) {
+	sent := time.Now()
+	app, err := c.send(ctx)
+	recovered := false
+	if err != nil && isUncertainCreateError(ctx, err) {
+		if c.uncertainErr == nil {
+			c.uncertainErr, c.uncertainSince = err, sent
+		}
+		// An app that is DELETING holds the name but is not ours: wait for the deletion, as
+		// for a create rejected with "already exists", rather than reject it in recovery. The
+		// lookup is retried as recovery's own is, so a transient failure does not skip the wait.
+		existingApp, getErr := retry.With(ctx, isUncertainCreateError, c.getByName)
+		if getErr == nil && isAppDeleting(existingApp) {
+			return nil, c.waitForDeletion(ctx)
+		}
+		if getErr != nil && !apierr.IsMissing(getErr) {
+			// What recovery does when its lookup fails, without repeating the retries.
+			log.Warnf(ctx, "checking whether %s was created: %s", c.recoveryName(), getErr)
+			return nil, retries.Halt(err)
+		}
+		app, err = c.recoverFound(ctx, existingApp, getErr)
+		recovered = true
+	}
+	if err != nil && isAlreadyExists(err) && c.uncertainErr == nil && httptransport.WriteMayHaveApplied(ctx) {
+		// The SDK repeated this attempt's request on its own after a failure that may come after
+		// the backend applied it, so the app that holds the name can be ours.
+		c.uncertainErr, c.uncertainSince = err, sent
+	}
+	if err != nil {
+		if isAlreadyExists(err) {
+			// Check if the app is in DELETING state - only then should we retry
+			existingApp, getErr := c.getByName(ctx)
+			if getErr != nil {
+				// If we can't get the app (e.g., it was just deleted), retry the create
+				if apierr.IsMissing(getErr) && c.notFoundReads < maxAppCreateRetriesAfterNotFound {
+					c.notFoundReads++
+					return nil, retries.Continues("app was deleted, retrying create")
+				}
+				return nil, retries.Halt(err)
+			}
+			if isAppDeleting(existingApp) {
+				return nil, c.waitForDeletion(ctx)
+			}
+			// An earlier attempt's request may have landed after the deletion it waited for,
+			// so the app that holds the name can be ours.
+			if c.uncertainErr != nil && !recovered {
+				app, err = c.recoverFound(ctx, existingApp, nil)
+				if err != nil {
+					return nil, retries.Halt(err)
+				}
+				return app, nil
+			}
+			// App exists and is not being deleted - this is a hard error
+			return nil, retries.Halt(err)
+		}
+		return nil, retries.Halt(err)
+	}
+	return app, nil
+}
+
+// waitForDeletion logs, once per DoCreate, that the create waits for a DELETING app that holds the
+// name, and returns the retrier's signal to repeat the create.
+func (c *appCreate) waitForDeletion(ctx context.Context) *retries.Err {
+	if !c.warned {
+		c.warned = true
+		log.Warnf(ctx, "%s", appDeletingRetryMessage(c.name))
+	}
+	return retries.Continues("app is deleting, retrying create")
+}
+
+// send sends the create request.
+func (c *appCreate) send(ctx context.Context) (*apps.App, error) {
+	waiter, err := c.client.Apps.Create(ctx, c.request)
+	if err != nil {
+		return nil, err
+	}
+	return waiter.Response, nil
+}
+
+func (c *appCreate) getByName(ctx context.Context) (*apps.App, error) {
+	return c.client.Apps.GetByName(ctx, c.name)
+}
+
+func (c *appCreate) recoveryName() string {
+	return "app " + c.name
+}
+
+// recoverFound runs recovery for the found lookup result, as after uncertainErr. App names are
+// chosen by the bundle and unique in the workspace, so a create request that fails without
+// saying whether it was applied is recovered by name.
+func (c *appCreate) recoverFound(ctx context.Context, found *apps.App, foundErr error) (*apps.App, error) {
+	c.lookedUp, c.lookedUpErr, c.haveLookup = found, foundErr, true
+	return recoverCreate(ctx, createRecovery[apps.App, *apps.App]{
+		name:          c.recoveryName(),
+		start:         c.uncertainSince,
+		get:           c.recoveryGet,
+		createTime:    appCreateTime,
+		alreadyExists: isAlreadyExists,
+		createdBy:     appCreatedBy,
+		use:           useFound[apps.App],
+		create:        repeatCreate(c.send),
+	}, c.uncertainErr)
+}
+
+// recoveryGet is recovery's lookup: the handed-over lookup first, then fresh ones.
+func (c *appCreate) recoveryGet(ctx context.Context) (*apps.App, error) {
+	if c.haveLookup {
+		c.haveLookup = false
+		return c.lookedUp, c.lookedUpErr
+	}
+	return c.getByName(ctx)
+}
+
+func appCreateTime(found *apps.App) (time.Time, bool) {
+	return rfc3339Time(found.CreateTime)
+}
+
+func appCreatedBy(found *apps.App) string {
+	return found.Creator
 }
 
 func (r *ResourceApp) updateThumbnail(ctx context.Context, name, thumbnail string) error {
@@ -221,10 +360,22 @@ var UpdateMaskFields = []string{
 // appUserApiScopesPath is the state path of user_api_scopes, used to detect scope changes.
 var appUserApiScopesPath = structpath.MustParsePath("user_api_scopes")
 
+// The state paths of the scaling fields, used to detect their removal from the config.
+var (
+	appComputeMinInstancesPath = structpath.MustParsePath("compute_min_instances")
+	appComputeMaxInstancesPath = structpath.MustParsePath("compute_max_instances")
+)
+
 // appUpdateMask returns the update mask for an app update request. compute_size is a
 // backend default (see configs/apps.yml), so when the bundle does not declare it the field
 // is left out of the mask. Naming it while the body omits it asks the backend to reset the
 // size to its default on every deploy, even when the app was resized out of band.
+//
+// compute_min_instances and compute_max_instances follow the same rule. Naming them with no
+// value asks the backend to disable scaling, which it rejects once the app is scalable, so
+// every deploy of an app scaled outside the bundle would fail. An explicit 0 in the config is
+// still sent, and so is a removal the plan shows: the backend then rejects it with its own
+// error rather than the deploy reporting an update it never made.
 //
 // user_api_scopes follows the same rule, because scopes such as "jobs" can only be added
 // outside this API and naming the field with no value in the body clears them. The one
@@ -233,7 +384,19 @@ var appUserApiScopesPath = structpath.MustParsePath("user_api_scopes")
 func appUpdateMask(app *apps.App, entry *PlanEntry) string {
 	writeScopes := len(app.UserApiScopes) > 0 || entry.Changes.HasChange(appUserApiScopesPath)
 	fields := slices.DeleteFunc(slices.Clone(UpdateMaskFields), func(f string) bool {
-		return (f == "compute_size" && app.ComputeSize == "") || (f == "user_api_scopes" && !writeScopes)
+		switch f {
+		case "compute_size":
+			return app.ComputeSize == ""
+		case "compute_min_instances":
+			return app.ComputeMinInstances == 0 && !slices.Contains(app.ForceSendFields, "ComputeMinInstances") &&
+				!entry.Changes.HasChange(appComputeMinInstancesPath)
+		case "compute_max_instances":
+			return app.ComputeMaxInstances == 0 && !slices.Contains(app.ForceSendFields, "ComputeMaxInstances") &&
+				!entry.Changes.HasChange(appComputeMaxInstancesPath)
+		case "user_api_scopes":
+			return !writeScopes
+		}
+		return false
 	})
 	return strings.Join(fields, ",")
 }
@@ -445,6 +608,11 @@ func isComputeUpdatingError(err error) bool {
 	})
 }
 
+// isAppDeleting reports whether the app is being deleted. It keeps its name until it is gone.
+func isAppDeleting(app *apps.App) bool {
+	return app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateDeleting
+}
+
 // errAppGoneWhileSettling reports that the app disappeared while waiting for its compute.
 var errAppGoneWhileSettling = errors.New("app is gone")
 
@@ -489,6 +657,20 @@ func computeUpdatingRetryMessage(name string) string {
 	return fmt.Sprintf("app %s compute is UPDATING: retrying after it settles (waiting up to %s)", name, computeSettleTimeout)
 }
 
+// maxAppCreateRetriesAfterNotFound bounds how often DoCreate repeats a create that found the
+// name taken while a read finds no app. A deleting app stays readable until its name is free
+// (seen on AWS, 2026-12), so one repeat covers an app that went away between the two requests.
+// If it keeps happening, the name is held by something the caller cannot read and waiting
+// does not help: DoCreate returns the create's error.
+const maxAppCreateRetriesAfterNotFound = 3
+
+// appDeletingRetryMessage is the warning logged before waiting for an app that holds the name
+// of the app to create and is being deleted. It says "retrying after" for the same reason as
+// computeUpdatingRetryMessage.
+func appDeletingRetryMessage(name string) string {
+	return fmt.Sprintf("app %s is being deleted: retrying after it is gone (waiting up to %s)", name, computeSettleTimeout)
+}
+
 func isComputeTransitional(app *apps.App) bool {
 	if app.ComputeStatus == nil {
 		return false
@@ -528,7 +710,7 @@ func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (
 // Still uncovered: a DELETING app hit during a normal deploy/update (not a
 // delete) produces a spurious update/skip because plan/apply do not special-case it there.
 func (*ResourceApp) IsGone(remote *AppRemote) bool {
-	return remote.ComputeStatus != nil && remote.ComputeStatus.State == apps.ComputeStateDeleting
+	return isAppDeleting(&remote.App)
 }
 
 func (r *ResourceApp) WaitAfterCreate(ctx context.Context, id string, config *AppState) (*AppRemote, error) {

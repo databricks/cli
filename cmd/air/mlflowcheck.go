@@ -54,13 +54,9 @@ var trainerMLflowRes = sync.OnceValue(func() map[string]*regexp.Regexp {
 // MLFLOW_RUN_ID, but with a run ID passed in, MLFLOW_RUN_ID stays set, so the
 // Trainer's MLflowCallback starts that run again and the job fails when training
 // begins, after it has waited for a GPU.
-func trainerMLflowRunWarning(ctx context.Context, cfg *runConfig, configPath string) string {
-	repoPath, plan, ok := resolveCodeSource(ctx, cfg, configPath)
-	if !ok {
-		return ""
-	}
+func trainerMLflowRunWarning(ctx context.Context, cfg *runConfig, scan *codeSourceScan) string {
 	defaultReportsMLflow := aiVersionReportsMLflowByDefault(ctx, cfg)
-	file, err := findPyFile(ctx, repoPath, plan, []string{startRunWithRunIDPattern}, func(lines []string) bool {
+	file, err := scan.findPyFile(ctx, []string{startRunWithRunIDPattern}, func(lines []string) bool {
 		return trainerMLflowConflict(lines, defaultReportsMLflow)
 	})
 	if err != nil {
