@@ -1,0 +1,40 @@
+bundle:
+  name: cross_references
+
+sync: {paths: []}
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:update_materialization_set"
+
+resources:
+  features:
+    yaml_feature:
+      full_name: main.default.yaml_feature
+      source:
+        delta_table_source:
+          full_name: main.default.source
+      function:
+        aggregation_function:
+          count_function:
+            input: value
+          time_window:
+            sliding:
+              window_duration: 604800s
+              slide_duration: 86400s
+  materialization_sets:
+    yaml_set:
+      materialized_features:
+        - feature_name: ${resources.features.python_feature.full_name}
+          offline_store_config:
+            catalog_name: main
+            schema_name: default
+            table_name_prefix: python_feature
+          cron_schedule_trigger:
+            mode: DERIVED
+          notifications:
+            on_failure:
+              email_addresses:
+                - oncall@example.com

@@ -1,0 +1,53 @@
+export CATALOG_NAME="${MATSET_CATALOG:-main}"
+export SCHEMA_NAME="matset_${UNIQUE_NAME}"
+export TABLE_NAME="$CATALOG_NAME.$SCHEMA_NAME.src_$UNIQUE_NAME"
+
+render() {
+    envsubst < databricks.yml.tmpl > databricks.yml
+    [ -n "${MATSET_PROFILE:-}" ] || return 0
+    printf "\nworkspace:\n  profile: %s\n" "$MATSET_PROFILE" >> databricks.yml
+}
+
+member_notifications() {
+    $CLI feature-engineering get-materialization-set "$(read_id.py set1)" -o json | member_notification_fields
+}
+
+cleanup() {
+    $CLI bundle destroy --auto-approve > /dev/null 2>&1 || true
+    $CLI tables delete "$TABLE_NAME" > /dev/null 2>&1 || true
+    $CLI schemas delete "$CATALOG_NAME.$SCHEMA_NAME" --force > /dev/null 2>&1 || true
+}
+
+trap cleanup EXIT
+
+trace $CLI schemas create "$SCHEMA_NAME" "$CATALOG_NAME" -o json | jq '{full_name}'
+trace create_table.py "$TABLE_NAME"
+render
+
+title "A member's notifications are created with the set, and a redeploy plans nothing"
+trace $CLI bundle deploy
+trace member_notifications
+trace $CLI bundle plan -o json > out.plan.json
+trace plan_filter.py resources.materialization_sets.set1 < out.plan.json | jq '{action, changes: (.changes | with_entries(select(.value.action != "skip")))}'
+
+title "Changing a member's notifications updates the set in place rather than recreating it"
+update_file.py databricks.yml 'oncall@example.com # FAILURE_EMAIL' 'feature-team@example.com # FAILURE_EMAIL'
+update_file.py databricks.yml 'oncall@example.com # DURATION_EMAIL' 'feature-team@example.com # DURATION_EMAIL'
+update_file.py databricks.yml '3600s # DURATION_THRESHOLD' '7200s # DURATION_THRESHOLD'
+trace $CLI bundle plan -o json > out.plan.json
+trace plan_filter.py resources.materialization_sets.set1 < out.plan.json | jq '{action, changes: (.changes | with_entries(select(.value.action != "skip")))}'
+trace $CLI bundle deploy --auto-approve
+trace member_notifications
+trace $CLI bundle plan -o json > out.plan.json
+trace plan_filter.py resources.materialization_sets.set1 < out.plan.json | jq '{action, changes: (.changes | with_entries(select(.value.action != "skip")))}'
+
+title "Removing them is an update too, and clears them"
+grep -v 'REMOVE_NOTIFICATIONS' databricks.yml > out.config.yml
+mv out.config.yml databricks.yml
+trace $CLI bundle plan -o json > out.plan.json
+trace plan_filter.py resources.materialization_sets.set1 < out.plan.json | jq '{action, changes: (.changes | with_entries(select(.value.action != "skip")))}'
+trace $CLI bundle deploy --auto-approve
+trace member_notifications
+trace $CLI bundle plan -o json > out.plan.json
+trace plan_filter.py resources.materialization_sets.set1 < out.plan.json | jq '{action, changes: (.changes | with_entries(select(.value.action != "skip")))}'
+rm out.plan.json

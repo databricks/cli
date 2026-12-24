@@ -1,0 +1,79 @@
+# Like the streaming case, this references an existing Stream rather than creating one.
+export CATALOG_NAME="${MATSET_CATALOG:-main}"
+export SCHEMA_NAME="${MATSET_SCHEMA:-myschema}"
+export ONLINE_STORE_NAME="${MATSET_ONLINE_STORE:-my_online_store}"
+export STREAM_FULL_NAME="${MATSET_STREAM:-main.myschema.my_stream}"
+
+# The harness resolves auth from the ambient environment, which on a cloud run is the workspace
+# under test. Pointing a local run at a named profile needs it in the bundle, because
+# DATABRICKS_CONFIG_PROFILE does not survive into the CLI subprocess.
+pin_profile() {
+    [ -n "${MATSET_PROFILE:-}" ] || return 0
+    printf "\nworkspace:\n  profile: %s\n" "$MATSET_PROFILE" >> databricks.yml
+}
+
+render() {
+    envsubst < "$1" > databricks.yml
+    pin_profile
+}
+
+cleanup() {
+    $CLI bundle destroy --auto-approve > /dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+title "A sawtooth feature's notifications apply to its batch materializations, so the create"
+title "succeeds and stores them on the batch members alone, stripping the streaming member's"
+render databricks.yml.tmpl
+trace $CLI bundle deploy
+
+title "Notifications omitted for a streaming member do not cause perpetual updates"
+trace $CLI bundle plan -o json > out.plan.json
+trace plan_filter.py resources.materialization_sets.set1 < out.plan.json
+trace $CLI bundle deploy --auto-approve
+trace $CLI bundle plan -o json > out.plan.json
+trace plan_filter.py resources.materialization_sets.set1 < out.plan.json
+
+title "Streaming recipients must agree with the batch members, even on redeploy"
+update_file.py databricks.yml 'oncall@example.com # STREAMING_NOTIFICATION' 'streaming@example.com # STREAMING_NOTIFICATION'
+trace musterr $CLI bundle plan -o json
+trace musterr $CLI bundle deploy
+
+title "The API also rejects mismatched notifications on create and update"
+$CLI feature-engineering get-materialization-set "$(read_id.py set1)" -o json | jq '{
+    materialized_features: [.materialized_features[] | {feature_name, online_store_config, streaming_mode, notifications}]
+} | .materialized_features |= map(
+    if .streaming_mode != null then .notifications.on_failure.email_addresses = ["streaming@example.com"] else . end
+)' > out.request.json
+trace musterr $CLI feature-engineering create-materialization-set --json @out.request.json 2>&1 | contains.py 'All batch materialized features in one request must specify the same notifications.'
+trace musterr $CLI feature-engineering update-materialization-set "$(read_id.py set1)" '*' --json @out.request.json 2>&1 | contains.py 'All batch materialized features in one request must specify the same notifications.'
+
+update_file.py databricks.yml 'streaming@example.com # STREAMING_NOTIFICATION' 'oncall@example.com # STREAMING_NOTIFICATION'
+
+title "Duplicate destination IDs are rejected before planning"
+DESTINATION_ID=7bf8787c-c06e-4817-9023-30561c01a158
+update_file.py databricks.yml '            on_failure: # STREAMING_FIELD' "            on_failure: # STREAMING_FIELD
+              destination_ids: [$DESTINATION_ID, $DESTINATION_ID] # STREAMING_FIELD"
+trace musterr $CLI bundle plan -o json
+
+title "The API rejects duplicate destination IDs on create and update"
+$CLI feature-engineering get-materialization-set "$(read_id.py set1)" -o json | jq --arg id "$DESTINATION_ID" '{
+    materialized_features: [.materialized_features[] | {feature_name, online_store_config, streaming_mode, notifications}]
+} | .materialized_features |= map(
+    if .streaming_mode != null then .notifications.on_failure.destination_ids = [$id, $id] else . end
+)' > out.request.json
+trace musterr $CLI feature-engineering create-materialization-set --json @out.request.json 2>&1 | contains.py "Duplicate entries in notifications.on_failure.destination_ids: $DESTINATION_ID."
+trace musterr $CLI feature-engineering update-materialization-set "$(read_id.py set1)" '*' --json @out.request.json 2>&1 | contains.py "Duplicate entries in notifications.on_failure.destination_ids: $DESTINATION_ID."
+
+title "Empty streaming notifications are accepted alongside batch recipients"
+grep -v 'STREAMING_FIELD' databricks.yml > out.config.yml
+mv out.config.yml databricks.yml
+update_file.py databricks.yml 'notifications: # STREAMING_BLOCK' 'notifications: {} # STREAMING_BLOCK'
+trace $CLI bundle validate
+trace $CLI bundle plan -o json > out.plan.json
+trace plan_filter.py resources.materialization_sets.set1 < out.plan.json
+$CLI feature-engineering get-materialization-set "$(read_id.py set1)" -o json | jq '
+    .materialized_features |= map(if .streaming_mode != null then .notifications = {} else . end)
+' > out.request.json
+trace $CLI feature-engineering update-materialization-set "$(read_id.py set1)" '*' --json @out.request.json > LOG.empty-update
+rm -f out.plan.json out.request.json

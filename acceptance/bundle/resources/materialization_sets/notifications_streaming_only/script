@@ -1,0 +1,32 @@
+export CATALOG_NAME="${MATSET_CATALOG:-main}"
+export SCHEMA_NAME="${MATSET_SCHEMA:-myschema}"
+export ONLINE_STORE_NAME="${MATSET_ONLINE_STORE:-my_online_store}"
+export STREAM_FULL_NAME="${MATSET_STREAM:-main.myschema.my_stream}"
+
+render() {
+    envsubst < databricks.yml.tmpl > databricks.yml
+    [ -n "${MATSET_PROFILE:-}" ] || return 0
+    printf "\nworkspace:\n  profile: %s\n" "$MATSET_PROFILE" >> databricks.yml
+}
+
+cleanup() {
+    $CLI bundle destroy --auto-approve > /dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+title "A feature materialized only by streaming has no batch jobs for notifications to apply to,"
+title "so the create is rejected"
+render
+trace musterr $CLI bundle deploy
+
+title "Adding notifications to an existing streaming-only member is rejected too"
+grep -v '# STREAMING_ONLY_NOTIFICATIONS' databricks.yml > out.config.yml
+mv out.config.yml databricks.yml
+trace $CLI bundle deploy
+render
+trace musterr $CLI bundle plan -o json
+trace musterr $CLI bundle deploy
+# Restore valid config so the deployed streaming-only resources can be removed.
+grep -v '# STREAMING_ONLY_NOTIFICATIONS' databricks.yml > out.config.yml
+mv out.config.yml databricks.yml
+trace $CLI bundle destroy --auto-approve

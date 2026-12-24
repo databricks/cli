@@ -39,7 +39,8 @@ var (
 	materializedFeaturesPattern = structpath.NewPatternDotString(nil, "materialized_features")
 	materializedFeatureMember   = structpath.NewPatternBracketStar(materializedFeaturesPattern)
 
-	materializedFeatureMemberFeatureName = structpath.NewPatternDotString(materializedFeatureMember, "feature_name")
+	materializedFeatureMemberFeatureName   = structpath.NewPatternDotString(materializedFeatureMember, "feature_name")
+	materializedFeatureMemberNotifications = structpath.NewPatternDotString(materializedFeatureMember, "notifications")
 
 	// The destination fields the server accepts on write and never returns on read. The whole
 	// offline block is input-only; online_store_name is returned, so it is deliberately absent.
@@ -82,9 +83,10 @@ const reasonMemberAdded = "member_added"
 // one only in case.
 const reasonFeatureNameCaseOnly = "feature_name_case_only"
 
-// OverrideChangeDesc plans a member removed from the set as an update and a member the deployed
-// set lacks as a recreate, skips a member's feature name that differs only in case, and suppresses
-// the drift left behind by an ignore_remote_changes rule that cannot fire.
+const reasonStreamingNotificationsNotReturned = "streaming_notifications_not_returned"
+
+// OverrideChangeDesc classifies membership changes and suppresses case-only names,
+// input-only destinations, and validated streaming notifications omitted on read.
 func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, change *ChangeDesc, remote *ml.MaterializationSet) error {
 	// The immutable field rules also match a whole member, materialized_features[member=...], and
 	// the whole list, materialized_features, because the matcher truncates a longer pattern. The
@@ -112,6 +114,20 @@ func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path 
 		change.Action = deployplan.Skip
 		change.Reason = reasonFeatureNameCaseOnly
 		return nil
+	}
+
+	// Streaming-member notifications are ignored by the service and omitted on read;
+	// only batch members store the feature's notification settings.
+	if path.HasPatternPrefix(materializedFeatureMemberNotifications) && remote != nil {
+		keyName, keyValue, _ := path.Prefix(2).KeyValue()
+		for _, member := range remote.MaterializedFeatures {
+			name, value := resources.MaterializedFeatureMemberKey(member)
+			if member.StreamingMode != nil && member.Notifications == nil && name == keyName && value == keyValue {
+				change.Action = deployplan.Skip
+				change.Reason = reasonStreamingNotificationsNotReturned
+				return nil
+			}
+		}
 	}
 
 	// The ignore_remote_changes suppression on a destination field cannot fire for this resource,
@@ -259,8 +275,8 @@ func materializationSetOperationTarget(operation materializationSetOperation) st
 	return "operation " + operation.Name()
 }
 
-// DoUpdate reconciles the set's membership and waits for the long-running operation the update
-// returns. The reconciled set arrives as that operation's response.
+// DoUpdate reconciles the set's membership and its members' notifications, and waits for the
+// long-running operation the update returns. The reconciled set arrives as that operation's response.
 func (r *ResourceMaterializationSet) DoUpdate(ctx context.Context, id string, config *ml.MaterializationSet, _ *PlanEntry) (*ml.MaterializationSet, error) {
 	update := withLowercaseFeatureNames(*config)
 	update.MaterializationSetId = id
