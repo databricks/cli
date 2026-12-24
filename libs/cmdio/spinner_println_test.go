@@ -3,6 +3,7 @@ package cmdio_test
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
@@ -16,6 +17,11 @@ import (
 func TestSpinnerPrintlnPrintsAboveTheSpinner(t *testing.T) {
 	drawn := make(chan struct{})
 	release := make(chan struct{})
+	// A failed wait must not leave the command blocked on these.
+	closeDrawn := sync.OnceFunc(func() { close(drawn) })
+	closeRelease := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(closeDrawn)
+	t.Cleanup(closeRelease)
 	prog := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		sp := cmdio.NewSpinner(ctx)
 		defer sp.Close()
@@ -27,9 +33,9 @@ func TestSpinnerPrintlnPrintsAboveTheSpinner(t *testing.T) {
 		return struct{}{}, nil
 	})
 	prog.WaitForScreen("Waiting for the first frame")
-	close(drawn)
+	closeDrawn()
 	snap := prog.WaitForScreen("Waiting after the line")
-	close(release)
+	closeRelease()
 
 	lines := strings.Split(snap.Text(), "\n")
 	assert.Contains(t, lines, "A line from the command", "screen:\n%s", snap.Text())

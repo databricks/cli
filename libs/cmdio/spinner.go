@@ -133,11 +133,12 @@ func (sp *spinner) Update(msg string) {
 
 // Println writes line to stderr, followed by a newline, above the spinner. A
 // line written to stderr directly while the spinner runs lands wherever the
-// spinner left the cursor, and the next frame draws over it. Without a running
-// spinner, Println writes line as [LogString] does.
+// spinner left the cursor, and the next frame draws over it. While the spinner
+// runs, its program writes line as is, so line is plain text or styled for
+// stderr. Without a running spinner, Println writes line as [LogString] does.
 func (sp *spinner) Println(line string) {
 	sp.mu.Lock()
-	if sp.p != nil && !sp.closing {
+	if sp.p != nil && !sp.closing && !sp.ended() {
 		defer sp.mu.Unlock()
 		// The program reads its messages in order and writes a printed line at
 		// once, so the line is out before the quit that Close sends.
@@ -149,6 +150,17 @@ func (sp *spinner) Println(line string) {
 		<-sp.done
 	}
 	LogString(sp.ctx, line)
+}
+
+// ended reports whether the program has stopped, as it does on its own after a
+// panic, before Close. Its messages are dropped from then on.
+func (sp *spinner) ended() bool {
+	select {
+	case <-sp.done:
+		return true
+	default:
+		return false
+	}
 }
 
 // Close stops the spinner and releases resources.
