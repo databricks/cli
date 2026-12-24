@@ -1,10 +1,10 @@
 
->>> [CLI] zero-ops get-zero-ops-agent-notification-subscription agents/daily/notificationSubscription
+>>> [CLI] zero-ops get-zero-ops-agent-notification-subscription "agents/daily/notificationSubscription"
 {
   "name": "agents/daily/notificationSubscription"
 }
 
->>> [CLI] zero-ops get-zero-ops-agent-notification-subscription agents/daily/notificationSubscription
+>>> [CLI] zero-ops get-zero-ops-agent-notification-subscription "agents/daily/notificationSubscription"
 {
   "event_subscriptions": [
     {
@@ -19,7 +19,8 @@
   "name": "agents/daily/notificationSubscription"
 }
 
->>> musterr [CLI] zero-ops get-zero-ops-agent-notification-subscription agents/missing/notificationSubscription
+>>> musterr [CLI] zero-ops get-zero-ops-agent-notification-subscription \
+    agents/missing/notificationSubscription
 Error: ZeroOps configuration does not exist for the caller
 
 === Recorded requests

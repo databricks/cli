@@ -7,7 +7,8 @@
   }
 }
 
->>> musterr [CLI] clean-rooms create-output-catalog cr --json {"catalog_name": "another"}
+>>> musterr [CLI] clean-rooms create-output-catalog cr \
+    --json '{"catalog_name": "another"}'
 Error: Clean room cr already has an output catalog
 
 >>> musterr [CLI] clean-rooms create-output-catalog missing --catalog-name results

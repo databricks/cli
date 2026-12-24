@@ -1,5 +1,6 @@
 
->>> [CLI] account disaster-recovery refresh-asset-replication-config accounts/abc-123/failover-groups/fg-1 --validate-only
+>>> [CLI] account disaster-recovery refresh-asset-replication-config \
+    "accounts/abc-123/failover-groups/fg-1" --validate-only
 {
   "failover_group": {
     "create_time": "[TIMESTAMP]",
@@ -25,7 +26,7 @@
   }
 }
 
->>> [CLI] account disaster-recovery refresh-asset-replication-config accounts/abc-123/failover-groups/fg-1
+>>> [CLI] account disaster-recovery refresh-asset-replication-config "accounts/abc-123/failover-groups/fg-1"
 {
   "failover_group": {
     "create_time": "[TIMESTAMP]",
@@ -52,7 +53,8 @@
   }
 }
 
->>> [CLI] account disaster-recovery refresh-asset-replication-config accounts/abc-123/failover-groups/fg-1 --json {"validate_only": true}
+>>> [CLI] account disaster-recovery refresh-asset-replication-config \
+    "accounts/abc-123/failover-groups/fg-1" --json '{"validate_only": true}'
 {
   "failover_group": {
     "create_time": "[TIMESTAMP]",
@@ -79,7 +81,8 @@
   }
 }
 
->>> musterr [CLI] account disaster-recovery refresh-asset-replication-config accounts/abc-123/failover-groups/missing
+>>> musterr [CLI] account disaster-recovery refresh-asset-replication-config \
+    accounts/abc-123/failover-groups/missing
 Error: Failover group accounts/abc-123/failover-groups/missing does not exist
 
 === Recorded requests

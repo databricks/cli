@@ -1,10 +1,11 @@
 
->>> [CLI] zero-ops create-zero-ops-agent --zero-ops-agent-id daily --pause-status PAUSED --description Monitor ETL --json {
+>>> [CLI] zero-ops create-zero-ops-agent --zero-ops-agent-id daily \
+    --pause-status PAUSED --description "Monitor ETL" --json "{
     "display_name": "Daily monitor",
     "automatic_maintenance": {"mode": "NO_AUTOMATIC_MAINTENANCE"},
     "run_as": {"user_name": "[USERNAME]"},
     "scope": {"include": [{"tag": {"key": "team", "value": "etl"}}]}
-}
+}"
 {
   "automatic_maintenance": {
     "mode": "NO_AUTOMATIC_MAINTENANCE"
@@ -30,15 +31,16 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> musterr [CLI] zero-ops create-zero-ops-agent --zero-ops-agent-id daily --json {
+>>> musterr [CLI] zero-ops create-zero-ops-agent \
+    --zero-ops-agent-id daily --json "{
     "display_name": "Daily monitor",
     "automatic_maintenance": {"mode": "NO_AUTOMATIC_MAINTENANCE"},
     "run_as": {"user_name": "[USERNAME]"},
     "scope": {"include": [{"tag": {"key": "team", "value": "etl"}}]}
-}
+}"
 Error: ZeroOps agent already exists
 
->>> musterr [CLI] zero-ops create-zero-ops-agent No identity
+>>> musterr [CLI] zero-ops create-zero-ops-agent "No identity"
 Error: run_as is required
 
 === Recorded requests

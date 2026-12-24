@@ -1,8 +1,8 @@
 
->>> [CLI] clean-room-assets update cr NOTEBOOK_FILE analysis --json {
+>>> [CLI] clean-room-assets update cr NOTEBOOK_FILE analysis --json '{
     "name": "analysis", "asset_type": "NOTEBOOK_FILE",
     "notebook": {"notebook_content": "PGh0bWw+djI8L2h0bWw+", "description": "Revised"}
-}
+}'
 {
   "added_at": [UNIX_TIME_MILLIS],
   "asset_type": "NOTEBOOK_FILE",
@@ -18,9 +18,9 @@
 
 === The path identifies the asset when the SDK sends an empty name and type
 
->>> [CLI] clean-room-assets update cr NOTEBOOK_FILE analysis --json {
+>>> [CLI] clean-room-assets update cr NOTEBOOK_FILE analysis --json '{
     "notebook": {"notebook_content": "PGh0bWw+djM8L2h0bWw+"}
-}
+}'
 {
   "added_at": [UNIX_TIME_MILLIS],
   "asset_type": "NOTEBOOK_FILE",
@@ -33,7 +33,7 @@
   "status": "ACTIVE"
 }
 
->>> musterr [CLI] clean-room-assets update cr NOTEBOOK_FILE missing --json {}
+>>> musterr [CLI] clean-room-assets update cr NOTEBOOK_FILE missing --json '{}'
 Error: Asset missing does not exist in clean room cr
 
 === Recorded requests

@@ -1,7 +1,8 @@
 
->>> [CLI] clean-room-assets create-clean-room-asset-review cr NOTEBOOK_FILE analysis --json {"notebook_review": {
-        "etag": "[UUID][0]", "review_state": "APPROVED"
-    }}
+>>> [CLI] clean-room-assets create-clean-room-asset-review cr NOTEBOOK_FILE analysis \
+    --json "{\"notebook_review\": {
+        \"etag\": \"[UUID][0]\", \"review_state\": \"APPROVED\"
+    }}"
 {
   "notebook_review_state": "PENDING",
   "notebook_reviews": [
@@ -13,9 +14,10 @@
   ]
 }
 
->>> [CLI] clean-room-assets create-clean-room-asset-review cr JAR_ANALYSIS aggregate --json {"jar_analysis_review": {
-        "etag": "[UUID][1]", "review_state": "REJECTED", "comment": "Revise"
-    }}
+>>> [CLI] clean-room-assets create-clean-room-asset-review cr JAR_ANALYSIS aggregate \
+    --json "{\"jar_analysis_review\": {
+        \"etag\": \"[UUID][1]\", \"review_state\": \"REJECTED\", \"comment\": \"Revise\"
+    }}"
 {
   "jar_analysis_review_state": "REJECTED",
   "jar_analysis_reviews": [
@@ -28,7 +30,9 @@
   ]
 }
 
->>> musterr [CLI] clean-room-assets create-clean-room-asset-review cr NOTEBOOK_FILE analysis --json {"notebook_review": {"etag": "stale", "review_state": "APPROVED"}}
+>>> musterr [CLI] clean-room-assets create-clean-room-asset-review \
+    cr NOTEBOOK_FILE analysis \
+    --json '{"notebook_review": {"etag": "stale", "review_state": "APPROVED"}}'
 Error: The etag must match the latest revision
 
 === Recorded requests

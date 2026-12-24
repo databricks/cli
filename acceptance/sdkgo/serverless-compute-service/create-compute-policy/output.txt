@@ -1,5 +1,6 @@
 
->>> [CLI] serverless-compute-service create-compute-policy --display-name Jobs --json {"allowed_compute_products": {"automated": {}}, "tags": {"team": "etl"}}
+>>> [CLI] serverless-compute-service create-compute-policy --display-name Jobs \
+    --json '{"allowed_compute_products": {"automated": {}}, "tags": {"team": "etl"}}'
 {
   "allowed_compute_products": {
     "automated": {}
@@ -14,12 +15,12 @@
   }
 }
 
->>> [CLI] serverless-compute-service create-compute-policy --json {
+>>> [CLI] serverless-compute-service create-compute-policy --json '{
     "display_name": "Database",
     "allowed_compute_products": {
         "lakebase": {"max_capacity_units_per_instance": 8}
     }
-}
+}'
 {
   "allowed_compute_products": {
     "lakebase": {
