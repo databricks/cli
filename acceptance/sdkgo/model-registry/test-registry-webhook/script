@@ -1,0 +1,9 @@
+create_webhook
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry test-registry-webhook "$WEBHOOK_ID"
+trace $CLI model-registry test-registry-webhook "$WEBHOOK_ID" --event COMMENT_CREATED
+trace musterr $CLI model-registry test-registry-webhook "$MISSING_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

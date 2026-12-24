@@ -23,6 +23,9 @@ func (s *FakeWorkspace) CleanRoomAssetCreate(req Request, cleanRoom string) Resp
 
 	defer s.LockUnlock()()
 
+	if _, ok := s.CleanRooms[cleanRoom]; !ok {
+		return cleanRoomNotFound(cleanRoom)
+	}
 	key := cleanRoomAssetKey(cleanRoom, string(asset.AssetType), asset.Name)
 	if _, ok := s.CleanRoomAssets[key]; ok {
 		return apiError(http.StatusConflict, "ALREADY_EXISTS", "Asset "+asset.Name+" already exists in clean room "+cleanRoom)

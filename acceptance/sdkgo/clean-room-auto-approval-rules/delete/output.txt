@@ -1,0 +1,17 @@
+
+>>> [CLI] clean-room-auto-approval-rules delete cr "[UUID]"
+
+>>> musterr [CLI] clean-room-auto-approval-rules delete cr "[UUID]"
+Error: Rule [UUID] does not exist in clean room cr
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "DELETE",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules/[UUID]"
+}

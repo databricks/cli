@@ -1,0 +1,8 @@
+setup_example
+rm -f "$OUT_REQUESTS"
+
+trace $CLI knowledge-assistants get-example "$EXAMPLE"
+trace musterr $CLI knowledge-assistants get-example "$ASSISTANT/examples/$MISSING_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //knowledge-assistants
