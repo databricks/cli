@@ -170,10 +170,21 @@ resources:
       catalog_name: main
       name: empty
       grants: []
+    managed:
+      catalog_name: main
+      name: managed
+      grants: []
+    adopting:
+      catalog_name: main
+      name: adopting
+      grants: []
 `))
 	require.Empty(t, diags)
+	// Empty grants are planned when managed in state, and skipped when not in state or adoption is pending.
 	db := &dstate.Database{State: map[string]dstate.ResourceEntry{
-		"resources.jobs.gone": {ID: "1", DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.a", Label: "${resources.jobs.a.id}"}}},
+		"resources.jobs.gone":               {ID: "1", DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.a", Label: "${resources.jobs.a.id}"}}},
+		"resources.schemas.managed.grants":  {ID: "schema/main.managed"},
+		"resources.schemas.adopting.grants": {ID: "schema/main.adopting", AdoptionPending: true},
 	}}
 
 	offline := PlanOffline(t.Context(), root, db)
