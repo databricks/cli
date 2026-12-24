@@ -12,6 +12,7 @@ title "A value that is not a positive integer is rejected by bundle, apps and pi
 trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 musterr $CLI bundle validate
 trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=two musterr $CLI bundle deploy
 trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=-1 musterr $CLI apps list
+trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 musterr $CLI pipelines deploy
 
 title "Other commands ignore it, and an empty value means the default"
 trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 $CLI current-user me
