@@ -20,7 +20,7 @@ Earlier CLI versions deployed scope as "7". This version keeps unquoted numbers 
 
   resources.secret_scopes.my_scope.name: 007, which earlier versions read as "7"
 
-To keep the deployed resource, quote the number as earlier versions read it: "7". To recreate it, quote the number as written: "007".
+To keep the deployed resource, quote the number as earlier versions read it: "7". To recreate it, quote the number as written.
 
 Error: planning failed
 
@@ -34,7 +34,7 @@ Earlier CLI versions deployed scope as "7". This version keeps unquoted numbers 
 
   resources.secret_scopes.my_scope.name: 007, which earlier versions read as "7"
 
-To keep the deployed resource, quote the number as earlier versions read it: "7". To recreate it, quote the number as written: "007".
+To keep the deployed resource, quote the number as earlier versions read it: "7". To recreate it, quote the number as written.
 
 Error: planning failed
 

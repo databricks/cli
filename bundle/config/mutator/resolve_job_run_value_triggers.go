@@ -1,7 +1,6 @@
 package mutator
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -74,18 +73,6 @@ func encodeTriggerValue(v dyn.Value) (string, error) {
 	default:
 		return "", fmt.Errorf("unsupported value of kind %s", v.Kind())
 	}
-}
-
-// legacyEncodeTriggerValue renders a resolved on_value_change as earlier CLI versions
-// stored it: they formatted a number written unquoted instead of keeping its source text.
-func legacyEncodeTriggerValue(v dyn.Value) (string, error) {
-	if legacy, ok := v.LegacyText(); ok {
-		return legacy, nil
-	}
-	if _, ok := v.SourceText(); ok {
-		return encodeTriggerValue(v.WithSourceText(""))
-	}
-	return encodeTriggerValue(v)
 }
 
 // jsonValue converts v for json.Marshal, which sorts map keys. Times become strings:
@@ -203,9 +190,6 @@ func (*resolveJobRunValueTriggers) Name() string {
 
 func (*resolveJobRunValueTriggers) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	counts := make(map[string]map[string]int)
-	// legacyValues maps, per job_run, an encoded value to the one earlier CLI versions
-	// stored for it, for the values where the two differ.
-	legacyValues := make(map[string]map[string]string)
 	err := forEachValueTrigger(b, func(name string, _ int, value dyn.Value) error {
 		encoded, err := encodeTriggerValue(value)
 		if err != nil {
@@ -215,44 +199,22 @@ func (*resolveJobRunValueTriggers) Apply(_ context.Context, b *bundle.Bundle) di
 			counts[name] = make(map[string]int)
 		}
 		counts[name][encoded]++
-
-		legacy, err := legacyEncodeTriggerValue(value)
-		if err != nil {
-			return err
-		}
-		if legacy != encoded {
-			if legacyValues[name] == nil {
-				legacyValues[name] = make(map[string]string)
-			}
-			legacyValues[name][encoded] = legacy
-		}
 		return nil
 	})
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	b.JobRunLegacyValueTriggers = nil
 	for name, byValue := range counts {
 		byExpr := make(map[string]string)
-		legacyByExpr := make(map[string]string)
 		for value, count := range byValue {
-			legacy := cmp.Or(legacyValues[name][value], value)
 			exprs := b.JobRunValueTriggers[name][value]
 			for _, expr := range exprs {
 				byExpr[expr] = value
-				legacyByExpr[expr] = legacy
 			}
 			if count > len(exprs) {
 				byExpr[value] = value
-				legacyByExpr[legacy] = legacy
 			}
-		}
-		if len(legacyValues[name]) > 0 {
-			if b.JobRunLegacyValueTriggers == nil {
-				b.JobRunLegacyValueTriggers = make(map[string]map[string]string)
-			}
-			b.JobRunLegacyValueTriggers[name] = legacyByExpr
 		}
 
 		jr := b.Config.Resources.JobRuns[name]

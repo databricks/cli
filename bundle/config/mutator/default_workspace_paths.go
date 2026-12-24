@@ -47,12 +47,8 @@ func (m *defineDefaultWorkspacePaths) Apply(ctx context.Context, b *bundle.Bundl
 	}
 
 	if b.Config.Workspace.StatePath == "" {
-		b.Config.Workspace.StatePath = defaultStatePath(root)
+		b.Config.Workspace.StatePath = path.Join(root, "state")
 	}
 
 	return nil
-}
-
-func defaultStatePath(root string) string {
-	return path.Join(root, "state")
 }

@@ -361,21 +361,19 @@ func (n normalizeOptions) normalizeSlice(typ reflect.Type, src dyn.Value, seen [
 func (n normalizeOptions) normalizeString(typ reflect.Type, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
+	if text, ok := src.SourceText(); ok {
+		return dyn.NewValue(text, src.Locations()), nil
+	}
+
 	switch src.Kind() {
 	case dyn.KindString:
-		out := dyn.NewValue(src.MustString(), src.Locations())
-		if legacy, ok := src.LegacyText(); ok {
-			out = out.WithLegacyText(legacy)
-		}
-		return out, nil
+		return dyn.NewValue(src.MustString(), src.Locations()), nil
 	case dyn.KindBool:
 		return dyn.NewValue(strconv.FormatBool(src.MustBool()), src.Locations()), nil
 	case dyn.KindInt:
-		formatted := strconv.FormatInt(src.MustInt(), 10)
-		return numberString(src, formatted), nil
+		return dyn.NewValue(strconv.FormatInt(src.MustInt(), 10), src.Locations()), nil
 	case dyn.KindFloat:
-		formatted := strconv.FormatFloat(src.MustFloat(), 'f', -1, 64)
-		return numberString(src, formatted), nil
+		return dyn.NewValue(strconv.FormatFloat(src.MustFloat(), 'f', -1, 64), src.Locations()), nil
 	case dyn.KindTime:
 		return dyn.NewValue(src.MustTime().String(), src.Locations()), nil
 	case dyn.KindNil:
@@ -386,16 +384,6 @@ func (n normalizeOptions) normalizeString(typ reflect.Type, src dyn.Value, path 
 	}
 
 	return dyn.InvalidValue, diags.Append(typeMismatch(dyn.KindString, src, path))
-}
-
-// numberString returns the string for the number src: its source text if the YAML loader
-// recorded one, remembering the formatted number earlier CLI versions used instead.
-func numberString(src dyn.Value, formatted string) dyn.Value {
-	text, ok := src.SourceText()
-	if !ok {
-		return dyn.NewValue(formatted, src.Locations())
-	}
-	return dyn.NewValue(text, src.Locations()).WithLegacyText(formatted)
 }
 
 func (n normalizeOptions) normalizeBool(typ reflect.Type, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {

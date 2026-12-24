@@ -193,19 +193,6 @@ type Bundle struct {
 	// resources. ResolveJobRunValueTriggers keys triggers_state by these expressions.
 	JobRunValueTriggers map[string]map[string][]string
 
-	// LegacyStatePath is the workspace state path earlier CLI versions used for this
-	// bundle, set when it differs from workspace.state_path only because this version
-	// keeps unquoted numbers as written. LegacyStatePathCauses are the values that make it
-	// differ. Pulling the state fails when the bundle is deployed only at the legacy path.
-	LegacyStatePath       string
-	LegacyStatePathCauses []config.LegacyNumberText
-
-	// JobRunLegacyValueTriggers holds, for each job_run whose triggers_state differs from
-	// what earlier CLI versions stored because this version keeps unquoted numbers as
-	// written, the on_value_change map those versions stored. The planner treats a stored
-	// map equal to it as unchanged, so the run does not fire again after an upgrade.
-	JobRunLegacyValueTriggers map[string]map[string]string
-
 	// JobRunValueTriggerExpressions holds, from SnapshotJobRunValueTriggers until
 	// RecordJobRunValueTriggers, the unresolved on_value_change expressions per job_run
 	// and trigger index.
