@@ -1,11 +1,11 @@
 
->>> [CLI] queries create --json {"query": {
+>>> [CLI] queries create --json "{"query": {
   "display_name": "Order count",
   "query_text": "SELECT count(*) AS orders FROM orders",
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
   "catalog": "main", "schema": "sales",
   "run_as_mode": "VIEWER", "tags": ["daily", "sales"]
-}}
+}}"
 {
   "catalog": "main",
   "create_time": "[TIMESTAMP]",
@@ -27,22 +27,22 @@
 
 === a duplicate name
 
->>> musterr [CLI] queries create --json {"query": {
+>>> musterr [CLI] queries create --json "{"query": {
   "display_name": "Order count",
   "query_text": "SELECT count(*) AS orders FROM orders",
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
   "catalog": "main", "schema": "sales",
   "run_as_mode": "VIEWER", "tags": ["daily", "sales"]
-}}
+}}"
 Error: Display name "Order count" already exists.
 
->>> [CLI] queries create --auto-resolve-display-name --json {"query": {
+>>> [CLI] queries create --auto-resolve-display-name --json "{"query": {
   "display_name": "Order count",
   "query_text": "SELECT count(*) AS orders FROM orders",
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
   "catalog": "main", "schema": "sales",
   "run_as_mode": "VIEWER", "tags": ["daily", "sales"]
-}}
+}}"
 {
   "catalog": "main",
   "create_time": "[TIMESTAMP]",
@@ -64,7 +64,7 @@ Error: Display name "Order count" already exists.
 
 === missing query text
 
->>> musterr [CLI] queries create --json {"query": {"display_name": "Empty"}}
+>>> musterr [CLI] queries create --json '{"query": {"display_name": "Empty"}}'
 Error: A query requires a display name and query text.
 
 === Recorded requests

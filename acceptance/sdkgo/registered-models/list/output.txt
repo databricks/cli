@@ -39,7 +39,8 @@
   }
 ]
 
->>> [CLI] registered-models list --catalog-name main --schema-name default --include-browse --max-results 1 -o json
+>>> [CLI] registered-models list --catalog-name main --schema-name default \
+    --include-browse --max-results 1 -o json
 [
   {
     "catalog_name": "main",

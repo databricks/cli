@@ -1,5 +1,5 @@
 
->>> [CLI] queries list-visualizations [UUID][0]
+>>> [CLI] queries list-visualizations "[UUID][0]"
 [
   {
     "create_time": "[TIMESTAMP]",
@@ -21,7 +21,7 @@
   }
 ]
 
->>> [CLI] queries list-visualizations [UUID][0] --page-size 1 -o json
+>>> [CLI] queries list-visualizations "[UUID][0]" --page-size 1 -o json
 [
   {
     "create_time": "[TIMESTAMP]",

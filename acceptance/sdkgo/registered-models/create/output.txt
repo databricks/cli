@@ -1,5 +1,6 @@
 
->>> [CLI] registered-models create --catalog-name main --schema-name default --name Forecast --comment Weekly forecast
+>>> [CLI] registered-models create --catalog-name main --schema-name default \
+    --name Forecast --comment "Weekly forecast"
 {
   "catalog_name": "main",
   "comment": "Weekly forecast",
@@ -16,9 +17,9 @@
 
 === model names are case insensitive
 
->>> musterr [CLI] registered-models create --json {
+>>> musterr [CLI] registered-models create --json '{
   "catalog_name": "main", "schema_name": "default", "name": "forecast"
-}
+}'
 Error: Routine or Model 'forecast' already exists
 
 === Recorded requests

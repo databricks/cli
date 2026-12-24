@@ -1,10 +1,10 @@
 
->>> [CLI] rfa batch-create-access-requests --json {"requests": [{"securable_permissions": [
+>>> [CLI] rfa batch-create-access-requests --json '{"requests": ['"{"securable_permissions": [
   {"securable": {"type": "CATALOG", "full_name": "sales"},
    "permissions": ["USE_CATALOG"]},
   {"securable": {"type": "SCHEMA", "full_name": "sales.orders"},
    "permissions": ["USE_SCHEMA"]}
-], "comment": "Monthly report"}]}
+], "comment": "Monthly report"}"']}'
 {
   "responses": [
     {
@@ -56,7 +56,8 @@
 
 === two requests for the same principal
 
->>> musterr [CLI] rfa batch-create-access-requests --json {"requests": [{"securable_permissions": [
+>>> musterr [CLI] rfa batch-create-access-requests \
+    --json '{"requests": ['"{"securable_permissions": [
   {"securable": {"type": "CATALOG", "full_name": "sales"},
    "permissions": ["USE_CATALOG"]},
   {"securable": {"type": "SCHEMA", "full_name": "sales.orders"},
@@ -66,7 +67,7 @@
    "permissions": ["USE_CATALOG"]},
   {"securable": {"type": "SCHEMA", "full_name": "sales.orders"},
    "permissions": ["USE_SCHEMA"]}
-], "comment": "Monthly report"}]}
+], "comment": "Monthly report"}"']}'
 Error: Principals must be unique within a batch.
 
 === Recorded requests

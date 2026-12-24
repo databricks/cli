@@ -21,7 +21,8 @@
   }
 ]
 
->>> [CLI] policies list-policies SCHEMA sales.orders --include-inherited --max-results 1 -o json
+>>> [CLI] policies list-policies SCHEMA sales.orders --include-inherited \
+    --max-results 1 -o json
 [
   {
     "created_at": [UNIX_TIME_MILLIS][0],

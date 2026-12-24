@@ -9,9 +9,9 @@
   "updated_by": "[USERNAME]"
 }
 
->>> [CLI] entity-tag-assignments create --json {
+>>> [CLI] entity-tag-assignments create --json '{
   "entity_type": "catalogs", "entity_name": "sales", "tag_key": "audited"
-}
+}'
 {
   "entity_name": "sales",
   "entity_type": "catalogs",

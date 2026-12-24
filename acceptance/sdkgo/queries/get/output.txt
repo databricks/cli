@@ -1,5 +1,5 @@
 
->>> [CLI] queries get [UUID]
+>>> [CLI] queries get "[UUID]"
 {
   "catalog": "main",
   "create_time": "[TIMESTAMP]",

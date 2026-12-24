@@ -14,7 +14,8 @@
   }
 ]
 
->>> [CLI] workspace-entity-tag-assignments list-tag-assignments apps reports --page-size 1 -o json
+>>> [CLI] workspace-entity-tag-assignments list-tag-assignments apps reports \
+    --page-size 1 -o json
 [
   {
     "entity_id": "reports",
@@ -29,7 +30,8 @@
   }
 ]
 
->>> musterr [CLI] workspace-entity-tag-assignments list-tag-assignments apps reports --page-token invalid
+>>> musterr [CLI] workspace-entity-tag-assignments list-tag-assignments apps reports \
+    --page-token invalid
 Error: Invalid page_token
 
 === Recorded requests

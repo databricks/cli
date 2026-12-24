@@ -1,5 +1,5 @@
 
->>> [CLI] policies create-policy --json {
+>>> [CLI] policies create-policy --json "{
   "name": "allow_read",
   "on_securable_type": "CATALOG",
   "on_securable_fullname": "sales",
@@ -7,7 +7,7 @@
   "to_principals": ["analysts"],
   "policy_type": "POLICY_TYPE_GRANT",
   "grant": {"privileges": ["SELECT"]}
-} --comment Read sales tables
+}" --comment "Read sales tables"
 {
   "comment": "Read sales tables",
   "created_at": [UNIX_TIME_MILLIS][0],
@@ -30,7 +30,7 @@
   "updated_by": "[USERNAME]"
 }
 
->>> musterr [CLI] policies create-policy --json {
+>>> musterr [CLI] policies create-policy --json "{
   "name": "allow_read",
   "on_securable_type": "CATALOG",
   "on_securable_fullname": "sales",
@@ -38,20 +38,12 @@
   "to_principals": ["analysts"],
   "policy_type": "POLICY_TYPE_GRANT",
   "grant": {"privileges": ["SELECT"]}
-}
+}"
 Error: Policy already exists: allow_read
 
 === a mixed-case catalog
 
->>> [CLI] policies create-policy --json {
-  "name": "allow_read",
-  "on_securable_type": "CATALOG",
-  "on_securable_fullname": "Finance",
-  "for_securable_type": "TABLE",
-  "to_principals": ["analysts"],
-  "policy_type": "POLICY_TYPE_GRANT",
-  "grant": {"privileges": ["SELECT"]}
-}
+>>> [CLI] policies create-policy --json "${POLICY/sales/Finance}"
 {
   "created_at": [UNIX_TIME_MILLIS][1],
   "created_by": "[USERNAME]",
@@ -75,15 +67,7 @@ Error: Policy already exists: allow_read
 
 === a missing catalog
 
->>> musterr [CLI] policies create-policy --json {
-  "name": "allow_read",
-  "on_securable_type": "CATALOG",
-  "on_securable_fullname": "missing",
-  "for_securable_type": "TABLE",
-  "to_principals": ["analysts"],
-  "policy_type": "POLICY_TYPE_GRANT",
-  "grant": {"privileges": ["SELECT"]}
-}
+>>> musterr [CLI] policies create-policy --json "${POLICY/sales/missing}"
 Error: Catalog 'missing' does not exist.
 
 === Recorded requests

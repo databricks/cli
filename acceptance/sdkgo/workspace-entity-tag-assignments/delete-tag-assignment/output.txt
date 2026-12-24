@@ -1,7 +1,8 @@
 
 >>> [CLI] workspace-entity-tag-assignments delete-tag-assignment apps reports team
 
->>> musterr [CLI] workspace-entity-tag-assignments delete-tag-assignment apps reports team
+>>> musterr [CLI] workspace-entity-tag-assignments delete-tag-assignment \
+    apps reports team
 Error: Tag not assigned: team
 
 === Recorded requests
