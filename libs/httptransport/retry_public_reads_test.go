@@ -184,3 +184,31 @@ func TestRetryPublicReadsStopsBeforeCancelAt(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
 	assert.Len(t, *received, 1)
 }
+
+func TestRetryPublicReadsStreamsBodiesOverTheCallersCap(t *testing.T) {
+	// A 1 MiB cap, as the skills and localenv clients pass.
+	const capBytes = 1 << 20
+	// The scripted cut comes after half the body, so this one is cut past the cap.
+	large := strings.Repeat("x", 2*capBytes+10)
+	for _, sr := range []scriptedResponse{
+		{status: http.StatusServiceUnavailable, body: large},
+		{status: http.StatusOK, body: large, cut: true},
+	} {
+		rt, received := scriptedTransport(t, sr)
+		req, err := http.NewRequestWithContext(env.Set(t.Context(), retry.IntervalMsVariable, "1"), http.MethodGet, "https://example.com/x", nil)
+		require.NoError(t, err)
+		resp, err := RetryPublicReads(rt, capBytes).RoundTrip(req)
+		require.NoError(t, err)
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if sr.cut {
+			assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
+			assert.Len(t, body, len(large)/2)
+		} else {
+			require.NoError(t, err)
+			assert.Len(t, body, len(large))
+		}
+		assert.Equal(t, sr.status, resp.StatusCode)
+		assert.Len(t, *received, 1)
+	}
+}

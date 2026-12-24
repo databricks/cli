@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -395,4 +396,68 @@ func TestChainReportsRepeated503sWithinTheBudget(t *testing.T) {
 	assert.True(t, cat.Stale)
 	assert.Equal(t, "HTTP 503 from the skills release", cat.Reason)
 	assert.Less(t, time.Since(start), liveBudget)
+}
+
+// warmChain returns a chain whose cache holds the release served by the files of testdata/release,
+// fetched long enough ago that the next call tries live again, and sets fail to make the server
+// answer with it instead.
+func warmChain(t *testing.T) (c *chain, manifestRequests *int, fail *http.HandlerFunc) {
+	t.Helper()
+	files := http.StripPrefix("/v1.2.0/", http.FileServer(http.FS(os.DirFS("testdata/release"))))
+	manifestRequests = new(int)
+	fail = new(http.HandlerFunc)
+	serveRelease(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/manifest.json") {
+			*manifestRequests++
+		}
+		if *fail != nil {
+			(*fail)(w, r)
+			return
+		}
+		files.ServeHTTP(w, r)
+	}))
+	c, now := newTestChain(t, NewReleaseSource(), &fakeSource{catalog: release("1.0.0")})
+	_, err := c.Catalog(t.Context())
+	require.NoError(t, err)
+	*now = now.Add(30 * time.Minute)
+	*manifestRequests = 0
+	return c, manifestRequests, fail
+}
+
+func TestChainWithWarmCacheRetriesA503OnceWithinTheBudget(t *testing.T) {
+	// Real pauses: the 1s pause fits in the budget once the server has answered, the 2s one does not.
+	c, manifestRequests, fail := warmChain(t)
+	*fail = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }
+
+	start := time.Now()
+	cat, err := c.Catalog(t.Context())
+	require.NoError(t, err)
+	assert.True(t, cat.Stale)
+	assert.Equal(t, cacheLabel, cat.Label)
+	assert.Equal(t, "HTTP 503 from the skills release", cat.Reason)
+	assert.Equal(t, 2, *manifestRequests)
+	assert.Less(t, time.Since(start), liveBudget)
+}
+
+func TestChainWithWarmCacheReportsAResetBeforeTheFirstByte(t *testing.T) {
+	// The server never answers, so the first pause would outlast the first-answer wait: no retry.
+	c, manifestRequests, fail := warmChain(t)
+	*fail = func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			_ = conn.(*net.TCPConn).SetLinger(0)
+			conn.Close()
+		}
+	}
+
+	start := time.Now()
+	cat, err := c.Catalog(t.Context())
+	require.NoError(t, err)
+	assert.True(t, cat.Stale)
+	assert.Equal(t, cacheLabel, cat.Label)
+	assert.Equal(t, "the skills release could not be reached", cat.Reason)
+	// net/http resends a GET once by itself when a reused keep-alive connection breaks before the
+	// answer; RetryPublicReads adds no attempt of its own.
+	assert.Equal(t, 2, *manifestRequests)
+	assert.Less(t, time.Since(start), liveFirstAnswerWait)
 }
