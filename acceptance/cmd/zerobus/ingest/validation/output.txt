@@ -145,6 +145,13 @@ Error: --path takes a file path. To read records from stdin, omit --path
 
 Exit code: 15
 
+=== a repeated --path is refused
+
+>>> [CLI] zerobus ingest main.default.events --path rows.json --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+Error: --path is given more than once. Pass one file with --path, or join the records into one file
+
+Exit code: 15
+
 === credentials from the environment are refused
 
 >>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
