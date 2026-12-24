@@ -8,61 +8,34 @@ FaultInjection = false
 # invariant fails, grouped per failure and resource type. A rule excludes a subtest when its config
 # is one of the rule's INPUT_CONFIG values and its name matches one of the SUBTEST patterns.
 
-# CLI gap. The update applied, but the CLI got an error, so the state still holds the old config.
-# The plan reads the resource, finds the new config there and skips it, so no deploy writes the new
-# config to the state: these subtests end with a stale state, which assertSameEnd reports.
-EnvMatrixExclude.update_applied_genie_spaces = [
+# Engine bug: an update that the backend applied but the state doesn't record is never written to
+# the state. The update applied, but the CLI got an error before saving the state. The next plan
+# finds the backend already matching the config and says skip instead of a state-only update
+# (ReasonRemoteAlreadySet), so the saved state keeps the values from before the update for good.
+# These rules go once that bug is fixed.
+EnvMatrixExclude.bug_stale_state_after_update_genie_spaces = [
   "INPUT_CONFIG=genie_space.yml.tmpl",
   "SUBTEST=genie_spaces.*/genie-spaces/after",
 ]
-EnvMatrixExclude.update_applied_jobs = [
+EnvMatrixExclude.bug_stale_state_after_update_jobs = [
   "INPUT_CONFIG=job.yml.tmpl",
   "SUBTEST=jobs.*/jobs-reset/after",
 ]
-EnvMatrixExclude.update_applied_pipelines = [
+EnvMatrixExclude.bug_stale_state_after_update_pipelines = [
   "INPUT_CONFIG=pipeline.yml.tmpl",
   "SUBTEST=pipelines.*/pipelines/after",
 ]
-EnvMatrixExclude.update_applied_secrets = [
+EnvMatrixExclude.bug_stale_state_after_update_secrets = [
   "INPUT_CONFIG=secret.yml.tmpl",
   "SUBTEST=secrets.*/unity-catalog-secrets/after",
 ]
-EnvMatrixExclude.update_applied_sql_warehouses = [
+EnvMatrixExclude.bug_stale_state_after_update_sql_warehouses = [
   "INPUT_CONFIG=sql_warehouse.yml.tmpl",
   "SUBTEST=sql_warehouses.*/sql-warehouses-edit/after",
 ]
-EnvMatrixExclude.update_applied_zero_ops_agents = [
+EnvMatrixExclude.bug_stale_state_after_update_zero_ops_agents = [
   "INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl",
   "SUBTEST=zero_ops_agents.*/zero-ops-agents-notificationSubscription/after",
-]
-
-# Not a CLI gap. The update applied and the state records it. The request that failed is the read
-# of the remote state after the update, so the fault interrupted no work and the plan rightly skips
-# the node.
-EnvMatrixExclude.remote_state_read_apps = [
-  "INPUT_CONFIG=app.yml.tmpl",
-  "INPUT_CONFIG=app_thumbnail.yml.tmpl",
-  "SUBTEST=apps.*/apps/before",
-]
-EnvMatrixExclude.remote_state_read_cluster_policies = [
-  "INPUT_CONFIG=cluster_policy.yml.tmpl",
-  "SUBTEST=cluster_policies.*/policies-clusters-get/before",
-]
-EnvMatrixExclude.remote_state_read_instance_pools = [
-  "INPUT_CONFIG=instance_pool.yml.tmpl",
-  "SUBTEST=instance_pools.*/instance-pools-get/before",
-]
-EnvMatrixExclude.remote_state_read_jobs = [
-  "INPUT_CONFIG=job.yml.tmpl",
-  "SUBTEST=jobs.*/jobs-get/before",
-]
-EnvMatrixExclude.remote_state_read_pipelines = [
-  "INPUT_CONFIG=pipeline.yml.tmpl",
-  "SUBTEST=pipelines.*/pipelines-get/before",
-]
-EnvMatrixExclude.remote_state_read_sql_warehouses = [
-  "INPUT_CONFIG=sql_warehouse.yml.tmpl",
-  "SUBTEST=sql_warehouses.*/sql-warehouses/before",
 ]
 
 # CLI gap. An app update runs in the background: the CLI starts it and polls its status. Here the

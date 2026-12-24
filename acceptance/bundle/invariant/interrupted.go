@@ -46,7 +46,7 @@ const lastingFault = testserver.FaultBadGateway
 // After the interrupted deploy, the subtest checks the plan:
 //   - If the interrupted request was the node's create and it failed before applying, nothing
 //     exists, so the plan must create the node. Otherwise the plan must update the node, not
-//     create a second one (resourceFault.wantAction).
+//     create a second one (resourceFault.want).
 //   - The nodes that depend on the node were blocked, so the plan must not skip them. They
 //     include a resource's own permissions or grants.
 //   - A deploy that found out the work is done may succeed. Then nothing may be left to plan.
@@ -70,22 +70,27 @@ func InterruptedCreate(v Variant) {
 }
 
 // InterruptedUpdate is the interrupted_update suite. It is interrupted_create for an update: the
-// bundle is deployed with the config (v1), and the interrupted deploy removes the fields marked
-// CanRemoveMarker (v2), as no_drift does. The nodes are those whose update the reference sent, and
-// a step is a request a node sent from its first change in the deploy of v2 on. After the
-// interruption, the plan must still show the node's update, or its recreate if the reference
-// recreated it. Each subtest deploys v1 without a fault first, and the deploy that finishes the
-// interrupted one deploys v2.
+// bundle is deployed with the config (v1), and the interrupted deploy removes the fields tagged
+// "# CAN_REMOVE" (v2), as no_drift does. The nodes are those whose update the reference sent, and
+// a step is a request a node sent from its first change in the deploy of v2 on. Each subtest
+// deploys v1 without a fault first, and the deploy that finishes the interrupted one deploys v2.
+// After the interruption, the plan must show (resourceFault.want):
+//   - an update, if the update failed before it applied;
+//   - a skip, if the state already records v2 for the node: the request that failed came after
+//     the engine saved it, such as the read of the remote state after the update;
+//   - otherwise an update: the backend has v2 but the state doesn't record it. A state-only
+//     update records it; one that sends the update again converges too. A skip leaves the state
+//     stale.
 //
 // An update that changes a value, or one that recreates the resource, would need its own marker
 // in the configs. It is not covered yet.
 func InterruptedUpdate(v Variant) {
 	raw, err := os.ReadFile(filepath.Join(v.TmpDir(), "databricks.yml"))
 	require.NoError(v.T(), err)
-	if !strings.Contains(string(raw), CanRemoveMarker) {
-		v.T().Skipf("the config marks no field %q, so it has no update to interrupt", CanRemoveMarker)
+	if !strings.Contains(string(raw), "# CAN_REMOVE") {
+		v.T().Skip("the config tags no field \"# CAN_REMOVE\", so it has no update to interrupt")
 	}
-	runInterruptedSuite(v, configChange{v1: keepConfig, v2: StripCanRemoveFields, actions: []string{"update", "recreate"}})
+	runInterruptedSuite(v, configChange{v1: keepConfig, v2: StripCanRemoveFields, actions: []string{"update"}})
 }
 
 // configChange is what the deploy that a suite interrupts changes: the bundle was deployed with
@@ -118,8 +123,9 @@ func runInterruptedSuite(v Variant, change configChange) {
 		deployAndNote(v, reference)
 	}
 	change.v2(v)
-	referencePlan := decodeInterruptedPlan(t, v.MustCLI("bundle", "plan", "-o", "json"))
-	nodes := changedNodes(t, referencePlan, change.actions)
+	referencePlanJSON := v.MustCLI("bundle", "plan", "-o", "json")
+	referencePlan := decodeInterruptedPlan(t, referencePlanJSON)
+	nodes := changedNodes(t, referencePlan, referencePlanJSON, change.actions)
 	faults.SetRecording(true)
 	deployAndNote(v, reference)
 	requests := faults.Requests()
@@ -189,7 +195,10 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 		verifyNoDriftJSON(t, planJSON)
 	} else {
 		plan := decodeInterruptedPlan(t, planJSON)
-		assert.Equalf(t, fault.wantAction(), plan.Plan[target].Action, "after the deploy interrupted by %s, the plan must %s %s:\n%s", fault, fault.wantAction(), target, planJSON)
+		// Only an update has a state to compare: v1's deploy wrote it.
+		stateRecorded := fault.action == "update" && sameNodeState(t, reference, readState(v), got.ids, target)
+		want := fault.want(stateRecorded)
+		assert.Equalf(t, want, plan.Plan[target].Action, "after the deploy interrupted by %s, the plan must %s %s:\n%s", fault, want, target, planJSON)
 		for _, dependent := range dependents(plan, target) {
 			// A dependent that the change leaves alone is rightly skipped.
 			if referencePlan.Plan[dependent].Action == "skip" {
@@ -254,14 +263,15 @@ func decodeInterruptedPlan(t require.TestingT, planJSON string) interruptedPlan 
 }
 
 // changedNodes returns the keys of the nodes whose action in plan is one of actions, sorted.
-func changedNodes(t require.TestingT, plan interruptedPlan, actions []string) []string {
+// planJSON is the plan as the CLI printed it, for the failure message.
+func changedNodes(t require.TestingT, plan interruptedPlan, planJSON string, actions []string) []string {
 	var keys []string
 	for key, entry := range plan.Plan {
 		if slices.Contains(actions, entry.Action) {
 			keys = append(keys, key)
 		}
 	}
-	require.NotEmptyf(t, keys, "the plan has no node to %v:\n%v", actions, plan)
+	require.NotEmptyf(t, keys, "the plan has no node to %v:\n%s", actions, planJSON)
 	slices.Sort(keys)
 	return keys
 }
@@ -422,13 +432,19 @@ func (f *resourceFault) String() string {
 	return fmt.Sprintf("a backend error on %s (%s at %s, failed %v)", f.target, f.kind, f.step.name, f.failed)
 }
 
-// wantAction returns what the plan must do to target after the interrupted deploy: what the
-// reference plan did. The exception is a create that applied, which leaves an update.
-func (f *resourceFault) wantAction() string {
-	if f.action == "create" && !f.appliedNothing() {
+// want returns what the plan must do to target after the interrupted deploy: what the reference
+// plan did, unless the deploy got further. A create that applied leaves an update. For an update,
+// see InterruptedUpdate; stateRecorded tells whether the state after the interrupted deploy
+// records the target as the reference's end does.
+func (f *resourceFault) want(stateRecorded bool) string {
+	switch {
+	case f.action == "create" && !f.appliedNothing():
 		return "update"
+	case f.action == "update" && !f.appliedNothing() && stateRecorded:
+		return "skip"
+	default:
+		return f.action
 	}
-	return f.action
 }
 
 // appliedNothing reports whether the fault failed the node's first change before it applied, so

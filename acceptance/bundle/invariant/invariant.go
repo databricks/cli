@@ -296,22 +296,22 @@ func verifyUpdateJSON(t *testing.T, raw string) {
 	require.Emptyf(t, unexpected, "update check failed:\n%s\nplan:\n%s", strings.Join(unexpected, "\n"), raw)
 }
 
-// CanRemoveMarker tags each line of a config field that the config can stop declaring: the field
-// is optional, and removing it must deploy as an update. "# CANNOT_REMOVE" marks a field whose
-// removal is broken and is kept on purpose; the marker is matched with its "# " prefix, so neither
-// it nor prose mentioning the marker is stripped.
-const CanRemoveMarker = "# CAN_REMOVE"
-
-// StripCanRemoveFields removes the lines tagged CanRemoveMarker from the variant's databricks.yml.
+// StripCanRemoveFields removes the lines tagged "# CAN_REMOVE" from the variant's databricks.yml
+// (see no_drift).
 func StripCanRemoveFields(v Variant) {
-	path := filepath.Join(v.TmpDir(), "databricks.yml")
-	raw, err := os.ReadFile(path)
+	configPath := filepath.Join(v.TmpDir(), "databricks.yml")
+	rawConfig, err := os.ReadFile(configPath)
 	require.NoError(v.T(), err)
+	require.NoError(v.T(), os.WriteFile(configPath, []byte(stripCanRemoveLines(string(rawConfig))), 0o600))
+}
+
+func stripCanRemoveLines(s string) string {
 	var out strings.Builder
-	for line := range strings.SplitAfterSeq(string(raw), "\n") {
-		if !strings.Contains(line, CanRemoveMarker) {
-			out.WriteString(line)
+	for line := range strings.SplitAfterSeq(s, "\n") {
+		if strings.Contains(line, "# CAN_REMOVE") {
+			continue
 		}
+		out.WriteString(line)
 	}
-	require.NoError(v.T(), os.WriteFile(path, []byte(out.String()), 0o600))
+	return out.String()
 }
