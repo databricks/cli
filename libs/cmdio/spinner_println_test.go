@@ -2,9 +2,11 @@ package cmdio_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/cmdio/cmdiotest"
@@ -54,4 +56,32 @@ func TestSpinnerPrintlnAfterClose(t *testing.T) {
 	})
 	prog.WaitForScreen("A line after the spinner")
 	_, _ = prog.Result()
+}
+
+// A line printed while Close runs is not lost: it is either printed by the
+// program before it quits or written once the program has ended. A line that
+// reached the program after its quit would be dropped.
+func TestSpinnerPrintlnDuringClose(t *testing.T) {
+	const runs = 20
+	prog := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{ScreenRows: 2 * runs}, func(ctx context.Context) (struct{}, error) {
+		for i := range runs {
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("Waiting")
+			closed := make(chan struct{})
+			go func() {
+				sp.Close()
+				close(closed)
+			}()
+			// Staggered so some lines land between the quit and the end of the program.
+			time.Sleep(time.Duration(i) * 10 * time.Microsecond)
+			sp.Println(fmt.Sprintf("Line %d", i))
+			<-closed
+		}
+		return struct{}{}, nil
+	})
+	_, _ = prog.Result()
+	lines := strings.Split(prog.Snapshot().Text(), "\n")
+	for i := range runs {
+		assert.Contains(t, lines, fmt.Sprintf("Line %d", i), "screen:\n%s", prog.Snapshot().Text())
+	}
 }
