@@ -1,9 +1,9 @@
 
->>> [CLI] tag-policies create-tag-policy --json {
+>>> [CLI] tag-policies create-tag-policy --json "{
   "tag_key": "region",
   "description": "Sales region",
   "values": [{"name": "east"}, {"name": "west"}]
-}
+}"
 {
   "create_time": "[TIMESTAMP]",
   "description": "Sales region",
@@ -20,7 +20,7 @@
   ]
 }
 
->>> [CLI] tag-policies create-tag-policy audited --description Audited data
+>>> [CLI] tag-policies create-tag-policy audited --description "Audited data"
 {
   "create_time": "[TIMESTAMP]",
   "description": "Audited data",
@@ -36,9 +36,9 @@ Error: Tag policy already exists: region
 
 === duplicate values
 
->>> musterr [CLI] tag-policies create-tag-policy --json {
+>>> musterr [CLI] tag-policies create-tag-policy --json '{
   "tag_key": "color", "values": [{"name": "red"}, {"name": "red"}]
-}
+}'
 Error: Tag values must be nonempty and unique.
 
 === Recorded requests

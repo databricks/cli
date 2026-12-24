@@ -1,12 +1,12 @@
 
->>> [CLI] alerts-v2 trash-alert [UUID]
+>>> [CLI] alerts-v2 trash-alert "[UUID]"
 
->>> musterr [CLI] alerts-v2 trash-alert [UUID]
+>>> musterr [CLI] alerts-v2 trash-alert "[UUID]"
 Error: Alert [UUID] is already trashed
 
->>> [CLI] alerts-v2 trash-alert [UUID] --purge
+>>> [CLI] alerts-v2 trash-alert "[UUID]" --purge
 
->>> musterr [CLI] alerts-v2 trash-alert [UUID] --purge
+>>> musterr [CLI] alerts-v2 trash-alert "[UUID]" --purge
 Error: Tree node with id [UUID] does not exist
 
 === Recorded requests

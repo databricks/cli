@@ -1,0 +1,47 @@
+create_environment team-cpu CPU
+create_environment team-gpu GPU
+rm -f "$OUT_REQUESTS"
+
+trace $CLI environments get-default-workspace-base-environment \
+    default-workspace-base-environment
+
+title "After setting both defaults"
+$CLI environments update-default-workspace-base-environment \
+    default-workspace-base-environment \
+    cpu_workspace_base_environment,gpu_workspace_base_environment \
+    --cpu-workspace-base-environment workspace-base-environments/team-cpu \
+    --gpu-workspace-base-environment workspace-base-environments/team-gpu > LOG.defaults
+trace $CLI environments get-default-workspace-base-environment \
+    default-workspace-base-environment
+
+title "Explicit field paths can unset both defaults"
+$CLI environments update-default-workspace-base-environment \
+    default-workspace-base-environment \
+    cpu_workspace_base_environment,gpu_workspace_base_environment > LOG.clear
+trace $CLI environments get-default-workspace-base-environment \
+    default-workspace-base-environment
+
+title "A wildcard updates the supplied defaults and keeps the others"
+$CLI environments update-default-workspace-base-environment \
+    default-workspace-base-environment '*' \
+    --cpu-workspace-base-environment workspace-base-environments/team-cpu > LOG.cpu
+$CLI environments update-default-workspace-base-environment \
+    default-workspace-base-environment '*' \
+    --gpu-workspace-base-environment workspace-base-environments/team-gpu > LOG.gpu
+trace $CLI environments get-default-workspace-base-environment \
+    default-workspace-base-environment
+
+title "Invalid masks and mismatched compute types leave the defaults intact"
+trace musterr $CLI environments update-default-workspace-base-environment \
+    default-workspace-base-environment unknown
+trace musterr $CLI environments update-default-workspace-base-environment \
+    default-workspace-base-environment cpu_workspace_base_environment \
+    --cpu-workspace-base-environment workspace-base-environments/team-gpu
+trace musterr $CLI environments update-default-workspace-base-environment \
+    default-workspace-base-environment gpu_workspace_base_environment \
+    --gpu-workspace-base-environment workspace-base-environments/team-cpu
+trace $CLI environments get-default-workspace-base-environment \
+    default-workspace-base-environment
+
+title "Recorded requests"
+trace print_requests.py --get //environments

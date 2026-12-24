@@ -1,0 +1,67 @@
+
+>>> [CLI] serving-endpoints patch scoring --json '{
+    "add_tags": [{"key":"stage","value":"prod"}, {"key":"team","value":"data"}]
+}'
+{
+  "tags": [
+    {
+      "key": "stage",
+      "value": "prod"
+    },
+    {
+      "key": "team",
+      "value": "data"
+    }
+  ]
+}
+
+>>> [CLI] serving-endpoints patch scoring --json '{"delete_tags":["stage"]}'
+{
+  "tags": [
+    {
+      "key": "team",
+      "value": "data"
+    }
+  ]
+}
+
+>>> musterr [CLI] serving-endpoints patch missing --json '{"delete_tags":["stage"]}'
+Error: Serving endpoint with name missing not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //serving-endpoints
+{
+  "method": "PATCH",
+  "path": "/api/2.0/serving-endpoints/scoring/tags",
+  "body": {
+    "add_tags": [
+      {
+        "key": "stage",
+        "value": "prod"
+      },
+      {
+        "key": "team",
+        "value": "data"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/serving-endpoints/scoring/tags",
+  "body": {
+    "delete_tags": [
+      "stage"
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/serving-endpoints/missing/tags",
+  "body": {
+    "delete_tags": [
+      "stage"
+    ]
+  }
+}

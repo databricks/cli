@@ -1,0 +1,9 @@
+start_detection
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments cancel-issue-detection-run "$DETECTION"
+trace $CLI experiments get-issue-detection-run "$DETECTION" |
+    gron.py | grep -F 'json.state ='
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

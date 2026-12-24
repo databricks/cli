@@ -1,5 +1,5 @@
 
->>> [CLI] provider-providers create --json {"provider": {"name": "acme", "description": "Weather data", "business_contact_email": "business@acme.test", "support_contact_email": "support@acme.test", "company_website_link": "https://acme.test", "privacy_policy_link": "https://acme.test/privacy", "term_of_service_link": "https://acme.test/terms"}}
+>>> [CLI] provider-providers create --json '{"provider": {"name": "acme", "description": "Weather data", "business_contact_email": "business@acme.test", "support_contact_email": "support@acme.test", "company_website_link": "https://acme.test", "privacy_policy_link": "https://acme.test/privacy", "term_of_service_link": "https://acme.test/terms"}}'
 {
   "id": "[UUID][0]"
 }
@@ -25,9 +25,11 @@
 
 === A create whose --json leaves out the required provider
 
->>> [CLI] provider-providers create --json {}
+>>> [CLI] provider-providers create --json '{}'
 {
   "id": "[UUID][1]"
 }
 
 === Its request
+
+>>> print_requests.py --get //marketplace-provider &> out.requests.[SDK].txt

@@ -1,5 +1,5 @@
 
->>> [CLI] alerts get [UUID][0]
+>>> [CLI] alerts get "[UUID][0]"
 {
   "condition": {
     "op": "LESS_THAN",

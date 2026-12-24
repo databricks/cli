@@ -1,5 +1,6 @@
 
->>> [CLI] workspace-entity-tag-assignments create-tag-assignment apps reports team --tag-value sales
+>>> [CLI] workspace-entity-tag-assignments create-tag-assignment apps reports team \
+    --tag-value sales
 {
   "entity_id": "reports",
   "entity_type": "apps",
@@ -7,9 +8,9 @@
   "tag_value": "sales"
 }
 
->>> [CLI] workspace-entity-tag-assignments create-tag-assignment --json {
+>>> [CLI] workspace-entity-tag-assignments create-tag-assignment --json '{
   "entity_type": "apps", "entity_id": "reports", "tag_key": "internal"
-}
+}'
 {
   "entity_id": "reports",
   "entity_type": "apps",
@@ -18,12 +19,14 @@
 
 === a duplicate key
 
->>> musterr [CLI] workspace-entity-tag-assignments create-tag-assignment apps reports team --tag-value marketing
+>>> musterr [CLI] workspace-entity-tag-assignments create-tag-assignment \
+    apps reports team --tag-value marketing
 Error: Tag already assigned: team
 
 === a missing app
 
->>> musterr [CLI] workspace-entity-tag-assignments create-tag-assignment apps missing team
+>>> musterr [CLI] workspace-entity-tag-assignments create-tag-assignment \
+    apps missing team
 Error: Workspace entity not found: apps/missing
 
 === Recorded requests

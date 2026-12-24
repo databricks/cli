@@ -1,0 +1,18 @@
+template='{
+    "name": "Team dashboard",
+    "git_repo": "https://git.example.test/team/apps",
+    "path": "templates/dashboard",
+    "git_provider": "gitHub",
+    "manifest": {
+        "name": "dashboard",
+        "version": 1,
+        "resource_specs": [{"name": "report", "job_spec": {"permission": "CAN_VIEW"}}]
+    }
+}'
+trace $CLI apps-settings create-custom-template --description "Reports" --json "$template"
+
+title "duplicate name"
+trace musterr $CLI apps-settings create-custom-template --json "$template"
+
+title "Recorded requests"
+trace print_requests.py --get //apps-settings

@@ -1,5 +1,5 @@
 
->>> [CLI] service-principal-secrets-proxy list [SP_ID]
+>>> [CLI] service-principal-secrets-proxy list "[SP_ID]"
 [
   {
     "create_time": "[TIMESTAMP]",
@@ -20,7 +20,7 @@
   }
 ]
 
->>> [CLI] service-principal-secrets-proxy list [SP_ID] --page-size 1 -o json
+>>> [CLI] service-principal-secrets-proxy list "[SP_ID]" --page-size 1 -o json
 [
   {
     "create_time": "[TIMESTAMP]",

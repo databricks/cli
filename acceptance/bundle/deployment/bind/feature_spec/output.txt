@@ -1,17 +1,17 @@
 
->>> [CLI] schemas create fspec_[UNIQUE_NAME] main -o json
+>>> [CLI] schemas create "fspec_[UNIQUE_NAME]" main -o json | jq '{full_name}'
 {
   "full_name": "main.fspec_[UNIQUE_NAME]"
 }
 
->>> create_feature_spec_fixtures.py main.fspec_[UNIQUE_NAME]
+>>> create_feature_spec_fixtures.py "main.fspec_[UNIQUE_NAME]"
 
 === Create the feature spec outside the bundle
 
->>> [CLI] feature-engineering create-feature-spec --json {
-  "name": "main.fspec_[UNIQUE_NAME].boundspec",
-  "features": [{"feature_lookup": {"table": "main.fspec_[UNIQUE_NAME].user_features", "lookup_keys": ["user_id"], "feature_names": ["age"]}}]
-}
+>>> [CLI] feature-engineering create-feature-spec --json "{
+  \"name\": \"main.fspec_[UNIQUE_NAME].boundspec\",
+  \"features\": [{\"feature_lookup\": {\"table\": \"main.fspec_[UNIQUE_NAME].user_features\", \"lookup_keys\": [\"user_id\"], \"feature_names\": [\"age\"]}}]
+}" | jq '{name}'
 {
   "name": "main.fspec_[UNIQUE_NAME].boundspec"
 }

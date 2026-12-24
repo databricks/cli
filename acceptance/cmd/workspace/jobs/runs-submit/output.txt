@@ -1,5 +1,5 @@
 
->>> [CLI] jobs submit --no-wait --json {
+>>> [CLI] jobs submit --no-wait --json '{
   "run_name": "ssh-tunnel",
   "tasks": [
     {
@@ -19,7 +19,7 @@
       }
     }
   ]
-}
+}'
 {
   "run_id": [RUN_ID]
 }

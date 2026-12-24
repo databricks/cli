@@ -1,5 +1,5 @@
 
->>> [CLI] ai-functions ai-extract --json {"content": "Acme Analytics invoice INV-42, total $2,400.", "schema": ["vendor", "invoice_number"]}
+>>> "[CLI] ai-functions ai-extract --json {"content": "Acme Analytics invoice INV-42, total $2,400.", "schema": ["vendor", "invoice_number"]}" 9>&2
 {
   "metadata": {
     "version": "2.1"

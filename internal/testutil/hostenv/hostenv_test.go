@@ -278,14 +278,14 @@ func TestTestMainIsolates(t *testing.T) {
 // adds to them, so the three lists don't drift apart.
 func TestHostAgentEnvCoversOtherLists(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
-	acceptance, err := os.ReadFile(filepath.Join(root, "acceptance", "acceptance_test.go"))
+	acceptance, err := os.ReadFile(filepath.Join(root, "acceptance", "internal", "hostenv.go"))
 	require.NoError(t, err)
 	quick, err := os.ReadFile(filepath.Join(root, "tools", "aitools_quick.py"))
 	require.NoError(t, err)
 
 	// The same pattern as agent_env in tools/aitools_quick.py.
-	detection := regexp.MustCompile(`(?s)Unset AI-agent detection env vars.*?range \[\]string\{(.*?)\}`).FindSubmatch(acceptance)
-	require.NotNil(t, detection, "cannot find the agent variable list in acceptance/acceptance_test.go")
+	detection := regexp.MustCompile(`(?s)Unset AI-agent detection env vars.*?\[\]string\{(.*?)\}`).FindSubmatch(acceptance)
+	require.NotNil(t, detection, "cannot find the agent variable list in acceptance/internal/hostenv.go")
 	extra := regexp.MustCompile(`(?s)AGENT_EXTRA_ENV = \{(.*?)\}`).FindSubmatch(quick)
 	require.NotNil(t, extra, "cannot find AGENT_EXTRA_ENV in tools/aitools_quick.py")
 

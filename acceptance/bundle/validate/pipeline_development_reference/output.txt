@@ -11,4 +11,6 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
 Found 1 warning
+
+>>> [CLI] bundle validate -o json 2>/dev/null | jq .resources.pipelines.main.development
 "${resources.pipelines.other.development}"

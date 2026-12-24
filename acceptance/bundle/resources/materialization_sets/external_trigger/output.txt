@@ -1,7 +1,7 @@
 
 === YAML preserves the empty external trigger through validation and create
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.resources.materialization_sets.set1'
 {
   "materialized_features": [
     {
@@ -74,7 +74,7 @@ Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
 
 >>> print_requests.py //feature-engineering/materialization-sets
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.materialization_sets.set1
 {
   "depends_on": [
     {
@@ -146,7 +146,7 @@ Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
 
 === Removing a member updates the set and preserves the remaining external trigger
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.materialization_sets.set1
 {
   "depends_on": [
     {
@@ -253,7 +253,7 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
   }
 }
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.materialization_sets.set1
 {
   "depends_on": [
     {
@@ -297,9 +297,9 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 
 === Replacing an empty external trigger with an empty table trigger recreates the set
 
->>> update_file.py databricks.yml external_trigger: {} table_trigger: {}
+>>> update_file.py databricks.yml 'external_trigger: {}' 'table_trigger: {}'
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.materialization_sets.set1
 {
   "depends_on": [
     {
@@ -409,9 +409,9 @@ Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
 
 === Replacing an empty table trigger with an empty external trigger also recreates the set
 
->>> update_file.py databricks.yml table_trigger: {} external_trigger: {}
+>>> update_file.py databricks.yml 'table_trigger: {}' 'external_trigger: {}'
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.materialization_sets.set1
 {
   "depends_on": [
     {

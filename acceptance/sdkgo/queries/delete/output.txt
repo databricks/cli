@@ -1,7 +1,7 @@
 
->>> [CLI] queries delete [UUID]
+>>> [CLI] queries delete "[UUID]"
 
->>> [CLI] queries get [UUID]
+>>> [CLI] queries get "[UUID]" | gron.py | grep lifecycle_state
 json.lifecycle_state = "TRASHED";
 
 >>> musterr [CLI] queries delete missing

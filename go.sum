@@ -141,6 +141,8 @@ github.com/databricks/sdk-go/uc/resourcequotas v0.12.0 h1:q7xs1QIhDqENcdmhUQ4nQO
 github.com/databricks/sdk-go/uc/resourcequotas v0.12.0/go.mod h1:zsXIN4sgdGLGd1A7wPmc2tQ+40+ZbzNsbNDaeXuPiCI=
 github.com/databricks/sdk-go/uc/rfa v0.14.0 h1:MzzFK9flqaeZ+MsTQ4sgzjfZPfQRnPB5GSETbBggSYo=
 github.com/databricks/sdk-go/uc/rfa v0.14.0/go.mod h1:blu9l6b3Wu/VzwqgDkz2sFxrv4g3lAV94NNJXUzqoUo=
+github.com/databricks/sdk-go/uc/volumes v0.13.0 h1:yopaW4XUDxaZ2P8UO6LZZt0jYvb+8WGocFFbyRdvCNg=
+github.com/databricks/sdk-go/uc/volumes v0.13.0/go.mod h1:PQGLbIVIQNt+NdP6N23ILU1m+mLwIRuDG5Gmq1rLXPs=
 github.com/databricks/sdk-go/usagedashboards v0.12.0 h1:QcfM8K2qcX8YlyIohnWM4D0sw7ugsGs0PG5iC6S0+30=
 github.com/databricks/sdk-go/usagedashboards v0.12.0/go.mod h1:XFq4ua+HT6bIZQ5WQpXRuwMiN5icJ4pSsM8NQAIbep8=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=

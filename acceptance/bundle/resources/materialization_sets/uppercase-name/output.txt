@@ -11,7 +11,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Each feature is created under the schema's spelling
 
->>> print_requests.py --keep //feature-engineering/features
+>>> print_requests.py --keep //feature-engineering/features | jq -s 'map(.body.full_name) | sort'
 [
   "main.MySchema.FeatA",
   "main.MySchema.FeatB"
@@ -78,7 +78,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 === Changing only the case of a written-out feature name is skipped
 
->>> update_file.py databricks.yml feature_name: main.MySchema.FeatB feature_name: main.myschema.featb
+>>> update_file.py databricks.yml "feature_name: main.MySchema.FeatB" "feature_name: main.myschema.featb"
 
 >>> set_plan
 {
@@ -95,7 +95,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
   }
 }
 
->>> update_file.py databricks.yml feature_name: main.myschema.featb feature_name: MAIN.MYSCHEMA.FEATB
+>>> update_file.py databricks.yml "feature_name: main.myschema.featb" "feature_name: MAIN.MYSCHEMA.FEATB"
 
 >>> set_plan
 {
@@ -114,7 +114,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 === Naming another feature still recreates the set
 
->>> update_file.py databricks.yml feature_name: MAIN.MYSCHEMA.FEATB feature_name: main.MySchema.FeatC
+>>> update_file.py databricks.yml "feature_name: MAIN.MYSCHEMA.FEATB" "feature_name: main.MySchema.FeatC"
 
 >>> set_plan
 Warn: planning resources.materialization_sets.set1: the member for feature "main.MySchema.FeatC" is not in the deployed set, and members cannot be added to an existing set, so the whole set will be recreated: every member is dropped and recomputed
@@ -136,19 +136,19 @@ Warn: planning resources.materialization_sets.set1: the member for feature "main
   }
 }
 
->>> update_file.py databricks.yml feature_name: main.MySchema.FeatC feature_name: main.MySchema.FeatB
+>>> update_file.py databricks.yml "feature_name: main.MySchema.FeatC" "feature_name: main.MySchema.FeatB"
 
 === Removing a member updates the set, naming the remaining member's feature in lowercase
 
->>> update_file.py databricks.yml         - feature_name: main.MySchema.FeatB
+>>> update_file.py databricks.yml "        - feature_name: main.MySchema.FeatB
           offline_store_config:
             catalog_name: main
             schema_name: myschema
             table_name_prefix: offline
           cron_schedule_trigger:
             mode: MANUAL
-            cron_expression: "0 0 * * * ?"
- 
+            cron_expression: \"0 0 * * * ?\"
+" ""
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
@@ -188,7 +188,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 === The service refuses a member that names its feature in other than lowercase
 
->>> musterr [CLI] feature-engineering create-materialization-set --json {"materialized_features": [{"feature_name": "main.MySchema.FeatA", "offline_store_config": {"catalog_name": "main", "schema_name": "myschema", "table_name_prefix": "direct"}, "cron_schedule_trigger": {"mode": "MANUAL", "cron_expression": "0 0 * * * ?"}}]}
+>>> musterr [CLI] feature-engineering create-materialization-set --json '{"materialized_features": [{"feature_name": "main.MySchema.FeatA", "offline_store_config": {"catalog_name": "main", "schema_name": "myschema", "table_name_prefix": "direct"}, "cron_schedule_trigger": {"mode": "MANUAL", "cron_expression": "0 0 * * * ?"}}]}'
 Error: operation failed: [BAD_REQUEST] Materialized feature requests must include the resolved feature names: main.myschema.feata
 
 >>> print_requests.py //feature-engineering/materialization-sets

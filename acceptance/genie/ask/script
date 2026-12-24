@@ -11,5 +11,5 @@ title "ask with --raw dumps raw SSE events"
 trace $CLI genie ask "What are total sales by franchise?" --raw
 
 title "incompatible flags are rejected"
-musterr trace $CLI genie ask "q" --raw --output json
-musterr trace $CLI genie ask "q" --raw --include-sql
+trace musterr $CLI genie ask "q" --raw --output json
+trace musterr $CLI genie ask "q" --raw --include-sql

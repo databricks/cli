@@ -1,5 +1,5 @@
 
->>> [CLI] alerts-v2 get-alert [UUID]
+>>> [CLI] alerts-v2 get-alert "[UUID]"
 {
   "display_name": "Low orders",
   "evaluation": {
@@ -28,7 +28,7 @@ Error: Alert with id missing not found or has no folder node internal name
 
 === a trashed alert remains readable until purged
 
->>> [CLI] alerts-v2 get-alert [UUID]
+>>> [CLI] alerts-v2 get-alert "[UUID]"
 {
   "display_name": "Low orders",
   "evaluation": {
@@ -52,7 +52,7 @@ Error: Alert with id missing not found or has no folder node internal name
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
 }
 
->>> musterr [CLI] alerts-v2 get-alert [UUID]
+>>> musterr [CLI] alerts-v2 get-alert "[UUID]"
 Error: Tree node with id [UUID] does not exist
 
 === Recorded requests

@@ -2,6 +2,7 @@ package testserver
 
 import (
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -37,6 +38,12 @@ func (s *FakeWorkspace) metadataForWrite(key string) *securableMetadata {
 		}
 	}
 	return s.ucMetadata[key]
+}
+
+// The tag and access request APIs can name a model as MODEL or REGISTERED_MODEL.
+func (s *FakeWorkspace) changeModelMetadata(oldName, newName string) {
+	s.changeMetadata("model", oldName, newName, false)
+	s.changeMetadata("registered_model", oldName, newName, false)
 }
 
 // The caller holds the workspace lock. An empty new name drops the metadata.
@@ -81,4 +88,17 @@ func (s *FakeWorkspace) moveMetadata(key, kind, newName string) {
 		data.policies[key] = policy
 	}
 	s.ucMetadata[grantsKey(kind, newName)] = data
+}
+
+func deleteUCService[T any](req Request, services map[string]T, kind string) Response {
+	s := req.Workspace
+	defer s.LockUnlock()()
+
+	name := req.Vars["name"]
+	if _, ok := services[name]; !ok {
+		return Response{StatusCode: http.StatusNotFound}
+	}
+	delete(services, name)
+	s.changeMetadata(kind, name, "", false)
+	return Response{}
 }

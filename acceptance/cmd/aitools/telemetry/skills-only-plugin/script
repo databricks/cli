@@ -8,7 +8,7 @@ export XDG_CONFIG_HOME="${USERPROFILE:-$HOME}/.config"
 export APPDATA="${USERPROFILE:-$HOME}/AppData/Roaming"
 
 title "a named agent that already has the plugin gets no skill files, and the run fails"
-musterr trace $CLI aitools install --skills-only --scope=global --agents=claude-code
+trace musterr $CLI aitools install --skills-only --scope=global --agents=claude-code
 trace print_telemetry
 
 title "a detected agent that already has the plugin is skipped; the other agents get skill files"

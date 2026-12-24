@@ -1,0 +1,10 @@
+{
+  "config": {
+    "service_now": {
+      "table_scope": "",
+      "url_set": true
+    }
+  },
+  "destination_type": "SERVICE_NOW",
+  "id": "[UUID]"
+}

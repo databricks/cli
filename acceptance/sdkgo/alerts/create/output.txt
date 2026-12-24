@@ -1,5 +1,5 @@
 
->>> [CLI] alerts create --json {"alert": {
+>>> [CLI] alerts create --json "{"alert": {
   "display_name": "Low orders",
   "query_id": "[UUID][0]",
   "condition": {
@@ -9,7 +9,7 @@
   },
   "notify_on_ok": false,
   "seconds_to_retrigger": 600
-}}
+}}"
 {
   "condition": {
     "op": "LESS_THAN",
@@ -36,7 +36,7 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> musterr [CLI] alerts create --json {"alert": {
+>>> musterr [CLI] alerts create --json "{"alert": {
   "display_name": "Low orders",
   "query_id": "[UUID][0]",
   "condition": {
@@ -46,10 +46,10 @@
   },
   "notify_on_ok": false,
   "seconds_to_retrigger": 600
-}}
+}}"
 Error: Display name "Low orders" already exists.
 
->>> [CLI] alerts create --auto-resolve-display-name --json {"alert": {
+>>> [CLI] alerts create --auto-resolve-display-name --json "{"alert": {
   "display_name": "Low orders",
   "query_id": "[UUID][0]",
   "condition": {
@@ -59,7 +59,7 @@ Error: Display name "Low orders" already exists.
   },
   "notify_on_ok": false,
   "seconds_to_retrigger": 600
-}}
+}}"
 {
   "condition": {
     "op": "LESS_THAN",
@@ -88,17 +88,7 @@ Error: Display name "Low orders" already exists.
 
 === a missing query
 
->>> musterr [CLI] alerts create --json {"alert": {
-  "display_name": "Low orders",
-  "query_id": "missing",
-  "condition": {
-    "op": "LESS_THAN",
-    "operand": {"column": {"name": "orders"}},
-    "threshold": {"value": {"double_value": 10}}
-  },
-  "notify_on_ok": false,
-  "seconds_to_retrigger": 600
-}}
+>>> musterr [CLI] alerts create --json "${ALERT/$QUERY_ID/missing}"
 Error: Query not found: missing
 
 === Recorded requests
