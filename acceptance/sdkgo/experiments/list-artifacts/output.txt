@@ -1,5 +1,5 @@
 
->>> [CLI] experiments list-artifacts --run-id [HEX_ID] --path data
+>>> [CLI] experiments list-artifacts --run-id "[HEX_ID]" --path data
 [
   {
     "file_size": 7,

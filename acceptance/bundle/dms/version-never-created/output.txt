@@ -9,7 +9,7 @@ Created jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan "$@" -o json | jq 'del(.plan)'
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
@@ -20,10 +20,10 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan "$@"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/state/resources.deployment.json
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/state/resources.deployment.json" | jq '{object_type}'
 {
   "object_type": "BUNDLE_DEPLOYMENT"
 }
@@ -35,12 +35,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 {"method": "GET", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"}
 {"method": "GET", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"}
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 []
 
 === The next resource update also succeeds while history version creation fails
 
->>> update_file.py databricks.yml name: foo name: renamed
+>>> update_file.py databricks.yml 'name: foo' 'name: renamed'
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/files...

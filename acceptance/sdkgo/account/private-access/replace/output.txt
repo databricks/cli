@@ -12,7 +12,7 @@
 
 === replace with --json and no account_id
 
->>> [CLI] account private-access replace pas-1 --json {"private_access_settings_name": "pas", "region": "us-west-2", "private_access_level": "ENDPOINT", "allowed_vpc_endpoint_ids": ["vpce-1", "vpce-2"]}
+>>> [CLI] account private-access replace pas-1 --json '{"private_access_settings_name": "pas", "region": "us-west-2", "private_access_level": "ENDPOINT", "allowed_vpc_endpoint_ids": ["vpce-1", "vpce-2"]}'
 {
   "account_id": "abc-123",
   "private_access_level": "ENDPOINT",
@@ -23,11 +23,12 @@
 
 === --json names a different private access settings ID
 
->>> [CLI] account private-access replace pas-1 --json {
+>>> [CLI] account private-access replace pas-1 --json \
+    '{
         "private_access_settings_id": "pas-2",
         "private_access_settings_name": "pas",
         "region": "us-west-2"
-    }
+    }'
 {
   "account_id": "abc-123",
   "private_access_level": "ENDPOINT",
@@ -38,7 +39,7 @@
 
 === an unknown field in --json warns
 
->>> [CLI] account private-access replace pas-1 --json {"private_access_settings_name": "pas", "region": "us-west-2", "not_a_field": true}
+>>> [CLI] account private-access replace pas-1 --json '{"private_access_settings_name": "pas", "region": "us-west-2", "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:65
 
@@ -57,14 +58,17 @@ Error: Private access settings missing does not exist.
 
 === Recorded requests
 
+>>> print_requests.py --get //accounts/ &> out.requests.[SDK].txt
+
 === --json names the configured account
 
->>> [CLI] account private-access replace pas-1 --json {
+>>> [CLI] account private-access replace pas-1 --json \
+    '{
         "account_id": "abc-123",
         "private_access_settings_id": "pas-1",
         "private_access_settings_name": "pas",
         "region": "us-west-2"
-    }
+    }'
 {
   "account_id": "abc-123",
   "private_access_level": "ENDPOINT",
@@ -75,12 +79,13 @@ Error: Private access settings missing does not exist.
 
 === --json names a different account
 
->>> [CLI] account private-access replace pas-1 --json {
+>>> [CLI] account private-access replace pas-1 --json \
+    '{
         "account_id": "other-account",
         "private_access_settings_id": "pas-1",
         "private_access_settings_name": "pas",
         "region": "us-west-2"
-    }
+    }'
 {
   "account_id": "abc-123",
   "private_access_level": "ENDPOINT",
@@ -88,3 +93,5 @@ Error: Private access settings missing does not exist.
   "private_access_settings_name": "pas",
   "region": "us-west-2"
 }
+
+>>> print_requests.py --get //accounts/ &> out.account.[SDK].txt

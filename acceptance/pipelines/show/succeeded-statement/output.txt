@@ -8,18 +8,18 @@
 
 === statement on the wire
 
->>> print_requests.py //api/2.0/sql/statements
+>>> print_requests.py //api/2.0/sql/statements | jq -c '.body | {statement, wait_timeout, on_wait_timeout}'
 {"statement":"SELECT * FROM `system`.`information_schema`.`information_schema_catalog_name` LIMIT 10","wait_timeout":"10s","on_wait_timeout":"CONTINUE"}
 
 === a warehouse accepts row_limit on a query and on a statement without a result set
 
->>> [CLI] pipelines query SELECT 'system' AS catalog_name FROM range(5) -n 1 --output json
+>>> [CLI] pipelines query "SELECT 'system' AS catalog_name FROM range(5)" -n 1 --output json
 [
   {
     "catalog_name": "system"
   }
 ]
 
->>> print_requests.py //api/2.0/sql/statements
+>>> print_requests.py //api/2.0/sql/statements | jq -c '.body | {statement, row_limit}'
 {"statement":"SELECT 'system' AS catalog_name FROM range(5)","row_limit":1}
 {"statement":"USE CATALOG system","row_limit":100}

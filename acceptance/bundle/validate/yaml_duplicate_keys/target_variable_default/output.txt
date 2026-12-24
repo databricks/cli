@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -t dev -o json
+>>> [CLI] bundle validate -t dev -o json | jq .variables.x
 Warning: duplicate key "default" (first defined at line 12, column 9); the last value is used
   at targets.dev.variables.x.default
   in databricks.yml:13:9

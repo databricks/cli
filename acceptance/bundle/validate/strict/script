@@ -2,6 +2,6 @@
 trace $CLI bundle validate
 
 # With --strict, warnings cause exit code 1
-musterr trace $CLI bundle validate --strict
+trace musterr $CLI bundle validate --strict
 
-musterr trace $CLI bundle validate --strict -t bar
+trace musterr $CLI bundle validate --strict -t bar

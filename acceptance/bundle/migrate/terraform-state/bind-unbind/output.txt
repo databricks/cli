@@ -1,11 +1,11 @@
 
 === Replay a prior terraform deployment
 
->>> replay_tfstate.py [TESTROOT]/bundle/migrate/terraform-state/bind-unbind/../terraform-requests.json [TESTROOT]/bundle/migrate/terraform-state/bind-unbind/../terraform.tfstate
+>>> replay_tfstate.py "[TESTROOT]/bundle/migrate/terraform-state/bind-unbind/../terraform-requests.json" "[TESTROOT]/bundle/migrate/terraform-state/bind-unbind/../terraform.tfstate"
 
 === bind on a terraform state
 
->>> musterr [CLI] bundle deployment bind test_job [TEST_JOB_ID] --auto-approve
+>>> musterr [CLI] bundle deployment bind test_job "[TEST_JOB_ID]" --auto-approve
 Error: this deployment's state uses the Terraform engine, which has been removed in Databricks CLI v1.20.0
 
 Run "databricks bundle deploy" to migrate the state to the direct engine, or install Databricks CLI v1.19.x

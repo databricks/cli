@@ -22,6 +22,8 @@ Destroy: 1 deleted
 
 === A 504 before the root directory was deleted
 
+>>> [CLI] bundle deploy > /dev/null 2>&1
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.foo
@@ -36,6 +38,8 @@ Destroy: 1 deleted
 "/Workspace/Users/[USERNAME]/.bundle/destroy-root-delete-retried-[UNIQUE_NAME]/default"
 
 === A 408 after the root directory was deleted
+
+>>> [CLI] bundle deploy > /dev/null 2>&1
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

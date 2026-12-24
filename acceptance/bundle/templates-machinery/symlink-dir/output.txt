@@ -20,7 +20,7 @@ shared file
 
 === A symlink to a directory that contains it is rejected before anything is written
 
->>> [CLI] bundle init . --output-dir out
+>>> musterr [CLI] bundle init . --output-dir out
 Error: symlink linked_dir/back points to a directory that contains it, so the template would be infinitely deep
 
 === A skipped symlink is not followed, so a cycle in it does not matter

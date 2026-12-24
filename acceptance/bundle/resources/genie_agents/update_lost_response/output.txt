@@ -8,25 +8,25 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Recover an applied Genie Agent PATCH after a 504 response
 
->>> update_file.py databricks.yml etag recovery [UNIQUE_NAME] etag recovery [UNIQUE_NAME] 504
+>>> update_file.py databricks.yml "etag recovery [UNIQUE_NAME]" "etag recovery [UNIQUE_NAME] 504"
 
->>> update_file.py databricks.yml Report average trip distance. Report average trip distance by month.
+>>> update_file.py databricks.yml 'Report average trip distance.' 'Report average trip distance by month.'
 
->>> update_file.py databricks.yml Test agent Recovered after lost response
+>>> update_file.py databricks.yml 'Test agent' 'Recovered after lost response'
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > "LOG.plan-504.json"
 
->>> [CLI] --log-level=debug --log-format=json --log-file=LOG.sdk-504.json bundle deploy --plan LOG.plan-504.json
+>>> [CLI] --log-level=debug --log-format=json --log-file="LOG.sdk-504.json" bundle deploy --plan "LOG.plan-504.json"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/genie-agent-update-lost-response-[UNIQUE_NAME]/default/files...
 Updated genie_agents.agent1
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> python3 assert_recovery.py 504
+>>> python3 assert_recovery.py "504"
 504: 1 SDK PATCH attempt(s), all using the original CAS and identical SDK-redacted payload.
 Verified complete metadata and definition, original-CAS recorded requests, and the persisted fresh etag.
 
->>> agent_fields
+>>> agent_fields < "LOG.remote-504.json"
 {
   "name": "agents/[AGENT1_ID]",
   "display_name": "etag recovery [UNIQUE_NAME] 504",
@@ -34,7 +34,7 @@ Verified complete metadata and definition, original-CAS recorded requests, and t
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
 }
 
->>> agent_definition
+>>> agent_definition < "LOG.remote-504.json"
 {
   "config": {
     "sample_questions": [
@@ -60,32 +60,32 @@ Verified complete metadata and definition, original-CAS recorded requests, and t
   }
 }
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > "LOG.next-plan-504.json"
 
->>> verify_no_drift.py LOG.next-plan-504.json
+>>> verify_no_drift.py "LOG.next-plan-504.json"
 Fresh etag persisted; complete metadata and definition match; next plan is clean.
 
 === Recover an applied Genie Agent PATCH after a 503 response
 
->>> update_file.py databricks.yml etag recovery [UNIQUE_NAME] 504 etag recovery [UNIQUE_NAME] 503
+>>> update_file.py databricks.yml "etag recovery [UNIQUE_NAME] 504" "etag recovery [UNIQUE_NAME] 503"
 
->>> update_file.py databricks.yml Report average trip distance by month. Report average trip distance by year.
+>>> update_file.py databricks.yml 'Report average trip distance by month.' 'Report average trip distance by year.'
 
->>> update_file.py databricks.yml Recovered after lost response Recovered after SDK retry
+>>> update_file.py databricks.yml 'Recovered after lost response' 'Recovered after SDK retry'
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > "LOG.plan-503.json"
 
->>> [CLI] --log-level=debug --log-format=json --log-file=LOG.sdk-503.json bundle deploy --plan LOG.plan-503.json
+>>> [CLI] --log-level=debug --log-format=json --log-file="LOG.sdk-503.json" bundle deploy --plan "LOG.plan-503.json"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/genie-agent-update-lost-response-[UNIQUE_NAME]/default/files...
 Updated genie_agents.agent1
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> python3 assert_recovery.py 503
+>>> python3 assert_recovery.py "503"
 503: 2 SDK PATCH attempt(s), all using the original CAS and identical SDK-redacted payload.
 Verified complete metadata and definition, original-CAS recorded requests, and the persisted fresh etag.
 
->>> agent_fields
+>>> agent_fields < "LOG.remote-503.json"
 {
   "name": "agents/[AGENT1_ID]",
   "display_name": "etag recovery [UNIQUE_NAME] 503",
@@ -93,7 +93,7 @@ Verified complete metadata and definition, original-CAS recorded requests, and t
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
 }
 
->>> agent_definition
+>>> agent_definition < "LOG.remote-503.json"
 {
   "config": {
     "sample_questions": [
@@ -119,12 +119,12 @@ Verified complete metadata and definition, original-CAS recorded requests, and t
   }
 }
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > "LOG.next-plan-503.json"
 
->>> verify_no_drift.py LOG.next-plan-503.json
+>>> verify_no_drift.py "LOG.next-plan-503.json"
 Fresh etag persisted; complete metadata and definition match; next plan is clean.
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve || cleanup_status=$?
 The following resources will be deleted:
   delete resources.genie_agents.agent1
 
