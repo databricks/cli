@@ -1,0 +1,148 @@
+package mutator
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// State fields that no configuration field feeds.
+var numberTextStateOnly = map[string]map[string]bool{
+	// PrepareState always sets it to "".
+	"secret_scopes": {"initial_manage_principal": true},
+}
+
+// The classification matches configuration paths against lifecycle rules, which name
+// state fields. A rule field that is not a configuration field needs an alias.
+func TestNumberTextRuleFieldsExistInConfig(t *testing.T) {
+	configTypes := map[string]reflect.Type{}
+	rt := reflect.TypeFor[config.Resources]()
+	for f := range rt.Fields() {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if f.Type.Kind() == reflect.Map {
+			configTypes[name] = f.Type.Elem()
+		}
+	}
+
+	for resourceType := range dresources.SupportedResources {
+		typ, ok := configTypes[resourceType]
+		if !ok {
+			continue
+		}
+		aliased := map[string]bool{}
+		for _, state := range numberTextAliases[resourceType] {
+			aliased[state] = true
+		}
+		for _, cfg := range []*dresources.ResourceLifecycleConfig{dresources.GetResourceConfig(resourceType), dresources.GetGeneratedResourceConfig(resourceType)} {
+			var rules []dresources.FieldRule
+			rules = append(rules, cfg.ProvidedIDRules()...)
+			rules = append(rules, cfg.RecreateOnChanges...)
+			rules = append(rules, cfg.UpdatableIDFields...)
+			for _, r := range rules {
+				if r.Field == nil {
+					continue
+				}
+				first, _, _ := strings.Cut(strings.SplitN(r.Field.String(), ".", 2)[0], "[")
+				if aliased[first] || numberTextStateOnly[resourceType][first] {
+					continue
+				}
+				assert.NoError(t, structaccess.ValidatePattern(typ, r.Field), "%s: %s", resourceType, r.Field)
+			}
+		}
+	}
+}
+
+func numberTextTelemetry(t *testing.T, yaml, target string) bundle.Telemetry {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
+	require.NoError(t, diags.Error())
+	b := &bundle.Bundle{Config: *root}
+	if target != "" {
+		require.NoError(t, bundle.Apply(t.Context(), b, SelectTarget(target)).Error())
+	}
+	require.NoError(t, bundle.Apply(t.Context(), b, RecordNumberTextTelemetry()).Error())
+	return b.Telemetry
+}
+
+func TestRecordNumberTextTelemetryGroups(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		yaml string
+		want bundle.Telemetry
+	}{
+		{
+			name: "bundle name",
+			yaml: "bundle:\n  name: 2024.10\n",
+			want: bundle.Telemetry{YAMLNumberInDeploymentPath: true, YAMLNumberTrailingZero: true},
+		},
+		{
+			name: "resource ID with leading zero",
+			yaml: "resources:\n  secret_scopes:\n    s:\n      name: 007\n",
+			want: bundle.Telemetry{YAMLNumberInResourceID: true, YAMLNumberLeadingZero: true},
+		},
+		{
+			name: "recreate field",
+			yaml: "resources:\n  volumes:\n    v:\n      catalog_name: main\n      schema_name: s\n      name: v\n      storage_location: 1e3\n",
+			want: bundle.Telemetry{YAMLNumberInRecreateField: true, YAMLNumberOtherSpelling: true},
+		},
+		{
+			name: "rename field",
+			yaml: "resources:\n  schemas:\n    s:\n      catalog_name: main\n      name: 2024.10\n",
+			want: bundle.Telemetry{YAMLNumberInRenameField: true, YAMLNumberTrailingZero: true},
+		},
+		{
+			name: "external ID through a variable",
+			yaml: "variables:\n  policy:\n    default: 0012345678901234\nresources:\n  jobs:\n    j:\n      tasks:\n        - task_key: t\n          new_cluster:\n            policy_id: ${var.policy}\n",
+			want: bundle.Telemetry{YAMLNumberInExternalID: true, YAMLNumberViaVariable: true, YAMLNumberLeadingZero: true},
+		},
+		{
+			name: "job_run trigger",
+			yaml: "resources:\n  job_runs:\n    r:\n      job_id: 1\n      lifecycle:\n        triggers:\n          - on_value_change: 2.50\n",
+			want: bundle.Telemetry{YAMLNumberInJobRunTrigger: true, YAMLNumberTrailingZero: true},
+		},
+		{
+			name: "other string",
+			yaml: "resources:\n  jobs:\n    j:\n      tags:\n        v: 1.0\n",
+			want: bundle.Telemetry{YAMLNumberInOtherString: true, YAMLNumberTrailingZero: true},
+		},
+		{
+			// An int field takes the number as a number, and a number formatted as written is not counted.
+			name: "not counted",
+			yaml: "resources:\n  jobs:\n    j:\n      max_concurrent_runs: 010\n      tags:\n        v: \"1.0\"\n        w: 7\n",
+			want: bundle.Telemetry{},
+		},
+		{
+			name: "unused variable",
+			yaml: "variables:\n  v:\n    default: 3.10\n",
+			want: bundle.Telemetry{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, numberTextTelemetry(t, tc.yaml, ""))
+		})
+	}
+}
+
+func TestRecordNumberTextTelemetryTargets(t *testing.T) {
+	yaml := `
+resources:
+  jobs:
+    j:
+      name: job
+targets:
+  dev:
+    resources:
+      jobs:
+        j:
+          name: 007
+  prod: {}
+`
+	assert.Equal(t, bundle.Telemetry{YAMLNumberInOtherString: true, YAMLNumberLeadingZero: true}, numberTextTelemetry(t, yaml, "dev"))
+	assert.Equal(t, bundle.Telemetry{}, numberTextTelemetry(t, yaml, "prod"))
+}
