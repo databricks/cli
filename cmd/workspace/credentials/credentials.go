@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	credentials "github.com/databricks/sdk-go/uc/credentials/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -47,8 +49,8 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	createCredentialCmd := newCreateCredential()
 	root.RegisterGenerateSkeleton[catalog.CreateCredentialRequest](createCredentialCmd)
 	cmd.AddCommand(createCredentialCmd)
-	cmd.AddCommand(newDeleteCredential())
-	generateTemporaryServiceCredentialCmd := newGenerateTemporaryServiceCredential()
+	cmd.AddCommand(newDeleteCredential(ctx))
+	generateTemporaryServiceCredentialCmd := newGenerateTemporaryServiceCredential(ctx)
 	root.RegisterGenerateSkeleton[catalog.GenerateTemporaryServiceCredentialRequest](generateTemporaryServiceCredentialCmd)
 	cmd.AddCommand(generateTemporaryServiceCredentialCmd)
 	cmd.AddCommand(newGetCredential())
@@ -73,6 +75,14 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 var createCredentialOverrides []func(
 	*cobra.Command,
 	*catalog.CreateCredentialRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createCredentialModularOverrides []func(
+	*cobra.Command,
+	*credentials.CreateCredentialRequest,
 )
 
 func newCreateCredential() *cobra.Command {
@@ -173,7 +183,19 @@ var deleteCredentialOverrides []func(
 	*catalog.DeleteCredentialRequest,
 )
 
-func newDeleteCredential() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteCredentialModularOverrides []func(
+	*cobra.Command,
+	*credentials.DeleteCredentialRequest,
+)
+
+func newDeleteCredential(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "credentials", newDeleteCredentialLegacy, newDeleteCredentialModular)
+}
+
+func newDeleteCredentialLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteCredentialReq catalog.DeleteCredentialRequest
@@ -225,6 +247,60 @@ func newDeleteCredential() *cobra.Command {
 	return cmd
 }
 
+func newDeleteCredentialModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteCredentialReq credentials.DeleteCredentialRequest
+	flags.PtrVar(cmd.Flags(), &deleteCredentialReq.Force, "force", `Force deletion even if there are dependent services (when purpose is **SERVICE**) or dependent external locations and external tables (when purpose is **STORAGE**).`)
+
+	cmd.Use = "delete-credential NAME_ARG"
+	cmd.Short = `Delete a credential.`
+	cmd.Long = `Delete a credential.
+
+  Deletes a service or storage credential from the metastore. The caller must be
+  an owner of the credential.
+
+  Arguments:
+    NAME_ARG: Name of the credential.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, credentials.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteCredentialReq.NameArg = &args[0]
+
+		_, err = c.DeleteCredential(ctx, deleteCredentialReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteCredentialModularOverrides {
+		fn(cmd, &deleteCredentialReq)
+	}
+
+	return cmd
+}
+
 // start generate-temporary-service-credential command
 
 // Slice with functions to override default command behavior.
@@ -234,7 +310,19 @@ var generateTemporaryServiceCredentialOverrides []func(
 	*catalog.GenerateTemporaryServiceCredentialRequest,
 )
 
-func newGenerateTemporaryServiceCredential() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var generateTemporaryServiceCredentialModularOverrides []func(
+	*cobra.Command,
+	*credentials.GenerateTemporaryServiceCredentialRequest,
+)
+
+func newGenerateTemporaryServiceCredential(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "credentials", newGenerateTemporaryServiceCredentialLegacy, newGenerateTemporaryServiceCredentialModular)
+}
+
+func newGenerateTemporaryServiceCredentialLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var generateTemporaryServiceCredentialReq catalog.GenerateTemporaryServiceCredentialRequest
@@ -313,6 +401,89 @@ func newGenerateTemporaryServiceCredential() *cobra.Command {
 	return cmd
 }
 
+func newGenerateTemporaryServiceCredentialModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var generateTemporaryServiceCredentialReq credentials.GenerateTemporaryServiceCredentialRequest
+	var generateTemporaryServiceCredentialJson flags.JsonFlag
+
+	cmd.Flags().Var(&generateTemporaryServiceCredentialJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "generate-temporary-service-credential CREDENTIAL_NAME"
+	cmd.Short = `Generate a temporary service credential.`
+	cmd.Long = `Generate a temporary service credential.
+
+  Returns a set of temporary credentials generated using the specified service
+  credential. The caller must be a metastore admin or have the **ACCESS**
+  privilege on the service credential.
+
+  Arguments:
+    CREDENTIAL_NAME: The name of the service credential used to generate a temporary credential`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'credential_name' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, credentials.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&generateTemporaryServiceCredentialJson, &generateTemporaryServiceCredentialReq, &climodMapping, "uc/credentials/v1.GenerateTemporaryServiceCredentialRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			generateTemporaryServiceCredentialReq.CredentialName = &args[0]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if generateTemporaryServiceCredentialReq.CredentialName == nil {
+			generateTemporaryServiceCredentialReq.CredentialName = new(string)
+		}
+
+		response, err := c.GenerateTemporaryServiceCredential(ctx, generateTemporaryServiceCredentialReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range generateTemporaryServiceCredentialModularOverrides {
+		fn(cmd, &generateTemporaryServiceCredentialReq)
+	}
+
+	return cmd
+}
+
 // start get-credential command
 
 // Slice with functions to override default command behavior.
@@ -320,6 +491,14 @@ func newGenerateTemporaryServiceCredential() *cobra.Command {
 var getCredentialOverrides []func(
 	*cobra.Command,
 	*catalog.GetCredentialRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getCredentialModularOverrides []func(
+	*cobra.Command,
+	*credentials.GetCredentialRequest,
 )
 
 func newGetCredential() *cobra.Command {
@@ -381,6 +560,14 @@ func newGetCredential() *cobra.Command {
 var listCredentialsOverrides []func(
 	*cobra.Command,
 	*catalog.ListCredentialsRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listCredentialsModularOverrides []func(
+	*cobra.Command,
+	*credentials.ListCredentialsRequest,
 )
 
 func newListCredentials() *cobra.Command {
@@ -463,6 +650,14 @@ func newListCredentials() *cobra.Command {
 var updateCredentialOverrides []func(
 	*cobra.Command,
 	*catalog.UpdateCredentialRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateCredentialModularOverrides []func(
+	*cobra.Command,
+	*credentials.UpdateCredentialRequest,
 )
 
 func newUpdateCredential() *cobra.Command {
@@ -553,6 +748,14 @@ func newUpdateCredential() *cobra.Command {
 var validateCredentialOverrides []func(
 	*cobra.Command,
 	*catalog.ValidateCredentialRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var validateCredentialModularOverrides []func(
+	*cobra.Command,
+	*credentials.ValidateCredentialRequest,
 )
 
 func newValidateCredential() *cobra.Command {

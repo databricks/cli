@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	credentials "github.com/databricks/sdk-go/uc/credentials/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -49,13 +51,13 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	createCmd := newCreate()
+	createCmd := newCreate(ctx)
 	root.RegisterGenerateSkeleton[catalog.CreateStorageCredential](createCmd)
 	cmd.AddCommand(createCmd)
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newGet())
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newList())
-	updateCmd := newUpdate()
+	updateCmd := newUpdate(ctx)
 	root.RegisterGenerateSkeleton[catalog.UpdateStorageCredential](updateCmd)
 	cmd.AddCommand(updateCmd)
 	validateCmd := newValidate()
@@ -77,7 +79,19 @@ var createOverrides []func(
 	*catalog.CreateStorageCredential,
 )
 
-func newCreate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*credentials.CreateStorageCredentialRequest,
+)
+
+func newCreate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "storage-credentials", newCreateLegacy, newCreateModular)
+}
+
+func newCreateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createReq catalog.CreateStorageCredential
@@ -164,6 +178,94 @@ func newCreate() *cobra.Command {
 	return cmd
 }
 
+func newCreateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createReq credentials.CreateStorageCredentialRequest
+	var createJson flags.JsonFlag
+
+	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createReq.Comment, "comment", `Comment associated with the credential.`)
+	flags.PtrVar(cmd.Flags(), &createReq.ReadOnly, "read-only", `Whether the credential is usable only for read operations.`)
+	flags.PtrVar(cmd.Flags(), &createReq.SkipValidation, "skip-validation", `Supplying true to this argument skips validation of the created credential.`)
+
+	cmd.Use = "create NAME"
+	cmd.Short = `Create a storage credential.`
+	cmd.Long = `Create a storage credential.
+
+  Creates a new storage credential.
+
+  The caller must be a metastore admin or have the **CREATE_STORAGE_CREDENTIAL**
+  privilege on the metastore.
+
+  Arguments:
+    NAME: The credential name. The name must be unique among storage and service
+      credentials within the metastore.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'name' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, credentials.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "uc/credentials/v1.CreateStorageCredentialRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			createReq.Name = &args[0]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if createReq.Name == nil {
+			createReq.Name = new(string)
+		}
+
+		response, err := c.CreateStorageCredential(ctx, createReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createModularOverrides {
+		fn(cmd, &createReq)
+	}
+
+	return cmd
+}
+
 // start delete command
 
 // Slice with functions to override default command behavior.
@@ -173,7 +275,19 @@ var deleteOverrides []func(
 	*catalog.DeleteStorageCredentialRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*credentials.DeleteStorageCredentialRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "storage-credentials", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq catalog.DeleteStorageCredentialRequest
@@ -225,6 +339,60 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq credentials.DeleteStorageCredentialRequest
+	flags.PtrVar(cmd.Flags(), &deleteReq.Force, "force", `Force deletion even if there are dependent external locations or external tables.`)
+
+	cmd.Use = "delete NAME"
+	cmd.Short = `Delete a credential.`
+	cmd.Long = `Delete a credential.
+
+  Deletes a storage credential from the metastore. The caller must be an owner
+  of the storage credential.
+
+  Arguments:
+    NAME: Name of the storage credential.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, credentials.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteReq.NameArg = &args[0]
+
+		_, err = c.DeleteStorageCredential(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -234,7 +402,19 @@ var getOverrides []func(
 	*catalog.GetStorageCredentialRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*credentials.GetStorageCredentialRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "storage-credentials", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq catalog.GetStorageCredentialRequest
@@ -286,6 +466,60 @@ func newGet() *cobra.Command {
 	return cmd
 }
 
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq credentials.GetStorageCredentialRequest
+
+	cmd.Use = "get NAME"
+	cmd.Short = `Get a credential.`
+	cmd.Long = `Get a credential.
+
+  Gets a storage credential from the metastore. The caller must be a metastore
+  admin, the owner of the storage credential, or have some permission on the
+  storage credential.
+
+  Arguments:
+    NAME: Name of the storage credential.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, credentials.NewClient)
+		if err != nil {
+			return err
+		}
+		getReq.NameArg = &args[0]
+
+		response, err := c.GetStorageCredential(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
 // start list command
 
 // Slice with functions to override default command behavior.
@@ -293,6 +527,14 @@ func newGet() *cobra.Command {
 var listOverrides []func(
 	*cobra.Command,
 	*catalog.ListStorageCredentialsRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*credentials.ListStorageCredentialsRequest,
 )
 
 func newList() *cobra.Command {
@@ -379,7 +621,19 @@ var updateOverrides []func(
 	*catalog.UpdateStorageCredential,
 )
 
-func newUpdate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*credentials.UpdateStorageCredentialRequest,
+)
+
+func newUpdate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "storage-credentials", newUpdateLegacy, newUpdateModular)
+}
+
+func newUpdateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateReq catalog.UpdateStorageCredential
@@ -460,6 +714,83 @@ func newUpdate() *cobra.Command {
 	return cmd
 }
 
+func newUpdateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateReq credentials.UpdateStorageCredentialRequest
+	var updateJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &updateReq.Comment, "comment", `Comment associated with the credential.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.Force, "force", `Force update even if there are dependent external locations or external tables.`)
+	flags.EnumVar(cmd.Flags(), &updateReq.IsolationMode, "isolation-mode", "IsolationMode", `Whether the current securable is accessible from all workspaces or a specific set of workspaces. Supported values: [ISOLATION_MODE_ISOLATED, ISOLATION_MODE_OPEN]`, "ISOLATION_MODE_ISOLATED", "ISOLATION_MODE_OPEN")
+	flags.PtrVar(cmd.Flags(), &updateReq.NewName, "new-name", `New name for the storage credential.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.Owner, "owner", `Username of current owner of credential.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.ReadOnly, "read-only", `Whether the credential is usable only for read operations.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.SkipValidation, "skip-validation", `Supplying true to this argument skips validation of the updated credential.`)
+
+	cmd.Use = "update NAME"
+	cmd.Short = `Update a credential.`
+	cmd.Long = `Update a credential.
+
+  Updates a storage credential on the metastore.
+
+  The caller must be the owner of the storage credential or a metastore admin.
+  If the caller is a metastore admin, only the **owner** field can be changed.
+
+  Arguments:
+    NAME: Name of the storage credential.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, credentials.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "uc/credentials/v1.UpdateStorageCredentialRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		updateReq.NameArg = &args[0]
+
+		response, err := c.UpdateStorageCredential(ctx, updateReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateModularOverrides {
+		fn(cmd, &updateReq)
+	}
+
+	return cmd
+}
+
 // start validate command
 
 // Slice with functions to override default command behavior.
@@ -467,6 +798,14 @@ func newUpdate() *cobra.Command {
 var validateOverrides []func(
 	*cobra.Command,
 	*catalog.ValidateStorageCredential,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var validateModularOverrides []func(
+	*cobra.Command,
+	*credentials.ValidateStorageCredentialRequest,
 )
 
 func newValidate() *cobra.Command {
