@@ -227,6 +227,6 @@ func TestValidateDevelopmentModeRejectsWrittenEmptyPrefixWithEmptyShortName(t *t
 	b.Config.Presets.ForceSendFields = []string{"NamePrefix"}
 
 	diags := bundle.ApplySeq(t.Context(), b, ApplyTargetMode(), ValidateTargetMode())
-	assert.Equal(t, "", b.Config.Presets.NamePrefix)
+	assert.Empty(t, b.Config.Presets.NamePrefix)
 	require.ErrorContains(t, diags.Error(), "prefix should contain the current username")
 }
