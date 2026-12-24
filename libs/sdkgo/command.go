@@ -14,8 +14,8 @@ import (
 // without subcommands, such as a generated method's, whose own hooks they set: NewCommand
 // wraps its PreRunE, which a hook set later would replace. The PreRunE of a modular
 // command also gives its context a slot for what the classic client read, and NewCommand
-// wraps its RunE to give an error decoding a response the classic text (see
-// classicDecodeError).
+// wraps its RunE to give an error decoding a response the classic bug-report prompt and
+// request log (see classicDecodeError).
 func NewCommand(
 	ctx context.Context,
 	group string,

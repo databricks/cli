@@ -299,8 +299,8 @@ func keepDecodeError(ctx context.Context, err error, body []byte) {
 // response body lacks, when err is that error for the body of the latest request that
 // transport got on ctx. For a body that isn't JSON, it returns the classic client's own
 // error. For JSON with a value of the wrong type for sdk-go's message, which the classic
-// client decoded into a json.RawMessage, it returns the JSON error with the prefix and the
-// report of the classic client's error. Any other error comes back as is, as does a wrapper.
+// client decoded into a json.RawMessage, it appends the classic client's report to err.
+// Any other error comes back as is, as does a wrapper.
 func classicDecodeError(ctx context.Context, err error) error {
 	slot, ok := ctx.Value(decodeErrorKey{}).(*decodeErrorSlot)
 	if !ok {
@@ -319,7 +319,7 @@ func classicDecodeError(ctx context.Context, err error) error {
 		// here, so the latest JSON response stands for the body that failed to decode.
 		if slot.response != nil {
 			report := unexpectedResponse(slot.response, slot.requestBody, slot.responseBody)
-			return fmt.Errorf("failed to unmarshal response body: %w. %s", jsonErr, report)
+			return fmt.Errorf("%w. %s", err, report)
 		}
 	}
 	return err
