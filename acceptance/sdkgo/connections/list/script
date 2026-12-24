@@ -3,7 +3,13 @@ $CLI connections create --json '{"name": "bare", "connection_type": "POSTGRESQL"
 rm -f "$OUT_REQUESTS"
 
 trace $CLI connections list
+trace $CLI connections list --max-results 0 --limit 1
+
+# KD-50. Only the classic iterator sends max_results=0 for an omitted or zero page size.
+trace print_requests.py --get //unity-catalog/connections \
+    &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+
 trace $CLI connections list --max-results 1
 
-title "Recorded requests"
+title "Recorded requests with a page size of one"
 trace print_requests.py --get //unity-catalog/connections

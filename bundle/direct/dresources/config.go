@@ -155,6 +155,7 @@ type ResourceLifecycleConfig struct {
 	// if this field matches. That lookup needs IDFromState and DoUpdateWithID; a resource whose ID
 	// never changes (a postgres project) has neither: the field is only recorded, and refreshed when
 	// the remote one differs (see staleInternalID).
+	// It also counts as a stable output (StableOutputFields) without being listed there.
 	InternalIDField string `yaml:"internal_id_field,omitempty"`
 
 	// RecreateOnChanges: field patterns that trigger delete + create when changed.
