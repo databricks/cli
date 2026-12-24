@@ -221,14 +221,6 @@ func TestSpinnerModelUpdateWindowSizeMsg(t *testing.T) {
 	assert.Equal(t, int64(20), m.screen.height.Load())
 }
 
-func TestSpinnerExpandTabs(t *testing.T) {
-	assert.Equal(t, "no tabs", expandTabs("no tabs"))
-	assert.Equal(t, "        x", expandTabs("\tx"))
-	assert.Equal(t, "abcdefgh        x", expandTabs("abcdefgh\tx"))
-	assert.Equal(t, "字      x", expandTabs("字\tx"))
-	assert.Equal(t, "\x1b[1mab\x1b[m      x", expandTabs("\x1b[1mab\x1b[m\tx"))
-}
-
 // Println wraps from the first frame on: the program's first WindowSizeMsg
 // can reach the model after it.
 func TestSpinnerStartsWithTheProgramsWidth(t *testing.T) {

@@ -188,7 +188,7 @@ func screenRows(line string, width, height int) []string {
 		// A CRLF line ending would wrap to a row of its own.
 		l = strings.TrimSuffix(l, "\r")
 		if width > 0 {
-			wrapped := ansi.HardwrapWc(expandTabs(l), width, true)
+			wrapped := ansi.HardwrapWc(expandTabsFromCol(l, 0), width, true)
 			taken := strings.Count(wrapped, "\n") + 1
 			counted := 1
 			if w := ansi.StringWidthWc(l); w > width {
@@ -208,27 +208,6 @@ func screenRows(line string, width, height int) []string {
 		}
 	}
 	return rows
-}
-
-// expandTabs replaces each tab in line with the spaces to the next tab stop,
-// every 8 columns, as a terminal moves the cursor. The program counts a tab
-// as no columns.
-func expandTabs(line string) string {
-	if !strings.Contains(line, "\t") {
-		return line
-	}
-	var b strings.Builder
-	col := 0
-	for i, part := range strings.Split(line, "\t") {
-		if i > 0 {
-			n := 8 - col%8
-			b.WriteString(strings.Repeat(" ", n))
-			col += n
-		}
-		b.WriteString(part)
-		col += ansi.StringWidthWc(part)
-	}
-	return b.String()
 }
 
 // ended reports whether the program has stopped, as it does on its own after a
