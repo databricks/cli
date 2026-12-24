@@ -67,13 +67,7 @@ func (s *FakeWorkspace) ModelRegistryUpdateModel(req Request) any {
 	// drops an empty description (omitempty), so a cleared description arrives as absent here and
 	// must be rejected, mirroring the real backend.
 	if request.Description == "" {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "Description cannot be empty.",
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", "Description cannot be empty.")
 	}
 
 	// Update the model
