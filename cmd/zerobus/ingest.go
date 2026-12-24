@@ -46,6 +46,10 @@ var ingestSpec = root.CommandSpec{
 	Build: buildCommand,
 }
 
+// inputFlagValue is a string flag that remembers a second value. StringVar
+// keeps only the last value, so a repeated --path would drop a file with no
+// message. Set records the repeat and PreRunE refuses it with exit 15; an
+// error from Set would be a cobra flag error with exit 1.
 type inputFlagValue struct {
 	value    string
 	set      bool

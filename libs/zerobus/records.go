@@ -15,7 +15,7 @@ const utf8BOM = "\xef\xbb\xbf"
 // may follow a top-level array. Values are not re-encoded, so numbers and key
 // order reach the server unchanged. Like the SDK's unary client it only checks
 // that each record is a JSON object; the server checks it against the table
-// schema.
+// schema. One leading UTF-8 BOM is skipped, because some editors write one.
 func ReadRecords(r io.Reader) ([]json.RawMessage, error) {
 	rows, err := readRawRecords(r)
 	if err != nil {
