@@ -2,6 +2,7 @@ package internal
 
 import (
 	"errors"
+	"fmt"
 	"hash/fnv"
 	"io/fs"
 	"maps"
@@ -295,6 +296,22 @@ func validateConfig(t *testing.T, config TestConfig, configPath string) {
 				"Output files must not be ignored.", configPath, pattern)
 		}
 	}
+
+	if err := checkExcludePatterns(config.EnvMatrixExclude); err != nil {
+		t.Fatalf("Invalid config %s: %s", configPath, err)
+	}
+}
+
+// checkExcludePatterns rejects a bad pattern, which would match nothing and so turn its rule off.
+func checkExcludePatterns(exclude map[string][]string) error {
+	for _, name := range slices.Sorted(maps.Keys(exclude)) {
+		for _, pair := range exclude[name] {
+			if _, err := path.Match(pair, ""); err != nil {
+				return fmt.Errorf("EnvMatrixExclude.%s: bad pattern %q: %w", name, pair, err)
+			}
+		}
+	}
+	return nil
 }
 
 func DoLoadConfig(t *testing.T, path string) TestConfig {
@@ -442,7 +459,7 @@ func ExpandEnvMatrix(matrix, exclude map[string][]string, extraVars []string) []
 }
 
 // filterExcludedEnvSets removes environment sets that match exclusion rules.
-// An environment set is excluded if it contains all KEY=value pairs from any exclusion rule.
+// An environment set is excluded if it matches any exclusion rule (see matchesExclusionRule).
 func filterExcludedEnvSets(envSets [][]string, exclude map[string][]string) [][]string {
 	var filtered [][]string
 
