@@ -2,7 +2,7 @@
 >>> [CLI] experiments update-experiment [ID] --new-name /Shared/v2
 
 >>> [CLI] experiments get-experiment [ID]
-"/Shared/v2"
+json.experiment.name = "/Shared/v2";
 
 === Recorded requests
 
