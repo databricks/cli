@@ -1,0 +1,37 @@
+path=/api/2.0/notification-destinations
+email='{"config":{"email":{"addresses":["ops@example.test"]}}}'
+
+# The handlers already return 400 for invalid configs and 404 for missing IDs.
+# Inject only errors that the local workspace cannot produce.
+title "400"
+trace musterr $CLI notification-destinations create --json '{"config":{}}'
+trace musterr $CLI notification-destinations update "$MISSING_ID" --json '{}'
+trace musterr $CLI notification-destinations list --page-token invalid
+fault.py "GET $path/*" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI notification-destinations get invalid
+fault.py "DELETE $path/*" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI notification-destinations delete invalid
+
+title "403"
+fault.py "POST $path" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI notification-destinations create --json "$email"
+fault.py "PATCH $path/*" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI notification-destinations update "$MISSING_ID" --json "$email"
+fault.py "GET $path" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI notification-destinations list
+fault.py "GET $path/*" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI notification-destinations get "$MISSING_ID"
+fault.py "DELETE $path/*" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI notification-destinations delete "$MISSING_ID"
+
+title "404"
+fault.py "POST $path" 404 0 1 ENDPOINT_NOT_FOUND
+trace musterr $CLI notification-destinations create --json "$email"
+fault.py "GET $path" 404 0 1 ENDPOINT_NOT_FOUND
+trace musterr $CLI notification-destinations list
+trace musterr $CLI notification-destinations update "$MISSING_ID" --json "$email"
+trace musterr $CLI notification-destinations get "$MISSING_ID"
+trace musterr $CLI notification-destinations delete "$MISSING_ID"
+
+title "Recorded requests"
+trace print_requests.py --get --oneline //notification-destinations

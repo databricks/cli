@@ -10,6 +10,6 @@ title "Without a name, get and delete load the names before prompting"
 trace musterr $CLI connections get
 trace musterr $CLI connections delete
 
-# KD-42. Only the classic SDK requests pagination when loading names.
+# KD-50. Only the classic SDK requests pagination when loading names.
 trace print_requests.py --get //unity-catalog/connections \
     &> out.prompt-requests.$DATABRICKS_CLI_GO_SDK.txt
