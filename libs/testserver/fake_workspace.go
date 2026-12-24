@@ -432,6 +432,10 @@ type FakeWorkspace struct {
 
 	FeatureSpecs map[string]ml.FeatureSpec
 
+	tokens         map[string]fakeToken
+	gitCredentials map[int64]gitCredentials
+	ipAccessLists  map[string]settings.IpAccessListInfo
+
 	SecretScopes map[string]workspace.SecretScope
 	Secrets      map[string]map[string]string // scope -> key -> value
 	Acls         map[string][]workspace.AclItem
@@ -962,6 +966,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		VectorSearchEndpoints:     map[string]vectorsearch.EndpointInfo{},
 		VectorSearchIndexes:       map[string]fakeVectorSearchIndex{},
 		Repos:                     map[string]workspace.RepoInfo{},
+		tokens:                    map[string]fakeToken{},
+		gitCredentials:            map[int64]gitCredentials{},
+		ipAccessLists:             map[string]settings.IpAccessListInfo{},
 		SecretScopes:              map[string]workspace.SecretScope{},
 		Secrets:                   map[string]map[string]string{},
 		Acls:                      map[string][]workspace.AclItem{},
@@ -1067,6 +1074,12 @@ func (s *FakeWorkspace) CurrentUser() iam.User {
 	} else {
 		return TestUser
 	}
+}
+
+func (s *FakeWorkspace) currentUserID() int64 {
+	// Both test identities have a decimal ID.
+	id, _ := strconv.ParseInt(s.CurrentUser().Id, 10, 64)
+	return id
 }
 
 // gitInfoBlock is the git_info block get-status adds for return_git_info=true.

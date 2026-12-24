@@ -1,0 +1,42 @@
+
+>>> [CLI] workspace get-permission-levels directories "[DIRECTORY_ID]"
+{
+  "permission_levels": [
+    {
+      "permission_level": "CAN_READ"
+    },
+    {
+      "permission_level": "CAN_RUN"
+    },
+    {
+      "permission_level": "CAN_EDIT"
+    },
+    {
+      "permission_level": "CAN_MANAGE"
+    }
+  ]
+}
+
+>>> musterr [CLI] workspace get-permission-levels directories
+Error: accepts 2 arg(s), received 1
+
+Usage:
+  databricks workspace get-permission-levels WORKSPACE_OBJECT_TYPE WORKSPACE_OBJECT_ID [flags]
+
+Flags:
+  -h, --help[=true|false]   help for get-permission-levels
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions/
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/directories/[DIRECTORY_ID]/permissionLevels"
+}
