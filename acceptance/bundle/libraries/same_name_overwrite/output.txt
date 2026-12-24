@@ -24,8 +24,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   ]
 }
 
->>> print_requests.py //import-file/Workspace/foo/bar/artifacts
-/api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/code.tgz
-/api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/code.tgz
-/api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl
-/api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl
+>>> print_requests.py --summary --sort //import-file/Workspace/foo/bar/artifacts
+POST /api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/code.tgz overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/code.tgz overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl overwrite=true
