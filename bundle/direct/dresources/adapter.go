@@ -649,9 +649,6 @@ func (a *Adapter) validate() error {
 	}
 
 	if a.findByInternalID != nil {
-		if a.internalIDPath == nil {
-			return errors.New("DoFindByInternalID requires internal_id_field")
-		}
 		validations = append(validations, "DoFindByInternalID state", a.findByInternalID.InTypes[1], stateType)
 	}
 
@@ -1080,9 +1077,10 @@ func (a *Adapter) creator(remote any) string {
 	return creator
 }
 
-// HasFindByInternalID reports whether the resource implements DoFindByInternalID.
+// HasFindByInternalID reports whether the resource can be searched for by its internal ID: it
+// implements DoFindByInternalID and has an internal_id_field to search by.
 func (a *Adapter) HasFindByInternalID() bool {
-	return a.findByInternalID != nil
+	return a.findByInternalID != nil && a.internalIDPath != nil
 }
 
 // DoFindByInternalID returns the ID of the resource with the internal ID recorded in state, "" if
