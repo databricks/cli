@@ -1,0 +1,12 @@
+setup_session_store
+$CLI agent-kit grant-session-store-permission "$SESSIONS" --json "$READ_GRANT" > LOG.read
+$CLI agent-kit grant-session-store-permission "$SESSIONS" \
+    --json "$WRITE_GRANT" > LOG.write
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-kit revoke-session-store-permission "$SESSIONS" \
+    --json "$REVOKE_READER"
+$CLI agent-kit list-session-store-permissions "$SESSIONS" | permission_fields
+
+title "Recorded requests"
+trace print_requests.py --get //agents

@@ -1,0 +1,8 @@
+trace $CLI agent-kit create-memory-store preferences \
+    --description "Drink preferences"
+
+title "Duplicate store ID"
+trace musterr $CLI agent-kit create-memory-store preferences
+
+title "Recorded requests"
+trace print_requests.py --get //agents

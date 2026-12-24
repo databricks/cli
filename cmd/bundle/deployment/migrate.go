@@ -125,10 +125,12 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 		tempStatePath := localPath + ".temp-migration"
 		// The state DB writes the migrated resources to a WAL next to the temporary state first.
 		tempWALPath := tempStatePath + ".wal"
-		for _, path := range []string{tempStatePath, tempWALPath} {
-			if _, err = os.Stat(path); err == nil {
-				return fmt.Errorf("temporary state file %s already exists, another migration is in progress or was interrupted. In the latter case, delete the file", path)
-			}
+		const tempExistsFormat = "temporary state file %s already exists, another migration is in progress or was interrupted. In the latter case, delete the file"
+		if _, err = os.Stat(tempStatePath); err == nil {
+			return fmt.Errorf(tempExistsFormat, tempStatePath)
+		}
+		if dstate.WALExists(ctx, tempStatePath) {
+			return fmt.Errorf(tempExistsFormat, tempWALPath)
 		}
 		if _, err = os.Stat(localPath); err == nil {
 			return fmt.Errorf("state file %s already exists", localPath)
@@ -144,7 +146,7 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 				// Finalize closes the WAL; Windows can't remove a file that is still open.
 				_, _ = stateDB.Finalize(ctx)
 				_ = os.Remove(tempStatePath)
-				_ = os.Remove(tempWALPath)
+				dstate.RemoveWAL(ctx, tempStatePath)
 			}
 		}()
 
@@ -162,7 +164,7 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 			return err
 		}
 
-		if err := stateDB.UpgradeToWrite(); err != nil {
+		if err := stateDB.UpgradeToWrite(ctx); err != nil {
 			return fmt.Errorf("upgrading state for apply: %w", err)
 		}
 

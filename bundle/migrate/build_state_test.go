@@ -49,7 +49,7 @@ func runBuildStateFromTF(
 
 	var db dstate.DeploymentState
 	db.OpenWithData(statePath, dstate.NewDatabase("lineage", 1))
-	require.NoError(t, db.UpgradeToWrite())
+	require.NoError(t, db.UpgradeToWrite(t.Context()))
 
 	_, err = migrate.BuildStateFromTF(t.Context(), &root, adapters, &db, tfAttrs, tfIDs, "")
 	require.NoError(t, err)
@@ -532,7 +532,7 @@ resources:
 	require.NoError(t, err)
 	var db dstate.DeploymentState
 	db.OpenWithData(filepath.Join(t.TempDir(), "resources.json"), dstate.NewDatabase("lineage", 1))
-	require.NoError(t, db.UpgradeToWrite())
+	require.NoError(t, db.UpgradeToWrite(t.Context()))
 	t.Cleanup(func() { _, _ = db.Finalize(t.Context()) })
 
 	_, err = migrate.BuildStateFromTF(t.Context(), &root, adapters, &db, tfAttrs, tfIDs, "")
