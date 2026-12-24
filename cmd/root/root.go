@@ -146,7 +146,7 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 }
 
 // reachesDeploymentEngine reports whether cmd is in a command group that can run the deployment
-// engine. The root is included for the pipelines executable, whose root is the pipelines group.
+// engine.
 func reachesDeploymentEngine(cmd *cobra.Command) bool {
 	for c := cmd; c != nil; c = c.Parent() {
 		switch c.Name() {
