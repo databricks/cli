@@ -1,5 +1,5 @@
 
->>> [CLI] volumes read c.s.a?b
+>>> [CLI] volumes read "c.s.a?b"
 {
   "catalog_name": "c",
   "created_at": [UNIX_TIME_MILLIS][0],
@@ -15,7 +15,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update c.s.a?b --comment a?b
+>>> [CLI] volumes update "c.s.a?b" --comment "a?b"
 {
   "catalog_name": "c",
   "comment": "a?b",
@@ -33,7 +33,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes read c.s.a#b
+>>> [CLI] volumes read "c.s.a#b"
 {
   "catalog_name": "c",
   "comment": "a?b",
@@ -51,7 +51,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update c.s.a#b --comment a#b
+>>> [CLI] volumes update "c.s.a#b" --comment "a#b"
 {
   "catalog_name": "c",
   "comment": "a#b",
@@ -69,7 +69,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes read c.s.a%25
+>>> [CLI] volumes read "c.s.a%25"
 {
   "catalog_name": "c",
   "created_at": [UNIX_TIME_MILLIS][3],
@@ -85,7 +85,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update c.s.a%25 --comment a%25
+>>> [CLI] volumes update "c.s.a%25" --comment "a%25"
 {
   "catalog_name": "c",
   "comment": "a%25",
@@ -103,7 +103,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes read c.s.a%20b
+>>> [CLI] volumes read "c.s.a%20b"
 {
   "catalog_name": "c",
   "created_at": [UNIX_TIME_MILLIS][5],
@@ -119,7 +119,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update c.s.a%20b --comment a%20b
+>>> [CLI] volumes update "c.s.a%20b" --comment "a%20b"
 {
   "catalog_name": "c",
   "comment": "a%20b",
@@ -137,38 +137,38 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes delete c.s.a?b
+>>> [CLI] volumes delete 'c.s.a?b'
 
->>> musterr [CLI] volumes delete c.s.a#b
+>>> musterr "[CLI] volumes delete c.s.a#b" 9>&2
 Error: Not Found
 
->>> [CLI] volumes delete c.s.a%25
+>>> [CLI] volumes delete 'c.s.a%25'
 
->>> [CLI] volumes delete c.s.a%20b
+>>> [CLI] volumes delete 'c.s.a%20b'
 
->>> musterr [CLI] volumes read c.s.a%2Fb
+>>> musterr "[CLI] volumes read c.s.a%2Fb" 9>&2
 Error: No such endpoint.
 
->>> musterr [CLI] volumes update c.s.a%2Fb --comment updated
+>>> musterr "[CLI] volumes update c.s.a%2Fb --comment updated" 9>&2
 Error: No such endpoint.
 
->>> musterr [CLI] volumes delete c.s.a%2Fb
+>>> musterr "[CLI] volumes delete c.s.a%2Fb" 9>&2
 Error: No such endpoint.
 
->>> musterr [CLI] volumes read c.s.a%zz
+>>> musterr "[CLI] volumes read c.s.a%zz" 9>&2
 Error: failed creating new request: parse "/api/2.1/unity-catalog/volumes/c.s.a%zz?": invalid URL escape "%zz"
 
->>> musterr [CLI] volumes update c.s.a%zz --comment updated
+>>> musterr "[CLI] volumes update c.s.a%zz --comment updated" 9>&2
 Error: failed creating new request: parse "/api/2.1/unity-catalog/volumes/c.s.a%zz": invalid URL escape "%zz"
 
->>> musterr [CLI] volumes delete c.s.a%zz
+>>> musterr "[CLI] volumes delete c.s.a%zz" 9>&2
 Error: failed creating new request: parse "/api/2.1/unity-catalog/volumes/c.s.a%zz?": invalid URL escape "%zz"
 
->>> musterr [CLI] volumes read c.s.a	b
+>>> musterr [CLI] volumes read "c.s.a	b"
 Error: failed creating new request: parse "/api/2.1/unity-catalog/volumes/c.s.a\tb?": net/url: invalid control character in URL
 
->>> musterr [CLI] volumes read c.s.a
-b
+>>> musterr [CLI] volumes read "c.s.a
+b"
 Error: failed creating new request: parse "/api/2.1/unity-catalog/volumes/c.s.a\nb?": net/url: invalid control character in URL
 
 >>> print_requests.py --get --oneline //unity-catalog/volumes

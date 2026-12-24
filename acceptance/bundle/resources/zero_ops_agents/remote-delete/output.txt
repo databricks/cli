@@ -10,10 +10,10 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Delete the agent out of band
 
->>> env MSYS_NO_PATHCONV=1 [CLI] api delete /api/zero-ops/v1/agents/[AGENT1_ID]
+>>> env MSYS_NO_PATHCONV=1 [CLI] api delete "/api/zero-ops/v1/agents/[AGENT1_ID]"
 null
 
->>> musterr get_agent [AGENT1_ID]
+>>> musterr get_agent "[AGENT1_ID]"
 Error: ZeroOps configuration does not exist for the caller
 
 === Plan and recreate the missing agent
@@ -31,7 +31,7 @@ Created zero_ops_agents.agent1.permissions
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 1 unchanged
 
->>> get_agent [AGENT1_ID_2]
+>>> get_agent "[AGENT1_ID_2]" | agent_fields
 {
   "automatic_maintenance": {
     "mode": "NO_AUTOMATIC_MAINTENANCE"
@@ -50,7 +50,7 @@ Resources: 2 created, 0 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> [CLI] permissions get zero-ops-agents [AGENT1_ID_2]
+>>> [CLI] permissions get zero-ops-agents "[AGENT1_ID_2]" | jq '.access_control_list[] | select(.group_name == "users") | .all_permissions[].permission_level'
 "CAN_VIEW"
 
 >>> [CLI] bundle plan
@@ -70,7 +70,7 @@ To proceed, use --auto-approve after reviewing the plan above.
 
 Files: 1 uploaded, 0 deleted
 
->>> get_agent [AGENT1_ID_2]
+>>> get_agent "[AGENT1_ID_2]" | agent_fields
 {
   "automatic_maintenance": {
     "mode": "NO_AUTOMATIC_MAINTENANCE"
@@ -115,7 +115,7 @@ Resources: 0 created, 0 changed, 1 deleted, 1 unchanged
   "path": "/api/zero-ops/v1/agents/[AGENT1_ID_2]"
 }
 
->>> musterr get_agent [AGENT1_ID_2]
+>>> musterr get_agent "[AGENT1_ID_2]"
 Error: ZeroOps configuration does not exist for the caller
 
 >>> [CLI] bundle destroy --auto-approve

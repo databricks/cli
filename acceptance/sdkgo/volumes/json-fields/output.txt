@@ -1,8 +1,8 @@
 
 === Unknown fields
 
->>> [CLI] volumes create --json {"catalog_name":"main","schema_name":"default",
-    "name":"files","volume_type":"MANAGED","unknown":"ignored"}
+>>> [CLI] volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"files","volume_type":"MANAGED","unknown":"ignored"}'
 Warning: unknown field: unknown
   in (inline):2:45
 
@@ -21,7 +21,7 @@ Warning: unknown field: unknown
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update main.default.files --json {"comment":"set","unknown":true}
+>>> [CLI] volumes update main.default.files --json '{"comment":"set","unknown":true}'
 Warning: unknown field: unknown
   in (inline):1:19
 
@@ -44,8 +44,8 @@ Warning: unknown field: unknown
 
 === Null fields
 
->>> [CLI] volumes create --json {"catalog_name":"main","schema_name":"default",
-    "name":"optional","volume_type":"MANAGED","comment":null,"storage_location":null}
+>>> [CLI] volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"optional","volume_type":"MANAGED","comment":null,"storage_location":null}'
 Warning: expected a string value, found null
   at comment
   in (inline):2:61
@@ -69,7 +69,8 @@ Warning: expected a string value, found null
   "volume_type": "MANAGED"
 }
 
->>> musterr [CLI] volumes update main.default.files --json {"comment":null,"new_name":null,"owner":null}
+>>> musterr [CLI] volumes update main.default.files \
+    --json '{"comment":null,"new_name":null,"owner":null}'
 Warning: expected a string value, found null
   at comment
   in (inline):1:16
@@ -122,18 +123,21 @@ Error: UpdateVolume Nothing to update.
 
 === Missing, empty and null volume types with an external storage location
 
->>> musterr [CLI] volumes create --json {"catalog_name":"main","schema_name":"default",
-    "name":"missing","storage_location":"s3://bucket/missing"}
+>>> musterr [CLI] volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"missing","storage_location":"s3://bucket/missing"}'
 Error: CreateVolume storage_location can not be provided.
 
->>> musterr [CLI] volumes create --json {"catalog_name":"main","schema_name":"default",
-    "name":"empty","volume_type":"","storage_location":"s3://bucket/empty"}
+>>> musterr [CLI] volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"empty","volume_type":"","storage_location":"s3://bucket/empty"}'
 Error: CreateVolume storage_location can not be provided.
 
->>> musterr [CLI] volumes create --json {"catalog_name":"main","schema_name":"default",
-    "name":"untyped","volume_type":null,"storage_location":"s3://bucket/untyped"}
+>>> musterr [CLI] volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"untyped","volume_type":null,"storage_location":"s3://bucket/untyped"}'
 Warning: expected a string value, found null
   at volume_type
   in (inline):2:40
 
 Error: CreateVolume storage_location can not be provided.
+
+>>> print_requests.py --oneline //unity-catalog/volumes \
+    &> out.requests.[SDK].txt

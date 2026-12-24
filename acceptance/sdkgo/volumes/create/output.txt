@@ -1,5 +1,5 @@
 
->>> [CLI] volumes create mycatalog myschema myvolume MANAGED --comment managed
+>>> [CLI] volumes create mycatalog myschema myvolume MANAGED --comment "managed"
 {
   "catalog_name": "mycatalog",
   "comment": "managed",
@@ -16,9 +16,9 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes create -o json --json {"catalog_name":"mycatalog",
+>>> [CLI] volumes create -o json --json '{"catalog_name":"mycatalog",
     "schema_name":"myschema","name":"external","volume_type":"EXTERNAL",
-    "storage_location":"s3://bucket/path"}
+    "storage_location":"s3://bucket/path"}'
 {
   "catalog_name": "mycatalog",
   "created_at": [UNIX_TIME_MILLIS][1],
@@ -52,8 +52,8 @@
   "volume_type": "FUTURE"
 }
 
->>> [CLI] volumes create --json {"catalog_name":"mycatalog","schema_name":"myschema",
-    "name":"future_json","volume_type":"FUTURE"}
+>>> [CLI] volumes create --json '{"catalog_name":"mycatalog","schema_name":"myschema",
+    "name":"future_json","volume_type":"FUTURE"}'
 {
   "catalog_name": "mycatalog",
   "created_at": [UNIX_TIME_MILLIS][3],

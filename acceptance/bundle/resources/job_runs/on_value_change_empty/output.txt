@@ -1,7 +1,7 @@
 
 === validate keeps the empty value
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources.job_runs.my_run.lifecycle
 {
   "triggers": [
     {
@@ -37,7 +37,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle'
 {
   "triggers_state": {
     "on_value_change": {

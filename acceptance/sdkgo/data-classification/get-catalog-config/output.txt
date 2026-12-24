@@ -1,0 +1,18 @@
+
+>>> [CLI] data-classification get-catalog-config catalogs/main/config
+{
+  "excluded_schemas": {
+    "names": [
+      "scratch"
+    ]
+  },
+  "name": "catalogs/main/config"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-classification
+{
+  "method": "GET",
+  "path": "/api/data-classification/v1/catalogs/main/config"
+}

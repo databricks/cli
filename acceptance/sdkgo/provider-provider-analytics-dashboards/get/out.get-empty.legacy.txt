@@ -1,5 +1,3 @@
-
->>> [CLI] provider-provider-analytics-dashboards get
 {
   "dashboard_id": "",
   "id": ""

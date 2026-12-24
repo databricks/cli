@@ -3,10 +3,12 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -137,6 +139,15 @@ func (s *FakeWorkspace) AppsCreateUpdate(req Request, name string) Response {
 		if err := json.Unmarshal(merged, &updated); err != nil {
 			return Response{Body: fmt.Sprintf("internal error: %s", err), StatusCode: http.StatusInternalServerError}
 		}
+		// Once compute_min_instances and compute_max_instances are set (the API takes them only
+		// together), the app is scalable, and the real API rejects an update that clears both,
+		// even when they were set by an earlier update rather than at create (seen on AWS, Azure
+		// and GCP, 2026-12-17).
+		isScalable := existing.ComputeMinInstances != 0 || existing.ComputeMaxInstances != 0
+		if isScalable && updated.ComputeMinInstances == 0 && updated.ComputeMaxInstances == 0 {
+			return apiError(http.StatusBadRequest, "BAD_REQUEST", "App "+name+
+				" cannot have horizontal scaling disabled. Apps created as scalable cannot be downgraded to non-scalable.")
+		}
 		existing = updated
 	}
 	setUcSecurableKinds(&existing)
@@ -194,6 +205,7 @@ func (s *FakeWorkspace) AppsCreateDeployment(req Request, name string) Response 
 		deployment.EnvVars[i] = apps.EnvVar{Name: ev.Name}
 	}
 
+	s.recordAppFindings(name, &deployment)
 	app.ActiveDeployment = &deployment
 	app.DefaultSourceCodePath = deployment.SourceCodePath
 	s.Apps[name] = app
@@ -383,9 +395,25 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 		}
 		// Check if app already exists on create. An app that is DELETING still holds its
 		// name. The error is the real API's (seen on AWS, 2026-12-22).
-		if _, exists := s.Apps[name]; exists {
-			return apiError(http.StatusConflict, "ALREADY_EXISTS",
-				"Failed to create app "+name+". An app with the same name already exists.")
+		if existing, exists := s.Apps[name]; exists {
+			deleting := existing.ComputeStatus != nil && existing.ComputeStatus.State == apps.ComputeStateDeleting
+			// A deleted app is gone a few seconds after the delete. The fake has no clock, so
+			// the teardown ends after the first create it rejects: a read that follows still
+			// finds the app DELETING, and the next create finds the name free.
+			if !deleting || !s.appCreateRejectedWhileDeleting[name] {
+				if deleting {
+					s.appCreateRejectedWhileDeleting[name] = true
+				}
+				return apiError(http.StatusConflict, "ALREADY_EXISTS",
+					"Failed to create app "+name+". An app with the same name already exists.")
+			}
+			delete(s.Apps, name)
+			prefix := "apps/" + name + "/deployments/"
+			maps.DeleteFunc(s.deploymentFindings,
+				func(parent string, _ []apps.AppDeploymentScanFinding) bool {
+					return strings.HasPrefix(parent, prefix)
+				})
+			delete(s.appCreateRejectedWhileDeleting, name)
 		}
 		// Some workspaces reject a deployment source on CreateApp, so the fake does too:
 		// the CLI must pass source_code_path and git_source to the Deploy API only.
@@ -438,6 +466,15 @@ func (s *FakeWorkspace) AppsUpsert(req Request, name string) Response {
 
 	app.Url = name + "-123.cloud.databricksapps.com"
 	app.Id = strconv.Itoa(len(s.Apps) + 1000)
+	// The bundle reads these back after a lost create request, to tell the app that request made
+	// from one that predates the deploy or that someone else created.
+	if existing, ok := s.Apps[name]; ok {
+		app.CreateTime = existing.CreateTime
+		app.Creator = existing.Creator
+	} else {
+		app.CreateTime = time.Unix(0, nowNano()).UTC().Format(time.RFC3339)
+		app.Creator = s.MeUser(req.Token).UserName
+	}
 
 	if app.ComputeSize == "" {
 		app.ComputeSize = "MEDIUM"

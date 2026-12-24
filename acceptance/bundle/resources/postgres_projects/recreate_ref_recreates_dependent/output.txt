@@ -11,7 +11,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Bump pg_version: recreates the project with the same name
 
->>> update_file.py databricks.yml pg_version: 16 pg_version: 17
+>>> update_file.py databricks.yml "pg_version: 16" "pg_version: 17"
 
 === Plan
 
@@ -34,7 +34,7 @@ Recreated postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 2 deleted, 0 unchanged
 
->>> print_requests.py --sort //postgres
+>>> print_requests.py --sort '//postgres' > out.requests.txt
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

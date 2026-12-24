@@ -1,5 +1,3 @@
-
->>> print_requests.py --get --oneline //unity-catalog/volumes
 {"method": "GET", "path": "/api/2.1/unity-catalog/volumes"}
 {"method": "GET", "path": "/api/2.1/unity-catalog/volumes"}
 {"method": "GET", "path": "/api/2.1/unity-catalog/volumes"}

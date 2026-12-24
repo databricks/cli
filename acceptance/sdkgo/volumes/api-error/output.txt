@@ -1,13 +1,14 @@
 
 === 400
 
->>> musterr [CLI] volumes create main default managed MANAGED --storage-location s3://bucket/managed
+>>> musterr [CLI] volumes create main default managed MANAGED \
+    --storage-location s3://bucket/managed
 Error: CreateVolume storage_location can not be provided.
 
 >>> musterr [CLI] volumes list main default --max-results -1
 Error: max_results must not be negative
 
->>> musterr [CLI] volumes update main.default.files --json {}
+>>> musterr [CLI] volumes update main.default.files --json '{}'
 Error: UpdateVolume Nothing to update.
 
 >>> musterr [CLI] volumes read invalid

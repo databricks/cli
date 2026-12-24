@@ -5,5 +5,5 @@
     trace musterr $CLI volumes create c s files MANAGED
     trace musterr $CLI volumes update c.s.files --comment updated
     trace musterr $CLI volumes list c s
-} &> out.errors.$DATABRICKS_CLI_GO_SDK.txt
+} &> out.errors.$DATABRICKS_CLI_GO_SDK.txt 9>&2
 trace print_requests.py --get --oneline //unity-catalog/volumes

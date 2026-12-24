@@ -1,5 +1,6 @@
 
->>> [CLI] volumes update mycatalog.myschema.myvolume --new-name renamed --owner someone@example.com --comment updated
+>>> [CLI] volumes update mycatalog.myschema.myvolume \
+    --new-name renamed --owner someone@example.com --comment updated
 {
   "catalog_name": "mycatalog",
   "comment": "updated",
@@ -19,10 +20,10 @@
 
 === An empty comment is omitted with --comment and sent with --json
 
->>> musterr [CLI] volumes update mycatalog.myschema.renamed --comment=
+>>> musterr [CLI] volumes update mycatalog.myschema.renamed --comment=""
 Error: UpdateVolume Nothing to update.
 
->>> [CLI] volumes update mycatalog.myschema.renamed --json {"comment":""} -o json
+>>> [CLI] volumes update mycatalog.myschema.renamed --json '{"comment":""}' -o json
 {
   "catalog_name": "mycatalog",
   "comment": "",
@@ -42,7 +43,8 @@ Error: UpdateVolume Nothing to update.
 
 === Rename with a flag alongside a JSON body
 
->>> [CLI] volumes update mycatalog.myschema.renamed --json {"comment": "from json"} --new-name final
+>>> [CLI] volumes update mycatalog.myschema.renamed \
+    --json '{"comment": "from json"}' --new-name final
 {
   "catalog_name": "mycatalog",
   "comment": "from json",

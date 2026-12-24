@@ -1,0 +1,3 @@
+# KD-47. A repeated results key can carry a field from one row into another.
+trace $CLI notification-destinations list -o json &> out.list.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py --get --oneline //notification-destinations

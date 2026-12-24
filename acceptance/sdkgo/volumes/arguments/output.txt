@@ -41,7 +41,7 @@ Global Flags:
 
 === Commands without a request body reject --json
 
->>> musterr [CLI] volumes read main.default.files --json {"unknown":true,"name":null}
+>>> musterr [CLI] volumes read main.default.files --json "{"unknown":true,"name":null}"
 Error: unknown flag: --json
 
 Usage:
@@ -58,7 +58,7 @@ Global Flags:
   -t, --target string        bundle target to use (if applicable)
 
 
->>> musterr [CLI] volumes delete main.default.files --json {"unknown":true,"name":null}
+>>> musterr [CLI] volumes delete main.default.files --json "{"unknown":true,"name":null}"
 Error: unknown flag: --json
 
 Usage:
@@ -74,7 +74,7 @@ Global Flags:
   -t, --target string        bundle target to use (if applicable)
 
 
->>> musterr [CLI] volumes list main default --json {"unknown":true,"name":null}
+>>> musterr [CLI] volumes list main default --json "{"unknown":true,"name":null}"
 Error: unknown flag: --json
 
 Usage:
@@ -93,4 +93,4 @@ Global Flags:
   -t, --target string        bundle target to use (if applicable)
 
 
->>> test ! -e [OUTPUT_DIR]/out.requests.txt
+>>> test ! -e "[OUTPUT_DIR]/out.requests.txt"

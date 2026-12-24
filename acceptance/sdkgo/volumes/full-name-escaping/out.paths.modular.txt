@@ -1,5 +1,5 @@
 
->>> [CLI] volumes read c.s.a?b
+>>> [CLI] volumes read "c.s.a?b"
 {
   "catalog_name": "c",
   "created_at": [UNIX_TIME_MILLIS][0],
@@ -15,7 +15,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update c.s.a?b --comment a?b
+>>> [CLI] volumes update "c.s.a?b" --comment "a?b"
 {
   "catalog_name": "c",
   "comment": "a?b",
@@ -33,7 +33,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes read c.s.a#b
+>>> [CLI] volumes read "c.s.a#b"
 {
   "catalog_name": "c",
   "created_at": [UNIX_TIME_MILLIS][2],
@@ -49,7 +49,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update c.s.a#b --comment a#b
+>>> [CLI] volumes update "c.s.a#b" --comment "a#b"
 {
   "catalog_name": "c",
   "comment": "a#b",
@@ -67,7 +67,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes read c.s.a%25
+>>> [CLI] volumes read "c.s.a%25"
 {
   "catalog_name": "c",
   "created_at": [UNIX_TIME_MILLIS][4],
@@ -83,7 +83,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update c.s.a%25 --comment a%25
+>>> [CLI] volumes update "c.s.a%25" --comment "a%25"
 {
   "catalog_name": "c",
   "comment": "a%25",
@@ -101,7 +101,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes read c.s.a%20b
+>>> [CLI] volumes read "c.s.a%20b"
 {
   "catalog_name": "c",
   "created_at": [UNIX_TIME_MILLIS][6],
@@ -117,7 +117,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update c.s.a%20b --comment a%20b
+>>> [CLI] volumes update "c.s.a%20b" --comment "a%20b"
 {
   "catalog_name": "c",
   "comment": "a%20b",
@@ -135,15 +135,15 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes delete c.s.a?b
+>>> [CLI] volumes delete 'c.s.a?b'
 
->>> [CLI] volumes delete c.s.a#b
+>>> "[CLI] volumes delete c.s.a#b" 9>&2
 
->>> [CLI] volumes delete c.s.a%25
+>>> [CLI] volumes delete 'c.s.a%25'
 
->>> [CLI] volumes delete c.s.a%20b
+>>> [CLI] volumes delete 'c.s.a%20b'
 
->>> [CLI] volumes read c.s.a%2Fb
+>>> "[CLI] volumes read c.s.a%2Fb" 9>&2
 {
   "catalog_name": "c",
   "created_at": [UNIX_TIME_MILLIS][8],
@@ -159,7 +159,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update c.s.a%2Fb --comment updated
+>>> "[CLI] volumes update c.s.a%2Fb --comment updated" 9>&2
 {
   "catalog_name": "c",
   "comment": "updated",
@@ -177,9 +177,9 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes delete c.s.a%2Fb
+>>> "[CLI] volumes delete c.s.a%2Fb" 9>&2
 
->>> [CLI] volumes read c.s.a%zz
+>>> "[CLI] volumes read c.s.a%zz" 9>&2
 {
   "catalog_name": "c",
   "created_at": [UNIX_TIME_MILLIS][10],
@@ -195,7 +195,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update c.s.a%zz --comment updated
+>>> "[CLI] volumes update c.s.a%zz --comment updated" 9>&2
 {
   "catalog_name": "c",
   "comment": "updated",
@@ -213,13 +213,13 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes delete c.s.a%zz
+>>> "[CLI] volumes delete c.s.a%zz" 9>&2
 
->>> musterr [CLI] volumes read c.s.a	b
+>>> musterr [CLI] volumes read "c.s.a	b"
 Error: Volume 'c.s.a	b' does not exist.
 
->>> musterr [CLI] volumes read c.s.a
-b
+>>> musterr [CLI] volumes read "c.s.a
+b"
 Error: Volume 'c.s.a
 b' does not exist.
 

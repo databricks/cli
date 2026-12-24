@@ -21,8 +21,8 @@ trace $CLI bundle deploy
 
 # An include that can select files in pgdata must read it. Validate runs its checks in
 # parallel, so their errors come in any order.
-musterr trace $CLI bundle validate -t broad 2>&1 | sort
+trace musterr $CLI bundle validate -t broad 2>&1 | sort
 
 # An unreadable directory that git does not ignore cannot be synced, so it must fail.
 rm .gitignore
-musterr trace $CLI bundle sync --dry-run --output text
+trace musterr $CLI bundle sync --dry-run --output text

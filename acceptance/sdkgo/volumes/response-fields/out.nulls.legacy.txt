@@ -1,5 +1,3 @@
-
->>> [CLI] volumes read c.s.nulls -o json
 {
   "browse_only": false,
   "comment": "",

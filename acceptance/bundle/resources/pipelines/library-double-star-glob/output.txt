@@ -20,7 +20,7 @@ Workspace:
 
 Found 2 warnings
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | gron.py | grep '\.path'
 Warning: ** in a library path matches exactly one directory level, like *; files at other depths are not included
   at resources.pipelines.my_pipeline.libraries[0].file.path
   in databricks.yml:12:19
@@ -40,7 +40,7 @@ json.sync.paths[0] = ".";
 
 === A malformed ** pattern: the warning comes with the pattern error
 
->>> update_file.py databricks.yml notebooks/**/nb.py notebooks/**/[.py
+>>> update_file.py databricks.yml 'notebooks/**/nb.py' 'notebooks/**/[.py'
 
 >>> musterr [CLI] bundle validate
 Warning: ** in a library path matches exactly one directory level, like *; files at other depths are not included

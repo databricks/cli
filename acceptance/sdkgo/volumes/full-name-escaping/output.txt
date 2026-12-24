@@ -1,7 +1,7 @@
 
 === A space and non-ASCII letters
 
->>> [CLI] volumes read c.s.café files
+>>> [CLI] volumes read 'c.s.cafÃ© files'
 {
   "catalog_name": "c",
   "created_at": [UNIX_TIME_MILLIS][0],
@@ -17,7 +17,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update c.s.café files --comment updated
+>>> [CLI] volumes update 'c.s.cafÃ© files' --comment updated
 {
   "catalog_name": "c",
   "comment": "updated",
@@ -35,7 +35,7 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes delete c.s.café files
+>>> [CLI] volumes delete 'c.s.cafÃ© files'
 
 === A slash
 

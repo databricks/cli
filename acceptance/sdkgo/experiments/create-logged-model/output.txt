@@ -1,0 +1,45 @@
+
+>>> [CLI] experiments create-logged-model "[ID]" --name "ranking model" \
+    --model-type Classifier --source-run-id "[HEX_ID][0]"
+{
+  "model": {
+    "data": {},
+    "info": {
+      "artifact_uri": "dbfs:/databricks/mlflow-tracking/[ID]/models/m-[HEX_ID][1]/artifacts",
+      "creation_timestamp_ms": [UNIX_TIME_MILLIS],
+      "creator_id": [USERID],
+      "experiment_id": "[ID]",
+      "last_updated_timestamp_ms": [UNIX_TIME_MILLIS],
+      "model_id": "m-[HEX_ID][1]",
+      "model_type": "Classifier",
+      "name": "ranking model",
+      "source_run_id": "[HEX_ID][0]",
+      "status": "LOGGED_MODEL_PENDING"
+    }
+  }
+}
+
+>>> musterr [CLI] experiments create-logged-model "[ID]" --source-run-id missing
+Error: Source run missing not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/logged-models",
+  "body": {
+    "experiment_id": "[ID]",
+    "model_type": "Classifier",
+    "name": "ranking model",
+    "source_run_id": "[HEX_ID][0]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/logged-models",
+  "body": {
+    "experiment_id": "[ID]",
+    "source_run_id": "missing"
+  }
+}

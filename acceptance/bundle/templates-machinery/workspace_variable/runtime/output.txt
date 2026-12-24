@@ -1,7 +1,7 @@
 
 === Profile workspace_classic
 
->>> [CLI] bundle debug render-template-schema ./urls --profile workspace_classic
+>>> [CLI] bundle debug render-template-schema ./urls --profile workspace_classic | schema_fields
 {
   "welcome_message": "Initializing for [DATABRICKS_URL]",
   "success_message": "Open [DATABRICKS_URL]/jobs?view=list#top",
@@ -32,7 +32,7 @@ Root data: map[jobs_url:[DATABRICKS_URL]/jobs path:/jobs?view=list#top workspace
 
 === Profile workspace_classic_id
 
->>> [CLI] bundle debug render-template-schema ./urls --profile workspace_classic_id
+>>> [CLI] bundle debug render-template-schema ./urls --profile workspace_classic_id | schema_fields
 {
   "welcome_message": "Initializing for [DATABRICKS_URL]?w=[WORKSPACE_ID]",
   "success_message": "Open [DATABRICKS_URL]/jobs?view=list&w=[WORKSPACE_ID]#top",
@@ -63,7 +63,7 @@ Root data: map[jobs_url:[DATABRICKS_URL]/jobs?w=[WORKSPACE_ID] path:/jobs?view=l
 
 === Profile workspace_custom_host
 
->>> [CLI] bundle debug render-template-schema ./urls --profile workspace_custom_host
+>>> [CLI] bundle debug render-template-schema ./urls --profile workspace_custom_host | schema_fields
 {
   "welcome_message": "Initializing for [CUSTOM_HOST]?w=[WORKSPACE_ID]",
   "success_message": "Open [CUSTOM_HOST]/jobs?view=list&w=[WORKSPACE_ID]#top",
@@ -94,7 +94,7 @@ Root data: map[jobs_url:[CUSTOM_HOST]/jobs?w=[WORKSPACE_ID] path:/jobs?view=list
 
 === Profile no_workspace_id
 
->>> [CLI] bundle debug render-template-schema ./urls --profile no_workspace_id
+>>> [CLI] bundle debug render-template-schema ./urls --profile no_workspace_id | schema_fields
 {
   "welcome_message": "Initializing for [DATABRICKS_URL]",
   "success_message": "Open [DATABRICKS_URL]/jobs?view=list#top",
@@ -125,7 +125,7 @@ Root data: map[jobs_url:[DATABRICKS_URL]/jobs path:/jobs?view=list#top workspace
 
 === Rerender and init with edited inputs
 
->>> [CLI] bundle debug render-template-schema ./urls --profile workspace_custom_host --input-file input.edited.json
+>>> [CLI] bundle debug render-template-schema ./urls --profile workspace_custom_host --input-file input.edited.json | schema_fields
 {
   "welcome_message": "Initializing for [CUSTOM_HOST]?w=[WORKSPACE_ID]",
   "success_message": "Open [CUSTOM_HOST]/pipelines?tab=all&w=[WORKSPACE_ID]",
@@ -156,7 +156,7 @@ Root data: map[jobs_url:https://example.test/my-jobs path:/pipelines?tab=all wor
 
 === Failing default of an input with a value
 
->>> [CLI] bundle debug render-template-schema ./supplied --profile no_workspace_id --input-file input.supplied.json
+>>> [CLI] bundle debug render-template-schema ./supplied --profile no_workspace_id --input-file input.supplied.json | schema_fields
 {
   "welcome_message": null,
   "success_message": null,
@@ -223,7 +223,7 @@ URLID: "[WORKSPACE_ID]"
 
 === Workspace host profile
 
->>> DATABRICKS_BUNDLE_INIT_WORKSPACE_HOST_PROFILE=workspace_classic_id [CLI] bundle debug render-template-schema ./helpers --profile workspace_custom_host
+>>> DATABRICKS_BUNDLE_INIT_WORKSPACE_HOST_PROFILE=workspace_classic_id [CLI] bundle debug render-template-schema ./helpers --profile workspace_custom_host | schema_fields
 {
   "welcome_message": "workspace_host: [DATABRICKS_URL], URL: [CUSTOM_HOST]?w=[WORKSPACE_ID]",
   "success_message": null,

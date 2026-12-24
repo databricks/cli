@@ -195,9 +195,7 @@ func TestJobRunnerRestart(t *testing.T) {
 				}, nil
 			},
 		}
-		jobApi.EXPECT().RunNow(mock.Anything, jobs.RunNow{
-			JobId: 123,
-		}).Return(mockWaitForRun, nil)
+		jobApi.EXPECT().RunNow(mock.Anything, mock.MatchedBy(isRunNowOfJob(123))).Return(mockWaitForRun, nil)
 
 		// Mock the runner getting the job output
 		jobApi.EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{}).Return(&jobs.Run{}, nil)
@@ -229,9 +227,7 @@ func TestJobRunnerRunNoWaitGetRunFails(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 
 	jobApi := m.GetMockJobsAPI()
-	jobApi.EXPECT().RunNow(mock.Anything, jobs.RunNow{
-		JobId: 123,
-	}).Return(&jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse]{RunId: 456}, nil)
+	jobApi.EXPECT().RunNow(mock.Anything, mock.MatchedBy(isRunNowOfJob(123))).Return(&jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse]{RunId: 456}, nil)
 
 	// Run must surface the error instead of dereferencing the nil run details.
 	jobApi.EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{
@@ -282,9 +278,7 @@ func TestJobRunnerRestartForContinuousUnpausedJobs(t *testing.T) {
 			}, nil
 		},
 	}
-	jobApi.EXPECT().RunNow(mock.Anything, jobs.RunNow{
-		JobId: 123,
-	}).Return(mockWaitForRun, nil)
+	jobApi.EXPECT().RunNow(mock.Anything, mock.MatchedBy(isRunNowOfJob(123))).Return(mockWaitForRun, nil)
 
 	// Mock the runner getting the job output
 	jobApi.EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{}).Return(&jobs.Run{}, nil)
@@ -400,4 +394,12 @@ func TestWaitForRunStopsAtDeadline(t *testing.T) {
 	_, err := waitForRun(ctx, fakeWaiter([]error{eof, eof}, nil, &timeouts), nil)
 	assert.Len(t, timeouts, 1)
 	assert.EqualError(t, err, "timed out after 10ms waiting for run 1")
+}
+
+// isRunNowOfJob matches a run-now request for jobID that carries an idempotency token, which
+// bundle run mints for each run.
+func isRunNowOfJob(jobID int64) func(jobs.RunNow) bool {
+	return func(req jobs.RunNow) bool {
+		return req.JobId == jobID && req.IdempotencyToken != ""
+	}
 }

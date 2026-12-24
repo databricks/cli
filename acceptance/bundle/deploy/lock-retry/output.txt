@@ -45,7 +45,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === Lock is held by another deployer: the retry gets a conflict and the error names the holder
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Warn: retrying after 504 Gateway Timeout from POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock
 Error: Failed to acquire deployment lock: deploy lock acquired by someone-else at [TIMESTAMP] +0000 UTC.
 Another deployment may be in progress. Use --force-lock to override, but this may
@@ -57,7 +57,7 @@ conflict with the other deployment if it is still active
 
 === Lock is held by another deployer and every attempt returns a 504: reading the lock back names the holder
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Warn: retrying after 504 Gateway Timeout from POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock
 Warn: retrying after 504 Gateway Timeout from POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock
 Error: Failed to acquire deployment lock: deploy lock acquired by someone-else at [TIMESTAMP] +0000 UTC.
@@ -85,7 +85,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === Forced lock over another deployer's lock, every overwrite attempt returns a 504 and is not applied: the error is the 504
 
->>> [CLI] bundle deploy --force-lock
+>>> musterr [CLI] bundle deploy --force-lock
 Warn: retrying after 504 Gateway Timeout from POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock
 Warn: retrying after 504 Gateway Timeout from POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock
 Error: Failed to acquire deployment lock: Fault injected by test.

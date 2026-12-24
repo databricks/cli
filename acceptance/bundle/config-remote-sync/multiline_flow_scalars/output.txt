@@ -8,14 +8,14 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Multi-line quoted and plain values with blank lines, before the sync
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | gron.py | grep -E 'my_job\.(description|parameters\[0\]\.default|tasks\[0\]\.description) '
 json.resources.jobs.my_job.description = "double-quoted first\ndouble-quoted last";
 json.resources.jobs.my_job.parameters[0].default = "plain first\nplain last";
 json.resources.jobs.my_job.tasks[0].description = "single-quoted first\nsingle-quoted last";
 
 === Syncing another field keeps those values
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[MY_JOB_ID] --save -o json
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[MY_JOB_ID]" --save -o json | jq '{status, changes, skippedChanges}'
 {
   "status": "success",
   "changes": {
@@ -50,7 +50,7 @@ json.resources.jobs.my_job.tasks[0].description = "single-quoted first\nsingle-q
              plain last
        tasks:
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | gron.py | grep -E 'my_job\.(description|max_concurrent_runs|parameters\[0\]\.default|tasks\[0\]\.description) '
 json.resources.jobs.my_job.description = "double-quoted first\ndouble-quoted last";
 json.resources.jobs.my_job.max_concurrent_runs = 2;
 json.resources.jobs.my_job.parameters[0].default = "plain first\nplain last";
@@ -58,7 +58,7 @@ json.resources.jobs.my_job.tasks[0].description = "single-quoted first\nsingle-q
 
 === The next sync finds no changes
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[MY_JOB_ID] -o json
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[MY_JOB_ID]" -o json | jq '{status, changes, skippedChanges}'
 {
   "status": "success",
   "changes": {},
@@ -67,7 +67,7 @@ json.resources.jobs.my_job.tasks[0].description = "single-quoted first\nsingle-q
 
 === A later sync rewrites only the changed field
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[MY_JOB_ID] --save -o json
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[MY_JOB_ID]" --save -o json | jq '{status, changes, skippedChanges}'
 {
   "status": "success",
   "changes": {
@@ -92,7 +92,7 @@ json.resources.jobs.my_job.tasks[0].description = "single-quoted first\nsingle-q
        parameters:
          - name: greeting
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | gron.py | grep -E 'my_job\.(description|max_concurrent_runs|parameters\[0\]\.default|tasks\[0\]\.description) '
 json.resources.jobs.my_job.description = "double-quoted first\ndouble-quoted last";
 json.resources.jobs.my_job.max_concurrent_runs = 3;
 json.resources.jobs.my_job.parameters[0].default = "plain first\nplain last";
