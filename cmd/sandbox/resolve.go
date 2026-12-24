@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -110,6 +111,34 @@ func checkCachedName(ctx context.Context, profile, name string, sb *sdk.Sandbox)
 		now = "no longer has a name"
 	}
 	return fmt.Errorf("the local cache maps %q to sandbox %s, which %s — run `databricks sandbox list` to refresh the cache, or pass sandboxes/<id>", name, sandboxResourceID(sb), now)
+}
+
+// sandboxIDFormat is the server's grammar for sandbox IDs. A name outside it
+// can't be an ID, so checking it with a GET would only cost a request, and
+// the server may reject the malformed ID with an error instead of a 404.
+var sandboxIDFormat = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// checkNameIsNotID returns an error when name, which resolved through the
+// cache to sb, is also the ID of another sandbox on the server. The cache
+// resolves names before IDs it hasn't seen, so the user may have meant that
+// other sandbox; delete can't guess which one.
+func checkNameIsNotID(ctx context.Context, api *sandboxAPI, name string, sb *sdk.Sandbox) error {
+	if name == sandboxResourceID(sb) {
+		return nil
+	}
+	if !sandboxIDFormat.MatchString(name) {
+		// The server accepts no such ID, so the name names only sb.
+		return nil
+	}
+	_, err := api.get(ctx, name)
+	if err == nil {
+		return fmt.Errorf("%q is both the name of sandbox %s and the ID of another sandbox — pass sandboxes/%s or sandboxes/%s to say which one to delete", name, sandboxResourceID(sb), sandboxResourceID(sb), name)
+	}
+	if errors.Is(err, apierr.ErrNotFound) {
+		// No sandbox has this ID, so the name is the only match.
+		return nil
+	}
+	return fmt.Errorf("failed to check whether %q is also a sandbox ID: %w", name, err)
 }
 
 // defaultSandboxHint ends the errors for a missing or stale default sandbox.

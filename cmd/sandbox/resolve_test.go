@@ -334,3 +334,29 @@ func TestCheckCachedNameRenamedToUncachedID(t *testing.T) {
 	assert.Equal(t, "sad-otter-5678", id)
 	assert.False(t, byName)
 }
+
+func TestCheckNameIsNotID(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	named := &sdk.Sandbox{Name: "sandboxes/other-sandbox-1"}
+
+	err := checkNameIsNotID(ctx, newLookupAPI(t, http.StatusOK), testSandboxID, named)
+	assert.EqualError(t, err, `"`+testSandboxID+`" is both the name of sandbox other-sandbox-1 and the ID of another sandbox — pass sandboxes/other-sandbox-1 or sandboxes/`+testSandboxID+` to say which one to delete`)
+
+	assert.NoError(t, checkNameIsNotID(ctx, newLookupAPI(t, http.StatusNotFound), testSandboxID, named))
+
+	err = checkNameIsNotID(ctx, newLookupAPI(t, http.StatusForbidden), testSandboxID, named)
+	assert.ErrorContains(t, err, `failed to check whether "`+testSandboxID+`" is also a sandbox ID`)
+}
+
+func TestCheckNameIsNotIDSkipsNamesThatCannotBeIDs(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	named := &sdk.Sandbox{Name: "sandboxes/other-sandbox-1"}
+
+	// The lookup server fails the test on any request: these names are not
+	// valid IDs, so they must not be looked up.
+	for _, name := range []string{"MyBox", "my_box", "1box", "box-", "my box"} {
+		t.Run(name, func(t *testing.T) {
+			assert.NoError(t, checkNameIsNotID(ctx, newLookupAPI(t, http.StatusBadRequest), name, named))
+		})
+	}
+}
