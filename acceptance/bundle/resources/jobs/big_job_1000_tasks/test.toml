@@ -3,9 +3,9 @@
 Cloud = true
 Fixtures.wheel = true
 
-# A 1000-task job serializes to ~110 KB, over the 64 KB per-operation state limit the
-# deployment metadata service accepts, so recording it fails the deploy. Raising the limit
-# or splitting the state is a service-side decision.
+# A 1000-task job serializes to ~110 KB, over the 64 KB per-operation state limit the deployment
+# metadata service accepts. With DMS=true the deploy succeeds but warns that it could not record the
+# job, which changes the golden, and the job's ID is missing from the history read_id.py reads.
 EnvMatrix.DMS = [""]
 EnvMatrix.READPLAN = ["", "1"]
 
