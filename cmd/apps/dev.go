@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/apps/vite"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/spf13/cobra"
 )
@@ -207,25 +208,33 @@ Examples:
 			select {
 			case err := <-viteErr:
 				bridge.Stop()
-				<-done //nolint:errcheck // wait for the bridge to stop; Vite's error is returned
+				if bridgeErr := <-done; bridgeErr != nil {
+					log.Debugf(ctx, "Bridge stopped: %v", bridgeErr)
+				}
 				return err
 			case err := <-done:
 				cmdio.LogString(ctx, "Bridge stopped")
 				if viteCmd.Process != nil {
 					_ = viteCmd.Process.Signal(os.Interrupt)
-					<-viteErr //nolint:errcheck // wait for Vite to exit; the bridge's error is returned
+					if viteStopErr := <-viteErr; viteStopErr != nil {
+						log.Debugf(ctx, "Vite stopped: %v", viteStopErr)
+					}
 				}
 				return err
 			case <-sigChan:
 				cmdio.LogString(ctx, "\n🛑 Shutting down...")
 				bridge.Stop()
-				<-done //nolint:errcheck // wait for the bridge to stop on shutdown
+				if err := <-done; err != nil {
+					log.Debugf(ctx, "Bridge stopped: %v", err)
+				}
 				if viteCmd.Process != nil {
 					if err := viteCmd.Process.Signal(os.Interrupt); err != nil {
 						cmdio.LogString(ctx, fmt.Sprintf("Failed to interrupt Vite: %v", err))
 						_ = viteCmd.Process.Kill()
 					}
-					<-viteErr //nolint:errcheck // wait for Vite to exit on shutdown
+					if err := <-viteErr; err != nil {
+						log.Debugf(ctx, "Vite stopped: %v", err)
+					}
 				}
 				return nil
 			}
