@@ -47,47 +47,63 @@ func LocalLibraryPaths(ctx context.Context, b *bundle.Bundle) ([]string, error) 
 	libs = expanded
 
 	// For dynamic_version wheel artifacts, replace the original source path with
-	// the patched path. patchwheel.PatchWheel returns the already-cached result
-	// without rebuilding.
-	cacheDir, _ := b.LocalStateDir(ctx)
-	if cacheDir != "" {
-		patches := make(map[string]string) // original → patched
-		for artifactName, artifact := range b.Config.Artifacts {
-			if artifact == nil || artifact.Type != "whl" || !config.IsExplicitlyEnabled(artifact.DynamicVersion) {
-				continue
-			}
-			for _, f := range artifact.Files {
-				// Build is skipped when applying a saved plan, so f.Source may still be
-				// the glob a build command's output was matched with.
-				sources, _ := filepath.Glob(f.Source)
-				sources = patchwheel.FilterLatestWheels(ctx, sources)
-				for _, source := range sources {
-					info, err := patchwheel.ParseWheelFilename(filepath.Base(source))
-					if err != nil {
-						continue
-					}
-					dir := patchwheel.CacheDir(cacheDir, artifactName, info.Distribution)
-					patchedPath, _, err := patchwheel.PatchWheel(source, dir)
-					if err == nil {
-						patches[source] = patchedPath
-					}
-				}
+	// the patched path.
+	patches := make(map[string]string) // original → patched
+	sourcesByPatched := patchedWheelSources(ctx, b)
+	for _, patchedPath := range slices.Sorted(maps.Keys(sourcesByPatched)) {
+		for _, source := range sourcesByPatched[patchedPath] {
+			patches[source] = patchedPath
+		}
+	}
+	if len(patches) > 0 {
+		patched := make(map[string][]LocationToUpdate, len(libs))
+		for k, v := range libs {
+			if p, ok := patches[k]; ok {
+				patched[p] = append(patched[p], v...)
+			} else {
+				patched[k] = v
 			}
 		}
-		if len(patches) > 0 {
-			patched := make(map[string][]LocationToUpdate, len(libs))
-			for k, v := range libs {
-				if p, ok := patches[k]; ok {
-					patched[p] = append(patched[p], v...)
-				} else {
-					patched[k] = v
-				}
-			}
-			libs = patched
-		}
+		libs = patched
 	}
 
 	return slices.Sorted(maps.Keys(libs)), nil
+}
+
+// patchedWheelSources returns the patched path of each dynamic_version wheel artifact
+// file, with the source wheels it was patched from: one source, or several when wheels
+// with the same name and modification time are patched to one file. Build is skipped
+// when applying a saved plan, so a file's source may still be the glob a build command's
+// output was matched with. patchwheel.PatchWheel returns the cached result that the
+// build or "bundle plan" created, without patching again.
+func patchedWheelSources(ctx context.Context, b *bundle.Bundle) map[string][]string {
+	result := make(map[string][]string)
+	cacheDir, _ := b.LocalStateDir(ctx)
+	if cacheDir == "" {
+		return result
+	}
+	for _, artifactName := range slices.Sorted(maps.Keys(b.Config.Artifacts)) {
+		artifact := b.Config.Artifacts[artifactName]
+		if artifact == nil || artifact.Type != "whl" || !config.IsExplicitlyEnabled(artifact.DynamicVersion) {
+			continue
+		}
+		for _, f := range artifact.Files {
+			sources, _ := filepath.Glob(f.Source)
+			sources = patchwheel.FilterLatestWheels(ctx, sources)
+			for _, source := range sources {
+				info, err := patchwheel.ParseWheelFilename(filepath.Base(source))
+				if err != nil {
+					continue
+				}
+				dir := patchwheel.CacheDir(cacheDir, artifactName, info.Distribution)
+				patchedPath, _, err := patchwheel.PatchWheel(source, dir)
+				if err == nil && !slices.Contains(result[patchedPath], source) {
+					result[patchedPath] = append(result[patchedPath], source)
+				}
+			}
+		}
+	}
+	return result
 }
 
 // ReplaceWithRemotePath updates all the libraries paths to point to the remote location
@@ -103,7 +119,7 @@ func ReplaceWithRemotePath(ctx context.Context, b *bundle.Bundle) (map[string][]
 		return nil, diag.FromErr(err)
 	}
 
-	diags = diags.Extend(checkSameNameUploads(b, libs))
+	diags = diags.Extend(checkSameNameUploads(b, libs, patchedWheelSources(ctx, b)))
 	if diags.HasError() {
 		return nil, diags
 	}

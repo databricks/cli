@@ -1,0 +1,6 @@
+ln -s a link
+trace musterr $CLI bundle deploy
+
+title "Nothing is uploaded and no job is created"
+trace print_requests.py //api/2.2/jobs/create //import-file/Workspace/foo/bar/artifacts
+rm link
