@@ -6,3 +6,10 @@ trace musterr $CLI providers get missing
 
 title "Recorded requests"
 trace print_requests.py --get //providers
+
+title "List providers before prompting for a missing name"
+trace musterr $CLI providers get
+trace musterr $CLI providers delete
+trace musterr $CLI providers list-shares
+trace musterr $CLI providers update
+trace print_requests.py --get //providers
