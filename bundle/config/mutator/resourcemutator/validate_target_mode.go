@@ -69,7 +69,8 @@ func validateDevelopmentMode(b *bundle.Bundle) diag.Diagnostics {
 			diags = diags.Extend(diag.Errorf("%s must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'", path))
 		}
 	}
-	// An empty prefix is rejected before matching: it contains an empty short name.
+	// An empty prefix is rejected explicitly: matching would accept it for a user with an
+	// empty short name, since every string contains "".
 	if isNamePrefixSet(b) && (p.NamePrefix == "" || !namePrefixContainsUserIdentifier(p.NamePrefix, u)) {
 		// Resources such as pipelines require a unique name, e.g. '[dev steve] my_pipeline'.
 		// For this reason we require the name prefix to contain the current username;
