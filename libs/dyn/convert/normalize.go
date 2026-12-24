@@ -319,9 +319,14 @@ func (n normalizeOptions) normalizeSlice(typ reflect.Type, src dyn.Value, seen [
 	switch src.Kind() {
 	case dyn.KindSequence:
 		out := make([]dyn.Value, 0, len(src.MustSequence()))
-		for _, v := range src.MustSequence() {
+		for i, v := range src.MustSequence() {
 			// Normalize the value according to the slice element type.
-			v, err := n.normalizeType(typ.Elem(), v, seen, path.Append(dyn.Index(len(out))))
+			// The path names the element's index in src, not in out, so a diagnostic still
+			// points at the right element after earlier ones were dropped in this call.
+			// Elements dropped by an earlier Normalize of the same value (bundle config is
+			// normalized at load and again after variable resolution) are not in src, so
+			// such a path is off by their count; the diagnostic's location stays right.
+			v, err := n.normalizeType(typ.Elem(), v, seen, path.Append(dyn.Index(i)))
 			if err != nil {
 				diags = diags.Extend(err)
 				// Skip the element if it cannot be normalized.

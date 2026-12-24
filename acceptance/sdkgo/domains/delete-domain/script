@@ -1,0 +1,8 @@
+$CLI domains create-domain sales --domain-id sales > LOG.create
+rm -f "$OUT_REQUESTS"
+
+trace $CLI domains delete-domain domains/sales --force
+trace musterr $CLI domains delete-domain domains/sales
+
+title "Recorded requests"
+trace print_requests.py --get //domains

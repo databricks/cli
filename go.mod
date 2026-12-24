@@ -49,9 +49,12 @@ require (
 	github.com/databricks/sdk-go/tagpolicies v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/abacpolicies v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/connections v0.16.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/credentials v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/entitytagassignments v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/externallocations v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/metastores v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/onlinetables v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/registeredmodels v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/resourcequotas v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/rfa v0.14.0 // Apache-2.0

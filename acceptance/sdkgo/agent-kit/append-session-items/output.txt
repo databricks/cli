@@ -1,0 +1,81 @@
+
+=== Object-valued item data
+
+>>> musterr [CLI] agent-kit append-session-items "session-stores/support/sessions/chat" --json "{"items":[{"data":{"role":"user","content":"I prefer green tea."}},{"data":{"role":"assistant","content":"Got it."}}]}"
+Warning: expected sequence, found map
+  at items[0].data
+  in (inline):1:19
+
+Warning: expected sequence, found map
+  at items[1].data
+  in (inline):1:76
+
+Error: Each item must have data.
+
+=== An invalid item rejects the entire batch
+
+>>> musterr [CLI] agent-kit append-session-items "session-stores/support/sessions/chat" \
+    --json '{"items":[{"data":[]},{"data":null}]}'
+Error: Each item must have data.
+[]
+
+=== An empty array survives normalization
+
+>>> [CLI] agent-kit append-session-items "session-stores/support/sessions/chat" \
+    --json '{"items":[{"data":[]}]}'
+{
+  "session_items": [
+    {
+      "create_time": "[TIMESTAMP]",
+      "data": [],
+      "item_id": "[UUID]"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:append",
+  "body": {
+    "items": [
+      {
+        "data": null
+      },
+      {
+        "data": null
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:append",
+  "body": {
+    "items": [
+      {
+        "data": []
+      },
+      {
+        "data": null
+      }
+    ]
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:append",
+  "body": {
+    "items": [
+      {
+        "data": []
+      }
+    ]
+  }
+}

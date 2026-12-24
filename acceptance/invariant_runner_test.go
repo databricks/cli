@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -111,6 +112,8 @@ type invariantRunner struct {
 
 	pyCacheMu sync.Mutex
 	pyCache   map[string]*pydabsCacheSlot
+
+	subtestRules subtestRules
 }
 
 func newInvariantRunner(
@@ -394,6 +397,7 @@ func (r *invariantRunner) runVariant(
 	faultCount int,
 ) {
 	t.Helper()
+	r.subtestRules.add(suiteName, cfg.EnvMatrixExclude)
 	clean := r.runVariantOnce(t, suiteName, dir, cfg, envset, testEnv, nil)
 	if !internal.FaultMode() || t.Failed() {
 		return
@@ -413,7 +417,6 @@ func (r *invariantRunner) runVariantOnce(
 	planned *testserver.RequestFault,
 ) *internal.FaultRun {
 	t.Helper()
-	_ = envset
 
 	timeout := cfg.Timeout
 	if runtime.GOOS == "windows" {
@@ -528,6 +531,10 @@ func (r *invariantRunner) runVariantOnce(
 		variantEnv:    variantEnv,
 		faultRun:      faultRun,
 		suppressLines: suppressLines,
+		suiteName:     suiteName,
+		envset:        envset,
+		exclude:       cfg.EnvMatrixExclude,
+		faultTokens:   map[string]bool{},
 	}
 	// The stub replaces the processes the in-process CLI starts; a CLI binary starts its own.
 	if strings.Contains(inputConfig, "pydabs") && r.cliPath == "" {
@@ -561,6 +568,12 @@ type variantRun struct {
 	inHook bool
 	// suppressLines are the SuppressLines patterns in fault mode (see checkOutput), nil otherwise.
 	suppressLines []*regexp.Regexp
+	suiteName     string
+	// envset is the variant's EnvMatrix combination and exclude the suite's EnvMatrixExclude.
+	envset  []string
+	exclude map[string][]string
+	// faultTokens are the tokens RequestFaults registered faults for, to remove them on cleanup.
+	faultTokens map[string]bool
 }
 
 func (vr *variantRun) T() *testing.T            { return vr.t }
@@ -584,6 +597,27 @@ func (vr *variantRun) DecodeBitmapWithPython(encoded string) (string, string, er
 		return "", "", err
 	}
 	return worker.decode(encoded)
+}
+
+// WithT returns a copy of the variant that fails t, for a subtest, with an environment of its own.
+func (vr *variantRun) WithT(t *testing.T) invariant.Variant {
+	c := *vr
+	c.t = t
+	c.variantEnv = maps.Clone(vr.variantEnv)
+	c.faultTokens = map[string]bool{}
+	return &c
+}
+
+func (vr *variantRun) ExcludedBy(pairs ...string) string {
+	envSet := append(slices.Clone(vr.envset), pairs...)
+	if vr.runner.isCloud {
+		envSet = append(envSet, "CONFIG_Cloud=true")
+	}
+	rule := internal.ExclusionRule(envSet, vr.exclude)
+	if rule != "" {
+		vr.runner.subtestRules.matched(vr.suiteName, rule)
+	}
+	return rule
 }
 
 func (vr *variantRun) SetEnv(key, value string) {
@@ -788,4 +822,34 @@ func (vr *variantRun) RunSQLStatements(statements []string, waitTimeout string) 
 		}
 		require.Equal(vr.t, "SUCCEEDED", resp.Status.State, "SQL statement %q ended in %s", stmt, resp.Status.State)
 	}
+}
+
+// RequestFaults returns the request faults of the variant's workspace, or nil on cloud.
+func (vr *variantRun) RequestFaults() *testserver.RequestFaults {
+	if vr.server == nil {
+		return nil
+	}
+	token := vr.token
+	faults := vr.server.RequestFaults(token)
+	if !vr.faultTokens[token] {
+		vr.faultTokens[token] = true
+		// The server outlives the variant and the faults keep every request key.
+		vr.t.Cleanup(func() { vr.server.RemoveRequestFaults(token) })
+	}
+	return faults
+}
+
+func (vr *variantRun) WorkspaceSnapshot() []byte {
+	vr.t.Helper()
+	require.NotNil(vr.t, vr.server, "a workspace snapshot needs the fake server")
+	snapshot, err := vr.server.WorkspaceSnapshot(vr.token)
+	require.NoError(vr.t, err)
+	return snapshot
+}
+
+func (vr *variantRun) UseNewWorkspace() {
+	vr.t.Helper()
+	require.NotNil(vr.t, vr.server, "a new workspace needs the fake server")
+	vr.token = testserver.UserNameTokenPrefix + strings.ReplaceAll(uuid.New().String(), "-", "")
+	vr.SetEnv("DATABRICKS_TOKEN", vr.token)
 }
