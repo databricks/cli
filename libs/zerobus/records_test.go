@@ -39,6 +39,36 @@ func TestReadRecordsEmpty(t *testing.T) {
 	assert.Empty(t, rows)
 }
 
+func TestReadRecordsBOM(t *testing.T) {
+	for name, tc := range map[string]struct {
+		input string
+		want  []string
+	}{
+		"JSON Lines": {
+			input: "\xef\xbb\xbf{\"id\": 1}\n{\"id\": 2}\n",
+			want:  []string{`{"id": 1}`, `{"id": 2}`},
+		},
+		"array": {
+			input: "\xef\xbb\xbf[{\"id\": 1}]",
+			want:  []string{`{"id": 1}`},
+		},
+		"only BOM": {
+			input: "\xef\xbb\xbf",
+		},
+		"empty": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rows, err := ReadRecords(strings.NewReader(tc.input))
+			require.NoError(t, err)
+			var got []string
+			for _, row := range rows {
+				got = append(got, string(row))
+			}
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
 func TestJSONArrayLen(t *testing.T) {
 	rows := []json.RawMessage{json.RawMessage(`{"id":1}`), json.RawMessage(`{"id":2}`)}
 	assert.Equal(t, len(`[{"id":1},{"id":2}]`), JSONArrayLen(rows))

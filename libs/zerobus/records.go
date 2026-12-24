@@ -8,6 +8,8 @@ import (
 	"io"
 )
 
+const utf8BOM = "\xef\xbb\xbf"
+
 // ReadRecords splits a JSON array of objects, or a sequence of JSON objects
 // (including JSON Lines), into one raw JSON value per record. Only whitespace
 // may follow a top-level array. Values are not re-encoded, so numbers and key
@@ -29,6 +31,9 @@ func ReadRecords(r io.Reader) ([]json.RawMessage, error) {
 
 func readRawRecords(r io.Reader) ([]json.RawMessage, error) {
 	br := bufio.NewReader(r)
+	if prefix, err := br.Peek(len(utf8BOM)); err == nil && string(prefix) == utf8BOM {
+		_, _ = br.Discard(len(utf8BOM))
+	}
 	dec := json.NewDecoder(br)
 	first, err := peekNonSpace(br)
 	if errors.Is(err, io.EOF) {
