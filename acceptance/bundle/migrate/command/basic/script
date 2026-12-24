@@ -53,8 +53,9 @@ trace DATABRICKS_BUNDLE_ENGINE= $CLI bundle plan -o json | nostamp > out.plan_up
 trace DATABRICKS_BUNDLE_ENGINE= $CLI bundle deploy
 
 title "Different target, still on the terraform state from a prior deployment"
-# The prod deployment created mycat.myschema, where the dev volume above sits, so replay it in a
-# workspace of its own: the test server keeps one workspace per token.
+# The prod deployment created schema mycat.myschema and volume mycat.myschema.myvol, which the dev
+# deployment above holds too, and a workspace holds each only once. So replay it in a workspace of
+# its own: the test server keeps one workspace per token.
 export DATABRICKS_TOKEN="${DATABRICKS_TOKEN}-prod"
 trace replay_tfstate.py .databricks/terraform-prod-requests.json .databricks/terraform-prod.tfstate -t prod
 trace DATABRICKS_BUNDLE_ENGINE= $CLI bundle debug states -t prod
