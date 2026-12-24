@@ -3,8 +3,11 @@ create_project ORDERS
 create_project ARCHIVE 456
 rm -f "$OUT_REQUESTS"
 
-trace $CLI genie-migrate list --filter 'folder = "folders/123"' --page-size 1
-trace $CLI genie-migrate list --filter 'folder = "folders/456"'
+# KD-14: The server omits project_config. Only the classic SDK prints an empty one.
+{
+    trace $CLI genie-migrate list --filter 'folder = "folders/123"' --page-size 1
+    trace $CLI genie-migrate list --filter 'folder = "folders/456"'
+} &> out.list.$DATABRICKS_CLI_GO_SDK.txt 9>&2
 
 title "Recorded requests"
 trace print_requests.py --get //migrations

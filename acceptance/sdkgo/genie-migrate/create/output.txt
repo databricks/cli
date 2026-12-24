@@ -22,10 +22,7 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> musterr [CLI] genie-migrate create --json '{"display_name":"No configuration"}'
-Error: Incomplete migration project
-
-=== Recorded requests
+=== Recorded request
 
 >>> print_requests.py --get //migrations
 {
@@ -45,14 +42,10 @@ Error: Incomplete migration project
     }
   }
 }
-{
-  "method": "POST",
-  "path": "/api/2.0/migrations/projects",
-  "body": {
-    "display_name": "No configuration",
-    "project_config": {
-      "source_dialect": "",
-      "target_framework": ""
-    }
-  }
-}
+
+>>> musterr [CLI] genie-migrate create --json '{"display_name":"No configuration"}'
+Error: Incomplete migration project
+
+=== Request without a project configuration
+
+>>> print_requests.py --get //migrations &> out.requests.[SDK].txt

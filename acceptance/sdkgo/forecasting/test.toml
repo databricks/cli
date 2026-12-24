@@ -1,4 +1,4 @@
-# Record the classic SDK baseline until forecasting switches to the modular SDK.
-# Both SDKs will then share output.txt to compare requests and command output.
+# Both SDKs share output.txt to compare requests and command output.
 RecordRequests = true
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"

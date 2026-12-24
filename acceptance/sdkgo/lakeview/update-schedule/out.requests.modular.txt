@@ -1,0 +1,28 @@
+{
+  "method": "PUT",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules/[DAILY_ID]",
+  "body": {
+    "cron_schedule": {
+      "quartz_cron_expression": "0 0 18 * * ?",
+      "timezone_id": "UTC"
+    },
+    "dashboard_id": "[SALES_ID]",
+    "display_name": "Evening",
+    "etag": "1",
+    "pause_status": "PAUSED",
+    "schedule_id": "[DAILY_ID]"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules/[DAILY_ID]",
+  "body": {
+    "cron_schedule": {
+      "quartz_cron_expression": "0 0 18 * * ?",
+      "timezone_id": "UTC"
+    },
+    "dashboard_id": "[SALES_ID]",
+    "etag": "1",
+    "schedule_id": "[DAILY_ID]"
+  }
+}

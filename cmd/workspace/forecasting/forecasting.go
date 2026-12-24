@@ -12,7 +12,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/ml"
+	forecasting "github.com/databricks/sdk-go/forecasting/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -43,7 +45,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 
 	// Add methods
 	cmd.AddCommand(newCreateExperiment())
-	cmd.AddCommand(newGetExperiment())
+	cmd.AddCommand(newGetExperiment(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -58,6 +60,14 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 var createExperimentOverrides []func(
 	*cobra.Command,
 	*ml.CreateForecastingExperimentRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createExperimentModularOverrides []func(
+	*cobra.Command,
+	*forecasting.CreateForecastingExperimentRequest,
 )
 
 func newCreateExperiment() *cobra.Command {
@@ -204,7 +214,19 @@ var getExperimentOverrides []func(
 	*ml.GetForecastingExperimentRequest,
 )
 
-func newGetExperiment() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getExperimentModularOverrides []func(
+	*cobra.Command,
+	*forecasting.GetForecastingExperimentRequest,
+)
+
+func newGetExperiment(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "forecasting", newGetExperimentLegacy, newGetExperimentModular)
+}
+
+func newGetExperimentLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getExperimentReq ml.GetForecastingExperimentRequest
@@ -248,6 +270,58 @@ func newGetExperiment() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range getExperimentOverrides {
+		fn(cmd, &getExperimentReq)
+	}
+
+	return cmd
+}
+
+func newGetExperimentModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getExperimentReq forecasting.GetForecastingExperimentRequest
+
+	cmd.Use = "get-experiment EXPERIMENT_ID"
+	cmd.Short = `Get a forecasting experiment.`
+	cmd.Long = `Get a forecasting experiment.
+
+  Public RPC to get forecasting experiment
+
+  Arguments:
+    EXPERIMENT_ID: The unique ID of a forecasting experiment`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, forecasting.NewClient)
+		if err != nil {
+			return err
+		}
+		getExperimentReq.ExperimentId = &args[0]
+
+		response, err := c.GetForecastingExperiment(ctx, getExperimentReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getExperimentModularOverrides {
 		fn(cmd, &getExperimentReq)
 	}
 

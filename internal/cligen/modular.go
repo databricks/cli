@@ -58,8 +58,11 @@ var modularGroups = map[string]bool{
 	"current-user":                                true,
 	"experiments":                                 true,
 	"external-locations":                          true,
+	"forecasting":                                 true,
+	"genie-migrate":                               true,
 	"groups-v2":                                   true,
 	"jobs":                                        true,
+	"lakeview":                                    true,
 	"lakeview-embedded":                           true,
 	"metastores":                                  true,
 	"notification-destinations":                   true,
@@ -89,6 +92,7 @@ var modularGroups = map[string]bool{
 	"temporary-volume-credentials":                true,
 	"users-v2":                                    true,
 	"volumes":                                     true,
+	"workspace-files-v2":                          true,
 	"workspace-settings-v2":                       true,
 }
 

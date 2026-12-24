@@ -1,0 +1,29 @@
+
+>>> [CLI] genie-migrate list --filter 'folder = "folders/123"' --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "display_name": "SALES",
+    "folder": "folders/123",
+    "name": "projects/[SALES_ID]",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "display_name": "ORDERS",
+    "folder": "folders/123",
+    "name": "projects/[ORDERS_ID]",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> [CLI] genie-migrate list --filter 'folder = "folders/456"'
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "display_name": "ARCHIVE",
+    "folder": "folders/456",
+    "name": "projects/[ARCHIVE_ID]",
+    "update_time": "[TIMESTAMP]"
+  }
+]
