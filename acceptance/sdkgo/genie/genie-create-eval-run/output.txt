@@ -1,5 +1,5 @@
 
->>> [CLI] genie genie-create-eval-run [SPACE_ID]
+>>> [CLI] genie genie-create-eval-run "[SPACE_ID]"
 {
   "created_timestamp": [UNIX_TIME_MILLIS][0],
   "eval_run_id": "[GENIE_ID][0]",
@@ -11,7 +11,8 @@
   "run_by_user": [USERID]
 }
 
->>> [CLI] genie genie-create-eval-run [SPACE_ID] --json {"benchmark_question_ids":["[GENIE_ID][1]"]}
+>>> [CLI] genie genie-create-eval-run "[SPACE_ID]" \
+    --json '{"benchmark_question_ids":["[GENIE_ID][1]"]}'
 {
   "created_timestamp": [UNIX_TIME_MILLIS][2],
   "eval_run_id": "[GENIE_ID][2]",
@@ -23,7 +24,8 @@
   "run_by_user": [USERID]
 }
 
->>> musterr [CLI] genie genie-create-eval-run [SPACE_ID] --json {"benchmark_question_ids":["missing"]}
+>>> musterr [CLI] genie genie-create-eval-run "[SPACE_ID]" \
+    --json '{"benchmark_question_ids":["missing"]}'
 Error: Unknown or repeated benchmark question ID
 
 === Recorded requests

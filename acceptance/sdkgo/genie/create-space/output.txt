@@ -1,5 +1,6 @@
 
->>> [CLI] genie create-space [TEST_DEFAULT_WAREHOUSE_ID] {"version":1} --title Sales --description Order history
+>>> [CLI] genie create-space "[TEST_DEFAULT_WAREHOUSE_ID]" '{"version":1}' \
+    --title Sales --description "Order history"
 {
   "create_time": "[TIMESTAMP]",
   "description": "Order history",
@@ -12,12 +13,12 @@
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
 }
 
->>> [CLI] genie create-space --json {
+>>> [CLI] genie create-space --json '{
   "warehouse_id": "warehouse",
   "serialized_space": "{\"version\":2}",
   "title": "Returns",
   "parent_path": "/Workspace/Shared"
-}
+}'
 {
   "create_time": "[TIMESTAMP]",
   "etag": "1",

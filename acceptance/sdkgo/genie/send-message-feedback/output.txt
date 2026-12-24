@@ -1,9 +1,11 @@
 
->>> [CLI] genie send-message-feedback [SPACE_ID] [CONVERSATION_ID] [MESSAGE_ID] NEGATIVE --comment Count distinct orders
+>>> [CLI] genie send-message-feedback "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" NEGATIVE \
+    --comment "Count distinct orders"
 
->>> [CLI] genie send-message-feedback [SPACE_ID] [CONVERSATION_ID] [MESSAGE_ID] --json {"rating":"POSITIVE","comment":"Confirmed"}
+>>> [CLI] genie send-message-feedback "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" \
+    --json '{"rating":"POSITIVE","comment":"Confirmed"}'
 
->>> musterr [CLI] genie send-message-feedback [SPACE_ID] [CONVERSATION_ID] missing NONE
+>>> musterr [CLI] genie send-message-feedback "[SPACE_ID]" "[CONVERSATION_ID]" missing NONE
 Error: Genie message not found
 
 === Recorded requests

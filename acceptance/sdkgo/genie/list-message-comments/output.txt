@@ -1,5 +1,5 @@
 
->>> [CLI] genie list-message-comments [SPACE_ID] [CONVERSATION_ID] [MESSAGE_ID] --page-size 1
+>>> [CLI] genie list-message-comments "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" --page-size 1
 {
   "comments": [
     {
@@ -15,7 +15,7 @@
   "next_page_token": "1"
 }
 
->>> [CLI] genie list-message-comments [SPACE_ID] [CONVERSATION_ID] [MESSAGE_ID] --page-token 1
+>>> [CLI] genie list-message-comments "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" --page-token 1
 {
   "comments": [
     {
@@ -30,7 +30,7 @@
   ]
 }
 
->>> musterr [CLI] genie list-message-comments [SPACE_ID] [CONVERSATION_ID] missing
+>>> musterr [CLI] genie list-message-comments "[SPACE_ID]" "[CONVERSATION_ID]" missing
 Error: Genie message not found
 
 === Recorded requests

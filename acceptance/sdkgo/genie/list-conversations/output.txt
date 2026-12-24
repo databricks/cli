@@ -1,5 +1,5 @@
 
->>> [CLI] genie list-conversations [SPACE_ID]
+>>> [CLI] genie list-conversations "[SPACE_ID]"
 {
   "conversations": [
     {
@@ -17,7 +17,7 @@
   ]
 }
 
->>> [CLI] genie list-conversations [SPACE_ID] --include-all --page-size 2
+>>> [CLI] genie list-conversations "[SPACE_ID]" --include-all --page-size 2
 {
   "conversations": [
     {
@@ -36,7 +36,7 @@
   "next_page_token": "2"
 }
 
->>> [CLI] genie list-conversations [SPACE_ID] --include-all --page-size 2 --page-token 2
+>>> [CLI] genie list-conversations "[SPACE_ID]" --include-all --page-size 2 --page-token 2
 {
   "conversations": [
     {

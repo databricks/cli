@@ -1,5 +1,5 @@
 
->>> [CLI] genie get-message-query-result-by-attachment [SPACE_ID] [CONVERSATION_ID] [MESSAGE_ID] [ATTACHMENT_ID]
+>>> [CLI] genie get-message-query-result-by-attachment "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" "[ATTACHMENT_ID]"
 {
   "statement_response": {
     "manifest": {
@@ -26,7 +26,8 @@
   }
 }
 
->>> musterr [CLI] genie get-message-query-result-by-attachment [SPACE_ID] [CONVERSATION_ID] [MESSAGE_ID] missing
+>>> musterr [CLI] genie get-message-query-result-by-attachment \
+    "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" missing
 Error: Genie query attachment not found
 
 === Recorded requests

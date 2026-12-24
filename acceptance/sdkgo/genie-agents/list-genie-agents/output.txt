@@ -25,7 +25,8 @@
   }
 ]
 
->>> [CLI] genie-agents list-genie-agents --view GENIE_AGENT_VIEW_FULL --page-size 1 -o json
+>>> [CLI] genie-agents list-genie-agents --view GENIE_AGENT_VIEW_FULL \
+    --page-size 1 -o json
 [
   {
     "create_time": "[TIMESTAMP]",

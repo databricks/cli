@@ -1,5 +1,5 @@
 
->>> [CLI] genie list-conversation-messages [SPACE_ID] [CONVERSATION_ID] --page-size 1
+>>> [CLI] genie list-conversation-messages "[SPACE_ID]" "[CONVERSATION_ID]" --page-size 1
 {
   "messages": [
     {
@@ -28,7 +28,7 @@
   "next_page_token": "1"
 }
 
->>> [CLI] genie list-conversation-messages [SPACE_ID] [CONVERSATION_ID] --page-token 1
+>>> [CLI] genie list-conversation-messages "[SPACE_ID]" "[CONVERSATION_ID]" --page-token 1
 {
   "messages": [
     {
@@ -56,7 +56,7 @@
   ]
 }
 
->>> musterr [CLI] genie list-conversation-messages [SPACE_ID] missing
+>>> musterr [CLI] genie list-conversation-messages "[SPACE_ID]" missing
 Error: Genie conversation not found
 
 === Recorded requests

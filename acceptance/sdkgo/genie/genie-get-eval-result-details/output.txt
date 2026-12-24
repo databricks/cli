@@ -1,5 +1,5 @@
 
->>> [CLI] genie genie-get-eval-result-details [SPACE_ID] [EVAL_RUN_ID] [GENIE_ID][0]
+>>> [CLI] genie genie-get-eval-result-details "[SPACE_ID]" "[EVAL_RUN_ID]" "[GENIE_ID][0]"
 {
   "actual_response": [
     {
@@ -68,7 +68,7 @@
 
 === The result belongs to a different run
 
->>> musterr [CLI] genie genie-get-eval-result-details [SPACE_ID] [GENIE_ID][2] [GENIE_ID][0]
+>>> musterr [CLI] genie genie-get-eval-result-details "[SPACE_ID]" "[GENIE_ID][2]" "[GENIE_ID][0]"
 Error: Genie evaluation result not found
 
 === Recorded requests

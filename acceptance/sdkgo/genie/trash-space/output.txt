@@ -1,7 +1,7 @@
 
->>> [CLI] genie trash-space [SPACE_ID]
+>>> [CLI] genie trash-space "[SPACE_ID]"
 
->>> musterr [CLI] genie trash-space [SPACE_ID]
+>>> musterr [CLI] genie trash-space "[SPACE_ID]"
 Error: Genie space not found
 
 === Recorded requests

@@ -1,5 +1,5 @@
 
->>> [CLI] genie get-message [SPACE_ID] [CONVERSATION_ID] [MESSAGE_ID]
+>>> [CLI] genie get-message "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]"
 {
   "attachments": [
     {
@@ -27,7 +27,7 @@
   "user_id": [USERID]
 }
 
->>> musterr [CLI] genie get-message [SPACE_ID] [CONVERSATION_ID] missing
+>>> musterr [CLI] genie get-message "[SPACE_ID]" "[CONVERSATION_ID]" missing
 Error: Genie message not found
 
 === Recorded requests

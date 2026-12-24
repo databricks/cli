@@ -1,5 +1,6 @@
 
->>> [CLI] genie update-space [SPACE_ID] --title Orders --description  --etag 1 --serialized-space {"version":2,"config":{}}
+>>> [CLI] genie update-space "[SPACE_ID]" --title Orders --description "" \
+    --etag "1" --serialized-space '{"version":2,"config":{}}'
 {
   "create_time": "[TIMESTAMP]",
   "description": "Order history",
@@ -12,7 +13,7 @@
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
 }
 
->>> musterr [CLI] genie update-space [SPACE_ID] --title Stale --etag 1
+>>> musterr [CLI] genie update-space "[SPACE_ID]" --title Stale --etag "1"
 Error: Etag mismatch: expected 2, got 1
 
 === Recorded requests
