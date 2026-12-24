@@ -1,5 +1,5 @@
 
->>> [CLI] lakeview list-schedules [SALES_ID] --page-size 1
+>>> [CLI] lakeview list-schedules "[SALES_ID]" --page-size 1
 [
   {
     "create_time": "[TIMESTAMP]",
@@ -29,7 +29,7 @@
   }
 ]
 
->>> [CLI] lakeview list-schedules [SALES_ID] --limit 1
+>>> [CLI] lakeview list-schedules "[SALES_ID]" --limit 1
 [
   {
     "create_time": "[TIMESTAMP]",

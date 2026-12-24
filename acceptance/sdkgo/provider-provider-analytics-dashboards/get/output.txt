@@ -1,6 +1,8 @@
 
 === get before the dashboard exists, which the test server answers with {}
 
+>>> [CLI] provider-provider-analytics-dashboards get &> out.get-empty.[SDK].txt
+
 >>> print_requests.py --get //marketplace-provider
 {
   "method": "GET",

@@ -8,7 +8,7 @@
 === Summary migrates the terraform state in memory and plans it
 
 >>> [CLI] bundle summary
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Name: test-bundle
 Target: default
 Workspace:
@@ -27,7 +27,7 @@ Resources:
 === Deploy migrates to direct, creates the app and adds its service principal to the experiment permissions
 
 >>> [CLI] bundle deploy
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Migrated 2 resources to direct deployment engine.
@@ -36,7 +36,7 @@ Updated experiments.foo.permissions
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py //api/2.0/permissions/experiments
+>>> print_requests.py //api/2.0/permissions/experiments | gron.py | grep access_control_list
 json.body.access_control_list[0].permission_level = "CAN_MANAGE";
 json.body.access_control_list[0].service_principal_name = "[UUID]";
 json.body.access_control_list[1].permission_level = "CAN_MANAGE";

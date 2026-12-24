@@ -1,5 +1,3 @@
-
->>> print_requests.py --get //migrations
 {
   "method": "POST",
   "path": "/api/2.0/migrations/projects",

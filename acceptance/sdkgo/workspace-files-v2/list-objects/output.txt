@@ -1,5 +1,5 @@
 
->>> [CLI] workspace-files-v2 list-objects /Workspace/Shared/reports --page-size 1
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace-files-v2 list-objects "/Workspace/Shared/reports" --page-size 1
 [
   {
     "directory_info": {},
@@ -14,7 +14,7 @@
   }
 ]
 
->>> musterr [CLI] workspace-files-v2 list-objects /Workspace/Shared/reports/sales.sql
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] workspace-files-v2 list-objects "/Workspace/Shared/reports/sales.sql"
 Error: /Workspace/Shared/reports/sales.sql is not a directory
 
 === Recorded requests

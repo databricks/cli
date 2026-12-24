@@ -7,7 +7,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Files: 4 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
+>>> musterr MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock) doesn't exist.
 
 === a second deploy takes the released lock
@@ -21,7 +21,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace import /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock --file other.lock --format AUTO
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Error: Failed to acquire deployment lock: deploy lock acquired by someone-else at [TIMESTAMP] +0000 UTC.
 Another deployment may be in progress. Use --force-lock to override, but this may
 conflict with the other deployment if it is still active
@@ -40,7 +40,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
+>>> musterr MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock) doesn't exist.
 
 === a local state/deploy.lock is not synced over the lock: deploy releases its own lock; other files in state/ are synced
@@ -50,7 +50,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
+>>> musterr MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock) doesn't exist.
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/notes.txt
@@ -63,7 +63,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Files: 0 uploaded, 1 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
+>>> musterr MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock) doesn't exist.
 
 === destroy deletes the root directory before it releases the lock, and the release accepts the missing lock
@@ -77,5 +77,5 @@ Destroy: 0 deleted
 {"method": "POST", "path": "/api/2.0/workspace/delete", "body": {"path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]"}}
 {"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock", "return_export_info": "true"}}
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
+>>> musterr MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock) doesn't exist.

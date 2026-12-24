@@ -1,0 +1,63 @@
+
+>>> [CLI] model-registry get-latest-versions forecast
+[
+  {
+    "current_stage": "None",
+    "name": "forecast",
+    "source": "dbfs:/runs/third",
+    "status": "READY",
+    "version": "3"
+  },
+  {
+    "current_stage": "Production",
+    "name": "forecast",
+    "source": "dbfs:/runs/first",
+    "status": "READY",
+    "version": "1"
+  }
+]
+
+>>> [CLI] model-registry get-latest-versions --json '{
+    "name": "forecast",
+    "stages": ["Production"]
+}'
+[
+  {
+    "current_stage": "Production",
+    "name": "forecast",
+    "source": "dbfs:/runs/first",
+    "status": "READY",
+    "version": "1"
+  }
+]
+
+>>> musterr [CLI] model-registry get-latest-versions missing
+Error: Model not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registered-models/get-latest-versions",
+  "body": {
+    "name": "forecast"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registered-models/get-latest-versions",
+  "body": {
+    "name": "forecast",
+    "stages": [
+      "Production"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registered-models/get-latest-versions",
+  "body": {
+    "name": "missing"
+  }
+}

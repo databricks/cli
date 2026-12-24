@@ -14,9 +14,9 @@ Created jobs.test_job
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> cat [OUTPUT_DIR]/out.requests.txt
+>>> cat "[OUTPUT_DIR]/out.requests.txt" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson' > telemetry.json
 
->>> cat telemetry.json
+>>> cat telemetry.json | jq '.entry.databricks_cli_log.bundle_deploy_event.experimental.bool_values[] | select(.key == "run_as_set")'
 {
   "key": "run_as_set",
   "value": true

@@ -1,5 +1,5 @@
 
->>> [CLI] lakeview get [SALES_ID]
+>>> [CLI] lakeview get "[SALES_ID]"
 {
   "create_time": "[TIMESTAMP]",
   "dashboard_id": "[SALES_ID]",

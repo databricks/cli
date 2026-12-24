@@ -1,14 +1,14 @@
 
 === sync.paths reaches outside the bundle root
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | gron.py | grep '^json.sync'
 json.sync.exclude[0] = "app/*.tmp";
 json.sync.include[0] = "app/*.csv";
 json.sync.include[1] = "app/resources/*.json";
 json.sync.paths[0] = "shared";
 json.sync.paths[1] = "app";
 
->>> [CLI] bundle sync --dry-run --output text
+>>> [CLI] bundle sync --dry-run --output text | sort
 Warn: Running in dry-run mode. No actual changes will be made.
 Action: PUT: app/.gitignore, app/data/scratch.tmp, app/databricks.yml, app/lookup.csv, app/main.py, app/resources/config.json, app/resources/sync.yml, shared/lib.py
 Initial Sync Complete
@@ -26,13 +26,13 @@ Uploaded shared/lib.py
 
 === The same patterns with every sync path inside the bundle root
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | gron.py | grep '^json.sync'
 json.sync.exclude[0] = "*.tmp";
 json.sync.include[0] = "*.csv";
 json.sync.include[1] = "resources/*.json";
 json.sync.paths[0] = ".";
 
->>> [CLI] bundle sync --dry-run --output text
+>>> [CLI] bundle sync --dry-run --output text | sort
 Warn: Running in dry-run mode. No actual changes will be made.
 Action: PUT: .gitignore, data/lookup.csv, databricks.yml, lookup.csv, main.py, resources/config.json, resources/sync.yml
 Initial Sync Complete

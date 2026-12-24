@@ -1,0 +1,13 @@
+create_version
+$CLI model-registry create-model-version forecast dbfs:/runs/second --run-id run2 > LOG.v2
+$CLI model-registry create-model churn > LOG.churn
+$CLI model-registry create-model-version churn dbfs:/runs/third > LOG.churn_version
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry search-model-versions --filter "name = 'forecast'" \
+    --max-results 1
+trace $CLI model-registry search-model-versions --filter "run_id = 'run2'"
+trace musterr $CLI model-registry search-model-versions --filter "stage = 'Staging'"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

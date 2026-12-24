@@ -1,0 +1,4 @@
+# The archive and wheel stand-ins are uploaded verbatim and their contents are printed,
+# so a Windows \r would change the recorded payload.
+*.tgz text eol=lf
+*.whl text eol=lf

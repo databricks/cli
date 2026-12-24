@@ -1,5 +1,5 @@
 
->>> [CLI] forecasting get-experiment [EXPERIMENT_ID]
+>>> [CLI] forecasting get-experiment "[EXPERIMENT_ID]"
 {
   "experiment_id": "[EXPERIMENT_ID]",
   "state": "SUCCEEDED"

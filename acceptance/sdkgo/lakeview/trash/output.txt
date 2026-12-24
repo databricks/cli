@@ -1,7 +1,7 @@
 
->>> [CLI] lakeview trash [SALES_ID]
+>>> [CLI] lakeview trash "[SALES_ID]"
 
->>> musterr [CLI] lakeview trash [SALES_ID]
+>>> musterr [CLI] lakeview trash "[SALES_ID]"
 Error: dashboard [dashboards/[SALES_ID]] lifecycle state [TRASHED] is not among the accepted states [Set(ACTIVE)]
 
 === Recorded requests

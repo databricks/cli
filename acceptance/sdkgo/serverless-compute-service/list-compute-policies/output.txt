@@ -1,0 +1,81 @@
+
+>>> [CLI] serverless-compute-service list-compute-policies
+[
+  {
+    "allowed_compute_products": {
+      "automated": {}
+    },
+    "can_manage": true,
+    "can_use": true,
+    "compute_policy_id": "[UUID][0]",
+    "create_time": "[TIMESTAMP]",
+    "display_name": "Jobs"
+  },
+  {
+    "allowed_compute_products": {
+      "automated": {}
+    },
+    "can_manage": true,
+    "can_use": true,
+    "compute_policy_id": "[UUID][1]",
+    "create_time": "[TIMESTAMP]",
+    "display_name": "Pipelines"
+  }
+]
+
+>>> [CLI] serverless-compute-service list-compute-policies --page-size 1 -o json
+[
+  {
+    "allowed_compute_products": {
+      "automated": {}
+    },
+    "can_manage": true,
+    "can_use": true,
+    "compute_policy_id": "[UUID][0]",
+    "create_time": "[TIMESTAMP]",
+    "display_name": "Jobs"
+  },
+  {
+    "allowed_compute_products": {
+      "automated": {}
+    },
+    "can_manage": true,
+    "can_use": true,
+    "compute_policy_id": "[UUID][1]",
+    "create_time": "[TIMESTAMP]",
+    "display_name": "Pipelines"
+  }
+]
+
+>>> musterr [CLI] serverless-compute-service list-compute-policies --page-token bad
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //policies/compute
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/compute"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/compute",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/compute",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/compute",
+  "q": {
+    "page_token": "bad"
+  }
+}

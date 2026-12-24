@@ -1,7 +1,7 @@
 
 === An unparsable config fails only its agent; the other agent still installs, and the command exits non-zero
 
->>> [CLI] aitools mcp add --profile logfood --names system.ai.genie_one_mcp --agents codex,claude-code --output json
+>>> musterr [CLI] aitools mcp add --profile logfood --names system.ai.genie_one_mcp --agents codex,claude-code --output json
 {
   "profile": "logfood",
   "host": "[DATABRICKS_URL]",
@@ -36,7 +36,7 @@ command = "broken"
 
 === State records only the agent that succeeded
 
->>> jq .mcp | [.servers[] | {name, agents: (.agents | keys)}] home/.databricks/aitools/skills/.state.json
+>>> jq '.mcp | [.servers[] | {name, agents: (.agents | keys)}]' home/.databricks/aitools/skills/.state.json
 [
   {
     "name": "genie_one_mcp-logfood",

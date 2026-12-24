@@ -1,0 +1,17 @@
+
+>>> [CLI] serving-endpoints delete scoring
+
+>>> musterr [CLI] serving-endpoints delete scoring
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //serving-endpoints
+{
+  "method": "DELETE",
+  "path": "/api/2.0/serving-endpoints/scoring"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/serving-endpoints/scoring"
+}

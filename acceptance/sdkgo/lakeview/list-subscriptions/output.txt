@@ -1,5 +1,5 @@
 
->>> [CLI] lakeview list-subscriptions [SALES_ID] [DAILY_ID] --page-size 1
+>>> [CLI] lakeview list-subscriptions "[SALES_ID]" "[DAILY_ID]" --page-size 1
 [
   {
     "create_time": "[TIMESTAMP]",
@@ -31,7 +31,7 @@
   }
 ]
 
->>> [CLI] lakeview list-subscriptions [SALES_ID] [DAILY_ID] --limit 1
+>>> [CLI] lakeview list-subscriptions "[SALES_ID]" "[DAILY_ID]" --limit 1
 [
   {
     "create_time": "[TIMESTAMP]",

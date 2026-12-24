@@ -3,5 +3,8 @@
 # output: script: line 1: Y:cliacceptancebuildwindows_amd64databricks.exe: command not found
 
 # Adding single quotes around $CLI helps:
-trap "musterr trace '$CLI' missing-command" EXIT
+cleanup() {
+    trace musterr $CLI missing-command
+}
+trap cleanup EXIT
 echo "run first"

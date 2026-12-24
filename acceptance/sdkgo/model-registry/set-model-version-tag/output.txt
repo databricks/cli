@@ -1,0 +1,49 @@
+
+>>> [CLI] model-registry set-model-version-tag forecast 1 score 90
+
+>>> [CLI] model-registry set-model-version-tag forecast 1 score 95
+
+>>> musterr [CLI] model-registry set-model-version-tag forecast 2 score 100
+Error: Model version not found: forecast version 2
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/model-versions/set-tag",
+  "body": {
+    "key": "score",
+    "name": "forecast",
+    "value": "90",
+    "version": "1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/model-versions/set-tag",
+  "body": {
+    "key": "score",
+    "name": "forecast",
+    "value": "95",
+    "version": "1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/model-versions/set-tag",
+  "body": {
+    "key": "score",
+    "name": "forecast",
+    "value": "100",
+    "version": "2"
+  }
+}
+
+>>> [CLI] model-registry get-model-version forecast 1 | jq '.model_version.tags'
+[
+  {
+    "key": "score",
+    "value": "95"
+  }
+]

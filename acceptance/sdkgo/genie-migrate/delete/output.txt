@@ -1,7 +1,7 @@
 
->>> [CLI] genie-migrate delete projects/[SALES_ID]
+>>> [CLI] genie-migrate delete "projects/[SALES_ID]"
 
->>> musterr [CLI] genie-migrate delete projects/[SALES_ID]
+>>> musterr [CLI] genie-migrate delete "projects/[SALES_ID]"
 Error: Resource geniemigrate.Project not found: projects/[SALES_ID]
 
 === Recorded requests

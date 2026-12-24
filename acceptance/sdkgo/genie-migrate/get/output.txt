@@ -1,5 +1,5 @@
 
->>> [CLI] genie-migrate get projects/[ORDERS_ID]
+>>> [CLI] genie-migrate get "projects/[ORDERS_ID]"
 {
   "create_time": "[TIMESTAMP]",
   "display_name": "ORDERS",
@@ -19,7 +19,7 @@
 
 === The source dialect and target framework stay locked after conversion
 
->>> [CLI] genie-migrate get projects/[SALES_ID]
+>>> [CLI] genie-migrate get "projects/[SALES_ID]"
 {
   "changes_locked": true,
   "create_time": "[TIMESTAMP]",

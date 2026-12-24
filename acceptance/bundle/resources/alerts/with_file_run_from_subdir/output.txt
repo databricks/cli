@@ -1,7 +1,7 @@
 
 === validate from the bundle root
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources.alerts.myalert
 {
   "custom_summary": "My alert from file",
   "display_name": "myalert",
@@ -35,7 +35,7 @@
 
 === validate from a subdirectory of the bundle
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources.alerts.myalert
 {
   "custom_summary": "My alert from file",
   "display_name": "myalert",

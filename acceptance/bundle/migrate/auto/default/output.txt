@@ -5,7 +5,7 @@
 
 === Summary works with engine: terraform and shows the deployed job's ID and URL
 
->>> update_file.py databricks.yml {name: test-bundle} {name: test-bundle, engine: terraform}
+>>> update_file.py databricks.yml "{name: test-bundle}" "{name: test-bundle, engine: terraform}"
 
 >>> [CLI] bundle summary
 Warning: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
@@ -14,7 +14,7 @@ Warning: the Terraform deployment engine has been removed in Databricks CLI v1.2
 Remove the "bundle.engine" setting (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.
 See https://docs.databricks.com/dev-tools/bundles/direct for details
 
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Name: test-bundle
 Target: default
 Workspace:
@@ -26,14 +26,14 @@ Resources:
       Name: Test Auto-Migrate Job
       URL:  [DATABRICKS_URL]/jobs/[TEST_JOB_ID]?w=[WORKSPACE_ID]
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq '{engine: .bundle.engine, id: .resources.jobs.test_job.id, url: .resources.jobs.test_job.url}'
 Warning: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
   in databricks.yml:1:37
 
 Remove the "bundle.engine" setting (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.
 See https://docs.databricks.com/dev-tools/bundles/direct for details
 
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 {
   "engine": "terraform",
   "id": "[TEST_JOB_ID]",
@@ -44,15 +44,15 @@ Notice: migrating your bundle to direct deployment engine (https://github.com/da
 
 >>> print_requests.py
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 .databricks/bundle/default/terraform/terraform.tfstate
 
->>> update_file.py databricks.yml {name: test-bundle, engine: terraform} {name: test-bundle}
+>>> update_file.py databricks.yml "{name: test-bundle, engine: terraform}" "{name: test-bundle}"
 
 === Redeploy with nothing set: direct is the default, so auto-migration triggers
 
 >>> [CLI] bundle deploy
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Migrated 1 resource to direct deployment engine.
@@ -64,7 +64,7 @@ direct_migrated_via_default true
 
 === Direct-engine state is now in place; terraform state is backed up
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 .databricks/bundle/default/resources.json
 .databricks/bundle/default/terraform/terraform.tfstate.backup
 
@@ -93,7 +93,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 
->>> MSYS_NO_PATHCONV=1 musterr [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] workspace list "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state"
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state) doesn't exist.

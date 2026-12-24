@@ -1,7 +1,7 @@
 
 === with --no-wait, the command starts the operation and gets it once, still running
 
->>> [CLI] genie-migrate convert-project-files projects/[SALES_ID] --json {"names":["projects/[SALES_ID]/files/[SALES_FILE_ID]"]} --no-wait
+>>> [CLI] genie-migrate convert-project-files "projects/[SALES_ID]" --json "{"names":["projects/[SALES_ID]/files/[SALES_FILE_ID]"]}" --no-wait
 {
   "done": false,
   "metadata": {
@@ -19,7 +19,8 @@
 
 === without --no-wait, the command waits for the operation and prints what it returns
 
->>> [CLI] genie-migrate convert-project-files projects/[SALES_ID] --start-over --json {"names":["projects/[SALES_ID]/files/[ORDERS_FILE_ID]"]}
+>>> [CLI] genie-migrate convert-project-files "projects/[SALES_ID]" --start-over \
+    --json "{\"names\":[\"projects/[SALES_ID]/files/[ORDERS_FILE_ID]\"]}"
 {
   "run": {
     "files": [

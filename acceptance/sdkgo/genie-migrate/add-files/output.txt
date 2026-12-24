@@ -1,8 +1,8 @@
 
->>> [CLI] genie-migrate add-files projects/[SALES_ID] --json {"sources": [
+>>> [CLI] genie-migrate add-files "projects/[SALES_ID]" --json "{"sources": [
   {"workspace": {"path": "/Workspace/Shared/sales.sql"}},
   {"workspace": {"path": "/Workspace/Shared/orders.sql"}}
-]}
+]}" | tee LOG.files
 {
   "files": [
     {
@@ -28,10 +28,10 @@
 
 === Adding the same sources returns their existing file names
 
->>> [CLI] genie-migrate add-files projects/[SALES_ID] --json {"sources": [
+>>> [CLI] genie-migrate add-files "projects/[SALES_ID]" --json "{"sources": [
   {"workspace": {"path": "/Workspace/Shared/sales.sql"}},
   {"workspace": {"path": "/Workspace/Shared/orders.sql"}}
-]}
+]}"
 {
   "files": [
     {

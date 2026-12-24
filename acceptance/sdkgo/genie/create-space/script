@@ -1,0 +1,12 @@
+trace $CLI genie create-space "$TEST_DEFAULT_WAREHOUSE_ID" '{"version":1}' \
+    --title Sales --description "Order history"
+
+trace $CLI genie create-space --json '{
+  "warehouse_id": "warehouse",
+  "serialized_space": "{\"version\":2}",
+  "title": "Returns",
+  "parent_path": "/Workspace/Shared"
+}'
+
+title "Recorded requests"
+trace print_requests.py --get //genie

@@ -6,7 +6,7 @@ Created registered_models.model1
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> register_model_version main.default.mymodel
+>>> register_model_version "main.default.mymodel"
 1
 
 === The model update succeeds, setting the alias fails
@@ -76,7 +76,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] registered-models get main.default.mymodel --include-aliases
+>>> [CLI] registered-models get "main.default.mymodel" --include-aliases | alias_fields
 [
   {
     "alias_name": "champion",

@@ -1,5 +1,5 @@
 
->>> [CLI] account published-app-integration create --app-id power-bi --json {"token_access_policy": {"access_token_ttl_in_minutes": 60}}
+>>> [CLI] account published-app-integration create --app-id power-bi --json '{"token_access_policy": {"access_token_ttl_in_minutes": 60}}'
 {
   "integration_id": "integration-1"
 }

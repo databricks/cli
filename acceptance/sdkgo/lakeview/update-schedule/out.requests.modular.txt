@@ -1,5 +1,3 @@
-
->>> print_requests.py --get //lakeview
 {
   "method": "PUT",
   "path": "/api/2.0/lakeview/dashboards/[SALES_ID]/schedules/[DAILY_ID]",

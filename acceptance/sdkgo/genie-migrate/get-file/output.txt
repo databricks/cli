@@ -1,5 +1,5 @@
 
->>> [CLI] genie-migrate get-file projects/[SALES_ID]/files/[SALES_FILE_ID]
+>>> [CLI] genie-migrate get-file "projects/[SALES_ID]/files/[SALES_FILE_ID]"
 {
   "name": "projects/[SALES_ID]/files/[SALES_FILE_ID]",
   "source": {
@@ -10,7 +10,7 @@
   }
 }
 
->>> musterr [CLI] genie-migrate get-file projects/[SALES_ID]/files/missing
+>>> musterr [CLI] genie-migrate get-file "projects/[SALES_ID]/files/missing"
 Error: Resource geniemigrate.ProjectFile not found: projects/[SALES_ID]/files/missing
 
 === Recorded requests

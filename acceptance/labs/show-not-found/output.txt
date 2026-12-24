@@ -8,11 +8,11 @@ Folders:
  - cache: [TEST_TMP_DIR]/home/.databricks/labs/foo/cache
  - config: [TEST_TMP_DIR]/home/.databricks/labs/foo/config
 
->>> [CLI] labs show bar
+>>> musterr [CLI] labs show bar
 Error: not found: bar
 
->>> [CLI] labs show bar -o json
+>>> musterr [CLI] labs show bar -o json
 Error: not found: bar
 
->>> [CLI] labs show .
+>>> musterr [CLI] labs show .
 Error: not inside a labs project checkout

@@ -7,7 +7,7 @@ rm -f "$OUT_REQUESTS"
 {
     trace $CLI genie-migrate list --filter 'folder = "folders/123"' --page-size 1
     trace $CLI genie-migrate list --filter 'folder = "folders/456"'
-} &> out.list.$DATABRICKS_CLI_GO_SDK.txt
+} &> out.list.$DATABRICKS_CLI_GO_SDK.txt 9>&2
 
 title "Recorded requests"
 trace print_requests.py --get //migrations
