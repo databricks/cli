@@ -479,10 +479,19 @@ func TestChangedFaultLimit(t *testing.T) {
 }
 
 func TestGetsFaultRuns(t *testing.T) {
+	old := internal.FaultFlag
+	t.Cleanup(func() { internal.FaultFlag = old })
 	off := false
+
+	internal.FaultFlag = ""
 	assert.True(t, getsFaultRuns(internal.TestConfig{}, 1))
 	assert.False(t, getsFaultRuns(internal.TestConfig{}, 0))
 	assert.False(t, getsFaultRuns(internal.TestConfig{FaultInjection: &off}, 1))
+
+	// -fault gives every variant its fault run, whatever the count and config.
+	internal.FaultFlag = "POST /api/2.2/jobs/create #1 500"
+	assert.True(t, getsFaultRuns(internal.TestConfig{}, 0))
+	assert.True(t, getsFaultRuns(internal.TestConfig{FaultInjection: &off}, 0))
 }
 
 func TestCanFault(t *testing.T) {
