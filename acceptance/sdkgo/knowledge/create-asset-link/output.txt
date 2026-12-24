@@ -1,5 +1,6 @@
 
->>> [CLI] knowledge create-asset-link pages/[UUID][0]/asset-link-categories/SOURCE ASSET_TYPE_UC_TABLE [UUID][1] main.finance.sales
+>>> [CLI] knowledge create-asset-link "pages/[UUID][0]/asset-link-categories/SOURCE" ASSET_TYPE_UC_TABLE \
+    "[UUID][1]" main.finance.sales
 {
   "asset_id": "main.finance.sales",
   "asset_scope_id": "[UUID][1]",
@@ -10,7 +11,8 @@
 
 === The same target in the same category returns the original link
 
->>> [CLI] knowledge create-asset-link pages/[UUID][0]/asset-link-categories/SOURCE ASSET_TYPE_UC_TABLE [UUID][1] main.finance.sales
+>>> [CLI] knowledge create-asset-link "pages/[UUID][0]/asset-link-categories/SOURCE" ASSET_TYPE_UC_TABLE \
+    "[UUID][1]" main.finance.sales
 {
   "asset_id": "main.finance.sales",
   "asset_scope_id": "[UUID][1]",
@@ -21,7 +23,8 @@
 
 === The same target in a different category creates a new link
 
->>> [CLI] knowledge create-asset-link pages/[UUID][0]/asset-link-categories/RELATED_ASSETS ASSET_TYPE_UC_TABLE [UUID][1] main.finance.sales
+>>> [CLI] knowledge create-asset-link "pages/[UUID][0]/asset-link-categories/RELATED_ASSETS" \
+    ASSET_TYPE_UC_TABLE "[UUID][1]" main.finance.sales
 {
   "asset_id": "main.finance.sales",
   "asset_scope_id": "[UUID][1]",
@@ -30,7 +33,9 @@
   "name": "pages/[UUID][0]/asset-link-categories/RELATED_ASSETS/asset-links/[UUID][3]"
 }
 
->>> musterr [CLI] knowledge create-asset-link pages/[MISSING_ID]/asset-link-categories/SOURCE ASSET_TYPE_UC_TABLE [UUID][1] main.finance.sales
+>>> musterr [CLI] knowledge create-asset-link \
+    "pages/[MISSING_ID]/asset-link-categories/SOURCE" ASSET_TYPE_UC_TABLE \
+    "[UUID][1]" main.finance.sales
 Error: pages/[MISSING_ID] does not exist
 
 === Recorded requests

@@ -1,5 +1,7 @@
 
->>> [CLI] knowledge create-page --domain domains/finance --display-name Revenue --state PUBLISHED --description Total sales --body # Revenue --request-id [UUID][0]
+>>> [CLI] knowledge create-page --domain "domains/finance" --display-name Revenue \
+    --state PUBLISHED --description 'Total sales' --body '# Revenue' \
+    --request-id "[UUID][0]"
 {
   "body": "# Revenue",
   "create_time": "[TIMESTAMP]",
@@ -16,7 +18,8 @@
 
 === Retry with the same request ID
 
->>> [CLI] knowledge create-page --domain domains/finance --display-name Sales --request-id [UUID][0]
+>>> [CLI] knowledge create-page --domain "domains/finance" --display-name Sales \
+    --request-id "[UUID][0]"
 {
   "body": "# Revenue",
   "create_time": "[TIMESTAMP]",
@@ -33,13 +36,16 @@
 
 === A published title must be unique in its domain
 
->>> musterr [CLI] knowledge create-page --domain domains/finance --display-name Revenue --state PUBLISHED
+>>> musterr [CLI] knowledge create-page --domain "domains/finance" --display-name Revenue \
+    --state PUBLISHED
 Error: A published page named Revenue already exists in domains/finance
 
->>> [CLI] knowledge create-page --json {
+=== Synonyms are trimmed, deduplicated and sorted
+
+>>> [CLI] knowledge create-page --json '{
     "domain": "domains/finance", "display_name": "Profit",
     "synonyms": ["Net income", " Earnings ", "Earnings"]
-}
+}'
 {
   "create_time": "[TIMESTAMP]",
   "display_name": "Profit",

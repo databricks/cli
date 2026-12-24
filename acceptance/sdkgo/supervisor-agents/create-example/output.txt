@@ -1,8 +1,8 @@
 
->>> [CLI] supervisor-agents create-example supervisor-agents/[UUID][0] --json {
+>>> [CLI] supervisor-agents create-example "supervisor-agents/[UUID][0]" --json "{
     "question": "How many orders shipped?",
     "guidelines": ["Use the orders tool.", "Include the shipment date."]
-}
+}"
 {
   "example_id": "[UUID][1]",
   "guidelines": [
@@ -13,15 +13,17 @@
   "question": "How many orders shipped?"
 }
 
->>> musterr [CLI] supervisor-agents create-example supervisor-agents/[MISSING_ID] --json {
+>>> musterr [CLI] supervisor-agents create-example "supervisor-agents/[MISSING_ID]" \
+    --json "{
     "question": "How many orders shipped?",
     "guidelines": ["Use the orders tool.", "Include the shipment date."]
-}
+}"
 Error: supervisor-agents/[MISSING_ID] does not exist
 
 === Positional guidelines fail before the request is sent
 
->>> musterr [CLI] supervisor-agents create-example supervisor-agents/[UUID][0] How many orders shipped? Use the orders tool.
+>>> musterr [CLI] supervisor-agents create-example "supervisor-agents/[UUID][0]" \
+    'How many orders shipped?' 'Use the orders tool.'
 Error: invalid GUIDELINES: Use the orders tool.
 
 === Recorded requests

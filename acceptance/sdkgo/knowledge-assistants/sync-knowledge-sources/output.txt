@@ -1,7 +1,8 @@
 
->>> [CLI] knowledge-assistants sync-knowledge-sources knowledge-assistants/[UUID]
+>>> [CLI] knowledge-assistants sync-knowledge-sources "knowledge-assistants/[UUID]"
 
->>> musterr [CLI] knowledge-assistants sync-knowledge-sources knowledge-assistants/[MISSING_ID]
+>>> musterr [CLI] knowledge-assistants sync-knowledge-sources \
+    "knowledge-assistants/[MISSING_ID]"
 Error: knowledge-assistants/[MISSING_ID] does not exist
 
 === Only file-based sources have an ingestion cutoff after sync

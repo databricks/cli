@@ -1,5 +1,5 @@
 
->>> [CLI] supervisor-agents get-tool supervisor-agents/[UUID]/tools/orders
+>>> [CLI] supervisor-agents get-tool "supervisor-agents/[UUID]/tools/orders"
 {
   "description": "Look up orders.",
   "name": "supervisor-agents/[UUID]/tools/orders",
@@ -10,7 +10,7 @@
   }
 }
 
->>> musterr [CLI] supervisor-agents get-tool supervisor-agents/[UUID]/tools/missing
+>>> musterr [CLI] supervisor-agents get-tool "supervisor-agents/[UUID]/tools/missing"
 Error: supervisor-agents/[UUID]/tools/missing does not exist
 
 === Recorded requests

@@ -1,5 +1,6 @@
 
->>> [CLI] knowledge-assistants create-knowledge-assistant HR Answer HR questions. --instructions Cite the handbook.
+>>> [CLI] knowledge-assistants create-knowledge-assistant HR 'Answer HR questions.' \
+    --instructions 'Cite the handbook.'
 {
   "create_time": "[TIMESTAMP]",
   "creator": "[USERNAME]",
@@ -10,7 +11,7 @@
   "state": "ACTIVE"
 }
 
->>> musterr [CLI] knowledge-assistants create-knowledge-assistant HR Another assistant
+>>> musterr [CLI] knowledge-assistants create-knowledge-assistant HR 'Another assistant'
 Error: Knowledge Assistant HR already exists
 
 === Recorded requests

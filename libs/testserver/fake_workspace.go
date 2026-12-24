@@ -364,9 +364,12 @@ type FakeWorkspace struct {
 	// MarketplaceAnalyticsDashboard is the provider analytics dashboard, nil until created.
 	MarketplaceAnalyticsDashboard *marketplace.ListProviderAnalyticsDashboardResponse
 
-	KnowledgePages      map[string]*fakeKnowledgePage
+	// KnowledgePages uses bare page IDs. Links use full resource names.
+	KnowledgePages map[string]*fakeKnowledgePage
+	// KnowledgeAssistants uses bare IDs. Examples and sources use full resource names.
 	KnowledgeAssistants map[string]*fakeKnowledgeAssistant
-	SupervisorAgents    map[string]*fakeSupervisorAgent
+	// SupervisorAgents uses bare IDs. Examples and tools use full resource names.
+	SupervisorAgents map[string]*fakeSupervisorAgent
 
 	// CustomLlms holds the custom LLMs of Agent Bricks, keyed by ID.
 	CustomLlms map[string]agentbricks.CustomLlm

@@ -1,5 +1,5 @@
 
->>> [CLI] supervisor-agents get-supervisor-agent supervisor-agents/[UUID]
+>>> [CLI] supervisor-agents get-supervisor-agent "supervisor-agents/[UUID]"
 {
   "create_time": "[TIMESTAMP]",
   "creator": "[USERNAME]",
@@ -10,7 +10,7 @@
   "supervisor_agent_id": "[UUID]"
 }
 
->>> musterr [CLI] supervisor-agents get-supervisor-agent supervisor-agents/[MISSING_ID]
+>>> musterr [CLI] supervisor-agents get-supervisor-agent "supervisor-agents/[MISSING_ID]"
 Error: supervisor-agents/[MISSING_ID] does not exist
 
 === Recorded requests

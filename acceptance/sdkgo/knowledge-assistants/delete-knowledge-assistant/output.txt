@@ -1,7 +1,7 @@
 
->>> [CLI] knowledge-assistants delete-knowledge-assistant knowledge-assistants/[UUID]
+>>> [CLI] knowledge-assistants delete-knowledge-assistant "knowledge-assistants/[UUID]"
 
->>> musterr [CLI] knowledge-assistants delete-knowledge-assistant knowledge-assistants/[UUID]
+>>> musterr [CLI] knowledge-assistants delete-knowledge-assistant "knowledge-assistants/[UUID]"
 Error: knowledge-assistants/[UUID] does not exist
 
 === Recorded requests

@@ -1,5 +1,5 @@
 
->>> [CLI] supervisor-agents list-examples supervisor-agents/[UUID][0] --page-size 1
+>>> [CLI] supervisor-agents list-examples "supervisor-agents/[UUID][0]" --page-size 1
 [
   {
     "example_id": "[UUID][1]",
@@ -20,7 +20,7 @@
   }
 ]
 
->>> musterr [CLI] supervisor-agents list-examples supervisor-agents/[MISSING_ID]
+>>> musterr [CLI] supervisor-agents list-examples "supervisor-agents/[MISSING_ID]"
 Error: supervisor-agents/[MISSING_ID] does not exist
 
 === Recorded requests

@@ -1,7 +1,7 @@
 
->>> [CLI] knowledge delete-page pages/[UUID]
+>>> [CLI] knowledge delete-page "pages/[UUID]"
 
->>> musterr [CLI] knowledge delete-page pages/[UUID]
+>>> musterr [CLI] knowledge delete-page "pages/[UUID]"
 Error: pages/[UUID] does not exist
 
 === Recorded requests

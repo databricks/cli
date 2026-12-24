@@ -1,5 +1,5 @@
 
->>> [CLI] knowledge-assistants list-knowledge-sources knowledge-assistants/[UUID][0] --page-size 1
+>>> [CLI] knowledge-assistants list-knowledge-sources "knowledge-assistants/[UUID][0]" --page-size 1
 [
   {
     "create_time": "[TIMESTAMP]",
@@ -29,7 +29,8 @@
   }
 ]
 
->>> musterr [CLI] knowledge-assistants list-knowledge-sources knowledge-assistants/[MISSING_ID]
+>>> musterr [CLI] knowledge-assistants list-knowledge-sources \
+    "knowledge-assistants/[MISSING_ID]"
 Error: knowledge-assistants/[MISSING_ID] does not exist
 
 === Recorded requests

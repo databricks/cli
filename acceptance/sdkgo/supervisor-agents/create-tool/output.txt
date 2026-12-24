@@ -1,8 +1,8 @@
 
->>> [CLI] supervisor-agents create-tool supervisor-agents/[UUID] orders --json {
+>>> [CLI] supervisor-agents create-tool "supervisor-agents/[UUID]" orders --json "{
     "tool_type": "uc_function", "uc_function": {"name": "main.sales.orders"},
     "description": "Look up orders."
-}
+}"
 {
   "description": "Look up orders.",
   "name": "supervisor-agents/[UUID]/tools/orders",
@@ -13,19 +13,19 @@
   }
 }
 
->>> musterr [CLI] supervisor-agents create-tool supervisor-agents/[UUID] orders --json {
+>>> musterr [CLI] supervisor-agents create-tool "supervisor-agents/[UUID]" orders --json "{
     "tool_type": "uc_function", "uc_function": {"name": "main.sales.orders"},
     "description": "Look up orders."
-}
+}"
 Error: supervisor-agents/[UUID]/tools/orders already exists
 
->>> musterr [CLI] supervisor-agents create-tool supervisor-agents/[UUID] lookup uc_function
+>>> musterr [CLI] supervisor-agents create-tool "supervisor-agents/[UUID]" lookup uc_function
 Error: provide the specification matching tool_type
 
->>> [CLI] supervisor-agents create-tool supervisor-agents/[UUID] revenue --json {
+>>> [CLI] supervisor-agents create-tool "supervisor-agents/[UUID]" revenue --json '{
     "tool_type": "genie_space",
     "genie_space": {"id": "01ef123456789abcde0123456789abcd"}
-}
+}'
 {
   "genie_space": {
     "id": "01ef123456789abcde0123456789abcd"

@@ -1,5 +1,5 @@
 
->>> [CLI] knowledge-assistants get-example knowledge-assistants/[UUID][0]/examples/[UUID][1]
+>>> [CLI] knowledge-assistants get-example "knowledge-assistants/[UUID][0]/examples/[UUID][1]"
 {
   "create_time": "[TIMESTAMP]",
   "example_id": "[UUID][1]",
@@ -8,7 +8,7 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> musterr [CLI] knowledge-assistants get-example knowledge-assistants/[UUID][0]/examples/[MISSING_ID]
+>>> musterr [CLI] knowledge-assistants get-example "knowledge-assistants/[UUID][0]/examples/[MISSING_ID]"
 Error: knowledge-assistants/[UUID][0]/examples/[MISSING_ID] does not exist
 
 === Recorded requests

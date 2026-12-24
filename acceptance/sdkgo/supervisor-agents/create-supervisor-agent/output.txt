@@ -1,5 +1,6 @@
 
->>> [CLI] supervisor-agents create-supervisor-agent Sales --description Sales support --instructions Route questions by topic.
+>>> [CLI] supervisor-agents create-supervisor-agent Sales --description 'Sales support' \
+    --instructions 'Route questions by topic.'
 {
   "create_time": "[TIMESTAMP]",
   "creator": "[USERNAME]",

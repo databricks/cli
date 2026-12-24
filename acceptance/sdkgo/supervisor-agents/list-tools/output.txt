@@ -1,5 +1,5 @@
 
->>> [CLI] supervisor-agents list-tools supervisor-agents/[UUID] --page-size 1
+>>> [CLI] supervisor-agents list-tools "supervisor-agents/[UUID]" --page-size 1
 [
   {
     "app": {
@@ -20,7 +20,7 @@
   }
 ]
 
->>> musterr [CLI] supervisor-agents list-tools supervisor-agents/[MISSING_ID]
+>>> musterr [CLI] supervisor-agents list-tools "supervisor-agents/[MISSING_ID]"
 Error: supervisor-agents/[MISSING_ID] does not exist
 
 === Recorded requests

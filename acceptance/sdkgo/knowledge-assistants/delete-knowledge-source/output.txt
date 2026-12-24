@@ -1,7 +1,7 @@
 
->>> [CLI] knowledge-assistants delete-knowledge-source knowledge-assistants/[UUID][0]/knowledge-sources/[UUID][1]
+>>> [CLI] knowledge-assistants delete-knowledge-source "knowledge-assistants/[UUID][0]/knowledge-sources/[UUID][1]"
 
->>> musterr [CLI] knowledge-assistants delete-knowledge-source knowledge-assistants/[UUID][0]/knowledge-sources/[UUID][1]
+>>> musterr [CLI] knowledge-assistants delete-knowledge-source "knowledge-assistants/[UUID][0]/knowledge-sources/[UUID][1]"
 Error: knowledge-assistants/[UUID][0]/knowledge-sources/[UUID][1] does not exist
 
 === Recorded requests
