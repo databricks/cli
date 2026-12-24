@@ -1,14 +1,23 @@
+$CLI database create-database-instance inventory --no-wait --capacity CU_2 > LOG.other
 rm -f "$OUT_REQUESTS"
 
 trace $CLI database create-database-table main.public.orders \
     --database-instance-name orders --logical-database-name sales
 
-title "A duplicate table"
-trace musterr $CLI database create-database-table --json '{
+title "The same table again"
+trace $CLI database create-database-table --json '{
   "name": "main.public.orders",
   "database_instance_name": "orders",
   "logical_database_name": "sales"
 }'
+
+title "The same name from another logical database"
+trace musterr $CLI database create-database-table main.public.orders \
+    --database-instance-name orders --logical-database-name returns
+
+title "The same name from another instance"
+trace musterr $CLI database create-database-table main.public.orders \
+    --database-instance-name inventory --logical-database-name sales
 
 title "A table without its logical database"
 trace musterr $CLI database create-database-table main.public.items \

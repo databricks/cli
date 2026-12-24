@@ -1,0 +1,11 @@
+setup_parser
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakewatch create-parser-version "$PARSER" 'fields: [action, user]' \
+  --description "Add user"
+trace $CLI lakewatch create-parser-version "$PARSER" \
+  --json '{"spec": "fields: [action, user, time]", "description": "Add time"}'
+trace musterr $CLI lakewatch create-parser-version parsers/missing 'fields: [action]'
+
+title "Recorded requests"
+trace print_requests.py --get //lakewatch
