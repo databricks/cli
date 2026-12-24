@@ -9,6 +9,13 @@ sync:
     - "**/*.tgz"
     - "**/*.whl"
 
+# An artifact file that no task references is uploaded too, so it collides as well.
+artifacts:
+  extra:
+    build: "true"
+    files:
+      - source: c/code.tgz
+
 resources:
   jobs:
     job:

@@ -20,8 +20,9 @@ type LibLocationMap map[string][]libraries.LocationToUpdate
 
 // resolveLibraries runs variable resolution, glob expansion, path rewriting,
 // and wheel-task transformation to produce the local→remote upload map.
-// extra mutators are applied after CheckForSameNameLibraries and before
-// ReplaceWithRemotePath; Build passes SwitchToPatchedWheels() there.
+// extra mutators are applied after ExpandGlobReferences and before
+// ReplaceWithRemotePath, which rejects two different files with one name; Build
+// passes SwitchToPatchedWheels() there.
 func resolveLibraries(ctx context.Context, b *bundle.Bundle, extra ...bundle.Mutator) LibLocationMap {
 	mutators := make([]bundle.Mutator, 0, 4+len(extra))
 	mutators = append(mutators,
@@ -32,12 +33,9 @@ func resolveLibraries(ctx context.Context, b *bundle.Bundle, extra ...bundle.Mut
 			"artifacts",
 		),
 
-		// libraries.CheckForSameNameLibraries() needs to be run after we expand glob references so we
-		// know what are the actual library paths.
 		// libraries.ExpandGlobReferences() has to be run after the libraries are built and thus this
 		// mutator is part of the deploy step rather than validate.
 		libraries.ExpandGlobReferences(),
-		libraries.CheckForSameNameLibraries(),
 	)
 	mutators = append(mutators, extra...)
 	bundle.ApplySeqContext(ctx, b, mutators...)

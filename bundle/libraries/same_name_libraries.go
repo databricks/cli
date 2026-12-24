@@ -1,8 +1,8 @@
 package libraries
 
 import (
-	"context"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,8 +12,6 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
-
-type checkForSameNameLibraries struct{}
 
 type libraryPattern struct {
 	pattern dyn.Pattern
@@ -37,94 +35,80 @@ var patterns = []libraryPattern{
 	{forEachAiRuntimeCodeSourcePattern, IsLibraryLocal},
 }
 
-type libData struct {
-	// localPath is the file the upload reads, so that two spellings of one file are not
-	// a duplicate: code_source_path reaches this check as written (./a/code.tgz and
-	// a/code.tgz), and wheels that differ only in their pip extras are one file.
-	localPath  string
-	fullPath   string
-	locations  []diag.Location
-	paths      []*structpath.PathNode
-	otherPaths []string
-}
+// checkSameNameUploads reports the local files that the upload would write to the same
+// remote path. Every file goes to <upload path>/<file name>, so two different files with
+// one name overwrite each other and the resources that use them get the wrong one.
+//
+// libs is the upload list from collectLocalLibraries: it is checked after glob expansion
+// and the switch to patched wheels, so it holds the files the upload writes, including
+// artifact files that no resource references. Two keys that are the same file (one
+// reached through a symlink, or spelled in another case on a case-insensitive file
+// system) are uploaded once and are not a duplicate.
+func checkSameNameUploads(b *bundle.Bundle, libs map[string][]LocationToUpdate) diag.Diagnostics {
+	byName := make(map[string][]string)
+	for _, source := range slices.Sorted(maps.Keys(libs)) {
+		name := filepath.Base(source)
+		if slices.ContainsFunc(byName[name], func(other string) bool { return sameFile(other, source) }) {
+			continue
+		}
+		byName[name] = append(byName[name], source)
+	}
 
-func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
-	libs := make(map[string]*libData)
-
-	err := b.Config.Mutate(func(rootConfig dyn.Value) (dyn.Value, error) {
-		var err error
-		for _, p := range patterns {
-			rootConfig, err = dyn.MapByPattern(rootConfig, p.pattern, func(dp dyn.Path, libraryValue dyn.Value) (dyn.Value, error) {
-				libPath, ok := libraryValue.AsString()
-				if !ok {
-					return libraryValue, nil
-				}
-
-				// If not local library, skip the check
-				if !p.isLocal(libPath) {
-					return libraryValue, nil
-				}
-
-				localPath, _ := localLibraryFile(b, libPath)
-				lib := filepath.Base(localPath)
-				// If the same basename was seen already but full path is different
-				// then it's a duplicate. Add the location to the location list.
-				lp, ok := libs[lib]
-				if !ok {
-					libs[lib] = &libData{
-						localPath:  localPath,
-						fullPath:   libPath,
-						locations:  []diag.Location{libraryValue.Location()},
-						paths:      dyn.ToStructPaths(dp),
-						otherPaths: []string{},
-					}
-				} else if lp.localPath != localPath {
-					lp.locations = append(lp.locations, libraryValue.Location())
-					lp.paths = append(lp.paths, dyn.ToStructPath(dp))
-					lp.otherPaths = append(lp.otherPaths, libPath)
-				}
-
-				return libraryValue, nil
-			})
-			if err != nil {
-				return dyn.InvalidValue, err
-			}
+	for _, name := range slices.Sorted(maps.Keys(byName)) {
+		sources := byName[name]
+		if len(sources) < 2 {
+			continue
 		}
-
-		if err != nil {
-			return dyn.InvalidValue, err
+		var shown []string
+		var locations []diag.Location
+		var paths []*structpath.PathNode
+		for _, source := range sources {
+			shown = append(shown, displayLibraryPath(b, source))
+			first := libs[source][0]
+			locations = append(locations, first.location)
+			paths = append(paths, dyn.ToStructPath(configPathOfSource(first.configPath)))
 		}
-
-		return rootConfig, nil
-	})
-
-	// Iterate over all the libraries and check if there are any duplicates.
-	// Duplicates will have more than one location.
-	// If there are duplicates, add a diagnostic.
-	for _, lib := range slices.Sorted(maps.Keys(libs)) {
-		lv := libs[lib]
-		if len(lv.locations) > 1 {
-			diags = append(diags, diag.Diagnostic{
-				Severity:  diag.Error,
-				Summary:   "Duplicate local library names: " + lib,
-				Detail:    "Local library names must be unique but found libraries with the same name: " + filepath.ToSlash(lv.fullPath) + ", " + filepath.ToSlash(strings.Join(lv.otherPaths, ", ")),
-				Locations: lv.locations,
-				Paths:     lv.paths,
-			})
-		}
+		diags = append(diags, diag.Diagnostic{
+			Severity:  diag.Error,
+			Summary:   "Duplicate local library names: " + name,
+			Detail:    "Local library names must be unique but found libraries with the same name: " + strings.Join(shown, ", "),
+			Locations: locations,
+			Paths:     paths,
+		})
 	}
-	if err != nil {
-		diags = diags.Extend(diag.FromErr(err))
-	}
-
 	return diags
 }
 
-func (c checkForSameNameLibraries) Name() string {
-	return "CheckForSameNameLibraries"
+// sameFile reports whether a and b name one file. A file that can't be read is compared
+// by name only; the upload reports the error when it opens it.
+func sameFile(a, b string) bool {
+	ai, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	bi, err := os.Stat(b)
+	if err != nil {
+		return false
+	}
+	return os.SameFile(ai, bi)
 }
 
-func CheckForSameNameLibraries() bundle.Mutator {
-	return checkForSameNameLibraries{}
+// displayLibraryPath returns source relative to the sync root, as the configuration names it.
+func displayLibraryPath(b *bundle.Bundle, source string) string {
+	rel, err := filepath.Rel(b.SyncRootPath, source)
+	if err != nil {
+		return filepath.ToSlash(source)
+	}
+	return filepath.ToSlash(rel)
+}
+
+// configPathOfSource returns the configuration field that names a library. For an
+// artifact file, collectLocalLibraries records the remote_path field it sets, and the
+// file is named by the source field next to it.
+func configPathOfSource(p dyn.Path) dyn.Path {
+	if len(p) > 0 && p[len(p)-1].Key() == "remote_path" {
+		return append(slices.Clone(p[:len(p)-1]), dyn.Key("source"))
+	}
+	return p
 }

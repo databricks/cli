@@ -103,6 +103,11 @@ func ReplaceWithRemotePath(ctx context.Context, b *bundle.Bundle) (map[string][]
 		return nil, diag.FromErr(err)
 	}
 
+	diags = diags.Extend(checkSameNameUploads(b, libs))
+	if diags.HasError() {
+		return nil, diags
+	}
+
 	sources := slices.Sorted(maps.Keys(libs))
 
 	// Update all the config paths to point to the uploaded location
