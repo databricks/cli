@@ -900,8 +900,8 @@ jobs.*.name : Tmpl
 # Go apply_presets.go:72-74 copies the preset over a 0, and resource_mutator.go:66 then defaults a field that is
 # still not set to 1: a preset written as 0 (a later file may write it over an earlier value) is no preset
 jobs.*.max_concurrent_runs : int?
-  default   (presets.jobs_max_concurrent_runs ?? 0) != 0 ? presets.jobs_max_concurrent_runs : 1   python: skip
-  rewrite   presets.jobs_max_concurrent_runs    when value == 0 && is_present(presets.jobs_max_concurrent_runs)  python: skip
+  default   first_nonzero(presets.jobs_max_concurrent_runs, 1)   python: skip
+  rewrite   first_nonzero(value, presets.jobs_max_concurrent_runs, 0)   python: skip
 # Go sets this default on the tree by key (set_default.go:39-42), after the target is merged in: a job whose file
 # wrote `queue:` with no value has the key, and gets no queue (N7), whether the key is written in the job or in
 # its section of the selected target (testdata/101, 131).

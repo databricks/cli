@@ -41,6 +41,18 @@ func Or[T any](a, b Opt[T]) Opt[T] {
 	return b
 }
 
+// FirstNonzero is first_nonzero(xs...): the first value that is set and not the zero value of its
+// type, else the last one.
+func FirstNonzero[T comparable](xs ...Opt[T]) Opt[T] {
+	var zero T
+	for _, x := range xs[:len(xs)-1] {
+		if x.Ok && x.V != zero {
+			return x
+		}
+	}
+	return xs[len(xs)-1]
+}
+
 // Truthy is the condition of ?: and of the boolean operators. Absent is false.
 func Truthy(b Opt[bool]) bool { return b.Ok && b.V }
 

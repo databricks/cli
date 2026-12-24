@@ -232,7 +232,7 @@ value in its place.
 `is_present has_ref is_pure_ref refs segments len keys values flag env under is_abs rel abs dir base
 slash read exists stat glob to_json is_map is_list is_string contains starts_with ends_with
 matches lower upper split join base64 satisfies min max sort unique cluster_get type_of
-first_present count sum is_kind path_of`
+first_present first_nonzero count sum is_kind path_of`
 
 Meaning where not obvious:
 
@@ -278,6 +278,8 @@ Meaning where not obvious:
   (the header, in the comment syntax of the language). `read(p)` file content. `glob(p)` sorted matches.
 - `is_kind(x, k)` k one of `string bool int float map list`.
 - `first_present(a, b, ...)` first argument that is set.
+- `first_nonzero(a, b, ...)` the first argument that is present and not 0; the last argument when none is.
+  Of numbers only: `first_nonzero(presets.jobs_max_concurrent_runs, 1)`, `first_nonzero(value, 0)`.
 
 Lists, maps and text:
 
@@ -394,7 +396,8 @@ What a builtin does where the Go code it stands for leaves no choice.
 3. `list_by_name(kind, name)` (effect): ids of objects of kind with exactly that name, as the resolver of that kind matches (bundle/config/variable/resolve_*.go): cluster: ClusterSources api and ui, cluster_name equal, cluster_id; job: settings name equal, job_id; service_principal: displayName eq filter, application_id; metastore: name equal, metastore_id; notification_destination: display name equal, id; dashboard: ListAll, name equal, id; alert, query, warehouse, pipeline, cluster_policy, instance_pool: SDK GetBy helpers (exact name, the id field); usage_policy: usagepolicy.ResolveIDByName (server partial match, then policy_name equal ignoring case after trimming both sides, policy_id). Note: `list_by_name` returns all matches; lookup decides the failure (service_principal takes the first).
 4. `strip_marks(s)`: NFC(remove(Mn, NFD(s))). libs/textutil/transform.go NormalizeMarks is transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC). The NFC step changes the count of "_" for non-Latin1 output (for example Hangul), so it is not optional.
 5. `version(s)`: split s on "."; take the longest prefix of components that are all decimal digits; the result is a list of their integers. version("13.3.x-scala2.12") = [13, 3]; version("12.2-scala2.12") = [12]. Lists compare element-wise with the longer list greater on a tie (Go semver of "vX.Y" uses only two parts; the spec uses this list form).
-6. `first_present(a, b, ...)` is the first argument that is set (not absent).
+6. `first_present(a, b, ...)` is the first argument that is set (not absent). `first_nonzero(a, b, ...)` is the first argument that is set and is
+   not the number 0, else the last argument, whatever it is; the arguments after the one it returns are not evaluated.
 7. `ref_sites(prefix)`: segment-boundary match (`variables.X` does not match `variables.XY`); `var.X` counts as `variables.X.value` (dynvar.VariableName, libs/dyn/dynvar/ref.go:198-209).
 8. `valid_glob(s)`: true when pathlib.Match(s, "") returns no error (path.Match syntax; Go checks the joined, cleaned, relative pattern: resolve_job_run_file_triggers.go validateFileTriggerPattern).
 9. `from_json(s)`: parsed JSON; the JSON literal null is absent (not a failure); a failure when s is not JSON. `from_json(absent)` is a failure, so callers test is_present first. The keys of an object keep their order; a number that is an int64 is an int, any other a float (`1.0` is a float), as libs/dyn/jsonloader reads it. The reason of a failure is `error decoding JSON at <file>:<line>:<column>: <text of the decoder>`; text after the value is `unexpected additional content`.

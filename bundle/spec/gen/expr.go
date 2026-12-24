@@ -854,6 +854,27 @@ func (c *compiler) call(x *dspec.Call, sc *scope) (val, error) {
 			ty = t
 		}
 		return val{opt: e, ty: ty}, nil
+	case "first_nonzero":
+		// first_nonzero(a, b, ...): the first number that is set and not 0, else the last argument
+		if len(args) < 2 {
+			return val{}, errors.New("first_nonzero needs two arguments or more")
+		}
+		ty := args[0].ty
+		for _, a := range args[1:] {
+			t, err := unify(ty, a.ty)
+			if err != nil {
+				return val{}, err
+			}
+			ty = t
+		}
+		if ty != "int64" && ty != "float64" {
+			return val{}, fmt.Errorf("first_nonzero of %s: numbers only", ty)
+		}
+		parts := make([]string, len(args))
+		for i, a := range args {
+			parts[i] = c.convTo(a, ty)
+		}
+		return val{opt: "rt.FirstNonzero(" + strings.Join(parts, ", ") + ")", ty: ty}, nil
 	case "sort":
 		if err := need(1); err != nil {
 			return val{}, err

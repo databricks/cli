@@ -2787,11 +2787,9 @@ func (s *state) rule_artifacts_x_path(k0 rt.Opt[string], ck0 *config.Artifact, m
 
 func (s *state) rule_resources_jobs_x_max_concurrent_runs(k0 rt.Opt[string], ck0 *resources.Job, mk0 *JobMeta) {
 	if !s.getResourcesJobsMaxConcurrentRunsIn3(ck0, mk0).Ok {
-		s.setDResourcesJobsMaxConcurrentRunsIn3(ck0, mk0, rt.Cond(rt.Truthy(rt.Ne(rt.Or(s.getPresetsJobsMaxConcurrentRuns(), rt.Some(int64(0))), rt.Some(int64(0)))), s.getPresetsJobsMaxConcurrentRuns(), rt.Some(int64(1))))
+		s.setDResourcesJobsMaxConcurrentRunsIn3(ck0, mk0, rt.FirstNonzero(s.getPresetsJobsMaxConcurrentRuns(), rt.Some(int64(1))))
 	}
-	if rt.Truthy(rt.Eq(s.getResourcesJobsMaxConcurrentRunsIn3(ck0, mk0), rt.Some(int64(0)))) && s.hasPresetsJobsMaxConcurrentRuns() {
-		s.setResourcesJobsMaxConcurrentRunsIn3(ck0, mk0, s.getPresetsJobsMaxConcurrentRuns())
-	}
+	s.setResourcesJobsMaxConcurrentRunsIn3(ck0, mk0, rt.FirstNonzero(s.getResourcesJobsMaxConcurrentRunsIn3(ck0, mk0), s.getPresetsJobsMaxConcurrentRuns(), rt.Some(int64(0))))
 }
 
 func (s *state) rule_resources_jobs_x_queue(k0 rt.Opt[string], ck0 *resources.Job, mk0 *JobMeta) {
@@ -48954,20 +48952,6 @@ func (s *state) getResourcesJobsMaxConcurrentRunsIn3(ac *resources.Job, am *JobM
 		return rt.Opt[int64]{}
 	}
 	return rt.Some(int64(c0.JobSettings.MaxConcurrentRuns))
-}
-
-func (s *state) hasPresetsJobsMaxConcurrentRuns() bool {
-	c0, m0 := s.cfg, s.root
-	c1 := &c0.Presets
-	m2 := m0.PresetsMeta
-	if m2 == nil {
-		return false
-	}
-	if m2.F[fPresets_JobsMaxConcurrentRuns].Pres() != Set {
-		return false
-	}
-	_ = c1
-	return true
 }
 
 func (s *state) setResourcesJobsMaxConcurrentRunsIn3(ac *resources.Job, am *JobMeta, v rt.Opt[int64]) {

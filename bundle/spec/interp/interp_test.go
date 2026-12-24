@@ -113,6 +113,11 @@ func TestExpressionOperators(t *testing.T) {
 		`reason(fail("boom"))`:             Str("boom"),
 		`is_present(absent)`:               Bool(false),
 		`first_present(absent, absent)`:    Abs,
+		`first_nonzero(absent, 0, 4, 1)`:   Int(4),
+		`first_nonzero(0, absent, 1)`:      Int(1),
+		`first_nonzero(0, absent)`:         Abs,
+		`first_nonzero(3, fail("boom"))`:   Int(3),
+		`first_nonzero(0.0, 2.5, 1)`:       Float(2.5),
 	}
 	for src, want := range cases {
 		got := eval(t, it, src)

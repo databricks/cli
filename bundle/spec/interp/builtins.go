@@ -80,10 +80,10 @@ func strArg(v *Value) (string, bool) {
 func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 	args := make([]*Value, len(argExprs))
 	// The first-set and path-of arguments are not evaluated eagerly; every other builtin is strict.
-	if name != "first_present" && name != "is_present" && name != "failed" && name != "reason" && name != "fail" {
+	if name != "first_present" && name != "first_nonzero" && name != "is_present" && name != "failed" && name != "reason" && name != "fail" {
 		for i, a := range argExprs {
 			args[i] = c.eval(a)
-			if args[i].IsFail() && name != "first_present" {
+			if args[i].IsFail() {
 				return args[i]
 			}
 		}
@@ -123,6 +123,14 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 				return v
 			}
 			if v.IsSet() {
+				return v
+			}
+		}
+		return Abs
+	case "first_nonzero":
+		for i, a := range argExprs {
+			v := c.eval(a)
+			if v.IsFail() || i == len(argExprs)-1 || v.IsSet() && !isZeroNumber(v) {
 				return v
 			}
 		}
@@ -408,6 +416,17 @@ func (in *Interp) builtin(c *ctx, name string, argExprs []dspec.Expr) *Value {
 	// The builtins that need the workspace or run a command (cluster_get, list_by_name, script_exit)
 	// end here: the harness has no fake for them.
 	return Fail(unsupported + "builtin " + name)
+}
+
+// isZeroNumber reports whether v is the number 0 (an int or a float).
+func isZeroNumber(v *Value) bool {
+	switch n := v.V.(type) {
+	case int64:
+		return v.K == scalar && n == 0
+	case float64:
+		return v.K == scalar && n == 0
+	}
+	return false
 }
 
 // strOf reads a string or the text of a scalar; "" otherwise. Builtins over strings treat an absent
