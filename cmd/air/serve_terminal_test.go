@@ -5,6 +5,7 @@ import (
 	"context"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -53,7 +54,18 @@ func TestServeWaitSpinnerOnATerminal(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv, _ := serveServer(t, newFakeEndpoints(t, tt.endpoint), commandMLmodel)
+			endpoints := newFakeEndpoints(t, tt.endpoint)
+			// The endpoint answers once the spinner has drawn a frame, so a notice from
+			// the first poll always comes after it, as it does when a poll is slow.
+			drawn := make(chan struct{})
+			closeDrawn := sync.OnceFunc(func() { close(drawn) })
+			endpoints.onRead = func(int) {
+				select {
+				case <-drawn:
+				case <-time.After(10 * time.Second):
+				}
+			}
+			srv, _ := serveServer(t, endpoints, commandMLmodel)
 			cfg := writeConfigFile(t, "serve.yaml", minimalServeConfig)
 			// The endpoint never finishes its update, so the wait ends on --timeout.
 			prog := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
@@ -61,6 +73,9 @@ func TestServeWaitSpinnerOnATerminal(t *testing.T) {
 				_ = runModelCmdIn(t, ctx, newServeCommand(), flags.OutputText, &stdout, srv.URL, "file", cfg, "watch", "true", "timeout", "2s")
 				return struct{}{}, nil
 			})
+			t.Cleanup(closeDrawn)
+			prog.WaitForOrExit("00:00")
+			closeDrawn()
 			prog.WaitForOrExit(tt.wait)
 			if tt.notice != "" {
 				require.True(t, prog.WaitForOrExit(tt.notice), "notice never appeared; screen:\n%s", prog.Snapshot().Text())
