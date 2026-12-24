@@ -1,0 +1,45 @@
+# Inherited MSYS_NO_PATHCONV breaks bare python helpers on Windows; this test doesn't need it.
+unset MSYS_NO_PATHCONV
+envsubst '$UNIQUE_NAME $TEST_DEFAULT_WAREHOUSE_ID' < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# Replaces the content of dashboard $1 outside the bundle, like an edit in the UI, and waits
+# until a read returns the edit: the first read after an update can return the old content.
+edit_remotely() {
+    $CLI lakeview update "$1" --serialized-dashboard '{"pages":[{"name":"ui","displayName":"Edited in the UI"}]}' --warehouse-id "$TEST_DEFAULT_WAREHOUSE_ID" > LOG.remote-update
+    retry --until "Edited in the UI" $CLI lakeview get "$1" >> LOG.remote-update
+}
+
+dashboard_fields() {
+    jq '{lifecycle_state, pages: [.serialized_dashboard | fromjson | .pages[]?.displayName]}'
+}
+
+trace $CLI bundle deploy
+FIRST_ID=$($CLI bundle summary --output json | jq -r '.resources.dashboards.my_dashboard.id')
+add_repl "$FIRST_ID" FIRST_DASHBOARD_ID
+
+title "A saved plan that recreates a dashboard edited before planning is refused"
+edit_remotely "$FIRST_ID"
+trace update_file.py databricks.yml folder-one folder-two
+trace $CLI bundle plan -o json > plan.json
+trace musterr $CLI bundle deploy --plan plan.json --auto-approve
+trace $CLI lakeview get "$FIRST_ID" | dashboard_fields
+
+title "Accept the edit with --force: the dashboard is recreated under the new path"
+trace $CLI bundle deploy --force --auto-approve
+SECOND_ID=$($CLI bundle summary --output json | jq -r '.resources.dashboards.my_dashboard.id')
+add_repl "$SECOND_ID" SECOND_DASHBOARD_ID
+
+title "A saved plan that recreates a dashboard edited after planning trashes the edit without --force"
+trace update_file.py databricks.yml folder-two folder-three
+trace $CLI bundle plan -o json > plan.json
+edit_remotely "$SECOND_ID"
+trace $CLI lakeview get "$SECOND_ID" | dashboard_fields
+trace $CLI bundle deploy --plan plan.json --auto-approve
+trace $CLI lakeview get "$SECOND_ID" | jq '{lifecycle_state}'
+trace $CLI bundle plan

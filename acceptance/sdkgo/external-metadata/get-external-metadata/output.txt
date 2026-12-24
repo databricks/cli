@@ -1,0 +1,29 @@
+
+>>> [CLI] external-metadata get-external-metadata orders
+{
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "entity_type": "TABLE",
+  "id": "[UUID][0]",
+  "metastore_id": "[UUID][1]",
+  "name": "orders",
+  "owner": "[USERNAME]",
+  "system_type": "POSTGRESQL",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] external-metadata get-external-metadata missing
+Error: External metadata 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //external-metadata
+{
+  "method": "GET",
+  "path": "/api/2.0/lineage-tracking/external-metadata/orders"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lineage-tracking/external-metadata/missing"
+}

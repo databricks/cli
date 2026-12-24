@@ -1,0 +1,22 @@
+
+>>> [CLI] shares refresh-global-distribution shares/sales
+{
+  "accepted": true
+}
+
+>>> musterr [CLI] shares refresh-global-distribution shares/missing
+Error: Share 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //shares
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/shares/sales/refresh-global-distribution",
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/shares/missing/refresh-global-distribution",
+  "body": {}
+}

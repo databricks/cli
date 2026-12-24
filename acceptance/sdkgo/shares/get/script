@@ -1,0 +1,10 @@
+$CLI shares create sales --comment "Monthly sales" > LOG.create
+$CLI shares update sales --json "$ADD_TABLES" > LOG.tables
+rm -f "$OUT_REQUESTS"
+
+trace $CLI shares get sales
+trace $CLI shares get sales --include-shared-data
+trace musterr $CLI shares get missing
+
+title "Recorded requests"
+trace print_requests.py --get //shares

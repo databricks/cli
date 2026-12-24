@@ -1,0 +1,42 @@
+
+>>> [CLI] feature-engineering create-kafka-config --json {
+  "name": "orders",
+  "bootstrap_servers": "broker.test:9092",
+  "subscription_mode": {"subscribe": "orders"},
+  "auth_config": {"uc_service_credential_name": "stream_reader"},
+  "value_schema": {"json_schema": "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}}}"}
+}
+{
+  "auth_config": {
+    "uc_service_credential_name": "stream_reader"
+  },
+  "bootstrap_servers": "broker.test:9092",
+  "name": "orders",
+  "subscription_mode": {
+    "subscribe": "orders"
+  },
+  "value_schema": {
+    "json_schema": "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}}}"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/features/kafka-configs",
+  "body": {
+    "auth_config": {
+      "uc_service_credential_name": "stream_reader"
+    },
+    "bootstrap_servers": "broker.test:9092",
+    "name": "orders",
+    "subscription_mode": {
+      "subscribe": "orders"
+    },
+    "value_schema": {
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}}}"
+    }
+  }
+}
