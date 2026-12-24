@@ -78,6 +78,7 @@ func run(specPath, outDir string, shrink bool) error {
 	if err != nil {
 		return err
 	}
+	fieldsJSON := emitFieldsJSON(spec, schema.Units["config.Root"])
 	cov := coverageOf
 	fmt.Printf("coverage: %d executable rules: compiled %d, claimed by %d steps %d, uncovered %d\n",
 		len(cov.compiled)+len(cov.claimed)+len(cov.uncovered), len(cov.compiled), len(stepDecls), len(cov.claimed), len(cov.uncovered))
@@ -100,6 +101,9 @@ func run(specPath, outDir string, shrink bool) error {
 		if err := writeGo(filepath.Join(outDir, f.name), f.body, schema); err != nil {
 			return err
 		}
+	}
+	if err := os.WriteFile(filepath.Join(outDir, "gen_fields.json"), []byte(fieldsJSON), 0o644); err != nil {
+		return err
 	}
 	// gen_owned.go holds only path strings: writeGo would take a path for a package selector.
 	owned, err := format.Source([]byte(header + "package engine\n\n" + ownedBody))

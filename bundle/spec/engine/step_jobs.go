@@ -232,7 +232,6 @@ func sendNumWorkers(c *compute.ClusterSpec, fm *FieldMeta) {
 // trigger of a job are generated rules.
 //
 //spec:claims jobs.*.triggers[*].pause_status#default#1
-//spec:claims jobs.*.triggers[*].pause_status#rewrite#1
 //spec:claims alerts.*.schedule.pause_status#default#1
 //spec:reads presets.trigger_pause_status
 //spec:writes resources.jobs.*.triggers[*].pause_status resources.alerts.*.schedule.pause_status

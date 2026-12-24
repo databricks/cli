@@ -5,7 +5,7 @@
 ## Rule forms
 
 ```
-<field path> : <type>
+<field path> [: <type>]
   alias     <path>                     [severity note]
   input     <expr>                      value before defaults and resolution; `value` and all paths are as written
   default   <expr>   [when <expr>]
@@ -19,7 +19,7 @@
 let <name> = <expr>
 ```
 
-- One-line form is allowed: `<field path> : <type>    default <expr>`.
+- One-line form is allowed: `<field path>    default <expr>`.
 - Trailing annotations: two or more spaces, then `E`, `W` or `R` and free message text;
   `deferred: skip|keep`; `phase: plan|validate`; `both: old` (alias); `path: none`; `location: none`;
   `stop: entry|user|root|last`; `python: skip`; `Δn`; `(§10 En)`. They are not part of the expression.
@@ -83,7 +83,11 @@ let <name> = <expr>
   several lines while a `{` group is open; the continuation lines are indented.
 - A header is a path pattern, or several separated by commas, and an optional ` : type`. There is no
   other header form: a rule about a flag or about a resource in some state is written on the field it
-  checks, with a `when` guard.
+  checks, with a `when` guard. The type is written only where the spec reads the field as something its Go
+  type does not say (spec §1: `Tmpl`, `Raw`, `Str` where Go has `any`, `enum(a, b)` where the Go type lists no
+  values, `any`); the linter rejects a type that is the Go type again.
+- One value verb per field: a field has at most one of `default`, `fill`, `rewrite`, `drop` and `managed`. The
+  fields that have two today are listed in `lint_allow.txt`, each with its reason.
 
 ## Existence
 
