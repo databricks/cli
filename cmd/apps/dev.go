@@ -73,6 +73,19 @@ func detectAppNameFromBundle(cmd *cobra.Command) string {
 	return ""
 }
 
+// stopVite stops the Vite server and waits for it to exit. Windows has no
+// os.Interrupt for other processes, so there it kills Vite instead.
+func stopVite(ctx context.Context, viteCmd *exec.Cmd, viteErr <-chan error) {
+	if viteCmd.Process == nil {
+		return
+	}
+	if err := viteCmd.Process.Signal(os.Interrupt); err != nil {
+		cmdio.LogString(ctx, fmt.Sprintf("Failed to interrupt Vite: %v", err))
+		_ = viteCmd.Process.Kill()
+	}
+	log.Debugf(ctx, "Vite stopped: %v", <-viteErr)
+}
+
 func startViteDevServer(ctx context.Context, appURL string, port int) (*exec.Cmd, chan error, error) {
 	// Pass script through stdin, and pass arguments in order <appURL> <port (optional)>
 	viteCmd := exec.Command("node", "-", appURL, strconv.Itoa(port))
@@ -214,10 +227,7 @@ Examples:
 				return err
 			case err := <-done:
 				cmdio.LogString(ctx, "Bridge stopped")
-				if viteCmd.Process != nil {
-					_ = viteCmd.Process.Signal(os.Interrupt)
-					log.Debugf(ctx, "Vite stopped: %v", <-viteErr)
-				}
+				stopVite(ctx, viteCmd, viteErr)
 				return err
 			case <-sigChan:
 				cmdio.LogString(ctx, "\n🛑 Shutting down...")
@@ -225,13 +235,7 @@ Examples:
 				if err := <-done; err != nil {
 					log.Debugf(ctx, "Bridge stopped: %v", err)
 				}
-				if viteCmd.Process != nil {
-					if err := viteCmd.Process.Signal(os.Interrupt); err != nil {
-						cmdio.LogString(ctx, fmt.Sprintf("Failed to interrupt Vite: %v", err))
-						_ = viteCmd.Process.Kill()
-					}
-					log.Debugf(ctx, "Vite stopped: %v", <-viteErr)
-				}
+				stopVite(ctx, viteCmd, viteErr)
 				return nil
 			}
 		},
