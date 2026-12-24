@@ -1,0 +1,19 @@
+create_endpoint scoring
+rm -f "$OUT_REQUESTS"
+
+limits='{"rate_limits":[{"key":"user","calls":20,"renewal_period":"minute"}]}'
+trace $CLI serving-endpoints put scoring --json "$limits"
+
+title "Stored rate limits"
+$CLI serving-endpoints get scoring | jq '.ai_gateway.rate_limits'
+
+title "An omitted key defaults to the endpoint"
+trace $CLI serving-endpoints put scoring \
+    --json '{"rate_limits":[{"calls":100,"renewal_period":"minute"}]}'
+
+title "Remove all limits"
+trace $CLI serving-endpoints put scoring --json '{"rate_limits":[]}'
+trace musterr $CLI serving-endpoints put missing --json "$limits"
+
+title "Recorded requests"
+trace print_requests.py --get //serving-endpoints

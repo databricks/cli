@@ -1,0 +1,1 @@
+* `databricks ssh connect` now warns when it reuses a running SSH server that was started with a different `--max-clients`, `--shutdown-delay` or `--server-timeout` than the one set, instead of silently ignoring the flag. ([#9373](https://github.com/databricks/cli/pull/9373))

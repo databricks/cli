@@ -8,7 +8,7 @@
 
 === create with --json
 
->>> [CLI] assume-group create-restricted-sharing-group [SECOND_GROUP_ID] --json {"name": "restricted-sharing-groups/ignored", "group_display_name": "ignored"}
+>>> [CLI] assume-group create-restricted-sharing-group [SECOND_GROUP_ID] --json '{"name": "restricted-sharing-groups/ignored", "group_display_name": "ignored"}'
 {
   "group_display_name": "second",
   "name": "restricted-sharing-groups/[SECOND_GROUP_ID]",

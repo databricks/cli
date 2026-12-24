@@ -1,0 +1,83 @@
+
+>>> [CLI] recipients create buyer TOKEN --comment "Sales team"
+{
+  "activation_url": "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[UUID][0]",
+  "authentication_type": "TOKEN",
+  "comment": "Sales team",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "id": "[UUID][1]",
+  "metastore_id": "[UUID][2]",
+  "name": "buyer",
+  "owner": "[USERNAME]",
+  "tokens": [
+    {
+      "activation_url": "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[UUID][0]",
+      "created_at": [UNIX_TIME_MILLIS][0],
+      "created_by": "[USERNAME]",
+      "id": "[UUID][3]",
+      "updated_at": [UNIX_TIME_MILLIS][0],
+      "updated_by": "[USERNAME]"
+    }
+  ],
+  "updated_at": [UNIX_TIME_MILLIS][0],
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] recipients create --json '{
+  "name": "partner", "authentication_type": "OIDC_FEDERATION",
+  "properties_kvpairs": {"properties": {"region": "west"}}
+}'
+{
+  "authentication_type": "OIDC_FEDERATION",
+  "created_at": [UNIX_TIME_MILLIS][1],
+  "created_by": "[USERNAME]",
+  "id": "[UUID][4]",
+  "metastore_id": "[UUID][2]",
+  "name": "partner",
+  "owner": "[USERNAME]",
+  "properties_kvpairs": {
+    "properties": {
+      "region": "west"
+    }
+  },
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] recipients create buyer TOKEN
+Error: Recipient 'buyer' already exists.
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/recipients
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/recipients",
+  "body": {
+    "authentication_type": "TOKEN",
+    "comment": "Sales team",
+    "name": "buyer"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/recipients",
+  "body": {
+    "authentication_type": "OIDC_FEDERATION",
+    "name": "partner",
+    "properties_kvpairs": {
+      "properties": {
+        "region": "west"
+      }
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/recipients",
+  "body": {
+    "authentication_type": "TOKEN",
+    "name": "buyer"
+  }
+}

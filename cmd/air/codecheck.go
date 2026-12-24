@@ -38,18 +38,66 @@ func resolveCodeSource(ctx context.Context, cfg *runConfig, configPath string) (
 	return repoPath, plan, true
 }
 
+// newCodeSourceScan returns the scan for cfg's code_source at configPath. A run
+// makes one and passes it to each local source check.
+func newCodeSourceScan(cfg *runConfig, configPath string) *codeSourceScan {
+	return &codeSourceScan{cfg: cfg, configPath: configPath}
+}
+
+// codeSourceScan is a run's code_source for the local source checks, which run one
+// after another. It resolves the snapshot and lists its working-tree files once,
+// and keeps each result only once it succeeds, so a transient git failure is
+// retried by the next check instead of silencing both.
+type codeSourceScan struct {
+	cfg        *runConfig
+	configPath string
+
+	resolved bool
+	repoPath string
+	plan     snapshotPlan
+
+	listed bool
+	files  []snapshotFile
+}
+
+// ensureResolved reports whether there is a code_source to check, resolving it
+// until that succeeds.
+func (s *codeSourceScan) ensureResolved(ctx context.Context) bool {
+	if s.resolved {
+		return true
+	}
+	repoPath, plan, ok := resolveCodeSource(ctx, s.cfg, s.configPath)
+	if ok {
+		s.repoPath, s.plan, s.resolved = repoPath, plan, true
+	}
+	return ok
+}
+
+// workingTreeFiles lists the snapshot's working-tree files until that succeeds.
+func (s *codeSourceScan) workingTreeFiles(ctx context.Context) ([]snapshotFile, error) {
+	if s.listed {
+		return s.files, nil
+	}
+	files, err := snapshotFiles(ctx, s.repoPath, s.plan.includePaths, s.plan.isGitRepo)
+	if err != nil {
+		return nil, err
+	}
+	s.files, s.listed = files, true
+	return files, nil
+}
+
 // findPyFileMatchingAll returns the snapshot-relative path of the first .py file
 // in which every pattern matches some line, or "". It reads the same source
 // submission packages: the pinned commit for git.commit and git.branch, else the
 // working tree. Patterns use the syntax Go's regexp and `git grep -E` share
 // (POSIX classes such as [[:space:]], no \s or \b), and match one line at a
 // time in both modes.
-func findPyFileMatchingAll(ctx context.Context, repoPath string, plan snapshotPlan, patterns ...string) (string, error) {
+func (s *codeSourceScan) findPyFileMatchingAll(ctx context.Context, patterns ...string) (string, error) {
 	res, err := compilePatterns(patterns)
 	if err != nil {
 		return "", err
 	}
-	return findPyFile(ctx, repoPath, plan, patterns, func(lines []string) bool {
+	return s.findPyFile(ctx, patterns, func(lines []string) bool {
 		for _, re := range res {
 			if firstMatchingLine(lines, re, 0) < 0 {
 				return false
@@ -62,7 +110,10 @@ func findPyFileMatchingAll(ctx context.Context, repoPath string, plan snapshotPl
 // findPyFile returns the snapshot-relative path of the first .py file whose code
 // lines satisfy match, or "". Each prefilter pattern must match some line of a
 // file before match sees it; on a pinned commit, git grep applies them.
-func findPyFile(ctx context.Context, repoPath string, plan snapshotPlan, prefilter []string, match func(lines []string) bool) (string, error) {
+func (s *codeSourceScan) findPyFile(ctx context.Context, prefilter []string, match func(lines []string) bool) (string, error) {
+	if !s.ensureResolved(ctx) {
+		return "", nil
+	}
 	res, err := compilePatterns(prefilter)
 	if err != nil {
 		return "", err
@@ -76,10 +127,10 @@ func findPyFile(ctx context.Context, repoPath string, plan snapshotPlan, prefilt
 		}
 		return match(lines)
 	}
-	if plan.mode == modeGitArchive {
-		return findPyFileAtCommit(ctx, newGitRepo(repoPath), plan, prefilter, check)
+	if s.plan.mode == modeGitArchive {
+		return findPyFileAtCommit(ctx, newGitRepo(s.repoPath), s.plan, prefilter, check)
 	}
-	files, err := snapshotFiles(ctx, repoPath, plan.includePaths, plan.isGitRepo)
+	files, err := s.workingTreeFiles(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -91,7 +142,7 @@ func findPyFile(ctx context.Context, repoPath string, plan snapshotPlan, prefilt
 		if scanned++; scanned > codeScanMaxFiles {
 			break
 		}
-		content, err := os.ReadFile(filepath.Join(repoPath, f.rel))
+		content, err := os.ReadFile(filepath.Join(s.repoPath, f.rel))
 		if err != nil {
 			continue
 		}

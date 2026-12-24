@@ -48,7 +48,7 @@ Hello from my func
 Got arguments:
 ['my_test_code', 'one', 'two']
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve || true
 The following resources will be deleted:
   delete resources.jobs.some_other_job
 

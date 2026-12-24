@@ -1,0 +1,2 @@
+Badness = "Files with the same name from different directories are uploaded to the same remote path, so one upload overwrites the other (which one is non-deterministic, since uploads run concurrently) and one task and one dependency get the wrong file. The duplicate-name check skips ai_runtime_task.code_source_path, and compares wheel names with their pip extras, so different extras hide the duplicate. Deploy should fail with \"Duplicate local library names\", as it does for wheel and jar libraries."
+RecordRequests = true

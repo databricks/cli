@@ -27,12 +27,12 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 === The model exists under the new name and the local state is direct
 
->>> [CLI] registered-models get main.mschema-[UNIQUE_NAME].themodel-[UNIQUE_NAME]-renamed
+>>> [CLI] registered-models get "main.mschema-[UNIQUE_NAME].themodel-[UNIQUE_NAME]-renamed" | jq "{full_name}"
 {
   "full_name": "main.mschema-[UNIQUE_NAME].themodel-[UNIQUE_NAME]-renamed"
 }
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 .databricks/bundle/default/resources.json
 .databricks/bundle/default/terraform/terraform.tfstate.backup
 

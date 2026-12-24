@@ -1,7 +1,7 @@
 
 === Create accepts a minimal body; the server materializes the rest
 
->>> retry [CLI] postgres get-project projects/factcheck-star-[UNIQUE_NAME]
+>>> retry [CLI] postgres get-project "projects/factcheck-star-[UNIQUE_NAME]" | project_fields
 {
   "name": "projects/factcheck-star-[UNIQUE_NAME]",
   "project_id": "factcheck-star-[UNIQUE_NAME]",
@@ -26,7 +26,7 @@
 
 === update_mask=* with a partial body (omits history_retention_duration + default_endpoint_settings)
 
->>> [CLI] postgres update-project projects/factcheck-star-[UNIQUE_NAME] * --json {"spec":{"display_name":"changed","pg_version":16}}
+>>> musterr [CLI] postgres update-project "projects/factcheck-star-[UNIQUE_NAME]" '*' --json '{"spec":{"display_name":"changed","pg_version":16}}' | project_fields
 Error: Field '[SPEC_FIELD]' is in update_mask but not provided in request
 
 >>> print_requests.py //postgres/projects --method PATCH
@@ -46,7 +46,7 @@ Error: Field '[SPEC_FIELD]' is in update_mask but not provided in request
 
 === Set default_endpoint_settings to a non-default value (leaf mask)
 
->>> retry [CLI] postgres get-project projects/factcheck-star-[UNIQUE_NAME]
+>>> retry [CLI] postgres get-project "projects/factcheck-star-[UNIQUE_NAME]" | project_fields
 {
   "name": "projects/factcheck-star-[UNIQUE_NAME]",
   "project_id": "factcheck-star-[UNIQUE_NAME]",
@@ -89,7 +89,7 @@ Error: Field '[SPEC_FIELD]' is in update_mask but not provided in request
 
 === update_mask=* with a body that now omits the non-default default_endpoint_settings
 
->>> [CLI] postgres update-project projects/factcheck-star-[UNIQUE_NAME] * --json {"spec":{"display_name":"changed2","pg_version":16,"history_retention_duration":"604800s"}}
+>>> musterr [CLI] postgres update-project "projects/factcheck-star-[UNIQUE_NAME]" '*' --json '{"spec":{"display_name":"changed2","pg_version":16,"history_retention_duration":"604800s"}}' | project_fields
 Error: Field '[SPEC_FIELD]' is in update_mask but not provided in request
 
 >>> print_requests.py //postgres/projects --method PATCH
@@ -108,7 +108,7 @@ Error: Field '[SPEC_FIELD]' is in update_mask but not provided in request
   }
 }
 
->>> retry [CLI] postgres get-project projects/factcheck-star-[UNIQUE_NAME]
+>>> retry [CLI] postgres get-project "projects/factcheck-star-[UNIQUE_NAME]" | project_fields
 {
   "name": "projects/factcheck-star-[UNIQUE_NAME]",
   "project_id": "factcheck-star-[UNIQUE_NAME]",

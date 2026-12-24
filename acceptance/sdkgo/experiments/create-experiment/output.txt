@@ -1,14 +1,14 @@
 
->>> [CLI] experiments create-experiment --json {
+>>> [CLI] experiments create-experiment --json '{
   "name":"/Shared/training",
   "artifact_location":"dbfs:/training",
   "tags":[{"key":"team","value":"search"}]
-}
+}'
 {
   "experiment_id": "[ID]"
 }
 
->>> musterr [CLI] experiments create-experiment --json {"name":"/Shared/training"}
+>>> musterr [CLI] experiments create-experiment --json '{"name":"/Shared/training"}'
 Error: Experiment already exists.
 
 === Recorded requests

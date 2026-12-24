@@ -33,7 +33,7 @@ for src_kind in local dbfs volume; do
   for dst in local ${DBFS} ${VOLUME}; do
     title "$src -> $dst"
     trace $CLI fs cp $src $dst/$existing/
-    musterr trace $CLI fs cp $src $dst/nonexistent/mydir/
+    trace musterr $CLI fs cp $src $dst/nonexistent/mydir/
   done
 done
 

@@ -1,0 +1,12 @@
+$CLI shares create sales --comment "Monthly sales" > LOG.create
+$CLI recipients create buyer TOKEN > LOG.buyer
+rm -f "$OUT_REQUESTS"
+
+trace $CLI shares update-permissions sales --json "$GRANT"
+trace $CLI shares update-permissions sales --json "$REVOKE" --omit-permissions-list
+trace $CLI shares update-permissions sales --json "$GRANT"
+trace musterr $CLI shares update-permissions sales \
+  --json '{"changes":[{"principal":"missing","add":["SELECT"]}]}'
+
+title "Recorded requests"
+trace print_requests.py --get //shares

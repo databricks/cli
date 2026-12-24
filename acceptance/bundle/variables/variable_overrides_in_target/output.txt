@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json -t use-default-variable-values
+>>> [CLI] bundle validate -o json -t use-default-variable-values | jq .resources
 {
   "pipelines": {
     "my_pipeline": {
@@ -21,7 +21,7 @@
   }
 }
 
->>> [CLI] bundle validate -o json -t override-string-variable
+>>> [CLI] bundle validate -o json -t override-string-variable | jq .resources
 {
   "pipelines": {
     "my_pipeline": {
@@ -43,7 +43,7 @@
   }
 }
 
->>> [CLI] bundle validate -o json -t override-int-variable
+>>> [CLI] bundle validate -o json -t override-int-variable | jq .resources
 {
   "pipelines": {
     "my_pipeline": {
@@ -65,7 +65,7 @@
   }
 }
 
->>> [CLI] bundle validate -o json -t override-both-bool-and-string-variables
+>>> [CLI] bundle validate -o json -t override-both-bool-and-string-variables | jq .resources
 {
   "pipelines": {
     "my_pipeline": {
@@ -87,8 +87,8 @@
   }
 }
 
->>> [CLI] bundle validate -o json -t override-lookup-variable-with-value
+>>> [CLI] bundle validate -o json -t override-lookup-variable-with-value | jq .variables.w_lookup.value
 "my-specific-cluster-id"
 
->>> [CLI] bundle validate -o json -t override-lookup-variable-with-lookup
+>>> [CLI] bundle validate -o json -t override-lookup-variable-with-lookup | jq .variables.w_lookup.value
 "9876"

@@ -5,7 +5,7 @@ $CLI experiments set-logged-model-tags "$MODEL" --json '{
 rm -f "$OUT_REQUESTS"
 
 trace $CLI experiments delete-logged-model-tag "$MODEL" stage
-trace $CLI experiments get-logged-model "$MODEL" | jq .model.info.tags
+trace $CLI experiments get-logged-model "$MODEL" | logged_model_tag_fields
 trace musterr $CLI experiments delete-logged-model-tag "$MODEL" stage
 
 title "Recorded requests"
