@@ -23,9 +23,9 @@ func setPaths(schema []string, bits []bool) []string {
 }
 
 // markedBits returns the bits a Builder sets for cfg, without telemetry.
-func markedBits(t *testing.T, cfg dyn.Value, schema []string) []bool {
+func markedBits(t *testing.T, cfg dyn.Value) []bool {
 	t.Helper()
-	b := NewBuilder(schema)
+	b := NewBuilder()
 	b.Mark(cfg)
 	bits, err := b.Bits(struct{}{})
 	require.NoError(t, err)
@@ -69,11 +69,10 @@ variables:
     default: x
 `))
 	require.Empty(t, diags)
-	schema0 := EmbeddedSchema()
-	assert.Equal(t, []string{"variables", "variables.*", "variables.*.default"}, setPaths(schema0, markedBits(t, odd.Value(), schema0)))
-
 	schema := EmbeddedSchema()
-	bits := markedBits(t, root.Value(), schema)
+	assert.Equal(t, []string{"variables", "variables.*", "variables.*.default"}, setPaths(schema, markedBits(t, odd.Value())))
+
+	bits := markedBits(t, root.Value())
 
 	assert.Equal(t, []string{
 		"bundle",
@@ -113,7 +112,7 @@ targets:
 	require.Empty(t, diags)
 
 	schema := EmbeddedSchema()
-	bits := markedBits(t, root.Value(), schema)
+	bits := markedBits(t, root.Value())
 	assert.Equal(t, []string{"bundle", "bundle.name"}, setPaths(schema, bits))
 }
 
@@ -180,7 +179,7 @@ func TestBitsBoolValues(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			root, diags := config.LoadFromBytes("databricks.yml", []byte(tc.yaml))
 			require.Empty(t, diags)
-			bits := markedBits(t, root.Value(), schema)
+			bits := markedBits(t, root.Value())
 			assert.Equal(t, tc.want, setPaths(schema, bits))
 		})
 	}
@@ -279,7 +278,7 @@ func TestBuilderResolveVariables(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			b := NewBuilder(schema)
+			b := NewBuilder()
 			b.Mark(loadValue(t, tc.config))
 			b.ResolveVariables(loadValue(t, tc.variables))
 			bits, err := b.Bits(struct{}{})
@@ -292,7 +291,6 @@ func TestBuilderResolveVariables(t *testing.T) {
 }
 
 func BenchmarkBits(b *testing.B) {
-	schema := EmbeddedSchema()
 	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
 bundle:
   name: bench
@@ -311,7 +309,7 @@ resources:
 	tm := struct{ SelectUsed bool }{SelectUsed: true}
 	b.ReportAllocs()
 	for b.Loop() {
-		builder := NewBuilder(schema)
+		builder := NewBuilder()
 		builder.Mark(root.Value())
 		_, err := builder.Bits(tm)
 		if err != nil {
@@ -328,4 +326,34 @@ func TestNilBuilder(t *testing.T) {
 		b.MarkChanges(dyn.InvalidValue, cfg)
 		b.ResolveVariables(cfg)
 	})
+}
+
+// BenchmarkNewBuilder measures what every bundle load pays to create its
+// Builder.
+func BenchmarkNewBuilder(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		builderSink = NewBuilder()
+	}
+}
+
+// builderSink keeps BenchmarkNewBuilder's Builder on the heap, as b.Bitmap does.
+var builderSink *Builder
+
+// Builders share the embedded index, but each has its own bits.
+func TestNewBuilderIsIndependent(t *testing.T) {
+	marked := NewBuilder()
+	marked.Mark(dyn.V(map[string]dyn.Value{"bundle": dyn.V(map[string]dyn.Value{"name": dyn.V("x")})}))
+	got, err := NewBuilder().Bits(struct{}{})
+	require.NoError(t, err)
+	assert.Equal(t, make([]bool, len(EmbeddedSchema())), got)
+
+	bits, err := marked.Bits(struct{}{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"bundle", "bundle.name"}, setPaths(EmbeddedSchema(), bits))
+}
+
+// EmbeddedSchema returns the cached slice without copying it.
+func TestEmbeddedSchemaIsShared(t *testing.T) {
+	assert.Zero(t, testing.AllocsPerRun(10, func() { EmbeddedSchema() }))
 }

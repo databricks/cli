@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan --select jobs.*
+>>> [CLI] bundle plan --select 'jobs.*'
 create jobs.alpha
 create jobs.alpha.permissions
 create jobs.beta
@@ -7,7 +7,7 @@ create pipelines.etl
 
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
->>> [CLI] bundle plan --select pipelines.*,schemas.*
+>>> [CLI] bundle plan --select 'pipelines.*,schemas.*'
 create pipelines.adhoc
 create pipelines.etl
 create schemas.bronze
@@ -15,7 +15,7 @@ create schemas.bronze.grants
 
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
->>> [CLI] bundle plan --select schemas.* --select beta
+>>> [CLI] bundle plan --select 'schemas.*' --select beta
 create jobs.beta
 create schemas.bronze
 create schemas.bronze.grants
@@ -24,7 +24,7 @@ Plan: 3 to add, 0 to change, 0 to delete, 0 unchanged, 4 not selected
 
 === bundle deploy --select 'jobs.*'
 
->>> [CLI] bundle deploy --select jobs.*
+>>> [CLI] bundle deploy --select 'jobs.*'
 Bundle "select-type" path: /Workspace/Users/[USERNAME]/.bundle/select-type/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-type/default/files...
 Created jobs.alpha
@@ -34,14 +34,14 @@ Created pipelines.etl
 Files: 1 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged, 3 not selected
 
->>> [CLI] bundle plan --select jobs.*
+>>> [CLI] bundle plan --select 'jobs.*'
 delete jobs.beta
 
 Plan: 0 to add, 0 to change, 1 to delete, 3 unchanged, 3 not selected
 
 === bundle deploy --select 'jobs.*' deletes beta
 
->>> [CLI] bundle deploy --select jobs.*
+>>> [CLI] bundle deploy --select 'jobs.*'
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-type/default/files...
 Deleted jobs.beta
 Files: 1 uploaded, 0 deleted

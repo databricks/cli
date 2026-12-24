@@ -7,7 +7,7 @@ create schemas.schema_b.grants
 
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan_create.json
 
 >>> [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default

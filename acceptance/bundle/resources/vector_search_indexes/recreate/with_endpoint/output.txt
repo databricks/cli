@@ -11,14 +11,14 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Change endpoint_type (recreates endpoint; index recreate cascade is not yet implemented)
 
->>> update_file.py databricks.yml endpoint_type: STANDARD endpoint_type: STORAGE_OPTIMIZED
+>>> update_file.py databricks.yml "endpoint_type: STANDARD" "endpoint_type: STORAGE_OPTIMIZED"
 
 >>> [CLI] bundle plan -q
 recreate vector_search_endpoints.my_endpoint
 
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | nostamp
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
@@ -116,13 +116,13 @@ Recreated vector_search_endpoints.my_endpoint
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 
->>> [CLI] vector-search-endpoints get-endpoint vs-endpoint-[UNIQUE_NAME]
+>>> [CLI] vector-search-endpoints get-endpoint "vs-endpoint-[UNIQUE_NAME]" | jq '{name, endpoint_type}'
 {
   "name": "vs-endpoint-[UNIQUE_NAME]",
   "endpoint_type": "STORAGE_OPTIMIZED"
 }
 
->>> [CLI] vector-search-indexes get-index main.default.vs_index_[UNIQUE_NAME]
+>>> [CLI] vector-search-indexes get-index "main.default.vs_index_[UNIQUE_NAME]" | jq '{name, endpoint_name, index_type, primary_key}'
 {
   "name": "main.default.vs_index_[UNIQUE_NAME]",
   "endpoint_name": "vs-endpoint-[UNIQUE_NAME]",

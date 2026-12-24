@@ -1,0 +1,1 @@
+trace uv run $UV_ARGS -q $CLI bundle validate

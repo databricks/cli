@@ -1,0 +1,4 @@
+{"method": "GET", "path": "/api/2.0/notification-destinations/name"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/type"}
+{"method": "GET", "path": "/api/2.0/notification-destinations"}
+{"method": "GET", "path": "/api/2.0/notification-destinations", "q": {"page_token": "123"}}

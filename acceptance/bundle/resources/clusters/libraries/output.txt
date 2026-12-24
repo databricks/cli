@@ -1,7 +1,7 @@
 
 === Deploy a cluster with a pypi and a local wheel library
 
->>> jq .plan["resources.clusters.mycluster"].new_state.value.libraries tmp.plan.json
+>>> jq '.plan["resources.clusters.mycluster"].new_state.value.libraries' tmp.plan.json
 [
   {
     "pypi": {

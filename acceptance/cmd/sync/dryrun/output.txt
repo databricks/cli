@@ -1,5 +1,5 @@
 
->>> [CLI] sync . /Users/[USERNAME] --dry-run
+>>> [CLI] sync . /Users/[USERNAME] --dry-run | grep -v "^Action" | sort
 Warn: Running in dry-run mode. No actual changes will be made.
 Initial Sync Complete
 Uploaded .gitignore
@@ -8,26 +8,26 @@ Uploaded project-folder/app.py
 Uploaded project-folder/app.yaml
 Uploaded project-folder/query.sql
 
->>> [CLI] sync . /Users/[USERNAME] --dry-run --exclude project-folder/app.*
+>>> [CLI] sync . /Users/[USERNAME] --dry-run --exclude 'project-folder/app.*' | grep -v "^Action" | sort
 Warn: Running in dry-run mode. No actual changes will be made.
 Initial Sync Complete
 Uploaded .gitignore
 Uploaded project-folder
 Uploaded project-folder/query.sql
 
->>> [CLI] sync . /Users/[USERNAME] --dry-run --exclude project-folder/app.* --exclude project-folder/query.sql
+>>> [CLI] sync . /Users/[USERNAME] --dry-run --exclude 'project-folder/app.*' --exclude 'project-folder/query.sql' | grep -v "^Action" | sort
 Warn: Running in dry-run mode. No actual changes will be made.
 Initial Sync Complete
 Uploaded .gitignore
 
->>> [CLI] sync . /Users/[USERNAME] --dry-run --exclude project-folder/app.* --exclude project-folder/query.sql --include ignored-folder/*.py
+>>> [CLI] sync . /Users/[USERNAME] --dry-run --exclude 'project-folder/app.*' --exclude 'project-folder/query.sql' --include 'ignored-folder/*.py' | grep -v "^Action" | sort
 Warn: Running in dry-run mode. No actual changes will be made.
 Initial Sync Complete
 Uploaded .gitignore
 Uploaded ignored-folder
 Uploaded ignored-folder/script.py
 
->>> [CLI] sync . /Users/[USERNAME] --dry-run --exclude project-folder/app.* --exclude project-folder/query.sql --include ignored-folder/**/*.py
+>>> [CLI] sync . /Users/[USERNAME] --dry-run --exclude 'project-folder/app.*' --exclude 'project-folder/query.sql' --include 'ignored-folder/**/*.py' | grep -v "^Action" | sort
 Warn: Running in dry-run mode. No actual changes will be made.
 Initial Sync Complete
 Uploaded .gitignore
@@ -35,7 +35,7 @@ Uploaded ignored-folder/folder1
 Uploaded ignored-folder/folder1/script.py
 Uploaded ignored-folder/script.py
 
->>> [CLI] sync . /Users/[USERNAME] --dry-run --include ignored-folder/** --include !ignored-folder/folder1/big-blob
+>>> [CLI] sync . /Users/[USERNAME] --dry-run --include 'ignored-folder/**' --include '!ignored-folder/folder1/big-blob' | grep -v "^Action" | sort
 Warn: Running in dry-run mode. No actual changes will be made.
 Initial Sync Complete
 Uploaded .gitignore

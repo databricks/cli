@@ -4,6 +4,11 @@
 >>> [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-large-[UNIQUE_NAME]/big.bin
 big.bin -> dbfs:/Volumes/main/default/fs-cp-large-[UNIQUE_NAME]/big.bin
 
+=== It downloads to a local path and reads back the same
+
+>>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-large-[UNIQUE_NAME]/big.bin local.bin
+dbfs:/Volumes/main/default/fs-cp-large-[UNIQUE_NAME]/big.bin -> local.bin
+
 === Copying it again without --overwrite skips it
 
 >>> [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-large-[UNIQUE_NAME]/big.bin

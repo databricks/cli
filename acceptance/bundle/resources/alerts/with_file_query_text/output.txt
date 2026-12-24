@@ -1,9 +1,9 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | gron.py | grep -E 'query_text|custom_description'
 json.resources.alerts.myalert.custom_description = "My alert from file";
 json.resources.alerts.myalert.query_text = "select 2";
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.alerts.myalert
 {
   "action": "create",
   "new_state": {
@@ -37,7 +37,7 @@ json.resources.alerts.myalert.query_text = "select 2";
 
 === The file sets both query_text and query_lines
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: invalid .dbalert.json file alert.dbalert.json: query_text and query_lines are both set; set only one
   at resources.alerts.myalert.file_path
   in databricks.yml:9:18
@@ -52,7 +52,7 @@ Found 1 error
 
 === The file sets both custom_description and custom_description_lines
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: invalid .dbalert.json file alert.dbalert.json: custom_description and custom_description_lines are both set; set only one
   at resources.alerts.myalert.file_path
   in databricks.yml:9:18

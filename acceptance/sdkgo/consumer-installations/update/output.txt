@@ -1,10 +1,10 @@
 
->>> [CLI] consumer-installations update [UUID][0] [UUID][1] --rotate-token --json {"installation": {"catalog_name": "nyc_taxi_trips"}}
+>>> [CLI] consumer-installations update [UUID][0] [UUID][1] --rotate-token --json '{"installation": {"catalog_name": "nyc_taxi_trips"}}'
 {
   "installation": {
     "catalog_name": "nyc_taxi_trips",
     "id": "[UUID][1]",
-    "installed_on": [UNIX_TIME_MILLIS],
+    "installed_on": [UNIX_TIME_MILLIS][0],
     "listing_id": "[UUID][0]",
     "listing_name": "NYC Taxi Trips",
     "share_name": "nyc_taxi_trips",
@@ -12,14 +12,38 @@
   }
 }
 
+=== A missing installation
+
+>>> musterr [CLI] consumer-installations update [UUID][0] [MISSING_ID] --json '{"installation": {"catalog_name": "nyc_taxi_trips"}}'
+Error: Installation id [MISSING_ID] is not found
+
+=== An installation of a listing that no longer reaches the consumer, which the API updates without looking up the listing
+
+>>> [CLI] consumer-installations update [OCEAN_LISTING_ID] [OCEAN_INSTALLATION_ID] --json '{"installation": {"catalog_name": "ocean_copy"}}'
+{
+  "installation": {
+    "catalog_name": "ocean_copy",
+    "id": "[OCEAN_INSTALLATION_ID]",
+    "installed_on": [UNIX_TIME_MILLIS][1],
+    "listing_id": "[OCEAN_LISTING_ID]",
+    "listing_name": "Ocean Temperatures",
+    "status": "INSTALLED"
+  }
+}
+
+=== unless the update rotates its token
+
+>>> musterr [CLI] consumer-installations update [OCEAN_LISTING_ID] [OCEAN_INSTALLATION_ID] --rotate-token --json '{"installation": {"catalog_name": "ocean_copy"}}'
+Error: Listing [OCEAN_LISTING_ID] has been removed by the provider. This operation cannot be performed.
+
 === An update whose --json leaves out the required installation
 
->>> [CLI] consumer-installations update [UUID][0] [UUID][1] --json {"rotate_token": true}
+>>> [CLI] consumer-installations update [UUID][0] [UUID][1] --json '{"rotate_token": true}'
 {
   "installation": {
     "catalog_name": "nyc_taxi_trips",
     "id": "[UUID][1]",
-    "installed_on": [UNIX_TIME_MILLIS],
+    "installed_on": [UNIX_TIME_MILLIS][0],
     "listing_id": "[UUID][0]",
     "listing_name": "NYC Taxi Trips",
     "share_name": "nyc_taxi_trips",
@@ -36,6 +60,34 @@
   "body": {
     "installation": {
       "catalog_name": "nyc_taxi_trips"
+    },
+    "rotate_token": true
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/installations/[MISSING_ID]",
+  "body": {
+    "installation": {
+      "catalog_name": "nyc_taxi_trips"
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.1/marketplace-consumer/listings/[OCEAN_LISTING_ID]/installations/[OCEAN_INSTALLATION_ID]",
+  "body": {
+    "installation": {
+      "catalog_name": "ocean_copy"
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.1/marketplace-consumer/listings/[OCEAN_LISTING_ID]/installations/[OCEAN_INSTALLATION_ID]",
+  "body": {
+    "installation": {
+      "catalog_name": "ocean_copy"
     },
     "rotate_token": true
   }

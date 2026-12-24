@@ -10,7 +10,7 @@ Created schemas.src.grants
 Files: 2 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_state.py
+>>> print_state.py | jq '.state | map_values(.depends_on)'
 {
   "resources.pipelines.load": [
     {
@@ -33,7 +33,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Switch the deployment to DMS-only
 
->>> jq -c {serial, features} .databricks/bundle/default/resources.json
+>>> jq -c '{serial, features}' .databricks/bundle/default/resources.json
 {"serial":1,"features":{"deployment_history":{}}}
 
 === Add an app that refers to the pipeline and is granted on the schema
@@ -45,7 +45,7 @@ Updated schemas.src.grants
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 0 deleted, 2 unchanged
 
->>> print_state.py
+>>> print_state.py | jq '.state | map_values(.depends_on)'
 {
   "resources.apps.app": [
     {

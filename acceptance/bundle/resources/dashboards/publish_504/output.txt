@@ -25,6 +25,32 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
+=== The response to the publish after the create is cut off: deploy repeats the publish
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Warn: deploying resources.dashboards.dashboard1: retrying after response body: unexpected EOF
+Created dashboards.dashboard1
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> show_requests
+POST /api/2.0/lakeview/dashboards warehouse_id=warehouse-1234 embed_credentials=null
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.dashboards.dashboard1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted
+
 === The publish after the create times out and the dashboard was not published: deploy repeats the publish
 
 >>> [CLI] bundle deploy
@@ -53,7 +79,7 @@ Destroy: 1 deleted
 
 === Every publish attempt times out: deploy fails and keeps the dashboard in state as unpublished
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
@@ -88,7 +114,7 @@ Updated dashboards.dashboard1
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> show_requests
+>>> show_requests | sort
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
@@ -112,7 +138,7 @@ Created dashboards.dashboard1
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
 Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
@@ -126,7 +152,7 @@ API message: Fault injected by test.
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
->>> show_requests
+>>> show_requests | sort
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
@@ -149,7 +175,7 @@ Updated dashboards.dashboard1
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> show_requests
+>>> show_requests | sort
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
@@ -158,6 +184,41 @@ GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
 PATCH /api/2.0/lakeview/dashboards/[DASHBOARD_ID] warehouse_id=warehouse-1234 embed_credentials=null
 POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.dashboards.dashboard1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted
+
+=== The response to the publish after an update is cut off: deploy repeats the publish
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created dashboards.dashboard1
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Warn: deploying resources.dashboards.dashboard1: retrying after response body: unexpected EOF
+Updated dashboards.dashboard1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> show_requests | sort
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+PATCH /api/2.0/lakeview/dashboards/[DASHBOARD_ID] warehouse_id=warehouse-1234 embed_credentials=null
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

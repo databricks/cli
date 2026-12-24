@@ -6,10 +6,12 @@ decode_error get a-policy 2>&1 |
 title "list returns an object in place of the policies array"
 decode_error list &> out.list.$DATABRICKS_CLI_GO_SDK.txt
 
-# Only the failure record is stable. The contains.py helper also prints timestamps.
 title "get with --debug"
 musterr $CLI cluster-policies get a-policy --debug &> LOG.debug
-grep -o 'Info: failed execution.*' LOG.debug > out.debug.$DATABRICKS_CLI_GO_SDK.txt
+# contains.py echoes the entire log, including timestamps and unrelated debug messages.
+# Keep every failure record so the golden also catches duplicates.
+contains.py 'Info: failed execution' < LOG.debug |
+    grep -o 'Info: failed execution.*' > out.debug.$DATABRICKS_CLI_GO_SDK.txt
 
 title "get with --log-level info"
 musterr $CLI cluster-policies get a-policy --log-level info \

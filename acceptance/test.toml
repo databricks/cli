@@ -32,7 +32,9 @@ SortLines.deploy_actions = '^(Created|Updated|Deleted|Recreated|Resized) \S+$|^(
 # test log instead. A test that injects errors deterministically and asserts the warning
 # sets SuppressLines.warn_retry = "".
 # Errors without an HTTP status (e.g. unexpected EOF on a read) produce a bare "retrying".
-SuppressLines.warn_retry = '^Warn: (.*: )?retrying( after |$)'
+# A command that logs before the CLI sets up its logger prints the warning in the format of
+# Go's default logger, "2006/01/02 15:04:05 WARN retrying after ...".
+SuppressLines.warn_retry = '^(Warn: (.*: )?|\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} WARN )retrying( after |$)'
 
 # Post-command hooks log at debug level whether they ran. Their lines depend on the build
 # (development builds skip auto-install silently) and on the CLI version, so --debug goldens

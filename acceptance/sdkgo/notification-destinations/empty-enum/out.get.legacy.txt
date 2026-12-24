@@ -1,0 +1,8 @@
+{
+  "config": {
+    "service_now": {
+      "table_scope": ""
+    }
+  },
+  "destination_type": ""
+}

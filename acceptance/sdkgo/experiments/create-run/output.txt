@@ -1,0 +1,43 @@
+
+>>> [CLI] experiments create-run --experiment-id "[ID]" --run-name "first run" \
+    --start-time 1600000000000 --user-id trainer
+{
+  "run": {
+    "data": {},
+    "info": {
+      "artifact_uri": "dbfs:/databricks/mlflow-tracking/[ID]/[HEX_ID]/artifacts",
+      "experiment_id": "[ID]",
+      "lifecycle_stage": "active",
+      "run_id": "[HEX_ID]",
+      "run_name": "first run",
+      "run_uuid": "[HEX_ID]",
+      "start_time": 1600000000000,
+      "status": "RUNNING",
+      "user_id": "trainer"
+    }
+  }
+}
+
+>>> musterr [CLI] experiments create-run --experiment-id 404
+Error: Active experiment 404 not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/create",
+  "body": {
+    "experiment_id": "[ID]",
+    "run_name": "first run",
+    "start_time": 1600000000000,
+    "user_id": "trainer"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/create",
+  "body": {
+    "experiment_id": "404"
+  }
+}

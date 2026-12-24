@@ -30,7 +30,7 @@ Resource: resources.jobs.shared_field_job
              - task_key: shared
 -              max_retries: 5
 
->>> grep -c max_retries databricks.yml
+>>> grep -c "max_retries" databricks.yml
 1
 
 >>> [CLI] bundle destroy --auto-approve -t dev

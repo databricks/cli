@@ -1,0 +1,5 @@
+Cloud = false # tests don't interact with APIs
+Ignore = ["__pycache__"]
+
+# secret_scopes are only supported in the current version of the wheel
+EnvMatrix.PYDAB_VERSION = ["current"]

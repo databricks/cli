@@ -68,7 +68,7 @@ workspace_id = [WORKSPACE_ID]
 [__settings__]
 docker_profile.[WORKSPACE_ID].container.us-west-2.localhost = docker-test
 
->>> databricks auth docker host --profile docker-test --output json
+>>> databricks auth docker host --profile docker-test --output json | tee "[TEST_TMP_DIR]/home/host.json"
 {
   "host": "[WORKSPACE_ID].container.us-west-2.localhost",
   "configured": true,
@@ -86,7 +86,7 @@ docker_profile.[WORKSPACE_ID].container.us-west-2.localhost = docker-test
   "path": "/api/2.1/unity-catalog/metastore_summary"
 }
 
->>> docker-credential-databricks get
+>>> docker-credential-databricks get <<< "[WORKSPACE_ID].container.us-west-2.localhost" | jq -S .
 {
   "Secret": "oauth-token",
   "Username": "oauthtoken"
@@ -94,7 +94,7 @@ docker_profile.[WORKSPACE_ID].container.us-west-2.localhost = docker-test
 
 === Invalid registry host
 
->>> musterr docker-credential-databricks get
+>>> musterr docker-credential-databricks get <<< registry.example.test
 Error: "registry.example.test" is not a Databricks Artifact Registry host
 
 >>> musterr docker-credential-databricks erase
@@ -142,7 +142,7 @@ Installed Docker credential helper: [TEST_TMP_DIR]/home/bin/docker-credential-da
 
 === Configure with the installation directory absent from PATH
 
->>> command [TEST_TMP_DIR]/home/bin/databricks auth docker configure docker-test
+>>> command "[TEST_TMP_DIR]/home/bin/databricks" auth docker configure docker-test
 Configured Docker credential helper for [WORKSPACE_ID].container.us-west-2.localhost
 Updated Docker config: [TEST_TMP_DIR]/home/docker/config.json
 Installed Docker credential helper: [TEST_TMP_DIR]/home/bin/docker-credential-databricks
@@ -189,7 +189,7 @@ Installed Docker credential helper: [TEST_TMP_DIR]/home/bin/docker-credential-da
 {"headers": {"X-Databricks-Workspace-Id": ["[WORKSPACE_ID]"]}, "method": "GET", "path": "/api/2.1/unity-catalog/metastore_summary"}
 {"headers": {"X-Databricks-Workspace-Id": ["[WORKSPACE_ID]"]}, "method": "GET", "path": "/api/2.1/unity-catalog/metastore_summary"}
 
->>> cat [TEST_TMP_DIR]/home/.databrickscfg
+>>> cat "[TEST_TMP_DIR]/home/.databrickscfg"
 ; The profile defined in the DEFAULT section is to be used as a fallback when no profile is explicitly specified.
 [DEFAULT]
 
@@ -206,7 +206,7 @@ host         = [DATABRICKS_URL]
 auth_type    = databricks-cli
 workspace_id = [WORKSPACE_ID]
 
->>> docker-credential-databricks get
+>>> docker-credential-databricks get <<< "[WORKSPACE_ID].container.us-west-2.localhost" | jq -S .
 {
   "Secret": "oauth-token",
   "Username": "oauthtoken"
@@ -217,7 +217,7 @@ workspace_id = [WORKSPACE_ID]
 >>> databricks auth logout --profile docker-test --delete --auto-approve
 Logged out of and deleted profile "docker-test".
 
->>> cat [TEST_TMP_DIR]/home/.databrickscfg
+>>> cat "[TEST_TMP_DIR]/home/.databrickscfg"
 ; The profile defined in the DEFAULT section is to be used as a fallback when no profile is explicitly specified.
 [DEFAULT]
 
@@ -239,5 +239,5 @@ Credential helper profile: shared
 Registry host: [WORKSPACE_ID].container.us-west-2.localhost
 Credential helper configured: NO
 
->>> musterr docker-credential-databricks get
+>>> musterr docker-credential-databricks get <<< "[WORKSPACE_ID].container.us-west-2.localhost"
 Error: profile "gone" selected for Docker registry [WORKSPACE_ID].container.us-west-2.localhost is missing or no longer targets workspace ID [WORKSPACE_ID]. Select the profile for Docker with: databricks auth docker configure <profile-name>
