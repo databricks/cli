@@ -1,0 +1,67 @@
+PG_BRANCH=projects/proj-1/branches/production
+PG_DATABASE=$PG_BRANCH/databases/appdb
+PG_CONFIG=$PG_DATABASE/cdf-configs/events
+
+create_pg_project() {
+    $CLI postgres create-project proj-1 >> LOG.setup
+}
+
+create_pg_role() {
+    $CLI postgres create-role "$PG_BRANCH" --role-id "$1" \
+        --json "{\"spec\": {\"postgres_role\": \"$1\"}}" >> LOG.setup
+}
+
+create_pg_database() {
+    $CLI postgres create-database "$PG_BRANCH" --database-id "$1" --json "{
+        \"spec\": {\"postgres_database\": \"$1\", \"role\": \"$PG_BRANCH/roles/owner\"}
+    }" >> LOG.setup
+}
+
+setup_pg_database() {
+    create_pg_project
+    create_pg_role owner
+    create_pg_database appdb
+}
+
+create_pg_catalog() {
+    $CLI postgres create-catalog app_catalog --json "{
+        \"spec\": {\"branch\": \"$PG_BRANCH\", \"postgres_database\": \"appdb\"}
+    }" >> LOG.setup
+}
+
+create_pg_table() {
+    $CLI postgres create-synced-table "app_catalog.public.$1" --json '{
+        "spec": {
+            "postgres_database": "appdb",
+            "source_table_full_name": "main.default.source",
+            "primary_key_columns": ["id"],
+            "scheduling_policy": "SNAPSHOT"
+        }
+    }' >> LOG.setup
+}
+
+create_pg_cdf_config() {
+    $CLI postgres create-cdf-config "$PG_DATABASE" main replica public \
+        --cdf-config-id events >> LOG.setup
+}
+
+setup_pg_cdf() {
+    setup_pg_database
+    create_pg_catalog
+    create_pg_table orders
+    create_pg_cdf_config
+}
+
+create_pg_migration() {
+    $CLI postgres create-migration "$1" --json '{
+        "source_connection": "source_pg",
+        "database_mappings": [{"source_database": "app", "target_database": "appdb"}],
+        "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY"
+    }' >> LOG.setup
+}
+
+create_pg_snapshot() {
+    $CLI postgres create-snapshot projects/proj-1 "$1" --json "{
+        \"spec\": {\"source_branch\": \"$PG_BRANCH\", \"no_expiry\": true}
+    }" >> LOG.setup
+}

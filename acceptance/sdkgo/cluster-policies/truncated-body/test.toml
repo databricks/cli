@@ -1,3 +1,6 @@
+# Both stubs cut their bodies already, and the test pins the attempts the SDK makes on them.
+FaultSkip = ["GET /api/2.0/policies/clusters/get", "GET /api/2.0/policies/clusters/list"]
+
 # A Content-Length above the length of the body makes the test server close the connection
 # after the body, as a connection that drops mid-response does.
 [[Server]]

@@ -37,6 +37,9 @@ const indexNameSyncFailed = "vs_index_sync_failed"
 type fakeVectorSearchIndex struct {
 	vectorsearch.VectorIndex
 	EndpointUuid string `json:"-"`
+
+	rows  map[string]map[string]any
+	pages map[string]vectorsearch.QueryVectorIndexResponse
 }
 
 func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
@@ -97,6 +100,8 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 			Ready: true,
 		},
 		EndpointUuid: endpoint.Id,
+		rows:         make(map[string]map[string]any),
+		pages:        make(map[string]vectorsearch.QueryVectorIndexResponse),
 	}
 	if strings.Contains(createReq.Name, indexNameSyncFailed) {
 		index.Status = &vectorsearch.VectorIndexStatus{
@@ -114,6 +119,26 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 	return Response{
 		Body: index,
 	}
+}
+
+func (s *FakeWorkspace) vectorSearchIndexesList(req Request) Response {
+	defer s.LockUnlock()()
+
+	endpoint := req.URL.Query().Get("endpoint_name")
+	var indexes []vectorsearch.MiniVectorIndex
+	for _, index := range listChildren(s.VectorSearchIndexes, "") {
+		if index.EndpointName == endpoint {
+			indexes = append(indexes, vectorsearch.MiniVectorIndex{
+				Name:         index.Name,
+				EndpointName: index.EndpointName,
+				Creator:      index.Creator,
+				PrimaryKey:   index.PrimaryKey,
+				IndexType:    index.IndexType,
+				IndexSubtype: index.IndexSubtype,
+			})
+		}
+	}
+	return Response{Body: vectorsearch.ListVectorIndexesResponse{VectorIndexes: indexes}}
 }
 
 // VectorSearchIndexDelete removes the index and, for the pending-deletion test

@@ -99,17 +99,13 @@ func (s *FakeWorkspace) SecretsUcGetSecret(req Request) Response {
 		}
 	}
 
-	// Return secret without the actual value (only metadata)
-	// The real API doesn't return the value unless specifically requested
-	returnSecret := secret
-	if req.URL.Query().Get("include_value") != "true" {
-		returnSecret.EffectiveValue = ""
+	// Only an explicit request exposes the current value, via effective_value.
+	secret.EffectiveValue = ""
+	if req.URL.Query().Get("include_value") == "true" {
+		secret.EffectiveValue = secret.Value
 	}
-	returnSecret.Value = ""
-
-	return Response{
-		Body: returnSecret,
-	}
+	secret.Value = ""
+	return Response{Body: secret}
 }
 
 // SecretsUcUpdateSecret handles PATCH /api/2.1/unity-catalog/secrets/{full_name}

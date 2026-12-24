@@ -1,0 +1,9 @@
+create_pg_migration mig-1
+$CLI postgres assess-migration migrations/mig-1 >> LOG.setup
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres get-migration migrations/mig-1
+trace musterr $CLI postgres get-migration migrations/missing
+
+title "Recorded requests"
+trace print_requests.py --get //postgres
