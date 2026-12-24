@@ -8,9 +8,9 @@ FaultInjection = false
 # invariant fails, grouped per failure and resource type. A rule excludes a subtest when its config
 # is one of the rule's INPUT_CONFIG values and its name matches one of the SUBTEST patterns.
 
-# Not a CLI gap. The update applied, but the CLI got an error, so the state still holds the old
-# config. The plan reads the resource, finds the new config there and skips it. The next deploy
-# records the new config in the state, and the end state matches.
+# CLI gap. The update applied, but the CLI got an error, so the state still holds the old config.
+# The plan reads the resource, finds the new config there and skips it, so no deploy writes the new
+# config to the state: these subtests end with a stale state, which assertSameEnd reports.
 EnvMatrixExclude.update_applied_genie_spaces = [
   "INPUT_CONFIG=genie_space.yml.tmpl",
   "SUBTEST=genie_spaces.*/genie-spaces/after",
@@ -68,7 +68,7 @@ EnvMatrixExclude.remote_state_read_sql_warehouses = [
 # CLI gap. An app update runs in the background: the CLI starts it and polls its status. Here the
 # update started, and the CLI got an error from the start or the poll. The plan finds the new
 # config on the app and skips it, so no deploy checks the update's status again, and an update
-# that fails on the backend goes unreported.
+# that fails on the backend goes unreported. The state also stays stale, as above.
 EnvMatrixExclude.update_status_lost_apps = [
   "INPUT_CONFIG=app.yml.tmpl",
   "SUBTEST=apps.*/apps-update/after",
