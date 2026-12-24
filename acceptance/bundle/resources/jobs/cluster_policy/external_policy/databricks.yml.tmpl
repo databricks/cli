@@ -12,7 +12,7 @@ resources:
         # The policy is not part of the bundle: policy_id is its literal ID.
         - job_cluster_key: job_cluster
           new_cluster:
-            policy_id: $POLICY_ID
+            policy_id: "$POLICY_ID" # Quoted: an unquoted hex ID such as 1234E56 is a YAML number.
             node_type_id: $NODE_TYPE_ID
             num_workers: 1
       tasks:
