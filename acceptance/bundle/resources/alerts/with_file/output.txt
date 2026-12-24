@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources.alerts.myalert
 {
   "custom_description": "My alert from file\nwith multiple lines\nand a third line\n",
   "custom_summary": "My alert from file",
@@ -38,7 +38,7 @@ Created alerts.myalert
 Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] alerts-v2 get-alert [ALERT_ID]
+>>> [CLI] alerts-v2 get-alert [ALERT_ID] | jq '{display_name, lifecycle_state, custom_summary, evaluation, query_text, schedule, warehouse_id}'
 {
   "display_name": "myalert",
   "lifecycle_state": "ACTIVE",
@@ -70,11 +70,11 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === assert that the uploaded alert file is the same as the local one
 
->>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/alerts-with-file-[UNIQUE_NAME]/default/resources/myalert.dbalert.json
+>>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/alerts-with-file-[UNIQUE_NAME]/default/resources/myalert.dbalert.json > exported_alert.dbalert.json
 
 >>> diff local_normalized.json exported_normalized.json
 
->>> [CLI] alerts-v2 get-alert [ALERT_ID]
+>>> [CLI] alerts-v2 get-alert [ALERT_ID] | jq '{display_name, lifecycle_state}'
 {
   "display_name": "myalert",
   "lifecycle_state": "ACTIVE"

@@ -1,0 +1,1 @@
+* `bundle plan -o json` now names the cluster policy behind each value skipped as `set_by_policy`, and whether a `fixed` or a `default` element supplies it, in a new `reason_details` field. ([#9350](https://github.com/databricks/cli/pull/9350))

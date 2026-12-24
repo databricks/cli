@@ -173,8 +173,8 @@ func (r *ResourceJob) DoCreate(ctx context.Context, config *jobs.JobSettings) (s
 			get: func(ctx context.Context) (*jobs.CreateResponse, error) {
 				return r.findStampedJob(ctx, config.Name, stamp)
 			},
-			createTime:      nil,
-			createdByCaller: nil,
+			createTime: nil,
+			createdBy:  nil,
 			// Job names are not unique, so a repeated create request is never rejected.
 			alreadyExists: func(error) bool { return false },
 			use:           useFound[jobs.CreateResponse],
@@ -243,7 +243,8 @@ func (r *ResourceJob) DoUpdate(ctx context.Context, id string, config *jobs.JobS
 	if err != nil {
 		return nil, err
 	}
-	return nil, r.client.Jobs.Reset(ctx, request)
+	// A reset sends the whole settings, so a repeat after a cut-off response sets them again.
+	return nil, retrySafe(r.client.Jobs.Reset(ctx, request))
 }
 
 func (r *ResourceJob) DoDelete(ctx context.Context, id string, _ *jobs.JobSettings) error {

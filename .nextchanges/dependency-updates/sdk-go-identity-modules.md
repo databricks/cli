@@ -1,1 +1,0 @@
-* Add `github.com/databricks/sdk-go/accessmanagement` v0.14.0, `oauth` v0.14.0 and `scim` v0.11.0, used by the identity and permissions commands with `DATABRICKS_CLI_GO_SDK=modular`. ([#8866](https://github.com/databricks/cli/pull/8866), [#9241](https://github.com/databricks/cli/pull/9241))

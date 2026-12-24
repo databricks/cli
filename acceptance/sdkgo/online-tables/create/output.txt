@@ -1,5 +1,5 @@
 
->>> [CLI] online-tables create --name main.default.trips_online --json {"spec": {"source_table_full_name": "main.default.trips", "primary_key_columns": ["id"], "run_triggered": {}}} --timeout 5m
+>>> [CLI] online-tables create --name main.default.trips_online --json '{"spec": {"source_table_full_name": "main.default.trips", "primary_key_columns": ["id"], "run_triggered": {}}}' --timeout 5m
 {
   "name": "main.default.trips_online",
   "spec": {
@@ -12,7 +12,7 @@
   "unity_catalog_provisioning_state": "ACTIVE"
 }
 
->>> [CLI] online-tables create --name main.default.trips_no_wait --json {"spec": {"source_table_full_name": "main.default.trips", "primary_key_columns": ["id"], "run_triggered": {}}} --no-wait
+>>> [CLI] online-tables create --name main.default.trips_no_wait --json '{"spec": {"source_table_full_name": "main.default.trips", "primary_key_columns": ["id"], "run_triggered": {}}}' --no-wait
 {
   "name": "main.default.trips_no_wait",
   "spec": {
@@ -25,7 +25,7 @@
   "unity_catalog_provisioning_state": "PROVISIONING"
 }
 
->>> musterr [CLI] online-tables create --name main.default.trips_online --json {"spec": {"source_table_full_name": "main.default.trips", "primary_key_columns": ["id"], "run_triggered": {}}} --no-wait
+>>> musterr [CLI] online-tables create --name main.default.trips_online --json '{"spec": {"source_table_full_name": "main.default.trips", "primary_key_columns": ["id"], "run_triggered": {}}}' --no-wait
 Error: Online table 'main.default.trips_online' already exists
 
 === Recorded requests

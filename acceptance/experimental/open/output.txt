@@ -11,26 +11,28 @@
 
 === print URL for a notebook by path
 
->>> MSYS_NO_PATHCONV=1 [CLI] experimental open --url notebooks /Users/[USERNAME]/modern-workspace-urls-[UNIQUE_NAME]/notebook with spaces
+>>> MSYS_NO_PATHCONV=1 [CLI] experimental open --url notebooks "/Users/[USERNAME]/modern-workspace-urls-[UNIQUE_NAME]/notebook with spaces"
 [DATABRICKS_URL]/editor/notebooks/[NOTEBOOK_ID]
 
 === print browser URL for a notebook by path
 
->>> MSYS_NO_PATHCONV=1 BROWSER=none [CLI] experimental open notebooks /Users/[USERNAME]/modern-workspace-urls-[UNIQUE_NAME]/notebook with spaces
+>>> MSYS_NO_PATHCONV=1 BROWSER=none [CLI] experimental open notebooks "/Users/[USERNAME]/modern-workspace-urls-[UNIQUE_NAME]/notebook with spaces"
 Open this URL in your browser:
 [DATABRICKS_URL]/editor/notebooks/[NOTEBOOK_ID]
 
 === reject a directory as a notebook
 
->>> MSYS_NO_PATHCONV=1 [CLI] experimental open --url notebooks /Users/[USERNAME]/modern-workspace-urls-[UNIQUE_NAME]
+>>> musterr MSYS_NO_PATHCONV=1 [CLI] experimental open --url notebooks "/Users/[USERNAME]/modern-workspace-urls-[UNIQUE_NAME]"
 Error: expected a notebook at "/Users/[USERNAME]/modern-workspace-urls-[UNIQUE_NAME]", got DIRECTORY
 
 === report notebook lookup failures without printing a URL
 
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] experimental open --url notebooks "/Users/[USERNAME]/modern-workspace-urls-[UNIQUE_NAME]/missing" > LOG.missing-notebook 2>&1
+
 === unknown resource type
 
->>> [CLI] experimental open --url unknown 123
-Error: unknown resource type "unknown", must be one of: alerts, apps, catalogs, cluster_policies, clusters, dashboards, database_catalogs, database_instances, experiments, feature_specs, features, genie_agents, genie_spaces, instance_pools, jobs, mcp_services, model_provider_services, model_services, model_serving_endpoints, models, notebooks, pipelines, postgres_catalogs, postgres_synced_tables, quality_monitors, queries, registered_models, schemas, secrets, synced_database_tables, vector_search_endpoints, vector_search_indexes, volumes, warehouses
+>>> musterr [CLI] experimental open --url unknown 123
+Error: unknown resource type "unknown", must be one of: alerts, apps, catalogs, cluster_policies, clusters, dashboards, database_catalogs, database_instances, experiments, feature_specs, features, genie_agents, genie_spaces, instance_pools, jobs, mcp_services, model_provider_services, model_services, model_serving_endpoints, models, notebooks, pipelines, postgres_branches, postgres_catalogs, postgres_databases, postgres_endpoints, postgres_projects, postgres_roles, postgres_snapshot_schedules, postgres_snapshots, postgres_synced_tables, quality_monitors, queries, registered_models, schemas, secrets, synced_database_tables, vector_search_endpoints, vector_search_indexes, volumes, warehouses
 
 === test auto-completion handler
 
@@ -57,7 +59,14 @@ model_serving_endpoints
 models
 notebooks
 pipelines
+postgres_branches
 postgres_catalogs
+postgres_databases
+postgres_endpoints
+postgres_projects
+postgres_roles
+postgres_snapshot_schedules
+postgres_snapshots
 postgres_synced_tables
 quality_monitors
 queries

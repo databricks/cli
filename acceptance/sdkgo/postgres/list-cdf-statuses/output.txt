@@ -1,0 +1,37 @@
+
+>>> [CLI] postgres list-cdf-statuses "projects/proj-1/branches/production/databases/appdb/cdf-configs/events" --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "name": "projects/proj-1/branches/production/databases/appdb/cdf-configs/events/cdf-statuses/customers",
+    "postgres_table": "customers",
+    "state": "CDF_STATE_STREAMING",
+    "uc_table": "main.replica.customers"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "name": "projects/proj-1/branches/production/databases/appdb/cdf-configs/events/cdf-statuses/orders",
+    "postgres_table": "orders",
+    "state": "CDF_STATE_STREAMING",
+    "uc_table": "main.replica.orders"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/appdb/cdf-configs/events/cdf-statuses",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/appdb/cdf-configs/events/cdf-statuses",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

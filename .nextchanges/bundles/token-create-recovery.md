@@ -1,0 +1,1 @@
+* Fix `bundle deploy` failing when a job run or materialization set create got a 5xx after the backend had already started the run or created the set. ([#8781](https://github.com/databricks/cli/pull/8781))

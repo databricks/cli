@@ -1,0 +1,28 @@
+
+=== install
+
+>>> [CLI] completion install --shell zsh --auto-approve
+Databricks CLI completions installed for zsh.
+Restart your shell or run 'source [HOME]/.zshrc' to activate.
+home/.zshrc: symlink to ../dotfiles/zshrc
+--- dotfiles/zshrc:
+autoload -U compinit && compinit
+# BEGIN databricks-cli completion
+eval "$(databricks completion zsh)"
+# END databricks-cli completion
+
+=== uninstall
+
+>>> [CLI] completion uninstall --shell zsh --auto-approve
+Databricks CLI completions removed for zsh from [HOME]/.zshrc.
+home/.zshrc: symlink to ../dotfiles/zshrc
+--- dotfiles/zshrc:
+autoload -U compinit && compinit
+
+=== install with a dangling symlink
+
+>>> musterr [CLI] completion install --shell zsh --auto-approve
+Error: [HOME]/.zshrc links to ../dotfiles/missing, which does not exist
+home/.zshrc: symlink to ../dotfiles/missing
+--- dotfiles/zshrc:
+autoload -U compinit && compinit

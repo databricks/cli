@@ -115,8 +115,10 @@ type SSHServer struct {
 	Version string
 	// The server was started by an earlier session, whose stored key pair it authorized.
 	Reconnect bool
-	// The node of a multi-node session to connect to.
-	Node int
+	// The node of a multi-node session to connect to. ChooseNode, when set, picks it instead once
+	// the server reports more than one node; otherwise this node is used as it is.
+	Node       int
+	ChooseNode func(ctx context.Context, nodeCount int) (int, error)
 }
 
 // libsSSHTunnel is the tunnel `air ssh` uses: the attach hook in libs/ssh.
@@ -158,6 +160,7 @@ func attachOptions(s SSHServer) sshcmd.AttachOptions {
 		ServerVersion:     s.Version,
 		Reconnect:         s.Reconnect,
 		Node:              s.Node,
+		ChooseNode:        s.ChooseNode,
 	}
 }
 
@@ -283,6 +286,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 				AutoApprove:       autoApprove,
 				SkipSettingsCheck: skipSettings,
 				Node:              node,
+				ChooseNode:        nodeChooser(cmd, args),
 			})
 		}
 		cfg, err := loadSSHRunConfig(ctx, file, overrides)
@@ -296,7 +300,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 		if err := makeInteractive(cfg, session, build.GetInfo().Version, timeLimit, startupTimeout); err != nil {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
-		if msg := missingTorchWarning(ctx, cfg, file); msg != "" {
+		if msg := missingTorchWarning(ctx, cfg, newCodeSourceScan(cfg, file)); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
 
@@ -310,6 +314,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 			AutoApprove:       autoApprove,
 			SkipSettingsCheck: skipSettings,
 			Node:              node,
+			ChooseNode:        nodeChooser(cmd, args),
 			// Zero leaves the limit to the server and sends the idle delay, as when unset.
 			TimeLimitSet: timeLimit > 0,
 		}
@@ -441,6 +446,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	}
 	sub.submitted(ctx, runID, dashboardURL)
 
+	recordPickedNode(&server)
 	err = tunnel.Connect(ctx, w, server)
 	if err != nil && tunnel.NotConnected(err) {
 		// Nobody reached the session, so don't leave its GPUs up until the time limit, or its
@@ -451,7 +457,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 			tunnel.DeleteScope(ctx, w, scope)
 			tunnel.DeleteLocal(ctx, server.Session)
 		}
-		if ctx.Err() != nil {
+		if interrupted(ctx, err) {
 			cmdio.LogString(ctx, interruptedBeforeConnect)
 			return root.ErrAlreadyPrinted
 		}
@@ -461,6 +467,22 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	// --time-limit, when its server has had no client for the idle delay.
 	reportRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet, server.Node)
 	return err
+}
+
+// recordPickedNode makes the node server.ChooseNode picks also server.Node, so the reconnect hint
+// printed after the session names the node the user picked, not node 0.
+func recordPickedNode(server *SSHServer) {
+	choose := server.ChooseNode
+	if choose == nil {
+		return
+	}
+	server.ChooseNode = func(ctx context.Context, nodeCount int) (int, error) {
+		node, err := choose(ctx, nodeCount)
+		if err == nil {
+			server.Node = node
+		}
+		return node, err
+	}
 }
 
 // reportRunStillUp says how to stop a run that is still up, and how to reconnect to it, and
@@ -546,9 +568,10 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 	}
 	// Unlike a first session, a reconnect never cancels its run, whether it connected or not:
 	// another session, an IDE window or a terminal elsewhere, may still be using it.
+	recordPickedNode(&server)
 	err = tunnel.Connect(ctx, w, server)
 	// As in runSSHSession, an interrupt before anything connected is reported as such.
-	if err != nil && tunnel.NotConnected(err) && ctx.Err() != nil {
+	if err != nil && tunnel.NotConnected(err) && interrupted(ctx, err) {
 		cmdio.LogString(ctx, interruptedBeforeConnect)
 		return root.ErrAlreadyPrinted
 	}

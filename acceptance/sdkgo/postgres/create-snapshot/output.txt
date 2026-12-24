@@ -1,0 +1,64 @@
+
+=== with --no-wait, the command starts the operation and gets it once, still running
+
+>>> [CLI] postgres create-snapshot projects/proj-nowait snap-1 --no-wait
+{
+  "done": false,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.postgres.v1.SnapshotOperationMetadata"
+  },
+  "name": "projects/proj-nowait/operations/op-1"
+}
+
+=== without --no-wait, the command waits for the operation and prints the snapshot
+
+>>> [CLI] postgres create-snapshot projects/proj-1 snap-1 --json "{
+    \"spec\": {\"source_branch\": \"projects/proj-1/branches/production\", \"no_expiry\": true}
+}"
+{
+  "create_time": "[TIMESTAMP]",
+  "name": "projects/proj-1/snapshots/snap-1",
+  "snapshot_id": "snap-1",
+  "spec": {
+    "no_expiry": true,
+    "source_branch": "projects/proj-1/branches/production"
+  },
+  "status": {
+    "no_expiry": true,
+    "source_branch": "projects/proj-1/branches/production"
+  },
+  "uid": "[UUID][0]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects/proj-nowait/snapshots",
+  "q": {
+    "snapshot_id": "snap-1"
+  },
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-nowait/operations/op-1"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects/proj-1/snapshots",
+  "q": {
+    "snapshot_id": "snap-1"
+  },
+  "body": {
+    "spec": {
+      "no_expiry": true,
+      "source_branch": "projects/proj-1/branches/production"
+    }
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/operations/[UUID][1]"
+}

@@ -1,0 +1,21 @@
+[[Server]]
+Pattern = "POST /api/2.0/accounts/abc-123/network-connectivity-configs"
+Response.Body = '''
+{
+  "network_connectivity_config_id": "ncc-1",
+  "account_id": "abc-123",
+  "name": "ncc-name",
+  "region": "westeurope",
+  "creation_time": 1600000000000,
+  "updated_time": 1600000000000,
+  "egress_config": {
+    "default_rules": {
+      "azure_service_endpoint_rule": {
+        "subnets": ["subnet-1", "subnet-2"],
+        "target_region": "westeurope",
+        "target_services": ["ADLS"]
+      }
+    }
+  }
+}
+'''

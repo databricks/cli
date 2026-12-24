@@ -10,12 +10,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "etag": "[ETAG_1]"
 }
 
->>> [CLI] lakeview get-published [DASHBOARD1_ID]
+>>> [CLI] lakeview get-published [DASHBOARD1_ID] | jq '{display_name}'
 {
   "display_name": "my dashboard"
 }
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | gron.py | grep -E "etag|published"
 json.plan.resources.dashboards.dashboard1.remote_state.etag = "[ETAG_1]";
 json.plan.resources.dashboards.dashboard1.remote_state.published = true;
 json.plan.resources.dashboards.dashboard1.changes.etag.action = "skip";
@@ -24,7 +24,7 @@ json.plan.resources.dashboards.dashboard1.changes.etag.old = "[ETAG_1]";
 json.plan.resources.dashboards.dashboard1.changes.etag.remote = "[ETAG_1]";
 json.plan.resources.dashboards.dashboard1.changes.serialized_dashboard.reason = "etag_based";
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-publish-failure-stale-content/default/files...
 Error: updated resources.dashboards.dashboard1, but publishing it failed: Fault injected by test. (400 INJECTED)
 
@@ -42,6 +42,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
   "path": "/api/2.0/lakeview/dashboards/[DASHBOARD1_ID]",
   "body": {
     "display_name": "my dashboard renamed",
+    "etag": "[ETAG_1]",
     "parent_path": "/Workspace/Users/[USERNAME]/.bundle/update-publish-failure-stale-content/default/resources",
     "serialized_dashboard": "{\"pages\":[{\"name\":\"test-page\",\"displayName\":\"Test Dashboard\"}]}\n",
     "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
@@ -56,18 +57,18 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
   }
 }
 
->>> [CLI] lakeview get [DASHBOARD1_ID]
+>>> [CLI] lakeview get [DASHBOARD1_ID] | jq '{display_name, etag}'
 {
   "display_name": "my dashboard renamed",
   "etag": "[ETAG_2]"
 }
 
->>> [CLI] lakeview get-published [DASHBOARD1_ID]
+>>> [CLI] lakeview get-published [DASHBOARD1_ID] | jq '{display_name}'
 {
   "display_name": "my dashboard"
 }
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | gron.py | grep -E "etag|published"
 json.plan.resources.dashboards.dashboard1.new_state.value.published = true;
 json.plan.resources.dashboards.dashboard1.remote_state.etag = "[ETAG_2]";
 json.plan.resources.dashboards.dashboard1.remote_state.published = false;
@@ -93,6 +94,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "path": "/api/2.0/lakeview/dashboards/[DASHBOARD1_ID]",
   "body": {
     "display_name": "my dashboard renamed",
+    "etag": "[ETAG_2]",
     "parent_path": "/Workspace/Users/[USERNAME]/.bundle/update-publish-failure-stale-content/default/resources",
     "serialized_dashboard": "{\"pages\":[{\"name\":\"test-page\",\"displayName\":\"Test Dashboard\"}]}\n",
     "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
@@ -107,13 +109,13 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] lakeview get [DASHBOARD1_ID]
+>>> [CLI] lakeview get [DASHBOARD1_ID] | jq '{display_name, etag}'
 {
   "display_name": "my dashboard renamed",
   "etag": "[ETAG_3]"
 }
 
->>> [CLI] lakeview get-published [DASHBOARD1_ID]
+>>> [CLI] lakeview get-published [DASHBOARD1_ID] | jq '{display_name}'
 {
   "display_name": "my dashboard renamed"
 }

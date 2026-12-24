@@ -1,0 +1,157 @@
+
+=== Reject a missing run_as when there is no identity to inherit
+
+>>> musterr [CLI] bundle validate
+Error: run_as is required for ZeroOps agents
+  at resources.zero_ops_agents.deployer
+  in databricks.yml:14:7
+
+Set run_as on the agent, the bundle, or the selected target.
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+=== Inherit the bundle identity unless the agent specifies its own
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created zero_ops_agents.deployer
+Created zero_ops_agents.service_principal
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> get_agent "[DEPLOYER_ID]" | jq .run_as
+{
+  "user_name": "[USERNAME]"
+}
+
+=== The target can override the bundle identity
+
+>>> [CLI] bundle validate -t bundle_sp -o json | jq '.resources.zero_ops_agents | map_values(.run_as)'
+Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
+  in databricks.yml:28:7
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - service_principal_name: [UUID][0]
+      level: CAN_VIEW
+
+{
+  "deployer": {
+    "service_principal_name": "[UUID][0]"
+  },
+  "service_principal": {
+    "service_principal_name": "[UUID][1]"
+  }
+}
+
+=== Validate an explicit user other than the deployer
+
+>>> [CLI] bundle validate -t other_user -o json | jq '.resources.zero_ops_agents | map_values(.run_as)'
+{
+  "deployer": {
+    "user_name": "someone-else@example.com"
+  },
+  "service_principal": {
+    "service_principal_name": "[UUID][1]"
+  }
+}
+
+=== Changing the execution identity updates the agent in place
+
+>>> update_file.py databricks.yml [UUID][1] [UUID][0]
+
+>>> [CLI] bundle deploy --select service_principal
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated zero_ops_agents.service_principal
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
+
+>>> get_agent "[SERVICE_PRINCIPAL_ID]" | jq .run_as
+{
+  "service_principal_name": "[UUID][0]"
+}
+
+>>> [CLI] bundle plan --select service_principal
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged, 1 not selected
+
+=== Reference another agent's execution identity
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated zero_ops_agents.deployer
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> get_agent "[DEPLOYER_ID]" | jq .run_as
+{
+  "service_principal_name": "[UUID][0]"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.zero_ops_agents.deployer
+  delete resources.zero_ops_agents.service_principal
+
+This action will result in the deletion of the following ZeroOps agents.
+The agents and the insights they have produced are permanently lost:
+  delete resources.zero_ops_agents.deployer
+  delete resources.zero_ops_agents.service_principal
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 2 deleted
+
+=== Reject an empty identity or a group on the selected target
+
+>>> musterr [CLI] bundle validate -t invalid
+Error: run_as must specify exactly one non-empty identity: user_name or service_principal_name
+  at resources.zero_ops_agents.deployer.run_as
+  in databricks.yml:40:13
+
+Name: test-bundle
+Target: invalid
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/invalid
+
+Found 1 error
+
+>>> [CLI] bundle validate -t default
+Warning: unknown field: group_name
+  at targets.invalid.resources.zero_ops_agents.deployer.run_as
+  in databricks.yml:40:13
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 warning
+
+>>> musterr [CLI] bundle validate -t invalid
+Warning: unknown field: group_name
+  at targets.invalid.resources.zero_ops_agents.deployer.run_as
+  in databricks.yml:40:13
+
+Error: run_as must specify exactly one non-empty identity: user_name or service_principal_name
+  at resources.zero_ops_agents.deployer.run_as
+  in databricks.yml:40:13
+
+Name: test-bundle
+Target: invalid
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/invalid
+
+Found 1 error and 1 warning

@@ -1,7 +1,7 @@
 
 >>> replay_tfstate.py terraform-requests.json terraform.tfstate
 
->>> [CLI] bundle deployment migrate
+>>> [CLI] bundle deployment migrate 2>&1 | contains.py 'Migrated 1 resources'
 Success! Migrated 1 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/default/resources.json
 
 Validate the migration by running "databricks bundle plan", there should be no actions planned.
@@ -11,15 +11,15 @@ The state file is not synchronized to the workspace yet. To do that and finalize
 To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/default/resources.json and rename [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate.backup to [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate
 
 
->>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan
+>>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan | contains.py "1 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan
+>>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan | contains.py "1 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan -o json
+>>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan -o json | nostamp > out.plan_after_migrate.json
 
->>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle deploy --auto-approve
+>>> DATABRICKS_BUNDLE_ENGINE="" [CLI] bundle deploy --auto-approve
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Files: 2 uploaded, 0 deleted

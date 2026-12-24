@@ -9,7 +9,7 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> retry [CLI] postgres get-branch projects/test-pg-proj-[UNIQUE_NAME]/branches/dev-branch
+>>> retry [CLI] postgres get-branch "projects/test-pg-proj-[UNIQUE_NAME]/branches/dev-branch" | branch_fields
 {
   "branch_id": "dev-branch",
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/dev-branch",
@@ -30,7 +30,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Change expire_time and re-deploy
 
->>> update_file.py databricks.yml [EXPIRE_TIME_BEFORE] [EXPIRE_TIME_AFTER]
+>>> update_file.py databricks.yml "[EXPIRE_TIME_BEFORE]" "[EXPIRE_TIME_AFTER]"
 
 >>> [CLI] bundle plan
 update postgres_branches.dev_branch
@@ -44,9 +44,9 @@ Updated postgres_branches.dev_branch
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --del-body project_id,branch_id --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
 
->>> retry [CLI] postgres get-branch projects/test-pg-proj-[UNIQUE_NAME]/branches/dev-branch
+>>> retry [CLI] postgres get-branch "projects/test-pg-proj-[UNIQUE_NAME]/branches/dev-branch" | branch_fields
 {
   "branch_id": "dev-branch",
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/dev-branch",

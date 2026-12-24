@@ -1,0 +1,18 @@
+touch extra.yml
+trace $CLI bundle deploy -t dev
+trace $CLI bundle plan -t dev
+
+# The volume keeps its reference to schema_a, so it keeps the dev prefix and is not
+# recreated in the unprefixed schema.
+title "Add a second schema with the same name"
+cat > extra.yml <<'EOT'
+resources:
+  schemas:
+    schema_b:
+      catalog_name: main
+      name: same
+EOT
+trace $CLI bundle validate -t dev -o json 2> LOG.validate | gron.py | grep 'volumes.my_volume.schema_name ='
+trace $CLI bundle plan -t dev
+
+rm extra.yml

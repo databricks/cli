@@ -697,7 +697,7 @@ func loadYaml(name, content string) *bundle.Bundle {
 	// Initialize records the loaded config in the bitmap before the Python mutator runs.
 	b := &bundle.Bundle{
 		Config: *v,
-		Bitmap: bitmap.NewBuilder(bitmap.EmbeddedSchema()),
+		Bitmap: bitmap.NewBuilder(),
 	}
 	b.Bitmap.Mark(v.Value())
 	return b

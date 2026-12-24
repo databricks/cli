@@ -40,7 +40,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
   "body": {}
 }
 
->>> [CLI] warehouses get [MYWAREHOUSE_ID]
+>>> [CLI] warehouses get "[MYWAREHOUSE_ID]" | warehouse_fields
 {
   "auto_stop_mins": 20,
   "state": "RUNNING"
@@ -67,7 +67,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "body": {}
 }
 
->>> [CLI] warehouses get [MYWAREHOUSE_ID]
+>>> [CLI] warehouses get "[MYWAREHOUSE_ID]" | warehouse_fields
 {
   "auto_stop_mins": 20,
   "state": "STOPPED"

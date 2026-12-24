@@ -1,0 +1,7 @@
+# The genie-migrate commands, for the migration of generated commands to the modular Go
+# SDK (github.com/databricks/sdk-go). Each runs with both SDKs, which must send and print
+# the same: output.txt is shared. Until internal/cligen puts this group on the modular one,
+# both variants run the classic command. The tests under acceptance/sdkgo are temporary:
+# they are deleted once the migration is done.
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]

@@ -16,7 +16,7 @@ create postgres_projects.my_project
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.postgres_branches.dev_branch > out.plan.create.json
 
 >>> [CLI] bundle deploy
 Bundle "update-postgres-branch-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/update-postgres-branch-[UNIQUE_NAME]/default
@@ -26,9 +26,9 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.create.json
 
->>> retry [CLI] postgres get-branch [DEV_BRANCH_ID]
+>>> retry [CLI] postgres get-branch "[DEV_BRANCH_ID]" | branch_fields
 {
   "branch_id": "dev-branch",
   "name": "[DEV_BRANCH_ID]",
@@ -51,18 +51,18 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.postgres_branches.dev_branch > out.plan.no_change.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-branch-[UNIQUE_NAME]/default/files...
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.no_change.json
 
 === Update is_protected to true and re-deploy
 
->>> update_file.py databricks.yml is_protected: false is_protected: true
+>>> update_file.py databricks.yml "is_protected: false" "is_protected: true"
 
 >>> cat databricks.yml
 bundle:
@@ -96,7 +96,7 @@ update postgres_branches.dev_branch
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.postgres_branches.dev_branch > out.plan.update.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-branch-[UNIQUE_NAME]/default/files...
@@ -104,9 +104,9 @@ Updated postgres_branches.dev_branch
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.update.json
 
->>> retry [CLI] postgres get-branch [DEV_BRANCH_ID]
+>>> retry [CLI] postgres get-branch "[DEV_BRANCH_ID]" | branch_fields
 {
   "branch_id": "dev-branch",
   "name": "[DEV_BRANCH_ID]",
@@ -126,7 +126,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 === Restore is_protected to false
 
->>> update_file.py databricks.yml is_protected: true is_protected: false
+>>> update_file.py databricks.yml "is_protected: true" "is_protected: false"
 
 >>> [CLI] bundle plan
 update postgres_branches.dev_branch
@@ -134,7 +134,7 @@ update postgres_branches.dev_branch
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.postgres_branches.dev_branch > out.plan.restore.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-branch-[UNIQUE_NAME]/default/files...
@@ -142,9 +142,9 @@ Updated postgres_branches.dev_branch
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.restore.json
 
->>> retry [CLI] postgres get-branch [DEV_BRANCH_ID]
+>>> retry [CLI] postgres get-branch "[DEV_BRANCH_ID]" | branch_fields
 {
   "branch_id": "dev-branch",
   "name": "[DEV_BRANCH_ID]",

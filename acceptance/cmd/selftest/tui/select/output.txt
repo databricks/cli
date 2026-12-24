@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] selftest tui select
+>>> ptytest --svg -- [CLI] selftest tui select <<'TAPE'
 --- snapshot: initial (100x20) ---
 Search: █
 ? Pick an item:

@@ -1,0 +1,29 @@
+
+>>> [CLI] bundle deploy -t dev
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev/files...
+Created schemas.schema_a
+Created volumes.my_volume
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan -t dev
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Add a second schema with the same name
+
+>>> [CLI] bundle validate -t dev -o json 2> LOG.validate | gron.py | grep 'volumes.my_volume.schema_name ='
+json.resources.volumes.my_volume.schema_name = "${resources.schemas.schema_a.name}";
+
+>>> [CLI] bundle plan -t dev
+Warning: schema main.dev_[USERNAME]_same is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b
+  at resources.schemas.schema_a
+     resources.schemas.schema_b
+  in databricks.yml:13:7
+     extra.yml:4:7
+
+Unity Catalog names are unique, so deploy fails when it creates the second one.
+
+create schemas.schema_b
+
+Plan: 1 to add, 0 to change, 0 to delete, 2 unchanged

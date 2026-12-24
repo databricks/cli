@@ -5,6 +5,7 @@
   "created_at": [UNIX_TIME_MILLIS],
   "created_by": "[USERNAME]",
   "full_name": "mycatalog.myschema.myvolume",
+  "metastore_id": "[UUID][0]",
   "name": "myvolume",
   "owner": "[USERNAME]",
   "schema_name": "myschema",

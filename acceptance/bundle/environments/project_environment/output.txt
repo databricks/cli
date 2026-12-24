@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.resources.jobs.notebook' | job_paths
 {
   "notebook_path": "/Workspace/Users/[USERNAME]/.bundle/project_environment/default/files/src/notebook",
   "project_environment": "/Workspace/Users/[USERNAME]/.bundle/project_environment/default/files/pyproject.toml"
@@ -12,7 +12,7 @@ Created jobs.notebook
 Files: 5 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //api/2.2/jobs/create
+>>> print_requests.py //api/2.2/jobs/create | jq '.body' | job_paths
 {
   "notebook_path": "/Workspace/Users/[USERNAME]/.bundle/project_environment/default/files/src/notebook",
   "project_environment": "/Workspace/Users/[USERNAME]/.bundle/project_environment/default/files/pyproject.toml"
@@ -26,7 +26,7 @@ Updated jobs.notebook
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //api/2.2/jobs/reset
+>>> print_requests.py //api/2.2/jobs/reset | jq '.body.new_settings' | job_paths
 {
   "notebook_path": "/Workspace/Users/[USERNAME]/.bundle/project_environment/default/files/src/notebook",
   "project_environment": "/Workspace/Users/[USERNAME]/.bundle/project_environment/default/files/resources/pyproject.toml"

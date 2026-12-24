@@ -325,7 +325,7 @@ func TestServeConfigValueTypeErrors(t *testing.T) {
 		{
 			name: "config given a single value",
 			text: "just a name\n",
-			want: "line 1: config must be a block with fields compute, endpoint_name, model_version, uc_model",
+			want: "line 1: config must be a block with fields compute, endpoint_name, engine, model_version, uc_model",
 		},
 		{
 			name: "a field beside an alias is still checked",

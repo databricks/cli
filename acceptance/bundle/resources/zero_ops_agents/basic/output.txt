@@ -1,0 +1,628 @@
+
+=== Summary before deploy
+
+>>> [CLI] bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, display_name}'
+{
+  "id": null,
+  "display_name": "test-zero-ops-agent-[UNIQUE_NAME]"
+}
+
+=== Create an agent with a chosen ID
+
+>>> [CLI] bundle plan
+create jobs.backup
+create jobs.etl
+create zero_ops_agents.agent1
+create zero_ops_agents.agent1.permissions
+
+Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.zero_ops_agents.agent1
+{
+  "depends_on": [
+    {
+      "node": "resources.jobs.backup",
+      "label": "${resources.jobs.backup.id}"
+    },
+    {
+      "node": "resources.jobs.etl",
+      "label": "${resources.jobs.etl.id}"
+    }
+  ],
+  "action": "create",
+  "new_state": {
+    "value": {
+      "automatic_maintenance": {
+        "mode": "NO_AUTOMATIC_MAINTENANCE"
+      },
+      "custom_instructions_path": "/Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default/files/instructions.md",
+      "description": "Monitors the bundle job",
+      "display_name": "test-zero-ops-agent-[UNIQUE_NAME]",
+      "pause_status": "PAUSED",
+      "run_as": {
+        "service_principal_name": "[USERNAME]"
+      },
+      "scope": {
+        "exclude": [
+          {
+            "job_id": "${resources.jobs.backup.id}"
+          }
+        ],
+        "include": [
+          {
+            "job_id": "${resources.jobs.etl.id}"
+          },
+          {
+            "tag": {
+              "key": "team",
+              "value": "[UNIQUE_NAME]"
+            }
+          }
+        ]
+      },
+      "zero_ops_agent_id": "[AGENT1_ID]"
+    },
+    "vars": {
+      "scope.exclude[0].job_id": "${resources.jobs.backup.id}",
+      "scope.include[0].job_id": "${resources.jobs.etl.id}"
+    }
+  }
+}
+
+>>> [CLI] bundle deploy
+Bundle "test-zero-ops-agent-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default/files...
+Created jobs.backup
+Created jobs.etl
+Created zero_ops_agents.agent1
+Created zero_ops_agents.agent1.permissions
+Files: 5 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //api/zero-ops/v1/agents //zero-ops-agents
+{
+  "method": "POST",
+  "path": "/api/zero-ops/v1/agents",
+  "q": {
+    "zero_ops_agent_id": "[AGENT1_ID]"
+  },
+  "body": {
+    "automatic_maintenance": {
+      "mode": "NO_AUTOMATIC_MAINTENANCE"
+    },
+    "custom_instructions_path": "/Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default/files/instructions.md",
+    "description": "Monitors the bundle job",
+    "display_name": "test-zero-ops-agent-[UNIQUE_NAME]",
+    "pause_status": "PAUSED",
+    "run_as": {
+      "service_principal_name": "[USERNAME]"
+    },
+    "scope": {
+      "exclude": [
+        {
+          "job_id": "[BACKUP_ID]"
+        }
+      ],
+      "include": [
+        {
+          "job_id": "[ETL_ID]"
+        },
+        {
+          "tag": {
+            "key": "team",
+            "value": "[UNIQUE_NAME]"
+          }
+        }
+      ]
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/zero-ops-agents/[AGENT1_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_VIEW"
+      },
+      {
+        "permission_level": "CAN_MANAGE_INSIGHTS",
+        "user_name": "[TEST_USER_EMAIL]"
+      },
+      {
+        "permission_level": "CAN_MANAGE",
+        "service_principal_name": "[USERNAME]"
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, zero_ops_agent_id, display_name}'
+{
+  "id": "[AGENT1_ID]",
+  "zero_ops_agent_id": "[AGENT1_ID]",
+  "display_name": "test-zero-ops-agent-[UNIQUE_NAME]"
+}
+
+>>> get_agent "[AGENT1_ID]" | agent_fields
+{
+  "automatic_maintenance": {
+    "mode": "NO_AUTOMATIC_MAINTENANCE"
+  },
+  "custom_instructions_path": "/Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default/files/instructions.md",
+  "description": "Monitors the bundle job",
+  "display_name": "test-zero-ops-agent-[UNIQUE_NAME]",
+  "pause_status": "PAUSED",
+  "run_as": {
+    "service_principal_name": "[USERNAME]"
+  },
+  "scope": {
+    "exclude": [
+      {
+        "job_id": "[BACKUP_ID]"
+      }
+    ],
+    "include": [
+      {
+        "job_id": "[ETL_ID]"
+      },
+      {
+        "tag": {
+          "key": "team",
+          "value": "[UNIQUE_NAME]"
+        }
+      }
+    ]
+  }
+}
+
+=== An unchanged redeploy makes no writes
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
+
+>>> print_requests.py //api/zero-ops/v1/agents //zero-ops-agents
+
+=== Update the description in place and remove one grant
+
+>>> update_file.py resources/agent.yml "Monitors the bundle job" "Monitors the bundle job, updated"
+
+>>> [CLI] bundle plan
+update zero_ops_agents.agent1
+  ~ description:
+      - "Monitors the bundle job"
+      + "Monitors the bundle job, updated"
+
+update zero_ops_agents.agent1.permissions
+  - [user_name='[TEST_USER_EMAIL]']:
+      - {level: "CAN_MANAGE_INSIGHTS", user_name: "[TEST_USER_EMAIL]"}
+
+Plan: 0 to add, 2 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default/files...
+Updated zero_ops_agents.agent1
+Updated zero_ops_agents.agent1.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 2 unchanged
+
+>>> print_requests.py //api/zero-ops/v1/agents //zero-ops-agents --sort
+{
+  "method": "PATCH",
+  "path": "/api/zero-ops/v1/agents/[AGENT1_ID]",
+  "q": {
+    "update_mask": "automatic_maintenance,custom_instructions_path,description,display_name,pause_status,scope"
+  },
+  "body": {
+    "automatic_maintenance": {
+      "mode": "NO_AUTOMATIC_MAINTENANCE"
+    },
+    "custom_instructions_path": "/Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default/files/instructions.md",
+    "description": "Monitors the bundle job, updated",
+    "display_name": "test-zero-ops-agent-[UNIQUE_NAME]",
+    "pause_status": "PAUSED",
+    "scope": {
+      "exclude": [
+        {
+          "job_id": "[BACKUP_ID]"
+        }
+      ],
+      "include": [
+        {
+          "job_id": "[ETL_ID]"
+        },
+        {
+          "tag": {
+            "key": "team",
+            "value": "[UNIQUE_NAME]"
+          }
+        }
+      ]
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/zero-ops-agents/[AGENT1_ID]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_VIEW"
+      },
+      {
+        "permission_level": "CAN_MANAGE",
+        "service_principal_name": "[USERNAME]"
+      }
+    ]
+  }
+}
+
+>>> get_agent "[AGENT1_ID]" | agent_fields
+{
+  "automatic_maintenance": {
+    "mode": "NO_AUTOMATIC_MAINTENANCE"
+  },
+  "custom_instructions_path": "/Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default/files/instructions.md",
+  "description": "Monitors the bundle job, updated",
+  "display_name": "test-zero-ops-agent-[UNIQUE_NAME]",
+  "pause_status": "PAUSED",
+  "run_as": {
+    "service_principal_name": "[USERNAME]"
+  },
+  "scope": {
+    "exclude": [
+      {
+        "job_id": "[BACKUP_ID]"
+      }
+    ],
+    "include": [
+      {
+        "job_id": "[ETL_ID]"
+      },
+      {
+        "tag": {
+          "key": "team",
+          "value": "[UNIQUE_NAME]"
+        }
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+
+=== Replace the monitored job and enable retries
+
+>>> update_file.py resources/agent.yml 'resources.jobs.etl.id' 'resources.jobs.backup.id'
+
+>>> update_file.py resources/agent.yml NO_AUTOMATIC_MAINTENANCE BASIC_RETRY_ONLY
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default/files...
+Updated zero_ops_agents.agent1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
+
+>>> get_agent "[AGENT1_ID]" | agent_fields
+{
+  "automatic_maintenance": {
+    "mode": "BASIC_RETRY_ONLY"
+  },
+  "custom_instructions_path": "/Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default/files/instructions.md",
+  "description": "Monitors the bundle job, updated",
+  "display_name": "test-zero-ops-agent-[UNIQUE_NAME]",
+  "pause_status": "PAUSED",
+  "run_as": {
+    "service_principal_name": "[USERNAME]"
+  },
+  "scope": {
+    "include": [
+      {
+        "job_id": "[BACKUP_ID]"
+      },
+      {
+        "tag": {
+          "key": "team",
+          "value": "[UNIQUE_NAME]"
+        }
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+
+=== Clear optional settings and disable retries
+
+>>> update_file.py resources/agent.yml BASIC_RETRY_ONLY NO_AUTOMATIC_MAINTENANCE
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default/files...
+Updated zero_ops_agents.agent1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
+
+>>> get_agent "[AGENT1_ID]" | agent_fields
+{
+  "automatic_maintenance": {
+    "mode": "NO_AUTOMATIC_MAINTENANCE"
+  },
+  "display_name": "test-zero-ops-agent-[UNIQUE_NAME]",
+  "pause_status": "PAUSED",
+  "run_as": {
+    "service_principal_name": "[USERNAME]"
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+
+=== Repair an out-of-band display name change
+
+>>> env MSYS_NO_PATHCONV=1 [CLI] api patch "/api/zero-ops/v1/agents/[AGENT1_ID]?update_mask=display_name" --json '{"display_name":"remote edit"}' | agent_fields
+{
+  "automatic_maintenance": {
+    "mode": "NO_AUTOMATIC_MAINTENANCE"
+  },
+  "display_name": "remote edit",
+  "pause_status": "PAUSED",
+  "run_as": {
+    "service_principal_name": "[USERNAME]"
+  }
+}
+
+>>> [CLI] bundle plan
+update zero_ops_agents.agent1
+  ~ display_name:
+      = "test-zero-ops-agent-[UNIQUE_NAME]"
+      @ "remote edit"
+
+Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default/files...
+Updated zero_ops_agents.agent1
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
+
+>>> get_agent "[AGENT1_ID]" | agent_fields
+{
+  "automatic_maintenance": {
+    "mode": "NO_AUTOMATIC_MAINTENANCE"
+  },
+  "display_name": "test-zero-ops-agent-[UNIQUE_NAME]",
+  "pause_status": "PAUSED",
+  "run_as": {
+    "service_principal_name": "[USERNAME]"
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+
+=== Changing the chosen ID recreates the agent
+
+>>> update_file.py resources/agent.yml "[AGENT1_ID]" "changed-[UNIQUE_NAME]"
+
+>>> [CLI] bundle plan
+recreate zero_ops_agents.agent1
+  ~ zero_ops_agent_id: (forces recreate)
+      - "[AGENT1_ID]"
+      + "changed-[UNIQUE_NAME]"
+
+update zero_ops_agents.agent1.permissions
+  ~ object_id: (changes ID)
+      - "/zero-ops-agents/[AGENT1_ID]"
+      + "/zero-ops-agents/${resources.zero_ops_agents.agent1.id}"
+
+Plan: 1 to add, 1 to change, 1 to delete, 2 unchanged
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following ZeroOps agents.
+A deleted agent and the insights it has produced are permanently lost:
+  recreate resources.zero_ops_agents.agent1
+Recreated zero_ops_agents.agent1
+Updated zero_ops_agents.agent1.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 1 deleted, 2 unchanged
+
+>>> print_requests.py //api/zero-ops/v1/agents //zero-ops-agents
+{
+  "method": "PATCH",
+  "path": "/api/zero-ops/v1/agents/[AGENT1_ID]/notificationSubscription",
+  "q": {
+    "update_mask": "event_subscriptions"
+  },
+  "body": {
+    "name": "agents/[AGENT1_ID]/notificationSubscription"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/zero-ops/v1/agents/[AGENT1_ID]"
+}
+{
+  "method": "POST",
+  "path": "/api/zero-ops/v1/agents",
+  "q": {
+    "zero_ops_agent_id": "changed-[UNIQUE_NAME]"
+  },
+  "body": {
+    "automatic_maintenance": {
+      "mode": "NO_AUTOMATIC_MAINTENANCE"
+    },
+    "display_name": "test-zero-ops-agent-[UNIQUE_NAME]",
+    "pause_status": "PAUSED",
+    "run_as": {
+      "service_principal_name": "[USERNAME]"
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/zero-ops-agents/changed-[UNIQUE_NAME]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_VIEW"
+      },
+      {
+        "permission_level": "CAN_MANAGE",
+        "service_principal_name": "[USERNAME]"
+      }
+    ]
+  }
+}
+
+>>> musterr get_agent "[AGENT1_ID]"
+Error: ZeroOps configuration does not exist for the caller
+
+>>> get_agent "changed-[UNIQUE_NAME]" | agent_fields
+{
+  "automatic_maintenance": {
+    "mode": "NO_AUTOMATIC_MAINTENANCE"
+  },
+  "display_name": "test-zero-ops-agent-[UNIQUE_NAME]",
+  "pause_status": "PAUSED",
+  "run_as": {
+    "service_principal_name": "[USERNAME]"
+  }
+}
+
+>>> [CLI] bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, zero_ops_agent_id, display_name}'
+{
+  "id": "changed-[UNIQUE_NAME]",
+  "zero_ops_agent_id": "changed-[UNIQUE_NAME]",
+  "display_name": "test-zero-ops-agent-[UNIQUE_NAME]"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+
+=== Removing the chosen ID lets the server assign a new ID
+
+>>> [CLI] bundle plan
+recreate zero_ops_agents.agent1
+  - zero_ops_agent_id: (forces recreate)
+      - "changed-[UNIQUE_NAME]"
+
+update zero_ops_agents.agent1.permissions
+  ~ object_id: (changes ID)
+      - "/zero-ops-agents/changed-[UNIQUE_NAME]"
+      + "/zero-ops-agents/${resources.zero_ops_agents.agent1.id}"
+
+Plan: 1 to add, 1 to change, 1 to delete, 2 unchanged
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following ZeroOps agents.
+A deleted agent and the insights it has produced are permanently lost:
+  recreate resources.zero_ops_agents.agent1
+Recreated zero_ops_agents.agent1
+Updated zero_ops_agents.agent1.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 1 deleted, 2 unchanged
+
+>>> print_requests.py //api/zero-ops/v1/agents //zero-ops-agents
+{
+  "method": "PATCH",
+  "path": "/api/zero-ops/v1/agents/changed-[UNIQUE_NAME]/notificationSubscription",
+  "q": {
+    "update_mask": "event_subscriptions"
+  },
+  "body": {
+    "name": "agents/changed-[UNIQUE_NAME]/notificationSubscription"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/zero-ops/v1/agents/changed-[UNIQUE_NAME]"
+}
+{
+  "method": "POST",
+  "path": "/api/zero-ops/v1/agents",
+  "body": {
+    "automatic_maintenance": {
+      "mode": "NO_AUTOMATIC_MAINTENANCE"
+    },
+    "display_name": "test-zero-ops-agent-[UNIQUE_NAME]",
+    "pause_status": "PAUSED",
+    "run_as": {
+      "service_principal_name": "[USERNAME]"
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/zero-ops-agents/[AGENT1_ID_3]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_VIEW"
+      },
+      {
+        "permission_level": "CAN_MANAGE",
+        "service_principal_name": "[USERNAME]"
+      }
+    ]
+  }
+}
+
+>>> musterr get_agent "changed-[UNIQUE_NAME]"
+Error: ZeroOps configuration does not exist for the caller
+
+>>> [CLI] bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, display_name}'
+{
+  "id": "[AGENT1_ID_3]",
+  "display_name": "test-zero-ops-agent-[UNIQUE_NAME]"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.backup
+  delete resources.jobs.etl
+  delete resources.zero_ops_agents.agent1
+
+This action will result in the deletion of the following ZeroOps agents.
+The agents and the insights they have produced are permanently lost:
+  delete resources.zero_ops_agents.agent1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-zero-ops-agent-[UNIQUE_NAME]/default
+
+Destroy: 3 deleted
+
+>>> print_requests.py //api/zero-ops/v1/agents //zero-ops-agents
+{
+  "method": "PATCH",
+  "path": "/api/zero-ops/v1/agents/[AGENT1_ID_3]/notificationSubscription",
+  "q": {
+    "update_mask": "event_subscriptions"
+  },
+  "body": {
+    "name": "agents/[AGENT1_ID_3]/notificationSubscription"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/zero-ops/v1/agents/[AGENT1_ID_3]"
+}
+
+>>> musterr get_agent "[AGENT1_ID_3]"
+Error: ZeroOps configuration does not exist for the caller

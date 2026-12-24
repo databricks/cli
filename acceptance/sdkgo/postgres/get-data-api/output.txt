@@ -1,0 +1,39 @@
+
+>>> [CLI] postgres get-data-api "projects/proj-1/branches/production/databases/appdb/data-api"
+{
+  "create_time": "[TIMESTAMP]",
+  "name": "projects/proj-1/branches/production/databases/appdb/data-api",
+  "parent": "projects/proj-1/branches/production/databases/appdb",
+  "status": {
+    "available_schemas": [
+      "public"
+    ],
+    "db_aggregates_enabled": true,
+    "db_max_rows": 100,
+    "db_schemas": [
+      "public"
+    ],
+    "jwt_role_claim_key": ".sub",
+    "openapi_mode": "OPEN_API_MODE_DISABLED",
+    "server_cors_allowed_origins": [
+      "none"
+    ],
+    "url": "https://[ENDPOINT_UID].database.us-east-1.cloud.databricks.com/api/2.0/workspace/[WORKSPACE_ID]/rest/appdb"
+  },
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] postgres get-data-api "projects/proj-1/branches/production/databases/warehouse/data-api"
+Error: Data API is not enabled for this database
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/appdb/data-api"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/warehouse/data-api"
+}

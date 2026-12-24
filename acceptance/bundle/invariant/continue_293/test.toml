@@ -1,4 +1,7 @@
 Fixtures.cli_293 = true
+# Fault mode: a fault on a request of a pinned released CLI fails the test whatever this CLI does.
+FaultInjection = false
+
 # The seed deploy runs an old CLI unaware of DMS, so resources aren't recorded.
 # Reading state from the service finds nothing; adopting pre-DMS resources is a separate story.
 EnvMatrix.DMS = [""]
@@ -20,6 +23,10 @@ EnvMatrixExclude.no_genie_space = ["INPUT_CONFIG=genie_space.yml.tmpl"]
 
 # genie_agents resource is not supported on v0.293.0
 EnvMatrixExclude.no_genie_agent = ["INPUT_CONFIG=genie_agent.yml.tmpl"]
+
+# zero_ops_agents resource is not supported on v0.293.0
+EnvMatrixExclude.no_zero_ops_agent = ["INPUT_CONFIG=zero_ops_agent.yml.tmpl"]
+EnvMatrixExclude.no_zero_ops_agent_notifications = ["INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl"]
 
 # instance_pools resource is not supported on v0.293.0
 EnvMatrixExclude.no_instance_pool = ["INPUT_CONFIG=instance_pool.yml.tmpl"]
