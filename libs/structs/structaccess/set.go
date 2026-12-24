@@ -3,6 +3,7 @@ package structaccess
 import (
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 	"strconv"
@@ -240,23 +241,13 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("cannot parse %q as %s: %w", str, targetType.Kind(), err)
 			}
-			// Check for overflow after parsing
-			converted := reflect.ValueOf(val).Convert(targetType)
-			if converted.Int() != val {
-				return reflect.Value{}, fmt.Errorf("value %d overflows %s", val, targetType.Kind())
-			}
-			return converted, nil
+			return convertNumeric(reflect.ValueOf(val), targetType)
 		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 			val, err := strconv.ParseUint(str, 10, 64)
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("cannot parse %q as %s: %w", str, targetType.Kind(), err)
 			}
-			// Check for overflow after parsing
-			converted := reflect.ValueOf(val).Convert(targetType)
-			if converted.Uint() != val {
-				return reflect.Value{}, fmt.Errorf("value %d overflows %s", val, targetType.Kind())
-			}
-			return converted, nil
+			return convertNumeric(reflect.ValueOf(val), targetType)
 		case reflect.Float32, reflect.Float64:
 			val, err := strconv.ParseFloat(str, 64)
 			if err != nil {
@@ -280,6 +271,11 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 		return valueVal, nil
 	}
 
+	// Conversions to integer kinds must not silently truncate or wrap (see convertNumeric).
+	if isNumericKind(valueType.Kind()) && isNumericKind(targetType.Kind()) {
+		return convertNumeric(valueVal, targetType)
+	}
+
 	// Convertibility check (handles typedefed types)
 	if valueType.ConvertibleTo(targetType) {
 		return valueVal.Convert(targetType), nil
@@ -292,6 +288,15 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 			// Create a new pointer and set the value
 			ptr := reflect.New(elemType)
 			ptr.Elem().Set(valueVal)
+			return ptr, nil
+		}
+		if isNumericKind(valueType.Kind()) && isNumericKind(elemType.Kind()) {
+			converted, err := convertNumeric(valueVal, elemType)
+			if err != nil {
+				return reflect.Value{}, err
+			}
+			ptr := reflect.New(elemType)
+			ptr.Elem().Set(converted)
 			return ptr, nil
 		}
 		if valueType.ConvertibleTo(elemType) {
@@ -308,6 +313,83 @@ func convertValue(valueVal reflect.Value, targetType reflect.Type) (reflect.Valu
 	}
 
 	return reflect.Value{}, fmt.Errorf("cannot convert %s to %s", valueType, targetType)
+}
+
+func isNumericKind(k reflect.Kind) bool {
+	switch k {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
+		reflect.Float32, reflect.Float64:
+		return true
+	default:
+		return false
+	}
+}
+
+// convertNumeric converts between numeric kinds. A conversion to an integer kind fails when
+// the value is not an integer or does not fit, instead of truncating or wrapping it: both
+// deploy a different number than the one referenced. A conversion to a float kind is allowed
+// even when it rounds: float fields hold values such as prices and fractions, which are
+// rounded to the nearest float when the YAML is parsed anyway, and the result is within one
+// unit in the last place, unlike an integer truncated by up to one unit.
+// libs/dyn/convert's normalizeInt warns about the non-integer case instead; its normalizeFloat
+// also warns about lossy int to float conversions, which are allowed here.
+func convertNumeric(valueVal reflect.Value, targetType reflect.Type) (reflect.Value, error) {
+	dstKind := targetType.Kind()
+	zero := reflect.New(targetType).Elem()
+
+	switch {
+	case valueVal.CanInt():
+		v := valueVal.Int()
+		switch {
+		case zero.CanInt():
+			if zero.OverflowInt(v) {
+				return reflect.Value{}, fmt.Errorf("value %d overflows %s", v, dstKind)
+			}
+		case zero.CanUint():
+			if v < 0 || zero.OverflowUint(uint64(v)) {
+				return reflect.Value{}, fmt.Errorf("value %d overflows %s", v, dstKind)
+			}
+		default:
+			// Int to float: allowed even with a loss.
+		}
+
+	case valueVal.CanUint():
+		v := valueVal.Uint()
+		switch {
+		case zero.CanInt():
+			if v > math.MaxInt64 || zero.OverflowInt(int64(v)) {
+				return reflect.Value{}, fmt.Errorf("value %d overflows %s", v, dstKind)
+			}
+		case zero.CanUint():
+			if zero.OverflowUint(v) {
+				return reflect.Value{}, fmt.Errorf("value %d overflows %s", v, dstKind)
+			}
+		default:
+			// Uint to float: allowed even with a loss.
+		}
+
+	default:
+		f := valueVal.Float()
+		if !zero.CanInt() && !zero.CanUint() {
+			// Float to float: allowed even with a loss.
+			break
+		}
+		if math.IsNaN(f) || f != math.Trunc(f) {
+			return reflect.Value{}, fmt.Errorf("value %v is not an integer", f)
+		}
+		// Bounds are powers of two, so they are exact in float64.
+		bits := float64(targetType.Bits())
+		lo, hi := 0.0, math.Exp2(bits)
+		if zero.CanInt() {
+			lo, hi = -math.Exp2(bits-1), math.Exp2(bits-1)
+		}
+		if f < lo || f >= hi {
+			return reflect.Value{}, fmt.Errorf("value %v overflows %s", f, dstKind)
+		}
+	}
+
+	return valueVal.Convert(targetType), nil
 }
 
 // updateForceSendFields handles ForceSendFields when setting values:
