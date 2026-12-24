@@ -1,1 +1,1 @@
-* `databricks auth profiles --skip-validate` now reports `inferred_auth_type` (`pat`, `basic` or `oauth-m2m`) in JSON output for a profile without `auth_type`, when the profile keys decide it ([#9453](https://github.com/databricks/cli/pull/9453)). ([#9453](https://github.com/databricks/cli/pull/9453))
+* `databricks auth profiles --skip-validate` now reports `inferred_auth_type` (`pat`, `basic` or `oauth-m2m`) in JSON output for a profile without `auth_type`, when the profile keys decide it. ([#9453](https://github.com/databricks/cli/pull/9453))
