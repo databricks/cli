@@ -1221,7 +1221,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/model-services/{name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.ModelServices, req.Vars["name"])
+		return deleteUCService(req, req.Workspace.ModelServices, "model_service")
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/mcp-services", func(req Request) any {
@@ -1253,7 +1253,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/mcp-services/{name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.McpServices, req.Vars["name"])
+		return deleteUCService(req, req.Workspace.McpServices, "mcp_service")
 	})
 
 	server.Handle("POST", "/ai-gateway/mcp-services/{name}", func(req Request) any {

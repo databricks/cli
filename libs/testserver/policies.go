@@ -3,7 +3,6 @@ package testserver
 import (
 	"encoding/json"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -36,7 +35,7 @@ func (s *FakeWorkspace) checkSecurable(
 	case catalog.SecurableTypeModel, "REGISTERED_MODEL":
 		_, ok = s.RegisteredModels[modelKey(name)]
 	case catalog.SecurableTypeExternalLocation:
-		_, ok = s.ExternalLocations[key]
+		_, ok = lookupSecurable(s.ExternalLocations, name)
 		label = "External Location"
 	case catalog.SecurableTypeConnection:
 		_, ok = s.Connections[key]
@@ -57,14 +56,10 @@ func (s *FakeWorkspace) checkSecurable(
 }
 
 func isCatalogChild(kind catalog.SecurableType) bool {
-	// Dots in external location names do not indicate UC parents.
-	catalogChildren := []catalog.SecurableType{
-		catalog.SecurableTypeSchema, catalog.SecurableTypeTable,
-		catalog.SecurableTypeVolume, catalog.SecurableTypeFunction,
-		catalog.SecurableTypeModel, "REGISTERED_MODEL",
-		catalog.SecurableTypeModelService, catalog.SecurableTypeMcpService,
-	}
-	return slices.Contains(catalogChildren, kind)
+	// Grants use FUNCTION for registered models and have no separate service types.
+	return childSecurableTypes[string(kind)] || kind == catalog.SecurableTypeModel ||
+		kind == "REGISTERED_MODEL" || kind == catalog.SecurableTypeModelService ||
+		kind == catalog.SecurableTypeMcpService
 }
 
 // Policies and access request destinations inherit from the nearest parent first.

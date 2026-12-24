@@ -107,6 +107,7 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 	// The grants API names a model as a function. A rename through new_name or name moves
 	// them, and an update that keeps the name leaves them in place.
 	s.moveGrants("function", fullName, existing.FullName)
+	s.changeModelMetadata(fullName, existing.FullName)
 	return Response{
 		Body: existing,
 	}
@@ -189,6 +190,7 @@ func (s *FakeWorkspace) RegisteredModelsDelete(fullName string) Response {
 	delete(s.RegisteredModelVersions, modelKey(fullName))
 	// So are its grants, which the grants API names as a function's.
 	delete(s.Grants, grantsKey("function", model.FullName))
+	s.changeModelMetadata(model.FullName, "")
 	return Response{}
 }
 
