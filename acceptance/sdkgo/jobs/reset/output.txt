@@ -1,25 +1,25 @@
 
 === reset to a git provider that the classic enum lists
 
->>> [CLI] jobs reset --json {"job_id": [JOB_ID], "new_settings": {"name": "listed", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}}
+>>> [CLI] jobs reset --json '{"job_id": '[JOB_ID]', "new_settings": {"name": "listed", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}}'
 
 === the job holds it
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get [JOB_ID] | gron.py | grep git_provider
 json.settings.git_source.git_provider = "gitHub";
 
 === reset to a git provider that the classic enum doesn't list
 
->>> [CLI] jobs reset --json {"job_id": [JOB_ID], "new_settings": {"name": "unlisted", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "github", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}}
+>>> [CLI] jobs reset --json '{"job_id": '[JOB_ID]', "new_settings": {"name": "unlisted", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "github", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}}'
 
 === the job holds it
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get [JOB_ID] | gron.py | grep git_provider
 json.settings.git_source.git_provider = "github";
 
 === an unknown field in --json warns
 
->>> [CLI] jobs reset --json {"job_id": [JOB_ID], "new_settings": {"name": "unknown", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "not_a_field": true}}}
+>>> [CLI] jobs reset --json '{"job_id": '[JOB_ID]', "new_settings": {"name": "unknown", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "not_a_field": true}}}'
 Warning: unknown field: not_a_field
   at new_settings.git_source
   in (inline):1:159
@@ -27,12 +27,12 @@ Warning: unknown field: not_a_field
 
 === a git source without a provider
 
->>> musterr [CLI] jobs reset --json {"job_id": [JOB_ID], "new_settings": {"name": "no-provider", "git_source": {"git_url": "https://github.com/databricks/cli", "git_branch": "main"}}}
+>>> musterr [CLI] jobs reset --json '{"job_id": '[JOB_ID]', "new_settings": {"name": "no-provider", "git_source": {"git_url": "https://github.com/databricks/cli", "git_branch": "main"}}}'
 Error: git_source.git_provider must be one of: github,gitlab,bitbucketcloud,gitlabenterpriseedition,bitbucketserver,azuredevopsservices,githubenterprise,awscodecommit
 
 === a reset whose --json leaves out the required new_settings
 
->>> [CLI] jobs reset --json {"job_id": [JOB_ID]}
+>>> [CLI] jobs reset --json '{"job_id": '[JOB_ID]'}'
 
 === without --json
 
@@ -40,3 +40,5 @@ Error: git_source.git_provider must be one of: github,gitlab,bitbucketcloud,gitl
 Error: please provide command input in JSON format by specifying the --json flag
 
 === Recorded requests
+
+>>> print_requests.py //jobs/reset &> out.requests.[SDK].txt

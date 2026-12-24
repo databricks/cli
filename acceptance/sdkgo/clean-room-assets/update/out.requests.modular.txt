@@ -1,5 +1,3 @@
-
->>> print_requests.py --get //clean-rooms
 {
   "method": "PATCH",
   "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis",

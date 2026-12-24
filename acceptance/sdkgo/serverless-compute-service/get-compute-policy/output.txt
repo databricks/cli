@@ -1,5 +1,5 @@
 
->>> [CLI] serverless-compute-service get-compute-policy [UUID]
+>>> [CLI] serverless-compute-service get-compute-policy "[UUID]"
 {
   "allowed_compute_products": {
     "automated": {}
@@ -11,8 +11,8 @@
   "display_name": "Jobs"
 }
 
->>> musterr [CLI] serverless-compute-service get-compute-policy [MISSING_ID]
-Error: Resource compute.ComputePolicy not found: [MISSING_ID]
+>>> musterr [CLI] serverless-compute-service get-compute-policy "[MISSING_ID]"
+Error: Compute policy [MISSING_ID] does not exist
 
 === Recorded requests
 

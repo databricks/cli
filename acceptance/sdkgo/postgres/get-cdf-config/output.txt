@@ -1,0 +1,25 @@
+
+>>> [CLI] postgres get-cdf-config "projects/proj-1/branches/production/databases/appdb/cdf-configs/events"
+{
+  "catalog": "main",
+  "cdf_config_id": "events",
+  "create_time": "[TIMESTAMP]",
+  "name": "projects/proj-1/branches/production/databases/appdb/cdf-configs/events",
+  "postgres_schema": "public",
+  "schema": "replica"
+}
+
+>>> musterr [CLI] postgres get-cdf-config "projects/proj-1/branches/production/databases/appdb/cdf-configs/missing"
+Error: CDF config id not found [TraceId: [UUID]]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/appdb/cdf-configs/events"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/appdb/cdf-configs/missing"
+}

@@ -1,0 +1,35 @@
+
+>>> [CLI] postgres get-role "projects/proj-1/branches/production/roles/reader"
+{
+  "create_time": "[TIMESTAMP]",
+  "name": "projects/proj-1/branches/production/roles/reader",
+  "parent": "projects/proj-1/branches/production",
+  "role_id": "reader",
+  "status": {
+    "attributes": {
+      "bypassrls": false,
+      "createdb": false,
+      "createrole": false
+    },
+    "auth_method": "PG_PASSWORD_SCRAM_SHA_256",
+    "identity_type": "IDENTITY_TYPE_UNSPECIFIED",
+    "postgres_role": "reader",
+    "role_id": "reader"
+  },
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] postgres get-role "projects/proj-1/branches/production/roles/missing"
+Error: role id not found [TraceId: [UUID]]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/roles/reader"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/roles/missing"
+}

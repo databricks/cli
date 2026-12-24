@@ -1,0 +1,9 @@
+setup_example
+$CLI knowledge-assistants create-example "$ASSISTANT" 'When is payday?' > LOG.payday
+rm -f "$OUT_REQUESTS"
+
+trace $CLI knowledge-assistants list-examples "$ASSISTANT" --page-size 1
+trace musterr $CLI knowledge-assistants list-examples "knowledge-assistants/$MISSING_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //knowledge-assistants

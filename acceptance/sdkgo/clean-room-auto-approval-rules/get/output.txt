@@ -1,5 +1,5 @@
 
->>> [CLI] clean-room-auto-approval-rules get cr [UUID]
+>>> [CLI] clean-room-auto-approval-rules get cr "[UUID]"
 {
   "author_collaborator_alias": "author",
   "clean_room_name": "cr",
@@ -9,7 +9,7 @@
   "runner_collaborator_alias": "runner"
 }
 
->>> musterr [CLI] clean-room-auto-approval-rules get cr [MISSING_ID]
+>>> musterr [CLI] clean-room-auto-approval-rules get cr "[MISSING_ID]"
 Error: Rule [MISSING_ID] does not exist in clean room cr
 
 === Recorded requests

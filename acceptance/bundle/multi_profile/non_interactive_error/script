@@ -8,4 +8,4 @@ unset DATABRICKS_HOST
 unset DATABRICKS_TOKEN
 
 # Multiple workspace profiles, non-interactive → error with guidance.
-musterr trace $CLI bundle validate
+trace musterr $CLI bundle validate

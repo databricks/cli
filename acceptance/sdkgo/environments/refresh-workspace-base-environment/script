@@ -1,8 +1,14 @@
+create_environment env-nowait CPU
+create_environment env-wait GPU
+rm -f "$OUT_REQUESTS"
+
 title "with --no-wait, the command starts the operation and gets it once, still running"
-trace $CLI environments refresh-workspace-base-environment workspace-base-environments/env-nowait --no-wait
+trace $CLI environments refresh-workspace-base-environment \
+    workspace-base-environments/env-nowait --no-wait
 
 title "without --no-wait, the command waits for the operation and prints the environment"
-trace $CLI environments refresh-workspace-base-environment workspace-base-environments/env-wait
+trace $CLI environments refresh-workspace-base-environment \
+    workspace-base-environments/env-wait
 
 title "Recorded requests"
 trace print_requests.py --get //environments

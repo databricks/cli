@@ -1,7 +1,7 @@
 
 === resource entry
 
->>> [CLI] bundle validate -o json -t resource
+>>> [CLI] bundle validate -o json -t resource | gron.py | grep permissions
 Warning: permission names more than one principal
   at resources.jobs.my_job.permissions[0]
   in databricks.yml:9:11
@@ -15,7 +15,7 @@ json.resources.jobs.my_job.permissions[1].user_name = "[USERNAME]";
 
 === top-level entry
 
->>> [CLI] bundle validate -o json -t top_level
+>>> [CLI] bundle validate -o json -t top_level | gron.py | grep permissions
 Warning: permission names more than one principal
   at resources.jobs.my_job.permissions[0]
   in databricks.yml:9:11

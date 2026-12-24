@@ -5,4 +5,4 @@ trace $CLI bundle validate
 trace $CLI bundle validate -o json | jq '.resources.jobs.j | {name, max_concurrent_runs, tags}'
 
 # In strict mode, the warnings fail validation.
-musterr trace $CLI bundle validate --strict
+trace musterr $CLI bundle validate --strict

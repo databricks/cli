@@ -1,7 +1,7 @@
 
->>> [CLI] clean-room-auto-approval-rules delete cr [UUID]
+>>> [CLI] clean-room-auto-approval-rules delete cr "[UUID]"
 
->>> musterr [CLI] clean-room-auto-approval-rules delete cr [UUID]
+>>> musterr [CLI] clean-room-auto-approval-rules delete cr "[UUID]"
 Error: Rule [UUID] does not exist in clean room cr
 
 === Recorded requests

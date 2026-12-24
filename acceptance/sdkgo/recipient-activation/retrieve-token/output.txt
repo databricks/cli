@@ -13,6 +13,8 @@ Error: Activation nonce not found. The activation link you used is invalid or ha
 
 === a whole activation link, which names no API, as on dogfood
 
+>>> musterr [CLI] recipient-activation retrieve-token "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[EXPIRING_ACTIVATION_TOKEN]" &> out.link.[SDK].txt
+
 === a token that expires
 
 >>> [CLI] recipient-activation retrieve-token [EXPIRING_ACTIVATION_TOKEN]
@@ -24,3 +26,5 @@ Error: Activation nonce not found. The activation link you used is invalid or ha
 }
 
 === Recorded requests
+
+>>> print_requests.py --get //data_sharing_activation &> out.requests.[SDK].txt

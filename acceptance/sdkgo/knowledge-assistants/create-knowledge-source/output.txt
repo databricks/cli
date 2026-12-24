@@ -1,0 +1,80 @@
+
+>>> [CLI] knowledge-assistants create-knowledge-source "knowledge-assistants/[UUID][0]" --json "{
+    "display_name": "Handbook", "description": "Employee policies",
+    "source_type": "files", "files": {"path": "/Volumes/main/hr/handbook"}
+}"
+{
+  "create_time": "[TIMESTAMP]",
+  "description": "Employee policies",
+  "display_name": "Handbook",
+  "files": {
+    "path": "/Volumes/main/hr/handbook"
+  },
+  "id": "[UUID][1]",
+  "name": "knowledge-assistants/[UUID][0]/knowledge-sources/[UUID][1]",
+  "source_type": "files",
+  "state": "UPDATED"
+}
+
+>>> [CLI] knowledge-assistants create-knowledge-source "knowledge-assistants/[UUID][0]" --json "{
+    "display_name": "Benefits", "description": "Benefits index",
+    "source_type": "index",
+    "index": {"index_name": "main.hr.benefits", "text_col": "text", "doc_uri_col": "uri"}
+}"
+{
+  "create_time": "[TIMESTAMP]",
+  "description": "Benefits index",
+  "display_name": "Benefits",
+  "id": "[UUID][2]",
+  "index": {
+    "doc_uri_col": "uri",
+    "index_name": "main.hr.benefits",
+    "text_col": "text"
+  },
+  "name": "knowledge-assistants/[UUID][0]/knowledge-sources/[UUID][2]",
+  "source_type": "index",
+  "state": "UPDATED"
+}
+
+>>> musterr [CLI] knowledge-assistants create-knowledge-source "knowledge-assistants/[UUID][0]" \
+    Handbook 'Missing volume path' files
+Error: provide the specification matching source_type
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge-assistants
+{
+  "method": "POST",
+  "path": "/api/2.1/knowledge-assistants/[UUID][0]/knowledge-sources",
+  "body": {
+    "description": "Employee policies",
+    "display_name": "Handbook",
+    "files": {
+      "path": "/Volumes/main/hr/handbook"
+    },
+    "source_type": "files"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/knowledge-assistants/[UUID][0]/knowledge-sources",
+  "body": {
+    "description": "Benefits index",
+    "display_name": "Benefits",
+    "index": {
+      "doc_uri_col": "uri",
+      "index_name": "main.hr.benefits",
+      "text_col": "text"
+    },
+    "source_type": "index"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/knowledge-assistants/[UUID][0]/knowledge-sources",
+  "body": {
+    "description": "Missing volume path",
+    "display_name": "Handbook",
+    "source_type": "files"
+  }
+}

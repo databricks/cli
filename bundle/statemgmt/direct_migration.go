@@ -116,7 +116,7 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 	b.DeploymentBundle.StateDB.OpenWithData(localDirectPath, data)
 
 	// Announce the migration only once the conversion and plan check succeeded.
-	cmdio.LogString(ctx, "Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).")
+	cmdio.LogString(ctx, "Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).")
 	return nil
 }
 
@@ -204,7 +204,7 @@ func checkPlanOnTempState(ctx context.Context, b *bundle.Bundle, tempStatePath s
 		return nil, fmt.Errorf("opening migrated state for plan check: %w", err)
 	}
 
-	return planBundle.CalculatePlan(planCtx, b.WorkspaceClient(ctx), cfg)
+	return planBundle.CalculatePlan(planCtx, b.WorkspaceClient(ctx), cfg, nil)
 }
 
 // recreatedResources returns the sorted keys of resources the plan would recreate

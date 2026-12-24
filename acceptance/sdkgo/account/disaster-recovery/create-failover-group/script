@@ -20,7 +20,7 @@ fields+=', "initial_primary_region": "us-east-1"'
     title "an unknown field in --json warns"
     trace $CLI account disaster-recovery create-failover-group accounts/abc-123 fg-1 \
         --json "{$fields, \"not_a_field\": true}"
-} &> out.create.$DATABRICKS_CLI_GO_SDK.txt
+} &> out.create.$DATABRICKS_CLI_GO_SDK.txt 9>&2
 
 title "Recorded requests"
 trace print_requests.py --get //accounts/

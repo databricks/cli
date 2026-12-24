@@ -1,0 +1,85 @@
+
+>>> [CLI] apps-settings list-custom-templates
+[
+  {
+    "creator": "[USERNAME]",
+    "git_provider": "gitHub",
+    "git_repo": "https://git.example.test/team/apps",
+    "manifest": {
+      "name": "dashboard",
+      "version": 1
+    },
+    "name": "dashboard",
+    "path": "templates/dashboard"
+  },
+  {
+    "creator": "[USERNAME]",
+    "git_provider": "gitHub",
+    "git_repo": "https://git.example.test/team/apps",
+    "manifest": {
+      "name": "dashboard",
+      "version": 1
+    },
+    "name": "reports",
+    "path": "templates/dashboard"
+  }
+]
+
+>>> [CLI] apps-settings list-custom-templates --page-size 1 -o json
+[
+  {
+    "creator": "[USERNAME]",
+    "git_provider": "gitHub",
+    "git_repo": "https://git.example.test/team/apps",
+    "manifest": {
+      "name": "dashboard",
+      "version": 1
+    },
+    "name": "dashboard",
+    "path": "templates/dashboard"
+  },
+  {
+    "creator": "[USERNAME]",
+    "git_provider": "gitHub",
+    "git_repo": "https://git.example.test/team/apps",
+    "manifest": {
+      "name": "dashboard",
+      "version": 1
+    },
+    "name": "reports",
+    "path": "templates/dashboard"
+  }
+]
+
+>>> musterr [CLI] apps-settings list-custom-templates --page-token bad
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //apps-settings
+{
+  "method": "GET",
+  "path": "/api/2.0/apps-settings/templates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps-settings/templates",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps-settings/templates",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps-settings/templates",
+  "q": {
+    "page_token": "bad"
+  }
+}

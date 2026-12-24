@@ -47,7 +47,7 @@ Resource: resources.jobs.my_job
 
 === prod still loads
 
->>> [CLI] bundle validate -t prod -o json
+>>> [CLI] bundle validate -t prod -o json | jq '.resources.jobs.my_job.tasks[] | select(.task_key == "copy") | .notebook_task.base_parameters'
 {
   "bucket": "prod-bucket",
   "region": "eu-west-1",

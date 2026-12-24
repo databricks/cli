@@ -1,0 +1,40 @@
+
+>>> [CLI] experiments set-experiment-tag "[ID]" team search
+
+>>> [CLI] experiments set-experiment-tag "[ID]" team ranking
+
+>>> [CLI] experiments get-experiment "[ID]" |
+    experiment_tag_fields
+{
+  "key": "team",
+  "value": "ranking"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/set-experiment-tag",
+  "body": {
+    "experiment_id": "[ID]",
+    "key": "team",
+    "value": "search"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/set-experiment-tag",
+  "body": {
+    "experiment_id": "[ID]",
+    "key": "team",
+    "value": "ranking"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/get",
+  "q": {
+    "experiment_id": "[ID]"
+  }
+}

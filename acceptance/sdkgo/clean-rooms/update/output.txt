@@ -1,7 +1,7 @@
 
->>> [CLI] clean-rooms update cr --json {
+>>> [CLI] clean-rooms update cr --json '{
     "clean_room": {"comment": "Shared analysis", "enable_shared_output": true}
-}
+}'
 {
   "comment": "Shared analysis",
   "created_at": [UNIX_TIME_MILLIS][0],
@@ -40,7 +40,7 @@
 
 === A partial update preserves the comment
 
->>> [CLI] clean-rooms update cr --json {"clean_room": {"enable_shared_output": false}}
+>>> [CLI] clean-rooms update cr --json '{"clean_room": {"enable_shared_output": false}}'
 {
   "comment": "Shared analysis",
   "created_at": [UNIX_TIME_MILLIS][0],
@@ -77,10 +77,10 @@
   "updated_at": [UNIX_TIME_MILLIS][2]
 }
 
->>> musterr [CLI] clean-rooms update cr --json {"clean_room": {"status": "DELETED"}}
+>>> musterr [CLI] clean-rooms update cr --json '{"clean_room": {"status": "DELETED"}}'
 Error: Only owner, comment and enable_shared_output can change
 
->>> musterr [CLI] clean-rooms update missing --json {"clean_room": {"comment": "Test"}}
+>>> musterr [CLI] clean-rooms update missing --json '{"clean_room": {"comment": "Test"}}'
 Error: Clean room missing does not exist
 
 === Recorded requests

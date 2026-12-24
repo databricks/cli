@@ -1,0 +1,12 @@
+trace $CLI bundle deploy
+rm "$OUT_REQUESTS"
+
+title "Remove scaling from the config; the update names both fields, and the backend refuses to disable scaling"
+grep -v REMOVE_SCALING databricks.yml > databricks.yml.new
+mv databricks.yml.new databricks.yml
+trace $CLI bundle plan
+trace musterr $CLI bundle deploy
+trace print_requests.py //apps '^//api/2.0/bundle' --del-body url
+trace $CLI apps get myappname | app_instances
+
+trace $CLI bundle destroy --auto-approve

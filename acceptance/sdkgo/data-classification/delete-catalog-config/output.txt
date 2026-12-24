@@ -1,0 +1,17 @@
+
+>>> [CLI] data-classification delete-catalog-config catalogs/main/config
+
+>>> musterr [CLI] data-classification delete-catalog-config catalogs/main/config
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-classification
+{
+  "method": "DELETE",
+  "path": "/api/data-classification/v1/catalogs/main/config"
+}
+{
+  "method": "DELETE",
+  "path": "/api/data-classification/v1/catalogs/main/config"
+}

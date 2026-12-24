@@ -1,12 +1,12 @@
 
 === The body omits the room name
 
->>> [CLI] clean-room-auto-approval-rules create cr --json {
+>>> [CLI] clean-room-auto-approval-rules create cr --json '{
     "auto_approval_rule": {
         "author_collaborator_alias": "author",
         "runner_collaborator_alias": "runner"
     }
-}
+}'
 {
   "author_collaborator_alias": "author",
   "clean_room_name": "cr",
@@ -18,13 +18,13 @@
 
 === The room name matches the path
 
->>> [CLI] clean-room-auto-approval-rules create cr --json {
+>>> [CLI] clean-room-auto-approval-rules create cr --json '{
     "auto_approval_rule": {
         "clean_room_name": "cr",
         "author_scope": "ANY_AUTHOR",
         "runner_collaborator_alias": "author"
     }
-}
+}'
 {
   "author_scope": "ANY_AUTHOR",
   "clean_room_name": "cr",
@@ -36,13 +36,13 @@
 
 === The path selects the room even when the body names another room
 
->>> [CLI] clean-room-auto-approval-rules create cr --json {
+>>> [CLI] clean-room-auto-approval-rules create cr --json '{
     "auto_approval_rule": {
         "clean_room_name": "other",
         "author_collaborator_alias": "runner",
         "runner_collaborator_alias": "author"
     }
-}
+}'
 {
   "author_collaborator_alias": "runner",
   "clean_room_name": "cr",
@@ -54,14 +54,24 @@
 
 === A rule cannot select an author and a scope together
 
+>>> musterr [CLI] clean-room-auto-approval-rules create cr --json '{
+    "auto_approval_rule": {
+        "author_collaborator_alias": "author",
+        "author_scope": "ANY_AUTHOR",
+        "runner_collaborator_alias": "runner"
+    }
+}' &> out.authors.[SDK].txt
+
 === An unknown author scope
 
->>> musterr [CLI] clean-room-auto-approval-rules create cr --json {
+>>> musterr [CLI] clean-room-auto-approval-rules create cr --json '{
     "auto_approval_rule": {
         "author_scope": "SOME_OTHER_SCOPE",
         "runner_collaborator_alias": "runner"
     }
-}
+}'
 Error: author_scope must be ANY_AUTHOR
 
 === Recorded requests
+
+>>> print_requests.py --get //clean-rooms &> out.requests.[SDK].txt

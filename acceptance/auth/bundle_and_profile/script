@@ -32,7 +32,7 @@ trace $CLI current-user me | gron.py | grep userName
 
 title "Outside the bundle, the same host env var is used"
 # No "Warn: [hostmetadata]" line: the -p profile_name step above cached this host's failed lookup for 1m.
-withdir .. trace musterr $CLI current-user me
+trace withdir .. musterr $CLI current-user me
 
 # Undefined: whether DATABRICKS_HOST should override workspace.host of the selected target for bundle commands
 # (https://github.com/databricks/cli/issues/4502, OSS-129).
