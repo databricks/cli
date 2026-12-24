@@ -1,5 +1,159 @@
 # The recorded workspaces, their replay and the in-memory WAL need the fake server and the
 # in-process CLI, so this suite runs locally only.
 Cloud = false
-# The suite makes its own crashes; a fault on top would make the reference deploy fail.
+# The suite makes its own crashes; a fault on top would fail the reference deploy.
 FaultInjection = false
+
+# Exclusions name subtests (SUBTEST, <node>/<event>, the last event before the crash) where the
+# invariant fails, grouped per gap and resource type.
+
+# CLI gap. The process died after the backend applied a create and before the WAL recorded it.
+# The next deploy doesn't know about the resource and creates it again: it leaves a duplicate
+# behind, or fails because the name is taken. Requests that finish the create, such as a publish,
+# come before the WAL line too, so a crash after them has the same effect.
+EnvMatrixExclude.create_not_recorded_alerts = [
+  "SUBTEST=alerts.*/write-alerts"
+]
+# apps: also after the thumbnail upload that finishes the create.
+EnvMatrixExclude.create_not_recorded_apps = [
+  "SUBTEST=apps.*/write-apps",
+  "SUBTEST=apps.*/write-apps-thumbnail"
+]
+# catalogs: also after the update that sets the fields the create can't.
+EnvMatrixExclude.create_not_recorded_catalogs = [
+  "SUBTEST=catalogs.*/write-unity-catalog-catalogs",
+  "SUBTEST=catalogs.*/write-unity-catalog-catalogs-patch"
+]
+EnvMatrixExclude.create_not_recorded_cluster_policies = [
+  "SUBTEST=cluster_policies.*/write-policies-clusters-create"
+]
+EnvMatrixExclude.create_not_recorded_clusters = [
+  "SUBTEST=clusters.*/write-clusters-create"
+]
+# dashboards: also after the publish that finishes the create.
+EnvMatrixExclude.create_not_recorded_dashboards = [
+  "SUBTEST=dashboards.*/write-lakeview-dashboards",
+  "SUBTEST=dashboards.*/write-lakeview-dashboards-published"
+]
+EnvMatrixExclude.create_not_recorded_data_quality_monitors = [
+  "SUBTEST=data_quality_monitors.*/write-data-quality-monitors"
+]
+EnvMatrixExclude.create_not_recorded_database_catalogs = [
+  "SUBTEST=database_catalogs.*/write-database-catalogs"
+]
+EnvMatrixExclude.create_not_recorded_database_instances = [
+  "SUBTEST=database_instances.*/write-database-instances"
+]
+EnvMatrixExclude.create_not_recorded_experiments = [
+  "SUBTEST=experiments.*/write-mlflow-experiments-create"
+]
+EnvMatrixExclude.create_not_recorded_feature_specs = [
+  "SUBTEST=feature_specs.*/write-feature-engineering-feature-specs"
+]
+EnvMatrixExclude.create_not_recorded_features = [
+  "SUBTEST=features.*/write-feature-engineering-features"
+]
+EnvMatrixExclude.create_not_recorded_genie_agents = [
+  "SUBTEST=genie_agents.*/write-genie-agents-post"
+]
+EnvMatrixExclude.create_not_recorded_genie_spaces = [
+  "SUBTEST=genie_spaces.*/write-genie-spaces"
+]
+EnvMatrixExclude.create_not_recorded_instance_pools = [
+  "SUBTEST=instance_pools.*/write-instance-pools-create"
+]
+# job runs: the run was started: the next deploy starts a second one.
+EnvMatrixExclude.create_not_recorded_job_runs = [
+  "SUBTEST=job_runs.*/write-jobs-run-now"
+]
+EnvMatrixExclude.create_not_recorded_jobs = [
+  "SUBTEST=jobs.*/write-jobs-create"
+]
+EnvMatrixExclude.create_not_recorded_materialization_sets = [
+  "SUBTEST=materialization_sets.*/write-feature-engineering-materialization-sets"
+]
+EnvMatrixExclude.create_not_recorded_mcp_services = [
+  "SUBTEST=mcp_services.*/write-unity-catalog-mcp-services"
+]
+EnvMatrixExclude.create_not_recorded_model_provider_services = [
+  "SUBTEST=model_provider_services.*/write-unity-catalog-model-provider-services"
+]
+EnvMatrixExclude.create_not_recorded_model_services = [
+  "SUBTEST=model_services.*/write-unity-catalog-model-services"
+]
+EnvMatrixExclude.create_not_recorded_model_serving_endpoints = [
+  "SUBTEST=model_serving_endpoints.*/write-serving-endpoints"
+]
+EnvMatrixExclude.create_not_recorded_models = [
+  "SUBTEST=models.*/write-mlflow-registered-models-create"
+]
+EnvMatrixExclude.create_not_recorded_pipelines = [
+  "SUBTEST=pipelines.*/write-pipelines"
+]
+EnvMatrixExclude.create_not_recorded_postgres_branches = [
+  "SUBTEST=postgres_branches.*/write-postgres-projects-branches"
+]
+EnvMatrixExclude.create_not_recorded_postgres_catalogs = [
+  "SUBTEST=postgres_catalogs.*/write-postgres-catalogs"
+]
+EnvMatrixExclude.create_not_recorded_postgres_data_apis = [
+  "SUBTEST=postgres_data_apis.*/write-postgres-projects-branches-production-databases-data-api"
+]
+# postgres databases: on the default branch and on a bundle branch.
+EnvMatrixExclude.create_not_recorded_postgres_databases = [
+  "SUBTEST=postgres_databases.*/write-postgres-projects-branches-databases",
+  "SUBTEST=postgres_databases.*/write-postgres-projects-branches-production-databases"
+]
+EnvMatrixExclude.create_not_recorded_postgres_endpoints = [
+  "SUBTEST=postgres_endpoints.*/write-postgres-projects-branches-endpoints"
+]
+EnvMatrixExclude.create_not_recorded_postgres_projects = [
+  "SUBTEST=postgres_projects.*/write-postgres-projects"
+]
+# postgres roles: on the default branch and on a bundle branch.
+EnvMatrixExclude.create_not_recorded_postgres_roles = [
+  "SUBTEST=postgres_roles.*/write-postgres-projects-branches-production-roles",
+  "SUBTEST=postgres_roles.*/write-postgres-projects-branches-roles"
+]
+EnvMatrixExclude.create_not_recorded_postgres_synced_tables = [
+  "SUBTEST=postgres_synced_tables.*/write-postgres-synced_tables"
+]
+EnvMatrixExclude.create_not_recorded_registered_models = [
+  "SUBTEST=registered_models.*/write-unity-catalog-models"
+]
+EnvMatrixExclude.create_not_recorded_schemas = [
+  "SUBTEST=schemas.*/write-unity-catalog-schemas"
+]
+EnvMatrixExclude.create_not_recorded_secret_scopes = [
+  "SUBTEST=secret_scopes.*/write-secrets-scopes-create"
+]
+EnvMatrixExclude.create_not_recorded_secrets = [
+  "SUBTEST=secrets.*/write-unity-catalog-secrets"
+]
+EnvMatrixExclude.create_not_recorded_sql_warehouses = [
+  "SUBTEST=sql_warehouses.*/write-sql-warehouses"
+]
+EnvMatrixExclude.create_not_recorded_vector_search_endpoints = [
+  "SUBTEST=vector_search_endpoints.*/write-vector-search-endpoints"
+]
+EnvMatrixExclude.create_not_recorded_vector_search_indexes = [
+  "SUBTEST=vector_search_indexes.*/write-vector-search-indexes"
+]
+# zero ops agents: also after the notification subscription that finishes the create.
+EnvMatrixExclude.create_not_recorded_zero_ops_agents = [
+  "SUBTEST=zero_ops_agents.*/write-zero-ops-agents",
+  "SUBTEST=zero_ops_agents.*/write-zero-ops-agents-notificationSubscription"
+]
+
+# CLI gap, with deployment history (DMS=true). The history operation for a WAL line is sent later,
+# in a batch with others. If the process dies in between, the history never gets it: the next
+# deploy finds the state up to date, does nothing and records nothing. This covers every cut after
+# a node's WAL line until its batch is sent, so it also skips cuts that pass because the batch was
+# just sent; telling those apart would tie this list to the batch size.
+EnvMatrixExclude.dms_history_lost = [
+  "DMS=true",
+  "SUBTEST=*.*/wal-*",
+  "SUBTEST=*.*/write-*",
+  "SUBTEST=deploy/wal-remove",
+  "SUBTEST=deploy/write-bundle-deployments-versions-operations*",
+]

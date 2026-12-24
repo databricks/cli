@@ -1,10 +1,12 @@
 package invariant
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -73,7 +75,7 @@ func CrashTimeline(v Variant) {
 	VerifyNoDrift(v)
 	reference.capture(v)
 
-	for _, c := range timeline.cuts() {
+	for _, c := range timeline.cuts(slices.Contains(nodeCutsOnly, v.InputConfig())) {
 		t.Run(c.name, func(t *testing.T) {
 			if rule := v.ExcludedBy("SUBTEST=" + c.name); rule != "" {
 				t.Skipf("excluded by EnvMatrixExclude.%s", rule)
@@ -86,6 +88,11 @@ func CrashTimeline(v Variant) {
 	// reference's local files back.
 	restoreLocalFiles(v, timeline.endFiles)
 }
+
+// nodeCutsOnly are the configs whose deploy is too slow to repeat at every cut. They cut only
+// next to the events of a bundle node, leaving out the cuts between the deploy's own events, such
+// as file uploads and the lock, state and history writes, which the other configs cover.
+var nodeCutsOnly = []string{"job_pydabs_1000_tasks.yml.tmpl"}
 
 // runAfterCrash rebuilds what a deploy that died at c left behind, deploys again and compares the
 // end with reference.
@@ -119,6 +126,8 @@ type timeline struct {
 
 type timelineEvent struct {
 	name string
+	// node is the bundle node the event belongs to, "deploy" for none (see CrashTimeline).
+	node string
 	// requests is how many requests the workspace had handled when the event happened.
 	requests int
 	// wal is the WAL change of a WAL event, nil for a write.
@@ -145,8 +154,9 @@ type crashCut struct {
 	files map[string][]byte
 }
 
-// cuts returns a cut before every event and one after the last.
-func (tl *timeline) cuts() []crashCut {
+// cuts returns a cut before every event and one after the last. With nodesOnly, it returns only
+// the cuts next to an event of a bundle node.
+func (tl *timeline) cuts(nodesOnly bool) []crashCut {
 	wal := map[string][]byte{}
 	name := "deploy/start"
 	var cuts []crashCut
@@ -161,7 +171,17 @@ func (tl *timeline) cuts() []crashCut {
 		}
 		name = e.name
 	}
-	return append(cuts, crashCut{name: name, requests: len(tl.recording.Requests), wal: wal, files: tl.endFiles})
+	cuts = append(cuts, crashCut{name: name, requests: len(tl.recording.Requests), wal: wal, files: tl.endFiles})
+	if !nodesOnly {
+		return cuts
+	}
+	var kept []crashCut
+	for i, c := range cuts {
+		if i > 0 && tl.events[i-1].node != "deploy" || i < len(tl.events) && tl.events[i].node != "deploy" {
+			kept = append(kept, c)
+		}
+	}
+	return kept
 }
 
 // recordTimeline runs the reference deploy in ws and returns its timeline.
@@ -230,6 +250,7 @@ func (tl *timeline) nameEvents(normalize func(string) string) {
 		if e.wal == nil {
 			method = tl.recording.Requests[e.requests].Method
 		}
+		e.node = node
 		e.name = node + "/" + uniqueStepName(names[node], event, method)
 	}
 }
@@ -271,16 +292,27 @@ type timelineRecorder struct {
 	// writeFiles are the local files at each write, in the order the writes came.
 	writeFiles []map[string][]byte
 	walEvents  []timelineEvent
+	last       map[string][]byte
 }
 
 func (r *timelineRecorder) FaultKind(req testserver.RecordedRequest) string {
 	if isWrite(req) {
 		files := snapshotLocalFiles(r.v)
 		r.mu.Lock()
-		r.writeFiles = append(r.writeFiles, files)
+		r.writeFiles = append(r.writeFiles, r.dedupe(files))
 		r.mu.Unlock()
 	}
 	return ""
+}
+
+// dedupe returns the previous snapshot if files equals it, so that the events between two
+// changes of the local files share one copy. Callers must hold r.mu.
+func (r *timelineRecorder) dedupe(files map[string][]byte) map[string][]byte {
+	if r.last != nil && maps.EqualFunc(files, r.last, bytes.Equal) {
+		return r.last
+	}
+	r.last = files
+	return files
 }
 
 func (r *timelineRecorder) Responded(testserver.RecordedRequest) {}
@@ -290,7 +322,7 @@ func (r *timelineRecorder) noteWAL(change walChange) {
 	requests := len(r.ws.Recording().Requests)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.walEvents = append(r.walEvents, timelineEvent{requests: requests, wal: &change, files: files})
+	r.walEvents = append(r.walEvents, timelineEvent{requests: requests, wal: &change, files: r.dedupe(files)})
 }
 
 // recordingWALStore tells recorder about every change to the WALs it keeps.
