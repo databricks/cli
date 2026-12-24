@@ -1,1 +1,1 @@
-* `databricks air serve` and `databricks air models` print their notices during a wait above the spinner instead of over it on a terminal. ([#TBD](https://github.com/databricks/cli/pull/TBD))
+* `databricks air serve` and `databricks air models register` print their notices during a wait above the spinner on a terminal, instead of over it. ([#9448](https://github.com/databricks/cli/pull/9448))
