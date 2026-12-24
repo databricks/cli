@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/diag"
+	envlib "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
@@ -241,6 +242,10 @@ func resolveClient(cmd *cobra.Command) error {
 		return root.ErrAlreadyPrinted
 	}
 
+	if rt := httptransport.FromContext(ctx); rt != nil {
+		cfg.HTTPTransport = rt
+	}
+	envlib.ApplyIsolated(ctx, cfg)
 	httptransport.RetryReads(cfg)
 	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
 	if err != nil {

@@ -20,10 +20,12 @@ import (
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	zb "github.com/databricks/cli/libs/zerobus"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -261,6 +263,53 @@ func TestResolveClientSetsConfigUsed(t *testing.T) {
 	transport := cmdctx.WorkspaceClient(cmd.Context()).Config.HTTPTransport
 	require.NotNil(t, transport)
 	assert.Nil(t, httptransport.ConfiguredTransport(transport))
+}
+
+func TestResolveClientUsesIsolatedContext(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	// The process environment points to another profile P; an isolated context must not see it.
+	processPath := filepath.Join(t.TempDir(), "databrickscfg")
+	require.NoError(t, os.WriteFile(processPath, []byte("[P]\nhost = https://process.test\ntoken = process\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", processPath)
+	isolatedPath := filepath.Join(t.TempDir(), "databrickscfg")
+	require.NoError(t, os.WriteFile(isolatedPath, []byte("[P]\nhost = https://ws.test\ntoken = isolated\n"), 0o600))
+
+	var seen []string
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		seen = append(seen, r.Method+" "+r.URL.Scheme+"://"+r.URL.Host+r.URL.Path)
+		body, code := `{}`, http.StatusNotFound
+		switch r.URL.Path {
+		case "/api/2.0/preview/scim/v2/Me":
+			assert.Equal(t, "Bearer isolated", r.Header.Get("Authorization"))
+			body, code = `{"userName":"u"}`, http.StatusOK
+		case "/oidc/v1/token":
+			body, code = `{"access_token":"tok"}`, http.StatusOK
+		}
+		return &http.Response{StatusCode: code, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})
+	ctx := env.WithEnv(t.Context(), map[string]string{"DATABRICKS_CONFIG_FILE": isolatedPath})
+	ctx = httptransport.WithTransport(ctx, rt)
+
+	cmd := &cobra.Command{Use: "ingest"}
+	cmd.Flags().String("profile", "", "")
+	require.NoError(t, cmd.Flags().Set("profile", "P"))
+	cmd.SetContext(ctx)
+	require.NoError(t, resolveClient(cmd))
+
+	w := cmdctx.WorkspaceClient(cmd.Context())
+	assert.Equal(t, "https://ws.test", w.Config.Host)
+	assert.Equal(t, isolatedPath, w.Config.ConfigFile)
+	_, err := w.CurrentUser.Me(cmd.Context(), iam.MeRequest{})
+	require.NoError(t, err)
+	// The token request takes the workspace client's transport, so it goes through the context transport too.
+	s := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: "1", Table: "c.s.t", Creds: zb.Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: tokenHTTPClient(w.Config)}
+	_, err = s.Token(cmd.Context())
+	require.NoError(t, err)
+	assert.Contains(t, seen, "GET https://ws.test/api/2.0/preview/scim/v2/Me")
+	assert.Contains(t, seen, "POST https://ws.test/oidc/v1/token")
+	for _, request := range seen {
+		assert.NotContains(t, request, "process.test")
+	}
 }
 
 func TestAccountConsoleProfileNeedsWorkspaceProfile(t *testing.T) {
