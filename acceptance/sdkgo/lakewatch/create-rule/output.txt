@@ -136,3 +136,5 @@ Error: login already exists.
   }
 }
 Error: severity and fidelity are required.
+
+=== Suppression time with a decimal comma
