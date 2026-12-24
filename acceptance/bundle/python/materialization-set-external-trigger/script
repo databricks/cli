@@ -3,6 +3,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Cache Python imports across CLI invocations despite the suite's no-bytecode default.
+# .databricks is cleaned before golden comparison and excluded from bundle sync.
 unset PYTHONDONTWRITEBYTECODE
 export PYTHONPYCACHEPREFIX="$PWD/.databricks/pycache"
 
