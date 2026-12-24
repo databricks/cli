@@ -22,8 +22,8 @@ func listRunsOverride(listRunsCmd *cobra.Command, listRunsReq *jobs.ListRunsRequ
 }
 
 func listRunsModularOverride(cmd *cobra.Command, _ *jobsv2.ListRunsRequest) {
-	cmd.Annotations["headerTemplate"] = cmdio.Heredoc(`
-	{{header "Job ID"}}	{{header "Run ID"}}	{{header "Result State"}}	URL`)
+	// Reuse the header. Only the modular rows read a missing state as an empty result.
+	listRunsOverride(cmd, nil)
 	cmd.Annotations["template"] = cmdio.Heredoc(`
 	{{range . -}}
 	{{$result := value (value .State).ResultState -}}

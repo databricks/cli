@@ -7,3 +7,10 @@
     "expand_tasks": "true"
   }
 }
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/runs/list",
+  "q": {
+    "expand_tasks": "true"
+  }
+}

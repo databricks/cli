@@ -1348,12 +1348,13 @@ type schemaCheck struct {
 	omit  []string
 	views map[jsonView]*jsonViewFields
 
-	// Only the method's own response can have known gaps.
+	// walk skips a missing response field only for a listed path and SDK schema.
 	gaps map[responseField]string
 }
 
 // missing reports a missing or incompatible field, including a request float32.
-// For --json it records the views it visits, excluding the root fields in check.omit.
+// It skips the root fields in check.omit and missing classic fields in check.gaps.
+// For --json it also records the views it visits.
 func (p *modularPlanner) missing(
 	kind, classicKey, climodKey string, check schemaCheck,
 ) classicOnly {

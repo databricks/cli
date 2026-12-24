@@ -9,7 +9,7 @@ A generated command that runs on the modular Go SDK (`github.com/databricks/sdk-
 - A PR that removes a difference deletes its row and the `# KD-<n>` line of its case: the tables keep no fixed differences.
 - The case of a difference keeps its `out.<name>.legacy.txt` / `out.<name>.modular.txt` pair while the difference is Open or Accepted, and gets a shared `output.txt` once a PR removes it.
 
-Next ID: KD-48.
+Next ID: KD-49.
 
 ## Open
 
@@ -31,6 +31,7 @@ A difference that waits for the owner's decision, or that a planned fix will rem
 | KD-44 | `jobs list-runs --expand-tasks -o json` prints empty objects for `tasks[*].resolved_values.spark_python_task` and `spark_submit_task` where the legacy command prints their `parameters` arrays. | The classic SDK uses `jobs.ResolvedStringParamsValues` for both. The corresponding Spark Python and Spark Submit messages in `jobs/v2` have no fields. | Open. Fix in sdk-go: task #3157 exposes the field to the public-proto pipeline. | jobs | Yes |
 | KD-46 | If a `notification-destinations list` row includes `config`, sdk-go prints it. A malformed config, such as one with two variants, fails the entire list. Legacy ignores the field and prints the other fields. | The public list schema marks `config` as `PUBLIC_UNDOCUMENTED`. Classic `settings.ListNotificationDestinationsResult` has no `Config` field. The modular `ListNotificationDestinationsResult` in `notificationdestinations/v1/model.go` has one. Neither public list implementation sends it, even to admins. `externalListWebhooks` omits it for both stores, and `ExternalWnsListNotificationDestinationsHandler` also sets `includeConfig = false`. | Open. | notification-destinations | Yes |
 | KD-47 | A repeated JSON key in a response can combine distinct objects. For `notification-destinations list`, a second `results` array containing only the ID of B inherits the destination type of A at the same index in the first array. In `get`, a repeated `config` or `asana` key can fail with `multiple oneof members set`. Legacy prints only the last value. | The classic SDK decodes each object into `map[string]json.RawMessage` first (`marshal/unmarshal.go`). The generated `decodeJSONResponse` used across sdk-go modules decodes directly into wire structs with `encoding/json` (`notificationdestinations/v1/genhelper.go`). Repeated keys can reuse a populated pointer or slice element. | Open. | notification-destinations | Yes |
+| KD-48 | When a run lacks the entire `state` object, `jobs list-runs` prints an empty result column on the modular SDK. The legacy command fails with `nil pointer evaluating *jobs.RunState.ResultState`. Both print an empty result when `state` exists but lacks `result_state`. | The legacy row template reads `.State.ResultState` directly. The modular template uses `value .State` to read a nil pointer as a zero-valued run state. | Open. | jobs | Yes |
 
 ## Accepted
 
