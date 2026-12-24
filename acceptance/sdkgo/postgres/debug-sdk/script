@@ -1,0 +1,14 @@
+# KD-17 records the selected SDK without the log timestamp.
+title "SDK selection with --debug"
+$CLI postgres list-projects --debug 2>&1 |
+    grep -o 'Using the .* Go SDK for postgres commands' \
+        > out.log.$DATABRICKS_CLI_GO_SDK.txt
+
+title "The classic SDK is the default"
+env -u DATABRICKS_CLI_GO_SDK $CLI postgres list-projects --debug 2>&1 |
+    contains.py 'Using the legacy Go SDK for postgres commands' > LOG.unset
+
+title "The classic-only create-role command skips SDK selection"
+create_pg_project
+$CLI postgres create-role "$PG_BRANCH" --role-id owner --debug 2>&1 |
+    contains.py '!Go SDK for postgres commands' > LOG.role

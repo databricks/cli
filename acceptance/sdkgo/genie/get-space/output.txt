@@ -4,7 +4,6 @@
   "create_time": "[TIMESTAMP]",
   "description": "Order history",
   "parent_path": "/Users/[USERNAME]",
-  "serialized_space": "{\"data_sources\":{},\"version\":2}",
   "space_id": "[SPACE_ID]",
   "title": "Sales",
   "update_time": "[TIMESTAMP]",
