@@ -129,12 +129,12 @@ func readVariablesFromFile(b *bundle.Bundle, target string) (structvar.View, dia
 
 	node, err := structvar.ParseJSON(filePath, f)
 	if err != nil {
-		return structvar.View{}, diag.FromErr(fmt.Errorf("failed to parse variables file %s: %w", filePath, err))
+		return structvar.View{}, diag.FromErr(fmt.Errorf("failed to parse variables file %s: %w", filepath.ToSlash(filePath), err))
 	}
 	var v any
 	decoded, _, err := structvar.DecodeYAMLNode(filePath, node, &v, nil)
 	if err != nil {
-		return structvar.View{}, diag.FromErr(fmt.Errorf("failed to parse variables file %s: %w", filePath, err))
+		return structvar.View{}, diag.FromErr(fmt.Errorf("failed to parse variables file %s: %w", filepath.ToSlash(filePath), err))
 	}
 
 	val := decoded.View()
