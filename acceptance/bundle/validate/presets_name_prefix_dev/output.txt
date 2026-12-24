@@ -22,7 +22,10 @@ presets: # PRESETS
   name_prefix: "" # PRESETS
 
 
->>> [CLI] bundle validate -o json > out.with_empty_prefix.json
+>>> musterr [CLI] bundle validate -o json > out.with_empty_prefix.json
+Error: prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'
+  in databricks.yml:25:16
+
 
 === Set name_prefix= - out.with_nil_prefix.json
 
@@ -43,7 +46,10 @@ Warning: expected a string value, found null
     presets:
       name_prefix: ""
 
->>> [CLI] bundle validate -o json
+>>> musterr [CLI] bundle validate -o json > out.with_empty_prefix_in_target.json
+Error: prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'
+  in databricks.yml:29:20
+
 
 === Set name_prefix to a variable that is empty - out.with_empty_variable_prefix.json
 
@@ -54,6 +60,9 @@ variables:
   prefix:
     default: ""
 
->>> [CLI] bundle validate -o json
+>>> musterr [CLI] bundle validate -o json > out.with_empty_variable_prefix.json
+Error: prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'
+  in databricks.yml:29:20
+
 
 === The end

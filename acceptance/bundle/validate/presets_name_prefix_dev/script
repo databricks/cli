@@ -11,7 +11,7 @@ trace musterr $CLI bundle validate -o json > out.with_static_prefix.json
 title "Set name_prefix="" - out.with_empty_prefix.json"
 PREFIX='""' envsubst < databricks.yml.tmpl > databricks.yml
 trace grep -C 1 prefix: databricks.yml
-trace $CLI bundle validate -o json > out.with_empty_prefix.json
+trace musterr $CLI bundle validate -o json > out.with_empty_prefix.json
 
 title "Set name_prefix= - out.with_nil_prefix.json"
 PREFIX= envsubst < databricks.yml.tmpl > databricks.yml
@@ -24,7 +24,7 @@ cat >> databricks.yml <<'EOT'
       name_prefix: ""
 EOT
 trace grep -C 1 prefix: databricks.yml
-trace $CLI bundle validate -o json > out.with_empty_prefix_in_target.json
+trace musterr $CLI bundle validate -o json > out.with_empty_prefix_in_target.json
 
 title "Set name_prefix to a variable that is empty - out.with_empty_variable_prefix.json"
 grep -v PRESETS databricks.yml.tmpl > databricks.yml
@@ -36,7 +36,7 @@ variables:
     default: ""
 EOT
 trace grep -C 1 prefix: databricks.yml
-trace $CLI bundle validate -o json > out.with_empty_variable_prefix.json
+trace musterr $CLI bundle validate -o json > out.with_empty_variable_prefix.json
 rm databricks.yml
 
 title "The end"

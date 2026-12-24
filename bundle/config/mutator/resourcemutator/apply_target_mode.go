@@ -7,6 +7,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type applyTargetMode struct{}
@@ -35,7 +36,9 @@ func transformDevelopmentMode(ctx context.Context, b *bundle.Bundle) {
 	t := &b.Config.Presets
 	shortName := b.Config.Workspace.CurrentUser.ShortName
 
-	if t.NamePrefix == "" {
+	// A written empty prefix is kept, so that ValidateTargetMode rejects it like any
+	// other prefix without the user name.
+	if !isNamePrefixSet(b) {
 		t.NamePrefix = "[dev " + shortName + "] "
 	}
 
@@ -67,4 +70,10 @@ func (m *applyTargetMode) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 	}
 
 	return nil
+}
+
+// isNamePrefixSet reports whether presets.name_prefix is non-empty or written, also as
+// "". Presets has no ForceSendFields, so a written "" is known only by its location.
+func isNamePrefixSet(b *bundle.Bundle) bool {
+	return b.Config.Presets.NamePrefix != "" || len(b.Config.GetLocationsOfExact(structpath.NewPath(nil, "presets", "name_prefix"))) > 0
 }

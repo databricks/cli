@@ -15,7 +15,7 @@
   },
   "presets": {
     "jobs_max_concurrent_runs": 4,
-    "name_prefix": "[dev [USERNAME]] ",
+    "name_prefix": "",
     "pipelines_development": true,
     "tags": {
       "dev": "[USERNAME]"
@@ -25,14 +25,8 @@
   "resources": {
     "jobs": {
       "job1": {
-        "deployment": {
-          "kind": "BUNDLE",
-          "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/BUNDLE/dev/state/metadata.json"
-        },
-        "edit_mode": "UI_LOCKED",
-        "format": "MULTI_TASK",
         "max_concurrent_runs": 4,
-        "name": "[dev [USERNAME]] job1",
+        "name": "job1",
         "queue": {
           "enabled": true
         },
@@ -43,7 +37,7 @@
     },
     "models": {
       "model1": {
-        "name": "[dev [USERNAME]] model 1",
+        "name": "model 1",
         "tags": [
           {
             "key": "dev",
@@ -55,7 +49,7 @@
     "schemas": {
       "schema1": {
         "catalog_name": "mycatalog",
-        "name": "dev_[USERNAME]_schema1"
+        "name": "schema1"
       }
     },
     "volumes": {
