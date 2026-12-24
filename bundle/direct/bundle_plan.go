@@ -211,7 +211,12 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, selected []string) (*deployplan.Plan, error) {
 	b.StateDB.AssertOpenedForRead()
 
-	err := b.init(client)
+	workers, err := Parallelism(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	err = b.init(client)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +266,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	policies := newClusterPolicies(b.ClusterPolicies, !b.SkipClusterPolicyWarnings, clusterPolicyKeys(b.StateDB.Data.State))
 
 	// We're processing resources in DAG order because we're resolving references (that can be resolved at plan stage).
-	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
+	g.Run(workers, func(resourceKey string, failedDependency *string) bool {
 		errorPrefix := safeerr.Sprintf("cannot plan %s", config.ResourceKey(resourceKey))
 		ctx := nodeContext(log.WithPrefix(ctx, "planning "+resourceKey), resourceKey)
 
