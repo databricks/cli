@@ -1,5 +1,6 @@
 
->>> musterr [CLI] apps-settings update-custom-template dashboard --json {"name":"other"}
+>>> musterr [CLI] apps-settings update-custom-template dashboard \
+        --json '{"name":"other"}'
 Error: The template name cannot be changed.
 
 >>> print_requests.py --get //apps-settings

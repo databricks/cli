@@ -27,7 +27,7 @@ PGSSLMODE=require
 
 === Command should by-pass extra arguments to psql:
 
->>> [CLI] psql my-database -- -c SELECT * FROM my_table --echo-all
+>>> [CLI] psql my-database -- -c "SELECT * FROM my_table" --echo-all
 Instance: my-database
 Connecting to database instance...
 echo-arguments.sh was called with the following arguments: --host=my-database.my-host.com --username=[USERNAME] --port=5432 --dbname=databricks_postgres -c SELECT * FROM my_table --echo-all

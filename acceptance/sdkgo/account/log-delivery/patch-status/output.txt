@@ -5,18 +5,18 @@
 
 === patch-status with --json
 
->>> [CLI] account log-delivery patch-status config-1 --json {"status": "ENABLED"}
+>>> [CLI] account log-delivery patch-status config-1 --json '{"status": "ENABLED"}'
 
 === --json names another config_id than the argument
 
->>> [CLI] account log-delivery patch-status config-1 --json {"config_id": "config-2", "status": "DISABLED"}
+>>> [CLI] account log-delivery patch-status config-1 --json '{"config_id": "config-2", "status": "DISABLED"}'
 Warning: unknown field: config_id
   in (inline):1:3
 
 
 === an unknown field in --json warns
 
->>> [CLI] account log-delivery patch-status config-1 --json {"status": "DISABLED", "not_a_field": true}
+>>> [CLI] account log-delivery patch-status config-1 --json '{"status": "DISABLED", "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:25
 

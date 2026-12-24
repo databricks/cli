@@ -1,4 +1,1 @@
-
->>> musterr [CLI] notification-destinations update [UUID] --json {"config":{"email":{"addresses":["ops@example.test"]},
-                 "slack":{"url":"https://slack.test/alerts"}}}
 Error: UpdateNotificationDestinationRequest.Config: Config.Config: multiple oneof members set

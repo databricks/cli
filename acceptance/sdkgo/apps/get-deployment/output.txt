@@ -1,5 +1,5 @@
 
->>> [CLI] apps get-deployment dashboard [DEPLOYMENT_ID]
+>>> [CLI] apps get-deployment dashboard "[DEPLOYMENT_ID]"
 {
   "deployment_id": "[DEPLOYMENT_ID]",
   "scan_status": "APP_DEPLOYMENT_SCAN_STATUS_FINDINGS",

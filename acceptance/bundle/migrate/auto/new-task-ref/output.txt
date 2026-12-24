@@ -34,7 +34,7 @@ Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
 === job_a's new task carries job_b's task key
 
->>> print_requests.py //api/2.2/jobs/reset
+>>> print_requests.py //api/2.2/jobs/reset | gron.py | grep -E "task_key|description"
 json[0].body.new_settings.tasks[0].task_key = "b";
 json[1].body.new_settings.tasks[0].description = "b";
 json[1].body.new_settings.tasks[0].task_key = "a";

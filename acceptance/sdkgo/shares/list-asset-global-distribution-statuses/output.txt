@@ -1,5 +1,6 @@
 
->>> [CLI] shares list-asset-global-distribution-statuses sales aws us-west-2 --page-size 1
+>>> [CLI] shares list-asset-global-distribution-statuses sales aws us-west-2 \
+  --page-size 1
 {
   "asset_global_distribution_statuses": [
     {

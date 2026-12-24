@@ -14,8 +14,8 @@ trace $CLI bundle plan --select jobs.my_job
 trace $CLI bundle plan --select schemas.my_schema
 
 # Grants and permissions sub-nodes are not addressable via --select.
-musterr trace $CLI bundle plan --select jobs.my_job.permissions
-musterr trace $CLI bundle plan --select schemas.my_schema.grants
+trace musterr $CLI bundle plan --select jobs.my_job.permissions
+trace musterr $CLI bundle plan --select schemas.my_schema.grants
 
 # Deploying a selected resource applies its permissions/grants too.
 $CLI bundle plan --select jobs.my_job -o json > plan-job.json

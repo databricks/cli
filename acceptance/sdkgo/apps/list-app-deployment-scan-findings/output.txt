@@ -1,5 +1,5 @@
 
->>> [CLI] apps list-app-deployment-scan-findings apps/dashboard/deployments/[DEPLOYMENT_ID] --page-size 1 -o json
+>>> [CLI] apps list-app-deployment-scan-findings "apps/dashboard/deployments/[DEPLOYMENT_ID]" --page-size 1 -o json
 [
   {
     "category": "SCAN_FINDING_CATEGORY_CODE_ANALYSIS",
@@ -25,7 +25,7 @@
 
 === Recreating the app removes its old deployment findings
 
->>> musterr [CLI] apps list-app-deployment-scan-findings apps/dashboard/deployments/[DEPLOYMENT_ID]
+>>> musterr [CLI] apps list-app-deployment-scan-findings "apps/dashboard/deployments/[DEPLOYMENT_ID]"
 Error: Resource apps.AppDeployment not found: apps/dashboard/deployments/[DEPLOYMENT_ID]
 
 === Recorded requests

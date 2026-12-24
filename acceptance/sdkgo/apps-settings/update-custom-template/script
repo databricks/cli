@@ -25,4 +25,4 @@ title "A template name that conflicts with the path"
     trace musterr $CLI apps-settings update-custom-template dashboard \
         --json '{"name":"other"}'
     trace print_requests.py --get //apps-settings
-} &> out.conflict.$DATABRICKS_CLI_GO_SDK.txt
+} &> out.conflict.$DATABRICKS_CLI_GO_SDK.txt 9>&2

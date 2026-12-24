@@ -1,8 +1,8 @@
 
->>> [CLI] serving-endpoints put-ai-gateway scoring --json {
+>>> [CLI] serving-endpoints put-ai-gateway scoring --json "{
     "usage_tracking_config": {"enabled": true},
     "rate_limits": [{"key":"endpoint","calls":50,"renewal_period":"minute"}]
-}
+}"
 {
   "rate_limits": [
     {
@@ -16,10 +16,10 @@
   }
 }
 
->>> musterr [CLI] serving-endpoints put-ai-gateway missing --json {
+>>> musterr [CLI] serving-endpoints put-ai-gateway missing --json "{
     "usage_tracking_config": {"enabled": true},
     "rate_limits": [{"key":"endpoint","calls":50,"renewal_period":"minute"}]
-}
+}"
 Error: Serving endpoint with name missing not found
 
 === Recorded requests

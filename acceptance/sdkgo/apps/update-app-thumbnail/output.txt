@@ -1,8 +1,8 @@
 
->>> [CLI] apps update-app-thumbnail dashboard --json {"app_thumbnail":{"thumbnail":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}}
+>>> [CLI] apps update-app-thumbnail dashboard --json "{"app_thumbnail":{"thumbnail":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}}"
 {}
 
->>> musterr [CLI] apps update-app-thumbnail missing --json {"app_thumbnail":{"thumbnail":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}}
+>>> musterr [CLI] apps update-app-thumbnail missing --json "{"app_thumbnail":{"thumbnail":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}}"
 Error: Not Found
 
 === The app now has a thumbnail

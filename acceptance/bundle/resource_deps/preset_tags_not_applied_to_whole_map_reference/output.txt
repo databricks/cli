@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan["resources.jobs.j"].new_state.value.tags'
 {
   "owner": "fixed"
 }

@@ -19,7 +19,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 === The comment the bundle no longer declares
 
->>> [CLI] api get /api/2.1/unity-catalog/models/main.test-schema-[UNIQUE_NAME].test-model-[UNIQUE_NAME]
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.1/unity-catalog/models/main.test-schema-[UNIQUE_NAME].test-model-[UNIQUE_NAME]" | jq '.comment'
 ""
 
 === Redeploy

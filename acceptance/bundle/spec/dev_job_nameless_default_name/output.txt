@@ -1,6 +1,6 @@
 
->>> [CLI] bundle validate -o json -t dev
+>>> [CLI] bundle validate -o json -t dev | gron.py | grep 'resources.jobs.nameless.name'
 json.resources.jobs.nameless.name = "[dev [USERNAME]] ";
 
->>> [CLI] bundle validate -o json -t prod
+>>> [CLI] bundle validate -o json -t prod | gron.py | grep 'resources.jobs.nameless.name'
 json.resources.jobs.nameless.name = "Untitled";

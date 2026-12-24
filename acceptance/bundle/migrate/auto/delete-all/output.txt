@@ -16,5 +16,5 @@ Resources: 0 created, 0 changed, 1 deleted, 0 unchanged
 
 === Follow-up plan is a clean no-op
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "0 to delete, 0 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 0 unchanged

@@ -37,7 +37,7 @@ update apps.myapp
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.apps.myapp | jq '.changes.source_code_digest'
 {
   "action": "update",
   "new": "sha256:[HASH]"
@@ -59,7 +59,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> jq .state["resources.apps.myapp"].state.source_code_digest .databricks/bundle/default/resources.json
+>>> jq '.state["resources.apps.myapp"].state.source_code_digest' ".databricks/bundle/default/resources.json"
 "sha256:[HASH]"
 
 === Redeploy is a no-op

@@ -33,6 +33,8 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/X[UNIQUE_NAME]/prod
 
 Validation OK!
+
+>>> [CLI] bundle plan -t dev -o json > tmp.plan.json 2> LOG.plan1.error
 Bundle "X[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/X[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/X[UNIQUE_NAME]/dev/files...
 Created jobs.sample_job
@@ -40,7 +42,11 @@ Created pipelines.X[UNIQUE_NAME]_etl
 Files: 22 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
+>>> [CLI] bundle destroy -t dev --auto-approve 2>&1 | tail -n 2
+
 Destroy: 2 deleted
+
+>>> [CLI] bundle plan -t prod -o json > tmp.plan.json 2> LOG.plan3.error
 Bundle "X[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/X[UNIQUE_NAME]/prod
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/X[UNIQUE_NAME]/prod/files...
 Created jobs.sample_job
@@ -49,5 +55,7 @@ Created pipelines.X[UNIQUE_NAME]_etl
 Created pipelines.X[UNIQUE_NAME]_etl.permissions
 Files: 24 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle destroy -t prod --auto-approve 2>&1 | tail -n 2
 
 Destroy: 2 deleted

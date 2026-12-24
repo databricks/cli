@@ -1,5 +1,5 @@
 
->>> [CLI] environments get-operation operations/team
+>>> [CLI] environments get-operation "operations/team"
 {
   "done": true,
   "metadata": {
