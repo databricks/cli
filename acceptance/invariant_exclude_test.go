@@ -18,11 +18,15 @@ type subtestRules struct {
 	matches map[string]bool
 }
 
-// add registers the SUBTEST rules of a suite that runs.
+// add registers the SUBTEST rules of a suite whose variant runs. The check runs locally only, so
+// rules for cloud runs (CONFIG_Cloud=true) are left out.
 func (s *subtestRules) add(suite string, exclude map[string][]string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for name, rule := range exclude {
+		if slices.Contains(rule, "CONFIG_Cloud=true") {
+			continue
+		}
 		if slices.ContainsFunc(rule, func(pair string) bool { return strings.HasPrefix(pair, "SUBTEST=") }) {
 			if s.rules == nil {
 				s.rules = map[string]bool{}
@@ -69,6 +73,8 @@ func TestSubtestRulesStale(t *testing.T) {
 		"jobs":    {"INPUT_CONFIG=job.yml", "SUBTEST=jobs.*/jobs-create/after"},
 		"grants":  {"SUBTEST=*.grants/*/before"},
 		"nocloud": {"CONFIG_Cloud=true"},
+		// A cloud-only rule can't match locally, where the check runs.
+		"cloud": {"CONFIG_Cloud=true", "SUBTEST=jobs.*/jobs-create/after"},
 	})
 	s.add("no_drift", map[string][]string{"nocloud": {"CONFIG_Cloud=true"}})
 	assert.Equal(t, []string{"interrupted_create: EnvMatrixExclude.grants", "interrupted_create: EnvMatrixExclude.jobs"}, s.stale())

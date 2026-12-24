@@ -346,18 +346,41 @@ func TestExclusionRuleSubtests(t *testing.T) {
 		want   string
 	}{
 		// INPUT_CONFIG values and a SUBTEST pattern exclude the matching subtests of those configs.
-		{[]string{"INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/jobs-create/after"}, "jobs"},
-		{[]string{"INPUT_CONFIG=job_with_task.yml", "SUBTEST=jobs.bar/jobs-create/after"}, "jobs"},
-		{[]string{"INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/jobs-create/before"}, ""},
-		{[]string{"INPUT_CONFIG=pipeline.yml", "SUBTEST=jobs.foo/jobs-create/after"}, ""},
+		{
+			envSet: []string{"INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/jobs-create/after"},
+			want:   "jobs",
+		},
+		{
+			envSet: []string{"INPUT_CONFIG=job_with_task.yml", "SUBTEST=jobs.bar/jobs-create/after"},
+			want:   "jobs",
+		},
+		{
+			envSet: []string{"INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/jobs-create/before"},
+		},
+		{
+			envSet: []string{"INPUT_CONFIG=pipeline.yml", "SUBTEST=jobs.foo/jobs-create/after"},
+		},
 		// "*" doesn't match "/".
-		{[]string{"INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/x/jobs-create/after"}, ""},
+		{
+			envSet: []string{"INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/x/jobs-create/after"},
+		},
 		// A SUBTEST-only rule applies in every config.
-		{[]string{"INPUT_CONFIG=schema.yml", "SUBTEST=schemas.foo.grants/unity-catalog-permissions-schema/before"}, "all_grants"},
-		{[]string{"INPUT_CONFIG=volume.yml", "SUBTEST=volumes.foo.grants/unity-catalog-permissions-volume/before"}, "all_grants"},
+		{
+			envSet: []string{"INPUT_CONFIG=schema.yml", "SUBTEST=schemas.foo.grants/unity-catalog-permissions-schema/before"},
+			want:   "all_grants",
+		},
+		{
+			envSet: []string{"INPUT_CONFIG=volume.yml", "SUBTEST=volumes.foo.grants/unity-catalog-permissions-volume/before"},
+			want:   "all_grants",
+		},
 		// Without a SUBTEST pair, as for the variant itself, a SUBTEST rule excludes nothing.
-		{[]string{"INPUT_CONFIG=job.yml"}, ""},
-		{[]string{"CONFIG_Cloud=true", "INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/jobs-create/after"}, "clouds"},
+		{
+			envSet: []string{"INPUT_CONFIG=job.yml"},
+		},
+		{
+			envSet: []string{"CONFIG_Cloud=true", "INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/jobs-create/after"},
+			want:   "clouds",
+		},
 	}
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, ExclusionRule(tt.envSet, exclude), "%v", tt.envSet)

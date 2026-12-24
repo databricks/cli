@@ -397,6 +397,7 @@ func (r *invariantRunner) runVariant(
 	faultCount int,
 ) {
 	t.Helper()
+	r.subtestRules.add(suiteName, cfg.EnvMatrixExclude)
 	clean := r.runVariantOnce(t, suiteName, dir, cfg, envset, testEnv, nil)
 	if !internal.FaultMode() || t.Failed() {
 		return
@@ -604,7 +605,11 @@ func (vr *variantRun) WithT(t *testing.T) invariant.Variant {
 }
 
 func (vr *variantRun) ExcludedBy(pairs ...string) string {
-	rule := internal.ExclusionRule(append(slices.Clone(vr.envset), pairs...), vr.exclude)
+	envSet := append(slices.Clone(vr.envset), pairs...)
+	if vr.runner.isCloud {
+		envSet = append(envSet, "CONFIG_Cloud=true")
+	}
+	rule := internal.ExclusionRule(envSet, vr.exclude)
 	if rule != "" {
 		vr.runner.subtestRules.matched(vr.suiteName, rule)
 	}

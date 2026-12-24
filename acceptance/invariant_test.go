@@ -285,7 +285,6 @@ func TestInvariant(t *testing.T) {
 			continue
 		}
 
-		runner.subtestRules.add(suiteName, cfg.EnvMatrixExclude)
 		expanded := internal.ExpandEnvMatrix(cfg.EnvMatrix, cfg.EnvMatrixExclude, extraVars)
 		if len(expanded) == 1 && len(expanded[0]) == 0 {
 			testEnv := buildTestEnv(cfg.Env, nil)
@@ -382,8 +381,9 @@ func TestInvariant(t *testing.T) {
 	wg.Wait()
 
 	// A rule that excluded no subtest names a failure that is gone. Only a run of every variant
-	// and subtest, here and with this checkout's CLI, can tell.
-	if !selectChanged && !subset.enabled && len(envFilters) == 0 && !isCloud && cliPath == "" && runsEverySubtest(flagValue("test.run"), flagValue("test.skip")) {
+	// and subtest, here and with this checkout's CLI, can tell. A failed variant may have stopped
+	// before it reached the subtest a rule names.
+	if !t.Failed() && !selectChanged && !subset.enabled && len(envFilters) == 0 && !isCloud && cliPath == "" && runsEverySubtest(flagValue("test.run"), flagValue("test.skip")) {
 		for _, rule := range runner.subtestRules.stale() {
 			t.Errorf("%s excluded no subtest: the failure it names is gone, so delete the rule", rule)
 		}

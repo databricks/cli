@@ -137,7 +137,7 @@ func Lookup(name string) Suite {
 // READPLAN=1 and the suite never called ReadPlan.
 func RunSuite(v Variant, run Suite) error {
 	v.RenderConfig()
-	tracked := &trackedVariant{Variant: v}
+	tracked := &trackedVariant{Variant: v, tracking: &tracking{}}
 	defer func() { v.Cleanup(tracked.deployed) }()
 	run(tracked)
 	if v.ReadPlan() && !tracked.readPlan {
@@ -149,8 +149,18 @@ func RunSuite(v Variant, run Suite) error {
 // trackedVariant records what the suite did that RunSuite checks or cleans up after.
 type trackedVariant struct {
 	Variant
+	*tracking
+}
+
+// tracking is shared by a trackedVariant and the copies WithT makes, so that a deploy or a
+// ReadPlan in a subtest counts for the variant.
+type tracking struct {
 	readPlan bool
 	deployed bool
+}
+
+func (v *trackedVariant) WithT(t *testing.T) Variant {
+	return &trackedVariant{Variant: v.Variant.WithT(t), tracking: v.tracking}
 }
 
 func (v *trackedVariant) ReadPlan() bool {
