@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -384,7 +385,9 @@ func TestReleaseSourceRetriesA503(t *testing.T) {
 }
 
 func TestChainReportsRepeated503sWithinTheBudget(t *testing.T) {
-	// Real pauses: the second one would not fit in the budget, so the chain gets the 503.
+	// Real pauses of 1s and 2s: the budget leaves room for the first with a wide margin for a
+	// stalled runner, and never for the second, so the chain gets the 503.
+	setLiveBudget(t, 2500*time.Millisecond, 2500*time.Millisecond)
 	serveRelease(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
@@ -399,19 +402,19 @@ func TestChainReportsRepeated503sWithinTheBudget(t *testing.T) {
 }
 
 // warmChain returns a chain whose cache holds the release served by the files of testdata/release,
-// fetched long enough ago that the next call tries live again, and sets fail to make the server
-// answer with it instead.
-func warmChain(t *testing.T) (c *chain, manifestRequests *int, fail *http.HandlerFunc) {
+// fetched long enough ago that the next call tries live again. Storing a handler in fail makes the
+// server answer with it instead. The handler runs on the server's goroutines, so both are atomic.
+func warmChain(t *testing.T) (c *chain, manifestRequests *atomic.Int32, fail *atomic.Pointer[http.HandlerFunc]) {
 	t.Helper()
 	files := http.StripPrefix("/v1.2.0/", http.FileServer(http.FS(os.DirFS("testdata/release"))))
-	manifestRequests = new(int)
-	fail = new(http.HandlerFunc)
+	manifestRequests = new(atomic.Int32)
+	fail = new(atomic.Pointer[http.HandlerFunc])
 	serveRelease(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/manifest.json") {
-			*manifestRequests++
+			manifestRequests.Add(1)
 		}
-		if *fail != nil {
-			(*fail)(w, r)
+		if h := fail.Load(); h != nil {
+			(*h)(w, r)
 			return
 		}
 		files.ServeHTTP(w, r)
@@ -420,14 +423,18 @@ func warmChain(t *testing.T) (c *chain, manifestRequests *int, fail *http.Handle
 	_, err := c.Catalog(t.Context())
 	require.NoError(t, err)
 	*now = now.Add(30 * time.Minute)
-	*manifestRequests = 0
+	manifestRequests.Store(0)
 	return c, manifestRequests, fail
 }
 
+func failWith(fail *atomic.Pointer[http.HandlerFunc], h http.HandlerFunc) { fail.Store(&h) }
+
 func TestChainWithWarmCacheRetriesA503OnceWithinTheBudget(t *testing.T) {
-	// Real pauses: the 1s pause fits in the budget once the server has answered, the 2s one does not.
+	// Real pauses of 1s and 2s. Once the server has answered, the budget leaves room for the first
+	// with a wide margin for a stalled runner, and never for the second.
+	setLiveBudget(t, liveFirstAnswerWait, 2500*time.Millisecond)
 	c, manifestRequests, fail := warmChain(t)
-	*fail = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }
+	failWith(fail, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) })
 
 	start := time.Now()
 	cat, err := c.Catalog(t.Context())
@@ -435,20 +442,22 @@ func TestChainWithWarmCacheRetriesA503OnceWithinTheBudget(t *testing.T) {
 	assert.True(t, cat.Stale)
 	assert.Equal(t, cacheLabel, cat.Label)
 	assert.Equal(t, "HTTP 503 from the skills release", cat.Reason)
-	assert.Equal(t, 2, *manifestRequests)
+	assert.Equal(t, int32(2), manifestRequests.Load())
 	assert.Less(t, time.Since(start), liveBudget)
 }
 
 func TestChainWithWarmCacheReportsAResetBeforeTheFirstByte(t *testing.T) {
-	// The server never answers, so the first pause would outlast the first-answer wait: no retry.
+	// The server never answers, so the 1s pause would outlast the first-answer wait: no retry. The
+	// wait is widened from 300ms so that a stalled runner doesn't hit it first.
+	setLiveBudget(t, 900*time.Millisecond, 5*time.Second)
 	c, manifestRequests, fail := warmChain(t)
-	*fail = func(w http.ResponseWriter, _ *http.Request) {
+	failWith(fail, func(w http.ResponseWriter, _ *http.Request) {
 		conn, _, err := w.(http.Hijacker).Hijack()
 		if err == nil {
 			_ = conn.(*net.TCPConn).SetLinger(0)
 			conn.Close()
 		}
-	}
+	})
 
 	start := time.Now()
 	cat, err := c.Catalog(t.Context())
@@ -458,6 +467,6 @@ func TestChainWithWarmCacheReportsAResetBeforeTheFirstByte(t *testing.T) {
 	assert.Equal(t, "the skills release could not be reached", cat.Reason)
 	// net/http resends a GET once by itself when a reused keep-alive connection breaks before the
 	// answer; RetryPublicReads adds no attempt of its own.
-	assert.Equal(t, 2, *manifestRequests)
+	assert.Equal(t, int32(2), manifestRequests.Load())
 	assert.Less(t, time.Since(start), liveFirstAnswerWait)
 }
