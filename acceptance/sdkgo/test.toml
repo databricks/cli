@@ -10,6 +10,9 @@ FaultSkip = [
   # A delete that the CLI repeats after a 503 or a reset takes "not found" as done, by design
   # (libs/httptransport RetriedDelete), so a delete a test expects to fail with a 404 would succeed.
   "DELETE /** 503", "DELETE /** reset",
+  # The two deletes sent as a POST, which RetriedDelete handles too.
+  "POST /api/2.0/workspace/delete 503", "POST /api/2.0/workspace/delete reset",
+  "POST /api/2.2/jobs/delete 503", "POST /api/2.2/jobs/delete reset",
 ]
 
 # Headers name the per-SDK output files.

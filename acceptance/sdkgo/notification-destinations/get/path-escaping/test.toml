@@ -1,8 +1,8 @@
-# The unescaped slash lands outside the single-ID route.
-
-# The request keys of this test hold escaped paths (a/b, a newline) that no FaultSkip pattern can name.
+# Faults on the read of the ID with a newline fail this test, and no FaultSkip entry can name a
+# request key that holds a newline.
 FaultInjection = false
 
+# The unescaped slash lands outside the single-ID route.
 [[Server]]
 Pattern = "GET /api/2.0/notification-destinations/a/b"
 Response.StatusCode = 404
