@@ -1301,7 +1301,7 @@ func (b *DeploymentBundle) findInMovedParents(ctx context.Context, plan *deployp
 			entry.ID = id
 			entry.RemoteState = remote
 			entry.Gone = false
-			if verified && adapter.HasIDFromState() {
+			if adapter.HasIDFromState() {
 				parents = append(parents, &movedParent{key: resourceKey, recordedID: dbentry.ID, id: id, deleted: true})
 			}
 		case missing && len(adapter.ResourceConfig().UpdatableIDFields) == 0 && len(adapter.ResourceConfig().ParentIDFields) > 0:
