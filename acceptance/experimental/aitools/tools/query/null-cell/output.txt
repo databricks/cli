@@ -1,5 +1,5 @@
 
->>> [CLI] experimental aitools tools query --output json SELECT '' AS e, NULL AS n
+>>> [CLI] experimental aitools tools query --output json "SELECT '' AS e, NULL AS n"
 [
   {
     "e": "",
@@ -7,24 +7,24 @@
   }
 ]
 
->>> [CLI] experimental aitools tools query --output csv SELECT '' AS e, NULL AS n
+>>> [CLI] experimental aitools tools query --output csv "SELECT '' AS e, NULL AS n"
 e,n
 ,
 
 === batch
 
->>> [CLI] experimental aitools tools query --output json SELECT '' AS e, NULL AS n SELECT '' AS e, NULL AS n
+>>> [CLI] experimental aitools tools query --output json "SELECT '' AS e, NULL AS n" "SELECT '' AS e, NULL AS n" | jq -c '.[] | .rows'
 [["",""]]
 [["",""]]
 
 === the API sends the NULL cell as JSON null
 
->>> [CLI] api post /api/2.0/sql/statements --json {"statement": "SELECT '' AS e, NULL AS n", "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]", "wait_timeout": "30s", "format": "JSON_ARRAY", "disposition": "INLINE"}
+>>> MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/sql/statements --json "{\"statement\": \"SELECT '' AS e, NULL AS n\", \"warehouse_id\": \"[TEST_DEFAULT_WAREHOUSE_ID]\", \"wait_timeout\": \"30s\", \"format\": \"JSON_ARRAY\", \"disposition\": \"INLINE\"}" | jq -c .result.data_array
 [["",null]]
 
 === requests on the wire: the direct call asks for the same format and disposition as the CLI
 
->>> print_requests.py //api/2.0/sql/statements
+>>> print_requests.py //api/2.0/sql/statements | jq -c '.body | {statement, format, disposition, wait_timeout}'
 {"statement":"SELECT '' AS e, NULL AS n","format":"JSON_ARRAY","disposition":"INLINE","wait_timeout":"0s"}
 {"statement":"SELECT '' AS e, NULL AS n","format":"JSON_ARRAY","disposition":"INLINE","wait_timeout":"0s"}
 {"statement":"SELECT '' AS e, NULL AS n","format":"JSON_ARRAY","disposition":"INLINE","wait_timeout":"0s"}

@@ -59,6 +59,11 @@ func TestRewriteTraceLines(t *testing.T) {
 			want: "cat <<\\EOF\ntrace a\nEOF\ncat <<END.X\ntrace b\nEND.X\ncat <<\"END-1\"\ntrace c\n  END-1\ntrace f\nEND-1\ncat <<-EOF\n\ttrace d\n\tEOF\n_trace_line \"e\" e",
 		},
 		{
+			name: "empty quoted heredoc delimiter ends at the first empty line",
+			in:   "cat <<'' >x\ntrace a\n\ntrace b\ncat <<\"\"\ntrace c\n\ntrace d",
+			want: "cat <<'' >x\ntrace a\n\n_trace_line \"b\" b\ncat <<\"\"\ntrace c\n\n_trace_line \"d\" d",
+		},
+		{
 			name: "carriage returns inside strings are kept",
 			in:   "echo \"a\r\nb\"\r\ntrace echo c\r\n",
 			want: "echo \"a\r\nb\"\r\n_trace_line \"echo c\" echo c\r\n",

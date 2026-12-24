@@ -289,8 +289,8 @@ func scanShell(text string, state shellState) *scanResult {
 			r.lit('<')
 			i += 2
 		case st.ctx == 0 && strings.HasPrefix(text[i:], "<<"):
-			n, h := parseHeredoc(text[i:])
-			if h.delimiter == "" {
+			n, h, ok := parseHeredoc(text[i:])
+			if !ok {
 				r.fail("unrecognized heredoc")
 				n = 2
 			} else {
@@ -486,8 +486,9 @@ func (h heredoc) ends(line string) bool {
 }
 
 // parseHeredoc parses a heredoc operator such as <<EOF, <<-EOF, << 'EOF', <<\EOF or <<"END-1".
-// It returns the length of that text and the heredoc, whose delimiter is "" when it is not one.
-func parseHeredoc(text string) (int, heredoc) {
+// It returns the length of that text, the heredoc, and whether there was a delimiter word at
+// all: an empty quoted word ('' or "") is a heredoc that ends at the first empty line.
+func parseHeredoc(text string) (int, heredoc, bool) {
 	var h heredoc
 	i := 2
 	if i < len(text) && text[i] == '-' {
@@ -498,13 +499,14 @@ func parseHeredoc(text string) (int, heredoc) {
 		i++
 	}
 	// The delimiter is a word with its quotes and backslashes removed.
+	start := i
 	var delimiter strings.Builder
 	for i < len(text) && !isShellSpace(text[i]) && !strings.ContainsRune(";&|<>()", rune(text[i])) {
 		switch c := text[i]; c {
 		case '\'', '"':
 			end := strings.IndexByte(text[i+1:], c)
 			if end < 0 {
-				return 0, heredoc{}
+				return 0, heredoc{}, false
 			}
 			delimiter.WriteString(text[i+1 : i+1+end])
 			i += end + 2
@@ -519,7 +521,7 @@ func parseHeredoc(text string) (int, heredoc) {
 		}
 	}
 	h.delimiter = delimiter.String()
-	return min(i, len(text)), h
+	return min(i, len(text)), h, i > start
 }
 
 func isShellName(s string) bool {
