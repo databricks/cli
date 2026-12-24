@@ -162,7 +162,7 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 
 	defer s.LockUnlock()()
 
-	jobId := nextID()
+	jobId := s.nextID()
 
 	jobSettings := jobs.JobSettings{}
 	if err := jsonConvert(request, &jobSettings); err != nil {
@@ -185,7 +185,7 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 		Settings:        &jobSettings,
 		CreatorUserName: creator,
 		RunAsUserName:   creator,
-		CreatedTime:     nowMilli(),
+		CreatedTime:     s.nowMilli(),
 	}
 	return Response{Body: jobs.CreateResponse{JobId: jobId}}
 }
@@ -634,7 +634,7 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 		}
 	}
 
-	runId := nextID()
+	runId := s.nextID()
 	runName := "run-name"
 	if job.Settings != nil && job.Settings.Name != "" {
 		runName = job.Settings.Name
@@ -649,7 +649,7 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 			// (all-purpose) cluster at run time, so cluster-status reports them like on cloud.
 			s.installTaskLibrariesOnCluster(t)
 
-			taskRunId := nextID()
+			taskRunId := s.nextID()
 			taskRun := jobs.RunTask{
 				RunId:                  taskRunId,
 				TaskKey:                t.TaskKey,
@@ -820,7 +820,7 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 
 	defer s.LockUnlock()()
 
-	runId := nextID()
+	runId := s.nextID()
 
 	// The default run name for one-time runs is "Untitled" (Jobs API behavior).
 	runName := cmp.Or(request.RunName, "Untitled")
@@ -831,7 +831,7 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 	// waitForJobToStart polls the V2 per-task status.
 	var tasks []jobs.RunTask
 	for i, t := range request.Tasks {
-		taskRunId := nextID()
+		taskRunId := s.nextID()
 		s.recordTaskRunNotebook(taskRunId, t.NotebookTask)
 		s.taskPools[taskRunId] = rawTasks.Tasks[i].Compute.AcceleratorPoolID
 		tasks = append(tasks, jobs.RunTask{

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -43,7 +42,7 @@ func (s *FakeWorkspace) SecretsUcCreateSecret(req Request) Response {
 		}
 	}
 
-	now := sdktime.New(time.Now())
+	now := sdktime.New(s.now())
 	secret := catalog.Secret{
 		CatalogName:    inputSecret.CatalogName,
 		SchemaName:     inputSecret.SchemaName,
@@ -164,7 +163,7 @@ func (s *FakeWorkspace) SecretsUcUpdateSecret(req Request) Response {
 		secret.ExpireTime = updateSecret.ExpireTime
 	}
 
-	secret.UpdateTime = sdktime.New(time.Now())
+	secret.UpdateTime = sdktime.New(s.now())
 	secret.UpdatedBy = s.CurrentUser().UserName
 
 	s.UCSecrets[fullName] = secret

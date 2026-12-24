@@ -46,7 +46,7 @@ func (s *FakeWorkspace) SqlWarehousesUpsert(req Request, warehouseId string) Res
 			}
 		}
 	} else {
-		warehouseId = nextUUID()
+		warehouseId = s.nextUUID()
 	}
 	warehouse.Id = warehouseId
 	if warehouse.Name == "" {

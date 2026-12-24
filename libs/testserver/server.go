@@ -88,6 +88,9 @@ type Server struct {
 	// requestFaults maps a test's token scope (see RequestFaults) to its request faults.
 	requestFaults map[string]*RequestFaults
 
+	// recordWorkspaces makes new workspaces recorded (see RecordWorkspaces). mu guards it.
+	recordWorkspaces bool
+
 	sqlHandler *testsql.Handler
 	// Genie submits SQL while holding a workspace lock. Using mu here would
 	// reverse the lock order in activationWorkspace.
@@ -452,7 +455,11 @@ func (s *Server) getWorkspaceForToken(token string) *FakeWorkspace {
 	if ws, ok := s.fakeWorkspaces[key]; ok {
 		return ws
 	}
-	ws = NewFakeWorkspace(s.URL, token)
+	if s.recordWorkspaces {
+		ws = newRecordedWorkspace(s.URL, token, time.Now().UnixNano())
+	} else {
+		ws = NewFakeWorkspace(s.URL, token)
+	}
 	s.fakeWorkspaces[key] = ws
 	return ws
 }
@@ -750,11 +757,14 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 				Body:       []byte("INJECTED"),
 			}
 		} else {
+			recorded := fakeWorkspace.record(host, &request)
 			respAny := handler(request)
 			if respAny == nil && request.Context.Err() != nil {
+				recorded(EncodedResponse{})
 				return
 			}
 			resp = normalizeResponse(s.t, respAny, s.CompactJSON && s.ResponseCallback == nil)
+			recorded(resp)
 		}
 		requestFaults.responded(recorded, resp)
 	}

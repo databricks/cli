@@ -184,7 +184,7 @@ func (s *FakeWorkspace) GrantsUpdate(req Request, securableType, fullName string
 	if securableType == "schema" {
 		schema, ok := s.Schemas[fullName]
 		if ok {
-			schema.UpdatedAt = nowMilli()
+			schema.UpdatedAt = s.nowMilli()
 			schema.UpdatedBy = s.CurrentUser().UserName
 			s.Schemas[fullName] = schema
 		}

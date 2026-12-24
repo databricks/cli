@@ -19,7 +19,7 @@ func (s *FakeWorkspace) InstancePoolsCreate(req Request) any {
 
 	defer s.LockUnlock()()
 
-	id := nextUUID()
+	id := s.nextUUID()
 	pool.InstancePoolId = id
 	pool.State = compute.InstancePoolStateActive
 	s.InstancePools[id] = pool

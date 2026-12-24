@@ -50,7 +50,7 @@ func (s *FakeWorkspace) ExperimentCreate(req Request) Response {
 		},
 	}
 
-	experimentId := strconv.FormatInt(nextID(), 10)
+	experimentId := strconv.FormatInt(s.nextID(), 10)
 
 	if experiment.ArtifactLocation == "" {
 		experiment.ArtifactLocation = "dbfs:/databricks/mlflow-tracking/" + experimentId
@@ -247,7 +247,7 @@ func (s *FakeWorkspace) setExperimentStage(id, stage string) Response {
 	exp.LifecycleStage = stage
 	for _, run := range s.mlflowRuns {
 		if run.Info.ExperimentId == id {
-			run.setStage(stage)
+			run.setStage(stage, s.nowMilli())
 		}
 	}
 	return Response{}
