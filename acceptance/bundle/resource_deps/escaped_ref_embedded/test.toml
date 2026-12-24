@@ -1,0 +1,8 @@
+Badness = 'A reference embedded in a longer string, to a field that holds an escaped literal, re-reads the literal as a reference. With a.description: run with $${param} and b.description: "like a: ${resources.jobs.a.description}", the plan keeps a reference to ${param} in b, and bundle deploy fails with "internal error: param: missing entry in the plan". With d.description: run with $${resources.jobs.d.id} embedded the same way by e, deploy sends e the description "like d: run with <d ID>". Expected: b gets "like a: run with ${param}" and e gets "like d: run with ${resources.jobs.d.id}", as c, whose whole value is the reference, gets "run with ${param}" (https://github.com/databricks/cli/issues/9467, OSS-800).'
+
+# Separate from escaped_ref because deploy fails here, which would hide that test's payload.
+
+# Also deploy from the saved plan: the leftover reference is in plan.json too.
+EnvMatrix.READPLAN = ["", "1"]
+
+Ignore = ["plan.json"]
