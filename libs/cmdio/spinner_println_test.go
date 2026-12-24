@@ -157,8 +157,8 @@ func TestSpinnerPrintlnEmptyAndTallLines(t *testing.T) {
 // tabs, which it counts as no columns, a wide character that does not fit at
 // the end of a row, and a line that wraps to more rows than the screen has.
 func TestSpinnerPrintlnWrappedLines(t *testing.T) {
-	const rows = 5
-	width := cmdio.TestTerminalWidth
+	// The screen is as big as the program is told it is.
+	width, rows := cmdio.TestTerminalWidth, cmdio.TestTerminalHeight
 	lines := map[string]string{
 		"tabs": strings.Repeat("tab\t", width/8+2),
 		// The terminal moves 字 to the second row and the last w to a third;
@@ -169,7 +169,7 @@ func TestSpinnerPrintlnWrappedLines(t *testing.T) {
 	for name, line := range lines {
 		t.Run(name, func(t *testing.T) {
 			drawn := make(chan struct{})
-			prog := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{ScreenRows: rows}, func(ctx context.Context) (struct{}, error) {
+			prog := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 				sp := cmdio.NewSpinner(ctx)
 				defer sp.Close()
 				sp.Update("Waiting for the first frame")

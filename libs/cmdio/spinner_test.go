@@ -199,12 +199,26 @@ func TestSpinnerStructPrintlnNonInteractive(t *testing.T) {
 }
 
 func TestSpinnerScreenRows(t *testing.T) {
-	assert.Equal(t, []string{"a       b"}, screenRows("a\tb", 0))
-	assert.Equal(t, []string{"abc", "de"}, screenRows("abcde", 3))
-	assert.Equal(t, []string{"ab", "字"}, screenRows("ab字", 3))
-	assert.Equal(t, []string{"one", "\x1b[m", "two"}, screenRows("one\n\ntwo", 10))
-	assert.Equal(t, []string{"\x1b[m"}, screenRows("", 10))
-	assert.Equal(t, []string{"abc", "def"}, screenRows("abc\r\ndef\r", 3))
+	// Lines the program counts right go as they are, to wrap softly.
+	assert.Equal(t, []string{"abcde"}, screenRows("abcde", 3, 24))
+	assert.Equal(t, []string{"a\tb"}, screenRows("a\tb", 20, 24))
+	assert.Equal(t, []string{"a\tb"}, screenRows("a\tb", 0, 0))
+	assert.Equal(t, []string{"ab字"}, screenRows("ab字", 4, 24))
+	assert.Equal(t, []string{"ab字"}, screenRows("ab字", 3, 24))
+	// Lines it counts short go a row at a time.
+	assert.Equal(t, []string{"ab", "字c", "d"}, screenRows("ab字cd", 3, 24))
+	assert.Equal(t, []string{"a  ", "   ", "  b"}, screenRows("a\tb", 3, 24))
+	assert.Equal(t, []string{"abc", "def", "g"}, screenRows("abcdefg", 3, 3))
+	assert.Equal(t, []string{"one", "\x1b[m", "two"}, screenRows("one\n\ntwo", 10, 24))
+	assert.Equal(t, []string{"\x1b[m"}, screenRows("", 10, 24))
+	assert.Equal(t, []string{"abc", "def"}, screenRows("abc\r\ndef\r", 3, 24))
+}
+
+func TestSpinnerModelUpdateWindowSizeMsg(t *testing.T) {
+	m := newSpinnerModel(MockDiscard(t.Context()), io.Discard)
+	_, _ = m.Update(tea.WindowSizeMsg{Width: 70, Height: 20})
+	assert.Equal(t, int64(70), m.screen.width.Load())
+	assert.Equal(t, int64(20), m.screen.height.Load())
 }
 
 func TestSpinnerExpandTabs(t *testing.T) {
@@ -225,5 +239,6 @@ func TestSpinnerStartsWithTheProgramsWidth(t *testing.T) {
 
 	sp := c.NewSpinner(ctx)
 	defer sp.Close()
-	assert.Equal(t, int64(70), sp.width.Load())
+	assert.Equal(t, int64(70), sp.screen.width.Load())
+	assert.Equal(t, int64(20), sp.screen.height.Load())
 }
