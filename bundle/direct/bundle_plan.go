@@ -646,8 +646,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 // depends only on DependsOn and on which entries are deletions, both set by makePlan. The one
 // edge planning adds later is addParentMoves', from a recreated resource to the parent its state
 // records, when that parent is renamed in this plan. A resource that can get that edge and whose
-// state records a parent outside the closure (it moved to another parent since the last deploy)
-// makes the whole bundle planned and filtered afterwards, as without this optimization.
+// state records a parent outside the closure that can change its ID (it moved to another parent
+// since the last deploy) makes the whole bundle planned and filtered afterwards, as without this
+// optimization.
 func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deployplan.Plan, selected []string) (bool, error) {
 	filtered, err := b.narrowBeforeReads(ctx, plan, selected)
 	if err != nil || filtered == nil {
@@ -690,12 +691,30 @@ func (b *DeploymentBundle) narrowBeforeReads(ctx context.Context, plan *deploypl
 			if _, _, pure, _ := pureRefTarget(dep.Label); !pure {
 				continue
 			}
-			if _, inFiltered := filtered.Plan[dep.Node]; !inFiltered {
+			if _, inFiltered := filtered.Plan[dep.Node]; inFiltered {
+				continue
+			}
+			parentAdapter, err := b.getAdapterForKey(dep.Node)
+			if err != nil {
+				return nil, nil //nolint:nilerr // a type this CLI does not know: plan the whole bundle
+			}
+			if canChangeID(parentAdapter) {
 				return nil, nil
 			}
 		}
 	}
 	return filtered, nil
+}
+
+// canChangeID reports whether an update can give a resource of this type a new ID, which is what
+// a resource that follows it (addParentMoves) needs: a rename, or a move with its own parent.
+func canChangeID(adapter *dresources.Adapter) bool {
+	for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
+		if cfg != nil && (len(cfg.UpdatableIDFields) > 0 || len(cfg.ParentIDFields) > 0) {
+			return true
+		}
+	}
+	return false
 }
 
 // SelectedResourceKeys returns the keys of the resources a plan narrowed to selected (--select)

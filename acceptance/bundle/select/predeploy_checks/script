@@ -17,6 +17,12 @@ title "It blocks a deploy that selects the dashboard, or a job that refers to it
 trace musterr $CLI bundle deploy --select dashboards.edited
 trace musterr $CLI bundle deploy --select jobs.uses_dashboard
 
+title "Dropping a reference to a job does not make the selection check every resource"
+cp databricks.yml databricks.yml.full
+trace update_file.py databricks.yml '${resources.jobs.other.name}' 'other'
+trace $CLI bundle deploy --select schemas.notes
+mv databricks.yml.full databricks.yml
+
 title "Deleting a job something still refers to fails in planning, not on the unrelated dashboard"
 grep -v REMOVE_PRODUCER databricks.yml > tmp.yml && mv databricks.yml databricks.yml.full && mv tmp.yml databricks.yml
 trace musterr $CLI bundle deploy --select jobs.producer

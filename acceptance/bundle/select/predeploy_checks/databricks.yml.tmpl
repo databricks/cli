@@ -21,6 +21,11 @@ resources:
         - task_key: run_producer
           run_job_task:
             job_id: ${resources.jobs.producer.id}
+  schemas:
+    notes:
+      catalog_name: main
+      name: notes
+      comment: ${resources.jobs.other.name}
   dashboards:
     edited:
       display_name: edited
