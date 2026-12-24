@@ -1,0 +1,17 @@
+
+>>> [CLI] lakewatch delete-datasource "datasources/[UUID]"
+
+>>> musterr [CLI] lakewatch delete-datasource "datasources/[UUID]"
+Error: datasources/[UUID] does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakewatch/datasources/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakewatch/datasources/[UUID]"
+}

@@ -1,0 +1,44 @@
+
+>>> [CLI] lakewatch list-parser-versions "parsers/[UUID]" --page-size 1 -o json
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "description": "Audit events",
+    "name": "parsers/[UUID]/versions/1",
+    "spec": "",
+    "version": 1
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "description": "Add user",
+    "name": "parsers/[UUID]/versions/2",
+    "spec": "",
+    "version": 2
+  }
+]
+
+>>> musterr [CLI] lakewatch list-parser-versions parsers/missing
+Error: parsers/missing/versions does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/parsers/[UUID]/versions",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/parsers/[UUID]/versions",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/parsers/missing/versions"
+}

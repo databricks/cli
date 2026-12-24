@@ -1,0 +1,40 @@
+
+>>> [CLI] lakewatch list-builtin-parser-versions "builtin-parsers/[UUID]" --page-size 1 -o json
+[
+  {
+    "description": "Parse audit events.",
+    "name": "builtin-parsers/[UUID]/versions/1",
+    "version": 1
+  },
+  {
+    "description": "Include the event principal.",
+    "name": "builtin-parsers/[UUID]/versions/2",
+    "version": 2
+  }
+]
+
+>>> musterr [CLI] lakewatch list-builtin-parser-versions builtin-parsers/missing
+Error: builtin-parsers/missing/versions does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/builtin-parsers/[UUID]/versions",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/builtin-parsers/[UUID]/versions",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/builtin-parsers/missing/versions"
+}

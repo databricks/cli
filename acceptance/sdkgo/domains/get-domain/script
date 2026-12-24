@@ -1,0 +1,9 @@
+$CLI domains create-domain sales --subtitle "Sales data" --draft > LOG.create
+DOMAIN=$(jq -r .name LOG.create)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI domains get-domain "$DOMAIN"
+trace musterr $CLI domains get-domain domains/missing
+
+title "Recorded requests"
+trace print_requests.py --get //domains

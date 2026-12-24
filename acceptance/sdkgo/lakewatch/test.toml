@@ -1,0 +1,24 @@
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+
+# The SDK reports 500, 502 and 504 on writes. Retrying an applied create can
+# hit a duplicate name or append a second parser version. Config tests create
+# a catalog during setup.
+# The second delete expects a 404, which the CLI treats as success after a
+# 503 or reset. Truncated write responses also fail without a retry.
+FaultSkip = [
+  "POST /api/2.0/lakewatch/* 50[024]",
+  "POST /api/2.0/lakewatch/* *-after",
+  "POST /api/2.0/lakewatch/parsers/*/versions 50[024]",
+  "POST /api/2.0/lakewatch/parsers/*/versions *-after",
+  "POST /api/2.1/unity-catalog/catalogs 50[024]",
+  "POST /api/2.1/unity-catalog/catalogs *-after",
+  "DELETE /api/2.0/lakewatch/*/* 50[0234]*",
+  "DELETE /api/2.0/lakewatch/*/* reset*",
+  "DELETE /api/2.0/lakewatch/*/* eof-after",
+  "DELETE /api/2.0/lakewatch/parsers/*/versions/* 50[024]*",
+  "DELETE /api/2.0/lakewatch/parsers/*/versions/* eof-after",
+  # Only version 2 is deleted twice, so the other version paths can retry.
+  "DELETE /api/2.0/lakewatch/parsers/*/versions/2 503*",
+  "DELETE /api/2.0/lakewatch/parsers/*/versions/2 reset*",
+]

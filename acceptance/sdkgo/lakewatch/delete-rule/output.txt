@@ -1,0 +1,17 @@
+
+>>> [CLI] lakewatch delete-rule "rules/[UUID]"
+
+>>> musterr [CLI] lakewatch delete-rule "rules/[UUID]"
+Error: rules/[UUID] does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakewatch/rules/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakewatch/rules/[UUID]"
+}

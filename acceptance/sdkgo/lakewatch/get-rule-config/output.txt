@@ -1,0 +1,29 @@
+
+>>> [CLI] lakewatch get-rule-config catalogs/main/ruleConfig
+{
+  "effective_detection_categories": [
+    "Static Signature",
+    "Fuzzy Signature",
+    "Behavioral",
+    "Statistical",
+    "Learning (AI/ML)"
+  ],
+  "etag": "[UNIX_TIME_MILLIS]",
+  "name": "catalogs/main/ruleConfig",
+  "version": 1
+}
+
+>>> musterr [CLI] lakewatch get-rule-config catalogs/missing/ruleConfig
+Error: Catalog 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/catalogs/main/ruleConfig"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/catalogs/missing/ruleConfig"
+}

@@ -1,0 +1,9 @@
+$CLI lakewatch create-rule --json "$(rule_body login)" > LOG.create
+NAME=$(jq -r .name LOG.create)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakewatch get-rule "$NAME"
+trace musterr $CLI lakewatch get-rule rules/missing
+
+title "Recorded requests"
+trace print_requests.py --get //lakewatch

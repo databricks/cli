@@ -1,0 +1,47 @@
+
+>>> [CLI] lakewatch get-rule "rules/[UUID][0]"
+{
+  "batch": {
+    "sql": {
+      "query": "SELECT * FROM main.logs.login WHERE failed"
+    },
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  },
+  "catalog_name": "main",
+  "create_time": "[TIMESTAMP]",
+  "effective_catalog_name": "main",
+  "effective_rule_name": "login",
+  "effective_run_as_principal": "[USERNAME]",
+  "effective_schema_name": "security",
+  "etag": "[UUID][1]",
+  "fidelity": "FIDELITY_HIGH",
+  "name": "rules/[UUID][0]",
+  "output": {
+    "default_context": true,
+    "summary": "Failed login"
+  },
+  "rule_id": "[UUID][0]",
+  "rule_name": "login",
+  "schedule": {
+    "at_least_every": "1h"
+  },
+  "schema_name": "security",
+  "severity": "High",
+  "update_time": "[TIMESTAMP]",
+  "version": 1
+}
+
+>>> musterr [CLI] lakewatch get-rule rules/missing
+Error: rules/missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/rules/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/rules/missing"
+}

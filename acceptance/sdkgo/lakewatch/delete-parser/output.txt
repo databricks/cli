@@ -1,0 +1,17 @@
+
+>>> [CLI] lakewatch delete-parser "parsers/[UUID]"
+
+>>> musterr [CLI] lakewatch delete-parser "parsers/[UUID]"
+Error: parsers/[UUID] does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakewatch/parsers/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakewatch/parsers/[UUID]"
+}

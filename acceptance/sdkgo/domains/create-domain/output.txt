@@ -1,0 +1,98 @@
+
+>>> [CLI] domains create-domain sales --domain-id sales --draft \
+  --description "Sales data"
+{
+  "create_time": "[TIMESTAMP]",
+  "description": "Sales data",
+  "domain_id": "sales",
+  "effective_draft": true,
+  "name": "domains/sales",
+  "tag_key": "sales",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> [CLI] domains create-domain --json '{
+  "tag_key": "orders",
+  "parent_domain_id": "sales",
+  "draft": false,
+  "icon": {"name": "BASKET", "color": "#FF5733"},
+  "business_owner_ids": [123, 456]
+}'
+{
+  "business_owner_ids": [
+    123,
+    456
+  ],
+  "create_time": "[TIMESTAMP]",
+  "domain_id": "[UUID]",
+  "effective_draft": false,
+  "icon": {
+    "color": "#FF5733",
+    "name": "BASKET"
+  },
+  "name": "domains/[UUID]",
+  "parent_domain_id": "sales",
+  "tag_key": "orders",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== Duplicate domain ID
+
+>>> musterr [CLI] domains create-domain revenue --domain-id sales
+Error: Domain sales already exists.
+
+=== Missing parent
+
+>>> musterr [CLI] domains create-domain orders --parent-domain-id missing
+Error: Domain missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //domains
+{
+  "method": "POST",
+  "path": "/api/2.0/domains",
+  "q": {
+    "domain_id": "sales"
+  },
+  "body": {
+    "description": "Sales data",
+    "draft": true,
+    "tag_key": "sales"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/domains",
+  "body": {
+    "business_owner_ids": [
+      123,
+      456
+    ],
+    "draft": false,
+    "icon": {
+      "color": "#FF5733",
+      "name": "BASKET"
+    },
+    "parent_domain_id": "sales",
+    "tag_key": "orders"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/domains",
+  "q": {
+    "domain_id": "sales"
+  },
+  "body": {
+    "tag_key": "revenue"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/domains",
+  "body": {
+    "parent_domain_id": "missing",
+    "tag_key": "orders"
+  }
+}
