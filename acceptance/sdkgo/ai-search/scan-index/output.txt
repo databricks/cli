@@ -1,0 +1,55 @@
+
+>>> [CLI] ai-search scan-index "workspaces/1234/endpoints/search/indexes/main.default.docs" --page-size 1
+{
+  "data": [
+    {
+      "id": 2,
+      "vector": [
+        1,
+        0
+      ]
+    }
+  ],
+  "next_page_token": "1"
+}
+
+>>> [CLI] ai-search scan-index "workspaces/1234/endpoints/search/indexes/main.default.docs" --page-token 1
+{
+  "data": [
+    {
+      "id": 10,
+      "vector": [
+        0.1,
+        0.2
+      ]
+    }
+  ]
+}
+
+>>> musterr [CLI] ai-search scan-index "workspaces/1234/endpoints/search/indexes/main.default.docs" --page-token invalid
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //ai-search
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:scan",
+  "body": {
+    "page_size": 1
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:scan",
+  "body": {
+    "page_token": "1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:scan",
+  "body": {
+    "page_token": "invalid"
+  }
+}

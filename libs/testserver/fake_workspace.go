@@ -22,6 +22,7 @@ import (
 
 	"github.com/databricks/databricks-sdk-go/service/agentbricks"
 	"github.com/databricks/databricks-sdk-go/service/aifunctions"
+	"github.com/databricks/databricks-sdk-go/service/aisearch"
 	"github.com/databricks/databricks-sdk-go/service/billing"
 	"github.com/databricks/databricks-sdk-go/service/cleanrooms"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -278,6 +279,10 @@ type FakeWorkspace struct {
 	// sandboxFiles holds the filesystem of each sandbox, created on first use (see sandbox_files.go).
 	sandboxFiles     map[string]*fakeSandboxFs
 	deletedSandboxes map[string]bool
+
+	softwareArtifacts map[string]fakeSoftwareArtifact
+	searchEndpoints   map[string]aisearch.Endpoint
+	searchIndexes     map[string]*fakeSearchIndex
 
 	// snapshots records immutable-snapshot content paths. Breaking the glass on a
 	// recorded path flips it dirty for good, as in the real API.
@@ -917,6 +922,10 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		repoIdByPath: make(map[string]int64),
 		snapshots:    make(map[string]*snapshotRecord),
 		tableNames:   make(map[string]bool),
+
+		softwareArtifacts: newSoftwareArtifacts(),
+		searchEndpoints:   make(map[string]aisearch.Endpoint),
+		searchIndexes:     make(map[string]*fakeSearchIndex),
 
 		appCreateRejectedWhileDeleting: map[string]bool{},
 
