@@ -18,13 +18,15 @@
     "checks": [
       {
         "blocks_migration": false,
-        "check_id": "long-transaction",
-        "database": "src",
-        "reason": "A transaction ran for an hour."
+        "check_id": "database-size",
+        "database": "app",
+        "verdict": "ASSESSMENT_CHECK_VERDICT_PASS"
       }
     ],
-    "name": "migrations/mig-wait/assessments/a-1",
-    "state": "ASSESSMENT_STATE_AWAITING_ACK"
+    "complete_time": "[TIMESTAMP]",
+    "create_time": "[TIMESTAMP]",
+    "name": "migrations/mig-wait/assessments/[UUID][0]",
+    "state": "ASSESSMENT_STATE_READY"
   }
 }
 
@@ -47,5 +49,5 @@
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/migrations/mig-wait/operations/op-2"
+  "path": "/api/2.0/postgres/migrations/mig-wait/operations/[UUID][1]"
 }

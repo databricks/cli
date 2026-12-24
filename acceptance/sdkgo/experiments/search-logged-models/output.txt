@@ -1,0 +1,35 @@
+
+>>> [CLI] experiments search-logged-models \
+    --json "{\"experiment_ids\":[\"[ID]\"],\"max_results\":5}"
+{
+  "models": [
+    {
+      "data": {},
+      "info": {
+        "artifact_uri": "dbfs:/databricks/mlflow-tracking/[ID]/models/m-[HEX_ID][0]/artifacts",
+        "creation_timestamp_ms": [UNIX_TIME_MILLIS],
+        "creator_id": [USERID],
+        "experiment_id": "[ID]",
+        "last_updated_timestamp_ms": [UNIX_TIME_MILLIS],
+        "model_id": "m-[HEX_ID][0]",
+        "name": "classifier",
+        "source_run_id": "[HEX_ID][1]",
+        "status": "LOGGED_MODEL_PENDING"
+      }
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/logged-models/search",
+  "body": {
+    "experiment_ids": [
+      "[ID]"
+    ],
+    "max_results": 5
+  }
+}

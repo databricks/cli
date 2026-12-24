@@ -1,8 +1,9 @@
 
->>> [CLI] model-registry create-webhook --model-name forecast --status TEST_MODE --json {
+>>> [CLI] model-registry create-webhook --model-name forecast --status TEST_MODE \
+    --json '{
     "events": ["MODEL_VERSION_CREATED", "COMMENT_CREATED"],
     "http_url_spec": {"url": "https://hooks.example.test/versions"}
-}
+}'
 {
   "webhook": {
     "events": [
@@ -19,10 +20,10 @@
   }
 }
 
->>> [CLI] model-registry create-webhook --json {
+>>> [CLI] model-registry create-webhook --json '{
     "events": ["REGISTERED_MODEL_CREATED"],
     "job_spec": {"job_id": "123", "access_token": "test-value"}
-}
+}'
 {
   "webhook": {
     "events": [
@@ -36,8 +37,14 @@
   }
 }
 
->>> musterr [CLI] model-registry create-webhook --json {"events": ["COMMENT_CREATED"]}
+>>> musterr [CLI] model-registry create-webhook --json '{"events": ["COMMENT_CREATED"]}'
 Error: Specify exactly one of http_url_spec or job_spec.
+
+>>> musterr [CLI] model-registry create-webhook --model-name forecast --json '{
+    "events": ["REGISTERED_MODEL_CREATED"],
+    "http_url_spec": {"url": "https://hooks.example.test/models"}
+}'
+Error: REGISTERED_MODEL_CREATED requires a registry-wide webhook.
 
 === Recorded requests
 
@@ -77,5 +84,18 @@ Error: Specify exactly one of http_url_spec or job_spec.
     "events": [
       "COMMENT_CREATED"
     ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registry-webhooks/create",
+  "body": {
+    "events": [
+      "REGISTERED_MODEL_CREATED"
+    ],
+    "http_url_spec": {
+      "url": "https://hooks.example.test/models"
+    },
+    "model_name": "forecast"
   }
 }

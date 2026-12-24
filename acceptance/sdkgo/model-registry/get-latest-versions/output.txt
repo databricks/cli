@@ -17,10 +17,10 @@
   }
 ]
 
->>> [CLI] model-registry get-latest-versions --json {
+>>> [CLI] model-registry get-latest-versions --json '{
     "name": "forecast",
     "stages": ["Production"]
-}
+}'
 [
   {
     "current_stage": "Production",

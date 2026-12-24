@@ -1,4 +1,5 @@
 create_version
+create_webhook --model-name forecast
 $CLI model-registry create-model existing > LOG.existing
 rm -f "$OUT_REQUESTS"
 
@@ -10,4 +11,5 @@ trace print_requests.py --get //mlflow
 
 trace musterr $CLI model-registry get-model forecast
 trace $CLI model-registry get-model-version demand 1 | jq '.model_version.name'
+trace $CLI model-registry list-webhooks | webhook_models
 rm -f "$OUT_REQUESTS"

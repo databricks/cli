@@ -3,17 +3,17 @@
 
 >>> [CLI] fs mkdir dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
 
->>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME] -o json
+>>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME] -o json | ls_fields
 {"name":"a","is_directory":true,"size":0}
 
 >>> [CLI] fs mkdir dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
 
 >>> [CLI] fs mkdir dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/x/y/z
 
->>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/x -o json
+>>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/x -o json | ls_fields
 {"name":"y","is_directory":true,"size":0}
 
->>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/x/y -o json
+>>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/x/y -o json | ls_fields
 {"name":"z","is_directory":true,"size":0}
 
 === ls and cat on empty directories
@@ -24,7 +24,7 @@ stdout:
 
 stderr:
 
->>> [CLI] fs cat dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
+>>> musterr [CLI] fs cat dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
 Error: not a file: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
 
 === cat
@@ -35,7 +35,7 @@ abcd
 stderr:
 fs cat stdout is byte-identical to hello.txt
 
->>> [CLI] fs cat dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/non-existent-file
+>>> musterr [CLI] fs cat dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/non-existent-file
 Error: file does not exist: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/non-existent-file
 
 === ls
@@ -43,28 +43,28 @@ Error: file does not exist: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/non-exi
 >>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
 hello.txt
 
->>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME] -o json
+>>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME] -o json | ls_fields
 {"name":"a","is_directory":true,"size":0}
 {"name":"bye.txt","is_directory":false,"size":3}
 {"name":"x","is_directory":true,"size":0}
 
->>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME] -o json --absolute
+>>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME] -o json --absolute | ls_fields
 {"name":"dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a","is_directory":true,"size":0}
 {"name":"dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/bye.txt","is_directory":false,"size":3}
 {"name":"dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/x","is_directory":true,"size":0}
 
->>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME] -o json
+>>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME] -o json | ls_file_times
 {"name":"bye.txt","modified_after_1970":true}
 
->>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a/hello.txt -o json
+>>> musterr [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a/hello.txt -o json
 Error: not a directory: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/a/hello.txt
 
->>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/nonexistent -o json
+>>> musterr [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/nonexistent -o json
 Error: no such directory: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/nonexistent
 
 === mkdir over a file
 
->>> [CLI] fs mkdir dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/bye.txt
+>>> musterr [CLI] fs mkdir dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/bye.txt
 Error: file already exists: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/bye.txt
 
 === completion offers directories only
@@ -82,29 +82,29 @@ Completion ended with directive: ShellCompDirectiveNoSpace
 
 >>> [CLI] fs rm dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/bye.txt
 
->>> [CLI] fs cat dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/bye.txt
+>>> musterr [CLI] fs cat dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/bye.txt
 Error: file does not exist: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/bye.txt
 
 >>> [CLI] fs mkdir dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/empty
 
 >>> [CLI] fs rm dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/empty
 
->>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME] -o json
+>>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME] -o json | ls_fields
 {"name":"a","is_directory":true,"size":0}
 {"name":"x","is_directory":true,"size":0}
 
->>> [CLI] fs rm dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
+>>> musterr [CLI] fs rm dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
 Error: directory not empty: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
 
 >>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
 hello.txt
 
->>> [CLI] fs rm dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/does-not-exist
+>>> musterr [CLI] fs rm dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/does-not-exist
 Error: file does not exist: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/does-not-exist
 
 >>> [CLI] fs rm dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a --recursive
 
->>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
+>>> musterr [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
 Error: no such directory: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
 
 >>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]
@@ -117,9 +117,9 @@ file.txt
 
 >>> [CLI] fs rm dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/deep --recursive
 
->>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/deep
+>>> musterr [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/deep
 Error: no such directory: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/deep
 
 === cleanup
 
->>> [CLI] volumes delete main.default.fs-basic-[UNIQUE_NAME]
+>>> [CLI] volumes delete "main.default.fs-basic-[UNIQUE_NAME]"

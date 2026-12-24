@@ -28,7 +28,7 @@ CUDA out of memory
 
 === logs with --tail 0 is rejected
 
->>> [CLI] air logs 123 --tail 0
+>>> musterr [CLI] air logs 123 --tail 0
 Error: invalid --tail 0: must be positive
 
 === logs from a specific retry
@@ -40,12 +40,12 @@ CUDA out of memory
 
 === logs --tail and --minutes are mutually exclusive
 
->>> [CLI] air logs 123 --tail 100 --minutes 30
+>>> musterr [CLI] air logs 123 --tail 100 --minutes 30
 Error: cannot combine --tail with --minutes: --tail selects by line count, --minutes by time window
 
 === logs --tail and --minutes are mutually exclusive (json)
 
->>> [CLI] air logs 123 --tail 100 --minutes 30 -o json
+>>> musterr [CLI] air logs 123 --tail 100 --minutes 30 -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -59,15 +59,15 @@ Error: cannot combine --tail with --minutes: --tail selects by line count, --min
 
 === invalid run id
 
->>> [CLI] air logs notanumber
+>>> musterr [CLI] air logs notanumber
 Error: invalid JOB_RUN_ID "notanumber": must be a positive integer
 
 === negative node
 
->>> [CLI] air logs 123 --node -1
+>>> musterr [CLI] air logs 123 --node -1
 Error: invalid --node -1: must not be negative
 
 === out-of-range node
 
->>> [CLI] air logs 123 --node 1
+>>> musterr [CLI] air logs 123 --node 1
 Error: invalid --node 1: run has 1 node(s), indexed 0 to 0

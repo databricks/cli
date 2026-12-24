@@ -28,7 +28,9 @@ func (m *registryModel) transition(v *registryVersion, stage string, archive boo
 	})
 }
 
-func transitionStage(req Request, body ml.TransitionModelVersionStageDatabricks) any {
+func transitionStage(
+	req Request, body ml.TransitionModelVersionStageDatabricks,
+) Response {
 	s := req.Workspace
 	v, missing := s.registryVersion(body.Name, body.Version)
 	if missing != nil {
@@ -38,7 +40,7 @@ func transitionStage(req Request, body ml.TransitionModelVersionStageDatabricks)
 		return apiError(400, "INVALID_PARAMETER_VALUE", "Invalid stage: "+body.Stage)
 	}
 	s.ModelRegistryModels[v.Name].transition(v, body.Stage, body.ArchiveExistingVersions)
-	return ml.TransitionStageResponse{
+	return Response{Body: ml.TransitionStageResponse{
 		ModelVersionDatabricks: &ml.ModelVersionDatabricks{
 			Name:         v.Name,
 			Version:      v.Version,
@@ -49,12 +51,12 @@ func transitionStage(req Request, body ml.TransitionModelVersionStageDatabricks)
 			RunLink:      v.RunLink,
 			Source:       v.Source,
 			Tags:         v.Tags,
-			OpenRequests: slices.Clone(v.requests),
+			OpenRequests: v.requests,
 		},
-	}
+	}}
 }
 
-func createTransitionRequest(req Request, body ml.CreateTransitionRequest) any {
+func createTransitionRequest(req Request, body ml.CreateTransitionRequest) Response {
 	v, missing := req.Workspace.registryVersion(body.Name, body.Version)
 	if missing != nil {
 		return *missing
@@ -78,21 +80,19 @@ func createTransitionRequest(req Request, body ml.CreateTransitionRequest) any {
 		UserId:       creator,
 	}
 	v.requests = append(v.requests, r)
-	return ml.CreateTransitionRequestResponse{Request: &ml.TransitionRequest{
+	return Response{Body: ml.CreateTransitionRequestResponse{Request: &ml.TransitionRequest{
 		UserId:  r.UserId,
 		Comment: r.Comment,
 		ToStage: r.ToStage,
-	}}
+	}}}
 }
 
-func listTransitionRequests(req Request) any {
-	defer req.Workspace.LockUnlock()()
-
+func listTransitionRequests(req Request) Response {
 	v, missing := req.Workspace.versionFromQuery(req)
 	if missing != nil {
 		return *missing
 	}
-	return ml.ListTransitionRequestsResponse{Requests: slices.Clone(v.requests)}
+	return Response{Body: ml.ListTransitionRequestsResponse{Requests: v.requests}}
 }
 
 func (v *registryVersion) resolveRequest(
@@ -117,7 +117,7 @@ func (v *registryVersion) resolveRequest(
 	}, nil
 }
 
-func approveTransitionRequest(req Request, body ml.ApproveTransitionRequest) any {
+func approveTransitionRequest(req Request, body ml.ApproveTransitionRequest) Response {
 	s := req.Workspace
 	v, missing := s.registryVersion(body.Name, body.Version)
 	if missing != nil {
@@ -129,10 +129,10 @@ func approveTransitionRequest(req Request, body ml.ApproveTransitionRequest) any
 		return *missing
 	}
 	s.ModelRegistryModels[v.Name].transition(v, body.Stage, body.ArchiveExistingVersions)
-	return ml.ApproveTransitionRequestResponse{Activity: activity}
+	return Response{Body: ml.ApproveTransitionRequestResponse{Activity: activity}}
 }
 
-func rejectTransitionRequest(req Request, body ml.RejectTransitionRequest) any {
+func rejectTransitionRequest(req Request, body ml.RejectTransitionRequest) Response {
 	v, missing := req.Workspace.registryVersion(body.Name, body.Version)
 	if missing != nil {
 		return *missing
@@ -142,12 +142,10 @@ func rejectTransitionRequest(req Request, body ml.RejectTransitionRequest) any {
 	if missing != nil {
 		return *missing
 	}
-	return ml.RejectTransitionRequestResponse{Activity: activity}
+	return Response{Body: ml.RejectTransitionRequestResponse{Activity: activity}}
 }
 
-func deleteTransitionRequest(req Request) any {
-	defer req.Workspace.LockUnlock()()
-
+func deleteTransitionRequest(req Request) Response {
 	v, missing := req.Workspace.versionFromQuery(req)
 	if missing != nil {
 		return *missing
@@ -158,10 +156,10 @@ func deleteTransitionRequest(req Request) any {
 	if missing != nil {
 		return *missing
 	}
-	return ml.DeleteTransitionRequestResponse{Activity: activity}
+	return Response{Body: ml.DeleteTransitionRequestResponse{Activity: activity}}
 }
 
-func createModelComment(req Request, body ml.CreateComment) any {
+func createModelComment(req Request, body ml.CreateComment) Response {
 	v, missing := req.Workspace.registryVersion(body.Name, body.Version)
 	if missing != nil {
 		return *missing
@@ -172,7 +170,7 @@ func createModelComment(req Request, body ml.CreateComment) any {
 		UserId:  userForToken(req.Token).UserName,
 	}
 	v.comments[comment.Id] = comment
-	return ml.CreateCommentResponse{Comment: &comment}
+	return Response{Body: ml.CreateCommentResponse{Comment: &comment}}
 }
 
 // Comment edits and deletes identify the comment without naming its model or version.
@@ -187,7 +185,7 @@ func (s *FakeWorkspace) commentOwner(id string) *registryVersion {
 	return nil
 }
 
-func updateModelComment(req Request, body ml.UpdateComment) any {
+func updateModelComment(req Request, body ml.UpdateComment) Response {
 	v := req.Workspace.commentOwner(body.Id)
 	if v == nil {
 		return apiError(404, "RESOURCE_DOES_NOT_EXIST", "Comment not found: "+body.Id)
@@ -195,12 +193,10 @@ func updateModelComment(req Request, body ml.UpdateComment) any {
 	comment := v.comments[body.Id]
 	comment.Comment = body.Comment
 	v.comments[body.Id] = comment
-	return ml.UpdateCommentResponse{Comment: &comment}
+	return Response{Body: ml.UpdateCommentResponse{Comment: &comment}}
 }
 
-func deleteModelComment(req Request) any {
-	defer req.Workspace.LockUnlock()()
-
+func deleteModelComment(req Request) Response {
 	id := req.URL.Query().Get("id")
 	v := req.Workspace.commentOwner(id)
 	if v == nil {

@@ -1,5 +1,6 @@
 
->>> [CLI] model-registry create-model-version forecast dbfs:/runs/first --description Initial version --run-id run1 --run-link https://runs.example.test/1
+>>> [CLI] model-registry create-model-version forecast dbfs:/runs/first \
+    --description "Initial version" --run-id run1 --run-link https://runs.example.test/1
 {
   "model_version": {
     "current_stage": "None",
@@ -13,11 +14,11 @@
   }
 }
 
->>> [CLI] model-registry create-model-version --json {
+>>> [CLI] model-registry create-model-version --json '{
     "name": "forecast",
     "source": "dbfs:/runs/second",
     "tags": [{"key": "dataset", "value": "sales"}]
-}
+}'
 {
   "model_version": {
     "current_stage": "None",

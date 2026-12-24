@@ -1,5 +1,5 @@
 
->>> [CLI] model-registry update-comment [UUID] Ready for staging
+>>> [CLI] model-registry update-comment "[UUID]" "Ready for staging"
 {
   "comment": {
     "comment": "Ready for staging",
@@ -8,7 +8,7 @@
   }
 }
 
->>> musterr [CLI] model-registry update-comment [MISSING_ID] Missing comment
+>>> musterr [CLI] model-registry update-comment "[MISSING_ID]" "Missing comment"
 Error: Comment not found: [MISSING_ID]
 
 === Recorded requests

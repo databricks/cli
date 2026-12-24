@@ -1,7 +1,7 @@
 
->>> [CLI] model-registry delete-webhook [UUID]
+>>> [CLI] model-registry delete-webhook "[UUID]"
 
->>> musterr [CLI] model-registry delete-webhook [UUID]
+>>> musterr [CLI] model-registry delete-webhook "[UUID]"
 Error: Webhook not found: [UUID]
 
 === Recorded requests

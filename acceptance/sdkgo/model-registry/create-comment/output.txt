@@ -1,5 +1,5 @@
 
->>> [CLI] model-registry create-comment forecast 1 Ready for review
+>>> [CLI] model-registry create-comment forecast 1 "Ready for review"
 {
   "comment": {
     "comment": "Ready for review",
@@ -8,7 +8,7 @@
   }
 }
 
->>> musterr [CLI] model-registry create-comment forecast 2 Missing version
+>>> musterr [CLI] model-registry create-comment forecast 2 "Missing version"
 Error: Model version not found: forecast version 2
 
 === Recorded requests

@@ -1,0 +1,58 @@
+
+=== A non-admin gets no config
+
+>>> [CLI] notification-destinations get non-admin -o json
+{
+  "destination_type": "EMAIL",
+  "display_name": "On-call",
+  "id": "non-admin"
+}
+
+=== Unknown and missing destination types
+
+>>> [CLI] notification-destinations get future -o json
+{
+  "destination_type": "FUTURE_TYPE",
+  "display_name": "Alerts",
+  "id": "future"
+}
+
+>>> [CLI] notification-destinations get missing -o json
+{
+  "config": {
+    "slack": {
+      "oauth_token_set": false,
+      "url_set": true
+    }
+  },
+  "id": "missing"
+}
+
+>>> [CLI] notification-destinations list -o json
+[
+  {
+    "destination_type": "FUTURE_TYPE",
+    "id": "future"
+  },
+  {
+    "destination_type": "DESTINATION_TYPE_UNSPECIFIED",
+    "id": "unspecified"
+  },
+  {
+    "id": "missing"
+  }
+]
+
+=== Null destination fields and secret flag
+
+>>> [CLI] notification-destinations get nulls -o json \
+    &> out.nulls.[SDK].txt
+
+=== Recorded requests
+
+>>> print_requests.py --get --oneline //notification-destinations
+{"method": "GET", "path": "/api/2.0/notification-destinations/non-admin"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/future"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/missing"}
+{"method": "GET", "path": "/api/2.0/notification-destinations"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/nulls"}

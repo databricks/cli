@@ -1,0 +1,72 @@
+
+>>> musterr [CLI] bundle plan -t open_bracket
+Error: resource key "reports[" must not contain "." or "["
+  at resources.jobs['reports[']
+  in databricks.yml:10:11
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+
+>>> musterr [CLI] bundle plan -t brackets
+Error: resource key "foo[bar]" must not contain "." or "["
+  at resources.jobs['foo[bar]']
+  in databricks.yml:15:11
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+
+>>> musterr [CLI] bundle plan -t index
+Error: resource key "job[0]" must not contain "." or "["
+  at resources.jobs['job[0]']
+  in databricks.yml:20:11
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+
+>>> musterr [CLI] bundle plan -t dot
+Error: resource key "a.b" must not contain "." or "["
+  at resources.jobs['a.b']
+  in databricks.yml:25:11
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+
+>>> musterr [CLI] bundle plan -t permissions_space
+Error: resource key "daily job" cannot be referenced, so its permissions cannot be deployed
+  at resources.jobs['daily job']
+  in databricks.yml:30:11
+
+Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it: before the rename, in every target it is deployed to (-t TARGET), run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen). After the rename, run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" in each of those targets. Otherwise the next deploy deletes the resource and creates a new one.
+
+
+>>> musterr [CLI] bundle plan -t permissions_quote
+Error: resource key "a'b" cannot be referenced, so its permissions cannot be deployed
+  at resources.jobs['a''b']
+  in databricks.yml:38:11
+
+Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it: before the rename, in every target it is deployed to (-t TARGET), run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen). After the rename, run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" in each of those targets. Otherwise the next deploy deletes the resource and creates a new one.
+
+
+>>> musterr [CLI] bundle plan -t permissions_dquote
+Error: resource key "a\"b" cannot be referenced, so its permissions cannot be deployed
+  at resources.jobs['a"b']
+  in databricks.yml:46:11
+
+Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it: before the rename, in every target it is deployed to (-t TARGET), run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen). After the rename, run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" in each of those targets. Otherwise the next deploy deletes the resource and creates a new one.
+
+
+>>> musterr [CLI] bundle plan -t permissions_close_bracket
+Error: resource key "x]" cannot be referenced, so its permissions cannot be deployed
+  at resources.jobs['x]']
+  in databricks.yml:54:11
+
+Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it: before the rename, in every target it is deployed to (-t TARGET), run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen). After the rename, run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" in each of those targets. Otherwise the next deploy deletes the resource and creates a new one.
+
+
+>>> musterr [CLI] bundle plan -t permissions_comma
+Error: resource key "a,b" cannot be referenced, so its permissions cannot be deployed
+  at resources.jobs['a,b']
+  in databricks.yml:62:11
+
+Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, keep it: before the rename, in every target it is deployed to (-t TARGET), run "databricks bundle deployment migrate" if the target still uses Terraform state, note the resource ID from "databricks bundle summary -o json" and run "databricks bundle deployment unbind KEY" ("unbind -- KEY" for a key that starts with a hyphen). After the rename, run "databricks bundle deployment bind NEW_KEY RESOURCE_ID" in each of those targets. Otherwise the next deploy deletes the resource and creates a new one.
+

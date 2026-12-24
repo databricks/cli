@@ -1,5 +1,5 @@
 
->>> [CLI] model-registry reject-transition-request forecast 1 Staging --comment Retest
+>>> [CLI] model-registry reject-transition-request forecast 1 Staging --comment "Retest"
 {
   "activity": {
     "activity_type": "REJECTED_REQUEST",
@@ -37,5 +37,5 @@ Error: No pending transition request for Staging.
   }
 }
 
->>> [CLI] model-registry get-model-version forecast 1
+>>> [CLI] model-registry get-model-version forecast 1 | jq '.model_version.current_stage'
 "None"

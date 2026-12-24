@@ -24,3 +24,6 @@ Error: Model not found: forecast
 
 >>> musterr [CLI] model-registry get-model-version forecast 1
 Error: Model not found: forecast
+
+>>> [CLI] model-registry list-webhooks | webhook_models
+[]

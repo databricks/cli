@@ -1,5 +1,5 @@
 
->>> [CLI] model-registry search-models --filter name LIKE 'forecast' --max-results 1
+>>> [CLI] model-registry search-models --filter "name LIKE 'forecast'" --max-results 1
 [
   {
     "description": "Daily demand",
@@ -10,7 +10,15 @@
   }
 ]
 
->>> [CLI] model-registry search-models --filter name = 'forecast'
+>>> [CLI] model-registry search-models --filter "name = 'forecast'"
+[
+  {
+    "description": "Daily demand",
+    "name": "forecast"
+  }
+]
+
+>>> [CLI] model-registry search-models --filter "name='forecast'"
 [
   {
     "description": "Daily demand",
@@ -43,5 +51,12 @@
   "path": "/api/2.0/mlflow/registered-models/search",
   "q": {
     "filter": "name = 'forecast'"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/registered-models/search",
+  "q": {
+    "filter": "name='forecast'"
   }
 }

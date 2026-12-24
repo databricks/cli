@@ -5,6 +5,7 @@ rm -f "$OUT_REQUESTS"
 
 trace $CLI model-registry search-models --filter "name LIKE 'forecast'" --max-results 1
 trace $CLI model-registry search-models --filter "name = 'forecast'"
+trace $CLI model-registry search-models --filter "name='forecast'"
 
 title "Recorded requests"
 trace print_requests.py --get //mlflow

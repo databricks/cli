@@ -1,5 +1,6 @@
 
->>> [CLI] model-registry approve-transition-request forecast 1 Staging true --comment Approved
+>>> [CLI] model-registry approve-transition-request forecast 1 Staging true \
+    --comment "Approved"
 {
   "activity": {
     "activity_type": "APPROVED_REQUEST",
@@ -39,5 +40,5 @@ Error: No pending transition request for Staging.
   }
 }
 
->>> [CLI] model-registry get-model-version forecast 1
+>>> [CLI] model-registry get-model-version forecast 1 | jq '.model_version.current_stage'
 "Staging"

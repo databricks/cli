@@ -1,0 +1,3 @@
+
+>>> musterr "[CLI] notification-destinations get both -o json" 9>&2
+Error: NotificationDestination.Config: Config.Config: multiple oneof members set

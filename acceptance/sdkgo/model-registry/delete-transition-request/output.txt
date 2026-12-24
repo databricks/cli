@@ -2,7 +2,8 @@
 >>> musterr [CLI] model-registry delete-transition-request forecast 1 Staging other
 Error: No pending transition request for Staging.
 
->>> [CLI] model-registry delete-transition-request forecast 1 Staging [USERNAME] --comment Withdrawn
+>>> [CLI] model-registry delete-transition-request forecast 1 Staging "[USERNAME]" \
+    --comment "Withdrawn"
 {
   "activity": {
     "activity_type": "CANCELLED_REQUEST",
@@ -14,7 +15,7 @@ Error: No pending transition request for Staging.
   }
 }
 
->>> musterr [CLI] model-registry delete-transition-request forecast 1 Staging [USERNAME]
+>>> musterr [CLI] model-registry delete-transition-request forecast 1 Staging "[USERNAME]"
 Error: No pending transition request for Staging.
 
 === Recorded requests

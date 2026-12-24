@@ -1,5 +1,6 @@
 
->>> [CLI] model-registry search-model-versions --filter name = 'forecast' --max-results 1
+>>> [CLI] model-registry search-model-versions --filter "name = 'forecast'" \
+    --max-results 1
 [
   {
     "current_stage": "None",
@@ -18,7 +19,7 @@
   }
 ]
 
->>> [CLI] model-registry search-model-versions --filter run_id = 'run2'
+>>> [CLI] model-registry search-model-versions --filter "run_id = 'run2'"
 [
   {
     "current_stage": "None",
@@ -30,7 +31,7 @@
   }
 ]
 
->>> musterr [CLI] model-registry search-model-versions --filter stage = 'Staging'
+>>> musterr [CLI] model-registry search-model-versions --filter "stage = 'Staging'"
 Error: Expected a filter on name, source or run_id.
 
 === Recorded requests
