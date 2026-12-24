@@ -372,6 +372,19 @@ func TestProfileLoadSkipValidateInfersAuthType(t *testing.T) {
 			keys: "azure_client_id = c\nazure_client_secret = s\nazure_tenant_id = x\n",
 		},
 		{
+			name: "token and group id",
+			keys: "token = t\ngroup_id = g\n",
+		},
+		{
+			name: "username, password and group id",
+			keys: "username = u\npassword = p\ngroup_id = g\n",
+		},
+		{
+			name:         "client id, secret and group id",
+			keys:         "client_id = c\nclient_secret = s\ngroup_id = g\n",
+			wantInferred: "oauth-m2m",
+		},
+		{
 			name:         "explicit auth type",
 			keys:         "auth_type = databricks-cli\ntoken = t\n",
 			wantAuthType: "databricks-cli",
@@ -385,7 +398,7 @@ func TestProfileLoadSkipValidateInfersAuthType(t *testing.T) {
 			if runtime.GOOS == "windows" {
 				t.Setenv("USERPROFILE", dir)
 			}
-			content := "[p]\nhost = https://abc.cloud.databricks.com\n" + tc.keys
+			content := "[p]\nhost = https://abc.cloud.databricks.test\n" + tc.keys
 			require.NoError(t, os.WriteFile(configFile, []byte(content), 0o600))
 
 			p := &profileMetadata{Name: "p"}
@@ -408,7 +421,7 @@ func TestProfileLoadSkipValidateIgnoresEnvForInference(t *testing.T) {
 		t.Setenv("USERPROFILE", dir)
 	}
 	t.Setenv("DATABRICKS_CLIENT_SECRET", "s")
-	content := "[p]\nhost = https://abc.cloud.databricks.com\nclient_id = c\n"
+	content := "[p]\nhost = https://abc.cloud.databricks.test\nclient_id = c\n"
 	require.NoError(t, os.WriteFile(configFile, []byte(content), 0o600))
 
 	p := &profileMetadata{Name: "p"}

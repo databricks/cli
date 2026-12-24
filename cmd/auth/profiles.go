@@ -129,24 +129,27 @@ func (c *profileMetadata) Load(ctx context.Context, configFilePath string, skipV
 	}
 }
 
-// inferAuthType returns the auth type that the SDK default credential chain
-// picks for cfg, when the config keys alone decide it. It covers only the
-// chain steps before databricks-cli (U2M): from that step on, the choice
-// depends on cached tokens, the environment or the network, which a
-// --skip-validate listing does not check.
+// inferAuthType returns the first auth type that the CLI credential chain
+// (credentialChain in libs/auth) tries for cfg, when the config keys alone
+// decide it. It covers only the steps before databricks-cli (U2M): from that
+// step on, the choice depends on cached tokens, the environment or the
+// network, which a --skip-validate listing does not check. A step that it
+// names can still fail at runtime, for example on a wrong client secret.
 func inferAuthType(cfg *config.Config) string {
 	// With keys of more than one auth method and no auth_type, the SDK
 	// refuses to pick one, so there is nothing to infer.
 	if cfg.Host == "" || config.ConfigAttributes.Validate(cfg) != nil {
 		return ""
 	}
+	// PAT and basic auth reject group_id (group role assumption), and the
+	// chain then moves on to steps that this function does not cover.
 	switch {
-	case cfg.Token != "":
-		return "pat"
-	case cfg.Username != "" && cfg.Password != "":
-		return "basic"
+	case cfg.Token != "" && cfg.GroupID == "":
+		return auth.AuthTypePat
+	case cfg.Username != "" && cfg.Password != "" && cfg.GroupID == "":
+		return auth.AuthTypeBasic
 	case cfg.ClientID != "" && cfg.ClientSecret != "":
-		return "oauth-m2m"
+		return auth.AuthTypeOAuthM2M
 	}
 	return ""
 }
