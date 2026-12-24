@@ -54,6 +54,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
 	"github.com/databricks/databricks-sdk-go/service/sharing"
 	"github.com/databricks/databricks-sdk-go/service/sql"
+	"github.com/databricks/databricks-sdk-go/service/tags"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/databricks/databricks-sdk-go/service/workspacefilesv2"
@@ -333,6 +334,13 @@ type FakeWorkspace struct {
 	ZeroOpsAgents         map[string]zeroops.ZeroOpsAgent
 	ZeroOpsNotifications  map[string]zeroops.ZeroOpsAgentNotificationSubscription
 	SqlWarehouses         map[string]sql.GetWarehouseResponse
+	sqlQueries            map[string]sql.Query
+	sqlAlerts             map[string]sql.Alert
+	queryVisualizations   map[string][]sql.Visualization
+	tagPolicies           map[string]tags.TagPolicy
+	ucMetadata            map[string]*securableMetadata
+	workspaceTags         map[string]tags.TagAssignment
+	principalSecrets      map[string]oauth2.SecretInfo
 	Alerts                map[string]sql.AlertV2
 	PurgedAlertIDs        map[string]bool
 	Experiments           map[string]ml.GetExperimentResponse
@@ -1070,6 +1078,13 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		DmsDeployments:            map[string]*DmsDeployment{},
 		DmsDeploymentNodes:        map[string]string{},
 		GitWebhookTriggers:        map[string]*fakeWebhookTrigger{},
+		sqlQueries:                map[string]sql.Query{},
+		sqlAlerts:                 map[string]sql.Alert{},
+		queryVisualizations:       map[string][]sql.Visualization{},
+		tagPolicies:               map[string]tags.TagPolicy{},
+		ucMetadata:                map[string]*securableMetadata{},
+		workspaceTags:             map[string]tags.TagAssignment{},
+		principalSecrets:          map[string]oauth2.SecretInfo{},
 		Alerts:                    map[string]sql.AlertV2{},
 		PurgedAlertIDs:            map[string]bool{},
 		DefaultWarehouseOverrides: map[string]sql.DefaultWarehouseOverride{},

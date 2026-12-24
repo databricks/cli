@@ -1,0 +1,21 @@
+$CLI tag-policies create-tag-policy --json '{
+  "tag_key": "region", "values": [{"name": "west"}, {"name": "east"}]
+}' > LOG.policy
+rm -f "$OUT_REQUESTS"
+
+trace $CLI entity-tag-assignments create sales region catalogs --tag-value west
+trace $CLI entity-tag-assignments create --json '{
+  "entity_type": "catalogs", "entity_name": "sales", "tag_key": "audited"
+}'
+
+title "a duplicate key"
+trace musterr $CLI entity-tag-assignments create sales region catalogs --tag-value east
+
+title "a value outside the policy"
+trace musterr $CLI entity-tag-assignments create sales region catalogs --tag-value north
+
+title "a missing catalog"
+trace musterr $CLI entity-tag-assignments create missing audited catalogs
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/entity-tag-assignments
