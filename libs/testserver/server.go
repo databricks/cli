@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -19,6 +21,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/cli/libs/testserver/testsql"
@@ -535,6 +538,16 @@ type inMemResponseWriter struct {
 	buf         bytes.Buffer
 	statusCode  int
 	wroteHeader bool
+	// conn is set once a handler hijacks the connection, as the reset and truncated request
+	// faults do; what they write to it is the whole response.
+	conn *inMemConn
+}
+
+// Hijack hands the handler a connection that records what it writes, so the request faults that
+// cut or reset the connection work without a socket.
+func (w *inMemResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	w.conn = &inMemConn{}
+	return w.conn, bufio.NewReadWriter(bufio.NewReader(w.conn), bufio.NewWriter(w.conn)), nil
 }
 
 func (w *inMemResponseWriter) Header() http.Header {
@@ -559,7 +572,17 @@ func (w *inMemResponseWriter) Write(p []byte) (int, error) {
 	return w.buf.Write(p)
 }
 
-func (w *inMemResponseWriter) result(req *http.Request) *http.Response {
+// result returns the response the handler wrote, or for a hijacked connection what a client
+// reads from the bytes written to it: a reset connection if there are none, and otherwise the
+// response they hold, whose body fails with io.ErrUnexpectedEOF if it was cut short.
+func (w *inMemResponseWriter) result(req *http.Request) (*http.Response, error) {
+	if w.conn != nil {
+		if w.conn.buf.Len() == 0 {
+			// The message the SDK retries on (see isRetriableUrlError in its httpclient).
+			return nil, &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)}
+		}
+		return http.ReadResponse(bufio.NewReader(bytes.NewReader(w.conn.buf.Bytes())), req)
+	}
 	code := w.statusCode
 	if code == 0 {
 		code = http.StatusOK
@@ -583,8 +606,23 @@ func (w *inMemResponseWriter) result(req *http.Request) *http.Response {
 		Body:          body,
 		ContentLength: n,
 		Request:       req,
-	}
+	}, nil
 }
+
+// inMemConn is the connection inMemResponseWriter.Hijack returns. It records what is written
+// and has nothing to read.
+type inMemConn struct {
+	buf bytes.Buffer
+}
+
+func (c *inMemConn) Read([]byte) (int, error)         { return 0, io.EOF }
+func (c *inMemConn) Write(p []byte) (int, error)      { return c.buf.Write(p) }
+func (c *inMemConn) Close() error                     { return nil }
+func (c *inMemConn) LocalAddr() net.Addr              { return &net.TCPAddr{} }
+func (c *inMemConn) RemoteAddr() net.Addr             { return &net.TCPAddr{} }
+func (c *inMemConn) SetDeadline(time.Time) error      { return nil }
+func (c *inMemConn) SetReadDeadline(time.Time) error  { return nil }
+func (c *inMemConn) SetWriteDeadline(time.Time) error { return nil }
 
 // RoundTripper returns an http.RoundTripper that dispatches requests directly to
 // this server's workspace and named-host routers in memory, without network sockets.
@@ -625,7 +663,7 @@ func (s *Server) RoundTripper() http.RoundTripper {
 		if err := req.Context().Err(); err != nil {
 			return nil, err
 		}
-		return rec.result(req), nil
+		return rec.result(req)
 	})
 }
 
