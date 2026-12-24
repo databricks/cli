@@ -1,0 +1,24 @@
+
+>>> [CLI] database get-database-catalog online
+{
+  "create_database_if_not_exists": false,
+  "database_instance_name": "orders",
+  "database_name": "sales",
+  "name": "online",
+  "uid": "[UUID]"
+}
+
+>>> musterr [CLI] database get-database-catalog missing
+Error: Catalog 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "GET",
+  "path": "/api/2.0/database/catalogs/online"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/catalogs/missing"
+}

@@ -17,6 +17,14 @@ trace $CLI bundle plan
 trace $CLI bundle destroy --auto-approve
 rm -f "$OUT_REQUESTS"
 
+title "The response to the publish after the create is cut off: deploy repeats the publish"
+fault.py "POST /api/2.0/lakeview/dashboards/*/published" truncate 0 1
+trace $CLI bundle deploy
+trace show_requests
+trace $CLI bundle plan
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"
+
 title "The publish after the create times out and the dashboard was not published: deploy repeats the publish"
 fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 1 DEADLINE_EXCEEDED
 trace $CLI bundle deploy
@@ -27,7 +35,7 @@ rm -f "$OUT_REQUESTS"
 
 title "Every publish attempt times out: deploy fails and keeps the dashboard in state as unpublished"
 fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 3 DEADLINE_EXCEEDED
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 trace show_requests
 trace $CLI bundle plan
 rm -f "$OUT_REQUESTS"
@@ -44,12 +52,23 @@ trace $CLI bundle deploy
 rm -f "$OUT_REQUESTS"
 update_file.py databricks.yml "display_name: test-dashboard" "display_name: test-dashboard-renamed"
 fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 3 DEADLINE_EXCEEDED
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 trace show_requests | sort
 trace $CLI bundle plan
 
 title "The next deploy publishes the renamed dashboard"
 trace $CLI bundle deploy
 trace show_requests | sort
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"
+
+title "The response to the publish after an update is cut off: deploy repeats the publish"
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+update_file.py databricks.yml "display_name: test-dashboard" "display_name: test-dashboard-cut"
+fault.py "POST /api/2.0/lakeview/dashboards/*/published" truncate 0 1
+trace $CLI bundle deploy
+trace show_requests | sort
+trace $CLI bundle plan
 trace $CLI bundle destroy --auto-approve
 rm -f "$OUT_REQUESTS"

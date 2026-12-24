@@ -11,6 +11,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Add a second schema with the same name
+
+>>> [CLI] bundle validate -t dev -o json 2> LOG.validate | gron.py | grep 'volumes.my_volume.schema_name ='
 json.resources.volumes.my_volume.schema_name = "${resources.schemas.schema_a.name}";
 
 >>> [CLI] bundle plan -t dev

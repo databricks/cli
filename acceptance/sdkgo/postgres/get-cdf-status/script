@@ -1,0 +1,8 @@
+setup_pg_cdf
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres get-cdf-status "$PG_CONFIG/cdf-statuses/orders"
+trace musterr $CLI postgres get-cdf-status "$PG_CONFIG/cdf-statuses/missing"
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

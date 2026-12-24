@@ -18,7 +18,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
->>> [CLI] grants get table main.default.vs_index_[UNIQUE_NAME]
+>>> [CLI] grants get table "main.default.vs_index_[UNIQUE_NAME]" | jq --sort-keys
 {
   "privilege_assignments": [
     {
@@ -30,7 +30,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
   ]
 }
 
->>> print_requests.py //vector-search/indexes //permissions
+>>> print_requests.py '//vector-search/indexes' '//permissions' > out.requests.json
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

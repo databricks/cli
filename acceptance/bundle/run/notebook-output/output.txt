@@ -7,13 +7,13 @@ Created jobs.print_job
 Files: 4 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle run notebook_job
+>>> [CLI] bundle run notebook_job > out.run.txt
 Run URL: [DATABRICKS_URL]/jobs/[NOTEBOOK_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 
 [TIMESTAMP] "notebook-output-[UNIQUE_NAME]" RUNNING
 [TIMESTAMP] "notebook-output-[UNIQUE_NAME]" TERMINATED SUCCESS
 
->>> [CLI] bundle run print_job -o json
+>>> [CLI] bundle run print_job -o json | jq -c '.task_outputs | map({TaskKey, Output})'
 Run URL: [DATABRICKS_URL]/jobs/[PRINT_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 
 [TIMESTAMP] "notebook-print-[UNIQUE_NAME]" RUNNING

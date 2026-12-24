@@ -38,9 +38,9 @@ func (s *Server) sqlExecuteStatement(req Request) any {
 // the Statement Execution API v2 then finds the statement on.
 func (s *Server) sqlSubmit(r sql.ExecuteStatementRequest, warehouseID string) *sql.StatementResponse {
 	resp := s.sqlHandler.Submit(r.Statement, r.WaitTimeout, r.Parameters)
-	s.mu.Lock()
+	s.sqlStatementWarehousesMu.Lock()
 	s.sqlStatementWarehouses[resp.StatementId] = warehouseID
-	s.mu.Unlock()
+	s.sqlStatementWarehousesMu.Unlock()
 	return resp
 }
 
@@ -98,9 +98,9 @@ func (s *Server) sqlOnStatementWarehouse(handler func(Request) any) func(Request
 		if !req.Workspace.sqlWarehouseExists(warehouseID) {
 			return resourceNotFound[sql.GetWarehouseResponse](warehouseID)
 		}
-		s.mu.Lock()
+		s.sqlStatementWarehousesMu.Lock()
 		statementWarehouse := s.sqlStatementWarehouses[req.Vars["statement_id"]]
-		s.mu.Unlock()
+		s.sqlStatementWarehousesMu.Unlock()
 		if statementWarehouse != warehouseID {
 			return Response{StatusCode: http.StatusNotFound}
 		}

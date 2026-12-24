@@ -1,0 +1,9 @@
+# Local only: the cut-off response is staged by injecting a fault into the testserver.
+Cloud = false
+RecordRequests = true
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
+
+Ignore = [
+    ".databricks",
+    "databricks.yml",
+]

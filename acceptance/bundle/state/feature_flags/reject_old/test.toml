@@ -1,2 +1,5 @@
 Fixtures.cli_1_8 = true
+# Fault mode: a fault on a request of a pinned released CLI fails the test whatever this CLI does.
+FaultInjection = false
+
 EnvMatrix.FEATURE = ["future_feature", "deployment_history"]

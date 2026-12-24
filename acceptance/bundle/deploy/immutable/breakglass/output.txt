@@ -11,7 +11,7 @@ First snapshot path: /Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAP
 
 === Break the glass out of band
 
->>> [CLI] api post /api/2.0/snapshots:breakGlass --json {"snapshot_content_path": "/Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][1]/snapshot"}
+>>> [CLI] api post /api/2.0/snapshots:breakGlass --json "{\"snapshot_content_path\": \"/Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][1]/snapshot\"}" | jq .status.dirty
 true
 
 === Deploy without --force fails
@@ -41,9 +41,9 @@ OK: new snapshot reused on redeploy
 
 === Save a plan for a content change, then break the glass before deploying it
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 
->>> [CLI] api post /api/2.0/snapshots:breakGlass --json {"snapshot_content_path": "/Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][2]/snapshot"}
+>>> [CLI] api post /api/2.0/snapshots:breakGlass --json "{\"snapshot_content_path\": \"/Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][2]/snapshot\"}" | jq .status.dirty
 true
 
 === Deploying the saved plan without --force fails

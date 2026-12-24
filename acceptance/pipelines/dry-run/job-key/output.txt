@@ -11,7 +11,7 @@ View your pipeline my_pipeline here: [DATABRICKS_URL]/pipelines/[UUID][0]?w=[WOR
 
 === Dry running a job KEY
 
->>> [CLI] pipelines dry-run my_job
+>>> musterr [CLI] pipelines dry-run my_job
 Recommendation: This command runs the last deployed version of the code
 
 If you've made local changes, run 'databricks pipelines deploy' first to ensure they are included.
@@ -20,7 +20,7 @@ Error: resource my_job is not a pipeline
 
 === Completion only offers pipelines
 
->>> [CLI] __complete pipelines dry-run ,
+>>> [CLI] __complete pipelines dry-run , &> complete.txt
 my_pipeline
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp

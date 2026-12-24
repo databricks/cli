@@ -1,0 +1,36 @@
+# Inherited MSYS_NO_PATHCONV breaks bare python helpers on Windows; this test doesn't need it.
+unset MSYS_NO_PATHCONV
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+DASHBOARD_ID=$($CLI bundle summary --output json | jq -r '.resources.dashboards.my_dashboard.id')
+add_repl "$DASHBOARD_ID" DASHBOARD_ID
+
+title "Edit the dashboard outside the bundle and change only the job in the configuration"
+$CLI lakeview update "$DASHBOARD_ID" --serialized-dashboard '{"pages":[{"name":"ui","displayName":"Edited in the UI"}]}' --warehouse-id "$TEST_DEFAULT_WAREHOUSE_ID" > LOG.remote-update
+# The first read after an update can return the old content, so wait until a read returns the edit.
+retry --until "Edited in the UI" $CLI lakeview get "$DASHBOARD_ID" >> LOG.remote-update
+trace update_file.py databricks.yml "job-" "renamed-job-"
+
+# Undefined: whether a remote edit of a resource that --select leaves out should stop the deployment.
+# The check before planning reads every dashboard in the configuration, selected or not. A saved plan
+# is checked only for the entries it holds, so the two routes below disagree.
+title "Deploying only the job is refused because of the dashboard"
+trace musterr $CLI bundle deploy --select jobs.my_job
+
+title "The same selection through a saved plan is deployed without --force"
+trace $CLI bundle plan --select jobs.my_job -o json > plan.json
+trace $CLI bundle deploy --plan plan.json
+trace $CLI lakeview get "$DASHBOARD_ID" | jq '[.serialized_dashboard | fromjson | .pages[].displayName]'
+
+title "With --force a fresh selected deploy goes through and the dashboard is left alone"
+trace update_file.py databricks.yml "renamed-job-" "again-renamed-job-"
+trace $CLI bundle deploy --select jobs.my_job --force
+trace $CLI lakeview get "$DASHBOARD_ID" | jq '[.serialized_dashboard | fromjson | .pages[].displayName]'
+trace $CLI bundle plan -q

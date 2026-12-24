@@ -1,0 +1,16 @@
+
+=== a revoked credential with a warm user-name cache is rejected credentials (json)
+
+>>> [CLI] air run -f [TESTROOT]/air/run-rejected-credentials/warm-cache-revoked/../valid.yaml --dry-run -o json > /dev/null
+
+>>> musterr [CLI] air run -f [TESTROOT]/air/run-rejected-credentials/warm-cache-revoked/../valid.yaml --dry-run -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "UNAUTHENTICATED",
+    "kind": "PERMANENT",
+    "message": "authentication was not successful: Fault injected by test.",
+    "retryable": false
+  }
+}

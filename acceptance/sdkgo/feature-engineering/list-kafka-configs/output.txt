@@ -1,0 +1,43 @@
+
+>>> [CLI] feature-engineering list-kafka-configs --page-size 1
+[
+  {
+    "auth_config": {
+      "uc_service_credential_name": "stream_reader"
+    },
+    "bootstrap_servers": "broker.test:9092",
+    "name": "items",
+    "subscription_mode": {
+      "subscribe": "items"
+    }
+  },
+  {
+    "auth_config": {
+      "uc_service_credential_name": "stream_reader"
+    },
+    "bootstrap_servers": "broker.test:9092",
+    "name": "orders",
+    "subscription_mode": {
+      "subscribe": "orders"
+    }
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/features/kafka-configs",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/features/kafka-configs",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

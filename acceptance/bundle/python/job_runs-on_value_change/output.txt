@@ -1,7 +1,7 @@
 
 === validate resolves watches from YAML, from Python and from a Python mutator, which prepends one
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json | jq .resources.job_runs
 {
   "py_run": {
     "job_id": "${resources.jobs.my_job.id}",
@@ -56,7 +56,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === state keys each value by its expression, including watches the mutator added and shifted
 
->>> print_state.py --no-dms
+>>> print_state.py --no-dms | jq '.state | with_entries(select(.key | startswith("resources.job_runs.")) | .value |= .state.lifecycle.triggers_state)'
 {
   "resources.job_runs.py_run": {
     "on_value_change": {

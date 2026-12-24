@@ -1,22 +1,22 @@
 
 === experimental.skip_name_prefix_for_schema is false
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources.schemas.foo.name
 "dev_[USERNAME]_my_schema"
 
->>> [CLI] bundle validate -o json -t two
+>>> [CLI] bundle validate -o json -t two | jq .resources.schemas.foo.name
 "custom_prefix_my_schema"
 
->>> [CLI] bundle validate -o json -t three
+>>> [CLI] bundle validate -o json -t three | jq .resources.schemas.foo.name
 "my_schema"
 
 === experimental.skip_name_prefix_for_schema is true
 
->>> [CLI] bundle validate -o json -t one
+>>> [CLI] bundle validate -o json -t one | jq .resources.schemas.foo.name
 "my_schema"
 
->>> [CLI] bundle validate -o json -t two
+>>> [CLI] bundle validate -o json -t two  | jq .resources.schemas.foo.name
 "my_schema"
 
->>> [CLI] bundle validate -o json -t three
+>>> [CLI] bundle validate -o json -t three  | jq .resources.schemas.foo.name
 "my_schema"

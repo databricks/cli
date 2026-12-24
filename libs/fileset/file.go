@@ -67,6 +67,17 @@ func (f File) Modified() (ts time.Time) {
 	return info.ModTime()
 }
 
+// CurrentModified returns the modification time from a fresh stat. Modified can
+// be older than the file's content: on Windows it is taken when the directory is
+// read. ok is false if the file cannot be statted, e.g. it was removed.
+func (f File) CurrentModified() (ts time.Time, ok bool) {
+	info, err := fs.Stat(f.root, f.Relative)
+	if err != nil {
+		return ts, false
+	}
+	return info.ModTime(), true
+}
+
 // Size returns the file size in bytes. ok is false if the size cannot be
 // determined, e.g. the file was removed between listing and stat.
 func (f File) Size() (size int64, ok bool) {

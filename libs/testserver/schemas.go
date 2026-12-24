@@ -161,6 +161,7 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 		existing.Name = strings.ToLower(schemaUpdate.NewName)
 		existing.FullName = existing.CatalogName + "." + existing.Name
 		s.moveGrants("schema", existing.CatalogName+"."+oldName, existing.FullName)
+		s.changeMetadata("schema", name, existing.FullName, true)
 		s.moveSchemaChildren(existing.CatalogName, oldName, existing.Name)
 	}
 
@@ -236,7 +237,9 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 	}
 	delete(s.Schemas, fullName)
 	delete(s.Grants, grantsKey("schema", fullName))
-	if req.URL.Query().Get("force") == "true" {
+	force := req.URL.Query().Get("force") == "true"
+	s.changeMetadata("schema", fullName, "", force)
+	if force {
 		for key, volume := range s.Volumes {
 			if inUCSchema(volume.CatalogName, volume.SchemaName, schema.CatalogName, schema.Name) {
 				s.removeVolume(key)

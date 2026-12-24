@@ -1,0 +1,8 @@
+create_issue
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments get-issue "$ISSUE"
+trace musterr $CLI experiments get-issue "experiments/404/issues/unknown"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

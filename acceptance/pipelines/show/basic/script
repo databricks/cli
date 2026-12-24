@@ -8,8 +8,8 @@ title "explicit limit does not show a hint"
 trace $CLI pipelines show main.default.people --limit 9
 
 title "invalid table name"
-musterr trace $CLI pipelines show people
-musterr trace $CLI pipelines show ""
+trace musterr $CLI pipelines show people
+trace musterr $CLI pipelines show ""
 
 title "query --dataset is the same preview as show"
 trace $CLI pipelines query --dataset main.default.people

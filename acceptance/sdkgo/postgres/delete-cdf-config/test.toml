@@ -1,5 +1,5 @@
-# The test server models no CDF config. The operation of cdf-nowait is still running when
-# --no-wait gets it, and the one of cdf-wait is done.
+# Both cases need stubs. The server does not model deleting CDF configs.
+# The --no-wait case needs an operation that is still running on the first poll.
 [[Server]]
 Pattern = "DELETE /api/2.0/postgres/projects/proj-1/branches/br-1/databases/db-1/cdf-configs/cdf-nowait"
 Response.Body = '{"name": "projects/proj-1/branches/br-1/databases/db-1/operations/op-1", "done": false}'

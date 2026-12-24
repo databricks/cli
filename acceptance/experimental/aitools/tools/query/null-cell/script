@@ -1,0 +1,13 @@
+trace $CLI experimental aitools tools query --output json "SELECT '' AS e, NULL AS n"
+
+# Undefined: whether CSV should render a NULL cell differently from an empty string; today both print as an empty field (https://github.com/databricks/cli/issues/9319, OSS-798)
+trace $CLI experimental aitools tools query --output csv "SELECT '' AS e, NULL AS n"
+
+title "batch"
+trace $CLI experimental aitools tools query --output json "SELECT '' AS e, NULL AS n" "SELECT '' AS e, NULL AS n" | jq -c '.[] | .rows'
+
+title "the API sends the NULL cell as JSON null"
+trace MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/sql/statements --json "{\"statement\": \"SELECT '' AS e, NULL AS n\", \"warehouse_id\": \"$DATABRICKS_WAREHOUSE_ID\", \"wait_timeout\": \"30s\", \"format\": \"JSON_ARRAY\", \"disposition\": \"INLINE\"}" | jq -c .result.data_array
+
+title "requests on the wire: the direct call asks for the same format and disposition as the CLI"
+trace print_requests.py //api/2.0/sql/statements | jq -c '.body | {statement, format, disposition, wait_timeout}'

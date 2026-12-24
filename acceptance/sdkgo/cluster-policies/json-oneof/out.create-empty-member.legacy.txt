@@ -1,5 +1,5 @@
 
->>> [CLI] cluster-policies create --json {"name": "empty-member", "libraries": [{"jar": "x", "whl": ""}]}
+>>> "[CLI] cluster-policies create --json {"name": "empty-member", "libraries": [{"jar": "x", "whl": ""}]}" 9>&2
 {
   "policy_id": "[UUID]"
 }

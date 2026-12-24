@@ -1,0 +1,12 @@
+$CLI feature-engineering create-feature \
+    --json "$(feature_json main.sales.quantity)" > LOG.qty
+$CLI feature-engineering create-feature \
+    --json "$(feature_json main.sales.amount)" > LOG.amount
+$CLI feature-engineering create-feature \
+    --json "$(feature_json main.other.total)" > LOG.other
+rm -f "$OUT_REQUESTS"
+
+trace $CLI feature-engineering list-features main sales --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //feature-engineering

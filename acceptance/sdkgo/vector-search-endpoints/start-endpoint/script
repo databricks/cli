@@ -1,0 +1,10 @@
+$CLI vector-search-endpoints stop-endpoint search > LOG.stop
+rm -f "$OUT_REQUESTS"
+
+trace $CLI vector-search-endpoints start-endpoint search
+
+title "Recorded requests"
+trace print_requests.py --get //vector-search/endpoints
+
+title "Endpoint state"
+$CLI vector-search-endpoints get-endpoint search | jq '.endpoint_status.state'

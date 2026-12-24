@@ -79,7 +79,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === Select all supported resource types
 
->>> update_file.py databricks.yml [JOB] []
+>>> update_file.py databricks.yml '[JOB]' '[]'
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
@@ -138,7 +138,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Clear an explicit pause status added in the workspace
 
->>> [CLI] api patch /api/zero-ops/v1/agents/[AGENT1_ID]?update_mask=pause_status --json {"pause_status":"UNPAUSED"}
+>>> MSYS_NO_PATHCONV=1 [CLI] api patch "/api/zero-ops/v1/agents/[AGENT1_ID]?update_mask=pause_status" --json '{"pause_status":"UNPAUSED"}' | jq .pause_status
 "UNPAUSED"
 
 >>> [CLI] bundle plan
@@ -153,7 +153,7 @@ Updated zero_ops_agents.agent1
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> get_agent [AGENT1_ID]
+>>> get_agent "[AGENT1_ID]" | jq 'has("pause_status")'
 false
 
 >>> [CLI] bundle plan

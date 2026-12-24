@@ -1,0 +1,19 @@
+trace $CLI data-classification create-catalog-config catalogs/main --json '{
+  "included_schemas": {"names": ["sales", "reports"]},
+  "auto_tag_configs": [{
+    "classification_tag": "class.name",
+    "auto_tagging_mode": "AUTO_TAGGING_ENABLED"
+  }]
+}'
+
+title "classification is already enabled"
+trace musterr $CLI data-classification create-catalog-config catalogs/main
+
+title "incompatible schema filters"
+trace musterr $CLI data-classification create-catalog-config catalogs/main --json '{
+  "included_schemas": {"names": ["sales"]},
+  "excluded_schemas": {"names": ["scratch"]}
+}'
+
+title "Recorded requests"
+trace print_requests.py --get //data-classification

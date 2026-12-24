@@ -1,0 +1,17 @@
+
+>>> [CLI] feature-store delete-online-store sales
+
+>>> musterr [CLI] feature-store delete-online-store sales
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-store
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-store/online-stores/sales"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-store/online-stores/sales"
+}

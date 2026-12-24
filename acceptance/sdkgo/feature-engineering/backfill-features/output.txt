@@ -1,7 +1,7 @@
 
 === with --no-wait, the command starts the operation and gets it once
 
->>> [CLI] feature-engineering backfill-features --request-id req-1 --no-wait --json {"feature_full_names": ["main.myschema.feat"], "backfill_ranges": [{"start_time": "[TIMESTAMP]", "end_time": "[TIMESTAMP]"}]}
+>>> [CLI] feature-engineering backfill-features --request-id req-1 --no-wait --json '{"feature_full_names": ["main.myschema.feat"], "backfill_ranges": [{"start_time": "[TIMESTAMP]", "end_time": "[TIMESTAMP]"}]}'
 {
   "done": true,
   "name": "operations/op-1",
@@ -10,7 +10,7 @@
 
 === without --no-wait, the command waits for the operation and prints what it returns
 
->>> [CLI] feature-engineering backfill-features --request-id req-1 --json {"feature_full_names": ["main.myschema.feat"], "backfill_ranges": [{"start_time": "[TIMESTAMP]", "end_time": "[TIMESTAMP]"}]}
+>>> [CLI] feature-engineering backfill-features --request-id req-1 --json '{"feature_full_names": ["main.myschema.feat"], "backfill_ranges": [{"start_time": "[TIMESTAMP]", "end_time": "[TIMESTAMP]"}]}'
 {}
 
 === Recorded requests

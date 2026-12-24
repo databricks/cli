@@ -1,0 +1,9 @@
+bundle:
+  name: policy-update-cut-off-$UNIQUE_NAME
+
+resources:
+  cluster_policies:
+    my_policy:
+      name: test-policy-$UNIQUE_NAME
+      description: $DESCRIPTION
+      definition: '{"spark_version":{"type":"fixed","value":"13.3.x-scala2.12"}}'

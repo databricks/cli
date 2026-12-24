@@ -14,7 +14,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === ...classified backend_default
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan | with_entries(.value |= (.changes // {}
+  | with_entries(select(.key | test("spark_conf|custom_tags")))))'
 {
   "resources.clusters.explicit": {
     "custom_tags": {
@@ -56,12 +57,15 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === An explicitly configured spark_conf key changed out-of-band is still drift
 
+>>> [CLI] clusters edit --json @edit.json &> LOG.edit
+
 >>> [CLI] bundle plan -q
 update clusters.explicit
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.clusters.explicit"].changes
+  | with_entries(select(.key | test("spark_conf")))'
 {
   "spark_conf['spark.databricks.cluster.profile']": {
     "action": "skip",

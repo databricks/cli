@@ -1,5 +1,5 @@
 
->>> [CLI] workspace-bindings update main --json {"assign_workspaces": [1234567890123456], "unassign_workspaces": [2345678901234567]}
+>>> [CLI] workspace-bindings update main --json '{"assign_workspaces": [1234567890123456], "unassign_workspaces": [2345678901234567]}'
 {
   "workspaces": [
     1234567890123456

@@ -7,6 +7,7 @@ import (
 	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/databrickscfg"
+	envlib "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/liteswap"
 	"github.com/databricks/databricks-sdk-go"
@@ -208,8 +209,13 @@ func (w *Workspace) Client(ctx context.Context) (*databricks.WorkspaceClient, er
 	w.NormalizeHostURL()
 
 	cfg := w.Config(ctx)
+	if rt := httptransport.FromContext(ctx); rt != nil {
+		cfg.HTTPTransport = rt
+	}
 
 	switch {
+	case envlib.IsIsolated(ctx):
+		envlib.ApplyIsolated(ctx, cfg)
 	case env.StrictProfileMatch(ctx) && (w.Host != "" || w.WorkspaceID != ""):
 		// The target's host and workspace ID must match a profile, even when
 		// auth env vars are set. A target with neither has nothing to match, so
@@ -250,7 +256,12 @@ func (w *Workspace) Client(ctx context.Context) (*databricks.WorkspaceClient, er
 
 	// Set after EnsureResolved, so skip_verify from the profile is known. The token-refresh client
 	// the SDK builds while resolving the config therefore still uses the SDK default.
-	cfg.HTTPTransport = httptransport.HealthChecked(cfg.InsecureSkipVerify)
+	if cfg.HTTPTransport == nil {
+		cfg.HTTPTransport = httptransport.HealthChecked(cfg.InsecureSkipVerify)
+	}
+	// Sets the header with the node key of a request. Only the direct engine's debug mode puts a key in
+	// the context.
+	cfg.HTTPTransport = httptransport.ResourceKeyHeaders(cfg.HTTPTransport)
 	httptransport.RetryReads(cfg)
 
 	return databricks.NewWorkspaceClient((*databricks.Config)(cfg))

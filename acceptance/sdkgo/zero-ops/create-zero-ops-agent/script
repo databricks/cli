@@ -1,0 +1,15 @@
+AGENT='{
+    "display_name": "Daily monitor",
+    "automatic_maintenance": {"mode": "NO_AUTOMATIC_MAINTENANCE"},
+    "run_as": {"user_name": "tester@databricks.com"},
+    "scope": {"include": [{"tag": {"key": "team", "value": "etl"}}]}
+}'
+
+trace $CLI zero-ops create-zero-ops-agent --zero-ops-agent-id daily \
+    --pause-status PAUSED --description "Monitor ETL" --json "$AGENT"
+trace musterr $CLI zero-ops create-zero-ops-agent \
+    --zero-ops-agent-id daily --json "$AGENT"
+trace musterr $CLI zero-ops create-zero-ops-agent "No identity"
+
+title "Recorded requests"
+trace print_requests.py --get //zero-ops

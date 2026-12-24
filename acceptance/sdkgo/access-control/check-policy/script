@@ -1,10 +1,12 @@
 title "check-policy requires --json"
 trace musterr $CLI access-control check-policy
 
-# KD-21: each field of the request is a query parameter. The legacy command warns that
-# --json doesn't set it and sends it empty, and the modular command sends the --json value.
+# Each field of the request is a query parameter, which --json doesn't set: the command
+# warns about each one and leaves it out.
 title "check-policy with --json"
-trace_fails_on_legacy $CLI access-control check-policy --json '{"actor": {"actor_id": 42},"permission": "servicePrincipal/use", "resource": "accounts/abc-123/servicePrincipals/123", "consistency_token": {"value": "token"}, "authz_identity": "REQUEST_AUTHZ_IDENTITY_USER_CONTEXT"}' &> out.check-policy.$DATABRICKS_CLI_GO_SDK.txt
+trace musterr $CLI access-control check-policy --json '{"actor": {"actor_id": 42},"permission": "servicePrincipal/use", "resource": "accounts/abc-123/servicePrincipals/123", "consistency_token": {"value": "token"}, "authz_identity": "REQUEST_AUTHZ_IDENTITY_USER_CONTEXT"}'
 
+# KD-41: the legacy command sends the required query fields empty, and the modular command
+# leaves them out.
 title "Recorded requests"
 trace print_requests.py --get //access-control &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

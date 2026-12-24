@@ -1,5 +1,5 @@
 
->>> ptytest --svg --size 100x20 -- [CLI] air list
+>>> ptytest --svg --size 100x20 -- [CLI] air list <<'TAPE'
 --- snapshot: table (100x20) ---
    Run ID                 Experiment      Status     Started      Duration  Progress  MLflow
 ▸  334747067049496        qwen-train      ● SUCCESS  06-05 17:32       12s         -  qwen-train-001

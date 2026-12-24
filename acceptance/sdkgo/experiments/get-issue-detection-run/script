@@ -1,0 +1,9 @@
+start_detection
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments get-issue-detection-run "$DETECTION"
+trace musterr $CLI experiments get-issue-detection-run \
+    "experiments/$EXP/issue-detection-runs/404"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

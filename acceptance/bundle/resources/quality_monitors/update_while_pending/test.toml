@@ -1,0 +1,2 @@
+# A deploy that changes a monitor the backend is still setting up (go/cli/dashboard/error/702).
+RecordRequests = false

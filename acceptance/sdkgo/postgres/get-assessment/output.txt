@@ -1,0 +1,31 @@
+
+>>> [CLI] postgres get-assessment "migrations/mig-1/assessments/[UUID][0]"
+{
+  "checks": [
+    {
+      "blocks_migration": false,
+      "check_id": "database-size",
+      "database": "app",
+      "verdict": "ASSESSMENT_CHECK_VERDICT_PASS"
+    }
+  ],
+  "complete_time": "[TIMESTAMP]",
+  "create_time": "[TIMESTAMP]",
+  "name": "migrations/mig-1/assessments/[UUID][0]",
+  "state": "ASSESSMENT_STATE_READY"
+}
+
+>>> musterr [CLI] postgres get-assessment migrations/mig-1/assessments/missing
+Error: assessment id not found [TraceId: [UUID][1]]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/migrations/mig-1/assessments/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/migrations/mig-1/assessments/missing"
+}

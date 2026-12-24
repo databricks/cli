@@ -141,6 +141,7 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 		// Delete the old entry and create with new name
 		delete(s.Catalogs, name)
 		s.moveGrants("catalog", name, updateRequest.NewName)
+		s.changeMetadata("catalog", name, updateRequest.NewName, true)
 		s.moveCatalogChildren(name, updateRequest.NewName)
 		name = updateRequest.NewName
 	}
@@ -164,8 +165,14 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	}
 }
 
-// moveCatalogChildren mirrors UC, where the schemas, tables, volumes, functions, connections, registered models and secrets of a renamed catalog move with it.
+// moveCatalogChildren moves a renamed catalog's classification config, schemas,
+// tables, volumes, functions, connections, registered models and secrets with it.
 func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName string) {
+	if config, ok := s.CatalogConfigs[oldCatalogName]; ok {
+		delete(s.CatalogConfigs, oldCatalogName)
+		config.Name = "catalogs/" + newCatalogName + "/config"
+		s.CatalogConfigs[newCatalogName] = config
+	}
 	s.moveConnections(oldCatalogName+".", newCatalogName+".")
 	s.moveGrantsUnder(oldCatalogName+".", newCatalogName+".")
 	for key, schema := range s.Schemas {
@@ -224,7 +231,9 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 	}
 }
 
-// CatalogsDelete mirrors UC, where deleting a catalog with force deletes its schemas, tables, volumes, functions, connections, registered models and secrets too.
+// CatalogsDelete always removes the catalog's classification config. With force it
+// also removes schemas, tables, volumes, functions, connections, registered models
+// and secrets.
 func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 	defer s.LockUnlock()()
 
@@ -232,8 +241,11 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 		return Response{StatusCode: http.StatusNotFound}
 	}
 	delete(s.Catalogs, name)
+	delete(s.CatalogConfigs, name)
 	delete(s.Grants, grantsKey("catalog", name))
-	if req.URL.Query().Get("force") == "true" {
+	force := req.URL.Query().Get("force") == "true"
+	s.changeMetadata("catalog", name, "", force)
+	if force {
 		for key, schema := range s.Schemas {
 			if strings.EqualFold(schema.CatalogName, name) {
 				delete(s.Schemas, key)

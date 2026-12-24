@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json -t dev
+>>> [CLI] bundle validate -o json -t dev | jq '{include: .sync.include, permissions: .resources.jobs.my_job.permissions, grants: .resources.schemas.my_schema.grants}'
 {
   "include": [
     "*.txt",

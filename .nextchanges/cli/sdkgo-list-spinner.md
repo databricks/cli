@@ -1,0 +1,1 @@
+* Show the loading spinner for single-page lists displayed in the terminal pager, such as `cluster-policies list` with `DATABRICKS_CLI_GO_SDK=modular`. ([#9309](https://github.com/databricks/cli/pull/9309))

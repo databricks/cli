@@ -17,7 +17,7 @@ const firstStandardVersionWithoutTorch = 5
 // the environment can't provide it, or "" when it can or the check doesn't apply.
 // A run like that fails only after it waits for a GPU and then retries, so
 // catching it locally saves the whole queue-and-retry cycle.
-func missingTorchWarning(ctx context.Context, cfg *runConfig, configPath string) string {
+func missingTorchWarning(ctx context.Context, cfg *runConfig, scan *codeSourceScan) string {
 	if env := cfg.Environment; env != nil {
 		if env.UnityCatalogImage != "" {
 			return ""
@@ -37,11 +37,7 @@ func missingTorchWarning(ctx context.Context, cfg *runConfig, configPath string)
 		return ""
 	}
 
-	repoPath, plan, ok := resolveCodeSource(ctx, cfg, configPath)
-	if !ok {
-		return ""
-	}
-	file, err := findPyFileMatchingAll(ctx, repoPath, plan, torchImportPattern)
+	file, err := scan.findPyFileMatchingAll(ctx, torchImportPattern)
 	if err != nil {
 		log.Debugf(ctx, "air: skipping torch import check: %v", err)
 		return ""

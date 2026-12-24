@@ -12,7 +12,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Rename the catalog out of band. UC moves the schema and the volume with it
 
->>> [CLI] catalogs update test_catalog_[UNIQUE_NAME] --new-name test_catalog_renamed_[UNIQUE_NAME]
+>>> [CLI] catalogs update "test_catalog_[UNIQUE_NAME]" --new-name "test_catalog_renamed_[UNIQUE_NAME]" | jq "{name}"
 {
   "name": "test_catalog_renamed_[UNIQUE_NAME]"
 }
@@ -23,7 +23,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === The plan finds the schema and the volume at their new names by their ids. A catalog has no such id, so it is created again
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | jq .plan | normalize_uc_payload.py updated_at updated_by metastore_id browse_only effective_predictive_optimization_flag enable_predictive_optimization isolation_mode securable_type storage_location
 {
   "resources.catalogs.catalog1": {
     "action": "create",
@@ -160,4 +160,4 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 0 deleted
 
->>> [CLI] catalogs delete test_catalog_renamed_[UNIQUE_NAME] --force
+>>> [CLI] catalogs delete "test_catalog_renamed_[UNIQUE_NAME]" --force

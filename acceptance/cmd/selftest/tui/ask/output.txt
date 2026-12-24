@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] selftest tui ask --default fallback
+>>> ptytest --svg -- [CLI] selftest tui ask --default fallback <<'TAPE'
 --- snapshot: question (100x20) ---
 Enter a value [fallback]:
 --- end snapshot ---
@@ -12,7 +12,7 @@ Entered: hello
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --svg -- [CLI] selftest tui ask --default fallback
+>>> ptytest --svg -- [CLI] selftest tui ask --default fallback <<'TAPE'
 --- snapshot: default (100x20) ---
 Enter a value [fallback]:
 Entered: fallback

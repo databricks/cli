@@ -116,6 +116,10 @@ func (s *FakeWorkspace) DbfsList(req Request) Response {
 		return dbfsNotFound(p)
 	}
 
+	return Response{Body: files.ListStatusResponse{Files: d.children(p)}}
+}
+
+func (d *fakeDbfs) children(p string) []files.FileInfo {
 	var entries []files.FileInfo
 	for filePath, f := range d.files {
 		if path.Dir(filePath) == p {
@@ -128,7 +132,7 @@ func (s *FakeWorkspace) DbfsList(req Request) Response {
 		}
 	}
 	slices.SortFunc(entries, func(a, b files.FileInfo) int { return strings.Compare(a.Path, b.Path) })
-	return Response{Body: files.ListStatusResponse{Files: entries}}
+	return entries
 }
 
 func (s *FakeWorkspace) DbfsMkdirs(req Request) Response {

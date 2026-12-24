@@ -1,0 +1,16 @@
+PROFILE='{"shareCredentialsVersion":1,"endpoint":"https://sharing.test",
+  "bearerToken":"example"}'
+METASTORE_ID="aws:us-west-2:$TEST_METASTORE_ID"
+
+setup_provider_share() {
+  $CLI providers create supplier DATABRICKS > LOG.provider
+  $CLI recipients create buyer DATABRICKS \
+    --data-recipient-global-metastore-id "$METASTORE_ID" > LOG.recipient
+  $CLI shares create sales > LOG.share
+  $CLI shares update sales --json '{"updates":[
+    {"action":"ADD","data_object":{"name":"main.sales.orders","shared_as":"sales.daily"}},
+    {"action":"ADD","data_object":{"name":"main.sales.customers"}}
+  ]}' > LOG.objects
+  $CLI shares update-permissions sales \
+    --json '{"changes":[{"principal":"buyer","add":["SELECT"]}]}' > LOG.grant
+}

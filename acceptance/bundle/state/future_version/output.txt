@@ -1,6 +1,6 @@
 
->>> musterr [CLI] bundle plan
+>>> musterr [CLI] bundle plan 2>&1 | contains.py "state version 999 is newer than supported version 3; upgrade the CLI" "!requires features this CLI does not support"
 Error: migrating state [TEST_TMP_DIR]/.databricks/bundle/default/resources.json: state version 999 is newer than supported version 3; upgrade the CLI
 
 
->>> cmp [STATE_FILE] .databricks/bundle/default/resources.json
+>>> cmp "[STATE_FILE]" .databricks/bundle/default/resources.json

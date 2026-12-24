@@ -13,10 +13,19 @@
   }
 }
 
+=== A missing provider
+
+>>> musterr [CLI] consumer-providers get [MISSING_ID]
+Error: Provider id [MISSING_ID] is not found
+
 === Recorded requests
 
 >>> print_requests.py --get //marketplace-consumer
 {
   "method": "GET",
   "path": "/api/2.1/marketplace-consumer/providers/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/providers/[MISSING_ID]"
 }

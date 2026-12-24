@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] bundle init dbt-sql --output-dir project
+>>> ptytest --svg -- [CLI] bundle init dbt-sql --output-dir project <<'TAPE'
 --- snapshot: project-name (120x40) ---
 
 Welcome to the dbt template for Declarative Automation Bundles!
@@ -24,8 +24,7 @@ project_name [dbt_project]: my_dbt_sql
 
 Select a SQL warehouse to use during development (you can change this in databricks.yml later).
 Search: █
-? warehouse
-:
+? warehouse:
   ● Shared Warehouse serverless [DEFAULT] (f00dcafe)
   ○ Starter Warehouse pro
 --- end snapshot ---
@@ -42,8 +41,7 @@ project_name [dbt_project]: my_dbt_sql
 
 Select a SQL warehouse to use during development (you can change this in databricks.yml later).
 Search: █
-? warehouse
-:
+? warehouse:
   ● Shared Warehouse serverless [DEFAULT]
   ○ Starter Warehouse pro (deadbeef)
 --- end snapshot ---

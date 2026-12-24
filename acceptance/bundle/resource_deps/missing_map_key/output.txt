@@ -1,2 +1,2 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources > out.validate.json

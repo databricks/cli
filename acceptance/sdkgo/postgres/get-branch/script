@@ -1,0 +1,9 @@
+create_pg_project
+$CLI postgres create-branch projects/proj-1 staging --no-expiry >> LOG.setup
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres get-branch projects/proj-1/branches/staging
+trace musterr $CLI postgres get-branch projects/proj-1/branches/missing
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

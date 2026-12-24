@@ -1,0 +1,22 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+$CLI bundle deploy
+
+title "Set scaling in the workspace, which the config does not set"
+$CLI apps create-update $UNIQUE_NAME --json '{"update_mask": "compute_min_instances,compute_max_instances", "app": {"compute_min_instances": 2, "compute_max_instances": 3}}' > /dev/null
+
+title "Sync writes it to the config, although deploy does not plan it as drift"
+trace $CLI bundle plan
+cp databricks.yml databricks.yml.backup
+$CLI bundle config-remote-sync --save -o json > tmp.json
+trace jq '{status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))}' tmp.json
+trace diff.py databricks.yml.backup databricks.yml
+
+title "Deploy and plan again"
+trace $CLI bundle deploy
+trace $CLI bundle plan

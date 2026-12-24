@@ -5,18 +5,18 @@
 
 === replace with --json
 
->>> [CLI] account ip-access-lists replace list-1 --json {"label": "office", "list_type": "BLOCK", "enabled": false, "ip_addresses": ["192.0.2.0/24", "198.51.100.7"]}
+>>> [CLI] account ip-access-lists replace list-1 --json '{"label": "office", "list_type": "BLOCK", "enabled": false, "ip_addresses": ["192.0.2.0/24", "198.51.100.7"]}'
 
 === --json names another list_id than the argument
 
->>> [CLI] account ip-access-lists replace list-1 --json {"list_id": "list-2", "label": "office", "list_type": "ALLOW", "enabled": true}
+>>> [CLI] account ip-access-lists replace list-1 --json '{"list_id": "list-2", "label": "office", "list_type": "ALLOW", "enabled": true}'
 Warning: unknown field: list_id
   in (inline):1:3
 
 
 === an unknown field in --json warns
 
->>> [CLI] account ip-access-lists replace list-1 --json {"label": "office", "list_type": "ALLOW", "enabled": true, "not_a_field": true}
+>>> [CLI] account ip-access-lists replace list-1 --json '{"label": "office", "list_type": "ALLOW", "enabled": true, "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:61
 

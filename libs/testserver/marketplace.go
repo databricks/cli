@@ -26,6 +26,12 @@ func marketplaceNotFound(message string) Response {
 	return apiError(http.StatusNotFound, "NOT_FOUND", message)
 }
 
+// marketplaceProviderNotFound is the API's 404 of a missing provider, to a consumer or to
+// its provider.
+func marketplaceProviderNotFound(id string) Response {
+	return marketplaceNotFound(fmt.Sprintf("Provider id %s is not found", id))
+}
+
 func marketplaceInvalid(message string) Response {
 	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", message)
 }
@@ -116,7 +122,7 @@ func (s *FakeWorkspace) MarketplaceProviderGet(id string) Response {
 
 	provider, ok := s.MarketplaceProviders[id]
 	if !ok {
-		return marketplaceNotFound(fmt.Sprintf("Provider id %s is not found", id))
+		return marketplaceProviderNotFound(id)
 	}
 	return Response{Body: marketplace.GetProviderResponse{Provider: &provider}}
 }
@@ -146,7 +152,7 @@ func (s *FakeWorkspace) MarketplaceProviderUpdate(req Request, id string) Respon
 
 	stored, ok := s.MarketplaceProviders[id]
 	if !ok {
-		return marketplaceNotFound(fmt.Sprintf("Provider id %s is not found", id))
+		return marketplaceProviderNotFound(id)
 	}
 	provider := request.Provider
 	if s.marketplaceProviderNameTaken(provider.Name, id) {
@@ -169,7 +175,7 @@ func (s *FakeWorkspace) MarketplaceProviderDelete(id string) Response {
 	defer s.LockUnlock()()
 
 	if _, ok := s.MarketplaceProviders[id]; !ok {
-		return marketplaceNotFound(fmt.Sprintf("Provider id %s is not found", id))
+		return marketplaceProviderNotFound(id)
 	}
 	delete(s.MarketplaceProviders, id)
 	return Response{}

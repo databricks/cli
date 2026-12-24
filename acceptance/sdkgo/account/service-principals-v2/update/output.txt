@@ -1,5 +1,5 @@
 
->>> [CLI] account service-principals-v2 update 1234 --json {"applicationId": "app-1", "displayName": "Automation", "active": true}
+>>> [CLI] account service-principals-v2 update 1234 --json '{"applicationId": "app-1", "displayName": "Automation", "active": true}'
 
 === Recorded requests
 

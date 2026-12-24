@@ -1,0 +1,18 @@
+title "Unknown top-level and nested fields"
+unknown='{"unknown":true,"config":{"slack":{"url":"https://slack.test/a","extra":1}}}'
+trace $CLI notification-destinations create --json "$unknown" | tee LOG.create
+id=$(jq -er .id LOG.create)
+trace $CLI notification-destinations update "$id" --json "$unknown"
+
+title "Null display name, oneof member and secret"
+nulls='{"display_name":null,"config":{"email":null,
+        "slack":{"url":"https://slack.test/b","oauth_token":null}}}'
+trace $CLI notification-destinations create --json "$nulls"
+trace $CLI notification-destinations update "$id" --json "$nulls"
+
+title "Null config"
+trace musterr $CLI notification-destinations create --json '{"config":null}'
+trace musterr $CLI notification-destinations update "$id" --json '{"config":null}'
+
+title "Recorded requests"
+trace print_requests.py --get --oneline //notification-destinations

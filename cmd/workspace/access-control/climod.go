@@ -11,30 +11,6 @@ import "github.com/databricks/cli/libs/sdkgo"
 // fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
-		"accessmanagement/v1.Actor": {Fields: map[string]*sdkgo.Field{
-			"actor_id": {Go: "Kind.ActorId", OneofVariant: "Actor_Kind_ActorId", Type: "integer", Int64: true},
-		}},
-		"accessmanagement/v1.CheckPolicyRequest": {Fields: map[string]*sdkgo.Field{
-			"actor":             {Go: "Actor", Pointer: true, Type: "object", Ref: "accessmanagement/v1.Actor"},
-			"authz_identity":    {Go: "AuthzIdentity", Type: "string", Enum: "accessmanagement/v1.RequestAuthzIdentity"},
-			"consistency_token": {Go: "ConsistencyToken", Pointer: true, Type: "object", Ref: "accessmanagement/v1.ConsistencyToken"},
-			"permission":        {Go: "Permission", Pointer: true, Type: "string"},
-			"resource":          {Go: "Resource", Pointer: true, Type: "string"},
-			"resource_info":     {Go: "ResourceInfo", Pointer: true, Type: "object", Ref: "accessmanagement/v1.ResourceInfo"},
-		}},
-		"accessmanagement/v1.ConsistencyToken": {Fields: map[string]*sdkgo.Field{
-			"value": {Go: "Value", Pointer: true, Type: "string"},
-		}},
-		"accessmanagement/v1.ResourceInfo": {Fields: map[string]*sdkgo.Field{
-			"id":                   {Go: "Id", Pointer: true, Type: "string"},
-			"legacy_acl_path":      {Go: "LegacyAclPath", Pointer: true, Type: "string"},
-			"parent_resource_info": {Go: "ParentResourceInfo", Pointer: true, Type: "object", Ref: "accessmanagement/v1.ResourceInfo"},
-		}},
-	},
-	Enums: map[string]*sdkgo.Enum{
-		"accessmanagement/v1.RequestAuthzIdentity": {Go: "RequestAuthzIdentity", Values: []sdkgo.EnumValue{
-			{Wire: "REQUEST_AUTHZ_IDENTITY_USER_CONTEXT", Go: "RequestAuthzIdentity_RequestAuthzIdentityUserContext"},
-			{Wire: "REQUEST_AUTHZ_IDENTITY_SERVICE_IDENTITY", Go: "RequestAuthzIdentity_RequestAuthzIdentityServiceIdentity"},
-		}},
+		"accessmanagement/v1.CheckPolicyRequest": {Fields: map[string]*sdkgo.Field{}},
 	},
 }

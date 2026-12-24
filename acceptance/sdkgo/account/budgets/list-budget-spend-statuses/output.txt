@@ -1,5 +1,5 @@
 
->>> [CLI] account budgets list-budget-spend-statuses accounts/abc-123 --filter workspace_id = 1234 --page-size 10
+>>> [CLI] account budgets list-budget-spend-statuses accounts/abc-123 --filter 'workspace_id = 1234' --page-size 10
 {
   "budget_spend_statuses": [
     {

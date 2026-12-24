@@ -1,0 +1,7 @@
+
+>>> "[CLI] notification-destinations list -o json" 9>&2
+[
+  {
+    "id": "both"
+  }
+]

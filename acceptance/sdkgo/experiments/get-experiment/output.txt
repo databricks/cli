@@ -1,0 +1,53 @@
+
+>>> [CLI] experiments get-experiment "[ID]"
+{
+  "experiment": {
+    "artifact_location": "dbfs:/databricks/mlflow-tracking/[ID]",
+    "experiment_id": "[ID]",
+    "lifecycle_stage": "active",
+    "name": "/Shared/training",
+    "tags": [
+      {
+        "key": "mlflow.ownerId",
+        "value": "[USERID]"
+      },
+      {
+        "key": "mlflow.experiment.sourceName",
+        "value": "/Shared/training"
+      },
+      {
+        "key": "mlflow.ownerId",
+        "value": "[USERID]"
+      },
+      {
+        "key": "mlflow.ownerEmail",
+        "value": "[USERNAME]"
+      },
+      {
+        "key": "mlflow.experimentType",
+        "value": "MLFLOW_EXPERIMENT"
+      }
+    ]
+  }
+}
+
+>>> musterr [CLI] experiments get-experiment 404
+Error: Experiment 404 not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/get",
+  "q": {
+    "experiment_id": "[ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/get",
+  "q": {
+    "experiment_id": "404"
+  }
+}

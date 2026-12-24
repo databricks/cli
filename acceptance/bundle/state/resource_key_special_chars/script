@@ -1,0 +1,13 @@
+$CLI bundle plan -o json > tmp.plan.json
+jq -c '.plan | keys' tmp.plan.json
+
+# With READPLAN the deploy reads the keys back from the saved plan. Not traced, so the
+# command line is the same in every variant.
+title "Deploy"
+$CLI bundle deploy $(readplanarg tmp.plan.json)
+
+# The deployed state matches the configuration under every key.
+trace $CLI bundle plan
+print_state.py | jq -c '.state | keys'
+trace $CLI bundle destroy --auto-approve
+rm tmp.plan.json

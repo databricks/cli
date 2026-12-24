@@ -77,3 +77,19 @@ func (s *FakeWorkspace) FeaturesUpdate(req Request, fullName string) Response {
 		Body: existing,
 	}
 }
+
+func (s *FakeWorkspace) FeaturesList(req Request) Response {
+	defer s.LockUnlock()()
+
+	query := req.URL.Query()
+	parent := query.Get("catalog_name") + "." + query.Get("schema_name")
+	features := listChildren(s.Features, strings.ToLower(parent)+".")
+	page, token, invalid := pageByOffset(req, features, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: ml.ListFeaturesResponse{
+		Features:      page,
+		NextPageToken: token,
+	}}
+}

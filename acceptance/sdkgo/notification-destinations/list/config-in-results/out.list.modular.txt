@@ -1,0 +1,10 @@
+[
+  {
+    "config": {
+      "slack": {
+        "url_set": true
+      }
+    },
+    "id": "alerts"
+  }
+]

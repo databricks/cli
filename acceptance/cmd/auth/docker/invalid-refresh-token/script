@@ -13,7 +13,7 @@ ENDCFG
 title "Stored workspace ID"
 trace musterr $CLI auth docker host --profile docker-test
 trace musterr $CLI auth docker configure docker-test
-printf '%s\n' "900800700600.container.us-west-2.localhost" | trace musterr $CLI auth docker token
+trace musterr $CLI auth docker token <<< "900800700600.container.us-west-2.localhost"
 
 title "Docker config not created"
 assert_not_exists.py "$DOCKER_CONFIG/config.json"

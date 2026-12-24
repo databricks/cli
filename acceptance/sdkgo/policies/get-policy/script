@@ -1,0 +1,17 @@
+$CLI policies create-policy --json "$POLICY" > LOG.policy
+rm -f "$OUT_REQUESTS"
+
+trace $CLI policies get-policy CATALOG sales allow_read
+trace musterr $CLI policies get-policy SCHEMA sales.orders allow_read
+
+title "policies follow a catalog rename"
+$CLI catalogs update sales --new-name SalesData > LOG.rename
+trace $CLI policies get-policy CATALOG SalesData allow_read
+
+title "a recreated catalog has no policies"
+$CLI catalogs delete SalesData --force
+$CLI catalogs create SalesData > LOG.recreated
+trace musterr $CLI policies get-policy CATALOG SalesData allow_read
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/policies

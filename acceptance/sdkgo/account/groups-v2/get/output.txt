@@ -1,9 +1,9 @@
 
->>> [CLI] account groups-v2 get 1234
+>>> [CLI] account groups-v2 get [GROUP_ID]
 {
-  "displayName": "group",
+  "displayName": "analysts",
   "externalId": "ext-1",
-  "id": "1234",
+  "id": "[GROUP_ID]",
   "members": [
     {
       "$ref": "Users/100",
@@ -27,5 +27,5 @@
 >>> print_requests.py --get //accounts/
 {
   "method": "GET",
-  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups/1234"
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups/[GROUP_ID]"
 }

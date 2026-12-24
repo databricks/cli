@@ -1,0 +1,14 @@
+bundle:
+  name: debug-resource-header-$UNIQUE_NAME
+
+resources:
+  jobs:
+    foo:
+      name: foo-$UNIQUE_NAME
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+  schemas:
+    bar:
+      catalog_name: main
+      name: bar_$UNIQUE_NAME

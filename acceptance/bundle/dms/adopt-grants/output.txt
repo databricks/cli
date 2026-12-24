@@ -8,20 +8,20 @@ Created schemas.grants_schema
 Files: 4 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_state.py --no-dms
+>>> print_state.py --no-dms | jq '(.features // {}) | has("adoption_provenance")'
 false
 
->>> [CLI] grants update schema main.dms_adopt_grants_[UNIQUE_NAME] --json @seed_grants.rendered.json
+>>> [CLI] grants update schema "main.dms_adopt_grants_[UNIQUE_NAME]" --json @seed_grants.rendered.json > LOG.seed
 
 === Load service-backed state before adopting grants
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace import /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json --file .databricks/service-marker.json --format RAW --overwrite
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace import "/Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json" --file .databricks/service-marker.json --format RAW --overwrite
 
 === A failed fence upload stops before history staging and permission writes
 
->>> fault.py POST /api/2.0/workspace-files/import-file/**resources.json 400 0 1
+>>> fault.py 'POST /api/2.0/workspace-files/import-file/**resources.json' 400 0 1
 
->>> musterr [CLI] bundle deploy --auto-approve
+>>> musterr [CLI] bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py "Fault injected by test."
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -36,12 +36,12 @@ API message: Fault injected by test.
 
 Files: 9 uploaded, 0 deleted
 
->>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+>>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle | contains.py '!"method"'
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json --format RAW
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json" --format RAW | jq -e '(.features // {}) | has("adoption_provenance") | not'
 true
 
->>> [CLI] grants get schema main.dms_adopt_grants_[UNIQUE_NAME]
+>>> [CLI] grants get schema "main.dms_adopt_grants_[UNIQUE_NAME]" | grants_fields
 [
   {
     "principal": "[USERNAME]",
@@ -53,9 +53,9 @@ true
 
 === The remote fence is durable before staging an adoption
 
->>> fault.py POST /api/2.0/bundle/deployments/*/versions 400 0 1
+>>> fault.py 'POST /api/2.0/bundle/deployments/*/versions' 400 0 1
 
->>> musterr [CLI] bundle deploy --auto-approve
+>>> musterr [CLI] bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py "failed to create deployment version"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -73,19 +73,19 @@ Files: 9 uploaded, 0 deleted
 >>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle --summary
 POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions version_id=2
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json --format RAW
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json" --format RAW | jq -e '.features | has("adoption_provenance")'
 true
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json --format RAW
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json" --format RAW | jq '.serial'
 1
 
 === A failed first adoption keeps its fence when the final state upload fails
 
->>> fault.py POST /api/2.0/workspace-files/import-file/**resources.json 400 1 1
+>>> fault.py 'POST /api/2.0/workspace-files/import-file/**resources.json' 400 1 1
 
->>> fault.py PATCH /api/2.1/unity-catalog/permissions/** 400 0 1 INVALID_PARAMETER_VALUE
+>>> fault.py 'PATCH /api/2.1/unity-catalog/permissions/**' 400 0 1 INVALID_PARAMETER_VALUE
 
->>> musterr [CLI] bundle deploy --auto-approve
+>>> musterr [CLI] bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py "cannot update" "!Failed to record deployment history"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -148,7 +148,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
   }
 }
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations deployments/[DEPLOYMENT_ID]/versions/2 -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations "deployments/[DEPLOYMENT_ID]/versions/2" -o json | operation_fields
 [
   {
     "resource_key": "schemas.grants_schema.grants",
@@ -180,7 +180,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
   }
 ]
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 {
   "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
   "state": {
@@ -204,15 +204,15 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
   "adoption_pending": true
 }
 
->>> print_state.py --no-dms
+>>> print_state.py --no-dms | jq '.features | has("adoption_provenance")'
 true
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json --format RAW
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json" --format RAW | jq -e '.features | has("adoption_provenance")'
 true
 
 === Read the pending observation as service-backed state
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 {
   "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
   "state": {
@@ -256,7 +256,7 @@ Files: 9 uploaded, 0 deleted
 
 >>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 {
   "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
   "state": {
@@ -292,11 +292,11 @@ Error: this plan was created for a different set of state features than the targ
 
 === A repeated failed adoption keeps the freshest actual observation pending
 
->>> [CLI] grants update schema main.dms_adopt_grants_[UNIQUE_NAME] --json @seed_grants.rendered.json
+>>> [CLI] grants update schema "main.dms_adopt_grants_[UNIQUE_NAME]" --json @seed_grants.rendered.json > LOG.seed_retry
 
->>> fault.py PATCH /api/2.1/unity-catalog/permissions/** 400 0 1 INVALID_PARAMETER_VALUE
+>>> fault.py 'PATCH /api/2.1/unity-catalog/permissions/**' 400 0 1 INVALID_PARAMETER_VALUE
 
->>> musterr [CLI] bundle deploy --auto-approve
+>>> musterr [CLI] bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py "cannot update" "!Failed to record deployment history"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -313,7 +313,7 @@ API message: Fault injected by test.
 Files: 6 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations deployments/[DEPLOYMENT_ID]/versions/3 -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations "deployments/[DEPLOYMENT_ID]/versions/3" -o json | operation_fields
 [
   {
     "resource_key": "schemas.grants_schema.grants",
@@ -346,7 +346,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
   }
 ]
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 {
   "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
   "state": {
@@ -389,7 +389,7 @@ update schemas.grants_schema.grants
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
->>> plan_filter.py resources.schemas.grants_schema.grants
+>>> plan_filter.py resources.schemas.grants_schema.grants < plan.json
 {
   "id": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
   "depends_on": [
@@ -432,7 +432,11 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
   }
 }
 
->>> musterr [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy $(readplanarg plan.json) 2>&1 | contains.py \
+    "revoke CREATE_FUNCTION from [USERNAME]" \
+    "revoke CREATE_TABLE from [USERNAME]" \
+    "!revoke USE_SCHEMA" \
+    "!revoke ALL_PRIVILEGES"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -446,7 +450,7 @@ Files: 2 uploaded, 0 deleted
 
 >>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 {
   "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
   "state": {
@@ -473,7 +477,7 @@ Files: 2 uploaded, 0 deleted
 
 === Approved success clears pending ownership and records the actual write
 
->>> [CLI] bundle deploy --auto-approve
+>>> [CLI] bundle deploy --auto-approve $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -524,7 +528,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations deployments/[DEPLOYMENT_ID]/versions/4 -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations "deployments/[DEPLOYMENT_ID]/versions/4" -o json | operation_fields
 [
   {
     "resource_key": "schemas.grants_schema.grants",
@@ -554,7 +558,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   }
 ]
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 {
   "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
   "state": {
@@ -577,7 +581,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   ]
 }
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json --format RAW
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json" --format RAW | jq '.features | has("adoption_provenance")'
 false
 
 >>> [CLI] bundle plan
@@ -590,11 +594,11 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] grants update schema main.dms_adopt_grants_[UNIQUE_NAME] --json @seed_grants.rendered.json
+>>> [CLI] grants update schema "main.dms_adopt_grants_[UNIQUE_NAME]" --json @seed_grants.rendered.json > LOG.seed_detach
 
->>> fault.py PATCH /api/2.1/unity-catalog/permissions/** 400 0 1 INVALID_PARAMETER_VALUE
+>>> fault.py 'PATCH /api/2.1/unity-catalog/permissions/**' 400 0 1 INVALID_PARAMETER_VALUE
 
->>> musterr [CLI] bundle deploy --auto-approve
+>>> musterr [CLI] bundle deploy --auto-approve 2>&1 | contains.py "cannot update"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -610,7 +614,7 @@ API message: Fault injected by test.
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
->>> plan_filter.py resources.schemas.grants_schema.grants
+>>> plan_filter.py resources.schemas.grants_schema.grants < plan.json
 {
   "depends_on": [
     {
@@ -622,17 +626,17 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
   "state_only": true
 }
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //unity-catalog/permissions
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 null
 
->>> [CLI] grants get schema main.dms_adopt_grants_[UNIQUE_NAME]
+>>> [CLI] grants get schema "main.dms_adopt_grants_[UNIQUE_NAME]" | grants_fields
 [
   {
     "principal": "[USERNAME]",
@@ -645,9 +649,9 @@ null
 
 === Empty pending grants detach the observation without revoking grants
 
->>> fault.py PATCH /api/2.1/unity-catalog/permissions/** 400 0 1 INVALID_PARAMETER_VALUE
+>>> fault.py 'PATCH /api/2.1/unity-catalog/permissions/**' 400 0 1 INVALID_PARAMETER_VALUE
 
->>> musterr [CLI] bundle deploy --auto-approve
+>>> musterr [CLI] bundle deploy --auto-approve 2>&1 | contains.py "cannot update"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -663,10 +667,10 @@ API message: Fault injected by test.
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"].adoption_pending'
 true
 
->>> plan_filter.py resources.schemas.grants_schema.grants
+>>> plan_filter.py resources.schemas.grants_schema.grants < plan.json
 {
   "depends_on": [
     {
@@ -678,17 +682,17 @@ true
   "state_only": true
 }
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //unity-catalog/permissions
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 null
 
->>> [CLI] grants get schema main.dms_adopt_grants_[UNIQUE_NAME]
+>>> [CLI] grants get schema "main.dms_adopt_grants_[UNIQUE_NAME]" | grants_fields
 [
   {
     "principal": "[USERNAME]",
@@ -699,5 +703,5 @@ null
   }
 ]
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json --format RAW
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json" --format RAW | jq '.features | has("adoption_provenance")'
 false

@@ -1,0 +1,25 @@
+deploy() {
+    envsubst < databricks.yml.tmpl > databricks.yml
+    $CLI bundle deploy
+}
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+export DESCRIPTION=first
+trace deploy
+rm -f "$OUT_REQUESTS"
+
+# The edit sends the whole policy, so it is repeated after a cut-off response as after a 5xx.
+title "A policy edit whose response is cut off is repeated"
+export DESCRIPTION=second
+fault.py "POST /api/2.0/policies/clusters/edit" truncate 0 1
+trace deploy
+trace print_requests.py --get //policies/clusters/edit --del-field headers --del-field body --oneline
+rm -f "$OUT_REQUESTS"
+
+title "The next deploy has nothing to change"
+trace $CLI bundle plan

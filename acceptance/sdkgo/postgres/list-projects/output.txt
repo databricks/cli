@@ -1,0 +1,39 @@
+
+>>> [CLI] postgres list-projects --show-deleted --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "name": "projects/proj-1",
+    "project_id": "proj-1",
+    "uid": "[UUID][0]",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "name": "projects/proj-2",
+    "project_id": "proj-2",
+    "uid": "[UUID][1]",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects",
+  "q": {
+    "page_size": "1",
+    "show_deleted": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects",
+  "q": {
+    "page_size": "1",
+    "page_token": "1",
+    "show_deleted": "true"
+  }
+}

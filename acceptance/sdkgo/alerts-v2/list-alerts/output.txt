@@ -1,0 +1,165 @@
+
+>>> [CLI] alerts-v2 list-alerts
+[
+  {
+    "display_name": "Low orders",
+    "evaluation": {
+      "comparison_operator": "LESS_THAN",
+      "source": {
+        "name": "orders"
+      },
+      "threshold": {
+        "value": {
+          "double_value": 10
+        }
+      }
+    },
+    "id": "[UUID][0]",
+    "lifecycle_state": "ACTIVE",
+    "query_text": "SELECT 1 AS orders",
+    "schedule": {
+      "quartz_cron_schedule": "0 0 8 * * ?",
+      "timezone_id": "UTC"
+    },
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  },
+  {
+    "display_name": "Other",
+    "evaluation": {
+      "comparison_operator": "LESS_THAN",
+      "source": {
+        "name": "orders"
+      },
+      "threshold": {
+        "value": {
+          "double_value": 10
+        }
+      }
+    },
+    "id": "[UUID][1]",
+    "lifecycle_state": "ACTIVE",
+    "query_text": "SELECT 1 AS orders",
+    "schedule": {
+      "quartz_cron_schedule": "0 0 8 * * ?",
+      "timezone_id": "UTC"
+    },
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+]
+
+>>> [CLI] alerts-v2 list-alerts --page-size 1 -o json
+[
+  {
+    "display_name": "Low orders",
+    "evaluation": {
+      "comparison_operator": "LESS_THAN",
+      "source": {
+        "name": "orders"
+      },
+      "threshold": {
+        "value": {
+          "double_value": 10
+        }
+      }
+    },
+    "id": "[UUID][0]",
+    "lifecycle_state": "ACTIVE",
+    "query_text": "SELECT 1 AS orders",
+    "schedule": {
+      "quartz_cron_schedule": "0 0 8 * * ?",
+      "timezone_id": "UTC"
+    },
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  },
+  {
+    "display_name": "Other",
+    "evaluation": {
+      "comparison_operator": "LESS_THAN",
+      "source": {
+        "name": "orders"
+      },
+      "threshold": {
+        "value": {
+          "double_value": 10
+        }
+      }
+    },
+    "id": "[UUID][1]",
+    "lifecycle_state": "ACTIVE",
+    "query_text": "SELECT 1 AS orders",
+    "schedule": {
+      "quartz_cron_schedule": "0 0 8 * * ?",
+      "timezone_id": "UTC"
+    },
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+]
+
+>>> musterr [CLI] alerts-v2 list-alerts --page-token invalid
+Error: Invalid page_token
+
+=== the list omits trashed alerts
+
+>>> [CLI] alerts-v2 list-alerts -o json
+[
+  {
+    "display_name": "Other",
+    "evaluation": {
+      "comparison_operator": "LESS_THAN",
+      "source": {
+        "name": "orders"
+      },
+      "threshold": {
+        "value": {
+          "double_value": 10
+        }
+      }
+    },
+    "id": "[UUID][1]",
+    "lifecycle_state": "ACTIVE",
+    "query_text": "SELECT 1 AS orders",
+    "schedule": {
+      "quartz_cron_schedule": "0 0 8 * * ?",
+      "timezone_id": "UTC"
+    },
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //alerts
+{
+  "method": "GET",
+  "path": "/api/2.0/alerts"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/alerts",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/alerts",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/alerts",
+  "q": {
+    "page_token": "invalid"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/alerts/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/alerts"
+}

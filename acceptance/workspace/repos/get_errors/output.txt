@@ -1,5 +1,5 @@
 
->>> [CLI] repos get /Repos/me@databricks.com/doesnotexist -o json
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] repos get /Repos/me@databricks.com/doesnotexist -o json
 Error: failed to look up repo by path: Path (/Repos/me@databricks.com/doesnotexist) doesn't exist.
 
 >>> print_requests.py --get //repos //workspace/get-status

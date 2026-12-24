@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -85,10 +86,11 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 			"UpdateRegisteredModel Both new_name and name cannot be specified.")
 	}
 
-	if updateRequest.NewName != "" {
-		newFullName := existing.CatalogName + "." + existing.SchemaName + "." + strings.ToLower(updateRequest.NewName)
+	// Either field renames the model, so either can name a taken one.
+	if newName := cmp.Or(updateRequest.NewName, updateRequest.Name); newName != "" {
+		newFullName := existing.CatalogName + "." + existing.SchemaName + "." + strings.ToLower(newName)
 		if modelKey(newFullName) != modelKey(fullName) && s.routineOrModelExists(newFullName) {
-			return registeredModelAlreadyExists(updateRequest.NewName)
+			return registeredModelAlreadyExists(newName)
 		}
 	}
 
@@ -102,6 +104,10 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 
 	existing.UpdatedAt = nowMilli()
 	existing = s.moveRegisteredModel(fullName, existing)
+	// The grants API names a model as a function. A rename through new_name or name moves
+	// them, and an update that keeps the name leaves them in place.
+	s.moveGrants("function", fullName, existing.FullName)
+	s.changeModelMetadata(fullName, existing.FullName)
 	return Response{
 		Body: existing,
 	}
@@ -129,6 +135,33 @@ func (s *FakeWorkspace) moveRegisteredModel(oldFullName string, model catalog.Re
 	return model
 }
 
+func listRegisteredModels(req Request) any {
+	s := req.Workspace
+	defer s.LockUnlock()()
+
+	query := req.URL.Query()
+	cat, schema := query.Get("catalog_name"), query.Get("schema_name")
+	if (cat == "") != (schema == "") {
+		return invalidParameter("Specify catalog_name and schema_name together.")
+	}
+	page, next, invalid := pageUC(req, s.RegisteredModels,
+		func(m catalog.RegisteredModelInfo) bool {
+			return (cat == "" || inUCSchema(m.CatalogName, m.SchemaName, cat, schema)) &&
+				(!m.BrowseOnly || query.Get("include_browse") == "true")
+		})
+	if invalid != nil {
+		return *invalid
+	}
+	// UC includes aliases only on a get that requests them. List has no such option.
+	for i := range page {
+		page[i].Aliases = nil
+	}
+	return catalog.ListRegisteredModelsResponse{
+		RegisteredModels: page,
+		NextPageToken:    next,
+	}
+}
+
 // RegisteredModelsGet mirrors UC, which lists a model's aliases only when include_aliases is set.
 func (s *FakeWorkspace) RegisteredModelsGet(req Request, fullName string) Response {
 	defer s.LockUnlock()()
@@ -148,12 +181,16 @@ func (s *FakeWorkspace) RegisteredModelsGet(req Request, fullName string) Respon
 func (s *FakeWorkspace) RegisteredModelsDelete(fullName string) Response {
 	defer s.LockUnlock()()
 
-	if _, ok := s.RegisteredModels[modelKey(fullName)]; !ok {
+	model, ok := s.RegisteredModels[modelKey(fullName)]
+	if !ok {
 		return registeredModelNotFound(fullName)
 	}
 	delete(s.RegisteredModels, modelKey(fullName))
 	// The model's versions are deleted with it, so a model created later under the same name starts with none.
 	delete(s.RegisteredModelVersions, modelKey(fullName))
+	// So are its grants, which the grants API names as a function's.
+	delete(s.Grants, grantsKey("function", model.FullName))
+	s.changeModelMetadata(model.FullName, "")
 	return Response{}
 }
 

@@ -12,7 +12,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === Removing it from the list second_job shares would change second_job too, so the sync is partial
 
->>> jq {status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))} tmp.json
+>>> jq '{status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))}' tmp.json
 {
   "status": "partial",
   "skippedChanges": [
@@ -37,7 +37,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === The list is still left whole
 
->>> jq {status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))} tmp.json
+>>> jq '{status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))}' tmp.json
 {
   "status": "partial",
   "skippedChanges": [
@@ -62,7 +62,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === Removing the shared trigger would change fourth_job too, so the list is left whole, its own trigger too
 
->>> jq {status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))} tmp.json
+>>> jq '{status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))}' tmp.json
 {
   "status": "partial",
   "skippedChanges": [
@@ -97,7 +97,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === The end of the resource's triggers is not the end of the list, so it is left whole
 
->>> jq {status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))} tmp.json
+>>> jq '{status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))}' tmp.json
 {
   "status": "partial",
   "skippedChanges": [

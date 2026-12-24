@@ -1,8 +1,0 @@
-
->>> [CLI] access-control check-policy --json {"actor": {"actor_id": 42},"permission": "servicePrincipal/use", "resource": "accounts/abc-123/servicePrincipals/123", "consistency_token": {"value": "token"}, "authz_identity": "REQUEST_AUTHZ_IDENTITY_USER_CONTEXT"}
-{
-  "consistency_token": {
-    "value": "token"
-  },
-  "is_permitted": true
-}

@@ -1,0 +1,99 @@
+
+>>> [CLI] bundle deploy
+Bundle "select-remote-edit-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/select-remote-edit-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-remote-edit-[UNIQUE_NAME]/default/files...
+Created dashboards.my_dashboard
+Created jobs.my_job
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Edit the dashboard outside the bundle and change only the job in the configuration
+
+>>> update_file.py databricks.yml "job-" "renamed-job-"
+
+=== Deploying only the job is refused because of the dashboard
+
+>>> musterr [CLI] bundle deploy --select jobs.my_job
+Error: dashboard "my_dashboard" has been modified remotely
+  at resources.dashboards.my_dashboard
+  in databricks.yml:15:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+=== The same selection through a saved plan is deployed without --force
+
+>>> [CLI] bundle plan --select jobs.my_job -o json > plan.json
+Warning: dashboard "my_dashboard" has been modified remotely
+  at resources.dashboards.my_dashboard
+  in databricks.yml:15:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> [CLI] bundle deploy --plan plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-remote-edit-[UNIQUE_NAME]/default/files...
+Updated jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
+
+>>> [CLI] lakeview get "[DASHBOARD_ID]" | jq '[.serialized_dashboard | fromjson | .pages[].displayName]'
+[
+  "Edited in the UI"
+]
+
+=== With --force a fresh selected deploy goes through and the dashboard is left alone
+
+>>> update_file.py databricks.yml "renamed-job-" "again-renamed-job-"
+
+>>> [CLI] bundle deploy --select jobs.my_job --force
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-remote-edit-[UNIQUE_NAME]/default/files...
+Updated jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
+
+>>> [CLI] lakeview get "[DASHBOARD_ID]" | jq '[.serialized_dashboard | fromjson | .pages[].displayName]'
+[
+  "Edited in the UI"
+]
+
+>>> [CLI] bundle plan -q
+Warning: dashboard "my_dashboard" has been modified remotely
+  at resources.dashboards.my_dashboard
+  in databricks.yml:15:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+update dashboards.my_dashboard
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.dashboards.my_dashboard
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/select-remote-edit-[UNIQUE_NAME]/default
+
+Destroy: 2 deleted

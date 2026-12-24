@@ -8,13 +8,13 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Create a plan while cluster is running: deploy should resize
 
->>> jq -r .plan["resources.clusters.test_cluster"] | .action, .remote_state.state plan.json
+>>> jq -r '.plan["resources.clusters.test_cluster"] | .action, .remote_state.state' plan.json
 update
 RUNNING
 
 === Terminate the cluster before applying the saved plan
 
->>> [CLI] clusters get [CLUSTER_ID]
+>>> [CLI] clusters get "[CLUSTER_ID]" | jq '{cluster_name,num_workers,state}'
 {
   "cluster_name": "test-cluster-[UNIQUE_NAME]",
   "num_workers": 2,
@@ -53,7 +53,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Cluster should have new num_workers
 
->>> [CLI] clusters get [CLUSTER_ID]
+>>> [CLI] clusters get "[CLUSTER_ID]" | jq '{cluster_name,num_workers}'
 {
   "cluster_name": "test-cluster-[UNIQUE_NAME]",
   "num_workers": 3

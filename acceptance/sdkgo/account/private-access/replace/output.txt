@@ -12,7 +12,7 @@
 
 === replace with --json
 
->>> [CLI] account private-access replace pas-1 --json {"private_access_settings_name": "pas", "region": "us-west-2", "private_access_level": "ENDPOINT", "allowed_vpc_endpoint_ids": ["vpce-1", "vpce-2"]}
+>>> [CLI] account private-access replace pas-1 --json '{"private_access_settings_name": "pas", "region": "us-west-2", "private_access_level": "ENDPOINT", "allowed_vpc_endpoint_ids": ["vpce-1", "vpce-2"]}'
 {
   "account_id": "abc-123",
   "private_access_level": "ENDPOINT",
@@ -23,7 +23,7 @@
 
 === --json names another account_id and private_access_settings_id than the account and the argument
 
->>> [CLI] account private-access replace pas-1 --json {"account_id": "other-account", "private_access_settings_id": "pas-2", "private_access_settings_name": "pas", "region": "us-west-2"}
+>>> [CLI] account private-access replace pas-1 --json '{"account_id": "other-account", "private_access_settings_id": "pas-2", "private_access_settings_name": "pas", "region": "us-west-2"}'
 {
   "account_id": "abc-123",
   "private_access_level": "ENDPOINT",
@@ -34,7 +34,7 @@
 
 === an unknown field in --json warns
 
->>> [CLI] account private-access replace pas-1 --json {"private_access_settings_name": "pas", "region": "us-west-2", "not_a_field": true}
+>>> [CLI] account private-access replace pas-1 --json '{"private_access_settings_name": "pas", "region": "us-west-2", "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:65
 

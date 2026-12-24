@@ -19,7 +19,7 @@ OK: cluster created with wheel
 
 === Badness: wheel code changes but version does not, so redeploy does not reinstall it
 
->>> jq .plan["resources.clusters.mycluster"].action tmp.plan.json
+>>> jq '.plan["resources.clusters.mycluster"].action' tmp.plan.json
 "skip"
 
 OK: redeployed without reinstalling the changed wheel (known limitation)
