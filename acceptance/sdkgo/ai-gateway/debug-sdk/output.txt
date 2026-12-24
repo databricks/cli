@@ -1,5 +1,4 @@
 
 === Selected SDK
 
-=== Default SDK
-Using the legacy Go SDK for ai-gateway commands
+=== The default is the classic SDK
