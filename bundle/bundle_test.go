@@ -154,6 +154,32 @@ func TestBundleLocalStateDirOverride(t *testing.T) {
 	assert.Equal(t, filepath.Join(bundleTmpDir, "default"), cacheDir)
 }
 
+func TestSelectedConfigFileLocalStateDirOverride(t *testing.T) {
+	ctx := t.Context()
+	projectDir := t.TempDir()
+	bundleTmpDir := t.TempDir()
+	for _, name := range []string{"databricks.yml", "custom.json", "other.json"} {
+		require.NoError(t, os.WriteFile(filepath.Join(projectDir, name), nil, 0o644))
+	}
+	t.Setenv("DATABRICKS_BUNDLE_TMP", bundleTmpDir)
+
+	for _, tc := range []struct {
+		load     string
+		stateDir string
+	}{
+		{load: "databricks.yml", stateDir: filepath.Join(bundleTmpDir, "default")},
+		{load: "custom.json", stateDir: filepath.Join(bundleTmpDir, "bundle-custom.json", "default")},
+		{load: "other.json", stateDir: filepath.Join(bundleTmpDir, "bundle-other.json", "default")},
+	} {
+		t.Run(tc.load, func(t *testing.T) {
+			b, err := Load(ctx, filepath.Join(projectDir, tc.load))
+			require.NoError(t, err)
+			b.Config.Bundle.Target = "default"
+			assert.Equal(t, tc.stateDir, b.GetLocalStateDir(ctx))
+		})
+	}
+}
+
 func TestBundleMustLoadSuccess(t *testing.T) {
 	t.Setenv(env.RootVariable, "./tests/basic")
 	b, diags := mustLoad(t)

@@ -465,6 +465,9 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
 			".databricks",
 			b.CacheDirName(),
 		)
+	} else if b.SelectedConfigFile != "" {
+		// The same DATABRICKS_BUNDLE_TMP can be set for each entry file of a directory.
+		cacheDirName = filepath.Join(cacheDirName, b.CacheDirName())
 	}
 
 	// Fixed components of the result path.
