@@ -1,0 +1,1 @@
+Badness = "A ${resources...} reference in the name of a secret scope is never resolved: validate and plan accept it, the plan entry has no depends_on on the referenced job, and deploy creates a scope whose name is the text ${resources.jobs.foo.name}-scope. The scope should be named my-job-scope, as the same reference resolves in a job's name."

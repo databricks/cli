@@ -1,0 +1,67 @@
+
+>>> [CLI] bundle validate
+Name: secret-scope-name-ref
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/secret-scope-name-ref/default
+
+Validation OK!
+
+=== The job resolves the reference; the secret scope keeps it as text and has no depends_on
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.jobs.bar
+{
+  "depends_on": [
+    {
+      "node": "resources.jobs.foo",
+      "label": "${resources.jobs.foo.name}"
+    }
+  ],
+  "action": "create",
+  "new_state": {
+    "value": {
+      "deployment": {
+        "kind": "BUNDLE",
+        "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/secret-scope-name-ref/default/state/metadata.json"
+      },
+      "edit_mode": "UI_LOCKED",
+      "format": "MULTI_TASK",
+      "max_concurrent_runs": 1,
+      "name": "my-job-copy",
+      "queue": {
+        "enabled": true
+      }
+    }
+  }
+}
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.secret_scopes.scope
+{
+  "action": "create",
+  "new_state": {
+    "value": {
+      "scope": "${resources.jobs.foo.name}-scope"
+    }
+  }
+}
+
+=== Deploy creates a scope named with the unresolved reference
+
+>>> [CLI] bundle deploy
+Bundle "secret-scope-name-ref" path: /Workspace/Users/[USERNAME]/.bundle/secret-scope-name-ref/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/secret-scope-name-ref/default/files...
+Created jobs.bar
+Created jobs.foo
+Created secret_scopes.scope
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //secrets/scopes/create
+{
+  "method": "POST",
+  "path": "/api/2.0/secrets/scopes/create",
+  "body": {
+    "scope": "${resources.jobs.foo.name}-scope"
+  }
+}

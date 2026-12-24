@@ -1,0 +1,9 @@
+trace $CLI bundle validate
+
+title "The job resolves the reference; the secret scope keeps it as text and has no depends_on"
+trace $CLI bundle plan -o json | plan_filter.py resources.jobs.bar
+trace $CLI bundle plan -o json | plan_filter.py resources.secret_scopes.scope
+
+title "Deploy creates a scope named with the unresolved reference"
+trace $CLI bundle deploy
+trace print_requests.py //secrets/scopes/create
