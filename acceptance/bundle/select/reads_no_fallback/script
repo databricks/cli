@@ -19,3 +19,7 @@ title "A deletion of a UC resource: the whole bundle is planned, as only reads t
 grep -v REMOVE_VOLUME2 databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 trace $CLI bundle plan --select volumes.volume2
 trace print_requests.py --get --oneline --sort //unity-catalog
+
+title "The deletion is outside the closure of volume1, so selecting volume1 still reads only its closure"
+trace $CLI bundle plan --select volumes.volume1
+trace print_requests.py --get --oneline --sort //unity-catalog

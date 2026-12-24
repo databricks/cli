@@ -671,10 +671,14 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 // records, when that parent is renamed in this plan. A resource that can get that edge and whose
 // state records a parent outside the closure (it moved to another parent since the last deploy)
 // makes the whole bundle planned and filtered afterwards, as without this optimization. So does a
-// deletion of a UC resource: findInMovedParents adds edges from a resource in a parent renamed out of
+// deletion of a UC resource in the closure: findInMovedParents adds edges from a resource in a parent renamed out of
 // band to that parent, which only reads tell.
 func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deployplan.Plan, selected []string) (bool, error) {
-	for key, entry := range plan.Plan {
+	filtered := &deployplan.Plan{Plan: maps.Clone(plan.Plan)}
+	if err := filtered.FilterToSelected(ctx, selected); err != nil {
+		return false, err
+	}
+	for key, entry := range filtered.Plan {
 		if entry.Action != deployplan.Delete {
 			continue
 		}
@@ -685,13 +689,9 @@ func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deploypl
 		if config := adapter.ResourceConfig(); adapter.HasIDFromState() || len(config.ParentIDFields) > 0 || config.MovesWithParent {
 			// A deleted UC resource may have been renamed out of band, or be in a parent that was
 			// (see findInMovedParents): what goes with which delete is known only once every one of
-			// them is read, which may be outside the closure.
+			// them is read, which may be outside the closure. One outside the closure is not planned.
 			return false, nil
 		}
-	}
-	filtered := &deployplan.Plan{Plan: maps.Clone(plan.Plan)}
-	if err := filtered.FilterToSelected(ctx, selected); err != nil {
-		return false, err
 	}
 	for key, entry := range filtered.Plan {
 		if entry.Action == deployplan.Delete {

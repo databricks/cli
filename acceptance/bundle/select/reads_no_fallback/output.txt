@@ -34,6 +34,16 @@ Plan: 0 to add, 0 to change, 1 to delete, 0 unchanged, 4 not selected
 {"method": "GET", "path": "/api/2.1/unity-catalog/volumes/mycatalog.myschema1.myvolume1"}
 {"method": "GET", "path": "/api/2.1/unity-catalog/volumes/mycatalog.myschema1.myvolume2"}
 
+=== The deletion is outside the closure of volume1, so selecting volume1 still reads only its closure
+
+>>> [CLI] bundle plan --select volumes.volume1
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged, 2 not selected
+
+>>> print_requests.py --get --oneline --sort //unity-catalog
+{"method": "GET", "path": "/api/2.1/unity-catalog/catalogs/mycatalog"}
+{"method": "GET", "path": "/api/2.1/unity-catalog/schemas/mycatalog.myschema1"}
+{"method": "GET", "path": "/api/2.1/unity-catalog/volumes/mycatalog.myschema1.myvolume1"}
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.catalogs.catalog1
