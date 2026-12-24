@@ -757,14 +757,11 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 				Body:       []byte("INJECTED"),
 			}
 		} else {
-			recorded := fakeWorkspace.record(host, &request)
-			respAny := handler(request)
-			if respAny == nil && request.Context.Err() != nil {
-				recorded(EncodedResponse{})
+			var answered bool
+			resp, answered = s.runHandler(host, handler, request)
+			if !answered {
 				return
 			}
-			resp = normalizeResponse(s.t, respAny, s.CompactJSON && s.ResponseCallback == nil)
-			recorded(resp)
 		}
 		requestFaults.responded(recorded, resp)
 	}
@@ -794,6 +791,19 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 	}
 
 	s.writeResponse(w, &request, resp)
+}
+
+// runHandler runs handler and encodes its response. answered is false when the client canceled the
+// request and the handler gave up on it.
+func (s *Server) runHandler(host string, handler HandlerFunc, request Request) (resp EncodedResponse, answered bool) {
+	recorded := request.Workspace.record(host, &request)
+	// Deferred so that a handler that panics doesn't keep the recorder, and the workspace, locked.
+	defer func() { recorded(resp) }()
+	respAny := handler(request)
+	if respAny == nil && request.Context.Err() != nil {
+		return EncodedResponse{}, false
+	}
+	return normalizeResponse(s.t, respAny, s.CompactJSON && s.ResponseCallback == nil), true
 }
 
 func (s *Server) writeResponse(w http.ResponseWriter, request *Request, resp EncodedResponse) {

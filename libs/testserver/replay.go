@@ -118,8 +118,14 @@ func (s *FakeWorkspace) record(host string, request *Request) func(EncodedRespon
 
 // Replay rebuilds a recorded workspace on s from the first k requests of rec: it creates the
 // workspace with rec's seed and sends the requests, in order, through s's handlers in memory. s
-// must have the handlers and URL of the server that recorded rec, and no workspace for rec's
-// token yet. The workspace is recorded again, so it can be replayed in turn.
+// must have the handlers, URL and CompactJSON of the server that recorded rec, and no workspace for
+// rec's token yet. The workspace is recorded again, so it can be replayed in turn.
+//
+// What a recorded server keeps outside its workspaces is not replayed: presigned URL keys and SQL
+// statement ids are numbered across the server's workspaces, so a recording made on a server with
+// several workspaces may not replay. The OpenSSH encoding of the SSH tunnel host key takes a random
+// check number, and a request the client canceled is recorded without the answer the handler would
+// have given; a replay differs there too.
 //
 // Replay fails on the first request answered differently than when it was recorded, which is
 // where the fake stopped being deterministic.

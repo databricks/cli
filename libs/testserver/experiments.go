@@ -245,9 +245,11 @@ func (s *FakeWorkspace) setExperimentStage(id, stage string) Response {
 		return apiError(409, "RESOURCE_ALREADY_EXISTS", "Experiment already exists.")
 	}
 	exp.LifecycleStage = stage
+	// One time for all runs: taking it per run would hand times out in map order.
+	now := s.nowMilli()
 	for _, run := range s.mlflowRuns {
 		if run.Info.ExperimentId == id {
-			run.setStage(stage, s.nowMilli())
+			run.setStage(stage, now)
 		}
 	}
 	return Response{}
