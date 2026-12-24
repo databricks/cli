@@ -210,7 +210,7 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, selected []string) (*deployplan.Plan, error) {
 	b.StateDB.AssertOpenedForRead()
 
-	workers, err := parallelism(ctx)
+	workers, err := Parallelism(ctx)
 	if err != nil {
 		return nil, err
 	}

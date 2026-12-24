@@ -47,7 +47,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		logdiag.LogError(ctx, err)
 		return
 	}
-	workers, err := parallelism(ctx)
+	workers, err := Parallelism(ctx)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return

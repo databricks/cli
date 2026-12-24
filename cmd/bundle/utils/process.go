@@ -231,6 +231,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
+	// Plan and apply read it too, but deploy reaches them only after uploading the files, so a
+	// typo is rejected here before anything changes in the workspace.
+	if _, err := direct.Parallelism(ctx); err != nil {
+		return b, nil, err
+	}
+
 	// Initialization resolves variable references, so note them before it runs.
 	var references dynref.Snapshot
 	if opts.IncludeReferences {

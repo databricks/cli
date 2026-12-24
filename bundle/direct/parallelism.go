@@ -8,11 +8,11 @@ import (
 	bundleenv "github.com/databricks/cli/bundle/env"
 )
 
-// parallelism returns how many resources to plan and apply at once: defaultParallelism unless
+// Parallelism returns how many resources to plan and apply at once: defaultParallelism unless
 // DATABRICKS_BUNDLE_ENGINE_PARALLELISM is set. A malformed value is an error rather than a
 // fallback to the default: dagrun treats a non-positive pool as unlimited, so passing 0 through
 // would remove the limit the user meant to tighten.
-func parallelism(ctx context.Context) (int, error) {
+func Parallelism(ctx context.Context) (int, error) {
 	v, ok := bundleenv.EngineParallelism(ctx)
 	if !ok {
 		return defaultParallelism, nil

@@ -18,12 +18,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 >>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 musterr [CLI] bundle plan
 Error: invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="0": expected a positive integer
 
-
 >>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=two musterr [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="two": expected a positive integer
-
-Files: 0 uploaded, 0 deleted
 
 >>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

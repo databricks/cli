@@ -61,12 +61,13 @@ func TestParallelism(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := t.Context()
+			// An isolated environment, so a value exported in the shell doesn't leak into "unset".
+			ctx := env.WithEnv(t.Context(), map[string]string{})
 			if tc.set {
 				ctx = env.Set(ctx, bundleenv.EngineParallelismVariable, tc.value)
 			}
 
-			got, err := parallelism(ctx)
+			got, err := Parallelism(ctx)
 			if tc.wantErr != "" {
 				require.EqualError(t, err, tc.wantErr)
 				return
