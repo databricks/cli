@@ -7,28 +7,31 @@ FaultInjection = false
 # Exclusions name subtests (SUBTEST, <node>/<event>, the last event before the crash) where the
 # invariant fails, grouped per gap and resource type.
 
-# CLI gap. The process died after the backend applied an update and before the WAL recorded it.
-# The next deploy finds the backend already matching the config, so it plans nothing for the
-# resource, and the state keeps the values from before the update.
-EnvMatrixExclude.update_not_recorded_apps = [
+# Engine bug: an update that the backend applied but the WAL didn't record is never written to the
+# state. The process died between the update request and its WAL line. The next deploy finds the
+# backend already matching the config and plans skip, so the state keeps the values from before
+# the update for good. The fix plans update with state_only (ReasonRemoteAlreadySet), from the
+# engine PR that interrupted_update found this with; these rules go when that fix is in. Named so
+# they sort before dms_history_lost: with DMS=true these cuts hit both, and the skip names this one.
+EnvMatrixExclude.bug_stale_state_after_update_apps = [
   "SUBTEST=apps.*/write-apps-update",
 ]
-EnvMatrixExclude.update_not_recorded_genie_spaces = [
+EnvMatrixExclude.bug_stale_state_after_update_genie_spaces = [
   "SUBTEST=genie_spaces.*/write-genie-spaces",
 ]
-EnvMatrixExclude.update_not_recorded_jobs = [
+EnvMatrixExclude.bug_stale_state_after_update_jobs = [
   "SUBTEST=jobs.*/write-jobs-reset",
 ]
-EnvMatrixExclude.update_not_recorded_pipelines = [
+EnvMatrixExclude.bug_stale_state_after_update_pipelines = [
   "SUBTEST=pipelines.*/write-pipelines",
 ]
-EnvMatrixExclude.update_not_recorded_secrets = [
+EnvMatrixExclude.bug_stale_state_after_update_secrets = [
   "SUBTEST=secrets.*/write-unity-catalog-secrets",
 ]
-EnvMatrixExclude.update_not_recorded_sql_warehouses = [
+EnvMatrixExclude.bug_stale_state_after_update_sql_warehouses = [
   "SUBTEST=sql_warehouses.*/write-sql-warehouses-edit",
 ]
-EnvMatrixExclude.update_not_recorded_zero_ops_agents = [
+EnvMatrixExclude.bug_stale_state_after_update_zero_ops_agents = [
   "SUBTEST=zero_ops_agents.*/write-zero-ops-agents-notificationSubscription",
 ]
 
