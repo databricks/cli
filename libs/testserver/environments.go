@@ -42,7 +42,7 @@ func saveBaseEnvironment(req Request) any {
 		env.Filepath = input.Filepath
 		s.baseEnvironments[name] = env
 		return startOperation(s.environmentOperations, "operations/"+req.Vars["id"],
-			env, environmentMetadata)
+			env, false, environmentMetadata)
 	}
 
 	query := req.URL.Query()
@@ -75,7 +75,7 @@ func saveBaseEnvironment(req Request) any {
 	if requestID != "" {
 		s.environmentRequests[requestID] = operation
 	}
-	return startOperation(s.environmentOperations, operation, env, "")
+	return startOperation(s.environmentOperations, operation, env, true, "")
 }
 
 func refreshBaseEnvironment(req Request) any {
@@ -88,7 +88,7 @@ func refreshBaseEnvironment(req Request) any {
 		return resourceNotFound[environments.WorkspaceBaseEnvironment](name)
 	}
 	return startOperation(s.environmentOperations, "operations/"+req.Vars["id"],
-		env, environmentMetadata)
+		env, false, environmentMetadata)
 }
 
 func getEnvironmentOperation(req Request) any {

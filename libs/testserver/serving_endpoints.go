@@ -316,6 +316,11 @@ func endpointUpdating(endpoint serving.ServingEndpointDetailed) bool {
 	return endpoint.State != nil && endpoint.State.ConfigUpdate == serving.EndpointStateConfigUpdateInProgress
 }
 
+func servingEndpointNotFound(name string) Response {
+	return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+		fmt.Sprintf("Serving endpoint with name %s not found", name))
+}
+
 func (s *FakeWorkspace) ServingEndpointUpdate(req Request, name string) Response {
 	defer s.LockUnlock()()
 
@@ -330,8 +335,7 @@ func (s *FakeWorkspace) ServingEndpointUpdate(req Request, name string) Response
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
-			fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return servingEndpointNotFound(name)
 	}
 
 	// Convert config to output format
@@ -388,8 +392,7 @@ func (s *FakeWorkspace) ServingEndpointPutAiGateway(req Request, name string) Re
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
-			fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return servingEndpointNotFound(name)
 	}
 
 	// Update AI gateway config
@@ -427,8 +430,7 @@ func (s *FakeWorkspace) ServingEndpointUpdateNotifications(req Request, name str
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
-			fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return servingEndpointNotFound(name)
 	}
 
 	endpoint.EmailNotifications = updateReq.EmailNotifications
@@ -454,8 +456,7 @@ func (s *FakeWorkspace) ServingEndpointPatchTelemetryConfig(req Request, name st
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
-			fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return servingEndpointNotFound(name)
 	}
 
 	if endpointType, ok := telemetrySupported(endpoint); !ok {
@@ -493,8 +494,7 @@ func (s *FakeWorkspace) ServingEndpointPatchTags(req Request, name string) Respo
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
-			fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return servingEndpointNotFound(name)
 	}
 
 	// Build map of current tags
@@ -594,7 +594,7 @@ func putServingEndpointRateLimits(req Request) any {
 	name := req.Vars["name"]
 	endpoint, ok := s.ServingEndpoints[name]
 	if !ok {
-		return resourceNotFound[serving.ServingEndpointDetailed](name)
+		return servingEndpointNotFound(name)
 	}
 	// The fake exposes the deprecated rate limits through AI Gateway, the
 	// rate-limit configuration available on endpoint reads.

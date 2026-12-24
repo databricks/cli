@@ -11,7 +11,8 @@ type longRunningOperation struct {
 // Creates finish by the first poll. Other operations report progress once so
 // --no-wait can observe an operation that is still running.
 func startOperation(
-	operations map[string]longRunningOperation, name string, result any, metadataType string,
+	operations map[string]longRunningOperation, name string, result any,
+	doneOnFirstPoll bool, metadataType string,
 ) Response {
 	op := longRunningOperation{Name: name}
 	if metadataType != "" {
@@ -19,7 +20,7 @@ func startOperation(
 	}
 	operations[name] = longRunningOperation{
 		Name:     name,
-		Done:     metadataType == "",
+		Done:     doneOnFirstPoll,
 		Metadata: op.Metadata,
 		Response: result,
 	}
