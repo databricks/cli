@@ -1,27 +1,22 @@
-# The recorded workspaces, their replay and the in-memory WAL need the fake server and the
-# in-process CLI, so this suite runs locally only.
+# Recording, replay and the in-memory WAL need the fake server and the in-process CLI.
 Cloud = false
-# The suite makes its own crashes; a fault on top would fail the reference deploy.
+# A fault would fail the reference deploy.
 FaultInjection = false
 # Deployment history (DMS) is out of scope for crash tests for now.
 EnvMatrix.DMS = [""]
 
-# Exclusions name subtests (SUBTEST, <node>/<event>, the last event before the crash) where the
-# invariant fails, grouped per gap and resource type.
+# SUBTEST is <node>/<event>, the event before the crash.
 
-# CLI gap. The process died after the backend applied a create and before the WAL recorded it.
-# The next deploy doesn't know about the resource and creates it again: it leaves a duplicate
-# behind, or fails because the name is taken. Requests that finish the create, such as a publish,
-# come before the WAL line too, so a crash after them has the same effect.
+# Bug: the process died after the backend applied a create and before its WAL line. The next deploy
+# doesn't know the resource and creates it again: a duplicate, or "already exists". Requests that
+# finish a create (a publish, a thumbnail upload, a follow-up update) come before the WAL line too.
 EnvMatrixExclude.create_not_recorded_alerts = [
   "SUBTEST=alerts.*/write-alerts"
 ]
-# apps: also after the thumbnail upload that finishes the create.
 EnvMatrixExclude.create_not_recorded_apps = [
   "SUBTEST=apps.*/write-apps",
   "SUBTEST=apps.*/write-apps-thumbnail"
 ]
-# catalogs: also after the update that sets the fields the create can't.
 EnvMatrixExclude.create_not_recorded_catalogs = [
   "SUBTEST=catalogs.*/write-unity-catalog-catalogs",
   "SUBTEST=catalogs.*/write-unity-catalog-catalogs-patch"
@@ -32,7 +27,6 @@ EnvMatrixExclude.create_not_recorded_cluster_policies = [
 EnvMatrixExclude.create_not_recorded_clusters = [
   "SUBTEST=clusters.*/write-clusters-create"
 ]
-# dashboards: also after the publish that finishes the create.
 EnvMatrixExclude.create_not_recorded_dashboards = [
   "SUBTEST=dashboards.*/write-lakeview-dashboards",
   "SUBTEST=dashboards.*/write-lakeview-dashboards-published"
@@ -64,7 +58,7 @@ EnvMatrixExclude.create_not_recorded_genie_spaces = [
 EnvMatrixExclude.create_not_recorded_instance_pools = [
   "SUBTEST=instance_pools.*/write-instance-pools-create"
 ]
-# job runs: the run was started: the next deploy starts a second one.
+# job_runs: the next deploy starts a second run.
 EnvMatrixExclude.create_not_recorded_job_runs = [
   "SUBTEST=job_runs.*/write-jobs-run-now"
 ]
@@ -101,7 +95,6 @@ EnvMatrixExclude.create_not_recorded_postgres_catalogs = [
 EnvMatrixExclude.create_not_recorded_postgres_data_apis = [
   "SUBTEST=postgres_data_apis.*/write-postgres-projects-branches-production-databases-data-api"
 ]
-# postgres databases: on the default branch and on a bundle branch.
 EnvMatrixExclude.create_not_recorded_postgres_databases = [
   "SUBTEST=postgres_databases.*/write-postgres-projects-branches-databases",
   "SUBTEST=postgres_databases.*/write-postgres-projects-branches-production-databases"
@@ -112,7 +105,6 @@ EnvMatrixExclude.create_not_recorded_postgres_endpoints = [
 EnvMatrixExclude.create_not_recorded_postgres_projects = [
   "SUBTEST=postgres_projects.*/write-postgres-projects"
 ]
-# postgres roles: on the default branch and on a bundle branch.
 EnvMatrixExclude.create_not_recorded_postgres_roles = [
   "SUBTEST=postgres_roles.*/write-postgres-projects-branches-production-roles",
   "SUBTEST=postgres_roles.*/write-postgres-projects-branches-roles"
@@ -141,18 +133,13 @@ EnvMatrixExclude.create_not_recorded_vector_search_endpoints = [
 EnvMatrixExclude.create_not_recorded_vector_search_indexes = [
   "SUBTEST=vector_search_indexes.*/write-vector-search-indexes"
 ]
-# zero ops agents: also after the notification subscription that finishes the create.
 EnvMatrixExclude.create_not_recorded_zero_ops_agents = [
   "SUBTEST=zero_ops_agents.*/write-zero-ops-agents",
   "SUBTEST=zero_ops_agents.*/write-zero-ops-agents-notificationSubscription"
 ]
 
-# Skipped for speed, not a known gap. The deploy of job_run waits for the run, so repeating it at
-# every cut is slow. The rule drops the cuts after the deploy's own events (file uploads, the lock,
-# the WAL header and the state writes), which the other configs cover. It keeps the cuts after
-# the events of its nodes. A cut is named after the event before it, so the rule also drops the
-# cut between a deploy event and a node's first event. A crash there leaves the node untouched,
-# which the other configs cover too.
+# For speed, not a gap: job_run's deploy waits for the run. Drops its cuts after the deploy's own
+# events, which the other configs cover, including the cut just before its first node event.
 EnvMatrixExclude.slow_deploy_cuts_job_run = [
   "INPUT_CONFIG=job_run.yml.tmpl",
   "SUBTEST=deploy/*",

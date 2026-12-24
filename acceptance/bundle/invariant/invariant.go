@@ -88,18 +88,16 @@ type Variant interface {
 	// UseNewWorkspace points the commands that follow at a new, empty workspace of the fake
 	// server. Only on the fake server.
 	UseNewWorkspace()
-	// InProcess reports whether the CLI under test runs in the test process against the in-memory
-	// fake server: not on cloud, and without -clipath or -useversion.
+	// InProcess reports whether the CLI runs in the test process against the in-memory fake
+	// server: not on cloud, no -clipath or -useversion.
 	InProcess() bool
-	// RecordNewWorkspace points the commands that follow at a new workspace on a new in-memory
-	// fake server, and returns it. The workspace is deterministic and records every request it
-	// handles (testserver.Server.RecordWorkspaces). Only with the in-process CLI on the fake
-	// server.
+	// RecordNewWorkspace points the commands that follow at a new deterministic, recorded
+	// workspace on a new in-memory fake server (testserver.Server.RecordWorkspaces).
 	RecordNewWorkspace() *testserver.FakeWorkspace
-	// UseReplayedWorkspace points the commands that follow at a new in-memory fake server on which
-	// the first k requests of rec are replayed (testserver.Server.Replay).
+	// UseReplayedWorkspace points the commands that follow at a new in-memory fake server with the
+	// first k requests of rec replayed (testserver.Server.Replay).
 	UseReplayedWorkspace(rec testserver.Recording, k int)
-	// SetWALStore makes the in-process CLI keep its WAL in store for the commands that follow.
+	// SetWALStore makes the commands that follow keep their WAL in store.
 	SetWALStore(store dstate.WALStore)
 
 	// CLI293 returns the path to the downloaded CLI v0.293.0 binary.

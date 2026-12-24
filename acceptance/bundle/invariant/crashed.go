@@ -22,46 +22,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// CrashedCreate is the crashed_create suite. It checks that a deploy whose CLI process dies at any
-// point is finished by the next deploy: the backend and the direct engine state end the same as
-// after a deploy that nothing interrupted.
+// CrashedCreate checks that when the CLI process dies at any point of a deploy, the next deploy
+// finishes it: the backend and the direct engine state end as after an uninterrupted deploy.
 //
-// The suite runs one reference deploy of the config from nothing, in a workspace that records
-// every request (Variant.RecordNewWorkspace), with the WAL in memory. Resources are deployed one at
-// a time (DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 in the suites' test.toml), so the deploy does
-// things in the same order in every run, except that files upload concurrently. The deploy's
-// timeline is what it did, in order:
-//   - writes: the requests other than GET and HEAD, which may change the backend;
-//   - WAL changes: each line appended to the WAL, and the WAL's removal when the deploy finishes
-//     the state.
+// One reference deploy runs in a recorded workspace with the WAL in memory. With
+// DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 it does things in the same order in every run, except for
+// concurrent file uploads. Its timeline is its writes (requests other than GET and HEAD) and its
+// WAL changes (each appended line, and the WAL's removal in Finalize), in order.
 //
-// The process can die between any two of these events. For each such cut, a subtest rebuilds
-// what a process that died there leaves behind and deploys again:
-//   - the backend is the recording replayed up to the cut, reads included
-//     (Variant.UseReplayedWorkspace);
-//   - the WAL holds what was appended before the cut;
-//   - the bundle's local files under .databricks are as they were at the cut. Until Finalize, the
-//     state file is the one from before the deploy. Finalize saves the new state and then removes
-//     the WAL, so the cut before deploy/wal-remove has both the new state file and the whole WAL.
+// For each cut between two events, a subtest rebuilds what the dead process left, on a new fake
+// server: the recording replayed up to the cut, reads included; the WAL lines written so far; and
+// .databricks as it was at the cut. Finalize saves the new state before it removes the WAL, so the
+// cut before deploy/wal-remove has both. The subtest deploys with --force-lock (the dead process
+// still holds the lock) and compares the end with the reference (assertSameEnd).
 //
-// The deploy after the crash passes --force-lock: the dead process still holds the deploy lock,
-// and taking it over is what the user does then. Its end, the backend and the direct engine state,
-// must be the same as the reference's (assertSameEnd).
-//
-// A subtest is named after the last event before its cut, <node>/<event>, for example
-// jobs.foo/write-jobs-create or jobs.foo/wal-1:
-//   - <node> is the key of the bundle node the event belongs to, without "resources.", or
-//     "deploy" for what belongs to no node: the lock, file sync, state and metadata uploads, the
-//     WAL's header and its removal.
-//   - <event> is write-<request> for a write, named as stepName names it, and wal-<n> for the
-//     node's n-th WAL line. A name that repeats within a node gets the method or a number
-//     (uniqueStepName).
-//
-// The cut before the first event is deploy/start. EnvMatrixExclude names a subtest as
-// SUBTEST=<its name>, and the value may be a pattern, such as SUBTEST=jobs.*/write-jobs-create.
-//
-// Everything stays in the test's process and memory: the CLI, the fake servers and the WAL. Each
-// cut gets a new fake server, so the subtests don't affect each other.
+// A subtest is named <node>/<event> after the event before its cut: jobs.foo/write-jobs-create
+// (stepName of the request) or jobs.foo/wal-1 (the node's first WAL line). Events of no node (the
+// lock, file sync, state uploads, the WAL's header and removal) are deploy/<event>, and the first
+// cut is deploy/start. EnvMatrixExclude names subtests as SUBTEST=<pattern>.
 func CrashedCreate(v Variant) {
 	t := v.T()
 	if !v.InProcess() {
@@ -95,8 +73,6 @@ func CrashedCreate(v Variant) {
 	restoreLocalFiles(v, timeline.endFiles)
 }
 
-// runAfterCrash rebuilds what a deploy that died at c left behind, deploys again and compares the
-// end with reference.
 func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *end) {
 	t := v.T()
 	v.UseReplayedWorkspace(rec, c.requests)
@@ -117,7 +93,7 @@ func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *e
 	assertSameEnd(t, reference, got)
 }
 
-// timeline is the reference deploy's events, in order, and what the cuts between them need.
+// timeline is the reference deploy's events, in order.
 type timeline struct {
 	recording testserver.Recording
 	events    []timelineEvent
@@ -131,24 +107,24 @@ type timelineEvent struct {
 	requests int
 	// wal is the WAL change of a WAL event, nil for a write.
 	wal *walChange
-	// files are the local files when the event was about to happen.
+	// files are the local files just before the event.
 	files map[string][]byte
 }
 
-// walChange is a change to the WAL file at path: appending data, or its removal.
+// walChange appends data to the WAL at path, or removes it.
 type walChange struct {
 	path   string
 	data   []byte
 	remove bool
 }
 
-// crashCut is what a deploy that died between two events leaves behind.
+// crashCut is what a process that died between two events left.
 type crashCut struct {
-	// name is the subtest name: the name of the last event before the cut.
+	// name is the name of the event before the cut.
 	name string
 	// requests is how many of the recording's requests the backend handled.
 	requests int
-	// wal holds the WAL files by path.
+	// wal holds the WALs by path.
 	wal   map[string][]byte
 	files map[string][]byte
 }
@@ -195,9 +171,9 @@ func recordTimeline(v Variant, ws *testserver.FakeWorkspace) *timeline {
 		}
 	}
 	require.Lenf(t, r.writeFiles, len(writes), "the workspace recorded another number of writes than the deploy sent:\n%s", formatRequests(tl.recording.Requests[start:]))
-	// The interceptor sees concurrent writes, such as file uploads, in another order than the
-	// workspace handled them, so a write can get the snapshot of one next to it. The local files
-	// don't change while files upload, so those snapshots are the same.
+	// Concurrent writes (file uploads) reach the interceptor in another order than the workspace
+	// handled them, so a write may get a neighbor's snapshot. The local files don't change while
+	// files upload, so the snapshots are equal.
 	for i := range writes {
 		writes[i].files = r.writeFiles[i]
 	}
@@ -209,7 +185,6 @@ func recordTimeline(v Variant, ws *testserver.FakeWorkspace) *timeline {
 	return tl
 }
 
-// nameEvents names the events: see CrashedCreate.
 func (tl *timeline) nameEvents(normalize func(string) string) {
 	names := map[string]map[string]bool{}
 	walLines := map[string]int{}
@@ -245,9 +220,9 @@ func (tl *timeline) nameEvents(normalize func(string) string) {
 	}
 }
 
-// writeName names a write after its request, as stepName does. A file the deploy writes into the
-// bundle's workspace dir is named by its path there instead, such as write-file-state-deploy.lock:
-// the files are uploaded concurrently, so only their names tell them apart in every run.
+// writeName names a write by stepName, except a file written into the bundle's workspace dir, which
+// is named by its path there (write-file-state-deploy.lock): files upload concurrently, so only
+// their names identify them across runs.
 func writeName(path string, normalize func(string) string) string {
 	if strings.HasPrefix(path, "/api/2.0/workspace-files/import-file/") {
 		if _, file, ok := strings.Cut(path, "/.bundle/"); ok {
@@ -272,9 +247,8 @@ func isWrite(r testserver.RecordedRequest) bool {
 	return r.Method != http.MethodGet && r.Method != http.MethodHead
 }
 
-// timelineRecorder notes the reference deploy's events as they happen, with the local files at
-// that moment. It is the testserver.RequestInterceptor that sees each write before the backend
-// handles it.
+// timelineRecorder notes each event of the reference deploy with the local files just before it.
+// As the RequestInterceptor it sees each write before the backend handles it.
 type timelineRecorder struct {
 	mu sync.Mutex
 	v  Variant
@@ -296,8 +270,8 @@ func (r *timelineRecorder) FaultKind(req testserver.RecordedRequest) string {
 	return ""
 }
 
-// dedupe returns the previous snapshot if files equals it, so that the events between two
-// changes of the local files share one copy. Callers must hold r.mu.
+// dedupe returns the previous snapshot if files equals it, so events share one copy until the local
+// files change. Callers must hold r.mu.
 func (r *timelineRecorder) dedupe(files map[string][]byte) map[string][]byte {
 	if r.last != nil && maps.EqualFunc(files, r.last, bytes.Equal) {
 		return r.last
@@ -316,7 +290,7 @@ func (r *timelineRecorder) noteWAL(change walChange) {
 	r.walEvents = append(r.walEvents, timelineEvent{requests: requests, wal: &change, files: r.dedupe(files)})
 }
 
-// recordingWALStore tells recorder about every change to the WALs it keeps.
+// recordingWALStore reports every WAL change to recorder.
 type recordingWALStore struct {
 	dstate.WALStore
 	recorder *timelineRecorder
@@ -335,8 +309,7 @@ func (s *recordingWALStore) Remove(path string) error {
 	return s.WALStore.Remove(path)
 }
 
-// WriteFile replaces a WAL, which only WAL recovery does, for a corrupted one: a deploy from
-// nothing has none.
+// WriteFile is how WAL recovery replaces a corrupted WAL; a deploy from nothing has none to recover.
 func (s *recordingWALStore) WriteFile(path string, _ []byte) error {
 	return fmt.Errorf("the crashed_create suite does not expect the deploy to replace %s", path)
 }
@@ -356,7 +329,7 @@ func localFilesDir(v Variant) string {
 	return filepath.Join(v.TmpDir(), ".databricks")
 }
 
-// snapshotLocalFiles returns the files under the bundle's .databricks dir, by path relative to it.
+// snapshotLocalFiles returns the files under .databricks by relative path.
 func snapshotLocalFiles(v Variant) map[string][]byte {
 	dir := localFilesDir(v)
 	files := map[string][]byte{}
@@ -369,9 +342,7 @@ func snapshotLocalFiles(v Variant) map[string][]byte {
 			return err
 		}
 		data, err := os.ReadFile(path)
-		// The state save writes a temp file and renames it into place, so a file listed a moment
-		// ago may be gone: the walk then sees it under its final name, or the snapshot is from
-		// before the save.
+		// The state save renames a temp file into place, so a listed file may be gone by now.
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}

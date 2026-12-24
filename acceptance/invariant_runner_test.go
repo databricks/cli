@@ -889,8 +889,8 @@ func (vr *variantRun) SetWALStore(store dstate.WALStore) {
 	vr.ctx = dstate.WithWALStore(vr.ctx, store)
 }
 
-// newPrivateServer returns a new in-memory fake server set up like the shared one, so a replay on
-// it answers as the server that recorded the workspace did.
+// newPrivateServer returns an in-memory fake server set up like the shared one, so a replay on it
+// answers as the recording server did.
 func (vr *variantRun) newPrivateServer() *testserver.Server {
 	vr.t.Helper()
 	require.NotNil(vr.t, vr.server, "a private server needs the fake server")
