@@ -133,7 +133,7 @@ func (s *FakeWorkspace) NotificationDestinationCreate(req Request) Response {
 	defer s.LockUnlock()()
 
 	destination := settings.NotificationDestination{
-		Id:              nextUUID(),
+		Id:              s.nextUUID(),
 		DisplayName:     request.DisplayName,
 		DestinationType: destinationType,
 		Config:          request.Config,
