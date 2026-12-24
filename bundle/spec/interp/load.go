@@ -111,11 +111,12 @@ func includesOK(dir string, entries []string) bool {
 	return true
 }
 
-// includeMatches are the files an include entry names: the file itself, or the sorted glob matches
-// of a pattern, once each (the same rule as includeFiles in the typed engine).
+// includeMatches are the files an include entry names: the file itself for a name with no glob
+// character, or the sorted glob matches of a pattern, once each (match_entry; the same rule as
+// includeFiles in the typed engine).
 func includeMatches(dir, entry string) []string {
 	full := filepath.Join(dir, entry)
-	if fi, err := os.Stat(full); err == nil && !fi.IsDir() {
+	if fi, err := os.Stat(full); err == nil && !fi.IsDir() && !strings.ContainsAny(entry, "*?[") {
 		return []string{full}
 	}
 	m, _ := filepath.Glob(full)

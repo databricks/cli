@@ -486,7 +486,6 @@ func expandBraces(h string) []string {
 var skipTexts = []struct{ text, reason string }{
 	{"permissions.exists(p, p.group_name", "permissions.exists: a macro over the root permissions list (a list of objects) is not compiled"},
 	{"is_present(environments@userconfig)", "both environments and targets set: checked by runAliases, with the alias fold of environments"},
-	{"glob_in(bundle_root, value) == match_entry", "Δ41 W: list equality of the two match lists is not compiled; a literal name with glob characters is not reported"},
 	{"!has_ref(read(", "has_ref of a file's content (an alert file with a reference) is not compiled"},
 	{"file_resources(f)", "R: the resources an included file defines (file_resources) need the files decoded per kind; not compiled"},
 }

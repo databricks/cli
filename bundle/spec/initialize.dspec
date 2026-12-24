@@ -144,7 +144,6 @@ L4  include: root file only; entries of included files are not expanded (formal 
 include[*]
   check     file_of(value) != root_file || !is_abs(value)                                        E {value}: includes must be relative paths   path: none   location: none
   check     file_of(value) != root_file || is_glob(value) || len(match_entry(bundle_root, value)) > 0  E {value} defined in 'include' section does not match any files   path: none   location: none
-  check     file_of(value) != root_file || !(is_glob(value) && stat(bundle_root + "/" + value) == "file") || glob_in(bundle_root, value) == match_entry(bundle_root, value)  W  a file with this exact name is loaded; Go reads the name as a pattern   Δ41
 # process_root_includes.go:87-90: the error of filepath.Glob
   check     file_of(value) != root_file || valid_glob(value)                                     E syntax error in pattern   path: none   location: none
 # L4 R (Go validateSingleResourceDefined, process_include.go): a file named *.<type>.yml|yaml holds only
@@ -995,7 +994,7 @@ pipelines.*.development
 # by one library per file its path matches as a pattern, in the order of the matches, wheels of one distribution
 # reduced to the latest; the path of each is the match relative to the folder the path was written in. No match, a
 # path that is not local, or no path: the library is kept as written (the path checks report a missing file). Go only
-# globs: a literal name with pattern characters is a pattern here too (no Δ41 for a library). The generated elements
+# globs: a literal name with pattern characters is a pattern, as an include entry is. The generated elements
 # then get the rules of an element (path translation, checks).
 pipelines.*.libraries
   expand    value.flat_map(l, lib_expand(l))
@@ -1737,8 +1736,9 @@ escape_glob(s)      = replace(replace(replace(replace(s, "\[", "[[]"), "\\", "[\
 #   escape_glob("a[1]*") = "a[[]1]" followed by "[*]"    escape_glob("a^b]") = "a^b]"
 # glob_in(dir, p): the files matching p under the literal folder dir, sorted, as absolute paths; p is relative to dir
 glob_in(dir, p)     = sort(glob(escape_glob(dir) + "/" + p))
-# the file dir/e when it exists as a file (a literal name is not a pattern), else glob_in(dir, e)
-match_entry(dir, e) = stat(dir + "/" + e) == "file" ? [abs(dir + "/" + e)] : glob_in(dir, e)
+# the file dir/e when e has no glob character and names a file, else glob_in(dir, e): an entry with one is a
+# pattern, even where a file has its name (Go filepath.Glob; acceptance bundle/spec/include_literal_file_with_brackets)
+match_entry(dir, e) = !is_glob(e) && stat(dir + "/" + e) == "file" ? [abs(dir + "/" + e)] : glob_in(dir, e)
 #   the literal path is cleaned as the Go Rel of its match is (process_root_includes.go); a "./" in e is removed
 
 # the references of a pipeline's run_as default: the top-level run_as is read as written (Go sees it after defaults)

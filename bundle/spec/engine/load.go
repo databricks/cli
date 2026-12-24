@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/databricks/cli/bundle/config"
@@ -255,7 +256,8 @@ func findRoot(bundleRoot string) (string, error) {
 }
 
 // includeFiles are the files the include patterns name, sorted per pattern, each file once, in
-// pattern order (spec L4). A literal name that exists is taken as written.
+// pattern order (spec L4). A name with no glob character that names a file is taken as written; any
+// other is a pattern, also where a file has its name, as Go's filepath.Glob reads it.
 func includeFiles(bundleRoot string, patterns []string) []string {
 	var out []string
 	// The root file is loaded once, also when a pattern matches it: the old loader starts its list
@@ -267,7 +269,7 @@ func includeFiles(bundleRoot string, patterns []string) []string {
 	for _, pat := range patterns {
 		full := filepath.Join(bundleRoot, pat)
 		var matches []string
-		if fi, err := os.Stat(full); err == nil && !fi.IsDir() {
+		if fi, err := os.Stat(full); err == nil && !fi.IsDir() && !strings.ContainsAny(pat, "*?[") {
 			matches = []string{full}
 		} else {
 			matches, _ = filepath.Glob(full)

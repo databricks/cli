@@ -54,8 +54,6 @@ var expectedDiffs = []expectedDiff{
 	{marker: "Δ21", compat: "C4", reason: "two apps with one source code path are an error"},
 	{marker: "Δ21", old: appsWithoutPath, compat: "C1", reason: "apps that write no source code path (a git source) do not share one; Go compares their empty paths"},
 	{marker: "Δ23", compat: "C3", reason: "a permission entry with several principals keeps the first, with a warning"},
-	{marker: "Δ41", compat: "C3", reason: "an include entry that names a file with glob characters loads that file, with a warning"},
-	{marker: "Δ41", config: extraInNew, reported: true, compat: "C2", reason: "the file such an entry names is loaded: what it defines is in the new config only"},
 	{marker: "Δ46", old: upperCaseExtension, compat: "C1", reason: "an included file with its extension in upper case is loaded; Go rejects it"},
 	{marker: "Δ52", config: keptReference, compat: "C2", reason: "a reference past the end of a list or through a null stays as written; Go then leaves every other reference of that pass unresolved too, the spec resolves them"},
 	{marker: "Δ54", old: timeConversion, compat: "C1", reason: "a timestamp in a complex variable is a value; Go fails to convert it back from its typed config"},
@@ -126,11 +124,6 @@ func expectedOld(o diag.Diagnostic, nw engine.Diagnostics, newCfg any, marks map
 		}
 	}
 	return nil
-}
-
-// extraInNew is the config difference of Δ41: a value only the new side has.
-func extraInNew(d diff) bool {
-	return strings.HasPrefix(d.Class, "extra in new at ")
 }
 
 // timeConversion is the old diagnostic of Δ54: Go's internal error for a time value.

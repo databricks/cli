@@ -25,7 +25,6 @@ include#check#1
 include#check#2
 include#check#3
 include[*]#check#3
-include[*]#check#4
 job_runs.*.lifecycle.triggers[*]#check#1
 job_runs.*.lifecycle.triggers[*]#check#2
 job_runs.*.lifecycle.triggers[*]#check#3
