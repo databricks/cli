@@ -10,7 +10,6 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
-	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
@@ -132,42 +131,19 @@ type MissingReferenceTarget struct {
 // The plan rejects all of them when one of them fails it (see [MissingReferenceTarget.FailsPlan]);
 // otherwise [deployplan.Plan.CheckReferencesToDeleted] rejects the ones that stay in the plan after
 // --select.
-func FindMissingReferenceTargets(configRoot *config.Root, plan *deployplan.Plan) (result []MissingReferenceTarget, err error) {
+func FindMissingReferenceTargets(configRoot *config.Root, plan *deployplan.Plan) []MissingReferenceTarget {
 	found, _ := findReferenceTargetErrors(configRoot, plan)
-	if len(found) == 0 {
-		return nil, nil
-	}
 
-	adapters, err := dresources.InitAll(nil)
-	if err != nil {
-		return nil, err
-	}
-
+	var result []MissingReferenceTarget
 	for _, f := range found {
 		target := plan.Plan[f.Dep.Node]
 		deleted := target != nil && target.Action == deployplan.Delete
 		id := isIDReference(f.Dep.Label)
 		n := len(result)
-		adapter := adapters[config.GetResourceTypeFromKey(f.Node)]
-		if adapter != nil {
-			// An error here is the plan's to report.
-			_ = walkReferences(configRoot.Value(), f.Node, adapter.StateType(), func(path dyn.Path, _ *structpath.PathNode, v dyn.Value, ref dynvar.Ref) {
-				for _, target := range ref.References() {
-					if "${"+target+"}" == f.Dep.Label {
-						result = append(result, MissingReferenceTarget{Node: f.Node, Target: f.Dep.Node, Value: v, Path: path, ID: id, Deleted: deleted, Err: f.Err})
-						return
-					}
-				}
-			})
-		}
-		// A reference the adapter registers itself, under a state path the config does not
-		// have (e.g. a secret scope ACL's principal, from user_name), is found by its value in
-		// the node's config.
 		for _, loc := range findReferenceInConfig(configRoot.Value(), f.Node, f.Dep.Label) {
-			if !slices.ContainsFunc(result[n:], func(r MissingReferenceTarget) bool { return r.Path.Equal(loc.path) }) {
-				result = append(result, MissingReferenceTarget{Node: f.Node, Target: f.Dep.Node, Value: loc.value, Path: loc.path, ID: id, Deleted: deleted, Err: f.Err})
-			}
+			result = append(result, MissingReferenceTarget{Node: f.Node, Target: f.Dep.Node, Value: loc.value, Path: loc.path, ID: id, Deleted: deleted, Err: f.Err})
 		}
+		// A reference the config does not hold, such as lifecycle.depends_on.
 		if len(result) == n {
 			result = append(result, MissingReferenceTarget{Node: f.Node, Target: f.Dep.Node, ID: id, Deleted: deleted, Err: f.Err})
 		}
@@ -179,7 +155,7 @@ func FindMissingReferenceTargets(configRoot *config.Root, plan *deployplan.Plan)
 		}
 		return comparePaths(a.Path, b.Path)
 	})
-	return result, nil
+	return result
 }
 
 // comparePaths orders paths component by component, indexes as numbers, so tasks[2] comes before
@@ -202,7 +178,9 @@ type configReference struct {
 }
 
 // findReferenceInConfig returns the values in the config of node, not in its permissions or grants
-// nodes, that hold label, e.g. "${resources.jobs.a.name}".
+// nodes, that hold label, e.g. "${resources.jobs.a.name}". It finds them by value, so it also finds
+// the references an adapter registers under a state path the config does not have (e.g. a secret
+// scope ACL's principal, from user_name).
 func findReferenceInConfig(root dyn.Value, node, label string) []configReference {
 	path, err := dyn.NewPathFromString(node)
 	if err != nil {
