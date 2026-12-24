@@ -443,6 +443,18 @@ Exit code: 11
 
 Exit code: 15
 
+=== with --output json, a dash --path value is refused before authentication
+
+>>> [CLI] zerobus ingest main.default.events --path - --profile my-workspace -o json
+{
+  "error": {
+    "exit_code": 15,
+    "message": "--path takes a file path. To read records from stdin, omit --path"
+  }
+}
+
+Exit code: 15
+
 === with --output json, a missing table argument is a JSON object
 
 >>> [CLI] zerobus ingest --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL_WITH_ENDPOINT -o json

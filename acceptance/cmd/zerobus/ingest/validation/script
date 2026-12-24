@@ -178,6 +178,10 @@ title "with --output json, invalid input is a JSON object"
 trace musterr $CLI zerobus ingest main.default.events --records '[{"id": 1}, 2]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT -o json
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "with --output json, a dash --path value is refused before authentication"
+trace musterr $CLI zerobus ingest main.default.events --path - --profile my-workspace -o json <<<"$ROW"
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "with --output json, a missing table argument is a JSON object"
 trace musterr $CLI zerobus ingest --records "$ROW" --profile SERVICE_PRINCIPAL_WITH_ENDPOINT -o json
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
