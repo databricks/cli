@@ -26,7 +26,7 @@ func (s *Server) genieCreateEvalRun(r genieRequest) any {
 		return genieInvalid(err.Error())
 	}
 	run := &genieEvalRun{
-		EvalRunId:        nextDashboardID(),
+		EvalRunId:        r.Workspace.nextDashboardID(),
 		CreatedTimestamp: r.nowMilli(),
 		RunByUser:        r.userID,
 		EvalRunStatus:    dashboards.EvaluationStatusTypeDone,
@@ -43,7 +43,7 @@ func (s *Server) genieCreateEvalRun(r genieRequest) any {
 		run.results = append(run.results, dashboards.GenieEvalResult{
 			SpaceId:             r.space.SpaceId,
 			CreatedByUser:       r.userID,
-			ResultId:            nextDashboardID(),
+			ResultId:            r.Workspace.nextDashboardID(),
 			BenchmarkQuestionId: q.ID,
 			Question:            strings.Join(q.Question, ""),
 			BenchmarkAnswer:     strings.Join(q.Answer[0].Content, ""),

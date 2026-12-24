@@ -62,6 +62,7 @@ func (s *FakeWorkspace) SecretsListScopes(req Request) Response {
 	for _, scope := range s.SecretScopes {
 		scopes = append(scopes, scope)
 	}
+	sortIfRecorded(s, scopes, func(scope workspace.SecretScope) string { return scope.Name })
 
 	return Response{
 		Body: workspace.ListScopesResponse{

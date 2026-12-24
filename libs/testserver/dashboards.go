@@ -2,8 +2,6 @@ package testserver
 
 import (
 	"cmp"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,16 +14,6 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
-
-// Generate 32 character hex string for dashboard ID
-func generateDashboardId() (string, error) {
-	randomBytes := make([]byte, 16)
-	_, err := rand.Read(randomBytes)
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(randomBytes), nil
-}
 
 // Transform the serialized dashboard to mimic remote behavior.
 func transformSerializedDashboard(serializedDashboard, datasetCatalog, datasetSchema string) string {
@@ -168,7 +156,7 @@ func (s *FakeWorkspace) DashboardRevert(req Request) Response {
 	if failure, ok := updated.bumpEtag(); !ok {
 		return failure
 	}
-	updated.UpdateTime = nextTimestamp()
+	updated.UpdateTime = s.nextTimestamp()
 	updated.SerializedDashboard = published.definition
 	updated.InputSerializedDashboard = published.definition
 	s.Dashboards.Write(id, &updated)
@@ -215,7 +203,7 @@ func (s *FakeWorkspace) DashboardCreate(req Request) Response {
 	}
 
 	var err error
-	dashboard.DashboardId, err = generateDashboardId()
+	dashboard.DashboardId, err = s.randomHexID()
 	if err != nil {
 		return Response{
 			StatusCode: 500,
@@ -244,7 +232,7 @@ func (s *FakeWorkspace) DashboardCreate(req Request) Response {
 			fmt.Sprintf("A node with name '%s' already exists under the specified parent", dashboard.DisplayName))
 	}
 
-	dashboard.CreateTime = nextTimestamp()
+	dashboard.CreateTime = s.nextTimestamp()
 	dashboard.UpdateTime = dashboard.CreateTime
 
 	inputSerializedDashboard := dashboard.SerializedDashboard
@@ -330,7 +318,7 @@ func (s *FakeWorkspace) DashboardUpdate(req Request) Response {
 		updated.SerializedDashboard = transformSerializedDashboard(updateReq.SerializedDashboard, datasetCatalog, datasetSchema)
 	}
 	updated.WarehouseId = updateReq.WarehouseId
-	updated.UpdateTime = nextTimestamp()
+	updated.UpdateTime = s.nextTimestamp()
 
 	// Write stages a stale value: like a real backend, the first read after an update
 	// returns the pre-update value. Tests that read right after an update wait for the
@@ -362,7 +350,7 @@ func (s *FakeWorkspace) DashboardPublish(req Request) Response {
 		WarehouseId:        dashboard.WarehouseId,
 		DisplayName:        dashboard.DisplayName,
 		EmbedCredentials:   publishReq.EmbedCredentials,
-		RevisionCreateTime: nextTimestamp(),
+		RevisionCreateTime: s.nextTimestamp(),
 		ForceSendFields:    []string{"EmbedCredentials"},
 	}
 
@@ -422,10 +410,11 @@ func (s *FakeWorkspace) DashboardUnpublish(req Request) Response {
 
 	// Delete the published dashboard entry.
 	delete(s.PublishedDashboards, dashboardId)
-	for _, schedule := range s.Schedules[dashboardId] {
+	// Assign each schedule the same timestamp on replay by visiting them in ID order.
+	for _, schedule := range listChildren(s.Schedules[dashboardId], "") {
 		if schedule.PauseStatus != dashboards.SchedulePauseStatusPaused {
 			schedule.PauseStatus = dashboards.SchedulePauseStatusPaused
-			schedule.touch()
+			schedule.touch(s)
 		}
 	}
 
@@ -563,7 +552,7 @@ func (s *FakeWorkspace) WorkspaceImportOverDashboard(filePath string, body []byt
 	}
 	updated.InputSerializedDashboard = string(body)
 	updated.SerializedDashboard = transformSerializedDashboard(string(body), "", "")
-	updated.UpdateTime = nextTimestamp()
+	updated.UpdateTime = s.nextTimestamp()
 	s.Dashboards.Write(updated.DashboardId, &updated)
 
 	entry.Data = []byte(updated.SerializedDashboard)

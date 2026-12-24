@@ -68,8 +68,8 @@ func createMigrationProject(req Request) any {
 	}
 	s := req.Workspace
 	defer s.LockUnlock()()
-	p.Name = fmt.Sprintf("projects/%d", nextID())
-	p.CreateTime = nowTime()
+	p.Name = fmt.Sprintf("projects/%d", s.nextID())
+	p.CreateTime = nowTime(s)
 	p.UpdateTime = p.CreateTime
 	p.ChangesLocked = false
 	s.MigrationProjects[p.Name] = &migrationProject{
@@ -174,7 +174,7 @@ func (p *migrationProject) addFiles(req Request) Response {
 			}
 		}
 		if file.Name == "" {
-			file.Name = fmt.Sprintf("%s/files/%d", p.Name, nextID())
+			file.Name = fmt.Sprintf("%s/files/%d", p.Name, req.Workspace.nextID())
 		}
 		files = append(files, file)
 	}
@@ -281,7 +281,7 @@ func (p *migrationProject) convert(req Request) Response {
 	}
 	// Only the source dialect and target framework stay locked after conversion.
 	p.ChangesLocked = true
-	p.UpdateTime = nowTime()
+	p.UpdateTime = nowTime(req.Workspace)
 	name := fmt.Sprintf("%s/operations/%d", p.Name, len(p.operations)+1)
 	p.operations[name] = &conversionOperation{run: run}
 	return Response{Body: geniemigrate.Operation{Name: name}}

@@ -226,6 +226,14 @@ func snapshotNotFound(contentPath string) Response {
 func AddDefaultHandlers(server *Server) {
 	addGenieMigrateHandlers(server)
 
+	server.Handle("POST", "/api/2.0/domains", createDomain)
+	server.Handle("GET", "/api/2.0/domains", listDomains)
+	server.Handle("GET", "/api/2.0/domains/{id}", domainByID)
+	server.Handle("DELETE", "/api/2.0/domains/{id}", domainByID)
+
+	registerLakewatchHandlers(server)
+	addAgentKitHandlers(server)
+
 	server.Handle("GET", "/api/2.0/policies/clusters/list", func(req Request) any {
 		return req.Workspace.ClusterPoliciesList(req)
 	})
@@ -969,7 +977,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", refresh, dataQualityRefresh)
-	server.Handle("DELETE", refresh, dataQualityRefresh)
+	server.Handle("DELETE", refresh, dataQualityRefreshDelete)
 	server.Handle("POST", refresh+"/cancel", dataQualityRefresh)
 
 	const spaces = "/api/2.0/app-spaces"
@@ -2567,9 +2575,7 @@ func AddDefaultHandlers(server *Server) {
 
 	// Database Catalogs:
 
-	server.Handle("GET", instance+"/catalogs", func(req Request) any {
-		return req.Workspace.databaseCatalogList(req)
-	})
+	server.Handle("GET", instance+"/catalogs", databaseCatalogList)
 
 	server.Handle("POST", "/api/2.0/database/catalogs", func(req Request) any {
 		return req.Workspace.DatabaseCatalogCreate(req)

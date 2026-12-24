@@ -3,6 +3,7 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/database"
@@ -44,7 +45,7 @@ func (s *FakeWorkspace) DatabaseCatalogCreate(req Request) Response {
 	}
 
 	// Assign uid like the real backend does
-	databaseCatalog.Uid = nextUUID()
+	databaseCatalog.Uid = s.nextUUID()
 
 	s.DatabaseCatalogs[databaseCatalog.Name] = databaseCatalog
 
@@ -94,7 +95,7 @@ func (s *FakeWorkspace) DatabaseCatalogDelete(name string) Response {
 // registerOnlineCatalogLocked registers a catalog that the Database or Postgres API created in Unity
 // Catalog, which is the only place its create time and creator show.
 func (s *FakeWorkspace) registerOnlineCatalogLocked(name string) {
-	now := nowMilli()
+	now := s.nowMilli()
 	s.Catalogs[name] = catalog.CatalogInfo{
 		Name:        name,
 		FullName:    name,
@@ -108,26 +109,9 @@ func (s *FakeWorkspace) registerOnlineCatalogLocked(name string) {
 	}
 }
 
-func (s *FakeWorkspace) databaseCatalogList(req Request) Response {
-	defer s.LockUnlock()()
-
-	instance := req.Vars["instance_name"]
-	if _, ok := s.DatabaseInstances[instance]; !ok {
-		return resourceNotFound[database.DatabaseInstance](instance)
-	}
-	var catalogs []database.DatabaseCatalog
-	for _, item := range listChildren(s.DatabaseCatalogs, "") {
-		if item.DatabaseInstanceName == instance {
-			item.CreateDatabaseIfNotExists = false
-			catalogs = append(catalogs, item)
-		}
-	}
-	page, next, invalid := pageByOffset(req, catalogs, "page_size")
-	if invalid != nil {
-		return *invalid
-	}
-	return Response{Body: database.ListDatabaseCatalogsResponse{
-		DatabaseCatalogs: page,
-		NextPageToken:    next,
-	}}
+// databaseCatalogList models GET /api/2.0/database/instances/{instance_name}/catalogs,
+// which the API documents as unimplemented and exposed only for Terraform support.
+func databaseCatalogList(Request) any {
+	return apiError(http.StatusNotImplemented, "NOT_IMPLEMENTED",
+		"List Database Catalogs is not yet implemented.")
 }
