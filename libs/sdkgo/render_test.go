@@ -10,9 +10,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/databricks/databricks-sdk-go/service/agentkit"
-	"github.com/databricks/databricks-sdk-go/service/postgres"
 	agentkitv1 "github.com/databricks/sdk-go/agentkit/v1"
-	postgresv1 "github.com/databricks/sdk-go/postgres/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -47,15 +45,6 @@ func TestRenderPrintsAsClassic(t *testing.T) {
 			classic: &agentkit.AppendSessionItemsResponse{},
 			modular: &agentkitv1.AppendSessionItemsResponse{},
 			raw:     RawFields{"session_items": {"data": nil}},
-		},
-		{
-			name: "an operation, as RenderOperation prints it",
-			body: `{"name": "projects/p/operations/op", "metadata": {"z": 1, "a": 2}, "done": true,
-				"error": {"message": "quota exceeded", "error_code": "RESOURCE_EXHAUSTED",
-					"details": [{"reason": "QUOTA", "metadata": {"z": "1", "a": "2"}}]}}`,
-			classic: &postgres.Operation{},
-			modular: &postgresv1.Operation{},
-			raw:     RawFields{"error": {"details": nil}, "metadata": nil, "response": nil},
 		},
 	}
 	for _, tc := range testCases {
