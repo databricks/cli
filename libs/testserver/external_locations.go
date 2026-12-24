@@ -92,6 +92,7 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 		// Delete the old entry and create with new name
 		delete(s.ExternalLocations, name)
 		s.moveGrants("external_location", name, updateRequest.NewName)
+		s.changeMetadata("external_location", name, updateRequest.NewName, false)
 		name = updateRequest.NewName
 	}
 
@@ -113,5 +114,6 @@ func (s *FakeWorkspace) ExternalLocationsDelete(name string) Response {
 	delete(s.ExternalLocations, name)
 	// UC drops an external location's grants with it, so a recreated one starts with none.
 	delete(s.Grants, grantsKey("external_location", name))
+	s.changeMetadata("external_location", name, "", false)
 	return Response{}
 }

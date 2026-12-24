@@ -1,0 +1,51 @@
+
+>>> musterr [CLI] model-registry rename-model forecast --new-name existing
+Error: Model already exists: existing
+
+>>> [CLI] model-registry rename-model forecast --new-name demand
+{
+  "registered_model": {
+    "description": "Daily demand",
+    "latest_versions": [
+      {
+        "current_stage": "None",
+        "name": "demand",
+        "source": "dbfs:/runs/first",
+        "status": "READY",
+        "version": "1"
+      }
+    ],
+    "name": "demand"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registered-models/rename",
+  "body": {
+    "name": "forecast",
+    "new_name": "existing"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registered-models/rename",
+  "body": {
+    "name": "forecast",
+    "new_name": "demand"
+  }
+}
+
+>>> musterr [CLI] model-registry get-model forecast
+Error: Model not found: forecast
+
+>>> [CLI] model-registry get-model-version demand 1 | jq '.model_version.name'
+"demand"
+
+>>> [CLI] model-registry list-webhooks | webhook_models
+[
+  "demand"
+]

@@ -1,0 +1,10 @@
+create_version
+$CLI model-registry set-model-version-tag forecast 1 team retail
+$CLI model-registry transition-stage forecast 1 Staging false > LOG.stage
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry get-model-version forecast 1
+trace musterr $CLI model-registry get-model-version forecast 2
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow
