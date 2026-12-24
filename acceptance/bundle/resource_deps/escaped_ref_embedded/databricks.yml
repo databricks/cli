@@ -15,3 +15,10 @@ resources:
       name: job c
       # The whole value is the reference.
       description: ${resources.jobs.a.description}
+    d:
+      name: job d
+      # The escaped literal names a real resource field.
+      description: run with $${resources.jobs.d.id}
+    e:
+      name: job e
+      description: "like d: ${resources.jobs.d.description}"

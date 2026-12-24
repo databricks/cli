@@ -1,50 +1,77 @@
 
-=== Plan: b still has a reference to resolve
+=== Plan: b and e still have a reference to resolve
 
->>> jq '.plan | map_values({depends_on, description: .new_state.value.description, vars: .new_state.vars})' plan.json | nostamp
+>>> plan_filter.py resources.jobs.b < plan.json
 {
-  "resources.jobs.a": {
-    "depends_on": null,
-    "description": "run with ${param}",
-    "vars": null
-  },
-  "resources.jobs.b": {
-    "depends_on": [
-      {
-        "node": "resources.jobs.a",
-        "label": "${resources.jobs.a.description}"
+  "depends_on": [
+    {
+      "node": "resources.jobs.a",
+      "label": "${resources.jobs.a.description}"
+    }
+  ],
+  "action": "create",
+  "new_state": {
+    "value": {
+      "deployment": {
+        "kind": "BUNDLE",
+        "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json"
+      },
+      "description": "like a: run with ${param}",
+      "edit_mode": "UI_LOCKED",
+      "format": "MULTI_TASK",
+      "max_concurrent_runs": 1,
+      "name": "job b",
+      "queue": {
+        "enabled": true
       }
-    ],
-    "description": "like a: run with ${param}",
+    },
     "vars": {
       "description": "like a: run with ${param}"
     }
-  },
-  "resources.jobs.c": {
-    "depends_on": [
-      {
-        "node": "resources.jobs.a",
-        "label": "${resources.jobs.a.description}"
+  }
+}
+
+>>> plan_filter.py resources.jobs.e < plan.json
+{
+  "depends_on": [
+    {
+      "node": "resources.jobs.d",
+      "label": "${resources.jobs.d.description}"
+    }
+  ],
+  "action": "create",
+  "new_state": {
+    "value": {
+      "deployment": {
+        "kind": "BUNDLE",
+        "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json"
+      },
+      "description": "like d: run with ${resources.jobs.d.id}",
+      "edit_mode": "UI_LOCKED",
+      "format": "MULTI_TASK",
+      "max_concurrent_runs": 1,
+      "name": "job e",
+      "queue": {
+        "enabled": true
       }
-    ],
-    "description": "run with ${param}",
-    "vars": null
+    },
+    "vars": {
+      "description": "like d: run with ${resources.jobs.d.id}"
+    }
   }
 }
 
 === Deploy fails for b
 Created jobs.a
 Created jobs.c
+Created jobs.d
+Created jobs.e
 Error: cannot create resources.jobs.b: cannot resolve "${param}": internal error: param: missing entry in the plan
 
-=== Jobs created
+=== Jobs created: e gets d's ID instead of the literal
 
->>> print_requests.py //jobs/create --sort --nostamp | jq '{name: .body.name, description: .body.description}'
-{
-  "name": "job a",
-  "description": "run with ${param}"
-}
-{
-  "name": "job c",
-  "description": "run with ${param}"
-}
+>>> print_requests.py //jobs/create --nostamp | jq -s -c 'map({name: .body.name, description: .body.description}) | sort_by(.name)[]'
+{"name":"job a","description":"run with ${param}"}
+{"name":"job c","description":"run with ${param}"}
+{"name":"job d","description":"run with ${resources.jobs.d.id}"}
+{"name":"job e","description":"like d: run with [D_ID]"}
