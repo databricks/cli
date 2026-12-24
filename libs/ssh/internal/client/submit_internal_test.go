@@ -25,6 +25,8 @@ func TestBuildSSHServerSubmitRun(t *testing.T) {
 		assert.Equal(t, "pol-1", got.BudgetPolicyId)
 		assert.Equal(t, "pol-1", got.Tasks[0].NotebookTask.BaseParameters["usagePolicyId"])
 		assert.Equal(t, "true", got.Tasks[0].NotebookTask.BaseParameters["serverless"])
+		// The server records the lifetime it was submitted with.
+		assert.Equal(t, "1h0m0s", got.Tasks[0].NotebookTask.BaseParameters["serverTimeout"])
 
 		// Serverless runs on an environment, not an existing cluster.
 		assert.Equal(t, serverlessEnvironmentKey, got.Tasks[0].EnvironmentKey)
