@@ -73,7 +73,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
-	cmd.AddCommand(newList())
+	cmd.AddCommand(newList(ctx))
 	cmd.AddCommand(newListNodeTypes())
 	cmd.AddCommand(newListZones(ctx))
 	cmd.AddCommand(newPermanentDelete())
@@ -1128,7 +1128,11 @@ var listModularOverrides []func(
 	*clusters.ListClustersRequest,
 )
 
-func newList() *cobra.Command {
+func newList(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "clusters", newListLegacy, newListModular)
+}
+
+func newListLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listReq compute.ListClustersRequest
@@ -1187,6 +1191,66 @@ func newList() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range listOverrides {
+		fn(cmd, &listReq)
+	}
+
+	return cmd
+}
+
+func newListModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listReq clusters.ListClustersRequest
+	var listLimit int
+	flags.PtrVar(cmd.Flags(), &listReq.PageSize, "page-size", `Use this field to specify the maximum number of results to be returned by the server.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list"
+	cmd.Short = `List clusters.`
+	cmd.Long = `List clusters.
+
+  Return information about all pinned and active clusters, and all clusters
+  terminated within the last 30 days. Clusters terminated prior to this period
+  are not included.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, clusters.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listLimit)
+		}
+		if listLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listLimit)
+		}
+		items := c.ListClustersIter(sdkgo.WithPaginationUserAgent(ctx), listReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listModularOverrides {
 		fn(cmd, &listReq)
 	}
 

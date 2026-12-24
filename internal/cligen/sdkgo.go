@@ -533,7 +533,13 @@ func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, clas
 	if reason, ok := classicPagedReads[joinKey(m.Verb, m.Path)]; ok {
 		return nil, reason
 	}
-	plan, reason := p.planCall(s, m)
+	// The clusters list override preserves cluster_source from each response page.
+	// Name prompts call the SDK directly, without that override.
+	var responseFields []string
+	if m.Path == "/api/2.1/clusters/list" && hooks["listModular"] != "" {
+		responseFields = []string{"clusters[*].cluster_source"}
+	}
+	plan, reason := p.planCall(s, m, responseFields)
 	if reason != "" {
 		return nil, reason
 	}
@@ -550,7 +556,7 @@ func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, clas
 // planCall returns how method m of service s calls the modular Go SDK, without its name
 // prompt, or why it can't.
 func (p *modularPlanner) planCall(
-	s *ServiceJSON, m *MethodJSON,
+	s *ServiceJSON, m *MethodJSON, overrideFields []string,
 ) (*ModularPlan, classicOnly) {
 	cm, reason := p.join(m)
 	if reason != "" {
@@ -716,7 +722,8 @@ func (p *modularPlanner) planCall(
 			return nil, classicOnlyf("sdk-go's %s has no JSON methods", cm.Response)
 		}
 		classicKey := pkg + "." + m.Response.PascalName
-		if reason := p.missing("response", classicKey, cm.Response, nil, nil); reason != "" {
+		reason := p.missing("response", classicKey, cm.Response, overrideFields, nil)
+		if reason != "" {
 			return nil, reason
 		}
 		if m.Pagination != nil {
@@ -1181,7 +1188,7 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 		return nil, classicOnlyf("the %s prompt's list method isn't in cli.json", mapName)
 	}
 	// The prompt calls the list method as its command would, with an empty request.
-	call, reason := p.planCall(s, s.Methods[i])
+	call, reason := p.planCall(s, s.Methods[i], nil)
 	if reason != "" {
 		return nil, classicOnlyf("the %s prompt's list method: %s", mapName, reason)
 	}
@@ -1306,7 +1313,7 @@ func (p *modularPlanner) fieldByGo(schema, goName string) *sdkgo.Field {
 // missing returns why the fields of the classic schema classicKey, and of the messages
 // they hold, aren't all in climod's schema climodKey under the same JSON names, or why
 // sdk-go holds a request field they reach, or its items, in a float32, or "". It skips
-// the fields of classicKey named in omit, which --json drops.
+// the paths in omit, which --json drops or the response override supplies.
 // Unless views is nil, it records in it each view of a climod schema that it compares,
 // starting with climodKey as classicKey, whose view omits them.
 func (p *modularPlanner) missing(
@@ -1335,14 +1342,14 @@ func (p *modularPlanner) walk(
 	if views != nil {
 		view = &jsonViewFields{Refs: map[string]jsonView{}}
 		for _, name := range slices.Sorted(maps.Keys(ms.Fields)) {
-			if cs.Fields[name] == nil || slices.Contains(omit, name) {
+			if cs.Fields[name] == nil || slices.Contains(omit, prefix+name) {
 				view.Omits = append(view.Omits, name)
 			}
 		}
 		views[jsonView{Climod: climodKey, Classic: classicKey}] = view
 	}
 	for _, name := range slices.Sorted(maps.Keys(cs.Fields)) {
-		if slices.Contains(omit, name) {
+		if slices.Contains(omit, prefix+name) {
 			continue
 		}
 		cf := cs.Fields[name]
@@ -1404,7 +1411,7 @@ func (p *modularPlanner) walk(
 			if view != nil {
 				view.Refs[name] = jsonView{Climod: mf.Ref, Classic: cf.Ref}
 			}
-			reason := p.walk(kind, cf.Ref, mf.Ref, prefix+name+".", nil, seen, views)
+			reason := p.walk(kind, cf.Ref, mf.Ref, prefix+name+".", omit, seen, views)
 			if reason != "" {
 				return reason
 			}
@@ -1420,7 +1427,8 @@ func (p *modularPlanner) walk(
 			if view != nil {
 				view.Refs[name] = jsonView{Climod: mf.Ref, Classic: cf.ItemsRef}
 			}
-			reason := p.walk(kind, cf.ItemsRef, mf.Ref, prefix+name+"[*].", nil, seen, views)
+			reason := p.walk(kind, cf.ItemsRef, mf.Ref, prefix+name+"[*].",
+				omit, seen, views)
 			if reason != "" {
 				return reason
 			}
