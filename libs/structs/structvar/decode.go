@@ -63,6 +63,18 @@ type LocationMapper func(path *structpath.PathNode, locs []diag.Location) []diag
 // DecodeYAMLNode is [DecodeYAML] for a parsed YAML document (nil if it is empty).
 // If mapLocations is not nil, it is applied to the location of every value.
 func DecodeYAMLNode(file string, node *yaml.Node, dst any, mapLocations LocationMapper) (*StructVar, diag.Diagnostics, error) {
+	return decodeYAMLNode(file, node, dst, mapLocations, decoder{})
+}
+
+// DecodeYAMLNodeToMerge is [DecodeYAMLNode] for a document that is merged with
+// [StructVar.MergeOwned]: a written null that the merge leaves out (a nil pointer, map or
+// slice of a struct field that ForceSendFields cannot record) has no locations either,
+// as it has none after merging.
+func DecodeYAMLNodeToMerge(file string, node *yaml.Node, dst any) (*StructVar, diag.Diagnostics, error) {
+	return decodeYAMLNode(file, node, dst, nil, decoder{asMerged: true})
+}
+
+func decodeYAMLNode(file string, node *yaml.Node, dst any, mapLocations LocationMapper, d decoder) (*StructVar, diag.Diagnostics, error) {
 	sv := &StructVar{Value: dst}
 	v := reflect.ValueOf(dst).Elem()
 	if node == nil {
@@ -79,7 +91,6 @@ func DecodeYAMLNode(file string, node *yaml.Node, dst any, mapLocations Location
 		return nil, nil, err
 	}
 	src.mapLocations = mapLocations
-	var d decoder
 	n, ok, err := d.decode(v, src, nil)
 	if err == nil && !ok {
 		// The value could not be converted to dst at all (e.g. a list for a struct).
@@ -178,6 +189,10 @@ type decoder struct {
 	// omitValues leaves the input values out of diagnostic messages, for input that may
 	// hold a secret.
 	omitValues bool
+
+	// asMerged decodes a value the way merging assigns it: a written null of a struct
+	// field that its view leaves out (see [View.Get]) is left out too, with its locations.
+	asMerged bool
 }
 
 // quote returns the quoted value for a diagnostic message, or "the value" with omitValues.
@@ -521,14 +536,27 @@ func (d *decoder) decodeStruct(dst reflect.Value, src source, path *structpath.P
 		}
 		GetOrNewFieldByIndex(dst, index).Set(fv)
 		fn.keyLocs = p.keyLocations()
-		n.keys[p.key] = fn
 
 		// An explicitly set zero value must still serialize: add it to ForceSendFields.
 		if fn.isZeroValue(fv) {
 			addForceSend(dst, info, p.key)
+			if d.asMerged && isNilContainer(fv) && !info.IsForceSend(dst, p.key) {
+				continue
+			}
 		}
+		n.keys[p.key] = fn
 	}
 	return n, true, nil
+}
+
+// isNilContainer reports whether v is a nil pointer, map or slice.
+func isNilContainer(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice:
+		return v.IsNil()
+	default:
+		return false
+	}
 }
 
 // isZeroValue reports whether the decoded value is zero: nil, an empty map or

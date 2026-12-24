@@ -143,6 +143,26 @@ func Load(path string) (*Root, diag.Diagnostics) {
 }
 
 func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
+	return loadFromBytes(path, raw, structvar.DecodeYAMLNode)
+}
+
+// LoadToMerge is [Load] for a file that is merged into another configuration with
+// [Root.Merge] (see [structvar.DecodeYAMLNodeToMerge]).
+func LoadToMerge(path string) (*Root, diag.Diagnostics) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, diag.FromErr(err)
+	}
+	return loadFromBytes(path, raw, decodeToMerge)
+}
+
+func decodeToMerge(path string, node *yaml.Node, dst any, _ structvar.LocationMapper) (*structvar.StructVar, diag.Diagnostics, error) {
+	return structvar.DecodeYAMLNodeToMerge(path, node, dst)
+}
+
+type decodeFunc func(path string, node *yaml.Node, dst any, mapLocations structvar.LocationMapper) (*structvar.StructVar, diag.Diagnostics, error)
+
+func loadFromBytes(path string, raw []byte, decode decodeFunc) (*Root, diag.Diagnostics) {
 	node, err := structvar.ParseYAML(bytes.NewReader(raw))
 	if err != nil {
 		return nil, diag.Errorf("failed to load %s: %v", filepath.ToSlash(path), err)
@@ -167,7 +187,7 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	}
 
 	var r Root
-	sv, decodeDiags, err := structvar.DecodeYAMLNode(path, node, &r, nil)
+	sv, decodeDiags, err := decode(path, node, &r, nil)
 	diags = diags.Extend(decodeDiags)
 	if err != nil {
 		return nil, loadError(path, diags, err)
@@ -233,12 +253,15 @@ func (r *Root) InitializeVariables(vars []string) error {
 	return nil
 }
 
-// Merge merges the other configurations into this one, in order.
+// Merge merges the other configurations into this one, in order. It takes the others
+// over: they must not be used afterwards.
 func (r *Root) Merge(others ...*Root) error {
+	sv := r.vars()
+	defer r.store(sv)
 	for _, other := range others {
 		// Files merge as written: a zero in a field that ForceSendFields cannot record
 		// (e.g. `root_path: ""`) replaces the value of an earlier file.
-		if err := r.MergeAt(nil, other.View().WrittenAll()); err != nil {
+		if err := sv.MergeOwned(other.vars()); err != nil {
 			return err
 		}
 	}
