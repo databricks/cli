@@ -86,7 +86,7 @@ func createToken(req Request, onBehalf bool) any {
 		Comment:           input.Comment,
 		Scopes:            input.Scopes,
 	}
-	// Assume the preview is available and tokens opt in to scope collection.
+	// The fake workspace supports autoscoping but leaves it off by default.
 	disableSet := slices.Contains(input.ForceSendFields, "DisableAutoscoping")
 	if disableSet {
 		token.autoscopeOptIn = !input.DisableAutoscoping

@@ -1,5 +1,25 @@
+[
+  {
+    "name": "primary",
+    "is_default_for_provider": false
+  },
+  {
+    "name": "secondary",
+    "is_default_for_provider": true
+  }
+]
 
->>> [CLI] git-credentials update [CREDENTIAL_ID] gitHub --name renamed
+>>> [CLI] git-credentials update [CREDENTIAL_ID] gitHub --name renamed --is-default-for-provider
+[
+  {
+    "name": "renamed",
+    "is_default_for_provider": true
+  },
+  {
+    "name": "secondary",
+    "is_default_for_provider": false
+  }
+]
 
 >>> [CLI] git-credentials update [CREDENTIAL_ID] --json {"git_provider":"github","git_username":"editor","personal_access_token":"other"}
 {
@@ -18,12 +38,21 @@ Error: Make another credential the default instead.
 
 >>> print_requests.py --get //git-credentials
 {
+  "method": "GET",
+  "path": "/api/2.0/git-credentials"
+}
+{
   "method": "PATCH",
   "path": "/api/2.0/git-credentials/[CREDENTIAL_ID]",
   "body": {
     "git_provider": "gitHub",
+    "is_default_for_provider": true,
     "name": "renamed"
   }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-credentials"
 }
 {
   "method": "PATCH",

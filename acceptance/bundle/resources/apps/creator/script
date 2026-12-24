@@ -1,0 +1,17 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "The app's creator is the deploying identity's userName"
+creator=$($CLI apps get $UNIQUE_NAME | jq -r .creator)
+me=$($CLI current-user me | jq -r .userName)
+if [ -n "$me" ] && [ "$creator" = "$me" ]; then
+    echo "creator matches the deploying identity"
+else
+    echo "creator $creator does not match the deploying identity $me"
+fi

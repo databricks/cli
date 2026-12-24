@@ -110,3 +110,42 @@ func (s *FakeWorkspace) VectorSearchEndpointUpdate(req Request, endpointName str
 		Body: endpoint,
 	}
 }
+
+func (s *FakeWorkspace) setEndpointState(
+	name string, state vectorsearch.EndpointStatusState,
+) Response {
+	defer s.LockUnlock()()
+
+	endpoint, ok := s.VectorSearchEndpoints[name]
+	if !ok {
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			"Vector search endpoint "+name+" not found")
+	}
+	endpoint.EndpointStatus = &vectorsearch.EndpointStatus{State: state}
+	endpoint.LastUpdatedTimestamp = nowMilli()
+	endpoint.LastUpdatedUser = s.CurrentUser().UserName
+	s.VectorSearchEndpoints[name] = endpoint
+	return Response{Body: endpoint}
+}
+
+func (s *FakeWorkspace) updateEndpointTags(req Request, name string) Response {
+	defer s.LockUnlock()()
+
+	var update vectorsearch.UpdateEndpointCustomTagsRequest
+	if err := json.Unmarshal(req.Body, &update); err != nil {
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", err.Error())
+	}
+	endpoint, ok := s.VectorSearchEndpoints[name]
+	if !ok {
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			"Vector search endpoint "+name+" not found")
+	}
+	endpoint.CustomTags = update.CustomTags
+	endpoint.LastUpdatedTimestamp = req.nowMilli()
+	endpoint.LastUpdatedUser = s.CurrentUser().UserName
+	s.VectorSearchEndpoints[name] = endpoint
+	return Response{Body: vectorsearch.UpdateEndpointCustomTagsResponse{
+		Name:       name,
+		CustomTags: endpoint.CustomTags,
+	}}
+}
