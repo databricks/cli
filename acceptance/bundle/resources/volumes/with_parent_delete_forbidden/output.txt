@@ -44,7 +44,8 @@ is removed from the catalog, but the underlying files are not deleted:
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
 Warn: destroying resources.schemas.schema1: Removed schemas.schema1 from state (id=main.test-schema-renamed); delete permission denied, remote deletion not confirmed: Fault injected by test.
-Warn: Removed volumes.volume1 from state, as schemas.schema1 was; remote deletion not confirmed
+Warning: Removed volumes.volume1 from state, as schemas.schema1 was; remote deletion not confirmed
+
 Destroy: 0 deleted, 2 removed from state
 
 >>> print_requests.py //unity-catalog

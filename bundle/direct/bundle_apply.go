@@ -319,7 +319,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			}
 		case parent.Unbound:
 			entry.Unbound = true
-			log.Warnf(ctx, "%s, as %s was; remote deletion not confirmed", deployplan.RemovedFromStateLine(action.ResourceKey), strings.TrimPrefix(entry.WithParent, "resources."))
+			logdiag.LogDiag(ctx, diag.Warningf("%s, as %s was; remote deletion not confirmed", deployplan.RemovedFromStateLine(action.ResourceKey), strings.TrimPrefix(entry.WithParent, "resources."))[0])
 		}
 	}
 }
@@ -335,9 +335,9 @@ func (b *DeploymentBundle) confirmGoneWithParent(ctx context.Context, resourceKe
 	case gone:
 		return true
 	case err != nil:
-		log.Warnf(ctx, "%s (id=%s), as its parent was deleted; could not confirm remote deletion: %s", deployplan.RemovedFromStateLine(resourceKey), id, err)
+		logdiag.LogDiag(ctx, diag.Warningf("%s (id=%s), as its parent was deleted; could not confirm remote deletion: %s", deployplan.RemovedFromStateLine(resourceKey), id, err)[0])
 	default:
-		log.Warnf(ctx, "%s (id=%s), as its parent was deleted, but it still exists", deployplan.RemovedFromStateLine(resourceKey), id)
+		logdiag.LogDiag(ctx, diag.Warningf("%s (id=%s), as its parent was deleted, but it still exists", deployplan.RemovedFromStateLine(resourceKey), id)[0])
 	}
 	return false
 }

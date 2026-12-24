@@ -59,7 +59,8 @@ Feature Serving endpoints and training code that use them can no longer load the
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Warn: Removed features.feature1 from state (id=main.test-schema-renamed.myfeature), as its parent was deleted; could not confirm remote deletion: Fault injected by test.
+Warning: Removed features.feature1 from state (id=main.test-schema-renamed.myfeature), as its parent was deleted; could not confirm remote deletion: Fault injected by test.
+
 Destroy: 3 deleted, 1 removed from state
 
 >>> print_requests.py //unity-catalog
