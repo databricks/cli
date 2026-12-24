@@ -1,0 +1,7 @@
+create_policy Jobs
+
+trace $CLI serverless-compute-service get-compute-policy "$POLICY_ID"
+trace musterr $CLI serverless-compute-service get-compute-policy "$MISSING_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //policies/compute

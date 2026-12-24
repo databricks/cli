@@ -337,6 +337,8 @@ type FakeWorkspace struct {
 	Clusters              map[string]compute.ClusterDetails
 	ClusterLibraries      map[string][]compute.Library // cluster id -> installed libraries
 	InstancePools         map[string]compute.GetInstancePool
+	ComputePolicies       map[string]compute.ComputePolicy
+	ServerlessComputes    []compute.ServerlessCompute
 	ClusterPolicies       map[string]compute.Policy
 	Catalogs              map[string]catalog.CatalogInfo
 	Connections           map[string]catalog.ConnectionInfo
@@ -389,6 +391,9 @@ type FakeWorkspace struct {
 
 	// AiBatches holds the batches of AI Functions, keyed by name.
 	AiBatches map[string]aifunctions.Batch
+
+	CleanRooms     map[string]cleanrooms.CleanRoom
+	CleanRoomRules map[string][]cleanrooms.CleanRoomAutoApprovalRule
 
 	// CleanRoomAssets holds the revisions of each clean room asset, oldest first, keyed by
 	// clean room, asset type and asset name (see cleanRoomAssetKey). The last revision is the
@@ -722,6 +727,24 @@ func pageByOffset[T any](req Request, items []T, pageSizeParam string) ([]T, str
 	return pageAtOffset(req, items, pageSize)
 }
 
+// pageWithLimits uses defaultSize for a missing or zero page_size and caps it at
+// maxSize. Negative or non-numeric values get a 400 response.
+func pageWithLimits[T any](
+	req Request, items []T, defaultSize, maxSize int,
+) ([]T, string, *Response) {
+	query := req.URL.Query()
+	size, err := strconv.Atoi(query.Get("page_size"))
+	if size < 0 || (err != nil && query.Has("page_size")) {
+		resp := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"Invalid page_size")
+		return nil, "", &resp
+	}
+	if size == 0 {
+		size = defaultSize
+	}
+	return pageFromToken(items, min(size, maxSize), query.Get("page_token"))
+}
+
 // pageAtOffset is pageByOffset with a page size that the caller picks.
 func pageAtOffset[T any](req Request, items []T, pageSize int) ([]T, string, *Response) {
 	return pageFromToken(items, pageSize, req.URL.Query().Get("page_token"))
@@ -951,8 +974,26 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		GenieSpaces:           map[string]dashboards.GenieSpace{},
 		GenieAgents:           map[string]genieagents.GenieAgent{},
 		GenieAgentIDsInTrash:  map[string]bool{},
-		ZeroOpsAgents:         map[string]zeroops.ZeroOpsAgent{},
-		ZeroOpsNotifications:  map[string]zeroops.ZeroOpsAgentNotificationSubscription{},
+		ComputePolicies:       map[string]compute.ComputePolicy{},
+		// Interactive computes are provisioned outside the policy API.
+		ServerlessComputes: []compute.ServerlessCompute{
+			{
+				ServerlessComputeId: nextUUID(),
+				Name:                "Default",
+				IsDefault:           true,
+				CanUse:              true,
+				CreateTime:          nowTime(),
+			},
+			{
+				ServerlessComputeId: nextUUID(),
+				Name:                "Analytics",
+				CanUse:              true,
+				CanManage:           true,
+				CreateTime:          nowTime(),
+			},
+		},
+		ZeroOpsAgents:        map[string]zeroops.ZeroOpsAgent{},
+		ZeroOpsNotifications: map[string]zeroops.ZeroOpsAgentNotificationSubscription{},
 
 		MaterializationSetCreates: map[string]Response{},
 		SqlWarehouses: map[string]sql.GetWarehouseResponse{
@@ -1023,6 +1064,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		SupervisorAgents:          map[string]*fakeSupervisorAgent{},
 		CustomLlms:                map[string]agentbricks.CustomLlm{},
 		AiBatches:                 map[string]aifunctions.Batch{},
+		CleanRooms:                map[string]cleanrooms.CleanRoom{},
+		CleanRoomRules:            map[string][]cleanrooms.CleanRoomAutoApprovalRule{},
 		CleanRoomAssets:           map[string][]cleanrooms.CleanRoomAsset{},
 		ComputeMigrations:         map[string]computemigrations.Migration{},
 		DeletedComputeMigrations:  map[string]computemigrations.Migration{},
