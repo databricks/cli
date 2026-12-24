@@ -6,7 +6,7 @@ serverless_compute_id = auto
 
 === Run configure with cluster from env var
 
->>> [CLI] configure --token --host https://host
+>>> [CLI] configure --token --host https://host <<< "new-token"
 
 === Profile after configure (serverless should be cleared)
 [DEFAULT]

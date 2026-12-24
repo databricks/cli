@@ -20,7 +20,7 @@ Error: failed to ensure that ssh server is running: the running SSH server canno
 
 === Reported error category
 
->>> jq -r select(.path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.ssh_tunnel_event.error_category [OUTPUT_DIR]/out.requests.txt
+>>> jq -r 'select(.path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.ssh_tunnel_event.error_category' "[OUTPUT_DIR]/out.requests.txt"
 UNKNOWN
 UNKNOWN
 UNKNOWN

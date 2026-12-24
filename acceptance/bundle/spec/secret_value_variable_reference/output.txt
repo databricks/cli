@@ -20,7 +20,7 @@ Found 2 warnings
 
 === pure var reference with a default
 
->>> [CLI] bundle validate -t pure_var_reference
+>>> musterr [CLI] bundle validate -t pure_var_reference
 Error: Variable used for secret value must not have a default value
   at resources.secrets.my_secret.value
   in databricks.yml:6:14

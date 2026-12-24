@@ -1,5 +1,3 @@
-
->>> print_requests.py --get //marketplace-consumer
 {
   "method": "POST",
   "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/personalization-requests",

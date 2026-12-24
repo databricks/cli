@@ -1,5 +1,5 @@
 
->>> [CLI] notification-destinations update [UUID]?x=1 --display-name Edited
+>>> "[CLI] notification-destinations update [UUID]?x=1 --display-name Edited" 9>&2
 {
   "config": {
     "email": {
@@ -12,27 +12,12 @@
   "display_name": "Edited",
   "id": "[UUID]"
 }
-
->>> musterr [CLI] notification-destinations update a?b --display-name Edited
 Error: Notification destination a does not exist.
-
->>> musterr [CLI] notification-destinations update a#b --display-name Edited
 Error: Notification destination a does not exist.
-
->>> musterr [CLI] notification-destinations update a%2Fb --display-name Edited
 Error: No such endpoint.
-
->>> musterr [CLI] notification-destinations update a%20b --display-name Edited
 Error: Notification destination a b does not exist.
-
->>> musterr [CLI] notification-destinations update a%zz --display-name Edited
 Error: failed creating new request: parse "/api/2.0/notification-destinations/a%zz": invalid URL escape "%zz"
-
->>> musterr [CLI] notification-destinations update a	b --display-name Edited
 Error: failed creating new request: parse "/api/2.0/notification-destinations/a\tb": net/url: invalid control character in URL
-
->>> musterr [CLI] notification-destinations update a
-b --display-name Edited
 Error: failed creating new request: parse "/api/2.0/notification-destinations/a\nb": net/url: invalid control character in URL
 {"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID]", "q": {"x": "1"}, "body": {"display_name": "Edited"}}
 {"method": "PATCH", "path": "/api/2.0/notification-destinations/a", "q": {"b": ""}, "body": {"display_name": "Edited"}}

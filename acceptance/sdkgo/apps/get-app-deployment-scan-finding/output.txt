@@ -1,0 +1,27 @@
+
+>>> [CLI] apps get-app-deployment-scan-finding "apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings/cHJpbnQ6YXBwLnB5OjE"
+{
+  "category": "SCAN_FINDING_CATEGORY_CODE_ANALYSIS",
+  "file_path": "app.py",
+  "finding_id": "cHJpbnQ6YXBwLnB5OjE",
+  "line": 1,
+  "message": "Use a logger for application output.",
+  "name": "apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings/cHJpbnQ6YXBwLnB5OjE",
+  "rule_id": "print",
+  "severity": "SCAN_FINDING_SEVERITY_INFO"
+}
+
+>>> musterr [CLI] apps get-app-deployment-scan-finding "apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings/missing"
+Error: Resource apps.AppDeploymentScanFinding not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //apps
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings/cHJpbnQ6YXBwLnB5OjE"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings/missing"
+}

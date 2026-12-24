@@ -139,7 +139,7 @@
   }
 ]
 
->>> [CLI] functions list main default --max-results 0
+>>> [CLI] functions list main default --max-results 0 > LOG.zero
 
 === Recorded requests
 

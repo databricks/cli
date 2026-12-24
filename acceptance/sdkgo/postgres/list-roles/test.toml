@@ -1,2 +1,0 @@
-RecordRequests = true
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]

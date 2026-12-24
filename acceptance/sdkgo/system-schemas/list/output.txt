@@ -31,7 +31,8 @@
   }
 ]
 
->>> [CLI] system-schemas list [UUID] --max-results 0
+>>> [CLI] system-schemas list [UUID] \
+    --max-results 0 > LOG.zero
 
 === Recorded requests
 

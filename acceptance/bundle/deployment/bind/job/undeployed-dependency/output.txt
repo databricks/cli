@@ -28,7 +28,7 @@ Error: this bind operation requires user confirmation, but the current console d
 To proceed, use --auto-approve after reviewing the plan above.
 
 
->>> jq .state | keys .databricks/bundle/default/resources.json
+>>> jq '.state | keys' .databricks/bundle/default/resources.json
 [
   "resources.jobs.deployed"
 ]
@@ -41,7 +41,7 @@ To proceed, use --auto-approve after reviewing the plan above.
 Successfully bound job with an id '[EXTERNAL_JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> jq {serial, job_1: .state["resources.jobs.job_1"] | {__id__, depends_on, description: .state.description}} .databricks/bundle/default/resources.json
+>>> jq '{serial, job_1: .state["resources.jobs.job_1"] | {__id__, depends_on, description: .state.description}}' .databricks/bundle/default/resources.json
 {
   "serial": 3,
   "job_1": {
@@ -81,7 +81,7 @@ Updated jobs.job_1
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
 
->>> [CLI] jobs get [EXTERNAL_JOB_ID]
+>>> [CLI] jobs get [EXTERNAL_JOB_ID] | jq -r .settings.description
 runs after [DEPLOYED_ID] and [NEW_UPSTREAM_ID]
 
 === Nothing is left to deploy

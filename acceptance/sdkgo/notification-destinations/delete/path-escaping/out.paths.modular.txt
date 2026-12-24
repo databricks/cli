@@ -1,27 +1,12 @@
 
->>> musterr [CLI] notification-destinations delete [UUID]?x=1
+>>> musterr "[CLI] notification-destinations delete [UUID]?x=1" 9>&2
 Error: Notification destination [UUID]?x=1 does not exist.
-
->>> musterr [CLI] notification-destinations delete a?b
 Error: Notification destination a?b does not exist.
-
->>> musterr [CLI] notification-destinations delete a#b
 Error: Notification destination a#b does not exist.
-
->>> musterr [CLI] notification-destinations delete a%2Fb
 Error: Notification destination a%2Fb does not exist.
-
->>> musterr [CLI] notification-destinations delete a%20b
 Error: Notification destination a%20b does not exist.
-
->>> musterr [CLI] notification-destinations delete a%zz
 Error: Notification destination a%zz does not exist.
-
->>> musterr [CLI] notification-destinations delete a	b
 Error: Notification destination a	b does not exist.
-
->>> musterr [CLI] notification-destinations delete a
-b
 Error: Notification destination a
 b does not exist.
 {"method": "DELETE", "path": "/api/2.0/notification-destinations/[UUID]?x=1"}

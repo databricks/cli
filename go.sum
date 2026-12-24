@@ -139,6 +139,8 @@ github.com/databricks/sdk-go/uc/systemschemas v0.12.0 h1:HCM2jqQoY2jukwLwJvsR1TH
 github.com/databricks/sdk-go/uc/systemschemas v0.12.0/go.mod h1:fwTgRqGfVPdbth6O7i1mwnJYrIZ1fkKimUrRQQLktac=
 github.com/databricks/sdk-go/uc/tables v0.17.0 h1:t3wj0NP5drIxjX4F+Zmtm/6uSZvkUEOmLow711VrH/o=
 github.com/databricks/sdk-go/uc/tables v0.17.0/go.mod h1:30KFVS2g+NP96rHSnfShKLNWQ3NgHYmWYocRUVnUxLo=
+github.com/databricks/sdk-go/uc/volumes v0.13.0 h1:yopaW4XUDxaZ2P8UO6LZZt0jYvb+8WGocFFbyRdvCNg=
+github.com/databricks/sdk-go/uc/volumes v0.13.0/go.mod h1:PQGLbIVIQNt+NdP6N23ILU1m+mLwIRuDG5Gmq1rLXPs=
 github.com/databricks/sdk-go/uc/workspacebindings v0.12.0 h1:oASXegyOQVDMumcMHbpK6/CwLk9+7VJ+xXyZKlGyY0w=
 github.com/databricks/sdk-go/uc/workspacebindings v0.12.0/go.mod h1:8wvpc5JTm7l80ej7vB+xaW06y22JgoAhvvKimkCucaI=
 github.com/databricks/sdk-go/usagedashboards v0.12.0 h1:QcfM8K2qcX8YlyIohnWM4D0sw7ugsGs0PG5iC6S0+30=

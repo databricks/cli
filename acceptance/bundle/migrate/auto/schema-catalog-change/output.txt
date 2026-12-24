@@ -46,12 +46,12 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === The schema exists in the new catalog and the local state is direct
 
->>> [CLI] schemas get othercat_[UNIQUE_NAME].myschema-[UNIQUE_NAME]
+>>> [CLI] schemas get "othercat_[UNIQUE_NAME].myschema-[UNIQUE_NAME]" | jq "{full_name}"
 {
   "full_name": "othercat_[UNIQUE_NAME].myschema-[UNIQUE_NAME]"
 }
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 .databricks/bundle/default/resources.json
 .databricks/bundle/default/terraform/terraform.tfstate.backup
 
@@ -68,4 +68,4 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> [CLI] catalogs delete othercat_[UNIQUE_NAME] --force
+>>> [CLI] catalogs delete "othercat_[UNIQUE_NAME]" --force || true

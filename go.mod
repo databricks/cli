@@ -53,6 +53,7 @@ require (
 	github.com/databricks/sdk-go/uc/schemas v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/systemschemas v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/tables v0.17.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/volumes v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/workspacebindings v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/usagedashboards v0.12.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.4 // MIT

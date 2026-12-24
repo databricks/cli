@@ -914,6 +914,43 @@ func AddDefaultHandlers(server *Server) {
 		return MapDelete(req.Workspace, req.Workspace.DataQualityMonitors, dataQualityMonitorKey(req.Vars["object_type"], req.Vars["object_id"]))
 	})
 
+	const spaces = "/api/2.0/app-spaces"
+	server.Handle("POST", spaces, createAppSpace)
+	server.Handle("GET", spaces, listAppSpaces)
+	server.Handle("GET", spaces+"/{name}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.appSpaces, req.Vars["name"])
+	})
+	server.Handle("DELETE", spaces+"/{name}", deleteAppSpace)
+	server.Handle("GET", spaces+"/{name}/operation", getSpaceOperation)
+
+	const findings = "/api/2.0/apps/{name}/deployments/{deployment_id}/scanFindings"
+	server.Handle("GET", findings, appDeploymentFindings)
+	server.Handle("GET", findings+"/{finding_id}", appDeploymentFindings)
+
+	const templates = "/api/2.0/apps-settings/templates"
+	server.Handle("POST", templates, saveAppTemplate)
+	server.Handle("GET", templates, listAppTemplates)
+	server.Handle("GET", templates+"/{name}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.appTemplates, req.Vars["name"])
+	})
+	server.Handle("PUT", templates+"/{name}", saveAppTemplate)
+	server.Handle("DELETE", templates+"/{name}", deleteAppTemplate)
+
+	const baseEnvs = "/api/environments/v1/workspace-base-environments"
+	server.Handle("POST", baseEnvs, saveBaseEnvironment)
+	server.Handle("GET", baseEnvs, listBaseEnvironments)
+	server.Handle("GET", baseEnvs+"/{id}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.baseEnvironments,
+			environmentPrefix+req.Vars["id"])
+	})
+	server.Handle("PATCH", baseEnvs+"/{id}", saveBaseEnvironment)
+	server.Handle("DELETE", baseEnvs+"/{id}", deleteBaseEnvironment)
+	server.Handle("POST", baseEnvs+"/{id}/refresh", refreshBaseEnvironment)
+	server.Handle("GET", "/api/environments/v1/operations/{id}", getEnvironmentOperation)
+	const defaultEnv = "/api/environments/v1/default-workspace-base-environment"
+	server.Handle("GET", defaultEnv, defaultBaseEnvironment)
+	server.Handle("PATCH", defaultEnv, defaultBaseEnvironment)
+
 	// Apps:
 
 	server.Handle("POST", "/api/2.0/apps/{name}/deployments", func(req Request) any {
@@ -2385,6 +2422,14 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	// Serving Endpoints:
+	const servingEndpoints = "/api/2.0/serving-endpoints"
+	const servedModel = servingEndpoints + "/{name}/served-models/{model}"
+	server.Handle("GET", servingEndpoints, listServingEndpoints)
+	server.Handle("GET", servedModel+"/build-logs", servingEndpointLogs)
+	server.Handle("GET", servedModel+"/logs", servingEndpointLogs)
+	server.Handle("PUT", servingEndpoints+"/{name}/rate-limits",
+		putServingEndpointRateLimits)
+
 	server.Handle("GET", "/api/2.0/serving-endpoints/{name}", func(req Request) any {
 		return req.Workspace.ServingEndpointGet(req.Vars["name"])
 	})

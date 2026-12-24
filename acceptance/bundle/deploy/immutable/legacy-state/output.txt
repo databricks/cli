@@ -22,7 +22,7 @@ OK: deployed to the current snapshot layout
 
 === The check still applies to a deployment carried over from the older layout
 
->>> [CLI] api post /api/2.0/snapshots:breakGlass --json {"snapshot_content_path": "/Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][1]/snapshot"}
+>>> [CLI] api post /api/2.0/snapshots:breakGlass --json "{\"snapshot_content_path\": \"/Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][1]/snapshot\"}" | jq .status.dirty
 true
 
 >>> musterr [CLI] bundle deploy
