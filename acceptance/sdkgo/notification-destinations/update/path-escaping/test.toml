@@ -1,3 +1,6 @@
+# The request keys of this test hold escaped paths (a/b, a newline) that no FaultSkip pattern can name.
+FaultInjection = false
+
 # The unescaped slash lands outside the single-ID route.
 [[Server]]
 Pattern = "PATCH /api/2.0/notification-destinations/a/b"

@@ -368,6 +368,7 @@ func TestMetastoresGetUpdateDelete(t *testing.T) {
 	assert.False(t, updated.ExternalAccessEnabled)
 	assert.Equal(t, "us-west-2", updated.Region)
 
+	tagSecurable(t, w, "metastores", created.MetastoreId)
 	grantSelect(t, w, "metastore", created.MetastoreId)
 	require.Len(t, securableGrants(t, w, "metastore", created.MetastoreId), 1)
 	require.NoError(t, w.Metastores.Delete(ctx, catalog.DeleteMetastoreRequest{Id: created.MetastoreId, Force: true}))
@@ -377,6 +378,7 @@ func TestMetastoresGetUpdateDelete(t *testing.T) {
 	require.Len(t, listed, 1)
 	assert.NotEqual(t, created.MetastoreId, listed[0].MetastoreId)
 	assert.Empty(t, securableGrants(t, w, "metastore", created.MetastoreId))
+	assert.Empty(t, securableTags(t, w, "metastores", created.MetastoreId))
 }
 
 func TestMetastoresDeleteOfTheWorkspaceMetastore(t *testing.T) {
@@ -396,6 +398,7 @@ func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 	tests := []struct {
 		name          string
 		securableType string
+		entityType    string
 		fullName      string
 		create        func(ctx context.Context, w *databricks.WorkspaceClient) error
 		remove        func(ctx context.Context, w *databricks.WorkspaceClient) error
@@ -403,6 +406,7 @@ func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 		{
 			name:          "connection",
 			securableType: "connection",
+			entityType:    "connections",
 			fullName:      "conn",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
 				_, err := w.Connections.Create(ctx, catalog.CreateConnection{Name: "conn", ConnectionType: catalog.ConnectionTypePostgresql})
@@ -415,6 +419,7 @@ func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 		{
 			name:          "function",
 			securableType: "function",
+			entityType:    "functions",
 			fullName:      "main.default.f",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
 				_, err := w.Functions.Create(ctx, catalog.CreateFunctionRequest{FunctionInfo: catalog.CreateFunction{Name: "f", CatalogName: "main", SchemaName: "default"}})
@@ -427,6 +432,7 @@ func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 		{
 			name:          "table",
 			securableType: "table",
+			entityType:    "tables",
 			fullName:      "main.default.t",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
 				_, err := w.Tables.Create(ctx, catalog.CreateTableRequest{Name: "t", CatalogName: "main", SchemaName: "default", TableType: catalog.TableTypeExternal})
@@ -439,6 +445,7 @@ func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 		{
 			name:          "volume",
 			securableType: "volume",
+			entityType:    "volumes",
 			fullName:      "main.default.v",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
 				_, err := w.Volumes.Create(ctx, catalog.CreateVolumeRequestContent{Name: "v", CatalogName: "main", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged})
@@ -452,6 +459,7 @@ func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 			// The grants API names a registered model as a function.
 			name:          "registered model",
 			securableType: "function",
+			entityType:    "models",
 			fullName:      "main.default.m",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
 				_, err := w.RegisteredModels.Create(ctx, catalog.CreateRegisteredModelRequest{Name: "m", CatalogName: "main", SchemaName: "default"})
@@ -464,13 +472,19 @@ func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 		{
 			name:          "external location",
 			securableType: "external_location",
-			fullName:      "loc",
+			entityType:    "external-locations",
+			fullName:      "MyLoc",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
-				_, err := w.ExternalLocations.Create(ctx, catalog.CreateExternalLocation{Name: "loc", Url: "s3://bucket/loc", CredentialName: "cred"})
+				_, err := w.ExternalLocations.Create(ctx, catalog.CreateExternalLocation{
+					Name:           "MyLoc",
+					Url:            "s3://bucket/loc",
+					CredentialName: "cred",
+				})
 				return err
 			},
 			remove: func(ctx context.Context, w *databricks.WorkspaceClient) error {
-				return w.ExternalLocations.Delete(ctx, catalog.DeleteExternalLocationRequest{Name: "loc"})
+				req := catalog.DeleteExternalLocationRequest{Name: "MyLoc"}
+				return w.ExternalLocations.Delete(ctx, req)
 			},
 		},
 	}
@@ -482,6 +496,9 @@ func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 			_, err := w.Schemas.Create(ctx, catalog.CreateSchema{Name: "default", CatalogName: "main"})
 			require.NoError(t, err)
 			require.NoError(t, tt.create(ctx, w))
+			tagSecurable(t, w, tt.entityType, strings.ToUpper(tt.fullName))
+			require.Len(t, securableTags(t, w, tt.entityType, tt.fullName), 1)
+
 			// The grant names the securable in another case, which UC accepts.
 			_, err = w.Grants.Update(ctx, catalog.UpdatePermissions{SecurableType: tt.securableType, FullName: strings.ToUpper(tt.fullName), Changes: []catalog.PermissionsChange{
 				{Principal: "a", Add: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
@@ -496,6 +513,7 @@ func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 			grants, err = w.Grants.ListAll(ctx, catalog.ListPrivilegeAssignmentsRequest{SecurableType: tt.securableType, FullName: tt.fullName})
 			require.NoError(t, err)
 			assert.Empty(t, grants)
+			assert.Empty(t, securableTags(t, w, tt.entityType, tt.fullName))
 		})
 	}
 }
@@ -577,6 +595,7 @@ func TestUnityCatalogRenamesMoveGrants(t *testing.T) {
 	tests := []struct {
 		name          string
 		securableType string
+		entityType    string
 		oldName       string
 		newName       string
 		create        func(ctx context.Context, w *databricks.WorkspaceClient) error
@@ -585,6 +604,7 @@ func TestUnityCatalogRenamesMoveGrants(t *testing.T) {
 		{
 			name:          "connection",
 			securableType: "connection",
+			entityType:    "connections",
 			oldName:       "conn",
 			newName:       "renamed",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
@@ -599,6 +619,7 @@ func TestUnityCatalogRenamesMoveGrants(t *testing.T) {
 		{
 			name:          "volume",
 			securableType: "volume",
+			entityType:    "volumes",
 			oldName:       "main.default.v",
 			newName:       "main.default.w",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
@@ -614,6 +635,7 @@ func TestUnityCatalogRenamesMoveGrants(t *testing.T) {
 			// The grants API names a registered model as a function.
 			name:          "registered model",
 			securableType: "function",
+			entityType:    "models",
 			oldName:       "main.default.m",
 			newName:       "main.default.n",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
@@ -628,6 +650,7 @@ func TestUnityCatalogRenamesMoveGrants(t *testing.T) {
 		{
 			name:          "registered model through name",
 			securableType: "function",
+			entityType:    "registered-models",
 			oldName:       "main.default.m",
 			newName:       "main.default.n",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
@@ -642,6 +665,7 @@ func TestUnityCatalogRenamesMoveGrants(t *testing.T) {
 		{
 			name:          "external location",
 			securableType: "external_location",
+			entityType:    "external-locations",
 			oldName:       "loc",
 			newName:       "renamed",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
@@ -661,6 +685,7 @@ func TestUnityCatalogRenamesMoveGrants(t *testing.T) {
 			_, err := w.Schemas.Create(t.Context(), catalog.CreateSchema{Name: "default", CatalogName: "main"})
 			require.NoError(t, err)
 			require.NoError(t, tt.create(t.Context(), w))
+			tagSecurable(t, w, tt.entityType, tt.oldName)
 			// ALL_PRIVILEGES applies to every securable type, unlike SELECT.
 			_, err = w.Grants.Update(t.Context(), catalog.UpdatePermissions{SecurableType: tt.securableType, FullName: tt.oldName, Changes: []catalog.PermissionsChange{
 				{Principal: "a", Add: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
@@ -668,6 +693,11 @@ func TestUnityCatalogRenamesMoveGrants(t *testing.T) {
 			require.NoError(t, err)
 
 			require.NoError(t, tt.rename(t.Context(), w))
+			assert.Empty(t, securableTags(t, w, tt.entityType, tt.oldName))
+			tags := securableTags(t, w, tt.entityType, tt.newName)
+			require.Len(t, tags, 1)
+			assert.Equal(t, tt.newName, tags[0].EntityName)
+
 			grants := securableGrants(t, w, tt.securableType, tt.newName)
 			require.Len(t, grants, 1)
 			assert.Equal(t, "a", grants[0].Principal)

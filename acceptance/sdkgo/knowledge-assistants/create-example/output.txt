@@ -1,0 +1,55 @@
+
+>>> [CLI] knowledge-assistants create-example "knowledge-assistants/[UUID][0]" 'How do I book leave?'
+{
+  "create_time": "[TIMESTAMP]",
+  "example_id": "[UUID][1]",
+  "name": "knowledge-assistants/[UUID][0]/examples/[UUID][1]",
+  "question": "How do I book leave?",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> [CLI] knowledge-assistants create-example "knowledge-assistants/[UUID][0]" --json '{
+    "question": "When are the holidays?", "guidelines": ["Ask for the country."]
+}'
+{
+  "create_time": "[TIMESTAMP]",
+  "example_id": "[UUID][2]",
+  "guidelines": [
+    "Ask for the country."
+  ],
+  "name": "knowledge-assistants/[UUID][0]/examples/[UUID][2]",
+  "question": "When are the holidays?",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] knowledge-assistants create-example \
+    "knowledge-assistants/[MISSING_ID]" 'When is payday?'
+Error: knowledge-assistants/[MISSING_ID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge-assistants
+{
+  "method": "POST",
+  "path": "/api/2.1/knowledge-assistants/[UUID][0]/examples",
+  "body": {
+    "question": "How do I book leave?"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/knowledge-assistants/[UUID][0]/examples",
+  "body": {
+    "guidelines": [
+      "Ask for the country."
+    ],
+    "question": "When are the holidays?"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/knowledge-assistants/[MISSING_ID]/examples",
+  "body": {
+    "question": "When is payday?"
+  }
+}

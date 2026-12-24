@@ -1,0 +1,14 @@
+setup_alert
+rm -f "$OUT_REQUESTS"
+
+trace $CLI alerts-v2 get-alert "$ID"
+trace musterr $CLI alerts-v2 get-alert missing
+
+title "a trashed alert remains readable until purged"
+$CLI alerts-v2 trash-alert "$ID"
+trace $CLI alerts-v2 get-alert "$ID"
+$CLI alerts-v2 trash-alert "$ID" --purge
+trace musterr $CLI alerts-v2 get-alert "$ID"
+
+title "Recorded requests"
+trace print_requests.py --get //alerts

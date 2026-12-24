@@ -1,0 +1,14 @@
+create_clean_room cr
+
+trace $CLI clean-rooms update cr --json '{
+    "clean_room": {"comment": "Shared analysis", "enable_shared_output": true}
+}'
+
+title "A partial update preserves the comment"
+trace $CLI clean-rooms update cr --json '{"clean_room": {"enable_shared_output": false}}'
+
+trace musterr $CLI clean-rooms update cr --json '{"clean_room": {"status": "DELETED"}}'
+trace musterr $CLI clean-rooms update missing --json '{"clean_room": {"comment": "Test"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //clean-rooms

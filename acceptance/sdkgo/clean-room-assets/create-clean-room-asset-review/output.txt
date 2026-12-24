@@ -1,0 +1,71 @@
+
+>>> [CLI] clean-room-assets create-clean-room-asset-review cr NOTEBOOK_FILE analysis \
+    --json "{\"notebook_review\": {
+        \"etag\": \"[UUID][0]\", \"review_state\": \"APPROVED\"
+    }}"
+{
+  "notebook_review_state": "PENDING",
+  "notebook_reviews": [
+    {
+      "created_at_millis": [UNIX_TIME_MILLIS][0],
+      "review_state": "APPROVED",
+      "reviewer_collaborator_alias": "local"
+    }
+  ]
+}
+
+>>> [CLI] clean-room-assets create-clean-room-asset-review cr JAR_ANALYSIS aggregate \
+    --json "{\"jar_analysis_review\": {
+        \"etag\": \"[UUID][1]\", \"review_state\": \"REJECTED\", \"comment\": \"Revise\"
+    }}"
+{
+  "jar_analysis_review_state": "REJECTED",
+  "jar_analysis_reviews": [
+    {
+      "comment": "Revise",
+      "created_at_millis": [UNIX_TIME_MILLIS][1],
+      "review_state": "REJECTED",
+      "reviewer_collaborator_alias": "local"
+    }
+  ]
+}
+
+>>> musterr [CLI] clean-room-assets create-clean-room-asset-review \
+    cr NOTEBOOK_FILE analysis \
+    --json '{"notebook_review": {"etag": "stale", "review_state": "APPROVED"}}'
+Error: The etag must match the latest revision
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis/reviews",
+  "body": {
+    "notebook_review": {
+      "etag": "[UUID][0]",
+      "review_state": "APPROVED"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/assets/JAR_ANALYSIS/aggregate/reviews",
+  "body": {
+    "jar_analysis_review": {
+      "comment": "Revise",
+      "etag": "[UUID][1]",
+      "review_state": "REJECTED"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis/reviews",
+  "body": {
+    "notebook_review": {
+      "etag": "stale",
+      "review_state": "APPROVED"
+    }
+  }
+}

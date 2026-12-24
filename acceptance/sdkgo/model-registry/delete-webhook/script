@@ -1,0 +1,8 @@
+create_webhook
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry delete-webhook "$WEBHOOK_ID"
+trace musterr $CLI model-registry delete-webhook "$WEBHOOK_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow
