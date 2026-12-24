@@ -578,6 +578,10 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 					logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
 					return b, stateDesc, root.ErrAlreadyPrinted
 				}
+			}
+
+			// Covers a plan saved with --select too, deployed without it.
+			if plan.NotSelected > 0 {
 				if err := b.DeploymentBundle.CheckRenamesMoveOnlySelected(b.WorkspaceClient(ctx), plan); err != nil {
 					logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
 					return b, stateDesc, root.ErrAlreadyPrinted

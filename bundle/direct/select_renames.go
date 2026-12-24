@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/databricks-sdk-go"
 )
 
@@ -28,30 +30,25 @@ func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.Works
 		if _, inPlan := plan.Plan[key]; inPlan {
 			continue
 		}
-		adapter, err := b.getAdapterForKey(key)
+		parent, err := b.movingParent(plan, key)
 		if err != nil {
-			return err
+			return fmt.Errorf("%s: %w", key, err)
 		}
-		// Only these follow a parent's rename (see addParentMoves).
-		if !adapter.HasIDFromState() {
-			continue
-		}
-		for _, dep := range b.StateDB.Data.State[key].DependsOn {
-			renamed, err := renamesWith(plan, dep)
-			if err != nil {
-				return fmt.Errorf("%s: %w", key, err)
-			}
-			if renamed {
-				moved[dep.Node] = append(moved[dep.Node], key)
-				break
-			}
+		if parent != "" {
+			parent = strings.TrimPrefix(parent, "resources.")
+			moved[parent] = append(moved[parent], strings.TrimPrefix(key, "resources."))
 		}
 	}
 
 	var errs []string
 	for _, parent := range slices.Sorted(maps.Keys(moved)) {
-		errs = append(errs, fmt.Sprintf("renaming %s moves %s, which --select leaves out; add them to --select, or deploy without --select",
-			parent, strings.Join(moved[parent], ", ")))
+		children := moved[parent]
+		pronoun := "it"
+		if len(children) > 1 {
+			pronoun = "them"
+		}
+		errs = append(errs, fmt.Sprintf("renaming %s moves %s with it, but --select leaves %s out; add %s to --select, or deploy without --select",
+			parent, strings.Join(children, ", "), pronoun, pronoun))
 	}
 	if len(errs) == 0 {
 		return nil
@@ -59,17 +56,42 @@ func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.Works
 	return errors.New(strings.Join(errs, "\n"))
 }
 
-// renamesWith reports whether dep refers to a field of its parent that the plan changes in a way
-// that gives the parent a new ID.
-func renamesWith(plan *deployplan.Plan, dep deployplan.DependsOnEntry) (bool, error) {
-	parent := plan.Plan[dep.Node]
-	if parent == nil || !parent.ChangesID {
-		return false, nil
+// movingParent returns the parent whose rename in plan moves the deployed resource key, or "".
+// Like the backend, it goes by the fields that place the resource under its parent
+// (parent_id_fields): the resource moves when one holds the parent's old name.
+func (b *DeploymentBundle) movingParent(plan *deployplan.Plan, key string) (string, error) {
+	adapter, err := b.getAdapterForKey(key)
+	if err != nil {
+		return "", err
 	}
-	_, field, pure, err := pureRefTarget(dep.Label)
-	if err != nil || !pure {
-		return false, err
+	rules := adapter.ResourceConfig().ParentIDFields
+	if len(rules) == 0 {
+		return "", nil
 	}
-	change := parent.Changes[field.String()]
-	return change != nil && change.ChangesID, nil
+	entry := b.StateDB.Data.State[key]
+	var savedState any
+	for _, dep := range entry.DependsOn {
+		parent := plan.Plan[dep.Node]
+		if parent == nil || !parent.ChangesID {
+			continue
+		}
+		if savedState == nil {
+			savedState, err = parseState(adapter.StateType(), entry.State)
+			if err != nil {
+				return "", fmt.Errorf("interpreting state: %w", err)
+			}
+		}
+		for _, rule := range rules {
+			value, err := structaccess.GetByString(savedState, rule.Field.String())
+			if err != nil {
+				return "", err
+			}
+			for _, change := range parent.Changes {
+				if change.ChangesID && structdiff.IsEqual(value, change.Old) {
+					return dep.Node, nil
+				}
+			}
+		}
+	}
+	return "", nil
 }
