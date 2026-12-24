@@ -1,0 +1,17 @@
+
+>>> [CLI] clean-room-assets delete cr NOTEBOOK_FILE analysis
+
+>>> musterr [CLI] clean-room-assets delete cr NOTEBOOK_FILE analysis
+Error: Asset analysis does not exist in clean room cr
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "DELETE",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis"
+}

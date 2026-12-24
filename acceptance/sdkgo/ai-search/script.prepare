@@ -1,0 +1,37 @@
+PARENT=workspaces/1234
+ENDPOINT=$PARENT/endpoints/search
+INDEX=$ENDPOINT/indexes/main.default.docs
+DELTA=$ENDPOINT/indexes/main.default.synced
+DIRECT_SPEC='{
+  "primary_key": "id",
+  "index_type": "DIRECT_ACCESS",
+  "direct_access_index_spec": {
+    "schema_json": "{\"vector\":\"array<float>\",\"id\":\"long\"}",
+    "embedding_vector_columns": [{"name":"vector","embedding_dimension":2}]
+  }
+}'
+DELTA_SPEC='{
+  "primary_key": "id",
+  "index_type": "DELTA_SYNC",
+  "delta_sync_index_spec": {
+    "source_table": "main.default.source",
+    "pipeline_type": "TRIGGERED",
+    "embedding_vector_columns": [{"name":"vector","embedding_dimension":2}]
+  }
+}'
+ROWS='[{"id":10,"vector":[0.1,0.2]},{"id":2,"vector":[0.3,0.4]}]'
+
+create_endpoint() {
+    $CLI ai-search create-endpoint "$PARENT" STANDARD --endpoint-id search \
+        --target-qps 20 > LOG.endpoint
+}
+
+create_direct_index() {
+    $CLI ai-search create-index "$ENDPOINT" --index-id main.default.docs \
+        --json "$DIRECT_SPEC" > LOG.direct
+}
+
+create_delta_index() {
+    $CLI ai-search create-index "$ENDPOINT" --index-id main.default.synced \
+        --json "$DELTA_SPEC" > LOG.delta
+}

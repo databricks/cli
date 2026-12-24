@@ -1,0 +1,9 @@
+create_policy Jobs
+create_policy Pipelines
+
+trace $CLI serverless-compute-service list-compute-policies
+trace $CLI serverless-compute-service list-compute-policies --page-size 1 -o json
+trace musterr $CLI serverless-compute-service list-compute-policies --page-token bad
+
+title "Recorded requests"
+trace print_requests.py --get //policies/compute

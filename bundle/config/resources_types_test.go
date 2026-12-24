@@ -185,3 +185,12 @@ func TestNoSameDepthJSONShadows(t *testing.T) {
 		"same-depth json name collisions found — encoding/json calls these ambiguous "+
 			"and serializes neither; structaccess cannot read or write them either")
 }
+
+// TestNoAnonymousPointerEmbeds keeps resources from embedding a struct by pointer: a nil
+// embedded pointer hides its promoted fields from structaccess, which walks values, while
+// encoding/json still resolves names to them.
+func TestNoAnonymousPointerEmbeds(t *testing.T) {
+	found, err := structwalk.PointerEmbeds(reflect.TypeFor[Resources]())
+	require.NoError(t, err)
+	assert.Empty(t, found, "embed by value instead")
+}

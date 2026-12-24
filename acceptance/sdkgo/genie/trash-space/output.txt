@@ -1,0 +1,17 @@
+
+>>> [CLI] genie trash-space "[SPACE_ID]"
+
+>>> musterr [CLI] genie trash-space "[SPACE_ID]"
+Error: Genie space not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "DELETE",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]"
+}

@@ -1,0 +1,11 @@
+create_endpoint
+create_direct_index
+create_delta_index
+rm -f "$OUT_REQUESTS"
+
+trace $CLI ai-search sync-index "$DELTA"
+trace $CLI ai-search get-index "$DELTA" | gron.py | grep -F 'json.status.detailed_state ='
+trace musterr $CLI ai-search sync-index "$INDEX"
+
+title "Recorded requests"
+trace print_requests.py --get //ai-search

@@ -1,0 +1,10 @@
+start_chat
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie create-message-comment "$SPACE" "$CHAT" "$MSG" "Check the total"
+trace $CLI genie create-message-comment "$SPACE" "$CHAT" "$MSG" \
+    --json '{"content":"Looks good"}'
+trace musterr $CLI genie create-message-comment "$SPACE" "$CHAT" missing "Check"
+
+title "Recorded requests"
+trace print_requests.py --get //genie

@@ -1,0 +1,9 @@
+trace $CLI data-quality create-monitor --json "$TABLE_MONITOR"
+
+trace $CLI data-quality create-monitor --json "$SCHEMA_MONITOR"
+
+title "A duplicate monitor"
+trace musterr $CLI data-quality create-monitor --json "$TABLE_MONITOR"
+
+title "Recorded requests"
+trace print_requests.py --get //data-quality
