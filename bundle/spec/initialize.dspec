@@ -59,7 +59,9 @@
 ## 1  TYPES   (how the type of a header reads)
 #   The type of a field is its Go type (the page of the spec shows it next to the header). A header writes a type
 #   only where the spec reads the field as something the Go type does not say: Tmpl and Raw below, a string where
-#   Go has any (Str), the values of an enum that Go's type does not list (enum(a, b)), any on a pattern or on a
+#   Go has any (Str), the values of an enum that Go's type does not list (enum(a, b): bundle.mode, whose config.Mode
+#   has no Values method, and presets.trigger_pause_status, a string; an enum type of Go gives its values to the
+#   page and to schema(value).enum), any on a pattern or on a
 #   value read in several shapes. The linter checks that a written type is not the Go type again and that a
 #   scalar one is the kind of every path of its header (engine/gen_fields.json).
 #   Raw     as-written string. Ops: has_ref, is_pure_ref, refs, segments, is_present.  Any other string op on Raw
