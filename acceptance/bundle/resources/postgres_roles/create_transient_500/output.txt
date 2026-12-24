@@ -10,7 +10,7 @@ Created postgres_roles.owner
 Files: 0 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //postgres/projects/test-pg-proj/branches/main/roles
+>>> print_requests.py --get //postgres/projects/test-pg-proj/branches/main/roles | jq -r '.method + " " + .path'
 POST /api/2.0/postgres/projects/test-pg-proj/branches/main/roles
 GET /api/2.0/postgres/projects/test-pg-proj/branches/main/roles/app-owner
 
@@ -26,7 +26,7 @@ Created postgres_roles.owner
 Files: 0 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //postgres/projects/test-pg-proj/branches/main/roles
+>>> print_requests.py --get //postgres/projects/test-pg-proj/branches/main/roles | jq -r '.method + " " + .path'
 POST /api/2.0/postgres/projects/test-pg-proj/branches/main/roles
 GET /api/2.0/postgres/projects/test-pg-proj/branches/main/roles/app-owner
 POST /api/2.0/postgres/projects/test-pg-proj/branches/main/roles
@@ -50,7 +50,7 @@ API message: Fault injected by test.
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
->>> print_requests.py --get //postgres/projects/test-pg-proj/branches/main/roles
+>>> print_requests.py --get //postgres/projects/test-pg-proj/branches/main/roles | jq -r '.method + " " + .path'
 POST /api/2.0/postgres/projects/test-pg-proj/branches/main/roles
 GET /api/2.0/postgres/projects/test-pg-proj/branches/main/roles/app-owner
 
@@ -66,7 +66,7 @@ Created postgres_roles.owner
 Files: 0 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //postgres/projects/test-pg-proj/branches/main/roles
+>>> print_requests.py --get //postgres/projects/test-pg-proj/branches/main/roles | jq -r '.method + " " + .path'
 POST /api/2.0/postgres/projects/test-pg-proj/branches/main/roles
 POST /api/2.0/postgres/projects/test-pg-proj/branches/main/roles
 GET /api/2.0/postgres/projects/test-pg-proj/branches/main/roles/app-owner/operations/[UUID][1]

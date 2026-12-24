@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json -t no_run_as
+>>> [CLI] bundle validate -o json -t no_run_as | jq -r '.resources | to_entries[] | .key as $resource_type | .value | to_entries[] | "\($resource_type).\(.key): \(.value.run_as)"'
 jobs.job_one: null
 jobs.job_three: {"user_name":"user_override"}
 jobs.job_two: {"service_principal_name":"sp_override"}
@@ -7,7 +7,7 @@ pipelines.pipeline_one: null
 pipelines.pipeline_three: {"user_name":"user_override"}
 pipelines.pipeline_two: {"service_principal_name":"sp_override"}
 
->>> [CLI] bundle validate -o json -t with_user_run_as
+>>> [CLI] bundle validate -o json -t with_user_run_as | jq -r '.resources | to_entries[] | .key as $resource_type | .value | to_entries[] | "\($resource_type).\(.key): \(.value.run_as)"'
 Warning: run_as identity "user_base" is not in bundle top-level permissions
   in databricks.yml:39:7
 
@@ -23,7 +23,7 @@ pipelines.pipeline_one: {"user_name":"user_base"}
 pipelines.pipeline_three: {"user_name":"user_override"}
 pipelines.pipeline_two: {"service_principal_name":"sp_override"}
 
->>> [CLI] bundle validate -o json -t with_sp_run_as
+>>> [CLI] bundle validate -o json -t with_sp_run_as | jq -r '.resources | to_entries[] | .key as $resource_type | .value | to_entries[] | "\($resource_type).\(.key): \(.value.run_as)"'
 Warning: run_as identity "sp_base" is not in bundle top-level permissions
   in databricks.yml:43:7
 

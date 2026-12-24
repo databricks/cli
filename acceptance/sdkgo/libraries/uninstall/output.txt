@@ -1,5 +1,5 @@
 
->>> [CLI] libraries uninstall --json {"cluster_id": "[UUID]", "libraries": [{"jar": "dbfs:/a.jar"}, {"pypi": {"package": "requests", "repo": "https://pypi.example.test/simple"}}]}
+>>> [CLI] libraries uninstall --json '{"cluster_id": "'[UUID]'", "libraries": [{"jar": "dbfs:/a.jar"}, {"pypi": {"package": "requests", "repo": "https://pypi.example.test/simple"}}]}'
 
 === Recorded requests
 

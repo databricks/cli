@@ -1,9 +1,9 @@
 
 === Upload files to workspace
 
->>> [CLI] workspace import /Workspace/Users/[USERNAME]/notebook-[UNIQUE_NAME].py --file notebook.py --format AUTO --overwrite
+>>> [CLI] workspace import "/Workspace/Users/[USERNAME]/notebook-[UNIQUE_NAME].py" --file notebook.py --format AUTO --overwrite
 
->>> [CLI] workspace import /Workspace/Users/[USERNAME]/test-[UNIQUE_NAME].py --file test.py --format AUTO --overwrite
+>>> [CLI] workspace import "/Workspace/Users/[USERNAME]/test-[UNIQUE_NAME].py" --file test.py --format AUTO --overwrite
 
 === Create a pipeline that references the files
 Created pipeline
@@ -40,8 +40,8 @@ Destroy: 0 deleted
 
 === Cleanup: delete the original pipeline and files
 
->>> [CLI] pipelines delete [PIPELINE_ID]
+>>> [CLI] pipelines delete "[PIPELINE_ID]" || true
 
->>> [CLI] workspace delete /Workspace/Users/[USERNAME]/notebook-[UNIQUE_NAME]
+>>> [CLI] workspace delete "/Workspace/Users/[USERNAME]/notebook-[UNIQUE_NAME]" || true
 
->>> [CLI] workspace delete /Workspace/Users/[USERNAME]/test-[UNIQUE_NAME].py
+>>> [CLI] workspace delete "/Workspace/Users/[USERNAME]/test-[UNIQUE_NAME].py" || true

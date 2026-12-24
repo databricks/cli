@@ -1,5 +1,6 @@
 
->>> [CLI] experiments search-issues experiments/[ID] --query slow --sort-key SEVERITY --sort-order DESCENDING --view BASIC --page-size 2
+>>> [CLI] experiments search-issues "experiments/[ID]" --query slow \
+    --sort-key SEVERITY --sort-order DESCENDING --view BASIC --page-size 2
 [
   {
     "create_time": "[TIMESTAMP]",
@@ -81,7 +82,8 @@
   }
 ]
 
->>> [CLI] experiments search-issues experiments/[ID] --query slow --sort-key SEVERITY --sort-order ASCENDING --view FULL --page-size 1
+>>> [CLI] experiments search-issues "experiments/[ID]" --query slow \
+    --sort-key SEVERITY --sort-order ASCENDING --view FULL --page-size 1
 [
   {
     "create_time": "[TIMESTAMP]",
@@ -165,7 +167,8 @@
   }
 ]
 
->>> [CLI] experiments search-issues experiments/[ID] --query slow --sort-key LAST_SEEN_TIME --limit 1
+>>> [CLI] experiments search-issues "experiments/[ID]" --query slow \
+    --sort-key LAST_SEEN_TIME --limit 1
 [
   {
     "create_time": "[TIMESTAMP]",
@@ -182,9 +185,9 @@
   }
 ]
 
->>> [CLI] experiments delete-experiment [ID]
+>>> [CLI] experiments delete-experiment "[ID]"
 
->>> musterr [CLI] experiments search-issues experiments/[ID]
+>>> musterr [CLI] experiments search-issues "experiments/[ID]"
 Error: Experiment [ID] not found.
 
 === Recorded requests

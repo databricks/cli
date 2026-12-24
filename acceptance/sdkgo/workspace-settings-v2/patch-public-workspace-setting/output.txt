@@ -1,5 +1,5 @@
 
->>> [CLI] workspace-settings-v2 patch-public-workspace-setting port_fwd_serverless_enabled --json {"name": "port_fwd_serverless_enabled", "boolean_val": {"value": false}}
+>>> [CLI] workspace-settings-v2 patch-public-workspace-setting port_fwd_serverless_enabled --json '{"name": "port_fwd_serverless_enabled", "boolean_val": {"value": false}}'
 {
   "boolean_val": {
     "value": false
@@ -10,7 +10,7 @@
   "name": "port_fwd_serverless_enabled"
 }
 
->>> [CLI] workspace-settings-v2 patch-public-workspace-setting port_fwd_serverless_enabled --json {"boolean_val": {"value": true}}
+>>> [CLI] workspace-settings-v2 patch-public-workspace-setting port_fwd_serverless_enabled --json '{"boolean_val": {"value": true}}'
 {
   "boolean_val": {
     "value": true
@@ -23,7 +23,7 @@
 
 === a setting that holds only default values
 
->>> musterr [CLI] workspace-settings-v2 patch-public-workspace-setting port_fwd_serverless_enabled --json {"boolean_val": {"value": false}}
+>>> musterr [CLI] workspace-settings-v2 patch-public-workspace-setting port_fwd_serverless_enabled --json '{"boolean_val": {"value": false}}'
 Error: Field 'setting' is required and must contain at least one subfield with a non-default value!
 
 === Recorded requests

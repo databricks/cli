@@ -42,7 +42,7 @@ Resource: resources.jobs.my_job
 
 === Only the changed tasks differ
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq -c '.resources.jobs.my_job.tasks[] | {task_key, job_cluster_key, libraries}'
 {"task_key":"ingest","job_cluster_key":"main","libraries":[{"pypi":{"package":"requests"}}]}
 {"task_key":"setup","job_cluster_key":"main","libraries":null}
 {"task_key":"transform","job_cluster_key":"large","libraries":[{"pypi":{"package":"requests"}}]}

@@ -1,10 +1,10 @@
 
->>> [CLI] schemas create fspec_[UNIQUE_NAME] main -o json
+>>> [CLI] schemas create "fspec_[UNIQUE_NAME]" main -o json | jq '{full_name}'
 {
   "full_name": "main.fspec_[UNIQUE_NAME]"
 }
 
->>> create_feature_spec_fixtures.py main.fspec_[UNIQUE_NAME]
+>>> create_feature_spec_fixtures.py "main.fspec_[UNIQUE_NAME]"
 
 >>> [CLI] bundle deploy
 Bundle "test-feature-specs-uppercase-name-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-feature-specs-uppercase-name-[UNIQUE_NAME]/default
@@ -37,12 +37,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === UC lowercases the name, so the id is lowercase
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq .resources.feature_specs.spec1.id
 "main.fspec_[UNIQUE_NAME].myspec"
 
 === A plan on an unchanged bundle skips the name instead of recreating the feature spec
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan | map_values({action, changes: (.changes // {} | map_values({action, reason}))})'
 {
   "resources.feature_specs.spec1": {
     "action": "skip",
@@ -60,7 +60,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Renaming the feature spec still recreates it
 
->>> update_file.py databricks.yml .MySpec .MyOtherSpec
+>>> update_file.py databricks.yml ".MySpec" ".MyOtherSpec"
 
 >>> [CLI] bundle plan -q
 recreate feature_specs.spec1

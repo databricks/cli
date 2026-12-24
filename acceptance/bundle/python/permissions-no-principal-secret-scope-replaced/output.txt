@@ -1,5 +1,5 @@
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate
 Warning: permission without a principal is ignored for resources
   at permissions[0]
   in databricks.yml:15:5

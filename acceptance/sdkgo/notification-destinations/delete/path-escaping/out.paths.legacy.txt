@@ -1,26 +1,11 @@
 
->>> [CLI] notification-destinations delete [UUID]?x=1
-
->>> musterr [CLI] notification-destinations delete a?b
+>>> "[CLI] notification-destinations delete [UUID]?x=1" 9>&2
 Error: Notification destination a does not exist.
-
->>> musterr [CLI] notification-destinations delete a#b
 Error: Notification destination a does not exist.
-
->>> musterr [CLI] notification-destinations delete a%2Fb
 Error: No such endpoint.
-
->>> musterr [CLI] notification-destinations delete a%20b
 Error: Notification destination a b does not exist.
-
->>> musterr [CLI] notification-destinations delete a%zz
 Error: failed creating new request: parse "/api/2.0/notification-destinations/a%zz?": invalid URL escape "%zz"
-
->>> musterr [CLI] notification-destinations delete a	b
 Error: failed creating new request: parse "/api/2.0/notification-destinations/a\tb?": net/url: invalid control character in URL
-
->>> musterr [CLI] notification-destinations delete a
-b
 Error: failed creating new request: parse "/api/2.0/notification-destinations/a\nb?": net/url: invalid control character in URL
 {"method": "DELETE", "path": "/api/2.0/notification-destinations/[UUID]", "q": {"x": "1?"}}
 {"method": "DELETE", "path": "/api/2.0/notification-destinations/a", "q": {"b?": ""}}

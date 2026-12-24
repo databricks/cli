@@ -7,10 +7,10 @@
 MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/test/echo > /dev/null
 
 title "GET with --json"
-MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/echo --json '{"id": 7}' --debug 2>&1
+trace MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/test/echo --json '{"id": 7}' --debug 2>&1
 
 title "POST with --json"
-MSYS_NO_PATHCONV=1 trace $CLI api post /api/2.0/test/echo --json '{"id": 7}' --debug 2>&1
+trace MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/test/echo --json '{"id": 7}' --debug 2>&1
 
 title "Error response"
 MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/err404 --debug 2>&1

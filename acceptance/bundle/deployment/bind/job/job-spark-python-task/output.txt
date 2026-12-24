@@ -23,7 +23,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Read the pre-defined job:
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get [JOB_ID] | jq '{job_id, settings: {name: .settings.name, tasks: [.settings.tasks[] | {task_key, spark_python_task: {python_file: .spark_python_task.python_file}}]}}'
 {
   "job_id": [JOB_ID],
   "settings": {
@@ -56,7 +56,7 @@ Destroy: 0 deleted
 
 === Read the pre-defined job again (expecting it still exists):
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get [JOB_ID] | jq '{job_id, settings: {name: .settings.name, tasks: [.settings.tasks[] | {task_key, spark_python_task: {python_file: .spark_python_task.python_file}}]}}'
 {
   "job_id": [JOB_ID],
   "settings": {

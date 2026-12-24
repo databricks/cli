@@ -9,11 +9,11 @@ Created vector_search_indexes.my_index
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get --unique //vector-search/indexes
+>>> print_requests.py --get --unique '//vector-search/indexes' > out.requests.create.json
 
 === Change embedding_dimension (should trigger recreation)
 
->>> update_file.py databricks.yml embedding_dimension: 768 embedding_dimension: 384
+>>> update_file.py databricks.yml "embedding_dimension: 768" "embedding_dimension: 384"
 
 >>> [CLI] bundle plan -q
 recreate vector_search_indexes.my_index
@@ -31,9 +31,9 @@ Recreated vector_search_indexes.my_index
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 
->>> print_requests.py --get --unique //vector-search/indexes
+>>> print_requests.py --get --unique '//vector-search/indexes' > out.requests.recreate.json
 
->>> [CLI] vector-search-indexes get-index main.default.vs_index_[UNIQUE_NAME]
+>>> [CLI] vector-search-indexes get-index "main.default.vs_index_[UNIQUE_NAME]" | jq '{name, endpoint_name, index_type, primary_key}'
 {
   "name": "main.default.vs_index_[UNIQUE_NAME]",
   "endpoint_name": "vs-endpoint-[UNIQUE_NAME]",

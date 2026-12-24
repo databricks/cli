@@ -19,7 +19,7 @@ Run "databricks bundle deploy" to migrate the state to the direct engine, or ins
 
 === Migrate does not plan the permissions, so the key does not stop it
 
->>> [CLI] bundle deployment migrate
+>>> [CLI] bundle deployment migrate 2>&1 | contains.py 'Migrated 2 resources'
 Success! Migrated 2 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/default/resources.json
 
 Validate the migration by running "databricks bundle plan", there should be no actions planned.
