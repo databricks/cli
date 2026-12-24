@@ -1,0 +1,5 @@
+# The recorded workspaces, their replay and the in-memory WAL need the fake server and the
+# in-process CLI, so this suite runs locally only.
+Cloud = false
+# The suite makes its own crashes; a fault on top would make the reference deploy fail.
+FaultInjection = false
