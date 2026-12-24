@@ -1,12 +1,26 @@
 
 === no_preset
 
-{"absent":1,"seven_from_variable":7,"three":3,"zero":0,"zero_from_variable":0}
+json.resources.jobs.absent.max_concurrent_runs = 1;
+json.resources.jobs.seven_from_variable.max_concurrent_runs = 7;
+json.resources.jobs.three.max_concurrent_runs = 3;
+json.resources.jobs.zero.max_concurrent_runs = 0;
+json.resources.jobs.zero_from_variable.max_concurrent_runs = 0;
 
 === preset
 
-{"absent":5,"seven_from_variable":7,"three":3,"zero":5,"zero_from_variable":5}
+json.presets.jobs_max_concurrent_runs = 5;
+json.resources.jobs.absent.max_concurrent_runs = 5;
+json.resources.jobs.seven_from_variable.max_concurrent_runs = 7;
+json.resources.jobs.three.max_concurrent_runs = 3;
+json.resources.jobs.zero.max_concurrent_runs = 5;
+json.resources.jobs.zero_from_variable.max_concurrent_runs = 5;
 
 === development
 
-{"absent":4,"seven_from_variable":7,"three":3,"zero":4,"zero_from_variable":4}
+json.presets.jobs_max_concurrent_runs = 4;
+json.resources.jobs.absent.max_concurrent_runs = 4;
+json.resources.jobs.seven_from_variable.max_concurrent_runs = 7;
+json.resources.jobs.three.max_concurrent_runs = 3;
+json.resources.jobs.zero.max_concurrent_runs = 4;
+json.resources.jobs.zero_from_variable.max_concurrent_runs = 4;
