@@ -1,5 +1,5 @@
 
->>> create_table.py main.myschema.src_[UNIQUE_NAME]
+>>> create_table.py "main.myschema.src_[UNIQUE_NAME]"
 Created table main.myschema.src_[UNIQUE_NAME]
 Inserted sample data into main.myschema.src_[UNIQUE_NAME]
 Table main.myschema.src_[UNIQUE_NAME] is now visible (catalog_name=main)

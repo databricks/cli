@@ -28,4 +28,4 @@ Flag --progress-format has been deprecated, this flag is no longer functional
 
 === No requests were made
 
->>> test ! -s [OUTPUT_DIR]/out.requests.txt
+>>> test ! -s "[OUTPUT_DIR]/out.requests.txt"

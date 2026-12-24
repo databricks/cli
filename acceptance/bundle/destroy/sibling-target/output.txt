@@ -20,7 +20,7 @@ Destroy: 0 deleted
 
 === Assert the bundle directory is kept: the sibling target is still under it
 
->>> [CLI] workspace get-status //Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]
+>>> [CLI] workspace get-status "//Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]" | jq '{object_type}'
 {
   "object_type": "DIRECTORY"
 }
@@ -34,5 +34,5 @@ Destroy: 0 deleted
 
 === Assert the bundle directory is deleted
 
->>> musterr [CLI] workspace get-status //Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]
+>>> musterr [CLI] workspace get-status "//Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]"
 Error: Path (//Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]) doesn't exist.

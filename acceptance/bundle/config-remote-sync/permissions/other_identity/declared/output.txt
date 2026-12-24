@@ -16,7 +16,7 @@ IS_OWNER [TEST_SP_APPLICATION_ID]
 
 === The current identity runs config-remote-sync without any remote change
 
->>> [CLI] bundle config-remote-sync --save
+>>> [CLI] bundle config-remote-sync --save "$@"
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.my_job
@@ -41,7 +41,7 @@ IS_OWNER [TEST_SP_APPLICATION_ID]
 
 === The current identity runs config-remote-sync
 
->>> [CLI] bundle config-remote-sync --save
+>>> [CLI] bundle config-remote-sync --save "$@"
 No changes detected.
 
 

@@ -9,5 +9,5 @@ cleanup() {
 trap cleanup EXIT
 
 title "UC rejects a retention window below the metastore's minimum on create"
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 trace print_requests.py //unity-catalog/schemas

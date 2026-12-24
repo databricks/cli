@@ -1,7 +1,7 @@
 
 === Without the flag there is no __references
 
->>> [CLI] bundle validate -o json --var from_cli=cli-value
+>>> [CLI] bundle validate -o json --var from_cli=cli-value | contains.py '!__references' > /dev/null
 
 === The flag needs JSON output
 
@@ -13,7 +13,7 @@ Error: --include-references requires --output json
 
 === References of the default target
 
->>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value
+>>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value | jq '.__references'
 {
   "expressions": {
     "resources.jobs.downstream.name": "after ${resources.jobs.etl.name}",
@@ -95,7 +95,7 @@ Error: --include-references requires --output json
 
 === The values at some of these paths
 
->>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value
+>>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value | jq '.resources.jobs.etl | {name, description, new_cluster: .job_clusters[0].new_cluster, task: .tasks[0] | {max_retries, timeout_seconds, parameters: .spark_python_task.parameters}}'
 {
   "name": "main-etl",
   "description": "cli-value",
@@ -116,7 +116,7 @@ Error: --include-references requires --output json
 
 === Another target: the job name and the schema variable come from other expressions
 
->>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value -t prod
+>>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value -t prod | gron.py | grep -E 'expressions\.(resources\.jobs\.etl\.(name|tasks)|variables\.schema)'
 json.__references.expressions.resources.jobs.etl.name = "etl-${var.env}";
 json.__references.expressions.resources.jobs.etl.tasks[0].max_retries = "${var.retries}";
 json.__references.expressions.resources.jobs.etl.tasks[0].spark_python_task.parameters[1] = "${var.catalog}.${var.schema}.orders";
@@ -125,18 +125,18 @@ json.__references.expressions.variables.schema.value = "${var.catalog}_prod";
 
 === A value from --var replaces the default, so only the default keeps its expression
 
->>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value --var schema=other
+>>> [CLI] bundle validate -o json --include-references --var from_cli=cli-value --var schema=other | gron.py | grep '__references.variables.catalog.*"variables'
 json.__references.variables.catalog[4] = "variables.schema.default";
 
 === After an error during initialization, __locations and __references are still printed
 
->>> musterr [CLI] bundle validate -o json --include-locations --include-references
+>>> musterr [CLI] bundle validate -o json --include-locations --include-references | contains.py '"__locations"' '"__references"' > /dev/null
 Error: no value assigned to required variable from_cli. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_from_cli environment variable, or .databricks/bundle/<target>/variable-overrides.json
 
 
 === Paths join with __locations
 
->>> [CLI] bundle validate -o json --include-references --include-locations --var from_cli=cli-value
+>>> [CLI] bundle validate -o json --include-references --include-locations --var from_cli=cli-value | jq '.__locations as $l | .__references.resources | with_entries(.key as $k | .value = {defined: ($l.locations[$k] | map("\($l.files[.[0]]):\(.[1]):\(.[2])")), used: .value})'
 {
   "resources.jobs.etl": {
     "defined": [
@@ -152,7 +152,7 @@ Error: no value assigned to required variable from_cli. Variables are usually as
 
 === Before deploy, summary resolves a reference to a configured field, but not to an id
 
->>> [CLI] bundle summary -o json --include-references --var from_cli=cli-value
+>>> [CLI] bundle summary -o json --include-references --var from_cli=cli-value | jq '.resources.jobs.downstream | {name, job_id: .tasks[0].run_job_task.job_id}'
 {
   "name": "after main-etl",
   "job_id": "${resources.jobs.etl.id}"
@@ -160,7 +160,9 @@ Error: no value assigned to required variable from_cli. Variables are usually as
 
 === After deploy, summary shows their values, and __references the expressions
 
->>> [CLI] bundle summary -o json --include-references --var from_cli=cli-value
+>>> [CLI] bundle deploy --var from_cli=cli-value &> LOG.deploy
+
+>>> [CLI] bundle summary -o json --include-references --var from_cli=cli-value | jq '{name: .resources.jobs.downstream.name, job_id_type: .resources.jobs.downstream.tasks[0].run_job_task.job_id | type, resources: .__references.resources, expressions: .__references.expressions | with_entries(select(.key | startswith("resources.jobs.downstream")))}'
 {
   "name": "after main-etl",
   "job_id_type": "number",
@@ -175,3 +177,5 @@ Error: no value assigned to required variable from_cli. Variables are usually as
     "resources.jobs.downstream.tasks[0].run_job_task.job_id": "${resources.jobs.etl.id}"
   }
 }
+
+>>> [CLI] bundle destroy --auto-approve --var from_cli=cli-value &> LOG.destroy

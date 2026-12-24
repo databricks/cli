@@ -1,5 +1,6 @@
 
->>> [CLI] experiments search-experiments --filter name = '/Shared/training' --view-type ACTIVE_ONLY --max-results 10
+>>> [CLI] experiments search-experiments --filter "name = '/Shared/training'" \
+    --view-type ACTIVE_ONLY --max-results 10
 [
   {
     "artifact_location": "dbfs:/databricks/mlflow-tracking/[ID]",

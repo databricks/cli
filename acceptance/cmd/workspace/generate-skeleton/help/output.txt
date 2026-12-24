@@ -39,4 +39,4 @@ Global Flags:
 
 === No requests were made
 
->>> test ! -s [OUTPUT_DIR]/out.requests.txt
+>>> test ! -s "[OUTPUT_DIR]/out.requests.txt"

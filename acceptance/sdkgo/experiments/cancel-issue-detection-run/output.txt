@@ -1,5 +1,5 @@
 
->>> [CLI] experiments cancel-issue-detection-run experiments/[ID][0]/issue-detection-runs/[ID][1]
+>>> [CLI] experiments cancel-issue-detection-run "experiments/[ID][0]/issue-detection-runs/[ID][1]"
 {
   "issue_detection_run": {
     "end_time": "[TIMESTAMP]",
@@ -10,7 +10,8 @@
   }
 }
 
->>> [CLI] experiments get-issue-detection-run experiments/[ID][0]/issue-detection-runs/[ID][1]
+>>> [CLI] experiments get-issue-detection-run "experiments/[ID][0]/issue-detection-runs/[ID][1]" |
+    gron.py | grep -F 'json.state ='
 json.state = "ISSUE_DETECTION_RUN_STATE_CANCELED";
 
 === Recorded requests

@@ -1,12 +1,12 @@
 
->>> [CLI] schemas create fspec_[UNIQUE_NAME] main -o json
+>>> [CLI] schemas create "fspec_[UNIQUE_NAME]" main -o json | jq '{full_name}'
 {
   "full_name": "main.fspec_[UNIQUE_NAME]"
 }
 
->>> create_feature_spec_fixtures.py main.fspec_[UNIQUE_NAME]
+>>> create_feature_spec_fixtures.py "main.fspec_[UNIQUE_NAME]"
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan1.json
 
 >>> print_requests.py --get //permissions
 
@@ -18,9 +18,9 @@ Created feature_specs.my_feature_spec.grants
 Files: 3 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //permissions
+>>> print_requests.py //permissions > out.deploy1.requests.json
 
->>> [CLI] grants get function main.fspec_[UNIQUE_NAME].myspec
+>>> [CLI] grants get function main.fspec_[UNIQUE_NAME].myspec | jq --sort-keys
 {
   "privilege_assignments": [
     {
@@ -34,9 +34,9 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Every change recreates the feature spec, which drops its grants; the bundle must re-apply them
 
->>> update_file.py databricks.yml [age, country] [age]
+>>> update_file.py databricks.yml "[age, country]" "[age]"
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan2.json
 
 >>> [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-feature-spec-grants-[UNIQUE_NAME]/default/files...
@@ -50,9 +50,9 @@ Updated feature_specs.my_feature_spec.grants
 Files: 3 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 1 deleted, 0 unchanged
 
->>> print_requests.py //feature-engineering //permissions
+>>> print_requests.py //feature-engineering //permissions > out.deploy2.requests.json
 
->>> [CLI] grants get function main.fspec_[UNIQUE_NAME].myspec
+>>> [CLI] grants get function main.fspec_[UNIQUE_NAME].myspec | jq --sort-keys
 {
   "privilege_assignments": [
     {
@@ -76,4 +76,4 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> print_requests.py //permissions
+>>> print_requests.py //permissions > out.destroy.requests.json

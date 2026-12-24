@@ -1,7 +1,7 @@
 
 === plan depends on the referenced job
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan["resources.job_runs.my_run"].depends_on'
 [
   {
     "node": "resources.jobs.my_job",
@@ -53,7 +53,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === state records the config field and the remote field
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle.triggers_state.on_value_change'
 {
   "${resources.jobs.other.creator_user_name}": "[USERNAME]",
   "${resources.jobs.other.name}": "other-job"
@@ -143,7 +143,7 @@ Resources: 2 created, 1 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle.triggers_state.on_value_change'
 {
   "${resources.jobs.other.creator_user_name}": "[USERNAME]",
   "${resources.jobs.other.name}": "other-job-renamed"

@@ -57,7 +57,7 @@ Error: --generate-skeleton cannot be combined with positional arguments; use --g
 
 === Request inputs cannot be silently ignored
 
->>> musterr [CLI] jobs create --generate-skeleton --json {}
+>>> musterr [CLI] jobs create --generate-skeleton --json '{}'
 Error: --generate-skeleton cannot be combined with --json
 
 >>> musterr [CLI] vector-search-endpoints create-endpoint --generate-skeleton --budget-policy-id ignored
@@ -91,4 +91,4 @@ Error: --generate-skeleton cannot be combined with --profile, --target
 
 === No requests were made
 
->>> test ! -s [OUTPUT_DIR]/out.requests.txt
+>>> test ! -s "[OUTPUT_DIR]/out.requests.txt"

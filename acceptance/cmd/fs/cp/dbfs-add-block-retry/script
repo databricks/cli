@@ -26,5 +26,5 @@ title "A DBFS source over 8 MiB cannot be replayed; the write fails and removes 
 python3 -c 'import sys; sys.stdout.buffer.write(bytes(range(256)) * 36864)' > huge.bin
 $CLI fs cp huge.bin ${DBFS}/huge.bin > /dev/null
 fault.py --after-handler "POST /api/2.0/dbfs/add-block" 503 0 1
-musterr trace $CLI fs cp ${DBFS}/huge.bin ${DBFS}/copy.bin
+trace musterr $CLI fs cp ${DBFS}/huge.bin ${DBFS}/copy.bin
 trace $CLI fs ls -l ${DBFS}

@@ -85,7 +85,7 @@
 
 === Maps have no example keys
 
->>> [CLI] --output json instance-pools create --generate-skeleton=full
+>>> [CLI] --output json instance-pools create --generate-skeleton=full | gron.py | grep custom_tags
 json.custom_tags = {};
 
 === Arbitrary JSON fields are null
@@ -98,15 +98,15 @@ json.custom_tags = {};
 
 === Recursive jobs tasks expand twice before stopping
 
->>> [CLI] jobs create --generate-skeleton
+>>> [CLI] jobs create --generate-skeleton | gron.py | grep -E '^json\.tasks\[0\]\.for_each_task\.task\.(task_key|for_each_task\.task) ='
 json.tasks[0].for_each_task.task.for_each_task.task = {};
 json.tasks[0].for_each_task.task.task_key = "";
 
 === Fields described as output-only are left out
 
->>> [CLI] postgres create-branch --generate-skeleton=full
+>>> [CLI] postgres create-branch --generate-skeleton=full | jq -c keys
 ["spec"]
 
 === No requests were made
 
->>> test ! -s [OUTPUT_DIR]/out.requests.txt
+>>> test ! -s "[OUTPUT_DIR]/out.requests.txt"

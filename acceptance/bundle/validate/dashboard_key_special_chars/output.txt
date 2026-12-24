@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -t bracket
+>>> musterr [CLI] bundle validate -t bracket
 Error: resource key "reports[" must not contain "." or "["
   at resources.dashboards['reports[']
   in databricks.yml:9:11
@@ -14,7 +14,7 @@ Workspace:
 
 Found 1 error
 
->>> [CLI] bundle validate -t comma
+>>> musterr [CLI] bundle validate -t comma
 Error: dashboard display_name is required
   at resources.dashboards['a,b']
   in databricks.yml:14:11

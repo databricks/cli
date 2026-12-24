@@ -13,14 +13,14 @@ Created pipelines.foo
 Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --nostamp //jobs //pipelines ^//api/2.0/bundle
+>>> print_requests.py --nostamp //jobs //pipelines '^//api/2.0/bundle' > out.create.requests.json
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan -q  # empty
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Update storage, triggering recreate for pipeline; this means updating downstream deps
 
->>> update_file.py databricks.yml storage: dbfs:/my-storage storage: dbfs:/my-new-storage
+>>> update_file.py databricks.yml "storage: dbfs:/my-storage" "storage: dbfs:/my-new-storage"
 
 >>> [CLI] bundle plan -q
 update jobs.bar
@@ -41,14 +41,14 @@ Updated jobs.bar
 Files: 3 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 1 deleted, 0 unchanged
 
->>> print_requests.py --nostamp //jobs //pipelines ^//api/2.0/bundle
+>>> print_requests.py --nostamp //jobs //pipelines '^//api/2.0/bundle' > out.update.requests.json
 
 === Fetch resource IDs and verify remote state
 
 >>> musterr [CLI] pipelines get [FOO_ID]
 Error: The specified pipeline [FOO_ID] was not found.
 
->>> [CLI] pipelines get [FOO_ID_2]
+>>> [CLI] pipelines get [FOO_ID_2] | nostamp
 {
   "creator_user_name": "[USERNAME]",
   "effective_publishing_mode": "DEFAULT_PUBLISHING_MODE",
@@ -70,7 +70,7 @@ Error: The specified pipeline [FOO_ID] was not found.
   "state": "IDLE"
 }
 
->>> [CLI] jobs get [BAR_ID]
+>>> [CLI] jobs get [BAR_ID] | nostamp| jq 'del(.settings.run_as)'
 {
   "created_time": [UNIX_TIME_MILLIS][1],
   "creator_user_name": "[USERNAME]",
@@ -105,7 +105,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
->>> print_requests.py --nostamp //jobs //pipelines ^//api/2.0/bundle
+>>> print_requests.py --nostamp //jobs //pipelines '^//api/2.0/bundle'
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
@@ -120,7 +120,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 2 deleted
 
->>> print_requests.py --nostamp //jobs //pipelines ^//api/2.0/bundle
+>>> print_requests.py --nostamp //jobs //pipelines '^//api/2.0/bundle'
 {
   "method": "POST",
   "path": "/api/2.2/jobs/delete",

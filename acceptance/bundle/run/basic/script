@@ -1,5 +1,5 @@
 title "no run key specified"
-musterr trace $CLI bundle run
+trace musterr $CLI bundle run
 
 title "deploy and run resource"
 trace $CLI bundle deploy
@@ -8,7 +8,7 @@ replace_ids.py
 trace $CLI bundle run foo
 
 title "no resource key with --"
-musterr trace $CLI bundle run --
+trace musterr $CLI bundle run --
 
 title "resource key with parameters"
 trace $CLI bundle run foo -- arg1 arg2
