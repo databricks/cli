@@ -1,5 +1,3 @@
-
->>> print_requests.py --get //mlflow
 {
   "method": "POST",
   "path": "/api/2.0/mlflow/runs/outputs",

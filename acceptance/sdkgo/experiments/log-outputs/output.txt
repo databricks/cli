@@ -26,3 +26,5 @@ Error: Logged model missing not found.
 ]
 
 === Recorded requests
+
+>>> print_requests.py --get //mlflow &> out.requests.[SDK].txt

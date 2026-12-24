@@ -1,5 +1,5 @@
 
->>> [CLI] experiments create-issue experiments/[ID] Slow LOW --last-seen-time 3030-01-02T03:04:05,5Z
+>>> "[CLI] experiments create-issue experiments/[ID] Slow LOW --last-seen-time 3030-01-02T03:04:05,5Z" 9>&2
 {
   "create_time": "[TIMESTAMP]",
   "created_by": "[USERNAME]",
