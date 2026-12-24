@@ -13,7 +13,9 @@ import (
 
 // newMeCountingServer returns a workspace whose SCIM Me calls are counted, and
 // fails with status while status is non-zero. TestMain gives the run a temp cache
-// dir, so an entry from an earlier run cannot serve Me.
+// dir, so an entry from an earlier run cannot serve Me. The tests use a token of a
+// workspace that does not serve identity/me, so the current-user read falls back
+// to this SCIM Me stub.
 func newMeCountingServer(t *testing.T) (*testserver.Server, *atomic.Int32, *atomic.Int32) {
 	t.Helper()
 	server := testserver.New(t)
@@ -29,10 +31,6 @@ func newMeCountingServer(t *testing.T) (*testserver.Server, *atomic.Int32, *atom
 	testserver.AddDefaultHandlers(server)
 	return server, &calls, &failStatus
 }
-
-// The tests use a token of a workspace that does not serve identity/me, so the SCIM
-// /Me fallback serves the stubbed Me above and the counted calls are the ones the
-// cache keys on.
 
 func TestCachedCurrentUserEmailServesRepeatLaunchesFromCache(t *testing.T) {
 	server, calls, _ := newMeCountingServer(t)
