@@ -5,7 +5,7 @@ rm -f "$OUT_REQUESTS"
 trace $CLI functions list main default --include-browse
 trace $CLI functions list main default --max-results 1
 
-# KD-45: Only the classic iterator sends max_results=0 for an omitted or zero flag.
+# KD-50. Only the classic iterator sends max_results=0 for an omitted or zero flag.
 trace $CLI functions list main default --max-results 0 > LOG.zero
 
 title "Recorded requests"

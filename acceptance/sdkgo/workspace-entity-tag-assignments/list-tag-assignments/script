@@ -1,0 +1,13 @@
+setup_tag
+$CLI workspace-entity-tag-assignments create-tag-assignment apps reports internal \
+    > LOG.internal
+rm -f "$OUT_REQUESTS"
+
+trace $CLI workspace-entity-tag-assignments list-tag-assignments apps reports
+trace $CLI workspace-entity-tag-assignments list-tag-assignments apps reports \
+    --page-size 1 -o json
+trace musterr $CLI workspace-entity-tag-assignments list-tag-assignments apps reports \
+    --page-token invalid
+
+title "Recorded requests"
+trace print_requests.py --get //entity-tag-assignments

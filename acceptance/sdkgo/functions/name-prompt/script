@@ -4,7 +4,7 @@ trace musterr $CLI functions delete
 trace musterr $CLI functions update
 
 # KD-41: Only the legacy prompt sends empty catalog_name and schema_name.
-# KD-45: Only the legacy prompt requests server-sized pages with max_results=0.
+# KD-50. Only the legacy prompt requests server-sized pages with max_results=0.
 title "Recorded requests"
 trace print_requests.py --get //unity-catalog/functions \
     &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

@@ -1,12 +1,15 @@
 package testserver_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -290,4 +293,96 @@ func TestRequestFaultKeyGetsQuery(t *testing.T) {
 	}
 	assert.Equal(t, []int{200, 503, 200}, statuses)
 	assert.Equal(t, "GET /api/2.0/workspace/export?path=/b", s.RequestFaults("").Fired().Key)
+}
+
+// failAfterFirst fails, after the handler ran, the request to path that comes after the first one
+// the handler answered with ok.
+type failAfterFirst struct {
+	path     string
+	answered bool
+	seen     []string
+}
+
+func (f *failAfterFirst) FaultKind(r testserver.RecordedRequest) string {
+	if r.Path == f.path && f.answered {
+		return testserver.FaultBadGatewayLate
+	}
+	return ""
+}
+
+func (f *failAfterFirst) Responded(r testserver.RecordedRequest) {
+	f.seen = append(f.seen, string(r.Response))
+	if r.Path == f.path && r.Status == http.StatusOK {
+		f.answered = true
+	}
+}
+
+func TestRequestInterceptorDecidesFaults(t *testing.T) {
+	s := testserver.New(t)
+	calls := 0
+	s.Handle("POST", "/api/2.0/items", func(req testserver.Request) any {
+		calls++
+		return map[string]string{"id": strings.Repeat("x", calls)}
+	})
+	faults := s.RequestFaults("")
+	interceptor := &failAfterFirst{path: "/api/2.0/items"}
+	faults.SetInterceptor(interceptor)
+
+	var statuses []int
+	for range 3 {
+		req, err := http.NewRequest(http.MethodPost, s.URL+"/api/2.0/items", strings.NewReader(`{"name":"a"}`))
+		require.NoError(t, err)
+		req.Header.Set(httptransport.ResourceKeyHeader, "resources.jobs.foo")
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		resp.Body.Close()
+		statuses = append(statuses, resp.StatusCode)
+	}
+	// The faults after the first request run the handler, so all three requests applied.
+	assert.Equal(t, []int{200, 502, 502}, statuses)
+	assert.Equal(t, 3, calls)
+	assert.Equal(t, []string{`{"id":"x"}`, `{"id":"xx"}`, `{"id":"xxx"}`}, compactJSON(t, interceptor.seen))
+
+	requests := faults.Requests()
+	require.Len(t, requests, 3)
+	assert.Equal(t, "POST /api/2.0/items", requests[1].Key)
+	assert.JSONEq(t, `{"name":"a"}`, string(requests[1].Body))
+	assert.Equal(t, "resources.jobs.foo", requests[1].Resource)
+	assert.Equal(t, http.StatusOK, requests[1].Status)
+	assert.JSONEq(t, `{"id":"xx"}`, string(requests[1].Response))
+
+	faults.SetInterceptor(nil)
+	resp, err := http.Post(s.URL+"/api/2.0/items", "application/json", strings.NewReader(`{}`))
+	require.NoError(t, err)
+	resp.Body.Close()
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestRequestRecordingSkipsHandlerOnEarlyFault(t *testing.T) {
+	s := testserver.New(t)
+	s.Handle("GET", "/api/2.0/items/{id}", func(req testserver.Request) any {
+		return map[string]string{}
+	})
+	faults := s.RequestFaults("")
+	faults.SetRecording(true)
+	require.NoError(t, faults.Set(testserver.RequestFault{Request: "GET /api/2.0/items/x", Occurrence: 1, Kind: testserver.FaultBadGateway}))
+
+	assert.Equal(t, 502, getItemAs(t, s, ""))
+	assert.Equal(t, 200, getItemAs(t, s, ""))
+	requests := faults.Requests()
+	require.Len(t, requests, 2)
+	// The fault answered instead of the handler, so the first request has no response.
+	assert.Equal(t, 0, requests[0].Status)
+	assert.Nil(t, requests[0].Response)
+	assert.Equal(t, http.StatusOK, requests[1].Status)
+}
+
+func compactJSON(t *testing.T, values []string) []string {
+	var out []string
+	for _, v := range values {
+		var buf bytes.Buffer
+		require.NoError(t, json.Compact(&buf, []byte(v)))
+		out = append(out, buf.String())
+	}
+	return out
 }

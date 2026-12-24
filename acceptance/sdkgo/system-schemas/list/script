@@ -1,7 +1,7 @@
 trace $CLI system-schemas list 11111111-2222-3333-4444-555555555555
 trace $CLI system-schemas list 11111111-2222-3333-4444-555555555555 --max-results 2
 
-# KD-45: Only the classic iterator sends max_results=0 for an omitted or zero flag.
+# KD-50. Only the classic iterator sends max_results=0 for an omitted or zero flag.
 trace $CLI system-schemas list 11111111-2222-3333-4444-555555555555 \
     --max-results 0 > LOG.zero
 
