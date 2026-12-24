@@ -250,9 +250,9 @@ func TestNormalizeMessageUnsupportedType(t *testing.T) {
 			want:  `unsupported climod type "odd" at children[1].odd`,
 		},
 		{
-			name:  "list element counts only the kept ones",
+			name:  "list element index as written",
 			input: `{"children": [1, {"name": "a"}, {"odd": null}]}`,
-			want:  `unsupported climod type "odd" at children[1].odd`,
+			want:  `unsupported climod type "odd" at children[2].odd`,
 		},
 		{
 			name:  "list of lists",

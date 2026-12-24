@@ -438,6 +438,19 @@ func TestNormalizeSliceElementDiagnostic(t *testing.T) {
 	assert.Equal(t, []any{"foo", "bar"}, vout.AsAny())
 }
 
+func TestNormalizeSliceDiagnosticsNameIndexAsWritten(t *testing.T) {
+	var typ []string
+	bad := dyn.V(map[string]dyn.Value{"an": dyn.V("error")})
+	vin := dyn.V([]dyn.Value{dyn.V("foo"), bad, bad, dyn.V("bar"), bad})
+
+	vout, err := Normalize(typ, vin)
+	assert.Len(t, err, 3)
+	assert.Equal(t, structpath.NewIndex(nil, 1), err[0].Paths[0])
+	assert.Equal(t, structpath.NewIndex(nil, 2), err[1].Paths[0])
+	assert.Equal(t, structpath.NewIndex(nil, 4), err[2].Paths[0])
+	assert.Equal(t, []any{"foo", "bar"}, vout.AsAny())
+}
+
 func TestNormalizeSliceNil(t *testing.T) {
 	var typ []string
 	vin := dyn.NilValue
