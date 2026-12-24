@@ -295,8 +295,9 @@ func (w *WorkspaceFilesExtensionsClient) Read(ctx context.Context, name string) 
 		// The workspace files filer performs an additional stat call to make sure
 		// the path is not a directory. We can skip this step since we already have
 		// the stat object and know that the path is a notebook.
-		return w.workspaceClient.Workspace.Download(
+		return downloadWorkspaceObject(
 			ctx,
+			w.workspaceClient,
 			path.Join(w.root, stat.nameForWorkspaceAPI),
 			workspace.DownloadFormat(stat.ReposExportFormat),
 		)

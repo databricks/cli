@@ -4,7 +4,7 @@ MSYS_NO_PATHCONV=1 $CLI api post "/api/2.0/agents/$CHAT/items:append" \
     --json '{"items":[{"data":{"content":"first","content":"last"}}]}' > LOG.repeated
 rm -f "$OUT_REQUESTS"
 
-# KD-48: The modular command sorts keys and keeps the last value of a repeated key.
+# KD-51: The modular command sorts keys and keeps the last value of a repeated key.
 {
     trace $CLI agent-kit pop-session-item "$CHAT"
     trace $CLI agent-kit pop-session-item "$CHAT"

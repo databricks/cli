@@ -1,0 +1,5 @@
+
+=== SDK selected by DATABRICKS_CLI_GO_SDK
+
+=== Default SDK
+Using the legacy Go SDK for experiments commands

@@ -22,7 +22,7 @@
 }
 
 >>> musterr [CLI] agent-kit get-memory "memory-stores/preferences/entries/missing"
-Error: memory-stores/preferences/entries/missing does not exist.
+Error: memory-stores/preferences/entries/missing does not exist
 
 === Recorded requests
 

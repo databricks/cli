@@ -1,0 +1,102 @@
+
+>>> [CLI] lakewatch list-rules main --schema-name security --page-size 1 \
+  --view RULE_VIEW_BASIC -o json
+[
+  {
+    "catalog_name": "main",
+    "fidelity": "",
+    "name": "rules/[UUID][0]",
+    "output": {},
+    "rule_id": "[UUID][0]",
+    "rule_name": "login",
+    "schema_name": "security",
+    "severity": ""
+  },
+  {
+    "catalog_name": "main",
+    "fidelity": "",
+    "name": "rules/[UUID][1]",
+    "output": {},
+    "rule_id": "[UUID][1]",
+    "rule_name": "export",
+    "schema_name": "security",
+    "severity": ""
+  }
+]
+
+>>> [CLI] lakewatch list-rules main --filter 'rule_name = "login"'
+[
+  {
+    "batch": {
+      "sql": {
+        "query": "SELECT * FROM main.logs.login WHERE failed"
+      },
+      "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+    },
+    "catalog_name": "main",
+    "create_time": "[TIMESTAMP]",
+    "effective_catalog_name": "main",
+    "effective_rule_name": "login",
+    "effective_schema_name": "security",
+    "etag": "[UUID][2]",
+    "fidelity": "FIDELITY_HIGH",
+    "name": "rules/[UUID][0]",
+    "output": {
+      "default_context": true,
+      "summary": "Failed login"
+    },
+    "rule_id": "[UUID][0]",
+    "rule_name": "login",
+    "schedule": {
+      "at_least_every": "1h"
+    },
+    "schema_name": "security",
+    "severity": "High",
+    "update_time": "[TIMESTAMP]",
+    "version": 1
+  }
+]
+
+>>> musterr [CLI] lakewatch list-rules main --filter 'category = "other"'
+Error: Expected a comparison on rule_name.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/rules",
+  "q": {
+    "catalog_name": "main",
+    "page_size": "1",
+    "schema_name": "security",
+    "view": "RULE_VIEW_BASIC"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/rules",
+  "q": {
+    "catalog_name": "main",
+    "page_size": "1",
+    "page_token": "1",
+    "schema_name": "security",
+    "view": "RULE_VIEW_BASIC"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/rules",
+  "q": {
+    "catalog_name": "main",
+    "filter": "rule_name = \"login\""
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/rules",
+  "q": {
+    "catalog_name": "main",
+    "filter": "category = \"other\""
+  }
+}

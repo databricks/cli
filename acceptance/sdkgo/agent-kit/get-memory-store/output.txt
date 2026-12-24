@@ -9,7 +9,7 @@
 }
 
 >>> musterr [CLI] agent-kit get-memory-store memory-stores/missing
-Error: memory-stores/missing does not exist.
+Error: memory-stores/missing does not exist
 
 === Recorded requests
 

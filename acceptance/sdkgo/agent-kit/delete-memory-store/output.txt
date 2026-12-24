@@ -2,12 +2,12 @@
 >>> [CLI] agent-kit delete-memory-store "memory-stores/preferences"
 
 >>> musterr [CLI] agent-kit delete-memory-store "memory-stores/preferences"
-Error: memory-stores/preferences does not exist.
+Error: memory-stores/preferences does not exist
 
 === Reusing the store ID does not restore its contents
 
 >>> musterr [CLI] agent-kit get-memory "memory-stores/preferences/entries/tea"
-Error: memory-stores/preferences/entries/tea does not exist.
+Error: memory-stores/preferences/entries/tea does not exist
 
 === Recorded requests
 

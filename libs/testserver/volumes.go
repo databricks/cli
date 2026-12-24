@@ -93,6 +93,7 @@ func (s *FakeWorkspace) VolumesDelete(key string) Response {
 func (s *FakeWorkspace) removeVolume(key string) {
 	s.removePathsUnder(volumeRootPath(s.Volumes[key]))
 	delete(s.Grants, grantsKey("volume", s.Volumes[key].FullName))
+	s.changeMetadata("volume", s.Volumes[key].FullName, "", false)
 	delete(s.Volumes, key)
 }
 
@@ -160,6 +161,7 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 		existing.FullName = existing.CatalogName + "." + existing.SchemaName + "." + existing.Name
 		s.moveVolumePaths(oldRoot, volumeRootPath(existing))
 		s.moveGrants("volume", oldFullName, existing.FullName)
+		s.changeMetadata("volume", oldFullName, existing.FullName, false)
 	}
 
 	existing.UpdatedAt = nowMilli()

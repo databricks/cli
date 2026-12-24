@@ -29,11 +29,11 @@ var memoryEntryID = sync.OnceValue(func() *regexp.Regexp {
 func createMemoryStore(req Request) any {
 	id := req.URL.Query().Get("managed_memory_store_id")
 	if !memoryStoreID().MatchString(id) {
-		return agentInvalid("Invalid managed_memory_store_id.")
+		return invalidParameter("Invalid managed_memory_store_id.")
 	}
 	var input agentkit.ManagedMemoryStore
 	if err := json.Unmarshal(req.Body, &input); err != nil {
-		return agentInvalid(err.Error())
+		return invalidParameter(err.Error())
 	}
 
 	defer req.Workspace.LockUnlock()()
@@ -78,7 +78,7 @@ func withMemoryStore(handler func(*agentMemoryStore, Request) any) HandlerFunc {
 		name := "memory-stores/" + req.Vars["memoryStore"]
 		store := req.Workspace.memoryStores[name]
 		if store == nil {
-			return agentNotFound(name)
+			return namedResourceNotFound(name)
 		}
 		return handler(store, req)
 	}
@@ -100,16 +100,16 @@ func validMemoryPath(p string) bool {
 func (s *agentMemoryStore) createEntry(req Request) any {
 	var input agentkit.ManagedMemoryEntry
 	if err := json.Unmarshal(req.Body, &input); err != nil {
-		return agentInvalid(err.Error())
+		return invalidParameter(err.Error())
 	}
 	if input.ActorId == "" || !validMemoryPath(input.Path) {
-		return agentInvalid("An actor_id and an absolute memory path are required.")
+		return invalidParameter("An actor_id and an absolute memory path are required.")
 	}
 	id := req.URL.Query().Get("managed_memory_entry_id")
 	if id == "" {
 		id = nextUUID()
 	} else if !memoryEntryID().MatchString(id) {
-		return agentInvalid("Invalid managed_memory_entry_id.")
+		return invalidParameter("Invalid managed_memory_entry_id.")
 	}
 	if _, exists := s.entries[id]; exists {
 		return agentConflict(s.info.Name + "/entries/" + id)
@@ -155,7 +155,7 @@ func (s *agentMemoryStore) getEntry(req Request) any {
 	id := req.Vars["entry"]
 	entry, ok := s.entries[id]
 	if !ok {
-		return agentNotFound(s.info.Name + "/entries/" + id)
+		return namedResourceNotFound(s.info.Name + "/entries/" + id)
 	}
 	return memoryView(entry, agentkit.ManagedMemoryEntryView(req.URL.Query().Get("view")))
 }
@@ -163,7 +163,7 @@ func (s *agentMemoryStore) getEntry(req Request) any {
 func (s *agentMemoryStore) deleteEntry(req Request) any {
 	id := req.Vars["entry"]
 	if _, ok := s.entries[id]; !ok {
-		return agentNotFound(s.info.Name + "/entries/" + id)
+		return namedResourceNotFound(s.info.Name + "/entries/" + id)
 	}
 	delete(s.entries, id)
 	return struct{}{}
@@ -173,7 +173,7 @@ func (s *agentMemoryStore) actorEntries(
 	actor, prefix string,
 ) ([]agentkit.ManagedMemoryEntry, *Response) {
 	if prefix != "" && !validMemoryPath(prefix) {
-		resp := agentInvalid("Invalid path_prefix.")
+		resp := invalidParameter("Invalid path_prefix.")
 		return nil, &resp
 	}
 	var entries []agentkit.ManagedMemoryEntry
@@ -195,7 +195,7 @@ func (s *agentMemoryStore) actorEntries(
 func (s *agentMemoryStore) listEntries(req Request) any {
 	query := req.URL.Query()
 	if query.Get("actor_id") == "" {
-		return agentInvalid("An actor_id is required.")
+		return invalidParameter("An actor_id is required.")
 	}
 	entries, invalid := s.actorEntries(query.Get("actor_id"), query.Get("path_prefix"))
 	if invalid != nil {
@@ -218,17 +218,17 @@ func (s *agentMemoryStore) listEntries(req Request) any {
 func (s *agentMemoryStore) search(req Request) any {
 	var search agentkit.SearchManagedMemoryEntriesRequest
 	if err := json.Unmarshal(req.Body, &search); err != nil {
-		return agentInvalid(err.Error())
+		return invalidParameter(err.Error())
 	}
 	if search.ActorId == "" || search.Query == "" {
-		return agentInvalid("An actor_id and query are required.")
+		return invalidParameter("An actor_id and query are required.")
 	}
 	if search.Limit != 0 && search.PageSize != 0 && search.Limit != search.PageSize {
-		return agentInvalid("The limit and page_size must match.")
+		return invalidParameter("The limit and page_size must match.")
 	}
 	size := cmp.Or(search.PageSize, search.Limit, 10)
 	if size < 1 || size > 100 {
-		return agentInvalid("Invalid page_size.")
+		return invalidParameter("Invalid page_size.")
 	}
 
 	entries, invalid := s.actorEntries(search.ActorId, search.PathPrefix)
@@ -267,11 +267,11 @@ func (s *agentMemoryStore) search(req Request) any {
 func (s *agentSession) extract(req Request) any {
 	var input agentkit.ExtractMemoriesRequest
 	if err := json.Unmarshal(req.Body, &input); err != nil {
-		return agentInvalid(err.Error())
+		return invalidParameter(err.Error())
 	}
 	store := req.Workspace.memoryStores[input.MemoryStore]
 	if store == nil {
-		return agentNotFound(input.MemoryStore)
+		return namedResourceNotFound(input.MemoryStore)
 	}
 	result := agentkit.ExtractMemoriesResponse{
 		Name: s.info.Name + "/extractions/" + nextUUID(),

@@ -9,7 +9,7 @@
 }
 
 >>> musterr [CLI] agent-kit get-session-store session-stores/missing
-Error: session-stores/missing does not exist.
+Error: session-stores/missing does not exist
 
 === Recorded requests
 

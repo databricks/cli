@@ -1,0 +1,46 @@
+
+>>> [CLI] model-registry set-model-tag forecast team sales
+
+>>> [CLI] model-registry set-model-tag forecast team "Retail analytics"
+
+>>> musterr [CLI] model-registry set-model-tag missing team retail
+Error: Model not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registered-models/set-tag",
+  "body": {
+    "key": "team",
+    "name": "forecast",
+    "value": "sales"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registered-models/set-tag",
+  "body": {
+    "key": "team",
+    "name": "forecast",
+    "value": "Retail analytics"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registered-models/set-tag",
+  "body": {
+    "key": "team",
+    "name": "missing",
+    "value": "retail"
+  }
+}
+
+>>> [CLI] model-registry get-model forecast | jq '.registered_model_databricks.tags'
+[
+  {
+    "key": "team",
+    "value": "Retail analytics"
+  }
+]

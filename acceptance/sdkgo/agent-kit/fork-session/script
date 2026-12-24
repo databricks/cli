@@ -12,7 +12,7 @@ $CLI agent-kit list-session-items "$CHAT" | session_item_fields > LOG.source
 # UUIDs are numbered per file, so keep the source IDs with the fork request.
 jq '[.[] | {item_id, content: .data.content}]' LOG.copy LOG.source
 
-# KD-48: The modular command sorts keys inside raw item data.
+# KD-51: The modular command sorts keys inside raw item data.
 jq '[.[].data]' LOG.copy LOG.source > out.items.$DATABRICKS_CLI_GO_SDK.txt
 
 title "Deleting the source keeps the fork"

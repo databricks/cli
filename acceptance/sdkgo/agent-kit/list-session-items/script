@@ -1,7 +1,7 @@
 setup_items
 rm -f "$OUT_REQUESTS"
 
-# KD-48: The modular command sorts keys inside raw item data.
+# KD-51: The modular command sorts keys inside raw item data.
 {
     trace $CLI agent-kit list-session-items "$CHAT"
     trace $CLI agent-kit list-session-items "$CHAT" \

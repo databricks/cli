@@ -1,0 +1,13 @@
+create_endpoint
+create_direct_index
+rm -f "$OUT_REQUESTS"
+
+trace $CLI ai-search delete-endpoint "$ENDPOINT"
+trace musterr $CLI ai-search delete-endpoint "$ENDPOINT"
+
+title "Recreate the endpoint without its old index"
+create_endpoint
+trace musterr $CLI ai-search get-index "$INDEX"
+
+title "Recorded requests"
+trace print_requests.py --get //ai-search
