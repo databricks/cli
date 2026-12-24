@@ -47,11 +47,10 @@ type Root struct { //nolint:recvcheck // value receivers for read-only accessors
 	// Kept out of value so this metadata never enters the tree __locations is built from.
 	variableProvenance map[string]variable.Provenance
 
-	// numberTexts and numberReferences describe the unquoted numbers of the loaded files
-	// for telemetry (see NumberText).
-	numberTexts      []NumberText
-	numberReferences []NumberReference
-	targetOverrides  map[string]variable.Provenance
+	// numberTexts are the unquoted numbers of the loaded files that telemetry reports on
+	// (see NumberText).
+	numberTexts     []NumberText
+	targetOverrides map[string]variable.Provenance
 
 	// Contains user defined variables
 	Variables map[string]*variable.Variable `json:"variables,omitempty"`
@@ -156,7 +155,7 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	}
 
 	// Normalization turns numbers in string fields into strings, so record them before.
-	r.numberTexts, r.numberReferences = collectNumberTexts(v)
+	r.numberTexts = collectNumberTexts(v)
 
 	// Normalize dynamic configuration tree according to configuration type.
 	v, normalizeDiags := convert.Normalize(r, v)
@@ -194,13 +193,13 @@ func (r *Root) updateWithDynamicValue(nv dyn.Value) error {
 	depth := r.depth
 	provenance := r.variableProvenance
 	targetOverrides := r.targetOverrides
-	numberTexts, numberReferences := r.numberTexts, r.numberReferences
+	numberTexts := r.numberTexts
 
 	defer func() {
 		r.depth = depth
 		r.variableProvenance = provenance
 		r.targetOverrides = targetOverrides
-		r.numberTexts, r.numberReferences = numberTexts, numberReferences
+		r.numberTexts = numberTexts
 	}()
 
 	// Convert normalized configuration tree to typed configuration.
@@ -340,7 +339,6 @@ func (r *Root) Merge(other *Root) error {
 		return err
 	}
 	r.numberTexts = append(r.numberTexts, other.numberTexts...)
-	r.numberReferences = append(r.numberReferences, other.numberReferences...)
 	return nil
 }
 

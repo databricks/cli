@@ -67,7 +67,8 @@ func numberTextTelemetry(t *testing.T, yaml, target string) bundle.Telemetry {
 	if target != "" {
 		require.NoError(t, bundle.ApplySeq(t.Context(), b, EnvironmentsToTargets(), SelectTarget(target)).Error())
 	}
-	require.NoError(t, bundle.Apply(t.Context(), b, RecordNumberTextTelemetry()).Error())
+	// In Initialize, SetVariables gives each variable its value before this mutator runs.
+	require.NoError(t, bundle.ApplySeq(t.Context(), b, SetVariables(), RecordNumberTextTelemetry()).Error())
 	return b.Telemetry
 }
 
@@ -217,4 +218,60 @@ targets:
 `
 	assert.Equal(t, bundle.Telemetry{YAMLNumberInOtherString: true, YAMLNumberLeadingZero: true}, numberTextTelemetry(t, yaml, "dev"))
 	assert.Equal(t, bundle.Telemetry{}, numberTextTelemetry(t, yaml, "prod"))
+}
+
+// Scenarios where the merged configuration differs from what a file wrote.
+func TestRecordNumberTextTelemetryMerged(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		yaml   string
+		target string
+		want   bundle.Telemetry
+	}{
+		{
+			// The target's task is appended after the root's, so its index in the file is not its index after merging.
+			name:   "task added by a target",
+			yaml:   "resources:\n  jobs:\n    j:\n      tasks:\n        - task_key: main\n          notebook_task:\n            notebook_path: /x\ntargets:\n  dev:\n    resources:\n      jobs:\n        j:\n          tasks:\n            - task_key: other\n              new_cluster:\n                spark_version: x\n                policy_id: 007\n",
+			target: "dev",
+			want:   bundle.Telemetry{YAMLNumberInExternalID: true, YAMLNumberLeadingZero: true},
+		},
+		{
+			name:   "variable default replaced by a target",
+			yaml:   "variables:\n  v:\n    default: 007\nresources:\n  jobs:\n    j:\n      description: ${var.v}\ntargets:\n  prod:\n    variables:\n      v: 42\n",
+			target: "prod",
+			want:   bundle.Telemetry{},
+		},
+		{
+			name: "number in a variable description",
+			yaml: "variables:\n  v:\n    description: 1.0\n    default: x\nresources:\n  jobs:\n    j:\n      description: ${var.v}\n",
+			want: bundle.Telemetry{},
+		},
+		{
+			name:   "path reference replaced by a target",
+			yaml:   "variables:\n  v:\n    default: 007\nworkspace:\n  root_path: /Shared/${var.v}\ntargets:\n  prod:\n    workspace:\n      root_path: /Shared/fixed\n",
+			target: "prod",
+			want:   bundle.Telemetry{},
+		},
+		{
+			// Sent as written in a string field; only interpolation formats it as 1e-05.
+			name: "small float in a field",
+			yaml: "resources:\n  jobs:\n    j:\n      description: 0.00001\n",
+			want: bundle.Telemetry{},
+		},
+		{
+			name:   "number replaced by a quoted string",
+			yaml:   "resources:\n  secret_scopes:\n    s:\n      name: 007\ntargets:\n  prod:\n    resources:\n      secret_scopes:\n        s:\n          name: \"7\"\n",
+			target: "prod",
+			want:   bundle.Telemetry{},
+		},
+		{
+			name: "other element of a variable",
+			yaml: "variables:\n  versions:\n    type: complex\n    default: [007, stable]\nresources:\n  jobs:\n    j:\n      description: v-${var.versions[1]}\n",
+			want: bundle.Telemetry{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, numberTextTelemetry(t, tc.yaml, tc.target))
+		})
+	}
 }

@@ -132,16 +132,16 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Updates (dynamic): variables.*.value (sets values based on resolved lookups)
 		mutator.ResolveLookupVariables(),
 
+		// Reads (dynamic): * (values with the locations of unquoted numbers recorded at load, references)
+		// Updates (typed): b.Telemetry.YAMLNumber* (where the selected target uses such numbers)
+		// Changes nothing in the configuration. Runs before the references are resolved.
+		mutator.RecordNumberTextTelemetry(),
+
 		// Reads (dynamic): * (strings) (searches for variable references in string values)
 		// Updates (dynamic): * (except 'resources') (strings) (resolves variable references to their actual values)
 		// Resolves variable references in configuration (except resources) using bundle, workspace,
 		// and variables prefixes
 		mutator.ResolveVariableReferencesWithoutResources(),
-
-		// Reads (typed): b.Config.NumberTexts() (unquoted numbers recorded at load), field types
-		// Updates (typed): b.Telemetry.YAMLNumber* (where the selected target uses such numbers)
-		// Changes nothing in the configuration.
-		mutator.RecordNumberTextTelemetry(),
 
 		// Check for invalid use of /Volumes in workspace paths
 		validate.ValidateVolumePath(),

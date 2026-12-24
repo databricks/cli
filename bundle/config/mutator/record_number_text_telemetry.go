@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
@@ -23,7 +24,9 @@ type recordNumberTextTelemetry struct{}
 // bundle, and how the number is written. Nothing it records changes the configuration.
 //
 // A number reaches a field either written in it, or through a ${var.x} or ${bundle.name}
-// reference in it. A reference through another variable's value is not followed.
+// reference in it; runs before references outside resources are resolved, so all are still
+// there. A value in the merged configuration is a recorded number when it has its location.
+// A reference through another variable's value is not followed.
 func RecordNumberTextTelemetry() bundle.Mutator {
 	return &recordNumberTextTelemetry{}
 }
@@ -65,85 +68,126 @@ var numberTextAliases = map[string]map[string]string{
 }
 
 func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
-	numbers, refs := b.Config.NumberTexts()
-	target := b.Config.Bundle.Target
+	byLocation := map[diag.Location]config.NumberText{}
+	for _, n := range b.Config.NumberTexts() {
+		byLocation[n.Location] = n
+	}
+	if len(byLocation) == 0 {
+		return nil
+	}
+	root := b.Config.Value()
 
-	// selected returns path without the targets.<name> prefix (or the legacy
-	// environments.<name>), or false for another target.
-	selected := func(path dyn.Path) (dyn.Path, bool) {
-		if len(path) >= 2 && (path[0].Key() == "targets" || path[0].Key() == "environments") {
-			if path[1].Key() != target {
-				return nil, false
-			}
-			return path[2:], true
+	// recorded returns the number v is, if it is one of the recorded numbers: it has its location.
+	// A value a target, a file or --var set instead has another location, or none.
+	recorded := func(v dyn.Value) (config.NumberText, bool) {
+		n, ok := byLocation[v.Location()]
+		return n, ok
+	}
+
+	// numbersOf returns the recorded numbers in the value a reference selects, such as var.x or
+	// var.versions[1]: the variable's value, set from its default, a target or --var, at the
+	// selected path.
+	numbersOf := func(reference string) []config.NumberText {
+		var base dyn.Value
+		var rest string
+		switch {
+		case reference == "bundle.name":
+			base = root.Get("bundle").Get("name")
+		case strings.HasPrefix(reference, "var."):
+			name, sub := splitVariableReference(strings.TrimPrefix(reference, "var."))
+			base, rest = root.Get("variables").Get(name).Get("value"), sub
+		case strings.HasPrefix(reference, "variables."):
+			name, sub := splitVariableReference(strings.TrimPrefix(reference, "variables."))
+			base, rest = root.Get("variables").Get(name).Get("value"), strings.TrimPrefix(strings.TrimPrefix(sub, ".value"), "value")
+		default:
+			return nil
 		}
-		return path, true
+		if rest != "" {
+			p, err := dyn.NewPathFromString(strings.TrimPrefix(rest, "."))
+			if err != nil {
+				return nil
+			}
+			base, err = dyn.GetByPath(base, p)
+			if err != nil {
+				return nil
+			}
+		}
+		var out []config.NumberText
+		_, _ = dyn.Walk(base, func(_ dyn.Path, v dyn.Value) (dyn.Value, error) {
+			if n, ok := recorded(v); ok {
+				out = append(out, n)
+			}
+			return v, nil
+		})
+		return out
 	}
 
 	groups := map[numberTextGroup]bool{}
-	record := func(n config.NumberText) {
-		switch {
-		case hasLeadingZero(n.Text):
-			b.Telemetry.YAMLNumberLeadingZero = true
-		case hasTrailingZero(n.Text):
-			b.Telemetry.YAMLNumberTrailingZero = true
-		default:
-			b.Telemetry.YAMLNumberOtherSpelling = true
-		}
-	}
-
-	variables := map[string][]config.NumberText{}
-	bundleName := false
-	for _, n := range numbers {
-		path, ok := selected(n.Path)
-		if !ok || len(path) == 0 {
-			continue
-		}
-		if path[0].Key() == "variables" && len(path) >= 2 {
-			// A value passed with --var or the environment is a string and replaces the default.
-			if b.Config.Value().Get("variables").Get(path[1].Key()).Get("value").Kind() == dyn.KindString {
-				continue
-			}
-			variables[path[1].Key()] = append(variables[path[1].Key()], n)
-			continue
-		}
-		if !isStringDestination(b, path) || !stillHasNumber(b, path, n) {
-			continue
-		}
-		if path.String() == "bundle.name" {
-			bundleName = true
+	record := func(path dyn.Path, ns []config.NumberText) {
+		if len(ns) == 0 {
+			return
 		}
 		groups[classifyNumberTextPath(path, isMapKey(b, path))] = true
-		record(n)
+		for _, n := range ns {
+			switch {
+			case hasLeadingZero(n.Text):
+				b.Telemetry.YAMLNumberLeadingZero = true
+			case hasTrailingZero(n.Text):
+				b.Telemetry.YAMLNumberTrailingZero = true
+			default:
+				b.Telemetry.YAMLNumberOtherSpelling = true
+			}
+		}
 	}
 
-	for _, r := range refs {
-		path, ok := selected(r.Path)
-		if !ok || len(path) == 0 || path[0].Key() == "variables" || !isStringDestination(b, path) {
-			continue
+	_, _ = dyn.Walk(root, func(path dyn.Path, v dyn.Value) (dyn.Value, error) {
+		if len(path) == 1 && slices.Contains([]string{"targets", "environments", "variables"}, path[0].Key()) {
+			// Merged into the configuration already, or read through references.
+			return v, dyn.ErrSkip
 		}
-		// Resources are resolved later, so the reference is still there unless an override replaced it.
-		if path[0].Key() == "resources" && !strings.Contains(stringAt(b, path), "${") {
-			continue
-		}
-		used := false
-		for _, name := range r.Names {
-			if name == "bundle.name" {
-				used = used || bundleName
-				continue
+
+		// A job_run trigger value is stored as the text of its numbers, whatever its type.
+		if isJobRunTrigger(path) {
+			if n, ok := recorded(v); ok && n.FieldText() != n.Text {
+				record(path, []config.NumberText{n})
 			}
-			if ns, ok := variables[name]; ok {
-				used = true
-				b.Telemetry.YAMLNumberViaVariable = true
-				for _, n := range ns {
-					record(n)
+			return v, nil
+		}
+
+		s, ok := v.AsString()
+		if !ok || !isStringDestination(b, path) {
+			return v, nil
+		}
+
+		// The number written in the field: sent as formatted for a string field.
+		if n, ok := recorded(v); ok {
+			if n.FieldText() != n.Text {
+				record(path, []config.NumberText{n})
+			}
+			return v, nil
+		}
+
+		// A reference in the field: a whole reference is sent as formatted for a string field,
+		// one inside a longer string as interpolated.
+		ref, ok := dynvar.NewRef(v)
+		if !ok {
+			return v, nil
+		}
+		pure := dynvar.IsPureVariableReference(s)
+		var used []config.NumberText
+		for _, r := range ref.References() {
+			for _, n := range numbersOf(r) {
+				if (pure && n.FieldText() != n.Text) || (!pure && n.InterpolatedText() != n.Text) {
+					used = append(used, n)
 				}
 			}
 		}
-		if used {
-			groups[classifyNumberTextPath(path, isMapKey(b, path))] = true
+		if len(used) > 0 {
+			b.Telemetry.YAMLNumberViaVariable = true
+			record(path, used)
 		}
-	}
+		return v, nil
+	})
 
 	b.Telemetry.YAMLNumberInDeploymentPath = groups[numberTextDeploymentPath]
 	b.Telemetry.YAMLNumberInResourceID = groups[numberTextResourceID]
@@ -153,6 +197,15 @@ func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) dia
 	b.Telemetry.YAMLNumberInExternalID = groups[numberTextExternalID]
 	b.Telemetry.YAMLNumberInOtherString = groups[numberTextOtherString]
 	return nil
+}
+
+// splitVariableReference splits "versions[1].x" into the variable name "versions" and the
+// path into its value "[1].x".
+func splitVariableReference(ref string) (string, string) {
+	if i := strings.IndexAny(ref, ".["); i >= 0 {
+		return ref[:i], ref[i:]
+	}
+	return ref, ""
 }
 
 // hasLeadingZero reports a leading zero before another digit: 007, -01.
@@ -166,41 +219,15 @@ func hasTrailingZero(text string) bool {
 	return strings.Contains(text, ".") && !strings.ContainsAny(text, "eE") && strings.HasSuffix(text, "0")
 }
 
-// isStringDestination reports whether the number at path is used as a string: the field is a
-// string, or it is a job_run trigger, whose value is stored as text.
+// isStringDestination reports whether the field at path is a string field. A whole reference
+// in a number field is a string until it is resolved, so the field's type decides.
 func isStringDestination(b *bundle.Bundle, path dyn.Path) bool {
-	if isJobRunTrigger(path) {
-		return true
-	}
 	v, err := structaccess.Get(&b.Config, numberTextStructPath(path))
 	if err != nil {
 		return false
 	}
 	_, ok := v.(string)
 	return ok
-}
-
-// stillHasNumber reports whether the configuration still has the number n at path: a target
-// override or a merged file can replace it.
-func stillHasNumber(b *bundle.Bundle, path dyn.Path, n config.NumberText) bool {
-	v, err := dyn.GetByPath(b.Config.Value(), path)
-	if err != nil {
-		return false
-	}
-	if s, ok := v.AsString(); ok {
-		return s == config.FormatNumber(dyn.V(n.Value))
-	}
-	return v.AsAny() == n.Value
-}
-
-// stringAt returns the string at path, or "" when there is none.
-func stringAt(b *bundle.Bundle, path dyn.Path) string {
-	v, err := dyn.GetByPath(b.Config.Value(), path)
-	if err != nil {
-		return ""
-	}
-	s, _ := v.AsString()
-	return s
 }
 
 // isMapKey reports whether the last component of path is a key of a map, which the user
