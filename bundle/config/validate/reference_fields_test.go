@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIsInWheelTask(t *testing.T) {
@@ -47,4 +48,29 @@ func TestMayBeWrapped(t *testing.T) {
 			assert.Equal(t, want, mayBeWrapped(b, path))
 		})
 	}
+}
+
+// A reference the python wheel wrapper moves out of the job is not seen by the plan, so it does not
+// make validate report an id reference to a missing resource, which a deploy with --select accepts.
+func TestPlanReferencesWrappedReferenceDoesNotFailIDReferences(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+experimental:
+  python_wheel_wrapper: true
+resources:
+  jobs:
+    wrapped:
+      name: wrapped
+      tasks:
+        - task_key: t
+          python_wheel_task:
+            package_name: p
+            entry_point: e
+            parameters: ["${resources.jobs.gone.name}"]
+          libraries: [{whl: /Workspace/Shared/p.whl}]
+    by_id: {name: "${resources.jobs.gone.id}"}
+`))
+	require.Empty(t, diags)
+	b := &bundle.Bundle{Config: *root}
+
+	assert.Empty(t, PlanReferences().Apply(t.Context(), b))
 }

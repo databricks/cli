@@ -94,8 +94,14 @@ Error: cannot plan resources.jobs.foo: ${resources.jobs.bar.id} refers to resour
 
 === Validate, which reads no state, leaves the id reference to the deploy; selecting an unrelated resource still works
 
->>> [CLI] bundle validate -o json
-"test-bundle"
+>>> [CLI] bundle validate
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Validation OK!
 
 >>> [CLI] bundle plan --select jobs.keep
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged, 3 not selected

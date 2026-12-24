@@ -21,7 +21,7 @@ trace musterr $CLI bundle deploy
 trace musterr $CLI bundle deploy --select jobs.foo
 
 title "Validate, which reads no state, leaves the id reference to the deploy; selecting an unrelated resource still works"
-trace $CLI bundle validate -o json | jq .bundle.name
+trace $CLI bundle validate
 trace $CLI bundle plan --select jobs.keep
 
 title "Nothing was deleted or updated"
