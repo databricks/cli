@@ -13,7 +13,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === update the dashboard
 
->>> [CLI] lakeview update [DASHBOARD_ID] --serialized-dashboard {"a":"b"}
+>>> [CLI] lakeview update [DASHBOARD_ID] --serialized-dashboard '{"a":"b"}'
 {
   "create_time": "[TIMESTAMP]",
   "dashboard_id": "[DASHBOARD_ID]",
@@ -27,7 +27,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   "warehouse_id": ""
 }
 
->>> fault.py GET /api/2.0/bundle/deployments/* 403 0 1 PERMISSION_DENIED
+>>> fault.py "GET /api/2.0/bundle/deployments/*" 403 0 1 PERMISSION_DENIED
 
 === update the dashboard file using bundle generate
 

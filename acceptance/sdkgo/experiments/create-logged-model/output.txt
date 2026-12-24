@@ -1,5 +1,6 @@
 
->>> [CLI] experiments create-logged-model [ID] --name ranking model --model-type Classifier --source-run-id [HEX_ID][0]
+>>> [CLI] experiments create-logged-model "[ID]" --name "ranking model" \
+    --model-type Classifier --source-run-id "[HEX_ID][0]"
 {
   "model": {
     "data": {},
@@ -18,7 +19,7 @@
   }
 }
 
->>> musterr [CLI] experiments create-logged-model [ID] --source-run-id missing
+>>> musterr [CLI] experiments create-logged-model "[ID]" --source-run-id missing
 Error: Source run missing not found.
 
 === Recorded requests

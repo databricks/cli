@@ -39,7 +39,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> read_id.py my_run
 [MY_RUN_ID]
 
->>> [CLI] jobs list-runs -o json
+>>> [CLI] jobs list-runs -o json | jq length
 1
 
 >>> [CLI] bundle destroy --auto-approve

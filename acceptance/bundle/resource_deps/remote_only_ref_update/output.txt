@@ -31,9 +31,9 @@ Updated pipelines.recreate_to_update
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 2 changed, 0 deleted, 5 unchanged
 
->>> print_requests.py --keep --sort //jobs/reset
+>>> print_requests.py --keep --sort //jobs/reset | jq -c '.body.new_settings | select(.name == "unchanged-ref") | {name, description}'
 
->>> print_requests.py --keep //jobs/run-now
+>>> print_requests.py --keep //jobs/run-now | jq -c '.body.job_parameters'
 
 >>> writes
 POST /api/2.2/jobs/reset

@@ -1,7 +1,7 @@
 
 === Summary with locations and variable origins
 
->>> [CLI] bundle summary -o json --include-locations --var from_cli=cli-value --var flag_and_env=same-value
+>>> [CLI] bundle summary -o json --include-locations --var from_cli=cli-value --var flag_and_env=same-value | contains.py '!dummy-secret-value' > out.locations.json
 
 === --include-locations only adds __locations and __variable_origins to summary
 
@@ -13,4 +13,4 @@
 
 === A bundle without variables has no variable origins
 
->>> withdir no-variables [CLI] bundle summary -o json --include-locations
+>>> withdir no-variables [CLI] bundle summary -o json --include-locations | contains.py '!__variable_origins' > LOG.no-variables

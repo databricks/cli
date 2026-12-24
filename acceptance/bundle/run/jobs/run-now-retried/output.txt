@@ -37,5 +37,5 @@ Run URL: [DATABRICKS_URL]/jobs/[FOO_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 
 === the second request was answered with the run the first one started
 
->>> [CLI] jobs list-runs -o json
+>>> [CLI] jobs list-runs -o json | jq length
 1

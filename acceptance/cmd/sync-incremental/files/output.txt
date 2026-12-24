@@ -1,14 +1,14 @@
 
 === Initial sync of an empty directory
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Initial Sync Complete
 
 >>> remote_tree
 
 === New file
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: PUT: foo.txt
 Initial Sync Complete
 Uploaded foo.txt
@@ -27,7 +27,7 @@ foo.txt
 
 === Write to file
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: PUT: foo.txt
 Initial Sync Complete
 Uploaded foo.txt
@@ -37,7 +37,7 @@ Uploaded foo.txt
 
 === Write again
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: PUT: foo.txt
 Initial Sync Complete
 Uploaded foo.txt
@@ -47,12 +47,12 @@ Uploaded foo.txt
 
 === Sync without changes uploads nothing
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Initial Sync Complete
 
 === Full sync uploads unchanged files again
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME] --full
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "--full" | sort
 Action: PUT: foo.txt
 Initial Sync Complete
 Uploaded foo.txt
@@ -62,7 +62,7 @@ Uploaded foo.txt
 
 === Delete
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: DELETE: foo.txt
 Deleted foo.txt
 Initial Sync Complete

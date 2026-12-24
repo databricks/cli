@@ -19,7 +19,8 @@
   }
 ]
 
->>> [CLI] feature-engineering list-materialized-features --feature-name main.sales.quantity
+>>> [CLI] feature-engineering list-materialized-features \
+    --feature-name main.sales.quantity
 [
   {
     "external_trigger": {},

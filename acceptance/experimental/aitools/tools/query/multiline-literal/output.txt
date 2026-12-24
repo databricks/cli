@@ -8,5 +8,5 @@
 
 === statement on the wire
 
->>> print_requests.py //api/2.0/sql/statements
+>>> print_requests.py //api/2.0/sql/statements | gron.py | grep body.statement
 json.body.statement = "SELECT 'first\nthird' AS v";

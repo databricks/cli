@@ -1,11 +1,11 @@
 
->>> [CLI] bundle validate -t env-with-single-variable-override -o json
+>>> [CLI] bundle validate -t env-with-single-variable-override -o json | jq .variables.result.value
 "default-a dev-b"
 
->>> [CLI] bundle validate -t env-with-two-variable-overrides -o json
+>>> [CLI] bundle validate -t env-with-two-variable-overrides -o json | jq .variables.result.value
 "prod-a prod-b"
 
->>> BUNDLE_VAR_b=env-var-b [CLI] bundle validate -t env-with-two-variable-overrides -o json
+>>> BUNDLE_VAR_b=env-var-b [CLI] bundle validate -t env-with-two-variable-overrides -o json | jq .variables.result.value
 "prod-a env-var-b"
 
 >>> musterr [CLI] bundle validate -t env-missing-a-required-variable-assignment
@@ -26,7 +26,7 @@ Name: test bundle
 
 Found 1 error
 
->>> [CLI] bundle validate -t env-overrides-lookup -o json
+>>> [CLI] bundle validate -t env-overrides-lookup -o json | jq '.variables | map_values(.value)'
 {
   "a": "default-a",
   "b": "prod-b",

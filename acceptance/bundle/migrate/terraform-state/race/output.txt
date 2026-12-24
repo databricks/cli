@@ -1,7 +1,7 @@
 
 === Replay a prior terraform deployment
 
->>> replay_tfstate.py [TESTROOT]/bundle/migrate/terraform-state/race/../terraform-requests.json [TESTROOT]/bundle/migrate/terraform-state/race/../terraform.tfstate
+>>> replay_tfstate.py "[TESTROOT]/bundle/migrate/terraform-state/race/../terraform-requests.json" "[TESTROOT]/bundle/migrate/terraform-state/race/../terraform.tfstate"
 
 === Deploy where the local terraform state disappears between the pull and the migration
 

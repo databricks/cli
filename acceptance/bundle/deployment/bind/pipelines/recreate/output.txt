@@ -1,7 +1,11 @@
 
->>> print_requests.py ^//import-file/ ^//workspace/
+>>> musterr [CLI] bundle deployment bind foo [NEW_PIPELINE_ID] &> out.bind-fail.txt
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle deployment bind foo [NEW_PIPELINE_ID] --auto-approve &> out.bind-success.txt
+
+>>> print_requests.py '^//import-file/' '^//workspace/'
+
+>>> [CLI] bundle summary -o json | jq .resources | nostamp.py > out.summary.json
 
 >>> [CLI] bundle plan -q
 recreate pipelines.foo
@@ -35,4 +39,4 @@ Recreated pipelines.foo
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
->>> print_requests.py --nostamp ^//import-file/ ^//workspace/ ^//telemetry-ext
+>>> print_requests.py --nostamp '^//import-file/' '^//workspace/' '^//telemetry-ext' > out.deploy.requests.json
