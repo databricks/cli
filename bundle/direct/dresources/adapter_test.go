@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/calladapt"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -54,18 +55,67 @@ func TestAdapterBindsAllCallers(t *testing.T) {
 	}
 }
 
-// TestAdapterOwnsResourceConfig checks that adapters don't share lifecycle configs through the
-// cached template: callers such as bind tests modify the config of their adapter.
-func TestAdapterOwnsResourceConfig(t *testing.T) {
-	first, err := NewAdapter(SupportedResources["jobs"], "jobs", nil)
+// TestAdaptersShareResourceConfig checks that adapters of a type share the config loaded from
+// configs/ instead of each carrying a copy. It checks the sharing only; that no one writes to the
+// shared config is the documented contract of ResourceConfig.
+func TestAdaptersShareResourceConfig(t *testing.T) {
+	first, err := InitAll(nil)
 	require.NoError(t, err)
-	first.ResourceConfig().RequireEtag = true
-	first.GeneratedResourceConfig().RequireEtag = true
+	second, err := InitAll(nil)
+	require.NoError(t, err)
+	for resourceType, adapter := range first {
+		other, ok := second[resourceType]
+		require.True(t, ok, resourceType)
+		assert.Same(t, adapter.ResourceConfig(), other.ResourceConfig(), resourceType)
+		assert.Same(t, adapter.GeneratedResourceConfig(), other.GeneratedResourceConfig(), resourceType)
+		assert.Equal(t, GetResourceConfig(resourceType), adapter.ResourceConfig(), resourceType)
+		assert.Equal(t, GetGeneratedResourceConfig(resourceType), adapter.GeneratedResourceConfig(), resourceType)
+	}
+}
 
-	second, err := NewAdapter(SupportedResources["jobs"], "jobs", nil)
+// TestWithResourceConfig checks that the copy is set up for its own config, as NewAdapter sets
+// up an adapter for its type's, and that the shared config stays as it was.
+func TestWithResourceConfig(t *testing.T) {
+	adapter, err := NewAdapter(SupportedResources["dashboards"], "dashboards", nil)
 	require.NoError(t, err)
-	assert.False(t, second.ResourceConfig().RequireEtag)
-	assert.False(t, second.GeneratedResourceConfig().RequireEtag)
+	shared := adapter.ResourceConfig()
+	require.True(t, shared.RequireEtag)
+	require.NotNil(t, adapter.doReadEtag)
+
+	cfg := *shared
+	cfg.RequireEtag = false
+	changed, err := adapter.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	assert.Same(t, &cfg, changed.ResourceConfig())
+	assert.Nil(t, changed.doReadEtag)
+	assert.Equal(t, adapter.prepareState.Receiver.Pointer(), changed.prepareState.Receiver.Pointer())
+	assert.Same(t, shared, adapter.ResourceConfig())
+	assert.True(t, shared.RequireEtag)
+	assert.NotNil(t, adapter.doReadEtag)
+
+	jobs, err := NewAdapter(SupportedResources["jobs"], "jobs", nil)
+	require.NoError(t, err)
+	cfg = *jobs.ResourceConfig()
+	cfg.ImportOnPlan = true
+	_, err = jobs.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "import_on_plan requires IDFromState")
+
+	volumes, err := NewAdapter(SupportedResources["volumes"], "volumes", nil)
+	require.NoError(t, err)
+	volumeID := structpath.MustParsePath("volume_id")
+	require.True(t, volumes.IsInternalIDField(volumeID))
+	cfg = *volumes.ResourceConfig()
+	cfg.InternalIDField = ""
+	changed, err = volumes.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	assert.False(t, changed.IsInternalIDField(volumeID))
+	assert.True(t, volumes.IsInternalIDField(volumeID))
+
+	// Volumes have no DoReadEtag, which require_etag makes required.
+	cfg = *volumes.ResourceConfig()
+	cfg.RequireEtag = true
+	_, err = volumes.WithResourceConfig(&cfg)
+	assert.ErrorContains(t, err, "require_etag: ")
 }
 
 // TestInitAllAllocs guards the per-process caching in NewAdapter: before it, InitAll redid the
