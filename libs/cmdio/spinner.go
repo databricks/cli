@@ -116,6 +116,11 @@ type spinner struct {
 	ctx      context.Context
 	sendQuit func()
 	done     chan struct{} // Closed when tea.Program finishes
+
+	// mu orders Println against Close: a line sent before the quit is printed
+	// before the program ends, and a line after it waits for the program to end.
+	mu      sync.Mutex
+	closing bool
 }
 
 // Update sends a status message to the spinner.
@@ -126,10 +131,33 @@ func (sp *spinner) Update(msg string) {
 	}
 }
 
+// Println writes line to stderr, followed by a newline, above the spinner. A
+// line written to stderr directly while the spinner runs lands wherever the
+// spinner left the cursor, and the next frame draws over it. Without a running
+// spinner, Println writes line as [LogString] does.
+func (sp *spinner) Println(line string) {
+	sp.mu.Lock()
+	if sp.p != nil && !sp.closing {
+		defer sp.mu.Unlock()
+		// The program reads its messages in order and writes a printed line at
+		// once, so the line is out before the quit that Close sends.
+		sp.p.Println(line)
+		return
+	}
+	sp.mu.Unlock()
+	if sp.p != nil {
+		<-sp.done
+	}
+	LogString(sp.ctx, line)
+}
+
 // Close stops the spinner and releases resources.
 // It waits for the spinner to fully terminate before returning.
 // It is safe to call Close multiple times and from multiple goroutines.
 func (sp *spinner) Close() {
+	sp.mu.Lock()
+	sp.closing = true
+	sp.mu.Unlock()
 	sp.sendQuit()
 	// Always wait for termination, even if we weren't the first caller
 	if sp.p != nil {
