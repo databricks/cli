@@ -27,6 +27,7 @@ import (
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/continue_293"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/delete_idempotent"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/destroy_idempotent"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_create"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/migrate"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/no_drift"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/validate_bitmap"

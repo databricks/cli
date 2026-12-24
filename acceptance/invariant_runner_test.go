@@ -534,6 +534,7 @@ func (r *invariantRunner) runVariantOnce(
 		suiteName:     suiteName,
 		envset:        envset,
 		exclude:       cfg.EnvMatrixExclude,
+		faultTokens:   map[string]bool{},
 	}
 	// The stub replaces the processes the in-process CLI starts; a CLI binary starts its own.
 	if strings.Contains(inputConfig, "pydabs") && r.cliPath == "" {
@@ -571,6 +572,8 @@ type variantRun struct {
 	// envset is the variant's EnvMatrix combination and exclude the suite's EnvMatrixExclude.
 	envset  []string
 	exclude map[string][]string
+	// faultTokens are the tokens RequestFaults registered faults for, to remove them on cleanup.
+	faultTokens map[string]bool
 }
 
 func (vr *variantRun) T() *testing.T            { return vr.t }
@@ -601,6 +604,7 @@ func (vr *variantRun) WithT(t *testing.T) invariant.Variant {
 	c := *vr
 	c.t = t
 	c.variantEnv = maps.Clone(vr.variantEnv)
+	c.faultTokens = map[string]bool{}
 	return &c
 }
 
@@ -818,4 +822,34 @@ func (vr *variantRun) RunSQLStatements(statements []string, waitTimeout string) 
 		}
 		require.Equal(vr.t, "SUCCEEDED", resp.Status.State, "SQL statement %q ended in %s", stmt, resp.Status.State)
 	}
+}
+
+// RequestFaults returns the request faults of the variant's workspace, or nil on cloud.
+func (vr *variantRun) RequestFaults() *testserver.RequestFaults {
+	if vr.server == nil {
+		return nil
+	}
+	token := vr.token
+	faults := vr.server.RequestFaults(token)
+	if !vr.faultTokens[token] {
+		vr.faultTokens[token] = true
+		// The server outlives the variant and the faults keep every request key.
+		vr.t.Cleanup(func() { vr.server.RemoveRequestFaults(token) })
+	}
+	return faults
+}
+
+func (vr *variantRun) WorkspaceSnapshot() []byte {
+	vr.t.Helper()
+	require.NotNil(vr.t, vr.server, "a workspace snapshot needs the fake server")
+	snapshot, err := vr.server.WorkspaceSnapshot(vr.token)
+	require.NoError(vr.t, err)
+	return snapshot
+}
+
+func (vr *variantRun) UseNewWorkspace() {
+	vr.t.Helper()
+	require.NotNil(vr.t, vr.server, "a new workspace needs the fake server")
+	vr.token = testserver.UserNameTokenPrefix + strings.ReplaceAll(uuid.New().String(), "-", "")
+	vr.SetEnv("DATABRICKS_TOKEN", vr.token)
 }

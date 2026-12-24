@@ -1,0 +1,5 @@
+RecordRequests = true
+# The request list is the same with and without the deployment metadata service, which adds
+# requests of its own that name no resource.
+EnvMatrix.DMS = []
+IncludeRequestHeaders = ["X-Databricks-Bundle-Resource"]

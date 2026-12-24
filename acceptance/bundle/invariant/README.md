@@ -1,6 +1,8 @@
 Invariant tests check properties that must hold for every config in `configs/`, rather than comparing
 output with a recorded golden. For example, `no_drift` checks that a deploy leaves nothing to plan,
-and `destroy_idempotent` that a second destroy succeeds. When an invariant fails, the test prints the
+`destroy_idempotent` that a second destroy succeeds, and `interrupted_create` that a
+create interrupted by a lasting backend error is finished by the next deploy with the same end
+state. When an invariant fails, the test prints the
 plan or command output that shows why.
 
 They run as `TestInvariant` in `acceptance/invariant_test.go` (and the `acceptance/invariant_*_test.go` files next to it; see DESIGN.md): the CLI runs in the test process,
