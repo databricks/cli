@@ -1,7 +1,7 @@
 
->>> [CLI] genie delete-conversation [SPACE_ID] [CONVERSATION_ID]
+>>> [CLI] genie delete-conversation "[SPACE_ID]" "[CONVERSATION_ID]"
 
->>> musterr [CLI] genie delete-conversation [SPACE_ID] [CONVERSATION_ID]
+>>> musterr [CLI] genie delete-conversation "[SPACE_ID]" "[CONVERSATION_ID]"
 Error: Genie conversation not found
 
 === Recorded requests

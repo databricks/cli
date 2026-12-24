@@ -1,0 +1,20 @@
+create_endpoint
+rm -f "$OUT_REQUESTS"
+
+trace $CLI ai-search create-index "$ENDPOINT" --index-id main.default.docs \
+    --index-subtype HYBRID --json "$DIRECT_SPEC"
+trace $CLI ai-search create-index "$ENDPOINT" --index-id main.default.synced \
+    --json "$DELTA_SPEC"
+
+trace musterr $CLI ai-search create-index "$ENDPOINT" --index-id main.default.docs \
+    --json "$DIRECT_SPEC"
+trace musterr $CLI ai-search create-index "$ENDPOINT" id DIRECT_ACCESS --index-id docs
+
+title "Spark type names for the primary key"
+for type in int bigint; do
+    trace $CLI ai-search create-index "$ENDPOINT" --index-id "main.default.docs_$type" \
+        --json "${DIRECT_SPEC/long/$type}"
+done
+
+title "Recorded requests"
+trace print_requests.py --get //ai-search

@@ -1,7 +1,7 @@
 
 === The run keeps the benchmark questions after the space changes
 
->>> [CLI] genie genie-list-eval-results [SPACE_ID] [EVAL_RUN_ID] --page-size 1
+>>> [CLI] genie genie-list-eval-results "[SPACE_ID]" "[EVAL_RUN_ID]" --page-size 1
 {
   "eval_results": [
     {
@@ -17,7 +17,7 @@
   "next_page_token": "1"
 }
 
->>> [CLI] genie genie-list-eval-results [SPACE_ID] [EVAL_RUN_ID] --page-token 1
+>>> [CLI] genie genie-list-eval-results "[SPACE_ID]" "[EVAL_RUN_ID]" --page-token 1
 {
   "eval_results": [
     {
@@ -32,7 +32,7 @@
   ]
 }
 
->>> musterr [CLI] genie genie-list-eval-results [SPACE_ID] missing
+>>> musterr [CLI] genie genie-list-eval-results "[SPACE_ID]" missing
 Error: Genie evaluation run not found
 
 === Recorded requests

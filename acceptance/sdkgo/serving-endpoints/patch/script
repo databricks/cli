@@ -1,0 +1,11 @@
+create_endpoint scoring
+rm -f "$OUT_REQUESTS"
+
+trace $CLI serving-endpoints patch scoring --json '{
+    "add_tags": [{"key":"stage","value":"prod"}, {"key":"team","value":"data"}]
+}'
+trace $CLI serving-endpoints patch scoring --json '{"delete_tags":["stage"]}'
+trace musterr $CLI serving-endpoints patch missing --json '{"delete_tags":["stage"]}'
+
+title "Recorded requests"
+trace print_requests.py --get //serving-endpoints

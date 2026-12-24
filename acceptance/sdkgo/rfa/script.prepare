@@ -1,0 +1,8 @@
+$CLI catalogs create sales > LOG.catalog
+$CLI schemas create orders sales > LOG.schema
+$CLI rfa update-access-request-destinations destinations --json '{
+  "securable": {"type": "CATALOG", "full_name": "sales"},
+  "destinations": [
+    {"destination_type": "EMAIL", "destination_id": "team@example.test"}
+  ]
+}' > LOG.destination

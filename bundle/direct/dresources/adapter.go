@@ -326,10 +326,8 @@ func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTe
 	return &adapterTemplate{configure: configure, configureErr: nil, adapter: adapter, err: err}
 }
 
-// bind returns a copy of the template adapter whose callers use receiver. Each copy gets its own
-// shallow copy of the lifecycle configs, as GetResourceConfig gave each adapter before the cache:
-// callers may set their fields but must clone a slice before changing it. The rest (types, parsed
-// paths) is read-only and shared between copies.
+// bind returns a copy of the template adapter whose callers use receiver. The rest (types,
+// parsed paths, lifecycle configs) is read-only and shared between copies.
 func (a *Adapter) bind(receiver reflect.Value) *Adapter {
 	bound := *a
 	for _, c := range bound.callers() {
@@ -337,10 +335,6 @@ func (a *Adapter) bind(receiver reflect.Value) *Adapter {
 			*c = rebind(*c, receiver)
 		}
 	}
-	resourceConfig := *a.resourceConfig
-	bound.resourceConfig = &resourceConfig
-	generatedResourceConfig := *a.generatedResourceConfig
-	bound.generatedResourceConfig = &generatedResourceConfig
 	return &bound
 }
 
@@ -676,12 +670,37 @@ func (a *Adapter) RemoteType() reflect.Type {
 	return a.doRefresh.OutTypes[0]
 }
 
+// ResourceConfig returns the hand-written lifecycle config of the adapter's resource type. It is
+// shared by every adapter of the type and must not be modified; see WithResourceConfig.
 func (a *Adapter) ResourceConfig() *ResourceLifecycleConfig {
 	return a.resourceConfig
 }
 
+// GeneratedResourceConfig returns the generated lifecycle config of the adapter's resource type.
+// Like ResourceConfig, it is shared and must not be modified.
 func (a *Adapter) GeneratedResourceConfig() *ResourceLifecycleConfig {
 	return a.generatedResourceConfig
+}
+
+// WithResourceConfig returns a copy of the adapter that uses cfg as its hand-written lifecycle
+// config. Its methods are prepared and validated again for cfg, since the config decides some of
+// them (require_etag requires DoReadEtag). It is for tests that try a policy without changing the
+// config other adapters of the type share; production code uses the type's config.
+func (a *Adapter) WithResourceConfig(cfg *ResourceLifecycleConfig) (*Adapter, error) {
+	adapter := *a
+	adapter.resourceConfig = cfg
+	adapter.internalIDPath = nil
+	for _, c := range adapter.callers() {
+		*c = nil
+	}
+	err := adapter.initMethods(a.prepareState.Receiver.Interface())
+	if err == nil {
+		err = adapter.validate()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &adapter, nil
 }
 
 // GetSensitiveFields returns the list of sensitive fields for the resource.

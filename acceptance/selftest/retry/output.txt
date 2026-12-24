@@ -23,7 +23,7 @@ retry: condition not met after 3 attempts
 
 === Expected exit code and content must match on the same attempt
 
->>> retry --expect-exit-code 7 --until attempt 2 --until-not attempt 1 python3 command.py LOG.content 7
+>>> retry --expect-exit-code 7 --until "attempt 2" --until-not "attempt 1" python3 command.py LOG.content 7
 attempt 2
 
 === Matching exit code cannot bypass an unmet content condition

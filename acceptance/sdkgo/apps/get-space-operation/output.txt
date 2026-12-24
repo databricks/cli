@@ -1,0 +1,45 @@
+
+>>> [CLI] apps get-space-operation team
+{
+  "done": true,
+  "name": "team",
+  "response": {
+    "creator": "[USERNAME]",
+    "description": "Team apps",
+    "id": "[UUID]",
+    "name": "team",
+    "space_type": "SPACE_TYPE_STANDARD",
+    "status": {
+      "state": "SPACE_ACTIVE"
+    }
+  }
+}
+
+>>> [CLI] apps get-space-operation retiring
+{
+  "done": true,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.apps.SpaceOperationMetadata"
+  },
+  "name": "retiring",
+  "response": {}
+}
+
+>>> musterr [CLI] apps get-space-operation missing
+Error: No such operation: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //app-spaces
+{
+  "method": "GET",
+  "path": "/api/2.0/app-spaces/team/operation"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/app-spaces/retiring/operation"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/app-spaces/missing/operation"
+}

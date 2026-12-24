@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/libs/dyn/dynassert"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNormalizeStruct(t *testing.T) {
@@ -435,6 +436,19 @@ func TestNormalizeSliceElementDiagnostic(t *testing.T) {
 	}, err[0])
 
 	// Elements that encounter an error during normalization are dropped.
+	assert.Equal(t, []any{"foo", "bar"}, vout.AsAny())
+}
+
+func TestNormalizeSliceDiagnosticsNameIndexAsWritten(t *testing.T) {
+	var typ []string
+	bad := dyn.V(map[string]dyn.Value{"an": dyn.V("error")})
+	vin := dyn.V([]dyn.Value{dyn.V("foo"), bad, bad, dyn.V("bar"), bad})
+
+	vout, err := Normalize(typ, vin)
+	require.Len(t, err, 3)
+	assert.Equal(t, structpath.NewIndex(nil, 1), err[0].Paths[0])
+	assert.Equal(t, structpath.NewIndex(nil, 2), err[1].Paths[0])
+	assert.Equal(t, structpath.NewIndex(nil, 4), err[2].Paths[0])
 	assert.Equal(t, []any{"foo", "bar"}, vout.AsAny())
 }
 

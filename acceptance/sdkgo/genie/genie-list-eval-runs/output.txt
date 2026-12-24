@@ -1,5 +1,5 @@
 
->>> [CLI] genie genie-list-eval-runs [SPACE_ID] --page-size 1
+>>> [CLI] genie genie-list-eval-runs "[SPACE_ID]" --page-size 1
 {
   "eval_runs": [
     {
@@ -15,7 +15,7 @@
   "next_page_token": "1"
 }
 
->>> [CLI] genie genie-list-eval-runs [SPACE_ID] --page-token 1
+>>> [CLI] genie genie-list-eval-runs "[SPACE_ID]" --page-token 1
 {
   "eval_runs": [
     {

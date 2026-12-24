@@ -1,5 +1,5 @@
 
->>> [CLI] genie get-space [SPACE_ID]
+>>> [CLI] genie get-space "[SPACE_ID]"
 {
   "create_time": "[TIMESTAMP]",
   "description": "Order history",
@@ -10,7 +10,7 @@
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
 }
 
->>> [CLI] genie get-space [SPACE_ID] --include-serialized-space
+>>> [CLI] genie get-space "[SPACE_ID]" --include-serialized-space
 {
   "create_time": "[TIMESTAMP]",
   "description": "Order history",

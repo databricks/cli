@@ -1,0 +1,11 @@
+trace $CLI model-registry create-model --json '{
+    "name": "forecast",
+    "description": "Daily demand",
+    "tags": [{"key": "team", "value": "retail"}]
+}'
+
+trace musterr $CLI model-registry create-model forecast
+trace musterr $CLI model-registry create-model --json '{"name": ""}'
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

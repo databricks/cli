@@ -1,5 +1,5 @@
 
->>> [CLI] genie genie-cancel-response [SPACE_ID] [GENIE_ID][0] [GENIE_ID][1]
+>>> [CLI] genie genie-cancel-response "[SPACE_ID]" "[GENIE_ID][0]" "[GENIE_ID][1]"
 {
   "content": "Show sales",
   "conversation_id": "[GENIE_ID][0]",
@@ -11,7 +11,7 @@
   "user_id": [USERID]
 }
 
->>> musterr [CLI] genie genie-cancel-response [SPACE_ID] [GENIE_ID][0] [GENIE_ID][1]
+>>> musterr [CLI] genie genie-cancel-response "[SPACE_ID]" "[GENIE_ID][0]" "[GENIE_ID][1]"
 Error: Response is no longer in flight
 
 === Recorded requests

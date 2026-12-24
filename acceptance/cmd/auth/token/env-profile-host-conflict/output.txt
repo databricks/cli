@@ -44,7 +44,7 @@ one-upper-token
 
 === DATABRICKS_CONFIG_PROFILE whose host matches --host with a workspace ID in the URL
 
->>> DATABRICKS_CONFIG_PROFILE=one [CLI] auth token --host https://one.test/?o=123 -o text
+>>> DATABRICKS_CONFIG_PROFILE=one [CLI] auth token --host "https://one.test/?o=123" -o text
 one-token
 
 === DATABRICKS_CONFIG_PROFILE that is not in the config file
@@ -60,7 +60,7 @@ Error: cache: databricks OAuth is not configured for this host. no cached creden
 >>> musterr env DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --host https://accounts.test --account-id bbbb -o text
 Error: databricks OAuth is not configured for this host: DATABRICKS_CONFIG_PROFILE "acct-a" has account_id "aaaa", which conflicts with account ID "bbbb". Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile
 
->>> musterr env DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --host https://accounts.test/?a=bbbb -o text
+>>> musterr env DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --host "https://accounts.test/?a=bbbb" -o text
 Error: databricks OAuth is not configured for this host: DATABRICKS_CONFIG_PROFILE "acct-a" has account_id "aaaa", which conflicts with account ID "bbbb". Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile
 
 >>> musterr env DATABRICKS_CONFIG_PROFILE=acct-a [CLI] auth token --account-id bbbb -o text

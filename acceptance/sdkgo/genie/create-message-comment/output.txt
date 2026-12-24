@@ -1,5 +1,5 @@
 
->>> [CLI] genie create-message-comment [SPACE_ID] [CONVERSATION_ID] [MESSAGE_ID] Check the total
+>>> [CLI] genie create-message-comment "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" "Check the total"
 {
   "content": "Check the total",
   "conversation_id": "[CONVERSATION_ID]",
@@ -10,7 +10,8 @@
   "user_id": [USERID]
 }
 
->>> [CLI] genie create-message-comment [SPACE_ID] [CONVERSATION_ID] [MESSAGE_ID] --json {"content":"Looks good"}
+>>> [CLI] genie create-message-comment "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" \
+    --json '{"content":"Looks good"}'
 {
   "content": "Looks good",
   "conversation_id": "[CONVERSATION_ID]",
@@ -21,7 +22,7 @@
   "user_id": [USERID]
 }
 
->>> musterr [CLI] genie create-message-comment [SPACE_ID] [CONVERSATION_ID] missing Check
+>>> musterr [CLI] genie create-message-comment "[SPACE_ID]" "[CONVERSATION_ID]" missing "Check"
 Error: Genie message not found
 
 === Recorded requests

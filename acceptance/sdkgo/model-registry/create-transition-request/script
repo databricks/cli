@@ -1,0 +1,9 @@
+create_version
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry create-transition-request forecast 1 Staging --comment "Review"
+trace musterr $CLI model-registry create-transition-request forecast 1 Staging
+trace musterr $CLI model-registry create-transition-request forecast 2 Production
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

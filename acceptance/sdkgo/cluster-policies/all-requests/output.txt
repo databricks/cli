@@ -1,7 +1,7 @@
 
 === every request of a get, with no path filter
 
->>> [CLI] cluster-policies get [UUID]
+>>> [CLI] cluster-policies get [UUID] > LOG.get
 
 >>> print_requests.py --get --dms
 {

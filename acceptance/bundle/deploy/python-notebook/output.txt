@@ -6,7 +6,7 @@ Created jobs.my_job
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] jobs list --output json
+>>> [CLI] jobs list --output json | nostamp
 [
   {
     "created_time": [UNIX_TIME_MILLIS],

@@ -1,5 +1,5 @@
 
->>> [CLI] genie get-message-query-result [SPACE_ID] [CONVERSATION_ID] [MESSAGE_ID]
+>>> [CLI] genie get-message-query-result "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]"
 {
   "statement_response": {
     "manifest": {
@@ -26,7 +26,7 @@
   }
 }
 
->>> musterr [CLI] genie get-message-query-result [SPACE_ID] [CONVERSATION_ID] missing
+>>> musterr [CLI] genie get-message-query-result "[SPACE_ID]" "[CONVERSATION_ID]" missing
 Error: Genie message not found
 
 === Recorded requests

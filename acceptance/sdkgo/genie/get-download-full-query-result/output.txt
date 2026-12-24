@@ -1,5 +1,6 @@
 
->>> [CLI] genie get-download-full-query-result [SPACE_ID] [CONVERSATION_ID] [MESSAGE_ID] [ATTACHMENT_ID] [GENIE_ID] [UUID]
+>>> [CLI] genie get-download-full-query-result "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" "[ATTACHMENT_ID]" \
+    "[GENIE_ID]" "[UUID]"
 {
   "statement_response": {
     "manifest": {
@@ -27,7 +28,8 @@
   }
 }
 
->>> musterr [CLI] genie get-download-full-query-result [SPACE_ID] [CONVERSATION_ID] [MESSAGE_ID] [ATTACHMENT_ID] [GENIE_ID] wrong
+>>> musterr [CLI] genie get-download-full-query-result "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" \
+    "[ATTACHMENT_ID]" "[GENIE_ID]" wrong
 Error: Invalid download signature
 
 === Recorded requests

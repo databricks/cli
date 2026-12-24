@@ -1,0 +1,29 @@
+
+>>> [CLI] zero-ops get-zero-ops-agent agents/daily
+{
+  "automatic_maintenance": {
+    "mode": "NO_AUTOMATIC_MAINTENANCE"
+  },
+  "create_time": "[TIMESTAMP]",
+  "display_name": "daily",
+  "name": "agents/daily",
+  "run_as": {
+    "user_name": "[USERNAME]"
+  },
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] zero-ops get-zero-ops-agent agents/missing
+Error: ZeroOps configuration does not exist for the caller
+
+=== Recorded requests
+
+>>> print_requests.py --get //zero-ops
+{
+  "method": "GET",
+  "path": "/api/zero-ops/v1/agents/daily"
+}
+{
+  "method": "GET",
+  "path": "/api/zero-ops/v1/agents/missing"
+}

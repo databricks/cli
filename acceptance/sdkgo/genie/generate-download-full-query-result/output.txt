@@ -1,11 +1,12 @@
 
->>> [CLI] genie generate-download-full-query-result [SPACE_ID] [CONVERSATION_ID] [MESSAGE_ID] [ATTACHMENT_ID]
+>>> [CLI] genie generate-download-full-query-result "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" "[ATTACHMENT_ID]"
 {
   "download_id": "[GENIE_ID]",
   "download_id_signature": "[UUID]"
 }
 
->>> musterr [CLI] genie generate-download-full-query-result [SPACE_ID] [CONVERSATION_ID] [MESSAGE_ID] missing
+>>> musterr [CLI] genie generate-download-full-query-result \
+    "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" missing
 Error: Genie query attachment not found
 
 === Recorded requests

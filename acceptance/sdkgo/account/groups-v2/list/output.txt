@@ -51,7 +51,7 @@
 
 === list with a filter, attributes and a sort
 
->>> [CLI] account groups-v2 list --filter displayName eq "beta" --attributes displayName --excluded-attributes members --sort-by displayName --sort-order descending --limit 1
+>>> [CLI] account groups-v2 list --filter 'displayName eq "beta"' --attributes displayName --excluded-attributes members --sort-by displayName --sort-order descending --limit 1
 [
   {
     "displayName": "beta",

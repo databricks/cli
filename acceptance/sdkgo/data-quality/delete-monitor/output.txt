@@ -1,0 +1,17 @@
+
+>>> [CLI] data-quality delete-monitor table "[UUID]"
+
+>>> musterr [CLI] data-quality delete-monitor table "[UUID]"
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-quality
+{
+  "method": "DELETE",
+  "path": "/api/data-quality/v1/monitors/table/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/data-quality/v1/monitors/table/[UUID]"
+}

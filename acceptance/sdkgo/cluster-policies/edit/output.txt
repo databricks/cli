@@ -1,15 +1,15 @@
 
 === edit with flags
 
->>> [CLI] cluster-policies edit [UUID] --name edited --definition {"autotermination_minutes": {"type": "fixed", "value": 30}} --max-clusters-per-user 7
+>>> [CLI] cluster-policies edit [UUID] --name edited --definition '{"autotermination_minutes": {"type": "fixed", "value": 30}}' --max-clusters-per-user 7
 
 === edit with --json
 
->>> [CLI] cluster-policies edit --json {"policy_id": "[UUID]", "name": "edited-json", "definition": "{}", "libraries": [{"whl": "dbfs:/a.whl"}]}
+>>> [CLI] cluster-policies edit --json '{"policy_id": "'[UUID]'", "name": "edited-json", "definition": "{}", "libraries": [{"whl": "dbfs:/a.whl"}]}'
 
 === the policy after the edits
 
->>> [CLI] cluster-policies get [UUID] -o json
+>>> [CLI] cluster-policies get [UUID] -o json | cluster_policy_fields
 {
   "policy_id": "[UUID]",
   "name": "edited-json",

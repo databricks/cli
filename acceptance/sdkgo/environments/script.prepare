@@ -1,0 +1,5 @@
+create_environment() {
+    MSYS_NO_PATHCONV=1 $CLI environments create-workspace-base-environment "$1" \
+        --workspace-base-environment-id "$1" --base-environment-type "$2" \
+        --filepath "/Workspace/$1.yml" > "LOG.$1"
+}
