@@ -30,7 +30,8 @@ update_file.py databricks.yml "name: pipeline-first" "name: pipeline-second"
 update_file.py databricks.yml "name: in-place-first" "name: in-place-second"
 trace actions
 deploy
-# The requests an unchanged reference would send: none, since the plan skips them.
+# The requests an unchanged reference would send: none. The plan skips unchanged_ref and
+# params_ref; it recreates run_as_ref and chained, and the deploy lowers them, so no run-now.
 trace print_requests.py --keep --sort //jobs/reset | jq -c '.body.new_settings | select(.name == "unchanged-ref") | {name, description}'
 trace print_requests.py --keep //jobs/run-now | jq -c '.body.job_parameters'
 trace writes
