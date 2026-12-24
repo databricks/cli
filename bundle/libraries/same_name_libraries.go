@@ -10,7 +10,6 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -39,8 +38,9 @@ var patterns = []libraryPattern{
 }
 
 type libData struct {
-	// localPath is the file the upload reads, so that two spellings of one path
-	// (./dist/a.whl and dist/a.whl) are not a duplicate.
+	// localPath is the file the upload reads, so that two spellings of one file are not
+	// a duplicate: code_source_path reaches this check as written (./a/code.tgz and
+	// a/code.tgz), and wheels that differ only in their pip extras are one file.
 	localPath  string
 	fullPath   string
 	locations  []diag.Location
@@ -66,11 +66,8 @@ func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) 
 					return libraryValue, nil
 				}
 
-				// The upload drops pip extras, so wheels that differ only in their
-				// extras are the same file and wheels with different extras can collide.
-				libPath, _ = patchwheel.SplitWheelExtras(libPath)
-				localPath := filepath.Join(b.SyncRootPath, libPath)
-				lib := filepath.Base(libPath)
+				localPath, _ := localLibraryFile(b, libPath)
+				lib := filepath.Base(localPath)
 				// If the same basename was seen already but full path is different
 				// then it's a duplicate. Add the location to the location list.
 				lp, ok := libs[lib]

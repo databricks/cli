@@ -14,7 +14,7 @@ Error: Duplicate local library names: pkg-1.0-py3-none-any.whl
   in databricks.yml:22:17
      databricks.yml:23:17
 
-Local library names must be unique but found libraries with the same name: a/pkg-1.0-py3-none-any.whl, b/pkg-1.0-py3-none-any.whl
+Local library names must be unique but found libraries with the same name: a/pkg-1.0-py3-none-any.whl[train], b/pkg-1.0-py3-none-any.whl[test]
 
 
 === Nothing is uploaded and no job is created

@@ -130,6 +130,13 @@ func ReplaceWithRemotePath(ctx context.Context, b *bundle.Bundle) (map[string][]
 	return libs, diags
 }
 
+// localLibraryFile returns the local file the upload reads for a library value, which is
+// relative to the sync root, and the pip extras suffix the value names after a wheel.
+func localLibraryFile(b *bundle.Bundle, value string) (string, string) {
+	source, extras := patchwheel.SplitWheelExtras(value)
+	return filepath.Join(b.SyncRootPath, source), extras
+}
+
 // Collect all libraries from the bundle configuration and their config paths.
 // By this stage all glob references are expanded and we have a list of all libraries that need to be uploaded.
 // We collect them from task libraries, foreach task libraries, environment dependencies, and artifacts.
@@ -151,11 +158,8 @@ func collectLocalLibraries(b *bundle.Bundle) (map[string][]LocationToUpdate, err
 					return v, nil
 				}
 
-				// Split off any pip extras suffix so the upload targets the real
-				// file; the suffix is re-appended to the remote path afterwards.
-				source, extras := patchwheel.SplitWheelExtras(source)
-
-				source = filepath.Join(b.SyncRootPath, source)
+				// The extras suffix is re-appended to the remote path afterwards.
+				source, extras := localLibraryFile(b, source)
 				libs[source] = append(libs[source], LocationToUpdate{
 					configPath: p,
 					location:   v.Location(),
