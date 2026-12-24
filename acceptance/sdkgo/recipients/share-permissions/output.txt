@@ -1,0 +1,68 @@
+
+>>> [CLI] recipients share-permissions buyer
+{
+  "permissions_out": [
+    {
+      "privilege_assignments": [
+        {
+          "principal": "buyer",
+          "privileges": [
+            "SELECT"
+          ]
+        }
+      ],
+      "share_name": "inventory"
+    },
+    {
+      "privilege_assignments": [
+        {
+          "principal": "buyer",
+          "privileges": [
+            "SELECT"
+          ]
+        }
+      ],
+      "share_name": "sales"
+    }
+  ]
+}
+
+>>> [CLI] recipients share-permissions buyer --max-results 1
+{
+  "next_page_token": "1",
+  "permissions_out": [
+    {
+      "privilege_assignments": [
+        {
+          "principal": "buyer",
+          "privileges": [
+            "SELECT"
+          ]
+        }
+      ],
+      "share_name": "inventory"
+    }
+  ]
+}
+
+>>> musterr [CLI] recipients share-permissions missing
+Error: Recipient 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/recipients
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/recipients/buyer/share-permissions"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/recipients/buyer/share-permissions",
+  "q": {
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/recipients/missing/share-permissions"
+}

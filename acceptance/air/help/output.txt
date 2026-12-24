@@ -259,7 +259,7 @@ Global Flags:
 === logs help
 
 >>> [CLI] air logs --help
-Print a run's logs and exit, or follow an active run with --follow.
+Print a run's logs and exit, or follow an active run with --follow. Shows logs from node 0 by default.
 
 JOB_RUN_ID is the job run ID returned by "databricks air run". By default this
 prints the logs available now: the last 10000 lines, or --tail N lines. With
@@ -276,7 +276,7 @@ Examples:
   databricks air logs 123456789 --download-to ./run-123456789
 
 Flags:
-      --download-to DIR       Download all logs to DIR/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow
+      --download-to DIR       Download all node logs to DIR/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow
   -f, --follow[=true|false]   Stream new lines until the run completes
   -h, --help[=true|false]     help for logs
       --minutes int           Fetch only logs from the last N minutes
