@@ -35,8 +35,11 @@ type profileMetadata struct {
 	WorkspaceID string `json:"workspace_id,omitempty"`
 	Cloud       string `json:"cloud"`
 	AuthType    string `json:"auth_type"`
-	Valid       bool   `json:"valid"`
-	Default     bool   `json:"default,omitempty"`
+	// InferredAuthType is set only with --skip-validate when the profile has
+	// no auth_type. See inferAuthType for what it covers.
+	InferredAuthType string `json:"inferred_auth_type,omitempty"`
+	Valid            bool   `json:"valid"`
+	Default          bool   `json:"default,omitempty"`
 }
 
 func (c *profileMetadata) IsEmpty() bool {
@@ -81,6 +84,9 @@ func (c *profileMetadata) Load(ctx context.Context, configFilePath string, skipV
 	if skipValidate {
 		c.Host = cfg.CanonicalHostName()
 		c.AuthType = cfg.AuthType
+		if c.AuthType == "" {
+			c.InferredAuthType = inferAuthType(cfg)
+		}
 		return
 	}
 
@@ -121,6 +127,28 @@ func (c *profileMetadata) Load(ctx context.Context, configFilePath string, skipV
 		// Invalid configuration, skip validation
 		return
 	}
+}
+
+// inferAuthType returns the auth type that the SDK default credential chain
+// picks for cfg, when the config keys alone decide it. It covers only the
+// chain steps before databricks-cli (U2M): from that step on, the choice
+// depends on cached tokens, the environment or the network, which a
+// --skip-validate listing does not check.
+func inferAuthType(cfg *config.Config) string {
+	// With keys of more than one auth method and no auth_type, the SDK
+	// refuses to pick one, so there is nothing to infer.
+	if cfg.Host == "" || config.ConfigAttributes.Validate(cfg) != nil {
+		return ""
+	}
+	switch {
+	case cfg.Token != "":
+		return "pat"
+	case cfg.Username != "" && cfg.Password != "":
+		return "basic"
+	case cfg.ClientID != "" && cfg.ClientSecret != "":
+		return "oauth-m2m"
+	}
+	return ""
 }
 
 func newProfilesCommand() *cobra.Command {

@@ -327,3 +327,92 @@ func TestProfileLoadTimesOutOnUnresponsiveHost(t *testing.T) {
 	// package would then hit the go test -timeout instead.
 	assert.Less(t, elapsed, 60*time.Second, "Load must be bounded by profileValidationTimeout, not the SDK default")
 }
+
+// TestProfileLoadSkipValidateInfersAuthType checks that --skip-validate names
+// the auth type the SDK default chain picks first, from the profile keys alone.
+func TestProfileLoadSkipValidateInfersAuthType(t *testing.T) {
+	cases := []struct {
+		name         string
+		keys         string
+		wantAuthType string
+		wantInferred string
+	}{
+		{
+			name:         "token",
+			keys:         "token = t\n",
+			wantInferred: "pat",
+		},
+		{
+			name:         "username and password",
+			keys:         "username = u\npassword = p\n",
+			wantInferred: "basic",
+		},
+		{
+			name:         "client id and secret",
+			keys:         "client_id = c\nclient_secret = s\n",
+			wantInferred: "oauth-m2m",
+		},
+		{
+			name: "client id only",
+			keys: "client_id = c\n",
+		},
+		{
+			name: "username only",
+			keys: "username = u\n",
+		},
+		{
+			name: "no auth keys",
+		},
+		{
+			name: "keys of two auth methods",
+			keys: "token = t\nclient_id = c\nclient_secret = s\n",
+		},
+		{
+			name: "azure client secret",
+			keys: "azure_client_id = c\nazure_client_secret = s\nazure_tenant_id = x\n",
+		},
+		{
+			name:         "explicit auth type",
+			keys:         "auth_type = databricks-cli\ntoken = t\n",
+			wantAuthType: "databricks-cli",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			configFile := filepath.Join(dir, ".databrickscfg")
+			t.Setenv("HOME", dir)
+			if runtime.GOOS == "windows" {
+				t.Setenv("USERPROFILE", dir)
+			}
+			content := "[p]\nhost = https://abc.cloud.databricks.com\n" + tc.keys
+			require.NoError(t, os.WriteFile(configFile, []byte(content), 0o600))
+
+			p := &profileMetadata{Name: "p"}
+			p.Load(t.Context(), configFile, true, profileValidationTimeout)
+
+			assert.Equal(t, tc.wantAuthType, p.AuthType)
+			assert.Equal(t, tc.wantInferred, p.InferredAuthType)
+		})
+	}
+}
+
+// TestProfileLoadSkipValidateIgnoresEnvForInference checks that an auth
+// variable in the environment does not change the inferred auth type, because
+// --skip-validate reads only the config file.
+func TestProfileLoadSkipValidateIgnoresEnvForInference(t *testing.T) {
+	dir := t.TempDir()
+	configFile := filepath.Join(dir, ".databrickscfg")
+	t.Setenv("HOME", dir)
+	if runtime.GOOS == "windows" {
+		t.Setenv("USERPROFILE", dir)
+	}
+	t.Setenv("DATABRICKS_CLIENT_SECRET", "s")
+	content := "[p]\nhost = https://abc.cloud.databricks.com\nclient_id = c\n"
+	require.NoError(t, os.WriteFile(configFile, []byte(content), 0o600))
+
+	p := &profileMetadata{Name: "p"}
+	p.Load(t.Context(), configFile, true, profileValidationTimeout)
+
+	assert.Empty(t, p.InferredAuthType)
+}
