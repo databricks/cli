@@ -70,7 +70,7 @@ func main() {
 	if !fromGit {
 		result = selection.FromDiff(*root, diffFromArgs(flag.Args()), testDirs, internal.RegisteredFixtures(), *limit)
 	} else {
-		result, err = selection.FromGit(*root, testDirs, internal.RegisteredFixtures(), *limit)
+		result, err = selection.FromGit(*root, "", testDirs, internal.RegisteredFixtures(), *limit)
 		if err != nil {
 			fatalf("%s", err)
 		}
