@@ -347,6 +347,37 @@ func TestRecordNumberTextTelemetryReferences(t *testing.T) {
 			yaml: "variables:\n  rate:\n    default: 0.00001\n" + trigger("r${var.rate}"),
 			want: bundle.Telemetry{YAMLNumberInJobRunTrigger: true, YAMLNumberViaReference: true, YAMLNumberOtherSpelling: true},
 		},
+		{
+			// A map trigger value is stored as JSON, which writes 0.0000001 as 1e-07.
+			name: "tiny float in a map trigger",
+			yaml: trigger("{rate: 0.0000001}"),
+			want: bundle.Telemetry{YAMLNumberInJobRunTrigger: true, YAMLNumberOtherSpelling: true},
+		},
+		// JSON writes 1e+21 as written, though a string field would write all 22 digits.
+		{name: "large float in a map trigger", yaml: trigger("{big: 1e+21}"), want: bundle.Telemetry{}},
+		{
+			name: "interpolation in an any field",
+			yaml: "variables:\n  v:\n    default: 3.10\nresources:\n  cluster_policies:\n    p:\n      name: p\n      definition:\n        spark_version:\n          type: fixed\n          value: v${var.v}\n",
+			want: bundle.Telemetry{YAMLNumberInOtherString: true, YAMLNumberViaReference: true, YAMLNumberTrailingZero: true},
+		},
+		// A number in an any field stays a number, written or through a whole reference.
+		{
+			name: "whole reference in an any field",
+			yaml: "variables:\n  n:\n    default: 010\nresources:\n  cluster_policies:\n    p:\n      name: p\n      definition:\n        num_workers:\n          type: fixed\n          value: ${var.n}\n",
+			want: bundle.Telemetry{},
+		},
+		{
+			// Resolves to the number the field is deployed with, not its text.
+			name: "reference to a numeric resource field",
+			yaml: "resources:\n  jobs:\n    k:\n      max_concurrent_runs: 010\n    j:\n      description: x${resources.jobs.k.max_concurrent_runs}\n",
+			want: bundle.Telemetry{},
+		},
+		{
+			// Each value of a whole map variable is formatted as a string field, which writes 0.00001 as written.
+			name: "whole tags variable with a tiny float",
+			yaml: "variables:\n  tags:\n    type: complex\n    default:\n      rate: 0.00001\n" + job("      tags: ${var.tags}\n"),
+			want: bundle.Telemetry{},
+		},
 		// Sent as written: a tiny float as a trigger value or as a whole reference.
 		{name: "tiny float trigger", yaml: trigger("0.00001"), want: bundle.Telemetry{}},
 		{name: "tiny float whole trigger reference", yaml: "variables:\n  rate:\n    default: 0.00001\n" + trigger("${var.rate}"), want: bundle.Telemetry{}},
@@ -356,4 +387,27 @@ func TestRecordNumberTextTelemetryReferences(t *testing.T) {
 			assert.Equal(t, tc.want, numberTextTelemetry(t, tc.yaml, ""))
 		})
 	}
+}
+
+// Telemetry must not fail the command, even where the merge of keyed lists does.
+func TestRecordNumberTextTelemetryMergeError(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+variables:
+  task:
+    type: complex
+    default: {task_key: t}
+resources:
+  jobs:
+    j:
+      tags:
+        v: 1.0
+      tasks:
+        - ${var.task}
+`))
+	require.NoError(t, diags.Error())
+	b := &bundle.Bundle{Config: *root}
+	_, err := MergeKeyedLists(b.Config.Value())
+	require.Error(t, err, "the scenario needs a configuration the keyed merge rejects")
+	require.NoError(t, bundle.ApplySeq(t.Context(), b, mutator.SetVariables(), RecordNumberTextTelemetry()).Error())
+	assert.Equal(t, bundle.Telemetry{}, b.Telemetry)
 }

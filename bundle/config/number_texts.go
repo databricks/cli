@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 
@@ -30,6 +31,16 @@ func (n NumberText) FieldText() string {
 // InterpolatedText returns the text the CLI sends for the number interpolated into a string.
 func (n NumberText) InterpolatedText() string {
 	return fmt.Sprint(n.Value)
+}
+
+// JSONText returns the text the CLI sends for the number inside a map or a list it encodes as
+// JSON, such as a job_run trigger value.
+func (n NumberText) JSONText() string {
+	out, err := json.Marshal(n.Value)
+	if err != nil {
+		return n.FieldText()
+	}
+	return string(out)
 }
 
 // collectNumberTexts returns the numbers in v, as loaded from YAML and before normalization

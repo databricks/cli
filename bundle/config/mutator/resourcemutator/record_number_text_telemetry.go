@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
@@ -69,7 +70,7 @@ var numberTextAliases = map[string]map[string]string{
 	},
 }
 
-func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
+func (*recordNumberTextTelemetry) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	byLocation := map[diag.Location]config.NumberText{}
 	for _, n := range b.Config.NumberTexts() {
 		byLocation[n.Location] = n
@@ -79,9 +80,12 @@ func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) dia
 	}
 	// Merge the lists keyed by name, such as tasks by task_key, as a later mutator does: a
 	// target's task replaces the fields of the root's task with the same key.
+	// When the merge fails, the mutator that merges them later reports it; telemetry is skipped
+	// rather than failing the command or counting the base items too.
 	root, err := MergeKeyedLists(b.Config.Value())
 	if err != nil {
-		return diag.FromErr(err)
+		log.Debugf(ctx, "unquoted number telemetry not recorded: %s", err)
+		return nil
 	}
 
 	r := &numberTextRecorder{byLocation: byLocation, root: root, telemetry: &b.Telemetry, groups: map[numberTextGroup]bool{}}
@@ -130,9 +134,16 @@ func (r *numberTextRecorder) numbersOf(reference string) []numberAt {
 	if err != nil {
 		return nil
 	}
+	// A reference to a field outside the variables resolves to the value the field is deployed
+	// with: a number field gives the number, not its text, so it is not counted.
+	variable := p[0].Key() == "variables"
 	var out []numberAt
 	_, _ = dyn.Walk(base, func(sub dyn.Path, v dyn.Value) (dyn.Value, error) {
-		if n, ok := r.recorded(v); ok {
+		n, ok := r.recorded(v)
+		if !ok {
+			return v, nil
+		}
+		if kind := fieldKind(append(slices.Clone(p), sub...)); variable || kind == reflect.String || kind == reflect.Interface {
 			out = append(out, numberAt{n: n, path: slices.Clone(sub)})
 		}
 		return v, nil
@@ -185,38 +196,73 @@ func (r *numberTextRecorder) visit(path dyn.Path, v dyn.Value) (dyn.Value, error
 		return v, dyn.ErrSkip
 	}
 
-	// A job_run trigger value is stored as the text of its numbers, whatever its type.
-	trigger := isJobRunTrigger(path)
 	s, isString := v.AsString()
-	if !trigger && (!isString || !isStringDestination(path)) {
+	trigger := isJobRunTrigger(path)
+	kind := fieldKind(path)
+
+	switch {
+	case trigger:
+		// Stored as text whatever its type: a scalar with strconv, a map or a list as JSON.
+		if n, ok := r.recorded(v); ok {
+			if len(path) > jobRunTriggerValueLen {
+				r.countIf(path, n, n.JSONText())
+			} else {
+				r.countIf(path, n, n.FieldText())
+			}
+			return v, nil
+		}
 		if isString {
-			r.recordWholeReference(path, s)
+			r.recordReferences(path, s, len(path) > jobRunTriggerValueLen)
 		}
-		return v, nil
-	}
-
-	// The number written in the field: sent as formatted for a string field.
-	if n, ok := r.recorded(v); ok {
-		if n.FieldText() != n.Text {
-			r.record(path, []config.NumberText{n})
+	case kind == reflect.String:
+		if n, ok := r.recorded(v); ok {
+			// The number written in the field: sent as formatted for a string field.
+			r.countIf(path, n, n.FieldText())
+			return v, nil
 		}
-		return v, nil
+		if isString {
+			r.recordReferences(path, s, false)
+		}
+	case kind == reflect.Interface:
+		// A number in an any field stays a number; only an interpolation into a string formats it.
+		if isString && !dynvar.IsPureVariableReference(s) {
+			r.recordReferences(path, s, false)
+		}
+	case isString:
+		// A whole reference in a map, list or struct field puts the numbers it selects into the
+		// string fields below it.
+		r.recordWholeReference(path, s)
 	}
-	if !isString {
-		return v, nil
-	}
+	return v, nil
+}
 
-	// A reference in the field: a whole reference is sent as formatted for a string field,
-	// one inside a longer string as interpolated.
-	ref, ok := dynvar.NewRef(v)
+// countIf records the number n in the field at path if sent is not its text.
+func (r *numberTextRecorder) countIf(path dyn.Path, n config.NumberText, sent string) {
+	if sent != n.Text {
+		r.record(path, []config.NumberText{n})
+	}
+}
+
+// recordReferences records the numbers the references in the string s select, in the field at
+// path. A whole reference is sent as formatted for a string field, or as JSON for a part of a
+// map or list in a trigger; one inside a longer string is sent as interpolated.
+func (r *numberTextRecorder) recordReferences(path dyn.Path, s string, inJSON bool) {
+	ref, ok := dynvar.NewRef(dyn.V(s))
 	if !ok {
-		return v, nil
+		return
 	}
 	pure := dynvar.IsPureVariableReference(s)
 	var used []config.NumberText
 	for _, reference := range ref.References() {
 		for _, at := range r.numbersOf(reference) {
-			if (pure && at.n.FieldText() != at.n.Text) || (!pure && at.n.InterpolatedText() != at.n.Text) {
+			sent := at.n.InterpolatedText()
+			if pure {
+				sent = at.n.FieldText()
+				if inJSON || len(at.path) > 0 {
+					sent = at.n.JSONText()
+				}
+			}
+			if sent != at.n.Text {
 				used = append(used, at.n)
 			}
 		}
@@ -225,7 +271,6 @@ func (r *numberTextRecorder) visit(path dyn.Path, v dyn.Value) (dyn.Value, error
 		r.telemetry.YAMLNumberViaReference = true
 		r.record(path, used)
 	}
-	return v, nil
 }
 
 // splitVariableReference splits "versions[1].x" into the variable name "versions" and the
@@ -254,12 +299,26 @@ type numberAt struct {
 	path dyn.Path
 }
 
-// isStringDestination reports whether the configuration declares a string at path. The type
-// decides, not the value: a whole reference in a number field is a string until resolved, and
-// the fields below a whole reference in a struct have no value yet.
+// fieldKind returns the kind of the field the configuration declares at path, reflect.Interface
+// for any path inside an any field, or reflect.Invalid. The type decides, not the value: a whole
+// reference in a number field is a string until resolved, and the fields below a whole
+// reference in a struct have no value yet.
+func fieldKind(path dyn.Path) reflect.Kind {
+	root := reflect.TypeFor[config.Root]()
+	for i := 1; i < len(path); i++ {
+		if t, err := structaccess.TypeAt(root, numberTextStructPath(path[:i])); err == nil && t.Kind() == reflect.Interface {
+			return reflect.Interface
+		}
+	}
+	t, err := structaccess.TypeAt(root, numberTextStructPath(path))
+	if err != nil {
+		return reflect.Invalid
+	}
+	return t.Kind()
+}
+
 func isStringDestination(path dyn.Path) bool {
-	t, err := structaccess.TypeAt(reflect.TypeFor[config.Root](), numberTextStructPath(path))
-	return err == nil && t.Kind() == reflect.String
+	return fieldKind(path) == reflect.String
 }
 
 // isMapKey reports whether the last component of path is a key of a map, which the user
@@ -268,6 +327,10 @@ func isMapKey(path dyn.Path) bool {
 	t, err := structaccess.TypeAt(reflect.TypeFor[config.Root](), numberTextStructPath(path[:len(path)-1]))
 	return err == nil && t.Kind() == reflect.Map
 }
+
+// jobRunTriggerValueLen is the length of a trigger value's path:
+// resources.job_runs.<key>.lifecycle.triggers[<i>].on_value_change.
+const jobRunTriggerValueLen = 7
 
 func isJobRunTrigger(path dyn.Path) bool {
 	return len(path) >= 5 && path[0].Key() == "resources" && path[1].Key() == "job_runs" &&
