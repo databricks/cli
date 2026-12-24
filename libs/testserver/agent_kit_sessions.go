@@ -29,11 +29,11 @@ var sessionStoreID = sync.OnceValue(func() *regexp.Regexp {
 func createSessionStore(req Request) any {
 	id := req.URL.Query().Get("session_store_id")
 	if !sessionStoreID().MatchString(id) {
-		return agentInvalid("Invalid session_store_id.")
+		return invalidParameter("Invalid session_store_id.")
 	}
 	var input agentkit.SessionStore
 	if err := json.Unmarshal(req.Body, &input); err != nil {
-		return agentInvalid(err.Error())
+		return invalidParameter(err.Error())
 	}
 
 	defer req.Workspace.LockUnlock()()
@@ -78,7 +78,7 @@ func withSessionStore(handler func(*agentSessionStore, Request) any) HandlerFunc
 		name := "session-stores/" + req.Vars["sessionStore"]
 		store := req.Workspace.sessionStores[name]
 		if store == nil {
-			return agentNotFound(name)
+			return namedResourceNotFound(name)
 		}
 		return handler(store, req)
 	}
@@ -89,7 +89,7 @@ func withSession(handler func(*agentSession, Request) any) HandlerFunc {
 		id := req.Vars["session"]
 		session := store.sessions[id]
 		if session == nil {
-			return agentNotFound(store.info.Name + "/sessions/" + id)
+			return namedResourceNotFound(store.info.Name + "/sessions/" + id)
 		}
 		return handler(session, req)
 	})
@@ -108,7 +108,7 @@ func (s *agentSessionStore) newSession(
 	id string, input agentkit.Session,
 ) (*agentSession, *Response) {
 	if input.ActorId == "" {
-		resp := agentInvalid("An actor_id is required.")
+		resp := invalidParameter("An actor_id is required.")
 		return nil, &resp
 	}
 	if id == "" {
@@ -123,11 +123,11 @@ func (s *agentSessionStore) newSession(
 	if input.ParentSessionId != "" {
 		parent := s.sessions[input.ParentSessionId]
 		if parent == nil {
-			resp := agentNotFound(s.info.Name + "/sessions/" + input.ParentSessionId)
+			resp := namedResourceNotFound(s.info.Name + "/sessions/" + input.ParentSessionId)
 			return nil, &resp
 		}
 		if parent.info.ActorId != input.ActorId {
-			resp := agentInvalid("A child session must use its parent's actor_id.")
+			resp := invalidParameter("A child session must use its parent's actor_id.")
 			return nil, &resp
 		}
 		root = parent.info.RootSessionId
@@ -151,7 +151,7 @@ func (s *agentSessionStore) newSession(
 func (s *agentSessionStore) createSession(req Request) any {
 	var input agentkit.Session
 	if err := json.Unmarshal(req.Body, &input); err != nil {
-		return agentInvalid(err.Error())
+		return invalidParameter(err.Error())
 	}
 	session, invalid := s.newSession(req.URL.Query().Get("session_id"), input)
 	if invalid != nil {
@@ -163,11 +163,11 @@ func (s *agentSessionStore) createSession(req Request) any {
 func (s *agentSessionStore) fork(req Request) any {
 	var input agentkit.ForkSessionRequest
 	if err := json.Unmarshal(req.Body, &input); err != nil {
-		return agentInvalid(err.Error())
+		return invalidParameter(err.Error())
 	}
 	source := s.sessions[input.SourceSessionId]
 	if source == nil {
-		return agentNotFound(s.info.Name + "/sessions/" + input.SourceSessionId)
+		return namedResourceNotFound(s.info.Name + "/sessions/" + input.SourceSessionId)
 	}
 	items := source.items
 	if input.UpToItemId != "" {
@@ -175,7 +175,7 @@ func (s *agentSessionStore) fork(req Request) any {
 			return item.ItemId == input.UpToItemId
 		})
 		if last < 0 {
-			return agentNotFound(input.UpToItemId)
+			return namedResourceNotFound(input.UpToItemId)
 		}
 		items = items[:last+1]
 	}
@@ -207,7 +207,7 @@ func (s *agentSessionStore) listSessions(req Request) any {
 		var err error
 		actor, err = strconv.Unquote(strings.TrimSpace(value))
 		if !ok || strings.TrimSpace(key) != "actor_id" || err != nil || actor == "" {
-			return agentInvalid("Expected an actor_id equality filter.")
+			return invalidParameter("Expected an actor_id equality filter.")
 		}
 	}
 	var sessions []agentkit.Session
@@ -227,7 +227,7 @@ func (s *agentSessionStore) listSessions(req Request) any {
 			return a.CreateTime.AsTime().Compare(b.CreateTime.AsTime())
 		})
 	default:
-		return agentInvalid("Invalid session order_by.")
+		return invalidParameter("Invalid session order_by.")
 	}
 	if order == "" || strings.HasSuffix(order, " desc") {
 		slices.Reverse(sessions)
@@ -242,7 +242,7 @@ func (s *agentSessionStore) listSessions(req Request) any {
 func (s *agentSessionStore) deleteSession(req Request) any {
 	id := req.Vars["session"]
 	if s.sessions[id] == nil {
-		return agentNotFound(s.info.Name + "/sessions/" + id)
+		return namedResourceNotFound(s.info.Name + "/sessions/" + id)
 	}
 	s.deleteTree(id)
 	return struct{}{}
@@ -260,15 +260,15 @@ func (s *agentSessionStore) deleteTree(id string) {
 func (s *agentSession) appendItems(req Request) any {
 	var input agentkit.AppendSessionItemsRequest
 	if err := json.Unmarshal(req.Body, &input); err != nil {
-		return agentInvalid(err.Error())
+		return invalidParameter(err.Error())
 	}
 	if len(input.Items) == 0 {
-		return agentInvalid("Items are required.")
+		return invalidParameter("Items are required.")
 	}
 	now := nowTime()
 	for i, item := range input.Items {
 		if len(item.Data) == 0 || string(item.Data) == "null" {
-			return agentInvalid("Each item must have data.")
+			return invalidParameter("Each item must have data.")
 		}
 		input.Items[i].ItemId = nextUUID()
 		input.Items[i].CreateTime = now
@@ -285,7 +285,7 @@ func (s *agentSession) listItems(req Request) any {
 		slices.Reverse(items)
 	case "create_time asc":
 	default:
-		return agentInvalid("Invalid item order_by.")
+		return invalidParameter("Invalid item order_by.")
 	}
 	page, token, invalid := agentPage(req, items, 10, 100)
 	if invalid != nil {

@@ -1,0 +1,14 @@
+trace $CLI serverless-compute-service create-compute-policy --display-name Jobs \
+    --json '{"allowed_compute_products": {"automated": {}}, "tags": {"team": "etl"}}'
+
+trace $CLI serverless-compute-service create-compute-policy --json '{
+    "display_name": "Database",
+    "allowed_compute_products": {
+        "lakebase": {"max_capacity_units_per_instance": 8}
+    }
+}'
+
+trace musterr $CLI serverless-compute-service create-compute-policy --display-name Empty
+
+title "Recorded requests"
+trace print_requests.py --get //policies/compute

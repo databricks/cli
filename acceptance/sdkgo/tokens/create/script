@@ -1,0 +1,15 @@
+trace $CLI tokens create --comment "build token" --lifetime-seconds 3600
+trace $CLI tokens create --autoscope-enabled --lifetime-seconds 7776000
+trace $CLI tokens create --autoscope-enabled --disable-autoscoping \
+    --lifetime-seconds 7776000
+trace $CLI tokens create --json '{"lifetime_seconds":7776000,"disable_autoscoping":false}'
+trace $CLI tokens create --json '{
+    "comment":"limited",
+    "lifetime_seconds":7200,
+    "scopes":["jobs","clusters"],
+    "disable_autoscoping":true
+}'
+trace musterr $CLI tokens create --lifetime-seconds -1
+
+title "Recorded requests"
+trace print_requests.py --get //token/

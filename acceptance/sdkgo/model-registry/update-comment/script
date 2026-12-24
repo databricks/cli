@@ -1,0 +1,8 @@
+create_comment
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry update-comment "$COMMENT_ID" "Ready for staging"
+trace musterr $CLI model-registry update-comment "$MISSING_ID" "Missing comment"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow
