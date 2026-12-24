@@ -1,4 +1,4 @@
-# These paths are meant to resolve relative to this file, to the files in resources/ (see the Badness note in test.toml).
+# Paths here are relative to this file, so they name the files in resources/.
 resources:
   jobs:
     job:
