@@ -2,6 +2,8 @@ package dresources
 
 import (
 	"fmt"
+	"maps"
+	"sync"
 
 	"github.com/databricks/databricks-sdk-go"
 )
@@ -91,7 +93,25 @@ var SupportedResources = map[string]any{
 	"internal_immutable_snapshots": (*ResourceSnapshot)(nil),
 }
 
+// InitAll returns an adapter for each supported resource type, calling client. Without a client
+// it returns copies of one map built once: those adapters are only used offline and are not
+// modified after NewAdapter, and a command asks for them several times.
 func InitAll(client *databricks.WorkspaceClient) (map[string]*Adapter, error) {
+	if client == nil {
+		adapters, err := offlineAdapters()
+		if err != nil {
+			return nil, err
+		}
+		return maps.Clone(adapters), nil
+	}
+	return initAll(client)
+}
+
+var offlineAdapters = sync.OnceValues(func() (map[string]*Adapter, error) {
+	return initAll(nil)
+})
+
+func initAll(client *databricks.WorkspaceClient) (map[string]*Adapter, error) {
 	result := make(map[string]*Adapter)
 	for resourceType, resource := range SupportedResources {
 		adapter, err := NewAdapter(resource, resourceType, client)

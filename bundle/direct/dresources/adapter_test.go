@@ -16,11 +16,39 @@ func BenchmarkInitAll(b *testing.B) {
 	var client *databricks.WorkspaceClient
 	b.ReportAllocs()
 	for b.Loop() {
-		_, err := InitAll(client)
+		_, err := initAll(client)
 		if err != nil {
 			b.Fatal(err)
 		}
 	}
+}
+
+func BenchmarkInitAllOffline(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		_, err := InitAll(nil)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// TestInitAllOfflineIsACopy checks that the offline adapters are built once and that a caller
+// gets its own map, so changing it doesn't reach the next caller.
+func TestInitAllOfflineIsACopy(t *testing.T) {
+	first, err := InitAll(nil)
+	require.NoError(t, err)
+	second, err := InitAll(nil)
+	require.NoError(t, err)
+	require.Len(t, first, len(SupportedResources))
+	for resourceType, adapter := range first {
+		assert.Same(t, adapter, second[resourceType], resourceType)
+	}
+	delete(first, "jobs")
+	assert.Contains(t, second, "jobs")
+	third, err := InitAll(nil)
+	require.NoError(t, err)
+	assert.Contains(t, third, "jobs")
 }
 
 // TestAdapterBindsAllCallers checks that bind rebinds every BoundCaller field: a field missing
