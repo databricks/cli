@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 	"time"
 
@@ -141,8 +142,18 @@ func (sp *spinner) Println(line string) {
 	if sp.p != nil && !sp.closing && !sp.ended() {
 		defer sp.mu.Unlock()
 		// The program reads its messages in order and writes a printed line at
-		// once, so the line is out before the quit that Close sends.
-		sp.p.Println(line)
+		// once, so the line is out before the quit that Close sends. Lines go
+		// one by one: printed at once, lines taller than the screen leave the
+		// program unsure where its spinner is, and it redraws the spinner's
+		// text in part.
+		for l := range strings.SplitSeq(line, "\n") {
+			if l == "" {
+				// The program prints nothing for an empty string. A zero-width
+				// reset gives the empty line LogString would write.
+				l = "\x1b[m"
+			}
+			sp.p.Println(l)
+		}
 		return
 	}
 	sp.mu.Unlock()

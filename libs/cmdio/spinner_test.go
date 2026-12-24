@@ -185,3 +185,14 @@ func TestSpinnerGlyphFollowsRenderer(t *testing.T) {
 	m.glyph = &Renderer{profile: colorprofile.ANSI}
 	assert.Contains(t, m.render(), "\x1b[92m")
 }
+
+func TestSpinnerStructPrintlnNonInteractive(t *testing.T) {
+	ctx, stderr := NewTestContextWithStderr(t.Context())
+
+	sp := NewSpinner(ctx)
+	sp.Println("a line")
+	sp.Println("")
+	sp.Close()
+
+	assert.Equal(t, "a line\n\n", stderr.String())
+}
