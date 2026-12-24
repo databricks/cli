@@ -75,7 +75,7 @@ Global Flags:
 
 === a profile that is not OAuth M2M is refused
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile my-workspace
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile my-workspace
 Error: databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and profile my-workspace uses pat. User logins (databricks auth login) are not supported yet. Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, and pass it with --profile SERVICE_PRINCIPAL:
 
   [SERVICE_PRINCIPAL]
@@ -91,140 +91,140 @@ Exit code: 11
 
 === an endpoint is required; DATABRICKS_ZEROBUS_ENDPOINT is not read
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
+>>> musterr DATABRICKS_ZEROBUS_ENDPOINT="https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test" [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
 Error: the profile SERVICE_PRINCIPAL has no zerobus_endpoint. Add `zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/README.md#1-connection-urls-and-workspace-id
 
 Exit code: 10
 
 === an endpoint without a workspace ID
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile NO_WORKSPACE_ID
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile NO_WORKSPACE_ID
 Error: the Zerobus endpoint https://zerobus.test does not start with a numeric workspace ID. Set zerobus_endpoint in the profile NO_WORKSPACE_ID to https://<workspace-id>.zerobus.<region>.<cloud domain>
 
 Exit code: 10
 
 === an endpoint of another workspace
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile OTHER_WORKSPACE
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile OTHER_WORKSPACE
 Error: the Zerobus endpoint https://1234.zerobus.us-west-2.cloud.databricks.test is for workspace 1234, but the profile OTHER_WORKSPACE is for workspace [WORKSPACE_ID]. Set zerobus_endpoint in the profile OTHER_WORKSPACE to the endpoint for its workspace
 
 Exit code: 10
 
 === a record that is not a JSON object
 
->>> [CLI] zerobus ingest main.default.events --records [{"id": 1}, 2] --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --records '[{"id": 1}, 2]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: record 2 is not a JSON object
 
 Exit code: 15
 
 === no records
 
->>> [CLI] zerobus ingest main.default.events --records [] --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --records '[]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: no records to ingest
 
 Exit code: 15
 
 === an empty --records value does not read stdin
 
->>> [CLI] zerobus ingest main.default.events --records  --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --records '' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT <<<"{"id": 1, "name": "alice"}"
 Error: the --records value is empty. Pass records with --records, or omit --records to read them from stdin
 
 Exit code: 15
 
 === an empty --path value does not read stdin
 
->>> [CLI] zerobus ingest main.default.events --path  --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --path '' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT <<<"{"id": 1, "name": "alice"}"
 Error: the --path value is empty. Pass a file path, or omit --path to read from stdin
 
 Exit code: 15
 
 === a dash --path value is refused before authentication
 
->>> [CLI] zerobus ingest main.default.events --path - --profile my-workspace
+>>> musterr [CLI] zerobus ingest main.default.events --path - --profile my-workspace <<<"{"id": 1, "name": "alice"}"
 Error: --path takes a file path. To read records from stdin, omit --path
 
 Exit code: 15
 
 === a repeated --path is refused
 
->>> [CLI] zerobus ingest main.default.events --path rows.json --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --path rows.json --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: --path is given more than once. Pass one file with --path, or join the records into one file
 
 Exit code: 15
 
 === credentials from the environment are refused
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
+>>> musterr DATABRICKS_HOST="[DATABRICKS_URL]" DATABRICKS_CLIENT_ID=env-client DATABRICKS_CLIENT_SECRET=env-secret [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
 Error: databricks zerobus ingest reads the service principal from a profile, but the environment sets DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET. Unset them, and pass a profile that has client_id and client_secret with --profile
 
 Exit code: 11
 
 === with --profile, a variable that fills a missing profile value is refused
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile NO_SECRET
+>>> musterr DATABRICKS_CLIENT_SECRET=env-secret [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile NO_SECRET
 Error: databricks zerobus ingest reads the service principal from a profile, but the environment sets DATABRICKS_CLIENT_SECRET. Unset it, and pass a profile that has client_id and client_secret with --profile
 
 Exit code: 11
 
 === with --profile, the variables do not replace a complete profile
 
->>> [CLI] zerobus ingest main.default.events --records [] --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr DATABRICKS_CLIENT_ID=env-client DATABRICKS_CLIENT_SECRET=env-secret [CLI] zerobus ingest main.default.events --records '[]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: no records to ingest
 
 Exit code: 15
 
 === a table that is not catalog.schema.table is refused before the input is read
 
->>> [CLI] zerobus ingest main.events --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.events --profile SERVICE_PRINCIPAL_WITH_ENDPOINT <<<'{"id": 1'
 Error: table must be in catalog.schema.table form, got "main.events"
 
 Exit code: 15
 
 === an endpoint that is not https is refused
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile HTTP_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile HTTP_ENDPOINT
 Error: the Zerobus endpoint http://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test must start with https://. Set zerobus_endpoint in the profile HTTP_ENDPOINT to a valid https URL
 
 Exit code: 10
 
 === both input sources are rejected
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: if any flags in the group [path records] are set none of the others can be; [path records] were all set
 
 Exit code: 1
 
 === unknown file extension
 
->>> [CLI] zerobus ingest main.default.events --path rows.csv --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --path rows.csv --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: cannot infer the format of "rows.csv". Set --format to json
 
 Exit code: 15
 
 === unsupported format
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --format csv --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --format csv --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: unsupported format "csv". Set --format to json (the only supported value)
 
 Exit code: 15
 
 === a .json file is read
 
->>> [CLI] zerobus ingest main.default.events --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT </dev/null
 Error: record 1 is not a JSON object
 
 Exit code: 15
 
 === an explicit format passes the format check
 
->>> [CLI] zerobus ingest main.default.events --path rows.data --format json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --path rows.data --format json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: no records to ingest
 
 Exit code: 15
 
 === unknown Zerobus subcommand
 
->>> [CLI] zerobus bogus
+>>> musterr [CLI] zerobus bogus
 Error: unknown command "bogus" for "databricks zerobus"
 
 Usage:
