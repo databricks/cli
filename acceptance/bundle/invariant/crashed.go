@@ -56,7 +56,7 @@ func CrashedUpdate(v Variant) {
 }
 
 // runCrashed crashes the first deploy, or with second set, deploys the config and crashes the deploy
-// of second(config): then every cut replays the whole first deploy and starts from its local files.
+// of second(config), whose cuts all replay the whole first deploy.
 func runCrashed(v Variant, second func(config string) string) {
 	t := v.T()
 	if !v.InProcess() {
@@ -356,7 +356,7 @@ func (s *recordingWALStore) Remove(path string) error {
 	return s.WALStore.Remove(path)
 }
 
-// WriteFile is how WAL recovery replaces a corrupted WAL; a deploy from nothing has none to recover.
+// WriteFile is how WAL recovery replaces a corrupted WAL; the recorded deploy starts with no WAL.
 func (s *recordingWALStore) WriteFile(path string, _ []byte) error {
 	return fmt.Errorf("the crashed suites don't expect the deploy to replace %s", path)
 }
