@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] notification-destinations list -o json
+Error: ListNotificationDestinationsResponse.Results: element 0: ListNotificationDestinationsResult.Config: Config.Config: multiple oneof members set

@@ -1,6 +1,0 @@
-RecordRequests = true
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
-
-# The public sandbox group replaces the generated commands these cases exercise.
-Fixtures.cli = false
-Fixtures.sandboxcli = true

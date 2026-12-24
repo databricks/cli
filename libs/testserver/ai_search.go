@@ -22,6 +22,7 @@ var searchEndpointID = sync.OnceValue(func() *regexp.Regexp {
 
 type searchRow = map[string]json.RawMessage
 
+// Error text and immediate state transitions are local fixtures for SDK comparisons.
 type fakeSearchIndex struct {
 	integerKey bool
 	info       aisearch.Index
@@ -96,9 +97,10 @@ func searchEndpoint(req Request) any {
 		return apiError(404, "NOT_FOUND", "Endpoint not found: "+name)
 	}
 	if req.Method == http.MethodDelete {
-		if endpoint.IndexCount > 0 {
-			return apiError(400, "FAILED_PRECONDITION", "Endpoint still has indexes")
-		}
+		// A recreated endpoint must not inherit the previous endpoint's indexes.
+		maps.DeleteFunc(s.searchIndexes, func(key string, _ *fakeSearchIndex) bool {
+			return strings.HasPrefix(key, name+"/indexes/")
+		})
 		delete(s.searchEndpoints, name)
 		return Response{}
 	}
@@ -122,7 +124,12 @@ func searchIndexes(req Request) any {
 		}
 		resp := aisearch.ListIndexesResponse{NextPageToken: next}
 		for _, index := range page {
-			resp.Indexes = append(resp.Indexes, index.info)
+			// List returns summaries. Only create and get include the index spec.
+			info := index.info
+			info.DirectAccessIndexSpec = nil
+			info.DeltaSyncIndexSpec = nil
+			info.Status = nil
+			resp.Indexes = append(resp.Indexes, info)
 		}
 		return resp
 	}
@@ -141,7 +148,7 @@ func searchIndexes(req Request) any {
 		return invalidSearchRequest("An index with a primary key is required")
 	}
 	index.Name = name
-	index.Endpoint = parent
+	index.Endpoint = req.Vars["endpoint"]
 	index.Creator = s.CurrentUser().UserName
 	index.IndexSubtype = cmp.Or(index.IndexSubtype, aisearch.IndexSubtypeHybrid)
 	index.Status = &aisearch.IndexStatus{Ready: true}
@@ -156,8 +163,8 @@ func searchIndexes(req Request) any {
 		if err := json.Unmarshal([]byte(raw), &schema); err != nil {
 			return invalidSearchRequest("Invalid schema_json")
 		}
-		switch schema[index.PrimaryKey] {
-		case "integer", "long":
+		switch normalizeColumnType(schema[index.PrimaryKey]) {
+		case "int", "bigint":
 			integerKey = true
 		case "string":
 		default:
@@ -200,9 +207,16 @@ func searchIndex(req Request) any {
 	}
 	switch req.Method {
 	case http.MethodGet:
-		return index.info
+		info := index.info
+		if info.DirectAccessIndexSpec != nil {
+			// Create echoes the input schema. Get reads canonical types from Unity Catalog.
+			spec := *info.DirectAccessIndexSpec
+			spec.SchemaJson = normalizeSchemaJSON(spec.SchemaJson)
+			info.DirectAccessIndexSpec = &spec
+		}
+		return info
 	case http.MethodDelete:
-		parent := index.info.Endpoint
+		parent, _, _ := strings.Cut(name, "/indexes/")
 		endpoint := s.searchEndpoints[parent]
 		endpoint.IndexCount--
 		s.searchEndpoints[parent] = endpoint
@@ -275,23 +289,15 @@ func (idx *fakeSearchIndex) remove(data []byte) any {
 	if err := json.Unmarshal(data, &body); err != nil || len(body.PrimaryKeys) == 0 {
 		return invalidSearchRequest("primary_keys must not be empty")
 	}
-	result := &aisearch.DataModificationResult{}
+	// Model successful deletes. Missing keys alone do not signal a per-row failure.
 	for _, key := range body.PrimaryKeys {
-		if _, ok := idx.rows[key]; !ok {
-			result.FailedPrimaryKeys = append(result.FailedPrimaryKeys, key)
-			continue
-		}
 		delete(idx.rows, key)
-		result.SuccessRowCount++
 	}
 	idx.setRowCount()
-	status := aisearch.DataModificationStatusSuccess
-	if result.SuccessRowCount == 0 {
-		status = aisearch.DataModificationStatusFailure
-	} else if len(result.FailedPrimaryKeys) > 0 {
-		status = aisearch.DataModificationStatusPartialSuccess
+	return aisearch.RemoveDataResponse{
+		Result: &aisearch.DataModificationResult{SuccessRowCount: int64(len(body.PrimaryKeys))},
+		Status: aisearch.DataModificationStatusSuccess,
 	}
-	return aisearch.RemoveDataResponse{Result: result, Status: status}
 }
 
 func (idx *fakeSearchIndex) setRowCount() {

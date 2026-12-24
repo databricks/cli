@@ -1,0 +1,17 @@
+
+>>> [CLI] feature-engineering delete-stream main.sales.orders
+
+>>> musterr [CLI] feature-engineering delete-stream main.sales.orders
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/streams/main.sales.orders"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/streams/main.sales.orders"
+}

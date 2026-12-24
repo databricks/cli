@@ -1,0 +1,10 @@
+
+>>> [CLI] notification-destinations get empty -o json
+{
+  "config": {
+    "service_now": {
+      "table_scope": ""
+    }
+  },
+  "destination_type": ""
+}

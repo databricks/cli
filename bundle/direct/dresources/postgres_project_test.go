@@ -228,3 +228,98 @@ func TestPostgresProjectCreateReturnsRecoveredProjectWhenDefaultBranchReadFails(
 	assert.Equal(t, testProjectName, id)
 	assert.Equal(t, 1, s.branchGetCount)
 }
+
+// projectBusy is the API's answer to a delete while another operation on the project is pending.
+var projectBusy = branchError(409, "ABORTED", "Another operation on this project is pending. Please try again later.")
+
+// deleteTestProject runs DoDelete against a server that plays deletes, in order, to the delete
+// requests; nil is a delete that succeeds. It returns the number of delete requests.
+func deleteTestProject(t *testing.T, deletes []any) (int, error) {
+	t.Helper()
+	return deleteTestProjectWithPause(t, time.Millisecond, deletes)
+}
+
+// deleteTestProjectWithPause is deleteTestProject with the given pause between busy attempts.
+func deleteTestProjectWithPause(t *testing.T, pause time.Duration, deletes []any) (int, error) {
+	t.Helper()
+	setForTest(t, &projectBusyPause, pause)
+	server := testserver.New(t)
+	count := 0
+	operation := &postgres.Operation{Name: testProjectName + "/operations/op", Done: true, Response: []byte("{}")}
+	server.Handle("DELETE", "/api/2.0/postgres/projects/{project_id}", func(req testserver.Request) any {
+		count++
+		require.LessOrEqual(t, count, len(deletes), "unexpected delete request")
+		if resp := deletes[count-1]; resp != nil {
+			return resp
+		}
+		return operation
+	})
+	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/operations/{operation_id}", func(req testserver.Request) any {
+		return operation
+	})
+	testserver.AddDefaultHandlers(server)
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+
+	r := (&ResourcePostgresProject{}).New(client)
+	err = r.DoDelete(t.Context(), testProjectName, &PostgresProjectState{})
+	return count, err
+}
+
+func TestPostgresProjectDeleteWaitsWhileProjectIsBusy(t *testing.T) {
+	count, err := deleteTestProject(t, []any{projectBusy, projectBusy, nil})
+
+	require.NoError(t, err)
+	assert.Equal(t, 3, count)
+}
+
+func TestPostgresProjectDeleteCountsProjectGoneAfterBusyAsDeleted(t *testing.T) {
+	count, err := deleteTestProject(t, []any{projectBusy, projectNotFound})
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, count)
+}
+
+func TestPostgresProjectDeleteReturnsMissingProjectOnFirstAttempt(t *testing.T) {
+	// Nothing says this run deleted it; the engine decides what a missing project means.
+	count, err := deleteTestProject(t, []any{projectNotFound})
+
+	require.ErrorContains(t, err, "project not found")
+	assert.Equal(t, 1, count)
+}
+
+func TestPostgresProjectDeleteGivesUpWhenProjectStaysBusy(t *testing.T) {
+	setForTest(t, &projectBusyTimeout, 0)
+
+	count, err := deleteTestProject(t, []any{projectBusy})
+
+	require.ErrorContains(t, err, "Another operation on this project is pending")
+	assert.Equal(t, 1, count)
+}
+
+func TestPostgresProjectDeleteGivesUpWhenPauseWouldPassDeadline(t *testing.T) {
+	// The next attempt would come after the deadline, so the first busy answer is final.
+	setForTest(t, &projectBusyTimeout, 50*time.Millisecond)
+
+	count, err := deleteTestProjectWithPause(t, 100*time.Millisecond, []any{projectBusy})
+
+	require.ErrorContains(t, err, "Another operation on this project is pending")
+	assert.Equal(t, 1, count)
+}
+
+func TestPostgresProjectDeleteChecksDeadlineAfterPause(t *testing.T) {
+	// A negative pause passes the check before it; the check after it stops the repeat.
+	setForTest(t, &projectBusyTimeout, 0)
+
+	count, err := deleteTestProjectWithPause(t, -time.Hour, []any{projectBusy})
+
+	require.ErrorContains(t, err, "Another operation on this project is pending")
+	assert.Equal(t, 1, count)
+}
+
+func TestPostgresProjectDeleteDoesNotRetryOtherConflict(t *testing.T) {
+	count, err := deleteTestProject(t, []any{branchError(409, "RESOURCE_CONFLICT", "conflict")})
+
+	require.ErrorContains(t, err, "conflict")
+	assert.Equal(t, 1, count)
+}

@@ -1,6 +1,0 @@
-SANDBOX=sandboxes/demo
-
-create_sandbox() {
-    $CLI sandbox create-sandbox demo --display-name "My sandbox" > LOG.create
-    $CLI sandbox get-sandbox "$SANDBOX" > LOG.running
-}

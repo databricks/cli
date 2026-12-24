@@ -1,0 +1,18 @@
+# A typed response cannot encode a key twice.
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/config"
+Response.Body = '''
+{"config":{"email":{"addresses":["ops@example.test"]}},
+ "config":{"slack":{"url_set":true}}}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations/asana"
+Response.Body = '''
+{"config":{
+  "asana":{"task_creation":{"project_gid":"1"}},
+  "asana":{"rule_trigger":{"anchor_task_gid":"2","rule_trigger_gid":"3"}}
+}}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }
