@@ -1,5 +1,6 @@
 
->>> [CLI] agent-kit extract-memories session-stores/support chat memory-stores/preferences --instructions Remember drink preferences --dry-run
+>>> [CLI] agent-kit extract-memories "session-stores/support" chat "memory-stores/preferences" \
+    --instructions "Remember drink preferences" --dry-run
 {
   "entries": [
     {
@@ -16,7 +17,7 @@
 }
 []
 
->>> [CLI] agent-kit extract-memories session-stores/support chat memory-stores/preferences
+>>> [CLI] agent-kit extract-memories "session-stores/support" chat "memory-stores/preferences"
 {
   "entries": [
     {

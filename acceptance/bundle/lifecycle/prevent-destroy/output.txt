@@ -18,3 +18,21 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> musterr [CLI] bundle destroy --auto-approve >>out.txt 2>&1
+
+>>> [CLI] bundle plan >>out.txt 2>&1
+
+>>> musterr [CLI] bundle deploy -qq >>out.txt 2>&1
+
+>>> [CLI] bundle plan >>out.txt 2>&1
+
+>>> musterr [CLI] bundle deploy -qq >>out.txt 2>&1
+
+>>> [CLI] bundle plan >>out.txt 2>&1
+
+>>> [CLI] bundle deploy --auto-approve >>out.txt 2>&1
+
+>>> [CLI] bundle plan >>out.txt 2>&1
+
+>>> [CLI] bundle deploy --auto-approve >>out.txt 2>&1

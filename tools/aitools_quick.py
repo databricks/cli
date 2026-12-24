@@ -76,7 +76,7 @@ ACCEPTANCE = [
 ]
 
 # The agent variables aitools reads beyond the detection list in
-# acceptance/acceptance_test.go: Claude Code's child-session marker, which gates
+# acceptance/internal/hostenv.go: Claude Code's child-session marker, which gates
 # the native hint, the agent session ids that scope the hint throttle, and the
 # agent config-dir overrides.
 AGENT_EXTRA_ENV = {
@@ -115,13 +115,13 @@ def agent_env(src):
     unsets (read from its source, src, so the two lists can't drift) plus
     AGENT_EXTRA_ENV.
 
-    >>> src = '// Unset AI-agent detection env vars\\nfor _, v := range []string{\\n\\t"AGENT",\\n\\t"KIRO",\\n} {'
+    >>> src = '// Unset AI-agent detection env vars\\n\\t[]string{\\n\\t\\t"AGENT",\\n\\t\\t"KIRO",\\n\\t},'
     >>> sorted(agent_env(src) - AGENT_EXTRA_ENV)
     ['AGENT', 'KIRO']
     """
-    m = re.search(r"Unset AI-agent detection env vars.*?range \[\]string\{(?P<list>.*?)\}", src, re.DOTALL)
+    m = re.search(r"Unset AI-agent detection env vars.*?\[\]string\{(?P<list>.*?)\}", src, re.DOTALL)
     if not m:
-        raise SystemExit("aitools-quick: cannot find the agent variable list in acceptance/acceptance_test.go")
+        raise SystemExit("aitools-quick: cannot find the agent variable list in acceptance/internal/hostenv.go")
     return set(re.findall(r'"(\w+)"', m["list"])) | AGENT_EXTRA_ENV
 
 
@@ -259,7 +259,7 @@ def hermetic_env(home):
     keys = ["GOCACHE", "GOENV", "GOMODCACHE", "GOPATH", "GOTOOLCHAIN"]
     out = subprocess.run(["go", "env", "-json", *keys], capture_output=True, text=True, check=True)
     pinned = json.loads(out.stdout)
-    with open("acceptance/acceptance_test.go") as f:
+    with open("acceptance/internal/hostenv.go") as f:
         agent = agent_env(f.read())
     env = {k: v for k, v in os.environ.items() if k not in agent and not k.startswith("DATABRICKS_")}
     # Pin the Go caches and the user's go env file (GOPROXY, GOFLAGS and the like

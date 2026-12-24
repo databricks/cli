@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan_create.json
 
 >>> [CLI] bundle deploy
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
@@ -20,7 +20,7 @@ Updated jobs.job_with_permissions.permissions
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve || true
 The following resources will be deleted:
   delete resources.jobs.job_with_permissions
 

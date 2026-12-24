@@ -8,11 +8,11 @@ Created schemas.grants_schema
 Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] grants update schema main.schema_grants_import_failure_[UNIQUE_NAME] --json @seed_grants.rendered.json
+>>> [CLI] grants update schema "main.schema_grants_import_failure_[UNIQUE_NAME]" --json @seed_grants.rendered.json > LOG.seed
 
 === Declined adoption persists no provenance feature or history writes
 
->>> musterr [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -25,14 +25,14 @@ Files: 5 uploaded, 0 deleted
 
 >>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
 
->>> print_state.py --no-dms
+>>> print_state.py --no-dms | jq '(.features // {}) | has("adoption_provenance")'
 false
 
 === A failed adoption records actual observations without taking ownership
 
->>> fault.py PATCH /api/2.1/unity-catalog/permissions/** 400 0 1 INVALID_PARAMETER_VALUE
+>>> fault.py 'PATCH /api/2.1/unity-catalog/permissions/**' 400 0 1 INVALID_PARAMETER_VALUE
 
->>> musterr [CLI] bundle deploy --auto-approve
+>>> musterr [CLI] bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py "cannot update" "!Failed to record deployment history"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -50,7 +50,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === Retry remains an adoption and requires renewed consent before writes
 
->>> plan_filter.py resources.schemas.grants_schema.grants
+>>> plan_filter.py resources.schemas.grants_schema.grants < plan.json
 {
   "id": "schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
   "depends_on": [
@@ -85,7 +85,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
   }
 }
 
->>> musterr [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -100,7 +100,7 @@ Files: 1 uploaded, 0 deleted
 
 === Approved retry succeeds and clears pending provenance
 
->>> [CLI] bundle deploy --auto-approve
+>>> [CLI] bundle deploy --auto-approve $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -129,7 +129,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 {
   "__id__": "schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
   "state": {
@@ -157,7 +157,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === A subsequent managed revocation keeps the existing approval policy
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
 Updated schemas.grants_schema.grants
 Files: 2 uploaded, 0 deleted
@@ -189,9 +189,9 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-fail
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> fault.py PATCH /api/2.1/unity-catalog/permissions/** 400 0 1 INVALID_PARAMETER_VALUE
+>>> fault.py 'PATCH /api/2.1/unity-catalog/permissions/**' 400 0 1 INVALID_PARAMETER_VALUE
 
->>> musterr [CLI] bundle deploy --auto-approve
+>>> musterr [CLI] bundle deploy --auto-approve 2>&1 | contains.py "cannot update"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -207,7 +207,7 @@ API message: Fault injected by test.
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
->>> plan_filter.py resources.schemas.grants_schema.grants
+>>> plan_filter.py resources.schemas.grants_schema.grants < plan.json
 {
   "id": "schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
   "depends_on": [
@@ -235,14 +235,14 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
   }
 }
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> print_requests.py //unity-catalog/permissions
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 {
   "__id__": "schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
   "state": {
@@ -272,9 +272,9 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-fail
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> fault.py PATCH /api/2.1/unity-catalog/permissions/** 400 0 1 INVALID_PARAMETER_VALUE
+>>> fault.py 'PATCH /api/2.1/unity-catalog/permissions/**' 400 0 1 INVALID_PARAMETER_VALUE
 
->>> musterr [CLI] bundle deploy --auto-approve
+>>> musterr [CLI] bundle deploy --auto-approve 2>&1 | contains.py "cannot update"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -290,7 +290,7 @@ API message: Fault injected by test.
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
->>> plan_filter.py resources.schemas.grants_schema.grants
+>>> plan_filter.py resources.schemas.grants_schema.grants < plan.json
 {
   "id": "schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
   "depends_on": [
@@ -333,7 +333,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
   }
 }
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-failure-[UNIQUE_NAME]/default/files...
 Updated schemas.grants_schema.grants
 Files: 3 uploaded, 0 deleted
@@ -359,7 +359,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 {
   "__id__": "schema/main.schema_grants_import_failure_[UNIQUE_NAME]",
   "state": {

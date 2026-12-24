@@ -1,5 +1,6 @@
 
->>> [CLI] agent-kit create-session-store support --json {"description":"Chats","metadata":{"team":"help"}}
+>>> [CLI] agent-kit create-session-store support \
+    --json '{"description":"Chats","metadata":{"team":"help"}}'
 {
   "create_time": "[TIMESTAMP]",
   "creator_user_id": "[USERID]",

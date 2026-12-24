@@ -1,10 +1,11 @@
 
->>> [CLI] agent-kit grant-session-store-permission session-stores/support --json {"principal":{"name":"writer@example.test","principal_type":"USER"},"permission":"WRITE"}
+>>> [CLI] agent-kit grant-session-store-permission "session-stores/support" --json "{"principal":{"name":"writer@example.test","principal_type":"USER"},"permission":"WRITE"}"
 {}
 
 === A read grant keeps existing write access
 
->>> [CLI] agent-kit grant-session-store-permission session-stores/support --json {"principal":{"name":"writer@example.test","principal_type":"USER"},"permission":"READ"}
+>>> [CLI] agent-kit grant-session-store-permission "session-stores/support" \
+    --json '{"principal":'"{"name":"writer@example.test","principal_type":"USER"}"',"permission":"READ"}'
 {}
 [
   {

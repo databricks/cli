@@ -1,7 +1,7 @@
 
 === The session is empty
 
->>> [CLI] agent-kit pop-session-item session-stores/support/sessions/chat
+>>> [CLI] agent-kit pop-session-item "session-stores/support/sessions/chat"
 {}
 
 === Recorded requests

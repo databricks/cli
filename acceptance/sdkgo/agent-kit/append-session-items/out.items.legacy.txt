@@ -1,5 +1,3 @@
-
->>> [CLI] agent-kit append-session-items session-stores/support/sessions/chat --json {"items":[{"data":{"role":"user","content":"I prefer green tea."}},{"data":{"role":"assistant","content":"Got it."}}]}
 Warning: expected sequence, found map
   at items[0].data
   in (inline):1:19

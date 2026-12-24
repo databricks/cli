@@ -1,5 +1,6 @@
 
->>> [CLI] agent-kit get-memory memory-stores/preferences/entries/tea --view MANAGED_MEMORY_ENTRY_VIEW_BASIC
+>>> [CLI] agent-kit get-memory "memory-stores/preferences/entries/tea" \
+    --view MANAGED_MEMORY_ENTRY_VIEW_BASIC
 {
   "actor_id": "alice",
   "create_time": "[TIMESTAMP]",
@@ -9,7 +10,7 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> [CLI] agent-kit get-memory memory-stores/preferences/entries/tea
+>>> [CLI] agent-kit get-memory "memory-stores/preferences/entries/tea"
 {
   "actor_id": "alice",
   "content": "Green tea",
@@ -20,7 +21,7 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> musterr [CLI] agent-kit get-memory memory-stores/preferences/entries/missing
+>>> musterr [CLI] agent-kit get-memory "memory-stores/preferences/entries/missing"
 Error: memory-stores/preferences/entries/missing does not exist.
 
 === Recorded requests

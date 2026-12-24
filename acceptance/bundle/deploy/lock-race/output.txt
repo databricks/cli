@@ -17,5 +17,5 @@ every loser names the lock in place: True
 
 === the winner released the lock
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/state/deploy.lock
+>>> musterr MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/state/deploy.lock
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/state/deploy.lock) doesn't exist.

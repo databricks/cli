@@ -1,10 +1,10 @@
 
->>> [CLI] schemas create matset_[UNIQUE_NAME] main -o json
+>>> [CLI] schemas create "matset_[UNIQUE_NAME]" "main" -o json | jq '{full_name}'
 {
   "full_name": "main.matset_[UNIQUE_NAME]"
 }
 
->>> create_table.py main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]
+>>> create_table.py "main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]"
 Created table main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]
 Inserted sample data into main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]
 Table main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME] is now visible (catalog_name=main)
@@ -54,7 +54,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 failed
 
 === members keep their ids, so the set was reconciled rather than rebuilt
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 {

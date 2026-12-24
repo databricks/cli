@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] selftest tui prompt
+>>> ptytest --svg -- [CLI] selftest tui prompt <<'TAPE'
 --- snapshot: question (100x20) ---
 ✔ Enter a value: █
 --- end snapshot ---
@@ -12,7 +12,7 @@ Entered: hello world
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --svg -- [CLI] selftest tui prompt --validate
+>>> ptytest --svg -- [CLI] selftest tui prompt --validate <<'TAPE'
 --- snapshot: invalid (100x20) ---
 ✗ Enter a value: example.com█
 --- end snapshot ---

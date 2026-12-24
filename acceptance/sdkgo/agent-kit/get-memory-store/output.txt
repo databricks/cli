@@ -1,5 +1,5 @@
 
->>> [CLI] agent-kit get-memory-store memory-stores/preferences
+>>> [CLI] agent-kit get-memory-store "memory-stores/preferences"
 {
   "create_time": "[TIMESTAMP]",
   "creator_user_id": "[USERID]",

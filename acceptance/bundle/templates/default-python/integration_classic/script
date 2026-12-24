@@ -13,7 +13,10 @@ export JQ_DELETE='
   .workspace.current_user
 '
 
-trap "trace $CLI bundle destroy -t dev --auto-approve" EXIT
+cleanup_dev() {
+    trace $CLI bundle destroy -t dev --auto-approve
+}
+trap cleanup_dev EXIT
 
 trace $CLI bundle validate -t dev
 trace $CLI bundle validate -t dev -o json | jq -S "del($JQ_DELETE)" > ../out.validate.dev.json
@@ -25,7 +28,10 @@ trace $CLI bundle summary -t dev -o json | jq -S "del($JQ_DELETE)" > ../out.summ
 trace diff.py ../out.validate.dev.json ../out.summary.dev.json
 
 trace $CLI bundle destroy -t dev --auto-approve
-trap "trace $CLI bundle destroy -t prod --auto-approve" EXIT
+cleanup_prod() {
+    trace $CLI bundle destroy -t prod --auto-approve
+}
+trap cleanup_prod EXIT
 
 trace $CLI bundle validate -t prod
 trace $CLI bundle validate -t prod -o json | jq -S "del($JQ_DELETE)" > ../out.validate.prod.json

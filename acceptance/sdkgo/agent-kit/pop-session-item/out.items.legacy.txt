@@ -1,5 +1,5 @@
 
->>> [CLI] agent-kit pop-session-item session-stores/support/sessions/chat
+>>> [CLI] agent-kit pop-session-item "session-stores/support/sessions/chat"
 {
   "item": {
     "create_time": "[TIMESTAMP]",
@@ -11,7 +11,7 @@
   }
 }
 
->>> [CLI] agent-kit pop-session-item session-stores/support/sessions/chat
+>>> [CLI] agent-kit pop-session-item "session-stores/support/sessions/chat"
 {
   "item": {
     "create_time": "[TIMESTAMP]",

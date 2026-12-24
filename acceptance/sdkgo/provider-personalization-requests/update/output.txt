@@ -1,5 +1,5 @@
 
->>> [CLI] provider-personalization-requests update [UUID][0] [UUID][1] --reason Shared the full data set --json {"status": "FULFILLED", "share": {"name": "forecast_share", "type": "FULL"}}
+>>> [CLI] provider-personalization-requests update [UUID][0] [UUID][1] --reason "Shared the full data set" --json '{"status": "FULFILLED", "share": {"name": "forecast_share", "type": "FULL"}}'
 {
   "request": {
     "consumer_region": {
@@ -30,7 +30,7 @@
 
 === the consumer can install the listing once its request is fulfilled
 
->>> [CLI] consumer-installations create [UUID][0] --catalog-name retail_forecasts
+>>> [CLI] consumer-installations create [UUID][0] --catalog-name retail_forecasts | installation_fields
 {
   "listing_id": "[UUID][0]",
   "status": "INSTALLED"
@@ -38,10 +38,10 @@
 
 === the consumer can't request the listing again while its request is fulfilled
 
->>> musterr [CLI] consumer-personalization-requests create [UUID][0] --json {"intended_use": "Forecasting", "accepted_consumer_terms": {"version": "1"}}
+>>> musterr [CLI] consumer-personalization-requests create [UUID][0] --json '{"intended_use": "Forecasting", "accepted_consumer_terms": {"version": "1"}}'
 Error: User [USERID] request for listing [UUID][0] has already been fulfilled
 
->>> [CLI] provider-personalization-requests update [UUID][0] [UUID][1] DENIED --reason Contract ended
+>>> [CLI] provider-personalization-requests update [UUID][0] [UUID][1] DENIED --reason "Contract ended"
 {
   "request": {
     "consumer_region": {
@@ -72,7 +72,7 @@ Error: User [USERID] request for listing [UUID][0] has already been fulfilled
 
 === nor once it is denied
 
->>> musterr [CLI] consumer-personalization-requests create [UUID][0] --json {"intended_use": "Forecasting", "accepted_consumer_terms": {"version": "1"}}
+>>> musterr [CLI] consumer-personalization-requests create [UUID][0] --json '{"intended_use": "Forecasting", "accepted_consumer_terms": {"version": "1"}}'
 Error: User [USERID] has an outstanding request with status Some(DENIED) for listing [UUID][0]
 
 === Recorded requests

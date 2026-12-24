@@ -47,12 +47,12 @@ jq '.presence | with_entries(select(.key | startswith("future")))' LOG.future.js
 trace $CLI bundle bitmap update-schema --validate
 
 title "decode rejects input that is not an encoded bitmap\n"
-echo not-a-bitmap | trace musterr $CLI bundle bitmap decode
+trace musterr $CLI bundle bitmap decode <<< not-a-bitmap
 
 title "-o accepts compressed, text and json\n"
 trace musterr $CLI bundle bitmap bitmap -o yaml
 # The message comes from Python's base64 module and varies by version, so it is logged, not diffed.
-echo not-a-bitmap | trace musterr env PYTHONPATH="$DATABRICKS_BUNDLES_WHEEL" uv run --no-project -q python -m databricks.bundles._bitmap 2> LOG.decode_python
+trace musterr env PYTHONPATH="$DATABRICKS_BUNDLES_WHEEL" uv run --no-project -q python -m databricks.bundles._bitmap 2> LOG.decode_python <<< not-a-bitmap
 
 title "An invalid bundle fails instead of printing a bitmap\n"
 cd invalid

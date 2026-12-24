@@ -1,7 +1,7 @@
 
->>> [CLI] agent-kit delete-memory memory-stores/preferences/entries/tea
+>>> [CLI] agent-kit delete-memory "memory-stores/preferences/entries/tea"
 
->>> musterr [CLI] agent-kit delete-memory memory-stores/preferences/entries/tea
+>>> musterr [CLI] agent-kit delete-memory "memory-stores/preferences/entries/tea"
 Error: memory-stores/preferences/entries/tea does not exist.
 
 === Recorded requests

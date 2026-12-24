@@ -1,7 +1,7 @@
 
 >>> replay_tfstate.py terraform-requests.json terraform.tfstate -t dev
 
->>> [CLI] bundle deployment migrate --var=job_name=Custom Job Name
+>>> [CLI] bundle deployment migrate --var="job_name=Custom Job Name" 2>&1 | contains.py 'Migrated 1 resources'
 Success! Migrated 1 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/dev/resources.json
 
 Validate the migration by running "databricks bundle plan --var 'job_name=Custom Job Name'", there should be no actions planned.
@@ -11,13 +11,13 @@ The state file is not synchronized to the workspace yet. To do that and finalize
 To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/dev/resources.json and rename [TEST_TMP_DIR]/.databricks/bundle/dev/terraform/terraform.tfstate.backup to [TEST_TMP_DIR]/.databricks/bundle/dev/terraform/terraform.tfstate
 
 
->>> print_state.py
+>>> print_state.py | jq '.state."resources.jobs.test_job".state.name'
 "Custom Job Name"
 
->>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan --var=job_name=Custom Job Name
+>>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan --var="job_name=Custom Job Name" | contains.py "1 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle destroy --var=job_name=Custom Job Name --auto-approve
+>>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle destroy --var="job_name=Custom Job Name" --auto-approve
 The following resources will be deleted:
   delete resources.jobs.test_job
 
@@ -27,7 +27,7 @@ Destroy: 1 deleted
 
 >>> replay_tfstate.py terraform-requests.json terraform.tfstate -t dev
 
->>> [CLI] bundle deployment migrate --var job_name=Custom Job Name
+>>> [CLI] bundle deployment migrate --var "job_name=Custom Job Name" 2>&1 | contains.py 'Migrated 1 resources'
 Success! Migrated 1 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/dev/resources.json
 
 Validate the migration by running "databricks bundle plan --var 'job_name=Custom Job Name'", there should be no actions planned.
@@ -37,13 +37,13 @@ The state file is not synchronized to the workspace yet. To do that and finalize
 To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/dev/resources.json and rename [TEST_TMP_DIR]/.databricks/bundle/dev/terraform/terraform.tfstate.backup to [TEST_TMP_DIR]/.databricks/bundle/dev/terraform/terraform.tfstate
 
 
->>> print_state.py
+>>> print_state.py | jq '.state."resources.jobs.test_job".state.name'
 "Custom Job Name"
 
->>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan --var job_name=Custom Job Name
+>>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan --var "job_name=Custom Job Name" | contains.py "1 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle destroy --var=job_name=Custom Job Name --auto-approve
+>>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle destroy --var="job_name=Custom Job Name" --auto-approve
 The following resources will be deleted:
   delete resources.jobs.test_job
 

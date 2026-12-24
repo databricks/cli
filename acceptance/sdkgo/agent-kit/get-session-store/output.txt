@@ -1,5 +1,5 @@
 
->>> [CLI] agent-kit get-session-store session-stores/support
+>>> [CLI] agent-kit get-session-store "session-stores/support"
 {
   "create_time": "[TIMESTAMP]",
   "creator_user_id": "[USERID]",

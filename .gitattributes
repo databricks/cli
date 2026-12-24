@@ -174,6 +174,7 @@ cmd/workspace/policy-compliance-for-clusters/policy-compliance-for-clusters.go l
 cmd/workspace/policy-compliance-for-jobs/climod.go linguist-generated=true
 cmd/workspace/policy-compliance-for-jobs/policy-compliance-for-jobs.go linguist-generated=true
 cmd/workspace/policy-families/policy-families.go linguist-generated=true
+cmd/workspace/postgres/climod.go linguist-generated=true
 cmd/workspace/postgres/postgres.go linguist-generated=true
 cmd/workspace/provider-exchange-filters/climod.go linguist-generated=true
 cmd/workspace/provider-exchange-filters/provider-exchange-filters.go linguist-generated=true
@@ -240,6 +241,7 @@ cmd/workspace/users-v2/climod.go linguist-generated=true
 cmd/workspace/users-v2/users-v2.go linguist-generated=true
 cmd/workspace/vector-search-endpoints/vector-search-endpoints.go linguist-generated=true
 cmd/workspace/vector-search-indexes/vector-search-indexes.go linguist-generated=true
+cmd/workspace/volumes/climod.go linguist-generated=true
 cmd/workspace/volumes/volumes.go linguist-generated=true
 cmd/workspace/warehouses/warehouses.go linguist-generated=true
 cmd/workspace/workspace-bindings/workspace-bindings.go linguist-generated=true

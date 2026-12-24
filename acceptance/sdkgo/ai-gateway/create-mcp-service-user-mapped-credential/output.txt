@@ -1,0 +1,28 @@
+
+>>> [CLI] ai-gateway create-mcp-service-user-mapped-credential \
+    mcp-services/main.default.support \
+    --json '{"options": {
+        "authorization_code": "example",
+        "oauth_redirect_uri": "https://client.test/callback",
+        "pkce_verifier": "verifier"
+    }}'
+{
+  "provisioning_info": {
+    "state": "ACTIVE"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/mcp-services
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/mcp-services/main.default.support/user-credentials",
+  "body": {
+    "options": {
+      "authorization_code": "example",
+      "oauth_redirect_uri": "https://client.test/callback",
+      "pkce_verifier": "verifier"
+    }
+  }
+}

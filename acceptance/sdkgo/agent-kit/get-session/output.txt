@@ -1,5 +1,5 @@
 
->>> [CLI] agent-kit get-session session-stores/support/sessions/chat
+>>> [CLI] agent-kit get-session "session-stores/support/sessions/chat"
 {
   "actor_id": "alice",
   "create_time": "[TIMESTAMP]",
@@ -10,7 +10,7 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> musterr [CLI] agent-kit get-session session-stores/support/sessions/missing
+>>> musterr [CLI] agent-kit get-session "session-stores/support/sessions/missing"
 Error: session-stores/support/sessions/missing does not exist.
 
 === Recorded requests

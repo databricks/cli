@@ -5,7 +5,7 @@ rm -f "$OUT_REQUESTS"
 {
     trace $CLI agent-kit pop-session-item "$CHAT"
     trace $CLI agent-kit pop-session-item "$CHAT"
-} &> out.items.$DATABRICKS_CLI_GO_SDK.txt
+} &> out.items.$DATABRICKS_CLI_GO_SDK.txt 9>&2
 
 title "The session is empty"
 trace $CLI agent-kit pop-session-item "$CHAT"

@@ -1,0 +1,23 @@
+
+>>> [CLI] bundle deploy
+Bundle "select-deletion-dependent-other-deps" path: /Workspace/Users/[USERNAME]/.bundle/select-deletion-dependent-other-deps/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-deletion-dependent-other-deps/default/files...
+Created jobs.consumer
+Created jobs.keep
+Created jobs.producer
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> musterr [CLI] bundle plan --select jobs.producer
+Error: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
+
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.consumer
+  delete resources.jobs.keep
+  delete resources.jobs.producer
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/select-deletion-dependent-other-deps/default
+
+Destroy: 3 deleted

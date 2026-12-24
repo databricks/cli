@@ -1,5 +1,5 @@
 
->>> [CLI] agent-kit clear-session-items session-stores/support/sessions/chat
+>>> [CLI] agent-kit clear-session-items "session-stores/support/sessions/chat"
 {}
 []
 
