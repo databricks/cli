@@ -93,7 +93,8 @@ cat events.jsonl | databricks zerobus ingest main.default.events -p SERVICE_PRIN
 Use `--path ./- --format json` to read a file named `-`.
 With `--path`, the format is inferred from the `.json`, `.jsonl` or `.ndjson`
 extension. Inline records and stdin use JSON. For another extension, set
-`--format json` (the only supported value):
+`--format json` (the only supported value).
+A leading UTF-8 BOM is skipped. Each input flag can be given once.
 
 ```sh
 databricks zerobus ingest main.default.events --path events.data --format json -p SERVICE_PRINCIPAL
