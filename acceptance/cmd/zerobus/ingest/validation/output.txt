@@ -507,12 +507,12 @@ Exit code: 15
 
 === a --path folder is refused, also with --format json
 
->>> [CLI] zerobus ingest main.default.events --path events --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --path events --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: the --path value events is a folder. Folders are not supported yet. Pass one file with --path, or send the records on stdin
 
 Exit code: 15
 
->>> [CLI] zerobus ingest main.default.events --path events --format json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --path events --format json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: the --path value events is a folder. Folders are not supported yet. Pass one file with --path, or send the records on stdin
 
 Exit code: 15
