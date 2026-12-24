@@ -1,10 +1,10 @@
 
->>> [CLI] software-artifacts delete-software-artifact-version software-artifacts/main.default.worker/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+>>> [CLI] software-artifacts delete-software-artifact-version "software-artifacts/main.default.worker/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
->>> musterr [CLI] software-artifacts delete-software-artifact-version software-artifacts/main.default.worker/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+>>> musterr [CLI] software-artifacts delete-software-artifact-version "software-artifacts/main.default.worker/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 Error: Software artifact version 'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' does not exist.
 
->>> musterr [CLI] software-artifacts resolve-software-artifact-version software-artifacts/main.default.worker latest
+>>> musterr [CLI] software-artifacts resolve-software-artifact-version "software-artifacts/main.default.worker" latest
 Error: Image tag 'latest' does not exist.
 
 === Recorded requests

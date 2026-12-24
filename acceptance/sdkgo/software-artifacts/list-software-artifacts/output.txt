@@ -1,5 +1,5 @@
 
->>> [CLI] software-artifacts list-software-artifacts schemas/main.default --page-size 1 -o json
+>>> [CLI] software-artifacts list-software-artifacts "schemas/main.default" --page-size 1 -o json
 [
   {
     "name": "software-artifacts/main.default.trainer",
@@ -11,7 +11,7 @@
   }
 ]
 
->>> [CLI] software-artifacts list-software-artifacts schemas/main.default --limit 1
+>>> [CLI] software-artifacts list-software-artifacts "schemas/main.default" --limit 1
 [
   {
     "name": "software-artifacts/main.default.trainer",
@@ -19,7 +19,7 @@
   }
 ]
 
->>> musterr [CLI] software-artifacts list-software-artifacts schemas/main.default --page-size 51
+>>> musterr [CLI] software-artifacts list-software-artifacts "schemas/main.default" --page-size 51
 Error: page_size must be from 0 to 50
 
 === Recorded requests

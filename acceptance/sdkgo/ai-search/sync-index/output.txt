@@ -1,11 +1,11 @@
 
->>> [CLI] ai-search sync-index workspaces/1234/endpoints/search/indexes/main.default.synced
+>>> [CLI] ai-search sync-index "workspaces/1234/endpoints/search/indexes/main.default.synced"
 {}
 
->>> [CLI] ai-search get-index workspaces/1234/endpoints/search/indexes/main.default.synced
+>>> [CLI] ai-search get-index "workspaces/1234/endpoints/search/indexes/main.default.synced" | gron.py | grep -F 'json.status.detailed_state ='
 json.status.detailed_state = "ONLINE_TRIGGERED_UPDATE";
 
->>> musterr [CLI] ai-search sync-index workspaces/1234/endpoints/search/indexes/main.default.docs
+>>> musterr [CLI] ai-search sync-index "workspaces/1234/endpoints/search/indexes/main.default.docs"
 Error: Sync requires a triggered Delta Sync index
 
 === Recorded requests

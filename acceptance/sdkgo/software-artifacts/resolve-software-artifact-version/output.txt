@@ -1,5 +1,5 @@
 
->>> [CLI] software-artifacts resolve-software-artifact-version software-artifacts/main.default.worker latest
+>>> [CLI] software-artifacts resolve-software-artifact-version "software-artifacts/main.default.worker" latest
 {
   "software_artifact_version": {
     "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -11,7 +11,8 @@
   }
 }
 
->>> [CLI] software-artifacts resolve-software-artifact-version software-artifacts/main.default.worker --json {"alias":"v1"}
+>>> [CLI] software-artifacts resolve-software-artifact-version "software-artifacts/main.default.worker" \
+    --json '{"alias":"v1"}'
 {
   "software_artifact_version": {
     "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -22,10 +23,10 @@
   }
 }
 
->>> musterr [CLI] software-artifacts resolve-software-artifact-version software-artifacts/main.default.worker old
+>>> musterr [CLI] software-artifacts resolve-software-artifact-version "software-artifacts/main.default.worker" old
 Error: Image tag 'old' does not exist.
 
->>> musterr [CLI] software-artifacts resolve-software-artifact-version software-artifacts/main.default.worker .bad
+>>> musterr [CLI] software-artifacts resolve-software-artifact-version "software-artifacts/main.default.worker" .bad
 Error: Invalid image tag
 
 === Recorded requests

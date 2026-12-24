@@ -1,5 +1,6 @@
 
->>> [CLI] software-artifacts list-software-artifact-versions software-artifacts/main.default.worker --page-size 1 -o json
+>>> [CLI] software-artifacts list-software-artifact-versions "software-artifacts/main.default.worker" \
+    --page-size 1 -o json
 [
   {
     "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -18,7 +19,7 @@
   }
 ]
 
->>> [CLI] software-artifacts list-software-artifact-versions software-artifacts/main.default.worker --limit 1
+>>> [CLI] software-artifacts list-software-artifact-versions "software-artifacts/main.default.worker" --limit 1
 [
   {
     "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -29,7 +30,7 @@
   }
 ]
 
->>> musterr [CLI] software-artifacts list-software-artifact-versions software-artifacts/Main.Default.Missing
+>>> musterr [CLI] software-artifacts list-software-artifact-versions "software-artifacts/Main.Default.Missing"
 Error: Software artifact 'Main.Default.Missing' does not exist.
 
 === Recorded requests

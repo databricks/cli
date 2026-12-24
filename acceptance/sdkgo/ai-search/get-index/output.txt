@@ -1,5 +1,5 @@
 
->>> [CLI] ai-search get-index workspaces/1234/endpoints/search/indexes/main.default.docs
+>>> [CLI] ai-search get-index "workspaces/1234/endpoints/search/indexes/main.default.docs"
 {
   "creator": "[USERNAME]",
   "direct_access_index_spec": {
@@ -23,7 +23,7 @@
   }
 }
 
->>> musterr [CLI] ai-search get-index workspaces/1234/endpoints/search/indexes/main.default.synced
+>>> musterr [CLI] ai-search get-index "workspaces/1234/endpoints/search/indexes/main.default.synced"
 Error: Index not found: workspaces/1234/endpoints/search/indexes/main.default.synced
 
 === Recorded requests

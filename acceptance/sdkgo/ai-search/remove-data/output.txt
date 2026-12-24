@@ -1,5 +1,5 @@
 
->>> [CLI] ai-search remove-data workspaces/1234/endpoints/search/indexes/main.default.docs --json {"primary_keys":["10"]}
+>>> [CLI] ai-search remove-data "workspaces/1234/endpoints/search/indexes/main.default.docs" --json '{"primary_keys":["10"]}'
 {
   "result": {
     "success_row_count": 1
@@ -7,7 +7,7 @@
   "status": "SUCCESS"
 }
 
->>> [CLI] ai-search get-index workspaces/1234/endpoints/search/indexes/main.default.docs
+>>> [CLI] ai-search get-index "workspaces/1234/endpoints/search/indexes/main.default.docs" | gron.py | grep -F 'status.indexed_row_count'
 json.status.indexed_row_count = 1;
 
 === Recorded requests
@@ -29,5 +29,7 @@ json.status.indexed_row_count = 1;
 
 === Empty primary keys
 
->>> musterr [CLI] ai-search remove-data workspaces/1234/endpoints/search/indexes/main.default.docs --json {"primary_keys":[]}
+>>> musterr [CLI] ai-search remove-data "workspaces/1234/endpoints/search/indexes/main.default.docs" --json '{"primary_keys":[]}'
 Error: primary_keys must not be empty
+
+>>> print_requests.py --get //ai-search &> out.empty-keys.[SDK].txt

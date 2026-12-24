@@ -1,5 +1,3 @@
-
->>> print_requests.py --get //ai-search
 {
   "method": "POST",
   "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs:removeData",
