@@ -3,6 +3,7 @@ package mutator
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,9 +22,10 @@ import (
 //   - when both match different files, it uses the new one and warns that the file
 //     changed.
 //
-// v has been through NormalizePaths, so it is relative to the bundle root; the value as
-// written is recovered from the directory of its location.
-func (t *translateContext) rewriteLibraryPathWithFallback(ctx context.Context, p dyn.Path, v dyn.Value, opts translateOptions) (dyn.Value, error) {
+// A value from YAML has been through NormalizePaths, so it is relative to the bundle
+// root; the value as written is recovered from the directory of its location. glob is
+// false for a value that names one file, so that "[" and "*" in it are literal.
+func (t *translateContext) rewriteLibraryPathWithFallback(ctx context.Context, p dyn.Path, v dyn.Value, opts translateOptions, glob bool) (dyn.Value, error) {
 	nv, err := t.rewriteValue(ctx, p, v, t.b.BundleRootPath, opts)
 	if err != nil {
 		return dyn.InvalidValue, err
@@ -43,11 +45,11 @@ func (t *translateContext) rewriteLibraryPathWithFallback(ctx context.Context, p
 	if newPath == oldPath {
 		return nv, nil
 	}
-	oldMatches, _ := filepath.Glob(oldPath)
+	oldMatches := matchLibraryPath(oldPath, glob)
 	if len(oldMatches) == 0 {
 		return nv, nil
 	}
-	newMatches, _ := filepath.Glob(newPath)
+	newMatches := matchLibraryPath(newPath, glob)
 	if slices.Equal(newMatches, oldMatches) {
 		return nv, nil
 	}
@@ -55,6 +57,10 @@ func (t *translateContext) rewriteLibraryPathWithFallback(ctx context.Context, p
 	base := "bundle root"
 	if t.b.SyncRootPath != t.b.BundleRootPath {
 		base = "sync root"
+	}
+	relativeTo := "the file where it is defined"
+	if dir == t.b.BundleRootPath && !isYAMLLocation(v) {
+		relativeTo = "the bundle root"
 	}
 	writtenSlash := filepath.ToSlash(written)
 	if len(newMatches) == 0 {
@@ -67,8 +73,8 @@ func (t *translateContext) rewriteLibraryPathWithFallback(ctx context.Context, p
 		}
 		logdiag.LogDiag(ctx, diag.Diagnostic{
 			Severity:  diag.Warning,
-			Summary:   fmt.Sprintf("%s is resolved relative to the %s, not to the file where it is defined", writtenSlash, base),
-			Detail:    fmt.Sprintf("Change it to %s. A future release will resolve it only relative to the file where it is defined.", suggestion),
+			Summary:   fmt.Sprintf("%s is resolved relative to the %s, not to %s", writtenSlash, base, relativeTo),
+			Detail:    fmt.Sprintf("Change it to %s. A future release will resolve it only relative to %s.", suggestion, relativeTo),
 			Locations: v.Locations(),
 			Paths:     dyn.ToStructPaths(p),
 		})
@@ -77,7 +83,7 @@ func (t *translateContext) rewriteLibraryPathWithFallback(ctx context.Context, p
 
 	logdiag.LogDiag(ctx, diag.Diagnostic{
 		Severity:  diag.Warning,
-		Summary:   writtenSlash + " now resolves relative to the file where it is defined",
+		Summary:   writtenSlash + " now resolves relative to " + relativeTo,
 		Detail:    fmt.Sprintf("It now names %s; before, it named %s, relative to the %s.", t.displayPath(newPath), t.displayPath(oldPath), base),
 		Locations: v.Locations(),
 		Paths:     dyn.ToStructPaths(p),
@@ -85,13 +91,31 @@ func (t *translateContext) rewriteLibraryPathWithFallback(ctx context.Context, p
 	return nv, nil
 }
 
-// writtenPath returns the directory of the file that defines v and the value as written
-// there, which NormalizePaths made relative to the bundle root. It returns false for a
-// value with no file location, such as one set by Python code.
+// matchLibraryPath returns the files that path names: the glob matches, or path itself
+// if it exists and glob is false.
+func matchLibraryPath(path string, glob bool) []string {
+	if glob {
+		matches, _ := filepath.Glob(path)
+		return matches
+	}
+	if _, err := os.Stat(path); err != nil {
+		return nil
+	}
+	return []string{path}
+}
+
+// writtenPath returns the directory that v is written relative to and the value as
+// written there. A value from a YAML file is relative to that file, and NormalizePaths
+// made it relative to the bundle root. A value from Python code skips NormalizePaths and
+// is written relative to the bundle root. It returns false for a value with no file
+// location.
 func (t *translateContext) writtenPath(v dyn.Value, value string) (string, string, bool) {
 	dir, err := locationDirectory(v.Location())
 	if err != nil {
 		return "", "", false
+	}
+	if !isYAMLLocation(v) {
+		return t.b.BundleRootPath, filepath.FromSlash(value), true
 	}
 	dirRel, err := filepath.Rel(t.b.BundleRootPath, dir)
 	if err != nil {
@@ -102,6 +126,12 @@ func (t *translateContext) writtenPath(v dyn.Value, value string) (string, strin
 		return "", "", false
 	}
 	return dir, written, true
+}
+
+// isYAMLLocation reports whether v is defined in a YAML file, not by Python code.
+func isYAMLLocation(v dyn.Value) bool {
+	ext := filepath.Ext(v.Location().File)
+	return ext == ".yml" || ext == ".yaml"
 }
 
 // displayPath returns path relative to the bundle root, with forward slashes.

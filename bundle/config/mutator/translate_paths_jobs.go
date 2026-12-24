@@ -40,7 +40,7 @@ func (t *translateContext) applyJobTranslations(visitor visitFunc, allowOutsideS
 			// code_source_path was resolved against the sync root before; see
 			// [translateContext.rewriteLibraryPathWithFallback].
 			if p[len(p)-1].Key() == "code_source_path" {
-				return t.rewriteLibraryPathWithFallback(ctx, p, v, opts)
+				return t.rewriteLibraryPathWithFallback(ctx, p, v, opts, false)
 			}
 
 			// Handle path as if it's relative to the bundle root
