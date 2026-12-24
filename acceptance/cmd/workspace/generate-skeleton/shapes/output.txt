@@ -102,6 +102,11 @@ json.custom_tags = {};
 json.tasks[0].for_each_task.task.for_each_task.task = {};
 json.tasks[0].for_each_task.task.task_key = "";
 
+=== Fields described as output-only are left out
+
+>>> [CLI] postgres create-branch --generate-skeleton=full
+["spec"]
+
 === No requests were made
 
 >>> test ! -s [OUTPUT_DIR]/out.requests.txt

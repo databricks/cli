@@ -13,8 +13,16 @@ import (
 // request body because only the service sets them.
 const skeletonOutputOnlyFile = "cmd/root/skeleton_output_only.go"
 
+// isSkeletonOutputOnly reports whether only the service sets a field. Some fields
+// lack the OUTPUT_ONLY behavior but say so in their description, such as the
+// resource name of most postgres types.
+func isSkeletonOutputOnly(field *clijson.SchemaFieldJSON) bool {
+	return slices.Contains(field.Behaviors, "OUTPUT_ONLY") ||
+		strings.HasPrefix(strings.TrimSpace(field.Description), "Output only.")
+}
+
 // renderSkeletonOutputOnly returns the source of skeletonOutputOnlyFile: for each
-// schema with OUTPUT_ONLY fields, keyed as the SDK type ("<package>.<Type>"), the
+// schema with output-only fields, keyed as the SDK type ("<package>.<Type>"), the
 // JSON names of those fields.
 func renderSkeletonOutputOnly(schemas map[string]*clijson.SchemaJSON) ([]byte, error) {
 	var sb strings.Builder
@@ -27,7 +35,7 @@ func renderSkeletonOutputOnly(schemas map[string]*clijson.SchemaJSON) ([]byte, e
 	for _, key := range slices.Sorted(maps.Keys(schemas)) {
 		var names []string
 		for _, name := range slices.Sorted(maps.Keys(schemas[key].Fields)) {
-			if slices.Contains(schemas[key].Fields[name].Behaviors, "OUTPUT_ONLY") {
+			if isSkeletonOutputOnly(schemas[key].Fields[name]) {
 				names = append(names, fmt.Sprintf("%q", name))
 			}
 		}

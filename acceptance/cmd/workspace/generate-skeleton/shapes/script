@@ -26,5 +26,8 @@ trace $CLI ai-functions ai-classify --generate-skeleton=required
 title "Recursive jobs tasks expand twice before stopping"
 trace $CLI jobs create --generate-skeleton | gron.py | grep -E '^json\.tasks\[0\]\.for_each_task\.task\.(task_key|for_each_task\.task) ='
 
+title "Fields described as output-only are left out"
+trace $CLI postgres create-branch --generate-skeleton=full | jq -c keys
+
 title "No requests were made"
 trace test ! -s "$OUT_REQUESTS"

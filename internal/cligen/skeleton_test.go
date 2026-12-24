@@ -83,6 +83,10 @@ func TestRenderSkeletonOutputOnlyListsOutputOnlyFields(t *testing.T) {
 			"name":        {Behaviors: []string{"IMMUTABLE"}},
 			"id":          {Behaviors: []string{"IDENTIFIER", "OUTPUT_ONLY"}},
 			"comment":     {},
+			"path":        {Description: "Output only. The full resource path of the widget."},
+		}},
+		"testpkg.CreateWidgetRequest": {Fields: map[string]*clijson.SchemaFieldJSON{
+			"widget": {Description: "Output-only fields are ignored."},
 		}},
 		"testpkg.Settable": {Fields: map[string]*clijson.SchemaFieldJSON{
 			"value": {Behaviors: []string{"OPTIONAL"}},
@@ -91,8 +95,9 @@ func TestRenderSkeletonOutputOnlyListsOutputOnlyFields(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Contains(t, string(src), "package root\n")
-	assert.Contains(t, string(src), `"testpkg.Widget": {"id", "update_time"},`)
+	assert.Contains(t, string(src), `"testpkg.Widget": {"id", "path", "update_time"},`)
 	assert.NotContains(t, string(src), "testpkg.Settable")
+	assert.NotContains(t, string(src), "testpkg.CreateWidgetRequest")
 }
 
 func TestTemplateSharesSkeletonAfterSDKSelection(t *testing.T) {
