@@ -16,8 +16,10 @@ trace replace_ids.py
 grep -q '"New": "\[FOO_ID\]"' "$ACC_REPLS" && echo "replace_ids.py registered [FOO_ID]"
 trace read_state.py jobs foo id name
 trace print_state.py
-job_id=$(trace read_id.py foo)
+trace read_id.py foo
+# trace must start its line, so the ID is captured by a second, silent call.
+job_id=$(read_id.py foo 2>/dev/null)
 echo "job_id is set: ${job_id:+yes}"
 
 title "The ID works for a later command"
-trace $CLI jobs get "$job_id" | gron.py | grep settings.name
+trace $CLI jobs get "$job_id" | jq -r .settings.name
