@@ -1,5 +1,5 @@
 
->>> [CLI] catalogs update mycatalog --comment updated --isolation-mode ISOLATED --enable-predictive-optimization ENABLE
+>>> [CLI] catalogs update mycatalog --comment "updated" --isolation-mode ISOLATED --enable-predictive-optimization ENABLE
 {
   "catalog_type": "MANAGED_CATALOG",
   "comment": "updated",
@@ -18,7 +18,7 @@
   "updated_by": "[USERNAME]"
 }
 
->>> [CLI] catalogs update mycatalog --json {"comment": "from json", "properties": {"k": "v"}} --owner someone@example.com
+>>> [CLI] catalogs update mycatalog --json '{"comment": "from json", "properties": {"k": "v"}}' --owner someone@example.com
 {
   "catalog_type": "MANAGED_CATALOG",
   "comment": "from json",

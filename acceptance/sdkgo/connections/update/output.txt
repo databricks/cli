@@ -1,5 +1,5 @@
 
->>> [CLI] connections update myconn --json {"options": {"host": "db2.example.test", "port": "5432"}} --new-name renamed --owner other@example.com
+>>> [CLI] connections update myconn --json '{"options": {"host": "db2.example.test", "port": "5432"}}' --new-name renamed --owner other@example.com
 {
   "comment": "setup",
   "connection_id": "[UUID][0]",
@@ -21,7 +21,7 @@
 
 === The connection is stored under its new name only
 
->>> [CLI] connections get renamed
+>>> [CLI] connections get renamed | gron.py | grep -E '^json\.(name|owner) '
 json.name = "renamed";
 json.owner = "other@example.com";
 

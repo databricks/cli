@@ -17,12 +17,12 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === the downstream job was created with the run's result_state
 
->>> [CLI] jobs get [DOWNSTREAM_JOB_ID] -o json
+>>> [CLI] jobs get [DOWNSTREAM_JOB_ID] -o json | jq -r ".settings.tags.run_result"
 SUCCESS
 
 === nothing the run resolved is drift, so a redeploy starts no new run
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | jq -r '.plan | to_entries[] | "\(.key) \(.value.action)"'
 resources.job_runs.my_run skip
 resources.jobs.downstream_job skip
 resources.jobs.my_job skip

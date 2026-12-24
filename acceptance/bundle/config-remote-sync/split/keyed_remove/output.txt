@@ -72,10 +72,10 @@ Resource: resources.jobs.twoblock_remove_job
 -              timeout_seconds: 30
 +          tasks: []
 
->>> grep -c task_key: both databricks.yml
+>>> musterr grep -c "task_key: both" databricks.yml
 0
 
->>> grep -c task_key: keep databricks.yml
+>>> grep -c "task_key: keep" databricks.yml
 1
 
 >>> [CLI] bundle destroy --auto-approve -t dev

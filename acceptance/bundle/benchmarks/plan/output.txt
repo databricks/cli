@@ -1,2 +1,2 @@
 
->>> benchmark.py $CLI bundle plan > /dev/null
+>>> benchmark.py '$CLI bundle plan > /dev/null'

@@ -53,7 +53,7 @@ Global Flags:
 
 === Commands without a request body reject --json
 
->>> musterr [CLI] notification-destinations get [MISSING_ID] --json {"unknown":null}
+>>> musterr [CLI] notification-destinations get "[MISSING_ID]" --json "{"unknown":null}"
 Error: unknown flag: --json
 
 Usage:
@@ -69,7 +69,7 @@ Global Flags:
   -t, --target string        bundle target to use (if applicable)
 
 
->>> musterr [CLI] notification-destinations delete [MISSING_ID] --json {"unknown":null}
+>>> musterr [CLI] notification-destinations delete "[MISSING_ID]" --json "{"unknown":null}"
 Error: unknown flag: --json
 
 Usage:
@@ -85,7 +85,7 @@ Global Flags:
   -t, --target string        bundle target to use (if applicable)
 
 
->>> musterr [CLI] notification-destinations list --json {"unknown":null}
+>>> musterr [CLI] notification-destinations list --json "{"unknown":null}"
 Error: unknown flag: --json
 
 Usage:
@@ -103,4 +103,4 @@ Global Flags:
   -t, --target string        bundle target to use (if applicable)
 
 
->>> test ! -e [OUTPUT_DIR]/out.requests.txt
+>>> test ! -e "[OUTPUT_DIR]/out.requests.txt"

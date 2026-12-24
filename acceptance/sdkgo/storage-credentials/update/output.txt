@@ -1,5 +1,5 @@
 
->>> [CLI] storage-credentials update mycred --comment updated --isolation-mode ISOLATION_MODE_OPEN --force
+>>> [CLI] storage-credentials update mycred --comment "updated" --isolation-mode ISOLATION_MODE_OPEN --force
 {
   "aws_iam_role": {
     "external_id": "abc",
@@ -13,7 +13,7 @@
   "read_only": true
 }
 
->>> [CLI] storage-credentials update mycred --json {"aws_iam_role": {"role_arn": "arn:aws:iam::123456789012:role/other"}} --new-name renamed
+>>> [CLI] storage-credentials update mycred --json '{"aws_iam_role": {"role_arn": "arn:aws:iam::123456789012:role/other"}}' --new-name renamed
 {
   "aws_iam_role": {
     "external_id": "abc",

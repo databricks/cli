@@ -15,12 +15,17 @@ import (
 // newCountingServer returns a server whose handler counts the requests it applied.
 func newCountingServer(t *testing.T) (*testserver.Server, *int) {
 	s := testserver.New(t)
+	return s, countThings(s)
+}
+
+// countThings adds the handler of newCountingServer to s and returns its count.
+func countThings(s *testserver.Server) *int {
 	applied := 0
 	s.Handle("POST", "/api/2.0/things", func(req testserver.Request) any {
 		applied++
 		return map[string]string{"id": "thing-with-a-long-enough-id"}
 	})
-	return s, &applied
+	return &applied
 }
 
 // thingFault fails the occurrence-th POST /api/2.0/things.
@@ -31,7 +36,11 @@ func thingFault(occurrence int, kind string) testserver.RequestFault {
 // postThing returns the status of the response, after reading its body.
 func postThing(s *testserver.Server) (int, error) {
 	// A fresh connection per request, so a fault on one does not affect the next.
-	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+	return postThingWith(&http.Client{Transport: &http.Transport{DisableKeepAlives: true}}, s)
+}
+
+// postThingWith is postThing with client.
+func postThingWith(client *http.Client, s *testserver.Server) (int, error) {
 	resp, err := client.Post(s.URL+"/api/2.0/things", "application/json", strings.NewReader("{}"))
 	if err != nil {
 		return 0, err
@@ -104,6 +113,35 @@ func TestRequestFaultConnectionKinds(t *testing.T) {
 			assert.Regexp(t, wantErr, err.Error())
 
 			status, err := postThing(s)
+			require.NoError(t, err)
+			assert.Equal(t, 200, status)
+
+			wantApplied := 1
+			if kind != testserver.FaultReset {
+				wantApplied = 2
+			}
+			assert.Equal(t, wantApplied, *applied)
+		})
+	}
+}
+
+func TestRequestFaultConnectionKindsInMemory(t *testing.T) {
+	for kind, wantErr := range map[string]string{
+		testserver.FaultReset:         "connection reset by peer",
+		testserver.FaultResetLate:     "connection reset by peer",
+		testserver.FaultTruncatedLate: "unexpected EOF",
+	} {
+		t.Run(kind, func(t *testing.T) {
+			s := testserver.NewInMemory(t)
+			applied := countThings(s)
+			require.NoError(t, s.RequestFaults("").Set(thingFault(1, kind)))
+			client := &http.Client{Transport: s.RoundTripper()}
+
+			_, err := postThingWith(client, s)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), wantErr)
+
+			status, err := postThingWith(client, s)
 			require.NoError(t, err)
 			assert.Equal(t, 200, status)
 

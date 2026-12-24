@@ -1,0 +1,59 @@
+
+>>> [CLI] serving-endpoints put-ai-gateway scoring --json "{
+    "usage_tracking_config": {"enabled": true},
+    "rate_limits": [{"key":"endpoint","calls":50,"renewal_period":"minute"}]
+}"
+{
+  "rate_limits": [
+    {
+      "calls": 50,
+      "key": "endpoint",
+      "renewal_period": "minute"
+    }
+  ],
+  "usage_tracking_config": {
+    "enabled": true
+  }
+}
+
+>>> musterr [CLI] serving-endpoints put-ai-gateway missing --json "{
+    "usage_tracking_config": {"enabled": true},
+    "rate_limits": [{"key":"endpoint","calls":50,"renewal_period":"minute"}]
+}"
+Error: Serving endpoint with name missing not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //serving-endpoints
+{
+  "method": "PUT",
+  "path": "/api/2.0/serving-endpoints/scoring/ai-gateway",
+  "body": {
+    "rate_limits": [
+      {
+        "calls": 50,
+        "key": "endpoint",
+        "renewal_period": "minute"
+      }
+    ],
+    "usage_tracking_config": {
+      "enabled": true
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/serving-endpoints/missing/ai-gateway",
+  "body": {
+    "rate_limits": [
+      {
+        "calls": 50,
+        "key": "endpoint",
+        "renewal_period": "minute"
+      }
+    ],
+    "usage_tracking_config": {
+      "enabled": true
+    }
+  }
+}

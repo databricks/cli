@@ -1,11 +1,11 @@
 
 === Every history write of a deploy is applied, but its response is lost
 
->>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions 504 0 1
+>>> fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions" 504 0 1
 
->>> fault.py --after-handler PATCH /api/2.0/bundle/deployments/*/versions/*/operations/* 504 0 1
+>>> fault.py --after-handler "PATCH /api/2.0/bundle/deployments/*/versions/*/operations/*" 504 0 1
 
->>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions/*/complete 504 0 1
+>>> fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions/*/complete" 504 0 1
 
 >>> DATABRICKS_AUTO_DEPLOY_ATTEMPT=webhook-triggers/[UUID][0]/attempts/[UUID][1] [CLI] bundle deploy
 Bundle "dms-history-response-lost-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-history-response-lost-[UNIQUE_NAME]/default
@@ -16,7 +16,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === The service holds the job at version 1
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
@@ -25,7 +25,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 ]
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-version deployments/[DEPLOYMENT_ID]/versions/1 -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-version "deployments/[DEPLOYMENT_ID]/versions/1" -o json | version_fields
 {
   "completion_reason": "VERSION_COMPLETE_SUCCESS",
   "source": {
@@ -42,7 +42,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === The next deploy continues the version chain
 
->>> update_file.py databricks.yml name: foo name: bar
+>>> update_file.py databricks.yml "name: foo" "name: bar"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-history-response-lost-[UNIQUE_NAME]/default/files...
@@ -50,7 +50,7 @@ Updated jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_UPDATE",
@@ -59,7 +59,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 ]
 
->>> print_requests.py --get --dms //api/2.0/bundle --oneline
+>>> print_requests.py --get --dms //api/2.0/bundle --oneline | jq -c "{method, path, q}"
 {"method":"POST","path":"/api/2.0/bundle/deployments","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"1"}}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"1"}}
@@ -80,9 +80,9 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === With the lock, a rejected version create is recovered when the version it sent exists
 
->>> update_file.py databricks.yml name: bar name: baz
+>>> update_file.py databricks.yml "name: bar" "name: baz"
 
->>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions 400 0 1 INVALID_PARAMETER_VALUE
+>>> fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions" 400 0 1 INVALID_PARAMETER_VALUE
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-history-response-lost-[UNIQUE_NAME]/default/files...
@@ -90,7 +90,7 @@ Updated jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get --dms //versions --oneline
+>>> print_requests.py --get --dms //versions --oneline | jq -c "{method, path, q}"
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"3"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations","q":null}
@@ -99,9 +99,9 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === With a forced lock, a rejected version create is reported even though a matching version exists
 
->>> update_file.py databricks.yml name: baz name: forced
+>>> update_file.py databricks.yml "name: baz" "name: forced"
 
->>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions 400 0 1 INVALID_PARAMETER_VALUE
+>>> fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions" 400 0 1 INVALID_PARAMETER_VALUE
 
 >>> [CLI] bundle deploy --force-lock
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-history-response-lost-[UNIQUE_NAME]/default/files...
@@ -110,27 +110,27 @@ Updated jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get --dms //versions --oneline
+>>> print_requests.py --get --dms //versions --oneline | jq -c "{method, path, q}"
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"4"}}
 
 === The test closes version 4 itself, so its lease can't block the next scenario
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments complete-version deployments/[DEPLOYMENT_ID]/versions/4 VERSION_COMPLETE_FAILURE -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments complete-version "deployments/[DEPLOYMENT_ID]/versions/4" VERSION_COMPLETE_FAILURE -o json | version_fields
 {
   "completion_reason": "VERSION_COMPLETE_FAILURE",
   "status": "VERSION_STATUS_COMPLETED"
 }
 
->>> print_requests.py --dms //versions --oneline
+>>> print_requests.py --dms //versions --oneline | jq -c "{method, path, q}"
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/4/complete","q":null}
 
 === Without the lock, a rejected version create is reported even though a matching version exists
 
->>> update_file.py databricks.yml enabled: true enabled: false
+>>> update_file.py databricks.yml "enabled: true" "enabled: false"
 
->>> update_file.py databricks.yml name: forced name: qux
+>>> update_file.py databricks.yml "name: forced" "name: qux"
 
->>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions 400 0 1 INVALID_PARAMETER_VALUE
+>>> fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions" 400 0 1 INVALID_PARAMETER_VALUE
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-history-response-lost-[UNIQUE_NAME]/default/files...
@@ -139,25 +139,25 @@ Updated jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get --dms //versions --oneline
+>>> print_requests.py --get --dms //versions --oneline | jq -c "{method, path, q}"
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"5"}}
 
 === The test closes version 5 itself, so its lease can't block the next scenario
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments complete-version deployments/[DEPLOYMENT_ID]/versions/5 VERSION_COMPLETE_FAILURE -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments complete-version "deployments/[DEPLOYMENT_ID]/versions/5" VERSION_COMPLETE_FAILURE -o json | version_fields
 {
   "completion_reason": "VERSION_COMPLETE_FAILURE",
   "status": "VERSION_STATUS_COMPLETED"
 }
 
->>> print_requests.py --dms //versions --oneline
+>>> print_requests.py --dms //versions --oneline | jq -c "{method, path, q}"
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/5/complete","q":null}
 
 === Without the lock, a version create whose response was lost is still recovered
 
->>> update_file.py databricks.yml name: qux name: quux
+>>> update_file.py databricks.yml "name: qux" "name: quux"
 
->>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions 504 0 1
+>>> fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions" 504 0 1
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-history-response-lost-[UNIQUE_NAME]/default/files...
@@ -165,7 +165,7 @@ Updated jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get --dms //versions --oneline
+>>> print_requests.py --get --dms //versions --oneline | jq -c "{method, path, q}"
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"6"}}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"6"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6","q":null}

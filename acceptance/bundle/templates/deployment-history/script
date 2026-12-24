@@ -10,7 +10,7 @@ done
 
 # Check that a generated project still loads and keeps the field through validation.
 # This applies to the field rather than to the layout, so one template is enough.
-(cd output/default-python/my_default_python && trace $CLI bundle validate -o json | gron.py | grep experimental)
+trace withdir output/default-python/my_default_python $CLI bundle validate -o json | gron.py | grep experimental
 
 # Keep one file in full to assert where the stanza lands in the document.
 mv output/default-python/my_default_python/databricks.yml out.default-python.databricks.yml

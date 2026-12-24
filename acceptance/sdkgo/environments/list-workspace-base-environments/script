@@ -1,0 +1,10 @@
+create_environment team-gpu GPU
+create_environment team-cpu CPU
+rm -f "$OUT_REQUESTS"
+
+trace $CLI environments list-workspace-base-environments
+trace $CLI environments list-workspace-base-environments --page-size 1 -o json
+trace musterr $CLI environments list-workspace-base-environments --page-token bad
+
+title "Recorded requests"
+trace print_requests.py --get //environments

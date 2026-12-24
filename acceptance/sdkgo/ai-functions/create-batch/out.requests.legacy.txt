@@ -1,5 +1,3 @@
-
->>> print_requests.py //ai-functions
 {
   "method": "POST",
   "path": "/api/2.0/ai-functions/batches",

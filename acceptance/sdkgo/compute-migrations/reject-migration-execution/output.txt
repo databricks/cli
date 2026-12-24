@@ -1,5 +1,5 @@
 
->>> [CLI] compute-migrations reject-migration-execution [UUID] Wait for the release freeze to end.
+>>> [CLI] compute-migrations reject-migration-execution [UUID] 'Wait for the release freeze to end.'
 {
   "asset_type": "JOB",
   "asset_uri": "jobs/123",
