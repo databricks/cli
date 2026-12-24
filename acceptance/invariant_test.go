@@ -350,10 +350,11 @@ func TestInvariant(t *testing.T) {
 			}
 		}
 	}
-	if slices.ContainsFunc(queue, func(v queuedVariant) bool { return v.faultCount != 0 }) && !flagSet("test.parallel") {
+	if slices.ContainsFunc(queue, func(v queuedVariant) bool { return getsFaultRuns(v.cfg, v.faultCount) }) && !flagSet("test.parallel") {
 		// A fault run spends most of its time asleep in the SDK's retry backoff (a second or more),
 		// not on the CPU. Only when some variant gets fault runs: -faultcountchanged alone gives the
-		// unchanged ones none. An explicit -parallel is taken as is, e.g. -parallel 1 to run serially.
+		// unchanged ones none, and continue_293 opts out. An explicit -parallel is taken as is, e.g.
+		// -parallel 1 to run serially.
 		workers *= 4
 	}
 	workers = min(workers, max(len(queue), 1))
@@ -384,6 +385,12 @@ func TestInvariant(t *testing.T) {
 // changedFaultLimit: not one whose config leaves it out of fault mode, or that ENVFILTER skips.
 func canFault(cfg internal.TestConfig, testEnv, envFilters []string) bool {
 	return internal.ConfigAllowsFaults(cfg) == nil && selection.MatchesFilters(testEnv, envFilters)
+}
+
+// getsFaultRuns reports whether a variant with config cfg and faultCount gets fault runs: with
+// -fault every variant does, as DrawFaults returns that fault whatever the config.
+func getsFaultRuns(cfg internal.TestConfig, faultCount int) bool {
+	return internal.FaultFlag != "" || (faultCount != 0 && internal.ConfigAllowsFaults(cfg) == nil)
 }
 
 // flagSet reports whether the flag named name was set on the command line.
@@ -469,6 +476,13 @@ func TestChangedFaultLimit(t *testing.T) {
 	assert.Equal(t, []int{10, 1, 10, 1}, counts)
 	assert.Equal(t, 2, l.given)
 	assert.Equal(t, 1, l.over)
+}
+
+func TestGetsFaultRuns(t *testing.T) {
+	off := false
+	assert.True(t, getsFaultRuns(internal.TestConfig{}, 1))
+	assert.False(t, getsFaultRuns(internal.TestConfig{}, 0))
+	assert.False(t, getsFaultRuns(internal.TestConfig{FaultInjection: &off}, 1))
 }
 
 func TestCanFault(t *testing.T) {

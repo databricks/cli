@@ -4,32 +4,36 @@ Timeout = '10m'
 
 # Fault mode: requests whose failure the CLI doesn't recover from yet, each a follow-up. Found by
 # failing every write of every config with 500, 504-after, eof-after, 503-after and reset-after.
+# An entry covers its request in every config and variant, so some cases it skips pass: the job and
+# pipeline creates with DMS=true, schemas with lowercase names, a zero-ops agent create in one config,
+# and some catalog and notification updates.
 FaultSkip = [
     # A create answered with a 500, 502 or 504, before or after it was applied, or whose response
     # body is cut, fails the deploy: it is neither repeated nor recovered.
-    "POST /api/2.0/alerts 50[024]*",
-    "POST /api/2.0/alerts eof-after",
     "POST /api/2.0/database/synced_tables 50[024]*",
     "POST /api/2.0/database/synced_tables eof-after",
-    "POST /api/2.0/genie/agents 50[024]*",
-    "POST /api/2.0/genie/agents eof-after",
-    "POST /api/2.0/genie/spaces 50[024]*",
-    "POST /api/2.0/genie/spaces eof-after",
-    "POST /api/2.0/instance-pools/create 50[024]*",
-    "POST /api/2.0/instance-pools/create eof-after",
     "POST /api/2.0/mlflow/registered-models/create 50[024]*",
     "POST /api/2.0/mlflow/registered-models/create eof-after",
-    "POST /api/2.0/sql/warehouses 50[024]*",
-    "POST /api/2.0/sql/warehouses eof-after",
-    "POST /api/2.1/clusters/create 50[024]*",
-    "POST /api/2.1/clusters/create eof-after",
-    "POST /api/2.2/jobs/create 50[024]*",
-    "POST /api/2.2/jobs/create eof-after",
-    "POST /api/zero-ops/v1/agents 50[024]*",
-    "POST /api/zero-ops/v1/agents eof-after",
-    # The same, and a create the SDK repeats after it was applied (503-after, reset-after) fails
-    # with "already exists": these have no create recovery, or one that doesn't match the error
-    # (pipelines).
+    # The same, and a create the SDK repeats after it was applied (503-after, reset-after) leaves a
+    # duplicate behind: the run passes, and nothing checks for the extra resource.
+    "POST /api/2.0/alerts 50[024]",
+    "POST /api/2.0/alerts *-after",
+    "POST /api/2.0/genie/agents 50[024]",
+    "POST /api/2.0/genie/agents *-after",
+    "POST /api/2.0/genie/spaces 50[024]",
+    "POST /api/2.0/genie/spaces *-after",
+    "POST /api/2.0/instance-pools/create 50[024]",
+    "POST /api/2.0/instance-pools/create *-after",
+    "POST /api/2.0/sql/warehouses 50[024]",
+    "POST /api/2.0/sql/warehouses *-after",
+    "POST /api/2.1/clusters/create 50[024]",
+    "POST /api/2.1/clusters/create *-after",
+    "POST /api/2.2/jobs/create 50[024]",
+    "POST /api/2.2/jobs/create *-after",
+    "POST /api/zero-ops/v1/agents 50[024]",
+    "POST /api/zero-ops/v1/agents *-after",
+    # The same, and the repeated create fails with "already exists": these have no create recovery,
+    # or one that doesn't match the error (pipelines).
     "POST /api/2.0/feature-engineering/feature-specs 50[024]",
     "POST /api/2.0/feature-engineering/feature-specs *-after",
     "POST /api/2.0/mlflow/experiments/create 50[024]",
@@ -66,10 +70,11 @@ FaultSkip = [
     "POST /api/2.0/instance-pools/edit eof-after",
     "POST /api/2.0/sql/warehouses/*/edit eof-after",
     "PUT /api/2.0/pipelines/* eof-after",
-    # When a workspace delete is applied and its response is lost, the retry gets a 404 and fails
+    # When the SDK repeats a workspace delete that was applied, the repeat gets a 404 and fails
     # bundle destroy ("Path ... doesn't exist") or the deploy lock release ("file does not exist:
     # .../deploy.lock"): the bundle's client lacks httptransport.RetriedDelete.
-    "POST /api/2.0/workspace/delete *-after",
+    "POST /api/2.0/workspace/delete 503-after",
+    "POST /api/2.0/workspace/delete reset-after",
 ]
 
 EnvMatrix.INPUT_CONFIG = [
