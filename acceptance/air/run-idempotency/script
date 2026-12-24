@@ -1,0 +1,29 @@
+title "first submit with a key starts a run"
+trace $CLI air run -f run.yaml --idempotency-key flag-key
+
+title "the keyed submit looked its run up once"
+trace print_requests.py --get //api/2.2/jobs/runs/get --oneline
+
+add_repl.py "$($CLI air run -f run.yaml --idempotency-key flag-key -o json | jq -r .data.run_id)" FLAG_KEY_RUN_ID
+
+title "resubmitting with the same key returns the existing run"
+trace $CLI air run -f run.yaml --idempotency-key flag-key
+
+title "JSON output reports the existing run"
+trace $CLI air run -f run.yaml --idempotency-key flag-key -o json
+
+title "a different key starts a new run"
+trace $CLI air run -f run.yaml --idempotency-key other-key -o json | gron.py | grep existing
+
+title "a YAML idempotency_token is deduplicated the same way"
+add_repl.py "$($CLI air run -f run-token.yaml -o json | jq -r .data.run_id)" YAML_TOKEN_RUN_ID
+trace $CLI air run -f run-token.yaml
+
+title "a submit the SDK resends after a lost response is still a new run"
+# Keep the run the handler started and replace only the response with a 503. The SDK
+# retries that status with the same token and launch directory, so the run it gets
+# back is the one this command started.
+rm -f "$OUT_REQUESTS"
+fault.py --after-handler "POST /api/2.2/jobs/runs/submit" 503 0 1
+trace $CLI air run -f run.yaml --idempotency-key replay-key -o json | gron.py | grep existing
+trace print_requests.py //api/2.2/jobs/runs/submit | jq -c '{path, idempotency_token: .body.idempotency_token}'

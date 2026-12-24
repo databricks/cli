@@ -24,6 +24,7 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/spf13/cobra"
 )
 
@@ -45,6 +46,9 @@ type runResult struct {
 	Note         string `json:"note,omitempty"`
 	RunID        string `json:"run_id,omitempty"`
 	DashboardURL string `json:"dashboard_url,omitempty"`
+	// Existing is set when the submit used a caller-supplied idempotency key and
+	// the CLI could tell whether that key returned an earlier run.
+	Existing *bool `json:"existing,omitempty"`
 }
 
 const experimentalContainersWarning = `+--------------------------------------------------------------------+
@@ -314,9 +318,30 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 		}
 
 		w := cmdctx.WorkspaceClient(ctx)
-		runID, dashboardURL, err := submitWorkload(ctx, w, cfg, file, idempotencyKey, !jsonOut)
+		runID, dashboardURL, commandPath, err := submitWorkload(ctx, w, cfg, file, idempotencyKey, !jsonOut)
 		if err != nil {
 			return err
+		}
+
+		// Only a caller-supplied key can return an earlier run, so a generated one
+		// needs no lookup. The --watch JSON events don't report existing, and
+		// container runs carry their command paths on containers, which the SDK's
+		// DeploymentSpec does not model, so the lookup is skipped for both.
+		var submitted *jobs.Run
+		var existing *bool
+		userKey := userIdempotencyToken(idempotencyKey, cfg.IdempotencyToken)
+		switch {
+		case userKey == "":
+			existing = new(false)
+		case len(cfg.Containers) == 0 && (!watch || !jsonOut):
+			_ = withSpinner(ctx, !jsonOut, fmt.Sprintf("Checking whether run %d already existed…", runID), func() error {
+				submitted, existing = lookupExistingRun(ctx, w, runID, commandPath)
+				return nil
+			})
+		}
+		existingKey := ""
+		if existing != nil && *existing {
+			existingKey = userKey
 		}
 
 		runIDStr := strconv.FormatInt(runID, 10)
@@ -324,18 +349,18 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 		if !watch {
 			if !jsonOut {
 				out := cmd.OutOrStdout()
-				printSubmitResult(ctx, out, runIDStr, dashboardURL)
+				printSubmitResult(ctx, out, runIDStr, dashboardURL, existingKey)
 				printPostSubmitGuidance(out, w.Config.Profile, runIDStr)
-				grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+				grantSubmittedPermissions(ctx, w, runID, submitted, cfg.Permissions, true)
 				recap2026.PrintHint(ctx, runClock(), w.Config.Profile)
 				return nil
 			}
 			// PENDING is the submit status, distinct from the --watch JSONL
 			// SUBMITTED event type below.
-			if err := renderEnvelope(ctx, runResult{Status: "PENDING", RunID: runIDStr, DashboardURL: dashboardURL}); err != nil {
+			if err := renderEnvelope(ctx, runResult{Status: "PENDING", RunID: runIDStr, DashboardURL: dashboardURL, Existing: existing}); err != nil {
 				return err
 			}
-			grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, false)
+			grantSubmittedPermissions(ctx, w, runID, submitted, cfg.Permissions, false)
 			return nil
 		}
 
@@ -368,8 +393,8 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 				monitoringMessage = fmt.Sprintf("Monitoring run and streaming logs from node 0 of %d...", cfg.Compute.NumAccelerators/perNode)
 			}
 			// The MLflow links stream in via the logs below, so don't poll here.
-			printSubmitResult(ctx, out, runIDStr, dashboardURL)
-			grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+			printSubmitResult(ctx, out, runIDStr, dashboardURL, existingKey)
+			grantSubmittedPermissions(ctx, w, runID, submitted, cfg.Permissions, true)
 			recap2026.PrintHint(ctx, runClock(), w.Config.Profile)
 			// Separate the submit summary from the streamed logs.
 			fmt.Fprintln(out)
@@ -383,7 +408,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 		// envelope after streaming.
 		out := cmd.OutOrStdout()
 		printSubmittedEvent(out, runIDStr, dashboardURL)
-		grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, false)
+		grantSubmittedPermissions(ctx, w, runID, submitted, cfg.Permissions, false)
 		req.onStatusChange = newStatusTransitionReporter(func(current, previous string) {
 			printStatusEvent(out, current, previous)
 		})
@@ -550,11 +575,16 @@ func handleWatchResult(out io.Writer, profile, runID string, err error) error {
 
 // printSubmitResult writes the green success line and Job Run link. The link is
 // styled (blue, underlined) and clickable, matching the `air get` view, and
-// degrades to plain text on non-rich terminals.
-func printSubmitResult(ctx context.Context, out io.Writer, runIDStr, dashboardURL string) {
+// degrades to plain text on non-rich terminals. existingKey is the idempotency
+// key when it returned an existing run, else empty.
+func printSubmitResult(ctx context.Context, out io.Writer, runIDStr, dashboardURL, existingKey string) {
 	p, out, colorOn := newPalette(ctx, out)
 
-	fmt.Fprintln(out, p.Green.Render("Submitted workload with Job Run ID: "+runIDStr))
+	line := "Submitted workload with Job Run ID: " + runIDStr
+	if existingKey != "" {
+		line = fmt.Sprintf("Returned existing workload with Job Run ID: %s (idempotency key %q was already used)", runIDStr, existingKey)
+	}
+	fmt.Fprintln(out, p.Green.Render(line))
 	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.Blue, dashboardURL, dashboardURL))
 }
 

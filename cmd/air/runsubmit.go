@@ -295,17 +295,55 @@ func aiRuntimeTaskFromSubmitBody(body map[string]any) (map[string]any, error) {
 	return aiRuntimeTask, nil
 }
 
-// effectiveIdempotencyToken resolves the token sent to validation and submit:
-// the --idempotency-key flag wins, then the config's token, else a generated one.
-func effectiveIdempotencyToken(flag string, configured *string) string {
-	token := flag
-	if token == "" && configured != nil {
-		token = *configured
+// userIdempotencyToken returns the caller-supplied token: the --idempotency-key
+// flag wins over the config's token. It is empty when neither is set.
+func userIdempotencyToken(flag string, configured *string) string {
+	if flag == "" && configured != nil {
+		return *configured
 	}
+	return flag
+}
+
+// effectiveIdempotencyToken resolves the token sent to validation and submit:
+// the caller-supplied token, else a generated one.
+func effectiveIdempotencyToken(flag string, configured *string) string {
+	token := userIdempotencyToken(flag, configured)
 	if token == "" {
 		token = uuid.New().String()
 	}
 	return token
+}
+
+// existingRunLookupTimeout bounds the runs/get behind the existing-run report:
+// the report only refines the success line, so a slow backend must not hold
+// it up. A var so tests can shorten it.
+var existingRunLookupTimeout = 5 * time.Second
+
+// lookupExistingRun reports whether runID was started by an earlier submit that
+// used the same idempotency token, or nil when that can't be determined. It
+// also returns the run it fetched, or nil if the fetch failed, so that the
+// caller needn't fetch it again.
+// runs/submit returns only a run id, so the run's command path is the signal:
+// every submit uploads to a fresh launch directory, and a fresh run references
+// this submit's commandPath while an existing run references an earlier one's.
+func lookupExistingRun(ctx context.Context, w *databricks.WorkspaceClient, runID int64, commandPath string) (*jobs.Run, *bool) {
+	ctx, cancel := context.WithTimeout(ctx, existingRunLookupTimeout)
+	defer cancel()
+	run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
+	if err != nil {
+		log.Warnf(ctx, "could not check whether run %d already existed: %v", runID, err)
+		return nil, nil
+	}
+	task := aiRuntimeTaskOf(run)
+	if task == nil || len(task.Deployments) == 0 {
+		return run, nil
+	}
+	got, gotOK := launchDirName(task.Deployments[0].CommandPath)
+	want, wantOK := launchDirName(commandPath)
+	if !gotOK || !wantOK {
+		return run, nil
+	}
+	return run, new(got != want)
 }
 
 // validateIdempotencyToken keeps the CLI's submission guard as a fallback when
@@ -349,10 +387,10 @@ func stageRunArtifacts(ctx context.Context, launchWriter fileWriter, items []upl
 // submitWorkload runs the submit happy path: validate the config while uploading
 // the launch artifacts, ensure the experiment directory, assemble the Jobs
 // payload, and submit it. It
-// returns the new run_id and its dashboard URL, which carries the ?o= workspace
-// hint only when the workspace ID could be resolved. showProgress enables the stderr
-// staging spinner (text mode only).
-func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *runConfig, configPath, idempotencyKey string, showProgress bool) (runID int64, runURL string, err error) {
+// returns the new run_id, its dashboard URL, which carries the ?o= workspace
+// hint only when the workspace ID could be resolved, and the command path this
+// submit uploaded. showProgress enables the stderr staging spinner (text mode only).
+func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *runConfig, configPath, idempotencyKey string, showProgress bool) (runID int64, runURL, commandPath string, err error) {
 	start := time.Now()
 	var snap snapshotResult
 	defer func() { logRunEvent(ctx, cfg, snap, runID, time.Since(start), err) }()
@@ -360,7 +398,7 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 	// Compute and validate the actual submission path before creating artifacts.
 	base, funcDir, commandPath, err := prospectiveLaunchPaths(ctx, w, cfg)
 	if err != nil {
-		return 0, "", err
+		return 0, "", "", err
 	}
 	containers := submittedContainers(cfg, funcDir)
 	token := effectiveIdempotencyToken(idempotencyKey, cfg.IdempotencyToken)
@@ -369,11 +407,11 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 
 	fc, err := filer.NewWorkspaceFilesClient(w, funcDir)
 	if err != nil {
-		return 0, "", err
+		return 0, "", "", err
 	}
 	items, err := buildArtifacts(cfg)
 	if err != nil {
-		return 0, "", err
+		return 0, "", "", err
 	}
 
 	// Package and upload the code snapshot, if any; the remote code_source_path
@@ -413,7 +451,7 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 		return nil
 	})
 	if err := group.Wait(); err != nil {
-		return 0, "", err
+		return 0, "", "", err
 	}
 	// Warn only after staging so the warning doesn't interleave with the spinner.
 	if validationUnavailable && cmdio.HasIO(ctx) {
@@ -423,7 +461,7 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 	// Retain the local guard after backend validation so an unavailable endpoint
 	// cannot let a bad key reach submission.
 	if err := validateIdempotencyToken(token); err != nil {
-		return 0, "", err
+		return 0, "", "", err
 	}
 
 	// Resolve the usage policy to its id next, so a bad name fails with a clear
@@ -437,7 +475,7 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 	if cfg.UsagePolicyName != nil {
 		usagePolicyID, err = usagepolicy.ResolveIDByName(ctx, w, *cfg.UsagePolicyName)
 		if err != nil {
-			return 0, "", err
+			return 0, "", "", err
 		}
 	}
 
@@ -446,7 +484,7 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 		experimentDir = *cfg.MLflowExperimentDirectory
 	}
 	if err := ensureExperimentDirectory(ctx, w, experimentDir); err != nil {
-		return 0, "", err
+		return 0, "", "", err
 	}
 
 	runtimeVersion, _ := cfg.runtimeVersion()
@@ -469,10 +507,10 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 	// interrupt handler are unaffected, since a Ctrl-C ends the process either way.
 	runID, err = submitRun(context.WithoutCancel(ctx), w, payload, poolID, priorityClass, cfg.unityCatalogImagePath(), containers, cfg.interactive)
 	if err != nil {
-		return 0, "", err
+		return 0, "", "", err
 	}
 
-	return runID, dashboardURL(w.Config.Host, runID, workspaceID), nil
+	return runID, dashboardURL(w.Config.Host, runID, workspaceID), commandPath, nil
 }
 
 // workspaceIDLookupTimeout caps workspaceIDForRunLink.

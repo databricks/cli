@@ -147,10 +147,46 @@ func TestApplySubmittedPermissionsAiRuntimeTask(t *testing.T) {
 
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
-	applySubmittedPermissions(t.Context(), w, 555, []permission{
+	applySubmittedPermissions(t.Context(), w, 555, nil, []permission{
 		{UserName: new("alice@example.com"), Level: "CAN_MANAGE"},
 	})
 
 	assert.JSONEq(t, `{"access_control_list":[{"user_name":"alice@example.com","permission_level":"CAN_MANAGE"}]}`, jobBody)
 	assert.JSONEq(t, `{"access_control_list":[{"user_name":"alice@example.com","permission_level":"CAN_MANAGE"}]}`, experimentBody)
+}
+
+func TestApplySubmittedPermissionsUsesFetchedRun(t *testing.T) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+
+	runGets := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(req testserver.Request) any {
+		runGets++
+		return map[string]any{}
+	})
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(req testserver.Request) any {
+		return map[string]any{"ai_runtime_task_output": map[string]any{"mlflow_experiment_id": "42"}}
+	})
+	var jobBody string
+	server.Handle("PATCH", "/api/2.0/permissions/jobs/123", func(req testserver.Request) any {
+		jobBody = string(req.Body)
+		return map[string]any{}
+	})
+	server.Handle("PATCH", "/api/2.0/permissions/experiments/42", func(req testserver.Request) any {
+		return map[string]any{}
+	})
+
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+	run := &jobs.Run{
+		RunId: 555,
+		JobId: 123,
+		Tasks: []jobs.RunTask{{RunId: 456, AiRuntimeTask: &jobs.AiRuntimeTask{}}},
+	}
+	applySubmittedPermissions(t.Context(), w, 555, run, []permission{
+		{UserName: new("alice@example.com"), Level: "CAN_MANAGE"},
+	})
+
+	assert.Zero(t, runGets)
+	assert.JSONEq(t, `{"access_control_list":[{"user_name":"alice@example.com","permission_level":"CAN_MANAGE"}]}`, jobBody)
 }

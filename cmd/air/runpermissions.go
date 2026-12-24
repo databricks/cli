@@ -157,29 +157,34 @@ func grantExperimentPermissions(ctx context.Context, w *databricks.WorkspaceClie
 // grantSubmittedPermissions applies the run's configured ACLs after the submit
 // result has been shown, wrapping the bounded best-effort grant in a spinner so
 // it never silently delays the success line. showProgress gates the spinner
-// (text mode only).
-func grantSubmittedPermissions(ctx context.Context, w *databricks.WorkspaceClient, runID int64, permissions []permission, showProgress bool) {
+// (text mode only). run is the submitted run if the caller has already fetched
+// it, else nil.
+func grantSubmittedPermissions(ctx context.Context, w *databricks.WorkspaceClient, runID int64, run *jobs.Run, permissions []permission, showProgress bool) {
 	if len(permissions) == 0 {
 		return
 	}
 	_ = withSpinner(ctx, showProgress, "Granting permissions…", func() error {
-		applySubmittedPermissions(ctx, w, runID, permissions)
+		applySubmittedPermissions(ctx, w, runID, run, permissions)
 		return nil
 	})
 }
 
-// applySubmittedPermissions resolves the submitted run and grants its configured
-// ACLs on both the job (remotely) and the MLflow experiment (client-side).
-func applySubmittedPermissions(ctx context.Context, w *databricks.WorkspaceClient, runID int64, permissions []permission) {
+// applySubmittedPermissions grants the submitted run's configured ACLs on both
+// the job (remotely) and the MLflow experiment (client-side), resolving the run
+// first unless the caller passes the one it has already fetched.
+func applySubmittedPermissions(ctx context.Context, w *databricks.WorkspaceClient, runID int64, run *jobs.Run, permissions []permission) {
 	if len(permissions) == 0 {
 		return
 	}
 
-	run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
-	if err != nil {
-		log.Warnf(ctx, "failed to grant permissions on workload: %v", err)
-		log.Warnf(ctx, "job was created successfully, but permissions could not be granted")
-		return
+	if run == nil {
+		var err error
+		run, err = w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
+		if err != nil {
+			log.Warnf(ctx, "failed to grant permissions on workload: %v", err)
+			log.Warnf(ctx, "job was created successfully, but permissions could not be granted")
+			return
+		}
 	}
 
 	if err := grantJobPermissions(ctx, w, strconv.FormatInt(run.JobId, 10), permissions); err != nil {

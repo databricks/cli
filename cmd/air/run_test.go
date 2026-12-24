@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -133,8 +135,233 @@ func TestRunSubmitJSONStatusPending(t *testing.T) {
 	out := buf.String()
 	assert.Contains(t, out, `"status": "PENDING"`)
 	assert.Contains(t, out, `"run_id": "555"`)
+	assert.Contains(t, out, `"existing": false`)
 	// JSON stdout stays a clean envelope stream — no human-readable submit lines.
 	assert.NotContains(t, out, "Submitting experiment")
+}
+
+func runIdempotentSubmit(t *testing.T, srvURL string, out flags.Output, config string, args ...string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	cfgPath := writeConfigFile(t, "run.yaml", config)
+	cmd := withOutput(newRunCommand(true), out)
+	require.NoError(t, cmd.ParseFlags(append([]string{"--file", cfgPath}, args...)))
+
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), out, nil, &buf, &buf, "", ""))
+	ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srvURL))
+	cmd.SetContext(ctx)
+	cmd.SetOut(&buf)
+	require.NoError(t, cmd.RunE(cmd, nil))
+	return buf.String()
+}
+
+// earlierLaunchRunGet is a terminated run whose command path is from an earlier
+// submit's launch directory, so a submit with a user key sees it as existing.
+const earlierLaunchRunGet = `{
+	"run_id": 777,
+	"state": {"life_cycle_state": "TERMINATED", "result_state": "SUCCESS"},
+	"tasks": [{
+		"run_id": 778,
+		"attempt_number": 0,
+		"ai_runtime_task": {"deployments": [{"command_path": "/Users/u@example.com/.air/cli_launch/my-run/my-run_0123456789abcdef/command.sh"}]}
+	}]
+}`
+
+// runGetReply answers runs/get; submittedCommandPath is the command path the
+// preceding runs/submit sent.
+type runGetReply func(w http.ResponseWriter, r *http.Request, submittedCommandPath string)
+
+func staticRunGet(status int, body string) runGetReply {
+	return func(w http.ResponseWriter, _ *http.Request, _ string) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}
+}
+
+// existingRunServer serves `air run` with or without --watch. runs/get replies
+// via runGet; the returned counter tracks its calls.
+func existingRunServer(t *testing.T, runGet runGetReply) (string, *atomic.Int32) {
+	t.Helper()
+	var runGets atomic.Int32
+	var submittedCommandPath atomic.Value
+	submittedCommandPath.Store("")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/jobs/runs/submit"):
+			var req jobs.SubmitRun
+			if json.NewDecoder(r.Body).Decode(&req) == nil && len(req.Tasks) > 0 && req.Tasks[0].AiRuntimeTask != nil && len(req.Tasks[0].AiRuntimeTask.Deployments) > 0 {
+				submittedCommandPath.Store(req.Tasks[0].AiRuntimeTask.Deployments[0].CommandPath)
+			}
+			_, _ = w.Write([]byte(`{"run_id": 777}`))
+		case r.URL.Path == "/api/2.2/jobs/runs/get":
+			runGets.Add(1)
+			runGet(w, r, submittedCommandPath.Load().(string))
+		case strings.HasPrefix(r.URL.Path, "/api/2.0/ai-training/workflows/by-run-id/"):
+			_, _ = w.Write([]byte(`{"log_records": [
+				{"time_unix_nano": 1700000002000000000, "body": "step 2", "node_index": 0},
+				{"time_unix_nano": 1700000001000000000, "body": "step 1", "node_index": 0}
+			]}`))
+		default:
+			_, _ = w.Write([]byte(`{"userName": "u@example.com", "workspace_id": 1}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, &runGets
+}
+
+// decodeRunResult returns the data of a non-watch `air run -o json` envelope.
+func decodeRunResult(t *testing.T, out string) runResult {
+	t.Helper()
+	var envelope struct {
+		Data runResult `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &envelope), out)
+	return envelope.Data
+}
+
+func TestRunWatchExistingRunPrintsBeforeLogs(t *testing.T) {
+	srvURL, _ := existingRunServer(t, staticRunGet(http.StatusOK, earlierLaunchRunGet))
+
+	out := runIdempotentSubmit(t, srvURL, flags.OutputText, minimalConfig, "--watch", "--idempotency-key", "watch-key")
+	existingLine := `Returned existing workload with Job Run ID: 777 (idempotency key "watch-key" was already used)`
+	require.Contains(t, out, existingLine)
+	require.Contains(t, out, "step 1\nstep 2")
+	assert.Less(t, strings.Index(out, existingLine), strings.Index(out, "step 1"))
+	assert.NotContains(t, out, "Submitted workload")
+}
+
+func TestRunExistingRunLookupByOutputMode(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		out  flags.Output
+		args []string
+		// wantLookups is the runs/get calls a user key adds over a generated token.
+		wantLookups int32
+	}{
+		{
+			name:        "text",
+			out:         flags.OutputText,
+			wantLookups: 1,
+		},
+		{
+			name:        "json",
+			out:         flags.OutputJSON,
+			wantLookups: 1,
+		},
+		{
+			name:        "watch text",
+			out:         flags.OutputText,
+			args:        []string{"--watch"},
+			wantLookups: 1,
+		},
+		{
+			// The --watch JSON events don't report existing, so there is no lookup.
+			name: "watch json",
+			out:  flags.OutputJSON,
+			args: []string{"--watch"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			generatedURL, generatedRunGets := existingRunServer(t, staticRunGet(http.StatusOK, earlierLaunchRunGet))
+			runIdempotentSubmit(t, generatedURL, tc.out, minimalConfig, tc.args...)
+
+			userKeyURL, userKeyRunGets := existingRunServer(t, staticRunGet(http.StatusOK, earlierLaunchRunGet))
+			runIdempotentSubmit(t, userKeyURL, tc.out, minimalConfig, append(tc.args, "--idempotency-key", "mode-key")...)
+
+			assert.Equal(t, tc.wantLookups, userKeyRunGets.Load()-generatedRunGets.Load())
+		})
+	}
+}
+
+func TestRunSubmitExistingRunMatchesLaunchDirAcrossPathPrefixes(t *testing.T) {
+	// The default launch directory is under /Workspace/Users; an override could drop that prefix.
+	t.Setenv(userWorkspaceDirEnv, "")
+	// The backend echoes this submit's own command path in another prefix form.
+	srvURL, _ := existingRunServer(t, func(w http.ResponseWriter, _ *http.Request, submitted string) {
+		echoed := strings.TrimPrefix(submitted, "/Workspace")
+		require.NotEqual(t, submitted, echoed)
+		_, _ = fmt.Fprintf(w, `{"run_id": 777, "tasks": [{"run_id": 778, "ai_runtime_task": {"deployments": [{"command_path": %q}]}}]}`, echoed)
+	})
+
+	out := runIdempotentSubmit(t, srvURL, flags.OutputText, minimalConfig, "--idempotency-key", "prefix-key")
+	assert.Contains(t, out, "Submitted workload with Job Run ID: 777")
+
+	result := decodeRunResult(t, runIdempotentSubmit(t, srvURL, flags.OutputJSON, minimalConfig, "--idempotency-key", "prefix-key"))
+	require.NotNil(t, result.Existing)
+	assert.False(t, *result.Existing)
+}
+
+func TestRunSubmitExistingRunLookupReportsUnknown(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		runGet runGetReply
+		// lookupTimeout shortens the lookup's deadline when set.
+		lookupTimeout time.Duration
+	}{
+		{
+			name:   "runs/get fails",
+			runGet: staticRunGet(http.StatusNotFound, `{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "run not found"}`),
+		},
+		{
+			name: "runs/get times out",
+			runGet: func(_ http.ResponseWriter, r *http.Request, _ string) {
+				<-r.Context().Done()
+			},
+			lookupTimeout: 50 * time.Millisecond,
+		},
+		{
+			name:   "no deployment",
+			runGet: staticRunGet(http.StatusOK, `{"run_id": 777, "tasks": [{"run_id": 778, "ai_runtime_task": {}}]}`),
+		},
+		{
+			name:   "empty command path",
+			runGet: staticRunGet(http.StatusOK, `{"run_id": 777, "tasks": [{"run_id": 778, "ai_runtime_task": {"deployments": [{}]}}]}`),
+		},
+		{
+			name:   "unrecognized command path",
+			runGet: staticRunGet(http.StatusOK, `{"run_id": 777, "tasks": [{"run_id": 778, "ai_runtime_task": {"deployments": [{"command_path": "/Users/u@example.com/train.sh"}]}}]}`),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.lookupTimeout != 0 {
+				defaultTimeout := existingRunLookupTimeout
+				existingRunLookupTimeout = tc.lookupTimeout
+				t.Cleanup(func() { existingRunLookupTimeout = defaultTimeout })
+			}
+			srvURL, runGets := existingRunServer(t, tc.runGet)
+
+			out := runIdempotentSubmit(t, srvURL, flags.OutputText, minimalConfig, "--idempotency-key", "unknown-key")
+			assert.Contains(t, out, "Submitted workload with Job Run ID: 777")
+			assert.NotContains(t, out, "Returned existing workload")
+
+			jsonOut := runIdempotentSubmit(t, srvURL, flags.OutputJSON, minimalConfig, "--idempotency-key", "unknown-key")
+			assert.Nil(t, decodeRunResult(t, jsonOut).Existing)
+			assert.NotContains(t, jsonOut, `"existing"`)
+			assert.Equal(t, int32(2), runGets.Load())
+		})
+	}
+}
+
+func TestRunSubmitContainersSkipsExistingRunLookup(t *testing.T) {
+	srvURL, runGets := existingRunServer(t, staticRunGet(http.StatusOK, earlierLaunchRunGet))
+	config := `
+experiment_name: my-run
+compute:
+  accelerator_type: GPU_1xH100
+  num_accelerators: 1
+containers:
+  - name: inference
+    command: python infer.py
+    ranks: [0]
+    unity_catalog_image: main.ml.inference:v1
+`
+
+	out := runIdempotentSubmit(t, srvURL, flags.OutputText, config, "--idempotency-key", "container-key")
+	assert.Contains(t, out, "Submitted workload with Job Run ID: 777")
+
+	jsonOut := runIdempotentSubmit(t, srvURL, flags.OutputJSON, config, "--idempotency-key", "container-key")
+	assert.NotContains(t, jsonOut, `"existing"`)
+	assert.Zero(t, runGets.Load())
 }
 
 type dryRunRequest struct {

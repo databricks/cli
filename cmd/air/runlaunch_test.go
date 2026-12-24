@@ -132,3 +132,42 @@ func TestEnsureExperimentDirectory(t *testing.T) {
 	err = ensureExperimentDirectory(ctx, w, "/Workspace/Users/me/afile")
 	require.ErrorContains(t, err, "is not a directory")
 }
+
+func TestLaunchDirName(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		commandPath string
+		want        string
+		wantOK      bool
+	}{
+		{
+			name:        "users prefix",
+			commandPath: "/Users/u@example.com/.air/cli_launch/exp/run_0123456789abcdef/command.sh",
+			want:        "run_0123456789abcdef",
+			wantOK:      true,
+		},
+		{
+			name:        "workspace prefix",
+			commandPath: "/Workspace/Users/u@example.com/.air/cli_launch/exp/run_0123456789abcdef/command.sh",
+			want:        "run_0123456789abcdef",
+			wantOK:      true,
+		},
+		{
+			name:        "not a launch directory",
+			commandPath: "/Users/u@example.com/project/command.sh",
+		},
+		{
+			name:        "not the command script",
+			commandPath: "/Users/u@example.com/.air/cli_launch/exp/run_0123456789abcdef/train.sh",
+		},
+		{
+			name: "empty",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := launchDirName(tc.commandPath)
+			assert.Equal(t, tc.wantOK, ok)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
