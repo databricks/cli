@@ -19,7 +19,7 @@ Error: cannot create resources.pipelines.pipeline_empty_run_as: run_as object mu
 Error: cannot update resources.jobs.job_run_as: updating id=[JOB_RUN_AS_ID]: run_as object must have user_name or service_principal_name fields filled. (400 INVALID_PARAMETER_VALUE)
 Error: cannot update resources.jobs.job_trigger: updating id=[JOB_TRIGGER_ID]: Missing trigger configuration (400 INVALID_PARAMETER_VALUE)
 
->>> print_requests.py --nostamp //jobs //pipelines //alerts
+>>> print_requests.py --nostamp //jobs //pipelines //alerts | jq -c '{path, run_as: (.body.new_settings.run_as // .body.run_as), trigger: (.body.new_settings.trigger // .body.trigger)}' | sort
 {"path":"/api/2.0/alerts","run_as":{},"trigger":null}
 {"path":"/api/2.0/pipelines","run_as":{},"trigger":null}
 {"path":"/api/2.2/jobs/create","run_as":null,"trigger":{"pause_status":"UNPAUSED"}}

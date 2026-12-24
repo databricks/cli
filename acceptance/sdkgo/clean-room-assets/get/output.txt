@@ -1,0 +1,38 @@
+
+>>> [CLI] clean-room-assets get cr NOTEBOOK_FILE analysis
+{
+  "added_at": [UNIX_TIME_MILLIS][0],
+  "asset_type": "NOTEBOOK_FILE",
+  "clean_room_name": "cr",
+  "name": "analysis",
+  "notebook": {
+    "description": "Revised",
+    "etag": "[UUID]",
+    "notebook_content": "PGh0bWw+djI8L2h0bWw+",
+    "review_state": "REJECTED",
+    "reviews": [
+      {
+        "comment": "Revise",
+        "created_at_millis": [UNIX_TIME_MILLIS][1],
+        "review_state": "REJECTED",
+        "reviewer_collaborator_alias": "local"
+      }
+    ]
+  },
+  "status": "ACTIVE"
+}
+
+>>> musterr [CLI] clean-room-assets get cr NOTEBOOK_FILE missing
+Error: Asset missing does not exist in clean room cr
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/missing"
+}

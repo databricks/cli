@@ -34,3 +34,6 @@ Error: expected to have Name of the connection
 
 >>> musterr [CLI] connections delete
 Error: expected to have The name of the connection to be deleted
+
+>>> print_requests.py --get //unity-catalog/connections \
+    &> out.prompt-requests.[SDK].txt

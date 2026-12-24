@@ -1,0 +1,6 @@
+create_policy() {
+    $CLI serverless-compute-service create-compute-policy --display-name "$1" \
+        --json '{"allowed_compute_products": {"automated": {}}}' > LOG.create
+    POLICY_ID=$(jq -r .compute_policy_id LOG.create)
+    rm -f "$OUT_REQUESTS"
+}

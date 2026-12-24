@@ -1,5 +1,3 @@
-
->>> print_requests.py --get //unity-catalog/connections
 {
   "method": "GET",
   "path": "/api/2.1/unity-catalog/connections"

@@ -6,7 +6,7 @@ Created model_serving_endpoints.test_endpoint
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] serving-endpoints get [ENDPOINT_ID]
+>>> [CLI] serving-endpoints get "[ENDPOINT_ID]" | jq '.config'
 {
   "served_entities": [
     {
@@ -32,11 +32,11 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> update_file.py databricks.yml value: my-team-one value: my-team-two
+>>> update_file.py databricks.yml "value: my-team-one" "value: my-team-two"
 
->>> update_file.py databricks.yml catalog_name: "first-inference-catalog" catalog_name: "second-inference-catalog"
+>>> update_file.py databricks.yml 'catalog_name: "first-inference-catalog"' 'catalog_name: "second-inference-catalog"'
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
@@ -100,7 +100,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] serving-endpoints get [ENDPOINT_ID]
+>>> [CLI] serving-endpoints get "[ENDPOINT_ID]" | jq '.config'
 {
   "served_entities": [
     {

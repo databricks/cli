@@ -1,7 +1,7 @@
 
 === A new install for two agents: CHANGED per service and agent. GitHub sign-in was not checked
 
->>> [CLI] aitools mcp add --profile logfood --names system.ai.genie_one_mcp,system.ai.github --agents claude-code,codex --output json
+>>> [CLI] aitools mcp add --profile logfood --names system.ai.genie_one_mcp,system.ai.github --agents claude-code,codex --output json >> LOG.command
 {
   "calling_agent": "TYPE_UNSPECIFIED",
   "operation": "ADD",
@@ -34,7 +34,7 @@
 
 === The same servers again are re-asserted: UNCHANGED
 
->>> [CLI] aitools mcp add --profile logfood --names system.ai.genie_one_mcp,system.ai.github --agents claude-code,codex --output json
+>>> [CLI] aitools mcp add --profile logfood --names system.ai.genie_one_mcp,system.ai.github --agents claude-code,codex --output json >> LOG.command
 {
   "calling_agent": "TYPE_UNSPECIFIED",
   "operation": "ADD",
@@ -67,7 +67,7 @@
 
 === An agent config that does not parse fails that agent only: FAILED with AGENT_CONFIG_INVALID
 
->>> musterr [CLI] aitools mcp add --profile logfood --names system.ai.genie_one_mcp --agents claude-code,codex --output json
+>>> musterr [CLI] aitools mcp add --profile logfood --names system.ai.genie_one_mcp --agents claude-code,codex --output json >> LOG.command
 {
   "calling_agent": "TYPE_UNSPECIFIED",
   "operation": "ADD",

@@ -1,5 +1,5 @@
 
->>> [CLI] table-constraints create --json {"full_name_arg": "main.default.trips", "constraint": {"primary_key_constraint": {"name": "trips_pk", "child_columns": ["id"]}}}
+>>> [CLI] table-constraints create --json '{"full_name_arg": "main.default.trips", "constraint": {"primary_key_constraint": {"name": "trips_pk", "child_columns": ["id"]}}}'
 {
   "primary_key_constraint": {
     "child_columns": [

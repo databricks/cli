@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: Path (relative/root/files) doesn't start with '/' (400 INVALID_PARAMETER_VALUE)
 
 Endpoint: GET [DATABRICKS_URL]/api/2.0/workspace/get-status?path=relative%2Froot%2Ffiles

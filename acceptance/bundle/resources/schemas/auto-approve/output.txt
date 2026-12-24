@@ -13,7 +13,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Assert the schema is created
 
->>> [CLI] schemas get main.test-schema-[UNIQUE_NAME]
+>>> [CLI] schemas get "main.test-schema-[UNIQUE_NAME]" | jq "{full_name, comment}"
 {
   "full_name": "main.test-schema-[UNIQUE_NAME]",
   "comment": "This schema was created from DABs"
@@ -25,7 +25,7 @@ Warning: The "development" property of pipelines is deprecated. Use "mode: devel
   in databricks.yml:14:20
 
 
->>> [CLI] pipelines get [UUID]
+>>> [CLI] pipelines get "[UUID]" | nostamp| jq "{spec}"
 {
   "spec": {
     "catalog": "main",
@@ -53,12 +53,12 @@ Warning: The "development" property of pipelines is deprecated. Use "mode: devel
      schema has some data in it and deletion will fail unless the generated
      terraform configuration has force_destroy set to true.
 
->>> [CLI] volumes create main test-schema-[UNIQUE_NAME] test-volume-[UNIQUE_NAME] MANAGED
+>>> [CLI] volumes create "main" "test-schema-[UNIQUE_NAME]" "test-volume-[UNIQUE_NAME]" MANAGED | jq "{full_name}"
 {
   "full_name": "main.test-schema-[UNIQUE_NAME].test-volume-[UNIQUE_NAME]"
 }
 
->>> [CLI] fs cp test-file-[UNIQUE_NAME].txt dbfs:/Volumes/main/test-schema-[UNIQUE_NAME]/test-volume-[UNIQUE_NAME]
+>>> [CLI] fs cp "test-file-[UNIQUE_NAME].txt" "dbfs:/Volumes/main/test-schema-[UNIQUE_NAME]/test-volume-[UNIQUE_NAME]"
 test-file-[UNIQUE_NAME].txt -> dbfs:/Volumes/main/test-schema-[UNIQUE_NAME]/test-volume-[UNIQUE_NAME]/test-file-[UNIQUE_NAME].txt
 
 === Remove the UC schema from the resource configuration.
@@ -105,5 +105,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 2 deleted
 
 === Assert the schema is deleted
+
+>>> musterr [CLI] schemas get "main.test-schema-[UNIQUE_NAME]" 2>/dev/null
 
 Exit code: 1

@@ -1,10 +1,10 @@
 
->>> [CLI] schemas create feat_test_[UNIQUE_NAME] main -o json
+>>> [CLI] schemas create "feat_test_[UNIQUE_NAME]" main -o json | jq '{full_name}'
 {
   "full_name": "main.feat_test_[UNIQUE_NAME]"
 }
 
->>> create_table.py main.feat_test_[UNIQUE_NAME].source_table
+>>> create_table.py "main.feat_test_[UNIQUE_NAME].source_table"
 Created table main.feat_test_[UNIQUE_NAME].source_table
 Inserted sample data into main.feat_test_[UNIQUE_NAME].source_table
 Table main.feat_test_[UNIQUE_NAME].source_table is now visible (catalog_name=main)

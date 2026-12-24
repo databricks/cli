@@ -1,0 +1,17 @@
+
+>>> [CLI] supervisor-agents delete-example "supervisor-agents/[UUID][0]/examples/[UUID][1]"
+
+>>> musterr [CLI] supervisor-agents delete-example "supervisor-agents/[UUID][0]/examples/[UUID][1]"
+Error: supervisor-agents/[UUID][0]/examples/[UUID][1] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //supervisor-agents
+{
+  "method": "DELETE",
+  "path": "/api/2.1/supervisor-agents/[UUID][0]/examples/[UUID][1]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/supervisor-agents/[UUID][0]/examples/[UUID][1]"
+}

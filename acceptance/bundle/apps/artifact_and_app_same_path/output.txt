@@ -1,6 +1,6 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq -r '.resources.apps.my_app.source_code_path'
 /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/src/app
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq -r '.artifacts.my_artifact.path'
 [TEST_TMP_DIR]/src/app

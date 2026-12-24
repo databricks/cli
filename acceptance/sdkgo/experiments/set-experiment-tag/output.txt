@@ -1,9 +1,10 @@
 
->>> [CLI] experiments set-experiment-tag [ID] team search
+>>> [CLI] experiments set-experiment-tag "[ID]" team search
 
->>> [CLI] experiments set-experiment-tag [ID] team ranking
+>>> [CLI] experiments set-experiment-tag "[ID]" team ranking
 
->>> [CLI] experiments get-experiment [ID]
+>>> [CLI] experiments get-experiment "[ID]" |
+    experiment_tag_fields
 {
   "key": "team",
   "value": "ranking"
