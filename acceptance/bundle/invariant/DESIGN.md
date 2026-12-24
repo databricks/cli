@@ -74,6 +74,8 @@ Measured before the bash suite was removed. Both suites ran this branch's CLI, w
 | All 743 local variants | 107-109s | 18-23s | about 5-6x |
 | Without `job_pydabs_1000_tasks` (736 variants) | 89-90s | 12.8-13.5s | about 7x |
 
+`job_pydabs_1000_tasks` has since left the suites for `TestAccept/bundle/resources/jobs/big_job_1000_tasks`.
+
 ## Follow-ups
 
 - In-process support for paths no invariant exercises: account commands, `--log-file stdout`, and file transfers to the fake storage host (`libs/filer.newTransferClient`). Each needs a test that uses it.

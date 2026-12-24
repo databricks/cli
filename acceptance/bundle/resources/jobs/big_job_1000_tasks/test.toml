@@ -1,0 +1,14 @@
+# Deploy, plan and redeploy at scale: a job above the Jobs API's 100-task page size, created from
+# Python. Moved here from the invariant suites, where every suite had to opt out of it.
+Cloud = true
+Fixtures.wheel = true
+
+# A 1000-task job serializes to ~110 KB, over the 64 KB per-operation state limit the
+# deployment metadata service accepts, so recording it fails the deploy. Raising the limit
+# or splitting the state is a service-side decision.
+EnvMatrix.DMS = [""]
+EnvMatrix.READPLAN = ["", "1"]
+
+Ignore = [
+    "databricks.yml",
+]
