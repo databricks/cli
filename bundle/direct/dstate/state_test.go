@@ -1,6 +1,7 @@
 package dstate
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -22,20 +23,22 @@ func mustFinalize(t *testing.T, db *DeploymentState) {
 }
 
 func TestOpenSaveFinalizeRoundTrip(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
+	forEachWALStore(t, func(t *testing.T, ctx context.Context, _ WALStore) {
+		path := filepath.Join(t.TempDir(), "state.json")
 
-	var db DeploymentState
-	require.NoError(t, db.Open(t.Context(), path, WritingFile, WithRecovery(true), OpenDmsArgs{}))
+		var db DeploymentState
+		require.NoError(t, db.Open(ctx, path, WritingFile, WithRecovery(true), OpenDmsArgs{}))
 
-	require.NoError(t, db.SaveState(t.Context(), "jobs.my_job", "123", map[string]string{"key": "val"}, nil))
-	mustFinalize(t, &db)
+		require.NoError(t, db.SaveState(ctx, "jobs.my_job", "123", map[string]string{"key": "val"}, nil))
+		mustFinalize(t, &db)
 
-	// Re-open and verify persisted data.
-	var db2 DeploymentState
-	require.NoError(t, db2.Open(t.Context(), path, ReadingFile, WithRecovery(false), OpenDmsArgs{}))
-	assert.Equal(t, 1, db2.Data.Serial)
-	assert.Equal(t, "123", db2.GetResourceID("jobs.my_job"))
-	mustFinalize(t, &db2)
+		// Re-open and verify persisted data.
+		var db2 DeploymentState
+		require.NoError(t, db2.Open(ctx, path, ReadingFile, WithRecovery(false), OpenDmsArgs{}))
+		assert.Equal(t, 1, db2.Data.Serial)
+		assert.Equal(t, "123", db2.GetResourceID("jobs.my_job"))
+		mustFinalize(t, &db2)
+	})
 }
 
 func TestFinalizeWithoutResourceWrites(t *testing.T) {
@@ -461,36 +464,42 @@ func TestCLIVersionRecordsLastWriter(t *testing.T) {
 // invariant below: a deploy that commits nothing does not persist a state file,
 // so it must not claim to have written one.
 func TestHeaderOnlyWALDoesNotUpdateCLIVersion(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "state.json")
-	walPath := path + walSuffix
+	forEachWALStore(t, func(t *testing.T, ctx context.Context, store WALStore) {
+		path := filepath.Join(t.TempDir(), "state.json")
+		walPath := path + walSuffix
 
-	seed := `{"state_version":2,"cli_version":"0.1.2","lineage":"test-lineage","serial":1,"state":{}}`
-	require.NoError(t, os.WriteFile(path, []byte(seed), 0o600))
+		seed := `{"state_version":2,"cli_version":"0.1.2","lineage":"test-lineage","serial":1,"state":{}}`
+		require.NoError(t, os.WriteFile(path, []byte(seed), 0o600))
 
-	header := Header{Lineage: "test-lineage", Serial: 2, StateVersion: currentStateVersion, CLIVersion: build.GetInfo().Version}
-	headerLine, err := json.Marshal(header)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(walPath, append(headerLine, '\n'), 0o600))
+		header := Header{Lineage: "test-lineage", Serial: 2, StateVersion: currentStateVersion, CLIVersion: build.GetInfo().Version}
+		headerLine, err := json.Marshal(header)
+		require.NoError(t, err)
+		writeStoreFile(t, store, walPath, string(headerLine)+"\n")
 
-	var recovered DeploymentState
-	require.NoError(t, recovered.Open(t.Context(), path, ReadingFile, WithRecovery(true), OpenDmsArgs{}))
-	assert.Equal(t, "0.1.2", recovered.Data.CLIVersion, "a header-only WAL wrote no state, so the version must not move")
-	assert.Equal(t, 1, recovered.Data.Serial)
-	mustFinalize(t, &recovered)
+		var recovered DeploymentState
+		require.NoError(t, recovered.Open(ctx, path, ReadingFile, WithRecovery(true), OpenDmsArgs{}))
+		assert.Equal(t, "0.1.2", recovered.Data.CLIVersion, "a header-only WAL wrote no state, so the version must not move")
+		assert.Equal(t, 1, recovered.Data.Serial)
+		mustFinalize(t, &recovered)
+	})
 }
 
 func TestHeaderOnlyWALRecoveryDoesNotAdvanceSerial(t *testing.T) {
+	forEachWALStore(t, testHeaderOnlyWALRecoveryDoesNotAdvanceSerial)
+}
+
+func testHeaderOnlyWALRecoveryDoesNotAdvanceSerial(t *testing.T, ctx context.Context, store WALStore) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	walPath := path + walSuffix
 
 	// Commit serial 1 with one resource.
 	var db DeploymentState
-	require.NoError(t, db.Open(t.Context(), path, WritingFile, WithRecovery(true), OpenDmsArgs{}))
-	require.NoError(t, db.SaveState(t.Context(), "jobs.my_job", "123", map[string]string{}, nil))
+	require.NoError(t, db.Open(ctx, path, WritingFile, WithRecovery(true), OpenDmsArgs{}))
+	require.NoError(t, db.SaveState(ctx, "jobs.my_job", "123", map[string]string{}, nil))
 	mustFinalize(t, &db)
 
 	var committed DeploymentState
-	require.NoError(t, committed.Open(t.Context(), path, ReadingFile, WithRecovery(false), OpenDmsArgs{}))
+	require.NoError(t, committed.Open(ctx, path, ReadingFile, WithRecovery(false), OpenDmsArgs{}))
 	lineage := committed.Data.Lineage
 	require.Equal(t, 1, committed.Data.Serial)
 	mustFinalize(t, &committed)
@@ -503,13 +512,13 @@ func TestHeaderOnlyWALRecoveryDoesNotAdvanceSerial(t *testing.T) {
 	header := Header{Lineage: lineage, Serial: 2, StateVersion: currentStateVersion}
 	headerLine, err := json.Marshal(header)
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(walPath, append(headerLine, '\n'), 0o600))
+	writeStoreFile(t, store, walPath, string(headerLine)+"\n")
 
 	var recovered DeploymentState
-	require.NoError(t, recovered.Open(t.Context(), path, ReadingFile, WithRecovery(true), OpenDmsArgs{}))
+	require.NoError(t, recovered.Open(ctx, path, ReadingFile, WithRecovery(true), OpenDmsArgs{}))
 	assert.Equal(t, 1, recovered.Data.Serial)
 	assert.Equal(t, "123", recovered.GetResourceID("jobs.my_job"))
-	assert.NoFileExists(t, walPath)
+	assert.False(t, storeHas(t, store, walPath))
 	mustFinalize(t, &recovered)
 }
 
@@ -532,20 +541,24 @@ func TestEmptyFeatureStateAcceptedWithoutFlippingVersion(t *testing.T) {
 }
 
 func TestDeleteState(t *testing.T) {
+	forEachWALStore(t, testDeleteState)
+}
+
+func testDeleteState(t *testing.T, ctx context.Context, _ WALStore) {
 	path := filepath.Join(t.TempDir(), "state.json")
 
 	var db DeploymentState
-	require.NoError(t, db.Open(t.Context(), path, WritingFile, WithRecovery(true), OpenDmsArgs{}))
-	require.NoError(t, db.SaveState(t.Context(), "jobs.my_job", "123", map[string]string{}, nil))
+	require.NoError(t, db.Open(ctx, path, WritingFile, WithRecovery(true), OpenDmsArgs{}))
+	require.NoError(t, db.SaveState(ctx, "jobs.my_job", "123", map[string]string{}, nil))
 	mustFinalize(t, &db)
 
 	var db2 DeploymentState
-	require.NoError(t, db2.Open(t.Context(), path, WritingFile, WithRecovery(true), OpenDmsArgs{}))
-	require.NoError(t, db2.DeleteState(t.Context(), "jobs.my_job", false))
+	require.NoError(t, db2.Open(ctx, path, WritingFile, WithRecovery(true), OpenDmsArgs{}))
+	require.NoError(t, db2.DeleteState(ctx, "jobs.my_job", false))
 	mustFinalize(t, &db2)
 
 	var db3 DeploymentState
-	require.NoError(t, db3.Open(t.Context(), path, ReadingFile, WithRecovery(false), OpenDmsArgs{}))
+	require.NoError(t, db3.Open(ctx, path, ReadingFile, WithRecovery(false), OpenDmsArgs{}))
 	assert.Equal(t, 2, db3.Data.Serial)
 	assert.Empty(t, db3.GetResourceID("jobs.my_job"))
 	mustFinalize(t, &db3)
