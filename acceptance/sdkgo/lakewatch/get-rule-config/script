@@ -1,0 +1,8 @@
+$CLI catalogs create main > LOG.catalog
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakewatch get-rule-config catalogs/main/ruleConfig
+trace musterr $CLI lakewatch get-rule-config catalogs/missing/ruleConfig
+
+title "Recorded requests"
+trace print_requests.py --get //lakewatch
