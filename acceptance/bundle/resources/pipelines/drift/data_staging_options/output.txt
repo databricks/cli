@@ -8,6 +8,7 @@ Created pipelines.explicit_staging
 Created pipelines.implicit_staging
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Continuous pipeline implicit_staging is running update [UUID][0]: [DATABRICKS_URL]/pipelines/[UUID][1]/updates/[UUID][0]
 
 === Plan is a no-op: the backend-filled data_staging_options is a default, not drift
 
@@ -29,7 +30,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
         "remote": {
           "catalog_name": "my_catalog",
           "schema_name": "my_schema",
-          "volume_name": "__databricks_ingestion_gateway_staging_data-[UUID]"
+          "volume_name": "__databricks_ingestion_gateway_staging_data-[UUID][1]"
         }
       }
     }
@@ -80,7 +81,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
         "remote": {
           "catalog_name": "my_catalog",
           "schema_name": "my_schema",
-          "volume_name": "__databricks_ingestion_gateway_staging_data-[UUID]"
+          "volume_name": "__databricks_ingestion_gateway_staging_data-[UUID][1]"
         }
       }
     }

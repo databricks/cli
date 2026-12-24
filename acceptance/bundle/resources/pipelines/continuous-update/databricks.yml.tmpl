@@ -1,0 +1,18 @@
+bundle:
+  name: acc-$UNIQUE_NAME
+
+resources:
+  pipelines:
+    continuous_pipeline:
+      name: test-continuous-$UNIQUE_NAME
+      continuous: true
+      configuration:
+        version: "1"
+      libraries:
+        - file:
+            path: "./foo.py"
+    triggered_pipeline:
+      name: test-triggered-$UNIQUE_NAME
+      libraries:
+        - file:
+            path: "./foo.py"

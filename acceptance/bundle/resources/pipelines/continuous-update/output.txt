@@ -1,0 +1,43 @@
+
+=== Creating a continuous pipeline starts an update
+
+>>> [CLI] bundle deploy
+Bundle "acc-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/acc-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/acc-[UNIQUE_NAME]/default/files...
+Created pipelines.continuous_pipeline
+Created pipelines.triggered_pipeline
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Continuous pipeline continuous_pipeline is running update [UUID][0]: [DATABRICKS_URL]/pipelines/[UUID][1]/updates/[UUID][0]
+
+=== Changing a continuous pipeline restarts its update
+
+>>> update_file.py databricks.yml 'version: "1"' 'version: "2"'
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/acc-[UNIQUE_NAME]/default/files...
+Updated pipelines.continuous_pipeline
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+Continuous pipeline continuous_pipeline is running update [UUID][2]: [DATABRICKS_URL]/pipelines/[UUID][1]/updates/[UUID][2]
+
+=== A deploy that changes nothing starts no update
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/acc-[UNIQUE_NAME]/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.pipelines.continuous_pipeline
+  delete resources.pipelines.triggered_pipeline
+
+This action will result in the deletion of the following Lakeflow Spark Declarative Pipelines along with the
+Streaming Tables (STs) and Materialized Views (MVs) managed by them. Set 'cascade_on_destroy: false' on a pipeline to retain datasets on pipeline deletion:
+  delete resources.pipelines.continuous_pipeline
+  delete resources.pipelines.triggered_pipeline
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/acc-[UNIQUE_NAME]/default
+
+Destroy: 2 deleted

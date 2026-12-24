@@ -1,0 +1,14 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+touch foo.py
+
+title "Creating a continuous pipeline starts an update"
+trace $CLI bundle deploy
+
+title "Changing a continuous pipeline restarts its update"
+trace update_file.py databricks.yml 'version: "1"' 'version: "2"'
+trace $CLI bundle deploy
+
+title "A deploy that changes nothing starts no update"
+trace $CLI bundle deploy
+
+trace $CLI bundle destroy --auto-approve

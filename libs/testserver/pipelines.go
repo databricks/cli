@@ -148,6 +148,9 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	r.EffectivePublishingMode = pipelines.PublishingModeDefaultPublishingMode
 
 	setSpecDefaults(&spec, pipelineId)
+	if spec.Continuous { //nolint:staticcheck // SA1019: the fake mirrors the deprecated continuous field
+		s.startContinuousUpdate(&r)
+	}
 	s.Pipelines[pipelineId] = r
 
 	return Response{
@@ -253,9 +256,26 @@ func (s *FakeWorkspace) PipelineUpdate(req Request, pipelineId string) Response 
 		item.RunAs = edit.RunAs
 	}
 	setSpecDefaults(&spec, pipelineId)
+	if spec.Continuous { //nolint:staticcheck // SA1019: the fake mirrors the deprecated continuous field
+		s.startContinuousUpdate(&item)
+	}
 	s.Pipelines[pipelineId] = item
 
 	return Response{}
+}
+
+// startContinuousUpdate mirrors the Pipelines API starting an update when a continuous
+// pipeline is created or edited; on an edit it replaces the active update. Call with s.mu held.
+func (s *FakeWorkspace) startContinuousUpdate(p *pipelines.GetPipelineResponse) {
+	updateId := nextUUID()
+	s.PipelineUpdates[updateId] = pipelines.UpdateInfo{
+		PipelineId: p.PipelineId,
+		UpdateId:   updateId,
+		State:      pipelines.UpdateInfoStateRunning,
+		Cause:      pipelines.UpdateInfoCauseApiCall,
+	}
+	p.LatestUpdates = []pipelines.UpdateStateInfo{{UpdateId: updateId, State: pipelines.UpdateStateInfoStateRunning}}
+	p.State = pipelines.PipelineStateRunning
 }
 
 func (s *FakeWorkspace) PipelineStartUpdate(req Request, pipelineId string) Response {

@@ -1,0 +1,5 @@
+# Local only: in a real workspace the continuous update of an empty pipeline fails within
+# seconds, so whether deploy reports it as running depends on timing.
+Cloud = false
+Ignore = ["foo.py"]
+RecordRequests = false
