@@ -70,7 +70,7 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 		// below and never renamed into place, so these are the only on-disk copies to clean up.
 		defer func() {
 			_ = os.Remove(tempStatePath)
-			_ = os.Remove(tempStatePath + ".wal")
+			dstate.RemoveWAL(ctx, tempStatePath)
 		}()
 	}
 	if hasWarnings {
@@ -238,7 +238,7 @@ func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migr
 	// Clean up any leftovers from a crashed previous run so UpgradeToWrite
 	// (which opens the .wal with O_EXCL) succeeds.
 	_ = os.Remove(tempStatePath)
-	_ = os.Remove(tempStatePath + ".wal")
+	dstate.RemoveWAL(ctx, tempStatePath)
 
 	// SecretScopeFixups and the direct-engine state builder report failures via
 	// logdiag. Run them in an isolated + collecting context so their diagnostics
@@ -292,7 +292,7 @@ func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migr
 		return tempStatePath, false, nil, err
 	}
 
-	if err := stateDB.UpgradeToWrite(); err != nil {
+	if err := stateDB.UpgradeToWrite(ctx); err != nil {
 		return tempStatePath, false, nil, fmt.Errorf("upgrading state for apply: %w", err)
 	}
 

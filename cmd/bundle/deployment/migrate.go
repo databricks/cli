@@ -162,7 +162,7 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 			return err
 		}
 
-		if err := stateDB.UpgradeToWrite(); err != nil {
+		if err := stateDB.UpgradeToWrite(ctx); err != nil {
 			return fmt.Errorf("upgrading state for apply: %w", err)
 		}
 

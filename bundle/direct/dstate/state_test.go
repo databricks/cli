@@ -47,8 +47,8 @@ func TestFinalizeWithoutResourceWrites(t *testing.T) {
 			// A first plan already knows history is enabled, before a state file exists.
 			db.Data.Features = map[string]struct{}{FeatureDeploymentHistoryShadow: {}}
 		}
-		require.NoError(t, db.UpgradeToWrite())
-		require.EqualError(t, db.UpgradeToWrite(), "internal error: DeploymentState is already open for write")
+		require.NoError(t, db.UpgradeToWrite(t.Context()))
+		require.EqualError(t, db.UpgradeToWrite(t.Context()), "internal error: DeploymentState is already open for write")
 		mustFinalize(t, &db)
 
 		if mode == WritingFile {
@@ -80,7 +80,7 @@ func TestFinalizeWithoutResourceWrites(t *testing.T) {
 		// Enabling history on existing state persists the marker, even without resource writes.
 		require.NoError(t, db.Open(t.Context(), path, ReadingFile, WithRecovery(false), OpenDmsArgs{}))
 		db.Data.Features = map[string]struct{}{FeatureDeploymentHistoryShadow: {}}
-		require.NoError(t, db.UpgradeToWrite())
+		require.NoError(t, db.UpgradeToWrite(t.Context()))
 		mustFinalize(t, &db)
 		require.NoError(t, db.Open(t.Context(), path, ReadingFile, WithRecovery(false), OpenDmsArgs{}))
 		assert.Equal(t, 3, db.Data.Serial)
@@ -143,7 +143,7 @@ func TestAdoptionProvenanceFeature(test *testing.T) {
 			_, hasFeature := db.StateFeatures()[FeatureAdoptionProvenance]
 			assert.Equal(test, testCase.history && !testCase.noFence, hasFeature)
 			require.NoError(test, assertNoUnsupportedFeatures(db.StateFeatures()))
-			require.NoError(test, db.UpgradeToWrite())
+			require.NoError(test, db.UpgradeToWrite(test.Context()))
 			if !testCase.history {
 				require.NoError(test, db.SaveState(test.Context(), "resources.schemas.foo", "main.foo", map[string]string{"name": "foo"}, nil))
 			}
@@ -568,7 +568,7 @@ func TestGetOrInitLineageReadableBeforeWriteAndPersisted(t *testing.T) {
 
 	// Upgrading to write reuses the same lineage (it goes into the WAL header),
 	// and a write makes it durable.
-	require.NoError(t, db.UpgradeToWrite())
+	require.NoError(t, db.UpgradeToWrite(t.Context()))
 	require.NoError(t, db.SaveState(t.Context(), "jobs.my_job", "123", map[string]string{}, nil))
 	mustFinalize(t, &db)
 
