@@ -1,8 +1,12 @@
 
-=== Object-valued item data
+=== An invalid item rejects the entire batch
 
->>> [CLI] agent-kit append-session-items "session-stores/support/sessions/chat" --json "{"items":[{"data":{"role":"user","content":"I prefer green tea."}},{"data":{"role":"assistant","content":"Got it."}}]}" \
-    &> out.items.[SDK].txt
+>>> musterr [CLI] agent-kit append-session-items "session-stores/support/sessions/chat" \
+    --json '{"items":[{"data":[]},{"data":null}]}'
+Error: Each item must have data.
+[]
+
+=== Object-valued item data
 
 === An empty array survives normalization
 

@@ -1,10 +1,15 @@
 setup_session
 rm -f "$OUT_REQUESTS"
 
+title "An invalid item rejects the entire batch"
+trace musterr $CLI agent-kit append-session-items "$CHAT" \
+    --json '{"items":[{"data":[]},{"data":null}]}'
+$CLI agent-kit list-session-items "$CHAT" | session_item_fields
+
 title "Object-valued item data"
-# KD-29: The classic SDK sends null for each object in item data.
+# KD-29: The server rejects the nulls the classic SDK sends for objects.
 # KD-48: The modular command sends content before role, as the response shows.
-trace $CLI agent-kit append-session-items "$CHAT" --json "$ITEMS" \
+trace_fails_on_legacy $CLI agent-kit append-session-items "$CHAT" --json "$ITEMS" \
     &> out.items.$DATABRICKS_CLI_GO_SDK.txt
 
 title "An empty array survives normalization"

@@ -12,6 +12,22 @@ READ_GRANT='{"principal":'"$READER"',"permission":"READ"}'
 WRITE_GRANT='{"principal":'"$WRITER"',"permission":"WRITE"}'
 REVOKE_READER='{"principal":'"$READER"'}'
 
+permission_fields() {
+    jq 'map({name: .principal.name, permission} | with_entries(select(.value != null)))'
+}
+
+session_item_fields() {
+    jq 'map({item_id, data} | with_entries(select(.value != null)))'
+}
+
+session_fields() {
+    jq '{session_id, root_session_id} | with_entries(select(.value != null))'
+}
+
+memory_fields() {
+    jq '[.[].content]'
+}
+
 setup_memory_store() {
     $CLI agent-kit create-memory-store preferences --description Drinks > LOG.memory-store
 }
@@ -26,7 +42,7 @@ setup_memories() {
     setup_memory
     MSYS_NO_PATHCONV=1 $CLI agent-kit create-memory "$MEMORIES" alice /drinks/iced \
         --content "Iced tea" --description "Favorite tea" > LOG.iced
-    MSYS_NO_PATHCONV=1 $CLI agent-kit create-memory "$MEMORIES" alice /foods/cake \
+    MSYS_NO_PATHCONV=1 $CLI agent-kit create-memory "$MEMORIES" alice /drinks-menu/cake \
         --content "Tea cake" > LOG.cake
     MSYS_NO_PATHCONV=1 $CLI agent-kit create-memory "$MEMORIES" bob /drinks/tea \
         --content "Black tea" > LOG.bob

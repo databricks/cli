@@ -226,6 +226,7 @@ func grantAgentPermission(req Request) any {
 	if err != nil {
 		return *err
 	}
+	// Memory store grants are additive. The fake assumes the same for session stores.
 	if permissions.grants[grant.Principal] != agentkit.PermissionLevelWrite {
 		permissions.grants[grant.Principal] = grant.Permission
 	}

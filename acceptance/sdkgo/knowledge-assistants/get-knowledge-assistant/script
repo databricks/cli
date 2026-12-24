@@ -1,0 +1,9 @@
+setup_assistant
+rm -f "$OUT_REQUESTS"
+
+trace $CLI knowledge-assistants get-knowledge-assistant "$ASSISTANT"
+trace musterr $CLI knowledge-assistants get-knowledge-assistant \
+    "knowledge-assistants/$MISSING_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //knowledge-assistants

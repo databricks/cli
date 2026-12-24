@@ -267,7 +267,7 @@ func (s *agentSession) appendItems(req Request) any {
 	}
 	now := nowTime()
 	for i, item := range input.Items {
-		if len(item.Data) == 0 {
+		if len(item.Data) == 0 || string(item.Data) == "null" {
 			return agentInvalid("Each item must have data.")
 		}
 		input.Items[i].ItemId = nextUUID()

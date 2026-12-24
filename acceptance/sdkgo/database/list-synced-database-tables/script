@@ -1,0 +1,14 @@
+$CLI database create-database-instance inventory --no-wait --capacity CU_2 > LOG.other
+$CLI database create-synced-database-table --json "$SYNCED_TABLE" > LOG.items
+$CLI database create-synced-database-table main.public.stock \
+    --database-instance-name inventory --logical-database-name stock > LOG.stock
+$CLI database create-database-catalog online orders sales > LOG.catalog
+$CLI database create-synced-database-table online.public.returns > LOG.returns
+rm -f "$OUT_REQUESTS"
+
+trace $CLI database list-synced-database-tables orders
+trace $CLI database list-synced-database-tables orders --page-size 1 -o json
+trace musterr $CLI database list-synced-database-tables orders --page-token bad
+
+title "Recorded requests"
+trace print_requests.py --get //database

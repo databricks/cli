@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/shellquote"
@@ -94,9 +95,9 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 		ctx := cmd.Context()
 
 		if stateDesc.Lineage == "" {
-			cmdio.LogString(ctx, `Error: This command migrates the existing Terraform state file (terraform.tfstate) to a direct deployment state file (resources.json). However, no existing local or remote state was found.
-
-New bundles use the direct engine automatically, no migration is needed.`)
+			d := diag.Errorf("This command migrates the existing Terraform state file (terraform.tfstate) to a direct deployment state file (resources.json). However, no existing local or remote state was found.")[0]
+			d.Detail = "New bundles use the direct engine automatically, no migration is needed."
+			logdiag.LogDiag(ctx, d)
 			return root.ErrAlreadyPrinted
 		}
 
