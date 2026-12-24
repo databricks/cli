@@ -76,7 +76,7 @@ def names(expr):
             binders = [b for b in binders if b[1] <= depth]
         if kind != "id":
             continue
-        if prev in (".", "..") and glued:
+        if prev == "." and glued:
             if nxt == "(" and tok in check.MACROS and i + 2 < len(toks) and toks[i + 2][0] == "id":
                 binders.append((toks[i + 2][1], depth + 1))
             continue
@@ -91,6 +91,28 @@ def names(expr):
             continue
         roots.add(tok)
     return roots, calls
+
+
+def context_misuse(expr, in_rule):
+    """The uses of the keywords value and parent (check.CONTEXT) that the language rejects: as the name
+    of a macro variable, and, outside a rule, at all (a let or a function is on no field)."""
+    try:
+        toks = check.tokenize(expr)
+    except check.ParseError:
+        return []
+    out = []
+    for i, (kind, tok, glued) in enumerate(toks):
+        if kind != "id" or tok not in check.CONTEXT:
+            continue
+        prev = toks[i - 1][1] if i else None
+        nxt = toks[i + 1][1] if i + 1 < len(toks) else None
+        if prev == "." and glued or nxt == ":" and prev in ("{", ","):
+            continue  # a field named value (variables.*.value, a tag's value) or the key of a map literal
+        if i >= 2 and toks[i - 1][1] == "(" and toks[i - 2][1] in check.MACROS:
+            out.append(f"{tok} is a keyword and cannot name a macro variable")
+        elif not in_rule:
+            out.append(f"{tok} is the field of a rule; a let or a function is on no field")
+    return out
 
 
 def definitions(src):
@@ -165,6 +187,8 @@ def lint(path, expected_go=None):
         findings.append((line, text))
 
     ok, known = check.statuses(src)
+    for word in sorted(ROOTS & check.CONTEXT):
+        report(0, f"keyword: {word} is a root of the config and a keyword of the language")
     defs = definitions(src)
     let_names = {d[0] for d in defs if d[4] == "let"}
     # a let may be a path (sync.root): its first name is a root that the let defines
@@ -195,6 +219,8 @@ def lint(path, expected_go=None):
             if found and not reports:
                 report(line, f"annotation: {name} on a {kind} rule that has no message")
         for expr in expressions(kind, text):
+            for why in context_misuse(expr, True):
+                report(line, f"keyword: {why}")
             roots, calls = names(expr)
             used |= roots | calls
             for r in sorted(roots - allowed):
@@ -202,6 +228,11 @@ def lint(path, expected_go=None):
     for name, line, params, body, what in defs:
         if not ok.get(name, True):
             report(line, f"executable: {what} {name} does not parse, or rests on a let or a function that does not")
+        for word in [name, *params]:
+            if word in check.CONTEXT:
+                report(line, f"keyword: {word} is a keyword and cannot name a {what} or a parameter")
+        for why in context_misuse(body, False):
+            report(line, f"keyword: {why} ({what} {name})")
         roots, calls = names(body)
         used |= {x for x in roots | calls if x != name}
         for r in sorted(roots - allowed - set(params)):

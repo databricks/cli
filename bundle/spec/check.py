@@ -37,13 +37,16 @@ BUILTINS = set(
     valid_glob latest_wheels script_exit defs file_resources parse byte_len content_type is_os_abs os loc path_of""".split()
 )
 MACROS = {"all", "exists", "exists_one", "filter", "map", "flat_map", "closure"}
-NAMES = {"res", "key", "group", "task", "field", "each", "true", "false", "absent", "null"}
+# value and parent are the context names of the field a rule is on: its own value, and parent.x a field
+# next to it. They are keywords: no root of the config, let, parameter or macro variable has either name.
+CONTEXT = {"value", "parent"}
+NAMES = {"res", "key", "group", "task", "field", "each", "true", "false", "absent", "null"} | CONTEXT
 
 TOKEN_RE = re.compile(
     r"""\s*(?:
       (?P<str>"[^"]*")
     | (?P<num>\d+(?:\.\d+)?)
-    | (?P<op>\|\||&&|==|!=|<=|>=|\?\?|\.\.|@userconfig|@resolved|[-+*/<>!?:.,()\[\]{}])
+    | (?P<op>\|\||&&|==|!=|<=|>=|\?\?|@userconfig|@resolved|[-+*/<>!?:.,()\[\]{}])
     | (?P<id>[A-Za-z_][A-Za-z0-9_]*)
     )""",
     re.VERBOSE,
@@ -194,19 +197,14 @@ class Parser:
                         break
                     self.eat()
             self.eat("}")
-        elif p == "..":
+        elif p == "value":
             self.eat()
-            if self.kind() != "id":
-                raise ParseError("sibling name")
+        elif p == "parent":
             self.eat()
-        elif p == ".":
-            # this value; ".x" = field x of this value; ".all(v, e)" = macro on this value
-            nxt = self.t[self.i + 1] if self.i + 1 < len(self.t) else None
-            if nxt and nxt[0] == "id" and nxt[2] and self.peek(2) == "(":
-                return  # leave "." for postfix(): implicit this, then .macro(...)
+            if self.peek() != "." or self.i + 1 >= len(self.t) or self.t[self.i + 1][0] != "id" or not self.t[self.i + 1][2]:
+                raise ParseError("parent needs a field: parent.name")
             self.eat()
-            if self.kind() == "id" and self.t[self.i][2]:
-                self.eat()
+            self.eat()
         elif k == "id":
             name = self.eat()
             if self.peek() == "(":

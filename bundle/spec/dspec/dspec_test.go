@@ -28,11 +28,15 @@ func TestParseExprAcceptsAndRejects(t *testing.T) {
 		{"index wildcard", "tasks[*].task_key", true},
 		{"index", `targets[bundle.target].default == true`, true},
 		{"accessor", "bundle.compute_id@userconfig", true},
-		{"sibling", "..catalog_name@resolved", true},
-		{"this field", ".task_key", true},
-		{"this macro", ".all(p, p.level == 1)", true},
-		{"this alone", ". in keys(targets)", true},
-		{"map literal", `{default: .}`, true},
+		{"sibling", "parent.catalog_name@resolved", true},
+		{"this field", "value.task_key", true},
+		{"field named value", "value.value", true},
+		{"this macro", "value.all(p, p.level == 1)", true},
+		{"this alone", "value in keys(targets)", true},
+		{"old this", ". in keys(targets)", false},
+		{"old sibling", "..catalog_name", false},
+		{"map literal", `{default: value}`, true},
+		{"map key named value", `{key: k, value: value}`, true},
 		{"empty map", `{}`, true},
 		{"list literal", `["a", "b"]`, true},
 		{"in operator", `x in ["a"]`, true},
@@ -46,7 +50,8 @@ func TestParseExprAcceptsAndRejects(t *testing.T) {
 		{"unterminated string", `"abc`, false},
 		{"empty", "  ", false},
 		{"trailing operator", "a ==", false},
-		{"sibling without name", "..(x)", false},
+		{"sibling without name", "parent(x)", false},
+		{"parent alone", "parent", false},
 		{"unclosed paren", "(a", false},
 		{"bad map key", "{1: 2}", false},
 	}
@@ -74,7 +79,7 @@ func TestParseExprShape(t *testing.T) {
 	assert.Equal(t, "filter", m.Name)
 	assert.Equal(t, "k", m.Var)
 
-	e, err = ParseExpr(`.all(p, p)`, nil)
+	e, err = ParseExpr(`value.all(p, p)`, nil)
 	require.NoError(t, err)
 	m, ok = e.(*Macro)
 	require.True(t, ok)
@@ -107,11 +112,11 @@ func TestFuncHeader(t *testing.T) {
 // A field header may run over several lines while a {a, b} group is open: the rule below it belongs to
 // the whole header, and the continuation lines are not rule text.
 func TestMultiLineHeader(t *testing.T) {
-	src := "a.x : Str\n  check     is_present(.)   E\n" +
-		"workspace.{host, profile,\n           auth_type,\n           client_id}\n  check     !has_ref(.@userconfig)   W\n"
+	src := "a.x : Str\n  check     is_present(value)   E\n" +
+		"workspace.{host, profile,\n           auth_type,\n           client_id}\n  check     !has_ref(value@userconfig)   W\n"
 	rs := rules(src)
 	require.Len(t, rs, 2)
-	assert.Equal(t, "is_present(.)   E", rs[0].Text, "the continuation of the next header is not text of this rule")
+	assert.Equal(t, "is_present(value)   E", rs[0].Text, "the continuation of the next header is not text of this rule")
 	assert.Equal(t, "workspace.{host, profile, auth_type, client_id}", rs[1].Field)
 	assert.Equal(t, 6, rs[1].Line)
 }
@@ -164,25 +169,25 @@ func TestClassifyAgreesWithCheckPy(t *testing.T) {
 }
 
 func TestMessageAndDetail(t *testing.T) {
-	line := `check !is_present(.)   at res_path(field)   E  Cannot use both   path: none   location: none   Δ21   detail: The key "{key}" is:\n\{"a": 1\}`
+	line := `check !is_present(value)   at res_path(field)   E  Cannot use both   path: none   location: none   Δ21   detail: The key "{key}" is:\n\{"a": 1\}`
 	sev, msg := Severity(line)
 	assert.Equal(t, byte('E'), sev)
 	assert.Equal(t, "Cannot use both", msg)
 	assert.Equal(t, `The key "{key}" is:\n\{"a": 1\}`, Detail(line))
 	assert.True(t, NoPath(line))
 	assert.True(t, NoLocation(line))
-	assert.Equal(t, "check !is_present(.)   at res_path(field)", SplitTail(line))
+	assert.Equal(t, "check !is_present(value)   at res_path(field)", SplitTail(line))
 
 	parts, exprs, err := Template(Detail(line))
 	require.NoError(t, err)
 	assert.Equal(t, []string{`The key "`, "\" is:\n{\"a\": 1}"}, parts)
 	assert.Equal(t, []string{"key"}, exprs)
 
-	assert.Empty(t, Detail(`check is_present(.)   E  no detail here`))
-	assert.Equal(t, "entry", Stop(`check is_present(.)   E  a message   stop: entry`))
-	assert.Equal(t, "a message", messageOf(t, `check is_present(.)   E  a message   stop: user`))
-	assert.Empty(t, Stop(`check is_present(.)   E  a message`))
-	assert.False(t, NoLocation(`check is_present(.)   E  a message   path: none`))
+	assert.Empty(t, Detail(`check is_present(value)   E  no detail here`))
+	assert.Equal(t, "entry", Stop(`check is_present(value)   E  a message   stop: entry`))
+	assert.Equal(t, "a message", messageOf(t, `check is_present(value)   E  a message   stop: user`))
+	assert.Empty(t, Stop(`check is_present(value)   E  a message`))
+	assert.False(t, NoLocation(`check is_present(value)   E  a message   path: none`))
 }
 
 func messageOf(t *testing.T, line string) string {

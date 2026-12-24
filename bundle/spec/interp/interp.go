@@ -471,7 +471,7 @@ func phaseOf(r dspec.Rule, inInput bool, header string) phase {
 		// the cluster override is of Initialize (Go OverrideCompute); the target selection gives the
 		// field its input only
 		return phasePost
-	case selectFields[header] || pre && textHasAny(r.Text, "merge(.", "tgt", "target_name", "bundle.target"):
+	case selectFields[header] || pre && textHasAny(r.Text, "merge(value", "tgt", "target_name", "bundle.target"):
 		return phaseSelect
 	case pre:
 		return phaseLoad

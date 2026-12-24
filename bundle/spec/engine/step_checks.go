@@ -164,7 +164,7 @@ func (s *state) stepSecretValues() {
 		case segs[0].Key == "var":
 			rule := stepRule("secrets.*.value#check#3")
 			s.report(rule, diag.Error, "Variable used for secret value must not have a default value", Pos{}, path...)
-			holes["segments(.@userconfig)[1]"] = name
+			holes["segments(value@userconfig)[1]"] = name
 			s.detail(rule.detail(holes))
 			// the place of the default comes first
 			d := &s.diags[len(s.diags)-1]
@@ -233,7 +233,7 @@ func (s *state) stepAppSources() {
 				if o := all[other]; other != k && o != nil && o.SourceCodePath == app.SourceCodePath {
 					rule := stepRule("apps.*#check#3")
 					s.report(rule, diag.Error, "Duplicate app source code path", Pos{}, "resources", "apps", k)
-					holes["keys(resources.apps).filter(k, k != key && resources.apps[k].source_code_path == .source_code_path)[0]"] = other
+					holes["keys(resources.apps).filter(k, k != key && resources.apps[k].source_code_path == value.source_code_path)[0]"] = other
 					s.detail(rule.detail(holes))
 					break
 				}

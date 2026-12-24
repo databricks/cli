@@ -7,14 +7,14 @@
 ```
 <field path> : <type>
   alias     <path>                     [severity note]
-  input     <expr>                      value before defaults and resolution; `.` and all paths are as written
+  input     <expr>                      value before defaults and resolution; `value` and all paths are as written
   default   <expr>   [when <expr>]
   fill      <expr>   [when <expr>]      expr yields a map or a keyed list; missing entries are added
-  rewrite   <expr>   [when <expr>]      `.` is the resolved value
+  rewrite   <expr>   [when <expr>]      `value` is the resolved value
   drop               when <expr>
   managed   <expr>   [when <expr>]  [E|W note] the CLI value wins; a user value is reported when the rule has a severity
   check     <expr>   [when <expr>]  [at <expr>]   E|W|R note  [detail: text]     the clauses stand before the severity
-  expand    <expr>   [when <expr>]      list only: the list that replaces `.` before the rules of its elements run
+  expand    <expr>   [when <expr>]      list only: the list that replaces `value` before the rules of its elements run
 
 let <name> = <expr>
 ```
@@ -50,21 +50,21 @@ let <name> = <expr>
   step claims it, it is not in `uncovered.txt`, and the generator counts it apart. `deferred: skip` is
   about a value (one that holds a reference to a resource is not known yet), not about a phase.
 - A message may hold `{expr}` holes. Each hole is an expression in the rule's own context (the field,
-  `.`, the key and the sibling paths of the rule), and its value is written as text, as a reference
+  `value`, the key and the `parent.x` paths of the rule), and its value is written as text, as a reference
   writes a scalar: a string as it is, a bool or a number as its literal. The hole is evaluated only
   when the rule fires. A hole that does not parse is a lint error, like a rule that does not. Example:
   `E no such target. Available targets: {keys(targets)}` (a list is not a scalar: write the
   text with `join`).
 - A `check` whose expression is a list reports once per element; `each` is the element in the
   message. An empty list holds. An element that is a value of the field (one of its elements or
-  fields, at any depth: `.map(f, f.source).filter(...)`) is reported at its own path, as Go reports
-  the value it visits; so is a value of `.@resolved` or `.@userconfig` (an element of a list before its
+  fields, at any depth: `value.map(f, f.source).filter(...)`) is reported at its own path, as Go reports
+  the value it visits; so is a value of `value@resolved` or `value@userconfig` (an element of a list before its
   expansion); any other element (a name, a computed value) at the field of the rule. The required fields of a map are reported this way,
   at the map, as Go does: `check ...filter(f, ...)   W  required field "{each}" is not set`.
 - `check ... at <expr>`: the check is reported at the paths the expression gives, a path as text or a list of
   them, where it would be reported at its field (or at an element, for a list check; `each` is known in the
   clause). Go gives some diagnostics several paths: every place of a key that is defined twice, every resource of
-  a file. An element of the list that is a value of the field (one of its elements, as a `filter` of `.` gives
+  a file. An element of the list that is a value of the field (one of its elements, as a `filter` of `value` gives
   them) stands for its own path. The location of the diagnostic is that of the value at the first path. The clause is the text after the
   last ` at ` (spaces on both sides) before the severity; the builtin `at(path)` is a call and is no clause.
 - `alias <old> [when <expr>]  [both: old]  [W message]`: the when clause is of the report, the old name is folded in
@@ -111,10 +111,10 @@ parent of their field. A `fill` does, when it has an entry to add (below).
   (Go: `if w.Tags == nil { w.Tags = &sql.EndpointTags{} }`, apply_presets.go:322-325). A map key or a list
   element that a `*` or `[*]` of the header stands for is never made: a resource written with no value stays
   absent (Go skips a nil resource, apply_presets.go:55-61). A `fill` with nothing to add, or whose guard does
-  not hold, makes nothing: `when is_present(.)` is how a rule says "only where the field is written"
+  not hold, makes nothing: `when is_present(value)` is how a rule says "only where the field is written"
   (`workload_type.clients`).
-- A `check` runs on an absent field too (`bundle.name  check is_present(.)` must). A check that is about a
-  written value says so: `check ... when is_present(.)`.
+- A `check` runs on an absent field too (`bundle.name  check is_present(value)` must). A check that is about a
+  written value says so: `check ... when is_present(value)`.
 - The fields of a target (`targets.**`) are input only: they are merged into the tree (L9) and dropped
   (L10). They get no default, their references are not resolved there and they have no rewrite; the
   fields they are merged into do. Go selects and merges the target before any reference is resolved.
@@ -136,10 +136,10 @@ writes is not seen by a load check.
 - `keys(F)` and `len(F)` read the final value of F like any other read: a map or a list is final when
   its children are, so a key that a `drop` removes is not counted and a key that a rule adds is. There
   is no separate key-set read. (The targets need none: their fields are input only.)
-- A rule does not read its own field by its path; it reads `.`. In a `default` or `fill` (body and
-  guard) `.` is the input value, in `rewrite` and `drop` the resolved value, in `check` the final value.
+- A rule does not read its own field by its path; it reads `value`. In a `default` or `fill` (body and
+  guard) `value` is the input value, in `rewrite` and `drop` the resolved value, in `check` the final value.
   A read of the own field by path is a cycle (spec §13), and is reported as one. `F@resolved` of
-  the own field in a rewrite is `.`.
+  the own field in a rewrite is `value`.
 - A rule of the load that rewrites the value of a file before the files are merged (the shorthand of a target
   variable, L8) reads the paths of that file: Go runs it on the file alone.
 - In an `input` rule every path is read as written. A managed field is the exception: it has no
@@ -149,13 +149,13 @@ writes is not seen by a load check.
   `resources.apps.*.source_code_path` is the source code path of every app that has one.
 - A function argument that is a path (a name, or a field or an element of one) is passed as the path:
   the body reads its fields, and their accessors, as it reads any path. `has_compute(task)` reads
-  `task.new_cluster@userconfig`, and does not need the final value of the whole task. `.` and any
+  `task.new_cluster@userconfig`, and does not need the final value of the whole task. `value` and any
   other expression are passed as their value.
 - `F@userconfig` after the load is the input of F: the value the files give it after the target merge,
   with its references as written. A value a rule wrote, a default included, has no location and is
   absent. In an `input` rule it is the value of the files before the target merge.
   The value of an `input` rule is the input of its field, whatever the base files wrote there. It is a user
-  value when it comes from a file: the base value (`.`), a value of the target (`tgt.mode`), a merge of the two,
+  value when it comes from a file: the base value (`value`), a value of the target (`tgt.mode`), a merge of the two,
   or a value written under an old name; each keeps the location of the file that wrote it, as Go's merge of the
   target keeps the locations of the target's values (config/root.go MergeTargetOverrides). So a field only the
   target writes has `F@userconfig` (`run_as` written in a target is a section a file wrote). A value the rule
@@ -163,7 +163,7 @@ writes is not seen by a load check.
   and `absent` leaves the field without an input.
   Of a list that an `expand` rule replaced it is the list before the expansion: the elements as the files wrote them.
   `F@resolved` of such a list is the list before the expansion with the references of its strings resolved: the
-  `.` of the `expand` rule. A check of what a file asked for reads it (the `**` warning of a pipeline library).
+  `value` of the `expand` rule. A check of what a file asked for reads it (the `**` warning of a pipeline library).
 - `res` and `task` are paths: `res.git_source` is that field of the enclosing resource, read as any
   path is. `task` is the innermost task (the task of a `for_each_task`, when the field is in one).
 
@@ -174,16 +174,23 @@ CEL-like. No statements, no assignment.
 ```
 literals    "str"  12  1.5  true  false  absent  ENUM_NAME  [a, b]  {k: v}
 paths       bundle.mode   resources.jobs.*   tasks[*].task_key   targets[k].default
-this        .            the field's own value          .x     field x of this value
-sibling     ..x          field x in the same map
+this        value        the field's own value          value.x     field x of this value
+sibling     parent.x     field x in the same map
 context     res  key  group  task       enclosing resource, map key, resource group (jobs, pipelines, ...), enclosing task
 accessors   F@userconfig  F@resolved
 operators   ?:  ??  ||  &&  !  ==  !=  <  <=  >  >=  in  +  -  *  /
 calls       f(a, b)                     f must be a builtin or defined in the FUNCTIONS section
 macros      xs.all(v, e)  xs.exists(v, e)  xs.exists_one(v, e)  xs.filter(v, e)  xs.map(v, e)  xs.flat_map(v, e)
-            `.all(v, e)` etc. apply to this value
+            `value.all(v, e)` etc. apply to this value
 ```
 
+- `value` and `parent` are keywords: `value` is the field's own value (which value is fixed by the kind of the rule:
+  as written in `input`, `default` and `fill`, resolved in `rewrite` and `drop`, final in `check`), `value.x` the
+  field x below it and `value@userconfig` its accessor; `parent.x` is the field x next to it, and `parent` alone does
+  not parse. A field named `value` or `parent` is read after a dot (`value.value` is the field `value` of an app's
+  environment entry, `parent.value` the value of the variable next to a rule on `variables.*.default`). The linter
+  rejects a let, a function, a parameter or a macro variable of either name, and either keyword in a let or a
+  function, which is on no field.
 - `F@userconfig` is the value as a file wrote it. A value a rule wrote has no location (Go's
   `Locations()` is empty for it), so the accessor is absent for it. Go's `bundle/config/validate`
   checks that test a user value (`pipeline_development_deprecated.go:33`) read it this way. An
@@ -216,7 +223,7 @@ A builtin that reads a list, a map or a string reads an absent one as empty, so 
 Reading absent as empty does not make a field: when the empty list of a macro over an absent list is the value of a
 rule (an `rewrite` of a field that is not written, `sync.include`) or of an entry of a map literal, the field or the
 entry stays absent. `matches` reads an absent string as the empty text, so a pattern that the empty text matches
-holds for it: `is_blank(.name)` is true for a name that is not written. Every other builtin
+holds for it: `is_blank(value.name)` is true for a name that is not written. Every other builtin
 and operator passes absent on (`absent + "x"`, `sort(absent)`), and `a ?? b` is how a rule gives a
 value in its place.
 
@@ -287,7 +294,7 @@ Lists, maps and text:
 - `schema(path)` schema facts for a field path as a map: `{type, enum, required, required_fields, optional, sensitive, zero, tf_only}`.
   `optional` is true for a struct field whose JSON tag has `omitempty` or `omitzero` (Go does not send it when empty).
   `required_fields` are the names of the required fields of a map (the generated table of the schema).
-  `path` may be `.` for the current field.
+  `path` may be `value` for the current field.
 - `merge(a, b)` the kernel merge of §4.
 
 Context, references, JSON and effects:
@@ -338,7 +345,7 @@ Added for the content of a file (`read`):
 
 `expand <expr>` on a list field gives the list its elements are taken from. It runs after the input of
 the list (the target merge, the fold of a keyed list) and before any rule of an element: the generated
-elements get the defaults, the rewrites and the checks of an element. `.` is the list with the references
+elements get the defaults, the rewrites and the checks of an element. `value` is the list with the references
 of its strings resolved and nothing else done. A value the expression writes in place of another
 (`merge(a, {path: p})`) keeps the location of the value it replaces (N6), so `file_of` of a generated
 path is the file of the path it came from.
@@ -376,7 +383,7 @@ Effects are builtins that do I/O: `list_by_name`, `cluster_get`, `stat`, `read`,
   poisoned. A rule that wants to continue writes `failed(x) ? fallback : x`.
 - A failure is reported once. A check that tests an effect with `failed` and reports it gives the diagnostic of that
   failure, with Go's text, path and location; the field that holds the failure then gets no `E-effect` error
-  (`variables.*.lookup`: `check !failed(lookup(.))  E  failed to resolve ..., err: {reason(lookup(.))}`).
+  (`variables.*.lookup`: `check !failed(lookup(value))  E  failed to resolve ..., err: {reason(lookup(value))}`).
 
 ## Precise definitions
 
@@ -407,7 +414,7 @@ A new function goes into the FUNCTIONS section with a definition. It is acceptab
 - it is a general, reusable operation with an example table (string normalization, path math,
   permission level ranking), not a wrapper for one rule's prose.
 
-`run_as_ok(.)`, `validate_app(.)` and the like are prose in disguise and are rejected in review.
+`run_as_ok(value)`, `validate_app(value)` and the like are prose in disguise and are rejected in review.
 
 ## Globs and paths
 

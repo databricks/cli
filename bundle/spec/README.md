@@ -30,9 +30,9 @@ A field has one final value: `rewrite(resolve(default(input)))`. The rules of a 
 step is. They are listed under the field's path (the header), one rule per line:
 
 ```
-jobs.*.max_concurrent_runs : int?
-  default   (presets.jobs_max_concurrent_runs ?? 0) != 0 ? presets.jobs_max_concurrent_runs : 1
-  rewrite   presets.jobs_max_concurrent_runs    when . == 0 && is_present(presets.jobs_max_concurrent_runs)
+jobs.*.max_concurrent_runs
+  default   first_nonzero(presets.jobs_max_concurrent_runs, 1)
+  rewrite   first_nonzero(value, presets.jobs_max_concurrent_runs, 0)
 ```
 
 - `input`, `default`, `fill`, `expand`, `rewrite`, `drop`, `managed` give the value; `check` reports an
@@ -40,9 +40,9 @@ jobs.*.max_concurrent_runs : int?
   `detail:` as the paragraph below it; `alias` names an old name of the field.
 - A rule runs where the parent of its field exists and does not create it. A `fill` that has an entry to
   add is the exception: it makes the blocks its header names above its field (`LANG.md`, "Existence").
-- `.` is the field's own value, `..x` a field next to it, `key` the map key above it. A path such as
-  `presets.tags` reads the final value of that field. There is no rule order: a rule runs when its
-  inputs are known.
+- `value` is the field's own value, `value.x` a field below it, `parent.x` a field next to it, `key` the
+  map key above it. A path such as `presets.tags` reads the final value of that field. There is no rule
+  order: a rule runs when its inputs are known.
 - Lines that start with a clause id (`L2`, `N7`, `X4`) are the contract of the kernel: loading, merging
   and reference resolution, which are not written per field. `let` lines (section 11) and functions (section 12) define names
   the rules use.

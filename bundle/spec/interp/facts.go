@@ -40,7 +40,7 @@ func (in *Interp) schemaFacts(c *ctx, arg dspec.Expr) *Value {
 	var p path
 	if _, isThis := arg.(dspec.This); isThis {
 		if !c.hasField {
-			return Fail("schema of . outside a field")
+			return Fail("schema of value outside a field")
 		}
 		p = c.field
 	} else {

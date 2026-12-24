@@ -13,12 +13,12 @@ import (
 const stepSpec = `## 8 RULES
 a.b : Str
   default   "x"
-  check     is_present(.)                E
-  check     . != "y"                 E
+  check     is_present(value)            E
+  check     value != "y"             E
 a.b : Str   (again)
-  check     . != "z"                 E
+  check     value != "z"             E
 c, d : map
-  input     merge(., tgt[key])
+  input     merge(value, tgt[key])
 let n = 1
 `
 

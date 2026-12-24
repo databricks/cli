@@ -71,11 +71,11 @@ type (
 		Keys []string
 		Vals []Expr
 	}
-	// This is "." alone: the field's own value.
+	// This is "value" alone: the field's own value.
 	This struct{}
-	// ThisField is ".x": field x of this value.
+	// ThisField is "value.x": field x of this value.
 	ThisField struct{ Name string }
-	// Sibling is "..x": field x of the same map entry's parent.
+	// Sibling is "parent.x": field x of the same map entry's parent.
 	Sibling struct{ Name string }
 )
 
@@ -156,7 +156,14 @@ func tokenize(s string) ([]token, error) {
 	return out, nil
 }
 
-var twoCharOps = []string{"||", "&&", "==", "!=", "<=", ">=", "??", "..", "@userconfig", "@resolved"}
+var twoCharOps = []string{"||", "&&", "==", "!=", "<=", ">=", "??", "@userconfig", "@resolved"}
+
+// The context names of the field a rule is on (LANG "Expressions"): value is its own value, parent.x
+// a field next to it. They are keywords, so no config field, let or variable can have either name.
+const (
+	ValueName  = "value"
+	ParentName = "parent"
+)
 
 // scanToken reads one token at the start of s and returns its text, length and kind.
 func scanToken(s string) (string, int, tokKind, error) {
@@ -351,6 +358,8 @@ func (p *parser) postfix() (Expr, error) {
 						return nil, err
 					}
 					x = m
+				} else if _, this := x.(This); this {
+					x = &ThisField{Name: name}
 				} else {
 					x = &Select{X: x, Name: name}
 				}
@@ -529,26 +538,17 @@ func (p *parser) primary() (Expr, error) {
 			return nil, err
 		}
 		return m, nil
-	case t.text == "..":
+	case t.kind == tID && t.text == ValueName:
 		p.pos++
-		if !p.isKind(tID) {
-			return nil, errors.New("sibling name")
-		}
-		name := p.toks[p.pos].text
-		p.pos++
-		return &Sibling{Name: name}, nil
-	case t.text == ".":
-		// ".name" is a field of this value; ".macro(...)" leaves the dot to postfix.
-		if p.pos+2 < len(p.toks) && p.toks[p.pos+1].kind == tID && p.toks[p.pos+1].glued && p.toks[p.pos+2].text == "(" {
-			return This{}, nil
-		}
-		p.pos++
-		if p.isKind(tID) && p.toks[p.pos].glued {
-			name := p.toks[p.pos].text
-			p.pos++
-			return &ThisField{Name: name}, nil
-		}
 		return This{}, nil
+	case t.kind == tID && t.text == ParentName:
+		p.pos++
+		if p.peek() != "." || p.pos+1 >= len(p.toks) || p.toks[p.pos+1].kind != tID || !p.toks[p.pos+1].glued {
+			return nil, errors.New("parent needs a field: parent.name")
+		}
+		name := p.toks[p.pos+1].text
+		p.pos += 2
+		return &Sibling{Name: name}, nil
 	case t.kind == tID:
 		p.pos++
 		if p.peek() == "(" {

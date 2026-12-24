@@ -73,7 +73,7 @@ func (in *Interp) foldAliases() {
 		for _, pt := range a.pats {
 			for _, f := range pt.paths(in.tree) {
 				old := parsePath(a.old)
-				if name, ok := strings.CutPrefix(a.old, ".."); ok {
+				if name, ok := strings.CutPrefix(a.old, "parent."); ok {
 					old = f[:len(f)-1].with(seg{Key: name})
 				}
 				v := in.written(old)

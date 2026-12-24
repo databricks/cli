@@ -160,7 +160,7 @@ func TestFailureAndAbsentPropagation(t *testing.T) {
 func TestAccessors(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "databricks.yml", "bundle:\n  name: a\nresources:\n  jobs:\n    j:\n      name: \"x\"\n")
-	spec := "bundle.name : Str\n  rewrite  . + \"!\"\n"
+	spec := "bundle.name : Str\n  rewrite  value + \"!\"\n"
 	it, err := New(spec, dir, engine.StageInit, engine.Inputs{Env: map[string]string{}})
 	require.NoError(t, err)
 	// @userconfig is the value as the file wrote it; @resolved is the value before rewrite.
@@ -254,18 +254,18 @@ func TestRuleKinds(t *testing.T) {
 	spec := `
 a.b : Str
   default   "d"
-  rewrite   . + "!"
+  rewrite   value + "!"
 c : map
   fill      {x: "fx", y: "fy"}
 d : Str
   managed   "cli"   W  user value of d is replaced
 e : Str
-  drop      when . == "gone"
+  drop      when value == "gone"
 f : Str
-  check     is_present(.)   E  f must be set
+  check     is_present(value)   E  f must be set
 g : Str
-  default   "g" when is_present(.) == false
-  check     . != "bad"   W  g is bad: {.}
+  default   "g" when is_present(value) == false
+  check     value != "bad"   W  g is bad: {value}
 `
 	out, diags := specRules(t, spec, `
 c:
@@ -332,7 +332,7 @@ resources.sql_warehouses.*.tags.custom_tags : list
 resources.sql_warehouses.*.tags.custom_tags : list
   fill      []
 resources.clusters.*.workload_type.clients : map
-  fill      {jobs: true}   when is_present(.)
+  fill      {jobs: true}   when is_present(value)
 resources.clusters.*.autoscale.min_workers : int
   default   1
 `, bundle)
@@ -357,10 +357,10 @@ y : Str
 }
 
 func TestDefaultGuardReadsTheInputAsDot(t *testing.T) {
-	// "." in the guard of a default is the input value: absent here, so the default applies.
+	// value in the guard of a default is the input value: absent here, so the default applies.
 	spec := `
 t : map
-  default   {d: {}}   when len(keys(.)) == 0
+  default   {d: {}}   when len(keys(value)) == 0
 `
 	out, _ := specRules(t, spec, "")
 	assert.Equal(t, map[string]any{"d": map[string]any{}}, out.(map[string]any)["t"])
@@ -395,7 +395,7 @@ s.t : Str
 func TestDeepNormalization(t *testing.T) {
 	spec := `
 ** : any
-  input  is_kind(., "int") ? text(.) : .
+  input  is_kind(value, "int") ? text(value) : value
 `
 	out, _ := specRules(t, spec, "n: 12\nb: true\n")
 	plain := out.(map[string]any)

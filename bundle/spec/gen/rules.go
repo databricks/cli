@@ -486,7 +486,7 @@ func expandBraces(h string) []string {
 var skipTexts = []struct{ text, reason string }{
 	{"permissions.exists(p, p.group_name", "permissions.exists: a macro over the root permissions list (a list of objects) is not compiled"},
 	{"is_present(environments@userconfig)", "both environments and targets set: checked by runAliases, with the alias fold of environments"},
-	{"glob_in(bundle_root, .) == match_entry", "Δ41 W: list equality of the two match lists is not compiled; a literal name with glob characters is not reported"},
+	{"glob_in(bundle_root, value) == match_entry", "Δ41 W: list equality of the two match lists is not compiled; a literal name with glob characters is not reported"},
 	{"!has_ref(read(", "has_ref of a file's content (an alert file with a reference) is not compiled"},
 	{"file_resources(f)", "R: the resources an included file defines (file_resources) need the files decoded per kind; not compiled"},
 }
@@ -518,7 +518,7 @@ var initRules = map[string]bool{
 }
 
 // selectText is a rule that reads the selected target, so it runs in the select phase.
-var selectText = []string{"merge(.", "tgt", "target_name", "bundle.target"}
+var selectText = []string{"merge(value", "tgt", "target_name", "bundle.target"}
 
 // inputSection is the spec's INPUT section and its "### input" subsection, by line: the rules there
 // run before the target is selected (spec §3 and §8 input).
