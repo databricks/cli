@@ -8,3 +8,8 @@ EnvMatrix.READPLAN = ["", "1"]
 # Secrets have sensitive fields (json:"-") that are stripped when a plan is serialized to JSON,
 # so deploying from a pre-computed plan file creates the secret with an empty value.
 EnvMatrixExclude.no_secret_with_readplan = ["READPLAN=1", "INPUT_CONFIG=secret.yml.tmpl"]
+
+# The 1000-task scale case is covered by no_drift. Running it here adds two variants (deploy and two
+# destroys each at 1000 tasks) without incremental coverage: destroy works the same whatever the size
+# of the job.
+EnvMatrixExclude.no_pydabs_1000_tasks = ["INPUT_CONFIG=job_pydabs_1000_tasks.yml.tmpl"]
