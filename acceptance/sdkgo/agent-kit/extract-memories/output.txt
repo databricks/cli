@@ -1,0 +1,71 @@
+
+>>> [CLI] agent-kit extract-memories "session-stores/support" chat "memory-stores/preferences" \
+    --instructions "Remember drink preferences" --dry-run
+{
+  "entries": [
+    {
+      "actor_id": "alice",
+      "content": "I prefer green tea.",
+      "create_time": "[TIMESTAMP]",
+      "name": "memory-stores/preferences/entries/[UUID][0]",
+      "path": "/extracted/[UUID][0]",
+      "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+      "update_time": "[TIMESTAMP]"
+    }
+  ],
+  "name": "session-stores/support/sessions/chat/extractions/[UUID][1]"
+}
+[]
+
+>>> [CLI] agent-kit extract-memories "session-stores/support" chat "memory-stores/preferences"
+{
+  "entries": [
+    {
+      "actor_id": "alice",
+      "content": "I prefer green tea.",
+      "create_time": "[TIMESTAMP]",
+      "name": "memory-stores/preferences/entries/[UUID][2]",
+      "path": "/extracted/[UUID][2]",
+      "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+      "update_time": "[TIMESTAMP]"
+    }
+  ],
+  "name": "session-stores/support/sessions/chat/extractions/[UUID][3]"
+}
+[
+  "I prefer green tea."
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/extractions",
+  "body": {
+    "dry_run": true,
+    "instructions": "Remember drink preferences",
+    "memory_store": "memory-stores/preferences"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries",
+  "q": {
+    "actor_id": "alice"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/extractions",
+  "body": {
+    "memory_store": "memory-stores/preferences"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries",
+  "q": {
+    "actor_id": "alice"
+  }
+}

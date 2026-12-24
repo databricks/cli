@@ -22,7 +22,6 @@ import (
 	"path"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // maxPartNumber is the highest part number, as in S3 multipart uploads.
@@ -143,7 +142,7 @@ func filesCreateUploadPartURLs(s Store, storageURL, key string, body []byte) Res
 		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", fmt.Sprintf("parts must be numbered 1 to %d", maxPartNumber))
 	}
 	req.Path = CleanFilesPath(req.Path)
-	expires, ok := parseExpireTime(req.ExpireTime, time.Now())
+	expires, ok := parseExpireTime(req.ExpireTime, s.Now())
 	if !ok {
 		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "expire_time must be an RFC 3339 time")
 	}
@@ -156,7 +155,7 @@ func filesCreateUploadPartURLs(s Store, storageURL, key string, body []byte) Res
 	for n := req.StartPartNumber; n < req.StartPartNumber+req.Count; n++ {
 		partPath := fmt.Sprintf("%s/%s/%s/%d", presignedUploadPath, key, req.SessionToken, n)
 		escapedPath := fmt.Sprintf("%s/%s/%s/%d", presignedUploadPath, key, url.PathEscape(req.SessionToken), n)
-		partURL, headers := mintURL(s.FilesAPIState(), storageURL, partPath, escapedPath, expires, time.Now())
+		partURL, headers := mintURL(s.FilesAPIState(), storageURL, partPath, escapedPath, expires, s.Now())
 		u := map[string]any{"url": partURL, "part_number": n}
 		if headers != nil {
 			u["headers"] = headers

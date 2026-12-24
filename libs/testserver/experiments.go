@@ -50,7 +50,7 @@ func (s *FakeWorkspace) ExperimentCreate(req Request) Response {
 		},
 	}
 
-	experimentId := strconv.FormatInt(nextID(), 10)
+	experimentId := strconv.FormatInt(s.nextID(), 10)
 
 	if experiment.ArtifactLocation == "" {
 		experiment.ArtifactLocation = "dbfs:/databricks/mlflow-tracking/" + experimentId
@@ -245,9 +245,11 @@ func (s *FakeWorkspace) setExperimentStage(id, stage string) Response {
 		return apiError(409, "RESOURCE_ALREADY_EXISTS", "Experiment already exists.")
 	}
 	exp.LifecycleStage = stage
+	// One time for all runs: taking it per run would hand times out in map order.
+	now := s.nowMilli()
 	for _, run := range s.mlflowRuns {
 		if run.Info.ExperimentId == id {
-			run.setStage(stage)
+			run.setStage(stage, now)
 		}
 	}
 	return Response{}
@@ -376,7 +378,7 @@ func (s *FakeWorkspace) ForecastCreate(req Request) Response {
 	}
 
 	defer s.LockUnlock()()
-	id := strconv.FormatInt(nextID(), 10)
+	id := strconv.FormatInt(s.nextID(), 10)
 	s.Forecasts[id] = ml.ForecastingExperiment{
 		ExperimentId: id,
 		State:        ml.ForecastingExperimentStateSucceeded,

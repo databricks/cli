@@ -53,7 +53,7 @@ func (s *FakeWorkspace) CleanRoomRuleCreate(req Request, name string) Response {
 
 	rule.CleanRoomName = name
 	rule.RuleOwnerCollaboratorAlias = room.LocalCollaboratorAlias
-	rule.RuleId = nextUUID()
+	rule.RuleId = s.nextUUID()
 	rule.CreatedAt = req.nowMilli()
 	// The service lists the caller's rules newest first.
 	s.CleanRoomRules[name] = slices.Insert(s.CleanRoomRules[name], 0, rule)

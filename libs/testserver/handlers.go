@@ -232,6 +232,7 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("DELETE", "/api/2.0/domains/{id}", domainByID)
 
 	registerLakewatchHandlers(server)
+	addAgentKitHandlers(server)
 
 	server.Handle("GET", "/api/2.0/policies/clusters/list", func(req Request) any {
 		return req.Workspace.ClusterPoliciesList(req)

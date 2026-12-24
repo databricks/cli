@@ -55,6 +55,26 @@ func TestTrashedDashboardCannotBeUpdatedOrPublished(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, w.DashboardPublish(req).StatusCode)
 }
 
+func TestReplayDashboardUnpublish(t *testing.T) {
+	c := newReplayClient(t, newReplayServer(t))
+	const base = "/api/2.0/lakeview/dashboards"
+	dashboard := c.call("POST", base, `{"display_name":"Sales"}`)
+	path := base + "/" + dashboard["dashboard_id"].(string)
+	c.call("POST", path+"/published", `{}`)
+	// Pausing several schedules in map order would assign different times on replay.
+	for range 10 {
+		c.call("POST", path+"/schedules", `{
+			"cron_schedule": {"quartz_cron_expression": "0 0 9 * * ?", "timezone_id": "UTC"}
+		}`)
+	}
+	c.call("DELETE", path+"/published", "")
+	c.call("GET", path+"/schedules", "")
+
+	rec := c.workspace().Recording()
+	require.NoError(t, VerifyReplay(t.Context(), newReplayServer(t), rec,
+		c.workspace().Snapshot()))
+}
+
 func TestDashboardSubscribeOtherUsersAndDestinations(t *testing.T) {
 	for _, tc := range []struct {
 		name       string

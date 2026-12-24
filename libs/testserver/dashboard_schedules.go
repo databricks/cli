@@ -43,10 +43,10 @@ func withSchedule(handle func(*dashboardSchedule, Request) Response) HandlerFunc
 	}
 }
 
-func (s *dashboardSchedule) touch() {
+func (s *dashboardSchedule) touch(w *FakeWorkspace) {
 	s.version++
 	s.Etag = strconv.Itoa(s.version)
-	s.UpdateTime = nextTimestamp()
+	s.UpdateTime = w.nextTimestamp()
 	if s.PauseStatus == "" {
 		s.PauseStatus = dashboards.SchedulePauseStatusUnpaused
 	}
@@ -83,13 +83,13 @@ func createDashboardSchedule(req Request) any {
 		return apiError(400, "INVALID_PARAMETER_VALUE", "Cannot set etag on create")
 	}
 	schedule.DashboardId = id
-	schedule.ScheduleId = nextUUID()
-	schedule.CreateTime = nextTimestamp()
+	schedule.ScheduleId = s.nextUUID()
+	schedule.CreateTime = s.nextTimestamp()
 	created := &dashboardSchedule{
 		Schedule:      schedule,
 		subscriptions: map[string]dashboards.Subscription{},
 	}
-	created.touch()
+	created.touch(s)
 	s.Schedules[id][created.ScheduleId] = created
 	return created.Schedule
 }
@@ -129,7 +129,7 @@ func (s *dashboardSchedule) update(req Request) Response {
 	schedule.ScheduleId = s.ScheduleId
 	schedule.CreateTime = s.CreateTime
 	s.Schedule = schedule
-	s.touch()
+	s.touch(req.Workspace)
 	return Response{Body: s.Schedule}
 }
 
@@ -171,11 +171,11 @@ func (s *dashboardSchedule) subscribe(req Request) Response {
 			return Response{Body: existing}
 		}
 	}
-	sub.SubscriptionId = nextUUID()
+	sub.SubscriptionId = req.Workspace.nextUUID()
 	sub.DashboardId = s.DashboardId
 	sub.ScheduleId = s.ScheduleId
 	sub.CreatedByUserId = userID
-	sub.CreateTime = nextTimestamp()
+	sub.CreateTime = req.Workspace.nextTimestamp()
 	sub.UpdateTime = sub.CreateTime
 	sub.Etag = "1"
 	s.subscriptions[sub.SubscriptionId] = sub

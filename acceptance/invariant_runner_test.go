@@ -29,6 +29,7 @@ import (
 	"github.com/databricks/cli/acceptance/fixtures/oldcli"
 
 	"github.com/databricks/cli/acceptance/internal"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/cmd"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
@@ -511,6 +512,11 @@ func (r *invariantRunner) runVariantOnce(
 	ctx = root.WithoutGlobalLogger(ctx)
 	if server != nil && r.cliPath == "" {
 		ctx = httptransport.WithTransport(ctx, server.RoundTripper())
+	}
+	// The in-process CLI keeps the WAL in memory, one store per variant so a WAL a command leaves
+	// behind reaches the next one. A CLI binary, the one under test or v0.293.0, writes the file.
+	if r.cliPath == "" && suiteName != "continue_293" {
+		ctx = dstate.WithWALStore(ctx, dstate.NewMemoryWALStore())
 	}
 
 	inputConfig := variantEnv["INPUT_CONFIG"]
