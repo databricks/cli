@@ -1,0 +1,9 @@
+# The request keys of this test hold escaped paths (a/b, a newline) that no FaultSkip pattern can name.
+FaultInjection = false
+
+# The unescaped slash lands outside the single-ID route.
+[[Server]]
+Pattern = "DELETE /api/2.0/notification-destinations/a/b"
+Response.StatusCode = 404
+Response.Body = '{"error_code":"ENDPOINT_NOT_FOUND","message":"No such endpoint."}'
+Response.Headers = { "Content-Type" = ["application/json"] }

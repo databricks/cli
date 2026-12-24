@@ -1,21 +1,26 @@
 
 === with --no-wait, the command starts the operation and gets it once, still running
 
->>> [CLI] environments refresh-workspace-base-environment workspace-base-environments/env-nowait --no-wait
+>>> [CLI] environments refresh-workspace-base-environment \
+    workspace-base-environments/env-nowait --no-wait
 {
   "done": false,
   "metadata": {
     "@type": "type.googleapis.com/databricks.environments.v1.WorkspaceBaseEnvironmentOperationMetadata"
   },
-  "name": "operations/op-nowait"
+  "name": "operations/env-nowait"
 }
 
 === without --no-wait, the command waits for the operation and prints the environment
 
->>> [CLI] environments refresh-workspace-base-environment workspace-base-environments/env-wait
+>>> [CLI] environments refresh-workspace-base-environment \
+    workspace-base-environments/env-wait
 {
-  "display_name": "Team env",
-  "name": "workspace-base-environments/env-wait"
+  "base_environment_type": "GPU",
+  "display_name": "env-wait",
+  "filepath": "/Workspace/env-wait.yml",
+  "name": "workspace-base-environments/env-wait",
+  "status": "CREATED"
 }
 
 === Recorded requests
@@ -28,7 +33,7 @@
 }
 {
   "method": "GET",
-  "path": "/api/environments/v1/operations/op-nowait"
+  "path": "/api/environments/v1/operations/env-nowait"
 }
 {
   "method": "POST",
@@ -37,5 +42,9 @@
 }
 {
   "method": "GET",
-  "path": "/api/environments/v1/operations/op-wait"
+  "path": "/api/environments/v1/operations/env-wait"
+}
+{
+  "method": "GET",
+  "path": "/api/environments/v1/operations/env-wait"
 }

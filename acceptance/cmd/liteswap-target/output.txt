@@ -1,7 +1,7 @@
 
 === Workspace command
 
->>> [CLI] clusters list
+>>> DATABRICKS_LITESWAP_TARGET=dms [CLI] clusters list
 ID    Name                State
 4321  some-test-cluster   
 9876  some-other-cluster  
@@ -19,7 +19,7 @@ ID    Name                State
 
 === Account command
 
->>> [CLI] account network-policies list-network-policies-rpc
+>>> DATABRICKS_LITESWAP_TARGET=dms DATABRICKS_ACCOUNT_ID=abc-123 [CLI] account network-policies list-network-policies-rpc
 [
   
 ]
@@ -37,7 +37,7 @@ ID    Name                State
 
 === Bundle command
 
->>> [CLI] bundle validate
+>>> DATABRICKS_LITESWAP_TARGET=dms [CLI] bundle validate
 Name: liteswap-target
 Target: default
 Workspace:
@@ -64,7 +64,7 @@ ID    Name                State
 4321  some-test-cluster   
 9876  some-other-cluster  
 
->>> print_requests.py --get //clusters/list
+>>> print_requests.py --get //clusters/list | contains.py "!X-Databricks-Traffic-Id"
 {
   "method": "GET",
   "path": "/api/2.1/clusters/list"

@@ -1,0 +1,37 @@
+
+=== the lock cannot be read when it is released: deploy says the lock was not released and leaves it
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+Error: deploy lock not released: failed to check that this deployment still holds it: Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/workspace/export?direct_download=true&path=%2FWorkspace%2FUsers%2F[USERNAME]%40databricks.com%2F.bundle%2Ftest-bundle%2Fdefault%2Fstate%2Fdeploy.lock
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock | jq -r .path
+/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock
+
+=== the next deploy takes over that stale lock and releases it
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> musterr MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock
+Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock) doesn't exist.
+
+=== the lock is gone when it is released (deleted after its stat): deploy reports it as not held
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+Error: unlock called when lock is not held: no active lock on target dir: file does not exist: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock
+

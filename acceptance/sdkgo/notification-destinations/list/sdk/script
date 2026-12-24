@@ -1,0 +1,6 @@
+# KD-17 and KD-7. Check the selected SDK in the debug log and on the wire.
+$CLI notification-destinations list --debug 2>&1 |
+    grep -o 'Using the .* Go SDK for notification-destinations commands' \
+    > out.log.$DATABRICKS_CLI_GO_SDK.txt
+print_requests.py --get --oneline //notification-destinations \
+    > out.requests.$DATABRICKS_CLI_GO_SDK.txt

@@ -1,0 +1,51 @@
+
+>>> [CLI] vector-search-indexes scan-index main.default.docs \
+    --last-primary-key a --num-results 1
+{
+  "data": [
+    {
+      "fields": [
+        {
+          "key": "id",
+          "value": {
+            "string_value": "b"
+          }
+        },
+        {
+          "key": "text",
+          "value": {
+            "string_value": "Reference"
+          }
+        },
+        {
+          "key": "vector",
+          "value": {
+            "list_value": {
+              "values": [
+                {
+                  "number_value": 0
+                },
+                {
+                  "number_value": 1
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "last_primary_key": "b"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //vector-search/indexes
+{
+  "method": "POST",
+  "path": "/api/2.0/vector-search/indexes/main.default.docs/scan",
+  "body": {
+    "last_primary_key": "a",
+    "num_results": 1
+  }
+}

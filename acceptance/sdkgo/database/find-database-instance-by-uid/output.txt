@@ -1,0 +1,41 @@
+
+>>> [CLI] database find-database-instance-by-uid --uid "[UUID][0]"
+{
+  "capacity": "CU_1",
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "effective_capacity": "CU_1",
+  "effective_enable_pg_native_login": false,
+  "effective_enable_readable_secondaries": false,
+  "effective_node_count": 1,
+  "effective_retention_window_in_days": 7,
+  "effective_stopped": false,
+  "name": "orders",
+  "pg_version": "PG_VERSION_16",
+  "state": "AVAILABLE",
+  "uid": "[UUID][0]"
+}
+
+=== A missing instance
+
+>>> musterr [CLI] database find-database-instance-by-uid \
+    --uid [UUID][1]
+Error: Resource database.DatabaseInstance not found: [UUID][1]
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances:findByUid",
+  "q": {
+    "uid": "[UUID][0]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances:findByUid",
+  "q": {
+    "uid": "[UUID][1]"
+  }
+}

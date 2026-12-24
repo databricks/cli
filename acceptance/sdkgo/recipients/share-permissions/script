@@ -1,0 +1,14 @@
+$CLI recipients create buyer TOKEN --comment "Sales team" > LOG.buyer
+for share in sales inventory; do
+  $CLI shares create "$share" > "LOG.$share"
+  $CLI shares update-permissions "$share" \
+    --json '{"changes":[{"principal":"buyer","add":["SELECT"]}]}' > "LOG.$share.grant"
+done
+rm -f "$OUT_REQUESTS"
+
+trace $CLI recipients share-permissions buyer
+trace $CLI recipients share-permissions buyer --max-results 1
+trace musterr $CLI recipients share-permissions missing
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/recipients

@@ -1,0 +1,71 @@
+
+>>> [CLI] entity-tag-assignments list catalogs sales
+[
+  {
+    "entity_name": "sales",
+    "entity_type": "catalogs",
+    "tag_key": "audited",
+    "update_time": "[TIMESTAMP]",
+    "updated_by": "[USERNAME]"
+  },
+  {
+    "entity_name": "sales",
+    "entity_type": "catalogs",
+    "tag_key": "region",
+    "tag_value": "west",
+    "update_time": "[TIMESTAMP]",
+    "updated_by": "[USERNAME]"
+  }
+]
+
+>>> [CLI] entity-tag-assignments list catalogs sales --max-results 1 -o json
+[
+  {
+    "entity_name": "sales",
+    "entity_type": "catalogs",
+    "tag_key": "audited",
+    "update_time": "[TIMESTAMP]",
+    "updated_by": "[USERNAME]"
+  },
+  {
+    "entity_name": "sales",
+    "entity_type": "catalogs",
+    "tag_key": "region",
+    "tag_value": "west",
+    "update_time": "[TIMESTAMP]",
+    "updated_by": "[USERNAME]"
+  }
+]
+
+>>> musterr [CLI] entity-tag-assignments list catalogs sales --page-token invalid
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/entity-tag-assignments
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments/catalogs/sales/tags"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments/catalogs/sales/tags",
+  "q": {
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments/catalogs/sales/tags",
+  "q": {
+    "max_results": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments/catalogs/sales/tags",
+  "q": {
+    "page_token": "invalid"
+  }
+}

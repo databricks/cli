@@ -11,11 +11,11 @@ create schemas.my_schema.grants
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 2 not selected
 
->>> [CLI] bundle plan --select jobs.my_job.permissions
+>>> musterr [CLI] bundle plan --select jobs.my_job.permissions
 Error: no such resource: jobs.my_job.permissions
 
 
->>> [CLI] bundle plan --select schemas.my_schema.grants
+>>> musterr [CLI] bundle plan --select schemas.my_schema.grants
 Error: no such resource: schemas.my_schema.grants
 
 

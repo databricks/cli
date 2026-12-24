@@ -4,7 +4,7 @@
 
 === A raw request with ids gets the listings they name that reach a consumer, in their order
 
->>> [CLI] api get /api/2.1/marketplace-consumer/listings:batchGet?ids=[UUID][0]&ids=[UUID][1]&ids=missing&ids=[UUID][2]
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.1/marketplace-consumer/listings:batchGet?ids=[UUID][0]&ids=[UUID][1]&ids=missing&ids=[UUID][2]" | batch_listing_ids
 ["[UUID][0]","[UUID][2]"]
 
 === the command takes no argument

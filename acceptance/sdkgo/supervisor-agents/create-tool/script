@@ -1,0 +1,14 @@
+setup_agent
+rm -f "$OUT_REQUESTS"
+
+trace $CLI supervisor-agents create-tool "$AGENT" orders --json "$TOOL_JSON"
+trace musterr $CLI supervisor-agents create-tool "$AGENT" orders --json "$TOOL_JSON"
+trace musterr $CLI supervisor-agents create-tool "$AGENT" lookup uc_function
+
+trace $CLI supervisor-agents create-tool "$AGENT" revenue --json '{
+    "tool_type": "genie_space",
+    "genie_space": {"id": "01ef123456789abcde0123456789abcd"}
+}'
+
+title "Recorded requests"
+trace print_requests.py --get //supervisor-agents

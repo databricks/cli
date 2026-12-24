@@ -1,2 +1,4 @@
 
->>> jq -s .[] | select(.method == "POST" and (.path | contains("/pipelines"))) [OUTPUT_DIR]/out.requests.txt
+>>> [CLI] bundle deploy > out.deploy.txt 2>&1
+
+>>> jq -s '.[] | select(.method == "POST" and (.path | contains("/pipelines")))' "[OUTPUT_DIR]/out.requests.txt" | nostamp > out.requests.txt 2>&1

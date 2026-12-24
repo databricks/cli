@@ -1,5 +1,5 @@
 
->>> [CLI] current-user me
+>>> [CLI] current-user me | jq .userName
 "[USERNAME]"
 
 >>> print_requests.py --get //

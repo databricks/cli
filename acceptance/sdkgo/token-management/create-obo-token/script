@@ -1,0 +1,14 @@
+trace $CLI token-management create-obo-token "$APP_ID" \
+    --comment "build token" --lifetime-seconds 3600
+trace $CLI token-management create-obo-token "$APP_ID" \
+    --autoscope-enabled --lifetime-seconds 7776000
+trace $CLI token-management create-obo-token --json "{
+    \"application_id\":\"$APP_ID\",
+    \"lifetime_seconds\":7200,
+    \"scopes\":[\"jobs\"],
+    \"disable_autoscoping\":true
+}"
+trace musterr $CLI token-management create-obo-token "$MISSING_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //token-management/
