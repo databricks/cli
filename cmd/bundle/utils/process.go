@@ -582,7 +582,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 			// Also covers a plan saved with --select, deployed without it; older CLIs did not record
 			// NotSelected, and a full plan holds every resource in the state, so it always passes.
-			if err := b.DeploymentBundle.CheckRenamesMoveOnlySelected(b.WorkspaceClient(ctx), plan, true); err != nil {
+			// With --select here, adding the resources to it is the fix; without, only a new plan.
+			if err := b.DeploymentBundle.CheckRenamesMoveOnlySelected(b.WorkspaceClient(ctx), plan, len(b.Select) == 0); err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
 				return b, stateDesc, root.ErrAlreadyPrinted
 			}
