@@ -3,7 +3,6 @@
 package deleteidempotent
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -38,9 +37,7 @@ func run(v invariant.Variant) {
 	backupDir := filepath.Join(v.TmpDir(), ".databricks.backup")
 	testutil.CopyDirectory(v.T(), dotDatabricks, backupDir)
 
-	// An empty resources map, so the next deploy deletes everything.
-	emptyConfig := fmt.Sprintf("bundle:\n  name: %s\n\nresources: {}\n", bundleName)
-	require.NoError(v.T(), os.WriteFile(filepath.Join(v.TmpDir(), "databricks.yml"), []byte(emptyConfig), 0o600))
+	invariant.WriteEmptyConfig(v)
 
 	deleteArgs := []string{"bundle", "deploy", "--auto-approve"}
 	if v.ReadPlan() {
