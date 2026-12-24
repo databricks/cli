@@ -88,7 +88,7 @@ func (*recordNumberTextTelemetry) Apply(ctx context.Context, b *bundle.Bundle) d
 		return nil
 	}
 
-	r := &numberTextRecorder{byLocation: byLocation, root: root, telemetry: &b.Telemetry, groups: map[numberTextGroup]bool{}}
+	r := &numberTextRecorder{byLocation: byLocation, root: root, telemetry: &b.Telemetry, groups: map[numberTextGroup]bool{}, types: map[string]reflect.Type{}}
 	_, _ = dyn.Walk(root, r.visit)
 
 	b.Telemetry.YAMLNumberInDeploymentPath = r.groups[numberTextDeploymentPath]
@@ -107,6 +107,8 @@ type numberTextRecorder struct {
 	root       dyn.Value
 	telemetry  *bundle.Telemetry
 	groups     map[numberTextGroup]bool
+	// types caches the declared type of each path visited (see typeAt).
+	types map[string]reflect.Type
 }
 
 // recorded returns the number v is, if it is one of the recorded numbers: it has its location.
@@ -143,7 +145,7 @@ func (r *numberTextRecorder) numbersOf(reference string) []numberAt {
 		if !ok {
 			return v, nil
 		}
-		if kind := fieldKind(append(slices.Clone(p), sub...)); variable || kind == reflect.String || kind == reflect.Interface {
+		if kind := r.fieldKind(append(slices.Clone(p), sub...)); variable || kind == reflect.String || kind == reflect.Interface {
 			out = append(out, numberAt{n: n, path: slices.Clone(sub)})
 		}
 		return v, nil
@@ -156,7 +158,7 @@ func (r *numberTextRecorder) record(path dyn.Path, ns []config.NumberText) {
 	if len(ns) == 0 {
 		return
 	}
-	r.groups[classifyNumberTextPath(path, isMapKey(path))] = true
+	r.groups[classifyNumberTextPath(path, r.isMapKey(path))] = true
 	for _, n := range ns {
 		switch {
 		case hasLeadingZero(n.Text):
@@ -182,7 +184,7 @@ func (r *numberTextRecorder) recordWholeReference(path dyn.Path, s string) {
 	for _, reference := range ref.References() {
 		for _, at := range r.numbersOf(reference) {
 			dest := append(slices.Clone(path), at.path...)
-			if isStringDestination(dest) && at.n.FieldText() != at.n.Text {
+			if r.fieldKind(dest) == reflect.String && at.n.FieldText() != at.n.Text {
 				r.telemetry.YAMLNumberViaReference = true
 				r.record(dest, []config.NumberText{at.n})
 			}
@@ -198,7 +200,7 @@ func (r *numberTextRecorder) visit(path dyn.Path, v dyn.Value) (dyn.Value, error
 
 	s, isString := v.AsString()
 	trigger := isJobRunTrigger(path)
-	kind := fieldKind(path)
+	kind := r.fieldKind(path)
 
 	switch {
 	case trigger:
@@ -299,33 +301,45 @@ type numberAt struct {
 	path dyn.Path
 }
 
+// typeAt returns the type the configuration declares at path, or nil when it declares none.
+// Each node's type is derived from its parent's with one step and cached, so the walk resolves
+// every path once instead of every prefix of it.
+func (r *numberTextRecorder) typeAt(path dyn.Path) reflect.Type {
+	if len(path) == 0 {
+		return reflect.TypeFor[config.Root]()
+	}
+	key := path.String()
+	if t, ok := r.types[key]; ok {
+		return t
+	}
+	var t reflect.Type
+	if parent := r.typeAt(path[:len(path)-1]); parent != nil {
+		if parent.Kind() == reflect.Interface {
+			// Anything below an any field is any.
+			t = parent
+		} else if step, err := structaccess.TypeAt(parent, numberTextStructPath(path[len(path)-1:])); err == nil {
+			t = step
+		}
+	}
+	r.types[key] = t
+	return t
+}
+
 // fieldKind returns the kind of the field the configuration declares at path, reflect.Interface
 // for any path inside an any field, or reflect.Invalid. The type decides, not the value: a whole
 // reference in a number field is a string until resolved, and the fields below a whole
 // reference in a struct have no value yet.
-func fieldKind(path dyn.Path) reflect.Kind {
-	root := reflect.TypeFor[config.Root]()
-	for i := 1; i < len(path); i++ {
-		if t, err := structaccess.TypeAt(root, numberTextStructPath(path[:i])); err == nil && t.Kind() == reflect.Interface {
-			return reflect.Interface
-		}
+func (r *numberTextRecorder) fieldKind(path dyn.Path) reflect.Kind {
+	if t := r.typeAt(path); t != nil {
+		return t.Kind()
 	}
-	t, err := structaccess.TypeAt(root, numberTextStructPath(path))
-	if err != nil {
-		return reflect.Invalid
-	}
-	return t.Kind()
-}
-
-func isStringDestination(path dyn.Path) bool {
-	return fieldKind(path) == reflect.String
+	return reflect.Invalid
 }
 
 // isMapKey reports whether the last component of path is a key of a map, which the user
 // names, rather than a field the configuration declares.
-func isMapKey(path dyn.Path) bool {
-	t, err := structaccess.TypeAt(reflect.TypeFor[config.Root](), numberTextStructPath(path[:len(path)-1]))
-	return err == nil && t.Kind() == reflect.Map
+func (r *numberTextRecorder) isMapKey(path dyn.Path) bool {
+	return r.fieldKind(path[:len(path)-1]) == reflect.Map
 }
 
 // jobRunTriggerValueLen is the length of a trigger value's path:
