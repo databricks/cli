@@ -1,0 +1,6 @@
+
+=== Delete by the ID sad-otter-5678
+  ✓ Removed happy-panda-1234
+
+=== Which sandboxes are left
+sandboxes/sad-otter-5678 scratch
