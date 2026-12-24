@@ -1,25 +1,2 @@
 
 >>> print_requests.py --get //data-classification
-{
-  "method": "POST",
-  "path": "/api/data-classification/v1/catalogs/main/config",
-  "body": {
-    "auto_tag_configs": [
-      {
-        "auto_tagging_mode": "AUTO_TAGGING_ENABLED",
-        "classification_tag": "class.name"
-      }
-    ],
-    "included_schemas": {
-      "names": [
-        "sales",
-        "reports"
-      ]
-    }
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/data-classification/v1/catalogs/main/config",
-  "body": {}
-}
