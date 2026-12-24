@@ -35,14 +35,19 @@ func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.Works
 	// The old full names of the renamed containers, outermost first, so that a resource in a
 	// renamed catalog is blamed on the catalog and not on the schema that follows it.
 	var renamed []string
+	changesID := false
 	for key, entry := range plan.Plan {
+		if !entry.ChangesID || state[key].ID == "" {
+			continue
+		}
+		changesID = true
 		// A rename that only changes case counts too: the resources left out would keep names in
 		// the old case, which the next full deploy sees as a new parent and recreates them.
-		if entry.ChangesID && slices.Contains(ucContainerGroups, config.GetResourceTypeFromKey(key)) && state[key].ID != "" {
+		if slices.Contains(ucContainerGroups, config.GetResourceTypeFromKey(key)) {
 			renamed = append(renamed, key)
 		}
 	}
-	if len(renamed) == 0 {
+	if !changesID {
 		return nil
 	}
 	slices.SortFunc(renamed, func(a, b string) int {
@@ -65,9 +70,16 @@ func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.Works
 		} else {
 			subject = key
 		}
-		parent, err := b.movingParent(state, renamed, subject)
-		if err != nil {
-			return err
+		var parent string
+		if entry, ok := plan.Plan[subject]; isGrants && ok && entry.ChangesID {
+			// Any resource the plan gives a new ID, such as a renamed volume, takes its grants along.
+			parent = subject
+		} else {
+			var err error
+			parent, err = b.movingParent(state, renamed, subject)
+			if err != nil {
+				return err
+			}
 		}
 		if parent == "" {
 			continue

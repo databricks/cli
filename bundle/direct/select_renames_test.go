@@ -104,6 +104,14 @@ func TestCheckRenamesMoveOnlySelected(t *testing.T) {
 			wantErr:    "renaming schemas.s1 moves volumes.grants with it, but --select leaves it out; add it to --select, or deploy without --select",
 		},
 		{
+			// A volume renamed as the dependency of another resource, without its grants.
+			name:     "renamed volume pulled in as a dependency",
+			selected: []string{"resources.schemas.s1", "resources.registered_models.m"},
+			deps:     []string{"resources.volumes.in_s2"},
+			renamed:  []string{"resources.volumes.in_s2"},
+			wantErr:  "renaming volumes.in_s2 moves the grants of volumes.in_s2 with it, but --select leaves them out; add them to --select, or deploy without --select (selecting a resource brings its grants)",
+		},
+		{
 			// Selecting the volume plans the schema as its dependency, without the schema's grants.
 			name:     "renamed parent pulled in as a dependency",
 			selected: []string{"resources.volumes.in_s1", "resources.registered_models.m"},
