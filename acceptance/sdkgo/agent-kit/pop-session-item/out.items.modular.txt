@@ -4,10 +4,21 @@
   "item": {
     "create_time": "[TIMESTAMP]",
     "data": {
+      "content": "last"
+    },
+    "item_id": "[UUID][0]"
+  }
+}
+
+>>> [CLI] agent-kit pop-session-item "session-stores/support/sessions/chat"
+{
+  "item": {
+    "create_time": "[TIMESTAMP]",
+    "data": {
       "content": "Got it.",
       "role": "assistant"
     },
-    "item_id": "[UUID][0]"
+    "item_id": "[UUID][1]"
   }
 }
 
@@ -19,6 +30,6 @@
       "content": "I prefer green tea.",
       "role": "user"
     },
-    "item_id": "[UUID][1]"
+    "item_id": "[UUID][2]"
   }
 }

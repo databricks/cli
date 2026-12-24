@@ -1,6 +1,6 @@
 
 >>> [CLI] agent-kit fork-session "session-stores/support" chat bob --session-id copy \
-    --up-to-item-id "[UUID]"
+    --up-to-item-id "[UUID][0]"
 {
   "session": {
     "actor_id": "bob",
@@ -14,6 +14,22 @@
 }
 
 === Only the first item was copied to the independent session
+[
+  {
+    "item_id": "[UUID][1]",
+    "content": "I prefer green tea."
+  }
+]
+[
+  {
+    "item_id": "[UUID][2]",
+    "content": "Got it."
+  },
+  {
+    "item_id": "[UUID][0]",
+    "content": "I prefer green tea."
+  }
+]
 
 === Deleting the source keeps the fork
 {
@@ -31,7 +47,7 @@
     "actor_id": "bob",
     "session_id": "copy",
     "source_session_id": "chat",
-    "up_to_item_id": "[UUID]"
+    "up_to_item_id": "[UUID][0]"
   }
 }
 {

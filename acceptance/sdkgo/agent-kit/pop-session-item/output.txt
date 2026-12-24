@@ -22,3 +22,8 @@
   "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:pop",
   "body": {}
 }
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:pop",
+  "body": {}
+}

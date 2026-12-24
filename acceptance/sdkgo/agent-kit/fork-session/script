@@ -6,12 +6,13 @@ trace $CLI agent-kit fork-session "$SESSIONS" chat bob --session-id copy \
     --up-to-item-id "$FIRST"
 
 title "Only the first item was copied to the independent session"
+$CLI agent-kit list-session-items "$SESSIONS/sessions/copy" > LOG.copy
+$CLI agent-kit list-session-items "$CHAT" > LOG.source
+# UUIDs are numbered per file, so keep the source IDs with the fork request.
+jq '[.[] | {item_id, content: .data.content}]' LOG.copy LOG.source
+
 # KD-48: The modular command sorts keys inside raw item data.
-{
-    $CLI agent-kit list-session-items "$SESSIONS/sessions/copy" \
-        | jq '[.[] | {item_id, data}]'
-    $CLI agent-kit list-session-items "$CHAT" | jq '[.[] | {item_id, data}]'
-} &> out.items.$DATABRICKS_CLI_GO_SDK.txt
+jq '[.[].data]' LOG.copy LOG.source > out.items.$DATABRICKS_CLI_GO_SDK.txt
 
 title "Deleting the source keeps the fork"
 $CLI agent-kit delete-session "$CHAT"
