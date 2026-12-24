@@ -1,0 +1,44 @@
+# Reconnecting to a running server with a different --max-clients, --shutdown-delay or
+# --server-timeout reuses the server, which keeps its own settings, and says so instead of
+# ignoring the flags. Flags left out accept whatever is running.
+#
+# The test server backs the /ssh websocket with a real sshd, so every connect completes a full
+# handshake. Skip when sshd is absent (only task test-exp-ssh provisions it).
+if [ -z "$(command -v sshd || ls /usr/sbin/sshd /usr/local/sbin/sshd /sbin/sshd 2>/dev/null)" ]; then
+  echo "SKIP_TEST sshd (openssh-server) not installed"
+  exit 0
+fi
+
+# No release artifacts locally and they're never executed; stand in placeholder archives.
+mkdir -p releases
+fake_release releases/databricks_cli_linux_amd64.zip
+fake_release releases/databricks_cli_linux_arm64.zip
+CLI_RELEASES_DIR="$PWD/releases"
+
+# Starts the server, which records the settings it was submitted with. The tunnel's progress
+# and teardown messages go to stderr, where the order of the last few lines depends on which
+# side closes the websocket first, so only the warning is asserted below.
+$CLI ssh connect --name settings-mismatch --max-clients=3 --shutdown-delay=5m --server-timeout=2h --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true >/dev/null 2>LOG.connect-1
+
+title "Different settings reuse the running server and warn"
+$CLI ssh connect --name settings-mismatch --max-clients=5 --shutdown-delay=20m --server-timeout=4h --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true >/dev/null 2>LOG.connect-2
+grep -A4 '^Warning:' LOG.connect-2
+
+title "Unset flags accept the running server's settings"
+$CLI ssh connect --name settings-mismatch --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true >/dev/null 2>LOG.connect-3
+grep -c '^Warning:' LOG.connect-3 || true
+
+# Rewrite the running server's metadata as a server would that predates recording its settings.
+VERSION=$($CLI version --output json | jq -r .Version)
+METADATA="/Workspace/Users/$CURRENT_USER_NAME/.databricks/ssh-tunnel/$VERSION/settings-mismatch/metadata.json"
+$CLI workspace export "$METADATA" --format AUTO --file metadata.json
+jq -c 'del(.max_clients, .shutdown_delay, .server_timeout, .lifecycle_recorded)' metadata.json >metadata.legacy.json
+$CLI workspace import "$METADATA" --format AUTO --overwrite --file metadata.legacy.json
+
+title "Set flags can't be checked against a server that did not record its settings"
+$CLI ssh connect --name settings-mismatch --max-clients=5 --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true >/dev/null 2>LOG.connect-4
+grep -A2 '^Warning:' LOG.connect-4
+
+# Only the first connect submitted a server, with its own settings.
+title "Jobs submitted"
+print_requests.py //api/2.2/jobs/runs/submit | jq -c '.body.tasks[0].notebook_task.base_parameters | {maxClients, shutdownDelay, serverTimeout}'

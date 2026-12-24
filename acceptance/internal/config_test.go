@@ -193,6 +193,35 @@ func TestExpandEnvMatrix(t *testing.T) {
 				{"KEY=B"},
 			},
 		},
+		{
+			name: "several values of one key match any of them",
+			matrix: map[string][]string{
+				"KEY":   {"A", "B", "C"},
+				"OTHER": {"X", "Y"},
+			},
+			exclude: map[string][]string{
+				"rule1": {"KEY=A", "KEY=B", "OTHER=X"},
+			},
+			expected: [][]string{
+				{"KEY=A", "OTHER=Y"},
+				{"KEY=B", "OTHER=Y"},
+				{"KEY=C", "OTHER=X"},
+				{"KEY=C", "OTHER=Y"},
+			},
+		},
+		{
+			name: "a value can be a pattern",
+			matrix: map[string][]string{
+				"INPUT_CONFIG": {"app.yml", "app_lifecycle.yml", "job.yml", "dir/app.yml"},
+			},
+			exclude: map[string][]string{
+				"apps": {"INPUT_CONFIG=app*.yml"},
+			},
+			expected: [][]string{
+				{"INPUT_CONFIG=job.yml"},
+				{"INPUT_CONFIG=dir/app.yml"},
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -280,4 +309,89 @@ func TestLoadConfigPhaseIsNotInherited(t *testing.T) {
 			assert.Equal(t, tt.wantConfig, configPath)
 		})
 	}
+}
+
+func TestCheckExcludePatterns(t *testing.T) {
+	assert.NoError(t, checkExcludePatterns(map[string][]string{"ok": {"INPUT_CONFIG=app*.yml", "DMS=true"}}))
+	err := checkExcludePatterns(map[string][]string{"ok": {"DMS=true"}, "bad": {"INPUT_CONFIG=app[.yml"}})
+	assert.ErrorContains(t, err, `EnvMatrixExclude.bad: bad pattern "INPUT_CONFIG=app[.yml"`)
+}
+
+func TestFilteredEnvMatrix(t *testing.T) {
+	matrix := map[string][]string{
+		"INPUT_CONFIG": {"app.yml", "app_two.yml", "job.yml", "pipeline.yml"},
+		"DMS":          {"", "true"},
+		"EMPTY":        {},
+	}
+	exclude := map[string][]string{
+		"apps":     {"INPUT_CONFIG=app*.yml"},
+		"jobs":     {"INPUT_CONFIG=job.yml", "INPUT_CONFIG=nothing.yml"},
+		"combined": {"INPUT_CONFIG=pipeline.yml", "DMS=true"},
+	}
+	assert.Equal(t, map[string][]string{
+		"INPUT_CONFIG": {"pipeline.yml"},
+		"DMS":          {"", "true"},
+		"EMPTY":        {},
+	}, filteredEnvMatrix(matrix, exclude))
+}
+
+func TestExclusionRuleSubtests(t *testing.T) {
+	exclude := map[string][]string{
+		"jobs":       {"INPUT_CONFIG=job.yml", "INPUT_CONFIG=job_with_task.yml", "SUBTEST=jobs.*/jobs-create/after"},
+		"all_grants": {"SUBTEST=*.grants/*/before"},
+		"clouds":     {"CONFIG_Cloud=true"},
+	}
+	tests := []struct {
+		envSet []string
+		want   string
+	}{
+		// INPUT_CONFIG values and a SUBTEST pattern exclude the matching subtests of those configs.
+		{
+			envSet: []string{"INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/jobs-create/after"},
+			want:   "jobs",
+		},
+		{
+			envSet: []string{"INPUT_CONFIG=job_with_task.yml", "SUBTEST=jobs.bar/jobs-create/after"},
+			want:   "jobs",
+		},
+		{
+			envSet: []string{"INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/jobs-create/before"},
+		},
+		{
+			envSet: []string{"INPUT_CONFIG=pipeline.yml", "SUBTEST=jobs.foo/jobs-create/after"},
+		},
+		// "*" doesn't match "/".
+		{
+			envSet: []string{"INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/x/jobs-create/after"},
+		},
+		// A SUBTEST-only rule applies in every config.
+		{
+			envSet: []string{"INPUT_CONFIG=schema.yml", "SUBTEST=schemas.foo.grants/unity-catalog-permissions-schema/before"},
+			want:   "all_grants",
+		},
+		{
+			envSet: []string{"INPUT_CONFIG=volume.yml", "SUBTEST=volumes.foo.grants/unity-catalog-permissions-volume/before"},
+			want:   "all_grants",
+		},
+		// Without a SUBTEST pair, as for the variant itself, a SUBTEST rule excludes nothing.
+		{
+			envSet: []string{"INPUT_CONFIG=job.yml"},
+		},
+		{
+			envSet: []string{"CONFIG_Cloud=true", "INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/jobs-create/after"},
+			want:   "clouds",
+		},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, ExclusionRule(tt.envSet, exclude), "%v", tt.envSet)
+	}
+}
+
+func TestSubtestRulesKeepVariants(t *testing.T) {
+	matrix := map[string][]string{"INPUT_CONFIG": {"job.yml", "schema.yml"}, "DMS": {"", "true"}}
+	exclude := map[string][]string{
+		"jobs":       {"INPUT_CONFIG=job.yml", "SUBTEST=jobs.*/jobs-create/after"},
+		"all_grants": {"SUBTEST=*"},
+	}
+	assert.Equal(t, ExpandEnvMatrix(matrix, nil, nil), ExpandEnvMatrix(matrix, exclude, nil))
 }

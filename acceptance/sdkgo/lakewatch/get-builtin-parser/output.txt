@@ -1,0 +1,29 @@
+
+>>> [CLI] lakewatch get-builtin-parser "builtin-parsers/[UUID]"
+{
+  "latest_version": 2,
+  "name": "builtin-parsers/[UUID]",
+  "parser_id": "[UUID]",
+  "parser_name": "audit",
+  "tags": [
+    {
+      "key": "log_source",
+      "value": "audit"
+    }
+  ]
+}
+
+>>> musterr [CLI] lakewatch get-builtin-parser builtin-parsers/missing
+Error: builtin-parsers/missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/builtin-parsers/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/builtin-parsers/missing"
+}

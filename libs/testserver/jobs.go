@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -911,6 +912,18 @@ func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun, tasks []j
 		if params["acceleratorPoolId"] != "" {
 			fields["job_run_id"] = runID
 		}
+		// Record the lifecycle settings the job was submitted with, as the real server does, so a
+		// reconnect that asks for different ones can warn.
+		if v, err := strconv.Atoi(params["maxClients"]); err == nil {
+			fields["max_clients"] = v
+		}
+		if v, err := time.ParseDuration(params["shutdownDelay"]); err == nil {
+			fields["shutdown_delay"] = int64(v)
+		}
+		if v, err := time.ParseDuration(params["serverTimeout"]); err == nil {
+			fields["server_timeout"] = int64(v)
+		}
+		fields["lifecycle_recorded"] = true
 		if params["serverless"] == "true" {
 			fields["environment_recorded"] = true
 			fields["accelerator_pool_recorded"] = params["acceleratorPoolId"] == "" || reported != ""

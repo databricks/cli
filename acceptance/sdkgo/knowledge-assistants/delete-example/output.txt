@@ -1,0 +1,17 @@
+
+>>> [CLI] knowledge-assistants delete-example "knowledge-assistants/[UUID][0]/examples/[UUID][1]"
+
+>>> musterr [CLI] knowledge-assistants delete-example "knowledge-assistants/[UUID][0]/examples/[UUID][1]"
+Error: knowledge-assistants/[UUID][0]/examples/[UUID][1] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge-assistants
+{
+  "method": "DELETE",
+  "path": "/api/2.1/knowledge-assistants/[UUID][0]/examples/[UUID][1]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/knowledge-assistants/[UUID][0]/examples/[UUID][1]"
+}

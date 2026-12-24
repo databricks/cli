@@ -1,0 +1,8 @@
+trace $CLI genie-agents create-genie-agent --genie-agent-id "$AGENT_ID" --json "$SALES"
+
+title "An agent with this ID already exists"
+trace musterr $CLI genie-agents create-genie-agent --genie-agent-id "$AGENT_ID" \
+    --json "$SALES"
+
+title "Recorded requests"
+trace print_requests.py --get //genie/agents

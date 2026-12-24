@@ -1,0 +1,36 @@
+
+>>> [CLI] knowledge-assistants create-knowledge-assistant HR 'Answer HR questions.' \
+    --instructions 'Cite the handbook.'
+{
+  "create_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "description": "Answer HR questions.",
+  "display_name": "HR",
+  "instructions": "Cite the handbook.",
+  "name": "knowledge-assistants/[UUID]",
+  "state": "ACTIVE"
+}
+
+>>> musterr [CLI] knowledge-assistants create-knowledge-assistant HR 'Another assistant'
+Error: Knowledge Assistant HR already exists
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge-assistants
+{
+  "method": "POST",
+  "path": "/api/2.1/knowledge-assistants",
+  "body": {
+    "description": "Answer HR questions.",
+    "display_name": "HR",
+    "instructions": "Cite the handbook."
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/knowledge-assistants",
+  "body": {
+    "description": "Another assistant",
+    "display_name": "HR"
+  }
+}
