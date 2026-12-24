@@ -256,8 +256,12 @@ func checkResourceKey(b *bundle.Bundle, group, key, filename string) error {
 		if err != nil || !v.IsValid() {
 			continue
 		}
-		if p[0].Key() == "resources" && p[1].Key() == group && filepath.Clean(v.Location().File) == abs {
-			continue
+		// A relative bundle root (DATABRICKS_BUNDLE_ROOT=..) loads files at relative locations.
+		if p[0].Key() == "resources" && p[1].Key() == group {
+			defined, err := filepath.Abs(v.Location().File)
+			if err == nil && defined == abs {
+				continue
+			}
 		}
 		return fmt.Errorf("resource key %q is already used by %s at %s; use --key to set another", key, p, v.Location())
 	}

@@ -140,6 +140,21 @@ scripts:
 	assert.FileExists(t, generated)
 }
 
+func TestGenerateResourceReplacesItsOwnDefinitionUnderRelativeBundleRoot(t *testing.T) {
+	ctx, b, m := testBundle(t)
+	m.GetMockCatalogsAPI().EXPECT().GetByName(mock.Anything, "main").Return(&catalog.CatalogInfo{Name: "main"}, nil)
+	t.Chdir(filepath.Dir(b.BundleRootPath))
+	b.BundleRootPath = filepath.Base(b.BundleRootPath)
+	generated := filepath.Join(b.BundleRootPath, "resources", "main.catalog.yml")
+	root, diags := config.LoadFromBytes(generated, []byte("resources:\n  catalogs:\n    main:\n      name: main\n"))
+	require.Empty(t, diags)
+	b.Config = *root
+
+	_, err := generateResource(ctx, b, "catalogs", config.SupportedResources()["catalogs"], resourceOptions{id: "main", configDir: "resources", force: true})
+	require.NoError(t, err)
+	assert.FileExists(t, generated)
+}
+
 func TestGenerateResourceReturnsReadError(t *testing.T) {
 	ctx, b, m := testBundle(t)
 	m.GetMockCatalogsAPI().EXPECT().GetByName(mock.Anything, "missing").Return(nil, errors.New("catalog not found"))

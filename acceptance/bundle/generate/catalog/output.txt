@@ -1,8 +1,8 @@
 
->>> [CLI] bundle generate catalog --existing-id test_catalog_[UNIQUE_NAME]
+>>> [CLI] bundle generate catalog --existing-id "test_catalog_[UNIQUE_NAME]"
 Catalog configuration successfully saved to [TEST_TMP_DIR]/resources/test_catalog_[UNIQUE_NAME].catalog.yml
 
->>> cat resources/test_catalog_[UNIQUE_NAME].catalog.yml
+>>> cat "resources/test_catalog_[UNIQUE_NAME].catalog.yml"
 resources:
   catalogs:
     test_catalog_[UNIQUE_NAME]:
@@ -19,21 +19,21 @@ Workspace:
 
 Validation OK!
 
->>> musterr [CLI] bundle generate catalog --existing-id test_catalog_[UNIQUE_NAME] --key my key/../x --force
+>>> musterr [CLI] bundle generate catalog --existing-id "test_catalog_[UNIQUE_NAME]" --key "my key/../x" --force
 Error: resource key "my key/../x" can only contain letters, digits, "_" and "-"; use --key to set another
 
->>> [CLI] bundle generate catalog --existing-id test_catalog_[UNIQUE_NAME] --force --bind
+>>> [CLI] bundle generate catalog --existing-id "test_catalog_[UNIQUE_NAME]" --force --bind
 Catalog configuration successfully saved to [TEST_TMP_DIR]/resources/test_catalog_[UNIQUE_NAME].catalog.yml
 Successfully bound catalog with an id 'test_catalog_[UNIQUE_NAME]'
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle deployment unbind test_catalog_[UNIQUE_NAME]
+>>> [CLI] bundle deployment unbind "test_catalog_[UNIQUE_NAME]"
 
 >>> [CLI] bundle destroy --auto-approve
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/generate-catalog-[UNIQUE_NAME]/default
 
 Destroy: 0 deleted
 
->>> [CLI] catalogs delete test_catalog_[UNIQUE_NAME] --force
+>>> [CLI] catalogs delete "test_catalog_[UNIQUE_NAME]" --force
