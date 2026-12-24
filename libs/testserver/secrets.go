@@ -52,6 +52,27 @@ func (s *FakeWorkspace) SecretsPut(req Request) Response {
 	return Response{}
 }
 
+func (s *FakeWorkspace) SecretsDelete(req Request) Response {
+	defer s.LockUnlock()()
+
+	var request workspace.DeleteSecret
+	if err := json.Unmarshal(req.Body, &request); err != nil {
+		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
+	}
+
+	scope, key := request.Scope, request.Key
+	if _, ok := s.SecretScopes[scope]; !ok {
+		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Scope %s does not exist", scope))
+	}
+	if _, ok := s.Secrets[scope][key]; !ok {
+		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Secret %s/%s not found", scope, key))
+	}
+	delete(s.Secrets[scope], key)
+	return Response{}
+}
+
 // SecretsList models GET /api/2.0/secrets/list. A missing scope must return
 // RESOURCE_DOES_NOT_EXIST so callers can branch on apierr.ErrResourceDoesNotExist.
 func (s *FakeWorkspace) SecretsList(req Request) Response {

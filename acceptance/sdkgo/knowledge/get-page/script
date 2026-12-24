@@ -1,0 +1,8 @@
+setup_page
+rm -f "$OUT_REQUESTS"
+
+trace $CLI knowledge get-page "$PAGE"
+trace musterr $CLI knowledge get-page "pages/$MISSING_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //knowledge

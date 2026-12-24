@@ -1,0 +1,15 @@
+create_list
+
+trace $CLI ip-access-lists replace "$ID" remote BLOCK false
+show_list
+trace $CLI ip-access-lists replace "$ID" --json '{
+    "label":"campus",
+    "list_type":"ALLOW",
+    "enabled":true,
+    "ip_addresses":["203.0.113.1"]
+}'
+show_list
+trace musterr $CLI ip-access-lists replace "$MISSING_ID" office ALLOW true
+
+title "Recorded requests"
+trace print_requests.py --get //ip-access-lists

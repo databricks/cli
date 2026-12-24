@@ -90,6 +90,7 @@ func permissionsObjectType(requestObjectType, objectId string) string {
 var permissionLevelsByObjectType = map[string][]iam.PermissionLevel{
 	"cluster":        {"CAN_MANAGE", "CAN_RESTART", "CAN_ATTACH_TO", "CAN_VIEW"},
 	"cluster-policy": {"CAN_USE"},
+	"directory":      {"CAN_READ", "CAN_RUN", "CAN_EDIT", "CAN_MANAGE"},
 	"instance-pool":  {"CAN_MANAGE", "CAN_ATTACH_TO"},
 	"job":            {"CAN_VIEW", "CAN_MANAGE_RUN", "CAN_MANAGE", "IS_OWNER"},
 	"passwords":      {"CAN_USE"},

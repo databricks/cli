@@ -1,0 +1,26 @@
+
+>>> [CLI] supervisor-agents get-tool "supervisor-agents/[UUID]/tools/orders"
+{
+  "description": "Look up orders.",
+  "name": "supervisor-agents/[UUID]/tools/orders",
+  "tool_id": "orders",
+  "tool_type": "uc_function",
+  "uc_function": {
+    "name": "main.sales.orders"
+  }
+}
+
+>>> musterr [CLI] supervisor-agents get-tool "supervisor-agents/[UUID]/tools/missing"
+Error: supervisor-agents/[UUID]/tools/missing does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //supervisor-agents
+{
+  "method": "GET",
+  "path": "/api/2.1/supervisor-agents/[UUID]/tools/orders"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/supervisor-agents/[UUID]/tools/missing"
+}

@@ -1,0 +1,12 @@
+create_space '{"version":1}'
+MSYS_NO_PATHCONV=1 $CLI api post "/__testserver/genie/spaces/$SPACE/responses" \
+    --json '{"content":"Show sales"}' > LOG.response
+CHAT=$(jq -er .conversation_id LOG.response)
+RESPONSE=$(jq -er .message_id LOG.response)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie genie-cancel-response "$SPACE" "$CHAT" "$RESPONSE"
+trace musterr $CLI genie genie-cancel-response "$SPACE" "$CHAT" "$RESPONSE"
+
+title "Recorded requests"
+trace print_requests.py --get //genie

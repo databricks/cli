@@ -1,0 +1,24 @@
+
+>>> [CLI] knowledge get-asset-link "pages/[UUID][0]/asset-link-categories/SOURCE/asset-links/[UUID][1]"
+{
+  "asset_id": "main.finance.sales",
+  "asset_scope_id": "[UUID][2]",
+  "asset_type": "ASSET_TYPE_UC_TABLE",
+  "create_time": "[TIMESTAMP]",
+  "name": "pages/[UUID][0]/asset-link-categories/SOURCE/asset-links/[UUID][1]"
+}
+
+>>> musterr [CLI] knowledge get-asset-link "pages/[UUID][0]/asset-link-categories/SOURCE/asset-links/[MISSING_ID]"
+Error: pages/[UUID][0]/asset-link-categories/SOURCE/asset-links/[MISSING_ID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge
+{
+  "method": "GET",
+  "path": "/api/2.0/knowledge/pages/[UUID][0]/asset-link-categories/SOURCE/asset-links/[UUID][1]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/knowledge/pages/[UUID][0]/asset-link-categories/SOURCE/asset-links/[MISSING_ID]"
+}

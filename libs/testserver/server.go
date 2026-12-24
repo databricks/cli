@@ -89,8 +89,10 @@ type Server struct {
 	requestFaults map[string]*RequestFaults
 
 	sqlHandler *testsql.Handler
+	// Genie submits SQL while holding a workspace lock. Using mu here would
+	// reverse the lock order in activationWorkspace.
+	sqlStatementWarehousesMu sync.Mutex
 	// sqlStatementWarehouses names the warehouse that ran each statement, by statement ID.
-	// mu guards it.
 	sqlStatementWarehouses map[string]string
 
 	RequestCallback  func(request *Request)
@@ -107,7 +109,8 @@ type Request struct {
 	Context   context.Context
 	Token     string `json:"-"`
 
-	// InjectedFault is the kind of the fault set with RequestFaults.Set that this request gets, or "".
+	// InjectedFault is the kind of fault this request gets, from the fault set with
+	// RequestFaults.Set or from the RequestInterceptor set instead, or "".
 	InjectedFault string
 }
 
@@ -416,6 +419,19 @@ func workspaceKeyForToken(token string) string {
 	return token
 }
 
+// WorkspaceSnapshot returns the exported state of the fake workspace of token as JSON, so a test
+// can compare what two runs left on the server. Unexported state, such as workspace files, is not
+// in it.
+func (s *Server) WorkspaceSnapshot(token string) ([]byte, error) {
+	ws := s.getWorkspaceForToken(token)
+	if ws == nil {
+		return nil, errors.New("workspace snapshot: no token")
+	}
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	return json.Marshal(ws)
+}
+
 func (s *Server) getWorkspaceForToken(token string) *FakeWorkspace {
 	if token == "" {
 		return nil
@@ -710,13 +726,15 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 	request.Vars = vars
 	// A presigned URL carries no bearer token; its path names the token instead.
 	request.Token = token
-	request.InjectedFault = s.requestFaultsFor(token).next(r.Method, r.URL, r.Header)
+	requestFaults := s.requestFaultsFor(token)
+	var recorded int
+	request.InjectedFault, recorded = requestFaults.next(r.Method, r.URL, r.Header, request.Body)
 
 	if s.RequestCallback != nil {
 		s.RequestCallback(&request)
 	}
 
-	if request.InjectedFault != "" && !faultRunsHandler(request.InjectedFault) {
+	if request.InjectedFault != "" && !FaultRunsHandler(request.InjectedFault) {
 		s.writeRequestFault(w, &request, request.InjectedFault, EncodedResponse{})
 		return
 	}
@@ -738,6 +756,7 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 			}
 			resp = normalizeResponse(s.t, respAny, s.CompactJSON && s.ResponseCallback == nil)
 		}
+		requestFaults.responded(recorded, resp)
 	}
 
 	if fault != nil && !fault.Truncate {

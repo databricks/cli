@@ -1,0 +1,9 @@
+$CLI database create-database-instance inventory --no-wait --capacity CU_2 > LOG.other
+rm -f "$OUT_REQUESTS"
+
+trace $CLI database list-database-instances
+trace $CLI database list-database-instances --page-size 1 -o json
+trace musterr $CLI database list-database-instances --page-token bad
+
+title "Recorded requests"
+trace print_requests.py --get //database
