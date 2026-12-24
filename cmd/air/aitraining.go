@@ -67,6 +67,38 @@ type aiTrainingWorkflow struct {
 	// submit_time is a proto Timestamp, serialized over HTTP as either an RFC3339
 	// string or a {seconds, nanos} object.
 	SubmitTime json.RawMessage `json:"submit_time"`
+
+	// The fields below are set only by the GPU Pool workloads call.
+	TaskRunID  apiID                       `json:"task_run_id"`
+	NotebookID apiID                       `json:"notebook_id"`
+	Metadata   *aiTrainingWorkflowMetadata `json:"metadata"`
+	Spec       *aiTrainingWorkflowSpec     `json:"spec"`
+	Status     *aiTrainingWorkflowStatus   `json:"status"`
+}
+
+type aiTrainingWorkflowMetadata struct {
+	CreatorName string `json:"creator_name"`
+}
+
+type aiTrainingWorkflowSpec struct {
+	Compute *struct {
+		HardwareAcceleratorType string   `json:"hardware_accelerator_type"`
+		AcceleratorCount        apiInt64 `json:"accelerator_count"`
+	} `json:"compute"`
+	PriorityClass string `json:"priority_class"`
+}
+
+type aiTrainingWorkflowStatus struct {
+	State string `json:"state"`
+	// StartTime is when the workload started running on its GPU Pool.
+	StartTime json.RawMessage `json:"start_time"`
+	Job       *struct {
+		RunPageURL string `json:"run_page_url"`
+	} `json:"job"`
+	Mlflow *struct {
+		ExperimentID string `json:"experiment_id"`
+		RunID        string `json:"run_id"`
+	} `json:"mlflow"`
 }
 
 type aiTrainingWorkflowsResponse struct {
@@ -118,7 +150,7 @@ func listAiTrainingWorkflows(ctx context.Context, w *databricks.WorkspaceClient,
 		var resp aiTrainingWorkflowsResponse
 		err = apiClient.Do(ctx, http.MethodGet, aiTrainingWorkflowsPath, auth.WorkspaceIDHeaders(w.Config), nil, query, &resp)
 		if err != nil {
-			return nil, fmt.Errorf("failed to list training workflows: %w", err)
+			return nil, err
 		}
 
 		for _, wf := range resp.TrainingWorkflows {

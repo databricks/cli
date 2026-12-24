@@ -19,6 +19,7 @@
 ╭─ Metadata ─────────────────────────────────────────────────────╮
 │                                                                │
 │  Run ID        123                                             │
+│  Job Run Name  jobs-training-run                               │
 │  Status        ● SUCCESS                                       │
 │  Submitted     2023-11-14 22:13 UTC                            │
 │  Retries       0                                               │
@@ -43,6 +44,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "run_name": "jobs-training-run",
     "task_key": null,
     "status": "SUCCESS",
     "started_at": "[TIMESTAMP]",

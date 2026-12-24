@@ -183,6 +183,8 @@ type Fixtures struct {
 
 	wg sync.WaitGroup
 
+	usesCache sync.Map // script -> []string, see usedBy
+
 	mu        sync.Mutex
 	instances map[string]*FixtureInstance
 	cancels   []context.CancelFunc
@@ -291,13 +293,33 @@ func (f *Fixtures) Start(ctx context.Context, name string, testEnv []string) (*F
 // does not enable.
 func (f *Fixtures) Unsubscribed(enabled map[string]bool, script string) []string {
 	var names []string
-	for _, name := range slices.Sorted(maps.Keys(f.registry)) {
-		uses := f.registry[name].Uses
-		if uses != nil && !enabled[name] && uses.MatchString(script) {
+	for _, name := range f.usedBy(script) {
+		if !enabled[name] {
 			names = append(names, name)
 		}
 	}
 	return names
+}
+
+// usedBy returns the fixtures script mentions, sorted. Cached by script: the EnvMatrix variants
+// of a test share one merged script.
+func (f *Fixtures) usedBy(script string) []string {
+	if names, ok := f.usesCache.Load(script); ok {
+		return names.([]string)
+	}
+	var names []string
+	for _, name := range slices.Sorted(maps.Keys(f.registry)) {
+		if uses := f.registry[name].Uses; uses != nil && uses.MatchString(script) {
+			names = append(names, name)
+		}
+	}
+	f.usesCache.Store(script, names)
+	return names
+}
+
+// UsedBy reports whether script uses the fixture's artifacts, as its Uses pattern tells.
+func (f *Fixtures) UsedBy(name, script string) bool {
+	return slices.Contains(f.usedBy(script), name)
 }
 
 // Wait waits for the fixture to finish. On failure, only the first caller gets its output

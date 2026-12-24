@@ -1,0 +1,4 @@
+
+>>> print_requests.py --get --oneline //notification-destinations
+{"method": "GET", "path": "/api/2.0/notification-destinations/config"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/asana"}

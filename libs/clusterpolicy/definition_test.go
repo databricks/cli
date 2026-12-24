@@ -94,3 +94,27 @@ func TestDefinitionIsPolicyValue(t *testing.T) {
 		})
 	}
 }
+
+// IsPolicyValue compares an auto: default literally; ResolvesSparkVersion reports it.
+func TestDefinitionAutoSparkVersion(t *testing.T) {
+	definition, err := ParseDefinition(`{
+		"spark_version": {"type": "unlimited", "defaultValue": "auto:latest-lts"},
+		"custom_tags.Version": {"type": "unlimited", "defaultValue": "auto:latest-lts"}
+	}`)
+	require.NoError(t, err)
+	assert.False(t, definition.IsPolicyValue(structpath.MustParsePath("spark_version"), "18.x-scala2.13", true))
+	valueType, ok := definition.ResolvesSparkVersion(true)
+	assert.True(t, ok)
+	assert.Equal(t, ValueTypeDefault, valueType)
+	_, ok = definition.ResolvesSparkVersion(false)
+	assert.False(t, ok)
+	_, ok = Definition{"custom_tags.Version": definition["custom_tags.Version"]}.ResolvesSparkVersion(true)
+	assert.False(t, ok)
+
+	// A fixed auto: version is resolved too, with or without apply_policy_default_values.
+	fixed, err := ParseDefinition(`{"spark_version": {"type": "fixed", "value": "auto:latest-lts"}}`)
+	require.NoError(t, err)
+	valueType, ok = fixed.ResolvesSparkVersion(false)
+	assert.True(t, ok)
+	assert.Equal(t, ValueTypeFixed, valueType)
+}

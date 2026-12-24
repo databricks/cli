@@ -1,0 +1,32 @@
+
+=== The deploy succeeds, though its create was answered with a 500
+
+>>> [CLI] bundle deploy
+Bundle "materialization-set-create-500-applied" path: /Workspace/Users/[USERNAME]/.bundle/materialization-set-create-500-applied/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/materialization-set-create-500-applied/default/files...
+Created features.batchfeat
+Created materialization_sets.set1
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The create was sent twice with one request_id
+
+>>> print_requests.py --summary //materialization-sets
+POST /api/2.0/feature-engineering/materialization-sets request_id=[REQUEST_ID]
+POST /api/2.0/feature-engineering/materialization-sets request_id=[REQUEST_ID]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.features.batchfeat
+  delete resources.materialization_sets.set1
+
+This action will result in the deletion of the following Feature Views.
+Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the FeatureSpec stale:
+  delete resources.features.batchfeat
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/materialization-set-create-500-applied/default
+
+Destroy: 2 deleted

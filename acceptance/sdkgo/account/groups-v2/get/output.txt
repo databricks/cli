@@ -1,0 +1,31 @@
+
+>>> [CLI] account groups-v2 get [GROUP_ID]
+{
+  "displayName": "analysts",
+  "externalId": "ext-1",
+  "id": "[GROUP_ID]",
+  "members": [
+    {
+      "$ref": "Users/100",
+      "display": "member",
+      "value": "100"
+    }
+  ],
+  "meta": {
+    "resourceType": "Group"
+  },
+  "roles": [
+    {
+      "primary": true,
+      "value": "account_admin"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups/[GROUP_ID]"
+}

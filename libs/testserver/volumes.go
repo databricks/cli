@@ -31,6 +31,7 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	}
 
 	volume.VolumeId = nextUUID()
+	volume.MetastoreId = TestMetastore.MetastoreId
 
 	if volume.StorageLocation != "" {
 		// Strip trailing slash to mimic UC API normalization behavior.
@@ -61,6 +62,19 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	}
 }
 
+func (s *FakeWorkspace) VolumesList(req Request) Response {
+	defer s.LockUnlock()()
+
+	query := req.URL.Query()
+	page, nextPageToken, invalid := pageUC(req, s.Volumes, func(volume catalog.VolumeInfo) bool {
+		return inUCSchema(volume.CatalogName, volume.SchemaName, query.Get("catalog_name"), query.Get("schema_name"))
+	})
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: catalog.ListVolumesResponseContent{Volumes: page, NextPageToken: nextPageToken}}
+}
+
 // VolumesDelete removes the volume and what is stored under its path: the Files API no
 // longer finds the volume, whatever directories were created in it.
 func (s *FakeWorkspace) VolumesDelete(key string) Response {
@@ -73,11 +87,12 @@ func (s *FakeWorkspace) VolumesDelete(key string) Response {
 	return Response{}
 }
 
-// removeVolume deletes the volume stored under key and the paths below its root. Dropping an
-// external volume keeps its data in cloud storage, which the fake doesn't model: registering the
-// location again starts empty here. The caller must hold the lock.
+// removeVolume deletes the volume stored under key, its grants and the paths below its root.
+// Dropping an external volume keeps its data in cloud storage, which the fake doesn't model:
+// registering the location again starts empty here. The caller must hold the lock.
 func (s *FakeWorkspace) removeVolume(key string) {
 	s.removePathsUnder(volumeRootPath(s.Volumes[key]))
+	delete(s.Grants, grantsKey("volume", s.Volumes[key].FullName))
 	delete(s.Volumes, key)
 }
 
@@ -139,10 +154,12 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 	if request.NewName != "" {
 		delete(s.Volumes, fullname)
 		oldRoot := volumeRootPath(existing)
+		oldFullName := existing.FullName
 		// UC lowercases the new name, as on create.
 		existing.Name = strings.ToLower(request.NewName)
 		existing.FullName = existing.CatalogName + "." + existing.SchemaName + "." + existing.Name
 		s.moveVolumePaths(oldRoot, volumeRootPath(existing))
+		s.moveGrants("volume", oldFullName, existing.FullName)
 	}
 
 	existing.UpdatedAt = nowMilli()

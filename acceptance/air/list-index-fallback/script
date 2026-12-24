@@ -2,4 +2,16 @@ title "list --all-status falls back to a bounded Jobs scan when the index fails 
 trace $CLI air list --all-status
 
 title "list --all-status fallback (json): the warning stays on stderr"
-trace $CLI air list --all-status -o json 2>/dev/null
+trace $CLI air list --all-status -o json > LOG.nonempty-stdout 2> LOG.nonempty-stderr
+cat LOG.nonempty-stdout
+
+title "list --all-status explains the fallback when the index error has no message"
+MSYS_NO_PATHCONV=1 $CLI api post /__testserver/fault --json @empty-index-error.json > LOG.fault
+trace $CLI air list --all-status -o json --limit 50 > LOG.stdout
+python3 -m json.tool LOG.stdout > LOG.decoded
+diff.py LOG.nonempty-stdout LOG.stdout
+
+title "list --all-status debug logs describe the empty index error"
+trace $CLI air list --all-status -o json --limit 50 --debug > LOG.debug-stdout 2> LOG.debug-stderr
+contains.py "air list: could not load the AI Runtime run index: API request failed with 400 Bad Request (BAD_REQUEST) from GET /api/2.0/ai-training/workflows" < LOG.debug-stderr > LOG.debug-assertion
+diff.py LOG.stdout LOG.debug-stdout

@@ -1,0 +1,31 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    my_job:
+      name: my-job
+      description: ""
+      tags:
+        team: ""
+      tasks:
+        - task_key: t1
+          description: ""
+          notebook_task:
+            notebook_path: /Workspace/nb
+            base_parameters:
+              p: ""
+  pipelines:
+    my_pipeline:
+      name: my-pipeline
+      catalog: ""
+      target: ""
+      storage: ""
+  apps:
+    my_app:
+      name: my-app
+      description: ""
+      source_code_path: /Workspace/app
+    app_without_description:
+      name: my-other-app
+      source_code_path: /Workspace/other-app

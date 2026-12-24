@@ -1,0 +1,28 @@
+# MSYS2 on Windows turns absolute paths such as /Users/test/a into C:/Program Files/Git/Users/test/a
+# before passing them to the CLI. MSYS_NO_PATHCONV keeps them as written; it is set per CLI call, since
+# the helpers need the conversion to be found.
+cli() {
+    MSYS_NO_PATHCONV=1 $CLI "$@"
+}
+
+# Commands get their workspace client from cmd/root, which repeats a write that leaves the same
+# result however often it is applied, such as mkdirs, when it is answered with 500, 502 or 504.
+title "mkdirs answered with 504 before the backend applied it is retried"
+fault.py "POST /api/2.0/workspace/mkdirs" 504 0 1
+trace cli workspace mkdirs /Users/test/a
+trace print_requests.py --get //workspace/mkdirs --del-field headers --oneline
+
+title "mkdirs answered with 504 after the backend applied it is retried, and the retry finds the directory"
+fault.py --after-handler "POST /api/2.0/workspace/mkdirs" 504 0 1
+trace cli workspace mkdirs /Users/test/b
+trace print_requests.py --get //workspace/mkdirs --del-field headers --oneline
+
+title "delete answered with 504 after the backend applied it: the retry finds nothing, which counts as done"
+fault.py --after-handler "POST /api/2.0/workspace/delete" 504 0 1
+trace cli workspace delete /Users/test/b
+trace print_requests.py --get //workspace/delete --del-field headers --oneline
+trace musterr cli workspace get-status /Users/test/b
+
+title "delete of a path that never existed still fails"
+trace musterr cli workspace delete /Users/test/never
+trace print_requests.py --get //workspace/delete --del-field headers --oneline

@@ -1,0 +1,10 @@
+create_experiment
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments set-experiment-tag "$EXP" team search
+trace $CLI experiments set-experiment-tag "$EXP" team ranking
+trace $CLI experiments get-experiment "$EXP" |
+    experiment_tag_fields
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

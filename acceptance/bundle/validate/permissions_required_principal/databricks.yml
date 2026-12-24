@@ -1,0 +1,59 @@
+bundle:
+  name: test-bundle
+
+resources:
+  secret_scopes:
+    no_principal:
+      name: test-scope-no-principal
+      permissions:
+        # Missing principal: rejected.
+        - level: READ
+    empty_principal:
+      name: test-scope-empty-principal
+      permissions:
+        # Empty principal: rejected.
+        - level: READ
+          group_name: ""
+    wrong_type_principal:
+      name: test-scope-wrong-type-principal
+      permissions:
+        # Wrong-typed principal: normalization drops it, so treated as missing.
+        - level: READ
+          group_name: []
+    valid:
+      name: test-scope-valid
+      permissions:
+        - level: READ
+          group_name: users
+    entry_ref:
+      name: test-scope-entry-ref
+      permissions:
+        # Whole-entry reference: rejected, secret scopes cannot resolve it before deploy.
+        - ${resources.secret_scopes.valid.permissions[0]}
+  cluster_policies:
+    policy_no_principal:
+      name: policy-no-principal
+      definition: '{}'
+      permissions:
+        # Missing principal: rejected.
+        - level: CAN_USE
+        - level: CAN_USE
+          group_name: users
+    policy_valid:
+      name: policy-valid
+      definition: '{}'
+      permissions:
+        - level: CAN_USE
+          service_principal_name: my-sp
+    policy_ref:
+      name: policy-ref
+      definition: '{}'
+      permissions:
+        # Whole-entry reference: checked where the referenced entry is defined.
+        - ${resources.cluster_policies.policy_valid.permissions[0]}
+  jobs:
+    job:
+      name: job
+      permissions:
+        # Not rejected: FixPermissions drops entries with no principal for jobs.
+        - level: CAN_VIEW

@@ -1,0 +1,5 @@
+# Prints each sandbox as "<resource name> <display name>", the fields the
+# test asserts.
+sandbox_fields() {
+  jq -r '(.sandboxes // [])[] | .name + " " + .display_name'
+}

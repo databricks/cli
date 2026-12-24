@@ -71,6 +71,11 @@ Warning: unknown field: not_a_field
 >>> musterr [CLI] provider-listings update [UUID][0] --json {"listing": {"summary": {"name": "Daily Weather", "provider_id": "[UUID][1]", "listingType": "PERSONALIZED", "status": "PUBLISHED", "setting": {"visibility": "PUBLIC"}, "share": {"name": "marketplace_share", "type": "FULL"}}, "detail": {"assets": ["ASSET_TYPE_DATA_TABLE"]}}}
 Error: Listing type cannot be changed after the listing is created
 
+=== a listing that doesn't exist
+
+>>> musterr [CLI] provider-listings update missing-listing --json {"listing": {"summary": {"name": "Daily Weather", "provider_id": "[UUID][1]", "listingType": "STANDARD", "status": "PUBLISHED", "setting": {"visibility": "PUBLIC"}, "share": {"name": "marketplace_share", "type": "FULL"}}, "detail": {"assets": ["ASSET_TYPE_DATA_TABLE"]}}}
+Error: Listing missing-listing is not found.
+
 === without --json
 
 >>> musterr [CLI] provider-listings update [UUID][0]
@@ -159,3 +164,36 @@ Error: please provide command input in JSON format by specifying the --json flag
     }
   }
 }
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/listings/missing-listing",
+  "body": {
+    "listing": {
+      "detail": {
+        "assets": [
+          "ASSET_TYPE_DATA_TABLE"
+        ]
+      },
+      "summary": {
+        "listingType": "STANDARD",
+        "name": "Daily Weather",
+        "provider_id": "[UUID][1]",
+        "setting": {
+          "visibility": "PUBLIC"
+        },
+        "share": {
+          "name": "marketplace_share",
+          "type": "FULL"
+        },
+        "status": "PUBLISHED"
+      }
+    }
+  }
+}
+
+=== An update whose --json leaves out the required listing
+
+>>> musterr [CLI] provider-listings update [UUID][0] --json {}
+Error: Listing summary.name is required
+
+=== Its request
