@@ -38,7 +38,8 @@ func WithWALStore(ctx context.Context, store WALStore) context.Context {
 	return context.WithValue(ctx, walStoreKey{}, store)
 }
 
-func walStoreFromContext(ctx context.Context) WALStore {
+// WALStoreFromContext returns the store WithWALStore put on ctx, or the file store.
+func WALStoreFromContext(ctx context.Context) WALStore {
 	if store, ok := ctx.Value(walStoreKey{}).(WALStore); ok {
 		return store
 	}
@@ -48,13 +49,13 @@ func walStoreFromContext(ctx context.Context) WALStore {
 // WALExists reports whether the state at statePath has a WAL in the store on ctx. An error
 // checking for it counts as no WAL.
 func WALExists(ctx context.Context, statePath string) bool {
-	exists, err := walStoreFromContext(ctx).Exists(statePath + walSuffix)
+	exists, err := WALStoreFromContext(ctx).Exists(statePath + walSuffix)
 	return exists && err == nil
 }
 
 // RemoveWAL removes the WAL of the state at statePath, if there is one, from the store on ctx.
 func RemoveWAL(ctx context.Context, statePath string) {
-	_ = walStoreFromContext(ctx).Remove(statePath + walSuffix)
+	_ = WALStoreFromContext(ctx).Remove(statePath + walSuffix)
 }
 
 // fileWALStore keeps the WAL in a file next to the state file.

@@ -674,7 +674,7 @@ func (db *DeploymentState) reset() {
 
 func (db *DeploymentState) unlockedOpen(ctx context.Context, path string, mode Mode, withRecovery WithRecovery, dmsDeployment OpenDmsArgs) error {
 	db.Path = path
-	db.walStore = walStoreFromContext(ctx)
+	db.walStore = WALStoreFromContext(ctx)
 	db.operationBufferStats = nil
 	db.mode = mode
 	db.DeploymentID = dmsDeployment.DeploymentID
@@ -1044,7 +1044,7 @@ func (db *DeploymentState) UpgradeToWrite(ctx context.Context) error {
 		if _, shadow := db.Data.Features[FeatureDeploymentHistoryShadow]; shadow {
 			db.mode = WritingDeploymentHistoryShadow
 		}
-		db.walStore = walStoreFromContext(ctx)
+		db.walStore = WALStoreFromContext(ctx)
 		if err := db.setupWal(); err != nil {
 			db.mode = ReadingFile
 			return err
