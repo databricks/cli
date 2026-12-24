@@ -31,6 +31,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/dataclassification"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/disasterrecovery"
+	"github.com/databricks/databricks-sdk-go/service/environments"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
 	"github.com/databricks/databricks-sdk-go/service/networking"
 	"github.com/databricks/databricks-sdk-go/service/oauth2"
@@ -283,6 +284,16 @@ type FakeWorkspace struct {
 	// recorded path flips it dirty for good, as in the real API.
 	snapshots map[string]*snapshotRecord
 
+	appSpaces          map[string]apps.Space
+	spaceOperations    map[string]longRunningOperation
+	appTemplates       map[string]apps.CustomTemplate
+	deploymentFindings map[string][]apps.AppDeploymentScanFinding
+
+	baseEnvironments      map[string]environments.WorkspaceBaseEnvironment
+	environmentOperations map[string]longRunningOperation
+	environmentRequests   map[string]string
+	defaultEnvironment    environments.DefaultWorkspaceBaseEnvironment
+
 	// appCreateRejectedWhileDeleting names the DELETING apps that have rejected a create
 	// (see AppsUpsert).
 	appCreateRejectedWhileDeleting map[string]bool
@@ -300,6 +311,8 @@ type FakeWorkspace struct {
 	Monitors              map[string]catalog.MonitorInfo
 	MonitorPendingReads   map[string]int
 	DataQualityMonitors   map[string]dataquality.Monitor
+	monitorRefreshes      map[string]map[int64]dataquality.Refresh
+	lastRefreshID         int64
 	Sandboxes             map[string]sandbox.Sandbox
 	Apps                  map[string]apps.App
 	Schemas               map[string]catalog.SchemaInfo
@@ -371,6 +384,13 @@ type FakeWorkspace struct {
 	MarketplaceExchangeListings map[string]marketplace.ExchangeListing
 	// MarketplaceAnalyticsDashboard is the provider analytics dashboard, nil until created.
 	MarketplaceAnalyticsDashboard *marketplace.ListProviderAnalyticsDashboardResponse
+
+	// KnowledgePages uses bare page IDs. Links use full resource names.
+	KnowledgePages map[string]*fakeKnowledgePage
+	// KnowledgeAssistants uses bare IDs. Examples and sources use full resource names.
+	KnowledgeAssistants map[string]*fakeKnowledgeAssistant
+	// SupervisorAgents uses bare IDs. Examples and tools use full resource names.
+	SupervisorAgents map[string]*fakeSupervisorAgent
 
 	// CustomLlms holds the custom LLMs of Agent Bricks, keyed by ID.
 	CustomLlms map[string]agentbricks.CustomLlm
@@ -474,6 +494,8 @@ type FakeWorkspace struct {
 	Repos map[string]workspace.RepoInfo
 
 	DatabaseInstances    map[string]database.DatabaseInstance
+	databaseRoles        map[string]map[string]database.DatabaseInstanceRole
+	DatabaseTables       map[string]database.DatabaseTable
 	DatabaseCatalogs     map[string]database.DatabaseCatalog
 	SyncedDatabaseTables map[string]database.SyncedDatabaseTable
 
@@ -656,8 +678,28 @@ func apiError(statusCode int, errorCode, message string) Response {
 	}
 }
 
+// namedResourceNotFound returns a 404 with the full resource name.
+func namedResourceNotFound(name string) Response {
+	return apiError(http.StatusNotFound, "NOT_FOUND", name+" does not exist")
+}
+
+// invalidParameter returns a 400 with the API's INVALID_PARAMETER_VALUE code.
 func invalidParameter(message string) Response {
 	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", message)
+}
+
+// getOrDeleteChild returns the named child or removes it on DELETE.
+// A missing child gets a 404. The caller must hold the workspace lock.
+func getOrDeleteChild[T any](req Request, children map[string]T, name string) Response {
+	item, ok := children[name]
+	if !ok {
+		return namedResourceNotFound(name)
+	}
+	if req.Method == http.MethodDelete {
+		delete(children, name)
+		return Response{}
+	}
+	return Response{Body: item}
 }
 
 // listChildren returns the items of a collection keyed by resource name whose name starts
@@ -799,6 +841,19 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		url:                 url,
 		isServicePrincipal:  strings.HasPrefix(token, ServicePrincipalTokenPrefix),
 		eventualConsistency: eventualConsistency,
+
+		appSpaces:          make(map[string]apps.Space),
+		spaceOperations:    make(map[string]longRunningOperation),
+		appTemplates:       make(map[string]apps.CustomTemplate),
+		deploymentFindings: make(map[string][]apps.AppDeploymentScanFinding),
+
+		baseEnvironments:      make(map[string]environments.WorkspaceBaseEnvironment),
+		environmentOperations: make(map[string]longRunningOperation),
+		environmentRequests:   make(map[string]string),
+		defaultEnvironment: environments.DefaultWorkspaceBaseEnvironment{
+			Name: "default-workspace-base-environment",
+		},
+
 		directories: map[string]workspace.ObjectInfo{
 			"/Workspace": {
 				ObjectType: "DIRECTORY",
@@ -860,6 +915,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Monitors:            map[string]catalog.MonitorInfo{},
 		MonitorPendingReads: map[string]int{},
 		DataQualityMonitors: map[string]dataquality.Monitor{},
+		monitorRefreshes:    map[string]map[int64]dataquality.Refresh{},
 		Sandboxes:           map[string]sandbox.Sandbox{},
 		Apps:                map[string]apps.App{},
 		Catalogs:            map[string]catalog.CatalogInfo{},
@@ -934,6 +990,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		RestrictedSharingGroups:   map[string]bool{},
 		CustomAppIntegrations:     map[string]oauth2.GetCustomAppIntegrationOutput{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
+		databaseRoles:             map[string]map[string]database.DatabaseInstanceRole{},
+		DatabaseTables:            map[string]database.DatabaseTable{},
 		DatabaseCatalogs:          map[string]database.DatabaseCatalog{},
 		SyncedDatabaseTables:      map[string]database.SyncedDatabaseTable{},
 		PostgresProjects:          map[string]postgres.Project{},
@@ -968,6 +1026,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		PurgedAlertIDs:            map[string]bool{},
 		DefaultWarehouseOverrides: map[string]sql.DefaultWarehouseOverride{},
 		MarketplaceListings:       map[string]marketplace.Listing{},
+		KnowledgePages:            map[string]*fakeKnowledgePage{},
+		KnowledgeAssistants:       map[string]*fakeKnowledgeAssistant{},
+		SupervisorAgents:          map[string]*fakeSupervisorAgent{},
 		CustomLlms:                map[string]agentbricks.CustomLlm{},
 		AiBatches:                 map[string]aifunctions.Batch{},
 		CleanRoomAssets:           map[string][]cleanrooms.CleanRoomAsset{},

@@ -1,0 +1,34 @@
+
+>>> [CLI] data-quality get-monitor table "[UUID][0]"
+{
+  "data_profiling_config": {
+    "dashboard_id": "[UUID][1]",
+    "monitor_version": 1,
+    "output_schema_id": "[UUID][2]",
+    "slicing_exprs": [
+      "region",
+      "amount \u003e 100"
+    ],
+    "snapshot": {},
+    "status": "DATA_PROFILING_STATUS_ACTIVE"
+  },
+  "object_id": "[UUID][0]",
+  "object_type": "table"
+}
+
+=== The same ID under a different object type
+
+>>> musterr [CLI] data-quality get-monitor schema "[UUID][0]"
+Error: Resource dataquality.Monitor not found: schema/[UUID][0]
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-quality
+{
+  "method": "GET",
+  "path": "/api/data-quality/v1/monitors/table/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/data-quality/v1/monitors/schema/[UUID][0]"
+}

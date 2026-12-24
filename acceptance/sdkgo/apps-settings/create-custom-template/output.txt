@@ -1,0 +1,96 @@
+
+>>> [CLI] apps-settings create-custom-template --description "Reports" --json "{
+    "name": "Team dashboard",
+    "git_repo": "https://git.example.test/team/apps",
+    "path": "templates/dashboard",
+    "git_provider": "gitHub",
+    "manifest": {
+        "name": "dashboard",
+        "version": 1,
+        "resource_specs": [{"name": "report", "job_spec": {"permission": "CAN_VIEW"}}]
+    }
+}"
+{
+  "creator": "[USERNAME]",
+  "description": "Reports",
+  "git_provider": "gitHub",
+  "git_repo": "https://git.example.test/team/apps",
+  "manifest": {
+    "name": "dashboard",
+    "resource_specs": [
+      {
+        "job_spec": {
+          "permission": "CAN_VIEW"
+        },
+        "name": "report"
+      }
+    ],
+    "version": 1
+  },
+  "name": "Team dashboard",
+  "path": "templates/dashboard"
+}
+
+=== duplicate name
+
+>>> musterr [CLI] apps-settings create-custom-template --json "{
+    "name": "Team dashboard",
+    "git_repo": "https://git.example.test/team/apps",
+    "path": "templates/dashboard",
+    "git_provider": "gitHub",
+    "manifest": {
+        "name": "dashboard",
+        "version": 1,
+        "resource_specs": [{"name": "report", "job_spec": {"permission": "CAN_VIEW"}}]
+    }
+}"
+Error: App template already exists: Team dashboard
+
+=== Recorded requests
+
+>>> print_requests.py --get //apps-settings
+{
+  "method": "POST",
+  "path": "/api/2.0/apps-settings/templates",
+  "body": {
+    "description": "Reports",
+    "git_provider": "gitHub",
+    "git_repo": "https://git.example.test/team/apps",
+    "manifest": {
+      "name": "dashboard",
+      "resource_specs": [
+        {
+          "job_spec": {
+            "permission": "CAN_VIEW"
+          },
+          "name": "report"
+        }
+      ],
+      "version": 1
+    },
+    "name": "Team dashboard",
+    "path": "templates/dashboard"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/apps-settings/templates",
+  "body": {
+    "git_provider": "gitHub",
+    "git_repo": "https://git.example.test/team/apps",
+    "manifest": {
+      "name": "dashboard",
+      "resource_specs": [
+        {
+          "job_spec": {
+            "permission": "CAN_VIEW"
+          },
+          "name": "report"
+        }
+      ],
+      "version": 1
+    },
+    "name": "Team dashboard",
+    "path": "templates/dashboard"
+  }
+}
