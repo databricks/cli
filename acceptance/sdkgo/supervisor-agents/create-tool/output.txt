@@ -1,0 +1,91 @@
+
+>>> [CLI] supervisor-agents create-tool "supervisor-agents/[UUID]" orders --json "{
+    "tool_type": "uc_function", "uc_function": {"name": "main.sales.orders"},
+    "description": "Look up orders."
+}"
+{
+  "description": "Look up orders.",
+  "name": "supervisor-agents/[UUID]/tools/orders",
+  "tool_id": "orders",
+  "tool_type": "uc_function",
+  "uc_function": {
+    "name": "main.sales.orders"
+  }
+}
+
+>>> musterr [CLI] supervisor-agents create-tool "supervisor-agents/[UUID]" orders --json "{
+    "tool_type": "uc_function", "uc_function": {"name": "main.sales.orders"},
+    "description": "Look up orders."
+}"
+Error: supervisor-agents/[UUID]/tools/orders already exists
+
+>>> musterr [CLI] supervisor-agents create-tool "supervisor-agents/[UUID]" lookup uc_function
+Error: provide the specification matching tool_type
+
+>>> [CLI] supervisor-agents create-tool "supervisor-agents/[UUID]" revenue --json '{
+    "tool_type": "genie_space",
+    "genie_space": {"id": "01ef123456789abcde0123456789abcd"}
+}'
+{
+  "genie_space": {
+    "id": "01ef123456789abcde0123456789abcd"
+  },
+  "name": "supervisor-agents/[UUID]/tools/revenue",
+  "tool_id": "revenue",
+  "tool_type": "genie_space"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //supervisor-agents
+{
+  "method": "POST",
+  "path": "/api/2.1/supervisor-agents/[UUID]/tools",
+  "q": {
+    "tool_id": "orders"
+  },
+  "body": {
+    "description": "Look up orders.",
+    "tool_type": "uc_function",
+    "uc_function": {
+      "name": "main.sales.orders"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/supervisor-agents/[UUID]/tools",
+  "q": {
+    "tool_id": "orders"
+  },
+  "body": {
+    "description": "Look up orders.",
+    "tool_type": "uc_function",
+    "uc_function": {
+      "name": "main.sales.orders"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/supervisor-agents/[UUID]/tools",
+  "q": {
+    "tool_id": "lookup"
+  },
+  "body": {
+    "tool_type": "uc_function"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/supervisor-agents/[UUID]/tools",
+  "q": {
+    "tool_id": "revenue"
+  },
+  "body": {
+    "genie_space": {
+      "id": "01ef123456789abcde0123456789abcd"
+    },
+    "tool_type": "genie_space"
+  }
+}

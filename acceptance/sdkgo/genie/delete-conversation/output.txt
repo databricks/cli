@@ -1,0 +1,17 @@
+
+>>> [CLI] genie delete-conversation "[SPACE_ID]" "[CONVERSATION_ID]"
+
+>>> musterr [CLI] genie delete-conversation "[SPACE_ID]" "[CONVERSATION_ID]"
+Error: Genie conversation not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "DELETE",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]"
+}

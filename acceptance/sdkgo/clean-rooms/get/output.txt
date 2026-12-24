@@ -1,0 +1,54 @@
+
+>>> [CLI] clean-rooms get cr
+{
+  "created_at": [UNIX_TIME_MILLIS],
+  "local_collaborator_alias": "local",
+  "name": "cr",
+  "output_catalog": {
+    "catalog_name": "results",
+    "status": "CREATED"
+  },
+  "owner": "[USERNAME]",
+  "remote_detailed_info": {
+    "central_clean_room_id": "[UUID][0]",
+    "cloud_vendor": "aws",
+    "collaborators": [
+      {
+        "collaborator_alias": "local",
+        "global_metastore_id": "aws:us-east-1:[UUID][1]"
+      },
+      {
+        "collaborator_alias": "author",
+        "global_metastore_id": "aws:us-east-1:[UUID][2]",
+        "invite_recipient_email": "author@example.test"
+      },
+      {
+        "collaborator_alias": "runner",
+        "global_metastore_id": "aws:us-east-1:[UUID][3]",
+        "invite_recipient_email": "runner@example.test"
+      }
+    ],
+    "creator": {
+      "collaborator_alias": "local",
+      "global_metastore_id": "aws:us-east-1:[UUID][1]"
+    },
+    "region": "us-east-1"
+  },
+  "status": "ACTIVE",
+  "updated_at": [UNIX_TIME_MILLIS]
+}
+
+>>> musterr [CLI] clean-rooms get missing
+Error: Clean room missing does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/missing"
+}

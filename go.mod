@@ -28,6 +28,7 @@ require (
 	github.com/databricks/sdk-go/computemigrations v0.9.0 // Apache-2.0
 	github.com/databricks/sdk-go/core v0.6.0 // Apache-2.0
 	github.com/databricks/sdk-go/customllms v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/experiments v0.17.0 // Apache-2.0
 	github.com/databricks/sdk-go/files v0.18.0 // Apache-2.0
 	github.com/databricks/sdk-go/globalinitscripts v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/instancepools v0.15.0 // Apache-2.0

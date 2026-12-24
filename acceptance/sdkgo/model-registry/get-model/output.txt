@@ -1,0 +1,45 @@
+
+>>> [CLI] model-registry get-model forecast | tee LOG.get
+{
+  "registered_model_databricks": {
+    "description": "Daily demand",
+    "id": "[MODEL_ID]",
+    "latest_versions": [
+      {
+        "current_stage": "None",
+        "name": "forecast",
+        "source": "dbfs:/runs/first",
+        "status": "READY",
+        "version": "1"
+      }
+    ],
+    "name": "forecast",
+    "tags": [
+      {
+        "key": "team",
+        "value": "retail"
+      }
+    ]
+  }
+}
+
+>>> musterr [CLI] model-registry get-model missing
+Error: Model not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/databricks/registered-models/get",
+  "q": {
+    "name": "forecast"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/databricks/registered-models/get",
+  "q": {
+    "name": "missing"
+  }
+}
