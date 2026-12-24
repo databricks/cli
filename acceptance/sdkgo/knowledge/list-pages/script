@@ -1,0 +1,14 @@
+setup_page
+$CLI knowledge create-page --domain "$DOMAIN" --display-name Profit \
+    --state PUBLISHED > LOG.profit
+$CLI knowledge create-page --domain domains/sales --display-name Orders \
+    --state PUBLISHED > LOG.orders
+rm -f "$OUT_REQUESTS"
+
+trace $CLI knowledge list-pages --page-size 1 --filter 'domain = "domains/finance"'
+trace $CLI knowledge list-pages --filter \
+    'domain = "domains/finance" AND state = "PUBLISHED"'
+trace musterr $CLI knowledge list-pages --filter 'title = "Profit"'
+
+title "Recorded requests"
+trace print_requests.py --get //knowledge

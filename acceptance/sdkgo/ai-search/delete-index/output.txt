@@ -1,0 +1,17 @@
+
+>>> [CLI] ai-search delete-index "workspaces/1234/endpoints/search/indexes/main.default.docs"
+
+>>> musterr [CLI] ai-search delete-index "workspaces/1234/endpoints/search/indexes/main.default.docs"
+Error: Index not found: workspaces/1234/endpoints/search/indexes/main.default.docs
+
+=== Recorded requests
+
+>>> print_requests.py --get //ai-search
+{
+  "method": "DELETE",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints/search/indexes/main.default.docs"
+}

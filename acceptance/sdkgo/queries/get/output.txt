@@ -1,0 +1,35 @@
+
+>>> [CLI] queries get "[UUID]"
+{
+  "catalog": "main",
+  "create_time": "[TIMESTAMP]",
+  "display_name": "Order count",
+  "id": "[UUID]",
+  "last_modifier_user_name": "[USERNAME]",
+  "lifecycle_state": "ACTIVE",
+  "owner_user_name": "[USERNAME]",
+  "query_text": "SELECT count(*) AS orders FROM orders",
+  "run_as_mode": "VIEWER",
+  "schema": "sales",
+  "tags": [
+    "daily",
+    "sales"
+  ],
+  "update_time": "[TIMESTAMP]",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+>>> musterr [CLI] queries get missing
+Error: Query not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/queries
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/queries/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/queries/missing"
+}
