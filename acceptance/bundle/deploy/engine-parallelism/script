@@ -1,13 +1,18 @@
-title "One resource at a time: deploy still resolves references across resources"
-trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 $CLI bundle deploy --debug 2> deploy.log
-# The debug log shows the pool size plan and apply ran with; the rest of it is too noisy to record.
-grep -o "[A-Za-z]* [0-9]* resources, [0-9]* at a time" deploy.log
-rm deploy.log
+title "One resource at a time: independent jobs are created and read in key order"
+trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 $CLI bundle deploy
+trace print_requests.py //jobs/create | jq -r .body.name
+
 trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 $CLI bundle plan
+# Job ids grow in creation order (job_a first), so sorted ids mean the reads also ran in key order.
+print_requests.py --get //jobs/get | jq -r .q.job_id > ids.txt
+trace sort -n -c ids.txt && echo "8 reads in key order: $(wc -l < ids.txt | tr -d ' ')"
+rm ids.txt
 
-title "A value that is not a positive integer is rejected by commands that plan, not by validate"
-trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 $CLI bundle validate
-trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 musterr $CLI bundle plan
+title "A value that is not a positive integer is rejected by every command, before it starts"
+trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 musterr $CLI bundle validate
 trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=two musterr $CLI bundle deploy
+trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=-1 musterr $CLI current-user me
 
+rm -f "$OUT_REQUESTS"
 trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"

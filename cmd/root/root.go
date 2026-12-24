@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
@@ -80,6 +81,13 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		// Configure default logger.
 		ctx, err = logFlags.initializeContext(ctx, cmd)
 		if err != nil {
+			return err
+		}
+
+		// Many commands reach the deployment engine (deploy, generate --bind, apps import, the state
+		// migration that summary and run also do) only after they've written files or changed state,
+		// so an invalid value is rejected here, before any command starts.
+		if _, err := direct.Parallelism(ctx); err != nil {
 			return err
 		}
 
