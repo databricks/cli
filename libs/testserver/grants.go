@@ -179,6 +179,7 @@ func (s *FakeWorkspace) GrantsUpdate(req Request, securableType, fullName string
 		})
 	}
 
+	sortIfRecorded(s, assignments, func(a catalog.PrivilegeAssignment) string { return a.Principal })
 	s.Grants[key] = assignments
 
 	if securableType == "schema" {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -1034,8 +1035,10 @@ func (s *FakeWorkspace) executePythonWheelTask(jobSettings *jobs.JobSettings, ta
 	cmd := exec.Command(venvPython(env.venvDir), runArgs...)
 	if len(wt.NamedParameters) > 0 {
 		cmd.Env = os.Environ()
-		for k, v := range wt.NamedParameters {
-			cmd.Args = append(cmd.Args, fmt.Sprintf("--%s=%s", k, v))
+		names := slices.Collect(maps.Keys(wt.NamedParameters))
+		sortIfRecorded(s, names, func(name string) string { return name })
+		for _, k := range names {
+			cmd.Args = append(cmd.Args, fmt.Sprintf("--%s=%s", k, wt.NamedParameters[k]))
 		}
 	}
 

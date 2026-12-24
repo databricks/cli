@@ -74,6 +74,15 @@ func newRecordedWorkspace(url, token string, seed int64) *FakeWorkspace {
 	return ws
 }
 
+// sortIfRecorded sorts items by key in a recorded workspace, so that a replay builds them in the
+// order the recording did. Other workspaces keep map order: some lists of the fake are in random
+// order on purpose, as the backend's are.
+func sortIfRecorded[T any](s *FakeWorkspace, items []T, key func(T) string) {
+	if s.recorder != nil {
+		slices.SortFunc(items, func(a, b T) int { return cmp.Compare(key(a), key(b)) })
+	}
+}
+
 // Recording returns the requests the workspace handled so far. It is empty unless the workspace
 // is recorded (see Server.RecordWorkspaces).
 func (s *FakeWorkspace) Recording() Recording {

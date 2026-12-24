@@ -193,6 +193,7 @@ func (s *FakeWorkspace) SqlDataSourcesList(req Request) Response {
 			WarehouseId: warehouse.Id,
 		})
 	}
+	sortIfRecorded(s, dataSources, func(source sql.DataSource) string { return source.Id })
 	return Response{
 		StatusCode: 200,
 		Body:       dataSources,
