@@ -1,0 +1,15 @@
+
+=== The recommendation is off unless the variable is set
+
+>>> [CLI] bundle generate job --existing-job-id [CLASSIC_JOB_ID] --key classic --config-only
+Job configuration successfully saved to resources/classic.job.yml
+
+=== With the variable set, a continuous job on classic compute gets the recommendation
+
+>>> [CLI] bundle generate job --existing-job-id [CLASSIC_JOB_ID] --key classic --config-only --force
+Job configuration successfully saved to resources/classic.job.yml
+Recommendation: A continuous job on classic compute that runs a streaming workload can also run as a serverless pipeline in continuous mode. See https://docs.databricks.com/ldp/concepts/pipeline-mode
+
+
+>>> [CLI] bundle generate job --existing-job-id [SERVERLESS_JOB_ID] --key serverless --config-only
+Job configuration successfully saved to resources/serverless.job.yml

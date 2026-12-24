@@ -1,0 +1,7 @@
+title "The recommendation is off unless the variable is set"
+trace $CLI bundle validate
+
+title "With the variable set, one recommendation lists every continuous job on classic compute"
+export DATABRICKS_BUNDLE_STREAMING_PIPELINE_NOTICE=true
+trace $CLI bundle validate
+trace $CLI bundle deploy

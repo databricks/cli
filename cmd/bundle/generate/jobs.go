@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/generate"
 	"github.com/databricks/cli/cmd/bundle/deployment"
 	"github.com/databricks/cli/cmd/root"
@@ -181,6 +182,13 @@ After generation, you can deploy this job to other targets using:
 		}
 
 		cmdio.LogString(ctx, "Job configuration successfully saved to "+filepath.ToSlash(filename))
+
+		if validate.ShowContinuousJobClassicComputeNotice(ctx, *job.Settings) {
+			logdiag.LogDiag(ctx, diag.Diagnostic{
+				Severity: diag.Recommendation,
+				Summary:  validate.ContinuousJobClassicComputeSummary,
+			})
+		}
 
 		if configOnly {
 			if _, err := os.Stat(oldFilename); err == nil {
