@@ -99,7 +99,7 @@ extension. Inline records and stdin use JSON. For another extension, set
 databricks zerobus ingest main.default.events --path events.data --format json -p SERVICE_PRINCIPAL
 ```
 
-A leading UTF-8 BOM is skipped. Give each input flag once.
+A leading UTF-8 BOM is skipped. Give --path, --records and --format once each.
 
 Print the result as JSON:
 
@@ -291,7 +291,7 @@ Example for exit 10, without the `records` field. The profile has no
 | 12 | the service principal's client ID or secret was rejected; the command stops and does not send later batches |
 | 13 | the token request was denied (no grant on the table, or no such table), or Zerobus denied the service principal access to the table; the command stops and does not send later batches |
 | 14 | Zerobus reports that the table does not exist (rare: after a token was issued); the command stops and does not send later batches |
-| 15 | invalid input found before sending (parse error, unknown extension or --format, size or UTF-8 pre-check) stops the command with no records written; a batch rejected by the server was not written, and the command tries later batches |
+| 15 | invalid input found before sending (parse error, unknown extension or --format, `--path -`, a repeated --path, --records or --format, size or UTF-8 pre-check) stops the command with no records written; a batch rejected by the server was not written, and the command tries later batches |
 | 16 | at least one batch was written and at least one failed or was not sent, or no batch was written and failed batches had different exit codes |
 | 17 | the service or token endpoint stayed unavailable, throttled or unreachable after retries; the command tries later batches, and the error reports the failed batch's outcome |
 | 130 | stopped by Ctrl-C, SIGTERM or the terminal closing (SIGHUP); earlier batches stay written, the batch in flight may or may not have been written, and later batches were not sent. After the report, the command ends by the signal, so a shell shows 128 plus the signal number (130 for Ctrl-C; always 130 on Windows) |
