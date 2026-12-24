@@ -2,5 +2,5 @@
 trace $CLI bundle deploy
 
 title "Remote paths of the archive and the wheel"
-trace print_requests.py --keep //api/2.2/jobs/create | jq '.body.tasks[0].ai_runtime_task.code_source_path'
-trace print_requests.py //libraries/install | jq ".body.libraries"
+trace print_requests.py --keep //api/2.2/jobs/create | gron.py | grep -E 'code_source_path|command_path'
+trace print_requests.py //libraries/install | gron.py | grep whl

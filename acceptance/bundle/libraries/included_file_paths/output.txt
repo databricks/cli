@@ -12,11 +12,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === Remote paths of the archive and the wheel
 
 >>> print_requests.py --keep //api/2.2/jobs/create
-"/Workspace/foo/bar/artifacts/.internal/code.tgz"
+json.body.tasks[0].ai_runtime_task.code_source_path = "/Workspace/foo/bar/artifacts/.internal/code.tgz";
+json.body.tasks[0].ai_runtime_task.deployments[0].command_path = "/Workspace/Users/[USERNAME]/.bundle/included_file_paths/default/files/resources/command.sh";
 
 >>> print_requests.py //libraries/install
-[
-  {
-    "whl": "/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl"
-  }
-]
+json.body.libraries[0].whl = "/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl";
