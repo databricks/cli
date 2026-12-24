@@ -24,6 +24,7 @@ EnvMatrix.INPUT_CONFIG = [
   "feature_spec.yml.tmpl",
   "genie_agent.yml.tmpl",
   "genie_space.yml.tmpl",
+  "genie_space_v2.yml.tmpl",
   "instance_pool.yml.tmpl",
   "job.yml.tmpl",
   "job_pydabs_10_tasks.yml.tmpl",
