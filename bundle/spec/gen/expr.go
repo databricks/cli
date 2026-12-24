@@ -77,7 +77,7 @@ func (c *compiler) eval(e dspec.Expr, sc *scope) (val, error) {
 		return c.keysOf(base.path)
 	case *dspec.Accessor:
 		if x.Name == "resolved" {
-			// the value before the field's own xform: a rule that reads it runs before that xform
+			// the value before the field's own rewrite: a rule that reads it runs before that rewrite
 			v, err := c.eval(x.X, sc)
 			if v.path != nil {
 				pre := *v.path

@@ -15,7 +15,7 @@ import (
 )
 
 // Kinds are the rule keywords, check.py KINDS. "let" is handled separately.
-var Kinds = []string{"input", "default", "fill", "xform", "expand", "drop", "managed", "check", "alias"}
+var Kinds = []string{"input", "default", "fill", "rewrite", "expand", "drop", "managed", "check", "alias"}
 
 var (
 	kindAlt    = strings.Join(Kinds, "|")
@@ -29,7 +29,7 @@ var (
 	noLocRE    = regexp.MustCompile(`\s*location:\s*none\b`)
 	stopRE     = regexp.MustCompile(`\s*stop:\s*(entry|user|root|last)\b`)
 	detailRE   = regexp.MustCompile(`\s{2,}detail:(\s|$)`)
-	mutatedRE  = regexp.MustCompile(`\s*mutated:\s*skip\b`)
+	pythonRE  = regexp.MustCompile(`\s*python:\s*skip\b`)
 	excRE      = regexp.MustCompile(`\s*\(§10 E\d+\)`)
 	sevRE      = regexp.MustCompile(`\s{2,}([EWR])(\s|$)`)
 	whenRE     = regexp.MustCompile(`\bwhen\b`)
@@ -92,7 +92,7 @@ func splitTail(text string) string {
 	text = noPathRE.ReplaceAllString(text, "")
 	text = noLocRE.ReplaceAllString(text, "")
 	text = stopRE.ReplaceAllString(text, "")
-	text = mutatedRE.ReplaceAllString(text, "")
+	text = pythonRE.ReplaceAllString(text, "")
 	text = excRE.ReplaceAllString(text, "")
 	if m := sevRE.FindStringIndex(text); m != nil {
 		text = text[:m[0]]
@@ -124,7 +124,7 @@ func message(line string) (sev byte, summary, detail string) {
 	line = noPathRE.ReplaceAllString(line, "")
 	line = noLocRE.ReplaceAllString(line, "")
 	line = stopRE.ReplaceAllString(line, "")
-	line = mutatedRE.ReplaceAllString(line, "")
+	line = pythonRE.ReplaceAllString(line, "")
 	line = excRE.ReplaceAllString(line, "")
 	m := sevRE.FindStringSubmatchIndex(line)
 	if m == nil {
@@ -221,10 +221,10 @@ func Stop(text string) string {
 	return ""
 }
 
-// MutatedSkip reports whether a rule has the annotation `mutated: skip`: it is of the steps a resource
+// PythonSkip reports whether a rule has the annotation `python: skip`: it is of the steps a resource
 // gets once, when it enters the tree, and does not apply to a value a Python mutator wrote.
-func MutatedSkip(text string) bool {
-	return mutatedRE.MatchString(text)
+func PythonSkip(text string) bool {
+	return pythonRE.MatchString(text)
 }
 
 // BothOld reports whether an alias rule has the annotation `both: old`: the value written under the old

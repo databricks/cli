@@ -70,7 +70,7 @@ func (s *state) stepTargetVariables() {
 // SetVariables). Go stops at the first assignment that fails, and so does the step. When none
 // fails it marks the variables a sensitive field refers to (sensitiveVariables).
 //
-//spec:claims variables.*.sensitive#xform#1
+//spec:claims variables.*.sensitive#rewrite#1
 //spec:claims variables.*.sensitive#check#1
 //spec:claims variables#check#2
 //spec:claims variables#check#3

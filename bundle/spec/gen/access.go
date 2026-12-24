@@ -218,10 +218,10 @@ func (c *compiler) genListGet(p *ppath) (string, string) {
 	return get, metas
 }
 
-// A list of strings at a fixed path that is read with @resolved, the value before the xform of its
-// field. A reader may run after that xform: a node that a reference can name runs before the rounds
+// A list of strings at a fixed path that is read with @resolved, the value before the rewrite of its
+// field. A reader may run after that rewrite: a node that a reference can name runs before the rounds
 // of resolution and its readers after them (strata.go). So the node of the list keeps the value
-// it had before its xform (state.pre), and the readers get that one once it is kept.
+// it had before its rewrite (state.pre), and the readers get that one once it is kept.
 
 // isPreList reports whether p is such a read.
 func (c *compiler) isPreList(p *ppath) bool {
@@ -237,7 +237,7 @@ func preField(p *ppath) string {
 	return sb.String()
 }
 
-// genPreList emits the accessors of the list at p before its xform: the list and the metas of its
+// genPreList emits the accessors of the list at p before its rewrite: the list and the metas of its
 // elements, and its presence (hasPre).
 func (c *compiler) genPreList(p *ppath) (string, string) {
 	get, metas, has := c.methodName("listPre", p), c.methodName("metasPre", p), c.methodName("hasPre", p)
@@ -254,14 +254,14 @@ func (c *compiler) genPreList(p *ppath) (string, string) {
 		fmt.Sprintf("func (s *state) %s() rt.Opt[[]string] {\n\tif s.pre.%s.saved {\n\t\treturn s.pre.%s.v\n\t}\n\treturn s.%s()\n}\n\n", get, f, f, liveGet),
 		fmt.Sprintf("func (s *state) %s() []FieldMeta {\n\tif s.pre.%s.saved {\n\t\treturn s.pre.%s.m\n\t}\n\treturn s.%s()\n}\n\n", metas, f, f, liveMetas),
 		fmt.Sprintf("func (s *state) %s() bool {\n\treturn s.%s().Ok\n}\n\n", has, get),
-		fmt.Sprintf("// savePre%s keeps the list as it is before the xform of its field.\nfunc (s *state) savePre%s() {\n\tif s.pre.%s.saved {\n\t\treturn\n\t}\n\tv := s.%s()\n\tv.V = slices.Clone(v.V)\n\ts.pre.%s = preList{saved: true, v: v, m: slices.Clone(s.%s())}\n}\n\n", f, f, f, liveGet, f, liveMetas))
+		fmt.Sprintf("// savePre%s keeps the list as it is before the rewrite of its field.\nfunc (s *state) savePre%s() {\n\tif s.pre.%s.saved {\n\t\treturn\n\t}\n\tv := s.%s()\n\tv.V = slices.Clone(v.V)\n\ts.pre.%s = preList{saved: true, v: v, m: slices.Clone(s.%s())}\n}\n\n", f, f, f, liveGet, f, liveMetas))
 	return get, metas
 }
 
 // preTypes is the generated type of state.pre: one field per list that is kept.
 func (c *compiler) preTypes() string {
 	var sb strings.Builder
-	sb.WriteString("// preValues are the lists kept as they were before the xform of their field (@resolved).\ntype preValues struct {\n")
+	sb.WriteString("// preValues are the lists kept as they were before the rewrite of their field (@resolved).\ntype preValues struct {\n")
 	for _, shape := range slices.Sorted(maps.Keys(c.preLists)) {
 		fmt.Fprintf(&sb, "\t%s preList\n", c.preLists[shape])
 	}
@@ -269,7 +269,7 @@ func (c *compiler) preTypes() string {
 	return sb.String()
 }
 
-// savePreMark is the line an xform of a fixed path leaves before its code; emitRules puts the save
+// savePreMark is the line a rewrite of a fixed path leaves before its code; emitRules puts the save
 // of the list there when a rule reads the list with @resolved, and removes the line when none does.
 func savePreMark(shape string) string { return "\t//savepre " + shape + "\n" }
 

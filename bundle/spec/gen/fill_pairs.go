@@ -115,7 +115,7 @@ func (c *compiler) pairStream(e dspec.Expr, sc *scope, sink pairSink) (string, e
 	return "", fmt.Errorf("not a stream of pairs: %T", e)
 }
 
-// isMergeInto reports whether an xform writes pairs into its own map: merge(., stream), or a ternary of
+// isMergeInto reports whether a rewrite writes pairs into its own map: merge(., stream), or a ternary of
 // such merges and of `.` (the value unchanged). Go's loops over tags set entries in place (apply_presets.go).
 func isMergeInto(e dspec.Expr) bool {
 	switch x := e.(type) {
@@ -133,7 +133,7 @@ func isMergeInto(e dspec.Expr) bool {
 	return false
 }
 
-// mergeStmts compiles an xform that is isMergeInto: each pair of the merged stream overwrites its entry
+// mergeStmts compiles a rewrite that is isMergeInto: each pair of the merged stream overwrites its entry
 // of the map at the rule's path (the map is created when the first pair is written).
 func (c *compiler) mergeStmts(e dspec.Expr, sc *scope) (string, error) {
 	switch x := e.(type) {

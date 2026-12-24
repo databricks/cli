@@ -82,7 +82,7 @@ type state struct {
 	lets  letValues
 	ver   [len(RootMeta{}.F)]uint32
 	epoch uint64
-	// pre are the lists kept as they were before the xform of their field (gen/access.go, @resolved).
+	// pre are the lists kept as they were before the rewrite of their field (gen/access.go, @resolved).
 	pre preValues
 	// keys are the sorted keys of the maps the nodes loop over, one per map at a fixed path.
 	keys [keyCaches]keyCache
@@ -121,7 +121,7 @@ type letMemo[T any] struct {
 	v     rt.Opt[T]
 }
 
-// preList is a list of strings as it was before the xform of its field, with the metas of its
+// preList is a list of strings as it was before the rewrite of its field, with the metas of its
 // elements; saved is false until the node of the field has kept it.
 type preList struct {
 	saved bool

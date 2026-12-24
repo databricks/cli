@@ -10,11 +10,11 @@
 #
 #   Rules are grouped by the field they define. A field has ONE final value, computed once:
 #
-#       final(F) = xform( resolve( default( input(F) ) ) )
+#       final(F) = rewrite( resolve( default( input(F) ) ) )
 #
 #   input     value after load and target merge (§3, §4). alias folds an old name in.
 #             An `input` rule computes it: `.` is the merged value from the files; every path it reads
-#             is the as-written value (no default, no resolve, no xform). Parent before child.
+#             is the as-written value (no default, no resolve, no rewrite). Parent before child.
 #             Target merge is written this way, so refs in a target override resolve after merge.
 #             Order of input on one field: the `**` normalization (L2, `** : any` below) runs on every
 #             leaf at load, before target merge; then the field's one specific input rule, if any, reads
@@ -27,10 +27,10 @@
 #   resolve   ${...} substituted (§5). Kernel, automatic, not written per field.
 #   expand    list only: replaces the elements by generated ones, before any rule of an element runs. `.` is the
 #             list with its references resolved; a generated value keeps the location of the value it replaces.
-#   xform     function of the resolved value. At most one per field; `|>` composes inside it.
-#             A step that Go runs on the text before it resolves references (the workspace paths, §8) is an xform
+#   rewrite   function of the resolved value. At most one per field; `|>` composes inside it.
+#             A step that Go runs on the text before it resolves references (the workspace paths, §8) is a rewrite
 #             that decides on the text as written (F@userconfig, a Raw op) and writes the resolved value.
-#             An xform or a drop does not apply to a field of a type other than string whose value is still one whole
+#             A rewrite or a drop does not apply to a field of a type other than string whose value is still one whole
 #             reference (to a resource, resolved at deploy): the reference is the value. Go's typed mutators see
 #             the zero value there, and what they write is discarded for the reference (libs/dyn/convert/
 #             from_typed.go:94, 211, 259, 334, 361, 388); on a string field the mutator's text is the value.
@@ -40,16 +40,16 @@
 #             override/preset_clears_forced_schedule_reference).
 #   drop      F is absent in the result when the guard holds.
 #   managed   value owned by the CLI: it replaces a user value, silently, or with the E or W the rule states;
-#             a user "" is no user value (Go InitializeVolumePaths). Excludes default and xform.
+#             a user "" is no user value (Go InitializeVolumePaths). Excludes default and rewrite.
 #   check     reads final values, emits E | W | R, never writes.
 #   let N     named derived value, not part of the output tree.
 #
 #   Reading a path in an expression = reading its FINAL value = a graph edge.
 #   ${a.b} in user data is the same edge, found at run time.
-#   Accessors:  F@userconfig  as written by a file: absent once a rule has written the value (no location, as in Go).   F@resolved  after default and resolve, before xform.
+#   Accessors:  F@userconfig  as written by a file: absent once a rule has written the value (no location, as in Go).   F@resolved  after default and resolve, before rewrite.
 #   Names in expressions:  .  this value     ..x  sibling field x     res  enclosing resource
 #                          key  enclosing map key      group  resource group (jobs, pipelines, ...)      task  enclosing task
-#   Containers: a map or list is final when its children are; its own xform sees final children.
+#   Containers: a map or list is final when its children are; its own rewrite sees final children.
 #   Evaluation is on demand and memoized. No rule order exists in this file.
 #     cycle between rules → a failure of the run that meets it.   cycle through user data (its references) → X4.
 #   A field whose computation fails is poisoned: dependents are skipped and not reported again.
@@ -66,14 +66,14 @@
 #           No implicit zero.
 #   Fields under resources.** are Tmpl / T?.  All others are Str / T.
 #   deferred: skip on a check = not evaluated now, queued for plan time when the value is known.
-#   deferred: keep on an xform = value passes through unchanged.
+#   deferred: keep on a rewrite = value passes through unchanged.
 #   phase: plan | validate on a rule = the rule is of that later phase of the CLI. It is written here because
 #   it belongs to the field, and is outside load, target selection and initialize: the engines of this spec do not run it.
 
 ## 2  LAWS   (what the rules are written to keep; the exceptions are §10)
 K1  deterministic: the same files and inputs give the same tree and diagnostics
 K2  null = absent (N7 lists what a written null still does)
-K3  explicit wins: an xform changes a value a file wrote only where §10 lists it
+K3  explicit wins: a rewrite changes a value a file wrote only where §10 lists it
 K8  a rule on a class covers the whole class
 K11 YAML and Python resources get the same rules
 #   The numbers are ids: a law that no rule named and no bundle tested was removed, the others keep theirs.
@@ -249,7 +249,7 @@ N3  keyed(k): equal k merged in place at first position, the key compared after 
     append:   every other list. An element written in the root and in the target is there twice (Go
     libs/dyn/merge/merge.go:103-114; testdata/149): the sync lists and the top-level permissions keep both
 jobs.*.tasks : list
-  xform     sorted_by_task_key(.)       when is_present(.)
+  rewrite   sorted_by_task_key(.)       when is_present(.)
 N4  classes: merge_class (§11). label of keyed(label) is lowercased; absent = "default"; other absent keys are "".
     The fold writes the key into each element: an element without a key has the key "" (a cluster the label "default")
     in the result (Go libs/dyn/merge/elements_by_key.go:54-58), so it is not a missing required field.
@@ -478,7 +478,7 @@ bundle.cluster_id : Str
 # changed, so the field is as before in the result. Go override_compute.go:41-66: outside development the variable is
 # reported and nothing is overridden; that return also drops the production warning, which so is given only without
 # the variable
-  xform     cluster_flag            when is_present(flag("cluster-id")) || is_present(flag("compute-id"))
+  rewrite   cluster_flag            when is_present(flag("cluster-id")) || is_present(flag("compute-id"))
   check     !(is_nonempty(env("DATABRICKS_CLUSTER_ID")) && !dev)                           W  The DATABRICKS_CLUSTER_ID variable is set but is ignored since the current target does not use 'mode: development'   path: none   location: none
   check     !(bundle.mode == "production" && is_nonempty(cluster_flag) && !is_nonempty(env("DATABRICKS_CLUSTER_ID")))   W  Setting a cluster override for a target that uses 'mode: production' is not recommended   path: none   location: none   detail: It is recommended to always use the same compute for production target for consistency.
 bundle.deployment.lock.enabled : bool
@@ -499,9 +499,9 @@ bundle.git.bundle_root_path : Str
 ### sync
 sync.paths : list(Str)
   default   ["."]
-  xform     .map(p, rel(sync.root, abs(dir(file_of(p)) + "/" + p)))
+  rewrite   .map(p, rel(sync.root, abs(dir(file_of(p)) + "/" + p)))
 sync.{include, exclude} : list(Str)
-  xform     .map(p, slash(rel(sync.root, abs(dir(file_of(p)) + "/" + p))))
+  rewrite   .map(p, slash(rel(sync.root, abs(dir(file_of(p)) + "/" + p))))
 
 ### workspace
 # validate/interpolation_in_auth_config.go:24-48 lists the fields; its entry for the Azure resource id is azure_resource_id,
@@ -529,7 +529,7 @@ workspace.current_user.domain_friendly_name : Str
 # other mode becomes in-place. The deprecated settings are read through sync_mode (§11); they are not copied into the field.
 workspace.sync_mode : enum(in-place, overwrite, immutable)
   default   is_nonempty(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (deprecated_sync_mode == "in-place" && !in_workspace) ? "overwrite" : ((!is_present(deprecated_sync_mode) || deprecated_sync_mode == "in-place") && in_workspace && dev) ? "in-place" : absent
-  xform     is_nonempty(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (. == "in-place" && !in_workspace) ? "overwrite" : .   (§10 E6)
+  rewrite   is_nonempty(env("__TEST_DATABRICKS_IMMUTABLE_FOLDER")) ? "immutable" : (. == "in-place" && !in_workspace) ? "overwrite" : .   (§10 E6)
   check     !is_nonempty(.@userconfig) || .@userconfig in ["overwrite", "in-place", "immutable"]   E  invalid value {to_json(.@userconfig)} for workspace.sync_mode (expected one of [overwrite in-place immutable])   stop: user
   check     !(.@userconfig == "in-place" && !in_workspace)                                     W  source-linked deployment is available only in the Databricks Workspace   stop: user
   check     !(.@userconfig == "in-place" && in_workspace && !dev)                              W  source-linked deployment in non-development mode is deprecated and will not be supported in a future release   stop: user
@@ -546,7 +546,7 @@ workspace.sync_mode : enum(in-place, overwrite, immutable)
 # only that one, so each check holds while an earlier path fails. An artifact path under /Volumes has its own text.
 workspace.root_path : Str
   default   "~/.bundle/${bundle.name}/${bundle.target}"
-  xform     starts_with(root_as_written, "~/") ? "/Workspace/Users/" + me.userName + "/" + rel("~", .) : with_workspace_prefix(root_as_written, .)
+  rewrite   starts_with(root_as_written, "~/") ? "/Workspace/Users/" + me.userName + "/" + rel("~", .) : with_workspace_prefix(root_as_written, .)
   check     is_abs(.)                                                                   E  workspace.root_path {.} is not an absolute path   Δ9
 # validate_volume_path.go:28-52: the four paths in this order; a root under /Volumes ends the check, so the three
 # paths below it are reported only under another root
@@ -561,24 +561,24 @@ workspace.root_path : Str
   check     is_nonempty(.@userconfig) || is_nonempty(bundle.name@userconfig)                E  unable to define default workspace root: bundle name not defined   path: none   location: none   stop: user
 workspace.file_path : Str
   default   sync_mode == "immutable" ? snapshot + "/files" : path_join(root_base, "files")
-  xform     with_workspace_prefix(first_nonempty(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), .)
+  rewrite   with_workspace_prefix(first_nonempty(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "files")), .)
   check     !(is_present(.@userconfig) && sync_mode == "in-place")                                W  workspace.file_path setting will be ignored in source-linked deployment mode   stop: user   detail: In source-linked deployment files are not copied to the destination and resources use source files instead
   check     !(is_present(.@userconfig) && sync_mode == "immutable")                               E  workspace.file_path cannot be configured when workspace.sync_mode is immutable   path: none
   check     !starts_with(., "/Volumes/")                 when !starts_with(workspace.root_path, "/Volumes/")   E  workspace.file_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path)   E  file_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
 workspace.artifact_path : Str
   default   sync_mode == "immutable" ? snapshot + "/artifacts" : path_join(root_base, "artifacts")
-  xform     with_workspace_prefix(first_nonempty(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "artifacts")), .)
+  rewrite   with_workspace_prefix(first_nonempty(.@userconfig, sync_mode == "immutable" ? snapshot : path_join(root_shape, "artifacts")), .)
   check     !dev || user_path(.) || starts_with(., "/Volumes")                          when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path)   E  artifact_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
   check     !dev || user_path(.) || !starts_with(., "/Volumes")                         when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path)   E  artifact_path should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'   path: none   location: none
 workspace.resource_path : Str
   default   path_join(root_base, "resources")
-  xform     with_workspace_prefix(first_nonempty(.@userconfig, path_join(root_shape, "resources")), .)
+  rewrite   with_workspace_prefix(first_nonempty(.@userconfig, path_join(root_shape, "resources")), .)
   check     !starts_with(., "/Volumes/")                 when !starts_with(workspace.root_path, "/Volumes/")   E  workspace.resource_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path)   E  resource_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
 workspace.state_path : Str
   default   path_join(root_base, "state")
-  xform     with_workspace_prefix(first_nonempty(.@userconfig, path_join(root_shape, "state")), .)
+  rewrite   with_workspace_prefix(first_nonempty(.@userconfig, path_join(root_shape, "state")), .)
   check     !starts_with(., "/Volumes/")                 when !starts_with(workspace.root_path, "/Volumes/")   E  workspace.state_path {.} starts with /Volumes. /Volumes can only be used with workspace.artifact_path.   detail: For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace
   check     !dev || user_path(.)                                                        when user_path(workspace.root_path) && user_path(workspace.file_path) && user_path(workspace.resource_path) && user_path(workspace.artifact_path)   E  state_path must start with '~/' or contain the current username to ensure uniqueness when using 'mode: development'   path: none   location: none
 
@@ -609,7 +609,7 @@ variables.*.lookup : map
 # Go inferSensitiveVariables (sensitive_variable_references.go) sets true even over an explicit false; it writes
 # nothing for a variable no sensitive field refers to
 variables.*.sensitive : bool
-  xform     true                    when ref_sites("variables." + key).exists(f, schema(f).sensitive == true)   (§10 E9)
+  rewrite   true                    when ref_sites("variables." + key).exists(f, schema(f).sensitive == true)   (§10 E9)
 # sensitive_variable_references.go:45-63: one error per reference in a field that is not sensitive, at that field
   check     . == true ? ref_sites("variables." + key).filter(f, !sensitive_site(f)) : []   at each   E  Sensitive variable {to_json(key)} is used in a non-sensitive field   detail: The variable "{key}" is sensitive, so its value must not appear in plain text.\nA variable is sensitive when it is marked with "sensitive: true" or used as the value of a sensitive resource field (such as resources.secrets.*.value). It can only be used in such a field or in the definition of another sensitive variable.
 # set_variables.go:111-138 readVariablesFromFile (in Initialize): an absent file is fine; otherwise the file must be
@@ -629,16 +629,16 @@ variables : map
 ### presets
 presets.name_prefix : Str
   default   "[dev " + me.short_name + "] "                 when dev
-  xform     "[dev " + me.short_name + "] "                 when dev && . == ""
+  rewrite   "[dev " + me.short_name + "] "                 when dev && . == ""
   check     !dev || . == "" || mentions_user(.) || (is_nonempty(me.domain_friendly_name) && contains(., me.domain_friendly_name))                                         E  prefix should contain the current username or ${workspace.current_user.short_name} to ensure uniqueness when using 'mode: development'   path: none
 presets.tags : map(Str)
   fill      {dev: tag_value(me.short_name)}                when dev
 presets.jobs_max_concurrent_runs : int
   default   4                                              when dev
-  xform     4                                              when dev && . == 0
+  rewrite   4                                              when dev && . == 0
 presets.trigger_pause_status : enum(PAUSED, UNPAUSED)
   default   "PAUSED"                                       when dev
-  xform     "PAUSED"                                       when dev && !is_nonempty(.)
+  rewrite   "PAUSED"                                       when dev && !is_nonempty(.)
   check     !(dev && . == "UNPAUSED")                                                   E  target with 'mode: development' cannot set trigger pause status to UNPAUSED by default   path: none
 # apply_presets.go:41, 371-380 validatePauseStatus: the location is that of the field, there is no path. The steps
 # of the resources run for a bundle without any resource too (resource_mutator.go applyToResources; testdata/161)
@@ -712,7 +712,7 @@ resources.*.*.** : Str
   drop      when . == "" && schema(.).optional == true && segments(field)[3] != "lifecycle" && !(group == "apps" && len(segments(field)) == 4 && segments(field)[3] == "description")   (§10 E11)
 # bundle entries are added unless the resource already has that user, group or principal (Go isPermissionOverlap)
 resources.*.*.permissions : list
-  xform     permission_result(., group, permissions, me)                                       (§10 E4)   (§10 E14)
+  rewrite   permission_result(., group, permissions, me)                                       (§10 E4)   (§10 E14)
   check     .@userconfig.all(p, is_nonempty(p.level) && is_present(principal_key(p)))            when !(group in ["secret_scopes", "cluster_policies"])   W  entry without level or principal is dropped (Go fix_permissions.go)   Δ20
   check     .@userconfig.all(p, count_nonempty(p.user_name, p.service_principal_name, p.group_name) <= 1)   when !(group in ["secret_scopes", "cluster_policies"])   W  several principals: only the first of user, service principal, group is kept (Go readPrincipal)   Δ23
   check     (.).all(p, is_nonempty(p.level) && is_present(principal_key(p)))                       when group == "secret_scopes"   E  secret scope entry without level or principal (Go secret_scope_fixups.go)   phase: plan
@@ -731,39 +731,39 @@ resources.** : Raw
 # prefix alone (:61, 303). experimental.skip_name_prefix_for_schema leaves the schemas (:216-222). One rule per
 # candidate field: each tests that it is the target of its group.
 resources.*.*.name : Tmpl
-  xform     apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "name" && (is_present(.) || is_nonempty(presets.name_prefix)) && !(group == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)   mutated: skip
+  rewrite   apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "name" && (is_present(.) || is_nonempty(presets.name_prefix)) && !(group == "schemas" && experimental.skip_name_prefix_for_schema == true)   (§10 E1)   python: skip
 resources.*.*.display_name : Tmpl
-  xform     apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "display_name" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   mutated: skip
+  rewrite   apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "display_name" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   python: skip
 resources.*.*.title : Tmpl
-  xform     apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "title" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   mutated: skip
+  rewrite   apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "title" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   python: skip
 resources.*.*.cluster_name : Tmpl
-  xform     apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "cluster_name" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   mutated: skip
+  rewrite   apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "cluster_name" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   python: skip
 resources.*.*.instance_pool_name : Tmpl
-  xform     apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "instance_pool_name" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   mutated: skip
+  rewrite   apply_prefix(presets_prefix_mode[group], . ?? "")     when presets_prefix_target[group] == "instance_pool_name" && (is_present(.) || is_nonempty(presets.name_prefix))   (§10 E1)   python: skip
 
 # class tagged: a map (jobs, pipelines) or a list of {key, value} (models, experiments)
 # jobs and pipelines replace an empty tag value with the preset (Go apply_presets.go:69, 121); the others add absent keys only.
 # Without a preset tag nothing is written: Go makes the map only when there is a tag to add (:62-66)
 resources.{jobs,pipelines}.*.tags : map
-  xform     merge(., to_map(keys(presets.tags).filter(k, !is_nonempty(.[k])).map(k, [k, presets.tags[k]])))    when len(keys(presets.tags)) > 0   mutated: skip
+  rewrite   merge(., to_map(keys(presets.tags).filter(k, !is_nonempty(.[k])).map(k, [k, presets.tags[k]])))    when len(keys(presets.tags)) > 0   python: skip
 resources.{models,experiments}.*.tags : list
-  fill      tag_list(presets.tags)   mutated: skip
+  fill      tag_list(presets.tags)   python: skip
 # cloud: keys and values through tag_key, tag_value (per cloud charset and length); a map (clusters, instance pools) or a list (sql warehouses)
 resources.{clusters,instance_pools}.*.custom_tags : map
-  fill      cloud_tags(presets.tags)   mutated: skip
+  fill      cloud_tags(presets.tags)   python: skip
 # Go apply_presets.go:322-325: the tags block is made when there is a preset tag to add (the fill makes it, LANG "Existence")
 resources.sql_warehouses.*.tags.custom_tags : list
-  fill      tag_list(cloud_tags(presets.tags))   mutated: skip
+  fill      tag_list(cloud_tags(presets.tags))   python: skip
 
 # class parent_path: dashboards, genie_spaces, genie_agents, alerts. All four get the default (resource_mutator.go:
 # 53-59); only dashboards and genie spaces get the /Workspace prefix (dashboard_fixups.go:37, genie_space_fixups.go:26)
 {dashboards,genie_spaces}.*.parent_path : Tmpl
-  default   workspace.resource_path   mutated: skip
-  xform     under_workspace(.)                                      deferred: keep   mutated: skip
+  default   workspace.resource_path   python: skip
+  rewrite   under_workspace(.)                                      deferred: keep   python: skip
 genie_agents.*.parent_path : Tmpl
-  default   workspace.resource_path   mutated: skip
+  default   workspace.resource_path   python: skip
 alerts.*.parent_path : Tmpl
-  default   workspace.resource_path   mutated: skip
+  default   workspace.resource_path   python: skip
 
 # class uc_name (capture_uc_dependencies.go, runs in ProcessStaticResources before the name prefix): a literal UC name
 # equal to the name of a bundle catalog or schema becomes a reference to it. A catalog is found by its name; a schema by
@@ -771,35 +771,35 @@ alerts.*.parent_path : Tmpl
 # Ambiguity is an error (Δ15). A name written with dots (catalog.schema.object, catalog.schema, schemas/catalog.schema)
 # and a volume path are taken apart and captured part by part (:94-155); a value that holds a reference is left.
 {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name : Tmpl
-  xform     uc_ref(catalog_hits(.), .)                                    deferred: keep   Δ15   (§10 E12)
+  rewrite   uc_ref(catalog_hits(.), .)                                    deferred: keep   Δ15   (§10 E12)
   check     len(catalog_hits(.@resolved)) <= 1                            E  {.@resolved} is the name of more than one catalog of the bundle: {join(catalog_hits(.@resolved), ", ")}   Δ15
 {volumes,secrets,registered_models}.*.schema_name : Tmpl
-  xform     uc_ref(schema_hits(., ..catalog_name@resolved), .)            deferred: keep   Δ15   (§10 E12)
+  rewrite   uc_ref(schema_hits(., ..catalog_name@resolved), .)            deferred: keep   Δ15   (§10 E12)
   check     len(schema_hits(.@resolved, ..catalog_name@resolved)) <= 1    E  {.@resolved} is the name of more than one schema of the bundle in catalog {..catalog_name@resolved}: {join(schema_hits(.@resolved, ..catalog_name@resolved), ", ")}   Δ15
 pipelines.*.{schema,target} : Tmpl
-  xform     uc_ref(schema_hits(., ..catalog@resolved), .)                 deferred: keep   Δ15   (§10 E12)
+  rewrite   uc_ref(schema_hits(., ..catalog@resolved), .)                 deferred: keep   Δ15   (§10 E12)
   check     len(schema_hits(.@resolved, ..catalog@resolved)) <= 1         E  {.@resolved} is the name of more than one schema of the bundle in catalog {..catalog@resolved}: {join(schema_hits(.@resolved, ..catalog@resolved), ", ")}   Δ15
 quality_monitors.*.output_schema_name : Tmpl
-  xform     uc_pair(.)                                                    deferred: keep   Δ15   (§10 E12)
+  rewrite   uc_pair(.)                                                    deferred: keep   Δ15   (§10 E12)
   check     uc_pair_ok(.@resolved)                                        E  {.@resolved} names a catalog or a schema that more than one resource of the bundle has   Δ15
 # capture_uc_dependencies.go:123-135 resolveThreePartName, called for the tables, functions and joins of a genie
 # agent (:163-178), a vector search index (:232-237), a feature (:238-243) and a feature spec (:260-265)
 {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier} : Tmpl
-  xform     uc_triple(.)                                                  deferred: keep   Δ15   (§10 E12)
+  rewrite   uc_triple(.)                                                  deferred: keep   Δ15   (§10 E12)
   check     uc_triple_ok(.@resolved)                                      E  {.@resolved} names a catalog or a schema that more than one resource of the bundle has   Δ15
 # :137-155 resolveVolumePath: /Volumes/<catalog>/<schema>/<volume>[/...]; the volume is found by its three names
 genie_agents.*.definition.resources.volumes[*].path : Tmpl
-  xform     uc_volume_path(.)                                             deferred: keep   Δ15   (§10 E12)
+  rewrite   uc_volume_path(.)                                             deferred: keep   Δ15   (§10 E12)
 # :244-259 the stores of a materialized feature, :266-279 the two inference table blocks of a serving endpoint
 {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name : Tmpl
-  xform     uc_ref(catalog_hits(.), .)                                    deferred: keep   Δ15   (§10 E12)
+  rewrite   uc_ref(catalog_hits(.), .)                                    deferred: keep   Δ15   (§10 E12)
   check     len(catalog_hits(.@resolved)) <= 1                            E  {.@resolved} is the name of more than one catalog of the bundle: {join(catalog_hits(.@resolved), ", ")}   Δ15
 {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name : Tmpl
-  xform     uc_ref(schema_hits(., ..catalog_name@resolved), .)            deferred: keep   Δ15   (§10 E12)
+  rewrite   uc_ref(schema_hits(., ..catalog_name@resolved), .)            deferred: keep   Δ15   (§10 E12)
   check     len(schema_hits(.@resolved, ..catalog_name@resolved)) <= 1    E  {.@resolved} is the name of more than one schema of the bundle in catalog {..catalog_name@resolved}: {join(schema_hits(.@resolved, ..catalog_name@resolved), ", ")}   Δ15
 # :106-121 resolveAiGatewayParent, :280-300
 {model_services,mcp_services,model_provider_services}.*.parent : Tmpl
-  xform     starts_with(., "schemas/") ? "schemas/" + uc_pair(replace(., "^schemas/", "")) : .    deferred: keep   Δ15   (§10 E12)
+  rewrite   starts_with(., "schemas/") ? "schemas/" + uc_pair(replace(., "^schemas/", "")) : .    deferred: keep   Δ15   (§10 E12)
   check     !starts_with(.@resolved, "schemas/") || uc_pair_ok(replace(.@resolved, "^schemas/", ""))    E  {.@resolved} names a catalog or a schema that more than one resource of the bundle has   Δ15
 
 # class cluster_spec: clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster (Go cluster_fixups.go; the pool rules below do NOT reach for_each_task.task)
@@ -813,14 +813,14 @@ genie_agents.*.definition.resources.volumes[*].path : Tmpl
 #   result, and only a false that a file wrote stays
 # pool: keep only the instance profile (aws), nothing (azure), the service account (gcp)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes
-  xform     {instance_profile_arn: .instance_profile_arn}              when is_present(..instance_pool_id) && is_present(.)
+  rewrite   {instance_profile_arn: .instance_profile_arn}              when is_present(..instance_pool_id) && is_present(.)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes
-  xform     {}                                                         when is_present(..instance_pool_id) && is_present(.)
+  rewrite   {}                                                         when is_present(..instance_pool_id) && is_present(.)
 {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes
-  xform     {google_service_account: .google_service_account}          when is_present(..instance_pool_id) && is_present(.)
+  rewrite   {google_service_account: .google_service_account}          when is_present(..instance_pool_id) && is_present(.)
 # Go set_default.go: the pattern stops at a clients key that is not written, so `workload_type: {}` gets none
 {clusters.*, jobs.*.job_clusters[*].new_cluster}.workload_type.clients : map
-  fill      {notebooks: true, jobs: true}                              when is_present(.)   mutated: skip
+  fill      {notebooks: true, jobs: true}                              when is_present(.)   python: skip
 # Go cluster_fixups.go:105-118 initializeNumWorkers (job clusters only): without autoscale, num_workers 0 is sent
 jobs.*.job_clusters[*].new_cluster.num_workers : int?
   default   0                when !is_present(..autoscale)
@@ -834,7 +834,7 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
 # class local_path(kind): the fields the Go path visitors translate (bundle/config/mutator/paths), by kind.
 # Every rule: not local (POSIX-absolute, URL scheme) → unchanged; jobs with git_source: unchanged (LP below).
 # local_abs(.) = absolute path from the file where written (funcs). Every kind except local outside is checked inside sync.root.
-# The checks read the path before the xform (.@resolved): the final value is the remote path. Go checks a path in
+# The checks read the path before the rewrite (.@resolved): the final value is the remote path. Go checks a path in
 # initialize (TranslatePaths, initialize.go:256), with these texts (translate_paths.go:151, 209-226, 247, 277-283, 298,
 # 324-327); a path that still holds a reference (to a resource) is not a local path yet and is not checked here.
 # Go names a path in a message as NormalizePaths left it (normalize_paths.go:86-131): relative to the bundle root and
@@ -847,24 +847,24 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
   check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || !is_present(notebook_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Did you mean {to_json(root_rel(.@resolved) + notebook_ext(local_abs(.@resolved)))}?\nLocal notebook references are expected to contain one of the following\nfile extensions: [{join(notebook_exts, ", ")}]   path: none   location: none
   check     stat(local_abs(.@resolved)) != "absent" || contains(base(.@resolved), ".") || is_present(notebook_ext(local_abs(.@resolved))) when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E notebook {to_json(root_rel(.@resolved))} not found. Local notebook references are expected\nto contain one of the following file extensions: [{join(notebook_exts, ", ")}]   path: none   location: none
   check     stat(local_abs(.@resolved)) in ["absent", "notebook"]   when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E expected a notebook for "{field}" but got a file: file at {local_abs(.@resolved)} is not a notebook   path: none   location: none
-  xform     remote_of(strip_ext(rel(sync.root, local_abs(.))))            when is_local(.) && !(group == "jobs" && is_present(res.git_source))   deferred: keep
+  rewrite   remote_of(strip_ext(rel(sync.root, local_abs(.))))            when is_local(.) && !(group == "jobs" && is_present(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.spark_python_task.python_file, jobs.*.tasks[*]†.sql_task.file.path, jobs.*.tasks[*]†.alert_task.workspace_path, jobs.*.tasks[*]†.libraries[*].requirements, jobs.*.tasks[*]†.ai_runtime_task.deployments[*].command_path, jobs.*.environment_variables[*].spec.files[*], jobs.*.environments[*].spec.project_environment, pipelines.*.libraries[*].file.path, jobs.*.{schedule,trigger,triggers[*]}.**.sql_condition.file.path} : Tmpl
   check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path   path: none   location: none
   check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E file {root_rel(.@resolved)} not found   path: none   location: none
   check     stat(local_abs(.@resolved)) in ["absent", "file"]       when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E expected a file for "{field}" but got a notebook: file at {local_abs(.@resolved)} is a notebook   path: none   location: none
-  xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(group == "jobs" && is_present(res.git_source))   deferred: keep
+  rewrite   remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(group == "jobs" && is_present(res.git_source))   deferred: keep
 {jobs.*.tasks[*]†.dbt_task.project_directory, pipelines.*.root_path, apps.*.source_code_path} : Tmpl
   check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E path {local_abs(.@resolved)} is not contained in sync root path   path: none   location: none
   check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E stat {rel(sync.root, local_abs(.@resolved))}: no such file or directory   path: none   location: none
   check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E {local_abs(.@resolved)} is not a directory   path: none   location: none
-  xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(group == "jobs" && is_present(res.git_source))   deferred: keep
+  rewrite   remote_of(rel(sync.root, local_abs(.)))                 when is_local(.) && !(group == "jobs" && is_present(res.git_source))   deferred: keep
 {pipelines.*.libraries[*], pipelines.*.testing.sources[*]}.glob.include : Tmpl
   check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved)   E path {local_abs(.@resolved)} is not contained in sync root path   path: none   location: none
-  xform     remote_of(rel(sync.root, local_abs(.)))                 when is_local(.)   deferred: keep
+  rewrite   remote_of(rel(sync.root, local_abs(.)))                 when is_local(.)   deferred: keep
 # kind local (Go LocalRelative): dashboards, genie spaces and alerts file_path are not uploaded, only made relative
 {dashboards,genie_spaces,alerts}.*.file_path, apps.*.thumbnail_path : Tmpl
   check     under(local_abs(.@resolved), sync.root)                 when is_local(.@resolved) && !has_ref(.@resolved)   E path {local_abs(.@resolved)} is not contained in sync root path   path: none   location: none
-  xform     rel(sync.root, local_abs(.))                            when is_local(.)   deferred: keep
+  rewrite   rel(sync.root, local_abs(.))                            when is_local(.)   deferred: keep
 # validate/library_type.go:17-66 (initialize.go, after the Python mutators): a library entry that sets none of the
 # library types is an error at the entry, a warning under destroy, summary and unbind. An entry that is still one
 # whole reference (to a library of a resource) is checked where that library is defined (:46-49); the detail does not
@@ -874,7 +874,7 @@ jobs.*.job_clusters[*].new_cluster.num_workers : int?
   check     is_kind(., "string") || ["whl", "jar", "pypi", "maven", "cran", "requirements", "egg"].exists(f, is_present(.[f]) && .[f] != "")   when command() in ["destroy", "summary", "unbind"]      W  library type is required   detail: Set one of whl, jar, pypi, maven, cran or requirements
 # local outside (no "./"): wheels and jars
 jobs.*.tasks[*]†.libraries[*].{whl,jar} : Tmpl
-  xform     rel(sync.root, local_abs(.))                            when is_local(.) && !(group == "jobs" && is_present(res.git_source))   deferred: keep
+  rewrite   rel(sync.root, local_abs(.))                            when is_local(.) && !(group == "jobs" && is_present(res.git_source))   deferred: keep
 # local outside, dependencies: "./" ensured; a package name or pip-flag entry is not a local path (is_local_dependency, §12)
 # A dependency that is a pip flag with a local path (-r file, -e folder or file; paths/job_libraries_paths_visitor.go:
 # 55-72, translate_paths.go:121-126, 160-190) names the uploaded file or folder: after
@@ -885,45 +885,45 @@ jobs.*.tasks[*]†.libraries[*].{whl,jar} : Tmpl
   check     under(pip_abs(.@resolved), sync.root)                   when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E path {pip_abs(.@resolved)} is not contained in sync root path   Δ59   path: none   location: none
   check     pip_is_folder(.@resolved) || stat(pip_abs(.@resolved)) != "absent"                                when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E file {rel(bundle_root, pip_abs(.@resolved))} not found   path: none   location: none
   check     pip_is_folder(.@resolved) || stat(pip_abs(.@resolved)) in ["absent", "file"]                      when is_pip_local(.@resolved) && !has_ref(.@resolved) && !(group == "jobs" && is_present(res.git_source))   E expected a file for "{field}" but got a notebook: file at {pip_abs(.@resolved)} is a notebook   path: none   location: none
-  xform     is_pip_local(.) ? pip_flag(.) + " " + (pip_is_folder(.) ? remote_of(pip_folder(rel(sync.root, pip_abs(.)))) + pip_extras(pip_path(.)) : remote_of(rel(sync.root, pip_abs(.)))) : dot_rel(rel(sync.root, local_abs(.)))                   when (is_pip_local(.) || is_local_dependency(.)) && !(group == "jobs" && is_present(res.git_source))   deferred: keep
+  rewrite   is_pip_local(.) ? pip_flag(.) + " " + (pip_is_folder(.) ? remote_of(pip_folder(rel(sync.root, pip_abs(.)))) + pip_extras(pip_path(.)) : remote_of(rel(sync.root, pip_abs(.)))) : dot_rel(rel(sync.root, local_abs(.)))                   when (is_pip_local(.) || is_local_dependency(.)) && !(group == "jobs" && is_present(res.git_source))   deferred: keep
 # kind localdir (artifacts.*.path, §8 artifacts): ! is a directory → E; → absolute local path
 artifacts.*.path : Str
   check     stat(local_abs(.@resolved)) != "absent"                 when is_local(.@resolved)                                 E directory {root_rel(.@resolved)} not found   path: none   location: none
   check     stat(local_abs(.@resolved)) in ["absent", "dir"]        when is_local(.@resolved)                                 E expected {root_rel(.@resolved)} to be a directory but found a file   path: none   location: none
-  xform     is_nonempty(.) ? local_abs(.) : bundle_root               when is_local(.)                                          deferred: keep
+  rewrite   is_nonempty(.) ? local_abs(.) : bundle_root               when is_local(.)                                          deferred: keep
 
 ### resources.jobs
 # Go resource_mutator.go:65 defaults the name after ApplyPresets wrote prefix + name: with a prefix a job without a
 # name is named by the prefix alone (the preset name prefix, above), without one it is Untitled
 jobs.*.name : Tmpl
-  default   "Untitled"       when !is_nonempty(presets.name_prefix)   mutated: skip
+  default   "Untitled"       when !is_nonempty(presets.name_prefix)   python: skip
 # Go apply_presets.go:72-74 copies the preset over a 0, and resource_mutator.go:66 then defaults a field that is
 # still not set to 1: a preset written as 0 (a later file may write it over an earlier value) is no preset
 jobs.*.max_concurrent_runs : int?
-  default   (presets.jobs_max_concurrent_runs ?? 0) != 0 ? presets.jobs_max_concurrent_runs : 1   mutated: skip
-  xform     presets.jobs_max_concurrent_runs    when . == 0 && is_present(presets.jobs_max_concurrent_runs)   mutated: skip
+  default   (presets.jobs_max_concurrent_runs ?? 0) != 0 ? presets.jobs_max_concurrent_runs : 1   python: skip
+  rewrite   presets.jobs_max_concurrent_runs    when . == 0 && is_present(presets.jobs_max_concurrent_runs)   python: skip
 # Go sets this default on the tree by key (set_default.go:39-42), after the target is merged in: a job whose file
 # wrote `queue:` with no value has the key, and gets no queue (N7), whether the key is written in the job or in
 # its section of the selected target (testdata/101, 131).
 jobs.*.queue : map
-  default   {enabled: true}                                            when defs(field) == 0   mutated: skip
+  default   {enabled: true}                                            when defs(field) == 0   python: skip
 # pause_status is defaulted only where its block is written: a default never creates its parent (LANG Existence).
 # Go resource_mutator.go:67-69 defaults schedule, trigger and continuous to UNPAUSED; apply_presets.go:83-95 sets
 # the preset on an empty value of those and of each triggers element, which has no UNPAUSED default.
 jobs.*.{schedule, continuous, trigger}.pause_status : enum?
-  default   presets.trigger_pause_status ?? "UNPAUSED"   mutated: skip
-  xform     (is_nonempty(.) || !is_nonempty(presets.trigger_pause_status)) ? . : presets.trigger_pause_status   mutated: skip
+  default   presets.trigger_pause_status ?? "UNPAUSED"   python: skip
+  rewrite   (is_nonempty(.) || !is_nonempty(presets.trigger_pause_status)) ? . : presets.trigger_pause_status   python: skip
 jobs.*.triggers[*].pause_status : enum?
-  default   presets.trigger_pause_status   mutated: skip
-  xform     (is_nonempty(.) || !is_nonempty(presets.trigger_pause_status)) ? . : presets.trigger_pause_status   mutated: skip
+  default   presets.trigger_pause_status   python: skip
+  rewrite   (is_nonempty(.) || !is_nonempty(presets.trigger_pause_status)) ? . : presets.trigger_pause_status   python: skip
 jobs.*.run_as : map
-  default   run_as   mutated: skip
+  default   run_as   python: skip
 # Go override_compute.go:25-39: the compute of a task is replaced; for a task with a for_each_task that is the inner
 # task only, the outer one keeps what it has
 jobs.*.tasks[*]†.existing_cluster_id : Tmpl
-  xform     cluster_override            when is_present(cluster_override) && has_compute(task) && !is_present(task.for_each_task@userconfig)       (§10 E7)   mutated: skip
+  rewrite   cluster_override            when is_present(cluster_override) && has_compute(task) && !is_present(task.for_each_task@userconfig)       (§10 E7)   python: skip
 jobs.*.tasks[*]†.{new_cluster, job_cluster_key, environment_key}
-  drop      when is_present(cluster_override) && has_compute(task) && !is_present(task.for_each_task@userconfig)   (§10 E16)   mutated: skip
+  drop      when is_present(cluster_override) && has_compute(task) && !is_present(task.for_each_task@userconfig)   (§10 E16)   python: skip
 # apply_default_task_source.go:44-93: in a job with a git_source, the first of the five blocks that is written
 # without a source gets GIT (git_task, §12)
 jobs.*.tasks[*]†.dbt_task.source : enum?
@@ -943,12 +943,12 @@ jobs.*.tasks[*]†.sql_task.file.source : enum?
   check     !is_present(.@userconfig)                                                       E  version_id must not be set in bundle configuration; it is managed by Declarative Automation Bundles
 # Go annotate_jobs.go:27-30 replaces the block of a file, silently
 jobs.*.deployment : map
-  xform     {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}   (§10 E15)   stop: last
+  rewrite   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}   (§10 E15)   stop: last
 jobs.*.format : enum
-  xform     MULTI_TASK   (§10 E15)   stop: last
+  rewrite   MULTI_TASK   (§10 E15)   stop: last
 # Go annotate_jobs.go: EDITABLE only on a Databricks runtime, in /Workspace, in development, with the experimental YAML sync env var set
 jobs.*.edit_mode : enum
-  xform     (in_workspace && dev && is_present(env("DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC"))) ? EDITABLE : UI_LOCKED   (§10 E15)   stop: last
+  rewrite   (in_workspace && dev && is_present(env("DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC"))) ? EDITABLE : UI_LOCKED   (§10 E15)   stop: last
 # Go trampoline/python_dbr_warning.go:25-121 (WrapperWarning, initialize.go:268, after the cluster override): without
 # the wheel wrapper, a task with a local library must run on a runtime of 13.1 or later: its new cluster, the job
 # cluster it names, or its existing cluster (funcs dbr_below, existing_dbr). Each offender is reported, a task whose
@@ -963,15 +963,15 @@ experimental.python_wheel_wrapper : bool
   check     !(. == true && sync_mode == "in-place")                                     W  Python wheel notebook wrapper is not available when using source-linked deployment mode. You can disable this mode by setting 'workspace.sync_mode: overwrite'
 
 ### resources.pipelines
-pipelines.*.edition : enum?           default ADVANCED   mutated: skip
-pipelines.*.channel : enum?           default CURRENT   mutated: skip
-pipelines.*.run_as : map              default run_as        when !legacy_run_as   (§10 E3)   mutated: skip
+pipelines.*.edition : enum?           default ADVANCED   python: skip
+pipelines.*.channel : enum?           default CURRENT   python: skip
+pipelines.*.run_as : map              default run_as        when !legacy_run_as   (§10 E3)   python: skip
 pipelines.*.continuous : bool?
-  drop      when presets.trigger_pause_status == "PAUSED" && . == true        (§10 E2)   mutated: skip
+  drop      when presets.trigger_pause_status == "PAUSED" && . == true        (§10 E2)   python: skip
 #   Go apply_presets.go:110-112 sets the typed bool to false and does not list it in ForceSendFields: a true leaves the
 #   result, and only a false that a file wrote stays
 pipelines.*.development : bool?
-  xform     true                    when presets.pipelines_development == true           (§10 E2)   mutated: skip
+  rewrite   true                    when presets.pipelines_development == true           (§10 E2)   python: skip
   check     !is_present(.@userconfig)                                                             W  The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
   check     bundle.mode != "production" || . != true                 E  target with 'mode: production' cannot include a pipeline with 'development: true'   deferred: skip   path: none   location: none
 # validate/pipeline_development_deprecated.go:47-58: the preset writes true over a value of a file, so a false that
@@ -1001,14 +1001,14 @@ pipelines.*.libraries : list
 # (testdata/134). Such a key is an error outside destroy, summary and unbind (resources: all types), and Go checks it
 # before this step (initialize.go:170, 175), so the case is reached under those three commands only.
 pipelines.*.lifecycle.depends_on : list
-  xform     len(pipe_waits(path_of("resources.pipelines", key))) == 0 ? . : flatten([is_present(.) ? . : [], pipe_waits(path_of("resources.pipelines", key)).map(t, {resource: replace(t, "^resources[.]", "")})])   when !contains(key, ".") && !contains(key, "[")   (§10 E10)
+  rewrite   len(pipe_waits(path_of("resources.pipelines", key))) == 0 ? . : flatten([is_present(.) ? . : [], pipe_waits(path_of("resources.pipelines", key)).map(t, {resource: replace(t, "^resources[.]", "")})])   when !contains(key, ".") && !contains(key, "[")   (§10 E10)
 # Go annotate_pipelines.go:23-26 replaces the block of a file, silently
 pipelines.*.deployment : map
-  xform     {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}   (§10 E15)   stop: last
+  rewrite   {kind: BUNDLE, metadata_file_path: workspace.state_path + "/metadata.json"}   (§10 E15)   stop: last
 
 ### resources: other types
-alerts.*.run_as : map                 default run_as        when !is_present(run_as.group_name) && !legacy_run_as   mutated: skip
-alerts.*.schedule.pause_status        default presets.trigger_pause_status    when is_present(..quartz_cron_schedule)   mutated: skip
+alerts.*.run_as : map                 default run_as        when !is_present(run_as.group_name) && !legacy_run_as   python: skip
+alerts.*.schedule.pause_status        default presets.trigger_pause_status    when is_present(..quartz_cron_schedule)   python: skip
 # load_dbalert_files.go: an alert with file_path takes its definition from the file, read under the bundle root
 # (:86-90; file_path is the path the path rule wrote). Beside file_path only the keys of allowedInYAML may be
 # written (:52, :64-82); a file that holds a ${...} reference is refused (:128-143).
@@ -1025,10 +1025,10 @@ alerts.*.file_path : Tmpl
 dashboards.*.serialized_dashboard : Str
   default   read(sync.root + "/" + ..file_path)                                               when stat(sync.root + "/" + ..file_path) != "absent"
   check     !is_nonempty(..file_path) || has_ref(..file_path) || is_present(.@userconfig) || stat(sync.root + "/" + ..file_path) != "absent"   E  failed to read serialized dashboard from file_path {..file_path}: open {..file_path}: no such file or directory   path: none   location: none
-  xform     is_map(.) ? to_json(.) : .
+  rewrite   is_map(.) ? to_json(.) : .
   check     !(is_present(.@userconfig) && is_present(..file_path))                                    E  both file_path and serialized_dashboard are set; specify only one   path: none
   check     !is_present(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_dashboard must be a string or map, got {kind_name(.@resolved)}   path: none
-dashboards.*.embed_credentials        default false   mutated: skip
+dashboards.*.embed_credentials        default false   python: skip
 # Go validate/required.go:125-150 (the two dashboard fields) and validate_dashboard_etags.go, validate_genie_space_etags.go:
 # reported at the resource
 dashboards.*
@@ -1038,24 +1038,24 @@ dashboards.*
 genie_spaces.*.serialized_space : Str
   default   read(sync.root + "/" + ..file_path)                                               when stat(sync.root + "/" + ..file_path) != "absent"
   check     !is_nonempty(..file_path) || has_ref(..file_path) || is_present(.@userconfig) || stat(sync.root + "/" + ..file_path) != "absent"   E  failed to read serialized genie space from file_path {..file_path}: open {..file_path}: no such file or directory   path: none   location: none
-  xform     is_map(.) ? to_json(.) : .
+  rewrite   is_map(.) ? to_json(.) : .
   check     !(is_present(.@userconfig) && is_present(..file_path))                                    E  both file_path and serialized_space are set; specify only one   path: none
   check     !is_present(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  serialized_space must be a string or map, got {kind_name(.@resolved)}   path: none
 genie_spaces.*
   check     !is_present(.etag@userconfig)                                                   E  genie space "{key}" has an etag set. Etags must not be set in bundle configuration
 # configure_cluster_policy_definition.go:14-70: the two JSON fields of a cluster policy (jsonPolicyFields) may be
 # written as a map, which becomes its JSON text; a string is kept as written; any other kind is an error
-cluster_policies.*.definition : Str   xform is_map(.) ? to_json(.) : .
-cluster_policies.*.policy_family_definition_overrides : Str   xform is_map(.) ? to_json(.) : .
+cluster_policies.*.definition : Str   rewrite is_map(.) ? to_json(.) : .
+cluster_policies.*.policy_family_definition_overrides : Str   rewrite is_map(.) ? to_json(.) : .
 cluster_policies.*.{definition, policy_family_definition_overrides}
   check     !is_present(.@resolved) || is_kind(.@resolved, "string") || is_kind(.@resolved, "map")   E  {segments(field)[3]} must be a string or map, got {kind_name(.@resolved)}   path: none
-sql_warehouses.*.auto_stop_mins              default 120   mutated: skip
-sql_warehouses.*.enable_photon               default true   mutated: skip
-sql_warehouses.*.max_num_clusters            default 1   mutated: skip
-sql_warehouses.*.spot_instance_policy        default COST_OPTIMIZED   mutated: skip
+sql_warehouses.*.auto_stop_mins              default 120   python: skip
+sql_warehouses.*.enable_photon               default true   python: skip
+sql_warehouses.*.max_num_clusters            default 1   python: skip
+sql_warehouses.*.spot_instance_policy        default COST_OPTIMIZED   python: skip
 sql_warehouses.*                             check !is_blank(.name)                       E  sql_warehouse name is required
-clusters.*.autotermination_minutes           default 60   mutated: skip
-volumes.*.volume_type                        default MANAGED   mutated: skip
+clusters.*.autotermination_minutes           default 60   python: skip
+volumes.*.volume_type                        default MANAGED   python: skip
 # init: computed at initialize, as the managed rule below
 volumes.*.volume_path : Tmpl
   managed   "/Volumes/" + res_ref(..catalog_name) + "/" + res_ref(..schema_name) + "/" + res_ref(..name)   E  resources.volumes.{key}.volume_path is computed and read-only; remove it from the configuration   path: none   location: none
@@ -1064,7 +1064,7 @@ volumes.*.volume_path : Tmpl
 volumes.*.{schema_name, catalog_name} : Raw
   check     is_kind(.@userconfig, "string") ? refs(.@userconfig).filter(r, segments(r)[0] == "schemas") : []      E  volume "{key}" field "{segments(field)[3]}": reference does not exist: {ref_text(each)}   detail: did you mean:\n  $\{resources.{each}\}
 # API requires the field
-apps.*.description                           default ""   mutated: skip
+apps.*.description                           default ""   python: skip
 apps.*
 # Go bundle/apps/validate.go:24-45 (apps.Validate, initialize.go:283)
   check     is_nonempty(.source_code_path) || is_present(.git_source)                         E  Missing app source code path or git source   path: none   detail: app resource '{key}' should have either source_code_path or git_source field
@@ -1094,7 +1094,7 @@ model_serving_endpoints.*.config.served_entities[*].entity_name
 model_serving_endpoints.*.config.served_entities[*].entity_version
   alias     ..model_version
 quality_monitors.*.schedule, data_quality_monitors.*.data_profiling_config.schedule
-  drop      when presets.trigger_pause_status == "PAUSED" && .pause_status != "UNPAUSED"   (§10 E16)   mutated: skip
+  drop      when presets.trigger_pause_status == "PAUSED" && .pause_status != "UNPAUSED"   (§10 E16)   python: skip
 # validate_secret_value_is_variable.go:25-104: the checks read the value as written (the field resolves to the secret)
 # :31-41: a secret without a value is reported too (the key is missing)
 secrets.*.value : Raw
@@ -1124,7 +1124,7 @@ job_runs.*.lifecycle.triggers_state : map
 # normalize_paths.go:86-131 (paths/job_run_paths_visitor.go): the pattern is named from the bundle root before it is
 # checked, as every local path is; the checks below and their messages read that text
 job_runs.*.lifecycle.triggers[*].on_file_change : Str
-  xform     root_rel(.)                                                                 when is_local(.)
+  rewrite   root_rel(.)                                                                 when is_local(.)
 # Δ36: Go also warns when no synced file matches a file trigger (resolve_job_run_file_triggers.go); that needs the
 # list of synced files, which no rule reads, so the warning is not given
 # validate_job_run_triggers.go:36-70, 104-126; resolve_job_run_file_triggers.go:150-190
@@ -1169,7 +1169,7 @@ artifacts.*.path : Str
 # written false. It runs before artifacts.Prepare adds the artifact of a wheel project (initialize.go:273, 279),
 # which so gets none: that artifact has no type a file wrote.
 artifacts.*.dynamic_version : bool
-  xform     true                    when ..type == "whl" && presets.artifacts_dynamic_version && is_present(..type@userconfig)
+  rewrite   true                    when ..type == "whl" && presets.artifacts_dynamic_version && is_present(..type@userconfig)
 # prepare.go:80-84: the wheel build default looks at the files as written, before the wheel default files; len, so
 # files: [] counts as none, and a build written as "" is absent (N7: the typed field is compared with "")
 artifacts.*.build : Str
@@ -1184,7 +1184,7 @@ artifacts.*.build : Str
 # folder with glob characters matches other files or none.
 artifacts.*.files : list
   default   [{source: escape_glob(..path) + "/dist/*.whl"}]    when ..type == "whl"   Δ47
-  xform     (len(.) == 0 && ..type == "whl") ? [{source: escape_glob(..path) + "/dist/*.whl"}] : globs_expand(artifacts[key]) ? expand_globs(.map(f, merge(f, {source: source_abs(f.source, dir(file_of(artifacts[key]@userconfig)))}))) : .map(f, merge(f, {source: source_abs(f.source, dir(file_of(artifacts[key]@userconfig)))}))   (§10 E13)
+  rewrite   (len(.) == 0 && ..type == "whl") ? [{source: escape_glob(..path) + "/dist/*.whl"}] : globs_expand(artifacts[key]) ? expand_globs(.map(f, merge(f, {source: source_abs(f.source, dir(file_of(artifacts[key]@userconfig)))}))) : .map(f, merge(f, {source: source_abs(f.source, dir(file_of(artifacts[key]@userconfig)))}))   (§10 E13)
   check     len(.) > 0 || is_nonempty(..build)                                       when is_present(artifacts[key])   E  misconfigured artifact: please specify 'build' or 'files' property   path: none   location: none
   check     globs_expand(artifacts[key]) ? .map(f, f.source).filter(g, stat(g) == "absent" && (!valid_glob(g) || len(glob(g)) == 0)) : []   E  {rel(dir(file_of(each)), each)}: {valid_glob(each) ? "no matching files" : "syntax error in pattern"}
 # validate/required.go runs before artifacts.Prepare (initialize.go:212, 279): an entry a file wrote without a source
@@ -1240,7 +1240,7 @@ experimental.use_legacy_run_as : bool
 #   The two runs cut the rules of a resource in three sets, by the Go step a rule is taken from:
 #     entry    the steps a resource gets once, when it enters the tree (resourcemutator.applyInitializeMutators:
 #              run_as, the cluster override, the presets, the defaults of resource_mutator.go:52-106, the bundle
-#              permissions). Such a rule is marked `mutated: skip`.
+#              permissions). Such a rule is marked `python: skip`.
 #     settle   the steps Go runs again on a resource that changed (applyNormalizeMutators and FixPermissions): the
 #              folds of N3, the UC capture, the pool rules, the files a resource reads. They give the same value
 #              when they run twice, so they are not marked.
@@ -1254,7 +1254,7 @@ Y2  apply_mutators is given the tree of Y1 with the entry and settle rules appli
     below a resource that comes back changed, added or removed is a write: it is the input of its field, in place
     of what the files and the target gave, and a removed key is absent. A list that changed is one write of the
     whole list, and so is a field of a map type (tags, custom_tags) that gained or lost a key: the rule of such a
-    map is on the map (testdata/142). At a write and below it the rules marked `mutated: skip` do not apply: the resource got them
+    map is on the map (testdata/142). At a write and below it the rules marked `python: skip` do not apply: the resource got them
     before Python saw it (resource_mutator.go:234-257 NormalizeResources). Every other rule applies. A resource
     added or removed → E "unexpected added resources: [...]" or "unexpected deleted resources: [...]".
 Y3  A change outside resources → E "unexpected change at "<path>" (insert | delete | update)". Removing an empty
@@ -1304,7 +1304,7 @@ E4  K8  the permission rules leave cluster_policies as written: no bundle level 
         type in ignoredResources (fix_permissions.go:27-32)
 E6  K3  workspace.sync_mode "in-place" outside the workspace becomes "overwrite"
 E7  K3  cluster override replaces user-set task compute: that is its purpose
-E8  K11 a value a Python mutator wrote does not get the rules marked `mutated: skip` (§9 Y2)
+E8  K11 a value a Python mutator wrote does not get the rules marked `python: skip` (§9 Y2)
 E9  K3  variables.*.sensitive: a reference from a sensitive resource field makes the variable sensitive even when
         it is set to false (Go inferSensitiveVariables)
 E10 K3  pipelines.*.lifecycle.depends_on keeps the user entries and appends the grants and permissions the
@@ -1319,7 +1319,7 @@ E14 K3  permission owner fix: the deploying user's CAN_MANAGE becomes IS_OWNER o
         (and an owner entry is added when there is none); on other types a missing CAN_MANAGE entry is added (owner_fix)
 E15 K3  jobs.*.format, jobs.*.edit_mode and the deployment block of a job and of a pipeline: the CLI's value replaces a
         written one, silently (Go annotate_jobs.go, annotate_pipelines.go)
-E16 K8  a drop applies to a whole reference in a field of a pointer type, an xform does not (§0)
+E16 K8  a drop applies to a whole reference in a field of a pointer type, a rewrite does not (§0)
 
 ## 11  LETS
 let default_targets = keys(targets).filter(k, targets[k].default == true)
@@ -1411,7 +1411,7 @@ let sync.abs     = sync.paths@resolved.map(p, abs(dir(file_of(p)) + "/" + p))
 # folder that holds it (sync_infer_root.go computeRoot), and the shallowest of those (the bundle root when all are inside)
 let sync_roots   = ancestors(bundle_root + "/x").filter(a, sync.abs.all(s, under(s, a)))
 # no sync paths is the default ["."], the bundle root. It is decided here, not by the default: the include and
-# exclude xforms need the root before sync.paths is defaulted and rewritten (the sync.paths node runs after them)
+# exclude rewrites need the root before sync.paths is defaulted and rewritten (the sync.paths node runs after them)
 let sync.root    = !is_present(sync.paths@resolved) ? bundle_root : len(sync_roots) > 0 ? sync_roots[0] : absent
 #   none → E: not reachable while ancestors reach "/"; Go errors per sync path ("invalid sync path")
 ### the bundle root, names and patterns, tables of the resource types
@@ -1966,7 +1966,7 @@ pipe_waits(p)      = unique(pipe_targets(p).filter(t, has_privileges(t) && !dire
 # Worked example 3 (explicit entry, no duplicate). schemas.s: grants [U USE_SCHEMA]. pipelines.p: schema "${resources.schemas.s.name}",
 #   lifecycle.depends_on [{resource: schemas.s.grants}]. Go: deps = [schemas.s, schemas.s.grants] (the depends_on entry comes after
 #   the refs); the candidate schemas.s.grants is in deps, so nothing is appended. Spec: dep_target accepts "schemas.s.grants"
-#   (grant_groups has schemas); pipe_waits excludes it (direct_deps(p) has it); the xform returns the user list unchanged.
+#   (grant_groups has schemas); pipe_waits excludes it (direct_deps(p) has it); the rewrite returns the user list unchanged.
 # Not modeled: the order of the waits follows Go's walk order of fields and of the candidates; refs_in is not ordered in LANG
 #   Set-equal results are the claim; the order of depends_on entries is not.
 
@@ -2015,7 +2015,7 @@ app_permission_gap(r, a) = is_present(app_target(r)) ? (len(at(path_of(res_path(
 #   a rule that does not parse, or that rests on a let or a function that does not
 #   a name that is no let, parameter, macro variable, context name or root of the config
 #   a let or a function that nothing refers to, or that is defined twice
-#   two input, xform, expand or managed rules under one header; managed together with default | xform | fill
+#   two input, rewrite, expand or managed rules under one header; managed together with default | rewrite | fill
 #   a Δ marker of corpus/expected.go that the spec does not have, or one of the spec without an entry there
 #   `path: none`, `location: none` or a `detail:` clause on a rule that reports nothing
 #   Not checked: the types of §1, the guards of several defaults on one field, cycles between rules (a run fails on one)

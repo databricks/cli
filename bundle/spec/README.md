@@ -26,16 +26,16 @@ Start with section 0 (the model) of `initialize.dspec`, then read any field in s
 contract of the kernel (types, laws, load, merge, references, effects, diagnostics); 9 is Python, 10 the exceptions
 to the laws, 11 and 12 the definitions the rules use.
 
-A field has one final value: `xform(resolve(default(input)))`. The rules of a field say what each
+A field has one final value: `rewrite(resolve(default(input)))`. The rules of a field say what each
 step is. They are listed under the field's path (the header), one rule per line:
 
 ```
 jobs.*.max_concurrent_runs : int?
   default   (presets.jobs_max_concurrent_runs ?? 0) != 0 ? presets.jobs_max_concurrent_runs : 1
-  xform     presets.jobs_max_concurrent_runs    when . == 0 && is_present(presets.jobs_max_concurrent_runs)
+  rewrite   presets.jobs_max_concurrent_runs    when . == 0 && is_present(presets.jobs_max_concurrent_runs)
 ```
 
-- `input`, `default`, `fill`, `expand`, `xform`, `drop`, `managed` give the value; `check` reports an
+- `input`, `default`, `fill`, `expand`, `rewrite`, `drop`, `managed` give the value; `check` reports an
   error (`E`), a warning (`W`) or advice (`R`) with the message after the letter, and the text after
   `detail:` as the paragraph below it; `alias` names an old name of the field.
 - A rule runs where the parent of its field exists and does not create it. A `fill` that has an entry to
@@ -130,7 +130,7 @@ says so in `inputs.json` next to its root file; `corpus/inputs.go` lists the key
 6. Run `./task spec-lint` and `go test ./bundle/spec/...`.
 
 A rule taken from a step that Go runs once on a resource (`resourcemutator.applyInitializeMutators`)
-carries `mutated: skip`: it does not apply to a value a Python mutator wrote (spec section 9).
+carries `python: skip`: it does not apply to a value a Python mutator wrote (spec section 9).
 
 `.agents/rules/bundle-spec.md` is the reviewer's checklist for a change to the spec and for a change
 to the engine or a step against the spec.

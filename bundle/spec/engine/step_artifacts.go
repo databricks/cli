@@ -150,10 +150,10 @@ func libraryPath(l *compute.Library) string {
 // The first artifact with an error is the last one prepared. An artifact written as null is an
 // error, and the others are still prepared (prepare.go:38-46).
 //
-//spec:claims artifacts.*.dynamic_version#xform#1
+//spec:claims artifacts.*.dynamic_version#rewrite#1
 //spec:claims artifacts.*.build#default#1
 //spec:claims artifacts.*.files#default#1
-//spec:claims artifacts.*.files#xform#1
+//spec:claims artifacts.*.files#rewrite#1
 //spec:claims artifacts.*.files#check#1
 //spec:claims artifacts.*.files#check#2
 //spec:claims artifacts.*#check#1

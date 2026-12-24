@@ -335,10 +335,10 @@ resources:
 	assert.Equal(t, "[dev steve] job", cfg.Resources.Jobs["j"].Name)
 }
 
-// An xform of a value that references name runs on the text as written, as Go's mutators before
+// A rewrite of a value that references name runs on the text as written, as Go's mutators before
 // its resolution do: a workspace path that starts with a reference gets no /Workspace prefix
 // (prepend_workspace_prefix.go), and one that starts with a slash gets it.
-func TestRefsOrderXformOnTextAsWritten(t *testing.T) {
+func TestRefsOrderRewriteOnTextAsWritten(t *testing.T) {
 	cfg, _, _ := loadText(t, refBundleHead+`
 variables:
   root:

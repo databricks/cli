@@ -744,7 +744,7 @@ func (d *sdec) placeEvent(at yamlevent.Event, p Pos) yamlevent.Event {
 }
 
 // resolveText resolves the references of a string a rule reads or has just written, so the rule
-// works on the resolved value (spec §0: final(F) = xform(resolve(default(input(F))))). A reference
+// works on the resolved value (spec §0: final(F) = rewrite(resolve(default(input(F))))). A reference
 // that fails or does not resolve now leaves the text as it is: the rounds report the error.
 func (s *state) resolveText(v rt.Opt[string]) rt.Opt[string] {
 	if !v.Ok || !rt.HasRefText(v.V) {

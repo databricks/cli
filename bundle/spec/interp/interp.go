@@ -2,7 +2,7 @@
 // bundle/spec/initialize.dspec. It runs the whole spec from the dspec AST, over a generic value tree,
 // and is used only by tests and tools: the shipped CLI never imports it.
 //
-// The evaluation model is spec §0: every field has one final value, final(F) = xform(resolve(
+// The evaluation model is spec §0: every field has one final value, final(F) = rewrite(resolve(
 // default(input(F)))), computed on demand and memoized. A path read in an expression is a read of
 // the final value (a graph edge); in an input rule it is the value as written. The stage cut of the
 // corpus (load, target, init) keeps the rules of the phase the generator gives them (gen/rules.go:
@@ -72,8 +72,8 @@ type rule struct {
 	noPath bool       // the annotation `path: none`: the diagnostic has no path
 	noLoc  bool       // the annotation `location: none`: the diagnostic names no place in a file
 	stop   string     // the annotation `stop: entry|user|root|last`: where the rule stands when an error ends Initialize (G5)
-	// mutatedSkip is the annotation `mutated: skip`: not applied to a value a Python mutator wrote (§9)
-	mutatedSkip bool
+	// pythonSkip is the annotation `python: skip`: not applied to a value a Python mutator wrote (§9)
+	pythonSkip bool
 	body        dspec.Expr // nil for a drop with no body (it is true)
 	sev         byte       // E, W or R of a check or a managed rule; E when there is none
 	// msgParts and msgExprs are the message: its literal parts and the holes between them.
@@ -132,7 +132,7 @@ type Interp struct {
 	pythonWrites map[string]*Value
 	// pythonKeys are the keys they added to a map, by the path of the map
 	pythonKeys map[string][]string
-	// memoF and memoR hold the final value and the value before xform (@resolved) of a path.
+	// memoF and memoR hold the final value and the value before rewrite (@resolved) of a path.
 	memoF map[string]*Value
 	memoR map[string]*Value
 	// pre is the input of a field: the value of the files after its input rule, before its default
@@ -352,7 +352,7 @@ func (in *Interp) compileRule(r dspec.Rule, inInput bool, known map[string]bool)
 		noPath:      dspec.NoPath(r.Text),
 		noLoc:       dspec.NoLocation(r.Text),
 		stop:        dspec.Stop(r.Text),
-		mutatedSkip: dspec.MutatedSkip(r.Text),
+		pythonSkip: dspec.PythonSkip(r.Text),
 		kind:        r.Kind,
 		header:      r.Field,
 		sev:         'E',
@@ -467,7 +467,7 @@ func phaseOf(r dspec.Rule, inInput bool, header string) phase {
 	selectFields := map[string]bool{"bundle.target": true, "bundle.environment": true, "bundle.mode": true, "bundle.cluster_id": true}
 	pre := r.Kind == "input" || inInput
 	switch {
-	case header == "bundle.cluster_id" && (r.Kind == "xform" || r.Kind == "check"):
+	case header == "bundle.cluster_id" && (r.Kind == "rewrite" || r.Kind == "check"):
 		// the cluster override is of Initialize (Go OverrideCompute); the target selection gives the
 		// field its input only
 		return phasePost
@@ -540,7 +540,7 @@ func (in *Interp) matching(p path, kind string) []*rule {
 		if r.kind != kind || !in.active(r) {
 			continue
 		}
-		if matchAny(r.pats, p) && (!r.mutatedSkip || !in.pythonWrote(p)) {
+		if matchAny(r.pats, p) && (!r.pythonSkip || !in.pythonWrote(p)) {
 			out = append(out, r)
 		}
 	}
@@ -707,10 +707,10 @@ func (in *Interp) final(p path) *Value {
 	return final
 }
 
-// resolved is the value of a path after default and resolve, before xform (@resolved).
+// resolved is the value of a path after default and resolve, before rewrite (@resolved).
 func (in *Interp) resolved(p path) *Value {
-	// The xform of a field may read its own resolved value (it is "."), so the value is kept as soon
-	// as it is known, before the xform runs.
+	// The rewrite of a field may read its own resolved value (it is "."), so the value is kept as soon
+	// as it is known, before the rewrite runs.
 	// of a list an expand rule replaced: the list the rule read
 	if v, ok := in.unexpandedResolved[p.String()]; ok {
 		return v
@@ -903,7 +903,7 @@ func (in *Interp) managedRule(p path, parentExists bool) *rule {
 
 // underTargets reports whether p is a field of a target (targets.** or its old name). A target is
 // input only: it is merged into the tree and dropped (L9, L10), so its fields get no default, are not
-// resolved and have no xform; the fields they are merged into do.
+// resolved and have no rewrite; the fields they are merged into do.
 func underTargets(p path) bool {
 	return len(p) > 1 && (p[0].Key == "targets" || p[0].Key == "environments")
 }
@@ -997,7 +997,7 @@ func (in *Interp) fillBelow(p path) bool {
 			for _, t := range pt[len(p):] {
 				f = f.with(seg{Key: t.name})
 			}
-			if (r.mutatedSkip && in.pythonWrote(f)) || !in.guardOK(r, f, Abs) {
+			if (r.pythonSkip && in.pythonWrote(f)) || !in.guardOK(r, f, Abs) {
 				continue
 			}
 			m := in.ctxFor(r, f, Abs, false).eval(r.body)
@@ -1053,8 +1053,8 @@ type layerRes struct {
 	managed bool
 }
 
-// compute runs the layers of one field: its input layer, then resolve, xform and drop. It returns the
-// value before xform and the final value.
+// compute runs the layers of one field: its input layer, then resolve, rewrite and drop. It returns the
+// value before rewrite and the final value.
 func (in *Interp) compute(p path) (resolved, final *Value) {
 	key := p.String()
 	lr := in.layerOf(p)
@@ -1082,13 +1082,13 @@ func (in *Interp) compute(p path) (resolved, final *Value) {
 	final = res
 	in.memoR[key] = res
 	if in.keptWholeRef(p, res) {
-		// §0: no xform; a drop applies only to a field of a pointer type
+		// §0: no rewrite; a drop applies only to a field of a pointer type
 		if t, _ := typeAt(p); t != nilType && t.Kind() == reflect.Pointer && in.dropRule(p, res) != nil {
 			return res, Abs
 		}
 		return res, res
 	}
-	if r := in.pick(p, "xform", res); r != nil {
+	if r := in.pick(p, "rewrite", res); r != nil {
 		final = in.runValue(r, p, res, false)
 	}
 	if in.dropRule(p, final) != nil {
@@ -1098,7 +1098,7 @@ func (in *Interp) compute(p path) (resolved, final *Value) {
 }
 
 // keptWholeRef reports whether v is one whole reference that is not resolved now, in a field of a type
-// other than string (spec §0): no xform and no drop applies to it. Go's typed mutators see the zero
+// other than string (spec §0): no rewrite and no drop applies to it. Go's typed mutators see the zero
 // value of such a field, and what they write is discarded for the reference when the typed tree is
 // read back (libs/dyn/convert/from_typed.go: struct, map, slice, bool, int and float keep a pure
 // reference; a string takes the typed text).

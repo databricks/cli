@@ -645,7 +645,7 @@ func (s *state) runAsNotSupported(what, identity string) string {
 // the top-level entries.
 //
 //spec:claims permissions[*].level#check#1
-//spec:claims resources.*.*.permissions#xform#1
+//spec:claims resources.*.*.permissions#rewrite#1
 //spec:claims resources.*.*.permissions#check#1
 //spec:claims resources.*.*.permissions#check#2
 //spec:reads permissions run_as experimental bundle workspace variables

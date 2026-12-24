@@ -160,10 +160,10 @@ func TestFailureAndAbsentPropagation(t *testing.T) {
 func TestAccessors(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "databricks.yml", "bundle:\n  name: a\nresources:\n  jobs:\n    j:\n      name: \"x\"\n")
-	spec := "bundle.name : Str\n  xform  . + \"!\"\n"
+	spec := "bundle.name : Str\n  rewrite  . + \"!\"\n"
 	it, err := New(spec, dir, engine.StageInit, engine.Inputs{Env: map[string]string{}})
 	require.NoError(t, err)
-	// @userconfig is the value as the file wrote it; @resolved is the value before xform.
+	// @userconfig is the value as the file wrote it; @resolved is the value before rewrite.
 	assert.Equal(t, `"a"`, eval(t, it, `bundle.name@userconfig`).String())
 	assert.Equal(t, `"a"`, eval(t, it, `bundle.name@resolved`).String())
 	assert.Equal(t, `"a!"`, eval(t, it, `bundle.name`).String())
@@ -254,7 +254,7 @@ func TestRuleKinds(t *testing.T) {
 	spec := `
 a.b : Str
   default   "d"
-  xform     . + "!"
+  rewrite   . + "!"
 c : map
   fill      {x: "fx", y: "fy"}
 d : Str

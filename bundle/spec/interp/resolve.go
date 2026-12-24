@@ -265,7 +265,7 @@ func zeroFilled(t reflect.Type, v *Value, seen []reflect.Type) *Value {
 func (in *Interp) resolveRefs(p path, v *Value) *Value {
 	defer func(site path) { in.refSite = site }(in.refSite)
 	in.refSite = p
-	// A string a default or an xform wrote has no as-written text, but its references still resolve.
+	// A string a default or a rewrite wrote has no as-written text, but its references still resolve.
 	if v.Raw == "" {
 		text, ok := v.V.(string)
 		if !ok || !strings.Contains(text, "${") {

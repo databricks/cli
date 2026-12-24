@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 
-KINDS = ["input", "default", "fill", "xform", "expand", "drop", "managed", "check", "alias", "let"]
+KINDS = ["input", "default", "fill", "rewrite", "expand", "drop", "managed", "check", "alias", "let"]
 KIND_RE = re.compile(r"^(%s)\b\s*(.*)$" % "|".join(KINDS[:-1]))
 INLINE_RE = re.compile(r"^(.*?\S)\s{2,}(%s)\b\s*(.*)$" % "|".join(KINDS[:-1]))
 DELTA_RE = re.compile(r"\s*Δ\d+")
@@ -23,7 +23,7 @@ BOTH_RE = re.compile(r"\s*both:\s*old\b")
 NOPATH_RE = re.compile(r"\s*path:\s*none\b")
 NOLOC_RE = re.compile(r"\s*location:\s*none\b")
 STOP_RE = re.compile(r"\s*stop:\s*(entry|user|root|last)\b")
-MUTATED_RE = re.compile(r"\s*mutated:\s*skip\b")
+PYTHON_RE = re.compile(r"\s*python:\s*skip\b")
 EXC_RE = re.compile(r"\s*\(§10 E\d+\)")
 SEV_RE = re.compile(r"\s{2,}([EWR])(?=\s|$)(.*)$")
 
@@ -240,7 +240,7 @@ def split_tail(text):
     text = NOPATH_RE.sub("", text)
     text = NOLOC_RE.sub("", text)
     text = STOP_RE.sub("", text)
-    text = MUTATED_RE.sub("", text)
+    text = PYTHON_RE.sub("", text)
     text = EXC_RE.sub("", text)
     m = SEV_RE.search(text)
     if m:
@@ -256,7 +256,7 @@ def message_holes(text):
     """The {expr} holes of a rule's message and of its detail clause: the text after its severity letter, on any line."""
     holes = []
     for ln in text.split("\n"):
-        for annotation in (DELTA_RE, PHASE_RE, BOTH_RE, NOPATH_RE, NOLOC_RE, STOP_RE, MUTATED_RE):
+        for annotation in (DELTA_RE, PHASE_RE, BOTH_RE, NOPATH_RE, NOLOC_RE, STOP_RE, PYTHON_RE):
             ln = annotation.sub("", ln)
         m = SEV_RE.search(ln)
         if m:

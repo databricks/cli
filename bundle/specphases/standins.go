@@ -23,7 +23,7 @@ import (
 //	mutator.SnapshotJobRunValueTriggers           job_runs.*.lifecycle.triggers_state#managed#1 (snapshot)
 //
 //	after Init, on the configuration the engine left
-//	resourcemutator.CapturePipelineDependencies   pipelines.*.lifecycle.depends_on#xform#1
+//	resourcemutator.CapturePipelineDependencies   pipelines.*.lifecycle.depends_on#rewrite#1
 //	mutator.RecordJobRunValueTriggers             job_runs.*.lifecycle.triggers_state#managed#1 (record)
 //	mutator.ResolveJobRunValueTriggers            job_runs.*.lifecycle.triggers_state#managed#1 (resolve)
 //	mutator.MarkSelectUsed                        the Telemetry.SelectUsed fact

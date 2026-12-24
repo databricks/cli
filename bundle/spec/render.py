@@ -13,7 +13,7 @@ from pathlib import Path
 
 import check
 
-KINDS = ["input", "default", "fill", "xform", "expand", "drop", "managed", "check", "alias"]
+KINDS = ["input", "default", "fill", "rewrite", "expand", "drop", "managed", "check", "alias"]
 KIND_RE = re.compile(r"^(%s)\b\s*(.*)$" % "|".join(KINDS))
 INLINE_RE = re.compile(r"^(.*?\S)\s{2,}(%s)\b\s*(.*)$" % "|".join(KINDS))
 ID_RE = re.compile(r"^([A-Z]{1,2}\d+)\s+(.*)$")
@@ -25,7 +25,7 @@ NOPATH_RE = re.compile(r"\s*path:\s*none\b")
 NOLOC_RE = re.compile(r"\s*location:\s*none\b")
 STOP_RE = re.compile(r"\s*stop:\s*(entry|user|root|last)\b")
 DETAIL_RE = re.compile(r"\s{2,}detail:(?=\s|$)")
-MUTATED_RE = re.compile(r"\s*mutated:\s*skip\b")
+PYTHON_RE = re.compile(r"\s*python:\s*skip\b")
 AT_RE = re.compile(r"\sat\s")
 EXC_RE = re.compile(r"\s*\(§10 (E\d+)\)")
 SEV_RE = re.compile(r"\s{2,}([EWR])(?=\s|$)(.*)$")
@@ -57,9 +57,9 @@ def split_tail(text):
     if m:
         meta["stop"] = m.group(1)
         text = STOP_RE.sub("", text)
-    if MUTATED_RE.search(text):
-        meta["mutated"] = True
-        text = MUTATED_RE.sub("", text)
+    if PYTHON_RE.search(text):
+        meta["python"] = True
+        text = PYTHON_RE.sub("", text)
     meta["exc"] = EXC_RE.findall(text)
     text = EXC_RE.sub("", text)
     m = SEV_RE.search(text)
@@ -247,9 +247,9 @@ def badges(meta):
         out.append(
             f'<span class="b" title="a stop point of Initialize: what the output is after an error (G5)">stop: {meta["stop"]}</span>'
         )
-    if meta.get("mutated"):
+    if meta.get("python"):
         out.append(
-            '<span class="b" title="not applied to a value a Python mutator wrote (section 9)">mutated: skip</span>'
+            '<span class="b" title="not applied to a value a Python mutator wrote (section 9)">python: skip</span>'
         )
     for d in meta["deltas"]:
         out.append(delta_badge(d))

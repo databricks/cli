@@ -34,24 +34,24 @@ type ucNames struct {
 // When two catalogs or two schemas have the name, Go takes the one its map iteration gives first.
 // The step follows the spec instead (Δ15): the name stays and the ambiguity is an error.
 //
-//spec:claims {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#xform#1
+//spec:claims {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#rewrite#1
 //spec:claims {volumes,secrets,registered_models}.*.catalog_name, pipelines.*.catalog, schemas.*.catalog_name#check#1
-//spec:claims {volumes,secrets,registered_models}.*.schema_name#xform#1
+//spec:claims {volumes,secrets,registered_models}.*.schema_name#rewrite#1
 //spec:claims {volumes,secrets,registered_models}.*.schema_name#check#1
-//spec:claims pipelines.*.{schema,target}#xform#1
+//spec:claims pipelines.*.{schema,target}#rewrite#1
 //spec:claims pipelines.*.{schema,target}#check#1
-//spec:claims quality_monitors.*.output_schema_name#xform#1
+//spec:claims quality_monitors.*.output_schema_name#rewrite#1
 //spec:claims quality_monitors.*.output_schema_name#check#1
-//spec:claims {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#xform#1 @ resources.genie_agents.*.definition.resources.tables[*].identifier
-//spec:claims {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#xform#1 @ resources.genie_agents.*.definition.resources.sql_functions[*].identifier
-//spec:claims {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#xform#1 @ resources.genie_agents.*.definition.instructions.join_specs[*].left.identifier
-//spec:claims {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#xform#1 @ resources.genie_agents.*.definition.instructions.join_specs[*].right.identifier
-//spec:claims genie_agents.*.definition.resources.volumes[*].path#xform#1
-//spec:claims {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#xform#1
+//spec:claims {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#rewrite#1 @ resources.genie_agents.*.definition.resources.tables[*].identifier
+//spec:claims {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#rewrite#1 @ resources.genie_agents.*.definition.resources.sql_functions[*].identifier
+//spec:claims {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#rewrite#1 @ resources.genie_agents.*.definition.instructions.join_specs[*].left.identifier
+//spec:claims {vector_search_indexes.*.name, features.*.full_name, feature_specs.*.name, genie_agents.*.definition.resources.{tables,sql_functions}[*].identifier, genie_agents.*.definition.instructions.join_specs[*].{left,right}.identifier}#rewrite#1 @ resources.genie_agents.*.definition.instructions.join_specs[*].right.identifier
+//spec:claims genie_agents.*.definition.resources.volumes[*].path#rewrite#1
+//spec:claims {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#rewrite#1
 //spec:claims {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.catalog_name#check#1
-//spec:claims {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#xform#1
+//spec:claims {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#rewrite#1
 //spec:claims {materialization_sets.*.materialized_features[*].{offline_store_config,online_store_config}, model_serving_endpoints.*.ai_gateway.inference_table_config, model_serving_endpoints.*.config.auto_capture_config}.schema_name#check#1
-//spec:claims {model_services,mcp_services,model_provider_services}.*.parent#xform#1
+//spec:claims {model_services,mcp_services,model_provider_services}.*.parent#rewrite#1
 //spec:claims {model_services,mcp_services,model_provider_services}.*.parent#check#1
 //spec:reads resources.catalogs.*.name
 //spec:before resources.schemas.*.name

@@ -28,7 +28,7 @@ type ctx struct {
 	// named holds the context names that are paths: res (the enclosing resource) and task (the
 	// enclosing task). res.git_source reads that field of the resource.
 	named map[string]path
-	// input is true in an input rule: a path read is as written (no default, resolve or xform).
+	// input is true in an input rule: a path read is as written (no default, resolve or rewrite).
 	input bool
 	// phase is the phase of the rule being evaluated (input rules only read it).
 	phase phase

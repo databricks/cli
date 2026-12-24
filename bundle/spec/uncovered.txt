@@ -13,7 +13,7 @@ artifacts.*.files[*]#check#1
 bundle.cluster_id#check#3
 bundle.engine#check#2
 bundle.engine#check#3
-cluster_policies.*.policy_family_definition_overrides#xform#1
+cluster_policies.*.policy_family_definition_overrides#rewrite#1
 cluster_policies.*.{definition, policy_family_definition_overrides}#check#1
 experimental#default#1
 experimental.python#default#1
@@ -35,14 +35,14 @@ job_runs.*.lifecycle.triggers[*]#check#6
 job_runs.*.lifecycle.triggers[*]#check#7
 job_runs.*.lifecycle.triggers[*]#check#8
 job_runs.*.lifecycle.triggers[*]#check#9
-job_runs.*.lifecycle.triggers[*].on_file_change#xform#1
+job_runs.*.lifecycle.triggers[*].on_file_change#rewrite#1
 job_runs.*.lifecycle.triggers_state#managed#1
 jobs.*.tasks[*]#check#1
 jobs.*.tasks[*]#check#2
 jobs.*.tasks[*]#check#3
 materialization_sets.*.materialized_features#check#1
 pipelines.*.libraries#check#1
-pipelines.*.lifecycle.depends_on#xform#1
+pipelines.*.lifecycle.depends_on#rewrite#1
 python#check#1
 python#check#2
 python#check#3

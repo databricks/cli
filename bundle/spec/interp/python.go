@@ -366,7 +366,7 @@ func graftLoc(old, nw *Value) *Value {
 }
 
 // pythonWrote reports whether p is a value a mutator wrote, or is below one: a rule marked
-// `mutated: skip` does not apply there.
+// `python: skip` does not apply there.
 func (in *Interp) pythonWrote(p path) bool {
 	for n := len(p); n >= 3; n-- {
 		if _, ok := in.pythonWrites[p[:n].String()]; ok {

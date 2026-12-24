@@ -255,7 +255,7 @@ type compiler struct {
 	// the values a reference in the node may name: a soft edge, dropped when it would close a cycle.
 	reads    map[string]bool
 	refReads map[string]bool
-	// preReads are the shapes read before their field's xform (@resolved), see noteRead.
+	// preReads are the shapes read before their field's rewrite (@resolved), see noteRead.
 	preReads map[string]bool
 	// strReads are the string leaves the node reads through a getter, by shape (see strata.go).
 	strReads map[string]*ppath
@@ -292,7 +292,7 @@ type val struct {
 
 // ppath is a path from the root: field and key segments. leaf is the scalar field it ends at.
 type ppath struct {
-	// pre is set for a path read with @resolved: its value is the one before its field's own xform.
+	// pre is set for a path read with @resolved: its value is the one before its field's own rewrite.
 	pre bool
 	// user is set for a path read with @userconfig: the value counts only when a file wrote it, with a
 	// location (Go's Locations() test). A rule write leaves the value without a location.
@@ -365,7 +365,7 @@ type nodeRules struct {
 	reads   map[string]bool
 	// refReads are the soft reads of references (see compiler.refReads)
 	refReads map[string]bool
-	// preReads are the shapes read before their field's xform (@resolved), see noteRead.
+	// preReads are the shapes read before their field's rewrite (@resolved), see noteRead.
 	preReads map[string]bool
 	// strReads are the string leaves the node reads (see compiler.strReads)
 	strReads map[string]*ppath
@@ -968,7 +968,7 @@ func orderNodes(nodes, all []*nodeRules) ([]*nodeRules, map[string][]string, err
 			}
 		}
 	}
-	// A pre-xform read is the reverse edge: the field's node waits for the reader.
+	// A pre-rewrite read is the reverse edge: the field's node waits for the reader.
 	for _, n := range nodes {
 		for shape := range n.preReads {
 			if o := owner(shape); o != "" && o != n.pattern && !reach(n.pattern, o, map[string]bool{}) {

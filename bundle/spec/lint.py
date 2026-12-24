@@ -11,8 +11,8 @@ Checks, each reported as `FILE:LINE: text`:
                name and no root of the config
   unused       a let or a function that no rule, let, function or clause of the kernel refers to
   duplicate    a let or a function defined twice
-  one-rule     two input, xform, expand or managed rules under one header; a managed rule next to
-               a default, fill or xform under one header (spec §13)
+  one-rule     two input, rewrite, expand or managed rules under one header; a managed rule next to
+               a default, fill or rewrite under one header (spec §13)
   marker       a Δ marker of the expected-differences table (corpus/expected.go) that the spec does
                not have, or a Δ marker of the spec that the table does not have: every difference
                has a compatibility class
@@ -32,7 +32,7 @@ ROOTS = set(
     artifacts experimental scripts python locations""".split()
 )
 EFFECTS = {"user", "git", "host", "var"}
-SINGLE = ("input", "xform", "expand", "managed")
+SINGLE = ("input", "rewrite", "expand", "managed")
 MARKER_RE = re.compile(r"Δ\d+[a-z]?")
 
 
@@ -227,9 +227,9 @@ def lint(path, expected_go=None):
             if kinds.count(k) > 1:
                 lines = [str(ln) for ln, kk in rs if kk == k]
                 report(int(lines[1]), f"one-rule: {head} has {kinds.count(k)} {k} rules (lines {', '.join(lines)})")
-        if "managed" in kinds and any(k in kinds for k in ("default", "fill", "xform")):
+        if "managed" in kinds and any(k in kinds for k in ("default", "fill", "rewrite")):
             line = next(ln for ln, k in rs if k == "managed")
-            report(line, f"one-rule: {head} is managed and has a default, fill or xform")
+            report(line, f"one-rule: {head} is managed and has a default, fill or rewrite")
 
     if expected_go and Path(expected_go).exists():
         spec_markers = set(MARKER_RE.findall(src))

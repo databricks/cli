@@ -10,7 +10,7 @@
   input     <expr>                      value before defaults and resolution; `.` and all paths are as written
   default   <expr>   [when <expr>]
   fill      <expr>   [when <expr>]      expr yields a map or a keyed list; missing entries are added
-  xform     <expr>   [when <expr>]      `.` is the resolved value
+  rewrite   <expr>   [when <expr>]      `.` is the resolved value
   drop               when <expr>
   managed   <expr>   [when <expr>]  [E|W note] the CLI value wins; a user value is reported when the rule has a severity
   check     <expr>   [when <expr>]  [at <expr>]   E|W|R note  [detail: text]     the clauses stand before the severity
@@ -22,7 +22,7 @@ let <name> = <expr>
 - One-line form is allowed: `<field path> : <type>    default <expr>`.
 - Trailing annotations: two or more spaces, then `E`, `W` or `R` and free message text;
   `deferred: skip|keep`; `phase: plan|validate`; `both: old` (alias); `path: none`; `location: none`;
-  `stop: entry|user|root|last`; `mutated: skip`; `Δn`; `(§10 En)`. They are not part of the expression.
+  `stop: entry|user|root|last`; `python: skip`; `Δn`; `(§10 En)`. They are not part of the expression.
 - `path: none` on a `check`, a `managed` rule or an `alias` with a message: the diagnostic is reported without a
   path, as Go reports it. Its location is still that of the field (Go: a diagnostic built with `Locations` and no
   `Paths`). Without the annotation a diagnostic has the path of its field, or the paths of its `at` clause.
@@ -35,13 +35,13 @@ let <name> = <expr>
   Initialize at that point: the output tree is the tree of the target selection (with the current user, the git
   details and the sync section from `user` on, and the default workspace root at `root`), and no rule past the
   point reports (spec §7, G5). A warning so marked is of those steps: it is still reported after the error.
-  `stop: last` on a `managed` rule or an `xform` is the other end: the rule is of the steps after Go's last check,
+  `stop: last` on a `managed` rule or an `rewrite` is the other end: the rule is of the steps after Go's last check,
   so after any error it has not run (the field is as the files wrote it, and the rule reports nothing).
 - `detail: <text>` after the message of a `check`, a `managed` rule or an `alias`: the detail of the diagnostic,
   the paragraph Go prints below the summary and the location (`diag.Diagnostic.Detail`). The message ends where
   the clause starts (two or more spaces, then `detail:`). The text has the form of a message: `{expr}` holes,
   `\n`. A rule without the clause gives a diagnostic without a detail.
-- `mutated: skip` on a `default`, `fill`, `xform` or `drop`: the rule is of the steps a resource gets once, when it
+- `python: skip` on a `default`, `fill`, `rewrite` or `drop`: the rule is of the steps a resource gets once, when it
   enters the tree, before the Python mutators see it (Go `resourcemutator.applyInitializeMutators`). It does not
   apply to a value a Python mutator wrote, nor below one (spec §9, Y2): the name a mutator returns gets no second
   prefix, a field it removed no default. For a bundle without Python the annotation changes nothing.
@@ -88,11 +88,11 @@ let <name> = <expr>
 ## Existence
 
 A rule of field F runs when the parent of F exists, whether F itself is set or not. This holds for every
-kind, `check` included. A `default`, an `xform`, a `drop`, a `managed` rule and a `check` never create the
+kind, `check` included. A `default`, an `rewrite`, a `drop`, a `managed` rule and a `check` never create the
 parent of their field. A `fill` does, when it has an entry to add (below).
 
 - A field exists when a file wrote it, or a rule of that field gave it a value (`input`, `default`,
-  `fill`, `managed`, `xform`), or it is a struct field of the schema whose parent exists. Go has a value
+  `fill`, `managed`, `rewrite`), or it is a struct field of the schema whose parent exists. Go has a value
   for such a field whether or not a file wrote it: `bundle.git`, `presets`, `workspace`,
   `bundle.deployment.lock`. A field of a pointer type (`jobs.*.schedule`, `clusters.*.workload_type`,
   `run_as`), a map key and a list element exist only with a value.
@@ -116,7 +116,7 @@ parent of their field. A `fill` does, when it has an entry to add (below).
 - A `check` runs on an absent field too (`bundle.name  check is_present(.)` must). A check that is about a
   written value says so: `check ... when is_present(.)`.
 - The fields of a target (`targets.**`) are input only: they are merged into the tree (L9) and dropped
-  (L10). They get no default, their references are not resolved there and they have no xform; the
+  (L10). They get no default, their references are not resolved there and they have no rewrite; the
   fields they are merged into do. Go selects and merges the target before any reference is resolved.
 
 ## Phases
@@ -125,7 +125,7 @@ A rule is of one of three phases, by where it stands and what it reads: load (th
 the `### input` subsection: the files are read and merged), select (a rule that reads the selected
 target: `tgt`, `target_name`, `bundle.target`, the target merge), and post (every other rule:
 Initialize). The rules of `bundle.target`, `bundle.environment` and `bundle.mode` are select,
-and so are the rules that give `bundle.cluster_id` its input; its `xform` and its checks (the cluster
+and so are the rules that give `bundle.cluster_id` its input; its `rewrite` and its checks (the cluster
 override) are post. A stage of a run ends after its phase. A `check` reads the values at the end of its own
 phase: a load check reads the tree as the files give it, before any target is merged in, as Go runs
 those checks before it selects a target (mutator.DefaultMutators). So a value that only a target
@@ -137,9 +137,9 @@ writes is not seen by a load check.
   its children are, so a key that a `drop` removes is not counted and a key that a rule adds is. There
   is no separate key-set read. (The targets need none: their fields are input only.)
 - A rule does not read its own field by its path; it reads `.`. In a `default` or `fill` (body and
-  guard) `.` is the input value, in `xform` and `drop` the resolved value, in `check` the final value.
+  guard) `.` is the input value, in `rewrite` and `drop` the resolved value, in `check` the final value.
   A read of the own field by path is a cycle (spec §13), and is reported as one. `F@resolved` of
-  the own field in an xform is `.`.
+  the own field in a rewrite is `.`.
 - A rule of the load that rewrites the value of a file before the files are merged (the shorthand of a target
   variable, L8) reads the paths of that file: Go runs it on the file alone.
 - In an `input` rule every path is read as written. A managed field is the exception: it has no
@@ -214,7 +214,7 @@ A builtin that reads a list, a map or a string reads an absent one as empty, so 
 | `matches(x, re)` | `matches("", re)` |
 
 Reading absent as empty does not make a field: when the empty list of a macro over an absent list is the value of a
-rule (an `xform` of a field that is not written, `sync.include`) or of an entry of a map literal, the field or the
+rule (an `rewrite` of a field that is not written, `sync.include`) or of an entry of a map literal, the field or the
 entry stays absent. `matches` reads an absent string as the empty text, so a pattern that the empty text matches
 holds for it: `is_blank(.name)` is true for a name that is not written. Every other builtin
 and operator passes absent on (`absent + "x"`, `sort(absent)`), and `a ?? b` is how a rule gives a
@@ -338,7 +338,7 @@ Added for the content of a file (`read`):
 
 `expand <expr>` on a list field gives the list its elements are taken from. It runs after the input of
 the list (the target merge, the fold of a keyed list) and before any rule of an element: the generated
-elements get the defaults, the xforms and the checks of an element. `.` is the list with the references
+elements get the defaults, the rewrites and the checks of an element. `.` is the list with the references
 of its strings resolved and nothing else done. A value the expression writes in place of another
 (`merge(a, {path: p})`) keeps the location of the value it replaces (N6), so `file_of` of a generated
 path is the file of the path it came from.
@@ -351,7 +351,7 @@ with one reports a value a file wrote, with its severity and its message. A valu
 value. `F@userconfig` of a
 field below a managed field is still the value the files wrote there (a check on
 `jobs.*.deployment.deployment_id` reads it). A managed
-field is not resolved and has no xform; it does not wait for the layer of its parent, so an input
+field is not resolved and has no rewrite; it does not wait for the layer of its parent, so an input
 rule of the parent may read it.
 
 ## Alias

@@ -18,7 +18,7 @@ import (
 // the rules of the fields of a task run before or after this step with the same result: the step
 // writes which key is at which position, and nothing else of a task.
 //
-//spec:claims jobs.*.tasks#xform#1
+//spec:claims jobs.*.tasks#rewrite#1
 //spec:writes resources.jobs.*.tasks[*].task_key
 func (s *state) stepJobTasks() {
 	rm := s.root.ResourcesMeta
@@ -114,9 +114,9 @@ func resourceClusterMeta(m *ClusterMeta) clusterMeta {
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.{node_type_id, driver_node_type_id}#drop#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.driver_instance_pool_id#drop#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.enable_elastic_disk#drop#1
-//spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes#xform#1
-//spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes#xform#1
-//spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes#xform#1
+//spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.aws_attributes#rewrite#1
+//spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.azure_attributes#rewrite#1
+//spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster, jobs.*.tasks[*].new_cluster}.gcp_attributes#rewrite#1
 //spec:claims {clusters.*, jobs.*.job_clusters[*].new_cluster}.workload_type.clients#fill#1
 //spec:claims jobs.*.job_clusters[*].new_cluster.num_workers#default#1
 //spec:writes {clusters.*,jobs.*.job_clusters[*].new_cluster,jobs.*.tasks[*].new_cluster}.{node_type_id,driver_node_type_id,driver_instance_pool_id,enable_elastic_disk,aws_attributes,azure_attributes,gcp_attributes}
@@ -232,7 +232,7 @@ func sendNumWorkers(c *compute.ClusterSpec, fm *FieldMeta) {
 // trigger of a job are generated rules.
 //
 //spec:claims jobs.*.triggers[*].pause_status#default#1
-//spec:claims jobs.*.triggers[*].pause_status#xform#1
+//spec:claims jobs.*.triggers[*].pause_status#rewrite#1
 //spec:claims alerts.*.schedule.pause_status#default#1
 //spec:reads presets.trigger_pause_status
 //spec:writes resources.jobs.*.triggers[*].pause_status resources.alerts.*.schedule.pause_status

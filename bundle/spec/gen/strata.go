@@ -11,7 +11,7 @@ import (
 
 // strata.go places the rounds of reference resolution among the post nodes, so that a rule reads
 // resolved values (spec §0: reading a field is reading its final value, and
-// final(F) = xform(resolve(default(input(F))))).
+// final(F) = rewrite(resolve(default(input(F))))).
 //
 // A reference names a value of bundle, workspace or the variables (ref_policy). The nodes of those
 // values, and every node they read, are the early stratum: they run before the rounds, because the
@@ -21,7 +21,7 @@ import (
 // An early node cannot wait for the rounds, and the values it reads are the ones references name,
 // in any order the user chose. So the early stratum is evaluated on demand:
 //   - an early node resolves the strings it reads that no node owns when it starts, and the string
-//     it owns too unless an xform rewrites it (see withPrelude);
+//     it owns too unless a rewrite rewrites it (see withPrelude);
 //   - a lookup of a reference runs the node of the value it names first (ensureRef);
 //   - an early node without a key runs once (state.ran) and runs the nodes it reads first, so a
 //     node that a lookup starts early still finds its inputs final.
@@ -105,12 +105,12 @@ func (c *compiler) withPrelude(n *nodeRules, body string, early []*nodeRules, de
 		}
 		fmt.Fprintf(&pre, "\t%s()\n", c.resolveFunc(p))
 	}
-	// The node's own string is resolved at the start only when no xform rewrites it. An xform of an
+	// The node's own string is resolved at the start only when no rewrite rewrites it. A rewrite of an
 	// early node runs on the text as written and the result is resolved after it, as the mutators
 	// that Go runs before its resolution do (prepend_workspace_prefix.go leaves a path that starts
 	// with a reference without the prefix, and the spec's ws_prefix has that clause).
-	hasXform := slices.ContainsFunc(n.rules, func(r dspec.Result) bool { return r.Rule.Kind == "xform" })
-	if path.leaf != nil && path.leaf.Kind == KString && !hasXform {
+	hasRewrite := slices.ContainsFunc(n.rules, func(r dspec.Result) bool { return r.Rule.Kind == "rewrite" })
+	if path.leaf != nil && path.leaf.Kind == KString && !hasRewrite {
 		fmt.Fprintf(&pre, "\t%s(%s)\n", c.resolveFunc(path), argList(path.keyArgs()...))
 	}
 	if pre.Len() == 0 {

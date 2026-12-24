@@ -44,7 +44,7 @@ resources:
 	assert.Equal(t, rt.Some("/Users/${bundle.name}/files"), s.getUserWorkspaceFilePath())
 	assert.True(t, s.hasUserWorkspaceFilePath())
 	fm := meta.Root.WorkspaceMeta.F[fWorkspace_FilePath]
-	assert.Zero(t, fm.Pos(s.meta).Line, "the value the xform wrote has no location")
+	assert.Zero(t, fm.Pos(s.meta).Line, "the value the rewrite wrote has no location")
 
 	// a field no file wrote has no input, whatever a rule gives it
 	assert.NotEmpty(t, cfg.Workspace.StatePath)

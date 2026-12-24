@@ -222,7 +222,7 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 	text := r.Rule.Text
 	c.severalNodes = strings.Contains(r.Rule.Field, "{")
 	if strings.Contains(text, "merge(.,") && r.Rule.Kind == "input" {
-		// the target merge is an input; an xform that merges pairs into a map is compiled below
+		// the target merge is an input; a rewrite that merges pairs into a map is compiled below
 		return c.mergeRule(sc, r)
 	}
 	body, guard, at, sev, msg, err := splitRuleAt(r.Rule.Kind, text)
@@ -245,9 +245,9 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		return fmt.Sprintf("\tif %s {\n%s\t}\n", g, indent(s))
 	}
 	kind := r.Rule.Kind
-	if e, err := dspec.ParseExpr(body, c.known); kind == "xform" && err == nil {
+	if e, err := dspec.ParseExpr(body, c.known); kind == "rewrite" && err == nil {
 		if _, isMap := e.(*dspec.MapLit); isMap {
-			// an xform whose value is an object literal writes the object key by key, as a managed object is
+			// a rewrite whose value is an object literal writes the object key by key, as a managed object is
 			// written, and reports nothing (Go annotate_jobs.go replaces the block of a file silently)
 			kind = "managed"
 		}
@@ -368,7 +368,7 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		}
 		sets += setsBuf.String()
 		return head + wrap(fmt.Sprintf("if %s {\n%s}\n", c.presentExpr(sc), indent(sets))), nil
-	case "input", "xform":
+	case "input", "rewrite":
 		if e, err := dspec.ParseExpr(body, c.known); err == nil && sc.this.path != nil && sc.this.path.leaf != nil && sc.this.path.leaf.Kind == KMap && isMergeInto(e) {
 			// a map of scalars merged with pairs: the entries are written in place (fill_pairs.go)
 			merged, err := c.mergeStmts(e, sc)
@@ -381,7 +381,7 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		if err != nil {
 			return "", err
 		}
-		if r.Rule.Kind == "xform" && len(sc.this.path.keyArgs()) == 0 && listWithMetas(sc.this.path) {
+		if r.Rule.Kind == "rewrite" && len(sc.this.path.keyArgs()) == 0 && listWithMetas(sc.this.path) {
 			head += savePreMark(sc.this.path.shape())
 		}
 		c.inputSet = r.Rule.Kind == "input"
@@ -866,7 +866,7 @@ func argList(args ...string) string {
 }
 
 // resolveStmt resolves the ${...} references of a string leaf after it is written (spec X4: a
-// default is resolved before its xform runs). Other paths have no references to resolve.
+// default is resolved before its rewrite runs). Other paths have no references to resolve.
 func (c *compiler) resolveStmt(sc *scope) string {
 	p := sc.this.path
 	if p.leaf == nil || p.leaf.Kind != KString {
