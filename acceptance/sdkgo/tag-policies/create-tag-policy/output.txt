@@ -1,0 +1,92 @@
+
+>>> [CLI] tag-policies create-tag-policy --json "{
+  "tag_key": "region",
+  "description": "Sales region",
+  "values": [{"name": "east"}, {"name": "west"}]
+}"
+{
+  "create_time": "[TIMESTAMP]",
+  "description": "Sales region",
+  "id": "[UUID][0]",
+  "tag_key": "region",
+  "update_time": "[TIMESTAMP]",
+  "values": [
+    {
+      "name": "east"
+    },
+    {
+      "name": "west"
+    }
+  ]
+}
+
+>>> [CLI] tag-policies create-tag-policy audited --description "Audited data"
+{
+  "create_time": "[TIMESTAMP]",
+  "description": "Audited data",
+  "id": "[UUID][1]",
+  "tag_key": "audited",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== a duplicate key
+
+>>> musterr [CLI] tag-policies create-tag-policy region
+Error: Tag policy already exists: region
+
+=== duplicate values
+
+>>> musterr [CLI] tag-policies create-tag-policy --json '{
+  "tag_key": "color", "values": [{"name": "red"}, {"name": "red"}]
+}'
+Error: Tag values must be nonempty and unique.
+
+=== Recorded requests
+
+>>> print_requests.py --get //tag-policies
+{
+  "method": "POST",
+  "path": "/api/2.1/tag-policies",
+  "body": {
+    "description": "Sales region",
+    "tag_key": "region",
+    "values": [
+      {
+        "name": "east"
+      },
+      {
+        "name": "west"
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/tag-policies",
+  "body": {
+    "description": "Audited data",
+    "tag_key": "audited"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/tag-policies",
+  "body": {
+    "tag_key": "region"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/tag-policies",
+  "body": {
+    "tag_key": "color",
+    "values": [
+      {
+        "name": "red"
+      },
+      {
+        "name": "red"
+      }
+    ]
+  }
+}

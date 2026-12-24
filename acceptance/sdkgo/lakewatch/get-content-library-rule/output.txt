@@ -1,0 +1,39 @@
+
+>>> [CLI] lakewatch get-content-library-rule "content-library/rules/[UUID]"
+{
+  "content_resource_id": "[UUID]",
+  "display_name": "Audit login",
+  "name": "content-library/rules/[UUID]",
+  "resource": "audit_login",
+  "rule_type": "SCHEDULED",
+  "severity": "Informational",
+  "template": {
+    "batch": {
+      "sql": {
+        "query": "SELECT * FROM audit WHERE action = 'login'"
+      }
+    },
+    "fidelity": "FIDELITY_HIGH",
+    "output": {
+      "summary": "User login"
+    },
+    "schedule": {
+      "at_least_every": "1h"
+    }
+  }
+}
+
+>>> musterr [CLI] lakewatch get-content-library-rule content-library/rules/missing
+Error: content-library/rules/missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/content-library/rules/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/content-library/rules/missing"
+}

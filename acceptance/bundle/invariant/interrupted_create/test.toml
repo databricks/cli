@@ -1,0 +1,566 @@
+# The fault and the workspace snapshot need the fake server, so this suite runs locally only.
+Cloud = false
+
+
+# Exclusions name the configs and the subtests (SUBTEST, <node>/<step>/<before|after>) where the
+# invariant fails, grouped per failure and resource type. A rule excludes a subtest when its config
+# is one of the rule's INPUT_CONFIG values and its name matches one of the SUBTEST patterns.
+
+# CLI gap. The create applied, but the CLI got an error. The state doesn't record the resource, so
+# the plan creates it again. The next deploy then creates a duplicate, fails because it exists, or
+# takes it over.
+EnvMatrixExclude.create_not_recorded_alerts = [
+  "INPUT_CONFIG=alert.yml.tmpl",
+  "SUBTEST=alerts.*/alerts/after",
+]
+EnvMatrixExclude.create_not_recorded_apps = [
+  "INPUT_CONFIG=app.yml.tmpl",
+  "INPUT_CONFIG=app_lifecycle_ref.yml.tmpl",
+  "INPUT_CONFIG=app_thumbnail.yml.tmpl",
+  "SUBTEST=apps.*/apps/after",
+]
+EnvMatrixExclude.create_not_recorded_catalogs = [
+  "INPUT_CONFIG=catalog.yml.tmpl",
+  "INPUT_CONFIG=catalog_optional_fields.yml.tmpl",
+  "INPUT_CONFIG=uc_trailing_slash.yml.tmpl",
+  "SUBTEST=catalogs.*/unity-catalog-catalogs/after",
+]
+EnvMatrixExclude.create_not_recorded_cluster_policies = [
+  "INPUT_CONFIG=cluster_policy.yml.tmpl",
+  "SUBTEST=cluster_policies.*/policies-clusters-create/after",
+]
+EnvMatrixExclude.create_not_recorded_clusters = [
+  "INPUT_CONFIG=cluster.yml.tmpl",
+  "INPUT_CONFIG=cluster_apply_policy_default_values.yml.tmpl",
+  "INPUT_CONFIG=cluster_libraries.yml.tmpl",
+  "SUBTEST=clusters.*/clusters-create/after",
+]
+EnvMatrixExclude.create_not_recorded_dashboards = [
+  "INPUT_CONFIG=dashboard.yml.tmpl",
+  "SUBTEST=dashboards.*/lakeview-dashboards/after",
+]
+EnvMatrixExclude.create_not_recorded_data_quality_monitors = [
+  "INPUT_CONFIG=data_quality_monitor.yml.tmpl",
+  "SUBTEST=data_quality_monitors.*/data-quality-monitors/after",
+]
+EnvMatrixExclude.create_not_recorded_database_catalogs = [
+  "INPUT_CONFIG=database_catalog.yml.tmpl",
+  "INPUT_CONFIG=synced_database_table.yml.tmpl",
+  "SUBTEST=database_catalogs.*/database-catalogs/after",
+]
+EnvMatrixExclude.create_not_recorded_database_instances = [
+  "INPUT_CONFIG=database_catalog.yml.tmpl",
+  "INPUT_CONFIG=database_instance.yml.tmpl",
+  "INPUT_CONFIG=synced_database_table.yml.tmpl",
+  "SUBTEST=database_instances.*/database-instances/after",
+]
+EnvMatrixExclude.create_not_recorded_experiments = [
+  "INPUT_CONFIG=experiment.yml.tmpl",
+  "SUBTEST=experiments.*/mlflow-experiments-create/after",
+]
+EnvMatrixExclude.create_not_recorded_external_locations = [
+  "INPUT_CONFIG=external_location.yml.tmpl",
+  "SUBTEST=external_locations.*/unity-catalog-external-locations/after",
+]
+EnvMatrixExclude.create_not_recorded_feature_specs = [
+  "INPUT_CONFIG=feature_spec.yml.tmpl",
+  "SUBTEST=feature_specs.*/feature-engineering-feature-specs/after",
+]
+EnvMatrixExclude.create_not_recorded_features = [
+  "INPUT_CONFIG=feature.yml.tmpl",
+  "INPUT_CONFIG=materialization_set.yml.tmpl",
+  "SUBTEST=features.*/feature-engineering-features/after",
+]
+EnvMatrixExclude.create_not_recorded_genie_agents = [
+  "INPUT_CONFIG=genie_agent.yml.tmpl",
+  "SUBTEST=genie_agents.*/genie-agents/after",
+]
+EnvMatrixExclude.create_not_recorded_genie_spaces = [
+  "INPUT_CONFIG=genie_space.yml.tmpl",
+  "SUBTEST=genie_spaces.*/genie-spaces/after",
+]
+EnvMatrixExclude.create_not_recorded_instance_pools = [
+  "INPUT_CONFIG=instance_pool.yml.tmpl",
+  "SUBTEST=instance_pools.*/instance-pools-create/after",
+]
+EnvMatrixExclude.create_not_recorded_job_runs = [
+  "INPUT_CONFIG=job_run.yml.tmpl",
+  "SUBTEST=job_runs.*/jobs-run-now/after",
+]
+EnvMatrixExclude.create_not_recorded_jobs = [
+  "INPUT_CONFIG=job.yml.tmpl",
+  "INPUT_CONFIG=job_apply_policy_default_values_for_each_task.yml.tmpl",
+  "INPUT_CONFIG=job_apply_policy_default_values_job_cluster.yml.tmpl",
+  "INPUT_CONFIG=job_apply_policy_default_values_task_cluster.yml.tmpl",
+  "INPUT_CONFIG=job_cross_resource_ref.yml.tmpl",
+  "INPUT_CONFIG=job_escaped_refs.yml.tmpl",
+  "INPUT_CONFIG=job_permission_ref.yml.tmpl",
+  "INPUT_CONFIG=job_pydabs_1000_tasks.yml.tmpl",
+  "INPUT_CONFIG=job_pydabs_10_tasks.yml.tmpl",
+  "INPUT_CONFIG=job_run.yml.tmpl",
+  "INPUT_CONFIG=job_run_job_ref.yml.tmpl",
+  "INPUT_CONFIG=job_table_update_trigger.yml.tmpl",
+  "INPUT_CONFIG=job_with_depends_on.yml.tmpl",
+  "INPUT_CONFIG=job_with_task.yml.tmpl",
+  "INPUT_CONFIG=volume_path_job_ref.yml.tmpl",
+  "INPUT_CONFIG=zero_ops_agent.yml.tmpl",
+  "SUBTEST=jobs.*/jobs-create/after",
+]
+EnvMatrixExclude.create_not_recorded_materialization_sets = [
+  "INPUT_CONFIG=materialization_set.yml.tmpl",
+  "SUBTEST=materialization_sets.*/feature-engineering-materialization-sets/after",
+]
+EnvMatrixExclude.create_not_recorded_mcp_services = [
+  "INPUT_CONFIG=mcp_service.yml.tmpl",
+  "SUBTEST=mcp_services.*/unity-catalog-mcp-services/after",
+]
+EnvMatrixExclude.create_not_recorded_model_provider_services = [
+  "INPUT_CONFIG=model_provider_service.yml.tmpl",
+  "SUBTEST=model_provider_services.*/unity-catalog-model-provider-services/after",
+]
+EnvMatrixExclude.create_not_recorded_model_services = [
+  "INPUT_CONFIG=model_service.yml.tmpl",
+  "SUBTEST=model_services.*/unity-catalog-model-services/after",
+]
+EnvMatrixExclude.create_not_recorded_model_serving_endpoints = [
+  "INPUT_CONFIG=model_serving_endpoint.yml.tmpl",
+  "INPUT_CONFIG=model_serving_endpoint_telemetry.yml.tmpl",
+  "SUBTEST=model_serving_endpoints.*/serving-endpoints/after",
+]
+EnvMatrixExclude.create_not_recorded_models = [
+  "INPUT_CONFIG=model.yml.tmpl",
+  "INPUT_CONFIG=model_with_permissions.yml.tmpl",
+  "SUBTEST=models.*/mlflow-registered-models-create/after",
+]
+EnvMatrixExclude.create_not_recorded_pipelines = [
+  "INPUT_CONFIG=pipeline.yml.tmpl",
+  "INPUT_CONFIG=pipeline_allow_duplicate_names.yml.tmpl",
+  "INPUT_CONFIG=pipeline_apply_policy_default_values.yml.tmpl",
+  "INPUT_CONFIG=pipeline_config_dots.yml.tmpl",
+  "INPUT_CONFIG=pipeline_normalize_case.yml.tmpl",
+  "SUBTEST=pipelines.*/pipelines/after",
+]
+EnvMatrixExclude.create_not_recorded_postgres_branches = [
+  "INPUT_CONFIG=postgres_branch.yml.tmpl",
+  "INPUT_CONFIG=postgres_data_api.yml.tmpl",
+  "INPUT_CONFIG=postgres_database.yml.tmpl",
+  "INPUT_CONFIG=postgres_endpoint.yml.tmpl",
+  "INPUT_CONFIG=postgres_role.yml.tmpl",
+  "SUBTEST=postgres_branches.*/postgres-projects-branches/after",
+]
+EnvMatrixExclude.create_not_recorded_postgres_catalogs = [
+  "INPUT_CONFIG=postgres_catalog.yml.tmpl",
+  "SUBTEST=postgres_catalogs.*/postgres-catalogs/after",
+]
+EnvMatrixExclude.create_not_recorded_postgres_data_apis = [
+  "INPUT_CONFIG=postgres_data_api.yml.tmpl",
+  "SUBTEST=postgres_data_apis.*/postgres-projects-branches-production-databases-data-api/after",
+]
+EnvMatrixExclude.create_not_recorded_postgres_databases = [
+  "INPUT_CONFIG=postgres_data_api.yml.tmpl",
+  "INPUT_CONFIG=postgres_database.yml.tmpl",
+  "SUBTEST=postgres_databases.*/postgres-projects-branches-databases/after",
+  "SUBTEST=postgres_databases.*/postgres-projects-branches-production-databases/after",
+]
+EnvMatrixExclude.create_not_recorded_postgres_endpoints = [
+  "INPUT_CONFIG=postgres_endpoint.yml.tmpl",
+  "SUBTEST=postgres_endpoints.*/postgres-projects-branches-endpoints/after",
+]
+EnvMatrixExclude.create_not_recorded_postgres_projects = [
+  "INPUT_CONFIG=postgres_branch.yml.tmpl",
+  "INPUT_CONFIG=postgres_catalog.yml.tmpl",
+  "INPUT_CONFIG=postgres_data_api.yml.tmpl",
+  "INPUT_CONFIG=postgres_database.yml.tmpl",
+  "INPUT_CONFIG=postgres_endpoint.yml.tmpl",
+  "INPUT_CONFIG=postgres_project.yml.tmpl",
+  "INPUT_CONFIG=postgres_role.yml.tmpl",
+  "INPUT_CONFIG=postgres_snapshot_schedule.yml.tmpl",
+  "SUBTEST=postgres_projects.*/postgres-projects/after",
+]
+EnvMatrixExclude.create_not_recorded_postgres_roles = [
+  "INPUT_CONFIG=postgres_data_api.yml.tmpl",
+  "INPUT_CONFIG=postgres_database.yml.tmpl",
+  "INPUT_CONFIG=postgres_role.yml.tmpl",
+  "SUBTEST=postgres_roles.*/postgres-projects-branches-production-roles/after",
+  "SUBTEST=postgres_roles.*/postgres-projects-branches-roles/after",
+]
+EnvMatrixExclude.create_not_recorded_postgres_snapshot_schedules = [
+  "INPUT_CONFIG=postgres_snapshot_schedule.yml.tmpl",
+  "SUBTEST=postgres_snapshot_schedules.*/postgres-projects-branches-production-snapshot-schedule/after",
+]
+EnvMatrixExclude.create_not_recorded_postgres_synced_tables = [
+  "INPUT_CONFIG=postgres_synced_table.yml.tmpl",
+  "SUBTEST=postgres_synced_tables.*/postgres-synced_tables/after",
+]
+EnvMatrixExclude.create_not_recorded_registered_models = [
+  "INPUT_CONFIG=registered_model.yml.tmpl",
+  "SUBTEST=registered_models.*/unity-catalog-models/after",
+]
+EnvMatrixExclude.create_not_recorded_schemas = [
+  "INPUT_CONFIG=data_quality_monitor.yml.tmpl",
+  "INPUT_CONFIG=pipeline_config_dots.yml.tmpl",
+  "INPUT_CONFIG=schema.yml.tmpl",
+  "INPUT_CONFIG=schema_empty_grants.yml.tmpl",
+  "INPUT_CONFIG=schema_grant_ref.yml.tmpl",
+  "INPUT_CONFIG=schema_tf_compat.yml.tmpl",
+  "INPUT_CONFIG=schema_uppercase_name.yml.tmpl",
+  "INPUT_CONFIG=uc_trailing_slash.yml.tmpl",
+  "INPUT_CONFIG=volume_uppercase_name.yml.tmpl",
+  "SUBTEST=schemas.*/unity-catalog-schemas/after",
+]
+EnvMatrixExclude.create_not_recorded_secret_scopes = [
+  "INPUT_CONFIG=secret_scope.yml.tmpl",
+  "INPUT_CONFIG=secret_scope_default_backend_type.yml.tmpl",
+  "SUBTEST=secret_scopes.*/secrets-scopes-create/after",
+]
+EnvMatrixExclude.create_not_recorded_secrets = [
+  "INPUT_CONFIG=secret.yml.tmpl",
+  "SUBTEST=secrets.*/unity-catalog-secrets/after",
+]
+EnvMatrixExclude.create_not_recorded_service_principals = [
+  "INPUT_CONFIG=service_principal.yml.tmpl",
+  "INPUT_CONFIG=service_principal_permissions.yml.tmpl",
+  "SUBTEST=service_principals.*/preview-scim-ServicePrincipals/after",
+]
+EnvMatrixExclude.create_not_recorded_sql_warehouses = [
+  "INPUT_CONFIG=sql_warehouse.yml.tmpl",
+  "SUBTEST=sql_warehouses.*/sql-warehouses/after",
+]
+EnvMatrixExclude.create_not_recorded_synced_database_tables = [
+  "INPUT_CONFIG=synced_database_table.yml.tmpl",
+  "SUBTEST=synced_database_tables.*/database-synced_tables/after",
+]
+EnvMatrixExclude.create_not_recorded_vector_search_endpoints = [
+  "INPUT_CONFIG=vector_search_endpoint.yml.tmpl",
+  "INPUT_CONFIG=vector_search_index.yml.tmpl",
+  "SUBTEST=vector_search_endpoints.*/vector-search-endpoints/after",
+]
+EnvMatrixExclude.create_not_recorded_vector_search_indexes = [
+  "INPUT_CONFIG=vector_search_index.yml.tmpl",
+  "SUBTEST=vector_search_indexes.*/vector-search-indexes/after",
+]
+EnvMatrixExclude.create_not_recorded_volumes = [
+  "INPUT_CONFIG=uc_trailing_slash.yml.tmpl",
+  "INPUT_CONFIG=volume.yml.tmpl",
+  "INPUT_CONFIG=volume_external.yml.tmpl",
+  "INPUT_CONFIG=volume_path_job_ref.yml.tmpl",
+  "INPUT_CONFIG=volume_uppercase_name.yml.tmpl",
+  "SUBTEST=volumes.*/unity-catalog-volumes/after",
+]
+EnvMatrixExclude.create_not_recorded_zero_ops_agents = [
+  "INPUT_CONFIG=zero_ops_agent.yml.tmpl",
+  "INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl",
+  "SUBTEST=zero_ops_agents.*/zero-ops-agents/after",
+]
+
+# Not a CLI gap. The permissions or grants were set, but the CLI got an error, so the state doesn't
+# record them and the plan creates them again. Setting permissions or grants overwrites them, so
+# creating them again is harmless, and the end state matches.
+EnvMatrixExclude.permissions_set_again_alerts_permissions = [
+  "INPUT_CONFIG=alert.yml.tmpl",
+  "SUBTEST=alerts.*.permissions/permissions/after",
+]
+EnvMatrixExclude.permissions_set_again_apps_permissions = [
+  "INPUT_CONFIG=app.yml.tmpl",
+  "INPUT_CONFIG=app_thumbnail.yml.tmpl",
+  "SUBTEST=apps.*.permissions/permissions-apps/after",
+]
+EnvMatrixExclude.permissions_set_again_cluster_policies_permissions = [
+  "INPUT_CONFIG=cluster_policy.yml.tmpl",
+  "SUBTEST=cluster_policies.*.permissions/permissions-cluster-policies/after",
+]
+EnvMatrixExclude.permissions_set_again_clusters_permissions = [
+  "INPUT_CONFIG=cluster.yml.tmpl",
+  "SUBTEST=clusters.*.permissions/permissions-clusters/after",
+]
+EnvMatrixExclude.permissions_set_again_dashboards_permissions = [
+  "INPUT_CONFIG=dashboard.yml.tmpl",
+  "SUBTEST=dashboards.*.permissions/permissions-dashboards/after",
+]
+EnvMatrixExclude.permissions_set_again_database_instances_permissions = [
+  "INPUT_CONFIG=database_instance.yml.tmpl",
+  "SUBTEST=database_instances.*.permissions/permissions-database-instances/after",
+]
+EnvMatrixExclude.permissions_set_again_experiments_permissions = [
+  "INPUT_CONFIG=experiment.yml.tmpl",
+  "SUBTEST=experiments.*.permissions/permissions-experiments/after",
+]
+EnvMatrixExclude.permissions_set_again_genie_agents_permissions = [
+  "INPUT_CONFIG=genie_agent.yml.tmpl",
+  "SUBTEST=genie_agents.*.permissions/permissions-genie/after",
+]
+EnvMatrixExclude.permissions_set_again_genie_spaces_permissions = [
+  "INPUT_CONFIG=genie_space.yml.tmpl",
+  "SUBTEST=genie_spaces.*.permissions/permissions-genie/after",
+]
+EnvMatrixExclude.permissions_set_again_instance_pools_permissions = [
+  "INPUT_CONFIG=instance_pool.yml.tmpl",
+  "SUBTEST=instance_pools.*.permissions/permissions-instance-pools/after",
+]
+EnvMatrixExclude.permissions_set_again_jobs_permissions = [
+  "INPUT_CONFIG=job.yml.tmpl",
+  "INPUT_CONFIG=job_cross_resource_ref.yml.tmpl",
+  "INPUT_CONFIG=job_permission_ref.yml.tmpl",
+  "SUBTEST=jobs.*.permissions/permissions-jobs/after",
+]
+EnvMatrixExclude.permissions_set_again_model_serving_endpoints_permissions = [
+  "INPUT_CONFIG=model_serving_endpoint.yml.tmpl",
+  "SUBTEST=model_serving_endpoints.*.permissions/permissions-serving-endpoints/after",
+]
+EnvMatrixExclude.permissions_set_again_models_permissions = [
+  "INPUT_CONFIG=model_with_permissions.yml.tmpl",
+  "SUBTEST=models.*.permissions/permissions-registered-models/after",
+]
+EnvMatrixExclude.permissions_set_again_pipelines_permissions = [
+  "INPUT_CONFIG=pipeline.yml.tmpl",
+  "SUBTEST=pipelines.*.permissions/permissions-pipelines/after",
+]
+EnvMatrixExclude.permissions_set_again_postgres_projects_permissions = [
+  "INPUT_CONFIG=postgres_project.yml.tmpl",
+  "SUBTEST=postgres_projects.*.permissions/permissions-database-projects/after",
+]
+EnvMatrixExclude.permissions_set_again_secret_scopes_permissions = [
+  "INPUT_CONFIG=secret_scope.yml.tmpl",
+  "SUBTEST=secret_scopes.*.permissions/secrets-acls-put/after",
+]
+EnvMatrixExclude.permissions_set_again_service_principals_permissions = [
+  "INPUT_CONFIG=service_principal_permissions.yml.tmpl",
+  "SUBTEST=service_principals.*.permissions/preview-accounts-access-control-rule-sets/after",
+]
+EnvMatrixExclude.permissions_set_again_sql_warehouses_permissions = [
+  "INPUT_CONFIG=sql_warehouse.yml.tmpl",
+  "SUBTEST=sql_warehouses.*.permissions/permissions-sql-warehouses/after",
+]
+EnvMatrixExclude.permissions_set_again_vector_search_endpoints_permissions = [
+  "INPUT_CONFIG=vector_search_endpoint.yml.tmpl",
+  "SUBTEST=vector_search_endpoints.*.permissions/permissions-vector-search-endpoints/after",
+]
+EnvMatrixExclude.permissions_set_again_zero_ops_agents_permissions = [
+  "INPUT_CONFIG=zero_ops_agent.yml.tmpl",
+  "SUBTEST=zero_ops_agents.*.permissions/permissions-zero-ops-agents/after",
+]
+
+# Not a CLI gap. The grants request failed before it applied. The plan shows the work as an update
+# rather than a create, because the engine adopts the grants every securable already has
+# ("adopt": true).
+EnvMatrixExclude.grants_adopted_catalogs_grants = [
+  "INPUT_CONFIG=catalog.yml.tmpl",
+  "SUBTEST=catalogs.*.grants/unity-catalog-permissions-catalog/before",
+]
+EnvMatrixExclude.grants_adopted_external_locations_grants = [
+  "INPUT_CONFIG=external_location.yml.tmpl",
+  "SUBTEST=external_locations.*.grants/unity-catalog-permissions-external_location/before",
+]
+EnvMatrixExclude.grants_adopted_feature_specs_grants = [
+  "INPUT_CONFIG=feature_spec.yml.tmpl",
+  "SUBTEST=feature_specs.*.grants/unity-catalog-permissions-function/before",
+]
+EnvMatrixExclude.grants_adopted_mcp_services_grants = [
+  "INPUT_CONFIG=mcp_service.yml.tmpl",
+  "SUBTEST=mcp_services.*.grants/unity-catalog-permissions-mcp_service/before",
+]
+EnvMatrixExclude.grants_adopted_model_provider_services_grants = [
+  "INPUT_CONFIG=model_provider_service.yml.tmpl",
+  "SUBTEST=model_provider_services.*.grants/unity-catalog-permissions-model_provider_service/before",
+]
+EnvMatrixExclude.grants_adopted_model_services_grants = [
+  "INPUT_CONFIG=model_service.yml.tmpl",
+  "SUBTEST=model_services.*.grants/unity-catalog-permissions-model_service/before",
+]
+EnvMatrixExclude.grants_adopted_registered_models_grants = [
+  "INPUT_CONFIG=registered_model.yml.tmpl",
+  "SUBTEST=registered_models.*.grants/unity-catalog-permissions-function/before",
+]
+EnvMatrixExclude.grants_adopted_schemas_grants = [
+  "INPUT_CONFIG=schema.yml.tmpl",
+  "INPUT_CONFIG=schema_grant_ref.yml.tmpl",
+  "INPUT_CONFIG=schema_tf_compat.yml.tmpl",
+  "SUBTEST=schemas.*.grants/unity-catalog-permissions-schema/before",
+]
+EnvMatrixExclude.grants_adopted_secrets_grants = [
+  "INPUT_CONFIG=secret.yml.tmpl",
+  "SUBTEST=secrets.*.grants/unity-catalog-permissions-secret/before",
+]
+EnvMatrixExclude.grants_adopted_vector_search_indexes_grants = [
+  "INPUT_CONFIG=vector_search_index.yml.tmpl",
+  "SUBTEST=vector_search_indexes.*.grants/unity-catalog-permissions-table/before",
+]
+EnvMatrixExclude.grants_adopted_volumes_grants = [
+  "INPUT_CONFIG=volume.yml.tmpl",
+  "SUBTEST=volumes.*.grants/unity-catalog-permissions-volume/before",
+]
+
+# CLI gap. The create applied, and the wait after it (the GET until the resource is ready, or the
+# poll of its operation) failed. The engine saves the state before the wait, so the plan treats the
+# resource as done and skips it.
+EnvMatrixExclude.wait_plans_skip_apps = [
+  "INPUT_CONFIG=app.yml.tmpl",
+  "INPUT_CONFIG=app_thumbnail.yml.tmpl",
+  "SUBTEST=apps.*/apps-get/before",
+]
+EnvMatrixExclude.wait_plans_skip_clusters_1 = [
+  "INPUT_CONFIG=cluster.yml.tmpl",
+  "SUBTEST=clusters.foo/clusters-get/before",
+  "SUBTEST=clusters.foo/libraries-cluster-status/before",
+]
+EnvMatrixExclude.wait_plans_skip_clusters_2 = [
+  "INPUT_CONFIG=cluster_apply_policy_default_values.yml.tmpl",
+  "SUBTEST=clusters.foo/clusters-get/before",
+]
+EnvMatrixExclude.wait_plans_skip_clusters_3 = [
+  "INPUT_CONFIG=cluster_libraries.yml.tmpl",
+  "SUBTEST=clusters.foo/libraries-cluster-status/before",
+]
+EnvMatrixExclude.wait_plans_skip_database_instances = [
+  "INPUT_CONFIG=database_catalog.yml.tmpl",
+  "INPUT_CONFIG=database_instance.yml.tmpl",
+  "INPUT_CONFIG=synced_database_table.yml.tmpl",
+  "SUBTEST=database_instances.*/database-instances-get/before",
+]
+EnvMatrixExclude.wait_plans_skip_job_runs = [
+  "INPUT_CONFIG=job_run.yml.tmpl",
+  "SUBTEST=job_runs.*/jobs-runs-get/before",
+]
+EnvMatrixExclude.wait_plans_skip_model_serving_endpoints = [
+  "INPUT_CONFIG=model_serving_endpoint.yml.tmpl",
+  "INPUT_CONFIG=model_serving_endpoint_telemetry.yml.tmpl",
+  "SUBTEST=model_serving_endpoints.*/serving-endpoints-get/before",
+]
+EnvMatrixExclude.wait_plans_skip_postgres_branches = [
+  "INPUT_CONFIG=postgres_branch.yml.tmpl",
+  "INPUT_CONFIG=postgres_data_api.yml.tmpl",
+  "INPUT_CONFIG=postgres_database.yml.tmpl",
+  "INPUT_CONFIG=postgres_endpoint.yml.tmpl",
+  "INPUT_CONFIG=postgres_role.yml.tmpl",
+  "SUBTEST=postgres_branches.*/postgres-projects-branches-operations/before",
+  "SUBTEST=postgres_branches.*/postgres-projects-branches-production-operations/before",
+]
+EnvMatrixExclude.wait_plans_skip_postgres_catalogs = [
+  "INPUT_CONFIG=postgres_catalog.yml.tmpl",
+  "SUBTEST=postgres_catalogs.*/postgres-catalogs-operations/before",
+]
+EnvMatrixExclude.wait_plans_skip_postgres_databases = [
+  "INPUT_CONFIG=postgres_data_api.yml.tmpl",
+  "INPUT_CONFIG=postgres_database.yml.tmpl",
+  "SUBTEST=postgres_databases.*/postgres-projects-branches-databases-operations/before",
+  "SUBTEST=postgres_databases.*/postgres-projects-branches-production-databases-operations/before",
+]
+EnvMatrixExclude.wait_plans_skip_postgres_endpoints = [
+  "INPUT_CONFIG=postgres_endpoint.yml.tmpl",
+  "SUBTEST=postgres_endpoints.*/postgres-projects-branches-endpoints-get/before",
+  "SUBTEST=postgres_endpoints.*/postgres-projects-branches-endpoints-operations/before",
+]
+EnvMatrixExclude.wait_plans_skip_postgres_roles = [
+  "INPUT_CONFIG=postgres_data_api.yml.tmpl",
+  "INPUT_CONFIG=postgres_database.yml.tmpl",
+  "INPUT_CONFIG=postgres_role.yml.tmpl",
+  "SUBTEST=postgres_roles.*/postgres-projects-branches-production-roles-operations/before",
+  "SUBTEST=postgres_roles.*/postgres-projects-branches-roles-operations/before",
+]
+EnvMatrixExclude.wait_plans_skip_postgres_synced_tables = [
+  "INPUT_CONFIG=postgres_synced_table.yml.tmpl",
+  "SUBTEST=postgres_synced_tables.*/postgres-synced_tables-operations/before",
+]
+EnvMatrixExclude.wait_plans_skip_vector_search_endpoints = [
+  "INPUT_CONFIG=vector_search_endpoint.yml.tmpl",
+  "INPUT_CONFIG=vector_search_index.yml.tmpl",
+  "SUBTEST=vector_search_endpoints.*/vector-search-endpoints-get/before",
+]
+EnvMatrixExclude.wait_plans_skip_vector_search_indexes = [
+  "INPUT_CONFIG=vector_search_index.yml.tmpl",
+  "SUBTEST=vector_search_indexes.*/vector-search-indexes-get/before",
+]
+
+# CLI gap. The create applied, and the poll of its operation failed. The state doesn't record the
+# resource, so the plan creates it again. The next deploy fails because it exists or creates it a
+# second time.
+EnvMatrixExclude.wait_plans_create_materialization_sets = [
+  "INPUT_CONFIG=materialization_set.yml.tmpl",
+  "SUBTEST=materialization_sets.*/feature-engineering-operations/before",
+]
+EnvMatrixExclude.wait_plans_create_postgres_data_apis = [
+  "INPUT_CONFIG=postgres_data_api.yml.tmpl",
+  "SUBTEST=postgres_data_apis.*/postgres-projects-branches-production-databases-data-api-operations/before",
+]
+EnvMatrixExclude.wait_plans_create_postgres_snapshot_schedules = [
+  "INPUT_CONFIG=postgres_snapshot_schedule.yml.tmpl",
+  "SUBTEST=postgres_snapshot_schedules.*/postgres-projects-branches-production-snapshot-schedule-operations/before",
+]
+EnvMatrixExclude.wait_plans_create_vector_search_indexes = [
+  "INPUT_CONFIG=vector_search_index.yml.tmpl",
+  "SUBTEST=vector_search_indexes.*/vector-search-endpoints/before",
+]
+
+# CLI gap. A request after the create (an update, a publish, a library install, a subscription)
+# applied or failed, but the plan skips the resource, so the next deploy never sends it again.
+EnvMatrixExclude.follow_up_lost_catalogs = [
+  "INPUT_CONFIG=catalog_optional_fields.yml.tmpl",
+  "SUBTEST=catalogs.*/unity-catalog-catalogs-patch/after",
+]
+EnvMatrixExclude.follow_up_lost_clusters = [
+  "INPUT_CONFIG=cluster_libraries.yml.tmpl",
+  "SUBTEST=clusters.*/libraries-install/after",
+]
+EnvMatrixExclude.follow_up_lost_dashboards = [
+  "INPUT_CONFIG=dashboard.yml.tmpl",
+  "SUBTEST=dashboards.*/lakeview-dashboards-published/after",
+]
+EnvMatrixExclude.follow_up_lost_zero_ops_agents = [
+  "INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl",
+  "SUBTEST=zero_ops_agents.*/zero-ops-agents-notificationSubscription/after",
+]
+
+# Not a CLI gap. The create applied and the state records it. The request that failed is the read
+# of the remote state after the create, so the fault interrupted no work and the plan rightly skips
+# the node.
+EnvMatrixExclude.remote_state_read_cluster_policies = [
+  "INPUT_CONFIG=cluster_policy.yml.tmpl",
+  "SUBTEST=cluster_policies.*/policies-clusters-get/before",
+]
+EnvMatrixExclude.remote_state_read_database_catalogs = [
+  "INPUT_CONFIG=synced_database_table.yml.tmpl",
+  "SUBTEST=database_catalogs.*/database-catalogs-get/before",
+]
+EnvMatrixExclude.remote_state_read_experiments = [
+  "INPUT_CONFIG=experiment.yml.tmpl",
+  "SUBTEST=experiments.*/mlflow-experiments-get/before",
+]
+EnvMatrixExclude.remote_state_read_instance_pools = [
+  "INPUT_CONFIG=instance_pool.yml.tmpl",
+  "SUBTEST=instance_pools.*/instance-pools-get/before",
+]
+EnvMatrixExclude.remote_state_read_jobs = [
+  "INPUT_CONFIG=job.yml.tmpl",
+  "INPUT_CONFIG=job_cross_resource_ref.yml.tmpl",
+  "INPUT_CONFIG=job_permission_ref.yml.tmpl",
+  "INPUT_CONFIG=job_run.yml.tmpl",
+  "INPUT_CONFIG=job_run_job_ref.yml.tmpl",
+  "INPUT_CONFIG=volume_path_job_ref.yml.tmpl",
+  "INPUT_CONFIG=zero_ops_agent.yml.tmpl",
+  "SUBTEST=jobs.*/jobs-get/before",
+]
+EnvMatrixExclude.remote_state_read_jobs_permissions = [
+  "INPUT_CONFIG=job_cross_resource_ref.yml.tmpl",
+  "INPUT_CONFIG=job_permission_ref.yml.tmpl",
+  "SUBTEST=jobs.*.permissions/permissions-jobs-get/before",
+]
+EnvMatrixExclude.remote_state_read_models = [
+  "INPUT_CONFIG=model_with_permissions.yml.tmpl",
+  "SUBTEST=models.*/mlflow-databricks-registered-models-get/before",
+]
+EnvMatrixExclude.remote_state_read_pipelines = [
+  "INPUT_CONFIG=pipeline.yml.tmpl",
+  "SUBTEST=pipelines.*/pipelines-get/before",
+]
+EnvMatrixExclude.remote_state_read_schemas_grants = [
+  "INPUT_CONFIG=schema_grant_ref.yml.tmpl",
+  "SUBTEST=schemas.*.grants/unity-catalog-permissions-schema-get/before",
+]
+EnvMatrixExclude.remote_state_read_secret_scopes = [
+  "INPUT_CONFIG=secret_scope.yml.tmpl",
+  "SUBTEST=secret_scopes.*/secrets-scopes-list/before",
+]
+EnvMatrixExclude.remote_state_read_sql_warehouses = [
+  "INPUT_CONFIG=sql_warehouse.yml.tmpl",
+  "SUBTEST=sql_warehouses.*/sql-warehouses-get/before",
+]

@@ -87,6 +87,8 @@ github.com/databricks/sdk-go/core v0.6.0 h1:wpZc8Ft/k89QcXIPYfhxZxf09iiV58Xoy4x5
 github.com/databricks/sdk-go/core v0.6.0/go.mod h1:7Ckau34bOsaZhHJE6r7ORNa+/kO33jIs6DfrJL6UbsM=
 github.com/databricks/sdk-go/customllms v0.11.0 h1:cyy+Lh7VFQrhnbHz1ViroeNEYOAdU7q+bK502bz/EUU=
 github.com/databricks/sdk-go/customllms v0.11.0/go.mod h1:omcC2ysfrJRrj+RqDIvNUgtU5uzGx1RQ50tokoZAY4c=
+github.com/databricks/sdk-go/experiments v0.17.0 h1:LdZ9GwHXkgUhwmBCWmyFr6Aww55mdhlATZSGuTGOdgI=
+github.com/databricks/sdk-go/experiments v0.17.0/go.mod h1:tAq2Lw9rA5esUlNEyNJxL9EImO/YWN8ADNJKcSQ442g=
 github.com/databricks/sdk-go/files v0.18.0 h1:S1FLq8Ayi+PFjN0KGbCNPuyKqJI+0O1BmIAmaGcqI3A=
 github.com/databricks/sdk-go/files v0.18.0/go.mod h1:qZwjI6t+FYaLtM84Orlnhb1mbQYwed/8IR5q5EY0ZxQ=
 github.com/databricks/sdk-go/jobs v0.28.0 h1:OXLef2LStehs+Dv5q3PC9jdhUOEPjiS1EMQnbBvmpFo=

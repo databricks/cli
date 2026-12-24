@@ -1,0 +1,9 @@
+setup_alert
+rm -f "$OUT_REQUESTS"
+
+trace $CLI alerts delete "$ID"
+trace $CLI alerts get "$ID" | gron.py | grep lifecycle_state
+trace musterr $CLI alerts delete missing
+
+title "Recorded requests"
+trace print_requests.py --get //sql/alerts

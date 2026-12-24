@@ -1,0 +1,66 @@
+
+>>> [CLI] git-credentials list
+[
+  {
+    "credential_id": [CREDENTIAL_ID][0],
+    "git_email": "dev@example.test",
+    "git_provider": "gitHub",
+    "is_default_for_provider": false,
+    "name": "primary"
+  },
+  {
+    "credential_id": [CREDENTIAL_ID][1],
+    "git_email": "ci@example.test",
+    "git_provider": "gitHub",
+    "is_default_for_provider": true,
+    "name": "secondary"
+  }
+]
+
+>>> [CLI] git-credentials list --limit 1 -o json
+[
+  {
+    "credential_id": [CREDENTIAL_ID][0],
+    "git_email": "dev@example.test",
+    "git_provider": "gitHub",
+    "is_default_for_provider": false,
+    "name": "primary"
+  }
+]
+
+>>> [CLI] git-credentials list --principal-id [USERID]
+[
+  {
+    "credential_id": [CREDENTIAL_ID][0],
+    "git_email": "dev@example.test",
+    "git_provider": "gitHub",
+    "is_default_for_provider": false,
+    "name": "primary"
+  },
+  {
+    "credential_id": [CREDENTIAL_ID][1],
+    "git_email": "ci@example.test",
+    "git_provider": "gitHub",
+    "is_default_for_provider": true,
+    "name": "secondary"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //git-credentials
+{
+  "method": "GET",
+  "path": "/api/2.0/git-credentials"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-credentials"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-credentials",
+  "q": {
+    "principal_id": "[USERID]"
+  }
+}

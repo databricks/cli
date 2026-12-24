@@ -1,0 +1,34 @@
+
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] workspace delete /Shared/sdk
+Error: Folder (/Shared/sdk) is not empty
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace delete /Shared/sdk --recursive
+
+>>> musterr [CLI] workspace delete --json '{"path":"/Shared/sdk/child"}'
+Error: Path (/Shared/sdk/child) doesn't exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //workspace/
+{
+  "method": "POST",
+  "path": "/api/2.0/workspace/delete",
+  "body": {
+    "path": "/Shared/sdk"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/workspace/delete",
+  "body": {
+    "path": "/Shared/sdk",
+    "recursive": true
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/workspace/delete",
+  "body": {
+    "path": "/Shared/sdk/child"
+  }
+}
