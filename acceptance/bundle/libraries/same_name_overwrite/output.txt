@@ -22,4 +22,8 @@ Local library names must be unique but found libraries with the same name: a/pkg
 
 === Nothing is uploaded and no job is created
 
->>> print_requests.py //api/2.2/jobs/create //import-file/Workspace/foo/bar/artifacts
+>>> print_requests.py --keep //api/2.2/jobs/create //import-file/Workspace/foo/bar/artifacts
+
+=== The artifacts directory is not cleaned up
+
+>>> print_requests.py //api/2.0/workspace/delete | jq 'select(.body.path | contains("/foo/bar/artifacts"))'

@@ -1,0 +1,40 @@
+
+>>> [CLI] bundle deploy
+Warn: unable to get spark version for cluster 0717-132531-5opeqon1, err: Cluster 0717-132531-5opeqon1 does not exist
+Bundle "same_wheel_two_dynamic_artifacts" path: /Workspace/Users/[USERNAME]/.bundle/same_wheel_two_dynamic_artifacts/default
+Uploading .databricks/bundle/default/patched_wheels/first_my_test_code/my_test_code-0.0.1+1577836800000000000-py3-none-any.whl...
+Uploading .databricks/bundle/default/patched_wheels/second_my_test_code/my_test_code-0.0.1+1577836800000000000-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/same_wheel_two_dynamic_artifacts/default/files...
+Created jobs.test_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The task references the patched wheel
+
+>>> print_requests.py --keep //api/2.2/jobs/create | jq '.body.tasks[].libraries[].whl'
+"/Workspace/Users/[USERNAME]/.bundle/same_wheel_two_dynamic_artifacts/default/artifacts/.internal/my_test_code-0.0.1+1577836800000000000-py3-none-any.whl"
+
+=== Both artifacts upload it under one name
+
+>>> print_requests.py --sort //.internal/ | jq .path
+"/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/same_wheel_two_dynamic_artifacts/default/artifacts/.internal/my_test_code-0.0.1+1577836800000000000-py3-none-any.whl"
+"/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/same_wheel_two_dynamic_artifacts/default/artifacts/.internal/my_test_code-0.0.1+1577836800000000000-py3-none-any.whl"
+
+=== The two patched copies are the same file
+
+>>> cmp .databricks/bundle/default/patched_wheels/first_my_test_code/*.whl .databricks/bundle/default/patched_wheels/second_my_test_code/*.whl
+
+=== A saved plan accepts them too
+Warn: unable to get spark version for cluster 0717-132531-5opeqon1, err: Cluster 0717-132531-5opeqon1 does not exist
+
+>>> [CLI] bundle deploy --plan tmp.plan.json
+Warn: unable to get spark version for cluster 0717-132531-5opeqon1, err: Cluster 0717-132531-5opeqon1 does not exist
+Uploading .databricks/bundle/default/patched_wheels/second_my_test_code/my_test_code-0.0.1+1577836800000000000-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/same_wheel_two_dynamic_artifacts/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+=== The patched wheel is uploaded again
+
+>>> print_requests.py --sort //.internal/ | jq .path
+"/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/same_wheel_two_dynamic_artifacts/default/artifacts/.internal/my_test_code-0.0.1+1577836800000000000-py3-none-any.whl"
