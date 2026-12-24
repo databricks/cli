@@ -11,7 +11,7 @@
 }
 
 >>> [CLI] experiments get-issue-detection-run experiments/[ID][0]/issue-detection-runs/[ID][1]
-"ISSUE_DETECTION_RUN_STATE_CANCELED"
+json.state = "ISSUE_DETECTION_RUN_STATE_CANCELED";
 
 === Recorded requests
 

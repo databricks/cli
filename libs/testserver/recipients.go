@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -31,8 +32,7 @@ func (s *FakeWorkspace) RecipientCreate(req Request) Response {
 	defer s.LockUnlock()()
 
 	if _, ok := s.Recipients[request.Name]; ok {
-		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
-			fmt.Sprintf("Recipient '%s' already exists.", request.Name))
+		return sharingConflict("Recipient", request.Name)
 	}
 
 	now := req.nowMilli()
@@ -43,6 +43,8 @@ func (s *FakeWorkspace) RecipientCreate(req Request) Response {
 		AuthenticationType:             request.AuthenticationType,
 		Comment:                        request.Comment,
 		DataRecipientGlobalMetastoreId: request.DataRecipientGlobalMetastoreId,
+		Email:                          request.Email,
+		SecureConnectEnablement:        request.SecureConnectEnablement,
 		ExpirationTime:                 request.ExpirationTime,
 		IpAccessList:                   request.IpAccessList,
 		PropertiesKvpairs:              request.PropertiesKvpairs,
@@ -57,22 +59,190 @@ func (s *FakeWorkspace) RecipientCreate(req Request) Response {
 	if recipient.Owner == "" {
 		recipient.Owner = user
 	}
+	if request.AuthenticationType == sharing.AuthenticationTypeDatabricks {
+		parts := strings.Split(request.DataRecipientGlobalMetastoreId, ":")
+		if len(parts) == 3 {
+			recipient.Cloud, recipient.Region = parts[0], parts[1]
+		}
+	}
 	if request.AuthenticationType == sharing.AuthenticationTypeToken {
-		activationToken := nextUUID()
-		recipient.ActivationUrl = s.url + "/delta_sharing/retrieve_config.html?" + activationToken
-		recipient.Tokens = []sharing.RecipientTokenInfo{{
-			Id:             nextUUID(),
-			ActivationUrl:  recipient.ActivationUrl,
-			ExpirationTime: request.ExpirationTime,
-			CreatedAt:      now,
-			CreatedBy:      user,
-			UpdatedAt:      now,
-			UpdatedBy:      user,
-		}}
-		s.RecipientActivationTokens[activationToken] = request.Name
+		s.issueRecipientToken(&recipient, now)
 	}
 	s.Recipients[request.Name] = recipient
 	return Response{Body: recipient}
+}
+
+func (s *FakeWorkspace) issueRecipientToken(recipient *sharing.RecipientInfo, now int64) {
+	token := nextUUID()
+	s.RecipientActivationTokens[token] = recipient.Name
+	recipient.ActivationUrl = s.url + "/delta_sharing/retrieve_config.html?" + token
+	user := s.CurrentUser().UserName
+	// Activation always redeems the newest token first.
+	recipient.Tokens = append([]sharing.RecipientTokenInfo{{
+		Id:             nextUUID(),
+		ActivationUrl:  recipient.ActivationUrl,
+		ExpirationTime: recipient.ExpirationTime,
+		CreatedAt:      now,
+		CreatedBy:      user,
+		UpdatedAt:      now,
+		UpdatedBy:      user,
+	}}, recipient.Tokens...)
+}
+
+func (s *FakeWorkspace) recipientGet(req Request) Response {
+	return MapGetUC(s, s.Recipients, req.Vars["name"],
+		"Recipient", "RESOURCE_DOES_NOT_EXIST")
+}
+
+func (s *FakeWorkspace) recipientList(req Request) Response {
+	defer s.LockUnlock()()
+
+	query := req.URL.Query()
+	id := query.Get("data_recipient_global_metastore_id")
+	// The fake has no invitation flow to create child recipients.
+	page, next, err := pageUC(req, s.Recipients, func(r sharing.RecipientInfo) bool {
+		return query.Get("parent_recipient_name") == "" &&
+			(id == "" || r.DataRecipientGlobalMetastoreId == id)
+	})
+	if err != nil {
+		return *err
+	}
+	return Response{Body: sharing.ListRecipientsResponse{
+		Recipients: page, NextPageToken: next,
+	}}
+}
+
+// Activation links and federation policies follow their recipient on rename.
+// An empty new name drops them with the recipient.
+func (s *FakeWorkspace) moveRecipient(name, newName string) {
+	delete(s.Recipients, name)
+	for token, owner := range s.RecipientActivationTokens {
+		if owner == name {
+			delete(s.RecipientActivationTokens, token)
+			if newName != "" {
+				s.RecipientActivationTokens[token] = newName
+			}
+		}
+	}
+	for key, policy := range s.RecipientFederationPolicies {
+		if strings.HasPrefix(key, federationPolicyKey(name, "")) {
+			delete(s.RecipientFederationPolicies, key)
+			if newName != "" {
+				newKey := federationPolicyKey(newName, policy.Name)
+				s.RecipientFederationPolicies[newKey] = policy
+			}
+		}
+	}
+}
+
+func (s *FakeWorkspace) recipientUpdate(req Request) Response {
+	var update sharing.UpdateRecipient
+	if err := json.Unmarshal(req.Body, &update); err != nil {
+		return apiError(400, "MALFORMED_REQUEST", err.Error())
+	}
+	fields, err := parseUCUpdate(req.Body, "UpdateRecipient")
+	if err != nil {
+		return *err
+	}
+
+	defer s.LockUnlock()()
+	name := req.Vars["name"]
+	r, ok := s.Recipients[name]
+	if !ok {
+		return recipientDoesNotExist(name)
+	}
+	if update.NewName != "" && update.NewName != name {
+		if _, exists := s.Recipients[update.NewName]; exists {
+			return sharingConflict("Recipient", update.NewName)
+		}
+		s.moveRecipient(name, update.NewName)
+		r.Name = update.NewName
+	}
+	// The recipient ID is immutable and also identifies its share grants.
+	delete(fields, "id")
+	applyUpdatedFields(&r, update, fields)
+	r.UpdatedAt = req.nowMilli()
+	r.UpdatedBy = s.CurrentUser().UserName
+	if _, ok := fields["expiration_time"]; ok && len(r.Tokens) > 0 {
+		r.Tokens = slices.Clone(r.Tokens)
+		r.Tokens[0].ExpirationTime = r.ExpirationTime
+	}
+	s.Recipients[r.Name] = r
+	return Response{Body: r}
+}
+
+func (s *FakeWorkspace) recipientDelete(req Request) Response {
+	defer s.LockUnlock()()
+
+	name := req.Vars["name"]
+	recipient, ok := s.Recipients[name]
+	if !ok {
+		return recipientDoesNotExist(name)
+	}
+	s.moveRecipient(name, "")
+	for _, share := range s.shares {
+		delete(share.grants, recipient.Id)
+	}
+	return Response{}
+}
+
+func recipientTokenActive(token sharing.RecipientTokenInfo, now int64) bool {
+	return token.ActivationUrl == "" &&
+		(token.ExpirationTime == 0 || token.ExpirationTime > now)
+}
+
+func (s *FakeWorkspace) recipientRotateToken(req Request) Response {
+	var rotate sharing.RotateRecipientToken
+	if err := json.Unmarshal(req.Body, &rotate); err != nil {
+		return apiError(400, "MALFORMED_REQUEST", err.Error())
+	}
+	defer s.LockUnlock()()
+
+	name := req.Vars["name"]
+	r, ok := s.Recipients[name]
+	if !ok {
+		return recipientDoesNotExist(name)
+	}
+	if r.AuthenticationType != sharing.AuthenticationTypeToken {
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"Only TOKEN recipients support token rotation.")
+	}
+	now := req.nowMilli()
+	seconds := rotate.ExistingTokenExpireInSeconds
+	if seconds < 0 || seconds > (math.MaxInt64-now)/1000 {
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"Invalid existing_token_expire_in_seconds.")
+	}
+	expiry := now + seconds*1000
+	var active []sharing.RecipientTokenInfo
+	for _, token := range r.Tokens {
+		if recipientTokenActive(token, now) {
+			active = append(active, token)
+		}
+	}
+	if len(active) > 1 {
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"Recipient already has two active tokens.")
+	}
+	if len(active) == 1 {
+		if active[0].ExpirationTime != 0 && expiry > active[0].ExpirationTime {
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				"Rotation cannot extend the token expiration time.")
+		}
+		active[0].ExpirationTime = expiry
+	}
+	if seconds == 0 {
+		active = nil
+	}
+	_, pending, _ := strings.Cut(r.ActivationUrl, "?")
+	delete(s.RecipientActivationTokens, pending)
+	r.Tokens = active
+	r.Activated = len(active) > 0
+	r.UpdatedAt = now
+	r.UpdatedBy = s.CurrentUser().UserName
+	s.issueRecipientToken(&r, now)
+	s.Recipients[name] = r
+	return Response{Body: r}
 }
 
 // activationTokenNotFound is the backend's answer to an activation token that names no
@@ -150,9 +320,8 @@ func (s *FakeWorkspace) retrieveRecipientToken(token string) Response {
 	recipient := s.Recipients[name]
 	recipient.Activated = true
 	recipient.ActivationUrl = ""
-	for i := range recipient.Tokens {
-		recipient.Tokens[i].ActivationUrl = ""
-	}
+	recipient.Tokens = slices.Clone(recipient.Tokens)
+	recipient.Tokens[0].ActivationUrl = ""
 	s.Recipients[name] = recipient
 
 	response := sharing.RetrieveTokenResponse{
