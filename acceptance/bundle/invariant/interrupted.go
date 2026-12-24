@@ -36,7 +36,7 @@ const lastingFault = testserver.FaultBadGateway
 // <node>/<step>/<before|after>, for example jobs.foo/jobs-create/after:
 //   - <node> is the node's key without "resources.".
 //   - <step> names a request the node sent from its create on, such as jobs-create or the
-//     jobs-get after it (see createSteps). A request repeated as a poll is one step.
+//     jobs-get after it (see changeSteps). A request repeated as a poll is one step.
 //   - before fails the request without applying it. after lets the backend apply it, and then the
 //     CLI gets a 502, as when a gateway times out. A read only has before, since applying a read
 //     changes nothing.
@@ -66,13 +66,60 @@ const lastingFault = testserver.FaultBadGateway
 // A possible optimization: the reference is the same for a config in every suite, so no_drift's
 // first deploy could provide it. That needs the comparison to normalize each variant's unique name.
 func InterruptedCreate(v Variant) {
+	runInterruptedSuite(v, configChange{v2: keepConfig, actions: []string{"create"}})
+}
+
+// InterruptedUpdate is the interrupted_update suite. It is interrupted_create for an update: the
+// bundle is deployed with the config (v1), and the interrupted deploy removes the fields marked
+// CanRemoveMarker (v2), as no_drift does. The nodes are those whose update the reference sent, and
+// a step is a request a node sent from its first change in the deploy of v2 on. After the
+// interruption, the plan must still show the node's update, or its recreate if the reference
+// recreated it. Each subtest deploys v1 without a fault first, and the deploy that finishes the
+// interrupted one deploys v2.
+//
+// An update that changes a value, or one that recreates the resource, would need its own marker
+// in the configs. It is not covered yet.
+func InterruptedUpdate(v Variant) {
+	raw, err := os.ReadFile(filepath.Join(v.TmpDir(), "databricks.yml"))
+	require.NoError(v.T(), err)
+	if !strings.Contains(string(raw), CanRemoveMarker) {
+		v.T().Skipf("the config marks no field %q, so it has no update to interrupt", CanRemoveMarker)
+	}
+	runInterruptedSuite(v, configChange{v1: keepConfig, v2: StripCanRemoveFields, actions: []string{"update", "recreate"}})
+}
+
+// configChange is what the deploy that a suite interrupts changes: the bundle was deployed with
+// the config v1, and the interrupted deploy deploys v2. Both rewrite databricks.yml as
+// RenderConfig wrote it in the workspace at hand, since an init hook can put values of the
+// workspace into it.
+type configChange struct {
+	// v1 writes the config of the deploy before the change, or is nil when there is none, as for a
+	// create.
+	v1 func(Variant)
+	// v2 writes the config of the interrupted deploy.
+	v2 func(Variant)
+	// actions are the plan actions of the nodes the suite interrupts, in the plan of v2.
+	actions []string
+}
+
+// keepConfig leaves the config as RenderConfig wrote it.
+func keepConfig(Variant) {}
+
+// runInterruptedSuite runs the subtests of an interrupted suite for change. See InterruptedCreate.
+func runInterruptedSuite(v Variant, change configChange) {
 	t := v.T()
-	require.NotNil(t, v.RequestFaults(), "the interrupted_create suite needs the fake server")
+	faults := v.RequestFaults()
+	require.NotNil(t, faults, "the interrupted suites need the fake server")
 	v.SetEnv(direct.ResourceHeaderEnv, "1")
-	nodes := createdNodes(t, v.MustCLI("bundle", "plan", "-o", "json"))
 
 	reference := newEnd()
-	faults := v.RequestFaults()
+	if change.v1 != nil {
+		change.v1(v)
+		deployAndNote(v, reference)
+	}
+	change.v2(v)
+	referencePlan := decodeInterruptedPlan(t, v.MustCLI("bundle", "plan", "-o", "json"))
+	nodes := changedNodes(t, referencePlan, change.actions)
 	faults.SetRecording(true)
 	deployAndNote(v, reference)
 	requests := faults.Requests()
@@ -85,7 +132,7 @@ func InterruptedCreate(v Variant) {
 	for _, node := range nodes {
 		nodeName := strings.TrimPrefix(node, "resources.")
 		t.Run(nodeName, func(t *testing.T) {
-			steps := createSteps(node, requests, normalize)
+			steps := changeSteps(node, requests, normalize)
 			if len(steps) == 0 {
 				t.Skipf("the deploy sends no request that changes %s:\n%s", node, formatRequests(requests))
 			}
@@ -104,8 +151,8 @@ func InterruptedCreate(v Variant) {
 							if rule := v.ExcludedBy("SUBTEST=" + nodeName + "/" + step.name + "/" + when); rule != "" {
 								t.Skipf("excluded by EnvMatrixExclude.%s", rule)
 							}
-							fault := &resourceFault{target: node, step: step, kind: kind, normalize: normalize}
-							runInterrupted(v.WithT(t), reference, fault)
+							fault := &resourceFault{target: node, action: referencePlan.Plan[node].Action, step: step, kind: kind, normalize: normalize}
+							runInterrupted(v.WithT(t), change, referencePlan, reference, fault)
 						})
 					}
 				})
@@ -116,13 +163,18 @@ func InterruptedCreate(v Variant) {
 	useNewBundle(v)
 }
 
-// runInterrupted deploys in a new workspace with fault, checks the plan, deploys again without the
-// fault, and compares the end with reference. See InterruptedCreate for the checks.
-func runInterrupted(v Variant, reference *end, fault *resourceFault) {
+// runInterrupted deploys change in a new workspace with fault, checks the plan, deploys again
+// without the fault, and compares the end with reference. See InterruptedCreate for the checks.
+func runInterrupted(v Variant, change configChange, referencePlan interruptedPlan, reference *end, fault *resourceFault) {
 	t := v.T()
 	target := fault.target
 	useNewBundle(v)
 	got := newEnd()
+	if change.v1 != nil {
+		change.v1(v)
+		deployAndNote(v, got)
+	}
+	change.v2(v)
 	faults := v.RequestFaults()
 	faults.SetInterceptor(fault)
 	stdout, stderr, err := v.RunCLI("bundle", "deploy", "--auto-approve")
@@ -133,12 +185,16 @@ func runInterrupted(v Variant, reference *end, fault *resourceFault) {
 
 	planJSON := v.MustCLI("bundle", "plan", "-o", "json")
 	if err == nil {
-		require.NotEqualf(t, "create", fault.wantAction(), "the deploy succeeded although %s:\n%s%s", fault, stdout, stderr)
+		require.Falsef(t, fault.appliedNothing(), "the deploy succeeded although %s:\n%s%s", fault, stdout, stderr)
 		verifyNoDriftJSON(t, planJSON)
 	} else {
 		plan := decodeInterruptedPlan(t, planJSON)
 		assert.Equalf(t, fault.wantAction(), plan.Plan[target].Action, "after the deploy interrupted by %s, the plan must %s %s:\n%s", fault, fault.wantAction(), target, planJSON)
 		for _, dependent := range dependents(plan, target) {
+			// A dependent that the change leaves alone is rightly skipped.
+			if referencePlan.Plan[dependent].Action == "skip" {
+				continue
+			}
 			assert.NotEqualf(t, "skip", plan.Plan[dependent].Action, "%s depends on %s, so the deploy interrupted by %s skipped it, and the plan must show it pending:\n%s", dependent, target, fault, planJSON)
 		}
 	}
@@ -197,15 +253,15 @@ func decodeInterruptedPlan(t require.TestingT, planJSON string) interruptedPlan 
 	return p
 }
 
-// createdNodes returns the keys of the nodes the plan creates, sorted.
-func createdNodes(t require.TestingT, planJSON string) []string {
+// changedNodes returns the keys of the nodes whose action in plan is one of actions, sorted.
+func changedNodes(t require.TestingT, plan interruptedPlan, actions []string) []string {
 	var keys []string
-	for key, entry := range decodeInterruptedPlan(t, planJSON).Plan {
-		if entry.Action == "create" {
+	for key, entry := range plan.Plan {
+		if slices.Contains(actions, entry.Action) {
 			keys = append(keys, key)
 		}
 	}
-	require.NotEmptyf(t, keys, "the plan creates nothing:\n%s", planJSON)
+	require.NotEmptyf(t, keys, "the plan has no node to %v:\n%v", actions, plan)
 	slices.Sort(keys)
 	return keys
 }
@@ -231,34 +287,35 @@ func dependents(plan interruptedPlan, target string) []string {
 	return slices.Sorted(maps.Keys(blocked))
 }
 
-// createStep is a request a node sends during its create, as the reference deploy sent it.
-type createStep struct {
+// changeStep is a request a node sends during its change (a create, an update), as the
+// reference deploy sent it.
+type changeStep struct {
 	// name is the subtest name, such as jobs-create.
 	name string
 	// key is the request's method and normalized path. It is the same in every run.
 	key string
 	// occurrence counts the node's requests with this key up to and including this one, from 1.
 	occurrence int
-	// first is true for the node's create: its first change that the backend accepted.
+	// first is true for the node's first change that the backend accepted, such as its create.
 	first bool
 	// read is true for a GET or HEAD.
 	read bool
 }
 
-// createSteps returns the steps of node's create, in order: the distinct requests the reference
-// sent for node from its create on. It returns nil if the reference made no change to node.
+// changeSteps returns the steps of node's change, in order: the distinct requests the reference
+// sent for node from its first change on. It returns nil if the reference made no change to node.
 //
-// The create is the first change the backend accepted. The backend can reject a create, and the
+// The first change is the first one the backend accepted. The backend can reject a create, and the
 // CLI then sends it again, for example after making a missing parent folder. So a step records
 // which occurrence of its request it is. A repeated request, such as a poll, is one step: its first
 // occurrence. Writes of workspace files are not steps. The engine sends them for a resource, but
 // they change only the deployment's files.
-func createSteps(node string, requests []testserver.RecordedRequest, normalize func(string) string) []createStep {
+func changeSteps(node string, requests []testserver.RecordedRequest, normalize func(string) string) []changeStep {
 	first := slices.IndexFunc(requests, func(r testserver.RecordedRequest) bool { return isChange(r, node) && r.Status/100 == 2 })
 	if first < 0 {
 		return nil
 	}
-	var steps []createStep
+	var steps []changeStep
 	seen := map[string]int{}
 	stepped := map[string]bool{}
 	names := map[string]bool{}
@@ -272,7 +329,7 @@ func createSteps(node string, requests []testserver.RecordedRequest, normalize f
 			continue
 		}
 		stepped[key] = true
-		steps = append(steps, createStep{
+		steps = append(steps, changeStep{
 			name:       uniqueStepName(names, stepName(normalize(r.Path)), r.Method),
 			key:        key,
 			occurrence: seen[key],
@@ -346,9 +403,11 @@ func uniqueStepName(names map[string]bool, name, method string) string {
 // resourceFault is the testserver.RequestInterceptor that interrupts the deploy of target at step.
 // It tells the requests of target apart by their resource key.
 type resourceFault struct {
-	mu        sync.Mutex
-	target    string
-	step      createStep
+	mu     sync.Mutex
+	target string
+	// action is the target's action in the reference plan, such as create.
+	action    string
+	step      changeStep
 	kind      string
 	normalize func(string) string
 	// seen counts the target's requests that match step, until the fault starts.
@@ -363,13 +422,19 @@ func (f *resourceFault) String() string {
 	return fmt.Sprintf("a backend error on %s (%s at %s, failed %v)", f.target, f.kind, f.step.name, f.failed)
 }
 
-// wantAction returns what the plan must do to target after the interrupted deploy. It is
-// "create" if the create failed before it applied, and "update" otherwise.
+// wantAction returns what the plan must do to target after the interrupted deploy: what the
+// reference plan did. The exception is a create that applied, which leaves an update.
 func (f *resourceFault) wantAction() string {
-	if f.step.first && !testserver.FaultRunsHandler(f.kind) {
-		return "create"
+	if f.action == "create" && !f.appliedNothing() {
+		return "update"
 	}
-	return "update"
+	return f.action
+}
+
+// appliedNothing reports whether the fault failed the node's first change before it applied, so
+// the deploy cannot have done the node's work.
+func (f *resourceFault) appliedNothing() bool {
+	return f.step.first && !testserver.FaultRunsHandler(f.kind)
 }
 
 // FaultKind returns the fault for r, or "" to let it through. It fails nothing before the step's
