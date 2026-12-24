@@ -244,6 +244,7 @@ cmd/workspace/users-v2/climod.go linguist-generated=true
 cmd/workspace/users-v2/users-v2.go linguist-generated=true
 cmd/workspace/vector-search-endpoints/vector-search-endpoints.go linguist-generated=true
 cmd/workspace/vector-search-indexes/vector-search-indexes.go linguist-generated=true
+cmd/workspace/volumes/climod.go linguist-generated=true
 cmd/workspace/volumes/volumes.go linguist-generated=true
 cmd/workspace/warehouses/warehouses.go linguist-generated=true
 cmd/workspace/workspace-bindings/workspace-bindings.go linguist-generated=true
