@@ -1,3 +1,4 @@
+# Both SDKs share output.txt. Only debug-sdk writes a separate log for each SDK.
 RecordRequests = true
 EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
 EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"
