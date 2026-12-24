@@ -327,11 +327,14 @@ tasks:
 
   # The checks of bundle/spec/initialize.dspec itself: every rule parses (check.py), and lint.py finds
   # no undefined name, no unused or twice-defined let or function, no two rules that exclude each other
-  # under one header, and no Δ marker of the expected-differences table that the spec does not have.
+  # under one header, no Δ marker of the expected-differences table that the spec does not have, no
+  # header type that restates Go, no second value verb or untagged managed field outside
+  # lint_allow.txt, and no cycle between rules. tools_test.py tests the linter and the renderer.
   spec-lint:
     desc: Lint the bundle config spec (bundle/spec/initialize.dspec)
     cmds:
       - 'uv run -p ">=3.11" --no-project python bundle/spec/lint.py -q bundle/spec/initialize.dspec'
+      - 'uv run -p ">=3.11" --no-project python bundle/spec/tools_test.py -q'
 
   # Writes the spec as one HTML page next to it. The page is not committed (.gitignore).
   # Another place: ./task spec-render -- -o FILE

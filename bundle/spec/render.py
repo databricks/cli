@@ -7,6 +7,7 @@ contract, and the tiles count and filter those, and the rows that carry a Δ mar
 """
 
 import html
+import json
 import re
 import sys
 from pathlib import Path
@@ -87,15 +88,29 @@ def parse(src):
         sections.append(sec)
         block = last = None
 
+    # A comment stands above what it documents: the rule below it, or the header below it. Its lines are
+    # kept apart until the next line says which: an indented rule of the open field, or anything else, which
+    # ends the field (a comment above a header belongs to that header, not to the field before it).
+    pending = None
+
+    def place(into):
+        nonlocal pending
+        if pending is not None:
+            into.append(pending)
+            pending = None
+
     for raw in src.splitlines():
         line = raw.rstrip()
         if line.startswith("## "):
+            if sec is not None:
+                place(sec["items"])
             new_section(line[3:])
             continue
         if sec is None or not line.strip():
             last = None if not line.strip() else last
             continue
         if line.startswith("### "):
+            place(sec["items"])
             sec["items"].append({"t": "sub", "text": line[4:]})
             block = last = None
             continue
@@ -103,12 +118,26 @@ def parse(src):
             text = line.lstrip()[1:]
             if last is not None and last.get("t") == "note":
                 last["lines"].append(text)
+            elif block is not None:
+                pending = last = {"t": "note", "lines": [text]}
             else:
                 last = {"t": "note", "lines": [text]}
-                (block["rules"] if block else sec["items"]).append(last)
+                sec["items"].append(last)
             continue
         stripped = line.strip()
         indented = line[0] == " "
+        carry = None
+        if pending is not None:
+            if indented and block is not None:
+                place(block["rules"])
+            else:
+                block = None
+                carry, pending = pending, None
+                field_head = not indented and not ID_RE.match(stripped) and not stripped.startswith("let ")
+                field_head = field_head and sec["name"] != "FUNCTIONS" and not re.match(r"^(net|fs|proc|in)\s", stripped)
+                if not field_head:
+                    sec["items"].append(carry)
+                    carry = None
         if not indented:
             block = None
             m = ID_RE.match(stripped)
@@ -137,7 +166,8 @@ def parse(src):
                 continue
             m = INLINE_RE.match(stripped)
             head = m.group(1) if m else stripped
-            block = {"t": "field", "head": head, "desc": [], "rules": []}
+            # the comment above the header is the first row of its field
+            block = {"t": "field", "head": head, "desc": [], "rules": [carry] if carry else []}
             sec["items"].append(block)
             last = block
             if m:
@@ -172,6 +202,8 @@ def parse(src):
             last["lines"].append(line)
         else:
             last["text"] += "\n" + stripped
+    if sec is not None:
+        place(sec["items"])
     return sections
 
 
@@ -272,6 +304,30 @@ def delta_badge(d):
         '<span class="b delta" title="deliberate change from current behavior; compatibility class '
         f'{", ".join(classes)} (README)">Δ{d} {" ".join(classes)}</span>'
     )
+
+
+# The Go types of the paths of each field header (engine/gen_fields.json, written by the generator), by
+# the header without its type and its blanks; read by main.
+FIELD_FACTS = {}
+
+
+def field_type(head):
+    """The Go type of the field a header names, as the page shows it beside the header: the type of its
+    paths with the values of an enum, several types joined; "" for a pattern or a name that is no field."""
+    f = FIELD_FACTS.get(re.sub(r"\s+", "", head.split(" : ")[0]))
+    if not f or not f.get("paths"):
+        return ""
+    types = []
+    for p in f["paths"]:
+        t = p["type"] + (" (" + ", ".join(p["enum"]) + ")" if p.get("enum") else "")
+        if t not in types:
+            types.append(t)
+    return " | ".join(types) if len(types) <= 4 else f"{len(types)} types"
+
+
+def type_html(head):
+    t = field_type(head)
+    return f'<span class="ftype" title="the Go type of the field">{esc(t)}</span>' if t else ""
 
 
 def note_html(lines):
@@ -408,7 +464,7 @@ def render(sections, ok):
                 fid = "f-" + slug + (f"-{n + 1}" if n else "")
                 q = it["head"].split(" : ")[0].strip()
                 body.append(
-                    f'<div class="field" id="{fid}"><div class="fhead"><code class="ref" data-q="{esc(q)}">{esc(it["head"])}</code></div>'
+                    f'<div class="field" id="{fid}"><div class="fhead"><code class="ref" data-q="{esc(q)}">{esc(it["head"])}</code>{type_html(it["head"])}</div>'
                 )
                 if it["desc"]:
                     body.append(f'<div class="fdesc">{esc(chr(10).join(it["desc"]))}</div>')
@@ -534,6 +590,7 @@ nav a { font: 500 12px var(--mono); color: var(--fg); text-decoration: none; bor
 .field { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px;
   display: flex; flex-direction: column; gap: 6px; min-width: 0 }
 .fhead code { font-weight: 600; font-size: 13px; overflow-wrap: anywhere }
+.fhead .ftype { font: 12px var(--mono); color: var(--dim); margin-left: 8px; overflow-wrap: anywhere }
 .fdesc { font-size: 13px; color: var(--dim); white-space: pre-wrap; overflow-wrap: anywhere }
 .rule { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 2px 8px; align-items: baseline;
   border: 1px solid; border-radius: 6px; padding: 6px 8px }
@@ -696,6 +753,9 @@ def main():
                 DELTA_CLASSES[marker].append(compat)
         for classes in DELTA_CLASSES.values():
             classes.sort()
+    facts = Path(__file__).resolve().parent / "engine" / "gen_fields.json"
+    if facts.exists():
+        FIELD_FACTS.update({h["header"]: h for h in json.loads(facts.read_text(encoding="utf-8"))["headers"]})
     ok, _ = check.statuses(src)
     body, nav, counts = render(parse(src), ok)
     page = (
