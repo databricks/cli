@@ -1,0 +1,1 @@
+Badness = "The warnings for the second and third ${var.bad}, which resolve to a map, both name on_failure[2]: the index after the earlier invalid items were dropped. Expected each warning to name the index as written (on_failure[3] and on_failure[4]), as the first one does."
