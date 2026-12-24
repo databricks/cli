@@ -1,0 +1,58 @@
+
+=== with --no-wait, the command starts the operation and gets it once
+
+>>> [CLI] feature-engineering backfill-features --request-id req-1 --no-wait --json '{"feature_full_names": ["main.myschema.feat"], "backfill_ranges": [{"start_time": "[TIMESTAMP]", "end_time": "[TIMESTAMP]"}]}'
+{
+  "done": true,
+  "name": "operations/op-1",
+  "response": {}
+}
+
+=== without --no-wait, the command waits for the operation and prints what it returns
+
+>>> [CLI] feature-engineering backfill-features --request-id req-1 --json '{"feature_full_names": ["main.myschema.feat"], "backfill_ranges": [{"start_time": "[TIMESTAMP]", "end_time": "[TIMESTAMP]"}]}'
+{}
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/features:backfill",
+  "body": {
+    "backfill_ranges": [
+      {
+        "end_time": "[TIMESTAMP]",
+        "start_time": "[TIMESTAMP]"
+      }
+    ],
+    "feature_full_names": [
+      "main.myschema.feat"
+    ],
+    "request_id": "req-1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/operations/op-1"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/features:backfill",
+  "body": {
+    "backfill_ranges": [
+      {
+        "end_time": "[TIMESTAMP]",
+        "start_time": "[TIMESTAMP]"
+      }
+    ],
+    "feature_full_names": [
+      "main.myschema.feat"
+    ],
+    "request_id": "req-1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/operations/op-1"
+}

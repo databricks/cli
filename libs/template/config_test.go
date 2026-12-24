@@ -605,3 +605,75 @@ func TestPromptIsSkippedIntegerConstFromSchemaFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, skip)
 }
+
+func TestDefaultFirst(t *testing.T) {
+	tests := []struct {
+		name       string
+		schema     jsonschema.Schema
+		options    []string
+		defaultVal string
+		want       []string
+	}{
+		{
+			name:       "default already first",
+			schema:     jsonschema.Schema{Type: jsonschema.StringType, Default: "a"},
+			options:    []string{"a", "b", "c"},
+			defaultVal: "a",
+			want:       []string{"a", "b", "c"},
+		},
+		{
+			name:       "default in the middle",
+			schema:     jsonschema.Schema{Type: jsonschema.StringType, Default: "b"},
+			options:    []string{"a", "b", "c"},
+			defaultVal: "b",
+			want:       []string{"b", "a", "c"},
+		},
+		{
+			name:       "default last",
+			schema:     jsonschema.Schema{Type: jsonschema.StringType, Default: "c"},
+			options:    []string{"a", "b", "c"},
+			defaultVal: "c",
+			want:       []string{"c", "a", "b"},
+		},
+		{
+			name:       "default not in options",
+			schema:     jsonschema.Schema{Type: jsonschema.StringType, Default: "x"},
+			options:    []string{"a", "b", "c"},
+			defaultVal: "x",
+			want:       []string{"a", "b", "c"},
+		},
+		{
+			name:       "no default keeps an empty option in place",
+			schema:     jsonschema.Schema{Type: jsonschema.StringType},
+			options:    []string{"enabled", ""},
+			defaultVal: "",
+			want:       []string{"enabled", ""},
+		},
+		{
+			name:       "empty default",
+			schema:     jsonschema.Schema{Type: jsonschema.StringType, Default: ""},
+			options:    []string{"enabled", ""},
+			defaultVal: "",
+			want:       []string{"", "enabled"},
+		},
+		{
+			name:       "number zero matches negative zero",
+			schema:     jsonschema.Schema{Type: jsonschema.NumberType, Default: 0.0},
+			options:    []string{"1", "-0"},
+			defaultVal: "0",
+			want:       []string{"-0", "1"},
+		},
+		{
+			name:       "integer default",
+			schema:     jsonschema.Schema{Type: jsonschema.IntegerType, Default: int64(2)},
+			options:    []string{"1", "2"},
+			defaultVal: "2",
+			want:       []string{"2", "1"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, defaultFirst(&tt.schema, tt.options, tt.defaultVal))
+		})
+	}
+}

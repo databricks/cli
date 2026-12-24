@@ -1,0 +1,6 @@
+{
+  "create_time": "1999-01-02T03:04:05.500Z",
+  "name": "accounts/abc-123/federationPolicies/policy-2",
+  "policy_id": "policy-2",
+  "update_time": "1999-01-02T03:04:05Z"
+}

@@ -20,7 +20,7 @@ Target: terraform-target
 
 Found 1 error
 
->>> musterr [CLI] bundle validate -t terraform-target
+>>> DATABRICKS_BUNDLE_ENGINE=terraform musterr [CLI] bundle validate -t terraform-target
 Error: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
   in databricks.yml:10:15
 

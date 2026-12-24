@@ -9,7 +9,7 @@ Created jobs.job1
 Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.dashboards.dash1"] | {etag: (.state.etag // "absent"), depends_on: [.depends_on[]?.node]}'
 {
   "etag": "[ETAG_1]",
   "depends_on": []
@@ -22,7 +22,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard-depends-
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.dashboards.dash1"] | {etag: (.state.etag // "absent"), depends_on: [.depends_on[]?.node]}'
 {
   "etag": "[ETAG_1]",
   "depends_on": [
@@ -37,7 +37,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard-depends-
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.dashboards.dash1"] | {etag: (.state.etag // "absent"), depends_on: [.depends_on[]?.node]}'
 {
   "etag": "[ETAG_1]",
   "depends_on": [

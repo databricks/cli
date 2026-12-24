@@ -32,6 +32,11 @@ const dedicatedServeConfig = minimalServeConfig + `compute:
     max_units: 900
 `
 
+// commandServeConfig starts the model server with a command of its own.
+const commandServeConfig = minimalServeConfig + `engine:
+  command: python serve.py --context 4096
+`
+
 // Versions as their MLmodel describes them.
 var (
 	commandPackage   = versionPackage{command: true, task: "llm/v1/chat"}
@@ -659,14 +664,15 @@ func TestServeSchemaHelp(t *testing.T) {
 
 // The examples in the schema help must load, so the help can't drift from the YAML.
 func TestServeSchemaHelpExamplesLoad(t *testing.T) {
-	for _, example := range helpExamples(t, serveSchema(), 3) {
+	for _, example := range helpExamples(t, serveSchema(), 4) {
 		_, err := loadServeConfigText(t, example)
 		assert.NoError(t, err, example)
 	}
 }
 
-// A dry run's JSON plan prints the compute block from the structs the YAML is read
-// into, so a field that isn't given its YAML name would be printed under its Go name.
+// A dry run's JSON plan prints the engine and compute blocks from the structs the
+// YAML is read into, so a field that isn't given its YAML name would be printed
+// under its Go name.
 func TestServeComputeIsPrintedUnderItsYAMLNames(t *testing.T) {
 	var check func(typ reflect.Type)
 	check = func(typ reflect.Type) {
@@ -688,4 +694,82 @@ func TestServeComputeIsPrintedUnderItsYAMLNames(t *testing.T) {
 		}
 	}
 	check(reflect.TypeFor[serveComputeConfig]())
+	check(reflect.TypeFor[serveEngineConfig]())
+}
+
+func TestServeConfigCommand(t *testing.T) {
+	cfg, err := loadServeConfigText(t, commandServeConfig)
+	require.NoError(t, err)
+	entity, err := cfg.servedEntity("3", commandPackage)
+	require.NoError(t, err)
+	assert.Equal(t, "python serve.py --context 4096", entity.Command)
+
+	// Without engine, the command the version was registered with starts the server.
+	cfg, err = loadServeConfigText(t, minimalServeConfig)
+	require.NoError(t, err)
+	entity, err = cfg.servedEntity("3", commandPackage)
+	require.NoError(t, err)
+	assert.Empty(t, entity.Command)
+
+	// An override sets it without a file's engine block, kept as written: read as
+	// YAML, ": " would make this command a mapping.
+	cfg, err = loadServeConfigText(t, minimalServeConfig, "engine.command=python serve.py --stop: 4096")
+	require.NoError(t, err)
+	entity, err = cfg.servedEntity("3", commandPackage)
+	require.NoError(t, err)
+	assert.Equal(t, "python serve.py --stop: 4096", entity.Command)
+}
+
+// The server takes a command only in place of one the version was registered with.
+func TestServeConfigRefusesACommandForAVersionWithoutOne(t *testing.T) {
+	cfg, err := loadServeConfigText(t, commandServeConfig)
+	require.NoError(t, err)
+	const wantErr = "engine.command can't be set: version 3 of main.models.qwen wasn't registered with a command, so there is none to replace; leave engine out"
+	_, err = cfg.servedEntity("3", dedicatedPackage)
+	assert.EqualError(t, err, wantErr)
+	_, err = cfg.servedEntity("3", otherPackage)
+	assert.EqualError(t, err, wantErr)
+}
+
+func TestServeConfigEngineValidation(t *testing.T) {
+	tests := []struct {
+		name    string
+		text    string
+		wantErr string
+	}{
+		{
+			name:    "engine without a command",
+			text:    minimalServeConfig + "engine: {}\n",
+			wantErr: "engine.command is required when engine is set: the shell command that starts the model server in place of the one the version was registered with; remove engine to serve the registered command",
+		},
+		{
+			// A template that left the command blank must not serve the registered one.
+			name:    "a command with no value",
+			text:    minimalServeConfig + "engine:\n  command:\n",
+			wantErr: "engine.command is required when engine is set",
+		},
+		{
+			// YAML reads an engine with every field commented out as no engine.
+			name:    "an engine with no value",
+			text:    minimalServeConfig + "engine:\n  # command: python serve.py\n",
+			wantErr: "engine is empty: set engine.command, or remove engine to start the command the version was registered with",
+		},
+		{
+			name:    "a command of spaces",
+			text:    minimalServeConfig + "engine: {command: \"  \"}\n",
+			wantErr: "engine.command cannot be empty; remove engine to serve the command the version was registered with",
+		},
+		{
+			// Only the command can differ at serve time.
+			name:    "another field of a registration's engine",
+			text:    commandServeConfig + "  task: llm/v1/embeddings\n",
+			wantErr: `unknown field "engine.task"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := loadServeConfigText(t, tt.text)
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
 }

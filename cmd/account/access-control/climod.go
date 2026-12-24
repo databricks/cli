@@ -6,8 +6,9 @@ package access_control
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"accessmanagement/v1.GrantRule": {Fields: map[string]*sdkgo.Field{
@@ -20,9 +21,8 @@ var climodMapping = sdkgo.Mapping{
 			"name":        {Go: "Name", Pointer: true, Type: "string"},
 		}},
 		"accessmanagement/v1.UpdateRuleSetRequest": {Fields: map[string]*sdkgo.Field{
-			"account_id": {Go: "AccountId", Pointer: true, Type: "string"},
-			"name":       {Go: "Name", Pointer: true, Type: "string"},
-			"rule_set":   {Go: "RuleSet", Pointer: true, Type: "object", Ref: "accessmanagement/v1.RuleSetUpdateRequest"},
+			"name":     {Go: "Name", Pointer: true, Type: "string"},
+			"rule_set": {Go: "RuleSet", Pointer: true, Type: "object", Ref: "accessmanagement/v1.RuleSetUpdateRequest"},
 		}},
 	},
 }

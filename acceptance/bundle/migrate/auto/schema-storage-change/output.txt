@@ -26,10 +26,10 @@ direct_migrate_recreate_planned true
 
 === The migration was not committed: the state is still terraform
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 .databricks/bundle/default/terraform/terraform.tfstate
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state"
 ID                   Type  Language  Path
 [OBJECT_ID]  FILE            /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deployment.json
 [OBJECT_ID]  FILE            /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/terraform.tfstate

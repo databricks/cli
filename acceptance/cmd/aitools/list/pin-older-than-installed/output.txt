@@ -119,7 +119,7 @@ Databricks skills and plugins:
 
 === In HOME, list --scope=project and version ignore the global state
 
->>> [CLI] aitools list --output json
+>>> [CLI] aitools list --output json | list_fields
 {
   "release": "0.9.0",
   "skills": [
@@ -144,7 +144,7 @@ Databricks skills and plugins:
   }
 }
 
->>> [CLI] aitools list --scope=project --output json
+>>> [CLI] aitools list --scope=project --output json | list_fields
 {
   "release": "0.2.0",
   "skills": [

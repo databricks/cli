@@ -1,0 +1,39 @@
+
+>>> [CLI] feature-engineering create-materialized-feature --json "{
+  "feature_name": "main.sales.amount",
+  "offline_store_config": {
+    "catalog_name": "main",
+    "schema_name": "sales",
+    "table_name_prefix": "orders"
+  },
+  "cron_schedule_trigger": {"mode": "MANUAL", "cron_expression": "0 0 * * * ?"}
+}"
+{
+  "cron_schedule_trigger": {
+    "cron_expression": "0 0 * * * ?",
+    "mode": "MANUAL"
+  },
+  "feature_name": "main.sales.amount",
+  "materialized_feature_id": "[UUID]",
+  "pipeline_schedule_state": "ACTIVE"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/materialized-features",
+  "body": {
+    "cron_schedule_trigger": {
+      "cron_expression": "0 0 * * * ?",
+      "mode": "MANUAL"
+    },
+    "feature_name": "main.sales.amount",
+    "offline_store_config": {
+      "catalog_name": "main",
+      "schema_name": "sales",
+      "table_name_prefix": "orders"
+    }
+  }
+}

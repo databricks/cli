@@ -1,7 +1,5 @@
 
->>> trace [CLI] bundle validate
-
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: field query_text is not allowed in the bundle configuration.
   at resources.alerts.myalert.query_text
   in databricks.yml:11:19

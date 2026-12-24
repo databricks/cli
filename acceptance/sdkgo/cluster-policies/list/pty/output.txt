@@ -1,0 +1,15 @@
+
+>>> ptytest -- [CLI] cluster-policies list <<'TAPE'
+--- snapshot: loading (120x40) ---
+[SPINNER] loading...
+--- end snapshot ---
+--- snapshot: policies (120x40) ---
+policy-123  Test policy
+--- end snapshot ---
+exit code: 0
+
+>>> print_requests.py --get //policies/clusters/list
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list"
+}

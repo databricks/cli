@@ -27,7 +27,7 @@ Resource: resources.jobs.nested_job
 
  targets:
 
->>> grep -c pyyaml databricks.yml
+>>> grep -c "pyyaml" databricks.yml
 1
 
 >>> [CLI] bundle destroy --auto-approve -t dev

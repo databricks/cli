@@ -1,7 +1,7 @@
 
 === a dedicated update that fails lists its events
 
->>> [CLI] air serve -f serve.yaml --watch
+>>> musterr [CLI] air serve -f serve.yaml --watch
 Serving version 3 of main.models.gemma4 on endpoint gemma4
 Warning: updating endpoint gemma4 replaces its configuration instead of merging into it. It will serve only version 3 of main.models.gemma4, with no environment variables.
 Error: serving version 3 of main.models.gemma4 on endpoint gemma4 failed: the endpoint's update ended in UPDATE_FAILED
@@ -15,7 +15,7 @@ To list its events again, run:
 
 === a dedicated update that fails lists its events (json)
 
->>> [CLI] air serve -f serve.yaml --watch -o json
+>>> musterr [CLI] air serve -f serve.yaml --watch -o json
 Warning: updating endpoint gemma4 replaces its configuration instead of merging into it. It will serve only version 3 of main.models.gemma4, with no environment variables.
 {
   "v": 1,

@@ -1,5 +1,5 @@
 
->>> [CLI] bundle deploy --select jobs.nonexistent
+>>> musterr [CLI] bundle deploy --select jobs.nonexistent
 Error: no such resource: jobs.nonexistent
 
 

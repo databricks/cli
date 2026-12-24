@@ -158,3 +158,13 @@ func TestInstallThenUninstallRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, original, string(result))
 }
+
+func TestUninstallDanglingSymlinkNotInstalled(t *testing.T) {
+	home := t.TempDir()
+	rcPath := filepath.Join(home, ".zshrc")
+	symlinkOrSkip(t, filepath.Join(home, "dotfiles", "zshrc"), rcPath)
+
+	_, wasInstalled, err := Uninstall(Zsh, home)
+	require.NoError(t, err)
+	assert.False(t, wasInstalled)
+}

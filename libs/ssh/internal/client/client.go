@@ -84,7 +84,7 @@ const (
 )
 
 const (
-	sshServerTaskKey         = "start_ssh_server"
+	sshServerTaskKey         = sshWorkspace.SSHServerTaskKey
 	serverlessEnvironmentKey = "ssh_tunnel_serverless"
 	minEnvironmentVersion    = 4
 )
@@ -119,6 +119,8 @@ type ClientOptions struct {
 	ConnectionName string
 	// GPU accelerator type (for serverless compute)
 	Accelerator string
+	// AcceleratorPoolID is the GPU pool the server job is scheduled on. Serverless GPU only.
+	AcceleratorPoolID string
 	// Delay before shutting down the server after the last client disconnects
 	ShutdownDelay time.Duration
 	// Maximum number of SSH clients
@@ -243,6 +245,14 @@ func (o *ClientOptions) Validate() error {
 	if o.Accelerator != "" && !acceleratorNameRegex.MatchString(o.Accelerator) {
 		return fmt.Errorf("invalid accelerator value %q: expected a GPU type name such as GPU_1xA10 (1-64 characters after GPU_: letters, numbers, dashes and underscores)", o.Accelerator)
 	}
+	if o.AcceleratorPoolID != "" {
+		if !o.IsServerlessMode() || o.Accelerator == "" {
+			return errors.New("--accelerator-pool-id can only be used with serverless GPU compute (--name and --accelerator=GPU_<type>)")
+		}
+		if !acceleratorPoolIDRegex().MatchString(o.AcceleratorPoolID) {
+			return fmt.Errorf("invalid --accelerator-pool-id value %q: must start with a letter or number and contain only letters, numbers, dots, dashes and underscores", o.AcceleratorPoolID)
+		}
+	}
 	if o.ConnectionName != "" && !connectionNameRegex.MatchString(o.ConnectionName) {
 		return fmt.Errorf("connection name %q must consist of letters, numbers, dashes, and underscores", o.ConnectionName)
 	}
@@ -298,8 +308,8 @@ func (o *ClientOptions) Validate() error {
 // known_hosts conflicts). The environment is folded into the hash because a
 // serverless server bakes in its environment at startup: distinct environments
 // must map to distinct connection names so they don't reuse each other's server.
-// An environmentVersion of 0 stands for the default of the compute type.
-func GenerateDefaultConnectionName(host, accelerator, baseEnvironment string, environmentVersion int) string {
+// An environmentVersion of 0 stands for the default of the compute type. A pool is hashed in only when set.
+func GenerateDefaultConnectionName(host, accelerator, baseEnvironment string, environmentVersion int, acceleratorPoolID string) string {
 	// The version is hashed even when it is the default, so bumping
 	// DefaultCPUEnvironmentVersion or DefaultGPUEnvironmentVersion intentionally
 	// moves users of that compute type to a new server.
@@ -312,6 +322,9 @@ func GenerateDefaultConnectionName(host, accelerator, baseEnvironment string, en
 		// whose name is that number.
 		version := cmp.Or(environmentVersion, defaultEnvironmentVersion(accelerator))
 		hashInput = host + "\x00environment_version=" + strconv.Itoa(version)
+	}
+	if acceleratorPoolID != "" {
+		hashInput += "\x00accelerator_pool_id=" + acceleratorPoolID
 	}
 	// Keep the original CPU and GPU names so reconnects find existing servers.
 	var label string
@@ -390,6 +403,10 @@ func (o *ClientOptions) ToProxyCommand() (string, error) {
 			executablePath, o.ConnectionName, o.ShutdownDelay.String())
 		if o.Accelerator != "" {
 			proxyCommand += " --accelerator=" + o.Accelerator
+		}
+		// Carried here so the pool survives IDE reconnects, which rerun the ProxyCommand.
+		if o.AcceleratorPoolID != "" {
+			proxyCommand += " --accelerator-pool-id=" + o.AcceleratorPoolID
 		}
 		if o.UsagePolicyID != "" {
 			proxyCommand += " --usage-policy-id=" + o.UsagePolicyID
@@ -889,6 +906,13 @@ type serverMetadata struct {
 	// EnvironmentRecorded reports whether the server recorded the three fields above. When it
 	// did not, their empty values say nothing about the server's environment.
 	EnvironmentRecorded bool
+	// AcceleratorPoolID is the pool the serverless run was submitted with.
+	AcceleratorPoolID string
+	// AcceleratorPoolRecorded is false when AcceleratorPoolID can't be trusted: the run did not
+	// confirm the requested pool, or the metadata predates the field.
+	AcceleratorPoolRecorded bool
+	// JobRunID is the run that started the server, when it was started with a pool.
+	JobRunID int64
 }
 
 // getServerMetadata retrieves the server metadata from the workspace and validates it via Driver Proxy.
@@ -936,15 +960,18 @@ func getServerMetadata(ctx context.Context, client *databricks.WorkspaceClient, 
 	}
 
 	return serverMetadata{
-		Port:                  wsMetadata.Port,
-		UserName:              string(bodyBytes),
-		ClusterID:             effectiveClusterID,
-		UsagePolicyID:         wsMetadata.UsagePolicyID,
-		KeepDetachedProcesses: wsMetadata.KeepDetachedProcesses,
-		BaseEnvironment:       wsMetadata.BaseEnvironment,
-		EnvironmentVersion:    wsMetadata.EnvironmentVersion,
-		Accelerator:           wsMetadata.Accelerator,
-		EnvironmentRecorded:   wsMetadata.EnvironmentRecorded,
+		Port:                    wsMetadata.Port,
+		UserName:                string(bodyBytes),
+		ClusterID:               effectiveClusterID,
+		UsagePolicyID:           wsMetadata.UsagePolicyID,
+		KeepDetachedProcesses:   wsMetadata.KeepDetachedProcesses,
+		BaseEnvironment:         wsMetadata.BaseEnvironment,
+		EnvironmentVersion:      wsMetadata.EnvironmentVersion,
+		Accelerator:             wsMetadata.Accelerator,
+		EnvironmentRecorded:     wsMetadata.EnvironmentRecorded,
+		AcceleratorPoolID:       wsMetadata.AcceleratorPoolID,
+		AcceleratorPoolRecorded: wsMetadata.AcceleratorPoolRecorded,
+		JobRunID:                wsMetadata.JobRunID,
 	}, nil
 }
 
@@ -1072,6 +1099,12 @@ func buildSSHServerSubmitRun(version, secretScopeName, jobNotebookPath, baseEnvi
 	if v := opts.submittedEnvironmentVersion(); v > 0 {
 		baseParams["environmentVersion"] = strconv.Itoa(v)
 	}
+	// Only set with a pool, so requests without one are unchanged. The Jobs API substitutes this
+	// run's ID, so the server can read back the pool its run reports.
+	if opts.AcceleratorPoolID != "" {
+		baseParams["acceleratorPoolId"] = opts.AcceleratorPoolID
+		baseParams["jobRunId"] = "{{job.run_id}}"
+	}
 
 	task := jobs.SubmitTask{
 		TaskKey: sshServerTaskKey,
@@ -1158,15 +1191,22 @@ func submitSSHTunnelJob(ctx context.Context, client *databricks.WorkspaceClient,
 
 	submitRequest := buildSSHServerSubmitRun(version, secretScopeName, jobNotebookPath, baseEnvironment, opts)
 
-	waiter, err := client.Jobs.Submit(ctx, submitRequest)
+	runID, err := submitRun(ctx, client, submitRequest, opts.AcceleratorPoolID)
 	if err != nil {
 		return 0, &serverStartError{reason: protos.SshTunnelServerStartFailureSubmitFailed, err: fmt.Errorf("failed to submit job: %w", err)}
 	}
 
-	cmdio.LogString(ctx, fmt.Sprintf("Job submitted successfully with run ID: %d", waiter.RunId))
+	cmdio.LogString(ctx, fmt.Sprintf("Job submitted successfully with run ID: %d", runID))
+
+	// The server records the requested pool, not the one the run got, so check the run before waiting on it.
+	if opts.AcceleratorPoolID != "" {
+		if err := verifyRunAcceleratorPool(ctx, client, runID, opts.AcceleratorPoolID); err != nil {
+			return runID, &serverStartError{reason: protos.SshTunnelServerStartFailureSubmitFailed, err: err}
+		}
+	}
 
 	// Return the run ID even on error so callers can fetch the run's failure details.
-	return waiter.RunId, waitForJobToStart(ctx, client, waiter.RunId, opts)
+	return runID, waitForJobToStart(ctx, client, runID, opts)
 }
 
 // resolveBaseEnvironment maps the user-provided --base-environment value to a
@@ -2044,6 +2084,9 @@ func needNewServerFor(meta serverMetadata, running bool, baseEnvironment string,
 		if err := checkServerEnvironment(meta, opts.ConnectionName, baseEnvironment, opts.EnvironmentVersion, opts.Accelerator); err != nil {
 			return false, err
 		}
+		if err := checkServerAcceleratorPool(meta, opts.ConnectionName, opts.AcceleratorPoolID); err != nil {
+			return false, err
+		}
 	}
 	return false, nil
 }
@@ -2160,6 +2203,16 @@ func waitForSubmittedServer(ctx context.Context, client *databricks.WorkspaceCli
 		// errServerEnvironmentMismatch, since the server just submitted will replace it.
 		if err == nil && opts.IsServerlessMode() && checkServerEnvironment(meta, opts.ConnectionName, baseEnvironment, opts.EnvironmentVersion, opts.Accelerator) != nil {
 			err = errors.New("found a running SSH server with a different environment, waiting for the one just submitted")
+		}
+		if err == nil && opts.IsServerlessMode() && checkServerAcceleratorPool(meta, opts.ConnectionName, opts.AcceleratorPoolID) != nil {
+			// The server this connect submitted could not confirm its pool, and waiting won't change that.
+			if runID != 0 && meta.JobRunID == runID {
+				return serverMetadata{}, &serverStartError{
+					reason: protos.SshTunnelServerStartFailureRunFailedAfterStart,
+					err:    fmt.Errorf("the ssh server started by run %d could not confirm --accelerator-pool-id %q, %s", runID, opts.AcceleratorPoolID, cancelUnverifiedRun(ctx, client, runID)),
+				}
+			}
+			err = errors.New("found a running SSH server with a different accelerator pool, waiting for the one just submitted")
 		}
 		if err == nil {
 			cmdio.LogString(ctx, "Health check successful, starting ssh WebSocket connection...")

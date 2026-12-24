@@ -29,7 +29,7 @@ Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
 === dev stats file, JSON output
 
->>> [CLI] air recap2026 --recap-stats-file explorer.json -o json
+>>> [CLI] air recap2026 --recap-stats-file explorer.json -o json > LOG.json
 {
   "persona": "ai-frontier-explorer",
   "workspace_folder": {
@@ -75,7 +75,7 @@ Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
 === the folder holds the uploaded cards
 
->>> [CLI] workspace list /Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]" -o json | gron.py --noindex | grep '\.path = ' | sort
 json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/01-title.png";
 json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/02-runs.png";
 json[].path = "/Workspace/Users/[USERNAME]/air-recap-2026/[GENERATION_ID]/03-gpu-hours.png";
@@ -90,7 +90,7 @@ distinct folders
 
 === workload flags are rejected by recap
 
->>> [CLI] air recap2026 -f run.yaml
+>>> musterr [CLI] air recap2026 -f run.yaml
 Error: unknown shorthand flag: 'f' in -f
 
 Usage:
@@ -111,7 +111,7 @@ Global Flags:
   -t, --target string        bundle target to use (if applicable)
 
 
->>> [CLI] air recap2026 --watch --dry-run
+>>> musterr [CLI] air recap2026 --watch --dry-run
 Error: unknown flag: --watch
 
 Usage:
@@ -134,7 +134,7 @@ Global Flags:
 
 === the recap dev flag is rejected in a normal run
 
->>> [CLI] air run -f run.yaml --dry-run --recap-stats-file explorer.json
+>>> musterr [CLI] air run -f run.yaml --dry-run --recap-stats-file explorer.json
 Error: unknown flag: --recap-stats-file
 
 Usage:
@@ -146,6 +146,11 @@ Examples:
 
   # Validate the config against the workspace without submitting
   databricks air run -f workload.yaml --dry-run
+
+  # Validate the config with an override and an idempotency key
+  databricks air run -f workload.yaml --dry-run \
+    --override compute.accelerator_type=GPU_1xH100 \
+    --idempotency-key training-v1
 
   # Try a different GPU without editing the file
   databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100
@@ -167,7 +172,7 @@ Global Flags:
 
 === invalid stats file
 
->>> [CLI] air recap2026 --recap-stats-file bad-year.json
+>>> musterr [CLI] air recap2026 --recap-stats-file bad-year.json
 Error: invalid recap stats: year: expected 2026, got 2025
 
 Tip: use the --debug flag to see more details and a trace of this error:
@@ -175,7 +180,7 @@ Tip: use the --debug flag to see more details and a trace of this error:
 
 === open waits for all cards, and browser output leaves JSON clean
 
->>> [CLI] air recap2026 --recap-stats-file explorer.json --open -o json
+>>> BROWSER=recap_browser.py [CLI] air recap2026 --recap-stats-file explorer.json --open -o json > LOG.open.json
 Browser opened workspace folder with 7 recap cards: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 {
   "card_count": 7
@@ -183,7 +188,7 @@ Browser opened workspace folder with 7 recap cards: [DATABRICKS_URL]/browse/fold
 
 === browser failure warns without losing the saved recap
 
->>> [CLI] air recap2026 --recap-stats-file explorer.json --open -o json
+>>> BROWSER=recap_browser.py RECAP_BROWSER_FAIL=1 [CLI] air recap2026 --recap-stats-file explorer.json --open -o json > LOG.browser-failure.json
 Browser opened workspace folder with 7 recap cards: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 Warning: Recap saved, but could not open your browser: exit status 1. Open the workspace folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
@@ -193,14 +198,14 @@ Warning: Recap saved, but could not open your browser: exit status 1. Open the w
 
 === BROWSER=none suppresses launch and preserves the workspace folder in JSON
 
->>> [CLI] air recap2026 --recap-stats-file explorer.json --open -o json
+>>> BROWSER=none [CLI] air recap2026 --recap-stats-file explorer.json --open -o json > LOG.disabled.json
 {
   "card_count": 7
 }
 
 === open is rejected before normal workload setup
 
->>> [CLI] air run --open
+>>> musterr [CLI] air run --open
 Error: unknown flag: --open
 
 Usage:
@@ -212,6 +217,11 @@ Examples:
 
   # Validate the config against the workspace without submitting
   databricks air run -f workload.yaml --dry-run
+
+  # Validate the config with an override and an idempotency key
+  databricks air run -f workload.yaml --dry-run \
+    --override compute.accelerator_type=GPU_1xH100 \
+    --idempotency-key training-v1
 
   # Try a different GPU without editing the file
   databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100
@@ -233,7 +243,7 @@ Global Flags:
 
 === missing run names and GPU labels still render a recap
 
->>> [CLI] air recap2026 --recap-stats-file empty-labels.json -o json
+>>> [CLI] air recap2026 --recap-stats-file empty-labels.json -o json > LOG.empty-labels.json
 json.data.cards[].name = "01-title.png";
 json.data.cards[].name = "02-runs.png";
 json.data.cards[].name = "03-longest-run.png";

@@ -1,5 +1,5 @@
 
->>> [CLI] compute-migrations approve-migration-execution [UUID] --additional-feedback Go ahead.
+>>> [CLI] compute-migrations approve-migration-execution [UUID] --additional-feedback 'Go ahead.'
 {
   "asset_type": "JOB",
   "asset_uri": "jobs/123",
@@ -36,3 +36,12 @@
 json.state = "MIGRATION_COMPLETE";
 
 === Recorded requests
+
+>>> print_requests.py //compute-migrations
+{
+  "method": "POST",
+  "path": "/api/compute-migrations/v1/migrations/[UUID]/approveExecution",
+  "body": {
+    "additional_feedback": "Go ahead."
+  }
+}

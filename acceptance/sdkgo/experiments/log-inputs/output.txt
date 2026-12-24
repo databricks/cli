@@ -1,0 +1,48 @@
+
+>>> [CLI] experiments log-inputs --json "{
+  \"run_id\":\"[HEX_ID]\",
+  \"datasets\":[{\"dataset\":{
+    \"name\":\"samples\",\"digest\":\"abcd1234\",
+    \"source_type\":\"local\",\"source\":\"data.csv\"
+  }}]
+}"
+
+>>> [CLI] experiments get-run "[HEX_ID]" | dataset_input_fields
+[
+  {
+    "dataset": {
+      "digest": "abcd1234",
+      "name": "samples",
+      "source": "data.csv",
+      "source_type": "local"
+    }
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/log-inputs",
+  "body": {
+    "datasets": [
+      {
+        "dataset": {
+          "digest": "abcd1234",
+          "name": "samples",
+          "source": "data.csv",
+          "source_type": "local"
+        }
+      }
+    ],
+    "run_id": "[HEX_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/runs/get",
+  "q": {
+    "run_id": "[HEX_ID]"
+  }
+}
