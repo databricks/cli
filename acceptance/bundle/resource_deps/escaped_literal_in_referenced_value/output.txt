@@ -1,0 +1,43 @@
+
+=== The plan resolves the reference, then lists the literal it put in as a reference still to resolve (vars)
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.jobs.b
+{
+  "depends_on": [
+    {
+      "node": "resources.jobs.a",
+      "label": "${resources.jobs.a.description}"
+    }
+  ],
+  "action": "create",
+  "new_state": {
+    "value": {
+      "deployment": {
+        "kind": "BUNDLE",
+        "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/escaped-literal-in-referenced-value/default/state/metadata.json"
+      },
+      "description": "like a: run with ${param}",
+      "edit_mode": "UI_LOCKED",
+      "format": "MULTI_TASK",
+      "max_concurrent_runs": 1,
+      "name": "b",
+      "queue": {
+        "enabled": true
+      }
+    },
+    "vars": {
+      "description": "like a: run with ${param}"
+    }
+  }
+}
+
+=== Deploy fails on the literal
+
+>>> musterr [CLI] bundle deploy
+Bundle "escaped-literal-in-referenced-value" path: /Workspace/Users/[USERNAME]/.bundle/escaped-literal-in-referenced-value/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/escaped-literal-in-referenced-value/default/files...
+Created jobs.a
+Error: cannot create resources.jobs.b: cannot resolve "${param}": internal error: param: missing entry in the plan
+
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed

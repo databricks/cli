@@ -1,0 +1,5 @@
+title "The plan resolves the reference, then lists the literal it put in as a reference still to resolve (vars)"
+trace $CLI bundle plan -o json | plan_filter.py resources.jobs.b
+
+title "Deploy fails on the literal"
+trace musterr $CLI bundle deploy

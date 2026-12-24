@@ -1,0 +1,2 @@
+Badness = "A string that embeds a reference to a field whose value holds an escaped literal ($${param}) passes validate and plan, then fails at deploy with an internal error: the literal ${param} put in for the reference is read as another reference. Job b should be created with the description 'like a: run with ${param}', as a reference that is the whole value is resolved."
+RecordRequests = false
