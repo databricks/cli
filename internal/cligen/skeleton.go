@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -13,12 +14,18 @@ import (
 // request body because only the service sets them.
 const skeletonOutputOnlyFile = "cmd/root/skeleton_output_only.go"
 
+// outputOnlyDescription matches a description that starts by marking its field
+// output-only ("Output only.", "[Output-Only]"), but not one such as "Output-only
+// fields are ignored.", which describes a field the caller sets.
+var outputOnlyDescription = regexp.MustCompile(`(?i)^(output[- ]only\.|\[output[- ]only\])`)
+
 // isSkeletonOutputOnly reports whether only the service sets a field. Some fields
 // lack the OUTPUT_ONLY behavior but say so in their description, such as the
-// resource name of most postgres types.
+// resource name of most postgres types and the *_set flags of notification
+// destination configs.
 func isSkeletonOutputOnly(field *clijson.SchemaFieldJSON) bool {
 	return slices.Contains(field.Behaviors, "OUTPUT_ONLY") ||
-		strings.HasPrefix(strings.TrimSpace(field.Description), "Output only.")
+		outputOnlyDescription.MatchString(strings.TrimSpace(field.Description))
 }
 
 // renderSkeletonOutputOnly returns the source of skeletonOutputOnlyFile: for each

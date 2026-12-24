@@ -107,6 +107,9 @@ json.tasks[0].for_each_task.task.task_key = "";
 >>> [CLI] postgres create-branch --generate-skeleton=full | jq -c keys
 ["spec"]
 
+>>> [CLI] notification-destinations create --generate-skeleton=full | jq -c .config.generic_webhook
+{"password":"","url":"","username":""}
+
 === No requests were made
 
 >>> test ! -s "[OUTPUT_DIR]/out.requests.txt"

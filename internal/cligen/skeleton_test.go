@@ -84,6 +84,8 @@ func TestRenderSkeletonOutputOnlyListsOutputOnlyFields(t *testing.T) {
 			"id":          {Behaviors: []string{"IDENTIFIER", "OUTPUT_ONLY"}},
 			"comment":     {},
 			"path":        {Description: "Output only. The full resource path of the widget."},
+			"secret_set":  {Description: "[Output-Only] Whether the secret is set."},
+			"kind":        {Description: "[Output-only] The kind of the widget."},
 		}},
 		"testpkg.CreateWidgetRequest": {Fields: map[string]*clijson.SchemaFieldJSON{
 			"widget": {Description: "Output-only fields are ignored."},
@@ -95,7 +97,7 @@ func TestRenderSkeletonOutputOnlyListsOutputOnlyFields(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Contains(t, string(src), "package root\n")
-	assert.Contains(t, string(src), `"testpkg.Widget": {"id", "path", "update_time"},`)
+	assert.Contains(t, string(src), `"testpkg.Widget": {"id", "kind", "path", "secret_set", "update_time"},`)
 	assert.NotContains(t, string(src), "testpkg.Settable")
 	assert.NotContains(t, string(src), "testpkg.CreateWidgetRequest")
 }
