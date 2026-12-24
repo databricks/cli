@@ -248,7 +248,8 @@ func (b *DeploymentBundle) calculateBindPlan(ctx context.Context, client *databr
 	return plan, nil
 }
 
-// setNewStateField sets field of the entry's new state, which the apply deploys and saves.
+// setNewStateField sets field of the state-only entry's new state, which RecordState saves at apply
+// without a backend call.
 func (b *DeploymentBundle) setNewStateField(entry *deployplan.PlanEntry, resourceKey, field string, value any) error {
 	adapter, err := b.getAdapterForKey(resourceKey)
 	if err != nil {
