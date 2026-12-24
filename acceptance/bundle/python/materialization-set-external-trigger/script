@@ -3,6 +3,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
+unset PYTHONDONTWRITEBYTECODE
+export PYTHONPYCACHEPREFIX="$PWD/.databricks/pycache"
+
 title "Python typed and dict declarations preserve external triggers through validation and create"
 trace uv run $UV_ARGS -q $CLI bundle validate -o json | jq '.resources.materialization_sets.set1'
 trace uv run $UV_ARGS -q $CLI bundle deploy
