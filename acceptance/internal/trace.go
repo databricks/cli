@@ -469,7 +469,9 @@ func escapeHeader(c byte) string {
 	case '\n':
 		return `"$'\n'"`
 	default:
-		return string(c)
+		// string(c) would encode the byte as a rune, which turns each byte of a UTF-8
+		// character into a character of its own.
+		return string([]byte{c})
 	}
 }
 
