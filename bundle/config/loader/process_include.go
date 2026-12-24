@@ -37,25 +37,25 @@ func checkFileFormat(filePath string, resources func() []config.FileResource) di
 
 // definedResources returns the resources defined in the resources block, and in target blocks.
 func definedResources(configRoot *config.Root) []config.FileResource {
-	var resources []config.FileResource
-	add := func(path *structpath.PathNode, group, name string) {
-		resources = append(resources, config.FileResource{Group: group, Name: name, Path: path, Locations: configRoot.GetLocationsOfExact(path)})
-	}
-	configRoot.Resources.IterateAllResources(func(group, name string, _ config.ConfigResource) bool {
-		add(structpath.NewPath(nil, "resources", group, name), group, name)
-		return true
-	})
+	resources := resourcesUnder(configRoot, nil, &configRoot.Resources)
 	for _, target := range slices.Sorted(maps.Keys(configRoot.Targets)) {
 		t := configRoot.Targets[target]
 		if t == nil || t.Resources == nil {
 			continue
 		}
-		t.Resources.IterateAllResources(func(group, name string, _ config.ConfigResource) bool {
-			add(structpath.NewPath(nil, "targets", target, "resources", group, name), group, name)
-			return true
-		})
+		resources = append(resources, resourcesUnder(configRoot, structpath.NewPath(nil, "targets", target), t.Resources)...)
 	}
 	return resources
+}
+
+func resourcesUnder(configRoot *config.Root, prefix *structpath.PathNode, r *config.Resources) []config.FileResource {
+	var out []config.FileResource
+	r.IterateAllResources(func(group, name string, _ config.ConfigResource) bool {
+		path := structpath.NewPath(prefix, "resources", group, name)
+		out = append(out, config.FileResource{Group: group, Name: name, Path: path, Locations: configRoot.GetLocationsOfExact(path)})
+		return true
+	})
+	return out
 }
 
 func validateSingleResourceDefined(defined []config.FileResource, ext, typ string) diag.Diagnostics {

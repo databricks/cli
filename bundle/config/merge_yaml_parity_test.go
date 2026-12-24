@@ -164,3 +164,62 @@ func TestMergeYAMLParity(t *testing.T) {
 	}
 	t.Logf("%d bundles", n)
 }
+
+// TestMergeYAMLParityCases merges files that set the same values in different ways.
+func TestMergeYAMLParityCases(t *testing.T) {
+	root := `bundle:
+  name: base
+  git:
+    branch: main
+workspace:
+  root_path: /base
+variables:
+  n:
+    default: 1
+  c:
+    type: complex
+    default: {a: 1}
+resources:
+  jobs:
+    a: &job
+      name: a
+      max_concurrent_runs: ${var.n}
+      tags: {x: "1"}
+      tasks:
+        - task_key: t1
+    nulljob:
+permissions:
+  - level: CAN_VIEW
+    user_name: u
+`
+	cases := map[string][]string{
+		"scalars":         {"bundle:\n  name: other\n  git:\n    branch: \"\"\nworkspace:\n  root_path: \"\"\n"},
+		"nulls":           {"resources:\n", "resources: null\nbundle:\n", "resources:\n  jobs:\n    a:\n    nulljob:\n      name: n\n"},
+		"conflict":        {"resources:\n  jobs:\n    a:\n      max_concurrent_runs: 3\n"},
+		"map over string": {"resources: x\n"},
+		"string over map": {"bundle: {name: 5}\n", "variables:\n  c:\n    default: [1, 2]\n"},
+		"dropped":         {"resources:\n  jobs:\n    a:\n      timeout_seconds: abc\n      max_concurrent_runs: [1]\n      name: {x: 1}\n"},
+		"unknown fields":  {"resources:\n  jobs:\n    b:\n      zzz: 1\n      name: b\n      aaa: 2\nbundle:\n  yyy: 1\n", "bundle:\n  xxx: 1\nresources:\n  jobs:\n    b:\n      bbb: 1\n"},
+		"anchors":         {"x-common: &c\n  name: common\n  tags: {y: \"2\"}\nresources:\n  jobs:\n    a:\n      <<: *c\n    d:\n      <<: *c\n      name: d\n"},
+		"sequences":       {"permissions:\n  - level: CAN_MANAGE\n    group_name: g\ninclude:\n  - other.yml\nresources:\n  jobs:\n    a:\n      tasks:\n        - task_key: t2\n"},
+		"empty":           {"", "# only a comment\n", "{}\n"},
+		"empty maps":      {"resources:\n  jobs:\n    a:\n      tags: {}\n      tasks: []\n", "resources:\n  jobs:\n    a:\n      tags: {}\n"},
+		"targets":         {"targets:\n  dev:\n    variables:\n      n: 2\n    resources:\n      jobs:\n        a:\n          name: dev\n", "targets:\n  dev:\n    mode: development\n    variables:\n      c:\n        a: 2\n  prod:\n"},
+		"zeros":           {"resources:\n  jobs:\n    a:\n      max_concurrent_runs: 0\n      tags: null\n      queue:\n        enabled: false\n"},
+	}
+	for name, files := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			var docs []structvar.YAMLDocument
+			for i, content := range append([]string{root}, files...) {
+				path := filepath.Join(dir, fmt.Sprintf("f%d.yml", i))
+				require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+				doc := parseForMerge(t, path)
+				require.NotNil(t, doc)
+				docs = append(docs, *doc)
+			}
+			checkParity(t, docs)
+			checkParity(t, append(slices.Clone(docs), docs...))
+		})
+	}
+}

@@ -177,6 +177,7 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 
 // loadOneByOne loads the included files one by one and merges them into the configuration.
 func loadOneByOne(ctx context.Context, b *bundle.Bundle, out []*processInclude) diag.Diagnostics {
+	// Load all included files first and merge them into the configuration at once.
 	// Merging them one by one would convert the whole accumulated configuration per
 	// file, making load quadratic in the number of included files.
 	var roots []*config.Root

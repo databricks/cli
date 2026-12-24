@@ -207,7 +207,7 @@ func (m *yamlMerger) prepareChild(dst View, t, ct reflect.Type, k string, parts 
 
 	// Decode each value as a document holding only it: a value that cannot be decoded
 	// is absent, and so is a written zero that the type cannot record.
-	present := []View{}
+	var present []View
 	if dst.IsValid() {
 		present = append(present, dst)
 	}
@@ -225,15 +225,20 @@ func (m *yamlMerger) prepareChild(dst View, t, ct reflect.Type, k string, parts 
 		present = append(present, v)
 	}
 
-	// Merging one by one cannot fail if every two of the values can be merged.
-	for i := range present {
-		for j := i + 1; j < len(present); j++ {
-			if CheckMerge(present[i], present[j]) != nil {
-				return c, false, nil
+	return c, pairwiseMergeable(present), nil
+}
+
+// pairwiseMergeable reports whether every two of the values can be merged, so that
+// merging them one by one, in any order, cannot fail.
+func pairwiseMergeable(values []View) bool {
+	for i := range values {
+		for j := i + 1; j < len(values); j++ {
+			if CheckMerge(values[i], values[j]) != nil {
+				return false
 			}
 		}
 	}
-	return c, true, nil
+	return true
 }
 
 // apply merges the plan into dst (settable), a map value at path with locations locs,
