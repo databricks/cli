@@ -310,6 +310,8 @@ type FakeWorkspace struct {
 	Monitors              map[string]catalog.MonitorInfo
 	MonitorPendingReads   map[string]int
 	DataQualityMonitors   map[string]dataquality.Monitor
+	monitorRefreshes      map[string]map[int64]dataquality.Refresh
+	lastRefreshID         int64
 	Sandboxes             map[string]sandbox.Sandbox
 	Apps                  map[string]apps.App
 	Schemas               map[string]catalog.SchemaInfo
@@ -484,6 +486,8 @@ type FakeWorkspace struct {
 	Repos map[string]workspace.RepoInfo
 
 	DatabaseInstances    map[string]database.DatabaseInstance
+	databaseRoles        map[string]map[string]database.DatabaseInstanceRole
+	DatabaseTables       map[string]database.DatabaseTable
 	DatabaseCatalogs     map[string]database.DatabaseCatalog
 	SyncedDatabaseTables map[string]database.SyncedDatabaseTable
 
@@ -903,6 +907,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Monitors:            map[string]catalog.MonitorInfo{},
 		MonitorPendingReads: map[string]int{},
 		DataQualityMonitors: map[string]dataquality.Monitor{},
+		monitorRefreshes:    map[string]map[int64]dataquality.Refresh{},
 		Sandboxes:           map[string]sandbox.Sandbox{},
 		Apps:                map[string]apps.App{},
 		Catalogs:            map[string]catalog.CatalogInfo{},
@@ -977,6 +982,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		RestrictedSharingGroups:   map[string]bool{},
 		CustomAppIntegrations:     map[string]oauth2.GetCustomAppIntegrationOutput{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
+		databaseRoles:             map[string]map[string]database.DatabaseInstanceRole{},
+		DatabaseTables:            map[string]database.DatabaseTable{},
 		DatabaseCatalogs:          map[string]database.DatabaseCatalog{},
 		SyncedDatabaseTables:      map[string]database.SyncedDatabaseTable{},
 		PostgresProjects:          map[string]postgres.Project{},
