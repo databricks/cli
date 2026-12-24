@@ -82,20 +82,15 @@ Input as JSON Lines, one object per line:
 {"id": 2, "name": "bob"}
 ```
 
-Read from stdin with `--path -`:
-
-```sh
-cat events.jsonl | databricks zerobus ingest main.default.events --path - -p SERVICE_PRINCIPAL
-```
-
-Or omit both flags and pipe to the command. Without `--records` or `--path`,
-the command reads stdin until EOF:
+To read records from stdin, omit both `--records` and `--path`.
+The command reads stdin until EOF:
 
 ```sh
 cat events.jsonl | databricks zerobus ingest main.default.events -p SERVICE_PRINCIPAL
 ```
 
 `--path` takes one file; folders are not supported yet.
+Use `--path ./- --format json` to read a file named `-`.
 With `--path`, the format is inferred from the `.json`, `.jsonl` or `.ndjson`
 extension. Inline records and stdin use JSON. For another extension, set
 `--format json` (the only supported value):
