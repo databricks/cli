@@ -770,7 +770,7 @@ func checkEndpoint(endpoint, profileName string) (string, error) {
 // rejectFolder runs before the format check, so a folder gets this error and
 // not one about its missing extension. Other Stat errors are left to openInput.
 func rejectFolder(path string) error {
-	if path == "" || path == "-" {
+	if path == "" {
 		return nil
 	}
 	if info, err := os.Stat(path); err == nil && info.IsDir() {
