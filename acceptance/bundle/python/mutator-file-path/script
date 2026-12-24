@@ -8,11 +8,33 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The mutator's change is kept, and so is the content read from file_path.
+show_resource() {
+    case $1 in
+        dashboard) jq -c '.resources.dashboards.my_dashboard | {display_name, serialized_dashboard_length: (.serialized_dashboard | length)}' ;;
+        genie_space) jq -c '.resources.genie_spaces.my_genie_space | {title, description, serialized_space_length: (.serialized_space | length)}' ;;
+        alert) jq -c '.resources.alerts.my_alert | {display_name, parent_path, query_text, custom_description}' ;;
+    esac
+}
+
 for dir in dashboard genie_space alert; do
     title "Python mutator changes the $dir loaded from file_path"
     cp requirements-latest.txt $dir/
     cd $dir
     envsubst < databricks.yml.tmpl > databricks.yml
-    trace musterr uv run $UV_ARGS -q $CLI bundle deploy
+    trace uv run $UV_ARGS -q $CLI bundle deploy
+    trace uv run $UV_ARGS -q $CLI bundle validate -o json | show_resource $dir
     cd ..
 done
+
+title "Python mutator edits the content of a dashboard loaded from file_path"
+cp requirements-latest.txt dashboard_edits/
+cd dashboard_edits
+envsubst < databricks.yml.tmpl > databricks.yml
+for edit in string switch; do
+    trace MUTATOR_EDIT=$edit uv run $UV_ARGS -q $CLI bundle validate -o json | jq -c '.resources.dashboards.my_dashboard | {file_path, serialized_dashboard}'
+done
+for edit in list switch_keep_content; do
+    trace MUTATOR_EDIT=$edit musterr uv run $UV_ARGS -q $CLI bundle validate
+done
+cd ..

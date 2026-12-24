@@ -117,7 +117,7 @@ func newSCIMResource(resourceType, id string, body []byte) (scimResource, *Respo
 func (s *FakeWorkspace) SCIMCreate(resourceType string, req Request) Response {
 	defer s.LockUnlock()()
 
-	resource, errResponse := newSCIMResource(resourceType, strconv.FormatInt(nextID(), 10), req.Body)
+	resource, errResponse := newSCIMResource(resourceType, strconv.FormatInt(s.nextID(), 10), req.Body)
 	if errResponse != nil {
 		return *errResponse
 	}
@@ -132,7 +132,7 @@ func (s *FakeWorkspace) SCIMCreate(resourceType string, req Request) Response {
 			resource["entitlements"] = []any{map[string]any{"value": "workspace-access"}}
 		}
 		if _, ok := resource["applicationId"]; !ok {
-			resource["applicationId"] = nextUUID()
+			resource["applicationId"] = s.nextUUID()
 		}
 	}
 	s.scimResources(resourceType)[resource["id"].(string)] = resource

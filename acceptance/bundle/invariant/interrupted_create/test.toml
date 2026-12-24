@@ -1,5 +1,8 @@
 # The fault and the workspace snapshot need the fake server, so this suite runs locally only.
 Cloud = false
+# Fault mode: the suite fails requests itself, and its steps come from the reference deploy's
+# requests, which a retried fault would change.
+FaultInjection = false
 
 
 # Exclusions name the configs and the subtests (SUBTEST, <node>/<step>/<before|after>) where the
@@ -95,7 +98,6 @@ EnvMatrixExclude.create_not_recorded_jobs = [
   "INPUT_CONFIG=job_cross_resource_ref.yml.tmpl",
   "INPUT_CONFIG=job_escaped_refs.yml.tmpl",
   "INPUT_CONFIG=job_permission_ref.yml.tmpl",
-  "INPUT_CONFIG=job_pydabs_1000_tasks.yml.tmpl",
   "INPUT_CONFIG=job_pydabs_10_tasks.yml.tmpl",
   "INPUT_CONFIG=job_run.yml.tmpl",
   "INPUT_CONFIG=job_run_job_ref.yml.tmpl",

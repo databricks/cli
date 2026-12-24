@@ -1048,7 +1048,8 @@ func TestStartBackgroundInstall_CopiesFiles(t *testing.T) {
 	require.NotNil(t, ch)
 
 	// Drain the channel to avoid goroutine leak (npm ci will fail on fake data)
-	<-ch
+	installErr := <-ch
+	t.Logf("background install: %v", installErr)
 
 	// package.json should be written with template substitution
 	got, err := os.ReadFile(filepath.Join(destDir, "package.json"))
@@ -1079,7 +1080,9 @@ func TestStartBackgroundInstall_CopiesFileDeps(t *testing.T) {
 	m := pkgmanager.Manager{Name: "npm", LockfileNames: []string{"package-lock.json"}}
 	ch := startBackgroundInstall(t.Context(), srcDir, destDir, "test-app", m)
 	require.NotNil(t, ch)
-	<-ch
+	// The test checks the copied files; npm's result depends on its version.
+	installErr := <-ch
+	t.Logf("background install: %v", installErr)
 
 	// The file: dep tarball should be copied to destDir
 	copied, err := os.ReadFile(filepath.Join(destDir, "my-pkg-1.0.0.tgz"))
@@ -1101,7 +1104,9 @@ func TestStartBackgroundInstall_TemplateSubstitution(t *testing.T) {
 	m := pkgmanager.Manager{Name: "npm", LockfileNames: []string{"package-lock.json"}}
 	ch := startBackgroundInstall(t.Context(), srcDir, destDir, "cool-project", m)
 	require.NotNil(t, ch)
-	<-ch
+	// The test checks the copied files; npm's result depends on its version.
+	installErr := <-ch
+	t.Logf("background install: %v", installErr)
 
 	got, err := os.ReadFile(filepath.Join(destDir, "package.json"))
 	require.NoError(t, err)

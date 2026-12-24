@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
@@ -52,12 +53,18 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 	// specified.
 	allowedInYAML := []string{"warehouse_id", "display_name", "file_path", "permissions", "lifecycle"}
 
+	// Fields the bundle sets on an alert after its file is loaded: the default
+	// parent_path and the bundle's run_as.
+	setAfterLoad := []string{"parent_path", "run_as"}
+
+alerts:
 	for alertKey, alert := range b.Config.Resources.Alerts {
 		if alert.FilePath == "" {
 			continue
 		}
 
-		alertV, err := dyn.GetByPath(b.Config.Value(), dyn.NewPath(dyn.Key("resources"), dyn.Key("alerts"), dyn.Key(alertKey)))
+		alertPath := dyn.NewPath(dyn.Key("resources"), dyn.Key("alerts"), dyn.Key(alertKey))
+		alertV, err := dyn.GetByPath(b.Config.Value(), alertPath)
 		if err != nil {
 			return diag.FromErr(err)
 		}
@@ -68,6 +75,7 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 			return diag.FromErr(fmt.Errorf("internal error: alert value is not a map, got %s", alertV.Kind()))
 		}
 
+		loaded, wasLoaded := b.ResourceFileLoaded(alertPath.String())
 		for _, p := range m.Pairs() {
 			k := p.Key.MustString()
 			v := p.Value
@@ -76,8 +84,31 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 				continue
 			}
 
+			// The bundle sets these after the load, so they don't make a loaded
+			// alert keep its old content; a new load keeps them (see below).
+			if wasLoaded && slices.Contains(setAfterLoad, k) {
+				continue
+			}
+
 			if v.Kind() == dyn.KindNil || v.Kind() == dyn.KindInvalid {
 				continue
+			}
+
+			// A Python mutator updated this alert after an earlier pass loaded it:
+			// keep the fields loaded from the file and the mutator's changes to them.
+			// Alerts with all these fields unset are loaded again, as on the first pass.
+			if wasLoaded {
+				if loaded == alert.FilePath {
+					continue alerts
+				}
+				return diag.Diagnostics{{
+					ID:        diag.ID(""),
+					Severity:  diag.Error,
+					Summary:   FilePathChangedSummary(loaded, alert.FilePath, "the fields loaded from it, such as "+k),
+					Detail:    "",
+					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
+					Locations: alertV.Get("file_path").Locations(),
+				}}
 			}
 
 			return diag.Diagnostics{
@@ -184,11 +215,46 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 			ForceSendFields: dbalertFromFile.ForceSendFields,
 		}
 
+		// Keep the parent_path and run_as the bundle set after an earlier load, unless
+		// the file sets them. On the first load these are unset: the check above rejects
+		// them in the YAML. After a switch to another file, values the old file set are
+		// kept too, as nothing records where they came from.
+		if newAlert.ParentPath == "" {
+			newAlert.ParentPath = alert.ParentPath
+		}
+		if newAlert.RunAs == nil {
+			newAlert.RunAs = alert.RunAs
+		}
+		// The schedule comes from the file. A load after a Python mutator, of a file loaded
+		// before or of an alert the mutator moved to a file, runs after ApplyPresets, so
+		// apply the pause preset here. On the first load, ApplyPresets keeps the status.
+		ApplyAlertTriggerPauseStatus(&newAlert, b.Config.Presets.TriggerPauseStatus)
+
 		// write values from the file to the alert.
 		b.Config.Resources.Alerts[alertKey].AlertV2 = newAlert
+		b.MarkResourceFileLoaded(alertPath.String(), alert.FilePath)
 	}
 
 	return nil
+}
+
+// ApplyAlertTriggerPauseStatus sets the pause status of the alert's schedule from
+// presets.trigger_pause_status, unless the alert has no schedule or sets it already.
+func ApplyAlertTriggerPauseStatus(a *sql.AlertV2, triggerPauseStatus string) {
+	if triggerPauseStatus == "" || a.Schedule.QuartzCronSchedule == "" || a.Schedule.PauseStatus != "" {
+		return
+	}
+	a.Schedule.PauseStatus = sql.SchedulePauseStatusPaused
+	if triggerPauseStatus == config.Unpaused {
+		a.Schedule.PauseStatus = sql.SchedulePauseStatusUnpaused
+	}
+}
+
+// FilePathChangedSummary is the error for a file_path that a Python mutator
+// changed while keeping content loaded from the old file: that content may be
+// the old file's or the mutator's own, so the CLI doesn't pick one.
+func FilePathChangedSummary(loaded, filePath, unset string) string {
+	return fmt.Sprintf("file_path changed from %s to %s after the content was loaded; to load the new file, also unset %s", loaded, filePath, unset)
 }
 
 // joinAlertFileLines returns an alert file field that is set either as text or

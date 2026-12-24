@@ -114,7 +114,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 	if recordsHistory != nil {
 		b.StateDB.SetHistoryMarker(*recordsHistory)
 	}
-	if err := b.StateDB.UpgradeToWrite(); err != nil {
+	if err := b.StateDB.UpgradeToWrite(ctx); err != nil {
 		os.Remove(tmpStatePath)
 		return nil, err
 	}
@@ -214,7 +214,7 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 			os.Remove(tmpStatePath)
 			return nil, err
 		}
-		if err := b.StateDB.UpgradeToWrite(); err != nil {
+		if err := b.StateDB.UpgradeToWrite(ctx); err != nil {
 			os.Remove(tmpStatePath)
 			return nil, err
 		}
@@ -298,7 +298,7 @@ func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey st
 	if recordsHistory != nil {
 		b.StateDB.SetHistoryMarker(*recordsHistory)
 	}
-	if err := b.StateDB.UpgradeToWrite(); err != nil {
+	if err := b.StateDB.UpgradeToWrite(ctx); err != nil {
 		return nil, err
 	}
 

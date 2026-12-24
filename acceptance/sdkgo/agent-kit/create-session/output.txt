@@ -1,0 +1,80 @@
+
+>>> [CLI] agent-kit create-session "session-stores/support" --session-id chat \
+    --json '{"actor_id":"alice","metadata":{"language":"en"}}'
+{
+  "actor_id": "alice",
+  "create_time": "[TIMESTAMP]",
+  "last_activity_time": "[TIMESTAMP]",
+  "metadata": {
+    "language": "en"
+  },
+  "name": "session-stores/support/sessions/chat",
+  "root_session_id": "chat",
+  "session_id": "chat",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> [CLI] agent-kit create-session "session-stores/support" alice --parent-session-id chat
+{
+  "actor_id": "alice",
+  "create_time": "[TIMESTAMP]",
+  "last_activity_time": "[TIMESTAMP]",
+  "name": "session-stores/support/sessions/[UUID]",
+  "parent_session_id": "chat",
+  "root_session_id": "chat",
+  "session_id": "[UUID]",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== A child must have the same actor as its parent
+
+>>> musterr [CLI] agent-kit create-session "session-stores/support" bob --parent-session-id chat
+Error: A child session must use its parent's actor_id.
+
+=== Duplicate session ID
+
+>>> musterr [CLI] agent-kit create-session "session-stores/support" alice --session-id chat
+Error: session-stores/support/sessions/chat already exists.
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions",
+  "q": {
+    "session_id": "chat"
+  },
+  "body": {
+    "actor_id": "alice",
+    "metadata": {
+      "language": "en"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions",
+  "body": {
+    "actor_id": "alice",
+    "parent_session_id": "chat"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions",
+  "body": {
+    "actor_id": "bob",
+    "parent_session_id": "chat"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions",
+  "q": {
+    "session_id": "chat"
+  },
+  "body": {
+    "actor_id": "alice"
+  }
+}

@@ -36,7 +36,7 @@ func (s *FakeWorkspace) ExternalLocationsCreate(req Request) Response {
 		Fallback:          createRequest.Fallback,
 		EncryptionDetails: createRequest.EncryptionDetails,
 		FileEventQueue:    createRequest.FileEventQueue,
-		CreatedAt:         nowMilli(),
+		CreatedAt:         s.nowMilli(),
 		CreatedBy:         s.CurrentUser().UserName,
 		UpdatedBy:         s.CurrentUser().UserName,
 		MetastoreId:       TestMetastore.MetastoreId,
@@ -96,7 +96,7 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 		name = updateRequest.NewName
 	}
 
-	existing.UpdatedAt = nowMilli()
+	existing.UpdatedAt = s.nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
 
 	s.ExternalLocations[name] = existing
