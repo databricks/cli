@@ -720,7 +720,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		return nil, err
 	}
 
-	plan, err := b.makePlan(ctx, configRoot, &b.StateDB.Data)
+	plan, err := b.makePlan(ctx, configRoot, &b.StateDB.Data, false)
 	if err != nil {
 		return nil, fmt.Errorf("reading config: %w", err)
 	}
@@ -2467,10 +2467,8 @@ func resolveStateRefs(ctx context.Context, sv *structvar.StructVar, lookup refer
 	return resolved, nil
 }
 
-// buildPlannedState builds the typed state of a resource from its input config, with the references it
-// still holds. makePlan and the restore of a saved plan's sensitive fields both call it, so a deploy
-// from a saved plan builds the values the same way a plain deploy does.
-func buildPlannedState(adapter *dresources.Adapter, resourceKey string, inputConfig any, root *config.Root) (*structvar.StructVar, error) {
+// buildPlannedStateForGraph prepares the typed state and references needed to build a dependency graph.
+func buildPlannedStateForGraph(adapter *dresources.Adapter, resourceKey string, inputConfig any, root *config.Root) (*structvar.StructVar, error) {
 	inputStructVar, err := adapter.PrepareInputConfig(inputConfig, resourceKey)
 	if err != nil {
 		return nil, err
@@ -2489,6 +2487,17 @@ func buildPlannedState(adapter *dresources.Adapter, resourceKey string, inputCon
 		return nil, fmt.Errorf("failed to read references from config for %s: %w", resourceKey, err)
 	}
 	maps.Copy(refs, inputStructVar.Refs)
+	return &structvar.StructVar{Value: newStateConfig, Refs: refs}, nil
+}
+
+// buildPlannedState builds the typed state of a resource from its input config, with the references it
+// still holds. makePlan and the restore of a saved plan's sensitive fields both call it, so a deploy
+// from a saved plan builds the values the same way a plain deploy does.
+func buildPlannedState(adapter *dresources.Adapter, resourceKey string, inputConfig any, root *config.Root) (*structvar.StructVar, error) {
+	state, err := buildPlannedStateForGraph(adapter, resourceKey, inputConfig, root)
+	if err != nil {
+		return nil, err
+	}
 
 	// A sensitive field is checked before unescaping. An escaped "$${...}" is a literal, but an
 	// unescaped reference without a recorded ref would be sent as it is. The value is left out of
@@ -2498,11 +2507,11 @@ func buildPlannedState(adapter *dresources.Adapter, resourceKey string, inputCon
 		return nil, err
 	}
 	for _, path := range paths {
-		raw, err := structaccess.Get(newStateConfig, path)
+		raw, err := structaccess.Get(state.Value, path)
 		if err != nil {
 			continue
 		}
-		if s, _ := raw.(string); dynvar.ContainsVariableReference(s) && refs[path.String()] == "" {
+		if s, _ := raw.(string); dynvar.ContainsVariableReference(s) && state.Refs[path.String()] == "" {
 			return nil, fmt.Errorf("sensitive field %s of %s holds a reference that is not resolved", path, resourceKey)
 		}
 	}
@@ -2513,14 +2522,16 @@ func buildPlannedState(adapter *dresources.Adapter, resourceKey string, inputCon
 	// This runs on the typed state rather than the dynamic config so that
 	// extractReferences above still sees the escaped form and does not mistake
 	// these placeholders for bundle references.
-	if err := unescapeRefs(newStateConfig); err != nil {
+	if err := unescapeRefs(state.Value); err != nil {
 		return nil, err
 	}
 
-	return &structvar.StructVar{Value: newStateConfig, Refs: refs}, nil
+	return state, nil
 }
 
-func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root, db *dstate.Database) (*deployplan.Plan, error) {
+// makePlan builds the plan of configRoot against db. With graphOnly, for PlanOffline, each entry has
+// only DependsOn: it skips the new state, which only deploy reads and which costs most of the time.
+func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root, db *dstate.Database, graphOnly bool) (*deployplan.Plan, error) {
 	p := deployplan.NewPlanDirect()
 
 	// Copy state metadata to plan for validation during apply
@@ -2566,6 +2577,11 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 	}
 
 	slices.Sort(nodes)
+	// The graph needs references, while full-state checks and unescaping are for deploy.
+	buildState := buildPlannedState
+	if graphOnly {
+		buildState = buildPlannedStateForGraph
+	}
 	for _, node := range nodes {
 		delete(existingKeys, node)
 
@@ -2587,7 +2603,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			return nil, fmt.Errorf("%s: %w", prefix, err)
 		}
 
-		state, err := buildPlannedState(adapter, node, inputConfig, configRoot)
+		state, err := buildState(adapter, node, inputConfig, configRoot)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", prefix, err)
 		}
@@ -2661,6 +2677,11 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			}
 			return strings.Compare(a.Label, b.Label)
 		})
+
+		if graphOnly {
+			p.Plan[node] = &deployplan.PlanEntry{DependsOn: dependsOn}
+			continue
+		}
 
 		// Store an unredacted copy in the cache so Apply can deploy with the
 		// actual values. newStateConfig is serialized into the plan and redacted there.
