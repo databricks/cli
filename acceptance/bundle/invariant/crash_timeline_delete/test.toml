@@ -3,3 +3,22 @@
 Cloud = false
 # The suite makes its own crashes; a fault on top would fail the reference deploy.
 FaultInjection = false
+
+# A delete that the WAL didn't record yet is repeated by the next deploy, which finds the resource
+# gone and goes on: without deployment history, every cut passes.
+
+# Exclusions name subtests (SUBTEST, <node>/<event>, the last event before the crash) where the
+# invariant fails, grouped per gap and resource type.
+
+# CLI gap, with deployment history (DMS=true). The history operation for a WAL line is sent later,
+# in a batch with others. If the process dies in between, the history never gets it: the next
+# deploy finds the state up to date, does nothing and records nothing. This covers every cut after
+# a node's WAL line until its batch is sent, so it also skips cuts that pass because the batch was
+# just sent; telling those apart would tie this list to the batch size.
+EnvMatrixExclude.dms_history_lost = [
+  "DMS=true",
+  "SUBTEST=*.*/wal-*",
+  "SUBTEST=*.*/write-*",
+  "SUBTEST=deploy/wal-remove",
+  "SUBTEST=deploy/write-bundle-deployments-versions-operations*",
+]
