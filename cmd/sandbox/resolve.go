@@ -112,6 +112,28 @@ func checkCachedName(ctx context.Context, profile, name string, sb *sdk.Sandbox)
 	return fmt.Errorf("the local cache maps %q to sandbox %s, which %s — run `databricks sandbox list` to refresh the cache, or pass sandboxes/<id>", name, sandboxResourceID(sb), now)
 }
 
+// checkNameIsNotID returns an error when name, which resolved through the
+// cache to sb, is also the ID of another sandbox on the server. The cache
+// resolves names before IDs it hasn't seen, so the user may have meant that
+// other sandbox; delete can't guess which one.
+func checkNameIsNotID(ctx context.Context, api *sandboxAPI, name string, sb *sdk.Sandbox) error {
+	if name == sandboxResourceID(sb) {
+		return nil
+	}
+	if err := validateSandboxID(name); err != nil {
+		return nil //nolint:nilerr // a name that can't be an ID names only sb
+	}
+	_, err := api.get(ctx, name)
+	if err == nil {
+		return fmt.Errorf("%q is both the name of sandbox %s and the ID of another sandbox — pass sandboxes/<id> to say which one to delete", name, sandboxResourceID(sb))
+	}
+	if errors.Is(err, apierr.ErrNotFound) {
+		// No sandbox has this ID, so the name is the only match.
+		return nil
+	}
+	return fmt.Errorf("failed to check whether %q is also a sandbox ID: %w", name, err)
+}
+
 // defaultSandboxHint ends the errors for a missing or stale default sandbox.
 const defaultSandboxHint = "run `databricks sandbox create` to provision one, or `databricks sandbox default <id>` to set an existing sandbox as the default"
 

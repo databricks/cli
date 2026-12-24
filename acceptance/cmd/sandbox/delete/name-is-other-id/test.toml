@@ -1,1 +1,0 @@
-Badness = "sandbox delete resolves its argument as a cached name before treating it as an ID: when a cached sandbox is named after another sandbox's uncached ID, `delete sad-otter-5678 --auto-approve` destroys happy-panda-1234 (named sad-otter-5678) instead of sad-otter-5678; it should refuse the ambiguous argument and ask for sandboxes/<id>."

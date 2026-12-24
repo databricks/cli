@@ -1,6 +1,11 @@
 
 === Delete by the ID sad-otter-5678
-  ✓ Removed happy-panda-1234
+Error: "sad-otter-5678" is both the name of sandbox happy-panda-1234 and the ID of another sandbox — pass sandboxes/<id> to say which one to delete
 
 === Which sandboxes are left
+sandboxes/happy-panda-1234 sad-otter-5678
 sandboxes/sad-otter-5678 scratch
+
+=== Delete by the resource name
+  ✓ Removed sad-otter-5678
+sandboxes/happy-panda-1234 sad-otter-5678

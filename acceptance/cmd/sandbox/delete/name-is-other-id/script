@@ -6,7 +6,11 @@ MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/sandboxes?sandbox_id=sad-otter-5678 --
 $CLI sandbox status happy-panda-1234 > LOG.status
 
 title "Delete by the ID sad-otter-5678"
-$CLI sandbox delete sad-otter-5678 --auto-approve
+musterr $CLI sandbox delete sad-otter-5678 --auto-approve
 
 title "Which sandboxes are left"
+MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/sandboxes | sandbox_fields
+
+title "Delete by the resource name"
+$CLI sandbox delete sandboxes/sad-otter-5678 --auto-approve
 MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/sandboxes | sandbox_fields
