@@ -1,5 +1,3 @@
-
->>> [CLI] jobs list-runs --expand-tasks -o json
 [
   {
     "job_id": 42,

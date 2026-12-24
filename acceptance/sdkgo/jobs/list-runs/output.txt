@@ -36,11 +36,11 @@ Job ID  Run ID  Result State  URL
 
 === Only true filters go in the query
 
->>> [CLI] jobs list-runs --active-only --completed-only=false
+>>> [CLI] jobs list-runs --active-only --completed-only=false > LOG.active
 
->>> [CLI] jobs list-runs --active-only=false --completed-only
+>>> [CLI] jobs list-runs --active-only=false --completed-only > LOG.completed
 
->>> [CLI] jobs list-runs --active-only --active-only=false
+>>> [CLI] jobs list-runs --active-only --active-only=false > LOG.neither
 
 === Recorded requests
 

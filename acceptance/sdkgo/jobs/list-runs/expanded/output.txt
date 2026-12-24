@@ -1,4 +1,6 @@
 
+>>> [CLI] jobs list-runs --expand-tasks -o json &> out.tasks.[SDK].txt
+
 >>> print_requests.py --get //jobs/runs/list
 {
   "method": "GET",

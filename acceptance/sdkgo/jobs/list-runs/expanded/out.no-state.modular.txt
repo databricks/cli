@@ -1,4 +1,4 @@
 
->>> [CLI] jobs list-runs --expand-tasks
+>>> "[CLI] jobs list-runs --expand-tasks" 9>&2
 Job ID  Run ID  Result State  URL
 42      103                   https://workspace.test/#job/42/run/103

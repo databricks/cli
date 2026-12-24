@@ -1,5 +1,5 @@
 
->>> [CLI] jobs list-runs --active-only --completed-only
+>>> "[CLI] jobs list-runs --active-only --completed-only" 9>&2
 Job ID  Run ID  Result State  URL
 42      103     SUCCESS       https://workspace.test/#job/42/run/103
 42      102     FAILED        https://workspace.test/#job/42/run/102

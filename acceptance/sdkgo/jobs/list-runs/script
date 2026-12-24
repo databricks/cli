@@ -15,4 +15,4 @@ trace print_requests.py --get //jobs/runs/list
     if [ -f "$OUT_REQUESTS" ]; then
         trace print_requests.py --get //jobs/runs/list
     fi
-} &> out.conflict.$DATABRICKS_CLI_GO_SDK.txt
+} &> out.conflict.$DATABRICKS_CLI_GO_SDK.txt 9>&2
