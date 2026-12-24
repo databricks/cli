@@ -59,7 +59,7 @@ func (t *translateContext) rewriteLibraryPathWithFallback(ctx context.Context, p
 		base = "sync root"
 	}
 	relativeTo := "the file where it is defined"
-	if dir == t.b.BundleRootPath && !isYAMLLocation(v) {
+	if isPythonLocation(v) {
 		relativeTo = "the bundle root"
 	}
 	writtenSlash := filepath.ToSlash(written)
@@ -105,7 +105,7 @@ func matchLibraryPath(path string, glob bool) []string {
 }
 
 // writtenPath returns the directory that v is written relative to and the value as
-// written there. A value from a YAML file is relative to that file, and NormalizePaths
+// written there. A value from a configuration file is relative to that file, and NormalizePaths
 // made it relative to the bundle root. A value from Python code skips NormalizePaths and
 // is written relative to the bundle root. It returns false for a value with no file
 // location.
@@ -114,7 +114,7 @@ func (t *translateContext) writtenPath(v dyn.Value, value string) (string, strin
 	if err != nil {
 		return "", "", false
 	}
-	if !isYAMLLocation(v) {
+	if isPythonLocation(v) {
 		return t.b.BundleRootPath, filepath.FromSlash(value), true
 	}
 	dirRel, err := filepath.Rel(t.b.BundleRootPath, dir)
@@ -128,10 +128,10 @@ func (t *translateContext) writtenPath(v dyn.Value, value string) (string, strin
 	return dir, written, true
 }
 
-// isYAMLLocation reports whether v is defined in a YAML file, not by Python code.
-func isYAMLLocation(v dyn.Value) bool {
-	ext := filepath.Ext(v.Location().File)
-	return ext == ".yml" || ext == ".yaml"
+// isPythonLocation reports whether v is set by Python code. Values from configuration
+// files (YAML or JSON) go through NormalizePaths; values from Python code do not.
+func isPythonLocation(v dyn.Value) bool {
+	return filepath.Ext(v.Location().File) == ".py"
 }
 
 // displayPath returns path relative to the bundle root, with forward slashes.
