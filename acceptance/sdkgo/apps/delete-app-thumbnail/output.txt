@@ -1,0 +1,26 @@
+
+>>> [CLI] apps delete-app-thumbnail dashboard
+
+>>> musterr [CLI] apps delete-app-thumbnail missing
+Error: Not Found
+
+=== The app no longer has a thumbnail
+{
+  "thumbnail_url": null
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //apps
+{
+  "method": "DELETE",
+  "path": "/api/2.0/apps/dashboard/thumbnail"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/apps/missing/thumbnail"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/dashboard"
+}

@@ -1,12 +1,13 @@
 
->>> [CLI] ai-gateway create-model-provider-service schemas/main.default provider --json {
+>>> [CLI] ai-gateway create-model-provider-service schemas/main.default provider \
+    --json "{
   "config": {
     "provider_type": "EXTERNAL_MODEL_PROVIDER_TYPE_ANTHROPIC",
     "anthropic": {"relayed": {}},
     "inference_table": {"parent": "schemas/main.default"},
     "allow_all_targets": true
   }
-}
+}"
 {
   "config": {
     "allow_all_targets": true,

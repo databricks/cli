@@ -45,9 +45,9 @@ Resources:
 
 === change the run configuration and redeploy
 
->>> update_file.py databricks.yml env: dev env: prod
+>>> update_file.py databricks.yml "env: dev" "env: prod"
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | jq '.plan["resources.job_runs.my_run"]'
 {
   "depends_on": [
     {

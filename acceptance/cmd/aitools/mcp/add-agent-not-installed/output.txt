@@ -1,7 +1,7 @@
 
 === An agent named with --agents that is not installed is refused; the installed agent still gets the server, and the command exits non-zero
 
->>> [CLI] aitools mcp add --profile logfood --names system.ai.genie_one_mcp --agents claude-code,antigravity --output json
+>>> musterr [CLI] aitools mcp add --profile logfood --names system.ai.genie_one_mcp --agents claude-code,antigravity --output json
 {
   "profile": "logfood",
   "host": "[DATABRICKS_URL]",
@@ -37,5 +37,5 @@
 
 === With no installed agent named, the command is refused before any request, and the text output says what to do
 
->>> [CLI] aitools mcp add --profile logfood --names system.ai.genie_one_mcp --agents antigravity
+>>> musterr [CLI] aitools mcp add --profile logfood --names system.ai.genie_one_mcp --agents antigravity
 Error: Antigravity is not installed; install it first or leave it out of --agents

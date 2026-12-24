@@ -1,7 +1,8 @@
 
->>> [CLI] experiments update-experiment [ID] --new-name /Shared/v2
+>>> MSYS_NO_PATHCONV=1 [CLI] experiments update-experiment "[ID]" --new-name /Shared/v2
 
->>> [CLI] experiments get-experiment [ID]
+>>> [CLI] experiments get-experiment "[ID]" |
+    gron.py | grep -F 'json.experiment.name ='
 json.experiment.name = "/Shared/v2";
 
 === Recorded requests

@@ -1,5 +1,3 @@
-
->>> print_requests.py //lakeview
 {
   "method": "PATCH",
   "path": "/api/2.0/lakeview/dashboards/[DASHBOARD_A_ID]",

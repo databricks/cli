@@ -65,7 +65,7 @@ git remote set-url origin https://github.com/acme/repo
 
 title "Local variable values do not reach the deploys"
 trace musterr $CLI bundle deployment auto-deploy create --var release_branch=hotfix
-musterr trace BUNDLE_VAR_release_branch=hotfix $CLI bundle deployment auto-deploy create -t staging
+trace musterr BUNDLE_VAR_release_branch=hotfix $CLI bundle deployment auto-deploy create -t staging
 mkdir -p .databricks/bundle/staging
 cp overrides-ignored.json .databricks/bundle/staging/variable-overrides.json
 trace $CLI bundle deployment auto-deploy create -t staging

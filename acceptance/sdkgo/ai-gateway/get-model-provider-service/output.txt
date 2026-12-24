@@ -1,5 +1,6 @@
 
->>> [CLI] ai-gateway get-model-provider-service model-provider-services/main.default.provider
+>>> [CLI] ai-gateway get-model-provider-service \
+    model-provider-services/main.default.provider
 {
   "config": {
     "allow_all_targets": true,

@@ -1,5 +1,5 @@
 
->>> ptytest -- [CLI] cluster-policies list
+>>> ptytest -- [CLI] cluster-policies list <<'TAPE'
 --- snapshot: loading (120x40) ---
 [SPINNER] loading...
 --- end snapshot ---

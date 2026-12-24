@@ -116,7 +116,7 @@ update-1   CANCELED   [TIMESTAMP]
   ]
 }
 
->>> [CLI] pipelines describe [UUID]
+>>> musterr [CLI] pipelines describe [UUID]
 Error: The specified pipeline [UUID] was not found.
 
 >>> print_requests.py //api/2.0/pipelines/[DESCRIBE_PIPELINE_ID] --get
@@ -139,7 +139,7 @@ Error: The specified pipeline [UUID] was not found.
 
 === describe still prints the summary when the workspace ID can't be resolved
 
->>> [CLI] pipelines describe [DESCRIBE_PIPELINE_ID]
+>>> DATABRICKS_WORKSPACE_ID=none [CLI] pipelines describe [DESCRIBE_PIPELINE_ID]
 Warn: Could not determine workspace ID: no scim for you
 Name:           describe-me
 ID:             [DESCRIBE_PIPELINE_ID]
