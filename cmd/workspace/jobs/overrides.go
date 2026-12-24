@@ -1,7 +1,16 @@
 package jobs
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/workspaceurls"
+	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/spf13/cobra"
 )
@@ -20,7 +29,98 @@ func listRunsOverride(listRunsCmd *cobra.Command, listRunsReq *jobs.ListRunsRequ
 	{{end}}`)
 }
 
+func submitOverride(submitCmd *cobra.Command, submitReq *jobs.SubmitRun) {
+	logRunBeforeWait(submitCmd)
+}
+
+func runNowOverride(runNowCmd *cobra.Command, runNowReq *jobs.RunNow) {
+	logRunBeforeWait(runNowCmd)
+}
+
 func init() {
 	listOverrides = append(listOverrides, listOverride)
 	listRunsOverrides = append(listRunsOverrides, listRunsOverride)
+	submitOverrides = append(submitOverrides, submitOverride)
+	runNowOverrides = append(runNowOverrides, runNowOverride)
+}
+
+// logRunBeforeWait makes a command that waits for the run it starts log the run's ID and URL to
+// stderr before the wait, and name the run if the wait fails. Its output on stdout is unchanged.
+func logRunBeforeWait(cmd *cobra.Command) {
+	originalRunE := cmd.RunE
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		noWait, err := cmd.Flags().GetBool("no-wait")
+		if err != nil || noWait {
+			return originalRunE(cmd, args)
+		}
+		w := cmdctx.WorkspaceClient(cmd.Context())
+		w.Jobs = &runLogger{JobsInterface: w.Jobs}
+		return originalRunE(cmd, args)
+	}
+}
+
+// runLogger logs the runs that the generated commands start, before they wait for them.
+type runLogger struct {
+	jobs.JobsInterface
+}
+
+func (l *runLogger) Submit(ctx context.Context, req jobs.SubmitRun) (*jobs.WaitGetRunJobTerminatedOrSkipped[jobs.SubmitRunResponse], error) {
+	wait, err := l.JobsInterface.Submit(ctx, req)
+	if err == nil {
+		logStartedRun(ctx, l.JobsInterface, wait)
+	}
+	return wait, err
+}
+
+func (l *runLogger) RunNow(ctx context.Context, req jobs.RunNow) (*jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse], error) {
+	wait, err := l.JobsInterface.RunNow(ctx, req)
+	if err == nil {
+		logStartedRun(ctx, l.JobsInterface, wait)
+	}
+	return wait, err
+}
+
+// logStartedRun logs the run's ID and URL, and makes the wait's errors name the run. It runs
+// before the generated command starts its spinner, so the line is not drawn over.
+func logStartedRun[R any](ctx context.Context, api jobs.JobsInterface, wait *jobs.WaitGetRunJobTerminatedOrSkipped[R]) {
+	runID := wait.RunId
+	// One read, not retried: the ID matters more than the URL, and the wait reads the run anyway.
+	run, err := api.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
+	if err != nil || run.RunPageUrl == "" {
+		log.Debugf(ctx, "cannot get the URL of run %d: %v", runID, err)
+		cmdio.LogString(ctx, fmt.Sprintf("Run %d submitted", runID))
+	} else {
+		cmdio.LogString(ctx, fmt.Sprintf("Run %d submitted: %s", runID, workspaceurls.ModernizeJobRunPageURL(run.RunPageUrl)))
+	}
+
+	poll := wait.Poll
+	wait.Poll = func(timeout time.Duration, callback func(*jobs.Run)) (*jobs.Run, error) {
+		last := run
+		res, err := poll(timeout, func(r *jobs.Run) {
+			last = r
+			if callback != nil {
+				callback(r)
+			}
+		})
+		if err != nil {
+			return res, runWaitError(runID, last, timeout, err)
+		}
+		return res, nil
+	}
+}
+
+// runWaitError names the run in an error of the wait for it. A timeout reports the run's last
+// known state, since the run keeps going.
+func runWaitError(runID int64, last *jobs.Run, timeout time.Duration, err error) error {
+	if _, ok := errors.AsType[*retries.ErrTimedOut](err); !ok {
+		return fmt.Errorf("run %d: %w", runID, err)
+	}
+	msg := fmt.Sprintf("stopped waiting for run %d after %s; the run was not canceled", runID, timeout)
+	if last != nil && last.State != nil {
+		msg += fmt.Sprintf(". Its last state was %s", last.State.LifeCycleState)
+		if last.State.StateMessage != "" {
+			msg += ": " + last.State.StateMessage
+		}
+	}
+	return errors.New(msg)
 }

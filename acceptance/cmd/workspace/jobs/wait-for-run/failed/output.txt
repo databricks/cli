@@ -1,0 +1,6 @@
+
+=== a failed run ends the command with an error that names the run and its state message
+
+>>> musterr [CLI] jobs submit --json {"run_name": "wait-for-run", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/notebook"}}]}
+Run [RUN_ID] submitted: http://example.com/jobs/456/runs/123?o=[WORKSPACE_ID]
+Error: run [RUN_ID]: failed to reach TERMINATED or SKIPPED, got INTERNAL_ERROR: Task main failed with message: Workload failed.

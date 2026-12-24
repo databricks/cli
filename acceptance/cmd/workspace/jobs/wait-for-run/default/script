@@ -1,0 +1,19 @@
+title "submit logs the run to stderr before it waits, and prints the run on stdout when it ends"
+$CLI jobs submit --json "$submit_json" > out.json 2> err.txt
+trace cat err.txt
+trace jq '{run_id, state}' out.json
+
+title "--no-wait prints only the run ID, and logs nothing"
+trace $CLI jobs submit --no-wait --json "$submit_json"
+
+job_id=$($CLI jobs create --json '{"name": "wait-for-run", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/notebook"}}]}' | jq -r .job_id)
+
+title "run-now logs the run the same way"
+$CLI jobs run-now $job_id > out.json 2> err.txt
+trace cat err.txt
+trace jq '{run_id, state}' out.json
+
+title "run-now --no-wait prints only the run ID"
+trace $CLI jobs run-now $job_id --no-wait
+
+rm out.json err.txt

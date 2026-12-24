@@ -1,0 +1,6 @@
+
+=== --timeout stops waiting, leaves the run running, and names the run and its last state
+
+>>> musterr [CLI] jobs submit --json {"run_name": "wait-for-run", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/notebook"}}]} --timeout 2s
+Run [RUN_ID] submitted: http://example.com/jobs/456/runs/123?o=[WORKSPACE_ID]
+Error: stopped waiting for run [RUN_ID] after 2s; the run was not canceled. Its last state was RUNNING: In run

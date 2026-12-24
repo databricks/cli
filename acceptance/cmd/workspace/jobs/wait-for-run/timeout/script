@@ -1,0 +1,2 @@
+title "--timeout stops waiting, leaves the run running, and names the run and its last state"
+trace musterr $CLI jobs submit --json "$submit_json" --timeout 2s
