@@ -275,3 +275,77 @@ func TestRecordNumberTextTelemetryMerged(t *testing.T) {
 		})
 	}
 }
+
+// References of every form, and the numbers that are sent as written.
+func TestRecordNumberTextTelemetryReferences(t *testing.T) {
+	job := func(fields string) string { return "resources:\n  jobs:\n    j:\n" + fields }
+	trigger := func(value string) string {
+		return "resources:\n  job_runs:\n    r:\n      job_id: 1\n      lifecycle:\n        triggers:\n          - on_value_change: " + value + "\n"
+	}
+	for _, tc := range []struct {
+		name string
+		yaml string
+		want bundle.Telemetry
+	}{
+		{
+			name: "bundle name interpolated",
+			yaml: "bundle:\n  name: 2024.10\n" + job("      description: x-${bundle.name}\n"),
+			want: bundle.Telemetry{YAMLNumberInDeploymentPath: true, YAMLNumberInOtherString: true, YAMLNumberViaVariable: true, YAMLNumberTrailingZero: true},
+		},
+		{
+			name: "long-form value reference",
+			yaml: "variables:\n  v:\n    default: 007\n" + job("      description: ${variables.v.value}\n"),
+			want: bundle.Telemetry{YAMLNumberInOtherString: true, YAMLNumberViaVariable: true, YAMLNumberLeadingZero: true},
+		},
+		{
+			name: "long-form default reference",
+			yaml: "variables:\n  v:\n    default: 007\n" + job("      description: ${variables.v.default}\n"),
+			want: bundle.Telemetry{YAMLNumberInOtherString: true, YAMLNumberViaVariable: true, YAMLNumberLeadingZero: true},
+		},
+		{
+			name: "workspace path",
+			yaml: "variables:\n  v:\n    default: 2.10\nworkspace:\n  root_path: /Shared/v${var.v}\n",
+			want: bundle.Telemetry{YAMLNumberInDeploymentPath: true, YAMLNumberViaVariable: true, YAMLNumberTrailingZero: true},
+		},
+		{
+			name: "name prefix",
+			yaml: "variables:\n  v:\n    default: 007\npresets:\n  name_prefix: ${var.v}_\n",
+			want: bundle.Telemetry{YAMLNumberInResourceID: true, YAMLNumberViaVariable: true, YAMLNumberLeadingZero: true},
+		},
+		{
+			name: "reference in a numeric field",
+			yaml: "variables:\n  n:\n    default: 010\n" + job("      max_concurrent_runs: ${var.n}\n"),
+			want: bundle.Telemetry{},
+		},
+		{
+			name: "resource reference",
+			yaml: "resources:\n  secret_scopes:\n    s:\n      name: 007\n  jobs:\n    j:\n      description: ${resources.secret_scopes.s.name}\n",
+			want: bundle.Telemetry{YAMLNumberInResourceID: true, YAMLNumberInOtherString: true, YAMLNumberViaVariable: true, YAMLNumberLeadingZero: true},
+		},
+		{
+			// The numbers of a map variable land in the fields below the reference; num_workers is a number field.
+			name: "whole map variable",
+			yaml: "variables:\n  cluster:\n    type: complex\n    default:\n      spark_version: x\n      num_workers: 010\n      policy_id: 007\n" +
+				job("      tasks:\n        - task_key: t\n          new_cluster: ${var.cluster}\n"),
+			want: bundle.Telemetry{YAMLNumberInExternalID: true, YAMLNumberViaVariable: true, YAMLNumberLeadingZero: true},
+		},
+		{
+			name: "trigger reference",
+			yaml: "variables:\n  ver:\n    default: 3.10\n" + trigger("${var.ver}"),
+			want: bundle.Telemetry{YAMLNumberInJobRunTrigger: true, YAMLNumberViaVariable: true, YAMLNumberTrailingZero: true},
+		},
+		{
+			name: "trigger interpolating a tiny float",
+			yaml: "variables:\n  rate:\n    default: 0.00001\n" + trigger("r${var.rate}"),
+			want: bundle.Telemetry{YAMLNumberInJobRunTrigger: true, YAMLNumberViaVariable: true, YAMLNumberOtherSpelling: true},
+		},
+		// Sent as written: a tiny float as a trigger value or as a whole reference.
+		{name: "tiny float trigger", yaml: trigger("0.00001"), want: bundle.Telemetry{}},
+		{name: "tiny float whole trigger reference", yaml: "variables:\n  rate:\n    default: 0.00001\n" + trigger("${var.rate}"), want: bundle.Telemetry{}},
+		{name: "tiny float whole field reference", yaml: "variables:\n  rate:\n    default: 0.00001\n" + job("      description: ${var.rate}\n"), want: bundle.Telemetry{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, numberTextTelemetry(t, tc.yaml, ""))
+		})
+	}
+}

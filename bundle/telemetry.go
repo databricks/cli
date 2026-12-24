@@ -187,7 +187,8 @@ type Telemetry struct {
 	YAMLNumberInExternalID     bool // a field naming another object by ID, e.g. policy_id
 	YAMLNumberInOtherString    bool // any other string field: its value would update
 
-	// Whether such a number reached a string field through a variable reference.
+	// Whether such a number reached a string field through a reference: to a variable, the
+	// bundle name or another resource's field.
 	YAMLNumberViaVariable bool
 
 	// How such numbers are written: with a leading zero (007), with a trailing zero after

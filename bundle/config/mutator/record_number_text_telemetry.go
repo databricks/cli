@@ -23,10 +23,12 @@ type recordNumberTextTelemetry struct{}
 // (config.NumberText), grouped by what keeping its text would change for a deployed
 // bundle, and how the number is written. Nothing it records changes the configuration.
 //
-// A number reaches a field either written in it, or through a ${var.x} or ${bundle.name}
-// reference in it; runs before references outside resources are resolved, so all are still
-// there. A value in the merged configuration is a recorded number when it has its location.
-// A reference through another variable's value is not followed.
+// A number reaches a field written in it, or through a reference in it: to a variable
+// (var.x, var.x[1], variables.x.default), the bundle name or another resource's field; a whole
+// reference to a map or list reaches the fields below it. It runs before references outside
+// resources are resolved, so all are still there. A value in the merged configuration is a
+// recorded number when it has its location. Not followed: a reference whose value is itself
+// a reference, such as a variable defaulting to ${var.y}, and resources added by Python.
 func RecordNumberTextTelemetry() bundle.Mutator {
 	return &recordNumberTextTelemetry{}
 }
@@ -84,38 +86,28 @@ func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) dia
 		return n, ok
 	}
 
-	// numbersOf returns the recorded numbers in the value a reference selects, such as var.x or
-	// var.versions[1]: the variable's value, set from its default, a target or --var, at the
-	// selected path.
-	numbersOf := func(reference string) []config.NumberText {
-		var base dyn.Value
-		var rest string
-		switch {
-		case reference == "bundle.name":
-			base = root.Get("bundle").Get("name")
-		case strings.HasPrefix(reference, "var."):
-			name, sub := splitVariableReference(strings.TrimPrefix(reference, "var."))
-			base, rest = root.Get("variables").Get(name).Get("value"), sub
-		case strings.HasPrefix(reference, "variables."):
-			name, sub := splitVariableReference(strings.TrimPrefix(reference, "variables."))
-			base, rest = root.Get("variables").Get(name).Get("value"), strings.TrimPrefix(strings.TrimPrefix(sub, ".value"), "value")
-		default:
+	// numbersOf returns the recorded numbers in the value a reference selects, each with its path
+	// inside that value: var.x and var.versions[1] select in the variable's value (set from its
+	// default, a target, the overrides file or --var), other references such as
+	// variables.x.default, bundle.name or resources.jobs.j.name select in the configuration.
+	numbersOf := func(reference string) []numberAt {
+		path := reference
+		if rest, ok := strings.CutPrefix(reference, "var."); ok {
+			name, sub := splitVariableReference(rest)
+			path = "variables." + name + ".value" + sub
+		}
+		p, err := dyn.NewPathFromString(path)
+		if err != nil {
 			return nil
 		}
-		if rest != "" {
-			p, err := dyn.NewPathFromString(strings.TrimPrefix(rest, "."))
-			if err != nil {
-				return nil
-			}
-			base, err = dyn.GetByPath(base, p)
-			if err != nil {
-				return nil
-			}
+		base, err := dyn.GetByPath(root, p)
+		if err != nil {
+			return nil
 		}
-		var out []config.NumberText
-		_, _ = dyn.Walk(base, func(_ dyn.Path, v dyn.Value) (dyn.Value, error) {
+		var out []numberAt
+		_, _ = dyn.Walk(base, func(sub dyn.Path, v dyn.Value) (dyn.Value, error) {
 			if n, ok := recorded(v); ok {
-				out = append(out, n)
+				out = append(out, numberAt{n: n, path: slices.Clone(sub)})
 			}
 			return v, nil
 		})
@@ -127,7 +119,7 @@ func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) dia
 		if len(ns) == 0 {
 			return
 		}
-		groups[classifyNumberTextPath(path, isMapKey(b, path))] = true
+		groups[classifyNumberTextPath(path, isMapKey(path))] = true
 		for _, n := range ns {
 			switch {
 			case hasLeadingZero(n.Text):
@@ -140,6 +132,25 @@ func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) dia
 		}
 	}
 
+	recordWholeReference := func(path dyn.Path, s string) {
+		if !dynvar.IsPureVariableReference(s) {
+			return
+		}
+		ref, ok := dynvar.NewRef(dyn.V(s))
+		if !ok {
+			return
+		}
+		for _, r := range ref.References() {
+			for _, at := range numbersOf(r) {
+				dest := append(slices.Clone(path), at.path...)
+				if isStringDestination(dest) && at.n.FieldText() != at.n.Text {
+					b.Telemetry.YAMLNumberViaVariable = true
+					record(dest, []config.NumberText{at.n})
+				}
+			}
+		}
+	}
+
 	_, _ = dyn.Walk(root, func(path dyn.Path, v dyn.Value) (dyn.Value, error) {
 		if len(path) == 1 && slices.Contains([]string{"targets", "environments", "variables"}, path[0].Key()) {
 			// Merged into the configuration already, or read through references.
@@ -147,15 +158,14 @@ func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) dia
 		}
 
 		// A job_run trigger value is stored as the text of its numbers, whatever its type.
-		if isJobRunTrigger(path) {
-			if n, ok := recorded(v); ok && n.FieldText() != n.Text {
-				record(path, []config.NumberText{n})
+		trigger := isJobRunTrigger(path)
+		s, isString := v.AsString()
+		if !trigger && (!isString || !isStringDestination(path)) {
+			if isString {
+				// A whole reference in a map, list or struct field puts the numbers it selects
+				// into the string fields below it.
+				recordWholeReference(path, s)
 			}
-			return v, nil
-		}
-
-		s, ok := v.AsString()
-		if !ok || !isStringDestination(b, path) {
 			return v, nil
 		}
 
@@ -164,6 +174,9 @@ func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) dia
 			if n.FieldText() != n.Text {
 				record(path, []config.NumberText{n})
 			}
+			return v, nil
+		}
+		if !isString {
 			return v, nil
 		}
 
@@ -176,9 +189,9 @@ func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) dia
 		pure := dynvar.IsPureVariableReference(s)
 		var used []config.NumberText
 		for _, r := range ref.References() {
-			for _, n := range numbersOf(r) {
-				if (pure && n.FieldText() != n.Text) || (!pure && n.InterpolatedText() != n.Text) {
-					used = append(used, n)
+			for _, at := range numbersOf(r) {
+				if (pure && at.n.FieldText() != at.n.Text) || (!pure && at.n.InterpolatedText() != at.n.Text) {
+					used = append(used, at.n)
 				}
 			}
 		}
@@ -219,25 +232,28 @@ func hasTrailingZero(text string) bool {
 	return strings.Contains(text, ".") && !strings.ContainsAny(text, "eE") && strings.HasSuffix(text, "0")
 }
 
-// isStringDestination reports whether the field at path is a string field. A whole reference
-// in a number field is a string until it is resolved, so the field's type decides.
-func isStringDestination(b *bundle.Bundle, path dyn.Path) bool {
-	v, err := structaccess.Get(&b.Config, numberTextStructPath(path))
-	if err != nil {
-		return false
-	}
-	_, ok := v.(string)
-	return ok
+// numberAt is a recorded number at a path inside the value a reference selects.
+type numberAt struct {
+	n    config.NumberText
+	path dyn.Path
+}
+
+// isStringDestination reports whether the configuration declares a string at path. The type
+// decides, not the value: a whole reference in a number field is a string until resolved, and
+// the fields below a whole reference in a struct have no value yet.
+func isStringDestination(path dyn.Path) bool {
+	t, err := structaccess.TypeAt(reflect.TypeFor[config.Root](), numberTextStructPath(path))
+	return err == nil && t.Kind() == reflect.String
 }
 
 // isMapKey reports whether the last component of path is a key of a map, which the user
 // names, rather than a field the configuration declares.
-func isMapKey(b *bundle.Bundle, path dyn.Path) bool {
-	parent, err := structaccess.Get(&b.Config, numberTextStructPath(path[:len(path)-1]))
-	if err != nil || parent == nil {
-		return false
+func isMapKey(path dyn.Path) bool {
+	t, err := structaccess.TypeAt(reflect.TypeFor[config.Root](), numberTextStructPath(path[:len(path)-1]))
+	for err == nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
 	}
-	return reflect.ValueOf(parent).Kind() == reflect.Map
+	return err == nil && t.Kind() == reflect.Map
 }
 
 func isJobRunTrigger(path dyn.Path) bool {
