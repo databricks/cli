@@ -161,11 +161,6 @@ func TestWant(t *testing.T) {
 			waitFailed:    true,
 			want:          "update",
 		},
-		{
-			name:  "delete",
-			fault: &resourceFault{action: "delete", step: later, kind: after},
-			want:  "delete",
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

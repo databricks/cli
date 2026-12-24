@@ -92,21 +92,27 @@ func InterruptedUpdate(v Variant) {
 	if !strings.Contains(string(raw), "# CAN_REMOVE") {
 		v.T().Skip("the config tags no field \"# CAN_REMOVE\", so it has no update to interrupt")
 	}
-	runInterruptedSuite(v, configChange{v1: keepConfig, v2: StripCanRemoveFields, actions: []string{"update"}})
+	runInterruptedSuite(v, configChange{deployFirst: true, v2: StripCanRemoveFields, actions: []string{"update"}})
 }
 
 // configChange is what the deploy that a suite interrupts changes: the bundle was deployed with
-// the config v1, and the interrupted deploy deploys v2. Both rewrite databricks.yml as
-// RenderConfig wrote it in the workspace at hand, since an init hook can put values of the
-// workspace into it.
+// the config as RenderConfig wrote it (v1), and the interrupted deploy deploys v2.
 type configChange struct {
-	// v1 writes the config of the deploy before the change, or is nil when there is none, as for a
-	// create.
-	v1 func(Variant)
-	// v2 writes the config of the interrupted deploy.
+	// deployFirst deploys v1 before the change. A create starts from nothing.
+	deployFirst bool
+	// v2 rewrites databricks.yml as RenderConfig wrote it in the workspace at hand, since an init
+	// hook can put values of the workspace into it.
 	v2 func(Variant)
 	// actions are the plan actions of the nodes the suite interrupts, in the plan of v2.
 	actions []string
+}
+
+// prepare deploys v1 if the change starts from it, noting its ids in e, and writes v2.
+func (c configChange) prepare(v Variant, e *end) {
+	if c.deployFirst {
+		deployAndNote(v, e)
+	}
+	c.v2(v)
 }
 
 // keepConfig leaves the config as RenderConfig wrote it.
@@ -120,11 +126,7 @@ func runInterruptedSuite(v Variant, change configChange) {
 	v.SetEnv(direct.ResourceHeaderEnv, "1")
 
 	reference := newEnd()
-	if change.v1 != nil {
-		change.v1(v)
-		deployAndNote(v, reference)
-	}
-	change.v2(v)
+	change.prepare(v, reference)
 	referencePlanJSON := v.MustCLI("bundle", "plan", "-o", "json")
 	referencePlan := decodeInterruptedPlan(t, referencePlanJSON)
 	nodes := changedNodes(t, referencePlan, referencePlanJSON, change.actions)
@@ -178,11 +180,7 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 	target := fault.target
 	useNewBundle(v)
 	got := newEnd()
-	if change.v1 != nil {
-		change.v1(v)
-		deployAndNote(v, got)
-	}
-	change.v2(v)
+	change.prepare(v, got)
 	faults := v.RequestFaults()
 	faults.SetInterceptor(fault)
 	stdout, stderr, err := v.RunCLI("bundle", "deploy", "--auto-approve")
