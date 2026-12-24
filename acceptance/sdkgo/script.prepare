@@ -74,3 +74,14 @@ create_clean_room_notebook() {
     }' > LOG.create
     rm -f "$OUT_REQUESTS"
 }
+
+create_clean_room_rule() {
+    $CLI clean-room-auto-approval-rules create cr --json '{
+        "auto_approval_rule": {
+            "author_collaborator_alias": "author",
+            "runner_collaborator_alias": "runner"
+        }
+    }' > LOG.rule
+    RULE_ID=$(jq -r .rule_id LOG.rule)
+    rm -f "$OUT_REQUESTS"
+}
