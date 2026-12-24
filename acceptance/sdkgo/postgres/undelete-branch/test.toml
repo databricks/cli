@@ -1,0 +1,23 @@
+# The test server models no undelete of a branch. The operation of br-nowait is still
+# running when --no-wait gets it, and the one of br-wait is done.
+[[Server]]
+Pattern = "POST /api/2.0/postgres/projects/proj-1/branches/br-nowait/undelete"
+Response.Body = '{"name": "projects/proj-1/branches/br-nowait/operations/op-1", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/postgres/projects/proj-1/branches/br-nowait/operations/op-1"
+Response.Body = '''
+{
+  "name": "projects/proj-1/branches/br-nowait/operations/op-1",
+  "metadata": {"@type": "type.googleapis.com/databricks.postgres.v1.BranchOperationMetadata"},
+  "done": false
+}
+'''
+
+[[Server]]
+Pattern = "POST /api/2.0/postgres/projects/proj-1/branches/br-wait/undelete"
+Response.Body = '{"name": "projects/proj-1/branches/br-wait/operations/op-2", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/postgres/projects/proj-1/branches/br-wait/operations/op-2"
+Response.Body = '{"name": "projects/proj-1/branches/br-wait/operations/op-2", "done": true, "response": {}}'

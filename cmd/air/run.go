@@ -75,7 +75,8 @@ func validateDryRunInWorkspace(ctx context.Context, cmd *cobra.Command, args []s
 	if err != nil {
 		unavailable, retryable := classifyValidationFailure(err)
 		if !unavailable {
-			// The current-user lookup rejects only bad credentials, even with a 403.
+			// The current-user lookup rejects only bad credentials, even with a 403. A
+			// cached user name skips that lookup, so this path can run without it.
 			if errors.Is(err, apierr.ErrUnauthenticated) || errors.Is(err, apierr.ErrPermissionDenied) {
 				return ctx, &validationAuthenticationError{err}
 			}
@@ -84,7 +85,14 @@ func validateDryRunInWorkspace(ctx context.Context, cmd *cobra.Command, args []s
 		return ctx, asValidationUnavailable(err, retryable)
 	}
 
-	return ctx, validateDryRunConfig(ctx, w, cfg, commandPath, submittedContainers(cfg, funcDir), idempotencyToken, timeout)
+	err = validateDryRunConfig(ctx, w, cfg, commandPath, submittedContainers(cfg, funcDir), idempotencyToken, timeout)
+	// A 401 or 403 here may be a rejected credential that the user-name cache
+	// (which skips the lookup above on a hit) did not check. Probe Me to tell it
+	// apart from a missing permission; the probe runs only on failure.
+	if credErr := credentialError(ctx, w, err); credErr != nil {
+		return ctx, &validationAuthenticationError{credErr}
+	}
+	return ctx, err
 }
 
 // workspaceClientError marks a --dry-run failure to build the workspace client,
@@ -123,8 +131,9 @@ func renderWorkspaceClientError(ctx context.Context, cmd *cobra.Command, err err
 // fix, keeping credential and permission failures apart from config errors so
 // agents don't edit a valid config. A 401 or 403 from the current-user lookup
 // and a 401 from config:validate go through authError, as in air get. A 403
-// from config:validate is PERMISSION_DENIED: the same credentials just passed the
-// current-user lookup. Text mode keeps the original error.
+// from config:validate is PERMISSION_DENIED when the current-user probe that
+// validateDryRunInWorkspace runs after it succeeds; a rejected credential there
+// goes through authError. Text mode keeps the original error.
 func renderDryRunCallerError(ctx context.Context, cmd *cobra.Command, err error) error {
 	_, credentialsRejected := errors.AsType[*validationAuthenticationError](err)
 	switch {
@@ -197,6 +206,11 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
   # Validate the config against the workspace without submitting
   databricks air run -f workload.yaml --dry-run
 
+  # Validate the config with an override and an idempotency key
+  databricks air run -f workload.yaml --dry-run \
+    --override compute.accelerator_type=GPU_1xH100 \
+    --idempotency-key training-v1
+
   # Try a different GPU without editing the file
   databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100`,
 	}
@@ -237,10 +251,11 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
 
-		if msg := missingTorchWarning(ctx, cfg, file); msg != "" {
+		scan := newCodeSourceScan(cfg, file)
+		if msg := missingTorchWarning(ctx, cfg, scan); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
-		if msg := trainerMLflowRunWarning(ctx, cfg, file); msg != "" {
+		if msg := trainerMLflowRunWarning(ctx, cfg, scan); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
 		if msg := envIngressDeliveryWarning(cfg); msg != "" {
@@ -251,6 +266,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			// Local and credential-free, so it runs before workspace validation.
 			var snapshotFileCount *int
 			if cfg.CodeSource != nil && cfg.CodeSource.Snapshot != nil {
+				// Not the run's scan: its errors must reach the user, not be skipped as a check miss.
 				count, err := countSnapshotFiles(ctx, cfg.CodeSource.Snapshot, file)
 				if err != nil {
 					return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)

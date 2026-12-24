@@ -1,0 +1,12 @@
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/listings/[UUID]",
+  "body": {
+    "listing": {
+      "summary": {
+        "listingType": "",
+        "name": ""
+      }
+    }
+  }
+}

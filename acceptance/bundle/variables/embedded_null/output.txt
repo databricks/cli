@@ -1,0 +1,29 @@
+
+>>> [CLI] bundle validate -o json | jq '.resources.jobs.my_job | {description, tags}'
+Warning: expected a string value, found null
+  at resources.jobs.my_job.tags.whole
+  in databricks.yml:16:16
+
+{
+  "description": "owner=<nil>",
+  "tags": {}
+}
+
+=== The text reaches the API
+
+>>> [CLI] bundle deploy
+Warning: expected a string value, found null
+  at resources.jobs.my_job.tags.whole
+  in databricks.yml:16:16
+
+Bundle "embedded_null" path: /Workspace/Users/[USERNAME]/.bundle/embedded_null/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/embedded_null/default/files...
+Created jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //jobs/create | jq '.body | {description, tags}'
+{
+  "description": "owner=<nil>",
+  "tags": null
+}

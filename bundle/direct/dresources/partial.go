@@ -21,16 +21,17 @@ type PartialStateError struct {
 func (e *PartialStateError) Error() string { return e.err.Error() }
 func (e *PartialStateError) Unwrap() error { return e.err }
 
-// createdPartially is returned by DoCreate when the resource was created with id but a later
-// call that configures it, or the wait for it, failed with err.
-func createdPartially(id string, state any, err error) error {
-	return &PartialStateError{ID: id, State: state, err: err}
+// createdPartially is returned by DoCreate when the resource was created with id but step, a later
+// call that configures it or the wait for it, failed with err. The deploy reports it as
+// "created <resource>, but <step> failed: <err>", e.g. step "setting isolation_mode".
+func createdPartially(id string, state any, step string, err error) error {
+	return &PartialStateError{ID: id, State: state, err: fmt.Errorf("%s failed: %w", step, err)}
 }
 
-// updatedPartially is returned by DoUpdate when some of its calls were applied before one failed
-// with err.
-func updatedPartially(state any, err error) error {
-	return &PartialStateError{ID: "", State: state, err: err}
+// updatedPartially is returned by DoUpdate when some of its calls were applied before step failed
+// with err. The deploy reports it as "updated <resource>, but <step> failed: <err>".
+func updatedPartially(state any, step string, err error) error {
+	return &PartialStateError{ID: "", State: state, err: fmt.Errorf("%s failed: %w", step, err)}
 }
 
 // AsPartialState returns the partial state that err carries, or nil. A state of another type is a

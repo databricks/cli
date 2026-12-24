@@ -14,9 +14,9 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === must not read as drift, and neither must its online destination.
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
->>> jq .plan | with_entries(select(.key | startswith("resources.materialization_sets"))) | map_values(.action) out.plan.json
+>>> jq '.plan | with_entries(select(.key | startswith("resources.materialization_sets"))) | map_values(.action)' out.plan.json
 {
   "resources.materialization_sets.set1": "skip"
 }
@@ -30,12 +30,12 @@ Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
 
 === plans as a recreate rather than an in-place update
 
->>> update_file.py databricks.yml           streaming_mode:           pipeline_schedule_state: PAUSED
-          streaming_mode:
+>>> update_file.py databricks.yml '          streaming_mode:' '          pipeline_schedule_state: PAUSED
+          streaming_mode:'
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
->>> jq .plan | with_entries(select(.key | startswith("resources.materialization_sets"))) | map_values(.action) out.plan.json
+>>> jq '.plan | with_entries(select(.key | startswith("resources.materialization_sets"))) | map_values(.action)' out.plan.json
 {
   "resources.materialization_sets.set1": "recreate"
 }
@@ -44,7 +44,7 @@ Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
 
 === materialization in place, so the whole set is rebuilt at the new location
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 recreate
@@ -55,7 +55,7 @@ recreate
 
 === member is untouched and the set is left non-empty.
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 update
@@ -66,7 +66,7 @@ Updated materialization_sets.set1
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 skip

@@ -1,17 +1,19 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan_raw_initial.json
 
 >>> [CLI] bundle deploy -qq
 
->>> print_state.py
+>>> print_state.py | grep publish > out.state.json
 
->>> [CLI] lakeview get-published [DASHBOARD1_ID]
+>>> [CLI] lakeview get-published [DASHBOARD1_ID] | jq '{embed_credentials}'
 {
   "embed_credentials": false
 }
 
 >>> [CLI] lakeview unpublish [DASHBOARD1_ID]
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan > out.plan.txt
 
 >>> [CLI] bundle deploy -qq
+
+>>> [CLI] lakeview get-published [DASHBOARD1_ID] &> out.get_published.txt

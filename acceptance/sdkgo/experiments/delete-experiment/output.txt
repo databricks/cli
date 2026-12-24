@@ -1,0 +1,37 @@
+
+>>> [CLI] experiments delete-experiment "[ID]"
+
+>>> [CLI] experiments list-experiments --view-type DELETED_ONLY |
+    experiment_fields
+{
+  "experiment_id": "[ID]",
+  "lifecycle_stage": "deleted"
+}
+
+>>> [CLI] experiments get-run "[HEX_ID]" | run_stage
+json.run.info.lifecycle_stage = "deleted";
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/delete",
+  "body": {
+    "experiment_id": "[ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/list",
+  "q": {
+    "view_type": "DELETED_ONLY"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/runs/get",
+  "q": {
+    "run_id": "[HEX_ID]"
+  }
+}

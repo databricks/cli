@@ -22,6 +22,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -30,14 +31,26 @@ import (
 )
 
 // EmbeddedSchema returns the schema baked into the binary at build time.
+//
+// The slice is shared by every caller and every Builder, so it is read-only:
+// never write to it, sort it or append to it in place. A caller that needs to
+// change it must change a copy (slices.Clone).
 func EmbeddedSchema() []string {
+	schema, _ := embeddedSchema()
+	return schema
+}
+
+// embeddedSchema decompresses the embedded schema and indexes it once per
+// process, since every bundle load needs both. The results are shared: read
+// them, never write to them.
+var embeddedSchema = sync.OnceValues(func() ([]string, map[string]int) {
 	schema, err := DecompressSchema(schemaDeflate)
 	if err != nil {
 		// schema.deflate is generated and checked by TestEmbeddedSchemaIsCompleteAndUnique.
 		panic(fmt.Sprintf("bitmap: corrupt embedded schema: %s", err))
 	}
-	return schema
-}
+	return schema, indexSchema(schema)
+})
 
 // DecompressSchema reverses CompressSchema, returning the field paths.
 func DecompressSchema(compressed []byte) ([]string, error) {

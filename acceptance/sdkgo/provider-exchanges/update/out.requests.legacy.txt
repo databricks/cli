@@ -1,0 +1,9 @@
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-exchange/exchanges/[UUID]",
+  "body": {
+    "exchange": {
+      "name": ""
+    }
+  }
+}

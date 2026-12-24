@@ -94,6 +94,13 @@ func matchesAllowedValue(remote any, values []json.RawMessage) bool {
 // object's WhenSet field is set. Inside such an object, a field the config never declared
 // coming back set from the remote is an addition by the backend, not drift.
 //
+// When WhenSet is a cluster spec's policy_id, the planner checks such a field against the
+// policy: it is skipped as set_by_policy when the policy or backend_defaults supply every
+// value in it, and reported as an update otherwise, such as a value a removed policy element
+// left behind. It stays remote_addition, unchecked, when the policy cannot be checked: the
+// policy cannot be read, its ID is a reference to a policy this deploy creates, or the field
+// is libraries, which a policy lists outside its definition.
+//
 // Field is a prefix pattern selecting the object (omitted = the resource root); WhenSet is a
 // path within that object, relative to it, whose value gates the rule.
 type RemoteAdditionRule struct {
@@ -103,6 +110,14 @@ type RemoteAdditionRule struct {
 
 // ResourceLifecycleConfig defines lifecycle behavior for a resource type.
 type ResourceLifecycleConfig struct {
+	// RequireEtag protects unacknowledged remote edits and requires DoReadEtag,
+	// persisted deployment etags, and conditional updates using the planned etag.
+	RequireEtag bool `yaml:"require_etag,omitempty"`
+
+	// ImportOnPlan adopts existing update-only resources on the first deployment using
+	// IDFromState. Requires DoUpdate and forbids DoDelete and InternalIDField.
+	ImportOnPlan bool `yaml:"import_on_plan,omitempty"`
+
 	// IgnoreRemoteChanges: field patterns where remote changes are ignored (output-only, policy-set).
 	IgnoreRemoteChanges []FieldRule `yaml:"ignore_remote_changes,omitempty"`
 
@@ -151,9 +166,15 @@ type ResourceLifecycleConfig struct {
 	// A change is skipped when local and remote differ only by trailing slashes.
 	NormalizeSlash []FieldRule `yaml:"normalize_slash,omitempty"`
 
+	// NormalizeCase: string field patterns the backend stores in a canonical case
+	// (e.g. upper-case enums like a pipeline's channel/edition). A change is skipped
+	// when local and remote differ only by case.
+	NormalizeCase []FieldRule `yaml:"normalize_case,omitempty"`
+
 	// IgnoreRemoteAdditions: objects whose fields the backend may add to when a gate field
 	// is set. A field that is absent from both old and new state but present in the remote
-	// is skipped; a disagreement between config and remote is still an update.
+	// is skipped (for a policy_id gate, only if the policy supplies it; see
+	// RemoteAdditionRule); a disagreement between config and remote is still an update.
 	IgnoreRemoteAdditions []RemoteAdditionRule `yaml:"ignore_remote_additions,omitempty"`
 
 	// BackendDefaults: fields where the backend may set defaults.
@@ -215,6 +236,8 @@ const (
 )
 
 var empty = ResourceLifecycleConfig{
+	RequireEtag:           false,
+	ImportOnPlan:          false,
 	IgnoreRemoteChanges:   nil,
 	IgnoreLocalChanges:    nil,
 	InternalIDField:       "",
@@ -223,6 +246,7 @@ var empty = ResourceLifecycleConfig{
 	UpdatableIDFields:     nil,
 	ParentIDFields:        nil,
 	NormalizeSlash:        nil,
+	NormalizeCase:         nil,
 	IgnoreRemoteAdditions: nil,
 	BackendDefaults:       nil,
 	StableOutputFields:    nil,

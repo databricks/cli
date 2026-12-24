@@ -1,0 +1,117 @@
+
+=== Flags that need source files are rejected before anything is read or written
+
+>>> musterr [CLI] bundle generate job --existing-job-id 1 --config-only --bind
+Error: --config-only cannot be used with --bind
+
+>>> musterr [CLI] bundle generate job --existing-job-id 1 --config-only --download-spark-python-files
+Error: --config-only cannot be used with --download-spark-python-files
+
+>>> musterr [CLI] bundle generate job --existing-job-id 1 --config-only --source-dir src
+Error: --config-only cannot be used with --source-dir
+
+>>> find.py --expect 0 '^(resources|src)/'
+
+=== Workspace sources keep their paths, and only the job is read
+
+>>> [CLI] bundle generate job --existing-job-id [WORKSPACE_JOB_ID] --key workspace_job --config-only
+Job configuration successfully saved to resources/workspace_job.job.yml
+
+>>> cat resources/workspace_job.job.yml
+resources:
+  jobs:
+    workspace_job:
+      name: Daily Orders
+      tasks:
+        - task_key: notebook
+          email_notifications: {}
+          notebook_task:
+            notebook_path: /Workspace/Shared/orders/report
+            source: WORKSPACE
+          run_if: ALL_SUCCESS
+          timeout_seconds: 0
+        - task_key: python
+          email_notifications: {}
+          run_if: ALL_SUCCESS
+          spark_python_task:
+            python_file: /Workspace/Shared/orders/daily.py
+          timeout_seconds: 0
+      email_notifications: {}
+      timeout_seconds: 0
+      webhook_notifications: {}
+
+>>> print_requests.py --get --oneline //api ^//api/2.2/jobs/create
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[WORKSPACE_JOB_ID]"}}
+
+=== An existing file is overwritten only with --force
+
+>>> musterr [CLI] bundle generate job --existing-job-id [WORKSPACE_JOB_ID] --key workspace_job --config-only
+Error: resources/workspace_job.job.yml already exists. Use --force to overwrite
+
+>>> [CLI] bundle generate job --existing-job-id [WORKSPACE_JOB_ID] --key workspace_job --config-only --force
+Job configuration successfully saved to resources/workspace_job.job.yml
+
+>>> print_requests.py --get --oneline //api
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[WORKSPACE_JOB_ID]"}}
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[WORKSPACE_JOB_ID]"}}
+
+=== A Git-backed job keeps its Git and workspace paths
+
+>>> [CLI] bundle generate job --existing-job-id [GIT_JOB_ID] --key git_job --config-only
+Job configuration successfully saved to resources/git_job.job.yml
+
+>>> cat resources/git_job.job.yml
+resources:
+  jobs:
+    git_job:
+      name: Git Orders
+      tasks:
+        - task_key: git
+          email_notifications: {}
+          notebook_task:
+            notebook_path: src/report
+            source: GIT
+          run_if: ALL_SUCCESS
+          timeout_seconds: 0
+        - task_key: workspace
+          email_notifications: {}
+          run_if: ALL_SUCCESS
+          spark_python_task:
+            python_file: /Workspace/Shared/orders/daily.py
+            source: WORKSPACE
+          timeout_seconds: 0
+      email_notifications: {}
+      git_source:
+        git_branch: main
+        git_provider: gitHub
+        git_url: https://git.example.test/org/repo
+      timeout_seconds: 0
+      webhook_notifications: {}
+
+>>> print_requests.py --get --oneline //api ^//api/2.2/jobs/create
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[GIT_JOB_ID]"}}
+
+=== A job with more than 100 tasks is read page by page
+
+>>> [CLI] bundle generate job --existing-job-id [MANY_TASKS_JOB_ID] --key many_tasks --config-only
+Job configuration successfully saved to resources/many_tasks.job.yml
+
+>>> print_requests.py --get --oneline //api ^//api/2.2/jobs/create
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[MANY_TASKS_JOB_ID]"}}
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[MANY_TASKS_JOB_ID]", "page_token": "100"}}
+
+>>> grep -c 'task_key:' resources/many_tasks.job.yml
+101
+
+=== A file with the old generated name is left in place, with a warning
+
+>>> [CLI] bundle generate job --existing-job-id [WORKSPACE_JOB_ID] --key workspace_job --config-only
+Job configuration successfully saved to resources/workspace_job.job.yml
+Warning: --config-only does not rename resources/workspace_job.yml to resources/workspace_job.job.yml. If it still defines resources.jobs.workspace_job, bundle commands will report a duplicate resource key. Remove it or merge it into the new file.
+
+
+>>> find.py '^(resources|src)/'
+resources/git_job.job.yml
+resources/many_tasks.job.yml
+resources/workspace_job.job.yml
+resources/workspace_job.yml

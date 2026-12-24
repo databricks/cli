@@ -1,0 +1,22 @@
+
+>>> [CLI] account service-principals-v2 patch 1234 --json '{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "active", "value": false}]}'
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PATCH",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/ServicePrincipals/1234",
+  "body": {
+    "Operations": [
+      {
+        "op": "replace",
+        "path": "active",
+        "value": false
+      }
+    ],
+    "schemas": [
+      "urn:ietf:params:scim:api:messages:2.0:PatchOp"
+    ]
+  }
+}

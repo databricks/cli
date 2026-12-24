@@ -9,7 +9,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Assert the catalog is created
 
->>> [CLI] catalogs get test-catalog-[UNIQUE_NAME]
+>>> [CLI] catalogs get "test-catalog-[UNIQUE_NAME]" | jq "{full_name, comment}"
 {
   "full_name": "test-catalog-[UNIQUE_NAME]",
   "comment": "This catalog was created from DABs"
@@ -17,7 +17,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Assert the schema is created and uses the catalog
 
->>> [CLI] schemas get test-catalog-[UNIQUE_NAME].test-schema-[UNIQUE_NAME]
+>>> [CLI] schemas get "test-catalog-[UNIQUE_NAME].test-schema-[UNIQUE_NAME]" | jq "{full_name, catalog_name, comment}"
 {
   "full_name": "test-catalog-[UNIQUE_NAME].test-schema-[UNIQUE_NAME]",
   "catalog_name": "test-catalog-[UNIQUE_NAME]",
@@ -28,12 +28,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
      catalog has some data in it and deletion will fail unless force deletion
      is enabled.
 
->>> [CLI] volumes create test-catalog-[UNIQUE_NAME] test-schema-[UNIQUE_NAME] test-volume-[UNIQUE_NAME] MANAGED
+>>> [CLI] volumes create "test-catalog-[UNIQUE_NAME]" "test-schema-[UNIQUE_NAME]" "test-volume-[UNIQUE_NAME]" MANAGED | jq "{full_name}"
 {
   "full_name": "test-catalog-[UNIQUE_NAME].test-schema-[UNIQUE_NAME].test-volume-[UNIQUE_NAME]"
 }
 
->>> [CLI] fs cp test-file-[UNIQUE_NAME].txt dbfs:/Volumes/test-catalog-[UNIQUE_NAME]/test-schema-[UNIQUE_NAME]/test-volume-[UNIQUE_NAME]
+>>> [CLI] fs cp "test-file-[UNIQUE_NAME].txt" "dbfs:/Volumes/test-catalog-[UNIQUE_NAME]/test-schema-[UNIQUE_NAME]/test-volume-[UNIQUE_NAME]"
 test-file-[UNIQUE_NAME].txt -> dbfs:/Volumes/test-catalog-[UNIQUE_NAME]/test-schema-[UNIQUE_NAME]/test-volume-[UNIQUE_NAME]/test-file-[UNIQUE_NAME].txt
 
 === Remove the UC catalog from the resource configuration.
@@ -44,9 +44,7 @@ test-file-[UNIQUE_NAME].txt -> dbfs:/Volumes/test-catalog-[UNIQUE_NAME]/test-sch
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
-Error: cannot plan resources.schemas.foo: cannot resolve "${resources.catalogs.bar.name}": internal error: resources.catalogs.bar: action is "delete" missing new_state
-
-Error: planning failed
+Error: cannot plan resources.schemas.foo: ${resources.catalogs.bar.name} refers to resources.catalogs.bar, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.schemas.foo too, or add resources.catalogs.bar back to the configuration
 
 Files: 1 uploaded, 1 deleted
 
@@ -65,5 +63,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 2 deleted
 
 === Assert the catalog is deleted
+
+>>> musterr [CLI] catalogs get "test-catalog-[UNIQUE_NAME]" 2>/dev/null
 
 Exit code: 1

@@ -11,7 +11,7 @@ dms_plan() {
 # version_fields projects a DMS version to the fields these tests assert, for get-version and
 # complete-version output.
 version_fields() {
-    jq -S '{status, completion_reason}'
+    jq -S '{status, completion_reason} + (if .source then {source} else {} end)'
 }
 
 deployment_history_telemetry() {

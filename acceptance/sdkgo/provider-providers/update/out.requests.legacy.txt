@@ -1,0 +1,12 @@
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/providers/[UUID]",
+  "body": {
+    "provider": {
+      "business_contact_email": "",
+      "name": "",
+      "privacy_policy_link": "",
+      "term_of_service_link": ""
+    }
+  }
+}

@@ -204,7 +204,7 @@ func checkPlanOnTempState(ctx context.Context, b *bundle.Bundle, tempStatePath s
 		return nil, fmt.Errorf("opening migrated state for plan check: %w", err)
 	}
 
-	return planBundle.CalculatePlan(planCtx, b.WorkspaceClient(ctx), cfg)
+	return planBundle.CalculatePlan(planCtx, b.WorkspaceClient(ctx), cfg, nil)
 }
 
 // recreatedResources returns the sorted keys of resources the plan would recreate
@@ -264,12 +264,13 @@ func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migr
 	stateDB.OpenWithData(tempStatePath, dstate.NewDatabase(tfState.Lineage, tfState.Serial+1))
 
 	// Apply SecretScopeFixups so the config matches what the direct engine expects.
-	// This adds MANAGE ACL for the current user to all secret scopes, ensuring
+	// This adds MANAGE ACL for the current user to secret scopes with permissions, ensuring
 	// the migrated state and config agree on .permissions entries.
 	bundle.ApplyContext(ctx, b, resourcemutator.SecretScopeFixups())
 	if logdiag.HasError(ctx) {
 		return tempStatePath, false, nil, errors.New("failed to apply secret scope fixups")
 	}
+	migrate.DropSecretScopeAclsNotInConfig(&b.Config, tfState.IDs)
 
 	// The config may use terraform-style references (${databricks_pipeline.x.id}).
 	// BuildStateFromTF expects ${resources.*} references, so rewrite them first.

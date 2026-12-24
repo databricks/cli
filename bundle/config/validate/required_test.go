@@ -29,6 +29,30 @@ resources:
 	assert.Equal(t, "resources.jobs.missing.schedule", diags[0].Paths[0].String())
 }
 
+func TestRequiredZeroOpsMaintenance(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+resources:
+  zero_ops_agents:
+    missing:
+      display_name: missing
+    empty:
+      automatic_maintenance: {}
+    valid:
+      automatic_maintenance: {mode: BASIC_RETRY_ONLY}
+    reference:
+      automatic_maintenance: ${resources.zero_ops_agents.valid.automatic_maintenance}
+`))
+	require.Empty(t, diags)
+	diags = Required().Apply(t.Context(), &bundle.Bundle{Config: *root})
+	require.Len(t, diags, 2)
+	for _, d := range diags {
+		assert.Equal(t, diag.Error, d.Severity)
+		assert.Equal(t, "automatic_maintenance.mode is required", d.Summary)
+	}
+	assert.Equal(t, "resources.zero_ops_agents.missing", diags[0].Paths[0].String())
+	assert.Equal(t, "resources.zero_ops_agents.empty", diags[1].Paths[0].String())
+}
+
 func TestRequiredAppEnvSource(t *testing.T) {
 	tests := []struct {
 		name   string

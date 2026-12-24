@@ -1,0 +1,96 @@
+
+>>> [CLI] bundle deploy
+Bundle "recreate-genie-agent-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/recreate-genie-agent-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-genie-agent-[UNIQUE_NAME]/default/files...
+Created genie_agents.agent
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A saved plan that recreates an agent edited before planning is refused
+
+>>> update_file.py databricks.yml '#PIN_ID#' ''
+
+>>> [CLI] bundle plan -o json > plan.json
+Warning: genie agent "agent" has been modified remotely
+  at resources.genie_agents.agent
+  in databricks.yml:13:7
+
+This genie agent has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local genie agent definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> musterr [CLI] bundle deploy --plan plan.json --auto-approve
+Error: genie agent "agent" has been modified remotely
+  at resources.genie_agents.agent
+  in databricks.yml:13:7
+
+This genie agent has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local genie agent definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> [CLI] genie-agents get-genie-agent "agents/[AGENT_ID]" | sample_question
+"What was the average fare amount last month?"
+
+=== Accept the edit with --force: the agent is recreated under the pinned id
+
+>>> [CLI] bundle deploy --force --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-genie-agent-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following Genie agents.
+The conversation history attached to a deleted agent is permanently lost:
+  recreate resources.genie_agents.agent
+Recreated genie_agents.agent
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
+
+>>> [CLI] genie-agents get-genie-agent "agents/[FIRST_PINNED_ID]" | sample_question
+"What was the average trip distance last month?"
+
+=== A saved plan that recreates an agent edited after planning deletes the edit without --force
+
+>>> update_file.py databricks.yml "[FIRST_PINNED_ID]" "[SECOND_PINNED_ID]"
+
+>>> [CLI] bundle plan -o json > plan.json
+
+>>> [CLI] genie-agents get-genie-agent "agents/[FIRST_PINNED_ID]" | sample_question
+"What was the average fare amount last month?"
+
+>>> [CLI] bundle deploy --plan plan.json --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-genie-agent-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following Genie agents.
+The conversation history attached to a deleted agent is permanently lost:
+  recreate resources.genie_agents.agent
+Recreated genie_agents.agent
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
+
+>>> [CLI] genie-agents get-genie-agent "agents/[SECOND_PINNED_ID]" | sample_question
+"What was the average trip distance last month?"
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.genie_agents.agent
+
+This action will result in the deletion of the following Genie agents.
+The conversation history attached to them is permanently lost:
+  delete resources.genie_agents.agent
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/recreate-genie-agent-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

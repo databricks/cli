@@ -22,4 +22,4 @@ trace $CLI lakeview get $DASHBOARD_ID | jq '{lifecycle_state, parent_path}'
 
 # Trashing it again returns 404 NOT_FOUND. A destroy whose trash lands but times out relies on
 # this: its retry gets the 404 and counts the delete as done.
-musterr trace $CLI lakeview trash $DASHBOARD_ID
+trace musterr $CLI lakeview trash $DASHBOARD_ID

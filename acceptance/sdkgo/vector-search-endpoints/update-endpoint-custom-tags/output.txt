@@ -1,0 +1,45 @@
+
+>>> [CLI] vector-search-endpoints update-endpoint-custom-tags search \
+    --json '{"custom_tags": [{"key": "team", "value": "support"}, {"key": "test"}]}'
+{
+  "custom_tags": [
+    {
+      "key": "team",
+      "value": "support"
+    },
+    {
+      "key": "test"
+    }
+  ],
+  "name": "search"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //vector-search/endpoints
+{
+  "method": "PATCH",
+  "path": "/api/2.0/vector-search/endpoints/search/tags",
+  "body": {
+    "custom_tags": [
+      {
+        "key": "team",
+        "value": "support"
+      },
+      {
+        "key": "test"
+      }
+    ]
+  }
+}
+
+=== The endpoint retains the tags
+[
+  {
+    "key": "team",
+    "value": "support"
+  },
+  {
+    "key": "test"
+  }
+]

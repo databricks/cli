@@ -1,0 +1,10 @@
+Cloud = true
+RecordRequests = true
+
+Ignore = ["databricks.yml"]
+
+# The API's error for a rejected update_mask lists the fields it takes, a list that grows
+# with the API.
+[[Repls]]
+Old = 'Only [a-z_, ]+ are allowed'
+New = 'Only [FIELDS] are allowed'

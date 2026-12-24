@@ -1,0 +1,115 @@
+
+=== create with --json
+
+>>> [CLI] account log-delivery create --json '{"log_delivery_configuration": {"config_name": "audit", "credentials_id": "creds-1", "storage_configuration_id": "storage-1", "log_type": "AUDIT_LOGS", "output_format": "JSON", "delivery_path_prefix": "logs", "workspace_ids_filter": [1234, 5678]}}'
+{
+  "log_delivery_configuration": {
+    "account_id": "abc-123",
+    "config_id": "[UUID][0]",
+    "config_name": "audit",
+    "creation_time": [UNIX_TIME_MILLIS][0],
+    "credentials_id": "creds-1",
+    "delivery_path_prefix": "logs",
+    "log_type": "AUDIT_LOGS",
+    "output_format": "JSON",
+    "status": "ENABLED",
+    "storage_configuration_id": "storage-1",
+    "update_time": [UNIX_TIME_MILLIS][0],
+    "workspace_ids_filter": [
+      1234,
+      5678
+    ]
+  }
+}
+
+=== --json names another account_id than the configured account
+
+>>> [CLI] account log-delivery create --json '{"log_delivery_configuration": {"account_id": "other-account", "credentials_id": "creds-1", "storage_configuration_id": "storage-1", "log_type": "AUDIT_LOGS", "output_format": "JSON"}}'
+Warning: unknown field: account_id
+  at log_delivery_configuration
+  in (inline):1:34
+
+{
+  "log_delivery_configuration": {
+    "account_id": "abc-123",
+    "config_id": "[UUID][1]",
+    "creation_time": [UNIX_TIME_MILLIS][1],
+    "credentials_id": "creds-1",
+    "log_type": "AUDIT_LOGS",
+    "output_format": "JSON",
+    "status": "ENABLED",
+    "storage_configuration_id": "storage-1",
+    "update_time": [UNIX_TIME_MILLIS][1]
+  }
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] account log-delivery create --json '{"log_delivery_configuration": {"credentials_id": "creds-1", "storage_configuration_id": "storage-1", "log_type": "AUDIT_LOGS", "output_format": "JSON"}, "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:156
+
+{
+  "log_delivery_configuration": {
+    "account_id": "abc-123",
+    "config_id": "[UUID][2]",
+    "creation_time": [UNIX_TIME_MILLIS][2],
+    "credentials_id": "creds-1",
+    "log_type": "AUDIT_LOGS",
+    "output_format": "JSON",
+    "status": "ENABLED",
+    "storage_configuration_id": "storage-1",
+    "update_time": [UNIX_TIME_MILLIS][2]
+  }
+}
+
+=== create without --json
+
+>>> musterr [CLI] account log-delivery create
+Error: please provide command input in JSON format by specifying the --json flag
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/log-delivery",
+  "body": {
+    "log_delivery_configuration": {
+      "config_name": "audit",
+      "credentials_id": "creds-1",
+      "delivery_path_prefix": "logs",
+      "log_type": "AUDIT_LOGS",
+      "output_format": "JSON",
+      "storage_configuration_id": "storage-1",
+      "workspace_ids_filter": [
+        1234,
+        5678
+      ]
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/log-delivery",
+  "body": {
+    "log_delivery_configuration": {
+      "credentials_id": "creds-1",
+      "log_type": "AUDIT_LOGS",
+      "output_format": "JSON",
+      "storage_configuration_id": "storage-1"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/log-delivery",
+  "body": {
+    "log_delivery_configuration": {
+      "credentials_id": "creds-1",
+      "log_type": "AUDIT_LOGS",
+      "output_format": "JSON",
+      "storage_configuration_id": "storage-1"
+    }
+  }
+}

@@ -1,0 +1,82 @@
+
+=== Deploy an app that does not set compute_type
+
+>>> [CLI] bundle deploy
+Bundle "compute-type-added-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/compute-type-added-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/compute-type-added-[UNIQUE_NAME]/default/files...
+Created apps.mykey
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //apps
+{
+  "method": "POST",
+  "path": "/api/2.0/apps",
+  "q": {
+    "no_compute": "true"
+  },
+  "body": {
+    "description": "my app",
+    "name": "[UNIQUE_NAME]"
+  }
+}
+{
+  "name": "[UNIQUE_NAME]",
+  "compute_status": "STOPPED"
+}
+
+=== Add compute_type: PROVISIONED to the config
+
+>>> update_file.py databricks.yml '#ADD_COMPUTE_TYPE#' ''
+
+>>> [CLI] bundle plan
+recreate apps.mykey
+  + compute_type: "PROVISIONED" (forces recreate)
+
+Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
+
+=== Deploy deletes the app and creates it again
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/compute-type-added-[UNIQUE_NAME]/default/files...
+Recreated apps.mykey
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
+
+>>> print_requests.py //apps --unique
+{
+  "method": "DELETE",
+  "path": "/api/2.0/apps/[UNIQUE_NAME]"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/apps",
+  "q": {
+    "no_compute": "true"
+  },
+  "body": {
+    "compute_type": "PROVISIONED",
+    "description": "my app",
+    "name": "[UNIQUE_NAME]"
+  }
+}
+{
+  "name": "[UNIQUE_NAME]",
+  "compute_status": "STOPPED"
+}
+
+=== Plan again with no change
+
+>>> [CLI] bundle plan
+recreate apps.mykey
+  + compute_type: "PROVISIONED" (remote: not set, forces recreate)
+
+Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.mykey
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/compute-type-added-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

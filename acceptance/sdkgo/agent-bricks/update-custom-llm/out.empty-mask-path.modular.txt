@@ -1,3 +1,14 @@
 
->>> musterr [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"instructions": "Answer briefly."}, "update_mask": "instructions,"}
-Error: invalid field mask path "": path is empty
+>>> "[CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"instructions": "Answer briefly."}, "update_mask": "instructions,"}" 9>&2
+{
+  "agent_artifact_path": "",
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "guidelines": [
+    "Cite the docs."
+  ],
+  "id": "[UUID]",
+  "instructions": "Answer briefly.",
+  "name": "setup",
+  "optimization_state": "CREATED"
+}

@@ -1,0 +1,93 @@
+
+=== permission_level
+
+>>> musterr [CLI] bundle validate -t permission_level
+Error: invalid permission level: CAN_EVERYTHING, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]
+
+Name: no_resources_checks
+Target: permission_level
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/no_resources_checks/permission_level
+
+Found 1 error
+
+=== run_as_two_identities
+
+>>> musterr [CLI] bundle validate -t run_as_two_identities
+Error: run_as section must specify exactly one non-empty identity: user_name, service_principal_name, or group_name
+  in databricks.yml:12:7
+
+Name: no_resources_checks
+Target: run_as_two_identities
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/no_resources_checks/run_as_two_identities
+
+Found 1 error
+
+=== trigger_pause_status
+
+>>> musterr [CLI] bundle validate -t trigger_pause_status
+Error: Invalid value for trigger_pause_status, should be PAUSED or UNPAUSED
+  in databricks.yml:16:29
+
+Name: no_resources_checks
+Target: trigger_pause_status
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/no_resources_checks/trigger_pause_status
+
+Found 1 error
+
+=== dev_cluster_override: only changes to resources are kept, so bundle.cluster_id stays unset
+
+>>> DATABRICKS_CLUSTER_ID=0123-456789-abcdef [CLI] bundle validate -t dev_cluster_override -o json | jq .bundle.cluster_id
+Setting a cluster override because DATABRICKS_CLUSTER_ID is set. It is recommended to use --cluster-id instead, which works in any target mode.
+null
+
+=== legacy run_as with group_name
+
+>>> withdir legacy musterr [CLI] bundle validate -t group
+Error: run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity
+
+Name: no_resources_checks_legacy
+Target: group
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/no_resources_checks_legacy/group
+
+Found 1 error
+
+=== deploy and destroy fail the same way
+
+>>> musterr [CLI] bundle deploy -t permission_level
+Error: invalid permission level: CAN_EVERYTHING, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]
+
+
+>>> musterr [CLI] bundle destroy -t permission_level --auto-approve
+Error: invalid permission level: CAN_EVERYTHING, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]
+
+
+=== legacy run_as warning
+
+>>> withdir legacy [CLI] bundle validate -t user
+Warning: You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.
+  at experimental.use_legacy_run_as
+  in databricks.yml:6:22
+
+Warning: run_as identity "someone@example.com" is not in bundle top-level permissions
+  in databricks.yml:14:7
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - user_name: someone@example.com
+      level: CAN_VIEW
+
+Name: no_resources_checks_legacy
+Target: user
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/no_resources_checks_legacy/user
+
+Found 2 warnings

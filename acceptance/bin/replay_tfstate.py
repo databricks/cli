@@ -73,6 +73,8 @@ def api(method, path, body):
     req.add_header("Authorization", "Bearer " + TOKEN)
     # Stable UA so tests that record the replayed requests don't pin the Python version.
     req.add_header("User-Agent", "replay_tfstate.py")
+    # Setup, not the CLI under test: keep it out of fault injection (testserver.NoFaultHeader).
+    req.add_header("X-Databricks-Test-No-Fault", "1")
     if data is not None:
         req.add_header("Content-Type", "application/json")
     try:
@@ -118,7 +120,10 @@ def main():
             continue
         for nf in NAME_FIELDS:
             if attrs.get(nf):
-                name_to_attrs[str(attrs[nf])] = attrs
+                # Keyed lowercased: UC lowercases names (a schema created as MySchema is stored as
+                # myschema), so the tfstate may hold the lowercased form of the name the create
+                # request sent.
+                name_to_attrs[str(attrs[nf]).lower()] = attrs
 
     id_map = {}
     for req in requests:
@@ -143,9 +148,12 @@ def main():
         create_name = None
         if isinstance(body, dict):
             create_name = next((str(body[nf]) for nf in NAME_FIELDS if body.get(nf)), None)
-        if req["method"] == "POST" and create_name in name_to_attrs:
-            attrs = name_to_attrs[create_name]
-            if str(attrs["id"]) != create_name:
+        # Only the lookup is case-insensitive; requests keep the name as sent, since some names
+        # (MLflow registered models) are matched exactly.
+        create_key = create_name.lower() if create_name is not None else None
+        if req["method"] == "POST" and create_key in name_to_attrs:
+            attrs = name_to_attrs[create_key]
+            if str(attrs["id"]).lower() != create_key:
                 # Backend-minted primary id (jobs, pipelines, volumes): map recorded -> minted.
                 new_id = next((str(resp[f]) for f in ID_FIELDS if f in resp), None)
                 if new_id is None:

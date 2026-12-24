@@ -1,0 +1,66 @@
+
+=== patch-status with positional arguments
+
+>>> [CLI] account log-delivery patch-status config-1 DISABLED
+
+=== patch-status with --json
+
+>>> [CLI] account log-delivery patch-status config-1 --json '{"status": "ENABLED"}'
+
+=== --json names another config_id than the argument
+
+>>> [CLI] account log-delivery patch-status config-1 --json '{"config_id": "config-2", "status": "DISABLED"}'
+Warning: unknown field: config_id
+  in (inline):1:3
+
+
+=== an unknown field in --json warns
+
+>>> [CLI] account log-delivery patch-status config-1 --json '{"status": "DISABLED", "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:25
+
+
+=== a missing configuration
+
+>>> musterr [CLI] account log-delivery patch-status missing DISABLED
+Error: Log delivery configuration missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PATCH",
+  "path": "/api/2.0/accounts/abc-123/log-delivery/config-1",
+  "body": {
+    "status": "DISABLED"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/accounts/abc-123/log-delivery/config-1",
+  "body": {
+    "status": "ENABLED"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/accounts/abc-123/log-delivery/config-1",
+  "body": {
+    "status": "DISABLED"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/accounts/abc-123/log-delivery/config-1",
+  "body": {
+    "status": "DISABLED"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/accounts/abc-123/log-delivery/missing",
+  "body": {
+    "status": "DISABLED"
+  }
+}

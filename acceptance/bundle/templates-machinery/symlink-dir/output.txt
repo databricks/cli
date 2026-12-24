@@ -5,11 +5,29 @@
 ✨ Successfully initialized template
 out/linked_file.txt
 out/regular.txt
+out/skip
 shared file
 
-=== A symlink to a directory fails
+=== A symlink to a directory is rendered as a regular directory
 
 >>> [CLI] bundle init . --output-dir out
-Error: [COPY_ERROR] linked_dir: is a directory
-out/linked_dir
-out/linked_dir size: 0
+✨ Successfully initialized template
+out/linked_dir/common.txt
+out/linked_file.txt
+out/regular.txt
+out/skip
+shared file
+
+=== A symlink to a directory that contains it is rejected before anything is written
+
+>>> musterr [CLI] bundle init . --output-dir out
+Error: symlink linked_dir/back points to a directory that contains it, so the template would be infinitely deep
+
+=== A skipped symlink is not followed, so a cycle in it does not matter
+
+>>> [CLI] bundle init . --output-dir out
+✨ Successfully initialized template
+out/linked_dir/common.txt
+out/linked_file.txt
+out/regular.txt
+out/skip

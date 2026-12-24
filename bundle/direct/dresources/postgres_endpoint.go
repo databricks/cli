@@ -180,7 +180,7 @@ func (r *ResourcePostgresEndpoint) waitCreated(ctx context.Context, req postgres
 	remote, err := r.waitForReconciliation(ctx, result.Name)
 	if err != nil {
 		// The operation finished, so the endpoint exists even though it has not settled yet.
-		return nil, createdPartially(result.Name, config, err)
+		return nil, createdPartially(result.Name, config, "waiting for it to settle", err)
 	}
 	return remote, nil
 }
@@ -202,9 +202,9 @@ func (r *ResourcePostgresEndpoint) recoverFailedCreate(ctx context.Context, req 
 		get: func(ctx context.Context) (*postgres.Endpoint, error) {
 			return r.client.Postgres.GetEndpoint(ctx, postgres.GetEndpointRequest{Name: name})
 		},
-		createTime:      func(found *postgres.Endpoint) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isAlreadyExists,
-		createdByCaller: nil,
+		createTime:    func(found *postgres.Endpoint) (time.Time, bool) { return sdkTime(found.CreateTime) },
+		alreadyExists: isAlreadyExists,
+		createdBy:     nil,
 		use: func(ctx context.Context, found *postgres.Endpoint) (*PostgresEndpointRemote, error) {
 			// The endpoint is ours either way, so a wait that ends early only warns: state still
 			// records the endpoint, and the next deploy does not fail with "already exists".

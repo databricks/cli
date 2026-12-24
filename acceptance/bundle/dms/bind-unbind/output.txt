@@ -1,7 +1,7 @@
 
 === Bind an existing job with deployment history enabled
 
->>> musterr [CLI] bundle deployment bind foo [JOB_ID]
+>>> musterr [CLI] bundle deployment bind foo "[JOB_ID]"
 Plan: update resources.jobs.foo
 
 Changes detected:
@@ -17,11 +17,11 @@ To proceed, use --auto-approve after reviewing the plan above.
 
 >>> print_requests.py --dms //api/2.0/bundle
 
->>> [CLI] bundle deployment bind foo [JOB_ID] --auto-approve
+>>> DATABRICKS_AUTO_DEPLOY_ATTEMPT=webhook-triggers/[UUID][0]/attempts/[UUID][1] [CLI] bundle deployment bind foo "[JOB_ID]" --auto-approve
 Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> jq {serial, features, resource_id: .state["resources.jobs.foo"].__id__} .databricks/bundle/default/resources.json
+>>> jq '{serial, features, resource_id: .state["resources.jobs.foo"].__id__}' .databricks/bundle/default/resources.json
 {
   "serial": 2,
   "features": {
@@ -35,13 +35,13 @@ Run 'bundle deploy' to deploy changes to your workspace
 {"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.foo", "q": {"update_mask": "state,error_message,resource_id,status"}, "body": {"error_message": "", "resource_id": "[JOB_ID]", "sequence_id": 0, "state": "{\"state\":{\"deployment\":{\"kind\":\"BUNDLE\",\"metadata_file_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-bind-unbind-[UNIQUE_NAME]/default/state/metadata.json\"},\"edit_mode\":\"UI_LOCKED\",\"format\":\"MULTI_TASK\",\"max_concurrent_runs\":1,\"name\":\"foo\",\"queue\":{\"enabled\":true}}}", "status": "OPERATION_STATUS_SUCCEEDED"}}
 {"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/complete", "body": {"completion_reason": "VERSION_COMPLETE_SUCCESS"}}
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get "[JOB_ID]" | jq '{job_id, name: .settings.name}'
 {
   "job_id": [JOB_ID],
   "name": "bind-target-[UNIQUE_NAME]"
 }
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, resource_id, last_action_type})'
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_UPDATE",
@@ -59,7 +59,7 @@ Updated jobs.foo
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> jq {features, resource_id: .state["resources.jobs.foo"].__id__} .databricks/bundle/default/resources.json
+>>> jq '{features, resource_id: .state["resources.jobs.foo"].__id__}' .databricks/bundle/default/resources.json
 {
   "features": {
     "deployment_history_shadow": {}
@@ -71,7 +71,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle deployment unbind foo
 
->>> jq {features, state} .databricks/bundle/default/resources.json
+>>> jq '{features, state}' .databricks/bundle/default/resources.json
 {
   "features": {
     "deployment_history_shadow": {}
@@ -79,7 +79,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "state": {}
 }
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get "[JOB_ID]" | jq '{job_id}'
 {
   "job_id": [JOB_ID]
 }
@@ -91,7 +91,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/4/operations/jobs.foo", "q": {"update_mask": "state,error_message,status"}, "body": {"error_message": "", "sequence_id": 0, "status": "OPERATION_STATUS_SUCCEEDED"}}
 {"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/4/complete", "body": {"completion_reason": "VERSION_COMPLETE_SUCCESS"}}
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, resource_id, last_action_type})'
 []
 
 === Unbinding an already unbound resource records no version
@@ -102,11 +102,11 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === An explicit false drops the marker, so this bind records no history
 
->>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle deployment bind foo [JOB_ID] --auto-approve
+>>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle deployment bind foo "[JOB_ID]" --auto-approve
 Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> jq {features, resource_id: .state["resources.jobs.foo"].__id__} .databricks/bundle/default/resources.json
+>>> jq '{features, resource_id: .state["resources.jobs.foo"].__id__}' .databricks/bundle/default/resources.json
 {
   "features": null,
   "resource_id": "[JOB_ID]"
@@ -118,11 +118,11 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 >>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle deployment unbind foo
 
->>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true [CLI] bundle deployment bind foo [JOB_ID] --auto-approve
+>>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true [CLI] bundle deployment bind foo "[JOB_ID]" --auto-approve
 Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> jq {features, resource_id: .state["resources.jobs.foo"].__id__} .databricks/bundle/default/resources.json
+>>> jq '{features, resource_id: .state["resources.jobs.foo"].__id__}' .databricks/bundle/default/resources.json
 {
   "features": {
     "deployment_history_shadow": {}
@@ -142,7 +142,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-bind-unbind-[U
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> jq {features, resource_id: .state["resources.jobs.foo"].__id__} .databricks/bundle/default/resources.json
+>>> jq '{features, resource_id: .state["resources.jobs.foo"].__id__}' .databricks/bundle/default/resources.json
 {
   "features": {
     "deployment_history_shadow": {}
@@ -152,7 +152,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === A rejected duplicate bind creates no history version
 
->>> musterr [CLI] bundle deployment bind foo [JOB_ID] --auto-approve
+>>> musterr [CLI] bundle deployment bind foo "[JOB_ID]" --auto-approve
 Error: Resource already managed
 
 The bundle is already managing resource for resources.jobs.foo and it is bound to the requested ID [JOB_ID].

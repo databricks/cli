@@ -1,0 +1,12 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/marketplace-provider/listing",
+  "body": {
+    "listing": {
+      "summary": {
+        "listingType": "",
+        "name": ""
+      }
+    }
+  }
+}

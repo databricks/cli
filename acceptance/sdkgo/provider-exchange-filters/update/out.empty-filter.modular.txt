@@ -1,0 +1,12 @@
+{
+  "filter": {
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "exchange_id": "[UUID][0]",
+    "filter_value": "",
+    "id": "[UUID][1]",
+    "name": "",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
+  }
+}

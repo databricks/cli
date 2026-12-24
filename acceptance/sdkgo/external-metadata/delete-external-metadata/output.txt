@@ -1,0 +1,17 @@
+
+>>> [CLI] external-metadata delete-external-metadata orders
+
+>>> musterr [CLI] external-metadata delete-external-metadata orders
+Error: External metadata 'orders' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //external-metadata
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lineage-tracking/external-metadata/orders"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lineage-tracking/external-metadata/orders"
+}

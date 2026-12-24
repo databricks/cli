@@ -1,0 +1,71 @@
+
+>>> [CLI] account users-v2 get 1234
+{
+  "account_id": "abc-123",
+  "active": true,
+  "displayName": "Alice Example",
+  "emails": [
+    {
+      "primary": true,
+      "type": "work",
+      "value": "alice@example.test"
+    }
+  ],
+  "id": "1234",
+  "name": {
+    "familyName": "Example",
+    "givenName": "Alice"
+  },
+  "roles": [
+    {
+      "value": "account_admin"
+    }
+  ],
+  "userName": "alice@example.test"
+}
+
+>>> [CLI] account users-v2 get 1234 --attributes userName,displayName --excluded-attributes roles --filter 'userName eq "alice@example.test"' --sort-by userName --sort-order ascending --start-index 1 --count 10
+{
+  "account_id": "abc-123",
+  "active": true,
+  "displayName": "Alice Example",
+  "emails": [
+    {
+      "primary": true,
+      "type": "work",
+      "value": "alice@example.test"
+    }
+  ],
+  "id": "1234",
+  "name": {
+    "familyName": "Example",
+    "givenName": "Alice"
+  },
+  "roles": [
+    {
+      "value": "account_admin"
+    }
+  ],
+  "userName": "alice@example.test"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Users/1234"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Users/1234",
+  "q": {
+    "attributes": "userName,displayName",
+    "count": "10",
+    "excludedAttributes": "roles",
+    "filter": "userName eq \"alice@example.test\"",
+    "sortBy": "userName",
+    "sortOrder": "ascending",
+    "startIndex": "1"
+  }
+}

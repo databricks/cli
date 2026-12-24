@@ -8,12 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dagrun"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
@@ -33,8 +32,8 @@ import (
 //
 // currentUser is the deploying principal's user name (workspace.current_user.userName). Create
 // recovery compares it with the creator of a resource found after a failed create request (a
-// Unity Catalog resource, a cluster policy or a database instance), so that a resource another
-// user created under the same name is not taken over.
+// Unity Catalog resource, an app, a cluster policy or a database instance), so that a resource
+// another user created under the same name is not taken over.
 func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.WorkspaceClient, plan *deployplan.Plan, currentUser string, reportApplied bool) {
 	if plan == nil {
 		panic("Planning is not done")
@@ -211,11 +210,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			err = d.Deploy(ctx, &b.StateDB, sv.Value, action, entry)
 			entry.RecreateDeleted = d.recreateDeleted
 			if err != nil {
-				// Empty for a create that never got an ID, and for a recreate whose delete
-				// step already dropped it.
-				failedID := b.StateDB.GetResourceID(resourceKey)
-				b.StateDB.RecordFailure(resourceKey, failedID, err)
-				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				if recordErr := d.recordFailure(&b.StateDB, entry, err); recordErr != nil {
+					warning := diag.Warningf("%s: recording failure: %s", errorPrefix, recordErr)
+					logdiag.LogDiag(ctx, warning[0])
+				}
+				logdiag.LogError(ctx, applyError(errorPrefix, action, resourceKey, err))
 				return false
 			}
 			if d.createNotWaited {
@@ -298,11 +297,7 @@ func hasReferringDependents(g *dagrun.Graph, key string) bool {
 }
 
 func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {
-	targetResourceKey, fieldPath := splitResourcePath(path)
-	targetGroup := config.GetResourceTypeFromKey(targetResourceKey)
-
-	// Translate Terraform-style field paths to DABs naming before lookup.
-	fieldPath, err := terraform_dabs_map.TerraformPathToDABs(targetGroup, fieldPath)
+	targetResourceKey, _, fieldPath, err := referenceTarget(path)
 	if err != nil {
 		return nil, err
 	}
@@ -382,12 +377,14 @@ func (b *DeploymentBundle) plannedNames(plan *deployplan.Plan) *dresources.Plann
 // Nothing is lowered when a dependency is created or recreated: the reference may resolve to
 // the same value, but it names a new object, and the dependent may have to follow it (a
 // catalog registering a database that a project recreate deleted). Only an action that the
-// changes alone explain is lowered, and only when none of them may move the ID: a resource
-// found at a new ID, one with a change that may rename it (a recreate lowered to a plain
-// update would send that change without moving the ID) or a state-only update stays.
+// changes alone explain is lowered, and only when nothing left may move the ID: a resource
+// found at a new ID, one with a real change that may rename it (a recreate lowered to a plain
+// update would send that change without moving the ID) or a state-only update stays. A made-up
+// change to an ID field, such as the object_id of permissions under a lowered recreate, names
+// the ID already deployed, so it does not count.
 func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceKey string, entry *deployplan.PlanEntry, value any, plan *deployplan.Plan) deployplan.ActionType {
 	action := entry.Action
-	if action == deployplan.Create || entry.StateOnly || entry.ID != "" || entry.Changes.HasIDChange() || getMaxAction(entry.Changes) != action {
+	if action == deployplan.Create || entry.StateOnly || entry.ID != "" || getMaxAction(entry.Changes) != action {
 		return action
 	}
 	for _, dep := range entry.DependsOn {
@@ -427,10 +424,16 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 		remaining[pathStr] = ch
 	}
 
+	if len(madeUp) == 0 || remaining.HasIDChange() {
+		return action
+	}
+
 	for _, ch := range madeUp {
 		ch.Action = deployplan.Skip
 		ch.Reason = deployplan.ReasonResolvedUnchanged
 	}
+	// The ID stays, so the update (or the state-only one a skip runs as) must not re-key it.
+	entry.ChangesID = false
 	// remaining is a subset of the changes that explain action, so this never raises it.
 	return getMaxAction(remaining)
 }
@@ -444,4 +447,20 @@ func downgradedLine(resourceKey string, planned, actual deployplan.ActionType) s
 		return fmt.Sprintf("Skipped %s: its references resolved to the deployed values, so the planned %s is not needed", key, planned)
 	}
 	return fmt.Sprintf("Changed the planned %s of %s to %s: its references resolved to the deployed values", planned, key, actual)
+}
+
+// applyError is the error a deploy reports for a resource whose Deploy failed. A resource the
+// failed call still changed (see dresources.PartialStateError) is reported as what was done and
+// then what failed, e.g. "created resources.catalogs.c, but setting isolation_mode failed: ...",
+// since "cannot create" would say it does not exist. The summary still counts it as failed: the
+// next deploy finishes it. action is the action that ran: a recreate's partial step is its create.
+func applyError(errorPrefix string, action deployplan.ActionType, resourceKey string, err error) error {
+	if _, ok := errors.AsType[*dresources.PartialStateError](err); !ok {
+		return fmt.Errorf("%s: %w", errorPrefix, err)
+	}
+	done := "updated"
+	if action == deployplan.Create || action == deployplan.Recreate {
+		done = "created"
+	}
+	return fmt.Errorf("%s %s, but %w", done, resourceKey, err)
 }

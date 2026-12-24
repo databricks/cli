@@ -1,0 +1,22 @@
+
+=== create with another account_id in --json
+
+>>> [CLI] account groups-v2 create --json '{"account_id": "other-456", "displayName": "group"}'
+Warning: unknown field: account_id
+  in (inline):1:3
+
+{
+  "displayName": "group",
+  "id": "1234"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "body": {
+    "displayName": "group"
+  }
+}

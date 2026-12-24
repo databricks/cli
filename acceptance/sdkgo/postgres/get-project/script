@@ -1,0 +1,9 @@
+$CLI postgres create-project proj-1 \
+    --json '{"spec": {"display_name": "Analytics", "pg_version": 17}}' > LOG.setup
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres get-project projects/proj-1
+trace musterr $CLI postgres get-project projects/missing
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

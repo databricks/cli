@@ -1,10 +1,10 @@
 
->>> [CLI] credentials-manager exchange-token --json {"partitionId": {"workspaceId": [WORKSPACE_ID]}, "scopes": ["https://storage.azure.com/.default"], "tokenType": ["AZURE_ACTIVE_DIRECTORY_TOKEN", "ARCLIGHT_AZURE_EXCHANGE_TOKEN"]}
+>>> [CLI] credentials-manager exchange-token --json '{"partitionId": {"workspaceId": [WORKSPACE_ID]}, "scopes": ["https://storage.azure.com/.default"], "tokenType": ["AZURE_ACTIVE_DIRECTORY_TOKEN", "ARCLIGHT_AZURE_EXCHANGE_TOKEN"]}'
 {
   "values": [
     {
       "credential": "exchanged-AZURE_ACTIVE_DIRECTORY_TOKEN",
-      "credentialEolTime": [UNIX_TIME_MILLIS],
+      "credentialEolTime": [UNIX_TIME_MILLIS][0],
       "ownerId": [USERID],
       "scopes": [
         "https://storage.azure.com/.default"
@@ -13,12 +13,29 @@
     },
     {
       "credential": "exchanged-ARCLIGHT_AZURE_EXCHANGE_TOKEN",
-      "credentialEolTime": [UNIX_TIME_MILLIS],
+      "credentialEolTime": [UNIX_TIME_MILLIS][0],
       "ownerId": [USERID],
       "scopes": [
         "https://storage.azure.com/.default"
       ],
       "tokenType": "ARCLIGHT_AZURE_EXCHANGE_TOKEN"
+    }
+  ]
+}
+
+=== An exchange whose --json leaves out the required partitionId
+
+>>> [CLI] credentials-manager exchange-token --json '{"scopes": ["https://storage.azure.com/.default"], "tokenType": ["AZURE_ACTIVE_DIRECTORY_TOKEN"]}'
+{
+  "values": [
+    {
+      "credential": "exchanged-AZURE_ACTIVE_DIRECTORY_TOKEN",
+      "credentialEolTime": [UNIX_TIME_MILLIS][1],
+      "ownerId": [USERID],
+      "scopes": [
+        "https://storage.azure.com/.default"
+      ],
+      "tokenType": "AZURE_ACTIVE_DIRECTORY_TOKEN"
     }
   ]
 }
@@ -39,6 +56,19 @@
     "tokenType": [
       "AZURE_ACTIVE_DIRECTORY_TOKEN",
       "ARCLIGHT_AZURE_EXCHANGE_TOKEN"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/credentials-manager/exchange-tokens/token",
+  "body": {
+    "partitionId": {},
+    "scopes": [
+      "https://storage.azure.com/.default"
+    ],
+    "tokenType": [
+      "AZURE_ACTIVE_DIRECTORY_TOKEN"
     ]
   }
 }

@@ -1,0 +1,30 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+# Masks the policy ID, which plan JSON prints in reason_details.
+read_id.py my_policy > /dev/null
+
+title "Both values come from the policy"
+trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_env_vars|spark_version")))'
+
+title "Removing a policy element leaves its value on the job"
+grep -v REMOVE_ELEMENT databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle deploy
+job_id=$(read_id.py my_job)
+trace $CLI jobs get "$job_id" | jq '.settings.job_clusters[0].new_cluster.spark_env_vars'
+
+title "The value no element supplies is drift"
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_env_vars|spark_version")))'
+
+title "Deploying removes it: PIP_INDEX_URL was its only key, so the cluster has no spark_env_vars"
+trace $CLI bundle deploy
+trace $CLI jobs get "$job_id" | jq '.settings.job_clusters[0].new_cluster | has("spark_env_vars")'
+trace $CLI bundle plan

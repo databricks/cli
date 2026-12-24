@@ -1,0 +1,98 @@
+
+=== create with --json
+
+>>> [CLI] account budgets create --json '{"budget": {"display_name": "monthly", "filter": {"workspace_id": {"operator": "IN", "values": [1234]}}, "alert_configurations": [{"time_period": "MONTH", "trigger_type": "CUMULATIVE_SPENDING_EXCEEDED", "quantity_type": "LIST_PRICE_DOLLARS_USD", "quantity_threshold": "100.00", "action_configurations": [{"action_type": "EMAIL_NOTIFICATION", "target": "admin@example.test"}]}]}}'
+{
+  "budget": {
+    "account_id": "abc-123",
+    "budget_configuration_id": "budget-1",
+    "create_time": 1600000000000,
+    "display_name": "monthly"
+  }
+}
+
+=== --json names another account_id than the configured account
+
+>>> [CLI] account budgets create --json '{"budget": {"account_id": "other-account", "display_name": "monthly"}}'
+{
+  "budget": {
+    "account_id": "abc-123",
+    "budget_configuration_id": "budget-1",
+    "create_time": 1600000000000,
+    "display_name": "monthly"
+  }
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] account budgets create --json '{"budget": {"display_name": "monthly"}, "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:42
+
+{
+  "budget": {
+    "account_id": "abc-123",
+    "budget_configuration_id": "budget-1",
+    "create_time": 1600000000000,
+    "display_name": "monthly"
+  }
+}
+
+=== create without --json
+
+>>> musterr [CLI] account budgets create
+Error: please provide command input in JSON format by specifying the --json flag
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.1/accounts/abc-123/budgets",
+  "body": {
+    "budget": {
+      "alert_configurations": [
+        {
+          "action_configurations": [
+            {
+              "action_type": "EMAIL_NOTIFICATION",
+              "target": "admin@example.test"
+            }
+          ],
+          "quantity_threshold": "100.00",
+          "quantity_type": "LIST_PRICE_DOLLARS_USD",
+          "time_period": "MONTH",
+          "trigger_type": "CUMULATIVE_SPENDING_EXCEEDED"
+        }
+      ],
+      "display_name": "monthly",
+      "filter": {
+        "workspace_id": {
+          "operator": "IN",
+          "values": [
+            1234
+          ]
+        }
+      }
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/accounts/abc-123/budgets",
+  "body": {
+    "budget": {
+      "account_id": "other-account",
+      "display_name": "monthly"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/accounts/abc-123/budgets",
+  "body": {
+    "budget": {
+      "display_name": "monthly"
+    }
+  }
+}

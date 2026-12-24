@@ -1,0 +1,77 @@
+
+>>> [CLI] bundle deployment bind agent1 "[AGENT_ID]" --auto-approve
+Successfully bound zero_ops_agent with an id '[AGENT_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle plan
+update zero_ops_agents.agent1
+  ~ description: "Updated by the bundle" (remote: "Created outside the bundle")
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+=== Another manager can update the description without changing the execution identity
+
+>>> as-test-sp [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated zero_ops_agents.agent1
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> agent_api get "/api/zero-ops/v1/agents/[AGENT_ID]" | agent_fields
+{
+  "display_name": "bound-agent",
+  "description": "Updated by the bundle",
+  "run_as": {
+    "user_name": "[USERNAME]"
+  }
+}
+
+>>> [CLI] bundle deployment unbind agent1
+
+=== Binding prompts when only the subscription differs
+
+>>> update_file.py databricks.yml [UUID][0] [UUID][1]
+
+>>> musterr [CLI] bundle deployment bind agent1 "[AGENT_ID]"
+Plan: update resources.zero_ops_agents.agent1
+
+Changes detected:
+  ~ notifications[event_type='ZERO_OPS_NEW_INSIGHT'].receivers[destination_id='[UUID][0]']: {"destination_id":"[UUID][0]"} -> null
+  ~ notifications[event_type='ZERO_OPS_NEW_INSIGHT'].receivers[destination_id='[UUID][1]']: null -> {"destination_id":"[UUID][1]"}
+
+Error: this bind operation requires user confirmation, but the current console does not support prompting.
+To proceed, use --auto-approve after reviewing the plan above.
+
+
+>>> [CLI] bundle deployment bind agent1 "[AGENT_ID]" --auto-approve
+Successfully bound zero_ops_agent with an id '[AGENT_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle deployment unbind agent1
+
+>>> [CLI] bundle destroy --auto-approve
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 0 deleted
+
+>>> agent_api get "/api/zero-ops/v1/agents/[AGENT_ID]" | agent_fields
+{
+  "display_name": "bound-agent",
+  "description": "Updated by the bundle",
+  "run_as": {
+    "user_name": "[USERNAME]"
+  }
+}
+
+>>> agent_api get "/api/zero-ops/v1/agents/[AGENT_ID]/notificationSubscription" | notification_fields
+[
+  {
+    "event_type": "ZERO_OPS_NEW_INSIGHT",
+    "receivers": [
+      {
+        "destination_id": "[UUID][0]"
+      }
+    ]
+  }
+]

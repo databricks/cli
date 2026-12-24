@@ -1,15 +1,76 @@
 
-=== the query flags
+=== a filter that matches no event
 
->>> [CLI] pipelines list-pipeline-events [UUID][0] --filter level='ERROR' --max-results 5
+>>> [CLI] pipelines list-pipeline-events [UUID][0] --filter "level='ERROR'" --max-results 5
 [
   
 ]
 
+=== each page after the first sends only max_results and the token
+
+>>> [CLI] pipelines list-pipeline-events [UUID][0] --max-results 1
+[
+  {
+    "event_type": "create_update",
+    "id": "[UUID][1]",
+    "level": "INFO",
+    "maturity_level": "STABLE",
+    "message": "Update [UUID][2] started by API_CALL.",
+    "origin": {
+      "pipeline_id": "[UUID][0]",
+      "update_id": "[UUID][2]"
+    },
+    "timestamp": "[TIMESTAMP]"
+  },
+  {
+    "event_type": "create_update",
+    "id": "[UUID][3]",
+    "level": "INFO",
+    "maturity_level": "STABLE",
+    "message": "Update [UUID][4] started by API_CALL.",
+    "origin": {
+      "pipeline_id": "[UUID][0]",
+      "update_id": "[UUID][4]"
+    },
+    "timestamp": "[TIMESTAMP]"
+  }
+]
+
+=== a filter that more than a page of events matches
+
+>>> [CLI] pipelines list-pipeline-events [UUID][0] \
+    --filter "level='INFO'" --max-results 1
+[
+  {
+    "event_type": "create_update",
+    "id": "[UUID][1]",
+    "level": "INFO",
+    "maturity_level": "STABLE",
+    "message": "Update [UUID][2] started by API_CALL.",
+    "origin": {
+      "pipeline_id": "[UUID][0]",
+      "update_id": "[UUID][2]"
+    },
+    "timestamp": "[TIMESTAMP]"
+  },
+  {
+    "event_type": "create_update",
+    "id": "[UUID][3]",
+    "level": "INFO",
+    "maturity_level": "STABLE",
+    "message": "Update [UUID][4] started by API_CALL.",
+    "origin": {
+      "pipeline_id": "[UUID][0]",
+      "update_id": "[UUID][4]"
+    },
+    "timestamp": "[TIMESTAMP]"
+  }
+]
+
 === a pipeline that doesn't exist
 
->>> musterr [CLI] pipelines list-pipeline-events [UUID][1]
-Error: The specified pipeline [UUID][1] was not found.
+>>> musterr [CLI] pipelines list-pipeline-events [UUID][5]
+Error: The specified pipeline [UUID][5] was not found.
 
 === Recorded requests
 
@@ -24,5 +85,37 @@ Error: The specified pipeline [UUID][1] was not found.
 }
 {
   "method": "GET",
-  "path": "/api/2.0/pipelines/[UUID][1]/events"
+  "path": "/api/2.0/pipelines/[UUID][0]/events",
+  "q": {
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][0]/events",
+  "q": {
+    "max_results": "1",
+    "page_token": "offset=1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][0]/events",
+  "q": {
+    "filter": "level='INFO'",
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][0]/events",
+  "q": {
+    "filter": "level='INFO'",
+    "max_results": "1",
+    "page_token": "filter=level%3D%27INFO%27&offset=1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][5]/events"
 }

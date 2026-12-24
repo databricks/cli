@@ -50,23 +50,23 @@ Resource: resources.jobs.ambiguous_single_block_job
 
 === Checking for old task keys (should be gone if renames applied):
 
->>> grep -c task_key: alpha databricks.yml
+>>> musterr grep -c "task_key: alpha" databricks.yml
 0
 
->>> grep -c task_key: beta databricks.yml
+>>> musterr grep -c "task_key: beta" databricks.yml
 0
 
 === Checking for new task keys:
 
->>> grep -c task_key: zzz databricks.yml
+>>> grep -c "task_key: zzz" databricks.yml
 2
 
->>> grep -c task_key: aaa databricks.yml
+>>> grep -c "task_key: aaa" databricks.yml
 2
 
 === Checking depends_on (gamma's dependencies):
 
->>> grep -A5 task_key: gamma databricks.yml
+>>> grep -A5 "task_key: gamma" databricks.yml | grep -A5 "depends_on"
           depends_on:
             - task_key: aaa
             - task_key: zzz

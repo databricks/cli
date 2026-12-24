@@ -82,12 +82,13 @@ func approvalForDestroy(ctx context.Context, b *bundle.Bundle, plan *deployplan.
 	// operation) are not destructive, so they are not listed as deletions and need no
 	// approval. In particular this makes prevent_destroy inert for state-only
 	// resources: nothing is destroyed.
-	deleteActions = slices.DeleteFunc(deleteActions, func(a deployplan.Action) bool { return a.IsStateOnly() })
-
-	err := checkForPreventDestroy(b, deleteActions)
+	// Except with another object at its recorded ID: the bundle's own may still exist under
+	// another name, and prevent_destroy keeps destroy from forgetting it.
+	err := checkForPreventDestroy(b, slices.DeleteFunc(slices.Clone(deleteActions), func(a deployplan.Action) bool { return a.IsStateOnly() && !a.OtherObject }))
 	if err != nil {
 		return false, err
 	}
+	deleteActions = slices.DeleteFunc(deleteActions, func(a deployplan.Action) bool { return a.IsStateOnly() })
 
 	// With --auto-approve there is no prompt, so this listing is informational and -qq
 	// suppresses it. Without --auto-approve we are about to ask for consent and the user
@@ -323,7 +324,7 @@ func Destroy(ctx context.Context, b *bundle.Bundle) {
 		bundle.ApplyContext(ctx, b, lock.Release(lock.GoalDestroy))
 	}()
 
-	plan, err := b.DeploymentBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), nil)
+	plan, err := b.DeploymentBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), nil, nil)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return

@@ -1,0 +1,71 @@
+
+>>> [CLI] account users-v2 create --user-name alice@example.test --display-name 'Alice Example' --external-id ext-1 --id 1234 --active
+{
+  "account_id": "abc-123",
+  "active": true,
+  "displayName": "Alice Example",
+  "emails": [
+    {
+      "primary": true,
+      "value": "alice@example.test"
+    }
+  ],
+  "externalId": "ext-1",
+  "id": "1234",
+  "userName": "alice@example.test"
+}
+
+>>> [CLI] account users-v2 create --json '{"userName": "bob@example.test", "name": {"givenName": "Bob", "familyName": "Example"}, "emails": [{"value": "bob@example.test", "type": "work", "primary": true}], "roles": [{"value": "account_admin"}], "active": false}'
+{
+  "account_id": "abc-123",
+  "active": true,
+  "displayName": "Alice Example",
+  "emails": [
+    {
+      "primary": true,
+      "value": "alice@example.test"
+    }
+  ],
+  "externalId": "ext-1",
+  "id": "1234",
+  "userName": "alice@example.test"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Users",
+  "body": {
+    "active": true,
+    "displayName": "Alice Example",
+    "externalId": "ext-1",
+    "id": "1234",
+    "userName": "alice@example.test"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Users",
+  "body": {
+    "active": false,
+    "emails": [
+      {
+        "primary": true,
+        "type": "work",
+        "value": "bob@example.test"
+      }
+    ],
+    "name": {
+      "familyName": "Example",
+      "givenName": "Bob"
+    },
+    "roles": [
+      {
+        "value": "account_admin"
+      }
+    ],
+    "userName": "bob@example.test"
+  }
+}

@@ -1,0 +1,66 @@
+
+>>> [CLI] bundle validate
+Warning: ** in a library path matches exactly one directory level, like *; files at other depths are not included
+  at resources.pipelines.my_pipeline.libraries[0].file.path
+  in databricks.yml:12:19
+
+To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.
+
+Warning: ** in a library path matches exactly one directory level, like *; files at other depths are not included
+  at resources.pipelines.my_pipeline.libraries[1].notebook.path
+  in databricks.yml:14:19
+
+To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 2 warnings
+
+>>> [CLI] bundle validate -o json | gron.py | grep '\.path'
+Warning: ** in a library path matches exactly one directory level, like *; files at other depths are not included
+  at resources.pipelines.my_pipeline.libraries[0].file.path
+  in databricks.yml:12:19
+
+To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.
+
+Warning: ** in a library path matches exactly one directory level, like *; files at other depths are not included
+  at resources.pipelines.my_pipeline.libraries[1].notebook.path
+  in databricks.yml:14:19
+
+To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.
+
+json.resources.pipelines.my_pipeline.libraries[0].file.path = "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/src/a/x.py";
+json.resources.pipelines.my_pipeline.libraries[1].notebook.path = "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/notebooks/a/nb";
+json.resources.pipelines.my_pipeline.libraries[2].notebook.path = "/Workspace/Shared/**/nb";
+json.sync.paths[0] = ".";
+
+=== A malformed ** pattern: the warning comes with the pattern error
+
+>>> update_file.py databricks.yml 'notebooks/**/nb.py' 'notebooks/**/[.py'
+
+>>> musterr [CLI] bundle validate
+Warning: ** in a library path matches exactly one directory level, like *; files at other depths are not included
+  at resources.pipelines.my_pipeline.libraries[0].file.path
+  in databricks.yml:12:19
+
+To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.
+
+Warning: ** in a library path matches exactly one directory level, like *; files at other depths are not included
+  at resources.pipelines.my_pipeline.libraries[1].notebook.path
+  in databricks.yml:14:19
+
+To include the files under a directory at any depth, use a glob library whose include is the directory followed by /**.
+
+Error: syntax error in pattern
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error and 2 warnings

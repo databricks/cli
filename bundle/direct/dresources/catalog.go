@@ -2,7 +2,6 @@ package dresources
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"time"
 
@@ -82,11 +81,9 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 			},
 			createTime:    func(found *catalog.CatalogInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
 			alreadyExists: isAlreadyExists,
-			createdByCaller: func(ctx context.Context, found *catalog.CatalogInfo) (bool, error) {
-				return createdByCurrentUser(ctx, found.CreatedBy)
-			},
-			use:    useFound[catalog.CatalogInfo],
-			create: repeatCreate(create),
+			createdBy:     func(found *catalog.CatalogInfo) string { return found.CreatedBy },
+			use:           useFound[catalog.CatalogInfo],
+			create:        repeatCreate(create),
 		}, err)
 	}
 	if err != nil || response == nil {
@@ -115,7 +112,7 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 		// Recorded without isolation_mode, so the next deploy only sets it.
 		partial := *config
 		partial.IsolationMode = ""
-		return "", nil, createdPartially(created.Name, &partial, fmt.Errorf("catalog %s was created but setting isolation_mode failed: %w", config.Name, err))
+		return "", nil, createdPartially(created.Name, &partial, "setting isolation_mode", err)
 	}
 	return response.Name, response, nil
 }
