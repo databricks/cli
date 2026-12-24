@@ -1,0 +1,50 @@
+
+=== Plan: b still has a reference to resolve
+
+>>> jq '.plan | map_values({depends_on, description: .new_state.value.description, vars: .new_state.vars})' plan.json | nostamp
+{
+  "resources.jobs.a": {
+    "depends_on": null,
+    "description": "run with ${param}",
+    "vars": null
+  },
+  "resources.jobs.b": {
+    "depends_on": [
+      {
+        "node": "resources.jobs.a",
+        "label": "${resources.jobs.a.description}"
+      }
+    ],
+    "description": "like a: run with ${param}",
+    "vars": {
+      "description": "like a: run with ${param}"
+    }
+  },
+  "resources.jobs.c": {
+    "depends_on": [
+      {
+        "node": "resources.jobs.a",
+        "label": "${resources.jobs.a.description}"
+      }
+    ],
+    "description": "run with ${param}",
+    "vars": null
+  }
+}
+
+=== Deploy fails for b
+Created jobs.a
+Created jobs.c
+Error: cannot create resources.jobs.b: cannot resolve "${param}": internal error: param: missing entry in the plan
+
+=== Jobs created
+
+>>> print_requests.py //jobs/create --sort --nostamp | jq '{name: .body.name, description: .body.description}'
+{
+  "name": "job a",
+  "description": "run with ${param}"
+}
+{
+  "name": "job c",
+  "description": "run with ${param}"
+}

@@ -1,0 +1,3 @@
+Badness = 'When a field holds an escaped literal (description: run with $${param}) and another resource embeds a reference to that field in a longer string (description: "like a: ${resources.jobs.a.description}"), the plan keeps a reference to ${param} in b, and bundle deploy fails with "internal error: param: missing entry in the plan". Expected: job b is created with description "like a: run with ${param}", as job c, whose whole value is the reference, gets "run with ${param}" (https://github.com/databricks/cli/issues/9467, OSS-800).'
+
+Ignore = ["plan.json"]

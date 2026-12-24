@@ -1,0 +1,17 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve &> LOG.destroy
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Plan: b still has a reference to resolve"
+$CLI bundle plan -o json > plan.json
+trace jq '.plan | map_values({depends_on, description: .new_state.value.description, vars: .new_state.vars})' plan.json | nostamp
+
+title "Deploy fails for b"
+# b and c are created in parallel: keep the result lines, sorted. Full output in LOG.deploy.
+musterr $CLI bundle deploy > LOG.deploy 2>&1
+grep -E '^(Created|Error)' LOG.deploy | sort_lines.py
+
+title "Jobs created"
+trace print_requests.py //jobs/create --sort --nostamp | jq '{name: .body.name, description: .body.description}'
