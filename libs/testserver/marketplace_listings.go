@@ -240,9 +240,7 @@ func (s *FakeWorkspace) MarketplaceConsumerListingGet(id string) Response {
 	if !ok {
 		// The API answers a listing that doesn't exist or isn't published as if its provider
 		// had removed it.
-		return marketplaceNotFound(fmt.Sprintf(
-			"Listing %s has been removed by the provider. "+
-				"This operation cannot be performed.", id))
+		return marketplaceListingRemoved(id)
 	}
 	return Response{Body: marketplace.GetListingResponse{Listing: &listing}}
 }

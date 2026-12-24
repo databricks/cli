@@ -1,0 +1,9 @@
+$CLI feature-engineering create-feature-spec \
+    --json "$feature_spec" > LOG.create
+rm -f "$OUT_REQUESTS"
+
+trace $CLI feature-engineering delete-feature-spec main.sales.scoring
+trace musterr $CLI feature-engineering delete-feature-spec main.sales.scoring
+
+title "Recorded requests"
+trace print_requests.py --get //feature-engineering

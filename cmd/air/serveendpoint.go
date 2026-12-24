@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"runtime"
 	"slices"
@@ -33,6 +34,12 @@ const (
 // workloadTypeCPU is the workload type of a replica without a GPU, the API's
 // default.
 const workloadTypeCPU = "CPU"
+
+// commandOverrideEnvVar is the environment variable of a served entity whose value
+// Model Serving starts in place of the command the version was registered with. The
+// server takes it only as plain text, and only for a version registered with a
+// command.
+const commandOverrideEnvVar = "DATABRICKS_SERVING_CUSTOM_ENTRYPOINT_OVERRIDE"
 
 // servingCompute is the serving compute of a version: the workload type of each
 // replica, and the provisioned concurrency the endpoint scales between. ScaleToZero
@@ -67,6 +74,18 @@ type servedEntity struct {
 	// runs on a fixed number of replicas, or on none to all of them where the
 	// workspace lets it scale to zero.
 	FixedReplicas bool
+	// Command starts the model server in place of the command the version was
+	// registered with, which starts it when Command is empty.
+	Command string
+}
+
+// environmentVars are the environment variables air serve sets on the entity: the
+// one that carries its command, when it has one, and no other.
+func (e servedEntity) environmentVars() map[string]string {
+	if e.Command == "" {
+		return nil
+	}
+	return map[string]string{commandOverrideEnvVar: e.Command}
 }
 
 // withComputeOf returns e on the compute of served, what the endpoint named name
@@ -128,6 +147,7 @@ func (e servedEntity) servingInput() serving.ServedEntityInput {
 		MinProvisionedConcurrency: e.Serving.MinConcurrency,
 		MaxProvisionedConcurrency: e.Serving.MaxConcurrency,
 		ScaleToZeroEnabled:        e.Serving.ScaleToZero,
+		EnvironmentVars:           e.environmentVars(),
 		ForceSendFields:           []string{"MinProvisionedConcurrency", "ScaleToZeroEnabled"},
 	}
 }
@@ -333,6 +353,9 @@ func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name st
 		if err := e.create(ctx, name, entity); err != nil {
 			return false, err
 		}
+		if err := checkTookCommand(ctx, e, name, entity); err != nil {
+			return false, err
+		}
 		return watchServes(ctx, e, name, entity, watch, progress)
 	}
 	// An update to this version that is in progress is the one to wait for, on
@@ -373,7 +396,50 @@ func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name st
 	if err := e.update(ctx, name, entity); err != nil {
 		return false, err
 	}
+	if err := checkTookCommand(ctx, e, name, entity); err != nil {
+		return false, err
+	}
 	return watchServes(ctx, e, name, entity, watch, progress)
+}
+
+// checkTookCommand fails when the endpoint took the create or update air serve just
+// sent without entity's command. A workspace where Model Serving doesn't replace a
+// registered command leaves the command out of the request instead of refusing it,
+// so only the endpoint shows that.
+func checkTookCommand(ctx context.Context, e *endpointAPI, name string, entity servedEntity) error {
+	if entity.Command == "" {
+		return nil
+	}
+	endpoint, err := e.read(ctx, name)
+	if err != nil {
+		return fmt.Errorf("endpoint %s took the request, but air serve couldn't read it back to check engine.command: %w", stripControl(name), err)
+	}
+	// What the endpoint took is its pending config while it updates, and its current
+	// config once it serves it.
+	took := pendingEntities(endpoint)
+	if len(took) == 0 {
+		took = currentEntities(endpoint)
+	}
+	if servesAsRegistered(took, entity) {
+		return errCommandLeftOut(name, entity)
+	}
+	return nil
+}
+
+// servesAsRegistered reports whether served is entity without the command entity
+// has, which is what an endpoint serves when Model Serving left the command out.
+func servesAsRegistered(served []observedEntity, entity servedEntity) bool {
+	if entity.Command == "" {
+		return false
+	}
+	entity.Command = ""
+	return servesOnly(served, entity)
+}
+
+// errCommandLeftOut says that the endpoint named name took entity without its
+// command. The same request would meet the same answer, so it isn't retryable.
+func errCommandLeftOut(name string, entity servedEntity) error {
+	return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s took version %s of %s without engine.command: Model Serving left the command out, as it does in a workspace that doesn't replace a registered command yet, so the endpoint is set to start the command the version was registered with. Run air serve without engine to keep that, or register a version with the command you want and serve it without engine", stripControl(name), entity.EntityVersion, entity.EntityName))
 }
 
 // checkEndpoint fails when air serve won't make endpoint serve entity: it serves
@@ -773,6 +839,11 @@ var errEndpointNotReady = errors.New("endpoint isn't ready")
 func checkServes(endpoint *servingEndpoint, entity servedEntity) (bool, error) {
 	name := stripControl(endpoint.Name)
 	if !servesOnly(currentEntities(endpoint), entity) {
+		// checkTookCommand reports this first, unless the endpoint didn't show what
+		// it took when that read it.
+		if servesAsRegistered(currentEntities(endpoint), entity) {
+			return false, errCommandLeftOut(name, entity)
+		}
 		return false, fmt.Errorf("endpoint %s was changed to serve %s while air serve waited for it", name, describeEntities(currentEntities(endpoint)))
 	}
 	if endpoint.State == nil || endpoint.State.Ready != serving.EndpointStateReadyReady {
@@ -823,8 +894,8 @@ func describeEntities(served []observedEntity) string {
 
 // servesOnly reports whether served is exactly entity. A dedicated entity must match
 // its units and compute profile; any other must match its workload type, concurrency
-// range and scale-to-zero setting, and have no environment variables, since air serve
-// sets none.
+// range and scale-to-zero setting, and have only the environment variables air serve
+// sets: the one that carries entity's command, when it has one.
 func servesOnly(served []observedEntity, entity servedEntity) bool {
 	if len(served) != 1 {
 		return false
@@ -848,7 +919,7 @@ func servesOnly(served []observedEntity, entity servedEntity) bool {
 		s.MinProvisionedConcurrency == entity.Serving.MinConcurrency &&
 		s.MaxProvisionedConcurrency == entity.Serving.MaxConcurrency &&
 		s.ScaleToZeroEnabled == entity.Serving.ScaleToZero &&
-		len(s.EnvironmentVars) == 0
+		maps.Equal(s.EnvironmentVars, entity.environmentVars())
 }
 
 // untilDeadline is the timeout of a poll: the time left before ctx's deadline,

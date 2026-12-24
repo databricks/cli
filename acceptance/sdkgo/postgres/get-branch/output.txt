@@ -1,0 +1,39 @@
+
+>>> [CLI] postgres get-branch projects/proj-1/branches/staging
+{
+  "branch_id": "staging",
+  "create_time": "[TIMESTAMP]",
+  "name": "projects/proj-1/branches/staging",
+  "parent": "projects/proj-1",
+  "spec": {
+    "no_expiry": true
+  },
+  "status": {
+    "branch_id": "staging",
+    "current_state": "READY",
+    "default": false,
+    "is_protected": false,
+    "logical_size_bytes": 0,
+    "source_branch": "projects/proj-1/branches/production",
+    "source_branch_lsn": "0/0",
+    "source_branch_time": "[TIMESTAMP]",
+    "state_change_time": "[TIMESTAMP]"
+  },
+  "uid": "[BRANCH_UID]",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] postgres get-branch projects/proj-1/branches/missing
+Error: branch id not found [TraceId: [UUID]]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/staging"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/missing"
+}

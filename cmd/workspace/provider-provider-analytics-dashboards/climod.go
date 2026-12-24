@@ -6,12 +6,12 @@ package provider_provider_analytics_dashboards
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"marketplaces/v1.UpdateProviderAnalyticsDashboardRequest": {Fields: map[string]*sdkgo.Field{
-			"id":      {Go: "Id", Pointer: true, Type: "string"},
 			"version": {Go: "Version", Pointer: true, Type: "integer", Int64: true},
 		}},
 	},

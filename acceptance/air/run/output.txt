@@ -17,9 +17,9 @@ Dry run: configuration for "smoke-test" (valid.yaml) passed static and workspace
   }
 }
 
-=== override applies and logs the change
+=== dry-run accepts overrides and an idempotency key
 
->>> [CLI] air run -f valid.yaml --dry-run --override compute.num_accelerators=2 --override timeout_minutes=45
+>>> [CLI] air run -f valid.yaml --dry-run --override compute.num_accelerators=2 --override timeout_minutes=45 --idempotency-key training-v1
 Override: changing compute.num_accelerators from 1 to 2
 Override: setting timeout_minutes to 45
 Dry run: configuration for "smoke-test" (valid.yaml with overrides) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.

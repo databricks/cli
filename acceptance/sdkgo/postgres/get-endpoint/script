@@ -1,0 +1,10 @@
+create_pg_project
+$CLI postgres create-endpoint "$PG_BRANCH" replica \
+    --json '{"spec": {"endpoint_type": "ENDPOINT_TYPE_READ_ONLY"}}' >> LOG.setup
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres get-endpoint "$PG_BRANCH/endpoints/replica"
+trace musterr $CLI postgres get-endpoint "$PG_BRANCH/endpoints/missing"
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

@@ -110,6 +110,10 @@ type RemoteAdditionRule struct {
 
 // ResourceLifecycleConfig defines lifecycle behavior for a resource type.
 type ResourceLifecycleConfig struct {
+	// RequireEtag protects unacknowledged remote edits and requires DoReadEtag,
+	// persisted deployment etags, and conditional updates using the planned etag.
+	RequireEtag bool `yaml:"require_etag,omitempty"`
+
 	// ImportOnPlan adopts existing update-only resources on the first deployment using
 	// IDFromState. Requires DoUpdate and forbids DoDelete and InternalIDField.
 	ImportOnPlan bool `yaml:"import_on_plan,omitempty"`
@@ -161,6 +165,11 @@ type ResourceLifecycleConfig struct {
 	// NormalizeSlash: string field patterns the UC API strips trailing slashes from.
 	// A change is skipped when local and remote differ only by trailing slashes.
 	NormalizeSlash []FieldRule `yaml:"normalize_slash,omitempty"`
+
+	// NormalizeCase: string field patterns the backend stores in a canonical case
+	// (e.g. upper-case enums like a pipeline's channel/edition). A change is skipped
+	// when local and remote differ only by case.
+	NormalizeCase []FieldRule `yaml:"normalize_case,omitempty"`
 
 	// IgnoreRemoteAdditions: objects whose fields the backend may add to when a gate field
 	// is set. A field that is absent from both old and new state but present in the remote
@@ -227,6 +236,7 @@ const (
 )
 
 var empty = ResourceLifecycleConfig{
+	RequireEtag:           false,
 	ImportOnPlan:          false,
 	IgnoreRemoteChanges:   nil,
 	IgnoreLocalChanges:    nil,
@@ -236,6 +246,7 @@ var empty = ResourceLifecycleConfig{
 	UpdatableIDFields:     nil,
 	ParentIDFields:        nil,
 	NormalizeSlash:        nil,
+	NormalizeCase:         nil,
 	IgnoreRemoteAdditions: nil,
 	BackendDefaults:       nil,
 	StableOutputFields:    nil,

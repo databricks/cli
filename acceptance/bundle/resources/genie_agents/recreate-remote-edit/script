@@ -1,0 +1,47 @@
+# A trashed agent keeps its id reserved, so each run pins ids of its own.
+FIRST_PINNED_ID=$(uuid | tr -d -)
+SECOND_PINNED_ID=$(uuid | tr -d -)
+add_repl "$FIRST_PINNED_ID" FIRST_PINNED_ID
+add_repl "$SECOND_PINNED_ID" SECOND_PINNED_ID
+export PINNED_AGENT_ID=$FIRST_PINNED_ID
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+# Changes the definition of agent $1 outside the bundle, like an edit in the UI.
+edit_remotely() {
+    $CLI genie-agents get-genie-agent "agents/$1" | jq '{display_name, description, warehouse_id, parent_path, definition}' > remote.json
+    update_file.py remote.json "average trip distance" "average fare amount" > LOG.remote-update
+    $CLI genie-agents update-genie-agent "agents/$1" '*' --json @remote.json >> LOG.remote-update
+}
+
+sample_question() {
+    jq '.definition.config.sample_questions[0].question'
+}
+
+trace $CLI bundle deploy
+AGENT=$(read_id.py agent)
+
+title "A saved plan that recreates an agent edited before planning is refused"
+edit_remotely "$AGENT"
+trace update_file.py databricks.yml '#PIN_ID#' ''
+trace $CLI bundle plan -o json > plan.json
+trace musterr $CLI bundle deploy --plan plan.json --auto-approve
+trace $CLI genie-agents get-genie-agent "agents/$AGENT" | sample_question
+
+title "Accept the edit with --force: the agent is recreated under the pinned id"
+trace $CLI bundle deploy --force --auto-approve
+trace $CLI genie-agents get-genie-agent "agents/$FIRST_PINNED_ID" | sample_question
+
+title "A saved plan that recreates an agent edited after planning deletes the edit without --force"
+trace update_file.py databricks.yml "$FIRST_PINNED_ID" "$SECOND_PINNED_ID"
+trace $CLI bundle plan -o json > plan.json
+edit_remotely "$FIRST_PINNED_ID"
+trace $CLI genie-agents get-genie-agent "agents/$FIRST_PINNED_ID" | sample_question
+trace $CLI bundle deploy --plan plan.json --auto-approve
+# The deleted agent is not read back here: the backend keeps returning it for a few seconds.
+trace $CLI genie-agents get-genie-agent "agents/$SECOND_PINNED_ID" | sample_question
+trace $CLI bundle plan

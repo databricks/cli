@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	stdlog "log" //nolint:depguard // slog.SetDefault redirects the standard log package, and Execute restores it
 	"log/slog"
 	"os"
@@ -249,14 +250,22 @@ Stack Trace:
 	})
 	// One skills hints value per run; see skills.WithHintsMemo.
 	ctx = skills.WithHintsMemo(ctx)
-	// slog.SetDefault also redirects the standard log package, so both are restored.
-	prevLogger := slog.Default()
-	prevLogWriter, prevLogFlags := stdlog.Writer(), stdlog.Flags()
+	var prevLogger *slog.Logger
+	var prevLogWriter io.Writer
+	var prevLogFlags int
+	localLogger := withoutGlobalLogger(ctx)
+	if !localLogger {
+		// slog.SetDefault also redirects the standard log package, so both are restored.
+		prevLogger = slog.Default()
+		prevLogWriter, prevLogFlags = stdlog.Writer(), stdlog.Flags()
+	}
 	defer func() {
 		logFile.close()
-		slog.SetDefault(prevLogger)
-		stdlog.SetOutput(prevLogWriter)
-		stdlog.SetFlags(prevLogFlags)
+		if !localLogger {
+			slog.SetDefault(prevLogger)
+			stdlog.SetOutput(prevLogWriter)
+			stdlog.SetFlags(prevLogFlags)
+		}
 		// Auto-install caught a signal after the command succeeded. Now that
 		// the telemetry is uploaded and the log file is closed, the CLI ends by
 		// it, so that the shell stops the script, loop or command list that ran

@@ -1,0 +1,113 @@
+
+=== Postgres API names resolve to UI UIDs
+
+>>> [CLI] experimental open --url postgres_projects projects/project-slug
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
+
+>>> [CLI] experimental open --url postgres_branches projects/project-slug/branches/branch-slug
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]
+
+>>> [CLI] experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug/endpoints/endpoint-slug
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/computes
+
+>>> [CLI] experimental open --url postgres_roles projects/project-slug/branches/branch-slug/roles/role-slug
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases
+
+>>> [CLI] experimental open --url postgres_databases projects/project-slug/branches/branch-slug/databases/database-slug
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases
+
+>>> [CLI] experimental open --url postgres_snapshot_schedules projects/project-slug/branches/branch-slug/snapshot-schedule
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/restore
+
+>>> [CLI] experimental open --url postgres_snapshots projects/project-slug/snapshots/snapshot-slug
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/restore
+
+=== snapshot whose source branch was deleted opens its project
+
+>>> [CLI] experimental open --url postgres_snapshots projects/project-slug/snapshots/deleted-source
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
+
+=== Postgres Unity Catalog resources keep their UC names
+
+>>> [CLI] experimental open --url postgres_catalogs sales
+[DATABRICKS_URL]/explore/data/sales
+
+>>> [CLI] experimental open --url postgres_synced_tables sales.reporting.orders
+[DATABRICKS_URL]/explore/data/sales/reporting/orders
+
+=== UID lookup failures report an actionable error
+
+>>> [CLI] experimental open --url postgres_projects projects/project-slug
+Error: project "projects/project-slug" has no UID; cannot determine its workspace URL
+
+>>> [CLI] experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug/endpoints/endpoint-slug
+Error: resolve branch UID for "projects/project-slug/branches/branch-slug": Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+>>> [CLI] experimental open --url postgres_snapshots projects/project-slug/snapshots/no-access
+Error: resolve branch UID for "projects/project-slug/branches/branch-slug": Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== Postgres names must identify the expected resource type
+
+>>> [CLI] experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug
+Error: invalid Postgres resource name "projects/project-slug/branches/branch-slug"; expected projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}
+
+=== open a Postgres collection in the browser
+
+>>> [CLI] experimental open postgres_roles projects/project-slug/branches/branch-slug/roles/role-slug
+Opening postgres_roles projects/project-slug/branches/branch-slug/roles/role-slug in the browser...
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases
+
+=== help distinguishes Lakebase API names and snapshot source limitations
+
+>>> [CLI] experimental open --help
+Open a workspace resource in the default browser, or print its URL.
+
+Supported resource types: alerts, apps, catalogs, cluster_policies, clusters, dashboards, database_catalogs, database_instances, experiments, feature_specs, features, genie_agents, genie_spaces, instance_pools, jobs, mcp_services, model_provider_services, model_services, model_serving_endpoints, models, notebooks, pipelines, postgres_branches, postgres_catalogs, postgres_databases, postgres_endpoints, postgres_projects, postgres_roles, postgres_snapshot_schedules, postgres_snapshots, postgres_synced_tables, quality_monitors, queries, registered_models, schemas, secrets, synced_database_tables, vector_search_endpoints, vector_search_indexes, volumes, warehouses.
+
+For registered_models, use the dot-separated name (catalog.schema.model)
+and it will be converted to the correct URL path automatically.
+
+For Lakebase resources (postgres_projects, postgres_branches, postgres_endpoints,
+postgres_roles, postgres_databases, postgres_snapshot_schedules and
+postgres_snapshots), use the full API resource name, such as
+projects/my-project/branches/production. Project and branch UIDs are resolved
+from the API before opening the Lakebase page. Endpoints, roles, databases,
+snapshot schedules and snapshots open the matching page of their branch;
+a snapshot whose source branch was deleted opens its project. If that branch
+name was recreated, the snapshot URL opens the new branch instead.
+
+Examples:
+  databricks experimental open jobs 123456789
+  databricks experimental open notebooks /Users/user@example.com/my-notebook
+  databricks experimental open clusters 0123-456789-abcdef
+  databricks experimental open registered_models catalog.schema.my_model
+  databricks experimental open jobs 123456789 --url
+
+Usage:
+  databricks experimental open [flags] RESOURCE_TYPE ID_OR_PATH
+
+Flags:
+  -h, --help[=true|false]   help for open
+      --url[=true|false]    Print the workspace URL instead of opening the browser
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)

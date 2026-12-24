@@ -53,6 +53,21 @@ func TestEncodeBitOrder(t *testing.T) {
 	assert.Equal(t, []byte{'D', 'B', 'T', 'B', 0, 0, 0, 9, 0, 0, 0b1000_0001, 0b1000_0000}, raw.Bytes())
 }
 
+// A pooled writer must not carry state from a previous call: each result
+// matches a fresh writer's, whatever was encoded before it.
+func TestEncodeReusedWriterMatchesFresh(t *testing.T) {
+	bits := []bool{true, false, false, false, false, false, false, true, true}
+	raw := []byte{'D', 'B', 'T', 'B', 0, 0, 0, 9, 0, 0, 0b1000_0001, 0b1000_0000}
+	want := "bm1." + deflateBase64(t, raw)
+	for _, n := range []int{MaxSize, 1, 1000} {
+		_, err := Encode(make([]bool, n), ContextFullBundle)
+		require.NoError(t, err)
+		got, err := Encode(bits, ContextFullBundle)
+		require.NoError(t, err)
+		assert.Equal(t, want, got, "after encoding %d bits", n)
+	}
+}
+
 // deflateBase64 wraps a raw payload the way Encode does, so Decode's header
 // checks can be exercised on hand-built payloads.
 func deflateBase64(t *testing.T, raw []byte) string {
@@ -165,5 +180,19 @@ func TestEncodeFitsShape(t *testing.T) {
 	}
 	for _, v := range []string{"bm1.orders_2024", "bm1.my.table", "BM1.AAAA", "bm2.AAAA", "bm1.AA=A", "bm1." + strings.Repeat("A", MaxEncodedBodyLen+4)} {
 		assert.False(t, validShape(v), v)
+	}
+}
+
+// Measures repeated Encode calls in one process, as in-process acceptance
+// tests make: the pooled DEFLATE writer (about 1 MB of state) is allocated once.
+func BenchmarkEncode(b *testing.B) {
+	bits := make([]bool, len(EmbeddedSchema()))
+	for i := range bits {
+		bits[i] = i%7 == 0
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		_, err := Encode(bits, ContextFullBundle)
+		require.NoError(b, err)
 	}
 }
