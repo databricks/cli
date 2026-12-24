@@ -36,7 +36,7 @@ title "a secret whose value is a build output: deploy --plan is refused before a
 trace $CLI bundle plan -o json > .databricks/plan-build.json
 trace jq -S '.plan | map_values(.action)' .databricks/plan-build.json
 print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
-musterr trace $CLI bundle deploy --plan .databricks/plan-build.json
+trace musterr $CLI bundle deploy --plan .databricks/plan-build.json
 print_requests.py ^//telemetry-ext --dms --summary
 
 title "a plain deploy creates the secret"

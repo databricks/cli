@@ -10,5 +10,5 @@ update_file.py databricks.yml 'name: d
       schema_name: default
       value: ${resources.secrets.c.effective_value}'
 print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
-musterr trace env BUNDLE_VAR_c_value=c-value $CLI bundle deploy --plan .databricks/plan-depd.json | contains.py '!escaped-' '!c-value'
+trace musterr env BUNDLE_VAR_c_value=c-value $CLI bundle deploy --plan .databricks/plan-depd.json | contains.py '!escaped-' '!c-value'
 print_requests.py ^//telemetry-ext --dms --summary

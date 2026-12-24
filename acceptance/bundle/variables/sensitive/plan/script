@@ -11,13 +11,13 @@ $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan.json
 trace jq -S '.plan | map_values(.new_state)' .databricks/plan.json
 
 title "deploy from the saved plan without the sensitive variable"
-musterr trace env -u BUNDLE_VAR_api_header $CLI bundle deploy --plan .databricks/plan.json
+trace musterr env -u BUNDLE_VAR_api_header $CLI bundle deploy --plan .databricks/plan.json
 
 # An empty value counts as missing. The deploy reads the workspace before the check, and the number of
 # those reads differs per DMS variant, so only the state-changing requests are counted.
 title "deploy from the saved plan with an empty sensitive variable"
 print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
-musterr trace env BUNDLE_VAR_api_credential= $CLI bundle deploy --plan .databricks/plan.json
+trace musterr env BUNDLE_VAR_api_credential= $CLI bundle deploy --plan .databricks/plan.json
 echo "state-changing requests sent by the failed deploy: $(print_requests.py ^//telemetry-ext --dms --oneline | wc -l | tr -d ' ')"
 
 title "deploy from the saved plan with the sensitive variables supplied"
@@ -35,8 +35,8 @@ trace jq -S '.plan | map_values(.remote_state.value)' .databricks/plan-after.jso
 # Rotating a value: the saved plan is applied with the new value, which only the PATCH may carry.
 title "rotate the plain secret: plan and deploy with a new value"
 BUNDLE_VAR_api_header=$ROTATED $CLI bundle plan -o json | contains.py "${SECRETS[@]}" "!$ROTATED" > .databricks/plan-rotate.json
-BUNDLE_VAR_api_header=$ROTATED trace $CLI bundle plan | contains.py "${SECRETS[@]}" "!$ROTATED"
-BUNDLE_VAR_api_header=$ROTATED trace $CLI bundle plan -v | contains.py "${SECRETS[@]}" "!$ROTATED"
+trace env BUNDLE_VAR_api_header=$ROTATED $CLI bundle plan | contains.py "${SECRETS[@]}" "!$ROTATED"
+trace env BUNDLE_VAR_api_header=$ROTATED $CLI bundle plan -v | contains.py "${SECRETS[@]}" "!$ROTATED"
 BUNDLE_VAR_api_header=$ROTATED $CLI bundle deploy --plan .databricks/plan-rotate.json | contains.py "${SECRETS[@]}" "!$ROTATED"
 
 title "requests carrying a secret literal: path, name and value"

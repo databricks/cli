@@ -1,7 +1,7 @@
 
 === bundle plan -o json, saved to a file
 
->>> jq -S .plan | map_values(.new_state) .databricks/plan.json
+>>> jq -S '.plan | map_values(.new_state)' .databricks/plan.json
 {
   "resources.secrets.credential_secret": {
     "value": {
@@ -15,7 +15,7 @@
 
 === deploy from the saved plan with the credential in the variable-overrides file
 
->>> env -u BUNDLE_VAR_api_credential [CLI] bundle deploy --plan .databricks/plan.json
+>>> env -u BUNDLE_VAR_api_credential [CLI] bundle deploy --plan .databricks/plan.json | contains.py "!dummy-credential !Bearer dummy-credential !dummy-literal !dummy-target"
 Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/dev/files...
 Created secrets.credential_secret

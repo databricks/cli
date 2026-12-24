@@ -1,9 +1,9 @@
 
 === a --select that leaves the sensitive secret out: its missing value does not block the deploy
 
->>> env BUNDLE_VAR_u_value=select-secret-value [CLI] bundle plan -o json
+>>> env BUNDLE_VAR_u_value=select-secret-value [CLI] bundle plan -o json | contains.py "!escaped-" '!select-secret-value' > .databricks/plan-select.json
 
->>> env BUNDLE_VAR_u_value= [CLI] bundle deploy --plan .databricks/plan-select.json
+>>> musterr env BUNDLE_VAR_u_value= [CLI] bundle deploy --plan .databricks/plan-select.json
 Error: resource resources.secrets.u: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>
 
 

@@ -1,7 +1,7 @@
 
 === bundle plan (text)
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "!dummy-credential !dummy-header"
 create catalogs.audit_catalog
 create secrets.plain_secret
 create secrets.ref_secret
@@ -10,7 +10,7 @@ Plan: 3 to add, 0 to change, 0 to delete, 0 unchanged
 
 === bundle plan -o json, saved to a file
 
->>> jq -S .plan | map_values(.new_state) .databricks/plan.json
+>>> jq -S '.plan | map_values(.new_state)' .databricks/plan.json
 {
   "resources.catalogs.audit_catalog": {
     "value": {
@@ -37,20 +37,20 @@ Plan: 3 to add, 0 to change, 0 to delete, 0 unchanged
 
 === deploy from the saved plan without the sensitive variable
 
->>> env -u BUNDLE_VAR_api_header [CLI] bundle deploy --plan .databricks/plan.json
+>>> musterr env -u BUNDLE_VAR_api_header [CLI] bundle deploy --plan .databricks/plan.json
 Error: no value assigned to required variable api_header. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_api_header environment variable, or .databricks/bundle/<target>/variable-overrides.json
 
 
 === deploy from the saved plan with an empty sensitive variable
 
->>> env BUNDLE_VAR_api_credential= [CLI] bundle deploy --plan .databricks/plan.json
+>>> musterr env BUNDLE_VAR_api_credential= [CLI] bundle deploy --plan .databricks/plan.json
 Error: resource resources.secrets.ref_secret: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>
 
 state-changing requests sent by the failed deploy: 0
 
 === deploy from the saved plan with the sensitive variables supplied
 
->>> [CLI] bundle deploy --plan .databricks/plan.json
+>>> [CLI] bundle deploy --plan .databricks/plan.json | contains.py "!dummy-credential !dummy-header"
 Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created catalogs.audit_catalog
@@ -61,7 +61,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === bundle destroy, then a plain bundle deploy creates the secrets again
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve | contains.py "!dummy-credential !dummy-header"
 The following resources will be deleted:
   delete resources.catalogs.audit_catalog
   delete resources.secrets.plain_secret
@@ -71,7 +71,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 3 deleted
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy | contains.py "!dummy-credential !dummy-header"
 Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created catalogs.audit_catalog
@@ -82,7 +82,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === bundle plan -o json after deploy: remote_state holds the marker
 
->>> jq -S .plan | map_values(.remote_state.value) .databricks/plan-after.json
+>>> jq -S '.plan | map_values(.remote_state.value)' .databricks/plan-after.json
 {
   "resources.catalogs.audit_catalog": null,
   "resources.secrets.plain_secret": "[redacted]",
@@ -91,13 +91,13 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === rotate the plain secret: plan and deploy with a new value
 
->>> [CLI] bundle plan
+>>> env BUNDLE_VAR_api_header=dummy-rotated [CLI] bundle plan | contains.py "!dummy-credential !dummy-header" "!dummy-rotated"
 update secrets.plain_secret
   ~ value: (value not shown)
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
->>> [CLI] bundle plan -v
+>>> env BUNDLE_VAR_api_header=dummy-rotated [CLI] bundle plan -v | contains.py "!dummy-credential !dummy-header" "!dummy-rotated"
 skip catalogs.audit_catalog
     isolation_mode: (remote: "OPEN", skipped: backend_default)
 

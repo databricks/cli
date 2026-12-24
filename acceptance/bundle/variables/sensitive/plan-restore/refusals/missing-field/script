@@ -3,5 +3,5 @@ mkdir -p .databricks
 $CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-bad.json
 update_file.py databricks.yml '${resources.catalogs.source_catalog.name}' '${resources.catalogs.source_catalog.nonexistent}'
 print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
-musterr trace $CLI bundle deploy --plan .databricks/plan-bad.json
+trace musterr $CLI bundle deploy --plan .databricks/plan-bad.json
 print_requests.py ^//telemetry-ext --dms --summary

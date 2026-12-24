@@ -7,7 +7,7 @@ trace $CLI bundle deploy | contains.py '!escaped-'
 update_file.py databricks.yml '#ADD_WHEEL#' ''
 $CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-wheel.json
 print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
-musterr trace $CLI bundle deploy --plan .databricks/plan-wheel.json
+trace musterr $CLI bundle deploy --plan .databricks/plan-wheel.json
 print_requests.py ^//telemetry-ext --dms --summary
 
 title "a plain deploy sends the uploaded path"
@@ -23,5 +23,5 @@ trace $CLI bundle deploy | contains.py '!escaped-'
 update_file.py databricks.yml '#ADD_ALIAS#' ''
 $CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-alias.json
 print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
-musterr trace $CLI bundle deploy --plan .databricks/plan-alias.json
+trace musterr $CLI bundle deploy --plan .databricks/plan-alias.json
 print_requests.py ^//telemetry-ext --dms --summary

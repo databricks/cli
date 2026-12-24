@@ -45,7 +45,7 @@ update_file.py databricks.yml 'name: ref_secret
       schema_name: default
       value: ${resources.catalogs.source_catalog.name}'
 print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
-musterr trace $CLI bundle deploy --plan .databricks/plan-literal.json
+trace musterr $CLI bundle deploy --plan .databricks/plan-literal.json
 print_requests.py ^//telemetry-ext --dms --summary
 
 title "a sensitive value with an unresolved reference: the plan shows neither the template nor its reference"

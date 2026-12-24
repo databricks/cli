@@ -13,7 +13,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === the job is unchanged in the plan
 Building test_artifact...
 
->>> jq -S .plan | map_values(.action) .databricks/plan.json
+>>> jq -S '.plan | map_values(.action)' .databricks/plan.json
 {
   "resources.jobs.test-job": "skip"
 }
@@ -29,7 +29,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 === a secret that references the unchanged job
 Building test_artifact...
 
->>> jq -S .plan | map_values(.action) .databricks/plan-secret.json
+>>> jq -S '.plan | map_values(.action)' .databricks/plan-secret.json
 {
   "resources.jobs.test-job": "skip",
   "resources.secrets.sec": "create"
@@ -66,17 +66,17 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === a secret whose value is a build output: deploy --plan is refused before any upload
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > .databricks/plan-build.json
 Building test_artifact...
 
->>> jq -S .plan | map_values(.action) .databricks/plan-build.json
+>>> jq -S '.plan | map_values(.action)' .databricks/plan-build.json
 {
   "resources.jobs.test-job": "skip",
   "resources.secrets.sec": "skip",
   "resources.secrets.sec_build": "create"
 }
 
->>> [CLI] bundle deploy --plan .databricks/plan-build.json
+>>> musterr [CLI] bundle deploy --plan .databricks/plan-build.json
 Error: resource resources.secrets.sec_build: sensitive field value references build output ${artifacts.test_artifact.build}; deploy --plan cannot use a build output in a sensitive field, so run 'bundle deploy' without --plan
 
 
