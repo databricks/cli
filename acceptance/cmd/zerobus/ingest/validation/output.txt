@@ -455,6 +455,18 @@ Exit code: 15
 
 Exit code: 15
 
+=== with --output json, a repeated --path is a JSON object
+
+>>> [CLI] zerobus ingest main.default.events --path rows.json --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT -o json
+{
+  "error": {
+    "exit_code": 15,
+    "message": "--path is given more than once. Pass one file with --path, or join the records into one file"
+  }
+}
+
+Exit code: 15
+
 === with --output json, a missing table argument is a JSON object
 
 >>> [CLI] zerobus ingest --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL_WITH_ENDPOINT -o json
