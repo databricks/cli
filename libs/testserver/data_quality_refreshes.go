@@ -87,9 +87,6 @@ func dataQualityRefresh(req Request) any {
 	}
 
 	switch req.Method {
-	case http.MethodDelete:
-		delete(refreshes, id)
-		return Response{}
 	case http.MethodPost:
 		if refresh.State != dataquality.RefreshStateMonitorRefreshStateRunning {
 			return apiError(http.StatusBadRequest, "INVALID_STATE",
@@ -102,4 +99,11 @@ func dataQualityRefresh(req Request) any {
 	default:
 		return Response{Body: refresh}
 	}
+}
+
+// dataQualityRefreshDelete models DELETE on a refresh, which the API documents as
+// unimplemented.
+func dataQualityRefreshDelete(Request) any {
+	return apiError(http.StatusNotImplemented, "NOT_IMPLEMENTED",
+		"Delete Refresh is not yet implemented.")
 }

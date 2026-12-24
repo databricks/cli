@@ -1,62 +1,12 @@
 
->>> [CLI] data-quality list-monitor
-[
-  {
-    "anomaly_detection_config": {
-      "excluded_table_full_names": [
-        "main.sales.staging"
-      ]
-    },
-    "object_id": "[UUID][0]",
-    "object_type": "schema"
-  },
-  {
-    "data_profiling_config": {
-      "dashboard_id": "[UUID][1]",
-      "monitor_version": 1,
-      "output_schema_id": "[UUID][0]",
-      "slicing_exprs": [
-        "region",
-        "amount \u003e 100"
-      ],
-      "snapshot": {},
-      "status": "DATA_PROFILING_STATUS_ACTIVE"
-    },
-    "object_id": "[UUID][2]",
-    "object_type": "table"
-  }
-]
+>>> musterr [CLI] data-quality list-monitor
+Error: List Monitors is not yet implemented.
 
->>> [CLI] data-quality list-monitor --page-size 1 -o json
-[
-  {
-    "anomaly_detection_config": {
-      "excluded_table_full_names": [
-        "main.sales.staging"
-      ]
-    },
-    "object_id": "[UUID][0]",
-    "object_type": "schema"
-  },
-  {
-    "data_profiling_config": {
-      "dashboard_id": "[UUID][1]",
-      "monitor_version": 1,
-      "output_schema_id": "[UUID][0]",
-      "slicing_exprs": [
-        "region",
-        "amount \u003e 100"
-      ],
-      "snapshot": {},
-      "status": "DATA_PROFILING_STATUS_ACTIVE"
-    },
-    "object_id": "[UUID][2]",
-    "object_type": "table"
-  }
-]
+>>> musterr [CLI] data-quality list-monitor --page-size 1 -o json
+Error: List Monitors is not yet implemented.
 
 >>> musterr [CLI] data-quality list-monitor --page-token bad
-Error: Invalid page_token
+Error: List Monitors is not yet implemented.
 
 === Recorded requests
 
@@ -70,14 +20,6 @@ Error: Invalid page_token
   "path": "/api/data-quality/v1/monitors",
   "q": {
     "page_size": "1"
-  }
-}
-{
-  "method": "GET",
-  "path": "/api/data-quality/v1/monitors",
-  "q": {
-    "page_size": "1",
-    "page_token": "1"
   }
 }
 {

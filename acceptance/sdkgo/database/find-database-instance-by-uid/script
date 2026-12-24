@@ -1,4 +1,4 @@
-INSTANCE_UID=$(jq -r .uid LOG.instance)
+INSTANCE_UID=$(gron.py LOG.instance | grep '^json.uid = ' | cut -d'"' -f2)
 rm -f "$OUT_REQUESTS"
 
 trace $CLI database find-database-instance-by-uid --uid "$INSTANCE_UID"

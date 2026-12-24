@@ -959,7 +959,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", refresh, dataQualityRefresh)
-	server.Handle("DELETE", refresh, dataQualityRefresh)
+	server.Handle("DELETE", refresh, dataQualityRefreshDelete)
 	server.Handle("POST", refresh+"/cancel", dataQualityRefresh)
 
 	const spaces = "/api/2.0/app-spaces"
@@ -2557,9 +2557,7 @@ func AddDefaultHandlers(server *Server) {
 
 	// Database Catalogs:
 
-	server.Handle("GET", instance+"/catalogs", func(req Request) any {
-		return req.Workspace.databaseCatalogList(req)
-	})
+	server.Handle("GET", instance+"/catalogs", databaseCatalogList)
 
 	server.Handle("POST", "/api/2.0/database/catalogs", func(req Request) any {
 		return req.Workspace.DatabaseCatalogCreate(req)

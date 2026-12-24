@@ -80,18 +80,11 @@ func setDataProfilingOutputs(config *dataquality.DataProfilingConfig, version in
 	}
 }
 
-func dataQualityMonitorList(req Request) any {
-	defer req.Workspace.LockUnlock()()
-
-	items := listChildren(req.Workspace.DataQualityMonitors, "")
-	page, next, invalid := pageByOffset(req, items, "page_size")
-	if invalid != nil {
-		return *invalid
-	}
-	return dataquality.ListMonitorResponse{
-		Monitors:      page,
-		NextPageToken: next,
-	}
+// dataQualityMonitorList models GET /api/data-quality/v1/monitors, which the API
+// documents as unimplemented.
+func dataQualityMonitorList(Request) any {
+	return apiError(http.StatusNotImplemented, "NOT_IMPLEMENTED",
+		"List Monitors is not yet implemented.")
 }
 
 func monitorKey(req Request) string {

@@ -1,38 +1,12 @@
 
->>> [CLI] database list-database-catalogs orders
-[
-  {
-    "database_instance_name": "orders",
-    "database_name": "returns",
-    "name": "returns",
-    "uid": "[UUID][0]"
-  },
-  {
-    "database_instance_name": "orders",
-    "database_name": "sales",
-    "name": "sales",
-    "uid": "[UUID][1]"
-  }
-]
+>>> musterr [CLI] database list-database-catalogs orders
+Error: List Database Catalogs is not yet implemented.
 
->>> [CLI] database list-database-catalogs orders --page-size 1 -o json
-[
-  {
-    "database_instance_name": "orders",
-    "database_name": "returns",
-    "name": "returns",
-    "uid": "[UUID][0]"
-  },
-  {
-    "database_instance_name": "orders",
-    "database_name": "sales",
-    "name": "sales",
-    "uid": "[UUID][1]"
-  }
-]
+>>> musterr [CLI] database list-database-catalogs orders --page-size 1 -o json
+Error: List Database Catalogs is not yet implemented.
 
 >>> musterr [CLI] database list-database-catalogs orders --page-token bad
-Error: Invalid page_token
+Error: List Database Catalogs is not yet implemented.
 
 === Recorded requests
 
@@ -46,14 +20,6 @@ Error: Invalid page_token
   "path": "/api/2.0/database/instances/orders/catalogs",
   "q": {
     "page_size": "1"
-  }
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/database/instances/orders/catalogs",
-  "q": {
-    "page_size": "1",
-    "page_token": "1"
   }
 }
 {
