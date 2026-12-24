@@ -12,6 +12,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
@@ -22,8 +23,8 @@ import (
 )
 
 // Sibling targets are only links on the deployment's page, so a slow workspace must not slow the
-// deploy down for them: the lookups all together, and the read and write of the stored list, each
-// get siblingTargetsTimeout, with at most siblingLookupParallelism lookups at a time.
+// deploy down for them: the lookups all together, and the write of the stored list, each get
+// siblingTargetsTimeout, with at most siblingLookupParallelism lookups at a time.
 const (
 	siblingTargetsTimeout    = 5 * time.Second
 	siblingLookupParallelism = 8
@@ -33,39 +34,31 @@ const (
 // workspace for the Deployments UI to link to from this deployment. ctx must already carry the
 // command's user agent, since requests made in the background on an earlier ctx can drop it.
 //
-// It returns nil when the configuration has no other target, so such a deploy makes no request
-// for them, not even to read what the deployment holds.
+// With no other target to look up, it still delivers an empty result, which clears a list stored by
+// an earlier deploy.
 func LookUpSiblingTargets(ctx context.Context, b *bundle.Bundle) <-chan []dms.SiblingLookup {
-	loaded := b.LoadedTargets
-	current := b.Config.Bundle.Target
-	if loaded == nil {
+	if b.LoadedTargets == nil {
 		return nil
 	}
-	if _, ok := loaded.Targets[current]; len(loaded.Targets) == 0 || (len(loaded.Targets) == 1 && ok) {
-		return nil
-	}
+	siblings := sameWorkspaceSiblings(b.LoadedTargets, b.Config.Bundle.Target)
 	result := make(chan []dms.SiblingLookup, 1)
 	user := b.Config.Workspace.CurrentUser
 	w := b.WorkspaceClient(ctx)
 	go func() {
 		ctx, cancel := context.WithTimeout(ctx, siblingTargetsTimeout)
 		defer cancel()
-		result <- lookUpSiblingTargets(ctx, w, loaded, current, user)
+		result <- lookUpSiblingTargets(ctx, w, siblings, user)
 	}()
 	return result
 }
 
-func lookUpSiblingTargets(ctx context.Context, w *databricks.WorkspaceClient, loaded *config.LoadedTargets, current string, user *config.User) []dms.SiblingLookup {
-	names := slices.DeleteFunc(slices.Sorted(maps.Keys(loaded.Targets)), func(name string) bool { return name == current })
-	names = names[:min(len(names), dms.MaxSiblingTargets)]
-
-	own := newTargetLocation(loaded, current)
-	lookups := make([]*dms.SiblingLookup, len(names))
+func lookUpSiblingTargets(ctx context.Context, w *databricks.WorkspaceClient, siblings []targetLocation, user *config.User) []dms.SiblingLookup {
+	lookups := make([]*dms.SiblingLookup, len(siblings))
 	var g errgroup.Group
 	g.SetLimit(siblingLookupParallelism)
-	for i, name := range names {
+	for i, sibling := range siblings {
 		g.Go(func() error {
-			lookups[i] = lookUpSiblingTarget(ctx, w, own, newTargetLocation(loaded, name), name, user)
+			lookups[i] = lookUpSiblingTarget(ctx, w, sibling, user)
 			return nil
 		})
 	}
@@ -80,27 +73,34 @@ func lookUpSiblingTargets(ctx context.Context, w *databricks.WorkspaceClient, lo
 	return result
 }
 
-// lookUpSiblingTarget returns what there is to record for the target, or nil to leave it out.
-func lookUpSiblingTarget(ctx context.Context, w *databricks.WorkspaceClient, own, sibling targetLocation, name string, user *config.User) *dms.SiblingLookup {
-	ownHost := hostname(own.host)
-	siblingHost := hostname(sibling.host)
-	if siblingHost != ownHost || sibling.workspaceID != own.workspaceID {
-		return nil
+// sameWorkspaceSiblings returns the targets other than current that deploy to its workspace, by
+// name, at most MaxSiblingTargets of them. Targets elsewhere are left out before the cap, so the
+// cap bounds both the lookups and the list stored. With the same host and workspace ID, a
+// different profile can still point at a different workspace, so it is left out too rather than
+// linked to the wrong place.
+func sameWorkspaceSiblings(loaded *config.LoadedTargets, current string) []targetLocation {
+	own := newTargetLocation(loaded, current)
+	var siblings []targetLocation
+	for _, name := range slices.Sorted(maps.Keys(loaded.Targets)) {
+		loc := newTargetLocation(loaded, name)
+		if name != current && hostname(loc.host) == hostname(own.host) && loc.workspaceID == own.workspaceID && loc.profile == own.profile {
+			siblings = append(siblings, loc)
+		}
 	}
-	// With the same host and workspace ID, different profiles can still point at different
-	// workspaces, so the target is left out rather than linked to the wrong place.
-	if sibling.profile != own.profile {
-		return nil
-	}
+	return siblings[:min(len(siblings), dms.MaxSiblingTargets)]
+}
 
-	statePath, ok := siblingStatePath(sibling, name, user)
+// lookUpSiblingTarget returns what there is to record for the target, or nil to leave it out.
+func lookUpSiblingTarget(ctx context.Context, w *databricks.WorkspaceClient, sibling targetLocation, user *config.User) *dms.SiblingLookup {
+	name := sibling.name
+	statePath, ok := siblingStatePath(sibling, user)
 	if !ok {
 		log.Debugf(ctx, "Sibling target %s: state path %s has a reference that is only resolved when deploying it", name, statePath)
 		return &dms.SiblingLookup{Target: dms.SiblingTarget{TargetName: name}, Unknown: true}
 	}
 	deploymentID, err := dms.GetDeploymentIDAtStatePath(ctx, w, statePath)
 	if err != nil {
-		log.Debugf(ctx, "Sibling target %s: looking up its deployment: %s", name, err)
+		log.Debugf(ctx, "Sibling target %s: looking up its deployment at %s: %s", name, statePath, err)
 		return &dms.SiblingLookup{Target: dms.SiblingTarget{TargetName: name}, Unknown: true}
 	}
 	if deploymentID == "" {
@@ -109,9 +109,10 @@ func lookUpSiblingTarget(ctx context.Context, w *databricks.WorkspaceClient, own
 	return &dms.SiblingLookup{Target: dms.SiblingTarget{TargetName: name, DeploymentID: deploymentID}}
 }
 
-// targetLocation is where a target deploys to, as configured: its values override the top-level
-// ones as SelectTarget would merge them.
+// targetLocation is where the target name deploys to, as configured: its values override the
+// top-level ones as SelectTarget would merge them.
 type targetLocation struct {
+	name        string
 	host        string
 	workspaceID string
 	profile     string
@@ -123,6 +124,7 @@ type targetLocation struct {
 func newTargetLocation(loaded *config.LoadedTargets, name string) targetLocation {
 	t := loaded.Targets[name]
 	loc := targetLocation{
+		name:       name,
 		profile:    loaded.Workspace.Profile,
 		bundleName: loaded.BundleName,
 		rootPath:   loaded.Workspace.RootPath,
@@ -156,14 +158,14 @@ func hostname(host string) string {
 	return strings.ToLower(u.Hostname())
 }
 
-// siblingStatePath returns the state path target name deploys to, with the defaults and
+// siblingStatePath returns the state path the target at loc deploys to, with the defaults and
 // references Initialize fills in when the target is the one deployed: the root path defaults to
 // ~/.bundle/<bundle name>/<target> and the state path to <root path>/state, ~ is the user's home
 // folder, and the bundle's name and target, the root path and the current user are substituted.
 // The current user is the one deploying now, which is who deploys the target only if its
 // deployer is the same. ok is false if a reference is left, such as a variable, whose value is
 // only known when the target itself is deployed.
-func siblingStatePath(loc targetLocation, name string, user *config.User) (string, bool) {
+func siblingStatePath(loc targetLocation, user *config.User) (string, bool) {
 	var userValue dyn.Value
 	if user != nil && user.User != nil {
 		var err error
@@ -174,11 +176,11 @@ func siblingStatePath(loc targetLocation, name string, user *config.User) (strin
 	}
 	values := map[string]string{
 		"bundle.name":        loc.bundleName,
-		"bundle.target":      name,
-		"bundle.environment": name,
+		"bundle.target":      loc.name,
+		"bundle.environment": loc.name,
 	}
 
-	rootPath := rewriteSiblingPathPrefix(cmp.Or(loc.rootPath, "~/.bundle/${bundle.name}/${bundle.target}"))
+	rootPath := mutator.RemoveWorkspacePrefix(cmp.Or(loc.rootPath, "~/.bundle/${bundle.name}/${bundle.target}"))
 	if after, found := strings.CutPrefix(rootPath, "~/"); found {
 		if user == nil || user.User == nil || user.UserName == "" {
 			return rootPath, false
@@ -190,25 +192,8 @@ func siblingStatePath(loc targetLocation, name string, user *config.User) (strin
 		return rootPath, false
 	}
 	values["workspace.root_path"] = rootPath
-	statePath := rewriteSiblingPathPrefix(cmp.Or(loc.statePath, path.Join(rootPath, "state")))
+	statePath := mutator.RemoveWorkspacePrefix(cmp.Or(loc.statePath, path.Join(rootPath, "state")))
 	return resolveSiblingPath(statePath, values, userValue)
-}
-
-// Initialize normally rewrites these workspace prefixes before resolving path references. Sibling
-// target paths are resolved separately, so normalize the two paths used here as well.
-func rewriteSiblingPathPrefix(s string) string {
-	for _, prefix := range []struct {
-		from string
-		to   string
-	}{
-		{from: "/Workspace/${workspace.root_path}", to: "${workspace.root_path}"},
-		{from: "/Workspace${workspace.root_path}", to: "${workspace.root_path}"},
-		{from: "/Workspace/${workspace.state_path}", to: "${workspace.state_path}"},
-		{from: "/Workspace${workspace.state_path}", to: "${workspace.state_path}"},
-	} {
-		s = strings.ReplaceAll(s, prefix.from, prefix.to)
-	}
-	return s
 }
 
 // resolveSiblingPath substitutes the references in s to values and to fields of user, under

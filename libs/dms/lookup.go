@@ -36,52 +36,50 @@ func FetchDeployment(ctx context.Context, w *databricks.WorkspaceClient, statePa
 // FetchDeploymentWithPause is FetchDeployment with pause between the attempts of each read, for a
 // caller whose failure only turns history off, such as BestEffortRetryPause's users.
 func FetchDeploymentWithPause(ctx context.Context, w *databricks.WorkspaceClient, statePath string, pause time.Duration) (string, *bundledeployments.Deployment, error) {
-	deploymentID, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(ctx context.Context) (string, error) {
-		return GetDeploymentIDAtStatePath(ctx, w, statePath)
-	})
-	if err != nil || deploymentID == "" {
-		return "", nil, err
-	}
-	deployment, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(ctx context.Context) (*bundledeployments.Deployment, error) {
-		return w.BundleDeployments.GetDeployment(ctx, bundledeployments.GetDeploymentRequest{
-			Name: DeploymentName(deploymentID),
-		})
-	})
-	if err != nil {
-		return "", nil, err
-	}
-	return deploymentID, deployment, nil
+	deploymentID, deployment, _, err := fetchDeployment(ctx, w, statePath, pause)
+	return deploymentID, deployment, err
 }
 
 // GetDeploymentIDAtStatePath returns the deployment ID stored under statePath, or an empty ID if
-// the deployment node does not exist.
+// the deployment node does not exist. The error is the lookup's own, so a caller that retries it
+// adds its context once, after the retries.
 func GetDeploymentIDAtStatePath(ctx context.Context, w *databricks.WorkspaceClient, statePath string) (string, error) {
-	nodePath := path.Join(statePath, DeploymentNodeName)
-	obj, err := w.Workspace.GetStatusByPath(ctx, nodePath)
+	obj, err := w.Workspace.GetStatusByPath(ctx, path.Join(statePath, DeploymentNodeName))
 	if errors.Is(err, apierr.ErrNotFound) || errors.Is(err, apierr.ErrResourceDoesNotExist) {
 		return "", nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("looking up deployment at %s: %w", nodePath, err)
+		return "", err
 	}
 	return strconv.FormatInt(obj.ObjectId, 10), nil
 }
 
-// FetchDeploymentWithSiblingTargets reads deployment metadata and the sibling targets from the same
-// response, so recording them does not need a second GET for the deployment.
+// FetchDeploymentWithSiblingTargets is FetchDeployment that also returns the deployment's sibling
+// targets, from the same response.
 func FetchDeploymentWithSiblingTargets(ctx context.Context, w *databricks.WorkspaceClient, statePath string) (string, *bundledeployments.Deployment, []SiblingTarget, error) {
-	deploymentID, err := retry.WithPause(ctx, retry.DefaultInterval, retry.IsTransientRead, func(ctx context.Context) (string, error) {
+	return fetchDeployment(ctx, w, statePath, retry.DefaultInterval)
+}
+
+// fetchDeployment is the one read of the deployment record. It is a raw GET rather than the SDK's
+// GetDeployment because the SDK's Deployment does not carry sibling_targets yet.
+//
+// TODO: switch to the SDK's GetDeployment once its Deployment has sibling_targets.
+func fetchDeployment(ctx context.Context, w *databricks.WorkspaceClient, statePath string, pause time.Duration) (string, *bundledeployments.Deployment, []SiblingTarget, error) {
+	deploymentID, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(ctx context.Context) (string, error) {
 		return GetDeploymentIDAtStatePath(ctx, w, statePath)
 	})
-	if err != nil || deploymentID == "" {
-		return deploymentID, nil, []SiblingTarget{}, err
+	if err != nil {
+		return "", nil, nil, fmt.Errorf("looking up deployment at %s: %w", path.Join(statePath, DeploymentNodeName), err)
+	}
+	if deploymentID == "" {
+		return "", nil, nil, nil
 	}
 
 	client, err := databricksclient.New(w.Config)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	response, err := retry.WithPause(ctx, retry.DefaultInterval, retry.IsTransientRead, func(ctx context.Context) (*deploymentWithSiblingTargets, error) {
+	response, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(ctx context.Context) (*deploymentWithSiblingTargets, error) {
 		var response deploymentWithSiblingTargets
 		err := client.Do(ctx, http.MethodGet, deploymentPath(deploymentID), auth.WorkspaceIDHeaders(client.Config), nil, nil, &response)
 		if err != nil {
@@ -109,8 +107,5 @@ func (d *deploymentWithSiblingTargets) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	d.SiblingTargets = siblingTargets.SiblingTargets
-	if d.SiblingTargets == nil {
-		d.SiblingTargets = []SiblingTarget{}
-	}
 	return nil
 }
