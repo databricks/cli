@@ -1,0 +1,29 @@
+
+>>> [CLI] model-registry delete-model forecast
+
+>>> musterr [CLI] model-registry delete-model forecast
+Error: Model not found: forecast
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/registered-models/delete",
+  "q": {
+    "name": "forecast"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/registered-models/delete",
+  "q": {
+    "name": "forecast"
+  }
+}
+
+>>> musterr [CLI] model-registry get-model-version forecast 1
+Error: Model not found: forecast
+
+>>> [CLI] model-registry list-webhooks | webhook_models
+[]

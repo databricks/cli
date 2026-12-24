@@ -206,8 +206,8 @@ func (n *normalizer) array(items JSONType, ref string, src *jsonValue) (any, boo
 
 	out := make([]any, 0, len(src.elems))
 	for i := range src.elems {
-		// The index counts the elements that are kept.
-		n.path = append(n.path, pathStep{index: len(out)})
+		// The index is the element's index as written, as in convert.Normalize.
+		n.path = append(n.path, pathStep{index: i})
 		v, ok := n.value(items, ref, &src.elems[i].value)
 		n.path = n.path[:len(n.path)-1]
 		// Skip the element if it cannot be normalized.

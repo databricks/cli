@@ -1,0 +1,19 @@
+rm -f "$OUT_REQUESTS"
+
+trace $CLI database create-database-instance-role orders analysts \
+    --database-instance-name orders --identity-type GROUP
+
+trace $CLI database create-database-instance-role orders --json '{
+  "name": "owner",
+  "identity_type": "PG_ONLY",
+  "attributes": {"createdb": true, "createrole": false}
+}'
+
+title "A duplicate role in the same instance"
+trace musterr $CLI database create-database-instance-role orders analysts
+
+title "A role on a missing instance"
+trace musterr $CLI database create-database-instance-role missing analysts
+
+title "Recorded requests"
+trace print_requests.py --get //database

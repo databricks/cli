@@ -1,0 +1,12 @@
+QUERY='{"query": {
+  "display_name": "Order count",
+  "query_text": "SELECT count(*) AS orders FROM orders",
+  "warehouse_id": "'"$TEST_DEFAULT_WAREHOUSE_ID"'",
+  "catalog": "main", "schema": "sales",
+  "run_as_mode": "VIEWER", "tags": ["daily", "sales"]
+}}'
+
+setup_query() {
+    $CLI queries create --json "$QUERY" > LOG.query
+    ID=$(jq -r .id LOG.query)
+}

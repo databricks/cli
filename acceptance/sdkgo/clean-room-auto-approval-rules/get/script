@@ -1,0 +1,8 @@
+create_clean_room cr
+create_clean_room_rule
+
+trace $CLI clean-room-auto-approval-rules get cr "$RULE_ID"
+trace musterr $CLI clean-room-auto-approval-rules get cr "$MISSING_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //clean-rooms

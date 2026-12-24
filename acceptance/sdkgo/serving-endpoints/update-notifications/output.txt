@@ -1,0 +1,58 @@
+
+>>> [CLI] serving-endpoints update-notifications scoring --json "{
+    "email_notifications": {
+        "on_update_failure": ["oncall@example.test"],
+        "on_update_success": ["team@example.test"]
+    }
+}"
+{
+  "email_notifications": {
+    "on_update_failure": [
+      "oncall@example.test"
+    ],
+    "on_update_success": [
+      "team@example.test"
+    ]
+  },
+  "name": "scoring"
+}
+
+>>> musterr [CLI] serving-endpoints update-notifications missing --json "{
+    "email_notifications": {
+        "on_update_failure": ["oncall@example.test"],
+        "on_update_success": ["team@example.test"]
+    }
+}"
+Error: Serving endpoint with name missing not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //serving-endpoints
+{
+  "method": "PATCH",
+  "path": "/api/2.0/serving-endpoints/scoring/notifications",
+  "body": {
+    "email_notifications": {
+      "on_update_failure": [
+        "oncall@example.test"
+      ],
+      "on_update_success": [
+        "team@example.test"
+      ]
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/serving-endpoints/missing/notifications",
+  "body": {
+    "email_notifications": {
+      "on_update_failure": [
+        "oncall@example.test"
+      ],
+      "on_update_success": [
+        "team@example.test"
+      ]
+    }
+  }
+}

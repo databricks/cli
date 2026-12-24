@@ -1,0 +1,18 @@
+
+>>> [CLI] environments delete-workspace-base-environment workspace-base-environments/team
+
+>>> musterr [CLI] environments delete-workspace-base-environment \
+    workspace-base-environments/team
+Error: Resource environments.WorkspaceBaseEnvironment not found: workspace-base-environments/team
+
+=== Recorded requests
+
+>>> print_requests.py --get //environments
+{
+  "method": "DELETE",
+  "path": "/api/environments/v1/workspace-base-environments/team"
+}
+{
+  "method": "DELETE",
+  "path": "/api/environments/v1/workspace-base-environments/team"
+}

@@ -1,0 +1,10 @@
+$CLI tag-policies create-tag-policy --json "$POLICY" > LOG.policy
+$CLI tag-policies create-tag-policy audited > LOG.audited
+rm -f "$OUT_REQUESTS"
+
+trace $CLI tag-policies list-tag-policies
+trace $CLI tag-policies list-tag-policies --page-size 1 -o json
+trace musterr $CLI tag-policies list-tag-policies --page-token invalid
+
+title "Recorded requests"
+trace print_requests.py --get //tag-policies

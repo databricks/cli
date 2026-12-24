@@ -1,0 +1,91 @@
+
+>>> [CLI] ai-search create-endpoint "workspaces/1234" STANDARD --endpoint-id search \
+    --target-qps 20 --budget-policy-id policy
+{
+  "creator": "[USERNAME]",
+  "effective_budget_policy_id": "policy",
+  "endpoint_status": {
+    "state": "ONLINE"
+  },
+  "endpoint_type": "STANDARD",
+  "id": "[UUID][0]",
+  "name": "workspaces/1234/endpoints/search",
+  "scaling_info": {
+    "requested_target_qps": 20
+  }
+}
+
+>>> [CLI] ai-search create-endpoint "workspaces/1234" --endpoint-id archive --json '{
+  "endpoint_type": "STORAGE_OPTIMIZED",
+  "custom_tags": [{"key":"team","value":"research"}]
+}'
+{
+  "creator": "[USERNAME]",
+  "custom_tags": [
+    {
+      "key": "team",
+      "value": "research"
+    }
+  ],
+  "endpoint_status": {
+    "state": "ONLINE"
+  },
+  "endpoint_type": "STORAGE_OPTIMIZED",
+  "id": "[UUID][1]",
+  "name": "workspaces/1234/endpoints/archive"
+}
+
+>>> musterr [CLI] ai-search create-endpoint "workspaces/1234" STANDARD --endpoint-id search
+Error: Endpoint already exists: workspaces/1234/endpoints/search
+
+>>> musterr [CLI] ai-search create-endpoint "workspaces/1234" STANDARD
+Error: Invalid endpoint_id
+
+=== Recorded requests
+
+>>> print_requests.py --get //ai-search
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints",
+  "q": {
+    "endpoint_id": "search"
+  },
+  "body": {
+    "budget_policy_id": "policy",
+    "endpoint_type": "STANDARD",
+    "target_qps": 20
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints",
+  "q": {
+    "endpoint_id": "archive"
+  },
+  "body": {
+    "custom_tags": [
+      {
+        "key": "team",
+        "value": "research"
+      }
+    ],
+    "endpoint_type": "STORAGE_OPTIMIZED"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints",
+  "q": {
+    "endpoint_id": "search"
+  },
+  "body": {
+    "endpoint_type": "STANDARD"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-search/workspaces/1234/endpoints",
+  "body": {
+    "endpoint_type": "STANDARD"
+  }
+}

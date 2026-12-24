@@ -3,6 +3,7 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/database"
@@ -106,4 +107,11 @@ func (s *FakeWorkspace) registerOnlineCatalogLocked(name string) {
 		MetastoreId: TestMetastore.MetastoreId,
 		CatalogType: catalog.CatalogTypeManagedOnlineCatalog,
 	}
+}
+
+// databaseCatalogList models GET /api/2.0/database/instances/{instance_name}/catalogs,
+// which the API documents as unimplemented and exposed only for Terraform support.
+func databaseCatalogList(Request) any {
+	return apiError(http.StatusNotImplemented, "NOT_IMPLEMENTED",
+		"List Database Catalogs is not yet implemented.")
 }

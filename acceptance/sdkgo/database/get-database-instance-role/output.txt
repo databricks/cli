@@ -1,0 +1,33 @@
+
+>>> [CLI] database get-database-instance-role orders analysts
+{
+  "identity_type": "GROUP",
+  "instance_name": "orders",
+  "name": "analysts"
+}
+
+=== A missing role on an existing instance
+
+>>> musterr [CLI] database get-database-instance-role orders missing
+Error: Resource database.DatabaseInstanceRole not found: missing
+
+=== A missing instance
+
+>>> musterr [CLI] database get-database-instance-role missing analysts
+Error: Resource database.DatabaseInstance not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders/roles/analysts"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders/roles/missing"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/missing/roles/analysts"
+}

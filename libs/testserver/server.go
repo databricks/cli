@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -19,6 +21,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/cli/libs/testserver/testsql"
@@ -86,8 +89,10 @@ type Server struct {
 	requestFaults map[string]*RequestFaults
 
 	sqlHandler *testsql.Handler
+	// Genie submits SQL while holding a workspace lock. Using mu here would
+	// reverse the lock order in activationWorkspace.
+	sqlStatementWarehousesMu sync.Mutex
 	// sqlStatementWarehouses names the warehouse that ran each statement, by statement ID.
-	// mu guards it.
 	sqlStatementWarehouses map[string]string
 
 	RequestCallback  func(request *Request)
@@ -104,7 +109,8 @@ type Request struct {
 	Context   context.Context
 	Token     string `json:"-"`
 
-	// InjectedFault is the kind of the fault set with RequestFaults.Set that this request gets, or "".
+	// InjectedFault is the kind of fault this request gets, from the fault set with
+	// RequestFaults.Set or from the RequestInterceptor set instead, or "".
 	InjectedFault string
 }
 
@@ -413,6 +419,19 @@ func workspaceKeyForToken(token string) string {
 	return token
 }
 
+// WorkspaceSnapshot returns the exported state of the fake workspace of token as JSON, so a test
+// can compare what two runs left on the server. Unexported state, such as workspace files, is not
+// in it.
+func (s *Server) WorkspaceSnapshot(token string) ([]byte, error) {
+	ws := s.getWorkspaceForToken(token)
+	if ws == nil {
+		return nil, errors.New("workspace snapshot: no token")
+	}
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	return json.Marshal(ws)
+}
+
 func (s *Server) getWorkspaceForToken(token string) *FakeWorkspace {
 	if token == "" {
 		return nil
@@ -535,6 +554,16 @@ type inMemResponseWriter struct {
 	buf         bytes.Buffer
 	statusCode  int
 	wroteHeader bool
+	// conn is set once a handler hijacks the connection, as the reset and truncated request
+	// faults do; what they write to it is the whole response.
+	conn *inMemConn
+}
+
+// Hijack hands the handler a connection that records what it writes, so the request faults that
+// cut or reset the connection work without a socket.
+func (w *inMemResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	w.conn = &inMemConn{}
+	return w.conn, bufio.NewReadWriter(bufio.NewReader(w.conn), bufio.NewWriter(w.conn)), nil
 }
 
 func (w *inMemResponseWriter) Header() http.Header {
@@ -559,7 +588,17 @@ func (w *inMemResponseWriter) Write(p []byte) (int, error) {
 	return w.buf.Write(p)
 }
 
-func (w *inMemResponseWriter) result(req *http.Request) *http.Response {
+// result returns the response the handler wrote, or for a hijacked connection what a client
+// reads from the bytes written to it: a reset connection if there are none, and otherwise the
+// response they hold, whose body fails with io.ErrUnexpectedEOF if it was cut short.
+func (w *inMemResponseWriter) result(req *http.Request) (*http.Response, error) {
+	if w.conn != nil {
+		if w.conn.buf.Len() == 0 {
+			// The message the SDK retries on (see isRetriableUrlError in its httpclient).
+			return nil, &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)}
+		}
+		return http.ReadResponse(bufio.NewReader(bytes.NewReader(w.conn.buf.Bytes())), req)
+	}
 	code := w.statusCode
 	if code == 0 {
 		code = http.StatusOK
@@ -583,8 +622,23 @@ func (w *inMemResponseWriter) result(req *http.Request) *http.Response {
 		Body:          body,
 		ContentLength: n,
 		Request:       req,
-	}
+	}, nil
 }
+
+// inMemConn is the connection inMemResponseWriter.Hijack returns. It records what is written
+// and has nothing to read.
+type inMemConn struct {
+	buf bytes.Buffer
+}
+
+func (c *inMemConn) Read([]byte) (int, error)         { return 0, io.EOF }
+func (c *inMemConn) Write(p []byte) (int, error)      { return c.buf.Write(p) }
+func (c *inMemConn) Close() error                     { return nil }
+func (c *inMemConn) LocalAddr() net.Addr              { return &net.TCPAddr{} }
+func (c *inMemConn) RemoteAddr() net.Addr             { return &net.TCPAddr{} }
+func (c *inMemConn) SetDeadline(time.Time) error      { return nil }
+func (c *inMemConn) SetReadDeadline(time.Time) error  { return nil }
+func (c *inMemConn) SetWriteDeadline(time.Time) error { return nil }
 
 // RoundTripper returns an http.RoundTripper that dispatches requests directly to
 // this server's workspace and named-host routers in memory, without network sockets.
@@ -625,7 +679,7 @@ func (s *Server) RoundTripper() http.RoundTripper {
 		if err := req.Context().Err(); err != nil {
 			return nil, err
 		}
-		return rec.result(req), nil
+		return rec.result(req)
 	})
 }
 
@@ -672,13 +726,15 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 	request.Vars = vars
 	// A presigned URL carries no bearer token; its path names the token instead.
 	request.Token = token
-	request.InjectedFault = s.requestFaultsFor(token).next(r.Method, r.URL, r.Header)
+	requestFaults := s.requestFaultsFor(token)
+	var recorded int
+	request.InjectedFault, recorded = requestFaults.next(r.Method, r.URL, r.Header, request.Body)
 
 	if s.RequestCallback != nil {
 		s.RequestCallback(&request)
 	}
 
-	if request.InjectedFault != "" && !faultRunsHandler(request.InjectedFault) {
+	if request.InjectedFault != "" && !FaultRunsHandler(request.InjectedFault) {
 		s.writeRequestFault(w, &request, request.InjectedFault, EncodedResponse{})
 		return
 	}
@@ -700,6 +756,7 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 			}
 			resp = normalizeResponse(s.t, respAny, s.CompactJSON && s.ResponseCallback == nil)
 		}
+		requestFaults.responded(recorded, resp)
 	}
 
 	if fault != nil && !fault.Truncate {
