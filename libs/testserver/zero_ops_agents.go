@@ -48,6 +48,20 @@ func (s *FakeWorkspace) ZeroOpsAgentCreate(req Request) Response {
 	return Response{Body: agent}
 }
 
+func (s *FakeWorkspace) ZeroOpsAgentsList(req Request) Response {
+	defer s.LockUnlock()()
+
+	agents := listChildren(s.ZeroOpsAgents, "")
+	page, next, invalid := pageWithLimits(req, agents, 20, 20)
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: zeroops.ListZeroOpsAgentsResponse{
+		ZeroOpsAgents: page,
+		NextPageToken: next,
+	}}
+}
+
 func (s *FakeWorkspace) ZeroOpsAgentGet(req Request) Response {
 	defer s.LockUnlock()()
 

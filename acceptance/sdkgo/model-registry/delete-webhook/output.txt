@@ -1,0 +1,23 @@
+
+>>> [CLI] model-registry delete-webhook "[UUID]"
+
+>>> musterr [CLI] model-registry delete-webhook "[UUID]"
+Error: Webhook not found: [UUID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/registry-webhooks/delete",
+  "q": {
+    "id": "[UUID]"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/registry-webhooks/delete",
+  "q": {
+    "id": "[UUID]"
+  }
+}

@@ -1,0 +1,12 @@
+create_agent
+$CLI genie-agents create-genie-agent --genie-agent-id 01f0a1b2c3d4e5f60718293a4b5c6d7f \
+    --json "${SALES//Sales/Returns}" > LOG.returns
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie-agents list-genie-agents
+trace $CLI genie-agents list-genie-agents --view GENIE_AGENT_VIEW_FULL \
+    --page-size 1 -o json
+trace musterr $CLI genie-agents list-genie-agents --page-token invalid
+
+title "Recorded requests"
+trace print_requests.py --get //genie/agents

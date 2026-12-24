@@ -1,0 +1,11 @@
+request_staging
+CREATOR=$(jq -er .request.user_id LOG.request)
+rm -f "$OUT_REQUESTS"
+
+trace musterr $CLI model-registry delete-transition-request forecast 1 Staging other
+trace $CLI model-registry delete-transition-request forecast 1 Staging "$CREATOR" \
+    --comment "Withdrawn"
+trace musterr $CLI model-registry delete-transition-request forecast 1 Staging "$CREATOR"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow
