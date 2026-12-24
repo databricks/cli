@@ -9,6 +9,10 @@ resources:
       name: running
     other:
       name: other
+    # Selecting it plans the dashboard too.
+    uses_dashboard:
+      name: uses_dashboard
+      description: shows ${resources.dashboards.edited.id}
   dashboards:
     edited:
       display_name: edited

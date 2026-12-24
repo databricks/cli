@@ -45,9 +45,13 @@ func (m *checkResourcesModifiedRemotely) Apply(ctx context.Context, b *bundle.Bu
 	}
 
 	// A deploy with --select leaves the other resources as they are, so their remote edits are kept.
-	selected, err := b.SelectedResourceKeys(ctx)
-	if err != nil {
-		return diag.FromErr(err)
+	var selected map[string]struct{}
+	if len(b.Select) > 0 {
+		var err error
+		selected, err = b.DeploymentBundle.SelectedResourceKeys(ctx, b.WorkspaceClient(ctx), &b.Config, b.Select)
+		if err != nil {
+			return diag.FromErr(err)
+		}
 	}
 
 	state := b.DeploymentBundle.ExportState(ctx)

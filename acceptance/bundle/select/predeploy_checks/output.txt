@@ -5,29 +5,26 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-predeploy-c
 Created dashboards.edited
 Created jobs.other
 Created jobs.running
+Created jobs.uses_dashboard
 Files: 3 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Neither blocks a deploy of another job
+=== A remote edit of the dashboard does not block a deploy of another job
 
 >>> [CLI] bundle plan --select jobs.other
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged, 2 not selected
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged, 3 not selected
 
 >>> [CLI] bundle deploy --select jobs.other
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-predeploy-checks/default/files...
-Files: 0 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 2 not selected
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 3 not selected
 
-=== Each still blocks a deploy that selects it
-
->>> [CLI] bundle deploy --select jobs.running
-Error: job [RUNNING_ID] is running
-
+=== It blocks a deploy that selects the dashboard, or a job that refers to it
 
 >>> [CLI] bundle deploy --select dashboards.edited
 Error: dashboard "edited" has been modified remotely
   at resources.dashboards.edited
-  in databricks.yml:14:7
+  in databricks.yml:18:7
 
 This dashboard has been modified remotely since the last bundle deployment.
 These modifications are untracked and will be overwritten on deploy.
@@ -39,12 +36,33 @@ To overwrite the remote changes with your local version, use --force.
 The remote modifications will be lost.
 
 
+>>> [CLI] bundle deploy --select jobs.uses_dashboard
+Error: dashboard "edited" has been modified remotely
+  at resources.dashboards.edited
+  in databricks.yml:18:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+=== A running job blocks every deploy: the files and artifacts it runs from are uploaded with any selection
+
+>>> [CLI] bundle deploy --select jobs.other
+Error: job [RUNNING_ID] is running
+
+
 === And a deploy of the whole bundle, with --force past the dashboard
 
 >>> [CLI] bundle deploy
 Error: dashboard "edited" has been modified remotely
   at resources.dashboards.edited
-  in databricks.yml:14:7
+  in databricks.yml:18:7
 
 This dashboard has been modified remotely since the last bundle deployment.
 These modifications are untracked and will be overwritten on deploy.
@@ -65,7 +83,8 @@ The following resources will be deleted:
   delete resources.dashboards.edited
   delete resources.jobs.other
   delete resources.jobs.running
+  delete resources.jobs.uses_dashboard
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/select-predeploy-checks/default
 
-Destroy: 3 deleted
+Destroy: 4 deleted

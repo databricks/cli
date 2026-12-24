@@ -7,17 +7,19 @@ trap cleanup EXIT
 
 trace $CLI bundle deploy
 
-# Start a run of one job and edit the dashboard out of band.
-$CLI jobs run-now --no-wait "$(read_id.py running)" > /dev/null
-$CLI lakeview update "$(read_id.py edited)" --json '{"serialized_dashboard": "{}", "warehouse_id": "'$TEST_DEFAULT_WAREHOUSE_ID'"}' > /dev/null
+$CLI lakeview update "$(read_id.py edited)" --json '{"serialized_dashboard": "{}", "warehouse_id": "'$TEST_DEFAULT_WAREHOUSE_ID'"}' &> LOG.lakeview-update
 
-title "Neither blocks a deploy of another job"
+title "A remote edit of the dashboard does not block a deploy of another job"
 trace $CLI bundle plan --select jobs.other
 trace $CLI bundle deploy --select jobs.other
 
-title "Each still blocks a deploy that selects it"
-musterr trace $CLI bundle deploy --select jobs.running
+title "It blocks a deploy that selects the dashboard, or a job that refers to it"
 musterr trace $CLI bundle deploy --select dashboards.edited
+musterr trace $CLI bundle deploy --select jobs.uses_dashboard
+
+title "A running job blocks every deploy: the files and artifacts it runs from are uploaded with any selection"
+$CLI jobs run-now --no-wait "$(read_id.py running)" &> LOG.run-now
+musterr trace $CLI bundle deploy --select jobs.other
 
 title "And a deploy of the whole bundle, with --force past the dashboard"
 musterr trace $CLI bundle deploy
