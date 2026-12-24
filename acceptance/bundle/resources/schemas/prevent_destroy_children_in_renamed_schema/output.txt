@@ -11,7 +11,7 @@ Created schemas.schema1
 Files: 1 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] schemas update main.test-schema --new-name test-schema-renamed
+>>> [CLI] schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
 {
   "full_name": "main.test-schema-renamed",
   "schema_id": "[UUID]"
@@ -19,7 +19,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Out of band, delete the MCP service: it stands in for one that is no longer at the name the schema's rename gave it
 
->>> [CLI] ai-gateway delete-mcp-service mcp-services/main.test-schema-renamed.myservice
+>>> [CLI] ai-gateway delete-mcp-service "mcp-services/main.test-schema-renamed.myservice"
 
 === Destroy finds the schema at its new name and would delete it with everything in it, so prevent_destroy of each resource in it stops destroy
 
@@ -31,7 +31,7 @@ resources.mcp_services.mcp1 has lifecycle.prevent_destroy set, but the plan call
 
 >>> print_requests.py //unity-catalog
 
->>> [CLI] schemas get main.test-schema-renamed
+>>> [CLI] schemas get "main.test-schema-renamed" | schema_fields
 {
   "full_name": "main.test-schema-renamed",
   "schema_id": "[UUID]"
@@ -71,5 +71,5 @@ Destroy: 3 deleted, 1 removed from state
   }
 }
 
->>> musterr [CLI] schemas get main.test-schema-renamed
+>>> musterr [CLI] schemas get "main.test-schema-renamed"
 Error: Schema 'main.test-schema-renamed' does not exist.

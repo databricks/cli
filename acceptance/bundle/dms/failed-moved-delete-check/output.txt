@@ -9,14 +9,14 @@ Created schemas.schema2
 Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] schemas update main.test-schema-[UNIQUE_NAME] --new-name test-schema-moved1-[UNIQUE_NAME]
+>>> [CLI] schemas update "main.test-schema-[UNIQUE_NAME]" --new-name "test-schema-moved1-[UNIQUE_NAME]" | jq '{full_name}'
 {
   "full_name": "main.test-schema-moved1-[UNIQUE_NAME]"
 }
 
 === Out of band, rename it again: applying the saved plan fails before the delete call
 
->>> [CLI] schemas update main.test-schema-moved1-[UNIQUE_NAME] --new-name test-schema-moved2-[UNIQUE_NAME]
+>>> [CLI] schemas update "main.test-schema-moved1-[UNIQUE_NAME]" --new-name "test-schema-moved2-[UNIQUE_NAME]" | jq '{full_name}'
 {
   "full_name": "main.test-schema-moved2-[UNIQUE_NAME]"
 }
@@ -33,7 +33,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === The failed operation records the error message, as for a failed delete call
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations deployments/[DEPLOYMENT_ID]/versions/2 -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations "deployments/[DEPLOYMENT_ID]/versions/2" -o json | jq -S 'map({resource_key, action_type, status, error_message})'
 [
   {
     "action_type": "OPERATION_ACTION_TYPE_DELETE",
@@ -45,7 +45,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === The service keeps the schema at its recorded ID, not at the name where the plan found it
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, resource_id})'
 [
   {
     "resource_id": "main.test-schema-[UNIQUE_NAME]",
@@ -59,7 +59,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === A fresh deploy finds the schema at its second new name, and its delete there fails: that failure is recorded at the recorded ID too
 
->>> fault.py DELETE /api/2.1/unity-catalog/schemas/main.test-schema-moved2-[UNIQUE_NAME] 400 0 1 INVALID_PARAMETER_VALUE
+>>> fault.py "DELETE /api/2.1/unity-catalog/schemas/main.test-schema-moved2-[UNIQUE_NAME]" 400 0 1 INVALID_PARAMETER_VALUE
 
 >>> musterr [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-moved-delete-check-[UNIQUE_NAME]/default/files...
@@ -76,7 +76,7 @@ API message: Fault injected by test.
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, resource_id})'
 [
   {
     "resource_id": "main.test-schema-[UNIQUE_NAME]",

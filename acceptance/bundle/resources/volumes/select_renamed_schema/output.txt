@@ -16,13 +16,13 @@ Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 === Rename the schema and the volume out of band, and remove both from the config
 
->>> [CLI] schemas update main.test-schema --new-name test-schema-renamed
+>>> [CLI] schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
 {
   "full_name": "main.test-schema-renamed",
   "schema_id": "[UUID][0]"
 }
 
->>> [CLI] volumes update main.test-schema-renamed.myvolume --new-name myvolume2
+>>> [CLI] volumes update "main.test-schema-renamed.myvolume" --new-name myvolume2 | volume_fields
 {
   "full_name": "main.test-schema-renamed.myvolume2",
   "volume_id": "[UUID][1]"
@@ -73,7 +73,7 @@ Resources: 0 created, 0 changed, 2 deleted, 0 unchanged
   }
 }
 
->>> musterr [CLI] schemas get main.test-schema-renamed
+>>> musterr [CLI] schemas get "main.test-schema-renamed"
 Error: Schema 'main.test-schema-renamed' does not exist.
 
 >>> summary_ids

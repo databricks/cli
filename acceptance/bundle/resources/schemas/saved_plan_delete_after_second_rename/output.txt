@@ -9,7 +9,7 @@ Created schemas.schema2
 Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] schemas update main.test-schema-[UNIQUE_NAME] --new-name test-schema-moved1-[UNIQUE_NAME]
+>>> [CLI] schemas update "main.test-schema-[UNIQUE_NAME]" --new-name "test-schema-moved1-[UNIQUE_NAME]" | schema_fields
 {
   "full_name": "main.test-schema-moved1-[UNIQUE_NAME]",
   "schema_id": "[UUID][0]"
@@ -17,7 +17,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Save a plan: it deletes the schema at the name the rename gave it
 
->>> plan_filter.py resources.schemas.schema1
+>>> plan_filter.py resources.schemas.schema1 < tmp.plan.json
 {
   "id": "main.test-schema-moved1-[UNIQUE_NAME]",
   "action": "delete"
@@ -25,7 +25,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Out of band, rename the schema again
 
->>> [CLI] schemas update main.test-schema-moved1-[UNIQUE_NAME] --new-name test-schema-moved2-[UNIQUE_NAME]
+>>> [CLI] schemas update "main.test-schema-moved1-[UNIQUE_NAME]" --new-name "test-schema-moved2-[UNIQUE_NAME]" | schema_fields
 {
   "full_name": "main.test-schema-moved2-[UNIQUE_NAME]",
   "schema_id": "[UUID][0]"
@@ -55,7 +55,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === Save another plan: it deletes the schema at its second new name
 
->>> plan_filter.py resources.schemas.schema1
+>>> plan_filter.py resources.schemas.schema1 < tmp.plan.json
 {
   "id": "main.test-schema-moved2-[UNIQUE_NAME]",
   "action": "delete"
@@ -63,13 +63,13 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === Out of band, rename the schema a third time, and create another schema at the name the plan holds
 
->>> [CLI] schemas update main.test-schema-moved2-[UNIQUE_NAME] --new-name test-schema-moved3-[UNIQUE_NAME]
+>>> [CLI] schemas update "main.test-schema-moved2-[UNIQUE_NAME]" --new-name "test-schema-moved3-[UNIQUE_NAME]" | schema_fields
 {
   "full_name": "main.test-schema-moved3-[UNIQUE_NAME]",
   "schema_id": "[UUID][0]"
 }
 
->>> [CLI] schemas create test-schema-moved2-[UNIQUE_NAME] main
+>>> [CLI] schemas create "test-schema-moved2-[UNIQUE_NAME]" main | schema_fields
 {
   "full_name": "main.test-schema-moved2-[UNIQUE_NAME]",
   "schema_id": "[UUID][1]"
@@ -89,7 +89,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 >>> print_requests.py //unity-catalog
 
->>> [CLI] schemas get main.test-schema-moved2-[UNIQUE_NAME]
+>>> [CLI] schemas get "main.test-schema-moved2-[UNIQUE_NAME]" | schema_fields
 {
   "full_name": "main.test-schema-moved2-[UNIQUE_NAME]",
   "schema_id": "[UUID][1]"
@@ -115,11 +115,11 @@ Resources: 0 created, 0 changed, 1 deleted, 1 unchanged
   }
 }
 
->>> [CLI] schemas get main.test-schema-moved2-[UNIQUE_NAME]
+>>> [CLI] schemas get "main.test-schema-moved2-[UNIQUE_NAME]" | schema_fields
 {
   "full_name": "main.test-schema-moved2-[UNIQUE_NAME]",
   "schema_id": "[UUID][1]"
 }
 
->>> musterr [CLI] schemas get main.test-schema-moved3-[UNIQUE_NAME]
+>>> musterr [CLI] schemas get "main.test-schema-moved3-[UNIQUE_NAME]"
 Error: Schema 'main.test-schema-moved3-[UNIQUE_NAME]' does not exist.

@@ -11,13 +11,13 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Rename the schema and the model out of band
 
->>> [CLI] schemas update main.test-schema-[UNIQUE_NAME] --new-name test-schema-renamed-[UNIQUE_NAME]
+>>> [CLI] schemas update "main.test-schema-[UNIQUE_NAME]" --new-name "test-schema-renamed-[UNIQUE_NAME]" | schema_fields
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME]",
   "schema_id": "[UUID]"
 }
 
->>> [CLI] registered-models update main.test-schema-renamed-[UNIQUE_NAME].mymodel --new-name mymodel2
+>>> [CLI] registered-models update "main.test-schema-renamed-[UNIQUE_NAME].mymodel" --new-name mymodel2 | registered_model_fields
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME].mymodel2"
 }
@@ -30,7 +30,7 @@ Error: resources.registered_models.model1 has lifecycle.prevent_destroy set, but
 
 >>> print_requests.py //unity-catalog
 
->>> [CLI] registered-models get main.test-schema-renamed-[UNIQUE_NAME].mymodel2
+>>> [CLI] registered-models get "main.test-schema-renamed-[UNIQUE_NAME].mymodel2" | registered_model_fields
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME].mymodel2"
 }

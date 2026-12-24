@@ -11,13 +11,13 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Out of band, rename the schema, then delete the volume and create another one under its name
 
->>> [CLI] schemas update main.test-schema-[UNIQUE_NAME] --new-name test-schema-renamed-[UNIQUE_NAME]
+>>> [CLI] schemas update "main.test-schema-[UNIQUE_NAME]" --new-name "test-schema-renamed-[UNIQUE_NAME]" | schema_fields
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME]",
   "schema_id": "[UUID]"
 }
 
->>> [CLI] volumes delete main.test-schema-renamed-[UNIQUE_NAME].myvolume
+>>> [CLI] volumes delete "main.test-schema-renamed-[UNIQUE_NAME].myvolume"
 
 === The schema's delete would take the other volume, which may be the bundle's created again, so prevent_destroy blocks destroy
 
@@ -29,7 +29,7 @@ Error: resources.volumes.volume1 has lifecycle.prevent_destroy set, but the plan
 
 >>> print_requests.py //unity-catalog
 
->>> [CLI] volumes read main.test-schema-renamed-[UNIQUE_NAME].myvolume
+>>> [CLI] volumes read "main.test-schema-renamed-[UNIQUE_NAME].myvolume" | volume_fields
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME].myvolume",
   "volume_id": "[OTHER_VOLUME_ID]"
@@ -59,5 +59,5 @@ Destroy: 1 deleted
   }
 }
 
->>> musterr [CLI] schemas get main.test-schema-renamed-[UNIQUE_NAME]
+>>> musterr [CLI] schemas get "main.test-schema-renamed-[UNIQUE_NAME]"
 Error: Schema 'main.test-schema-renamed-[UNIQUE_NAME]' does not exist.

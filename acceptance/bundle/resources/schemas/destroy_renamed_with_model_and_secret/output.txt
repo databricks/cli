@@ -10,7 +10,7 @@ Created secrets.secret1
 Files: 2 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] schemas update main.test-schema-[UNIQUE_NAME] --new-name test-schema-renamed-[UNIQUE_NAME]
+>>> [CLI] schemas update "main.test-schema-[UNIQUE_NAME]" --new-name "test-schema-renamed-[UNIQUE_NAME]" | schema_fields
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME]",
   "schema_id": "[SCHEMA_ID]"
@@ -18,15 +18,15 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Out of band, delete the secret, and create another schema under the old name with a model of the same name
 
->>> [CLI] secrets-uc delete-secret main.test-schema-renamed-[UNIQUE_NAME].mysecret
+>>> [CLI] secrets-uc delete-secret "main.test-schema-renamed-[UNIQUE_NAME].mysecret"
 
->>> [CLI] schemas create test-schema-[UNIQUE_NAME] main
+>>> [CLI] schemas create "test-schema-[UNIQUE_NAME]" main | schema_fields
 {
   "full_name": "main.test-schema-[UNIQUE_NAME]",
   "schema_id": "[UUID]"
 }
 
->>> [CLI] registered-models create --catalog-name main --schema-name test-schema-[UNIQUE_NAME] --name mymodel
+>>> [CLI] registered-models create --catalog-name main --schema-name "test-schema-[UNIQUE_NAME]" --name mymodel | registered_model_fields
 {
   "full_name": "main.test-schema-[UNIQUE_NAME].mymodel"
 }
@@ -54,10 +54,10 @@ Destroy: 2 deleted
   }
 }
 
->>> musterr [CLI] schemas get main.test-schema-renamed-[UNIQUE_NAME]
+>>> musterr [CLI] schemas get "main.test-schema-renamed-[UNIQUE_NAME]"
 Error: Schema 'main.test-schema-renamed-[UNIQUE_NAME]' does not exist.
 
->>> [CLI] registered-models get main.test-schema-[UNIQUE_NAME].mymodel
+>>> [CLI] registered-models get "main.test-schema-[UNIQUE_NAME].mymodel" | registered_model_fields
 {
   "full_name": "main.test-schema-[UNIQUE_NAME].mymodel"
 }
