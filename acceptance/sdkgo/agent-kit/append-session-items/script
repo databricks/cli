@@ -1,0 +1,17 @@
+setup_session
+rm -f "$OUT_REQUESTS"
+
+title "Object-valued item data"
+trace musterr $CLI agent-kit append-session-items "$CHAT" --json "$ITEMS"
+
+title "An invalid item rejects the entire batch"
+trace musterr $CLI agent-kit append-session-items "$CHAT" \
+    --json '{"items":[{"data":[]},{"data":null}]}'
+$CLI agent-kit list-session-items "$CHAT" | session_item_fields
+
+title "An empty array survives normalization"
+trace $CLI agent-kit append-session-items "$CHAT" \
+    --json '{"items":[{"data":[]}]}'
+
+title "Recorded requests"
+trace print_requests.py --get //agents
