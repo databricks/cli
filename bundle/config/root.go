@@ -128,7 +128,7 @@ func loadError(path string, diags diag.Diagnostics, err error) diag.Diagnostics 
 			Locations: []diag.Location{le.Loc},
 		})
 	}
-	return diags.Extend(diag.Errorf("failed to load %s: %v", path, err))
+	return diags.Extend(diag.Errorf("failed to load %s: %v", filepath.ToSlash(path), err))
 }
 
 // Load loads the bundle configuration file at the specified path.
@@ -144,7 +144,7 @@ func Load(path string) (*Root, diag.Diagnostics) {
 func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	node, err := structvar.ParseYAML(bytes.NewReader(raw))
 	if err != nil {
-		return nil, diag.Errorf("failed to load %s: %v", path, err)
+		return nil, diag.Errorf("failed to load %s: %v", filepath.ToSlash(path), err)
 	}
 
 	// Duplicate keys are warnings, also when loading fails below.
