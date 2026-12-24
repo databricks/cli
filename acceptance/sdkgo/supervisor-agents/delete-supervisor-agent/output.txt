@@ -1,7 +1,7 @@
 
->>> [CLI] supervisor-agents delete-supervisor-agent supervisor-agents/[UUID]
+>>> [CLI] supervisor-agents delete-supervisor-agent "supervisor-agents/[UUID]"
 
->>> musterr [CLI] supervisor-agents delete-supervisor-agent supervisor-agents/[UUID]
+>>> musterr [CLI] supervisor-agents delete-supervisor-agent "supervisor-agents/[UUID]"
 Error: supervisor-agents/[UUID] does not exist
 
 === Recorded requests

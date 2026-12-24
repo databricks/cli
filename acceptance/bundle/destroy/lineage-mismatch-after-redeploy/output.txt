@@ -18,11 +18,11 @@ Destroy: 1 deleted
 
 === A clean destroy removes the local state file, so no stale lineage is left behind:
 
->>> find.py ^.databricks/bundle/default/(resources.json|terraform/terraform.tfstate)$ --expect 0
+>>> find.py '^.databricks/bundle/default/(resources.json|terraform/terraform.tfstate)$' --expect 0
 
 === and leaves the bundle state dir clean, with no empty scaffolding directories:
 
->>> find.py --dirs ^\.databricks(/|$)
+>>> find.py --dirs '^\.databricks(/|$)'
 .databricks
 .databricks/.gitignore
 .databricks/bundle

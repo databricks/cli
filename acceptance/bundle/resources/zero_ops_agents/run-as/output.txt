@@ -26,14 +26,14 @@ Created zero_ops_agents.service_principal
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> get_agent [DEPLOYER_ID]
+>>> get_agent "[DEPLOYER_ID]" | jq .run_as
 {
   "user_name": "[USERNAME]"
 }
 
 === The target can override the bundle identity
 
->>> [CLI] bundle validate -t bundle_sp -o json
+>>> [CLI] bundle validate -t bundle_sp -o json | jq '.resources.zero_ops_agents | map_values(.run_as)'
 Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
   in databricks.yml:28:7
 
@@ -53,7 +53,7 @@ Add a top-level permission so this identity can access deployed files and resour
 
 === Validate an explicit user other than the deployer
 
->>> [CLI] bundle validate -t other_user -o json
+>>> [CLI] bundle validate -t other_user -o json | jq '.resources.zero_ops_agents | map_values(.run_as)'
 {
   "deployer": {
     "user_name": "someone-else@example.com"
@@ -73,7 +73,7 @@ Updated zero_ops_agents.service_principal
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
 
->>> get_agent [SERVICE_PRINCIPAL_ID]
+>>> get_agent "[SERVICE_PRINCIPAL_ID]" | jq .run_as
 {
   "service_principal_name": "[UUID][0]"
 }
@@ -89,7 +89,7 @@ Updated zero_ops_agents.deployer
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> get_agent [DEPLOYER_ID]
+>>> get_agent "[DEPLOYER_ID]" | jq .run_as
 {
   "service_principal_name": "[UUID][0]"
 }

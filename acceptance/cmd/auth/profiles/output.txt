@@ -25,6 +25,13 @@
       "cloud": "aws",
       "auth_type": "",
       "valid": false
+    },
+    {
+      "name": "m2m-profile",
+      "host": "https://m2m.cloud.databricks.test",
+      "cloud": "aws",
+      "auth_type": "oauth-m2m",
+      "valid": false
     }
   ]
 }
@@ -36,3 +43,4 @@ Name               Host
 workspace-profile  https://workspace.cloud.databricks.test
 account-profile    https://accounts.cloud.databricks.test
 unified-profile    https://unified.databricks.test
+m2m-profile        https://m2m.cloud.databricks.test

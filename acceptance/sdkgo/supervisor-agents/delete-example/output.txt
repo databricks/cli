@@ -1,7 +1,7 @@
 
->>> [CLI] supervisor-agents delete-example supervisor-agents/[UUID][0]/examples/[UUID][1]
+>>> [CLI] supervisor-agents delete-example "supervisor-agents/[UUID][0]/examples/[UUID][1]"
 
->>> musterr [CLI] supervisor-agents delete-example supervisor-agents/[UUID][0]/examples/[UUID][1]
+>>> musterr [CLI] supervisor-agents delete-example "supervisor-agents/[UUID][0]/examples/[UUID][1]"
 Error: supervisor-agents/[UUID][0]/examples/[UUID][1] does not exist
 
 === Recorded requests

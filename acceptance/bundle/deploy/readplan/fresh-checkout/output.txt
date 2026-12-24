@@ -5,14 +5,14 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deployment.json
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deployment.json" | jq -c '{seq, files: [.files[].local_path] | sort}'
 {"seq":1,"files":["a.py","b.py","databricks.yml"]}
 
 === Remove b.py from the bundle and save a plan
 
 >>> rm b.py
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > tmp.plan.json
 
 === Apply the plan from a fresh checkout (no .databricks cache, as in a separate CI job)
 
@@ -25,12 +25,12 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === Is b.py, removed from the bundle, still in the workspace?
 
->>> musterr env MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/b.py
+>>> musterr env MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/b.py"
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/b.py) doesn't exist.
 
 === Remote deployment state
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deployment.json
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deployment.json" | jq -c '{seq, files: [.files[].local_path] | sort}'
 {"seq":2,"files":["a.py","databricks.yml"]}
 
 === A regular deploy afterwards
@@ -40,8 +40,8 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> musterr env MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/b.py
+>>> musterr env MSYS_NO_PATHCONV=1 [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/b.py"
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/b.py) doesn't exist.
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deployment.json
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deployment.json" | jq -c '{seq, files: [.files[].local_path] | sort}'
 {"seq":3,"files":["a.py","databricks.yml"]}

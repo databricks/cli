@@ -1,0 +1,78 @@
+
+>>> [CLI] database create-database-instance-role orders analysts \
+    --database-instance-name orders --identity-type GROUP
+{
+  "identity_type": "GROUP",
+  "instance_name": "orders",
+  "name": "analysts"
+}
+
+>>> [CLI] database create-database-instance-role orders --json '{
+  "name": "owner",
+  "identity_type": "PG_ONLY",
+  "attributes": {"createdb": true, "createrole": false}
+}'
+{
+  "attributes": {
+    "createdb": true,
+    "createrole": false
+  },
+  "effective_attributes": {
+    "createdb": true,
+    "createrole": false
+  },
+  "identity_type": "PG_ONLY",
+  "instance_name": "orders",
+  "name": "owner"
+}
+
+=== A duplicate role in the same instance
+
+>>> musterr [CLI] database create-database-instance-role orders analysts
+Error: Role already exists in orders: analysts
+
+=== A role on a missing instance
+
+>>> musterr [CLI] database create-database-instance-role missing analysts
+Error: Resource database.DatabaseInstance not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "POST",
+  "path": "/api/2.0/database/instances/orders/roles",
+  "q": {
+    "database_instance_name": "orders"
+  },
+  "body": {
+    "identity_type": "GROUP",
+    "name": "analysts"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/database/instances/orders/roles",
+  "body": {
+    "attributes": {
+      "createdb": true,
+      "createrole": false
+    },
+    "identity_type": "PG_ONLY",
+    "name": "owner"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/database/instances/orders/roles",
+  "body": {
+    "name": "analysts"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/database/instances/missing/roles",
+  "body": {
+    "name": "analysts"
+  }
+}

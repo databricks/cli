@@ -8,6 +8,10 @@ INDEX='{
     "index": {"index_name": "main.hr.benefits", "text_col": "text", "doc_uri_col": "uri"}
 }'
 
+knowledge_source_fields() {
+    jq 'map({source_type, knowledge_cutoff_time} | with_entries(select(.value != null)))'
+}
+
 setup_assistant() {
     $CLI knowledge-assistants create-knowledge-assistant HR 'Answer HR questions.' \
         --instructions 'Cite the handbook.' > LOG.assistant

@@ -13,7 +13,7 @@ trace musterr $CLI knowledge-assistants sync-knowledge-sources \
 
 title "Only file-based sources have an ingestion cutoff after sync"
 $CLI knowledge-assistants list-knowledge-sources "$ASSISTANT" -o json \
-    | jq 'map({source_type, knowledge_cutoff_time})'
+    | knowledge_source_fields
 
 title "Recorded requests"
 trace print_requests.py --get //knowledge-assistants

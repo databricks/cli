@@ -1,8 +1,8 @@
 
->>> [CLI] knowledge-assistants create-knowledge-source knowledge-assistants/[UUID][0] --json {
+>>> [CLI] knowledge-assistants create-knowledge-source "knowledge-assistants/[UUID][0]" --json "{
     "display_name": "Handbook", "description": "Employee policies",
     "source_type": "files", "files": {"path": "/Volumes/main/hr/handbook"}
-}
+}"
 {
   "create_time": "[TIMESTAMP]",
   "description": "Employee policies",
@@ -16,11 +16,11 @@
   "state": "UPDATED"
 }
 
->>> [CLI] knowledge-assistants create-knowledge-source knowledge-assistants/[UUID][0] --json {
+>>> [CLI] knowledge-assistants create-knowledge-source "knowledge-assistants/[UUID][0]" --json "{
     "display_name": "Benefits", "description": "Benefits index",
     "source_type": "index",
     "index": {"index_name": "main.hr.benefits", "text_col": "text", "doc_uri_col": "uri"}
-}
+}"
 {
   "create_time": "[TIMESTAMP]",
   "description": "Benefits index",
@@ -36,7 +36,8 @@
   "state": "UPDATED"
 }
 
->>> musterr [CLI] knowledge-assistants create-knowledge-source knowledge-assistants/[UUID][0] Handbook Missing volume path files
+>>> musterr [CLI] knowledge-assistants create-knowledge-source "knowledge-assistants/[UUID][0]" \
+    Handbook 'Missing volume path' files
 Error: provide the specification matching source_type
 
 === Recorded requests

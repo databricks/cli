@@ -1,0 +1,7 @@
+# Two launches with the same credential look up the user name once: the second
+# is served from the air-user-name cache, so only one SCIM Me request is sent.
+RecordRequests = true
+
+[[Server]]
+Pattern = "POST /api/2.0/ai-training/config:validate"
+Response.Body = '{}'

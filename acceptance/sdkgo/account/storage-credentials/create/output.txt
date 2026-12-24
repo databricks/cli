@@ -1,5 +1,5 @@
 
->>> [CLI] account storage-credentials create metastore-1 --skip-validation --json {"credential_info": {"name": "cred", "aws_iam_role": {"role_arn": "arn:aws:iam::123456789012:role/uc"}}}
+>>> [CLI] account storage-credentials create metastore-1 --skip-validation --json '{"credential_info": {"name": "cred", "aws_iam_role": {"role_arn": "arn:aws:iam::123456789012:role/uc"}}}'
 {
   "credential_info": {
     "aws_iam_role": {

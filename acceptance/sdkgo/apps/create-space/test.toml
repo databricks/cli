@@ -1,14 +1,1 @@
-# The test server models no app space.
-[[Server]]
-Pattern = "POST /api/2.0/app-spaces"
-Response.Body = '{"name": "space-1", "done": false}'
-
-[[Server]]
-Pattern = "GET /api/2.0/app-spaces/space-1/operation"
-Response.Body = '''
-{
-  "name": "space-1",
-  "done": true,
-  "response": {"name": "space-1", "description": "Apps of the team."}
-}
-'''
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]

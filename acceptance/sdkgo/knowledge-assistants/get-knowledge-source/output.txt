@@ -1,5 +1,5 @@
 
->>> [CLI] knowledge-assistants get-knowledge-source knowledge-assistants/[UUID][0]/knowledge-sources/[UUID][1]
+>>> [CLI] knowledge-assistants get-knowledge-source "knowledge-assistants/[UUID][0]/knowledge-sources/[UUID][1]"
 {
   "create_time": "[TIMESTAMP]",
   "description": "Employee policies",
@@ -13,7 +13,8 @@
   "state": "UPDATED"
 }
 
->>> musterr [CLI] knowledge-assistants get-knowledge-source knowledge-assistants/[UUID][0]/knowledge-sources/[MISSING_ID]
+>>> musterr [CLI] knowledge-assistants get-knowledge-source \
+    "knowledge-assistants/[UUID][0]/knowledge-sources/[MISSING_ID]"
 Error: knowledge-assistants/[UUID][0]/knowledge-sources/[MISSING_ID] does not exist
 
 === Recorded requests

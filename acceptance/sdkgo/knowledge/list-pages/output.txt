@@ -1,5 +1,5 @@
 
->>> [CLI] knowledge list-pages --page-size 1 --filter domain = "domains/finance"
+>>> [CLI] knowledge list-pages --page-size 1 --filter 'domain = "domains/finance"'
 [
   {
     "display_name": "Revenue",
@@ -17,7 +17,8 @@
   }
 ]
 
->>> [CLI] knowledge list-pages --filter domain = "domains/finance" AND state = "PUBLISHED"
+>>> [CLI] knowledge list-pages --filter \
+    'domain = "domains/finance" AND state = "PUBLISHED"'
 [
   {
     "display_name": "Profit",
@@ -28,7 +29,7 @@
   }
 ]
 
->>> musterr [CLI] knowledge list-pages --filter title = "Profit"
+>>> musterr [CLI] knowledge list-pages --filter 'title = "Profit"'
 Error: unsupported filter field: title
 
 === Recorded requests

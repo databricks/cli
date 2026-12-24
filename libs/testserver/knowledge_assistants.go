@@ -185,13 +185,17 @@ func syncKnowledgeSources(a *fakeKnowledgeAssistant, _ Request) Response {
 	return Response{}
 }
 
+// agentList paginates Knowledge Assistant and Supervisor Agent collections.
+// These APIs cap pages at 100 items and require positive sizes when specified.
 func agentList[T any](req Request, field string, items []T) Response {
-	size, _ := strconv.Atoi(req.URL.Query().Get("page_size"))
-	if size < 0 {
-		return invalidParameter("page_size must not be negative")
-	}
-	if size == 0 || size > 100 {
-		size = 100
+	const maxPageSize = 100
+	size := maxPageSize
+	if query := req.URL.Query(); query.Has("page_size") {
+		n, err := strconv.Atoi(query.Get("page_size"))
+		if err != nil || n < 1 {
+			return invalidParameter("page_size must be a positive integer")
+		}
+		size = min(n, maxPageSize)
 	}
 	page, next, invalid := pageAtOffset(req, items, size)
 	if invalid != nil {

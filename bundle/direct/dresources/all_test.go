@@ -1558,6 +1558,12 @@ func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cf
 	for _, p := range cfg.BackendDefaults {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "BackendDefaults: %s", p.Field)
 	}
+	for _, p := range cfg.NormalizeSlash {
+		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "NormalizeSlash: %s", p.Field)
+	}
+	for _, p := range cfg.NormalizeCase {
+		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "NormalizeCase: %s", p.Field)
+	}
 	// stable_output_fields must be valid paths in RemoteType: the reference
 	// resolver reads their value from the remote cache. The backend owns the
 	// value, but the field may or may not also appear in StateType, so we only
@@ -1784,4 +1790,23 @@ func TestPermissionIDFieldsStable(t *testing.T) {
 				"%s is not in the config; declare it under stable_output_fields in configs/%s.yml", idField, parentType)
 		})
 	}
+}
+
+// TestNoAnonymousPointerEmbedsInStateAndRemote is bundle/config's TestNoAnonymousPointerEmbeds
+// for the state and remote types, which structaccess reads too.
+func TestNoAnonymousPointerEmbedsInStateAndRemote(t *testing.T) {
+	var offenders []string
+	for resourceType, resource := range SupportedResources {
+		adapter, err := NewAdapter(resource, resourceType, nil)
+		require.NoError(t, err)
+		for _, typ := range []reflect.Type{adapter.StateType(), adapter.RemoteType()} {
+			found, err := structwalk.PointerEmbeds(typ)
+			require.NoError(t, err)
+			for _, f := range found {
+				offenders = append(offenders, resourceType+": "+typ.String()+": "+f)
+			}
+		}
+	}
+	slices.Sort(offenders)
+	assert.Empty(t, offenders, "embed by value instead")
 }

@@ -1,5 +1,5 @@
 
->>> [CLI] knowledge get-page pages/[UUID]
+>>> [CLI] knowledge get-page "pages/[UUID]"
 {
   "body": "Revenue before expenses.",
   "create_time": "[TIMESTAMP]",
@@ -13,7 +13,7 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> musterr [CLI] knowledge get-page pages/[MISSING_ID]
+>>> musterr [CLI] knowledge get-page "pages/[MISSING_ID]"
 Error: pages/[MISSING_ID] does not exist
 
 === Recorded requests

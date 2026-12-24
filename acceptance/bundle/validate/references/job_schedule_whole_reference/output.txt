@@ -8,7 +8,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan."resources.jobs.viaref".new_state.value.schedule'
 {
   "pause_status": "UNPAUSED",
   "quartz_cron_expression": "0 0 * * * ?",

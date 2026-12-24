@@ -78,7 +78,7 @@
 
 === list (json): no matching runs is an empty array
 
->>> [CLI] air list --filter experiment=no-such-experiment -o json
+>>> [CLI] air list --filter 'experiment=no-such-experiment' -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -89,7 +89,7 @@
 
 === list (json): experiment_name alias matches a case-insensitive glob
 
->>> [CLI] air list --filter experiment_name=QWEN* -o json
+>>> [CLI] air list --filter 'experiment_name=QWEN*' -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -166,15 +166,15 @@ Error: unsupported --filter key "bogus": supported keys are accelerator_type, ex
 
 === invalid experiment_name filter (text)
 
->>> musterr [CLI] air list --filter experiment_name=
+>>> musterr [CLI] air list --filter 'experiment_name='
 Error: invalid --filter experiment_name="": value cannot be empty
 
->>> musterr [CLI] air list --filter experiment_name=[
+>>> musterr [CLI] air list --filter 'experiment_name=['
 Error: invalid --filter experiment_name="[": invalid glob pattern: syntax error in pattern
 
 === invalid experiment_name filter (json)
 
->>> musterr [CLI] air list --filter experiment_name= -o json
+>>> musterr [CLI] air list --filter 'experiment_name=' -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -186,7 +186,7 @@ Error: invalid --filter experiment_name="[": invalid glob pattern: syntax error 
   }
 }
 
->>> musterr [CLI] air list --filter experiment_name=[ -o json
+>>> musterr [CLI] air list --filter 'experiment_name=[' -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",

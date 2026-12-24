@@ -1,0 +1,9 @@
+create_experiment
+rm -f "$OUT_REQUESTS"
+
+trace MSYS_NO_PATHCONV=1 $CLI experiments update-experiment "$EXP" --new-name /Shared/v2
+trace $CLI experiments get-experiment "$EXP" |
+    gron.py | grep -F 'json.experiment.name ='
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

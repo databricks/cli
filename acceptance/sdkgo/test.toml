@@ -1,0 +1,4 @@
+# Headers name the per-SDK output files.
+[[Repls]]
+Old = '\.(legacy|modular)\.txt'
+New = '.[SDK].txt'

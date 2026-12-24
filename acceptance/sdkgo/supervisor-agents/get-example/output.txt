@@ -1,5 +1,5 @@
 
->>> [CLI] supervisor-agents get-example supervisor-agents/[UUID][0]/examples/[UUID][1]
+>>> [CLI] supervisor-agents get-example "supervisor-agents/[UUID][0]/examples/[UUID][1]"
 {
   "example_id": "[UUID][1]",
   "guidelines": [
@@ -10,7 +10,7 @@
   "question": "How many orders shipped?"
 }
 
->>> musterr [CLI] supervisor-agents get-example supervisor-agents/[UUID][0]/examples/[MISSING_ID]
+>>> musterr [CLI] supervisor-agents get-example "supervisor-agents/[UUID][0]/examples/[MISSING_ID]"
 Error: supervisor-agents/[UUID][0]/examples/[MISSING_ID] does not exist
 
 === Recorded requests

@@ -15,7 +15,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === The created job exists despite the state-upload failure
 
->>> [CLI] jobs list --name my-job -o json
+>>> [CLI] jobs list --name my-job -o json | job_fields | gron.py | contains.py 'name = "my-job"'
 json[0].name = "my-job";
 
 === Retry the state upload without recreating the job
@@ -33,14 +33,14 @@ Deleted jobs.my_job
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 1 deleted, 0 unchanged
 
->>> print_state.py
+>>> print_state.py | contains.py '!__id__' > LOG.empty-state
 
->>> [CLI] jobs list --name my-job -o json
+>>> [CLI] jobs list --name my-job -o json | job_fields | contains.py '[]'
 []
 
 === An empty deploy reports zero resources after resources.json upload fails
 
->>> musterr [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy 2>&1 | tee "LOG.resources.json.normal"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: access denied: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/resources.json (403 INJECTED)
 
@@ -54,7 +54,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === An empty deploy -q keeps the summary after resources.json upload fails
 
->>> musterr [CLI] bundle deploy -q
+>>> musterr [CLI] bundle deploy -q 2>&1 | tee "LOG.resources.json.quiet"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: access denied: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/resources.json (403 INJECTED)
 
@@ -68,7 +68,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === An empty deploy -qq keeps only the error after resources.json upload fails
 
->>> musterr [CLI] bundle deploy -qq
+>>> musterr [CLI] bundle deploy -qq 2>&1 | tee "LOG.resources.json.quiet-all"
 Error: access denied: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/resources.json (403 INJECTED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace-files/import-file/Workspace%2FUsers%2F[USERNAME]%2F.bundle%2Ftest-bundle%2Fdefault%2Fstate%2Fresources.json?overwrite=true
@@ -79,7 +79,7 @@ API message: Fault injected by test.
 
 === An empty deploy reports zero resources after metadata.json upload fails
 
->>> musterr [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy 2>&1 | tee "LOG.metadata.json.normal"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: access denied: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json (403 INJECTED)
 
@@ -93,7 +93,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === An empty deploy -q keeps the summary after metadata.json upload fails
 
->>> musterr [CLI] bundle deploy -q
+>>> musterr [CLI] bundle deploy -q 2>&1 | tee "LOG.metadata.json.quiet"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: access denied: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json (403 INJECTED)
 
@@ -107,7 +107,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === An empty deploy -qq keeps only the error after metadata.json upload fails
 
->>> musterr [CLI] bundle deploy -qq
+>>> musterr [CLI] bundle deploy -qq 2>&1 | tee "LOG.metadata.json.quiet-all"
 Error: access denied: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json (403 INJECTED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace-files/import-file/Workspace%2FUsers%2F[USERNAME]%2F.bundle%2Ftest-bundle%2Fdefault%2Fstate%2Fmetadata.json?overwrite=true
@@ -116,9 +116,9 @@ API error_code: INJECTED
 API message: Fault injected by test.
 
 
->>> print_state.py
+>>> print_state.py | contains.py '!__id__' > LOG.empty-state-after-failure
 
->>> [CLI] jobs list --name my-job -o json
+>>> [CLI] jobs list --name my-job -o json | job_fields | contains.py '[]'
 []
 
 >>> [CLI] bundle destroy --auto-approve
