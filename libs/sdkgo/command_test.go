@@ -3,10 +3,13 @@ package sdkgo
 import (
 	"context"
 	"maps"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -133,6 +136,63 @@ func TestNewCommandWithoutPreRun(t *testing.T) {
 	legacy := func() *cobra.Command { return &cobra.Command{Use: "legacy"} }
 	cmd := newCommand(t.Context(), "cluster-policies", nil, legacy, nil)
 	assert.NoError(t, runPreRun(t.Context(), cmd))
+}
+
+// newGetPolicyCommands returns constructors of a legacy and a modular command that both
+// get a policy through sdk-go from w, so that only NewCommand's handling of their errors
+// differs.
+func newGetPolicyCommands(w *databricks.WorkspaceClient) (legacy, modular func() *cobra.Command) {
+	runE := func(cmd *cobra.Command, args []string) error {
+		_, err := getPolicyModular(cmd.Context(), w)
+		return err
+	}
+	legacy = func() *cobra.Command { return &cobra.Command{Use: "legacy", RunE: runE} }
+	modular = func() *cobra.Command { return &cobra.Command{Use: "modular", RunE: runE} }
+	return legacy, modular
+}
+
+func TestNewCommandReportsOnlyModularDecodeErrors(t *testing.T) {
+	testCases := []struct {
+		name       string
+		value      string
+		wantReport bool
+	}{
+		{
+			name:  "legacy",
+			value: "legacy",
+		},
+		{
+			name:       "modular",
+			value:      "modular",
+			wantReport: true,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestServer(t)
+			w, _ := clients(t, server, &databricks.Config{})
+			legacy, modular := newGetPolicyCommands(w)
+			cmd := newCommand(env.Set(t.Context(), EnvVar, tc.value), "cluster-policies", nil, legacy, modular)
+			require.Equal(t, tc.value, cmd.Use)
+
+			// The slot on the legacy command's context would give its error the report if
+			// NewCommand wrapped its RunE too.
+			var err error
+			server.record(func() {
+				require.NoError(t, runPreRun(withDecodeErrorSlot(t.Context()), cmd))
+				err = cmd.RunE(cmd, nil)
+			}, respond(http.StatusOK, nil, `[1]`))
+
+			require.Error(t, err)
+			const sdkGoErr = "failed to unmarshal response body: json: cannot unmarshal array into Go value of type clusterpolicies.policyWire"
+			if tc.wantReport {
+				assert.True(t, strings.HasPrefix(err.Error(), sdkGoErr+". This is likely a bug"), err.Error())
+				assert.Contains(t, err.Error(), "\nGET /api/2.0/policies/clusters/get?policy_id=a-policy\n")
+			} else {
+				assert.EqualError(t, err, sdkGoErr)
+			}
+		})
+	}
 }
 
 func TestNewCommandUsesTheDefaultTable(t *testing.T) {

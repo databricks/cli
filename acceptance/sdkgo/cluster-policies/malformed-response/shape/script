@@ -1,4 +1,4 @@
-# KD-40: Both SDKs reject the response, but only the legacy error has a request log.
+# KD-40: Both SDKs reject the response with a request log, but with different JSON errors.
 title "get returns an array at the default log level"
 decode_error get a-policy 2>&1 |
     contains.py '!Info: failed execution' > out.get.$DATABRICKS_CLI_GO_SDK.txt

@@ -1,3 +1,19 @@
 
 >>> musterr "[CLI] notification-destinations get type -o json" 9>&2
-Error: failed to unmarshal response body: json: cannot unmarshal number into Go struct field notificationDestinationWire.destination_type of type notificationdestinations.DestinationType
+Error: failed to unmarshal response body: json: cannot unmarshal number into Go struct field notificationDestinationWire.destination_type of type notificationdestinations.DestinationType. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
+```
+GET /api/2.0/notification-destinations/type
+> * Host:
+> * Accept: application/json
+> * Authorization: REDACTED
+> * Traceparent: (redacted)
+> * User-Agent: (redacted)
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]
+< HTTP/1.1 200 OK
+< * Content-Length: 24
+< * Content-Type: application/json
+< * Date: (redacted)
+< {
+<   "destination_type": 123
+< }
+```

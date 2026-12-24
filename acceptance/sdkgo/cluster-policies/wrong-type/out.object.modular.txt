@@ -1,3 +1,26 @@
 
 >>> musterr "[CLI] cluster-policies list -o json" 9>&2
-Error: failed to unmarshal response body: json: cannot unmarshal object into Go struct field listPoliciesResponseWire.policies.0.name of type string
+Error: failed to unmarshal response body: json: cannot unmarshal object into Go struct field listPoliciesResponseWire.policies.0.name of type string. This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue with the following debugging information to the SDK issue tracker at https://github.com/databricks/databricks-sdk-go/issues. Request log:
+```
+GET /api/2.0/policies/clusters/list
+> * Host:
+> * Accept: application/json
+> * Authorization: REDACTED
+> * Traceparent: (redacted)
+> * User-Agent: (redacted)
+> * X-Databricks-Workspace-Id: [WORKSPACE_ID]
+< HTTP/1.1 200 OK
+< * Content-Length: 66
+< * Content-Type: application/json
+< * Date: (redacted)
+< {
+<   "policies": [
+<     {
+<       "name": {
+<         "first": "a"
+<       },
+<       "policy_id": "an-object"
+<     }
+<   ]
+< }
+```
