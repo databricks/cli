@@ -46,14 +46,6 @@ func WaitOperationDone(
 	return err
 }
 
-// RenderOperation renders operation, the sdk-go operation that a command gets with --no-wait,
-// as the legacy command renders the classic SDK's: with the keys of the operation and of its
-// error sorted, and its metadata, response and error details as the server sent them, since
-// both SDKs hold those as raw JSON. cmdio.WithSortedKeys would sort the keys inside them too.
-func RenderOperation(ctx context.Context, operation any) error {
-	return Render(ctx, operation, RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
-}
-
 // waitError returns the error of a wait as the classic SDK returns it. A wait that its time
 // limit or its context ends between two polls fails on sdk-go with the context's error and
 // the error of the last poll, "operation is still running", and on the classic SDK with the

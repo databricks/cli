@@ -593,11 +593,12 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	}
 {{- end -}}
 
-{{- /* modular-render prints .Value, the message that the modular constructor .Mod prints,
-       with sorted keys and its raw JSON fields as the server sent them. */ -}}
+{{- /* modular-render prints .Value, a message of the modular Go SDK, with sorted keys and
+       the raw JSON fields that the sdkgo.RawFields literal .Raw names as the server sent
+       them. */ -}}
 {{- define "modular-render" -}}
-	{{- if .Mod.Raw -}}
-	return sdkgo.Render(ctx, {{.Value}}, {{.Mod.Raw}})
+	{{- if .Raw -}}
+	return sdkgo.Render(ctx, {{.Value}}, {{.Raw}})
 	{{- else -}}
 	return cmdio.Render(cmdio.WithSortedKeys(ctx), {{.Value}})
 	{{- end -}}
@@ -817,7 +818,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		{{template "modular-render" (dict "Mod" $mod "Value" "info")}}
+		{{template "modular-render" (dict "Raw" $mod.Raw "Value" "info")}}
 		{{- else if $mod.Operation }}
 		{{- $op := $mod.Operation }}
 
@@ -832,14 +833,14 @@ func new{{.PascalName}}Modular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			{{template "modular-render" (dict "Raw" $op.Raw "Value" "operation")}}
 		}
 		{{- if $op.Result }}
 		response, err := sdkgo.WaitOperation(ctx, "{{.KebabName}}", {{.CamelName}}Timeout, wait.Wait)
 		if err != nil {
 			return err
 		}
-		{{template "modular-render" (dict "Mod" $mod "Value" "response")}}
+		{{template "modular-render" (dict "Raw" $mod.Raw "Value" "response")}}
 		{{- else }}
 		return sdkgo.WaitOperationDone(ctx, "{{.KebabName}}", {{.CamelName}}Timeout, wait.Wait)
 		{{- end }}
@@ -885,7 +886,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		{{template "modular-render" (dict "Mod" $mod "Value" "response")}}
+		{{template "modular-render" (dict "Raw" $mod.Raw "Value" "response")}}
 		{{- end }}
 	}
 

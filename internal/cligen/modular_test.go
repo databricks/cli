@@ -303,7 +303,7 @@ func TestServiceTemplateRendersALongRunningOperation(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"metadata": nil, "response": nil})
 		}
 `
 	testCases := []struct {

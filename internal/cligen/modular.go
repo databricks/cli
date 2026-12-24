@@ -137,6 +137,10 @@ type ModularOperationJSON struct {
 
 	// Result reports whether the operation returns a result once it completes.
 	Result bool
+
+	// Raw is the sdkgo.RawFields literal of the raw JSON fields of the operation that Get
+	// returns, or "" when it has none.
+	Raw string
 }
 
 // ModularWaitJSON is how a modular constructor polls the object of its wait.
@@ -429,6 +433,7 @@ func newModularJSON(
 			Request: imports.qualify(op.Get.Request),
 			Name:    op.Name.Go,
 			Result:  op.Result != "",
+			Raw:     rawFieldsLiteral(p.rawFields(op.Get.Response, nil)),
 		}
 	}
 	mod.Raw = rawFieldsLiteral(p.rawFields(printedMessage(plan), nil))
@@ -451,9 +456,9 @@ func printedMessage(plan *ModularPlan) string {
 }
 
 // rawFields returns the fields of climod schema key that hold raw JSON, and those of the
-// messages and lists of messages that it holds, or nil for none. It doesn't follow a map,
-// or a message that path, the messages above key, already holds, since sdkgo.RawFields
-// can't name their raw fields, so sdkgo.Render sorts the keys inside them.
+// messages and lists of messages that it holds, or nil for none. It doesn't descend into
+// maps, or into a message already on path (the messages above key), because
+// sdkgo.RawFields can't name raw fields there, so sdkgo.Render sorts the keys inside those.
 func (p *modularPlanner) rawFields(key string, path []string) sdkgo.RawFields {
 	s := p.climod.Schemas[key]
 	if s == nil || slices.Contains(path, key) {
