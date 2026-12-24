@@ -216,9 +216,7 @@ Examples:
 				cmdio.LogString(ctx, "Bridge stopped")
 				if viteCmd.Process != nil {
 					_ = viteCmd.Process.Signal(os.Interrupt)
-					if viteStopErr := <-viteErr; viteStopErr != nil {
-						log.Debugf(ctx, "Vite stopped: %v", viteStopErr)
-					}
+					log.Debugf(ctx, "Vite stopped: %v", <-viteErr)
 				}
 				return err
 			case <-sigChan:
@@ -232,9 +230,7 @@ Examples:
 						cmdio.LogString(ctx, fmt.Sprintf("Failed to interrupt Vite: %v", err))
 						_ = viteCmd.Process.Kill()
 					}
-					if err := <-viteErr; err != nil {
-						log.Debugf(ctx, "Vite stopped: %v", err)
-					}
+					log.Debugf(ctx, "Vite stopped: %v", <-viteErr)
 				}
 				return nil
 			}
