@@ -1,0 +1,68 @@
+
+>>> [CLI] knowledge list-pages --page-size 1 --filter 'domain = "domains/finance"'
+[
+  {
+    "display_name": "Revenue",
+    "domain": "domains/finance",
+    "name": "pages/[UUID][0]",
+    "state": "DRAFT",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "display_name": "Profit",
+    "domain": "domains/finance",
+    "name": "pages/[UUID][1]",
+    "state": "PUBLISHED",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> [CLI] knowledge list-pages --filter \
+    'domain = "domains/finance" AND state = "PUBLISHED"'
+[
+  {
+    "display_name": "Profit",
+    "domain": "domains/finance",
+    "name": "pages/[UUID][1]",
+    "state": "PUBLISHED",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> musterr [CLI] knowledge list-pages --filter 'title = "Profit"'
+Error: unsupported filter field: title
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge
+{
+  "method": "GET",
+  "path": "/api/2.0/knowledge/pages",
+  "q": {
+    "filter": "domain = \"domains/finance\"",
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/knowledge/pages",
+  "q": {
+    "filter": "domain = \"domains/finance\"",
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/knowledge/pages",
+  "q": {
+    "filter": "domain = \"domains/finance\" AND state = \"PUBLISHED\""
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/knowledge/pages",
+  "q": {
+    "filter": "title = \"Profit\""
+  }
+}
