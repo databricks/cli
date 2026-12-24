@@ -1,9 +1,15 @@
 setup_session
-$CLI agent-kit create-session "$SESSIONS" bob --session-id other > LOG.bob
+$CLI agent-kit create-session "$SESSIONS" bob --session-id billing > LOG.bob
 $CLI agent-kit create-session "$SESSIONS" alice --session-id follow-up \
     --parent-session-id chat > LOG.follow
+# Give the oldest session the most recent activity.
+$CLI agent-kit append-session-items "$CHAT" --json '{"items":[{"data":[]}]}' > LOG.append
 rm -f "$OUT_REQUESTS"
 
+title "Default order puts the most recently active session first"
+trace $CLI agent-kit list-sessions "$SESSIONS"
+
+title "Filter by actor and page in creation order"
 trace $CLI agent-kit list-sessions "$SESSIONS" --page-size 1 \
     --filter 'actor_id = "alice"' --order-by "create_time asc"
 

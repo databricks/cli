@@ -263,6 +263,7 @@ type FakeWorkspace struct {
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
 
+	// Agent Kit stores use full resource names. Entries and sessions use bare IDs.
 	memoryStores  map[string]*agentMemoryStore
 	sessionStores map[string]*agentSessionStore
 

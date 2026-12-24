@@ -2,12 +2,12 @@
 >>> [CLI] agent-kit delete-session-store "session-stores/support"
 
 >>> musterr [CLI] agent-kit delete-session-store "session-stores/support"
-Error: session-stores/support does not exist.
+Error: session-stores/support does not exist
 
 === Reusing the store ID does not restore its contents
 
 >>> musterr [CLI] agent-kit get-session "session-stores/support/sessions/chat"
-Error: session-stores/support/sessions/chat does not exist.
+Error: session-stores/support/sessions/chat does not exist
 
 === Recorded requests
 

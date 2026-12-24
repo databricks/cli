@@ -72,14 +72,6 @@ func addAgentKitHandlers(server *Server) {
 	}
 }
 
-func agentInvalid(message string) Response {
-	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", message)
-}
-
-func agentNotFound(name string) Response {
-	return apiError(http.StatusNotFound, "NOT_FOUND", name+" does not exist.")
-}
-
 func agentConflict(name string) Response {
 	return apiError(http.StatusConflict, "ALREADY_EXISTS", name+" already exists.")
 }
@@ -91,7 +83,7 @@ func agentPage[T any](
 	if raw := req.URL.Query().Get("page_size"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > maxSize {
-			resp := agentInvalid("Invalid page_size.")
+			resp := invalidParameter("Invalid page_size.")
 			return nil, "", &resp
 		}
 		size = n
@@ -128,7 +120,7 @@ func storePermissions(req Request, manage bool) (*agentPermissions, *Response) {
 		name := "memory-stores/" + id
 		store := req.Workspace.memoryStores[name]
 		if store == nil {
-			resp := agentNotFound(name)
+			resp := namedResourceNotFound(name)
 			return nil, &resp
 		}
 		permissions = &store.permissions
@@ -136,7 +128,7 @@ func storePermissions(req Request, manage bool) (*agentPermissions, *Response) {
 		name := "session-stores/" + req.Vars["sessionStore"]
 		store := req.Workspace.sessionStores[name]
 		if store == nil {
-			resp := agentNotFound(name)
+			resp := namedResourceNotFound(name)
 			return nil, &resp
 		}
 		permissions = &store.permissions
@@ -211,14 +203,14 @@ func validAgentPrincipal(p agentkit.StorePrincipal) bool {
 func grantAgentPermission(req Request) any {
 	var grant agentkit.GrantMemoryStorePermissionRequest
 	if err := json.Unmarshal(req.Body, &grant); err != nil {
-		return agentInvalid(err.Error())
+		return invalidParameter(err.Error())
 	}
 	if !validAgentPrincipal(grant.Principal) {
-		return agentInvalid("A principal name and type are required.")
+		return invalidParameter("A principal name and type are required.")
 	}
 	if grant.Permission != agentkit.PermissionLevelRead &&
 		grant.Permission != agentkit.PermissionLevelWrite {
-		return agentInvalid("Permission must be READ or WRITE.")
+		return invalidParameter("Permission must be READ or WRITE.")
 	}
 
 	defer req.Workspace.LockUnlock()()
@@ -236,10 +228,10 @@ func grantAgentPermission(req Request) any {
 func revokeAgentPermission(req Request) any {
 	var revoke agentkit.RevokeMemoryStorePermissionRequest
 	if err := json.Unmarshal(req.Body, &revoke); err != nil {
-		return agentInvalid(err.Error())
+		return invalidParameter(err.Error())
 	}
 	if !validAgentPrincipal(revoke.Principal) {
-		return agentInvalid("A principal name and type are required.")
+		return invalidParameter("A principal name and type are required.")
 	}
 
 	defer req.Workspace.LockUnlock()()

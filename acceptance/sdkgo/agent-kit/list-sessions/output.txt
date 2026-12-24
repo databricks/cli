@@ -1,4 +1,40 @@
 
+=== Default order puts the most recently active session first
+
+>>> [CLI] agent-kit list-sessions "session-stores/support"
+[
+  {
+    "actor_id": "alice",
+    "create_time": "[TIMESTAMP]",
+    "last_activity_time": "[TIMESTAMP]",
+    "name": "session-stores/support/sessions/chat",
+    "root_session_id": "chat",
+    "session_id": "chat",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "actor_id": "alice",
+    "create_time": "[TIMESTAMP]",
+    "last_activity_time": "[TIMESTAMP]",
+    "name": "session-stores/support/sessions/follow-up",
+    "parent_session_id": "chat",
+    "root_session_id": "chat",
+    "session_id": "follow-up",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "actor_id": "bob",
+    "create_time": "[TIMESTAMP]",
+    "last_activity_time": "[TIMESTAMP]",
+    "name": "session-stores/support/sessions/billing",
+    "root_session_id": "billing",
+    "session_id": "billing",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+=== Filter by actor and page in creation order
+
 >>> [CLI] agent-kit list-sessions "session-stores/support" --page-size 1 \
     --filter 'actor_id = "alice"' --order-by "create_time asc"
 [
@@ -26,6 +62,10 @@
 === Recorded requests
 
 >>> print_requests.py --get //agents
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/sessions"
+}
 {
   "method": "GET",
   "path": "/api/2.0/agents/session-stores/support/sessions",

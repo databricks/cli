@@ -2,10 +2,10 @@
 >>> [CLI] agent-kit delete-session "session-stores/support/sessions/chat"
 
 >>> musterr [CLI] agent-kit delete-session "session-stores/support/sessions/chat"
-Error: session-stores/support/sessions/chat does not exist.
+Error: session-stores/support/sessions/chat does not exist
 
 >>> musterr [CLI] agent-kit delete-session "session-stores/support/sessions/child"
-Error: session-stores/support/sessions/child does not exist.
+Error: session-stores/support/sessions/child does not exist
 
 === Recorded requests
 
