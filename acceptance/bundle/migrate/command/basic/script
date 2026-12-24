@@ -1,6 +1,6 @@
 export DATABRICKS_BUNDLE_ENGINE=
 # The dev volume sits in mycat.myschema, which only the prod target manages.
-$CLI schemas create myschema mycat > LOG.schema
+create_schema mycat myschema
 # Migrating without state, should print a message about missing state.
 trace musterr $CLI bundle deployment migrate
 

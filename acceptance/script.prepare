@@ -177,13 +177,20 @@ setup_custom_host() {
     export WORKSPACE_ID
 }
 
+# create_schema CATALOG NAME creates schema CATALOG.NAME on the local test server, as setup for a
+# test that creates something in it, such as a volume. As a test helper, not the CLI under test,
+# it sends X-Databricks-Test-No-Fault, so fault mode never fails it.
+create_schema() {
+    curl -sS --fail-with-body -o /dev/null -H "X-Databricks-Test-No-Fault: 1" \
+        -H "Authorization: Bearer $DATABRICKS_TOKEN" -X POST "$DATABRICKS_HOST/api/2.1/unity-catalog/schemas" \
+        -d "{\"catalog_name\": \"$1\", \"name\": \"$2\"}"
+}
+
 # create_main_default creates schema main.default, which every test workspace has, on the local
-# test server, which starts with no schemas, for a test that creates volumes in it. Its arguments
-# go to the CLI, such as the target of a bundle in the test directory. It writes no file, which a
-# bundle in the test directory would upload on the local run only.
+# test server, which starts with no schemas, for a test that creates volumes in it.
 create_main_default() {
     if [ -z "${CLOUD_ENV:-}" ]; then
-        $CLI schemas create default main "$@" > /dev/null
+        create_schema main default
     fi
 }
 

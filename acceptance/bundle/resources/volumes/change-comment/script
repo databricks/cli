@@ -1,4 +1,4 @@
-$CLI schemas create myschema main > LOG.schema
+create_schema main myschema
 title "Initial summary for resource, before the deployment"
 trace $CLI bundle summary -o json | jq .resources.volumes.volume1
 

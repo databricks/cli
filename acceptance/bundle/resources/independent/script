@@ -1,2 +1,2 @@
-$CLI schemas create myschema main > LOG.schema
+create_schema main myschema
 $CLI bundle deploy

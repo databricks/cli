@@ -8,5 +8,5 @@ HTTP Status: 404 Not Found
 API error_code: SCHEMA_DOES_NOT_EXIST
 API message: Schema '${resources.volumes.bar.bad..syntax}.myschema' does not exist.
 
-Files: 4 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed

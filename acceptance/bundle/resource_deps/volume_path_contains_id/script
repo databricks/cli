@@ -3,7 +3,7 @@ cleanup() {
     print_requests.py --sort --get //unity &> out.destroy_requests.json
 }
 
-$CLI schemas create myschema mycatalog > LOG.schema
+create_schema mycatalog myschema
 trace $CLI bundle validate -o json | jq .resources
 trace $CLI bundle plan
 $CLI bundle plan -o json | nostamp > out.plan.json

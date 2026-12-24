@@ -1,4 +1,4 @@
-$CLI schemas create myschema main > LOG.schema
+create_schema main myschema
 trace $CLI bundle deploy
 
 title "A successful rename response without an ID fails the deployment"

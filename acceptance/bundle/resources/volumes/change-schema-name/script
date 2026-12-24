@@ -1,5 +1,5 @@
-$CLI schemas create myschema main > LOG.schema
-$CLI schemas create mynewschema main > LOG.newschema
+create_schema main myschema
+create_schema main mynewschema
 trace $CLI bundle deploy
 
 trace print_requests.py //unity

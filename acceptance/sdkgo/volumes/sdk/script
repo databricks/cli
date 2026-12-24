@@ -1,4 +1,4 @@
-$CLI schemas create s c > LOG.schema
+create_schema c s
 
 # KD-17. The debug log names the selected SDK.
 $CLI volumes list c s --debug 2>&1 |

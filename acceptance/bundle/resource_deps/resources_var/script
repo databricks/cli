@@ -1,4 +1,4 @@
-$CLI schemas create myschema mycatalog > LOG.schema
+create_schema mycatalog myschema
 trace $CLI bundle validate -t dev -o json | jq .resources
 $CLI bundle plan -o json | nostamp > out.plan.json
 trace $CLI bundle deploy -t dev &> out.deploy.txt

@@ -1,4 +1,4 @@
-$CLI schemas create s c > LOG.schema
+create_schema c s
 for name in 'café files' a 'a?b' 'a#b' 'a%' 'a%25' 'a b' 'a%20b' 'a%2Fb' 'a%zz'; do
     $CLI volumes create c s "$name" MANAGED >> LOG.create
 done
