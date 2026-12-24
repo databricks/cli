@@ -32,6 +32,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/dataclassification"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/disasterrecovery"
+	"github.com/databricks/databricks-sdk-go/service/domains"
 	"github.com/databricks/databricks-sdk-go/service/environments"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
 	"github.com/databricks/databricks-sdk-go/service/networking"
@@ -263,6 +264,10 @@ type FakeWorkspace struct {
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
 
+	// Agent Kit stores use full resource names. Entries and sessions use bare IDs.
+	memoryStores  map[string]*agentMemoryStore
+	sessionStores map[string]*agentSessionStore
+
 	// filesAPI is the Files API state other than files (see filesapi).
 	filesAPI filesapi.State
 
@@ -302,6 +307,9 @@ type FakeWorkspace struct {
 	// appCreateRejectedWhileDeleting names the DELETING apps that have rejected a create
 	// (see AppsUpsert).
 	appCreateRejectedWhileDeleting map[string]bool
+
+	Domains   map[string]domains.Domain
+	lakewatch lakewatchState
 
 	Jobs                  map[int64]jobs.Job
 	JobRuns               map[int64]jobs.Run
@@ -873,6 +881,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		url:                 url,
 		isServicePrincipal:  strings.HasPrefix(token, ServicePrincipalTokenPrefix),
 		eventualConsistency: eventualConsistency,
+		memoryStores:        make(map[string]*agentMemoryStore),
+		sessionStores:       make(map[string]*agentSessionStore),
 
 		appSpaces:          make(map[string]apps.Space),
 		spaceOperations:    make(map[string]longRunningOperation),
@@ -966,6 +976,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 				Region:      "us-west-2",
 			},
 		},
+		Domains:   map[string]domains.Domain{},
+		lakewatch: newLakewatchState(),
+
 		Tables:                map[string]catalog.TableInfo{},
 		Schemas:               map[string]catalog.SchemaInfo{},
 		RegisteredModels:      map[string]catalog.RegisteredModelInfo{},

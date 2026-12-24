@@ -44,8 +44,11 @@ require (
 	github.com/databricks/sdk-go/sharing v0.17.0 // Apache-2.0
 	github.com/databricks/sdk-go/statementexecution v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/connections v0.16.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/credentials v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/externallocations v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/metastores v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/onlinetables v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/resourcequotas v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/volumes v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/usagedashboards v0.12.0 // Apache-2.0

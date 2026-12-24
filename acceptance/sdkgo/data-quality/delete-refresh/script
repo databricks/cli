@@ -2,13 +2,11 @@ create_table_monitor
 create_refresh
 rm -f "$OUT_REQUESTS"
 
-title "A missing monitor"
-trace musterr $CLI data-quality delete-refresh table "$SCHEMA_ID" "$REFRESH_ID"
-
-title "Delete the refresh on its own monitor"
-trace $CLI data-quality delete-refresh table "$TABLE_ID" "$REFRESH_ID"
-
+# The API documents this command as unimplemented, so the call fails.
 trace musterr $CLI data-quality delete-refresh table "$TABLE_ID" "$REFRESH_ID"
+
+title "The refresh is still there"
+trace $CLI data-quality get-refresh table "$TABLE_ID" "$REFRESH_ID" | gron.py | grep -E '^json\.(refresh_id|state) '
 
 title "Recorded requests"
 trace print_requests.py --get //data-quality
