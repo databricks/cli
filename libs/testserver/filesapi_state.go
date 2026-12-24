@@ -12,12 +12,12 @@ import (
 // FakeWorkspace implements filesapi.Store over its files and directories.
 var _ filesapi.Store = (*FakeWorkspace)(nil)
 
-// URL implements filesapi.Store.
 // Now is the workspace's clock (see idSource).
 func (s *FakeWorkspace) Now() time.Time {
 	return s.now()
 }
 
+// URL implements filesapi.Store.
 func (s *FakeWorkspace) URL() string {
 	return s.url
 }

@@ -3,6 +3,7 @@ package testserver
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -822,13 +823,14 @@ func ucDoesNotExist(errorCode, securable, name string) Response {
 		fmt.Sprintf("%s '%s' does not exist.", securable, name))
 }
 
-func MapList[K comparable, T any](w *FakeWorkspace, collection map[K]T, responseFieldName string) Response {
+func MapList[K cmp.Ordered, T any](w *FakeWorkspace, collection map[K]T, responseFieldName string) Response {
 	defer w.LockUnlock()()
 
 	items := make([]T, 0, len(collection))
 
-	for _, value := range collection {
-		items = append(items, value)
+	// In key order, so that a replay answers a list exactly as the recording did.
+	for _, key := range slices.Sorted(maps.Keys(collection)) {
+		items = append(items, collection[key])
 	}
 
 	// Create a map with the provided field name containing the items

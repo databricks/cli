@@ -94,6 +94,12 @@ func deploySomeResources(t *testing.T, s *Server) *replayClient {
 
 	run := c.call("POST", "/api/2.2/jobs/run-now", `{"job_id": `+jobID+`}`)
 	c.call("GET", "/api/2.2/jobs/runs/get?run_id="+fmt.Sprint(run["run_id"]), "")
+	// More runs than a small Go map holds, as only a bigger one is iterated in random order: the
+	// list must still answer in the order the recording has.
+	for range 9 {
+		c.call("POST", "/api/2.2/jobs/run-now", `{"job_id": `+jobID+`}`)
+	}
+	c.call("GET", "/api/2.2/jobs/runs/list", "")
 	return c
 }
 
