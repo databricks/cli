@@ -28,7 +28,7 @@ func createGlobError(source string, locs []diag.Location, p *structpath.PathNode
 
 	return diag.Diagnostic{
 		Severity:  diag.Error,
-		Summary:   fmt.Sprintf("%s: %s", source, message),
+		Summary:   fmt.Sprintf("%s: %s", filepath.ToSlash(source), message),
 		Locations: []diag.Location{loc},
 		Paths:     []*structpath.PathNode{p},
 	}
