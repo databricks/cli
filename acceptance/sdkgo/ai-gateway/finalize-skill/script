@@ -1,0 +1,12 @@
+$CLI ai-gateway create-skill schemas/main.default reports \
+    --comment "Monthly reports" > LOG.skill
+$CLI fs cp SKILL.md dbfs:/Skills/main/default/reports/SKILL.md > LOG.upload
+rm -f "$OUT_REQUESTS"
+
+trace $CLI ai-gateway finalize-skill skills/Main.Default.Reports
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/skills
+
+title "The skill retains the published metadata"
+$CLI ai-gateway get-skill skills/main.default.reports | jq '{bundle_name, description}'

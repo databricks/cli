@@ -5,7 +5,7 @@
 
 === Add a direct-only resource to the config
 
->>> update_file.py databricks.yml #instance_pools instance_pools
+>>> update_file.py databricks.yml "#instance_pools" "instance_pools"
 
 === Opt in via env var only: deploy migrates the state and creates the direct-only resource
 

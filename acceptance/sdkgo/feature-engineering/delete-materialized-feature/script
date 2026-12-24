@@ -1,0 +1,26 @@
+$CLI feature-engineering create-materialized-feature \
+    --json "$materialized_feature" > LOG.create
+id=$(jq -r .materialized_feature_id LOG.create)
+$CLI feature-engineering create-materialization-set --json @set.json > LOG.set
+set_id=$(jq -r .materialization_set_id LOG.set)
+offline=$(jq -r '.materialized_features[] | select(.is_online | not) |
+    .materialized_feature_id' LOG.set)
+online=$(jq -r '.materialized_features[] | select(.is_online) |
+    .materialized_feature_id' LOG.set)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI feature-engineering delete-materialized-feature "$id"
+trace musterr $CLI feature-engineering delete-materialized-feature "$id"
+
+title "deleting the offline member also deletes its paired online member"
+trace musterr $CLI feature-engineering delete-materialized-feature "$online"
+$CLI feature-engineering get-materialized-feature "$online" > LOG.still_online
+trace $CLI feature-engineering delete-materialized-feature "$offline"
+trace musterr $CLI feature-engineering delete-materialized-feature "$online"
+
+title "the empty set still exists"
+$CLI feature-engineering get-materialization-set "$set_id" > LOG.after
+trace jq -e '.materialized_features | length == 0' LOG.after
+
+title "Recorded requests"
+trace print_requests.py --get //feature-engineering

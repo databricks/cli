@@ -1,0 +1,12 @@
+$CLI data-classification create-catalog-config catalogs/main \
+    --json '{"excluded_schemas":{"names":["scratch"]}}' > LOG.config
+rm -f "$OUT_REQUESTS"
+
+trace $CLI data-classification rescan-catalog catalogs/main
+
+title "classification is disabled"
+$CLI data-classification delete-catalog-config catalogs/main/config
+trace musterr $CLI data-classification rescan-catalog catalogs/main
+
+title "Recorded requests"
+trace print_requests.py --get //rescan

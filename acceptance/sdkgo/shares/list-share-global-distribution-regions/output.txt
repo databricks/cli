@@ -1,0 +1,46 @@
+
+>>> [CLI] shares list-share-global-distribution-regions sales --page-size 1
+{
+  "next_page_token": "1",
+  "share_global_distribution_regions": [
+    {
+      "cloud": "aws",
+      "region": "us-east-1"
+    }
+  ]
+}
+
+>>> [CLI] shares list-share-global-distribution-regions sales --page-token 1
+{
+  "share_global_distribution_regions": [
+    {
+      "cloud": "aws",
+      "region": "us-west-2"
+    }
+  ]
+}
+
+>>> musterr [CLI] shares list-share-global-distribution-regions missing
+Error: Share 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //shares
+{
+  "method": "GET",
+  "path": "/api/2.1/data-sharing/shares/sales/global-distribution-regions",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/data-sharing/shares/sales/global-distribution-regions",
+  "q": {
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/data-sharing/shares/missing/global-distribution-regions"
+}

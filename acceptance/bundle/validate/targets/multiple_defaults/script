@@ -1,2 +1,2 @@
 # Several targets marked as default is an error that names them in sorted order.
-musterr trace $CLI bundle validate
+trace musterr $CLI bundle validate

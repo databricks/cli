@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate --output json
+>>> [CLI] bundle validate --output json | jq 'pick(.resources)'
 {
   "resources": {
     "pipelines": {

@@ -82,7 +82,7 @@ print("jupyter")
 
 === delete removes the test directory
 
->>> [CLI] workspace delete --recursive /Users/[USERNAME]/import-export-[UNIQUE_NAME]
+>>> [CLI] workspace delete --recursive "/Users/[USERNAME]/import-export-[UNIQUE_NAME]"
 
->>> musterr [CLI] workspace get-status /Users/[USERNAME]/import-export-[UNIQUE_NAME]
+>>> musterr [CLI] workspace get-status "/Users/[USERNAME]/import-export-[UNIQUE_NAME]"
 Error: Path (/Users/[USERNAME]/import-export-[UNIQUE_NAME]) doesn't exist.

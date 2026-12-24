@@ -1,0 +1,46 @@
+
+>>> [CLI] experiments set-logged-model-tags "m-[HEX_ID]" \
+    --json '{"tags":[{"key":"stage","value":"train"}]}'
+
+>>> [CLI] experiments set-logged-model-tags "m-[HEX_ID]" \
+    --json '{"tags":[{"key":"stage","value":"evaluate"}]}'
+
+>>> [CLI] experiments get-logged-model "m-[HEX_ID]" | logged_model_tag_fields
+[
+  {
+    "key": "stage",
+    "value": "evaluate"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/logged-models/m-[HEX_ID]/tags",
+  "body": {
+    "tags": [
+      {
+        "key": "stage",
+        "value": "train"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/logged-models/m-[HEX_ID]/tags",
+  "body": {
+    "tags": [
+      {
+        "key": "stage",
+        "value": "evaluate"
+      }
+    ]
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/logged-models/m-[HEX_ID]"
+}

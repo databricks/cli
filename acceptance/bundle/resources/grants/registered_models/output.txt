@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan1.json
 
 >>> print_requests.py --get //permissions
 
@@ -12,9 +12,9 @@ Created schemas.my_schema
 Files: 3 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //permissions
+>>> print_requests.py //permissions > out.deploy1.requests.json
 
->>> [CLI] grants get function main.myschema_[UNIQUE_NAME].mymodel
+>>> [CLI] grants get function main.myschema_[UNIQUE_NAME].mymodel | jq --sort-keys
 {
   "privilege_assignments": [
     {
@@ -38,4 +38,4 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 2 deleted
 
->>> print_requests.py //permissions
+>>> print_requests.py //permissions > out.destroy.requests.json

@@ -14,3 +14,7 @@ EnvVaryOutput = "SPACE_VERSION"
 [[Repls]]
 Old = "[0-9a-f]{32}"
 New = "[GENIE_SPACE_ID]"
+
+[[Repls]]
+Old = '\.stale-plan\.[12]\.txt'
+New = '.stale-plan.[SPACE_VERSION].txt'

@@ -1,0 +1,8 @@
+create_issue
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments delete-issue "$ISSUE" --force --sql-warehouse-id abc123
+trace musterr $CLI experiments get-issue "$ISSUE"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow
