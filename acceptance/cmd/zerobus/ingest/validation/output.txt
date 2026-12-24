@@ -240,14 +240,14 @@ Exit code: 15
 
 === DATABRICKS_CONFIG_PROFILE selects the profile
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
+>>> musterr DATABRICKS_CONFIG_PROFILE=OTHER_SERVICE_PRINCIPAL [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
 Error: no records written: the workspace rejected the client ID or secret in profile OTHER_SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
 
 === the default profile in [__settings__] is used
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"}
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
 Error: no records written: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
@@ -298,7 +298,7 @@ Exit code: 15
 
 === --profile M2M beats credentials from the environment
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
+>>> musterr DATABRICKS_CLIENT_ID=env-client [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
 Error: no records written: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
@@ -352,14 +352,14 @@ Exit code: 10
 
 === an explicit profile ignores an invalid bundle
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
+>>> withdir invalid_bundle musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
 Error: no records written: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
 
 === a bundle directory with --profile rejects the secret without loading the bundle
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
+>>> withdir bundle musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
 Error: no records written: the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired, then run the command again
 
 Exit code: 12
@@ -511,12 +511,12 @@ Exit code: 15
 
 === a --path folder is refused, also with --format json
 
->>> [CLI] zerobus ingest main.default.events --path events --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --path events --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: the --path value events is a folder. Folders are not supported yet. Pass one file with --path, or send the records on stdin
 
 Exit code: 15
 
->>> [CLI] zerobus ingest main.default.events --path events --format json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+>>> musterr [CLI] zerobus ingest main.default.events --path events --format json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: the --path value events is a folder. Folders are not supported yet. Pass one file with --path, or send the records on stdin
 
 Exit code: 15

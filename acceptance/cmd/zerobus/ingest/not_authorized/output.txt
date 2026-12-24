@@ -1,7 +1,7 @@
 
 === a table that the service principal may not use exits 13
 
->>> [CLI] zerobus ingest main.default.events --records {"id": 1} --profile SERVICE_PRINCIPAL
+>>> musterr [CLI] zerobus ingest main.default.events --records '{"id": 1}' --profile SERVICE_PRINCIPAL
 Error: no records written: the service principal in profile SERVICE_PRINCIPAL may not write to main.default.events, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY, then run the command again
 
 Exit code: 13
