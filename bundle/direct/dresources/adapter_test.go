@@ -149,10 +149,10 @@ func TestWithResourceConfig(t *testing.T) {
 // TestInitAllAllocs guards the per-process caching in NewAdapter: before it, InitAll redid the
 // reflection for every resource type, about 95 allocations per type.
 func TestInitAllAllocs(t *testing.T) {
-	_, err := InitAll(nil)
+	_, err := initAll(nil)
 	require.NoError(t, err)
 	allocs := testing.AllocsPerRun(10, func() {
-		_, _ = InitAll(nil)
+		_, _ = initAll(nil)
 	})
 	// Loose enough for new optional methods or toolchain changes; far below the old ~95 per type.
 	assert.Less(t, allocs, 40.0*float64(len(SupportedResources)))
@@ -169,7 +169,7 @@ func TestInitAllConcurrent(t *testing.T) {
 	for range 4 {
 		wg.Go(func() {
 			<-start
-			_, err := InitAll(nil)
+			_, err := initAll(nil)
 			assert.NoError(t, err)
 		})
 	}
