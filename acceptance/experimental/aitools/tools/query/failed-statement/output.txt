@@ -2,5 +2,5 @@ query failed: BAD_REQUEST [TABLE_OR_VIEW_NOT_FOUND], SQLSTATE: 42P01
 
 === statement on the wire
 
->>> print_requests.py //api/2.0/sql/statements
+>>> print_requests.py //api/2.0/sql/statements | jq -r .body.statement
 SELECT * FROM a_table_that_does_not_exist_zzz

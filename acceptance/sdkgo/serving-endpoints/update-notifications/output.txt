@@ -1,10 +1,10 @@
 
->>> [CLI] serving-endpoints update-notifications scoring --json {
+>>> [CLI] serving-endpoints update-notifications scoring --json "{
     "email_notifications": {
         "on_update_failure": ["oncall@example.test"],
         "on_update_success": ["team@example.test"]
     }
-}
+}"
 {
   "email_notifications": {
     "on_update_failure": [
@@ -17,12 +17,12 @@
   "name": "scoring"
 }
 
->>> musterr [CLI] serving-endpoints update-notifications missing --json {
+>>> musterr [CLI] serving-endpoints update-notifications missing --json "{
     "email_notifications": {
         "on_update_failure": ["oncall@example.test"],
         "on_update_success": ["team@example.test"]
     }
-}
+}"
 Error: Serving endpoint with name missing not found
 
 === Recorded requests

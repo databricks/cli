@@ -1,7 +1,7 @@
 
->>> [CLI] serving-endpoints patch scoring --json {
+>>> [CLI] serving-endpoints patch scoring --json '{
     "add_tags": [{"key":"stage","value":"prod"}, {"key":"team","value":"data"}]
-}
+}'
 {
   "tags": [
     {
@@ -15,7 +15,7 @@
   ]
 }
 
->>> [CLI] serving-endpoints patch scoring --json {"delete_tags":["stage"]}
+>>> [CLI] serving-endpoints patch scoring --json '{"delete_tags":["stage"]}'
 {
   "tags": [
     {
@@ -25,7 +25,7 @@
   ]
 }
 
->>> musterr [CLI] serving-endpoints patch missing --json {"delete_tags":["stage"]}
+>>> musterr [CLI] serving-endpoints patch missing --json '{"delete_tags":["stage"]}'
 Error: Serving endpoint with name missing not found
 
 === Recorded requests

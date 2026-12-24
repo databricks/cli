@@ -1,5 +1,5 @@
 
->>> [CLI] serving-endpoints put scoring --json {"rate_limits":[{"key":"user","calls":20,"renewal_period":"minute"}]}
+>>> [CLI] serving-endpoints put scoring --json "{"rate_limits":[{"key":"user","calls":20,"renewal_period":"minute"}]}"
 {
   "rate_limits": [
     {
@@ -21,7 +21,8 @@
 
 === An omitted key defaults to the endpoint
 
->>> [CLI] serving-endpoints put scoring --json {"rate_limits":[{"calls":100,"renewal_period":"minute"}]}
+>>> [CLI] serving-endpoints put scoring \
+    --json '{"rate_limits":[{"calls":100,"renewal_period":"minute"}]}'
 {
   "rate_limits": [
     {
@@ -34,10 +35,10 @@
 
 === Remove all limits
 
->>> [CLI] serving-endpoints put scoring --json {"rate_limits":[]}
+>>> [CLI] serving-endpoints put scoring --json '{"rate_limits":[]}'
 {}
 
->>> musterr [CLI] serving-endpoints put missing --json {"rate_limits":[{"key":"user","calls":20,"renewal_period":"minute"}]}
+>>> musterr [CLI] serving-endpoints put missing --json "{"rate_limits":[{"key":"user","calls":20,"renewal_period":"minute"}]}"
 Error: Serving endpoint with name missing not found
 
 === Recorded requests

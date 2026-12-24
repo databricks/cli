@@ -1,0 +1,13 @@
+bundle:
+  name: included_file_paths
+
+workspace:
+  artifact_path: /foo/bar/artifacts
+
+sync:
+  exclude:
+    - "**/*.tgz"
+    - "**/*.whl"
+
+include:
+  - resources/*.yml

@@ -1,5 +1,5 @@
 
->>> [CLI] apps get app-[UNIQUE_NAME]
+>>> [CLI] apps get app-[UNIQUE_NAME] | jq '.thumbnail_url // "" | length > 0'
 false
 
 === Migrate the terraform deployment, which has no thumbnail
@@ -14,7 +14,7 @@ The state file is not synchronized to the workspace yet. To do that and finalize
 To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/default/resources.json and rename [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate.backup to [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate
 
 
->>> jq .state["resources.apps.foo"].state.thumbnail .databricks/bundle/default/resources.json
+>>> jq '.state["resources.apps.foo"].state.thumbnail' .databricks/bundle/default/resources.json
 null
 
 === Deploy after migrate
@@ -36,5 +36,5 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 >>> print_requests.py --oneline --del-field headers //apps/app-[UNIQUE_NAME]/thumbnail
 {"method": "PATCH", "path": "/api/2.0/apps/app-[UNIQUE_NAME]/thumbnail", "body": {"app_thumbnail": {"thumbnail": "iVBORw0KGgoAAAANSUhEUgAAACAAAAASCAIAAAC1qksFAAAAHklEQVR42mNgYPhPYzRqwagFoxaMWjBqwagFdLAAAM9QPd+sTeHpAAAAAElFTkSuQmCC"}}}
 
->>> [CLI] apps get app-[UNIQUE_NAME]
+>>> [CLI] apps get app-[UNIQUE_NAME] | jq '.thumbnail_url // "" | length > 0'
 true

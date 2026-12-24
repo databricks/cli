@@ -1,7 +1,8 @@
 
 >>> [CLI] environments delete-workspace-base-environment workspace-base-environments/team
 
->>> musterr [CLI] environments delete-workspace-base-environment workspace-base-environments/team
+>>> musterr [CLI] environments delete-workspace-base-environment \
+    workspace-base-environments/team
 Error: Resource environments.WorkspaceBaseEnvironment not found: workspace-base-environments/team
 
 === Recorded requests

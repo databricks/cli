@@ -1,12 +1,12 @@
 
->>> [CLI] apps-settings update-custom-template dashboard --json {
+>>> [CLI] apps-settings update-custom-template dashboard --json "{
     "name": "dashboard",
     "description": "Updated dashboard",
     "git_repo": "https://git.example.test/team/apps",
     "path": "templates/reports",
     "git_provider": "gitHub",
     "manifest": {"name": "reports", "version": 1}
-}
+}"
 {
   "creator": "[USERNAME]",
   "description": "Updated dashboard",
@@ -29,7 +29,8 @@
 
 === The template name is immutable
 
->>> musterr [CLI] apps-settings update-custom-template dashboard --json {"name":"other"}
+>>> musterr [CLI] apps-settings update-custom-template dashboard \
+    --json '{"name":"other"}'
 Error: The template name cannot be changed.
 
 === Recorded requests

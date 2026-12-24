@@ -1,0 +1,4 @@
+# The line of the script that ran the missing command moves with edits to script.prepare.
+[[Repls]]
+Old = 'script: line \d+:'
+New = 'script: line [LINE]:'

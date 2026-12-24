@@ -1,5 +1,5 @@
 
->>> [CLI] apps-settings get-custom-template Team dashboard
+>>> [CLI] apps-settings get-custom-template "Team dashboard"
 {
   "creator": "[USERNAME]",
   "git_provider": "gitHub",

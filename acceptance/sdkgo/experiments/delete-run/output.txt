@@ -1,7 +1,7 @@
 
->>> [CLI] experiments delete-run [HEX_ID]
+>>> [CLI] experiments delete-run "[HEX_ID]"
 
->>> [CLI] experiments get-run [HEX_ID]
+>>> [CLI] experiments get-run "[HEX_ID]" | run_stage
 json.run.info.lifecycle_stage = "deleted";
 
 === Recorded requests

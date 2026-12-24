@@ -1,7 +1,9 @@
 
 === with --no-wait, the command starts the operation and gets it once
 
->>> [CLI] environments create-workspace-base-environment Team env --workspace-base-environment-id env-1 --filepath /Workspace/team.yml --request-id [UUID][0] --no-wait
+>>> MSYS_NO_PATHCONV=1 [CLI] environments create-workspace-base-environment "Team env" \
+    --workspace-base-environment-id env-1 --filepath /Workspace/team.yml \
+    --request-id "[UUID][0]" --no-wait
 {
   "done": true,
   "name": "operations/env-1",
@@ -16,7 +18,9 @@
 
 === Replaying the request returns the same operation
 
->>> [CLI] environments create-workspace-base-environment Team env --workspace-base-environment-id env-1 --filepath /Workspace/team.yml --request-id [UUID][0] --no-wait
+>>> MSYS_NO_PATHCONV=1 [CLI] environments create-workspace-base-environment "Team env" \
+    --workspace-base-environment-id env-1 --filepath /Workspace/team.yml \
+    --request-id "[UUID][0]" --no-wait
 {
   "done": true,
   "name": "operations/env-1",
@@ -31,12 +35,15 @@
 
 === A different request ID cannot create the same environment twice
 
->>> musterr [CLI] environments create-workspace-base-environment Team env --workspace-base-environment-id env-1 --filepath /Workspace/team.yml --request-id [UUID][1] --no-wait
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] environments create-workspace-base-environment \
+    "Team env" --workspace-base-environment-id env-1 --filepath /Workspace/team.yml \
+    --request-id "$(uuid)" --no-wait
 Error: Environment already exists: workspace-base-environments/env-1
 
 === without --no-wait, the command waits for the operation and prints the environment
 
->>> [CLI] environments create-workspace-base-environment Data env --workspace-base-environment-id env-2 --filepath /Workspace/data.yml
+>>> MSYS_NO_PATHCONV=1 [CLI] environments create-workspace-base-environment "Data env" \
+    --workspace-base-environment-id env-2 --filepath /Workspace/data.yml
 {
   "base_environment_type": "CPU",
   "display_name": "Data env",

@@ -1,5 +1,5 @@
 
->>> [CLI] apps get-app-deployment-scan-finding apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings/cHJpbnQ6YXBwLnB5OjE
+>>> [CLI] apps get-app-deployment-scan-finding "apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings/cHJpbnQ6YXBwLnB5OjE"
 {
   "category": "SCAN_FINDING_CATEGORY_CODE_ANALYSIS",
   "file_path": "app.py",
@@ -11,7 +11,7 @@
   "severity": "SCAN_FINDING_SEVERITY_INFO"
 }
 
->>> musterr [CLI] apps get-app-deployment-scan-finding apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings/missing
+>>> musterr [CLI] apps get-app-deployment-scan-finding "apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings/missing"
 Error: Resource apps.AppDeploymentScanFinding not found: missing
 
 === Recorded requests

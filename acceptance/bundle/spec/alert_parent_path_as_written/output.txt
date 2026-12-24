@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '{alert: .resources.alerts.my_alert.parent_path, dashboard: .resources.dashboards.my_dashboard.parent_path}'
 {
   "alert": "alerts/folder",
   "dashboard": "/Workspace/dashboards/folder"
@@ -15,7 +15,7 @@ Created dashboards.my_dashboard
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //alerts
+>>> print_requests.py //alerts | jq '{path: .path, parent_path: .body.parent_path}'
 {
   "path": "/api/2.0/alerts",
   "parent_path": "alerts/folder"

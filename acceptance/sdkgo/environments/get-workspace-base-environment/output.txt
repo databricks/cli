@@ -8,7 +8,8 @@
   "status": "CREATED"
 }
 
->>> musterr [CLI] environments get-workspace-base-environment workspace-base-environments/missing
+>>> musterr [CLI] environments get-workspace-base-environment \
+    workspace-base-environments/missing
 Error: Resource environments.WorkspaceBaseEnvironment not found: workspace-base-environments/missing
 
 === Recorded requests

@@ -1,5 +1,5 @@
 
->>> [CLI] apps-settings create-custom-template --description Reports --json {
+>>> [CLI] apps-settings create-custom-template --description "Reports" --json "{
     "name": "Team dashboard",
     "git_repo": "https://git.example.test/team/apps",
     "path": "templates/dashboard",
@@ -9,7 +9,7 @@
         "version": 1,
         "resource_specs": [{"name": "report", "job_spec": {"permission": "CAN_VIEW"}}]
     }
-}
+}"
 {
   "creator": "[USERNAME]",
   "description": "Reports",
@@ -33,7 +33,7 @@
 
 === duplicate name
 
->>> musterr [CLI] apps-settings create-custom-template --json {
+>>> musterr [CLI] apps-settings create-custom-template --json "{
     "name": "Team dashboard",
     "git_repo": "https://git.example.test/team/apps",
     "path": "templates/dashboard",
@@ -43,7 +43,7 @@
         "version": 1,
         "resource_specs": [{"name": "report", "job_spec": {"permission": "CAN_VIEW"}}]
     }
-}
+}"
 Error: App template already exists: Team dashboard
 
 === Recorded requests
