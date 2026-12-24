@@ -64,7 +64,7 @@ func (u *upload) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	for _, source := range sources {
 		relPath, err := filepath.Rel(b.SyncRootPath, source)
 		if err != nil {
-			relPath = source
+			relPath = filepath.ToSlash(source)
 		} else {
 			relPath = filepath.ToSlash(relPath)
 		}
@@ -91,7 +91,7 @@ func UploadFile(ctx context.Context, file string, client filer.Filer) error {
 
 	f, err := os.Open(file)
 	if err != nil {
-		return fmt.Errorf("unable to open %s: %w", file, errors.Unwrap(err))
+		return fmt.Errorf("unable to open %s: %w", filepath.ToSlash(file), errors.Unwrap(err))
 	}
 	defer f.Close()
 

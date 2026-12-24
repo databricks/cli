@@ -1,0 +1,23 @@
+
+>>> [CLI] tokens delete "[UUID]"
+
+>>> musterr [CLI] tokens delete --json "{\"token_id\":\"[UUID]\"}"
+Error: Token not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //token/
+{
+  "method": "POST",
+  "path": "/api/2.0/token/delete",
+  "body": {
+    "token_id": "[UUID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/token/delete",
+  "body": {
+    "token_id": "[UUID]"
+  }
+}

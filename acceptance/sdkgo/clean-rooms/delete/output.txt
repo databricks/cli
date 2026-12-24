@@ -1,0 +1,52 @@
+
+>>> [CLI] clean-rooms delete cr
+
+>>> musterr [CLI] clean-rooms delete cr
+Error: Clean room cr does not exist
+
+=== Deleting the room removes its notebook and auto-approval rule
+
+>>> musterr [CLI] clean-room-assets get cr NOTEBOOK_FILE analysis
+Error: Asset analysis does not exist in clean room cr
+
+>>> musterr [CLI] clean-room-auto-approval-rules get cr "[UUID]"
+Error: Rule [UUID] does not exist in clean room cr
+
+=== The deleted room cannot accept new assets
+
+>>> musterr [CLI] clean-room-assets create cr --json '{
+    "asset_type": "NOTEBOOK_FILE", "name": "another",
+    "notebook": {"notebook_content": "PGh0bWw+djE8L2h0bWw+"}
+}'
+Error: Clean room cr does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "DELETE",
+  "path": "/api/2.0/clean-rooms/cr"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/clean-rooms/cr"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules/[UUID]"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/assets",
+  "body": {
+    "asset_type": "NOTEBOOK_FILE",
+    "name": "another",
+    "notebook": {
+      "notebook_content": "PGh0bWw+djE8L2h0bWw+"
+    }
+  }
+}

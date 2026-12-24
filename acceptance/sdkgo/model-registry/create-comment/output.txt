@@ -1,0 +1,34 @@
+
+>>> [CLI] model-registry create-comment forecast 1 "Ready for review"
+{
+  "comment": {
+    "comment": "Ready for review",
+    "id": "[UUID]",
+    "user_id": "[USERNAME]"
+  }
+}
+
+>>> musterr [CLI] model-registry create-comment forecast 2 "Missing version"
+Error: Model version not found: forecast version 2
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/comments/create",
+  "body": {
+    "comment": "Ready for review",
+    "name": "forecast",
+    "version": "1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/comments/create",
+  "body": {
+    "comment": "Missing version",
+    "name": "forecast",
+    "version": "2"
+  }
+}

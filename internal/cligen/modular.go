@@ -55,6 +55,7 @@ var modularGroups = map[string]bool{
 	"credentials-manager":                         true,
 	"current-user":                                true,
 	"data-classification":                         true,
+	"experiments":                                 true,
 	"feature-engineering":                         true,
 	"feature-store":                               true,
 	"groups-v2":                                   true,
@@ -84,6 +85,7 @@ var modularGroups = map[string]bool{
 	"temporary-table-credentials":                 true,
 	"temporary-volume-credentials":                true,
 	"users-v2":                                    true,
+	"volumes":                                     true,
 	"workspace-settings-v2":                       true,
 }
 

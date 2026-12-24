@@ -1,0 +1,59 @@
+
+>>> [CLI] genie list-spaces --page-size 1
+{
+  "next_page_token": "1",
+  "spaces": [
+    {
+      "create_time": "[ORIGINAL_CREATE_TIME]",
+      "description": "Order history",
+      "parent_path": "/Users/[USERNAME]",
+      "space_id": "[SPACE_ID]",
+      "title": "Orders",
+      "update_time": "[NEW_UPDATE_TIME]",
+      "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+    }
+  ]
+}
+
+>>> [CLI] genie list-spaces --page-size 1 --page-token 1
+{
+  "spaces": [
+    {
+      "create_time": "[TIMESTAMP]",
+      "parent_path": "/Users/[USERNAME]",
+      "space_id": "[GENIE_ID]",
+      "title": "Returns",
+      "update_time": "[TIMESTAMP]",
+      "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+    }
+  ]
+}
+
+>>> musterr [CLI] genie list-spaces --page-token invalid
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/spaces",
+  "q": {
+    "page_token": "invalid"
+  }
+}

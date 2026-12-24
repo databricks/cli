@@ -1,0 +1,13 @@
+READ_ACL='{"access_control_list":[{"group_name":"users","permission_level":"CAN_READ"}]}'
+
+create_directory() {
+    MSYS_NO_PATHCONV=1 $CLI workspace mkdirs "/Shared/SDK tests"
+    MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Shared/SDK tests" > LOG.status
+    ID=$(jq -r .object_id LOG.status)
+    add_repl "$ID" DIRECTORY_ID
+    rm -f "$OUT_REQUESTS"
+}
+
+directory_fields() {
+    jq '{path, object_type} | with_entries(select(.value != null))'
+}

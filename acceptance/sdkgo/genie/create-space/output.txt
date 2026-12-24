@@ -1,0 +1,55 @@
+
+>>> [CLI] genie create-space "[TEST_DEFAULT_WAREHOUSE_ID]" '{"version":1}' \
+    --title Sales --description "Order history"
+{
+  "create_time": "[TIMESTAMP]",
+  "description": "Order history",
+  "etag": "1",
+  "parent_path": "/Users/[USERNAME]",
+  "serialized_space": "{\"data_sources\":{},\"version\":2}",
+  "space_id": "[GENIE_ID][0]",
+  "title": "Sales",
+  "update_time": "[TIMESTAMP]",
+  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+}
+
+>>> [CLI] genie create-space --json '{
+  "warehouse_id": "warehouse",
+  "serialized_space": "{\"version\":2}",
+  "title": "Returns",
+  "parent_path": "/Workspace/Shared"
+}'
+{
+  "create_time": "[TIMESTAMP]",
+  "etag": "1",
+  "parent_path": "/Shared",
+  "serialized_space": "{\"version\":2}",
+  "space_id": "[GENIE_ID][1]",
+  "title": "Returns",
+  "update_time": "[TIMESTAMP]",
+  "warehouse_id": "warehouse"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "POST",
+  "path": "/api/2.0/genie/spaces",
+  "body": {
+    "description": "Order history",
+    "serialized_space": "{\"version\":1}",
+    "title": "Sales",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/genie/spaces",
+  "body": {
+    "parent_path": "/Workspace/Shared",
+    "serialized_space": "{\"version\":2}",
+    "title": "Returns",
+    "warehouse_id": "warehouse"
+  }
+}

@@ -1,0 +1,11 @@
+create_eval_run
+$CLI genie genie-create-eval-run "$SPACE" \
+    --json '{"benchmark_question_ids":["01f23456789abcde0123456789abcdee"]}' > LOG.other
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie genie-list-eval-runs "$SPACE" --page-size 1
+trace $CLI genie genie-list-eval-runs "$SPACE" --page-token 1
+trace musterr $CLI genie genie-list-eval-runs missing
+
+title "Recorded requests"
+trace print_requests.py --get //genie

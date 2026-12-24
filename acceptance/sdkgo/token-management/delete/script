@@ -1,0 +1,7 @@
+create_obo_token true
+
+trace $CLI token-management delete "$ID"
+trace musterr $CLI token-management delete "$ID"
+
+title "Recorded requests"
+trace print_requests.py --get //token-management/
