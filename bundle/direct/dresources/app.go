@@ -710,7 +710,7 @@ func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (
 // Still uncovered: a DELETING app hit during a normal deploy/update (not a
 // delete) produces a spurious update/skip because plan/apply do not special-case it there.
 func (*ResourceApp) IsGone(remote *AppRemote) bool {
-	return remote.ComputeStatus != nil && remote.ComputeStatus.State == apps.ComputeStateDeleting
+	return isAppDeleting(&remote.App)
 }
 
 func (r *ResourceApp) WaitAfterCreate(ctx context.Context, id string, config *AppState) (*AppRemote, error) {

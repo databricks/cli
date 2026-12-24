@@ -27,6 +27,7 @@ require (
 	github.com/databricks/sdk-go/computemigrations v0.9.0 // Apache-2.0
 	github.com/databricks/sdk-go/core v0.6.0 // Apache-2.0
 	github.com/databricks/sdk-go/customllms v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/experiments v0.17.0 // Apache-2.0
 	github.com/databricks/sdk-go/files v0.18.0 // Apache-2.0
 	github.com/databricks/sdk-go/jobs v0.28.0 // Apache-2.0
 	github.com/databricks/sdk-go/lakeview v0.14.0 // Apache-2.0
@@ -46,6 +47,7 @@ require (
 	github.com/databricks/sdk-go/uc/credentials v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/metastores v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/resourcequotas v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/volumes v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/usagedashboards v0.12.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.4 // MIT
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // BSD-2-Clause

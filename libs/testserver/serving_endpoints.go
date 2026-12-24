@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 
 	"github.com/databricks/databricks-sdk-go/service/serving"
@@ -144,6 +145,7 @@ func servedModelsInputToOutput(input []serving.ServedModelInput) []serving.Serve
 	models := make([]serving.ServedModelOutput, len(input))
 	for i, model := range input {
 		models[i] = serving.ServedModelOutput{
+			Name:                      model.Name,
 			ModelName:                 model.ModelName,
 			ModelVersion:              model.ModelVersion,
 			EnvironmentVars:           model.EnvironmentVars,
@@ -314,6 +316,11 @@ func endpointUpdating(endpoint serving.ServingEndpointDetailed) bool {
 	return endpoint.State != nil && endpoint.State.ConfigUpdate == serving.EndpointStateConfigUpdateInProgress
 }
 
+func servingEndpointNotFound(name string) Response {
+	return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+		fmt.Sprintf("Serving endpoint with name %s not found", name))
+}
+
 func (s *FakeWorkspace) ServingEndpointUpdate(req Request, name string) Response {
 	defer s.LockUnlock()()
 
@@ -328,8 +335,7 @@ func (s *FakeWorkspace) ServingEndpointUpdate(req Request, name string) Response
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
-			fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return servingEndpointNotFound(name)
 	}
 
 	// Convert config to output format
@@ -386,8 +392,7 @@ func (s *FakeWorkspace) ServingEndpointPutAiGateway(req Request, name string) Re
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
-			fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return servingEndpointNotFound(name)
 	}
 
 	// Update AI gateway config
@@ -425,8 +430,7 @@ func (s *FakeWorkspace) ServingEndpointUpdateNotifications(req Request, name str
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
-			fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return servingEndpointNotFound(name)
 	}
 
 	endpoint.EmailNotifications = updateReq.EmailNotifications
@@ -452,8 +456,7 @@ func (s *FakeWorkspace) ServingEndpointPatchTelemetryConfig(req Request, name st
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
-			fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return servingEndpointNotFound(name)
 	}
 
 	if endpointType, ok := telemetrySupported(endpoint); !ok {
@@ -491,8 +494,7 @@ func (s *FakeWorkspace) ServingEndpointPatchTags(req Request, name string) Respo
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
-			fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return servingEndpointNotFound(name)
 	}
 
 	// Build map of current tags
@@ -527,4 +529,97 @@ func (s *FakeWorkspace) ServingEndpointPatchTags(req Request, name string) Respo
 			Tags: tags,
 		},
 	}
+}
+
+func listServingEndpoints(req Request) any {
+	s := req.Workspace
+	defer s.LockUnlock()()
+
+	// Decode through the summary type to omit detail-only fields in the endpoint
+	// and each served entity, including the entity's environment variables.
+	var endpoints []serving.ServingEndpoint
+	details := listChildren(s.ServingEndpoints, "")
+	if err := json.Unmarshal(mustMarshalRaw(details), &endpoints); err != nil {
+		return apiError(500, "INTERNAL_ERROR", err.Error())
+	}
+	return serving.ListEndpointsResponse{Endpoints: endpoints}
+}
+
+func servingEndpointLogs(req Request) any {
+	s := req.Workspace
+	defer s.LockUnlock()()
+
+	name, model := req.Vars["name"], req.Vars["model"]
+	endpoint, ok := s.ServingEndpoints[name]
+	if !ok {
+		return resourceNotFound[serving.ServingEndpointDetailed](name)
+	}
+	if config := endpoint.Config; config != nil {
+		for _, entity := range config.ServedEntities {
+			if entity.Name == model {
+				return modelLog(req, entity.EntityName, entity.EntityVersion)
+			}
+		}
+		for _, served := range config.ServedModels {
+			if served.Name == model {
+				return modelLog(req, served.ModelName, served.ModelVersion)
+			}
+		}
+	}
+	return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+		fmt.Sprintf("No served model %s on endpoint %s.", model, name))
+}
+
+// The fake has no model server. Its logs describe the configured model version.
+func modelLog(req Request, model, version string) any {
+	if path.Base(req.URL.Path) == "build-logs" {
+		return serving.BuildLogsResponse{
+			Logs: fmt.Sprintf("Built environment for %s version %s.\n", model, version),
+		}
+	}
+	return serving.ServerLogsResponse{
+		Logs: fmt.Sprintf("Loaded %s version %s.\n", model, version),
+	}
+}
+
+func putServingEndpointRateLimits(req Request) any {
+	var input serving.PutRequest
+	if err := json.Unmarshal(req.Body, &input); err != nil {
+		return apiError(400, "INVALID_PARAMETER_VALUE", err.Error())
+	}
+
+	s := req.Workspace
+	defer s.LockUnlock()()
+
+	name := req.Vars["name"]
+	endpoint, ok := s.ServingEndpoints[name]
+	if !ok {
+		return servingEndpointNotFound(name)
+	}
+	// The fake exposes the deprecated rate limits through AI Gateway, the
+	// rate-limit configuration available on endpoint reads.
+	gateway := valueOrZero(endpoint.AiGateway)
+	gateway.RateLimits = nil
+	for i, limit := range input.RateLimits {
+		switch limit.Key {
+		case "":
+			limit.Key = serving.RateLimitKeyEndpoint
+			input.RateLimits[i].Key = limit.Key
+		case serving.RateLimitKeyUser, serving.RateLimitKeyEndpoint:
+		default:
+			return apiError(400, "INVALID_PARAMETER_VALUE", "Invalid rate limit key.")
+		}
+		if limit.Calls <= 0 || limit.RenewalPeriod != serving.RateLimitRenewalPeriodMinute {
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				"A rate limit requires a positive number of calls per minute.")
+		}
+		gateway.RateLimits = append(gateway.RateLimits, serving.AiGatewayRateLimit{
+			Calls:         limit.Calls,
+			Key:           serving.AiGatewayRateLimitKey(limit.Key),
+			RenewalPeriod: serving.AiGatewayRateLimitRenewalPeriod(limit.RenewalPeriod),
+		})
+	}
+	endpoint.AiGateway = &gateway
+	s.ServingEndpoints[name] = endpoint
+	return serving.PutResponse{RateLimits: input.RateLimits}
 }

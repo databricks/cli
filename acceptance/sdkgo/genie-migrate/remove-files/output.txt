@@ -1,5 +1,5 @@
 
->>> [CLI] genie-migrate remove-files projects/[SALES_ID] --json {"names":["projects/[SALES_ID]/files/[SALES_FILE_ID]"]}
+>>> [CLI] genie-migrate remove-files "projects/[SALES_ID]" --json "{"names":["projects/[SALES_ID]/files/[SALES_FILE_ID]"]}"
 {
   "files": [
     {
@@ -14,7 +14,7 @@
   ]
 }
 
->>> musterr [CLI] genie-migrate remove-files projects/[SALES_ID] --json {"names":["projects/[SALES_ID]/files/[SALES_FILE_ID]"]}
+>>> musterr [CLI] genie-migrate remove-files "projects/[SALES_ID]" --json "{"names":["projects/[SALES_ID]/files/[SALES_FILE_ID]"]}"
 Error: Resource geniemigrate.ProjectFile not found: projects/[SALES_ID]/files/[SALES_FILE_ID]
 
 === Recorded requests

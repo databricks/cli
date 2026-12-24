@@ -1,0 +1,17 @@
+
+>>> [CLI] token-management delete "[UUID]"
+
+>>> musterr [CLI] token-management delete "[UUID]"
+Error: Token not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //token-management/
+{
+  "method": "DELETE",
+  "path": "/api/2.0/token-management/tokens/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/token-management/tokens/[UUID]"
+}

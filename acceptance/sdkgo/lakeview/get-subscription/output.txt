@@ -1,5 +1,5 @@
 
->>> [CLI] lakeview get-subscription [SALES_ID] [DAILY_ID] [OWNER_ID]
+>>> [CLI] lakeview get-subscription "[SALES_ID]" "[DAILY_ID]" "[OWNER_ID]"
 {
   "create_time": "[TIMESTAMP]",
   "created_by_user_id": [USERID],
@@ -16,7 +16,7 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> musterr [CLI] lakeview get-subscription [SALES_ID] [DAILY_ID] missing
+>>> musterr [CLI] lakeview get-subscription "[SALES_ID]" "[DAILY_ID]" missing
 Error: Resource dashboards.Subscription not found: missing
 
 === Recorded requests

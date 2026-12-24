@@ -1,3 +1,3 @@
 
->>> musterr [CLI] ai-functions ai-classify --json {"content": "My card was charged twice.", "labels": ["billing", "technical_support"]}
+>>> musterr "[CLI] ai-functions ai-classify --json {"content": "My card was charged twice.", "labels": ["billing", "technical_support"]}" 9>&2
 Error: unsupported type: uint8

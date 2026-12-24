@@ -19,7 +19,7 @@ title "a databricks- name: the JSON plan lists the note as a warning"
 trace $CLI air serve --uc-model main.models.qwen --endpoint-name databricks-qwen --dry-run -o json
 
 title "an endpoint name with a space is refused in the dry run too"
-musterr trace $CLI air serve --uc-model main.models.qwen --endpoint-name 'a b' --dry-run
+trace musterr $CLI air serve --uc-model main.models.qwen --endpoint-name 'a b' --dry-run
 
 title "a model name with ':' is refused, and the error says to pin the version"
-musterr trace $CLI air serve --uc-model main.models.qwen:3 --endpoint-name qwen-chat --dry-run
+trace musterr $CLI air serve --uc-model main.models.qwen:3 --endpoint-name qwen-chat --dry-run

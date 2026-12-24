@@ -1,5 +1,5 @@
 
->>> [CLI] genie-migrate get-operation projects/[SALES_ID]/operations/1
+>>> [CLI] genie-migrate get-operation "projects/[SALES_ID]/operations/1"
 {
   "done": true,
   "metadata": {
@@ -27,7 +27,7 @@
   }
 }
 
->>> musterr [CLI] genie-migrate get-operation projects/[SALES_ID]/operations/missing
+>>> musterr [CLI] genie-migrate get-operation "projects/[SALES_ID]/operations/missing"
 Error: Resource geniemigrate.Operation not found: projects/[SALES_ID]/operations/missing
 
 === Recorded requests

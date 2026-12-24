@@ -1,5 +1,5 @@
 
->>> [CLI] schemas update mycatalog.myschema --comment updated --enable-predictive-optimization DISABLE
+>>> [CLI] schemas update mycatalog.myschema --comment "updated" --enable-predictive-optimization DISABLE
 {
   "browse_only": false,
   "catalog_name": "mycatalog",
@@ -20,7 +20,7 @@
   "updated_by": "[USERNAME]"
 }
 
->>> [CLI] schemas update mycatalog.myschema --json {"comment": "from json", "properties": {"k": "v"}} --new-name renamed
+>>> [CLI] schemas update mycatalog.myschema --json '{"comment": "from json", "properties": {"k": "v"}}' --new-name renamed
 {
   "browse_only": false,
   "catalog_name": "mycatalog",

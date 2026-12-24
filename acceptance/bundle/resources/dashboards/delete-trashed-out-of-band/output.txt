@@ -17,6 +17,6 @@ create dashboards.dashboard1
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan_raw.json
 
 >>> [CLI] bundle destroy --auto-approve -qq

@@ -4,3 +4,5 @@
 === list
 
 === the name prompt of a get without an argument
+
+>>> musterr [CLI] cluster-policies get &> out.prompt.[SDK].txt

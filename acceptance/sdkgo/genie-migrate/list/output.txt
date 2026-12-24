@@ -1,5 +1,5 @@
 
->>> [CLI] genie-migrate list --filter folder = "folders/123" --page-size 1
+>>> [CLI] genie-migrate list --filter 'folder = "folders/123"' --page-size 1
 [
   {
     "create_time": "[TIMESTAMP]",
@@ -25,7 +25,7 @@
   }
 ]
 
->>> [CLI] genie-migrate list --filter folder = "folders/456"
+>>> [CLI] genie-migrate list --filter 'folder = "folders/456"'
 [
   {
     "create_time": "[TIMESTAMP]",

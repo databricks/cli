@@ -6,7 +6,7 @@
 === Opt in via env var; inject 403 on the resources.json push so the deploy fails
 
 >>> DATABRICKS_BUNDLE_ENGINE=direct musterr [CLI] bundle deploy
-Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: access denied: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/resources.json (403 INJECTED)
@@ -22,11 +22,11 @@ Files: 1 uploaded, 0 deleted
 
 === Local state is direct (the migration wrote it) though the remote push did not land
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 .databricks/bundle/default/resources.json
 .databricks/bundle/default/terraform/terraform.tfstate
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state"
 ID                   Type  Language  Path
 [OBJECT_ID]  FILE            /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deployment.json
 [OBJECT_ID]  FILE            /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/terraform.tfstate
@@ -42,11 +42,11 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === Retry recovered: local state is direct (the outranked local terraform.tfstate lingers)
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 .databricks/bundle/default/resources.json
 .databricks/bundle/default/terraform/terraform.tfstate
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state"
 ID                   Type  Language  Path
 [OBJECT_ID]  FILE            /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deployment.json
 [OBJECT_ID]  FILE            /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json

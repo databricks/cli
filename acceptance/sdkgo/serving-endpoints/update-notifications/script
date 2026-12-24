@@ -1,0 +1,14 @@
+create_endpoint scoring
+rm -f "$OUT_REQUESTS"
+
+notifications='{
+    "email_notifications": {
+        "on_update_failure": ["oncall@example.test"],
+        "on_update_success": ["team@example.test"]
+    }
+}'
+trace $CLI serving-endpoints update-notifications scoring --json "$notifications"
+trace musterr $CLI serving-endpoints update-notifications missing --json "$notifications"
+
+title "Recorded requests"
+trace print_requests.py --get //serving-endpoints

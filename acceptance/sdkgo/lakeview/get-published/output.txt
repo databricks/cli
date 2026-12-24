@@ -1,5 +1,5 @@
 
->>> [CLI] lakeview get-published [SALES_ID]
+>>> [CLI] lakeview get-published "[SALES_ID]"
 {
   "display_name": "SALES",
   "embed_credentials": false,

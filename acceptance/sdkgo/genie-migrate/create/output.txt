@@ -1,9 +1,10 @@
 
->>> [CLI] genie-migrate create --folder folders/123 --json {"display_name":"Sales","project_config":{
+>>> [CLI] genie-migrate create --folder folders/123 \
+    --json "{\"display_name\":\"Sales\",\"project_config\":{
   "source_dialect": "SOURCE_DIALECT_SNOWFLAKE",
   "target_framework": "TARGET_FRAMEWORK_SQL",
   "destination_location": {"workspace": {"path": "/Workspace/Shared/converted"}}
-}}
+}}" | tee LOG.project
 {
   "create_time": "[TIMESTAMP]",
   "display_name": "Sales",
@@ -21,7 +22,7 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> musterr [CLI] genie-migrate create --json {"display_name":"No configuration"}
+>>> musterr [CLI] genie-migrate create --json '{"display_name":"No configuration"}'
 Error: Incomplete migration project
 
 === Recorded requests

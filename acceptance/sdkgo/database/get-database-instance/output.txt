@@ -1,0 +1,32 @@
+
+>>> [CLI] database get-database-instance orders
+{
+  "capacity": "CU_1",
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "effective_capacity": "CU_1",
+  "effective_enable_pg_native_login": false,
+  "effective_enable_readable_secondaries": false,
+  "effective_node_count": 1,
+  "effective_retention_window_in_days": 7,
+  "effective_stopped": false,
+  "name": "orders",
+  "pg_version": "PG_VERSION_16",
+  "state": "AVAILABLE",
+  "uid": "[UUID]"
+}
+
+>>> musterr [CLI] database get-database-instance missing
+Error: DatabaseInstance not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/orders"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances/missing"
+}

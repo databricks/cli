@@ -1,10 +1,10 @@
 
->>> [CLI] genie-migrate list-files projects/[EMPTY_ID]
+>>> [CLI] genie-migrate list-files "projects/[EMPTY_ID]"
 [
   
 ]
 
->>> [CLI] genie-migrate list-files projects/[SALES_ID] --page-size 1
+>>> [CLI] genie-migrate list-files "projects/[SALES_ID]" --page-size 1
 [
   {
     "name": "projects/[SALES_ID]/files/[SALES_FILE_ID]",
@@ -26,7 +26,7 @@
   }
 ]
 
->>> [CLI] genie-migrate list-files projects/[SALES_ID] --limit 1
+>>> [CLI] genie-migrate list-files "projects/[SALES_ID]" --limit 1
 [
   {
     "name": "projects/[SALES_ID]/files/[SALES_FILE_ID]",

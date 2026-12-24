@@ -1,0 +1,12 @@
+request_staging
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry approve-transition-request forecast 1 Staging true \
+    --comment "Approved"
+trace musterr $CLI model-registry approve-transition-request forecast 1 Staging false
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow
+
+trace $CLI model-registry get-model-version forecast 1 | jq '.model_version.current_stage'
+rm -f "$OUT_REQUESTS"

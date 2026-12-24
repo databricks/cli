@@ -38,9 +38,9 @@ You can access the app at [APP_NAME]-123.cloud.databricksapps.com
 
 === Get app details and verify git_source configuration
 
->>> [CLI] bundle summary --output json
+>>> [CLI] bundle summary --output json | jq -r '.resources.apps.my_app.name'
 
->>> [CLI] apps get [APP_NAME] --output json
+>>> [CLI] apps get [APP_NAME] --output json | jq '{name, description, git_repository, git_source}'
 {
   "name": "[APP_NAME]",
   "description": "App with git source",
@@ -58,7 +58,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Run the app to verify it works
 
->>> cat tmp.app-run
+>>> cat tmp.app-run | head -20
 ✓ Getting the status of the app [APP_NAME]
 ✓ App is in RUNNING state
 ✓ App compute is in ACTIVE state
@@ -74,7 +74,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === Verify config update was applied
 
->>> [CLI] apps get [APP_NAME] --output json
+>>> [CLI] apps get [APP_NAME] --output json | jq '{name, git_source}'
 {
   "name": "[APP_NAME]",
   "git_source": null

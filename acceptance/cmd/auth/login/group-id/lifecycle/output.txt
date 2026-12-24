@@ -1,7 +1,7 @@
 
 === Group login combines resources and scopes
 
->>> [CLI] auth login --host [DATABRICKS_URL] --profile group-a --group-id  42  --resource https://resource.test/mcp --scopes ai-gateway,identity
+>>> [CLI] auth login --host "[DATABRICKS_URL]" --profile group-a --group-id ' 42 ' --resource https://resource.test/mcp --scopes ai-gateway,identity
 Profile group-a was successfully saved
 
 >>> [CLI] auth login --profile group-a
@@ -13,10 +13,10 @@ Profile group-a was successfully saved
 
 === Separate profiles on one host retain their own principals
 
->>> [CLI] auth login --host [DATABRICKS_URL] --profile user
+>>> [CLI] auth login --host "[DATABRICKS_URL]" --profile user
 Profile user was successfully saved
 
->>> [CLI] auth login --host [DATABRICKS_URL] --profile group-b --group-id 84
+>>> [CLI] auth login --host "[DATABRICKS_URL]" --profile group-b --group-id 84
 Profile group-b was successfully saved
 
 >>> [CLI] auth token --profile group-a -o text
@@ -59,7 +59,7 @@ Error: authorize: access_denied: Cannot assume group denied-group
 >>> [CLI] auth token --profile group-a -o text
 oauth-assumed-group:42
 
->>> print_requests.py --get //v1/authorize //v1/token
+>>> print_requests.py --get //v1/authorize //v1/token | jq -c '{method, path, assume_group: .q.assume_group}'
 {"method":"GET","path":"/oidc/v1/authorize","assume_group":"denied-group"}
 
 === Switch the group in one profile, then clear it
@@ -89,12 +89,12 @@ oauth-assumed-group:84
 
 === PAT conversion does not restore a group on browser login
 
->>> [CLI] auth login --host [DATABRICKS_URL] --profile converted --group-id 42
+>>> [CLI] auth login --host "[DATABRICKS_URL]" --profile converted --group-id 42
 Profile converted was successfully saved
 
->>> [CLI] configure --token --host https://workspace.test --profile converted
+>>> [CLI] configure --token --host https://workspace.test --profile converted <<< "pat-token"
 
->>> [CLI] auth describe --profile converted -o json
+>>> [CLI] auth describe --profile converted -o json | jq -c '{status, auth_type: .details.auth_type}' | contains.py '"auth_type":"pat"'
 {"status":"success","auth_type":"pat"}
 
 >>> [CLI] auth login --profile converted
@@ -112,9 +112,9 @@ oauth-token
 >>> [CLI] auth login --profile converted --group-id 42
 Profile converted was successfully saved
 
->>> [CLI] configure --token --host https://workspace.test --profile converted
+>>> [CLI] configure --token --host https://workspace.test --profile converted <<< "pat-token"
 
->>> [CLI] auth describe --profile converted -o json
+>>> [CLI] auth describe --profile converted -o json | jq -c '{status, auth_type: .details.auth_type}' | contains.py '"auth_type":"pat"'
 {"status":"success","auth_type":"pat"}
 
 >>> [CLI] auth login --profile converted --use-device-code

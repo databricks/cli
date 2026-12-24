@@ -1,0 +1,8 @@
+create_version
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry create-comment forecast 1 "Ready for review"
+trace musterr $CLI model-registry create-comment forecast 2 "Missing version"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

@@ -15,7 +15,7 @@ trace $CLI bundle plan
 
 title "Clear an explicit pause status added in the workspace"
 AGENT=$(read_id.py agent1)
-MSYS_NO_PATHCONV=1 trace $CLI api patch "/api/zero-ops/v1/agents/$AGENT?update_mask=pause_status" --json '{"pause_status":"UNPAUSED"}' | jq .pause_status
+trace MSYS_NO_PATHCONV=1 $CLI api patch "/api/zero-ops/v1/agents/$AGENT?update_mask=pause_status" --json '{"pause_status":"UNPAUSED"}' | jq .pause_status
 trace $CLI bundle plan
 trace $CLI bundle deploy
 trace get_agent "$AGENT" | jq 'has("pause_status")'

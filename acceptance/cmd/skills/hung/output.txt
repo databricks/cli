@@ -1,9 +1,9 @@
 
 === With a warm cache inside the freshness window no request is made
 
->>> python3 [TESTROOT]/cmd/skills/hung/timed.py 1 [CLI] skills list
+>>> python3 [TESTROOT]/cmd/skills/hung/timed.py 1 [CLI] skills list > LOG.warm
 
->>> grep -c connection hang.log
+>>> grep -c connection hang.log || true
 0
 
 === With a warm cache outside the window and a server that never answers, the cached copy is served within the budget
@@ -21,6 +21,6 @@ finished within 3.0s: True
 
 === With no cache and a server that never answers, the command stops waiting within the budget and names the cause
 
->>> python3 [TESTROOT]/cmd/skills/hung/timed.py 3 [CLI] skills list
+>>> musterr python3 [TESTROOT]/cmd/skills/hung/timed.py 3 [CLI] skills list
 Error: cannot get the skills: live source timed out after 1.5s: skills source unreachable: Get "http://127.0.0.1:[PORT]/v1.0.0/manifest.json": timed out after 1.5s (there is no cached or bundled copy to use instead)
 finished within 3.0s: True

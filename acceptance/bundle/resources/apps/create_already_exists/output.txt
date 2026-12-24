@@ -1,5 +1,5 @@
 
->>> [CLI] apps create test-app-already-exists
+>>> [CLI] apps create test-app-already-exists | tee app.json.tmp
 {
   "active_deployment": {
     "deployment_id": "[APP_DEPLOYMENT_ID]",

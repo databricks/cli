@@ -10,7 +10,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml folder-one folder-two
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 Warning: dashboard "my_dashboard" has been modified remotely
   at resources.dashboards.my_dashboard
   in databricks.yml:12:7
@@ -40,7 +40,7 @@ To overwrite the remote changes with your local version, use --force.
 The remote modifications will be lost.
 
 
->>> [CLI] lakeview get [FIRST_DASHBOARD_ID]
+>>> [CLI] lakeview get "[FIRST_DASHBOARD_ID]" | dashboard_fields
 {
   "lifecycle_state": "ACTIVE",
   "pages": [
@@ -64,9 +64,9 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml folder-two folder-three
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 
->>> [CLI] lakeview get [SECOND_DASHBOARD_ID]
+>>> [CLI] lakeview get "[SECOND_DASHBOARD_ID]" | dashboard_fields
 {
   "lifecycle_state": "ACTIVE",
   "pages": [
@@ -84,7 +84,7 @@ Recreated dashboards.my_dashboard
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
->>> [CLI] lakeview get [SECOND_DASHBOARD_ID]
+>>> [CLI] lakeview get "[SECOND_DASHBOARD_ID]" | jq '{lifecycle_state}'
 {
   "lifecycle_state": "TRASHED"
 }

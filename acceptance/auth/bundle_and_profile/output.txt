@@ -1,22 +1,22 @@
 
 === Inside the bundle, no flags
 
->>> [CLI] current-user me
+>>> [CLI] current-user me | jq .userName
 "[USERNAME]"
 
 === Inside the bundle, target flags
 
->>> [CLI] current-user me -t dev
+>>> [CLI] current-user me -t dev | jq .userName
 "[USERNAME]"
 
 === Inside the bundle, target and matching profile
 
->>> [CLI] current-user me -t dev -p DEFAULT
+>>> [CLI] current-user me -t dev -p DEFAULT | jq .userName
 "[USERNAME]"
 
 === Inside the bundle, profile flag not matching bundle host. Should use profile from the flag and not the bundle.
 
->>> musterr [CLI] current-user me -p profile_name
+>>> musterr [CLI] current-user me -p profile_name | jq .userName
 Warn: [hostmetadata] failed to fetch host metadata for https://non.existing.subdomain.databricks.test, will skip for 1m0s
 Error: Get "https://non.existing.subdomain.databricks.test/api/2.0/preview/scim/v2/Me": (redacted)
 
@@ -28,12 +28,12 @@ Error: cannot resolve bundle auth configuration: the host in the profile (https:
 
 === Inside the bundle, host env var set to non.existing.subdomain.databricks.test, no flags
 
->>> [CLI] current-user me
+>>> [CLI] current-user me | gron.py | grep userName
 json.userName = "[USERNAME]";
 
 === Outside the bundle, the same host env var is used
 
->>> musterr [CLI] current-user me
+>>> withdir .. musterr [CLI] current-user me
 Error: Get "https://non.existing.subdomain.databricks.test/api/2.0/preview/scim/v2/Me": (redacted)
 
 === Bundle commands with host env var set to non.existing.subdomain.databricks.test, no flags
@@ -124,10 +124,10 @@ Found 1 error
 
 === Outside the bundle, no flags
 
->>> [CLI] current-user me
+>>> [CLI] current-user me | jq .userName
 "[USERNAME]"
 
 === Outside the bundle, profile flag
 
->>> [CLI] current-user me -p profile_name
+>>> [CLI] current-user me -p profile_name | jq .userName
 "[USERNAME]"

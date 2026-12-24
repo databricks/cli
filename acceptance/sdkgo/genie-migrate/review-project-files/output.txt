@@ -1,5 +1,5 @@
 
->>> [CLI] genie-migrate review-project-files projects/[SALES_ID] --json {"names":["projects/[SALES_ID]/files/[SALES_FILE_ID]"]}
+>>> [CLI] genie-migrate review-project-files "projects/[SALES_ID]" --json "{"names":["projects/[SALES_ID]/files/[SALES_FILE_ID]"]}"
 {
   "project_files": [
     {
@@ -15,7 +15,8 @@
   ]
 }
 
->>> musterr [CLI] genie-migrate review-project-files projects/[SALES_ID] --json {"names":["projects/[SALES_ID]/files/[ORDERS_FILE_ID]"]}
+>>> musterr [CLI] genie-migrate review-project-files "projects/[SALES_ID]" \
+    --json "{\"names\":[\"projects/[SALES_ID]/files/[ORDERS_FILE_ID]\"]}"
 Error: Unexpected status for projects/[SALES_ID]/files/[ORDERS_FILE_ID]
 
 === Recorded requests

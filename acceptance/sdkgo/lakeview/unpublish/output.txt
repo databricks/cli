@@ -1,10 +1,10 @@
 
->>> [CLI] lakeview unpublish [SALES_ID]
+>>> [CLI] lakeview unpublish "[SALES_ID]"
 
->>> musterr [CLI] lakeview get-published [SALES_ID]
+>>> musterr [CLI] lakeview get-published "[SALES_ID]"
 Error: Unable to find published dashboard [[SALES_ID]]
 
->>> [CLI] lakeview get-schedule [SALES_ID] [DAILY_ID]
+>>> [CLI] lakeview get-schedule "[SALES_ID]" "[DAILY_ID]" | schedule_fields
 {
   "pause_status": "PAUSED"
 }

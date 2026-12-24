@@ -1,7 +1,7 @@
 
 === a run that finishes FAILED fails the deploy
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Bundle "job-runs-failed-run" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created jobs.my_job
@@ -20,7 +20,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
 >>> read_id.py my_run
 [MY_RUN_ID]
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | jq '.plan["resources.job_runs.my_run"]'
 {
   "depends_on": [
     {
@@ -60,7 +60,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
 
 === so a redeploy runs the job again, and fails again
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Output from job_runs.my_run: id=[MY_RUN_ID_2]: Run URL: [RUN_URL]
 Error: cannot recreate resources.job_runs.my_run: waiting after creating id=[MY_RUN_ID_2]: run did not succeed: FAILED: Task main failed with message: Workload failed, see run output for details.

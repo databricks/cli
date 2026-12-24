@@ -43,5 +43,5 @@ trace $CLI bundle deploy
 title "Removing the imported subscription clears the receivers"
 mv .databricks/without-notifications.yml databricks.yml
 trace $CLI bundle deploy
-MSYS_NO_PATHCONV=1 trace $CLI api get "$agent/notificationSubscription" | jq -e '.event_subscriptions | length == 0'
+trace MSYS_NO_PATHCONV=1 $CLI api get "$agent/notificationSubscription" | jq -e '.event_subscriptions | length == 0'
 trace $CLI bundle plan

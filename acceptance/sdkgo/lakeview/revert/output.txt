@@ -1,5 +1,5 @@
 
->>> [CLI] lakeview revert [SALES_ID] --json {"etag":"80611981"}
+>>> [CLI] lakeview revert "[SALES_ID]" --json "{\"etag\":\"80611981\"}"
 {
   "dashboard": {
     "create_time": "[TIMESTAMP]",
@@ -17,7 +17,7 @@
 
 === The previous draft etag is stale
 
->>> musterr [CLI] lakeview revert [SALES_ID] --json {"etag":"80611981"}
+>>> musterr [CLI] lakeview revert "[SALES_ID]" --json "{\"etag\":\"80611981\"}"
 Error: The draft has been modified
 
 === Recorded requests
