@@ -112,9 +112,10 @@ func (e *workspaceClientError) Unwrap() error { return e.err }
 // the text diagnostic already showed, so JSON consumers get an error on stdout.
 // It reads cmd.Context() because MustWorkspaceClient puts the diagnostics there.
 // The diagnostics also include a failure to resolve the bundle's auth
-// configuration (an unknown profile, several matching profiles). That step does
-// no network I/O, so those are also permanent config errors, as an unknown
-// --profile is in renderWorkspaceClientError.
+// configuration (an unknown profile, several matching profiles). Its one network
+// call, the host metadata fetch, logs a warning instead of failing, so those are
+// also permanent config errors, as an unknown --profile is in
+// renderWorkspaceClientError.
 // Other errors and text mode return err unchanged.
 func renderBundleDiagnosticsError(cmd *cobra.Command, err error) error {
 	if !errors.Is(err, root.ErrAlreadyPrinted) || root.OutputType(cmd) != flags.OutputJSON {
