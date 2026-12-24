@@ -1,0 +1,2 @@
+
+>>> musterr [CLI] bundle deploy &> out.deploy.txt

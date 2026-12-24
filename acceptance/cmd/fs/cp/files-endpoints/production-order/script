@@ -1,5 +1,5 @@
 title "The workspace lists presigned URLs, Files API 3.0 and Files API 2.0, as production does"
-MSYS_NO_PATHCONV=1 trace $CLI api post /__testserver/files/endpoints --json '{"endpoints": ["IO_OFFLOAD", "FILES_API_3.0", "FILES_API_2.0"]}' > /dev/null
+trace MSYS_NO_PATHCONV=1 $CLI api post /__testserver/files/endpoints --json '{"endpoints": ["IO_OFFLOAD", "FILES_API_3.0", "FILES_API_2.0"]}' > /dev/null
 transfers
 
 title "When the upload can't start on presigned URLs, it moves on to Files API 3.0"

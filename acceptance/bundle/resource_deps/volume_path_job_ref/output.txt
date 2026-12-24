@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | nostamp | jq '.resources.jobs, .resources.volumes'
 {
   "foo": {
     "deployment": {
@@ -44,4 +44,6 @@
   }
 }
 
->>> print_requests.py --nostamp //jobs
+>>> [CLI] bundle deploy &> out.deploy.txt
+
+>>> print_requests.py --nostamp //jobs > out.deploy.requests.json

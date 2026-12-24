@@ -1,7 +1,7 @@
 
 === a 64-character endpoint name: the text dry run notes the length rule
 
->>> [CLI] air serve --uc-model main.models.qwen --endpoint-name air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx --dry-run
+>>> [CLI] air serve --uc-model main.models.qwen --endpoint-name "air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" --dry-run
 Dry run: would serve the newest READY version of main.models.qwen on endpoint air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx. Without compute in the config:
   An endpoint that serves one version of main.models.qwen on the same kind of compute keeps its compute.
   A new endpoint, or one serving nothing, gets the default for the version's kind:
@@ -18,7 +18,7 @@ Dry run: configuration for endpoint "air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
 === a 64-character endpoint name: the JSON plan lists the note as a warning
 
->>> [CLI] air serve --uc-model main.models.qwen --endpoint-name air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx --dry-run -o json
+>>> [CLI] air serve --uc-model main.models.qwen --endpoint-name "air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" --dry-run -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -121,10 +121,10 @@ Dry run: configuration for endpoint "databricks-qwen" is valid; nothing was chan
 
 === an endpoint name with a space is refused in the dry run too
 
->>> [CLI] air serve --uc-model main.models.qwen --endpoint-name a b --dry-run
+>>> musterr [CLI] air serve --uc-model main.models.qwen --endpoint-name 'a b' --dry-run
 Error: the endpoint name "a b" has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name
 
 === a model name with ':' is refused, and the error says to pin the version
 
->>> [CLI] air serve --uc-model main.models.qwen:3 --endpoint-name qwen-chat --dry-run
+>>> musterr [CLI] air serve --uc-model main.models.qwen:3 --endpoint-name qwen-chat --dry-run
 Error: --uc-model can't have ':' in its model name, which Unity Catalog reserves: remove it, and to serve a version pin it with --model-version (or model_version) instead, got "main.models.qwen:3"

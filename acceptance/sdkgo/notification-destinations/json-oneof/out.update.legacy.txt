@@ -1,4 +1,1 @@
-
->>> musterr [CLI] notification-destinations update [UUID] --json {"config":{"email":{"addresses":["ops@example.test"]},
-                 "slack":{"url":"https://slack.test/alerts"}}}
 Error: Config must configure exactly one destination type, with the fields it requires.

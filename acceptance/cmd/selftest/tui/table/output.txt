@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] selftest tui table
+>>> ptytest --svg -- [CLI] selftest tui table <<'TAPE'
 --- snapshot: initial (100x20) ---
 col-01     col-02     col-03     col-04
 ─────────  ─────────  ─────────  ─────────

@@ -1,5 +1,5 @@
 
->>> [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"instructions": "Answer briefly."}, "update_mask": "instructions,"}
+>>> "[CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"instructions": "Answer briefly."}, "update_mask": "instructions,"}" 9>&2
 {
   "agent_artifact_path": "",
   "creation_time": "[TIMESTAMP]",

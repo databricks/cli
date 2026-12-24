@@ -40,7 +40,7 @@
   }
 ]
 
->>> [CLI] recipients list --data-recipient-global-metastore-id aws:us-east-1:[UUID][4]
+>>> [CLI] recipients list --data-recipient-global-metastore-id "aws:us-east-1:[UUID][4]"
 [
   {
     "authentication_type": "DATABRICKS",

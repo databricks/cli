@@ -1,10 +1,3 @@
-
->>> [CLI] account private-access replace pas-1 --json {
-        "account_id": "other-account",
-        "private_access_settings_id": "pas-2",
-        "private_access_settings_name": "pas",
-        "region": "us-west-2"
-    }
 Warning: unknown field: account_id
   in (inline):2:10
 

@@ -12,7 +12,7 @@
 
 === replace with --json
 
->>> [CLI] account private-access replace pas-1 --json {"private_access_settings_name": "pas", "region": "us-west-2", "private_access_level": "ENDPOINT", "allowed_vpc_endpoint_ids": ["vpce-1", "vpce-2"]}
+>>> [CLI] account private-access replace pas-1 --json '{"private_access_settings_name": "pas", "region": "us-west-2", "private_access_level": "ENDPOINT", "allowed_vpc_endpoint_ids": ["vpce-1", "vpce-2"]}'
 {
   "account_id": "abc-123",
   "private_access_level": "ENDPOINT",
@@ -23,9 +23,18 @@
 
 === --json names a different account and private access settings ID
 
+>>> [CLI] account private-access replace pas-1 --json \
+    '{
+        "account_id": "other-account",
+        "private_access_settings_id": "pas-2",
+        "private_access_settings_name": "pas",
+        "region": "us-west-2"
+    }' \
+    &> out.account.[SDK].txt
+
 === an unknown field in --json warns
 
->>> [CLI] account private-access replace pas-1 --json {"private_access_settings_name": "pas", "region": "us-west-2", "not_a_field": true}
+>>> [CLI] account private-access replace pas-1 --json '{"private_access_settings_name": "pas", "region": "us-west-2", "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:65
 
@@ -43,3 +52,5 @@ Warning: unknown field: not_a_field
 Error: Private access settings missing does not exist.
 
 === Recorded requests
+
+>>> print_requests.py --get //accounts/ &> out.requests.[SDK].txt

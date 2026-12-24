@@ -1,8 +1,3 @@
-
->>> [CLI] account budgets update budget-1 --json {
-        "budget_id": "budget-2",
-        "budget": {"account_id": "other-account", "display_name": "renamed"}
-    }
 Warning: unknown field: budget_id
   in (inline):2:10
 

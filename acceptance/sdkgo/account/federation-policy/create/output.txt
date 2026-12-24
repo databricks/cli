@@ -1,5 +1,5 @@
 
->>> [CLI] account federation-policy create --policy-id policy-1 --description desc --json {"oidc_policy": {"issuer": "https://issuer.example.test", "audiences": ["databricks"], "subject_claim": "sub"}}
+>>> [CLI] account federation-policy create --policy-id policy-1 --description desc --json '{"oidc_policy": {"issuer": "https://issuer.example.test", "audiences": ["databricks"], "subject_claim": "sub"}}'
 {
   "create_time": "[TIMESTAMP]",
   "description": "desc",

@@ -1,0 +1,34 @@
+bundle:
+  name: written-zero
+
+variables:
+  zero:
+    default: 0
+  seven:
+    default: 7
+
+resources:
+  jobs:
+    absent:
+      name: absent
+    three:
+      name: three
+      max_concurrent_runs: 3
+    zero:
+      name: zero
+      max_concurrent_runs: 0
+    zero_from_variable:
+      name: zero_from_variable
+      max_concurrent_runs: ${var.zero}
+    seven_from_variable:
+      name: seven_from_variable
+      max_concurrent_runs: ${var.seven}
+
+targets:
+  no_preset:
+    default: true
+  preset:
+    presets:
+      jobs_max_concurrent_runs: 5
+  development:
+    mode: development

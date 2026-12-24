@@ -1,5 +1,3 @@
-
->>> [CLI] account budgets create --json {"budget": {"account_id": "other-account", "display_name": "monthly"}}
 {
   "budget": {
     "account_id": "abc-123",

@@ -14,8 +14,8 @@ DESCRIBE_ID=$($CLI pipelines create --json @describe-pipeline.json 2> LOG.create
 add_repl $DESCRIBE_ID DESCRIBE_PIPELINE_ID
 trace $CLI pipelines describe $DESCRIBE_ID
 trace $CLI pipelines describe $DESCRIBE_ID --output json
-musterr trace $CLI pipelines describe 00000000-0000-4000-8000-000000000000
+trace musterr $CLI pipelines describe 00000000-0000-4000-8000-000000000000
 trace print_requests.py //api/2.0/pipelines/$DESCRIBE_ID --get
 
 title "describe still prints the summary when the workspace ID can't be resolved"
-(export DATABRICKS_WORKSPACE_ID=none; trace $CLI pipelines describe $DESCRIBE_ID)
+trace DATABRICKS_WORKSPACE_ID=none $CLI pipelines describe $DESCRIBE_ID
