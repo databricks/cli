@@ -1398,25 +1398,107 @@ func TestLookupReferencePreDeploy_UnknownField(t *testing.T) {
 	assert.Equal(t, err, checkReference(b.Adapters, map[string]bool{jobRunKey: true}, ref))
 }
 
-func TestDropsStarted(t *testing.T) {
-	started, stopped := true, false
-	for _, tt := range []struct {
-		name string
-		path string
-		ch   deployplan.ChangeDesc
-		want bool
+func TestShouldSkipNormalized(t *testing.T) {
+	slashPat, err := structpath.ParsePattern("storage_root")
+	require.NoError(t, err)
+	casePat, err := structpath.ParsePattern("channel")
+	require.NoError(t, err)
+	bothPat, err := structpath.ParsePattern("weird")
+	require.NoError(t, err)
+
+	cfg := &dresources.ResourceLifecycleConfig{
+		NormalizeSlash: []dresources.FieldRule{{Field: slashPat, Reason: "slash"}, {Field: bothPat, Reason: "slash"}},
+		NormalizeCase:  []dresources.FieldRule{{Field: casePat, Reason: "case"}, {Field: bothPat, Reason: "case"}},
+	}
+
+	tests := []struct {
+		name       string
+		path       string
+		newVal     any
+		remoteVal  any
+		wantReason string
+		wantSkip   bool
 	}{
-		{"started omitted", "lifecycle.started", deployplan.ChangeDesc{Old: false}, true},
-		{"started set to false", "lifecycle.started", deployplan.ChangeDesc{Old: true, New: false}, false},
-		{"started newly set", "lifecycle.started", deployplan.ChangeDesc{New: true}, false},
-		{"lifecycle omitted", "lifecycle", deployplan.ChangeDesc{Old: dresources.StateLifecycle{Started: &stopped}}, true},
-		{"lifecycle emptied", "lifecycle", deployplan.ChangeDesc{Old: &dresources.StateLifecycle{Started: &started}, New: &dresources.StateLifecycle{}}, true},
-		{"lifecycle set to stopped", "lifecycle", deployplan.ChangeDesc{Old: dresources.StateLifecycle{Started: &started}, New: dresources.StateLifecycle{Started: &stopped}}, false},
-		{"another lifecycle type", "lifecycle", deployplan.ChangeDesc{Old: &dresources.JobRunLifecycleState{}}, false},
-		{"another field", "description", deployplan.ChangeDesc{Old: "x"}, false},
-	} {
+		{
+			name:       "slash rule, slash-only diff",
+			path:       "storage_root",
+			newVal:     "s3://b/x/",
+			remoteVal:  "s3://b/x",
+			wantReason: "slash",
+			wantSkip:   true,
+		},
+		{
+			name:       "slash rule stays case-sensitive",
+			path:       "storage_root",
+			newVal:     "s3://b/X",
+			remoteVal:  "s3://b/x",
+			wantReason: "",
+			wantSkip:   false,
+		},
+		{
+			name:       "case rule, case-only diff",
+			path:       "channel",
+			newVal:     "current",
+			remoteVal:  "CURRENT",
+			wantReason: "case",
+			wantSkip:   true,
+		},
+		{
+			name:       "case rule, genuine diff",
+			path:       "channel",
+			newVal:     "current",
+			remoteVal:  "preview",
+			wantReason: "",
+			wantSkip:   false,
+		},
+		{
+			name:       "both rules, slash-only diff",
+			path:       "weird",
+			newVal:     "Foo/",
+			remoteVal:  "Foo",
+			wantReason: "slash",
+			wantSkip:   true,
+		},
+		{
+			name:       "both rules, case-only diff",
+			path:       "weird",
+			newVal:     "PRO",
+			remoteVal:  "pro",
+			wantReason: "case",
+			wantSkip:   true,
+		},
+		{
+			name:       "both rules, slash and case diff",
+			path:       "weird",
+			newVal:     "Foo/",
+			remoteVal:  "foo",
+			wantReason: "case",
+			wantSkip:   true,
+		},
+		{
+			name:       "both rules, genuine diff",
+			path:       "weird",
+			newVal:     "foo",
+			remoteVal:  "bar",
+			wantReason: "",
+			wantSkip:   false,
+		},
+		{
+			name:       "non-string change",
+			path:       "channel",
+			newVal:     1,
+			remoteVal:  2,
+			wantReason: "",
+			wantSkip:   false,
+		},
+	}
+	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, dropsStarted(tt.path, &tt.ch))
+			path, err := structpath.ParsePath(tt.path)
+			require.NoError(t, err)
+			reason, ok := shouldSkipNormalized(cfg, path, &deployplan.ChangeDesc{New: tt.newVal, Remote: tt.remoteVal})
+			assert.Equal(t, tt.wantSkip, ok)
+			assert.Equal(t, tt.wantReason, reason)
 		})
 	}
 }
