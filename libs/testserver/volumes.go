@@ -202,15 +202,9 @@ func invalidName(field string) *Response {
 	return &response
 }
 
+// VolumesUpdate validates the request before it looks the volume up, as UC's UpdateVolume does.
 func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 	defer s.LockUnlock()()
-
-	existing, ok := s.Volumes[fullname]
-	if !ok {
-		return Response{
-			StatusCode: 404,
-		}
-	}
 
 	fields, errResponse := parseUCUpdate(req.Body, "UpdateVolume")
 	if errResponse != nil {
@@ -228,6 +222,13 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 
 	if errResponse := unreachableVolumeName("UpdateVolume", request.NewName); errResponse != nil {
 		return *errResponse
+	}
+
+	existing, ok := s.Volumes[fullname]
+	if !ok {
+		return Response{
+			StatusCode: 404,
+		}
 	}
 
 	applyUpdatedFields(&existing, request, fields)

@@ -3,6 +3,7 @@
 # are sent.
 
 create_main_default
+rm -f "$OUT_REQUESTS"
 
 # Resolved config the engine sees. Today every "" field is still present here; a
 # fix in the initialize phase would drop them, and this golden would show that.

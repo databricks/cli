@@ -209,6 +209,15 @@ func TestVolumesRejectMalformedNames(t *testing.T) {
 			},
 			wantMessage: `UpdateVolume name ".files"` + invalid,
 		},
+		{
+			// UC validates the request before it looks the volume up.
+			name: "rename a missing volume to a name that starts with a dot",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Volumes.Update(ctx, catalog.UpdateVolumeRequestContent{Name: "main.default.missing", NewName: ".files"})
+				return err
+			},
+			wantMessage: `UpdateVolume name ".files"` + invalid,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

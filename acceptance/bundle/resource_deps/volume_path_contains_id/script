@@ -4,6 +4,7 @@ cleanup() {
 }
 
 create_schema mycatalog myschema
+rm -f "$OUT_REQUESTS"
 trace $CLI bundle validate -o json | jq .resources
 trace $CLI bundle plan
 $CLI bundle plan -o json | nostamp > out.plan.json

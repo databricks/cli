@@ -101,14 +101,6 @@
   "path": "/api/2.1/unity-catalog/schemas",
   "body": {
     "catalog_name": "main",
-    "name": "default"
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.1/unity-catalog/schemas",
-  "body": {
-    "catalog_name": "main",
     "name": "test-schema"
   }
 }

@@ -1,5 +1,6 @@
 create_schema main myschema
 create_schema main mynewschema
+rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
 
 trace print_requests.py //unity
