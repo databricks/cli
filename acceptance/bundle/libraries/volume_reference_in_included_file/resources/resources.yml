@@ -1,0 +1,43 @@
+# Library paths built on a resource reference name a remote file, so they are
+# left for the reference to resolve, not made relative to this file.
+resources:
+  volumes:
+    v:
+      catalog_name: main
+      schema_name: s
+      name: vol
+  jobs:
+    job:
+      name: job
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+      tasks:
+        - task_key: lib
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
+            num_workers: 1
+          spark_jar_task:
+            main_class_name: Main
+          libraries:
+            - jar: ${resources.volumes.v.volume_path}/lib.jar
+        - task_key: train
+          environment_key: default
+          ai_runtime_task:
+            experiment: my-experiment
+            code_source_path: ${resources.volumes.v.volume_path}/code.tgz
+            deployments:
+              - command_path: /Workspace/command.sh
+                compute:
+                  accelerator_type: GPU_1xA10
+                  accelerator_count: 1
+  clusters:
+    cluster:
+      cluster_name: cluster
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+      libraries:
+        - whl: ${resources.volumes.v.volume_path}/pkg.whl

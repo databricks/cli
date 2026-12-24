@@ -20,8 +20,9 @@ func TestVisitClusterLibrariesPaths(t *testing.T) {
 						// Visited where it is defined. Deploying a cluster with such a library
 						// still panics in libraries.ExpandGlobReferences, as before this visitor.
 						dyn.V("${resources.clusters.cluster1.libraries[0]}"),
-						// Left for validation to report.
+						// Not local paths: left unchanged.
 						dyn.V(map[string]dyn.Value{"whl": dyn.V("")}),
+						dyn.V(map[string]dyn.Value{"whl": dyn.V("${resources.volumes.v.volume_path}/pkg.whl")}),
 					}),
 				}),
 			}),

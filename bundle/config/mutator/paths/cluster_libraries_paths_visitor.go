@@ -19,7 +19,7 @@ func VisitClusterLibrariesPaths(value dyn.Value, fn VisitFunc) (dyn.Value, error
 		var err error
 		for _, key := range []string{"whl", "jar"} {
 			library, err = mapUnlessReference(library, p, dyn.NewPath(dyn.Key(key)), func(lp dyn.Path, v dyn.Value) (dyn.Value, error) {
-				if s, ok := v.AsString(); ok && isEmpty(s) {
+				if s, ok := v.AsString(); ok && isNotLocalLibraryPath(s) {
 					return v, nil
 				}
 				return fn(lp, TranslateModeLocalRelative, v)

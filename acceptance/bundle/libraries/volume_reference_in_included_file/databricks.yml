@@ -1,0 +1,5 @@
+bundle:
+  name: volume_reference_in_included_file
+
+include:
+  - resources/*.yml

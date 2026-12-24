@@ -15,8 +15,12 @@ func noSkipRewrite(string) bool {
 	return false
 }
 
-func isEmpty(s string) bool {
-	return s == ""
+// isNotLocalLibraryPath reports values of a library field that are not a local path:
+// an empty value, or one built on a resource reference such as
+// "${resources.volumes.v.volume_path}/code.tgz". Other variables are resolved
+// before paths are normalized, so a reference left here names a remote object.
+func isNotLocalLibraryPath(s string) bool {
+	return s == "" || dynvar.ContainsVariableReference(s)
 }
 
 func jobTaskRewritePatterns(base dyn.Pattern) []jobRewritePattern {
