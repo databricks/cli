@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"slices"
 	"syscall"
@@ -74,7 +75,8 @@ type publicReadRetrier struct {
 }
 
 func (t publicReadRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	// A body is used up by the first attempt, so only requests without one are sent again.
+	if (r.Method != http.MethodGet && r.Method != http.MethodHead) || (r.Body != nil && r.Body != http.NoBody) {
 		return t.base.RoundTrip(r)
 	}
 	ctx := r.Context()
@@ -123,6 +125,11 @@ func (t publicReadRetrier) attempt(r *http.Request) (*http.Response, error, erro
 	}
 	original.Close()
 	resp.Body = io.NopCloser(bytes.NewReader(body))
+	// A server that says when to come back is not retried on the fixed pauses, which would land
+	// inside the outage it announced.
+	if retried && resp.Header.Get("Retry-After") != "" {
+		return resp, nil, nil
+	}
 	if retried {
 		return resp, nil, fmt.Errorf("%d %s from %s %s", resp.StatusCode, http.StatusText(resp.StatusCode), r.Method, r.URL.Path)
 	}
@@ -130,7 +137,11 @@ func (t publicReadRetrier) attempt(r *http.Request) (*http.Response, error, erro
 }
 
 // isReset reports whether err says the connection was reset or closed before the answer came,
-// which a new connection likely gets past.
+// which a new connection likely gets past. A reset while connecting is left alone: a firewall that
+// blocks the host resets every attempt the same way.
 func isReset(err error) bool {
+	if opErr, ok := errors.AsType[*net.OpError](err); ok && opErr.Op == "dial" {
+		return false
+	}
 	return errors.Is(err, syscall.ECONNRESET) || IsClosedConnection(err)
 }

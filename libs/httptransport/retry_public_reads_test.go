@@ -112,6 +112,8 @@ func TestRetryPublicReadsLeavesRefusedConnections(t *testing.T) {
 }
 
 func TestRetryPublicReadsStopsBeforeTheDeadline(t *testing.T) {
+	// The real pauses: an interval override in the environment would let the retry fit.
+	t.Setenv(retry.IntervalMsVariable, "")
 	// No interval override: the first pause is 1s, longer than the time left.
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
@@ -174,6 +176,8 @@ func TestRetryPublicReadsLeavesCutBodiesOfOtherStatuses(t *testing.T) {
 }
 
 func TestRetryPublicReadsStopsBeforeCancelAt(t *testing.T) {
+	// The real pauses: an interval override in the environment would let the retry fit.
+	t.Setenv(retry.IntervalMsVariable, "")
 	ctx := WithCancelAt(t.Context(), func() (time.Time, bool) { return time.Now().Add(500 * time.Millisecond), true })
 	rt, received := scriptedTransport(t, statuses(503, 200)...)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://example.com/manifest.json", nil)
@@ -211,4 +215,41 @@ func TestRetryPublicReadsStreamsBodiesOverTheCallersCap(t *testing.T) {
 		assert.Equal(t, sr.status, resp.StatusCode)
 		assert.Len(t, *received, 1)
 	}
+}
+
+func TestRetryPublicReadsLeavesAnswersWithRetryAfter(t *testing.T) {
+	rt, received := scriptedTransport(t, scriptedResponse{status: http.StatusServiceUnavailable}, scriptedResponse{status: http.StatusOK})
+	wrapped := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		resp, err := rt.RoundTrip(r)
+		if err == nil && resp.StatusCode == http.StatusServiceUnavailable {
+			resp.Header.Set("Retry-After", "30")
+		}
+		return resp, err
+	})
+	got, _, err := sendPublicRead(t, wrapped, http.MethodGet)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusServiceUnavailable, got)
+	assert.Len(t, *received, 1)
+}
+
+func TestRetryPublicReadsLeavesResetsWhileConnecting(t *testing.T) {
+	calls := 0
+	rt := roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNRESET}
+	})
+	_, _, err := sendPublicRead(t, rt, http.MethodGet)
+	assert.ErrorIs(t, err, syscall.ECONNRESET)
+	assert.Equal(t, 1, calls)
+}
+
+func TestRetryPublicReadsLeavesRequestsWithABody(t *testing.T) {
+	rt, received := scriptedTransport(t, statuses(503, 200)...)
+	req, err := http.NewRequestWithContext(env.Set(t.Context(), retry.IntervalMsVariable, "1"), http.MethodGet, "https://example.com/x", strings.NewReader("q"))
+	require.NoError(t, err)
+	resp, err := RetryPublicReads(rt, maxBufferedBody).RoundTrip(req)
+	require.NoError(t, err)
+	resp.Body.Close()
+	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+	assert.Len(t, *received, 1)
 }
