@@ -50,8 +50,8 @@ func DetectDependencyCycle(plan *deployplan.Plan) *dagrun.CycleError {
 // reading the workspace and without changing configRoot or db, for the checks that validate runs
 // before deploy uploads anything (DetectDependencyCycle, FindUnknownReferenceFields). It returns
 // nil when the plan cannot be built; the plan reports those errors. It does not build the new state,
-// so it does not see the errors of unescaping, redacting or serializing it, which a config that
-// loads does not have.
+// so the checks also run on a config whose state the plan cannot serialize, such as one with a
+// non-finite float (unescaping and redacting it cannot fail).
 func PlanOffline(ctx context.Context, configRoot *config.Root, db *dstate.Database) *deployplan.Plan {
 	// makePlan reads each resource back by its key's string form and panics on a key that does
 	// not survive it; leave such configs to the plan.
