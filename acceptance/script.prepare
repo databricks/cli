@@ -158,9 +158,10 @@ add_repl() {
 }
 
 # On Windows $PWD is the MSYS form of the test directory (/tmp/...), not $TEST_TMP_DIR, and
-# trace headers show it as written ("PATH=$PWD/bin").
+# trace headers show it as written ("PATH=$PWD/bin"). MSYS2_ARG_CONV_EXCL keeps add_repl's path
+# conversion from turning that argument back into the Windows form.
 if [[ "$PWD" != "$TEST_TMP_DIR" ]]; then
-    add_repl "$PWD" TEST_TMP_DIR
+    MSYS2_ARG_CONV_EXCL="$PWD" add_repl "$PWD" TEST_TMP_DIR
 fi
 
 # setup_custom_host sets CUSTOM_HOST to the test server reached as localhost
