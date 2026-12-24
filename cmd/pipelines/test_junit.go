@@ -12,7 +12,9 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/exitcode"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 )
 
@@ -190,13 +192,15 @@ func (r *testReport) failed(ctx context.Context, err error) error {
 
 // printWriteError prints a report write error next to a failure that the command already printed, so that the
 // command exits with the lower of their codes, as for joined failures. With logged error diagnostics it is logged as
-// one of them; otherwise the printed failure exits 1, the lowest code there is.
+// one of them; otherwise it is only printed, and the printed failure exits 1, the lowest code there is.
 func printWriteError(ctx context.Context, err error) {
 	if logdiag.IsSetup(ctx) && logdiag.HasError(ctx) {
 		logdiag.LogError(ctx, err)
 		return
 	}
-	cmdio.LogString(ctx, "Error: "+err.Error())
+	if renderErr := cmdio.RenderDiagnostics(ctx, diag.FromErr(err)); renderErr != nil {
+		log.Debugf(ctx, "cannot print the report write error: %s", renderErr)
+	}
 }
 
 // writeJUnitReport replaces the file at path with the report.
