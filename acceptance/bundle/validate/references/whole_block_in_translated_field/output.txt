@@ -8,5 +8,5 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -c '.plan["resources.jobs.other"].new_state.value.tasks[0].notebook_task'
 {"notebook_path":"/Workspace/Users/[USERNAME]/.bundle/whole-block-reference/default/files/notebook"}
