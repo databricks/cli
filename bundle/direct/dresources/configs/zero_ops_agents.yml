@@ -6,6 +6,8 @@ provided_id_fields:
 stable_output_fields:
   # The name agents/{zero_ops_agent_id} depends only on the immutable ID.
   - field: name
+  # Assigned by the backend at creation and kept on update.
+  - field: create_time
 
 ignore_remote_changes:
   # Bundles specify zero_ops_agent_id, never the full resource name.
