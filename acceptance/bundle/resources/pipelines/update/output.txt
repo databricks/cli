@@ -39,7 +39,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Fetch pipeline ID and verify remote state
 
->>> [CLI] pipelines get [MY_ID]
+>>> [CLI] pipelines get [MY_ID] | nostamp
 {
   "creator_user_name": "[USERNAME]",
   "effective_publishing_mode": "DEFAULT_PUBLISHING_MODE",

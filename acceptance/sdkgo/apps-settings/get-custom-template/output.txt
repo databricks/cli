@@ -1,0 +1,28 @@
+
+>>> [CLI] apps-settings get-custom-template "Team dashboard"
+{
+  "creator": "[USERNAME]",
+  "git_provider": "gitHub",
+  "git_repo": "https://git.example.test/team/apps",
+  "manifest": {
+    "name": "dashboard",
+    "version": 1
+  },
+  "name": "Team dashboard",
+  "path": "templates/dashboard"
+}
+
+>>> musterr [CLI] apps-settings get-custom-template missing
+Error: Resource apps.CustomTemplate not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //apps-settings
+{
+  "method": "GET",
+  "path": "/api/2.0/apps-settings/templates/Team dashboard"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps-settings/templates/missing"
+}

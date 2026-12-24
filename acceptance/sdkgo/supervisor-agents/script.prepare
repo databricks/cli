@@ -1,0 +1,26 @@
+EXAMPLE_JSON='{
+    "question": "How many orders shipped?",
+    "guidelines": ["Use the orders tool.", "Include the shipment date."]
+}'
+TOOL_JSON='{
+    "tool_type": "uc_function", "uc_function": {"name": "main.sales.orders"},
+    "description": "Look up orders."
+}'
+
+setup_agent() {
+    $CLI supervisor-agents create-supervisor-agent Sales --description 'Sales support' \
+        --instructions 'Route questions by topic.' > LOG.agent
+    AGENT=$(jq -r .name LOG.agent)
+}
+
+setup_example() {
+    setup_agent
+    $CLI supervisor-agents create-example "$AGENT" --json "$EXAMPLE_JSON" > LOG.example
+    EXAMPLE=$(jq -r .name LOG.example)
+}
+
+setup_tool() {
+    setup_agent
+    $CLI supervisor-agents create-tool "$AGENT" orders --json "$TOOL_JSON" > LOG.tool
+    TOOL=$(jq -r .name LOG.tool)
+}

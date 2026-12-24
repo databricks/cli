@@ -1,0 +1,10 @@
+$CLI database create-synced-database-table --json "$SYNCED_TABLE" > LOG.synced
+rm -f "$OUT_REQUESTS"
+
+trace $CLI database delete-synced-database-table main.public.items --purge-data
+
+title "Delete the same resource again"
+trace musterr $CLI database delete-synced-database-table main.public.items --purge-data
+
+title "Recorded requests"
+trace print_requests.py --get //database

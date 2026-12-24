@@ -1,0 +1,101 @@
+
+>>> [CLI] bundle deploy
+Bundle "recreate-remote-edit-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/recreate-remote-edit-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-remote-edit-[UNIQUE_NAME]/default/files...
+Created dashboards.my_dashboard
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A saved plan that recreates a dashboard edited before planning is refused
+
+>>> update_file.py databricks.yml folder-one folder-two
+
+>>> [CLI] bundle plan -o json > plan.json
+Warning: dashboard "my_dashboard" has been modified remotely
+  at resources.dashboards.my_dashboard
+  in databricks.yml:12:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> musterr [CLI] bundle deploy --plan plan.json --auto-approve
+Error: dashboard "my_dashboard" has been modified remotely
+  at resources.dashboards.my_dashboard
+  in databricks.yml:12:7
+
+This dashboard has been modified remotely since the last bundle deployment.
+These modifications are untracked and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> [CLI] lakeview get "[FIRST_DASHBOARD_ID]" | dashboard_fields
+{
+  "lifecycle_state": "ACTIVE",
+  "pages": [
+    "Edited in the UI"
+  ]
+}
+
+=== Accept the edit with --force: the dashboard is recreated under the new path
+
+>>> [CLI] bundle deploy --force --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-remote-edit-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following dashboards.
+This will result in changed IDs and permanent URLs of the dashboards that will be recreated:
+  recreate resources.dashboards.my_dashboard
+Recreated dashboards.my_dashboard
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
+
+=== A saved plan that recreates a dashboard edited after planning trashes the edit without --force
+
+>>> update_file.py databricks.yml folder-two folder-three
+
+>>> [CLI] bundle plan -o json > plan.json
+
+>>> [CLI] lakeview get "[SECOND_DASHBOARD_ID]" | dashboard_fields
+{
+  "lifecycle_state": "ACTIVE",
+  "pages": [
+    "Edited in the UI"
+  ]
+}
+
+>>> [CLI] bundle deploy --plan plan.json --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-remote-edit-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following dashboards.
+This will result in changed IDs and permanent URLs of the dashboards that will be recreated:
+  recreate resources.dashboards.my_dashboard
+Recreated dashboards.my_dashboard
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
+
+>>> [CLI] lakeview get "[SECOND_DASHBOARD_ID]" | jq '{lifecycle_state}'
+{
+  "lifecycle_state": "TRASHED"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.dashboards.my_dashboard
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/recreate-remote-edit-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

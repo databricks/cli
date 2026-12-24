@@ -17,10 +17,10 @@ ENDCFG
 
 title "DATABRICKS_HOST wins over the host of a profile from DATABRICKS_CONFIG_PROFILE"
 # The token endpoint rejects the request; the error shows the host it used.
-DATABRICKS_CONFIG_PROFILE=other-host DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" trace musterr $CLI auth token --experimental-all-auth-types 2>&1 | contains.py "host=$DATABRICKS_HOST_ORIG" '!host=https://other.test'
+trace DATABRICKS_CONFIG_PROFILE=other-host DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" musterr $CLI auth token --experimental-all-auth-types 2>&1 | contains.py "host=$DATABRICKS_HOST_ORIG" '!host=https://other.test'
 
 title "The account_id of a --profile wins over DATABRICKS_ACCOUNT_ID"
-DATABRICKS_ACCOUNT_ID=acc-env trace musterr $CLI auth token --profile m2m-account --experimental-all-auth-types 2>&1 | contains.py 'account_id=acc-profile' '!acc-env'
+trace DATABRICKS_ACCOUNT_ID=acc-env musterr $CLI auth token --profile m2m-account --experimental-all-auth-types 2>&1 | contains.py 'account_id=acc-profile' '!acc-env'
 
 title "The IDs in the query of DATABRICKS_HOST reach the chain"
-DATABRICKS_HOST="$DATABRICKS_HOST_ORIG/?o=900800&a=acc-host" DATABRICKS_CLIENT_ID=test-client-id DATABRICKS_CLIENT_SECRET=test-client-secret-value trace musterr $CLI auth token --experimental-all-auth-types 2>&1 | contains.py 'account_id=acc-host' 'workspace_id=900800'
+trace DATABRICKS_HOST="$DATABRICKS_HOST_ORIG/?o=900800&a=acc-host" DATABRICKS_CLIENT_ID=test-client-id DATABRICKS_CLIENT_SECRET=test-client-secret-value musterr $CLI auth token --experimental-all-auth-types 2>&1 | contains.py 'account_id=acc-host' 'workspace_id=900800'

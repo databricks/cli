@@ -437,16 +437,10 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 }
 
 func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
-	plan, err := b.DeploymentBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), &b.Config)
+	plan, err := b.DeploymentBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), &b.Config, b.Select)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return nil
-	}
-	if len(b.Select) > 0 {
-		if err := plan.FilterToSelected(ctx, b.Select); err != nil {
-			logdiag.LogError(ctx, err)
-			return nil
-		}
 	}
 	if err := plan.CheckReferencesToDeleted(); err != nil {
 		logdiag.LogError(ctx, err)

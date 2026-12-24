@@ -1,0 +1,5 @@
+POLICY='{
+  "tag_key": "region",
+  "description": "Sales region",
+  "values": [{"name": "east"}, {"name": "west"}]
+}'

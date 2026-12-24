@@ -1,0 +1,24 @@
+
+>>> [CLI] postgres get-cdf-status "projects/proj-1/branches/production/databases/appdb/cdf-configs/events/cdf-statuses/orders"
+{
+  "create_time": "[TIMESTAMP]",
+  "name": "projects/proj-1/branches/production/databases/appdb/cdf-configs/events/cdf-statuses/orders",
+  "postgres_table": "orders",
+  "state": "CDF_STATE_STREAMING",
+  "uc_table": "main.replica.orders"
+}
+
+>>> musterr [CLI] postgres get-cdf-status "projects/proj-1/branches/production/databases/appdb/cdf-configs/events/cdf-statuses/missing"
+Error: CDF status id not found [TraceId: [UUID]]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/appdb/cdf-configs/events/cdf-statuses/orders"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/appdb/cdf-configs/events/cdf-statuses/missing"
+}

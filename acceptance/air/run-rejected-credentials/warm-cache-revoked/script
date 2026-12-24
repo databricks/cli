@@ -1,0 +1,8 @@
+title "a revoked credential with a warm user-name cache is rejected credentials (json)"
+# The first dry-run warms the user-name cache; the Me call it makes is the only one.
+trace $CLI air run -f $TESTDIR/../valid.yaml --dry-run -o json > /dev/null
+# The revoked credential is first seen by config:validate (403, as the service
+# returns it) and then by the one Me probe that classifies it.
+fault.py "POST /api/2.0/ai-training/config:validate" 403 0 1 PERMISSION_DENIED
+fault.py "GET /api/2.0/preview/scim/v2/Me" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI air run -f $TESTDIR/../valid.yaml --dry-run -o json

@@ -1,0 +1,10 @@
+$CLI providers create supplier DATABRICKS --comment "Orders" > LOG.provider
+$CLI providers create partner TOKEN --recipient-profile-str "$PROFILE" \
+  > LOG.partner
+rm -f "$OUT_REQUESTS"
+
+trace $CLI providers list --max-results 1 -o json
+trace $CLI providers list --data-provider-global-metastore-id "$METASTORE_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //providers

@@ -1,5 +1,5 @@
 
->>> [CLI] cluster-policies list -o json
+>>> "[CLI] cluster-policies list -o json" 9>&2
 [
   {
     "name": "wrong-cluster-policy",

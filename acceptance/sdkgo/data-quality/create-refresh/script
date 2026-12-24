@@ -1,0 +1,19 @@
+create_table_monitor
+$CLI data-quality create-monitor --json "$SCHEMA_MONITOR" > LOG.schema
+rm -f "$OUT_REQUESTS"
+
+# KD-35 covers how the SDKs fill the object fields in the body.
+trace $CLI data-quality create-refresh table "$TABLE_ID"
+
+title "The body names a different object"
+trace $CLI data-quality create-refresh table "$TABLE_ID" \
+    --json '{"object_type": "schema", "object_id": "'$SCHEMA_ID'"}'
+
+title "A table without a monitor"
+trace musterr $CLI data-quality create-refresh table "$SCHEMA_ID"
+
+title "Only table monitors support refreshes"
+trace musterr $CLI data-quality create-refresh schema "$SCHEMA_ID"
+
+title "Recorded requests"
+trace print_requests.py --get //data-quality

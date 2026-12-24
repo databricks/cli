@@ -14,11 +14,13 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === ...classified remote_addition
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.clusters.my_cluster"].changes
+  | with_entries(select(.key | test("custom_tags")))'
 {
   "custom_tags": {
     "action": "skip",
     "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
     "remote": {
       "CostCenter": "from-policy"
     }

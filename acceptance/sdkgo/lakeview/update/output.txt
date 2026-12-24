@@ -1,5 +1,5 @@
 
->>> [CLI] lakeview update [DASHBOARD_A_ID] --json {"dashboard_id": "[DASHBOARD_B_ID]", "display_name": "renamed"}
+>>> [CLI] lakeview update [DASHBOARD_A_ID] --json "{\"dashboard_id\": \"[DASHBOARD_B_ID]\", \"display_name\": \"renamed\"}"
 {
   "create_time": "[TIMESTAMP]",
   "dashboard_id": "[DASHBOARD_A_ID]",
@@ -26,3 +26,5 @@
 }
 
 === Recorded requests
+
+>>> print_requests.py //lakeview &> out.requests.[SDK].txt

@@ -155,7 +155,8 @@
 
 === --page-token starts at a later page
 
->>> [CLI] pipelines list-graph-elements [UUID][0] [UUID][1] --page-size 2 --page-token 4
+>>> [CLI] pipelines list-graph-elements [UUID][0] [UUID][1] \
+    --page-size 2 --page-token 4
 [
   {
     "identifier": "orders_events",
@@ -185,7 +186,8 @@ Error: GRAPH_NOT_READY: The graph of update [UUID][2] is not available.
 
 === a pipeline that doesn't exist
 
->>> musterr [CLI] pipelines list-graph-elements [UUID][3] [UUID][1]
+>>> musterr [CLI] pipelines list-graph-elements \
+    [UUID][3] [UUID][1]
 Error: The specified pipeline [UUID][3] was not found.
 
 === Recorded requests

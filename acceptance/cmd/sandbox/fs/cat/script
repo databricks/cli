@@ -7,5 +7,5 @@ title "cat a file"
 trace $CLI sandbox fs cat $SANDBOX_ROOT/hello.txt
 
 title "cat a directory, then a missing path"
-musterr trace $CLI sandbox fs cat $SANDBOX_ROOT
-musterr trace $CLI sandbox fs cat $SANDBOX_ROOT/missing
+trace musterr $CLI sandbox fs cat $SANDBOX_ROOT
+trace musterr $CLI sandbox fs cat $SANDBOX_ROOT/missing

@@ -1,0 +1,69 @@
+
+>>> [CLI] data-quality create-refresh table "[UUID][0]"
+{
+  "object_id": "[UUID][0]",
+  "object_type": "table",
+  "refresh_id": 1,
+  "start_time_ms": [UNIX_TIME_MILLIS][0],
+  "state": "MONITOR_REFRESH_STATE_RUNNING",
+  "trigger": "MONITOR_REFRESH_TRIGGER_MANUAL"
+}
+
+=== The body names a different object
+
+>>> [CLI] data-quality create-refresh table "[UUID][0]" \
+    --json '{"object_type": "schema", "object_id": "'[UUID][1]'"}'
+{
+  "object_id": "[UUID][0]",
+  "object_type": "table",
+  "refresh_id": 2,
+  "start_time_ms": [UNIX_TIME_MILLIS][1],
+  "state": "MONITOR_REFRESH_STATE_RUNNING",
+  "trigger": "MONITOR_REFRESH_TRIGGER_MANUAL"
+}
+
+=== A table without a monitor
+
+>>> musterr [CLI] data-quality create-refresh table "[UUID][1]"
+Error: Resource dataquality.Monitor not found: table/[UUID][1]
+
+=== Only table monitors support refreshes
+
+>>> musterr [CLI] data-quality create-refresh schema "[UUID][1]"
+Error: Only table monitors support refreshes.
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-quality
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors/table/[UUID][0]/refreshes",
+  "body": {
+    "object_id": "",
+    "object_type": ""
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors/table/[UUID][0]/refreshes",
+  "body": {
+    "object_id": "[UUID][1]",
+    "object_type": "schema"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors/table/[UUID][1]/refreshes",
+  "body": {
+    "object_id": "",
+    "object_type": ""
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors/schema/[UUID][1]/refreshes",
+  "body": {
+    "object_id": "",
+    "object_type": ""
+  }
+}
