@@ -535,8 +535,16 @@ func TestRemoteAdditionAutoSparkVersionChangedByDeploy(t *testing.T) {
 		current string
 		action  deployplan.ActionType
 	}{
-		{name: "made automatic by this deploy", current: `{"spark_version": {"type": "fixed", "value": "15.4.x-scala2.12"}}`, action: deployplan.Update},
-		{name: "automatic before", current: auto, action: deployplan.Skip},
+		{
+			name:    "made automatic by this deploy",
+			current: `{"spark_version": {"type": "fixed", "value": "15.4.x-scala2.12"}}`,
+			action:  deployplan.Update,
+		},
+		{
+			name:    "automatic before",
+			current: auto,
+			action:  deployplan.Skip,
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			planned := func(string) (string, string, bool) { return auto, tt.current, true }
