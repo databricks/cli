@@ -187,6 +187,7 @@ func (f *inputFlagValue) String() string {
 func (f *inputFlagValue) Type() string {
 	return "string"
 }
+
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	var path, records, format inputFlagValue
 	cmd.Long = `Load JSON records into a Unity Catalog table with Zerobus, with no SQL
