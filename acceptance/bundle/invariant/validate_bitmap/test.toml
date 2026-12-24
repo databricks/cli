@@ -1,7 +1,3 @@
-# Planned and applied one resource at a time: the variants already run in parallel, and no_drift
-# keeps the default to cover parallel apply.
-Env.DATABRICKS_BUNDLE_ENGINE_PARALLELISM = "1"
-
 # Nothing is deployed, so the local test server is enough.
 Cloud = false
 

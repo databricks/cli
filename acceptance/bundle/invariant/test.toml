@@ -1,3 +1,5 @@
+# Suites plan and apply one resource at a time: their variants already run in parallel.
+Env.DATABRICKS_BUNDLE_ENGINE_PARALLELISM = "1"
 Fixtures.wheel = true
 Cloud = true
 Timeout = '10m'

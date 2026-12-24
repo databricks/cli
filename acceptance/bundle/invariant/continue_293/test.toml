@@ -1,7 +1,3 @@
-# Planned and applied one resource at a time: the variants already run in parallel, and no_drift
-# keeps the default to cover parallel apply.
-Env.DATABRICKS_BUNDLE_ENGINE_PARALLELISM = "1"
-
 Fixtures.cli_293 = true
 # Fault mode: a fault on a request of a pinned released CLI fails the test whatever this CLI does.
 FaultInjection = false

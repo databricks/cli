@@ -79,6 +79,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 	// The state DB records every write with DMS from here on (via the buffer InitializeOperationBuffer opened
 	// in the deploy phase), so the service mirrors the WAL. Writes go out on one background
 	// goroutine, off the apply path, and are drained below once every worker has finished recording.
+	log.Debugf(ctx, "Applying %d resources, %d at a time", len(plan.Plan), workers)
 	g.Run(workers, func(resourceKey string, failedDependency *string) bool {
 		ctx := nodeContext(ctx, resourceKey)
 		entry, err := plan.WriteLockEntry(resourceKey)

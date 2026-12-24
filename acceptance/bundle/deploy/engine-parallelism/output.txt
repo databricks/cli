@@ -1,22 +1,27 @@
 
 === One resource at a time: deploy still resolves references across resources
 
->>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 [CLI] bundle deploy
-Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Created jobs.a
-Created jobs.b
-Created jobs.upstream
-Files: 0 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 [CLI] bundle deploy --debug 2> deploy.log
+Planning 3 resources, 1 at a time
+Applying 3 resources, 1 at a time
 
 >>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
-=== A value that is not a positive integer is rejected
+=== A value that is not a positive integer is rejected by commands that plan, not by validate
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 [CLI] bundle validate
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Validation OK!
 
 >>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 musterr [CLI] bundle plan
 Error: invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="0": expected a positive integer
+
 
 >>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=two musterr [CLI] bundle deploy
 Error: invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="two": expected a positive integer
