@@ -7,6 +7,10 @@ SuppressLines.debug_resolved_config = '^HH:MM:SS Debug: Resolved \w+ from '
 
 # A proxy or a login page can answer with a 2xx that isn't JSON, which the test server never
 # does, so these are stubs.
+
+# With --debug the CLI logs every attempt, so a retried list adds lines to the output.
+FaultSkip = ["GET /api/2.0/policies/clusters/list"]
+
 [[Server]]
 Pattern = "GET /api/2.0/policies/clusters/get"
 Response.Body = '<html><body>Sign in</body></html>'

@@ -1,4 +1,8 @@
 # The unescaped slash lands outside the single-ID route.
+
+# The request keys of this test hold escaped paths (a/b, a newline) that no FaultSkip pattern can name.
+FaultInjection = false
+
 [[Server]]
 Pattern = "GET /api/2.0/notification-destinations/a/b"
 Response.StatusCode = 404
