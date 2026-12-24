@@ -14,6 +14,7 @@ import (
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/process"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -320,6 +321,8 @@ func TestPipelineReportsDuration(t *testing.T) {
 }
 
 func TestPipelineReportsDurationOnFailure(t *testing.T) {
+	// The constraint fetch retries the 500; shorten its pauses.
+	t.Setenv(retry.IntervalMsVariable, "1")
 	// The defer must cover the error paths too, so the --json consumer gets a
 	// duration even for a failed run. Fail *after* the delayed fetch rather than at
 	// preflight: a preflight error returns near-instantly, so its duration truncates
