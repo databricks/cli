@@ -13,6 +13,14 @@ resources:
     uses_dashboard:
       name: uses_dashboard
       description: shows ${resources.dashboards.edited.id}
+    producer: # REMOVE_PRODUCER
+      name: producer # REMOVE_PRODUCER
+    consumer:
+      name: consumer
+      tasks:
+        - task_key: run_producer
+          run_job_task:
+            job_id: ${resources.jobs.producer.id}
   dashboards:
     edited:
       display_name: edited

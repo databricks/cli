@@ -649,9 +649,26 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 // state records a parent outside the closure (it moved to another parent since the last deploy)
 // makes the whole bundle planned and filtered afterwards, as without this optimization.
 func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deployplan.Plan, selected []string) (bool, error) {
+	filtered, err := b.narrowBeforeReads(ctx, plan, selected)
+	if err != nil || filtered == nil {
+		return false, err
+	}
+	// FilterToSelected keeps a live dependent of a selected deletion without its own
+	// dependencies, which makeGraph would reject; such a plan fails this check anyway.
+	if err := filtered.CheckReferencesToDeleted(); err != nil {
+		return false, err
+	}
+	plan.Plan = filtered.Plan
+	plan.NotSelected = filtered.NotSelected
+	return true, nil
+}
+
+// narrowBeforeReads returns a copy of plan narrowed to the --select closure, or nil when only
+// planning the whole bundle can tell (see filterBeforeReads).
+func (b *DeploymentBundle) narrowBeforeReads(ctx context.Context, plan *deployplan.Plan, selected []string) (*deployplan.Plan, error) {
 	filtered := &deployplan.Plan{Plan: maps.Clone(plan.Plan)}
 	if err := filtered.FilterToSelected(ctx, selected); err != nil {
-		return false, err
+		return nil, err
 	}
 	for key, entry := range filtered.Plan {
 		if entry.Action == deployplan.Delete {
@@ -659,7 +676,7 @@ func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deploypl
 		}
 		adapter, err := b.getAdapterForKey(key)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		// Only these can follow a parent's rename (see addParentMoves).
 		if !adapter.HasIDFromState() {
@@ -674,42 +691,32 @@ func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deploypl
 				continue
 			}
 			if _, inFiltered := filtered.Plan[dep.Node]; !inFiltered {
-				return false, nil
+				return nil, nil
 			}
 		}
 	}
-	// FilterToSelected keeps a live dependent of a selected deletion without its own
-	// dependencies, which makeGraph would reject; such a plan fails this check anyway.
-	if err := filtered.CheckReferencesToDeleted(); err != nil {
-		return false, err
-	}
-	plan.Plan = filtered.Plan
-	plan.NotSelected = filtered.NotSelected
-	return true, nil
+	return filtered, nil
 }
 
 // SelectedResourceKeys returns the keys of the resources a plan narrowed to selected (--select)
 // covers, worked out from config and state without reading any resource. It returns nil when
-// only planning the whole bundle can tell (see filterBeforeReads).
+// only planning the whole bundle can tell (see filterBeforeReads), and leaves errors to planning.
 // StateDB must already be open for read before calling this function.
 func (b *DeploymentBundle) SelectedResourceKeys(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, selected []string) (map[string]struct{}, error) {
 	b.StateDB.AssertOpenedForRead()
 	if err := b.init(client); err != nil {
 		return nil, err
 	}
-	// makePlan fills the state cache, which CalculatePlan fills again from the config as it is
-	// then; a scratch bundle keeps this call from leaving entries behind.
-	scratch := &DeploymentBundle{Adapters: b.Adapters}
-	plan, err := scratch.makePlan(ctx, configRoot, &b.StateDB.Data)
-	if err != nil {
-		return nil, fmt.Errorf("reading config: %w", err)
+	plan := PlanOffline(ctx, configRoot, &b.StateDB.Data)
+	if plan == nil {
+		return nil, nil
 	}
-	filtered, err := b.filterBeforeReads(ctx, plan, selected)
-	if err != nil || !filtered {
-		return nil, err
+	filtered, err := b.narrowBeforeReads(ctx, plan, selected)
+	if err != nil || filtered == nil {
+		return nil, nil //nolint:nilerr // planning reports it
 	}
-	keys := make(map[string]struct{}, len(plan.Plan))
-	for key := range plan.Plan {
+	keys := make(map[string]struct{}, len(filtered.Plan))
+	for key := range filtered.Plan {
 		keys[key] = struct{}{}
 	}
 	return keys, nil

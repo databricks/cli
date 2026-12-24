@@ -17,6 +17,11 @@ title "It blocks a deploy that selects the dashboard, or a job that refers to it
 musterr trace $CLI bundle deploy --select dashboards.edited
 musterr trace $CLI bundle deploy --select jobs.uses_dashboard
 
+title "Deleting a job something still refers to fails in planning, not on the unrelated dashboard"
+grep -v REMOVE_PRODUCER databricks.yml > tmp.yml && mv databricks.yml databricks.yml.full && mv tmp.yml databricks.yml
+musterr trace $CLI bundle deploy --select jobs.producer
+mv databricks.yml.full databricks.yml
+
 title "A running job blocks every deploy: the files and artifacts it runs from are uploaded with any selection"
 $CLI jobs run-now --no-wait "$(read_id.py running)" &> LOG.run-now
 musterr trace $CLI bundle deploy --select jobs.other
