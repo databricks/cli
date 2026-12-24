@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -77,6 +78,15 @@ type Variant interface {
 	// the extra pair SUBTEST=<name> in this variant, or "" if none does. A suite skips the subtests
 	// excluded this way. A full TestInvariant run fails for a SUBTEST rule that excluded nothing.
 	ExcludedBy(pairs ...string) string
+	// RequestFaults returns the request faults of the variant's workspace on the fake server, or
+	// nil on cloud.
+	RequestFaults() *testserver.RequestFaults
+	// WorkspaceSnapshot returns the fake server's state of the variant's workspace as JSON (see
+	// testserver.Server.WorkspaceSnapshot). Only on the fake server.
+	WorkspaceSnapshot() []byte
+	// UseNewWorkspace points the commands that follow at a new, empty workspace of the fake
+	// server. Only on the fake server.
+	UseNewWorkspace()
 
 	// CLI293 returns the path to the downloaded CLI v0.293.0 binary.
 	CLI293() (string, error)

@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -72,7 +73,8 @@ func (p *clusterPolicies) policyReasonDetails(valueType, policyID string) string
 }
 
 func (p *clusterPolicies) get(ctx context.Context, policyID string) (clusterpolicy.Definition, bool) {
-	definition, err := p.loader.Get(ctx, policyID)
+	// The loader reads each policy once and shares it between nodes, so the read has no node key.
+	definition, err := p.loader.Get(httptransport.WithResourceKey(ctx, ""), policyID)
 	if err == nil {
 		return definition, true
 	}
