@@ -9,13 +9,13 @@ Created volumes.volume1
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] schemas update main.test-schema --new-name test-schema-renamed
+>>> [CLI] schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
 {
   "full_name": "main.test-schema-renamed",
   "schema_id": "[UUID][0]"
 }
 
->>> [CLI] volumes update main.test-schema-renamed.myvolume --new-name myvolume2
+>>> [CLI] volumes update "main.test-schema-renamed.myvolume" --new-name myvolume2 | volume_fields
 {
   "full_name": "main.test-schema-renamed.myvolume2",
   "volume_id": "[UUID][1]"

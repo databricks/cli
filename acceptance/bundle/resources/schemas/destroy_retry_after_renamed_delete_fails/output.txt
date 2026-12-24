@@ -9,7 +9,7 @@ Created schemas.schema1
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] schemas update main.test-schema --new-name test-schema-renamed
+>>> [CLI] schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
 {
   "full_name": "main.test-schema-renamed",
   "schema_id": "[UUID][0]"
@@ -40,13 +40,13 @@ Destroy: 0 deleted, 2 failed
 
 === Out of band, create another schema under the old name with a model of the same name
 
->>> [CLI] schemas create test-schema main
+>>> [CLI] schemas create "test-schema" main | schema_fields
 {
   "full_name": "main.test-schema",
   "schema_id": "[UUID][1]"
 }
 
->>> [CLI] registered-models create --catalog-name main --schema-name test-schema --name mymodel
+>>> [CLI] registered-models create --catalog-name main --schema-name "test-schema" --name mymodel | registered_model_fields
 {
   "full_name": "main.test-schema.mymodel"
 }
@@ -74,10 +74,10 @@ Destroy: 2 deleted
   }
 }
 
->>> [CLI] registered-models get main.test-schema.mymodel
+>>> [CLI] registered-models get "main.test-schema.mymodel" | registered_model_fields
 {
   "full_name": "main.test-schema.mymodel"
 }
 
->>> musterr [CLI] schemas get main.test-schema-renamed
+>>> musterr [CLI] schemas get "main.test-schema-renamed"
 Error: Schema 'main.test-schema-renamed' does not exist.

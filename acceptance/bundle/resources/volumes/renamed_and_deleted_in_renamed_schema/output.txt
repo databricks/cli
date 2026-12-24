@@ -12,19 +12,19 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Out of band, rename one volume and the schema, and delete the other volume
 
->>> [CLI] volumes update main.test-schema-[UNIQUE_NAME].renamed --new-name renamed2
+>>> [CLI] volumes update "main.test-schema-[UNIQUE_NAME].renamed" --new-name renamed2 | volume_fields
 {
   "full_name": "main.test-schema-[UNIQUE_NAME].renamed2",
   "volume_id": "[UUID][0]"
 }
 
->>> [CLI] schemas update main.test-schema-[UNIQUE_NAME] --new-name test-schema-moved-[UNIQUE_NAME]
+>>> [CLI] schemas update "main.test-schema-[UNIQUE_NAME]" --new-name "test-schema-moved-[UNIQUE_NAME]" | schema_fields
 {
   "full_name": "main.test-schema-moved-[UNIQUE_NAME]",
   "schema_id": "[UUID][1]"
 }
 
->>> [CLI] volumes delete main.test-schema-moved-[UNIQUE_NAME].deleted
+>>> [CLI] volumes delete "main.test-schema-moved-[UNIQUE_NAME].deleted"
 
 === Destroy finds the renamed volume by its volume_id and deletes it there; the deleted one is gone, so its prevent_destroy does not block
 
@@ -59,5 +59,5 @@ Destroy: 2 deleted
   }
 }
 
->>> musterr [CLI] schemas get main.test-schema-moved-[UNIQUE_NAME]
+>>> musterr [CLI] schemas get "main.test-schema-moved-[UNIQUE_NAME]"
 Error: Schema 'main.test-schema-moved-[UNIQUE_NAME]' does not exist.

@@ -11,7 +11,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Out of band: rename the schema, delete the scope, and create another scope named like the renamed schema
 
->>> [CLI] schemas update main.myschema --new-name moved_schema
+>>> [CLI] schemas update main.myschema --new-name moved_schema | schema_fields
 {
   "full_name": "main.moved_schema",
   "schema_id": "[UUID]"
@@ -30,5 +30,5 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py --sort //unity-catalog //secrets
 
->>> [CLI] secrets list-scopes -o json
+>>> [CLI] secrets list-scopes -o json | secret_scope_names
 ["main.moved_schema.scope"]

@@ -44,5 +44,5 @@ Destroy: 2 deleted
   }
 }
 
->>> musterr [CLI] schemas get main.moved_schema
+>>> musterr [CLI] schemas get "main.moved_schema"
 Error: Schema 'main.moved_schema' does not exist.
