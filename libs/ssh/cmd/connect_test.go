@@ -55,3 +55,31 @@ func TestConnectFolderNotInProxyCommand(t *testing.T) {
 	assert.NotContains(t, proxyCommand, "--folder")
 	assert.NotContains(t, proxyCommand, "/Workspace/x")
 }
+
+// An IDE re-runs the ProxyCommand without the environment, so the pool must round-trip through it.
+func TestServerlessProxyCommandRoundTripsAcceleratorPool(t *testing.T) {
+	for _, pool := range []string{"", "pool-1", "ON_DEMAND"} {
+		t.Run("pool="+pool, func(t *testing.T) {
+			opts := client.ClientOptions{ConnectionName: "conn", Accelerator: "GPU_1xA10", AcceleratorPoolID: pool}
+			proxyCommand, err := opts.ToProxyCommand()
+			require.NoError(t, err)
+			if pool == "" {
+				assert.NotContains(t, proxyCommand, "accelerator-pool-id")
+			}
+
+			_, args, found := strings.Cut(proxyCommand, " ssh connect ")
+			require.True(t, found, "proxy command %q must invoke 'ssh connect'", proxyCommand)
+			flags := newConnectCommand().Flags()
+			require.NoError(t, flags.Parse(strings.Fields(args)))
+			got, err := flags.GetString("accelerator-pool-id")
+			require.NoError(t, err)
+			assert.Equal(t, pool, got)
+		})
+	}
+}
+
+func TestAcceleratorPoolFlagIsHidden(t *testing.T) {
+	cmd := newConnectCommand()
+	assert.True(t, cmd.Flags().Lookup("accelerator-pool-id").Hidden)
+	assert.NotContains(t, cmd.UsageString(), "accelerator-pool-id")
+}

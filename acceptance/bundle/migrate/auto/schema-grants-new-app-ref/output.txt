@@ -17,7 +17,7 @@ Updated schemas.foo.grants
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py //unity-catalog/permissions
+>>> print_requests.py //unity-catalog/permissions | gron.py | grep changes
 json.body.changes[0].add[0] = "USE_SCHEMA";
 json.body.changes[0].principal = "[UUID]";
 json.body.changes[0].remove[0] = "ALL_PRIVILEGES";

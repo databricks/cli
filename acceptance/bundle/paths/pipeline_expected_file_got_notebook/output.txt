@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate --output json
+>>> musterr [CLI] bundle validate --output json | jq 'pick(.resources)'
 Error: expected a file for "resources.pipelines.nyc_taxi_pipeline.libraries[0].file.path" but got a notebook: file at [TEST_TMP_DIR]/notebooks/nyc_taxi_loader.py is a notebook
 
 {

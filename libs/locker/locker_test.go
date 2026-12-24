@@ -15,10 +15,12 @@ import (
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/retry/retryfiler"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -439,4 +441,81 @@ func TestCreateLockerGivesEachLockerItsOwnID(t *testing.T) {
 	assert.NotEqual(t, first.State.ID, second.State.ID)
 	assert.False(t, first.Active)
 	assert.Equal(t, "tester", second.State.User)
+}
+
+func TestDeleteLockOnceSendsTheDeleteOnce(t *testing.T) {
+	// A repeat after a 504 could remove a lock another deployer wrote after the first attempt
+	// removed the stale one.
+	server := testserver.New(t)
+	deletes := 0
+	server.Handle("POST", "/api/2.0/workspace/delete", func(req testserver.Request) any {
+		deletes++
+		return testserver.Response{StatusCode: 504, Body: "upstream request timeout"}
+	})
+	cfg := &databricks.Config{Host: server.URL, Token: "token"}
+	// As the CLI's clients have it.
+	httptransport.RetryReads((*config.Config)(cfg))
+	w, err := databricks.NewWorkspaceClient(cfg)
+	require.NoError(t, err)
+
+	deleteOnce, err := newDeleteLockOnce(w, "/a/deploy.lock")
+	require.NoError(t, err)
+	err = deleteOnce(env.Set(t.Context(), retry.IntervalMsVariable, "1"))
+	require.Error(t, err)
+	assert.Equal(t, 1, deletes)
+}
+
+// unlockServer returns a client whose lock deletes are answered by onDelete.
+func unlockServer(t *testing.T, onDelete func(req testserver.Request) any) *databricks.WorkspaceClient {
+	server := testserver.New(t)
+	server.Handle("POST", "/api/2.0/workspace/delete", onDelete)
+	testserver.AddDefaultHandlers(server)
+	cfg := &databricks.Config{Host: server.URL, Token: "token"}
+	// As the CLI's clients have it.
+	httptransport.RetryReads((*config.Config)(cfg))
+	w, err := databricks.NewWorkspaceClient(cfg)
+	require.NoError(t, err)
+	return w
+}
+
+// A release whose delete keeps failing without being applied leaves our lock in place, so Unlock
+// fails: the next command must know the delete may still land.
+func TestUnlockFailsWhenTheDeleteKeepsFailing(t *testing.T) {
+	deletes := 0
+	w := unlockServer(t, func(testserver.Request) any {
+		deletes++
+		return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "boom"}}
+	})
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	l, err := CreateLocker("tester", "/Workspace/state", w)
+	require.NoError(t, err)
+	require.NoError(t, l.Lock(ctx, false))
+
+	err = l.Unlock(ctx)
+	require.Error(t, err)
+	assert.Equal(t, 1+retry.MaxRetries, deletes)
+	assert.NoError(t, l.AssertLockHeld(ctx), "the lock is still ours")
+}
+
+// A release whose delete was applied but every attempt of which is answered with a 5xx succeeds
+// once the lock is read back gone.
+func TestUnlockSucceedsWhenTheFailedDeleteLanded(t *testing.T) {
+	deletes := 0
+	w := unlockServer(t, func(req testserver.Request) any {
+		deletes++
+		var body struct {
+			Path string `json:"path"`
+		}
+		require.NoError(t, json.Unmarshal(req.Body, &body))
+		req.Workspace.WorkspaceDelete(body.Path, false)
+		return testserver.Response{StatusCode: 504, Body: "upstream request timeout"}
+	})
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	l, err := CreateLocker("tester", "/Workspace/state", w)
+	require.NoError(t, err)
+	require.NoError(t, l.Lock(ctx, false))
+
+	require.NoError(t, l.Unlock(ctx))
+	assert.Equal(t, 1+retry.MaxRetries, deletes)
+	assert.False(t, l.Active)
 }

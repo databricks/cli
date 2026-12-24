@@ -36,7 +36,7 @@ Updated experiments.foo.permissions
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py //api/2.0/permissions/experiments
+>>> print_requests.py //api/2.0/permissions/experiments | gron.py | grep access_control_list
 json.body.access_control_list[0].permission_level = "CAN_MANAGE";
 json.body.access_control_list[0].service_principal_name = "[UUID]";
 json.body.access_control_list[1].permission_level = "CAN_MANAGE";

@@ -1,0 +1,60 @@
+
+>>> [CLI] experiments get-run "[HEX_ID]"
+{
+  "run": {
+    "data": {
+      "metrics": [
+        {
+          "key": "loss",
+          "run_id": "[HEX_ID]",
+          "timestamp": 1600000001000,
+          "value": 0.5
+        }
+      ],
+      "params": [
+        {
+          "key": "depth",
+          "value": "2"
+        }
+      ],
+      "tags": [
+        {
+          "key": "team",
+          "value": "ranking"
+        }
+      ]
+    },
+    "info": {
+      "artifact_uri": "dbfs:/databricks/mlflow-tracking/[ID]/[HEX_ID]/artifacts",
+      "experiment_id": "[ID]",
+      "lifecycle_stage": "active",
+      "run_id": "[HEX_ID]",
+      "run_name": "baseline",
+      "run_uuid": "[HEX_ID]",
+      "start_time": 1600000000000,
+      "status": "RUNNING",
+      "user_id": "[USERNAME]"
+    }
+  }
+}
+
+>>> musterr [CLI] experiments get-run missing
+Error: Run missing not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/runs/get",
+  "q": {
+    "run_id": "[HEX_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/runs/get",
+  "q": {
+    "run_id": "missing"
+  }
+}

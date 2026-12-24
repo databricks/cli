@@ -8,5 +8,5 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | gron.py | grep 'variables.known.value'
 json.variables.known.value = "from-file";

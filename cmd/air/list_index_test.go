@@ -313,10 +313,15 @@ func TestFallbackScanWarnsAndIsBounded(t *testing.T) {
 
 	// The fallback stops at its own cap instead of maxListScan.
 	assert.Equal(t, int32(maxFallbackListScan/jobsPageLimit), listCalls.Load())
-	assert.Contains(t, warnings.String(), "run index is unavailable")
-	assert.Contains(t, warnings.String(), "falling back to a slower scan of up to 250 recent job runs")
+	assert.Contains(t, warnings.String(), "could not list training workflows from the AI Runtime run index (boom). Falling back to a slower scan of up to 250 recent Jobs runs.")
 	assert.Contains(t, warnings.String(), "stopped after scanning 250 runs; results may be incomplete")
 	assert.Empty(t, stdout.String())
+}
+
+func TestFormatListIndexFallbackWarningOmitsBlankReason(t *testing.T) {
+	const want = "air list: could not list training workflows from the AI Runtime run index. Falling back to a slower scan of up to 250 recent Jobs runs."
+	assert.Equal(t, want, formatListIndexFallbackWarning(""))
+	assert.Equal(t, want, formatListIndexFallbackWarning(" "))
 }
 
 func TestRegularScanKeepsFullCap(t *testing.T) {
@@ -338,7 +343,7 @@ func TestRegularScanKeepsFullCap(t *testing.T) {
 	warnIfTruncated(ctx, f)
 
 	assert.Equal(t, int32(maxListScan/jobsPageLimit), listCalls.Load())
-	assert.NotContains(t, warnings.String(), "run index is unavailable")
+	assert.NotContains(t, warnings.String(), "could not list training workflows from the AI Runtime run index")
 	assert.Contains(t, warnings.String(), "stopped after scanning 2000 runs; results may be incomplete")
 }
 

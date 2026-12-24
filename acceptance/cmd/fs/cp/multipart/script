@@ -33,9 +33,9 @@ title "A failed upload is aborted, and no file is left"
 # Only complete-upload sends a body to this path, and it fails after every part
 # has landed, so the upload can't move on to another endpoint.
 fault.py --body-contains '"parts"' "POST /api/2.0/fs/files/**" 400 0 1 INVALID_PARAMETER_VALUE
-musterr trace $CLI fs cp big.bin ${DIR}/failed.bin
+trace musterr $CLI fs cp big.bin ${DIR}/failed.bin
 trace print_requests.py //api/2.0/fs/files --oneline
-musterr trace $CLI fs cat ${DIR}/failed.bin
+trace musterr $CLI fs cat ${DIR}/failed.bin
 
 title "A large file onto an existing file is skipped without --overwrite"
 # As on a workspace, complete-upload reports the existing file once every part

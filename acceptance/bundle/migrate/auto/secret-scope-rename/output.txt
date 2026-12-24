@@ -26,7 +26,7 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
 === Secret scopes in the workspace after the deploy
 
->>> [CLI] secrets list-scopes -o json
+>>> [CLI] secrets list-scopes -o json | jq -r '.[].name' | sort
 test-scope-[UNIQUE_NAME]-renamed
 
 === Plan again on direct: the scope now matches config, so the plan is a clean no-op

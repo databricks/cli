@@ -19,7 +19,7 @@ direct_migrated_via_default true
 
 === The edge is recorded in the plan
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan | map_values(.depends_on)'
 {
   "resources.jobs.other_job": [
     {

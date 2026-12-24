@@ -14,11 +14,13 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Each is classified remote_addition
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("custom_tags|spark_version")))'
 {
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.custom_tags": {
     "action": "skip",
     "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
     "remote": {
       "CostCenter": "from-policy"
     }
@@ -26,11 +28,13 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_version": {
     "action": "skip",
     "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
     "remote": "13.3.x-snapshot-scala2.12"
   },
   "tasks[task_key='for_each'].for_each_task.task.new_cluster.custom_tags": {
     "action": "skip",
     "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
     "remote": {
       "CostCenter": "from-policy"
     }
@@ -38,11 +42,13 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
   "tasks[task_key='for_each'].for_each_task.task.new_cluster.spark_version": {
     "action": "skip",
     "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
     "remote": "13.3.x-snapshot-scala2.12"
   },
   "tasks[task_key='task_cluster'].new_cluster.custom_tags": {
     "action": "skip",
     "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
     "remote": {
       "CostCenter": "from-policy"
     }
@@ -50,6 +56,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
   "tasks[task_key='task_cluster'].new_cluster.spark_version": {
     "action": "skip",
     "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
     "remote": "13.3.x-snapshot-scala2.12"
   }
 }

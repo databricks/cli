@@ -1,5 +1,3 @@
-
->>> print_requests.py //marketplace-provider
 {
   "method": "PUT",
   "path": "/api/2.0/marketplace-provider/listings/[UUID]",

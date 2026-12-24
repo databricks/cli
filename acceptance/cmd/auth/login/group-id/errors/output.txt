@@ -1,12 +1,12 @@
 
->>> [CLI] auth login --help
+>>> [CLI] auth login --help | contains.py "!--group-id" "!--clear-group-id" > LOG.help
 
 === Empty and conflicting group flags fail before login
 
 >>> musterr [CLI] auth login --group-id=
 Error: --group-id cannot be empty
 
->>> musterr [CLI] auth login --group-id   --profile unused
+>>> musterr [CLI] auth login --group-id ' ' --profile unused
 Error: --group-id cannot be empty
 
 >>> musterr [CLI] auth login --group-id 42 --clear-group-id
@@ -14,7 +14,7 @@ Error: --group-id and --clear-group-id cannot be used together
 
 === Device code cannot honor an explicit or saved group
 
->>> musterr [CLI] auth login --host [DATABRICKS_URL] --profile new-group --use-device-code --group-id 42
+>>> musterr [CLI] auth login --host "[DATABRICKS_URL]" --profile new-group --use-device-code --group-id 42
 Error: --use-device-code cannot be combined with --group-id
 
 >>> musterr [CLI] auth login --profile saved-group --use-device-code
@@ -23,7 +23,7 @@ Error: --use-device-code cannot be used with profile saved-group because it sets
 >>> musterr [CLI] auth login saved-group --use-device-code
 Error: --use-device-code cannot be used with profile saved-group because it sets group_id. Log in without --use-device-code, or use --clear-group-id
 
->>> test ! -s [OUTPUT_DIR]/out.requests.txt
+>>> test ! -s "[OUTPUT_DIR]/out.requests.txt"
 
 === Clearing a group permits device code login as a user
 

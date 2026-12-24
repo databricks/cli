@@ -1,5 +1,5 @@
 
->>> ptytest --svg --env ANSWER=42 -- sh -c stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done
+>>> ptytest --svg --env 'ANSWER=42' -- sh -c "stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done" <<'TAPE'
 --- snapshot: styles (120x40) ---
 ready
 out-42
@@ -125,46 +125,46 @@ row 100
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --size 60x20 -- sh -c stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done
+>>> ptytest --size 60x20 -- sh -c "stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done" <<'TAPE'
 --- snapshot: env (60x20) ---
 ready
 [SELFTEST_VALUE]
 --- end snapshot ---
 exit code: 0
 
->>> ptytest -- sh -c echo ready; exec cat
+>>> ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
 exit signal: SIGINT
 
->>> ptytest -- sh -c echo ready; exec cat
+>>> ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
 exit signal: SIGTERM
 
->>> ptytest -- sh -c echo ready; exec cat
+>>> ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
 exit signal: SIGHUP
 
->>> ptytest -- sh -c echo ready; exec cat
+>>> ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
 exit signal: SIGKILL
 
->>> ptytest -- sh -c trap "echo got-winch" WINCH; echo ready; while :; do sleep 0.05; done
+>>> ptytest -- sh -c 'trap "echo got-winch" WINCH; echo ready; while :; do sleep 0.05; done' <<'TAPE'
 --- snapshot: winch (120x40) ---
 ready
 got-winch
 --- end snapshot ---
 exit signal: SIGTERM
 
->>> ptytest -- sh -c echo ready; cat; echo bye
+>>> ptytest -- sh -c 'echo ready; cat; echo bye' <<'TAPE'
 --- snapshot: erased (120x40) ---
 ready
 abc
 --- end snapshot ---
 exit code: 0
 
->>> ptytest -- sh -c stty -echo; printf busy; read -r line; printf "\rdone\n"; exec cat
+>>> ptytest -- sh -c 'stty -echo; printf busy; read -r line; printf "\rdone\n"; exec cat' <<'TAPE'
 --- snapshot: overwritten (120x40) ---
 done
 --- end snapshot ---
 exit code: 0
 
->>> ptytest -- sh -c echo ready; sleep 0.5; echo late; exec cat
+>>> ptytest -- sh -c 'echo ready; sleep 0.5; echo late; exec cat' <<'TAPE'
 --- snapshot: before-sleep (120x40) ---
 ready
 --- end snapshot ---
@@ -174,13 +174,13 @@ late
 --- end snapshot ---
 exit code: 0
 
->>> ptytest -- sh -c echo ready; exit 3
+>>> ptytest -- sh -c 'echo ready; exit 3' <<'TAPE'
 exit code: 3
 
->>> ptytest -- sh -c echo ready; exit 3
+>>> ptytest -- sh -c 'echo ready; exit 3' <<'TAPE'
 exit code: 3
 
->>> musterr ptytest -- sh -c echo ready; exec cat
+>>> musterr ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
 --- ptytest FAILED: line 2: wait "never shown" --timeout 1s: timed out after 1s ---
 --- screen at failure ---
 ready
@@ -188,14 +188,14 @@ ready
 --- raw tail (escaped, last 7 bytes) ---
 "ready\r"
 
->>> ptytest --term vt100 -- sh -c echo ready; echo "term=$TERM"; exec cat
+>>> ptytest --term vt100 -- sh -c 'echo ready; echo "term=$TERM"; exec cat' <<'TAPE'
 --- snapshot: term (120x40) ---
 ready
 term=vt100
 --- end snapshot ---
 exit code: 0
 
->>> musterr ptytest --wait-timeout 500ms -- sh -c echo ready; exec cat
+>>> musterr ptytest --wait-timeout 500ms -- sh -c 'echo ready; exec cat' <<'TAPE'
 --- ptytest FAILED: line 2: wait "never shown": timed out after 500ms ---
 --- screen at failure ---
 ready
@@ -203,7 +203,7 @@ ready
 --- raw tail (escaped, last 7 bytes) ---
 "ready\r"
 
->>> musterr ptytest --timeout 1s -- sh -c echo ready; exec cat
+>>> musterr ptytest --timeout 1s -- sh -c 'echo ready; exec cat' <<'TAPE'
 --- ptytest FAILED: line 2: wait-exit --timeout 1m: context deadline exceeded ---
 --- screen at failure ---
 ready
@@ -211,7 +211,7 @@ ready
 --- raw tail (escaped, last 7 bytes) ---
 "ready\r"
 
->>> musterr ptytest -- sh -c echo "Error: cannot start"; exit 1
+>>> musterr ptytest -- sh -c 'echo "Error: cannot start"; exit 1' <<'TAPE'
 exit code: 1
 --- ptytest FAILED: line 1: wait "profile name": the program exited (exit code: 1) before the text appeared ---
 --- screen at failure ---
@@ -220,7 +220,7 @@ Error: cannot start
 --- raw tail (escaped, last 21 bytes) ---
 "Error: cannot start\r"
 
->>> musterr ptytest -- sh -c echo "Error: cannot start"; exit 1
+>>> musterr ptytest -- sh -c 'echo "Error: cannot start"; exit 1' <<'TAPE'
 exit code: 1
 --- ptytest FAILED: line 1: wait-not "Error": the program exited (exit code: 1) with the text still on the screen ---
 --- screen at failure ---
@@ -229,7 +229,7 @@ Error: cannot start
 --- raw tail (escaped, last 21 bytes) ---
 "Error: cannot start\r"
 
->>> musterr ptytest -- sh -c echo ready; exit 3
+>>> musterr ptytest -- sh -c 'echo ready; exit 3' <<'TAPE'
 exit code: 3
 --- ptytest FAILED: line 2: expect-exit 0: expected exit code 0, got exit code: 3 ---
 --- screen at failure ---
@@ -238,7 +238,7 @@ ready
 --- raw tail (escaped, last 7 bytes) ---
 "ready\r"
 
->>> musterr ptytest -- sh -c echo ready; exit 0
+>>> musterr ptytest -- sh -c 'echo ready; exit 0' <<'TAPE'
 exit code: 0
 --- ptytest FAILED: line 2: expect-signal TERM: expected exit signal TERM, got exit code: 0 ---
 --- screen at failure ---
@@ -247,7 +247,7 @@ ready
 --- raw tail (escaped, last 7 bytes) ---
 "ready\r"
 
->>> musterr ptytest -- sh -c echo ready; exec cat
+>>> musterr ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
 exit signal: SIGHUP
 --- ptytest FAILED: line 3: expect-signal TERM: expected exit signal TERM, got exit signal: SIGHUP ---
 --- screen at failure ---
@@ -256,7 +256,7 @@ ready
 --- raw tail (escaped, last 7 bytes) ---
 "ready\r"
 
->>> musterr ptytest -- sh -c echo ready; exec cat
+>>> musterr ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
 --- ptytest FAILED: line 2: wait-regex 'never [0-9]+' --timeout 1s: timed out after 1s ---
 --- screen at failure ---
 ready
@@ -264,55 +264,55 @@ ready
 --- raw tail (escaped, last 7 bytes) ---
 "ready\r"
 
->>> ptytest --stdout LOG.stdout -- sh -c echo to-file; echo ready >&2; exec cat
+>>> ptytest --stdout LOG.stdout -- sh -c 'echo to-file; echo ready >&2; exec cat' <<'TAPE'
 --- snapshot: stdout (120x40) ---
 ready
 --- end snapshot ---
 exit code: 0
 to-file
 
->>> ptytest --raw LOG.raw -- sh -c stty -echo; echo ready; exec cat
+>>> ptytest --raw LOG.raw -- sh -c 'stty -echo; echo ready; exec cat' <<'TAPE'
 exit code: 0
 ready^M
 
->>> ptytest --tape tape.txt -- sh -c echo ready; exec cat
+>>> ptytest --tape tape.txt -- sh -c 'echo ready; exec cat'
 --- snapshot: from-file (120x40) ---
 ready
 --- end snapshot ---
 exit code: 0
 
->>> ptytest -- sh -c echo first; read -r line; echo second; exec cat
+>>> ptytest -- sh -c 'echo first; read -r line; echo second; exec cat' <<'TAPE'
 --- snapshot: settle-default (120x40) ---
 first
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --settle 2s -- sh -c echo first; sleep 1; echo second; exec cat
+>>> ptytest --settle 2s -- sh -c 'echo first; sleep 1; echo second; exec cat' <<'TAPE'
 --- snapshot: settle-2s (120x40) ---
 first
 second
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --background dark --svg -- sh -c stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | cat -v; stty echo icanon; exec cat
+>>> ptytest --background dark --svg -- sh -c "stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | cat -v; stty echo icanon; exec cat" <<'TAPE'
 --- snapshot: background-dark (120x40) ---
 ^[]11;rgb:1e1e/1e1e/1e1e^G
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --background light --svg -- sh -c stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | cat -v; stty echo icanon; exec cat
+>>> ptytest --background light --svg -- sh -c "stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | cat -v; stty echo icanon; exec cat" <<'TAPE'
 --- snapshot: background-light (120x40) ---
 ^[]11;rgb:ffff/ffff/ffff^G
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --svg --size 160x10 -- sh -c echo "dir=$TEST_TMP_DIR"; exec cat
+>>> ptytest --svg --size 160x10 -- sh -c 'echo "dir=$TEST_TMP_DIR"; exec cat' <<'TAPE'
 --- snapshot: tmpdir (160x10) ---
 dir=[TEST_TMP_DIR]
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --svg --size 160x8 -- sh -c printf "Pick a profile in %s/config\n  dev\n\033[48;5;24m\033[38;5;231m> prod \344\270\226\347\225\214 cluster   \033[0m\n\033[2mhint: enter to choose\033[0m" "$TEST_TMP_DIR"; exec cat
+>>> ptytest --svg --size 160x8 -- sh -c 'printf "Pick a profile in %s/config\n  dev\n\033[48;5;24m\033[38;5;231m> prod \344\270\226\347\225\214 cluster   \033[0m\n\033[2mhint: enter to choose\033[0m" "$TEST_TMP_DIR"; exec cat' <<'TAPE'
 --- snapshot: picker (160x8) ---
 Pick a profile in [TEST_TMP_DIR]/config
   dev

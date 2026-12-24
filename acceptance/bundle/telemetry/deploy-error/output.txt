@@ -1,6 +1,6 @@
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Error: unable to define default workspace root: bundle name not defined
 
 
->>> cat [OUTPUT_DIR]/out.requests.txt
+>>> cat "[OUTPUT_DIR]/out.requests.txt" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log | {execution_context}' > out.telemetry.txt

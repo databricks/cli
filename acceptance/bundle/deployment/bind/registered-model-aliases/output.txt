@@ -1,24 +1,24 @@
 
 === A model created outside the bundle, with versions 1 and 2 registered the way mlflow.register_model does
 
->>> [CLI] registered-models create --json {"name": "test-registered-model-[UNIQUE_NAME]", "catalog_name": "main", "schema_name": "default"}
+>>> [CLI] registered-models create --json "{\"name\": \"test-registered-model-[UNIQUE_NAME]\", \"catalog_name\": \"main\", \"schema_name\": \"default\"}" | jq '{full_name}'
 {
   "full_name": "main.default.test-registered-model-[UNIQUE_NAME]"
 }
 
->>> [CLI] api post /api/2.0/mlflow/unity-catalog/model-versions/create --json {"name": "main.default.test-registered-model-[UNIQUE_NAME]", "source": "dbfs:/tmp/model"}
+>>> MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/mlflow/unity-catalog/model-versions/create --json "{\"name\": \"main.default.test-registered-model-[UNIQUE_NAME]\", \"source\": \"dbfs:/tmp/model\"}" | jq '.model_version | {version}'
 {
   "version": "1"
 }
 
->>> [CLI] api post /api/2.0/mlflow/unity-catalog/model-versions/create --json {"name": "main.default.test-registered-model-[UNIQUE_NAME]", "source": "dbfs:/tmp/model"}
+>>> MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/mlflow/unity-catalog/model-versions/create --json "{\"name\": \"main.default.test-registered-model-[UNIQUE_NAME]\", \"source\": \"dbfs:/tmp/model\"}" | jq '.model_version | {version}'
 {
   "version": "2"
 }
 
 === Bind reports the comment and aliases the deploy will set
 
->>> musterr [CLI] bundle deployment bind model1 main.default.test-registered-model-[UNIQUE_NAME]
+>>> musterr [CLI] bundle deployment bind model1 "main.default.test-registered-model-[UNIQUE_NAME]"
 Plan: update resources.registered_models.model1
 
 Changes detected:
@@ -29,7 +29,7 @@ Error: this bind operation requires user confirmation, but the current console d
 To proceed, use --auto-approve after reviewing the plan above.
 
 
->>> [CLI] bundle deployment bind model1 main.default.test-registered-model-[UNIQUE_NAME] --auto-approve
+>>> [CLI] bundle deployment bind model1 "main.default.test-registered-model-[UNIQUE_NAME]" --auto-approve
 Successfully bound registered_model with an id 'main.default.test-registered-model-[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
 
@@ -68,7 +68,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] registered-models get main.default.test-registered-model-[UNIQUE_NAME] --include-aliases
+>>> [CLI] registered-models get "main.default.test-registered-model-[UNIQUE_NAME]" --include-aliases | jq '{comment, aliases: [.aliases[]? | {alias_name, version_num}]}'
 {
   "comment": "Managed by the bundle",
   "aliases": [
@@ -95,4 +95,4 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 0 deleted
 
->>> [CLI] registered-models delete main.default.test-registered-model-[UNIQUE_NAME]
+>>> [CLI] registered-models delete "main.default.test-registered-model-[UNIQUE_NAME]"

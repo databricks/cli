@@ -8,7 +8,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq ".resources.instance_pools"
 {
   "test_instance_pool": {
     "idle_instance_autotermination_minutes": 60,
@@ -40,7 +40,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Verify the create request
 
->>> jq select(.method == "POST" and (.path | contains("/instance-pools/create"))) [OUTPUT_DIR]/out.requests.txt
+>>> jq 'select(.method == "POST" and (.path | contains("/instance-pools/create")))' "[OUTPUT_DIR]/out.requests.txt"
 {
   "method": "POST",
   "path": "/api/2.0/instance-pools/create",
@@ -77,7 +77,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Verify the update request
 
->>> jq select(.method == "POST" and (.path | contains("/instance-pools/edit"))) [OUTPUT_DIR]/out.requests.txt
+>>> jq 'select(.method == "POST" and (.path | contains("/instance-pools/edit")))' "[OUTPUT_DIR]/out.requests.txt"
 {
   "method": "POST",
   "path": "/api/2.0/instance-pools/edit",
@@ -115,7 +115,7 @@ Destroy: 1 deleted
 
 === Verify the destroy request
 
->>> jq select(.method == "POST" and (.path | contains("/instance-pools/delete"))) [OUTPUT_DIR]/out.requests.txt
+>>> jq 'select(.method == "POST" and (.path | contains("/instance-pools/delete")))' "[OUTPUT_DIR]/out.requests.txt"
 {
   "method": "POST",
   "path": "/api/2.0/instance-pools/delete",

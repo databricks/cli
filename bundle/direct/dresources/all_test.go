@@ -1204,6 +1204,11 @@ func TestAll(t *testing.T) {
 	require.Len(t, m, len(SupportedResources))
 }
 
+func TestRequireEtagRequiresEtagReader(t *testing.T) {
+	_, err := NewAdapter((*ResourceJob)(nil), "dashboards", nil)
+	assert.EqualError(t, err, "require_etag: DoReadEtag method not found")
+}
+
 // testIgnoreFilter encapsulates the logic for filtering fields based on ignore_remote_changes config.
 type testIgnoreFilter struct {
 	ignoreFields   map[string]bool
@@ -1393,7 +1398,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	}
 
 	if adapter.HasDoUpdate() {
-		remoteStateFromUpdate, err := adapter.DoUpdate(ctx, createdID, newState, &deployplan.PlanEntry{})
+		remoteStateFromUpdate, err := adapter.DoUpdate(ctx, createdID, newState, &deployplan.PlanEntry{RemoteState: remote})
 		require.NoError(t, err, "DoUpdate failed")
 		if remoteStateFromUpdate != nil {
 			remappedStateFromUpdate, err := adapter.RemapState(remoteStateFromUpdate)
@@ -1552,6 +1557,12 @@ func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cf
 	}
 	for _, p := range cfg.BackendDefaults {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "BackendDefaults: %s", p.Field)
+	}
+	for _, p := range cfg.NormalizeSlash {
+		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "NormalizeSlash: %s", p.Field)
+	}
+	for _, p := range cfg.NormalizeCase {
+		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "NormalizeCase: %s", p.Field)
 	}
 	// stable_output_fields must be valid paths in RemoteType: the reference
 	// resolver reads their value from the remote cache. The backend owns the

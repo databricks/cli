@@ -19,6 +19,7 @@
 ╭─ Metadata ─────────────────────────────────────────────────────╮
 │                                                                │
 │  Run ID        123                                             │
+│  Job Run Name  jobs-training-run                               │
 │  Status        ● SUCCESS                                       │
 │  Submitted     2023-11-14 22:13 UTC                            │
 │  Retries       0                                               │
@@ -43,6 +44,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "run_name": "jobs-training-run",
     "task_key": null,
     "status": "SUCCESS",
     "started_at": "[TIMESTAMP]",
@@ -68,12 +70,12 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
 
 === invalid run id
 
->>> [CLI] air get notanumber
+>>> musterr [CLI] air get notanumber
 Error: invalid JOB_RUN_ID "notanumber": must be a positive integer
 
 === invalid run id (json)
 
->>> [CLI] air get notanumber -o json
+>>> musterr [CLI] air get notanumber -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",

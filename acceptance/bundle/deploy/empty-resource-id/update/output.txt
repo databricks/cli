@@ -19,7 +19,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 === The failed rename preserves the original ID and state
 
->>> print_state.py
+>>> print_state.py | jq -S .state
 {
   "resources.volumes.volume1": {
     "__id__": "main.myschema.myvolume",

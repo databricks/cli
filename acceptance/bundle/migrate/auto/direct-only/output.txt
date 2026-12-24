@@ -5,10 +5,9 @@
 
 === Add a direct-only resource and opt in to the direct engine via config
 
->>> update_file.py databricks.yml #instance_pools instance_pools
+>>> update_file.py databricks.yml "#instance_pools" "instance_pools"
 
->>> update_file.py databricks.yml name: test-bundle name: test-bundle
-  engine: direct
+>>> update_file.py databricks.yml "name: test-bundle" $'name: test-bundle\n  engine: direct'
 
 === Plan runs on the direct engine (state migrated in memory), so the direct-only resource is planned
 
@@ -18,7 +17,7 @@ create instance_pools.pool
 
 Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | gron.py | grep instance_pools
 Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 json.plan.resources.instance_pools.pool.action = "create";
 json.plan.resources.instance_pools.pool.new_state.value.idle_instance_autotermination_minutes = 60;
@@ -27,10 +26,10 @@ json.plan.resources.instance_pools.pool.new_state.value.node_type_id = "Standard
 
 === Plan does not commit state change, terraform stays
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 .databricks/bundle/default/terraform/terraform.tfstate
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state"
 ID                   Type  Language  Path
 [OBJECT_ID]  FILE            /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/terraform.tfstate
 

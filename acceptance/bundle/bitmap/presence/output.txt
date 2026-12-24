@@ -1,5 +1,5 @@
 
->>> [CLI] bundle bitmap bitmap -o text
+>>> [CLI] bundle bitmap bitmap -o text > out.bitmap.txt
 Warning: run_as identity "sp-1234" is not in bundle top-level permissions
   in databricks.yml:35:3
 
@@ -9,7 +9,7 @@ Add a top-level permission so this identity can access deployed files and resour
       level: CAN_VIEW
 
 
->>> [CLI] bundle bitmap bitmap -o json
+>>> [CLI] bundle bitmap bitmap -o json > out.bitmap.json
 Warning: run_as identity "sp-1234" is not in bundle top-level permissions
   in databricks.yml:35:3
 
@@ -19,7 +19,7 @@ Add a top-level permission so this identity can access deployed files and resour
       level: CAN_VIEW
 
 
->>> [CLI] bundle bitmap bitmap
+>>> [CLI] bundle bitmap bitmap > out.bitmap.b64
 Warning: run_as identity "sp-1234" is not in bundle top-level permissions
   in databricks.yml:35:3
 
@@ -29,27 +29,27 @@ Add a top-level permission so this identity can access deployed files and resour
       level: CAN_VIEW
 
 
->>> [CLI] bundle bitmap decode
+>>> [CLI] bundle bitmap decode < out.bitmap.b64 > decoded.txt
 
 >>> diff.py out.bitmap.txt decoded.txt
 
->>> [CLI] bundle bitmap decode -o json
+>>> [CLI] bundle bitmap decode -o json < out.bitmap.b64 > decoded.json
 
 >>> diff.py out.bitmap.json decoded.json
 
->>> [CLI] bundle bitmap decode -o compressed
+>>> [CLI] bundle bitmap decode -o compressed < out.bitmap.b64 > recoded.b64
 
 >>> diff.py out.bitmap.b64 recoded.b64
 
->>> env PYTHONPATH=[DATABRICKS_BUNDLES_WHEEL] uv run --no-project -q python -m databricks.bundles._bitmap
+>>> env PYTHONPATH="[DATABRICKS_BUNDLES_WHEEL]" uv run --no-project -q python -m databricks.bundles._bitmap < out.bitmap.b64 > decoded-python.txt
 
 >>> diff.py out.bitmap.txt decoded-python.txt
 
->>> env PYTHONPATH=[DATABRICKS_BUNDLES_WHEEL] uv run --no-project -q python -m databricks.bundles._bitmap -o json
+>>> env PYTHONPATH="[DATABRICKS_BUNDLES_WHEEL]" uv run --no-project -q python -m databricks.bundles._bitmap -o json < out.bitmap.b64 > decoded-python.json
 
 >>> diff.py out.bitmap.json decoded-python.json
 
->>> [CLI] bundle bitmap bitmap -o text --var off_flag=false
+>>> [CLI] bundle bitmap bitmap -o text --var off_flag=false > var-flag.txt
 Warning: run_as identity "sp-1234" is not in bundle top-level permissions
   in databricks.yml:35:3
 
@@ -64,13 +64,13 @@ Add a top-level permission so this identity can access deployed files and resour
 === A bitmap from a newer CLI decodes, with a placeholder for the field this schema lacks
 
 
->>> [CLI] bundle bitmap decode
+>>> [CLI] bundle bitmap decode < LOG.future.b64 > LOG.future.txt
 
->>> [CLI] bundle bitmap decode -o json
+>>> [CLI] bundle bitmap decode -o json < LOG.future.b64 > LOG.future.json
 
->>> env PYTHONPATH=[DATABRICKS_BUNDLES_WHEEL] uv run --no-project -q python -m databricks.bundles._bitmap
+>>> env PYTHONPATH="[DATABRICKS_BUNDLES_WHEEL]" uv run --no-project -q python -m databricks.bundles._bitmap < LOG.future.b64 > LOG.future-python.txt
 
->>> env PYTHONPATH=[DATABRICKS_BUNDLES_WHEEL] uv run --no-project -q python -m databricks.bundles._bitmap -o json
+>>> env PYTHONPATH="[DATABRICKS_BUNDLES_WHEEL]" uv run --no-project -q python -m databricks.bundles._bitmap -o json < LOG.future.b64 > LOG.future-python.json
 
 >>> diff.py LOG.future.txt LOG.future-python.txt
 
@@ -86,7 +86,7 @@ P   future #[FUTURE_BIT]
 === decode rejects input that is not an encoded bitmap
 
 
->>> musterr [CLI] bundle bitmap decode
+>>> musterr [CLI] bundle bitmap decode <<< not-a-bitmap
 Error: missing "bm1." prefix
 
 === -o accepts compressed, text and json
@@ -114,6 +114,8 @@ Global Flags:
   -t, --target string        bundle target to use (if applicable)
       --var strings          set values for variables defined in bundle config. Example: --var="foo=bar"
 
+
+>>> musterr env PYTHONPATH="[DATABRICKS_BUNDLES_WHEEL]" uv run --no-project -q python -m databricks.bundles._bitmap 2> LOG.decode_python <<< not-a-bitmap
 
 === An invalid bundle fails instead of printing a bitmap
 

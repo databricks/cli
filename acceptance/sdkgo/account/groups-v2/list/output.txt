@@ -1,47 +1,109 @@
 
+=== list reads each page
+
+>>> [CLI] account groups-v2 list --count 2
+[
+  {
+    "displayName": "alpha",
+    "id": "[ALPHA_ID]"
+  },
+  {
+    "displayName": "beta",
+    "id": "[BETA_ID]"
+  },
+  {
+    "displayName": "gamma",
+    "id": "[GAMMA_ID]"
+  }
+]
+
+=== list without --count
+
+>>> [CLI] account groups-v2 list
+[
+  {
+    "displayName": "alpha",
+    "id": "[ALPHA_ID]"
+  },
+  {
+    "displayName": "beta",
+    "id": "[BETA_ID]"
+  },
+  {
+    "displayName": "gamma",
+    "id": "[GAMMA_ID]"
+  }
+]
+
+=== list --limit 2
+
 >>> [CLI] account groups-v2 list --limit 2
 [
   {
     "displayName": "alpha",
-    "externalId": "ext-alpha",
-    "id": "1"
+    "id": "[ALPHA_ID]"
   },
   {
     "displayName": "beta",
-    "id": "2"
+    "id": "[BETA_ID]"
   }
 ]
 
->>> [CLI] account groups-v2 list --filter displayName eq "beta" --attributes displayName --excluded-attributes members --sort-by displayName --sort-order descending --limit 1
+=== list with a filter, attributes and a sort
+
+>>> [CLI] account groups-v2 list --filter 'displayName eq "beta"' --attributes displayName --excluded-attributes members --sort-by displayName --sort-order descending --limit 1
 [
   {
-    "displayName": "alpha",
-    "externalId": "ext-alpha",
-    "id": "1"
+    "displayName": "beta",
+    "id": "[BETA_ID]"
   }
 ]
 
->>> [CLI] account groups-v2 list --start-index 3 --limit 1
-[
-  {
-    "displayName": "alpha",
-    "externalId": "ext-alpha",
-    "id": "1"
-  }
-]
+=== list --start-index 2
 
->>> [CLI] account groups-v2 list --count 2 --limit 1
+>>> [CLI] account groups-v2 list --start-index 2 --count 2
 [
   {
     "displayName": "alpha",
-    "externalId": "ext-alpha",
-    "id": "1"
+    "id": "[ALPHA_ID]"
+  },
+  {
+    "displayName": "beta",
+    "id": "[BETA_ID]"
+  },
+  {
+    "displayName": "gamma",
+    "id": "[GAMMA_ID]"
   }
 ]
 
 === Recorded requests
 
 >>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "q": {
+    "count": "2",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "q": {
+    "count": "2",
+    "startIndex": "3"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "q": {
+    "count": "2",
+    "startIndex": "4"
+  }
+}
 {
   "method": "GET",
   "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
@@ -55,7 +117,15 @@
   "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
   "q": {
     "count": "10000",
-    "startIndex": "3"
+    "startIndex": "4"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "q": {
+    "count": "10000",
+    "startIndex": "1"
   }
 }
 {
@@ -75,8 +145,13 @@
   "method": "GET",
   "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
   "q": {
+    "attributes": "displayName",
     "count": "10000",
-    "startIndex": "1"
+    "excludedAttributes": "members",
+    "filter": "displayName eq \"beta\"",
+    "sortBy": "displayName",
+    "sortOrder": "descending",
+    "startIndex": "2"
   }
 }
 {
@@ -85,5 +160,21 @@
   "q": {
     "count": "2",
     "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "q": {
+    "count": "2",
+    "startIndex": "3"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "q": {
+    "count": "2",
+    "startIndex": "4"
   }
 }
