@@ -18,8 +18,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// sendPublicRead sends a request through RetryPublicReads(rt) and returns the status and body of
-// the answer.
 // wroteRequest tells a RetryPublicReads trace that r was sent, as net/http does once the request is
 // out, so that the error a test transport returns next counts as a failure after the request.
 func wroteRequest(r *http.Request) {
@@ -28,6 +26,8 @@ func wroteRequest(r *http.Request) {
 	}
 }
 
+// sendPublicRead sends a request through RetryPublicReads(rt) and returns the status and body of
+// the answer.
 func sendPublicRead(t *testing.T, rt http.RoundTripper, method string) (int, string, error) {
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	req, err := http.NewRequestWithContext(ctx, method, "https://example.com/manifest.json", nil)
