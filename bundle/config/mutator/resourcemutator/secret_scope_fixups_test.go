@@ -1,6 +1,7 @@
 package resourcemutator
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -136,13 +137,19 @@ func TestCollapsePermissions(t *testing.T) {
 				Permissions: tt.input,
 			}
 
-			err := collapsePermissions(scope)
+			input := slices.Clone(tt.input)
+			kept, err := collapsePermissions(scope)
 
 			if tt.expectError {
 				assert.Error(t, err)
 			} else {
 				assert.NoError(t, err)
 				assert.ElementsMatch(t, tt.expected, scope.Permissions)
+				// Each kept entry names the index it had, so its locations can follow it.
+				require.Len(t, kept, len(scope.Permissions))
+				for i, k := range kept {
+					assert.Equal(t, input[k], scope.Permissions[i])
+				}
 			}
 		})
 	}
