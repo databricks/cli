@@ -285,6 +285,7 @@ func TestInvariant(t *testing.T) {
 			continue
 		}
 
+		runner.subtestRules.add(suiteName, cfg.EnvMatrixExclude)
 		expanded := internal.ExpandEnvMatrix(cfg.EnvMatrix, cfg.EnvMatrixExclude, extraVars)
 		if len(expanded) == 1 && len(expanded[0]) == 0 {
 			testEnv := buildTestEnv(cfg.Env, nil)
@@ -379,6 +380,21 @@ func TestInvariant(t *testing.T) {
 		})
 	}
 	wg.Wait()
+
+	// A rule that excluded no subtest names a failure that is gone. Only a run of every variant
+	// and subtest, here and with this checkout's CLI, can tell.
+	if !selectChanged && !subset.enabled && len(envFilters) == 0 && !isCloud && cliPath == "" && runsEverySubtest(flagValue("test.run"), flagValue("test.skip")) {
+		for _, rule := range runner.subtestRules.stale() {
+			t.Errorf("%s excluded no subtest: the failure it names is gone, so delete the rule", rule)
+		}
+	}
+}
+
+func flagValue(name string) string {
+	if f := flag.Lookup(name); f != nil {
+		return f.Value.String()
+	}
+	return ""
 }
 
 // canFault reports whether a changed variant can get fault runs, so that only those count toward
