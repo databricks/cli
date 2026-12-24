@@ -15,7 +15,7 @@ trace grep -x "Running command: python -c print('Hello, world')" ../LOG.entry-po
 trace grep -x "Hello, world" ../LOG.entry-point
 
 title "Entry point given as an absolute path"
-# Run from the test root, so a path joined onto the current directory would not find test.yml.
+# Run from the test root: from app/ the fallback would start app.py.
 (
     cd ..
     # The header shows $PWD, which differs on Windows; it goes to the log with the output.
