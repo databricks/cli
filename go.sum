@@ -129,10 +129,16 @@ github.com/databricks/sdk-go/statementexecution v0.15.0 h1:Qs/+K5biiOGedUl1bNkoJ
 github.com/databricks/sdk-go/statementexecution v0.15.0/go.mod h1:o1w+oGQdmlHxk4YwrU5uvdvg7eGIG8HRlWs4/FYvta8=
 github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0 h1:eGn6X8fXzEC5BDoF/raox9fDSN7OHJOu0o+jcGwBxiM=
 github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0/go.mod h1:LtD/nZIy20Q6xO2PhTcQ5aBYuktrh5P0IkL5EJFkgs8=
+github.com/databricks/sdk-go/uc/connections v0.16.0 h1:OfD4qDdljFFw6gZATiK1jOdv+y6uTF1oWcZaU+LpNuE=
+github.com/databricks/sdk-go/uc/connections v0.16.0/go.mod h1:j7QUhgRvW/jHBVBESKON0RdeQDH5G+Z7V2zXp3mLHwc=
 github.com/databricks/sdk-go/uc/credentials v0.14.0 h1:g/xr1W5AfcweFNOLrKOCKb1bYt81DJhT1uhWaHldXek=
 github.com/databricks/sdk-go/uc/credentials v0.14.0/go.mod h1:Tme7LLPyz2JyVKzRRZLs5gdW3lvWXFM0T8lyNLwbyGM=
+github.com/databricks/sdk-go/uc/externallocations v0.12.0 h1:gWGzakoRcCEFNTQhZWVST3kBKAIV0d/xshf4ETqTNrI=
+github.com/databricks/sdk-go/uc/externallocations v0.12.0/go.mod h1:jMvNHwcgYljD5gD1WheW3orz9JPP1oyjWNyccSnceN4=
 github.com/databricks/sdk-go/uc/metastores v0.12.0 h1:ohhhQN5HJS//6EQl9pm9mN5pwnBIQHaIiqjDpBQyAlE=
 github.com/databricks/sdk-go/uc/metastores v0.12.0/go.mod h1:pfDny3mxl16geOV3UDZOlZvp96lDM651s8RBcpNmrjs=
+github.com/databricks/sdk-go/uc/onlinetables v0.11.0 h1:N9agJGhvXDAYSJminIHdELMu8Utx5cLtchUkEYrZLFU=
+github.com/databricks/sdk-go/uc/onlinetables v0.11.0/go.mod h1:0RfrFsEdqdkB28maKuviiS4UMvmYXoSP4fRIKdG5QjU=
 github.com/databricks/sdk-go/uc/resourcequotas v0.12.0 h1:q7xs1QIhDqENcdmhUQ4nQOKI1GG28bJlnUBWOnsPYmQ=
 github.com/databricks/sdk-go/uc/resourcequotas v0.12.0/go.mod h1:zsXIN4sgdGLGd1A7wPmc2tQ+40+ZbzNsbNDaeXuPiCI=
 github.com/databricks/sdk-go/uc/volumes v0.13.0 h1:yopaW4XUDxaZ2P8UO6LZZt0jYvb+8WGocFFbyRdvCNg=
