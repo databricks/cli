@@ -1,0 +1,12 @@
+
+>>> [CLI] notification-destinations create --json {"config":{"service_now":{"url":"https://now.test/task","table_scope":""}}}
+{
+  "config": {
+    "service_now": {
+      "table_scope": "",
+      "url_set": true
+    }
+  },
+  "destination_type": "SERVICE_NOW",
+  "id": "[UUID]"
+}

@@ -1,0 +1,9 @@
+setup_pg_database
+create_pg_cdf_config
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres get-cdf-config "$PG_CONFIG"
+trace musterr $CLI postgres get-cdf-config "$PG_DATABASE/cdf-configs/missing"
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

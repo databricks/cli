@@ -1,0 +1,2 @@
+# Fault mode: a fault on a request of a pinned released CLI fails the test whatever this CLI does.
+FaultInjection = false

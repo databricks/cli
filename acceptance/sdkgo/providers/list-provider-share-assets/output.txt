@@ -1,0 +1,78 @@
+
+>>> [CLI] providers list-provider-share-assets supplier sales --table-max-results 1
+{
+  "share": {
+    "name": "sales"
+  },
+  "tables": [
+    {
+      "name": "daily",
+      "schema": "sales",
+      "share": "sales"
+    }
+  ],
+  "volumes": [
+    {
+      "name": "files",
+      "schema": "sales",
+      "share": "sales"
+    }
+  ]
+}
+
+>>> [CLI] providers list-provider-share-assets supplier sales
+{
+  "share": {
+    "name": "sales"
+  },
+  "tables": [
+    {
+      "name": "daily",
+      "schema": "sales",
+      "share": "sales"
+    },
+    {
+      "name": "customers",
+      "schema": "sales",
+      "share": "sales"
+    }
+  ],
+  "volumes": [
+    {
+      "name": "files",
+      "schema": "sales",
+      "share": "sales"
+    }
+  ]
+}
+
+>>> musterr [CLI] providers list-provider-share-assets supplier private
+Error: Share 'private' does not exist.
+
+=== The provider loses access when its token expires
+
+>>> musterr [CLI] providers list-provider-share-assets supplier sales
+Error: Share 'sales' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //providers
+{
+  "method": "GET",
+  "path": "/api/2.1/data-sharing/providers/supplier/shares/sales",
+  "q": {
+    "table_max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/data-sharing/providers/supplier/shares/sales"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/data-sharing/providers/supplier/shares/private"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/data-sharing/providers/supplier/shares/sales"
+}
