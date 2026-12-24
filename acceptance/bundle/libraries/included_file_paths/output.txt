@@ -33,9 +33,9 @@ json[0].body.tasks[0].ai_runtime_task.deployments[0].command_path = "/Workspace/
 json[1].body.tasks[0].ai_runtime_task.code_source_path = "/Workspace/foo/bar/artifacts/.internal/snapshot";
 json[1].body.tasks[0].ai_runtime_task.deployments[0].command_path = "/Workspace/Users/[USERNAME]/.bundle/included_file_paths/default/files/resources/command.sh";
 
->>> print_requests.py --keep --sort //libraries/install | gron.py | grep -E "\.(whl|jar) ="
-json[0].body.libraries[0].jar = "/Workspace/foo/bar/artifacts/.internal/lib1.JAR";
-json[1].body.libraries[0].whl = "/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl";
+>>> print_requests.py --keep //libraries/install | jq -c ".body.libraries[]" | sort
+{"jar":"/Workspace/foo/bar/artifacts/.internal/lib1.JAR"}
+{"whl":"/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl"}
 
 >>> print_requests.py --sort //import-file/Workspace/foo/bar/artifacts | gron.py | grep -E "\.(path|raw_body) ="
 json[0].path = "/api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/code.tgz";

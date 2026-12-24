@@ -14,7 +14,7 @@ resources:
           environment_key: default
           ai_runtime_task:
             experiment: my-experiment
-            code_source_path: ./dist/code.tgz
+            code_source_path: ./prebuilt/code.tgz
             deployments:
               - command_path: ./command.sh
                 compute:
@@ -27,4 +27,4 @@ resources:
       node_type_id: i3.xlarge
       num_workers: 1
       libraries:
-        - whl: ./dist/pkg-1.0-py3-none-any.whl
+        - whl: ./prebuilt/pkg-1.0-py3-none-any.whl

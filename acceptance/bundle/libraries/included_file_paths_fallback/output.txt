@@ -1,16 +1,16 @@
 
 >>> [CLI] bundle validate
-Warning: dist/code.tgz is resolved relative to the bundle root, not to the file where it is defined
+Warning: prebuilt/code.tgz is resolved relative to the bundle root, not to the file where it is defined
   at resources.jobs.job.tasks[0].ai_runtime_task.code_source_path
   in resources/resources.yml:17:31
 
-Change it to ../dist/code.tgz. A future release will resolve it only relative to the file where it is defined.
+Change it to ../prebuilt/code.tgz. A future release will resolve it only relative to the file where it is defined.
 
-Warning: dist/pkg-1.0-py3-none-any.whl is resolved relative to the bundle root, not to the file where it is defined
+Warning: prebuilt/pkg-1.0-py3-none-any.whl is resolved relative to the bundle root, not to the file where it is defined
   at resources.clusters.cluster.libraries[0].whl
   in resources/resources.yml:30:16
 
-Change it to ../dist/pkg-1.0-py3-none-any.whl. A future release will resolve it only relative to the file where it is defined.
+Change it to ../prebuilt/pkg-1.0-py3-none-any.whl. A future release will resolve it only relative to the file where it is defined.
 
 Name: included_file_paths_fallback
 Target: default
@@ -21,28 +21,28 @@ Workspace:
 Found 2 warnings
 
 >>> [CLI] bundle deploy
-Warning: dist/code.tgz is resolved relative to the bundle root, not to the file where it is defined
+Warning: prebuilt/code.tgz is resolved relative to the bundle root, not to the file where it is defined
   at resources.jobs.job.tasks[0].ai_runtime_task.code_source_path
   in resources/resources.yml:17:31
 
-Change it to ../dist/code.tgz. A future release will resolve it only relative to the file where it is defined.
+Change it to ../prebuilt/code.tgz. A future release will resolve it only relative to the file where it is defined.
 
-Warning: dist/pkg-1.0-py3-none-any.whl is resolved relative to the bundle root, not to the file where it is defined
+Warning: prebuilt/pkg-1.0-py3-none-any.whl is resolved relative to the bundle root, not to the file where it is defined
   at resources.clusters.cluster.libraries[0].whl
   in resources/resources.yml:30:16
 
-Change it to ../dist/pkg-1.0-py3-none-any.whl. A future release will resolve it only relative to the file where it is defined.
+Change it to ../prebuilt/pkg-1.0-py3-none-any.whl. A future release will resolve it only relative to the file where it is defined.
 
 Bundle "included_file_paths_fallback" path: /Workspace/Users/[USERNAME]/.bundle/included_file_paths_fallback/default
-Uploading dist/code.tgz...
-Uploading dist/pkg-1.0-py3-none-any.whl...
+Uploading prebuilt/code.tgz...
+Uploading prebuilt/pkg-1.0-py3-none-any.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/included_file_paths_fallback/default/files...
 Created clusters.cluster
 Created jobs.job
 Files: 4 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
-=== The archive and the wheel are uploaded from dist/
+=== The archive and the wheel are uploaded from prebuilt/
 
 >>> print_requests.py --keep //api/2.2/jobs/create | gron.py | grep code_source_path
 json.body.tasks[0].ai_runtime_task.code_source_path = "/Workspace/foo/bar/artifacts/.internal/code.tgz";
