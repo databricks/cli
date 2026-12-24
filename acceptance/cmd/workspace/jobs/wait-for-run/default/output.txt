@@ -1,0 +1,42 @@
+
+=== submit logs the run to stderr before it waits, and prints the run on stdout when it ends
+
+>>> cat err.txt
+Run [RUN_ID] submitted: [DATABRICKS_URL]/?o=[WORKSPACE_ID]#job/run/[NUMID]
+
+>>> jq {run_id, state} out.json
+{
+  "run_id": [RUN_ID],
+  "state": {
+    "life_cycle_state": "TERMINATED",
+    "result_state": "SUCCESS"
+  }
+}
+
+=== --no-wait prints only the run ID, and logs nothing
+
+>>> [CLI] jobs submit --no-wait --json {"run_name": "wait-for-run", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/notebook"}}]}
+{
+  "run_id": [RUN_ID]
+}
+
+=== run-now logs the run the same way
+
+>>> cat err.txt
+Run [RUN_ID] submitted: [DATABRICKS_URL]/jobs/[NUMID]/runs/[NUMID]?o=[WORKSPACE_ID]
+
+>>> jq {run_id, state} out.json
+{
+  "run_id": [RUN_ID],
+  "state": {
+    "life_cycle_state": "TERMINATED",
+    "result_state": "SUCCESS"
+  }
+}
+
+=== run-now --no-wait prints only the run ID
+
+>>> [CLI] jobs run-now [NUMID] --no-wait
+{
+  "run_id": [RUN_ID]
+}

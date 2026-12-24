@@ -1,0 +1,1 @@
+* `databricks jobs submit` and `databricks jobs run-now` now log `Run <id> submitted: <run URL>` to stderr before they wait for the run, and an error of the wait, such as `--timeout`, names the run and its last state. Stdout is unchanged. ([#9444](https://github.com/databricks/cli/pull/9444))

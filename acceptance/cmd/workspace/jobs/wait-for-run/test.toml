@@ -1,0 +1,17 @@
+Cloud = false
+
+[[Repls]]
+Old = '\brun \d+'
+New = 'run [RUN_ID]'
+
+[[Repls]]
+Old = 'Run \d+'
+New = 'Run [RUN_ID]'
+
+[[Repls]]
+Old = '"run_id": \d+'
+New = '"run_id": [RUN_ID]'
+
+[[Repls]]
+Old = '\b\d{18,20}\b'
+New = '[NUMID]'

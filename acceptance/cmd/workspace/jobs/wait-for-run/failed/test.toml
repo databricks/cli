@@ -1,0 +1,6 @@
+# The run fails: runs/get reports INTERNAL_ERROR, which ends the wait with an error.
+[[Server]]
+Pattern = "GET /api/2.2/jobs/runs/get"
+Response.Body = '''
+{"run_id": 123, "run_page_url": "http://example.com/?o=900800700600#job/456/run/123", "state": {"life_cycle_state": "INTERNAL_ERROR", "result_state": "FAILED", "state_message": "Task main failed with message: Workload failed."}}
+'''
