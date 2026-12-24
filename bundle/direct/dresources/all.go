@@ -94,8 +94,9 @@ var SupportedResources = map[string]any{
 }
 
 // InitAll returns an adapter for each supported resource type, calling client. Without a client
-// it returns copies of one map built once: those adapters are only used offline and are not
-// modified after NewAdapter, and a command asks for them several times.
+// it returns a copy of one map built once, since a command asks for the offline adapters several
+// times: the map is the caller's, the adapters are shared and must not be modified (use
+// WithResourceConfig for a changed copy).
 func InitAll(client *databricks.WorkspaceClient) (map[string]*Adapter, error) {
 	if client == nil {
 		adapters, err := offlineAdapters()
