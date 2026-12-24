@@ -1,0 +1,12 @@
+
+=== no_preset
+
+{"absent":1,"seven_from_variable":7,"three":3,"zero":0,"zero_from_variable":0}
+
+=== preset
+
+{"absent":5,"seven_from_variable":7,"three":3,"zero":5,"zero_from_variable":5}
+
+=== development
+
+{"absent":4,"seven_from_variable":7,"three":3,"zero":4,"zero_from_variable":4}

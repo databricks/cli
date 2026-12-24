@@ -1,0 +1,6 @@
+# max_concurrent_runs: 0 means that a job skips all new runs, so the preset (and the
+# development mode default of 4) applies only to a job that does not write the field.
+for target in no_preset preset development; do
+    title "$target\n"
+    $CLI bundle validate -o json -t $target | jq -c '.resources.jobs | map_values(.max_concurrent_runs)'
+done
