@@ -1,5 +1,5 @@
 
->>> [CLI] ai-search scan-index workspaces/1234/endpoints/search/indexes/main.default.docs --page-size 1
+>>> [CLI] ai-search scan-index "workspaces/1234/endpoints/search/indexes/main.default.docs" --page-size 1
 {
   "data": [
     {
@@ -13,7 +13,7 @@
   "next_page_token": "1"
 }
 
->>> [CLI] ai-search scan-index workspaces/1234/endpoints/search/indexes/main.default.docs --page-token 1
+>>> [CLI] ai-search scan-index "workspaces/1234/endpoints/search/indexes/main.default.docs" --page-token 1
 {
   "data": [
     {
@@ -26,7 +26,7 @@
   ]
 }
 
->>> musterr [CLI] ai-search scan-index workspaces/1234/endpoints/search/indexes/main.default.docs --page-token invalid
+>>> musterr [CLI] ai-search scan-index "workspaces/1234/endpoints/search/indexes/main.default.docs" --page-token invalid
 Error: Invalid page_token
 
 === Recorded requests

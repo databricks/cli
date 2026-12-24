@@ -1,10 +1,10 @@
 
->>> musterr [CLI] software-artifacts delete-software-artifact software-artifacts/main.default.worker
+>>> musterr [CLI] software-artifacts delete-software-artifact "software-artifacts/main.default.worker"
 Error: Software artifact has versions
 
->>> [CLI] software-artifacts delete-software-artifact software-artifacts/main.default.worker --force
+>>> [CLI] software-artifacts delete-software-artifact "software-artifacts/main.default.worker" --force
 
->>> musterr [CLI] software-artifacts delete-software-artifact software-artifacts/main.default.worker --force
+>>> musterr [CLI] software-artifacts delete-software-artifact "software-artifacts/main.default.worker" --force
 Error: Software artifact 'main.default.worker' does not exist.
 
 === Recorded requests

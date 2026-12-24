@@ -1,12 +1,12 @@
 
->>> [CLI] ai-search delete-endpoint workspaces/1234/endpoints/search
+>>> [CLI] ai-search delete-endpoint "workspaces/1234/endpoints/search"
 
->>> musterr [CLI] ai-search delete-endpoint workspaces/1234/endpoints/search
+>>> musterr [CLI] ai-search delete-endpoint "workspaces/1234/endpoints/search"
 Error: Endpoint not found: workspaces/1234/endpoints/search
 
 === Recreate the endpoint without its old index
 
->>> musterr [CLI] ai-search get-index workspaces/1234/endpoints/search/indexes/main.default.docs
+>>> musterr [CLI] ai-search get-index "workspaces/1234/endpoints/search/indexes/main.default.docs"
 Error: Index not found: workspaces/1234/endpoints/search/indexes/main.default.docs
 
 === Recorded requests

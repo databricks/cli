@@ -1,5 +1,5 @@
 
->>> [CLI] ai-search list-indexes workspaces/1234/endpoints/search --page-size 1 -o json
+>>> [CLI] ai-search list-indexes "workspaces/1234/endpoints/search" --page-size 1 -o json
 [
   {
     "creator": "[USERNAME]",
@@ -19,7 +19,7 @@
   }
 ]
 
->>> [CLI] ai-search list-indexes workspaces/1234/endpoints/search --limit 1
+>>> [CLI] ai-search list-indexes "workspaces/1234/endpoints/search" --limit 1
 [
   {
     "creator": "[USERNAME]",
@@ -31,7 +31,7 @@
   }
 ]
 
->>> musterr [CLI] ai-search list-indexes workspaces/1234/endpoints/missing
+>>> musterr [CLI] ai-search list-indexes "workspaces/1234/endpoints/missing"
 Error: Endpoint not found: workspaces/1234/endpoints/missing
 
 === Recorded requests

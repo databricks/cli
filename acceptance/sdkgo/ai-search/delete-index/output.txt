@@ -1,7 +1,7 @@
 
->>> [CLI] ai-search delete-index workspaces/1234/endpoints/search/indexes/main.default.docs
+>>> [CLI] ai-search delete-index "workspaces/1234/endpoints/search/indexes/main.default.docs"
 
->>> musterr [CLI] ai-search delete-index workspaces/1234/endpoints/search/indexes/main.default.docs
+>>> musterr [CLI] ai-search delete-index "workspaces/1234/endpoints/search/indexes/main.default.docs"
 Error: Index not found: workspaces/1234/endpoints/search/indexes/main.default.docs
 
 === Recorded requests

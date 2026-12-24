@@ -1,5 +1,5 @@
 
->>> [CLI] ai-search list-endpoints workspaces/1234 --page-size 1 -o json
+>>> [CLI] ai-search list-endpoints "workspaces/1234" --page-size 1 -o json
 [
   {
     "creator": "[USERNAME]",
@@ -24,7 +24,7 @@
   }
 ]
 
->>> [CLI] ai-search list-endpoints workspaces/1234 --limit 1
+>>> [CLI] ai-search list-endpoints "workspaces/1234" --limit 1
 [
   {
     "creator": "[USERNAME]",
@@ -37,7 +37,7 @@
   }
 ]
 
->>> musterr [CLI] ai-search list-endpoints workspaces/1234 --page-token invalid
+>>> musterr [CLI] ai-search list-endpoints "workspaces/1234" --page-token invalid
 Error: Invalid page_token
 
 === Recorded requests

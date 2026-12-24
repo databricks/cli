@@ -1,5 +1,5 @@
 
->>> [CLI] software-artifacts get-software-artifact-version software-artifacts/Main.Default.Trainer/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+>>> [CLI] software-artifacts get-software-artifact-version "software-artifacts/Main.Default.Trainer/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 {
   "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
   "name": "software-artifacts/main.default.trainer/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -9,7 +9,8 @@
   ]
 }
 
->>> musterr [CLI] software-artifacts get-software-artifact-version software-artifacts/Main.Default.Missing/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+>>> musterr [CLI] software-artifacts get-software-artifact-version \
+    "software-artifacts/Main.Default.Missing/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 Error: Software artifact 'Main.Default.Missing' does not exist.
 
 === Recorded requests

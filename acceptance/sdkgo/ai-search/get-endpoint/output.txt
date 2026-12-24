@@ -1,5 +1,6 @@
 
->>> [CLI] ai-search get-endpoint workspaces/1234/endpoints/search --include-target-qps-recommendation --include-warnings
+>>> [CLI] ai-search get-endpoint "workspaces/1234/endpoints/search" \
+    --include-target-qps-recommendation --include-warnings
 {
   "creator": "[USERNAME]",
   "endpoint_status": {
@@ -14,7 +15,7 @@
   }
 }
 
->>> musterr [CLI] ai-search get-endpoint workspaces/1234/endpoints/missing
+>>> musterr [CLI] ai-search get-endpoint "workspaces/1234/endpoints/missing"
 Error: Endpoint not found: workspaces/1234/endpoints/missing
 
 === Recorded requests

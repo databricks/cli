@@ -1,11 +1,11 @@
 
->>> [CLI] software-artifacts get-software-artifact software-artifacts/Main.Default.Trainer
+>>> [CLI] software-artifacts get-software-artifact "software-artifacts/Main.Default.Trainer"
 {
   "name": "software-artifacts/main.default.trainer",
   "owner": "builders"
 }
 
->>> musterr [CLI] software-artifacts get-software-artifact software-artifacts/Main.Default.Missing
+>>> musterr [CLI] software-artifacts get-software-artifact "software-artifacts/Main.Default.Missing"
 Error: Software artifact 'Main.Default.Missing' does not exist.
 
 === Recorded requests
