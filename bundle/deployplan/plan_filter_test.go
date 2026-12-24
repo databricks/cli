@@ -591,7 +591,7 @@ func TestFilterToSelected_WithParentNeedsItsParentSelected(t *testing.T) {
 		p := deployplan.NewPlanDirect()
 		schemaDep := deployplan.DependsOnEntry{Node: "resources.schemas.s"}
 		p.Plan["resources.schemas.s"] = &deployplan.PlanEntry{Action: deployplan.Delete, ID: "main.moved"}
-		p.Plan["resources.volumes.v"] = &deployplan.PlanEntry{Action: deployplan.Delete, Gone: true, WithParent: "resources.schemas.s", DependsOn: []deployplan.DependsOnEntry{schemaDep}}
+		p.Plan["resources.volumes.v"] = &deployplan.PlanEntry{Action: deployplan.Delete, WithParent: "resources.schemas.s", DependsOn: []deployplan.DependsOnEntry{schemaDep}}
 		p.Plan["resources.volumes.w"] = &deployplan.PlanEntry{Action: deployplan.Delete, DependsOn: []deployplan.DependsOnEntry{schemaDep}}
 		p.Plan["resources.volumes.other"] = &deployplan.PlanEntry{Action: deployplan.Delete}
 		return p
@@ -612,7 +612,7 @@ func TestFilterToSelected_WithParentWhoseParentIsPulledIn(t *testing.T) {
 	p := deployplan.NewPlanDirect()
 	p.Plan["resources.catalogs.c"] = &deployplan.PlanEntry{Action: deployplan.Delete}
 	p.Plan["resources.schemas.s"] = &deployplan.PlanEntry{Action: deployplan.Delete, ID: "c.moved", DependsOn: []deployplan.DependsOnEntry{{Node: "resources.catalogs.c"}}}
-	p.Plan["resources.volumes.v"] = &deployplan.PlanEntry{Action: deployplan.Delete, Gone: true, WithParent: "resources.schemas.s", DependsOn: []deployplan.DependsOnEntry{{Node: "resources.schemas.s"}}}
+	p.Plan["resources.volumes.v"] = &deployplan.PlanEntry{Action: deployplan.Delete, WithParent: "resources.schemas.s", DependsOn: []deployplan.DependsOnEntry{{Node: "resources.schemas.s"}}}
 	p.Plan["resources.volumes.other"] = &deployplan.PlanEntry{Action: deployplan.Delete}
 
 	// The catalog pulls in the schema as its dependent, and the schema the volume: the schema is
