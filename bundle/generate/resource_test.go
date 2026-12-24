@@ -358,6 +358,30 @@ func TestConvertResourceToValueDropsMaterializationSetIDs(t *testing.T) {
 	assert.Equal(t, "set-1", m.MaterializationSetId, "the input is not changed")
 }
 
+func TestConvertResourceToValueDropsMonitorPauseStatus(t *testing.T) {
+	q := &resources.QualityMonitor{
+		TableName: "main.s.t",
+		CreateMonitor: catalog.CreateMonitor{
+			TableName: "main.s.t", AssetsDir: "/Workspace/m", OutputSchemaName: "main.s",
+			Schedule: &catalog.MonitorCronSchedule{
+				QuartzCronExpression: "0 0 12 * * ?",
+				TimezoneId:           "UTC",
+				PauseStatus:          catalog.MonitorCronSchedulePauseStatusUnpaused,
+			},
+		},
+	}
+
+	v, err := ConvertResourceToValue("quality_monitors", q)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"quartz_cron_expression": "0 0 12 * * ?", "timezone_id": "UTC"}, v.Get("schedule").AsAny())
+	assert.Equal(t, catalog.MonitorCronSchedulePauseStatusUnpaused, q.Schedule.PauseStatus, "the input is not changed")
+
+	q.Schedule = nil
+	v, err = ConvertResourceToValue("quality_monitors", q)
+	require.NoError(t, err)
+	assert.False(t, v.Get("schedule").IsValid())
+}
+
 func TestConvertResourceToValueRejectsMissingRequiredFields(t *testing.T) {
 	// A postgres catalog read back without its spec has only catalog_id.
 	c := resources.PostgresCatalog{

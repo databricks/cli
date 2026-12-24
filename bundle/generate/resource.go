@@ -47,6 +47,8 @@ func ConvertResourceToValue(resourceKey string, resource any) (dyn.Value, error)
 		resource = &s
 	case *resources.MaterializationSet:
 		resource = withoutServerIDs(r)
+	case *resources.QualityMonitor:
+		resource = withoutPauseStatus(r)
 	}
 	skip := append([]string{"lifecycle"}, assignedFields(resource)...)
 	v, err := yamlsaver.ConvertToMapValue(resource, yamlsaver.NewOrder(nil), skip, make(map[string]dyn.Value))
@@ -307,6 +309,20 @@ func withoutServerIDs(s *resources.MaterializationSet) *resources.Materializatio
 		c.MaterializedFeatures[i].MaterializedFeatureId = ""
 		c.MaterializedFeatures[i].ForceSendFields = withoutForceSend(c.MaterializedFeatures[i].ForceSendFields, "MaterializedFeatureId")
 	}
+	return &c
+}
+
+// withoutPauseStatus returns a copy of q without its schedule's pause status, which is
+// read-only: written as UNPAUSED, it would keep the schedule that development mode
+// otherwise drops from a monitor.
+func withoutPauseStatus(q *resources.QualityMonitor) *resources.QualityMonitor {
+	if q.Schedule == nil {
+		return q
+	}
+	c := *q
+	s := *q.Schedule
+	s.PauseStatus = ""
+	c.Schedule = &s
 	return &c
 }
 

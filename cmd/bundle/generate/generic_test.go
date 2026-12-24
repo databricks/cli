@@ -98,6 +98,48 @@ func TestGenerateResourceRefusesToOverwriteWithoutForce(t *testing.T) {
 	assert.Contains(t, string(data), "name: main")
 }
 
+func TestGenerateResourceRejectsKeysThatAreNotPlainNames(t *testing.T) {
+	for _, key := range []string{"my key/../x", `a\b`, "a.b", "a[0]", "a*", "${var.k}"} {
+		t.Run(key, func(t *testing.T) {
+			_, b, _, err := generateCatalog(t, resourceOptions{id: "main", key: key, configDir: "resources", force: true})
+			assert.ErrorContains(t, err, "can only contain letters, digits")
+			assert.NoDirExists(t, filepath.Join(b.BundleRootPath, "resources"))
+		})
+	}
+}
+
+func TestGenerateResourceRejectsKeysInUse(t *testing.T) {
+	ctx, b, m := testBundle(t)
+	m.GetMockCatalogsAPI().EXPECT().GetByName(mock.Anything, "main").Return(&catalog.CatalogInfo{Name: "main"}, nil)
+	desc := config.SupportedResources()["catalogs"]
+	generated := filepath.Join(b.BundleRootPath, "resources", "main.catalog.yml")
+	root, diags := config.LoadFromBytes(filepath.Join(b.BundleRootPath, "databricks.yml"), []byte(`
+resources:
+  jobs:
+    sales:
+      name: sales
+scripts:
+  deploy:
+    content: echo
+`))
+	require.Empty(t, diags)
+	b.Config = *root
+
+	for _, key := range []string{"sales", "deploy"} {
+		_, err := generateResource(ctx, b, "catalogs", desc, resourceOptions{id: "main", key: key, configDir: "resources"})
+		assert.ErrorContains(t, err, "is already used by")
+	}
+	assert.NoDirExists(t, filepath.Join(b.BundleRootPath, "resources"))
+
+	// Generating a catalog into the file that already defines it replaces it.
+	root, diags = config.LoadFromBytes(generated, []byte("resources:\n  catalogs:\n    main:\n      name: main\n"))
+	require.Empty(t, diags)
+	b.Config = *root
+	_, err := generateResource(ctx, b, "catalogs", desc, resourceOptions{id: "main", configDir: "resources", force: true})
+	require.NoError(t, err)
+	assert.FileExists(t, generated)
+}
+
 func TestGenerateResourceReturnsReadError(t *testing.T) {
 	ctx, b, m := testBundle(t)
 	m.GetMockCatalogsAPI().EXPECT().GetByName(mock.Anything, "missing").Return(nil, errors.New("catalog not found"))

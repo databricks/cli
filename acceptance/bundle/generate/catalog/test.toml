@@ -1,1 +1,6 @@
-Ignore = [".databricks"]
+Cloud = true
+
+Ignore = [
+    ".databricks",
+    "databricks.yml",
+]

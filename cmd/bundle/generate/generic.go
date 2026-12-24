@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -106,8 +107,9 @@ func newResourceCommand(group string, desc resources.ResourceDescription) *cobra
 
 The %s is read from the workspace and written as a bundle resource to
 <config-dir>/<key>.%s.yml so that you can deploy it to other targets or manage
-it as code. Its permissions and grants are not included. --existing-id takes the
-identifier that "databricks bundle deployment bind" uses for this resource type.
+it as code. A relative <config-dir> starts at the bundle root. Its permissions
+and grants are not included. --existing-id takes the identifier that
+"databricks bundle deployment bind" uses for this resource type.
 
 Example:
   databricks bundle generate %s --existing-id ID --key my_%s`,
@@ -116,7 +118,7 @@ Example:
 
 	cmd.Flags().StringVar(&opts.id, idFlag, "", "ID of the "+title+" to generate configuration for")
 	cmd.MarkFlagRequired(idFlag)
-	cmd.Flags().StringVarP(&opts.configDir, "config-dir", "d", "resources", `directory to write the configuration to`)
+	cmd.Flags().StringVarP(&opts.configDir, "config-dir", "d", "resources", `directory to write the configuration to, relative to the bundle root`)
 	cmd.Flags().BoolVarP(&opts.force, "force", "f", false, `force overwrite existing files in the output directory`)
 	cmd.Flags().BoolVarP(&bind, "bind", "b", false, `automatically bind the generated resource to the existing resource`)
 	cmd.Flags().MarkHidden("bind")
@@ -167,16 +169,20 @@ func generateResource(ctx context.Context, b *bundle.Bundle, group string, desc 
 		}
 	}
 
-	v, err := generate.ConvertResourceToValue(group, resource)
-	if err != nil {
-		return "", err
-	}
-
 	configDir := opts.configDir
 	if !filepath.IsAbs(configDir) {
 		configDir = filepath.Join(b.BundleRootPath, configDir)
 	}
 	filename := filepath.Join(configDir, key+"."+desc.SingularName+".yml")
+	err = checkResourceKey(b, group, key, filename)
+	if err != nil {
+		return "", err
+	}
+
+	v, err := generate.ConvertResourceToValue(group, resource)
+	if err != nil {
+		return "", err
+	}
 
 	result := map[string]dyn.Value{
 		"resources": dyn.V(map[string]dyn.Value{
@@ -219,6 +225,43 @@ func generateResource(ctx context.Context, b *bundle.Bundle, group string, desc 
 	}
 	warnIfNotIncluded(ctx, b, filename)
 	return key, nil
+}
+
+// checkResourceKey rejects a key the generated file cannot use: one with characters
+// other than letters, digits, "_" and "-" (a path separator would write outside the
+// config directory, a "." makes a different resource path), or one another resource or
+// script of the bundle already has. That definition would fail validation once the file
+// is included, and --bind would bind it instead of the generated one until then.
+// Generating into the file that already defines the key replaces it.
+func checkResourceKey(b *bundle.Bundle, group, key, filename string) error {
+	for _, r := range key {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' && r != '-' {
+			return fmt.Errorf("resource key %q can only contain letters, digits, \"_\" and \"-\"; use --key to set another", key)
+		}
+	}
+
+	abs, err := filepath.Abs(filename)
+	if err != nil {
+		return err
+	}
+	root := b.Config.Value()
+	paths := []dyn.Path{dyn.NewPath(dyn.Key("scripts"), dyn.Key(key))}
+	if m, ok := root.Get("resources").AsMap(); ok {
+		for _, pair := range m.Pairs() {
+			paths = append(paths, dyn.NewPath(dyn.Key("resources"), dyn.Key(pair.Key.MustString()), dyn.Key(key)))
+		}
+	}
+	for _, p := range paths {
+		v, err := dyn.GetByPath(root, p)
+		if err != nil || !v.IsValid() {
+			continue
+		}
+		if p[0].Key() == "resources" && p[1].Key() == group && filepath.Clean(v.Location().File) == abs {
+			continue
+		}
+		return fmt.Errorf("resource key %q is already used by %s at %s; use --key to set another", key, p, v.Location())
+	}
+	return nil
 }
 
 // readResource reads a resource through its deployment-engine adapter and maps the

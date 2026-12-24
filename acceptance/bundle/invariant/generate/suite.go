@@ -56,7 +56,7 @@ func run(v invariant.Variant) {
 	v.SetEnv("DATABRICKS_BUNDLE_ROOT", generated)
 	defer v.SetEnv("DATABRICKS_BUNDLE_ROOT", v.TmpDir())
 
-	var bound []string
+	var generatedKeys, bound []string
 	for _, key := range slices.Sorted(maps.Keys(ids)) {
 		// Sub-resources such as resources.jobs.foo.permissions and grants are not generated, only
 		// their parent: generate reads the parent alone and its configuration has neither.
@@ -65,6 +65,8 @@ func run(v invariant.Variant) {
 			continue
 		}
 		group, name, id := parts[1], parts[2], ids[key]
+		require.NotEmptyf(t, id, "no ID for %s in the deployment state", key)
+		generatedKeys = append(generatedKeys, key)
 
 		// The directories are absolute: the job, pipeline and app generators resolve relative
 		// ones against the working directory, not the bundle root.
@@ -85,6 +87,9 @@ func run(v invariant.Variant) {
 			bound = append(bound, key)
 		}
 	}
+	// Every config deploys a resource; finding none means the state was not read, and the
+	// suite would pass without generating anything.
+	require.NotEmpty(t, generatedKeys, "no resource found in the deployment state to generate")
 
 	if len(bound) > 0 {
 		planJSON := v.MustCLI("bundle", "plan", "-o", "json")
