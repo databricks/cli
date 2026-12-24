@@ -1,0 +1,7 @@
+$CLI feature-store create-online-store sales CU_2 --read-replica-count 1 > LOG.store
+rm -f "$OUT_REQUESTS"
+
+trace $CLI feature-store get-online-store sales
+
+title "Recorded requests"
+trace print_requests.py --get //feature-store

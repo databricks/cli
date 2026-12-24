@@ -20,8 +20,10 @@ func currentUserEmail(ctx context.Context, w *databricks.WorkspaceClient) (strin
 	return airio.CurrentUserEmail(ctx, w)
 }
 
+// userWorkspaceDir is the launch path's workspace home. Its user name comes from
+// the air-user-name cache (see cache.go).
 func userWorkspaceDir(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
-	return airio.UserWorkspaceDir(ctx, w)
+	return airio.UserWorkspaceDirWith(ctx, w, cachedCurrentUserEmail)
 }
 
 // cliLaunchDir returns a unique workspace directory for a run's launch artifacts:

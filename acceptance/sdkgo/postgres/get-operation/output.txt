@@ -1,0 +1,31 @@
+
+>>> [CLI] postgres get-operation projects/proj-1/operations/[UUID][0]
+{
+  "done": true,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.postgres.v1.ProjectOperationMetadata"
+  },
+  "name": "projects/proj-1/operations/[UUID][0]",
+  "response": {
+    "create_time": "[TIMESTAMP]",
+    "name": "projects/proj-1",
+    "project_id": "proj-1",
+    "uid": "[UUID][1]",
+    "update_time": "[TIMESTAMP]"
+  }
+}
+
+>>> musterr [CLI] postgres get-operation projects/proj-1/operations/missing
+Error: operation id not found [TraceId: [UUID][2]]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/operations/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/operations/missing"
+}

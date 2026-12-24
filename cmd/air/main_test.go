@@ -1,6 +1,7 @@
 package aircmd
 
 import (
+	"os"
 	"testing"
 
 	"github.com/databricks/cli/internal/testutil/hostenv"
@@ -16,5 +17,19 @@ func TestMain(m *testing.M) {
 	// Hints spell the CLI as invoked; pin the name a PATH lookup prints.
 	cliArg0 = "databricks"
 	hostenv.UnsetSDKEnv()
-	m.Run()
+	os.Exit(runWithTempCacheDir(m))
+}
+
+// runWithTempCacheDir points the local cache at a temp dir for the whole run, so
+// tests that reach submitWorkload never read or write the user's launch-dir index.
+func runWithTempCacheDir(m *testing.M) int {
+	dir, err := os.MkdirTemp("", "air-test-cache-")
+	if err != nil {
+		panic(err)
+	}
+	defer os.RemoveAll(dir)
+	if err := os.Setenv("DATABRICKS_CACHE_DIR", dir); err != nil {
+		panic(err)
+	}
+	return m.Run()
 }

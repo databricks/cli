@@ -1,0 +1,34 @@
+
+>>> musterr [CLI] notification-destinations update [UUID]?x=1 --display-name Edited
+Error: Notification destination [UUID]?x=1 does not exist.
+
+>>> musterr [CLI] notification-destinations update a?b --display-name Edited
+Error: Notification destination a?b does not exist.
+
+>>> musterr [CLI] notification-destinations update a#b --display-name Edited
+Error: Notification destination a#b does not exist.
+
+>>> musterr [CLI] notification-destinations update a%2Fb --display-name Edited
+Error: Notification destination a%2Fb does not exist.
+
+>>> musterr [CLI] notification-destinations update a%20b --display-name Edited
+Error: Notification destination a%20b does not exist.
+
+>>> musterr [CLI] notification-destinations update a%zz --display-name Edited
+Error: Notification destination a%zz does not exist.
+
+>>> musterr [CLI] notification-destinations update a	b --display-name Edited
+Error: Notification destination a	b does not exist.
+
+>>> musterr [CLI] notification-destinations update a
+b --display-name Edited
+Error: Notification destination a
+b does not exist.
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID]?x=1", "body": {"display_name": "Edited"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/a?b", "body": {"display_name": "Edited"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/a#b", "body": {"display_name": "Edited"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/a%2Fb", "body": {"display_name": "Edited"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/a%20b", "body": {"display_name": "Edited"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/a%zz", "body": {"display_name": "Edited"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/a\tb", "body": {"display_name": "Edited"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/a\nb", "body": {"display_name": "Edited"}}

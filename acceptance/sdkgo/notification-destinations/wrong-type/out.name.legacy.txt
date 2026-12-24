@@ -1,0 +1,5 @@
+
+>>> [CLI] notification-destinations get name -o json
+{
+  "display_name": "123"
+}

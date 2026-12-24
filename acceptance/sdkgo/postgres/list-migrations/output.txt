@@ -1,0 +1,55 @@
+
+>>> [CLI] postgres list-migrations --show-deleted --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "database_mappings": [
+      {
+        "effective_target_database": "appdb",
+        "source_database": "app",
+        "target_database": "appdb"
+      }
+    ],
+    "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY",
+    "name": "migrations/mig-1",
+    "source_connection": "source_pg",
+    "state": "MIGRATION_STATE_DRAFT",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "database_mappings": [
+      {
+        "effective_target_database": "appdb",
+        "source_database": "app",
+        "target_database": "appdb"
+      }
+    ],
+    "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY",
+    "name": "migrations/mig-2",
+    "source_connection": "source_pg",
+    "state": "MIGRATION_STATE_DRAFT",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/migrations",
+  "q": {
+    "page_size": "1",
+    "show_deleted": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/migrations",
+  "q": {
+    "page_size": "1",
+    "page_token": "1",
+    "show_deleted": "true"
+  }
+}

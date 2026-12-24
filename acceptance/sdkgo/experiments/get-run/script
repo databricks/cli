@@ -1,0 +1,11 @@
+create_run
+$CLI experiments log-param depth 2 --run-id "$RUN"
+$CLI experiments log-metric loss 0.5 1600000001000 --run-id "$RUN"
+$CLI experiments set-tag team ranking --run-id "$RUN"
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments get-run "$RUN"
+trace musterr $CLI experiments get-run missing
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow
