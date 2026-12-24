@@ -81,7 +81,8 @@ func (c *profileMetadata) Load(ctx context.Context, configFilePath string, skipV
 	if skipValidate {
 		c.Host = cfg.CanonicalHostName()
 		c.AuthType = cfg.AuthType
-		// Don't infer from a config that failed to resolve (a malformed value).
+		// Don't infer from a config that failed to resolve or validate (a
+		// malformed value, or keys of more than one auth method).
 		if resolveErr == nil {
 			c.AuthType = authTypeFromConfig(cfg)
 		}

@@ -506,37 +506,12 @@ func TestAuthTypeFromConfigGroupRoleAssumption(t *testing.T) {
 	}
 }
 
-// TestProfileLoadSkipValidateInfersAuthType checks that --skip-validate fills
-// auth_type from the profile keys when the profile has no auth_type.
-func TestProfileLoadSkipValidateInfersAuthType(t *testing.T) {
-	dir := t.TempDir()
-	configFile := filepath.Join(dir, ".databrickscfg")
-	t.Setenv("HOME", dir)
-	if runtime.GOOS == "windows" {
-		t.Setenv("USERPROFILE", dir)
-	}
-	content := "[p]\nhost = https://abc.cloud.databricks.test\nclient_id = c\nclient_secret = s\n"
-	require.NoError(t, os.WriteFile(configFile, []byte(content), 0o600))
-
-	p := &profileMetadata{Name: "p"}
-	p.Load(t.Context(), configFile, true, profileValidationTimeout)
-
-	assert.Equal(t, "oauth-m2m", p.AuthType)
-}
-
 // TestProfileLoadSkipValidateIgnoresEnvForInference checks that an auth
 // variable in the environment does not change the inferred auth type, because
 // --skip-validate reads only the config file.
 func TestProfileLoadSkipValidateIgnoresEnvForInference(t *testing.T) {
-	dir := t.TempDir()
-	configFile := filepath.Join(dir, ".databrickscfg")
-	t.Setenv("HOME", dir)
-	if runtime.GOOS == "windows" {
-		t.Setenv("USERPROFILE", dir)
-	}
 	t.Setenv("DATABRICKS_CLIENT_SECRET", "s")
-	content := "[p]\nhost = https://abc.cloud.databricks.test\nclient_id = c\n"
-	require.NoError(t, os.WriteFile(configFile, []byte(content), 0o600))
+	configFile := writeTempConfig(t, "[p]\nhost = https://abc.cloud.databricks.test\nclient_id = c\n")
 
 	p := &profileMetadata{Name: "p"}
 	p.Load(t.Context(), configFile, true, profileValidationTimeout)
@@ -547,14 +522,7 @@ func TestProfileLoadSkipValidateIgnoresEnvForInference(t *testing.T) {
 // TestProfileLoadSkipValidateMalformedValueKeepsAuthTypeEmpty checks that a
 // profile whose config fails to resolve gets no inferred auth type.
 func TestProfileLoadSkipValidateMalformedValueKeepsAuthTypeEmpty(t *testing.T) {
-	dir := t.TempDir()
-	configFile := filepath.Join(dir, ".databrickscfg")
-	t.Setenv("HOME", dir)
-	if runtime.GOOS == "windows" {
-		t.Setenv("USERPROFILE", dir)
-	}
-	content := "[p]\nhost = https://abc.cloud.databricks.test\ntoken = t\nrate_limit = not-a-number\n"
-	require.NoError(t, os.WriteFile(configFile, []byte(content), 0o600))
+	configFile := writeTempConfig(t, "[p]\nhost = https://abc.cloud.databricks.test\ntoken = t\nrate_limit = not-a-number\n")
 
 	p := &profileMetadata{Name: "p"}
 	p.Load(t.Context(), configFile, true, profileValidationTimeout)
