@@ -2,6 +2,7 @@ package statement_execution_v2
 
 import (
 	"github.com/databricks/databricks-sdk-go/service/statementexecutionv2"
+	statementexecution "github.com/databricks/sdk-go/statementexecution/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -20,7 +21,12 @@ func executeStatementOverride(cmd *cobra.Command, _ *statementexecutionv2.Execut
 	cmd.Long += anyWarehouseHint
 }
 
+func executeStatementModularOverride(cmd *cobra.Command, _ *statementexecution.ExecuteStatementRequest) {
+	cmd.Long += anyWarehouseHint
+}
+
 func init() {
 	cmdOverrides = append(cmdOverrides, cmdOverride)
 	executeStatementOverrides = append(executeStatementOverrides, executeStatementOverride)
+	executeStatementModularOverrides = append(executeStatementModularOverrides, executeStatementModularOverride)
 }
