@@ -1,0 +1,104 @@
+
+>>> [CLI] genie-agents list-genie-agents
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "definition": {},
+    "description": "Order history",
+    "display_name": "Sales",
+    "effective_parent_path": "/Users/[USERNAME]",
+    "etag": "1",
+    "name": "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e",
+    "update_time": "[TIMESTAMP]",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "definition": {},
+    "description": "Order history",
+    "display_name": "Returns",
+    "effective_parent_path": "/Users/[USERNAME]",
+    "etag": "1",
+    "name": "agents/01f0a1b2c3d4e5f60718293a4b5c6d7f",
+    "update_time": "[TIMESTAMP]",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+]
+
+>>> [CLI] genie-agents list-genie-agents --view GENIE_AGENT_VIEW_FULL \
+    --page-size 1 -o json
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "definition": {
+      "resources": {
+        "tables": [
+          {
+            "identifier": "main.sales.orders"
+          }
+        ]
+      }
+    },
+    "description": "Order history",
+    "display_name": "Sales",
+    "effective_parent_path": "/Users/[USERNAME]",
+    "etag": "1",
+    "name": "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e",
+    "update_time": "[TIMESTAMP]",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "definition": {
+      "resources": {
+        "tables": [
+          {
+            "identifier": "main.sales.orders"
+          }
+        ]
+      }
+    },
+    "description": "Order history",
+    "display_name": "Returns",
+    "effective_parent_path": "/Users/[USERNAME]",
+    "etag": "1",
+    "name": "agents/01f0a1b2c3d4e5f60718293a4b5c6d7f",
+    "update_time": "[TIMESTAMP]",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+]
+
+>>> musterr [CLI] genie-agents list-genie-agents --page-token invalid
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie/agents
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/agents"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/agents",
+  "q": {
+    "page_size": "1",
+    "view": "GENIE_AGENT_VIEW_FULL"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/agents",
+  "q": {
+    "page_size": "1",
+    "page_token": "1",
+    "view": "GENIE_AGENT_VIEW_FULL"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/genie/agents",
+  "q": {
+    "page_token": "invalid"
+  }
+}

@@ -1,0 +1,44 @@
+
+>>> [CLI] knowledge-assistants list-examples "knowledge-assistants/[UUID][0]" --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "example_id": "[UUID][1]",
+    "name": "knowledge-assistants/[UUID][0]/examples/[UUID][1]",
+    "question": "How do I book leave?",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "example_id": "[UUID][2]",
+    "name": "knowledge-assistants/[UUID][0]/examples/[UUID][2]",
+    "question": "When is payday?",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> musterr [CLI] knowledge-assistants list-examples "knowledge-assistants/[MISSING_ID]"
+Error: knowledge-assistants/[MISSING_ID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge-assistants
+{
+  "method": "GET",
+  "path": "/api/2.1/knowledge-assistants/[UUID][0]/examples",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/knowledge-assistants/[UUID][0]/examples",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/knowledge-assistants/[MISSING_ID]/examples"
+}

@@ -1,0 +1,40 @@
+
+>>> [CLI] clean-rooms create-output-catalog cr --catalog-name results
+{
+  "output_catalog": {
+    "catalog_name": "results",
+    "status": "CREATED"
+  }
+}
+
+>>> musterr [CLI] clean-rooms create-output-catalog cr \
+    --json '{"catalog_name": "another"}'
+Error: Clean room cr already has an output catalog
+
+>>> musterr [CLI] clean-rooms create-output-catalog missing --catalog-name results
+Error: Clean room missing does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/output-catalogs",
+  "body": {
+    "catalog_name": "results"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/output-catalogs",
+  "body": {
+    "catalog_name": "another"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/missing/output-catalogs",
+  "body": {
+    "catalog_name": "results"
+  }
+}

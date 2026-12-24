@@ -1,0 +1,18 @@
+rm -f "$OUT_REQUESTS"
+
+trace $CLI workspace-entity-tag-assignments create-tag-assignment apps reports team \
+    --tag-value sales
+trace $CLI workspace-entity-tag-assignments create-tag-assignment --json '{
+  "entity_type": "apps", "entity_id": "reports", "tag_key": "internal"
+}'
+
+title "a duplicate key"
+trace musterr $CLI workspace-entity-tag-assignments create-tag-assignment \
+    apps reports team --tag-value marketing
+
+title "a missing app"
+trace musterr $CLI workspace-entity-tag-assignments create-tag-assignment \
+    apps missing team
+
+title "Recorded requests"
+trace print_requests.py --get //entity-tag-assignments

@@ -1,0 +1,97 @@
+
+>>> [CLI] policies list-policies SCHEMA sales.orders
+[
+  {
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "for_securable_type": "TABLE",
+    "id": "[UUID][0]",
+    "name": "hide_deleted",
+    "on_securable_fullname": "sales.orders",
+    "on_securable_type": "SCHEMA",
+    "policy_type": "POLICY_TYPE_ROW_FILTER",
+    "row_filter": {
+      "function_name": "sales.orders.active_rows"
+    },
+    "to_principals": [
+      "analysts"
+    ],
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]"
+  }
+]
+
+>>> [CLI] policies list-policies SCHEMA sales.orders --include-inherited \
+    --max-results 1 -o json
+[
+  {
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "for_securable_type": "TABLE",
+    "id": "[UUID][0]",
+    "name": "hide_deleted",
+    "on_securable_fullname": "sales.orders",
+    "on_securable_type": "SCHEMA",
+    "policy_type": "POLICY_TYPE_ROW_FILTER",
+    "row_filter": {
+      "function_name": "sales.orders.active_rows"
+    },
+    "to_principals": [
+      "analysts"
+    ],
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]"
+  },
+  {
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "for_securable_type": "TABLE",
+    "grant": {
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    "id": "[UUID][1]",
+    "name": "allow_read",
+    "on_securable_fullname": "sales",
+    "on_securable_type": "CATALOG",
+    "policy_type": "POLICY_TYPE_GRANT",
+    "to_principals": [
+      "analysts"
+    ],
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
+  }
+]
+
+>>> musterr [CLI] policies list-policies CATALOG missing
+Error: Catalog 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/policies
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/policies/SCHEMA/sales.orders"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/policies/SCHEMA/sales.orders",
+  "q": {
+    "include_inherited": "true",
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/policies/SCHEMA/sales.orders",
+  "q": {
+    "include_inherited": "true",
+    "max_results": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/policies/CATALOG/missing"
+}
