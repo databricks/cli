@@ -70,9 +70,15 @@ alerts:
 			return diag.FromErr(fmt.Errorf("internal error: alert value is not a map, got %s", alertV.Kind()))
 		}
 
+		loaded, wasLoaded := b.ResourceFileLoaded(alertPath.String())
 		for k, v := range alertV.MapItems() {
-
 			if slices.Contains(allowedInYAML, k) {
+				continue
+			}
+
+			// The bundle sets these after the load, so they don't make a loaded
+			// alert keep its old content; a new load keeps them (see below).
+			if wasLoaded && slices.Contains(setAfterLoad, k) {
 				continue
 			}
 
