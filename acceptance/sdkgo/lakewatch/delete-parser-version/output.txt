@@ -1,0 +1,30 @@
+
+>>> musterr [CLI] lakewatch delete-parser-version "parsers/[UUID]/versions/latest"
+Error: Delete requires an explicit version number.
+
+>>> [CLI] lakewatch delete-parser-version "parsers/[UUID]/versions/2"
+
+>>> musterr [CLI] lakewatch delete-parser-version "parsers/[UUID]/versions/2"
+Error: parsers/[UUID]/versions/2 does not exist.
+
+>>> [CLI] lakewatch delete-parser-version "parsers/[UUID]/versions/1"
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakewatch/parsers/[UUID]/versions/latest"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakewatch/parsers/[UUID]/versions/2"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakewatch/parsers/[UUID]/versions/2"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/lakewatch/parsers/[UUID]/versions/1"
+}

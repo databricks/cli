@@ -1,0 +1,7 @@
+trace $CLI lakewatch create-rule --json "$(rule_body login)" \
+  --category Behavioral --deduplication DEDUPLICATION_ENABLED
+
+trace musterr $CLI lakewatch create-rule --json "$(rule_body login)"
+
+title "Recorded requests"
+trace print_requests.py --get //lakewatch
