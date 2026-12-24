@@ -1,7 +1,7 @@
 
->>> [CLI] experiments delete-logged-model m-[HEX_ID]
+>>> [CLI] experiments delete-logged-model "m-[HEX_ID]"
 
->>> musterr [CLI] experiments get-logged-model m-[HEX_ID]
+>>> musterr [CLI] experiments get-logged-model "m-[HEX_ID]"
 Error: Logged model m-[HEX_ID] not found.
 
 === Recorded requests

@@ -10,10 +10,10 @@ Error: this command will destroy all resources deployed by this bundle, includin
 Deleting data assets such as schemas, pipelines, or volumes may cause permanent data loss and should be carefully reviewed.
 To proceed, use --auto-approve.
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 .databricks/bundle/default/terraform/terraform.tfstate
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state"
 ID                   Type  Language  Path
 [OBJECT_ID]  FILE            /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/terraform.tfstate
 
@@ -31,7 +31,7 @@ Destroy: 1 deleted
 
 === Destroy leaves no state behind: no local state files, remote deployment removed
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 
->>> MSYS_NO_PATHCONV=1 musterr [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] workspace list "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state"
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state) doesn't exist.

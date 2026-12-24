@@ -20,7 +20,7 @@
 
 === --json
 
->>> [CLI] tables create --json {"name": "mytable", "catalog_name": "main", "schema_name": "default", "table_type": "EXTERNAL", "data_source_format": "DELTA", "storage_location": "s3://bucket/tables/mytable", "columns": [{"name": "id", "type_name": "INT", "type_text": "int", "position": 0}], "properties": {"k": "v"}}
+>>> [CLI] tables create --json '{"name": "mytable", "catalog_name": "main", "schema_name": "default", "table_type": "EXTERNAL", "data_source_format": "DELTA", "storage_location": "s3://bucket/tables/mytable", "columns": [{"name": "id", "type_name": "INT", "type_text": "int", "position": 0}], "properties": {"k": "v"}}'
 {
   "catalog_name": "main",
   "data_source_format": "DELTA",
@@ -39,7 +39,7 @@
 
 === an unknown field in --json warns
 
->>> [CLI] tables create --json {"name": "mytable", "catalog_name": "main", "schema_name": "default", "table_type": "EXTERNAL", "data_source_format": "DELTA", "storage_location": "s3://bucket/tables/mytable", "not_a_field": true}
+>>> [CLI] tables create --json '{"name": "mytable", "catalog_name": "main", "schema_name": "default", "table_type": "EXTERNAL", "data_source_format": "DELTA", "storage_location": "s3://bucket/tables/mytable", "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:179
 
@@ -61,7 +61,7 @@ Warning: unknown field: not_a_field
 
 === arguments next to --json
 
->>> musterr [CLI] tables create mytable main default EXTERNAL DELTA s3://bucket/tables/mytable --json {"name": "mytable"}
+>>> musterr [CLI] tables create mytable main default EXTERNAL DELTA s3://bucket/tables/mytable --json '{"name": "mytable"}'
 Error: when --json flag is specified, no positional arguments are allowed. Provide 'name', 'catalog_name', 'schema_name', 'table_type', 'data_source_format', 'storage_location' in your JSON input
 
 === Recorded requests

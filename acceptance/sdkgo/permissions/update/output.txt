@@ -1,7 +1,7 @@
 
 === update keeps the entries that it doesn't name
 
->>> [CLI] permissions update clusters 1234-567890-abcde123 --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}]}
+>>> [CLI] permissions update clusters 1234-567890-abcde123 --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}]}'
 {
   "access_control_list": [
     {
@@ -30,7 +30,7 @@
 
 === update replaces the entry of a principal that it names
 
->>> [CLI] permissions update clusters 1234-567890-abcde123 --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_RESTART"}]}
+>>> [CLI] permissions update clusters 1234-567890-abcde123 --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_RESTART"}]}'
 {
   "access_control_list": [
     {

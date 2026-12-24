@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] bundle init default-python --output-dir project
+>>> ptytest --svg -- [CLI] bundle init default-python --output-dir project <<'TAPE'
 --- snapshot: project-name (120x40) ---
 Welcome to the default Python template for Declarative Automation Bundles!
 

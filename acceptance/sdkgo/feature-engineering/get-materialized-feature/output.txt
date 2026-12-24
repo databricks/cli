@@ -1,5 +1,5 @@
 
->>> [CLI] feature-engineering get-materialized-feature [UUID][0]
+>>> [CLI] feature-engineering get-materialized-feature "[UUID][0]"
 {
   "cron_schedule_trigger": {
     "cron_expression": "0 0 * * * ?",
@@ -12,7 +12,7 @@
 
 === a member of a materialization set
 
->>> [CLI] feature-engineering get-materialized-feature [UUID][1]
+>>> [CLI] feature-engineering get-materialized-feature "[UUID][1]"
 {
   "external_trigger": {},
   "feature_name": "main.sales.quantity",

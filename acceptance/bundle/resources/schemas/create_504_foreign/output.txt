@@ -1,7 +1,7 @@
 
 === Outside the bundle, the deploying user creates a schema with the name the bundle uses
 
->>> [CLI] schemas create test-schema-[UNIQUE_NAME] main
+>>> [CLI] schemas create "test-schema-[UNIQUE_NAME]" main | jq '{full_name, created_by}'
 {
   "full_name": "main.test-schema-[UNIQUE_NAME]",
   "created_by": "[USERNAME]"
@@ -53,5 +53,5 @@ Destroy: 1 deleted
 >>> print_requests.py --summary //unity-catalog/schemas
 DELETE /api/2.1/unity-catalog/schemas/main.test-schema-[UNIQUE_NAME] force=true
 
->>> musterr [CLI] schemas get main.test-schema-[UNIQUE_NAME]
+>>> musterr [CLI] schemas get "main.test-schema-[UNIQUE_NAME]"
 Error: Schema 'main.test-schema-[UNIQUE_NAME]' does not exist.

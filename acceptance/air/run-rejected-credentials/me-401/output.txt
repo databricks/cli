@@ -1,7 +1,7 @@
 
 === a 401 from the current-user lookup is rejected credentials (json)
 
->>> [CLI] air run -f [TESTROOT]/air/run-rejected-credentials/me-401/../valid.yaml --dry-run -o json
+>>> musterr [CLI] air run -f [TESTROOT]/air/run-rejected-credentials/me-401/../valid.yaml --dry-run -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",

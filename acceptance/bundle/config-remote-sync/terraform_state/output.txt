@@ -16,7 +16,7 @@ Resource: resources.jobs.test_job
 
 === The terraform state is untouched: config-remote-sync does not commit the migration
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json)'
 .databricks/bundle/default/terraform/terraform.tfstate
 
 === Saving writes the remote change into the config

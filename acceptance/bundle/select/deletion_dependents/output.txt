@@ -10,25 +10,25 @@ Created jobs.producer
 Files: 2 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan -q --select jobs.producer
+>>> musterr [CLI] bundle plan -q --select jobs.producer
 Error: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
 
 
->>> [CLI] bundle deploy --select jobs.producer
+>>> musterr [CLI] bundle deploy --select jobs.producer
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-deldep-[UNIQUE_NAME]/default/files...
 Error: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
 
 Files: 1 uploaded, 0 deleted
 
->>> [CLI] bundle plan -o json
+>>> musterr [CLI] bundle plan -o json
 Error: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
 
 
->>> [CLI] bundle deploy --plan plan.json
+>>> musterr [CLI] bundle deploy --plan plan.json
 Error: plan.json: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
 
 
->>> [CLI] bundle deploy --plan plan.json --select jobs.producer
+>>> musterr [CLI] bundle deploy --plan plan.json --select jobs.producer
 Error: plan.json: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
 
 
@@ -39,7 +39,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 2 not selected
 
 >>> print_requests.py --sort //jobs/delete --keep
 
->>> [CLI] bundle plan -q
+>>> musterr [CLI] bundle plan -q
 Error: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
 
 

@@ -1,11 +1,11 @@
 
->>> [CLI] vector-search-endpoints create-endpoint test-vs-endpoint-[UNIQUE_NAME] STANDARD
+>>> [CLI] vector-search-endpoints create-endpoint "test-vs-endpoint-[UNIQUE_NAME]" STANDARD | jq '{name, endpoint_type}'
 {
   "name": "test-vs-endpoint-[UNIQUE_NAME]",
   "endpoint_type": "STANDARD"
 }
 
->>> [CLI] vector-search-indexes create-index --json {"name":"main.default.test_vs_index_[UNIQUE_NAME]","endpoint_name":"test-vs-endpoint-[UNIQUE_NAME]","primary_key":"id","index_type":"DIRECT_ACCESS","direct_access_index_spec":{"schema_json":"{\"id\":\"int\",\"vector\":\"array<float>\"}","embedding_vector_columns":[{"name":"vector","embedding_dimension":768}]}}
+>>> [CLI] vector-search-indexes create-index --json "{\"name\":\"main.default.test_vs_index_[UNIQUE_NAME]\",\"endpoint_name\":\"test-vs-endpoint-[UNIQUE_NAME]\",\"primary_key\":\"id\",\"index_type\":\"DIRECT_ACCESS\",\"direct_access_index_spec\":{\"schema_json\":\"{\\\"id\\\":\\\"int\\\",\\\"vector\\\":\\\"array<float>\\\"}\",\"embedding_vector_columns\":[{\"name\":\"vector\",\"embedding_dimension\":768}]}}" | jq '{name, endpoint_name, index_type, primary_key}'
 {
   "name": "main.default.test_vs_index_[UNIQUE_NAME]",
   "endpoint_name": "test-vs-endpoint-[UNIQUE_NAME]",
@@ -13,7 +13,7 @@
   "primary_key": "id"
 }
 
->>> [CLI] bundle deployment bind index1 main.default.test_vs_index_[UNIQUE_NAME] --auto-approve
+>>> [CLI] bundle deployment bind index1 "main.default.test_vs_index_[UNIQUE_NAME]" --auto-approve
 Successfully bound vector_search_index with an id 'main.default.test_vs_index_[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
 
@@ -23,7 +23,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] vector-search-indexes get-index main.default.test_vs_index_[UNIQUE_NAME]
+>>> [CLI] vector-search-indexes get-index "main.default.test_vs_index_[UNIQUE_NAME]" | jq '{name, endpoint_name, index_type, primary_key}'
 {
   "name": "main.default.test_vs_index_[UNIQUE_NAME]",
   "endpoint_name": "test-vs-endpoint-[UNIQUE_NAME]",
@@ -38,7 +38,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 0 deleted
 
->>> [CLI] vector-search-indexes get-index main.default.test_vs_index_[UNIQUE_NAME]
+>>> [CLI] vector-search-indexes get-index "main.default.test_vs_index_[UNIQUE_NAME]" | jq '{name, endpoint_name, index_type, primary_key}'
 {
   "name": "main.default.test_vs_index_[UNIQUE_NAME]",
   "endpoint_name": "test-vs-endpoint-[UNIQUE_NAME]",
@@ -46,6 +46,6 @@ Destroy: 0 deleted
   "primary_key": "id"
 }
 
->>> [CLI] vector-search-indexes delete-index main.default.test_vs_index_[UNIQUE_NAME]
+>>> [CLI] vector-search-indexes delete-index "main.default.test_vs_index_[UNIQUE_NAME]"
 
->>> [CLI] vector-search-endpoints delete-endpoint test-vs-endpoint-[UNIQUE_NAME]
+>>> [CLI] vector-search-endpoints delete-endpoint "test-vs-endpoint-[UNIQUE_NAME]"

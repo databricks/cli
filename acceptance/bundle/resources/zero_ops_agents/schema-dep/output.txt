@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.zero_ops_agents.agent1
 {
   "depends_on": [
     {

@@ -1,38 +1,38 @@
 
->>> [CLI] bundle plan --select jobs.etl_*
+>>> [CLI] bundle plan --select 'jobs.etl_*'
 create jobs.etl_daily
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged, 4 not selected
 
->>> [CLI] bundle plan --select jobs.*_etl
+>>> [CLI] bundle plan --select 'jobs.*_etl'
 create jobs.cleanup_etl
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged, 4 not selected
 
->>> [CLI] bundle plan --select jobs.*etl*
+>>> [CLI] bundle plan --select 'jobs.*etl*'
 create jobs.cleanup_etl
 create jobs.etl_daily
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
->>> [CLI] bundle plan --select jobs.r*p*t
+>>> [CLI] bundle plan --select 'jobs.r*p*t'
 create jobs.report
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged, 4 not selected
 
->>> [CLI] bundle plan --select etl_*
+>>> [CLI] bundle plan --select 'etl_*'
 create jobs.etl_daily
 create pipelines.etl_raw
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
->>> [CLI] bundle plan --select e*l*a*
+>>> [CLI] bundle plan --select 'e*l*a*'
 create jobs.etl_daily
 create pipelines.etl_raw
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
->>> [CLI] bundle plan --select *
+>>> [CLI] bundle plan --select '*'
 create jobs.cleanup_etl
 create jobs.etl_daily
 create jobs.report
@@ -41,19 +41,19 @@ create pipelines.ingest
 
 Plan: 5 to add, 0 to change, 0 to delete, 0 unchanged, 0 not selected
 
->>> [CLI] bundle plan --select *.etl_*
+>>> [CLI] bundle plan --select '*.etl_*'
 create jobs.etl_daily
 create pipelines.etl_raw
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
->>> [CLI] bundle plan --select p*.*
+>>> [CLI] bundle plan --select 'p*.*'
 create pipelines.etl_raw
 create pipelines.ingest
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
->>> [CLI] bundle plan --select etl_*,report --select pipelines.in*
+>>> [CLI] bundle plan --select 'etl_*,report' --select 'pipelines.in*'
 create jobs.etl_daily
 create jobs.report
 create pipelines.etl_raw
@@ -61,17 +61,17 @@ create pipelines.ingest
 
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged, 1 not selected
 
->>> [CLI] bundle plan --select jobs.etl_*x
+>>> musterr [CLI] bundle plan --select 'jobs.etl_*x'
 Error: no resources match jobs.etl_*x
 
 
->>> [CLI] bundle plan --select x*
+>>> musterr [CLI] bundle plan --select 'x*'
 Error: no resources match x*
 
 
 === bundle deploy --select 'etl_*'
 
->>> [CLI] bundle deploy --select etl_*
+>>> [CLI] bundle deploy --select 'etl_*'
 Bundle "select-patterns" path: /Workspace/Users/[USERNAME]/.bundle/select-patterns/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-patterns/default/files...
 Created jobs.etl_daily

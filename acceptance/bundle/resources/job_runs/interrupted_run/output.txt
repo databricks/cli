@@ -37,7 +37,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
 
 === a run that is still going is skipped
 
->>> jq .plan["resources.job_runs.my_run"] tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"]' tmp.plan.json
 {
   "depends_on": [
     {
@@ -65,7 +65,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
   }
 }
 
->>> jq .plan["resources.jobs.downstream_job"].new_state.value.tags tmp.plan.json
+>>> jq '.plan["resources.jobs.downstream_job"].new_state.value.tags' tmp.plan.json
 {
   "run_result": ""
 }
@@ -78,7 +78,7 @@ Created jobs.downstream_job
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
 
->>> [CLI] jobs get [DOWNSTREAM_JOB_ID] -o json
+>>> [CLI] jobs get [DOWNSTREAM_JOB_ID] -o json | jq -c ".settings.tags"
 {"run_result":""}
 
 === the same run is still tracked, and nothing was canceled, deleted or triggered: the one write is downstream_job's create

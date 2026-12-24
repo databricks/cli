@@ -1,5 +1,3 @@
-
->>> [CLI] bundle summary
 Name: test-bundle
 Target: default
 Workspace:

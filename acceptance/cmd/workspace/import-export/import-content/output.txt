@@ -4,9 +4,10 @@ ID Type Language Path
 
 === import --content with --language creates a notebook
 
->>> [CLI] workspace import /Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-source/pyScript --content cHJpbnQoMSk= --language PYTHON
+>>> [CLI] workspace import "/Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-source/pyScript" --content "$(b64 'print(1)')" --language PYTHON
 
->>> [CLI] workspace import /Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-source/pyNb --content YCMgRGF0YWJyaWNrcyBub3RlYm9vayBzb3VyY2UKcHJpbnQoMSk= --language PYTHON
+>>> [CLI] workspace import "/Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-source/pyNb" --content "$(b64 "`# Databricks notebook source
+print(1)")" --language PYTHON
 --- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-source/pyScript
 {"object_type":"NOTEBOOK","language":"PYTHON"}
 # Databricks notebook source
@@ -18,13 +19,15 @@ print(1)
 
 === import --content --format AUTO: a notebook only for a source extension and notebook content
 
->>> [CLI] workspace import /Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-auto/py-nb-as-file --content YCMgRGF0YWJyaWNrcyBub3RlYm9vayBzb3VyY2UKcHJpbnQoMSk= --format AUTO
+>>> [CLI] workspace import "/Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-auto/py-nb-as-file" --content "$(b64 "`# Databricks notebook source
+print(1)")" --format AUTO
 
->>> [CLI] workspace import /Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-auto/py-nb-as-notebook.py --content YCMgRGF0YWJyaWNrcyBub3RlYm9vayBzb3VyY2UKcHJpbnQoMSk= --format AUTO
+>>> [CLI] workspace import "/Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-auto/py-nb-as-notebook.py" --content "$(b64 "`# Databricks notebook source
+print(1)")" --format AUTO
 
->>> [CLI] workspace import /Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-auto/not-a-notebook.py --content cHJpbnQoMSk= --format AUTO
+>>> [CLI] workspace import "/Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-auto/not-a-notebook.py" --content "$(b64 'print(1)')" --format AUTO
 
->>> [CLI] workspace list /Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-auto -o json
+>>> [CLI] workspace list "/Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-auto" -o json | workspace_list_fields
 {"path":"/Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-auto/not-a-notebook.py","object_type":"FILE","language":null}
 {"path":"/Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-auto/py-nb-as-file","object_type":"FILE","language":null}
 {"path":"/Users/[USERNAME]/import-export-[UNIQUE_NAME]/content-auto/py-nb-as-notebook","object_type":"NOTEBOOK","language":"PYTHON"}
