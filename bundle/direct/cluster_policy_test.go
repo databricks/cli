@@ -488,7 +488,7 @@ func TestClusterPolicyKeysLeavesOutDeletedPolicies(t *testing.T) {
 		"resources.cluster_policies.removed": {ID: "p2"},
 		// A permissions entry is no policy.
 		"resources.cluster_policies.kept.permissions": {ID: "/cluster-policies/p1"},
-	}, func(key string) bool { return key == "resources.cluster_policies.kept" })
+	}, func(key string) bool { return key != "resources.cluster_policies.removed" })
 	assert.Equal(t, map[string]string{"p1": "resources.cluster_policies.kept"}, keys)
 }
 

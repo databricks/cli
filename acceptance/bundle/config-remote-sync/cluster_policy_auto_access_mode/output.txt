@@ -1,0 +1,49 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created cluster_policies.policy
+Created clusters.test_cluster
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== An access mode picked in the UI for a cluster whose policy defaults to AUTO is saved
+
+>>> [CLI] bundle config-remote-sync --save
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.clusters.test_cluster unapplied, listed below with their reasons.
+Detected changes in 1 resource(s):
+
+Resource: resources.clusters.test_cluster
+  autotermination_minutes: skip (the field is not written in the configuration)
+  data_security_mode: add
+
+
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -21,2 +21,3 @@
+       node_type_id: [NODE_TYPE_ID]
+       num_workers: 1
++      data_security_mode: USER_ISOLATION
+
+=== Synced config deploys and converges under the policy
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Updated clusters.test_cluster
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.cluster_policies.policy
+  delete resources.clusters.test_cluster
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 2 deleted

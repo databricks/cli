@@ -153,6 +153,11 @@ func TestDefinitionDataSecurityModeAliases(t *testing.T) {
 	assert.Equal(t, ValueTypeDefault, valueType)
 	_, ok = defaulted.PolicyValueType(path, "USER_ISOLATION", true)
 	assert.False(t, ok)
+	// config-remote-sync keeps the mode the backend picked for an AUTO default.
+	autoDefault := Definition{"data_security_mode": {Type: "unlimited", DefaultValue: "DATA_SECURITY_MODE_AUTO"}}
+	assert.False(t, autoDefault.IsPolicyValue(path, "USER_ISOLATION", true))
+	_, ok = autoDefault.PolicyValueType(path, "USER_ISOLATION", true)
+	assert.True(t, ok)
 	// The alias is only for data_security_mode.
 	assert.True(t, Definition{"custom_tags.Mode": {Type: "fixed", Value: "DATA_SECURITY_MODE_STANDARD"}}.ConflictsWithFixedValue(structpath.MustParsePath("custom_tags.Mode"), "USER_ISOLATION", false))
 }

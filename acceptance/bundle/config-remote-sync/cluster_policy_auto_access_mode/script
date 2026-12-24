@@ -1,0 +1,24 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+add_repl "$DEFAULT_SPARK_VERSION" DEFAULT_SPARK_VERSION
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+cluster_id=$(read_id.py test_cluster)
+
+title "An access mode picked in the UI for a cluster whose policy defaults to AUTO is saved"
+$CLI clusters get "$cluster_id" | jq '{cluster_id, cluster_name, policy_id, spark_version, node_type_id, num_workers, apply_policy_default_values: true, data_security_mode: "USER_ISOLATION"}' > edit.json
+$CLI clusters edit --json @edit.json --no-wait
+rm edit.json
+
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --save
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+
+title "Synced config deploys and converges under the policy"
+trace $CLI bundle deploy
+trace $CLI bundle plan
