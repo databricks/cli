@@ -1,3 +1,5 @@
+Run [RUN_ID] submitted: [DATABRICKS_URL]/jobs/[JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+Run [EXPORT_RUN_ID] submitted: [DATABRICKS_URL]/jobs/[JOB_ID]/runs/[EXPORT_RUN_ID]?o=[WORKSPACE_ID]
 
 === the SDK that --debug logs
 

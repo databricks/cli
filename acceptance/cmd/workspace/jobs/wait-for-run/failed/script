@@ -1,0 +1,2 @@
+title "a failed run ends the command with an error that names the run and its state message"
+trace musterr $CLI jobs submit --json "$submit_json"

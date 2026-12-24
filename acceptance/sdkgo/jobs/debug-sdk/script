@@ -5,6 +5,9 @@ RUN_ID=$($CLI jobs run-now $JOB_ID | jq -r .run_id)
 # The API exports the run of a notebook task, so export-run takes the run of the job's task.
 EXPORT_RUN_ID=$($CLI jobs run-now $JOB_ID | jq -r .run_id)
 TASK_RUN_ID=$($CLI jobs get-run $EXPORT_RUN_ID | jq -r '.tasks[0].run_id')
+add_repl "$JOB_ID" JOB_ID
+add_repl "$RUN_ID" RUN_ID
+add_repl "$EXPORT_RUN_ID" EXPORT_RUN_ID
 
 # sdk_line prints the name of a jobs command and the line of its --debug log that names
 # its SDK, which the case keeps per SDK in out.log.<sdk>.txt.
