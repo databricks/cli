@@ -1311,7 +1311,7 @@ resources:
 	adapters, err := dresources.InitAll(nil)
 	require.NoError(t, err)
 	b := &DeploymentBundle{Adapters: adapters}
-	plan, err := b.makePlan(t.Context(), &cfg, &dstate.Database{})
+	plan, err := b.makePlan(t.Context(), &cfg, &dstate.Database{}, false)
 	require.NoError(t, err)
 	grant := deployplan.DependsOnEntry{Node: "resources.service_principals.sp1.permissions", Label: servicePrincipalPermissionsDependencyLabel}
 	assert.Contains(t, plan.Plan["resources.jobs.job1"].DependsOn, grant)
@@ -1359,7 +1359,7 @@ resources:
 	adapters, err := dresources.InitAll(nil)
 	require.NoError(t, err)
 	b := &DeploymentBundle{Adapters: adapters}
-	plan, err := b.makePlan(t.Context(), &cfg, &dstate.Database{})
+	plan, err := b.makePlan(t.Context(), &cfg, &dstate.Database{}, false)
 	require.NoError(t, err)
 	assert.NotContains(t, plan.Plan["resources.apps.app1"].DependsOn, deployplan.DependsOnEntry{Node: "resources.service_principals.sp1.permissions", Label: servicePrincipalPermissionsDependencyLabel})
 	graph, err := makeGraph(plan)
@@ -1420,7 +1420,7 @@ resources:
 			// Validation rejects these keys first; without it, makePlan must
 			// return an error rather than dereference a nil config.
 			b := &DeploymentBundle{Adapters: adapters}
-			_, err = b.makePlan(t.Context(), configRoot, &dstate.Database{})
+			_, err = b.makePlan(t.Context(), configRoot, &dstate.Database{}, false)
 			assert.ErrorContains(t, err, "cannot plan resources.jobs."+key+": resource configuration not found")
 		})
 	}

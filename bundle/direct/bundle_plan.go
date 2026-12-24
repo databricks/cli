@@ -215,7 +215,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		return nil, err
 	}
 
-	plan, err := b.makePlan(ctx, configRoot, &b.StateDB.Data)
+	plan, err := b.makePlan(ctx, configRoot, &b.StateDB.Data, false)
 	if err != nil {
 		return nil, fmt.Errorf("reading config: %w", err)
 	}
@@ -1966,7 +1966,9 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	return true
 }
 
-func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root, db *dstate.Database) (*deployplan.Plan, error) {
+// makePlan builds the plan of configRoot against db. With graphOnly, for PlanOffline, each entry has
+// only DependsOn: it skips the new state, which only deploy reads and which costs most of the time.
+func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root, db *dstate.Database, graphOnly bool) (*deployplan.Plan, error) {
 	p := deployplan.NewPlanDirect()
 
 	// Copy state metadata to plan for validation during apply
@@ -2049,8 +2051,13 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		// This runs on the typed state rather than the dynamic config so that
 		// extractReferences below still sees the escaped form and does not mistake
 		// these placeholders for bundle references.
-		if err := unescapeRefs(newStateConfig); err != nil {
-			return nil, fmt.Errorf("%s: %w", prefix, err)
+		//
+		// Unescaping keeps a non-empty string non-empty, so IsEmptyState below gives the same answer
+		// without it.
+		if !graphOnly {
+			if err := unescapeRefs(newStateConfig); err != nil {
+				return nil, fmt.Errorf("%s: %w", prefix, err)
+			}
 		}
 
 		// A managed node must stay in the plan when emptied so apply can revoke its grants.
@@ -2142,6 +2149,11 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			}
 			return strings.Compare(a.Label, b.Label)
 		})
+
+		if graphOnly {
+			p.Plan[node] = &deployplan.PlanEntry{DependsOn: dependsOn}
+			continue
+		}
 
 		// Store an unredacted copy in the cache so Apply can deploy with the
 		// actual values. The original newStateConfig is redacted below and used
