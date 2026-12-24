@@ -287,12 +287,24 @@ type timelineRecorder struct {
 }
 
 func (r *timelineRecorder) FaultKind(req testserver.RecordedRequest) string {
-	if isWrite(req) {
-		files := snapshotLocalFiles(r.v)
-		r.mu.Lock()
-		r.writeFiles = append(r.writeFiles, r.dedupe(files))
-		r.mu.Unlock()
+	if !isWrite(req) {
+		return ""
 	}
+	r.mu.Lock()
+	last := r.last
+	r.mu.Unlock()
+	// The deployment history's writes come from goroutines that run beside the deploy, such as
+	// the operation buffer, which sends while Finalize saves the state. On Windows a file open for
+	// reading can't be renamed, so reading the local files then would fail the save, or the read.
+	// Those writes change no local files, so they take the last snapshot, which the deploy's own
+	// events keep current.
+	files := last
+	if last == nil || !strings.HasPrefix(req.Path, "/api/2.0/bundle/deployments/") {
+		files = snapshotLocalFiles(r.v)
+	}
+	r.mu.Lock()
+	r.writeFiles = append(r.writeFiles, r.dedupe(files))
+	r.mu.Unlock()
 	return ""
 }
 
