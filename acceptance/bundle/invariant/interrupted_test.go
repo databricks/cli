@@ -120,6 +120,7 @@ func TestWant(t *testing.T) {
 		name          string
 		fault         *resourceFault
 		stateRecorded bool
+		waitFailed    bool
 		want          string
 	}{
 		{
@@ -154,6 +155,13 @@ func TestWant(t *testing.T) {
 			want:          "skip",
 		},
 		{
+			name:          "update recorded, the wait after it failed",
+			fault:         &resourceFault{action: "update", step: later, kind: before},
+			stateRecorded: true,
+			waitFailed:    true,
+			want:          "update",
+		},
+		{
 			name:  "delete",
 			fault: &resourceFault{action: "delete", step: later, kind: after},
 			want:  "delete",
@@ -161,7 +169,7 @@ func TestWant(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, tt.fault.want(tt.stateRecorded))
+			assert.Equal(t, tt.want, tt.fault.want(tt.stateRecorded, tt.waitFailed))
 		})
 	}
 }

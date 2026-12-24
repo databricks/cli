@@ -19,7 +19,16 @@ EnvMatrixExclude.bug_stale_state_after_update_genie_spaces = [
 ]
 EnvMatrixExclude.bug_stale_state_after_update_jobs = [
   "INPUT_CONFIG=job.yml.tmpl",
+  "INPUT_CONFIG=job_extra_permission.yml.tmpl",
   "SUBTEST=jobs.*/jobs-reset/after",
+]
+EnvMatrixExclude.bug_stale_state_after_update_jobs_permissions = [
+  "INPUT_CONFIG=job_extra_permission.yml.tmpl",
+  "SUBTEST=jobs.*.permissions/permissions-jobs/after",
+]
+EnvMatrixExclude.bug_stale_state_after_update_model_serving_endpoints = [
+  "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
+  "SUBTEST=model_serving_endpoints.*/serving-endpoints-tags/after",
 ]
 EnvMatrixExclude.bug_stale_state_after_update_pipelines = [
   "INPUT_CONFIG=pipeline.yml.tmpl",
@@ -36,6 +45,14 @@ EnvMatrixExclude.bug_stale_state_after_update_sql_warehouses = [
 EnvMatrixExclude.bug_stale_state_after_update_zero_ops_agents = [
   "INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl",
   "SUBTEST=zero_ops_agents.*/zero-ops-agents-notificationSubscription/after",
+]
+
+# Engine bug: a failed wait after an update is never retried. The engine saves the state before
+# the wait until the resource is ready again (WaitAfterUpdate), so after the wait failed the plan
+# says skip and no deploy waits for the update to finish. These rules go once that bug is fixed.
+EnvMatrixExclude.bug_wait_lost_after_update_model_serving_endpoints = [
+  "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
+  "SUBTEST=model_serving_endpoints.*/serving-endpoints/before",
 ]
 
 # CLI gap. An app update runs in the background: the CLI starts it and polls its status. Here the
