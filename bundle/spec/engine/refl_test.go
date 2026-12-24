@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/databricks/cli/libs/structs/structtag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -35,6 +36,9 @@ func TestReflTablesMatchSchema(t *testing.T) {
 				f := &info.fields[i]
 				sf := st.field(f.name)
 				require.NotNil(t, sf, path+"."+f.name)
+				tag := structtag.BundleTag(rt.typ.FieldByIndex(f.index).Tag.Get("bundle"))
+				assert.Equal(t, tag.Internal(), sf.flags&sfInternal != 0, "internal: %s.%s", path, f.name)
+				assert.Equal(t, tag.ReadOnly(), sf.flags&sfReadOnly != 0, "readonly: %s.%s", path, f.name)
 				walk(path+"."+f.name, f.t, &schemaTypes[sf.typ])
 			}
 		default:

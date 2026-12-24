@@ -47,6 +47,10 @@ const (
 	sfOmitEmpty uint8 = 1 << iota
 	// sfForceSend is an omitempty scalar of a struct with ForceSendFields: a written zero is kept.
 	sfForceSend
+	// sfInternal and sfReadOnly are the options of the field's bundle tag: a field the CLI sets
+	// itself (spec: schema(p).internal), and one the configuration does not set (schema(p).readonly).
+	sfInternal
+	sfReadOnly
 )
 
 // schemaField is one field of a struct. name and key are offset<<8 | length into schemaNames; key

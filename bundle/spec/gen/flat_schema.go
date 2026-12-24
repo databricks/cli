@@ -146,6 +146,12 @@ func (s *flatSchema) unit(u *Unit) (int, error) {
 		if forceSendable(f) {
 			flags = append(flags, "sfForceSend")
 		}
+		if f.Internal {
+			flags = append(flags, "sfInternal")
+		}
+		if f.ReadOnly {
+			flags = append(flags, "sfReadOnly")
+		}
 		s.fields = append(s.fields, fmt.Sprintf("\t{name: %s, typ: %d, class: %s, flags: %s, key: %s}, // %s %s\n",
 			name, typs[i], class, orZero(flags), key, u.Ident, f.JSON))
 	}

@@ -293,8 +293,10 @@ Lists, maps and text:
 - `version(s)` list of leading numeric components: `"13.3.x-scala2.12"` gives `[13, 3]`. Lists compare
   element-wise with `<`, `>=` and so on.
 - `command()` the CLI command being run: `validate deploy destroy summary unbind ...`.
-- `schema(path)` schema facts for a field path as a map: `{type, enum, required, required_fields, optional, sensitive, zero, tf_only}`.
+- `schema(path)` schema facts for a field path as a map: `{type, enum, required, required_fields, optional, sensitive, zero, tf_only, internal, readonly}`.
   `optional` is true for a struct field whose JSON tag has `omitempty` or `omitzero` (Go does not send it when empty).
+  `internal` and `readonly` are the options of the field's `bundle` tag (`libs/structs/structtag`): a field the CLI sets
+  itself, and one the configuration does not set. A map value and a list element have neither.
   `required_fields` are the names of the required fields of a map (the generated table of the schema).
   `path` may be `value` for the current field.
 - `merge(a, b)` the kernel merge of §4.

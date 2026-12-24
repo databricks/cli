@@ -710,6 +710,16 @@ resources : map
 # fields, and a required string keeps its "" (jobs.*.tasks[*].task_key, a tag value).
 resources.*.*.** : Str
   drop      when value == "" && schema(value).optional == true && segments(field)[3] != "lifecycle" && !(group == "apps" && len(segments(field)) == 4 && segments(field)[3] == "description")  (§10 E11)
+# warn_internal_fields.go:21-170 (ProcessStaticResources, after the references of the resources are resolved): a field
+# the CLI sets itself, tagged bundle:"internal" (schema(value).internal), is ignored where the configuration writes it,
+# a value that comes through a variable too, with a warning at its key. The tag decides: the url of an external
+# location is its own field, not the internal url of the other types (resources/external_location.go:14-18). The
+# fields so tagged outside resources are not reached by Go's walk (skipInternalFieldWalk): the top-level blocks the
+# loader handles (definitions, the __ metadata), workspace.metadata_service_url (set for auth; internal only to keep
+# it out of the JSON schema) and the internal resources, which their own rule rejects (above). apps.*.thumbnail and
+# job_runs.*.lifecycle.triggers_state give the warning on rules of their own, which set the value the CLI computes.
+resources.*.*.**
+  managed   absent   when schema(value).internal == true && !(group == "apps" && segments(field)[3] == "thumbnail") && !(group == "job_runs" && segments(field)[3] == "lifecycle" && segments(field)[4] == "triggers_state")   W  internal field: {leaf_key(field)}   detail: The CLI sets this field. The value in the configuration is ignored.
 # bundle entries are added unless the resource already has that user, group or principal (Go isPermissionOverlap)
 resources.*.*.permissions : list
   rewrite   permission_result(value, group, permissions, me)                                   (§10 E4)   (§10 E14)
@@ -1109,13 +1119,6 @@ secret_scopes.*.permissions[*]
 postgres_data_apis.*                         check keys(value@userconfig).exists(k, !(k in ["parent", "lifecycle"]))  E  postgres_data_apis.{key}: at least one Data API setting besides parent is required, for example db_schemas
 # set at run, outside config processing (§0)
 job_runs.*.idempotency_token                       managed absent   E  idempotency_token must not be set in bundle configuration; the CLI sets it on each run-now request
-# warn_internal_fields.go:21-170 (ProcessStaticResources, after the references of the resources are resolved): a field
-# the CLI sets itself (tagged bundle:"internal") is ignored where the configuration writes it, a value that comes
-# through a variable too, with a warning at its key. The fields: url and modified_status of every resource, and the
-# ones below; apps.*.thumbnail and job_runs.*.lifecycle.triggers_state have the same warning on their own rules.
-# The url of an external location is its own field, not an internal one (resources/external_location.go:14-18).
-{resources.*.*.{url, modified_status}, apps.*.source_code_digest, postgres_projects.*.uid, job_runs.*.resolved_job_id} : any
-  managed   absent   when !(group == "external_locations" && segments(field)[3] == "url")   W  internal field: {segments(field)[3]}   detail: The CLI sets this field. The value in the configuration is ignored.
 # resolve_job_run_value_triggers.go: key is the as-written expression of a string trigger, else the value text;
 # value is text(resolved). The rule is on triggers_state, which the CLI creates (a managed rule never creates its parent).
 # Duplicate expressions in one job get an extra self key in Go (not modeled).
@@ -1616,6 +1619,9 @@ count_nonempty(a, b, c) = (is_nonempty(a) ? 1 : 0) + (is_nonempty(b) ? 1 : 0) + 
 kind_name(v)        = is_kind(v, "list") ? "sequence" : is_kind(v, "map") ? "map" : is_kind(v, "string") ? "string" : is_kind(v, "bool") ? "bool" : is_kind(v, "int") ? "int" : "float"
 # a reference as it is written
 ref_text(r)         = "${" + r + "}"
+# the last key of a path (the name of the field at it)
+leaf_key(p)         = segments(p)[len(segments(p)) - 1]
+#   leaf_key("resources.job_runs.r.lifecycle.triggers_state") = "triggers_state"
 
 # the member key of a materialized feature (config/resources/materialization_set.go:53-66): the feature name, in
 # lower case unless it holds a reference, the online store name of a member that has an online store, and whether

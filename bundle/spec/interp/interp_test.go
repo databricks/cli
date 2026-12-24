@@ -118,6 +118,14 @@ func TestExpressionOperators(t *testing.T) {
 		`first_nonzero(0, absent)`:         Abs,
 		`first_nonzero(3, fail("boom"))`:   Int(3),
 		`first_nonzero(0.0, 2.5, 1)`:       Float(2.5),
+		// the bundle tag of a struct field; the url of an external location is its own field, not the
+		// internal one of the other types
+		`schema("resources.apps.a.url").internal`:                          Bool(true),
+		`schema("resources.external_locations.e.url").internal`:            Abs,
+		`schema("resources.job_runs.r.lifecycle.triggers_state").internal`: Bool(true),
+		`schema("resources.jobs.j.id").readonly`:                           Bool(true),
+		`schema("resources.jobs.j.name").readonly`:                         Abs,
+		`schema("resources.jobs.j.tags.url").internal`:                     Abs,
 	}
 	for src, want := range cases {
 		got := eval(t, it, src)

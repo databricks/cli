@@ -10,6 +10,9 @@ import (
 	sdkduration "github.com/databricks/databricks-sdk-go/common/types/duration"
 	sdkfieldmask "github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
+
+	"github.com/databricks/cli/libs/structs/structinfo"
+	"github.com/databricks/cli/libs/structs/structtag"
 )
 
 // Kind is the shape of a field the generated code decodes and merges.
@@ -58,6 +61,13 @@ type Field struct {
 	// kept in the JSON only when it is listed there (libs/structs/structaccess, updateForceSendFields).
 	OmitEmpty bool
 	ForceSend string
+	// Internal and ReadOnly are the options of the field's bundle tag (libs/structs/structtag): a
+	// field the CLI sets itself, and one the configuration does not set.
+	Internal bool
+	ReadOnly bool
+	// Enum is the values of a string type that lists them (structinfo: a Values method), nil for
+	// any other type.
+	Enum []string
 }
 
 // plain reports whether a value holds no object: a scalar, or a list or map of plain values. Plain
@@ -229,6 +239,8 @@ func (s *Schema) flatten(u *Unit, t reflect.Type, prefix string, depth int, dept
 		f.Name = sf.Name
 		f.Access = prefix + sf.Name
 		f.OmitEmpty = hasOmitEmpty(sf)
+		bt := structtag.BundleTag(sf.Tag.Get("bundle"))
+		f.Internal, f.ReadOnly = bt.Internal(), bt.ReadOnly()
 		if declaresForceSend(t) {
 			f.ForceSend = prefix + "ForceSendFields"
 		}
@@ -317,6 +329,9 @@ func (s *Schema) field(t reflect.Type, key, goName, from string) (*Field, error)
 		gt = gt[1:]
 	}
 	f.GoType = gt
+	if t.Kind() == reflect.String {
+		f.Enum = structinfo.For(t).Enum
+	}
 	switch t.Kind() {
 	case reflect.String:
 		f.Kind, f.Base = KString, "string"

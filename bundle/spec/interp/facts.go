@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structtag"
 
 	"github.com/databricks/cli/bundle/spec/engine"
 )
@@ -63,6 +64,13 @@ func (in *Interp) schemaFacts(c *ctx, arg dspec.Expr) *Value {
 	}
 	if optionalField(p) {
 		m.Set("optional", Bool(true))
+	}
+	tag := bundleTag(p)
+	if tag.Internal() {
+		m.Set("internal", Bool(true))
+	}
+	if tag.ReadOnly() {
+		m.Set("readonly", Bool(true))
 	}
 	if fields, vals, ok := schemaAt(p); ok {
 		if len(fields) > 0 {
@@ -321,15 +329,7 @@ func (in *Interp) moreBuiltins(name string, arg func(int) *Value) (*Value, bool)
 // omitzero: a field Go does not send when it is empty (libs/dyn/convert/struct_info.go ForceEmpty). A
 // map value and a list element are not struct fields.
 func optionalField(p path) bool {
-	if len(p) == 0 || p[len(p)-1].IsIdx {
-		return false
-	}
-	t, _ := typeAt(p[:len(p)-1])
-	t = deref(t)
-	if t.Kind() != reflect.Struct {
-		return false
-	}
-	f, ok := jsonField(t, p[len(p)-1].Key)
+	f, ok := structFieldAt(p)
 	if !ok {
 		return false
 	}
@@ -340,6 +340,31 @@ func optionalField(p path) bool {
 		}
 	}
 	return false
+}
+
+// structFieldAt is the struct field of the config at p, as the decoder finds it (a promoted field of an
+// embedded struct is shadowed by one of the struct itself); ok is false for a map value, a list element
+// and a path that is not in the config.
+func structFieldAt(p path) (reflect.StructField, bool) {
+	if len(p) == 0 || p[len(p)-1].IsIdx {
+		return reflect.StructField{}, false
+	}
+	t, _ := typeAt(p[:len(p)-1])
+	t = deref(t)
+	if t.Kind() != reflect.Struct {
+		return reflect.StructField{}, false
+	}
+	return jsonField(t, p[len(p)-1].Key)
+}
+
+// bundleTag is the bundle tag of the struct field at p: internal (the CLI sets the field) and readonly
+// (the configuration does not set it), libs/structs/structtag. Empty for a path that is no struct field.
+func bundleTag(p path) structtag.BundleTag {
+	f, ok := structFieldAt(p)
+	if !ok {
+		return ""
+	}
+	return structtag.BundleTag(f.Tag.Get("bundle"))
 }
 
 // declaredField is the struct field of the config at p and whether the struct that declares it records

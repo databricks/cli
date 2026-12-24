@@ -15,9 +15,10 @@ import (
 // one at initialize: the decoder notes the place of its key, and Init warns about it and drops its
 // value once the references of the resources are resolved. The load keeps it, as Go's does.
 
-// internalFieldsRule is the rule of the step. The thumbnail of an app and the triggers state of a
-// job run have the same warning on rules of their own, which are not the engine's yet.
-const internalFieldsRule = "{resources.*.*.{url, modified_status}, apps.*.source_code_digest, postgres_projects.*.uid, job_runs.*.resolved_job_id}#managed#1"
+// internalFieldsRule is the rule of the step: a field of a resource with the tag. The thumbnail of an
+// app and the triggers state of a job run have the same warning on rules of their own, which are not
+// the engine's yet; the step gives it for them too.
+const internalFieldsRule = "resources.*.*.**#managed#1"
 
 // internalFieldDetail is the detail of the warning.
 const internalFieldDetail = "The CLI sets this field. The value in the configuration is ignored."
@@ -65,7 +66,7 @@ func (d *sdec) internalField(k int32, name string) {
 // written as one reference brings in is one too. The managed value is absent: the step drops it. The thumbnail of an app and the triggers state of a job run are internal fields
 // as well, with the same warning on their own rules, whose values are not the engine's yet.
 //
-//spec:claims {resources.*.*.{url, modified_status}, apps.*.source_code_digest, postgres_projects.*.uid, job_runs.*.resolved_job_id}#managed#1
+//spec:claims resources.*.*.**#managed#1
 //spec:writes resources.*.*.url resources.*.*.modified_status resources.apps.*.source_code_digest resources.postgres_projects.*.uid resources.job_runs.*.resolved_job_id
 func (s *state) stepInternalFields() {
 	seen := map[string]bool{}
