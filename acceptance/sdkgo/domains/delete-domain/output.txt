@@ -1,0 +1,20 @@
+
+>>> [CLI] domains delete-domain domains/sales --force
+
+>>> musterr [CLI] domains delete-domain domains/sales
+Error: Domain sales does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //domains
+{
+  "method": "DELETE",
+  "path": "/api/2.0/domains/sales",
+  "q": {
+    "force": "true"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/domains/sales"
+}

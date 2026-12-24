@@ -23,7 +23,13 @@ func (s *FakeWorkspace) databaseTableCreate(req Request) Response {
 	if _, ok := s.DatabaseInstances[table.DatabaseInstanceName]; !ok {
 		return resourceNotFound[database.DatabaseInstance](table.DatabaseInstanceName)
 	}
-	if _, ok := s.DatabaseTables[table.Name]; ok {
+	// The API documents that repeating the request for the same table succeeds, and that
+	// the name fails when it is registered from another instance or logical database.
+	if existing, ok := s.DatabaseTables[table.Name]; ok {
+		if existing.DatabaseInstanceName == table.DatabaseInstanceName &&
+			existing.LogicalDatabaseName == table.LogicalDatabaseName {
+			return Response{Body: existing}
+		}
 		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
 			"Database table already exists: "+table.Name)
 	}

@@ -1,0 +1,91 @@
+
+>>> [CLI] lakewatch list-datasources main --schema-name logs --page-size 1 \
+  --view DATASOURCE_VIEW_BASIC -o json
+[
+  {
+    "catalog_name": "main",
+    "datasource_id": "[UUID][0]",
+    "datasource_name": "audit",
+    "name": "datasources/[UUID][0]",
+    "schedule": {},
+    "schema_name": "logs"
+  },
+  {
+    "catalog_name": "main",
+    "datasource_id": "[UUID][1]",
+    "datasource_name": "access",
+    "name": "datasources/[UUID][1]",
+    "schedule": {},
+    "schema_name": "logs"
+  }
+]
+
+>>> [CLI] lakewatch list-datasources main --filter 'datasource_name = "audit"'
+[
+  {
+    "autoloader": {
+      "format": "AUTOLOADER_FORMAT_JSONL",
+      "location": "/Volumes/main/logs/events/audit",
+      "raw_table": {
+        "table_name": "audit_raw"
+      }
+    },
+    "catalog_name": "main",
+    "create_time": "[TIMESTAMP]",
+    "datasource_id": "[UUID][0]",
+    "datasource_name": "audit",
+    "effective_datasource_name": "audit",
+    "etag": "[UUID][2]",
+    "name": "datasources/[UUID][0]",
+    "schedule": {
+      "at_least_every": "15m"
+    },
+    "schema_name": "logs",
+    "update_time": "[TIMESTAMP]",
+    "version": 1
+  }
+]
+
+>>> musterr [CLI] lakewatch list-datasources main --filter 'category = "other"'
+Error: Expected a comparison on datasource_name.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/datasources",
+  "q": {
+    "catalog_name": "main",
+    "page_size": "1",
+    "schema_name": "logs",
+    "view": "DATASOURCE_VIEW_BASIC"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/datasources",
+  "q": {
+    "catalog_name": "main",
+    "page_size": "1",
+    "page_token": "1",
+    "schema_name": "logs",
+    "view": "DATASOURCE_VIEW_BASIC"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/datasources",
+  "q": {
+    "catalog_name": "main",
+    "filter": "datasource_name = \"audit\""
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/datasources",
+  "q": {
+    "catalog_name": "main",
+    "filter": "category = \"other\""
+  }
+}
