@@ -98,7 +98,6 @@ EnvMatrixExclude.create_not_recorded_jobs = [
   "INPUT_CONFIG=job_cross_resource_ref.yml.tmpl",
   "INPUT_CONFIG=job_escaped_refs.yml.tmpl",
   "INPUT_CONFIG=job_permission_ref.yml.tmpl",
-  "INPUT_CONFIG=job_pydabs_1000_tasks.yml.tmpl",
   "INPUT_CONFIG=job_pydabs_10_tasks.yml.tmpl",
   "INPUT_CONFIG=job_run.yml.tmpl",
   "INPUT_CONFIG=job_run_job_ref.yml.tmpl",

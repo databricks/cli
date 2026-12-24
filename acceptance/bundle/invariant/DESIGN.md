@@ -63,7 +63,7 @@ When `CLOUD_ENV` is non-empty, `TestInvariant` uses `internal.PrepareServerAndCl
 
 - **`continue_293` (`CLI_293` v0.293.0)**: Lazily downloads/reuses the v0.293.0 binary once (`sync.OnceValues`) and lazily starts one shared loopback `testserver.New(t)` (`CompactJSON = true`) for its seed deploy. Subsequent in-process CLI calls use `loopbackServer.RoundTripper()`.
 - **`validate_bitmap` (Python `databricks.bundles._bitmap`)**: A single persistent `python3` worker (`bitmapPythonWorker`, `PYTHONPATH=../python`) imports `databricks.bundles._bitmap` once and decodes encoded bitmaps over a mutex-guarded JSON-lines pipe.
-- **`job_pydabs_10_tasks` / `job_pydabs_1000_tasks`**: `python/pyproject.toml` declares zero external runtime dependencies, so `createEditableVenv` runs `uv venv --quiet` and writes `site-packages/databricks_bundles.pth` pointing to `../python` (avoiding `uv build` + `uv pip install` + 1500-file venv cleanup). `process.WithStub` routes `python -m databricks.bundles.build` to a warm 2-worker Python pool (`pydabsWorkerPool`, started concurrently) with `sync.OnceValues` cross-variant caching (`pyCache`, keyed on `(inputConfig, phase, canonicalized input)`). `TestInvariant` runs all subtests across a weight-ordered `GOMAXPROCS` (`-parallel`) worker pool so 1000-task, `continue_293`, and `pydabs` seeders start deterministically at `t=0` without runqueue-tail stalls.
+- **`job_pydabs_10_tasks`**: `python/pyproject.toml` declares zero external runtime dependencies, so `createEditableVenv` runs `uv venv --quiet` and writes `site-packages/databricks_bundles.pth` pointing to `../python` (avoiding `uv build` + `uv pip install` + 1500-file venv cleanup). `process.WithStub` routes `python -m databricks.bundles.build` to a warm 2-worker Python pool (`pydabsWorkerPool`, started concurrently) with `sync.OnceValues` cross-variant caching (`pyCache`, keyed on `(inputConfig, phase, canonicalized input)`). `TestInvariant` runs all subtests across a weight-ordered `GOMAXPROCS` (`-parallel`) worker pool so the `continue_293` and `pydabs` seeders start deterministically at `t=0` without runqueue-tail stalls.
 
 ## Measured Results (8-core Arclet, 2026-12-16, same CLI on both sides)
 
@@ -73,6 +73,8 @@ Measured before the bash suite was removed. Both suites ran this branch's CLI, w
 |---|---|---|---|
 | All 743 local variants | 107-109s | 18-23s | about 5-6x |
 | Without `job_pydabs_1000_tasks` (736 variants) | 89-90s | 12.8-13.5s | about 7x |
+
+`job_pydabs_1000_tasks` has since left the suites for `TestAccept/bundle/resources/jobs/big_job_1000_tasks`.
 
 ## Follow-ups
 
