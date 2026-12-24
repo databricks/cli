@@ -1,0 +1,8 @@
+$CLI apps create-space team --description "Team apps" --assume-group-id 123 > LOG.space
+rm -f "$OUT_REQUESTS"
+
+trace $CLI apps get-space team
+trace musterr $CLI apps get-space missing
+
+title "Recorded requests"
+trace print_requests.py --get //app-spaces

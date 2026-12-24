@@ -1,0 +1,12 @@
+create_endpoint scoring
+rm -f "$OUT_REQUESTS"
+
+gateway='{
+    "usage_tracking_config": {"enabled": true},
+    "rate_limits": [{"key":"endpoint","calls":50,"renewal_period":"minute"}]
+}'
+trace $CLI serving-endpoints put-ai-gateway scoring --json "$gateway"
+trace musterr $CLI serving-endpoints put-ai-gateway missing --json "$gateway"
+
+title "Recorded requests"
+trace print_requests.py --get //serving-endpoints
