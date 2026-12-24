@@ -29,7 +29,7 @@ var (
 	noLocRE    = regexp.MustCompile(`\s*location:\s*none\b`)
 	stopRE     = regexp.MustCompile(`\s*stop:\s*(entry|user|root|last)\b`)
 	detailRE   = regexp.MustCompile(`\s{2,}detail:(\s|$)`)
-	pythonRE  = regexp.MustCompile(`\s*python:\s*skip\b`)
+	pythonRE   = regexp.MustCompile(`\s*python:\s*skip\b`)
 	excRE      = regexp.MustCompile(`\s*\(§10 E\d+\)`)
 	sevRE      = regexp.MustCompile(`\s{2,}([EWR])(\s|$)`)
 	whenRE     = regexp.MustCompile(`\bwhen\b`)

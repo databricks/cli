@@ -170,17 +170,22 @@ func walkTagged(u *Unit, prefix string, depth map[string]int, out *[]taggedField
 		if f.Internal || f.ReadOnly {
 			*out = append(*out, taggedField{Path: p, Internal: f.Internal, ReadOnly: f.ReadOnly})
 		}
-		e := f
-		for e.Kind == KList || e.Kind == KMap {
-			if e.Kind == KList {
-				p += "[*]"
-			} else {
-				p += ".*"
-			}
-			e = e.Elem
-		}
-		if e.Kind == KObj {
-			walkTagged(e.Unit, p, depth, out)
+		if e, ep := element(f, p); e.Kind == KObj {
+			walkTagged(e.Unit, ep, depth, out)
 		}
 	}
+}
+
+// element is the value a field holds below its lists and maps, and its path.
+func element(f *Field, p string) (*Field, string) {
+	var steps strings.Builder
+	for f.Kind == KList || f.Kind == KMap {
+		if f.Kind == KList {
+			steps.WriteString("[*]")
+		} else {
+			steps.WriteString(".*")
+		}
+		f = f.Elem
+	}
+	return f, p + steps.String()
 }

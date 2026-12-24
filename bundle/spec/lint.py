@@ -118,7 +118,7 @@ def context_misuse(expr, in_rule):
             continue
         prev = toks[i - 1][1] if i else None
         nxt = toks[i + 1][1] if i + 1 < len(toks) else None
-        if prev == "." and glued or nxt == ":" and prev in ("{", ","):
+        if (prev == "." and glued) or (nxt == ":" and prev in ("{", ",")):
             continue  # a field named value (variables.*.value, a tag's value) or the key of a map literal
         if i >= 2 and toks[i - 1][1] == "(" and toks[i - 2][1] in check.MACROS:
             out.append(f"{tok} is a keyword and cannot name a macro variable")
@@ -234,8 +234,18 @@ def header_types(src):
 
 
 # The scalar kinds a header type stands for (LANG "Rule forms", spec section 1).
-TYPE_KINDS = {"Str": "string", "Tmpl": "string", "Raw": "string", "int": "int", "int?": "int", "bool": "bool",
-              "bool?": "bool", "float": "float", "enum": "string", "enum?": "string"}
+TYPE_KINDS = {
+    "Str": "string",
+    "Tmpl": "string",
+    "Raw": "string",
+    "int": "int",
+    "int?": "int",
+    "bool": "bool",
+    "bool?": "bool",
+    "float": "float",
+    "enum": "string",
+    "enum?": "string",
+}
 
 
 def type_findings(src, facts):
@@ -260,13 +270,20 @@ def type_findings(src, facts):
                 continue
         if ty.startswith("enum("):
             if enums:
-                out.append((line, f"types: {key} : {ty}: the Go type {enums[0]['type']} lists its values; drop the type"))
+                out.append(
+                    (line, f"types: {key} : {ty}: the Go type {enums[0]['type']} lists its values; drop the type")
+                )
             continue
-        if ty in ("Tmpl", "Raw") or ty == "Str" and kinds == ["any"]:
+        if ty in ("Tmpl", "Raw") or (ty == "Str" and kinds == ["any"]):
             continue
         if ty == "any" and kinds != ["any"]:
             continue
-        out.append((line, f"types: {key} : {ty} only says the Go type ({', '.join(sorted({p['type'] for p in f['paths']}))}); drop it"))
+        out.append(
+            (
+                line,
+                f"types: {key} : {ty} only says the Go type ({', '.join(sorted({p['type'] for p in f['paths']}))}); drop it",
+            )
+        )
     return out
 
 
@@ -310,7 +327,12 @@ def verb_findings(src, facts, allow):
         if ("verbs", path) in allow:
             listed.add(path)
             continue
-        out.append((rs[1][1], f"verbs: {path} has {' and '.join(f'{k} (line {ln})' for k, ln in rs)}: one value verb per field, or an entry in {ALLOW_FILE.name}"))
+        out.append(
+            (
+                rs[1][1],
+                f"verbs: {path} has {' and '.join(f'{k} (line {ln})' for k, ln in rs)}: one value verb per field, or an entry in {ALLOW_FILE.name}",
+            )
+        )
     for chk, path in sorted(allow):
         if chk == "verbs" and path not in listed:
             out.append((0, f"verbs: {ALLOW_FILE.name}: {path} has one value verb or none: drop the entry"))
@@ -321,7 +343,7 @@ def pattern_match(a, b):
     """Two paths of steps name the same field: a * stands for any key and any index."""
     if len(a) != len(b):
         return False
-    return all(x == y or x in ("*", "[*]") or y in ("*", "[*]") for x, y in zip(a, b))
+    return all(x == y or x in ("*", "[*]") or y in ("*", "[*]") for x, y in zip(a, b, strict=True))
 
 
 def steps_of(path):
@@ -342,11 +364,18 @@ def tag_findings(src, facts, tagged, allow):
         if ("untagged", path) in allow:
             listed.add(path)
             continue
-        out.append((rs[0][1], f"tags: {path} has a managed rule and its Go field is not tagged readonly or internal (or an entry in {ALLOW_FILE.name})"))
+        out.append(
+            (
+                rs[0][1],
+                f"tags: {path} has a managed rule and its Go field is not tagged readonly or internal (or an entry in {ALLOW_FILE.name})",
+            )
+        )
     for chk, path in sorted(allow):
         if chk == "untagged" and path not in listed:
             out.append((0, f"tags: {ALLOW_FILE.name}: {path} has no managed rule or is tagged: drop the entry"))
-    generic_internal = re.search(r"(?m)^resources\.\*\.\*\.\*\*\s*\n\s+managed\s.*schema\(value\)\.internal", src) is not None
+    generic_internal = (
+        re.search(r"(?m)^resources\.\*\.\*\.\*\*\s*\n\s+managed\s.*schema\(value\)\.internal", src) is not None
+    )
     warnings = []
     for t, ts in tagged_steps:
         if any(pattern_match(ts, steps_of(p)) for p in managed):
@@ -518,9 +547,9 @@ class Reads:
                     out.extend(self.of(self.lets[name], field, None, depth + 1))
             elif root in ROOTS:
                 if root in GROUP_ROOTS:
-                    out.append((["resources", root] + steps, acc))
+                    out.append((["resources", root, *steps], acc))
                 else:
-                    out.append(([root] + steps, acc))
+                    out.append(([root, *steps], acc))
         for name, args in calls:
             if name not in self.funcs:
                 continue
@@ -543,7 +572,9 @@ GROUP_ROOTS = set()
 
 def cycle_findings(src, facts, defs):
     """A cycle between rules, with the chain of fields, as the generator reports one at generate time."""
-    GROUP_ROOTS.update(re.findall(r'"([a-z_]+)"', (re.search(r"(?m)^let resource_groups = (.*)$", src) or [None, ""])[1]))
+    GROUP_ROOTS.update(
+        re.findall(r'"([a-z_]+)"', (re.search(r"(?m)^let resource_groups = (.*)$", src) or [None, ""])[1])
+    )
     let_names = {d[0] for d in defs if d[4] == "let"}
     reads = Reads(defs, let_names)
     texts = {line: text for line, kind, text in check.rules(src) if kind != "let"}
@@ -577,22 +608,26 @@ def cycle_findings(src, facts, defs):
     for node, targets in edges.items():
         out = set()
         for steps, stage in targets:
-            for path, ps in steps_by_path.items():
-                n = min(len(steps), len(ps))
-                if not pattern_match(list(steps[:n]), ps[:n]):
-                    continue
-                if len(steps) < len(ps):
-                    want = "final"  # a map or a list is final when its fields are
-                elif (path, stage) in nodes:
-                    want = stage
-                else:
-                    want = "final" if (path, "final") in nodes else "pre"
-                if (path, want) not in nodes:
-                    want = "pre" if want == "final" else "final"
-                if (path, want) in nodes and (path, want) != node or (path, want) == node and node[1] == "final" and tuple(ps) != tuple(steps):
-                    out.add((path, want))
-                elif (path, want) == node and tuple(steps) == tuple(ps) and stage == node[1] and node[1] != "final":
-                    out.add((path, want))
+            # the fields at the path or below it (a read of a map or a list reads the final value of every
+            # field below it); else the nearest field above it, whose value holds the path
+            hits = [
+                (p, ps)
+                for p, ps in steps_by_path.items()
+                if len(ps) >= len(steps) and pattern_match(list(steps), ps[: len(steps)])
+            ]
+            if not hits:
+                above = [
+                    (p, ps)
+                    for p, ps in steps_by_path.items()
+                    if len(ps) < len(steps) and pattern_match(list(steps[: len(ps)]), ps)
+                ]
+                deepest = max((len(ps) for _, ps in above), default=0)
+                hits = [(p, ps) for p, ps in above if len(ps) == deepest]
+            for path, ps in hits:
+                want = "final" if len(steps) < len(ps) else stage
+                target = (path, want) if (path, want) in nodes else (path, "pre" if want == "final" else "final")
+                if target in nodes:
+                    out.add(target)
         graph[node] = out
     out, seen = [], set()
     for chain in find_cycles(graph):
@@ -600,7 +635,9 @@ def cycle_findings(src, facts, defs):
         if key in seen:
             continue
         seen.add(key)
-        text = " -> ".join(f"{p}{'@resolved' if st == 'pre' and (p, 'final') in nodes else ''}" for p, st in chain + [chain[0]])
+        text = " -> ".join(
+            f"{p}{'@resolved' if st == 'pre' and (p, 'final') in nodes else ''}" for p, st in [*chain, chain[0]]
+        )
         out.append((where.get(chain[0], 0), f"cycle: {text}"))
     return out
 
@@ -786,7 +823,10 @@ def main():
     for line, text in findings:
         print(f"{path}:{line}: {text}" if line else text)
     if warnings:
-        print(f"warning: {len(warnings)} fields tagged readonly or internal in Go have no managed rule: " + ", ".join(compact(warnings)))
+        print(
+            f"warning: {len(warnings)} fields tagged readonly or internal in Go have no managed rule: "
+            + ", ".join(compact(warnings))
+        )
     if not quiet or findings:
         print(f"{path}: {n_rules} rules, {n_defs} lets and functions, {len(findings)} findings")
     return 1 if findings else 0

@@ -201,7 +201,12 @@ class Parser:
             self.eat()
         elif p == "parent":
             self.eat()
-            if self.peek() != "." or self.i + 1 >= len(self.t) or self.t[self.i + 1][0] != "id" or not self.t[self.i + 1][2]:
+            if (
+                self.peek() != "."
+                or self.i + 1 >= len(self.t)
+                or self.t[self.i + 1][0] != "id"
+                or not self.t[self.i + 1][2]
+            ):
                 raise ParseError("parent needs a field: parent.name")
             self.eat()
             self.eat()

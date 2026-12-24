@@ -74,8 +74,8 @@ type rule struct {
 	stop   string     // the annotation `stop: entry|user|root|last`: where the rule stands when an error ends Initialize (G5)
 	// pythonSkip is the annotation `python: skip`: not applied to a value a Python mutator wrote (§9)
 	pythonSkip bool
-	body        dspec.Expr // nil for a drop with no body (it is true)
-	sev         byte       // E, W or R of a check or a managed rule; E when there is none
+	body       dspec.Expr // nil for a drop with no body (it is true)
+	sev        byte       // E, W or R of a check or a managed rule; E when there is none
 	// msgParts and msgExprs are the message: its literal parts and the holes between them.
 	msgParts []string
 	msgExprs []dspec.Expr
@@ -349,13 +349,13 @@ func (in *Interp) compileRules(f *dspec.File, src string, known map[string]bool)
 func (in *Interp) compileRule(r dspec.Rule, inInput bool, known map[string]bool) (*rule, error) {
 	ru := &rule{
 		Line: r.Line, Marker: dspec.Marker(r.Text),
-		noPath:      dspec.NoPath(r.Text),
-		noLoc:       dspec.NoLocation(r.Text),
-		stop:        dspec.Stop(r.Text),
+		noPath:     dspec.NoPath(r.Text),
+		noLoc:      dspec.NoLocation(r.Text),
+		stop:       dspec.Stop(r.Text),
 		pythonSkip: dspec.PythonSkip(r.Text),
-		kind:        r.Kind,
-		header:      r.Field,
-		sev:         'E',
+		kind:       r.Kind,
+		header:     r.Field,
+		sev:        'E',
 	}
 	for _, h := range expandHeader(r.Field, in.resourceTypes) {
 		if strings.ContainsAny(h, " \t") {

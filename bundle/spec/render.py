@@ -134,7 +134,9 @@ def parse(src):
                 block = None
                 carry, pending = pending, None
                 field_head = not indented and not ID_RE.match(stripped) and not stripped.startswith("let ")
-                field_head = field_head and sec["name"] != "FUNCTIONS" and not re.match(r"^(net|fs|proc|in)\s", stripped)
+                field_head = (
+                    field_head and sec["name"] != "FUNCTIONS" and not re.match(r"^(net|fs|proc|in)\s", stripped)
+                )
                 if not field_head:
                     sec["items"].append(carry)
                     carry = None
