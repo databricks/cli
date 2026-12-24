@@ -9,7 +9,7 @@ A generated command that runs on the modular Go SDK (`github.com/databricks/sdk-
 - A PR that removes a difference deletes its row and the `# KD-<n>` line of its case: the tables keep no fixed differences.
 - The case of a difference keeps its `out.<name>.legacy.txt` / `out.<name>.modular.txt` pair while the difference is Open or Accepted, and gets a shared `output.txt` once a PR removes it.
 
-Next ID: KD-49.
+Next ID: KD-51.
 
 ## Open
 
@@ -32,6 +32,7 @@ A difference that waits for the owner's decision, or that a planned fix will rem
 | KD-46 | If a `notification-destinations list` row includes `config`, sdk-go prints it. A malformed config, such as one with two variants, fails the entire list. Legacy ignores the field and prints the other fields. | The public list schema marks `config` as `PUBLIC_UNDOCUMENTED`. Classic `settings.ListNotificationDestinationsResult` has no `Config` field. The modular `ListNotificationDestinationsResult` in `notificationdestinations/v1/model.go` has one. Neither public list implementation sends it, even to admins. `externalListWebhooks` omits it for both stores, and `ExternalWnsListNotificationDestinationsHandler` also sets `includeConfig = false`. | Open. | notification-destinations | Yes |
 | KD-47 | A repeated JSON key in a response can combine distinct objects. For `notification-destinations list`, a second `results` array containing only the ID of B inherits the destination type of A at the same index in the first array. In `get`, a repeated `config` or `asana` key can fail with `multiple oneof members set`. Legacy prints only the last value. | The classic SDK decodes each object into `map[string]json.RawMessage` first (`marshal/unmarshal.go`). The generated `decodeJSONResponse` used across sdk-go modules decodes directly into wire structs with `encoding/json` (`notificationdestinations/v1/genhelper.go`). Repeated keys can reuse a populated pointer or slice element. | Open. | notification-destinations | Yes |
 | KD-48 | When a run lacks the entire `state` object, `jobs list-runs` prints an empty result column on the modular SDK. The legacy command fails with `nil pointer evaluating *jobs.RunState.ResultState`. Both print an empty result when `state` exists but lacks `result_state`. | The legacy row template reads `.State.ResultState` directly. The modular template uses `value .State` to read a nil pointer as a zero-valued run state. | Open. | jobs | Yes |
+| KD-50 | `connections list` omits `max_results` by default and with `--max-results 0`. Without a name, `connections get` and `connections delete` also omit it when loading names for the prompt. This requests all connections at once. The legacy commands send `max_results=0` to request server-sized pages. | The classic SDK's `connectionsImpl.List` adds `MaxResults` to `ForceSendFields` (`service/catalog/impl.go`). The modular flag leaves `MaxResults` nil for zero, and the prompts pass an empty request. `ListConnectionsIter` leaves the nil field out of the query (`uc/connections/v1/client.go`). | Open. Fix in sdk-go: task #3188. | connections | Yes |
 
 ## Accepted
 
