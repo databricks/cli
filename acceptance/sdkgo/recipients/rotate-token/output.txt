@@ -33,7 +33,7 @@
   "updated_by": "[USERNAME]"
 }
 
->>> [CLI] recipients rotate-token buyer --json {"existing_token_expire_in_seconds":0}
+>>> [CLI] recipients rotate-token buyer --json '{"existing_token_expire_in_seconds":0}'
 {
   "activation_url": "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[UUID][5]",
   "authentication_type": "TOKEN",

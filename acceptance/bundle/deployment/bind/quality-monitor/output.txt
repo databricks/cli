@@ -12,7 +12,7 @@
   "table_name": "catalog.schema.table"
 }
 
->>> [CLI] bundle deployment bind monitor1 catalog.schema.table
+>>> [CLI] bundle deployment bind monitor1 "catalog.schema.table"
 Successfully bound quality_monitor with an id 'catalog.schema.table'
 Run 'bundle deploy' to deploy changes to your workspace
 

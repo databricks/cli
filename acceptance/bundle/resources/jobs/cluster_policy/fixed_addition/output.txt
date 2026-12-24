@@ -14,7 +14,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Each is classified remote_addition
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("custom_tags|spark_version")))'
 {
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.custom_tags": {
     "action": "skip",

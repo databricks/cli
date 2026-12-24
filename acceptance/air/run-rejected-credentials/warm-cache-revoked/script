@@ -5,4 +5,4 @@ trace $CLI air run -f $TESTDIR/../valid.yaml --dry-run -o json > /dev/null
 # returns it) and then by the one Me probe that classifies it.
 fault.py "POST /api/2.0/ai-training/config:validate" 403 0 1 PERMISSION_DENIED
 fault.py "GET /api/2.0/preview/scim/v2/Me" 403 0 1 PERMISSION_DENIED
-musterr trace $CLI air run -f $TESTDIR/../valid.yaml --dry-run -o json
+trace musterr $CLI air run -f $TESTDIR/../valid.yaml --dry-run -o json

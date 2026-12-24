@@ -35,7 +35,7 @@ rm -f "$OUT_REQUESTS"
 
 title "Every publish attempt times out: deploy fails and keeps the dashboard in state as unpublished"
 fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 3 DEADLINE_EXCEEDED
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 trace show_requests
 trace $CLI bundle plan
 rm -f "$OUT_REQUESTS"
@@ -52,7 +52,7 @@ trace $CLI bundle deploy
 rm -f "$OUT_REQUESTS"
 update_file.py databricks.yml "display_name: test-dashboard" "display_name: test-dashboard-renamed"
 fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 3 DEADLINE_EXCEEDED
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 trace show_requests | sort
 trace $CLI bundle plan
 

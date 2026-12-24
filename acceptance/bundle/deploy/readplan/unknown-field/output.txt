@@ -1,7 +1,7 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan.json
 
->>> update_file.py out.plan.json "action": "action_renamed":
+>>> update_file.py out.plan.json '"action":' '"action_renamed":'
 
 >>> musterr [CLI] bundle deploy --plan out.plan.json
 Error: parsing plan JSON: json: unknown field "action_renamed"

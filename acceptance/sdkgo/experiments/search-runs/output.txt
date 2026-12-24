@@ -1,7 +1,7 @@
 
->>> [CLI] experiments search-runs --json {
-  "experiment_ids":["[ID]"], "run_view_type":"ALL", "max_results":1
-}
+>>> [CLI] experiments search-runs --json "{
+  \"experiment_ids\":[\"[ID]\"], \"run_view_type\":\"ALL\", \"max_results\":1
+}"
 [
   {
     "data": {},

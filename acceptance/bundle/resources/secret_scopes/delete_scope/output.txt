@@ -3,7 +3,11 @@
 
 >>> [CLI] bundle deploy -qq
 
+>>> [CLI] bundle plan &> out.plan.txt
+
 >>> [CLI] bundle deploy -qq
+
+>>> print_requests.py '^//api/2.0/bundle' '^//import-file/' '^//workspace/' '^//telemetry-ext' &> out.deploy.requests.txt
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

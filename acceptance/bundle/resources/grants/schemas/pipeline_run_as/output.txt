@@ -1,7 +1,7 @@
 
 === The grants of a referenced schema become an implicit lifecycle.depends_on
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.resources | map_values(map_values(.lifecycle.depends_on))'
 {
   "catalogs": {
     "pipeline_catalog": null
@@ -23,7 +23,7 @@
 
 === The plan orders dependents after the grants
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan | map_values(.depends_on)'
 {
   "resources.catalogs.pipeline_catalog": null,
   "resources.catalogs.pipeline_catalog.grants": [

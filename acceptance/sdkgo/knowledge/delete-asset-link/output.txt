@@ -1,0 +1,17 @@
+
+>>> [CLI] knowledge delete-asset-link "pages/[UUID][0]/asset-link-categories/SOURCE/asset-links/[UUID][1]"
+
+>>> musterr [CLI] knowledge delete-asset-link "pages/[UUID][0]/asset-link-categories/SOURCE/asset-links/[UUID][1]"
+Error: pages/[UUID][0]/asset-link-categories/SOURCE/asset-links/[UUID][1] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge
+{
+  "method": "DELETE",
+  "path": "/api/2.0/knowledge/pages/[UUID][0]/asset-link-categories/SOURCE/asset-links/[UUID][1]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/knowledge/pages/[UUID][0]/asset-link-categories/SOURCE/asset-links/[UUID][1]"
+}

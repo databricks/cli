@@ -1,0 +1,17 @@
+
+>>> [CLI] knowledge-assistants delete-knowledge-assistant "knowledge-assistants/[UUID]"
+
+>>> musterr [CLI] knowledge-assistants delete-knowledge-assistant "knowledge-assistants/[UUID]"
+Error: knowledge-assistants/[UUID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge-assistants
+{
+  "method": "DELETE",
+  "path": "/api/2.1/knowledge-assistants/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/knowledge-assistants/[UUID]"
+}

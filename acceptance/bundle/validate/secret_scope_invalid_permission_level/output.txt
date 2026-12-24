@@ -16,7 +16,7 @@ Workspace:
 
 Found 2 warnings
 
->>> [CLI] bundle validate --strict
+>>> musterr [CLI] bundle validate --strict
 Warning: invalid value "12" for enum field. Valid values are [READ WRITE MANAGE]
   at resources.secret_scopes.bad_levels.permissions[0].level
   in databricks.yml:10:18

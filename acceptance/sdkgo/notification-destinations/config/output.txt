@@ -1,7 +1,8 @@
 
 === email
 
->>> [CLI] notification-destinations create --display-name email --json {"config":{"email":{"addresses":["ops@example.test"]}}} -o json
+>>> [CLI] notification-destinations create --display-name "email" \
+        --json "{"config":{"email":{"addresses":["ops@example.test"]}}}" -o json | tee LOG.create
 {
   "config": {
     "email": {
@@ -15,7 +16,8 @@
   "id": "[UUID][0]"
 }
 
->>> [CLI] notification-destinations update [UUID][0] --json {"config":{"email":{"addresses":["oncall@example.test","lead@example.test"]}}} -o json
+>>> [CLI] notification-destinations update "[UUID][0]" --json "{"config":{"email":{"addresses":["oncall@example.test","lead@example.test"]}}}" -o json |
+        tee LOG.update
 {
   "config": {
     "email": {
@@ -30,11 +32,12 @@
   "id": "[UUID][0]"
 }
 
->>> [CLI] notification-destinations get [UUID][0] -o json
+>>> [CLI] notification-destinations get "[UUID][0]" -o json > LOG.get
 
 === slack
 
->>> [CLI] notification-destinations create --display-name slack --json {"config":{"slack":{"url":"https://slack.test/old"}}} -o json
+>>> [CLI] notification-destinations create --display-name "slack" \
+        --json "{"config":{"slack":{"url":"https://slack.test/old"}}}" -o json | tee LOG.create
 {
   "config": {
     "slack": {
@@ -46,7 +49,8 @@
   "id": "[UUID][1]"
 }
 
->>> [CLI] notification-destinations update [UUID][1] --json {"config":{"slack":{"url":"https://slack.test/new","channel_id":"C1","oauth_token":"bot-token"}}} -o json
+>>> [CLI] notification-destinations update "[UUID][1]" --json "{"config":{"slack":{"url":"https://slack.test/new","channel_id":"C1","oauth_token":"bot-token"}}}" -o json |
+        tee LOG.update
 {
   "config": {
     "slack": {
@@ -60,11 +64,12 @@
   "id": "[UUID][1]"
 }
 
->>> [CLI] notification-destinations get [UUID][1] -o json
+>>> [CLI] notification-destinations get "[UUID][1]" -o json > LOG.get
 
 === generic_webhook
 
->>> [CLI] notification-destinations create --display-name generic_webhook --json {"config":{"generic_webhook":{"url":"https://hook.test/old","username":"bot","password":"old"}}} -o json
+>>> [CLI] notification-destinations create --display-name "generic_webhook" \
+        --json "{"config":{"generic_webhook":{"url":"https://hook.test/old","username":"bot","password":"old"}}}" -o json | tee LOG.create
 {
   "config": {
     "generic_webhook": {
@@ -78,7 +83,8 @@
   "id": "[UUID][2]"
 }
 
->>> [CLI] notification-destinations update [UUID][2] --json {"config":{"generic_webhook":{"url":"https://hook.test/new","username":"bot","password":"new"}}} -o json
+>>> [CLI] notification-destinations update "[UUID][2]" --json "{"config":{"generic_webhook":{"url":"https://hook.test/new","username":"bot","password":"new"}}}" -o json |
+        tee LOG.update
 {
   "config": {
     "generic_webhook": {
@@ -92,11 +98,12 @@
   "id": "[UUID][2]"
 }
 
->>> [CLI] notification-destinations get [UUID][2] -o json
+>>> [CLI] notification-destinations get "[UUID][2]" -o json > LOG.get
 
 === pagerduty
 
->>> [CLI] notification-destinations create --display-name pagerduty --json {"config":{"pagerduty":{"integration_key":"old"}}} -o json
+>>> [CLI] notification-destinations create --display-name "pagerduty" \
+        --json "{"config":{"pagerduty":{"integration_key":"old"}}}" -o json | tee LOG.create
 {
   "config": {
     "pagerduty": {
@@ -108,7 +115,8 @@
   "id": "[UUID][3]"
 }
 
->>> [CLI] notification-destinations update [UUID][3] --json {"config":{"pagerduty":{"integration_key":"new"}}} -o json
+>>> [CLI] notification-destinations update "[UUID][3]" --json "{"config":{"pagerduty":{"integration_key":"new"}}}" -o json |
+        tee LOG.update
 {
   "config": {
     "pagerduty": {
@@ -120,11 +128,12 @@
   "id": "[UUID][3]"
 }
 
->>> [CLI] notification-destinations get [UUID][3] -o json
+>>> [CLI] notification-destinations get "[UUID][3]" -o json > LOG.get
 
 === microsoft_teams
 
->>> [CLI] notification-destinations create --display-name microsoft_teams --json {"config":{"microsoft_teams":{"url":"https://teams.test/old"}}} -o json
+>>> [CLI] notification-destinations create --display-name "microsoft_teams" \
+        --json "{"config":{"microsoft_teams":{"url":"https://teams.test/old"}}}" -o json | tee LOG.create
 {
   "config": {
     "microsoft_teams": {
@@ -136,8 +145,9 @@
   "id": "[UUID][4]"
 }
 
->>> [CLI] notification-destinations update [UUID][4] --json {"config":{"microsoft_teams":{"url":"https://teams.test/new","channel_url":"https://teams.test/ops",
-      "app_id":"app","tenant_id":"tenant","auth_secret":"app-secret"}}} -o json
+>>> [CLI] notification-destinations update "[UUID][4]" --json "{"config":{"microsoft_teams":{"url":"https://teams.test/new","channel_url":"https://teams.test/ops",
+      "app_id":"app","tenant_id":"tenant","auth_secret":"app-secret"}}}" -o json |
+        tee LOG.update
 {
   "config": {
     "microsoft_teams": {
@@ -153,11 +163,12 @@
   "id": "[UUID][4]"
 }
 
->>> [CLI] notification-destinations get [UUID][4] -o json
+>>> [CLI] notification-destinations get "[UUID][4]" -o json > LOG.get
 
 === asana
 
->>> [CLI] notification-destinations create --display-name asana --json {"config":{"asana":{"personal_access_token":"old","task_creation":{"project_gid":"123"}}}} -o json
+>>> [CLI] notification-destinations create --display-name "asana" \
+        --json "{"config":{"asana":{"personal_access_token":"old","task_creation":{"project_gid":"123"}}}}" -o json | tee LOG.create
 {
   "config": {
     "asana": {
@@ -172,8 +183,9 @@
   "id": "[UUID][5]"
 }
 
->>> [CLI] notification-destinations update [UUID][5] --json {"config":{"asana":{"personal_access_token":"new",
-      "rule_trigger":{"anchor_task_gid":"456","rule_trigger_gid":"789"}}}} -o json
+>>> [CLI] notification-destinations update "[UUID][5]" --json "{"config":{"asana":{"personal_access_token":"new",
+      "rule_trigger":{"anchor_task_gid":"456","rule_trigger_gid":"789"}}}}" -o json |
+        tee LOG.update
 {
   "config": {
     "asana": {
@@ -189,12 +201,13 @@
   "id": "[UUID][5]"
 }
 
->>> [CLI] notification-destinations get [UUID][5] -o json
+>>> [CLI] notification-destinations get "[UUID][5]" -o json > LOG.get
 
 === asana
 
->>> [CLI] notification-destinations create --display-name asana --json {"config":{"asana":{"personal_access_token":"old",
-      "rule_trigger":{"anchor_task_gid":"456","rule_trigger_gid":"789"}}}} -o json
+>>> [CLI] notification-destinations create --display-name "asana" \
+        --json "{"config":{"asana":{"personal_access_token":"old",
+      "rule_trigger":{"anchor_task_gid":"456","rule_trigger_gid":"789"}}}}" -o json | tee LOG.create
 {
   "config": {
     "asana": {
@@ -210,7 +223,8 @@
   "id": "[UUID][6]"
 }
 
->>> [CLI] notification-destinations update [UUID][6] --json {"config":{"asana":{"personal_access_token":"new","task_creation":{"project_gid":"123"}}}} -o json
+>>> [CLI] notification-destinations update "[UUID][6]" --json "{"config":{"asana":{"personal_access_token":"new","task_creation":{"project_gid":"123"}}}}" -o json |
+        tee LOG.update
 {
   "config": {
     "asana": {
@@ -225,12 +239,13 @@
   "id": "[UUID][6]"
 }
 
->>> [CLI] notification-destinations get [UUID][6] -o json
+>>> [CLI] notification-destinations get "[UUID][6]" -o json > LOG.get
 
 === event_bridge
 
->>> [CLI] notification-destinations create --display-name event_bridge --json {"config":{"event_bridge":{"event_bus_arn":"arn:aws:events:us-west-2:123456789012:event-bus/ops",
-      "role_arn":"arn:aws:iam::123456789012:role/ops"}}} -o json
+>>> [CLI] notification-destinations create --display-name "event_bridge" \
+        --json "{"config":{"event_bridge":{"event_bus_arn":"arn:aws:events:us-west-2:123456789012:event-bus/ops",
+      "role_arn":"arn:aws:iam::123456789012:role/ops"}}}" -o json | tee LOG.create
 {
   "config": {
     "event_bridge": {
@@ -243,8 +258,9 @@
   "id": "[UUID][7]"
 }
 
->>> [CLI] notification-destinations update [UUID][7] --json {"config":{"event_bridge":{"event_bus_arn":"arn:aws:events:us-west-2:123456789012:event-bus/alerts",
-      "role_arn":"arn:aws:iam::123456789012:role/alerts"}}} -o json
+>>> [CLI] notification-destinations update "[UUID][7]" --json "{"config":{"event_bridge":{"event_bus_arn":"arn:aws:events:us-west-2:123456789012:event-bus/alerts",
+      "role_arn":"arn:aws:iam::123456789012:role/alerts"}}}" -o json |
+        tee LOG.update
 {
   "config": {
     "event_bridge": {
@@ -257,11 +273,12 @@
   "id": "[UUID][7]"
 }
 
->>> [CLI] notification-destinations get [UUID][7] -o json
+>>> [CLI] notification-destinations get "[UUID][7]" -o json > LOG.get
 
 === databricks_app_slack
 
->>> [CLI] notification-destinations create --display-name databricks_app_slack --json {"config":{"databricks_app_slack":{"team_id":"T1","channel_id":"C1"}}} -o json
+>>> [CLI] notification-destinations create --display-name "databricks_app_slack" \
+        --json "{"config":{"databricks_app_slack":{"team_id":"T1","channel_id":"C1"}}}" -o json | tee LOG.create
 {
   "config": {
     "databricks_app_slack": {
@@ -274,7 +291,8 @@
   "id": "[UUID][8]"
 }
 
->>> [CLI] notification-destinations update [UUID][8] --json {"config":{"databricks_app_slack":{"team_id":"T1","channel_id":"C2"}}} -o json
+>>> [CLI] notification-destinations update "[UUID][8]" --json "{"config":{"databricks_app_slack":{"team_id":"T1","channel_id":"C2"}}}" -o json |
+        tee LOG.update
 {
   "config": {
     "databricks_app_slack": {
@@ -287,11 +305,12 @@
   "id": "[UUID][8]"
 }
 
->>> [CLI] notification-destinations get [UUID][8] -o json
+>>> [CLI] notification-destinations get "[UUID][8]" -o json > LOG.get
 
 === databricks_app_teams
 
->>> [CLI] notification-destinations create --display-name databricks_app_teams --json {"config":{"databricks_app_teams":{"tenant_id":"tenant","team_id":"team","channel_id":"ops"}}} -o json
+>>> [CLI] notification-destinations create --display-name "databricks_app_teams" \
+        --json "{"config":{"databricks_app_teams":{"tenant_id":"tenant","team_id":"team","channel_id":"ops"}}}" -o json | tee LOG.create
 {
   "config": {
     "databricks_app_teams": {
@@ -305,7 +324,8 @@
   "id": "[UUID][9]"
 }
 
->>> [CLI] notification-destinations update [UUID][9] --json {"config":{"databricks_app_teams":{"tenant_id":"tenant","team_id":"team","channel_id":"alerts"}}} -o json
+>>> [CLI] notification-destinations update "[UUID][9]" --json "{"config":{"databricks_app_teams":{"tenant_id":"tenant","team_id":"team","channel_id":"alerts"}}}" -o json |
+        tee LOG.update
 {
   "config": {
     "databricks_app_teams": {
@@ -319,13 +339,14 @@
   "id": "[UUID][9]"
 }
 
->>> [CLI] notification-destinations get [UUID][9] -o json
+>>> [CLI] notification-destinations get "[UUID][9]" -o json > LOG.get
 
 === service_now
 
->>> [CLI] notification-destinations create --display-name service_now --json {"config":{"service_now":{"url":"https://now.test/api/now/table/incident","oauth_client_id":"app",
+>>> [CLI] notification-destinations create --display-name "service_now" \
+        --json "{"config":{"service_now":{"url":"https://now.test/api/now/table/incident","oauth_client_id":"app",
       "oauth_client_secret":"old","oauth_token_url":"https://now.test/token",
-      "table_scope":"SERVICE_NOW_TABLE_SCOPE_GLOBAL"}}} -o json
+      "table_scope":"SERVICE_NOW_TABLE_SCOPE_GLOBAL"}}}" -o json | tee LOG.create
 {
   "config": {
     "service_now": {
@@ -341,9 +362,10 @@
   "id": "[UUID][10]"
 }
 
->>> [CLI] notification-destinations update [UUID][10] --json {"config":{"service_now":{"url":"https://now.test/api/now/table/task","oauth_client_id":"app",
+>>> [CLI] notification-destinations update "[UUID][10]" --json "{"config":{"service_now":{"url":"https://now.test/api/now/table/task","oauth_client_id":"app",
       "oauth_client_secret":"new","oauth_token_url":"https://now.test/token",
-      "table_scope":"SERVICE_NOW_TABLE_SCOPE_APPLICATION"}}} -o json
+      "table_scope":"SERVICE_NOW_TABLE_SCOPE_APPLICATION"}}}" -o json |
+        tee LOG.update
 {
   "config": {
     "service_now": {
@@ -359,7 +381,7 @@
   "id": "[UUID][10]"
 }
 
->>> [CLI] notification-destinations get [UUID][10] -o json
+>>> [CLI] notification-destinations get "[UUID][10]" -o json > LOG.get
 
 === Recorded requests
 
