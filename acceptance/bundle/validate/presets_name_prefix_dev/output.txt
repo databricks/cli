@@ -51,7 +51,7 @@ Error: prefix should contain the current username or ${workspace.current_user.sh
   in databricks.yml:29:20
 
 
-=== Set name_prefix to a variable that is empty - out.with_empty_variable_prefix.json
+=== Set name_prefix to a variable that resolves to "" - out.with_empty_variable_prefix.json
 
 >>> grep -C 1 prefix: databricks.yml
     presets:
