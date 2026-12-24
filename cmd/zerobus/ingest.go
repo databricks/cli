@@ -230,7 +230,8 @@ warehouse, cluster or Volume. TABLE is the full table name, catalog.schema.table
 
 Read input from --records, --path, or stdin, as a JSON array or JSON Lines.
 --path takes one file; folders are not supported yet. The extension selects the
-format; use --format json when needed.
+format; use --format json when needed. A leading UTF-8 BOM is skipped. Each
+input flag can be given once.
 
 Use an OAuth M2M profile with client_id, client_secret and zerobus_endpoint.
 User logins are not supported yet.
