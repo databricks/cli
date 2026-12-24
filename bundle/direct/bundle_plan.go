@@ -698,23 +698,13 @@ func (b *DeploymentBundle) narrowBeforeReads(ctx context.Context, plan *deploypl
 			if err != nil {
 				return nil, nil //nolint:nilerr // a type this CLI does not know: plan the whole bundle
 			}
-			if canChangeID(parentAdapter) {
+			// Only a resource that can get a new ID on update can give addParentMoves an edge.
+			if parentAdapter.HasDoUpdateWithID() {
 				return nil, nil
 			}
 		}
 	}
 	return filtered, nil
-}
-
-// canChangeID reports whether an update can give a resource of this type a new ID, which is what
-// a resource that follows it (addParentMoves) needs: a rename, or a move with its own parent.
-func canChangeID(adapter *dresources.Adapter) bool {
-	for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
-		if cfg != nil && (len(cfg.UpdatableIDFields) > 0 || len(cfg.ParentIDFields) > 0) {
-			return true
-		}
-	}
-	return false
 }
 
 // SelectedResourceKeys returns the keys of the resources a plan narrowed to selected (--select)
