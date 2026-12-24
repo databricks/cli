@@ -754,6 +754,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	// Genie Spaces:
+	server.addGenieHandlers()
 	server.Handle("GET", "/api/2.0/genie/spaces/{space_id}", func(req Request) any {
 		return req.Workspace.GenieSpaceGet(req)
 	})
@@ -781,12 +782,31 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GenieAgentDelete(req)
 	})
 
+	server.Handle("GET", "/api/2.0/serverless-compute", func(req Request) any {
+		return req.Workspace.ServerlessComputesList(req)
+	})
+	server.Handle("POST", "/api/2.0/policies/compute", func(req Request) any {
+		return req.Workspace.ComputePolicyCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/policies/compute", func(req Request) any {
+		return req.Workspace.ComputePoliciesList(req)
+	})
+	server.Handle("GET", "/api/2.0/policies/compute/{id}", func(req Request) any {
+		return req.Workspace.ComputePolicy(req)
+	})
+	server.Handle("DELETE", "/api/2.0/policies/compute/{id}", func(req Request) any {
+		return req.Workspace.ComputePolicy(req)
+	})
+
 	// ZeroOps Agents:
 	server.Handle("GET", "/api/zero-ops/v1/agents/{zero_ops_agent_id}/notificationSubscription", func(req Request) any {
 		return req.Workspace.ZeroOpsNotificationSubscription(req)
 	})
 	server.Handle("PATCH", "/api/zero-ops/v1/agents/{zero_ops_agent_id}/notificationSubscription", func(req Request) any {
 		return req.Workspace.ZeroOpsNotificationSubscription(req)
+	})
+	server.Handle("GET", "/api/zero-ops/v1/agents", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentsList(req)
 	})
 	server.Handle("POST", "/api/zero-ops/v1/agents", func(req Request) any {
 		return req.Workspace.ZeroOpsAgentCreate(req)
@@ -1142,6 +1162,16 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.ConnectionsDelete(req.Vars["name"])
 	})
 
+	artifacts := "/api/2.1/unity-catalog/software-artifacts"
+	artifact := artifacts + "/{artifact}"
+	server.Handle("GET", artifacts, listSoftwareArtifacts)
+	server.Handle("GET", artifact, softwareArtifact)
+	server.Handle("DELETE", artifact, softwareArtifact)
+	server.Handle("GET", artifact+"/versions", softwareArtifactVersions)
+	server.Handle("GET", artifact+"/versions/{digest}", softwareArtifactVersions)
+	server.Handle("DELETE", artifact+"/versions/{digest}", softwareArtifactVersions)
+	server.Handle("POST", artifact+"/versions:resolve", softwareArtifactVersions)
+
 	// Functions:
 
 	server.Handle("POST", "/api/2.1/unity-catalog/functions", func(req Request) any {
@@ -1473,6 +1503,13 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.VolumesDelete(volumeKey(req.Vars["full_name"]))
 	})
 
+	const gitCredentialsPath = "/api/2.0/git-credentials"
+	server.Handle("POST", gitCredentialsPath, writeGitCredential)
+	server.Handle("PATCH", gitCredentialsPath+"/{id}", writeGitCredential)
+	server.Handle("GET", gitCredentialsPath, readOrDeleteGitCredential)
+	server.Handle("GET", gitCredentialsPath+"/{id}", readOrDeleteGitCredential)
+	server.Handle("DELETE", gitCredentialsPath+"/{id}", readOrDeleteGitCredential)
+
 	// Repos:
 
 	server.Handle("POST", "/api/2.0/repos", func(req Request) any {
@@ -1655,6 +1692,11 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/disaster-recovery/v1/accounts/{account_id}/failover-groups", func(req Request) any {
 		return req.Workspace.FailoverGroupsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/"+
+		"failover-groups/{group_id}/refreshAssetReplicationConfig", func(req Request) any {
+		return req.Workspace.RefreshAssetReplicationConfig(req)
 	})
 
 	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/stable-urls", func(req Request) any {
@@ -1883,6 +1925,55 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.AiBatchCancel(req.Vars["name"])
 	})
 
+	const rooms = "/api/2.0/clean-rooms"
+	const room = rooms + "/{clean_room}"
+	server.Handle("POST", rooms, func(req Request) any {
+		return req.Workspace.CleanRoomCreate(req)
+	})
+	server.Handle("GET", rooms, func(req Request) any {
+		return req.Workspace.CleanRoomsList(req)
+	})
+	server.Handle("GET", room, func(req Request) any {
+		return req.Workspace.CleanRoomGet(req.Vars["clean_room"])
+	})
+	server.Handle("PATCH", room, func(req Request) any {
+		return req.Workspace.CleanRoomUpdate(req, req.Vars["clean_room"])
+	})
+	server.Handle("DELETE", room, func(req Request) any {
+		return req.Workspace.CleanRoomDelete(req.Vars["clean_room"])
+	})
+	server.Handle("POST", room+"/output-catalogs", func(req Request) any {
+		return req.Workspace.CleanRoomOutputCatalogCreate(req, req.Vars["clean_room"])
+	})
+
+	const rules = room + "/auto-approval-rules"
+	server.Handle("POST", rules, func(req Request) any {
+		return req.Workspace.CleanRoomRuleCreate(req, req.Vars["clean_room"])
+	})
+	server.Handle("GET", rules, func(req Request) any {
+		return req.Workspace.CleanRoomRulesList(req, req.Vars["clean_room"])
+	})
+	server.Handle("GET", rules+"/{rule_id}", func(req Request) any {
+		return req.Workspace.CleanRoomRule(req)
+	})
+	server.Handle("DELETE", rules+"/{rule_id}", func(req Request) any {
+		return req.Workspace.CleanRoomRule(req)
+	})
+
+	const asset = room + "/assets/{asset_type}/{name}"
+	server.Handle("GET", room+"/assets", func(req Request) any {
+		return req.Workspace.CleanRoomAssetsList(req, req.Vars["clean_room"])
+	})
+	server.Handle("GET", asset, func(req Request) any {
+		return req.Workspace.CleanRoomAsset(req)
+	})
+	server.Handle("DELETE", asset, func(req Request) any {
+		return req.Workspace.CleanRoomAsset(req)
+	})
+	server.Handle("POST", asset+"/reviews", func(req Request) any {
+		return req.Workspace.CleanRoomAssetReview(req)
+	})
+
 	// Clean room assets, their revisions and task runs:
 	server.Handle("POST", "/api/2.0/clean-rooms/{clean_room}/assets", func(req Request) any {
 		return req.Workspace.CleanRoomAssetCreate(req, req.Vars["clean_room"])
@@ -1996,6 +2087,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.SecretsPut(req)
 	})
 
+	server.Handle("POST", "/api/2.0/secrets/delete", func(req Request) any {
+		return req.Workspace.SecretsDelete(req)
+	})
+
 	server.Handle("GET", "/api/2.0/secrets/get", func(req Request) any {
 		return req.Workspace.SecretsGet(req)
 	})
@@ -2041,6 +2136,32 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.1/settings-metadata", func(req Request) any {
 		return req.Workspace.WorkspaceSettingsMetadataList(req)
 	})
+
+	server.Handle("POST", "/api/2.0/token/create", func(req Request) any {
+		return createToken(req, false)
+	})
+	server.Handle("POST", "/api/2.0/token/delete", deleteToken)
+	server.Handle("PATCH", "/api/2.0/token/{id}", func(req Request) any {
+		return updateToken(req, false)
+	})
+
+	const managedTokenPath = "/api/2.0/token-management/tokens/{id}"
+	server.Handle("POST", "/api/2.0/token-management/on-behalf-of/tokens",
+		func(req Request) any {
+			return createToken(req, true)
+		})
+	server.Handle("GET", managedTokenPath, getManagedToken)
+	server.Handle("DELETE", managedTokenPath, deleteToken)
+	server.Handle("PATCH", managedTokenPath, func(req Request) any {
+		return updateToken(req, true)
+	})
+
+	const ipAccessListsPath = "/api/2.0/ip-access-lists"
+	server.Handle("POST", ipAccessListsPath, writeIPAccessList)
+	server.Handle("GET", ipAccessListsPath+"/{id}", getIPAccessList)
+	server.Handle("PUT", ipAccessListsPath+"/{id}", writeIPAccessList)
+	server.Handle("PATCH", ipAccessListsPath+"/{id}", writeIPAccessList)
+	server.Handle("DELETE", ipAccessListsPath+"/{id}", deleteIPAccessList)
 
 	server.Handle("POST", "/api/2.0/credentials-manager/exchange-tokens/token", func(req Request) any {
 		return req.Workspace.CredentialsManagerExchangeToken(req)
@@ -2475,22 +2596,7 @@ func AddDefaultHandlers(server *Server) {
 	addLoggedModelHandlers(server)
 	addIssueHandlers(server)
 
-	// Model registry models.
-	server.Handle("POST", "/api/2.0/mlflow/registered-models/create", func(req Request) any {
-		return req.Workspace.ModelRegistryCreateModel(req)
-	})
-
-	server.Handle("GET", "/api/2.0/mlflow/databricks/registered-models/get", func(req Request) any {
-		return req.Workspace.ModelRegistryGetModel(req)
-	})
-
-	server.Handle("PATCH", "/api/2.0/mlflow/registered-models/update", func(req Request) any {
-		return req.Workspace.ModelRegistryUpdateModel(req)
-	})
-
-	server.Handle("DELETE", "/api/2.0/mlflow/registered-models/delete", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.ModelRegistryModels, req.URL.Query().Get("name"))
-	})
+	addModelRegistryHandlers(server)
 
 	// Serving Endpoints:
 	const servingEndpoints = "/api/2.0/serving-endpoints"
@@ -2532,6 +2638,18 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("PATCH", "/api/2.0/serving-endpoints/{name}/telemetry-config", func(req Request) any {
 		return req.Workspace.ServingEndpointPatchTelemetryConfig(req, req.Vars["name"])
 	})
+
+	search := aiSearchRoot + "workspaces/{workspace}/endpoints"
+	indexes := search + "/{endpoint}/indexes"
+	server.Handle("POST", search, createSearchEndpoint)
+	server.Handle("GET", search, listSearchEndpoints)
+	server.Handle("GET", search+"/{endpoint}", searchEndpoint)
+	server.Handle("DELETE", search+"/{endpoint}", searchEndpoint)
+	server.Handle("POST", indexes, searchIndexes)
+	server.Handle("GET", indexes, searchIndexes)
+	server.Handle("GET", indexes+"/{index}", searchIndex)
+	server.Handle("DELETE", indexes+"/{index}", searchIndex)
+	server.Handle("POST", indexes+"/{index}", searchIndex)
 
 	// Vector Search Endpoints:
 

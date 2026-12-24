@@ -56,6 +56,7 @@ var modularGroups = map[string]bool{
 	"current-user":                                true,
 	"data-quality":                                true,
 	"database":                                    true,
+	"experiments":                                 true,
 	"groups-v2":                                   true,
 	"jobs":                                        true,
 	"lakeview-embedded":                           true,

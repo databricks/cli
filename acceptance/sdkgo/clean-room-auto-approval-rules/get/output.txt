@@ -1,0 +1,25 @@
+
+>>> [CLI] clean-room-auto-approval-rules get cr "[UUID]"
+{
+  "author_collaborator_alias": "author",
+  "clean_room_name": "cr",
+  "created_at": [UNIX_TIME_MILLIS],
+  "rule_id": "[UUID]",
+  "rule_owner_collaborator_alias": "local",
+  "runner_collaborator_alias": "runner"
+}
+
+>>> musterr [CLI] clean-room-auto-approval-rules get cr "[MISSING_ID]"
+Error: Rule [MISSING_ID] does not exist in clean room cr
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules/[MISSING_ID]"
+}

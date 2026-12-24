@@ -1,0 +1,30 @@
+
+>>> musterr [CLI] genie-agents delete-genie-agent "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e" --etag stale
+Error: Genie Agent definition changed; get the agent and retry
+
+>>> [CLI] genie-agents delete-genie-agent "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e" --etag "1"
+
+>>> musterr [CLI] genie-agents delete-genie-agent "agents/01f0a1b2c3d4e5f60718293a4b5c6d7e"
+Error: Genie Agent not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie/agents
+{
+  "method": "DELETE",
+  "path": "/api/2.0/genie/agents/01f0a1b2c3d4e5f60718293a4b5c6d7e",
+  "q": {
+    "etag": "stale"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/genie/agents/01f0a1b2c3d4e5f60718293a4b5c6d7e",
+  "q": {
+    "etag": "1"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/genie/agents/01f0a1b2c3d4e5f60718293a4b5c6d7e"
+}

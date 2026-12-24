@@ -1,0 +1,86 @@
+[
+  {
+    "name": "primary",
+    "is_default_for_provider": false
+  },
+  {
+    "name": "secondary",
+    "is_default_for_provider": true
+  }
+]
+
+>>> [CLI] git-credentials update "[CREDENTIAL_ID]" gitHub --name renamed --is-default-for-provider
+[
+  {
+    "name": "renamed",
+    "is_default_for_provider": true
+  },
+  {
+    "name": "secondary",
+    "is_default_for_provider": false
+  }
+]
+
+>>> [CLI] git-credentials update "[CREDENTIAL_ID]" --json \
+    '{"git_provider":"github","git_username":"editor","personal_access_token":"other"}'
+{
+  "name": "renamed",
+  "git_username": "editor",
+  "git_email": "dev@example.test"
+}
+
+>>> musterr [CLI] git-credentials update "[CREDENTIAL_ID]" gitLab
+Error: Cannot change the Git provider.
+
+>>> musterr [CLI] git-credentials update "[CREDENTIAL_ID]" --json \
+    '{"git_provider":"gitHub","is_default_for_provider":false}'
+Error: Make another credential the default instead.
+
+=== Recorded requests
+
+>>> print_requests.py --get //git-credentials
+{
+  "method": "GET",
+  "path": "/api/2.0/git-credentials"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/git-credentials/[CREDENTIAL_ID]",
+  "body": {
+    "git_provider": "gitHub",
+    "is_default_for_provider": true,
+    "name": "renamed"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-credentials"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/git-credentials/[CREDENTIAL_ID]",
+  "body": {
+    "git_provider": "github",
+    "git_username": "editor",
+    "personal_access_token": "other"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-credentials/[CREDENTIAL_ID]"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/git-credentials/[CREDENTIAL_ID]",
+  "body": {
+    "git_provider": "gitLab"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/git-credentials/[CREDENTIAL_ID]",
+  "body": {
+    "git_provider": "gitHub",
+    "is_default_for_provider": false
+  }
+}
