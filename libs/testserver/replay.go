@@ -125,7 +125,9 @@ func (s *FakeWorkspace) record(host string, request *Request) func(EncodedRespon
 // several workspaces may not replay. The OpenSSH encoding of the SSH tunnel host key takes a random
 // check number, and a request the client canceled is recorded without the answer the handler would
 // have given; a replay differs there too. A recipient's activation request carries no token of the
-// provider workspace it changes, so it is not in that workspace's recording.
+// provider workspace it changes, so it is not in that workspace's recording. Job tasks that run local Python
+// (notebook, Spark Python and wheel tasks) write temporary paths into run output, such as
+// tracebacks, and into the cached Python environments of clusters, so a replay of them differs.
 //
 // Replay fails on the first request answered differently than when it was recorded, which is
 // where the fake stopped being deterministic.

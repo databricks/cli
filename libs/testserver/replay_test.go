@@ -269,3 +269,21 @@ func TestReplayPresignedUpload(t *testing.T) {
 	assert.NotEqual(t, WorkspaceHost, rec.Requests[2].Host)
 	require.NoError(t, VerifyReplay(t.Context(), newReplayServer(t), rec, c.workspace().Snapshot()))
 }
+
+// TestReplayListsInMapOrder checks the lists that recorded workspaces sort and others answer in
+// map order. They hold more items than a small Go map, which is the size whose iteration order is
+// random.
+func TestReplayListsInMapOrder(t *testing.T) {
+	s := newReplayServer(t)
+	c := newReplayClient(t, s)
+	for i := range 10 {
+		c.call("POST", "/api/2.0/secrets/scopes/create", fmt.Sprintf(`{"scope": "scope-%d"}`, i))
+		c.call("POST", "/api/2.0/sql/warehouses", fmt.Sprintf(`{"name": "warehouse-%d", "cluster_size": "2X-Small"}`, i))
+	}
+	c.call("GET", "/api/2.0/secrets/scopes/list", "")
+	// Data sources are a JSON array, which call doesn't decode.
+	c.send("GET", s.URL+"/api/2.0/preview/sql/data_sources", http.Header{"Authorization": {"Bearer " + replayToken}}, "")
+
+	rec := c.workspace().Recording()
+	require.NoError(t, VerifyReplay(t.Context(), newReplayServer(t), rec, c.workspace().Snapshot()))
+}
