@@ -43,6 +43,34 @@ import (
 // lock, file sync, state uploads, the WAL's creation, header and removal, the changes of
 // .databricks as local-files-N) are deploy/<event>, and the first cut is deploy/start. EnvMatrixExclude names subtests as SUBTEST=<pattern>.
 func CrashedCreate(v Variant) {
+	runCrashTimeline(v, nil)
+}
+
+// CrashTimelineUpdate is the crash_timeline_update suite: CrashTimeline for a deploy that updates.
+// It first deploys the config, then crashes the deploy of the config without its fields tagged
+// "# CAN_REMOVE" (StripCanRemoveLines), at every cut of that deploy. A config that tags no field
+// has no update to make, and the suite skips it.
+func CrashTimelineUpdate(v Variant) {
+	if !strings.Contains(readConfig(v), "# CAN_REMOVE") {
+		v.T().Skip("the config tags no field # CAN_REMOVE")
+	}
+	runCrashTimeline(v, StripCanRemoveLines)
+}
+
+// CrashTimelineDelete is the crash_timeline_delete suite: CrashTimeline for a deploy that deletes.
+// It first deploys the config, then crashes the deploy of a config without resources, at every
+// cut of that deploy.
+func CrashTimelineDelete(v Variant) {
+	runCrashTimeline(v, func(string) string {
+		// Every config names its bundle test-bundle-$UNIQUE_NAME.
+		return fmt.Sprintf("bundle:\n  name: test-bundle-%s\n\nresources: {}\n", v.UniqueName())
+	})
+}
+
+// runCrashTimeline runs the crash_timeline suites. With second nil, the crashed deploy is the
+// first one. Otherwise the config is deployed first, and the crashed deploy is of second(config):
+// every cut replays all the requests of the first deploy, and starts from its local files.
+func runCrashTimeline(v Variant, second func(config string) string) {
 	t := v.T()
 	if !v.InProcess() {
 		t.Skip("the crashed suites need the in-process CLI: its WAL and fake servers are in memory")
@@ -53,9 +81,16 @@ func CrashedCreate(v Variant) {
 	ws := v.RecordNewWorkspace()
 	clearBundleDir(v)
 	v.RenderConfig()
+	reference := newEnd()
+	if second != nil {
+		deployAndNote(v, reference)
+		writeConfig(v, second(readConfig(v)))
+	}
+	// The ids of the first deploy name what the crashed deploy deletes, also in a run whose local
+	// state no longer has them.
+	firstIDs := maps.Clone(reference.ids)
 	timeline := recordTimeline(v, ws)
 
-	reference := newEnd()
 	reference.noteIDs(v)
 	VerifyNoDrift(v)
 	reference.capture(v)
@@ -65,7 +100,7 @@ func CrashedCreate(v Variant) {
 			if rule := v.ExcludedBy("SUBTEST=" + c.name); rule != "" {
 				t.Skipf("excluded by EnvMatrixExclude.%s", rule)
 			}
-			runAfterCrash(v.WithT(t), timeline.recording, c, reference)
+			runAfterCrash(v.WithT(t), timeline.recording, c, reference, firstIDs)
 		})
 	}
 
@@ -74,10 +109,11 @@ func CrashedCreate(v Variant) {
 	restoreLocalFiles(v, timeline.endFiles)
 }
 
-func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *end) {
+func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *end, firstIDs map[string]string) {
 	t := v.T()
 	v.UseReplayedWorkspace(rec, c.requests)
 	restoreLocalFiles(v, c.files)
+	got := &end{ids: maps.Clone(firstIDs)}
 	store := dstate.NewMemoryWALStore()
 	for path, data := range c.wal {
 		require.NoError(t, store.WriteFile(path, data))
@@ -87,7 +123,6 @@ func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *e
 	stdout, stderr, err := v.RunCLI("bundle", "deploy", "--force-lock", "--auto-approve")
 	AssertNoPanicOrInternalError(t, stdout+stderr, err)
 	require.NoErrorf(t, err, "the deploy after the crash failed:\n%s%s", stdout, stderr)
-	got := newEnd()
 	got.noteIDs(v)
 	VerifyNoDrift(v)
 	got.capture(v)
@@ -351,6 +386,20 @@ type recordingWALWriter struct {
 func (w *recordingWALWriter) Write(p []byte) (int, error) {
 	w.recorder.noteWAL(walChange{path: w.path, data: slices.Clone(p)})
 	return w.WriteCloser.Write(p)
+}
+
+func configPath(v Variant) string {
+	return filepath.Join(v.TmpDir(), "databricks.yml")
+}
+
+func readConfig(v Variant) string {
+	raw, err := os.ReadFile(configPath(v))
+	require.NoError(v.T(), err)
+	return string(raw)
+}
+
+func writeConfig(v Variant, config string) {
+	require.NoError(v.T(), os.WriteFile(configPath(v), []byte(config), 0o600))
 }
 
 func localFilesDir(v Variant) string {
