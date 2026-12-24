@@ -69,7 +69,7 @@ func (c *profileMetadata) Load(ctx context.Context, configFilePath string, skipV
 			return nil, nil
 		}
 	}
-	_ = cfg.EnsureResolved()
+	resolveErr := cfg.EnsureResolved()
 	if cfg.IsAws() {
 		c.Cloud = "aws"
 	} else if cfg.IsAzure() {
@@ -81,6 +81,11 @@ func (c *profileMetadata) Load(ctx context.Context, configFilePath string, skipV
 	if skipValidate {
 		c.Host = cfg.CanonicalHostName()
 		c.AuthType = cfg.AuthType
+		// Don't infer from a config that failed to resolve or validate (a
+		// malformed value, or keys of more than one auth method).
+		if resolveErr == nil {
+			c.AuthType = authTypeFromConfig(cfg)
+		}
 		return
 	}
 
@@ -121,6 +126,33 @@ func (c *profileMetadata) Load(ctx context.Context, configFilePath string, skipV
 		// Invalid configuration, skip validation
 		return
 	}
+}
+
+// authTypeFromConfig reports explicit auth types and methods identifiable from
+// local keys. Ordering matches the SDK among these methods; runtime-dependent
+// strategies can still take precedence when authenticating.
+// https://github.com/databricks/databricks-sdk-go/blob/v0.208.0/config/auth_default.go.
+// https://github.com/databricks/databricks-sdk-go/blob/v0.208.0/config/auth_rbac.go.
+func authTypeFromConfig(cfg *config.Config) string {
+	if cfg.AuthType != "" {
+		return cfg.AuthType
+	}
+	if config.ConfigAttributes.Validate(cfg) != nil {
+		return ""
+	}
+	switch {
+	case cfg.GroupID == "" && cfg.Host != "" && cfg.Token != "":
+		return auth.AuthTypePat
+	case cfg.GroupID == "" && cfg.Host != "" && cfg.Username != "" && cfg.Password != "":
+		return auth.AuthTypeBasic
+	case cfg.Host != "" && cfg.ClientID != "" && cfg.ClientSecret != "":
+		return auth.AuthTypeOAuthM2M
+	case cfg.GroupID == "" && cfg.IsAzure() && cfg.AzureUseMSI && (cfg.Host != "" || cfg.AzureResourceID != ""):
+		return auth.AuthTypeAzureMSI
+	case cfg.GroupID == "" && cfg.IsAzure() && cfg.AzureClientID != "" && cfg.AzureClientSecret != "" && cfg.AzureTenantID != "":
+		return auth.AuthTypeAzureSecret
+	}
+	return ""
 }
 
 func newProfilesCommand() *cobra.Command {

@@ -31,6 +31,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/dataclassification"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/disasterrecovery"
+	"github.com/databricks/databricks-sdk-go/service/environments"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
 	"github.com/databricks/databricks-sdk-go/service/networking"
 	"github.com/databricks/databricks-sdk-go/service/oauth2"
@@ -338,6 +339,16 @@ type FakeWorkspace struct {
 	// snapshots records immutable-snapshot content paths. Breaking the glass on a
 	// recorded path flips it dirty for good, as in the real API.
 	snapshots map[string]*snapshotRecord
+
+	appSpaces          map[string]apps.Space
+	spaceOperations    map[string]longRunningOperation
+	appTemplates       map[string]apps.CustomTemplate
+	deploymentFindings map[string][]apps.AppDeploymentScanFinding
+
+	baseEnvironments      map[string]environments.WorkspaceBaseEnvironment
+	environmentOperations map[string]longRunningOperation
+	environmentRequests   map[string]string
+	defaultEnvironment    environments.DefaultWorkspaceBaseEnvironment
 
 	// appCreateRejectedWhileDeleting names the DELETING apps that have rejected a create
 	// (see AppsUpsert).
@@ -848,6 +859,19 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		url:                 url,
 		isServicePrincipal:  strings.HasPrefix(token, ServicePrincipalTokenPrefix),
 		eventualConsistency: eventualConsistency,
+
+		appSpaces:          make(map[string]apps.Space),
+		spaceOperations:    make(map[string]longRunningOperation),
+		appTemplates:       make(map[string]apps.CustomTemplate),
+		deploymentFindings: make(map[string][]apps.AppDeploymentScanFinding),
+
+		baseEnvironments:      make(map[string]environments.WorkspaceBaseEnvironment),
+		environmentOperations: make(map[string]longRunningOperation),
+		environmentRequests:   make(map[string]string),
+		defaultEnvironment: environments.DefaultWorkspaceBaseEnvironment{
+			Name: "default-workspace-base-environment",
+		},
+
 		directories: map[string]workspace.ObjectInfo{
 			"/Workspace": {
 				ObjectType: "DIRECTORY",
