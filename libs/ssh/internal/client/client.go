@@ -1799,10 +1799,11 @@ func waitForJobToStart(ctx context.Context, client *databricks.WorkspaceClient, 
 	return &serverStartError{reason: reason, err: canceledWait(ctx, err)}
 }
 
-// canceledWait returns the cancellation of ctx for a wait that it ended, such as on Ctrl+C. An SDK waiter reports
-// that as a timeout, which would exit as a failure a retry may fix.
+// canceledWait returns the cancellation of ctx for an SDK waiter that it ended, such as on Ctrl+C: the waiter reports
+// that as a timeout, which would exit as a failure a retry may fix. Any other error, such as the failure of the job
+// with its log link, is kept.
 func canceledWait(ctx context.Context, err error) error {
-	if errors.Is(ctx.Err(), context.Canceled) {
+	if _, timedOut := errors.AsType[*retries.ErrTimedOut](err); timedOut && errors.Is(ctx.Err(), context.Canceled) {
 		return context.Cause(ctx)
 	}
 	return err

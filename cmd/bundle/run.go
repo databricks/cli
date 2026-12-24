@@ -161,7 +161,7 @@ Example usage:
 				// executeScript replaces the process on success or returns error.
 				if _, ok := b.Config.Scripts[key]; ok {
 					if len(runArgs) > 0 {
-						return fmt.Errorf("additional arguments are not supported for scripts. Got: %v. We recommend using environment variables to pass runtime arguments to a script. For example: FOO=bar databricks bundle run my_script", runArgs)
+						return exitcode.AsUsage(fmt.Errorf("additional arguments are not supported for scripts. Got: %v. We recommend using environment variables to pass runtime arguments to a script. For example: FOO=bar databricks bundle run my_script", runArgs))
 					}
 					return executeScript(b.Config.Scripts[key], cmd, b)
 				}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/notebook"
 	"github.com/databricks/cli/libs/sync"
 )
@@ -107,11 +108,11 @@ func (r *refreshSelectorResolver) resolve(ctx context.Context, selectors []strin
 	b := r.bundle
 	for _, selector := range selectors {
 		if selector == "``" {
-			return nil, nil, errors.New("table selector requires a table name")
+			return nil, nil, exitcode.AsUsage(errors.New("table selector requires a table name"))
 		}
 		if table, ok := strings.CutPrefix(selector, "table:"); ok {
 			if unquoteRefreshSelector(table) == "" {
-				return nil, nil, errors.New("table: requires a table name")
+				return nil, nil, exitcode.AsUsage(errors.New("table: requires a table name"))
 			}
 			tables = append(tables, table)
 			continue
@@ -119,14 +120,14 @@ func (r *refreshSelectorResolver) resolve(ctx context.Context, selectors []strin
 		file, ok := strings.CutPrefix(selector, "file:")
 		if !ok {
 			if strings.HasPrefix(selector, "flow:") {
-				return nil, nil, errors.New("flow selectors are not supported yet; select tables or files")
+				return nil, nil, exitcode.AsUsage(errors.New("flow selectors are not supported yet; select tables or files"))
 			}
 			tables = append(tables, selector)
 			continue
 		}
 		file = unquoteRefreshSelector(file)
 		if file == "" {
-			return nil, nil, errors.New("file: requires a source file path")
+			return nil, nil, exitcode.AsUsage(errors.New("file: requires a source file path"))
 		}
 		selector = file
 		// /Workspace/ distinguishes remote paths from local paths like /Users/... on macOS.
@@ -150,13 +151,13 @@ func (r *refreshSelectorResolver) resolve(ctx context.Context, selectors []strin
 
 		info, statErr := os.Stat(selector)
 		if errors.Is(statErr, fs.ErrNotExist) {
-			return nil, nil, fmt.Errorf("source file %q not found; use an existing source file", selector)
+			return nil, nil, exitcode.WithCause(fmt.Sprintf("source file %q not found; use an existing source file", selector), fs.ErrNotExist)
 		}
 		if statErr != nil {
 			return nil, nil, fmt.Errorf("cannot read refresh selector %q: %w", selector, statErr)
 		}
 		if info.IsDir() {
-			return nil, nil, fmt.Errorf("refresh selector %q is a directory; select a source file", selector)
+			return nil, nil, exitcode.AsUsage(fmt.Errorf("refresh selector %q is a directory; select a source file", selector))
 		}
 
 		localPath, err := filepath.Abs(selector)
@@ -168,7 +169,7 @@ func (r *refreshSelectorResolver) resolve(ctx context.Context, selectors []strin
 			return nil, nil, err
 		}
 		if !filepath.IsLocal(rel) {
-			return nil, nil, fmt.Errorf("source file %q is outside the bundle sync root", selector)
+			return nil, nil, exitcode.AsUsage(fmt.Errorf("source file %q is outside the bundle sync root", selector))
 		}
 		if b.IsSourceLinkedDeployment() {
 			remotePath, err := r.resolveInPlacePath(selector, rel)

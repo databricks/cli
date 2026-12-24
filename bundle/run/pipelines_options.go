@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	flag "github.com/spf13/pflag"
 )
@@ -80,17 +81,17 @@ func (o *PipelineOptions) Validate(pipeline *resources.Pipeline) error {
 	}
 
 	if len(mutuallyExclusiveFlags) > 1 {
-		return fmt.Errorf("%s pipeline run flags are mutually exclusive", strings.Join(mutuallyExclusiveFlags, ", "))
+		return exitcode.AsUsage(fmt.Errorf("%s pipeline run flags are mutually exclusive", strings.Join(mutuallyExclusiveFlags, ", ")))
 	} else if len(mutuallyExclusiveFlags) == 1 && (len(o.Refresh) > 0 || len(o.FullRefresh) > 0 || len(o.RefreshByPath) > 0 || len(o.FullRefreshByPath) > 0) {
-		return fmt.Errorf("cannot use --refresh or --full-refresh together with %s, these flags are mutually exclusive", strings.Join(mutuallyExclusiveFlags, ""))
+		return exitcode.AsUsage(fmt.Errorf("cannot use --refresh or --full-refresh together with %s, these flags are mutually exclusive", strings.Join(mutuallyExclusiveFlags, "")))
 	}
 
 	// The API ignores file selections when table names are supplied for the same refresh mode.
 	if len(o.Refresh) > 0 && len(o.RefreshByPath) > 0 {
-		return errors.New("cannot mix table names and source files in --refresh; use only table names or only source files")
+		return exitcode.AsUsage(errors.New("cannot mix table names and source files in --refresh; use only table names or only source files"))
 	}
 	if len(o.FullRefresh) > 0 && len(o.FullRefreshByPath) > 0 {
-		return errors.New("cannot mix table names and source files in --full-refresh; use only table names or only source files")
+		return exitcode.AsUsage(errors.New("cannot mix table names and source files in --full-refresh; use only table names or only source files"))
 	}
 
 	return nil

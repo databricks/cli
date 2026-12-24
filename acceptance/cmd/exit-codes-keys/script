@@ -68,3 +68,65 @@ trace musterr $CLI pipelines generate > "$logs/LOG.pipelines-generate-missing-di
 code
 trace musterr $CLI air logs > "$logs/LOG.air-logs-missing-run-id" 2>&1
 code
+
+title "2 and 3: bad arguments to bundle run and pipelines run"
+cd args
+trace $CLI bundle deploy > "$logs/LOG.bundle-deploy" 2>&1
+trace musterr $CLI bundle run nightly extra > "$logs/LOG.bundle-run-job-positional" 2>&1
+code
+trace musterr $CLI bundle run greet extra > "$logs/LOG.bundle-run-script-extra" 2>&1
+code
+trace musterr $CLI bundle run etl extra > "$logs/LOG.bundle-run-pipeline-extra" 2>&1
+code
+trace musterr $CLI pipelines run etl extra > "$logs/LOG.pipelines-run-positional" 2>&1
+code
+trace musterr $CLI bundle run etl --refresh-all --full-refresh-all > "$logs/LOG.bundle-run-mutually-exclusive" 2>&1
+code
+trace musterr $CLI bundle run etl --refresh-all --refresh table:a > "$logs/LOG.bundle-run-refresh-all-with-refresh" 2>&1
+code
+trace musterr $CLI pipelines run etl --refresh 'table:a,table:b' > "$logs/LOG.pipelines-run-refresh-comma" 2>&1
+code
+trace musterr $CLI pipelines run etl --refresh file:. > "$logs/LOG.pipelines-run-refresh-directory" 2>&1
+code
+trace musterr $CLI pipelines run etl --refresh file:missing.py > "$logs/LOG.pipelines-run-refresh-missing-file" 2>&1
+code
+
+title "2: bad timestamps, log counts, query and show arguments"
+trace musterr $CLI pipelines logs etl --update-id u1 --start-time nope > "$logs/LOG.pipelines-logs-start-time" 2>&1
+code
+trace musterr $CLI pipelines logs etl --update-id u1 --end-time nope > "$logs/LOG.pipelines-logs-end-time" 2>&1
+code
+trace musterr $CLI pipelines history etl --start-time nope > "$logs/LOG.pipelines-history-start-time" 2>&1
+code
+trace musterr $CLI pipelines history nightly > "$logs/LOG.pipelines-history-job-key" 2>&1
+code
+trace musterr $CLI pipelines logs etl --update-id u1 -n 300 > "$logs/LOG.pipelines-logs-number" 2>&1
+code
+trace musterr $CLI pipelines query --limit 0 "SELECT 1" > "$logs/LOG.pipelines-query-limit-zero" 2>&1
+code
+trace musterr $CLI pipelines query --limit 2147483647 "SELECT 1" > "$logs/LOG.pipelines-query-limit-large" 2>&1
+code
+trace musterr $CLI pipelines query --dataset just_one > "$logs/LOG.pipelines-query-dataset-name" 2>&1
+code
+trace musterr $CLI pipelines show a.b.c.d > "$logs/LOG.pipelines-show-table-name" 2>&1
+code
+rm -rf .databricks
+cd ..
+
+title "2: bad SSH flags"
+trace musterr $CLI ssh connect --cluster c1 --accelerator GPU_1xA10 > "$logs/LOG.ssh-connect-accelerator" 2>&1
+code
+
+title "2, 3 and 1: generate paths; 1 for a spark-pipeline.yml that does not parse"
+cd gen
+trace musterr $CLI pipelines generate --existing-pipeline-dir other > "$logs/LOG.pipelines-generate-outside-src" 2>&1
+code
+trace musterr $CLI pipelines generate --existing-pipeline-dir src/missing > "$logs/LOG.pipelines-generate-missing-dir" 2>&1
+code
+trace musterr $CLI pipelines generate --existing-pipeline-dir src/nopipeline > "$logs/LOG.pipelines-generate-no-yaml" 2>&1
+code
+trace musterr $CLI pipelines generate --existing-pipeline-dir src/twice > "$logs/LOG.pipelines-generate-two-yaml" 2>&1
+code
+trace musterr $CLI pipelines generate --existing-pipeline-dir src/badyaml > "$logs/LOG.pipelines-generate-bad-yaml" 2>&1
+code
+cd ..

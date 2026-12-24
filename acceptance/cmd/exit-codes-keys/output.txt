@@ -52,3 +52,59 @@ Exit code: 2
 Exit code: 2
 
 Exit code: 2
+
+=== 2 and 3: bad arguments to bundle run and pipelines run
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 3
+
+=== 2: bad timestamps, log counts, query and show arguments
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+Exit code: 2
+
+=== 2: bad SSH flags
+
+Exit code: 2
+
+=== 2, 3 and 1: generate paths; 1 for a spark-pipeline.yml that does not parse
+
+Exit code: 2
+
+Exit code: 3
+
+Exit code: 3
+
+Exit code: 2
+
+Exit code: 1

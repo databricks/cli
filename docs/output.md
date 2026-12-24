@@ -57,7 +57,9 @@ or malformed argument with exit 1, such as `jobs create` without `--json` or
 `jobs get abc`. `bundle init` exits 1 for a template name or path it does not
 know and for a `--config-file` that is not valid JSON, and shell completion
 exits 0 even for a command line with an unknown flag, so that the shell still
-gets the completions it can offer. A file that is missing in the workspace exits 3 through the file
+gets the completions it can offer. `pipelines generate` exits 1 for a `spark-pipeline.yml` that
+does not parse, and `pipelines query` and `pipelines show` exit 1 when the workspace has no SQL
+warehouse to run on. A file that is missing in the workspace exits 3 through the file
 commands, such as `fs cat`, as a local one does, and 5 through other API
 commands, such as `workspace get-status`.
 

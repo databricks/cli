@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/databrickscfg/cfgpickers"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/sqlexec"
 	"github.com/databricks/databricks-sdk-go"
@@ -115,11 +116,11 @@ func runQuery(cmd *cobra.Command, f queryFlags, target queryTarget) error {
 	w := cmdctx.WorkspaceClient(ctx)
 
 	if f.limit <= 0 {
-		return errors.New("--limit must be a positive integer")
+		return exitcode.AsUsage(errors.New("--limit must be a positive integer"))
 	}
 	// Warehouses reject a row_limit above 2^31-2.
 	if f.limit > maxQueryLimit {
-		return fmt.Errorf("--limit must be at most %d", maxQueryLimit)
+		return exitcode.AsUsage(fmt.Errorf("--limit must be at most %d", maxQueryLimit))
 	}
 
 	var quoted string
@@ -127,7 +128,7 @@ func runQuery(cmd *cobra.Command, f queryFlags, target queryTarget) error {
 		var err error
 		quoted, err = quoteTableName(target.dataset)
 		if err != nil {
-			return err
+			return exitcode.AsUsage(err)
 		}
 	}
 

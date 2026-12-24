@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/client"
 	"github.com/databricks/cli/libs/ssh/keys"
@@ -173,5 +174,8 @@ func attachOptions(profile string, a AttachOptions) (client.ClientOptions, error
 		ClientPrivateKeyName:  clientPrivateKeyName,
 		ServerPublicKeyName:   serverPublicKeyName,
 	}
-	return opts, opts.Validate()
+	if err := opts.Validate(); err != nil {
+		return opts, exitcode.AsUsage(err)
+	}
+	return opts, nil
 }
