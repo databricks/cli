@@ -1,0 +1,88 @@
+
+>>> [CLI] entity-tag-assignments create sales region catalogs --tag-value west
+{
+  "entity_name": "sales",
+  "entity_type": "catalogs",
+  "tag_key": "region",
+  "tag_value": "west",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] entity-tag-assignments create --json '{
+  "entity_type": "catalogs", "entity_name": "sales", "tag_key": "audited"
+}'
+{
+  "entity_name": "sales",
+  "entity_type": "catalogs",
+  "tag_key": "audited",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]"
+}
+
+=== a duplicate key
+
+>>> musterr [CLI] entity-tag-assignments create sales region catalogs --tag-value east
+Error: Tag already assigned: region
+
+=== a value outside the policy
+
+>>> musterr [CLI] entity-tag-assignments create sales region catalogs --tag-value north
+Error: Invalid tag key or value: region
+
+=== a missing catalog
+
+>>> musterr [CLI] entity-tag-assignments create missing audited catalogs
+Error: Catalog 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/entity-tag-assignments
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments",
+  "body": {
+    "entity_name": "sales",
+    "entity_type": "catalogs",
+    "tag_key": "region",
+    "tag_value": "west"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments",
+  "body": {
+    "entity_name": "sales",
+    "entity_type": "catalogs",
+    "tag_key": "audited"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments",
+  "body": {
+    "entity_name": "sales",
+    "entity_type": "catalogs",
+    "tag_key": "region",
+    "tag_value": "east"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments",
+  "body": {
+    "entity_name": "sales",
+    "entity_type": "catalogs",
+    "tag_key": "region",
+    "tag_value": "north"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments",
+  "body": {
+    "entity_name": "missing",
+    "entity_type": "catalogs",
+    "tag_key": "audited"
+  }
+}

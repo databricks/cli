@@ -1,0 +1,14 @@
+$CLI catalogs create Finance > LOG.finance
+rm -f "$OUT_REQUESTS"
+
+trace $CLI policies create-policy --json "$POLICY" --comment "Read sales tables"
+trace musterr $CLI policies create-policy --json "$POLICY"
+
+title "a mixed-case catalog"
+trace $CLI policies create-policy --json "${POLICY/sales/Finance}"
+
+title "a missing catalog"
+trace musterr $CLI policies create-policy --json "${POLICY/sales/missing}"
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/policies
