@@ -15,3 +15,5 @@ Error: Recipient 'buyer' does not exist.
   "method": "DELETE",
   "path": "/api/2.1/unity-catalog/recipients/buyer"
 }
+
+=== Delete a name containing a question mark

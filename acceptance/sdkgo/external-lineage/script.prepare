@@ -8,3 +8,15 @@ setup_lineage() {
   $CLI external-metadata create-external-metadata orders POSTGRESQL TABLE > LOG.orders
   $CLI external-lineage create-external-lineage-relationship --json "$EDGE" > LOG.edge
 }
+
+lineage_metadata_fields() {
+  jq '.external_lineage_relationships[].external_metadata_info
+      | {name, system_type}
+      | with_entries(select(.value != null))'
+}
+
+lineage_table_fields() {
+  jq '.external_lineage_relationships[].table_info
+      | {catalog_name, schema_name, name}
+      | with_entries(select(.value != null))'
+}

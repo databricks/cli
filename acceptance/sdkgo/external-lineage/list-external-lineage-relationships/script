@@ -9,10 +9,10 @@ trace musterr $CLI external-lineage list-external-lineage-relationships --page-s
 title "Query both directions of the same edge"
 MSYS_NO_PATHCONV=1 trace $CLI api get \
   "$LINEAGE?object_info.$TARGET&lineage_direction=UPSTREAM" |
-  jq '.external_lineage_relationships[].external_metadata_info | {name, system_type}'
+  lineage_metadata_fields
 MSYS_NO_PATHCONV=1 trace $CLI api get \
   "$LINEAGE?object_info.$SOURCE&lineage_direction=DOWNSTREAM" |
-  jq '.external_lineage_relationships[].table_info | {catalog_name, schema_name, name}'
+  lineage_table_fields
 
 # KD-41. The classic SDK sends an empty lineage_direction and sdk-go omits it.
 title "Recorded requests"
