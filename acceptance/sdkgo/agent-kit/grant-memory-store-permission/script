@@ -6,8 +6,7 @@ trace $CLI agent-kit grant-memory-store-permission "$MEMORIES" --json "$WRITE_GR
 title "A read grant keeps existing write access"
 trace $CLI agent-kit grant-memory-store-permission "$MEMORIES" \
     --json '{"principal":'"$WRITER"',"permission":"READ"}'
-$CLI agent-kit list-memory-store-permissions "$MEMORIES" \
-    | jq '[.[] | {name: .principal.name, permission}]'
+$CLI agent-kit list-memory-store-permissions "$MEMORIES" | permission_fields
 
 title "Recorded requests"
 trace print_requests.py --get //agents

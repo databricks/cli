@@ -1,7 +1,7 @@
 
 === Object-valued item data
 
->>> [CLI] agent-kit append-session-items "session-stores/support/sessions/chat" --json "{"items":[{"data":{"role":"user","content":"I prefer green tea."}},{"data":{"role":"assistant","content":"Got it."}}]}"
+>>> musterr [CLI] agent-kit append-session-items "session-stores/support/sessions/chat" --json "{"items":[{"data":{"role":"user","content":"I prefer green tea."}},{"data":{"role":"assistant","content":"Got it."}}]}"
 Warning: expected sequence, found map
   at items[0].data
   in (inline):1:19
@@ -10,20 +10,14 @@ Warning: expected sequence, found map
   at items[1].data
   in (inline):1:76
 
-{
-  "session_items": [
-    {
-      "create_time": "[TIMESTAMP]",
-      "data": null,
-      "item_id": "[UUID][0]"
-    },
-    {
-      "create_time": "[TIMESTAMP]",
-      "data": null,
-      "item_id": "[UUID][1]"
-    }
-  ]
-}
+Error: Each item must have data.
+
+=== An invalid item rejects the entire batch
+
+>>> musterr [CLI] agent-kit append-session-items "session-stores/support/sessions/chat" \
+    --json '{"items":[{"data":[]},{"data":null}]}'
+Error: Each item must have data.
+[]
 
 === An empty array survives normalization
 
@@ -34,7 +28,7 @@ Warning: expected sequence, found map
     {
       "create_time": "[TIMESTAMP]",
       "data": [],
-      "item_id": "[UUID][2]"
+      "item_id": "[UUID]"
     }
   ]
 }
@@ -55,6 +49,24 @@ Warning: expected sequence, found map
       }
     ]
   }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:append",
+  "body": {
+    "items": [
+      {
+        "data": []
+      },
+      {
+        "data": null
+      }
+    ]
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items"
 }
 {
   "method": "POST",
