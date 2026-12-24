@@ -98,8 +98,9 @@ func TestSpinnerPrintlnDuringClose(t *testing.T) {
 	}
 }
 
-// A line printed after the context is canceled, which stops the spinner
-// without a call to Close, is written once the program has ended.
+// A line printed right after the context is canceled, while the Close that the
+// cancel starts runs, is not lost: the program prints it before it quits, or it
+// is written once the program has ended.
 func TestSpinnerPrintlnAfterCancel(t *testing.T) {
 	prog := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		ctx, cancel := context.WithCancel(ctx)
@@ -150,4 +151,42 @@ func TestSpinnerPrintlnEmptyAndTallLines(t *testing.T) {
 	assert.Regexp(t, `(?m)^Tall 9\n\S Waiting after the tall line$`, snap.Text())
 	drawn <- struct{}{}
 	_, _ = prog.Result()
+}
+
+// Lines whose rows the program would count short leave no spinner text behind:
+// tabs, which it counts as no columns, a wide character that does not fit at
+// the end of a row, and a line that wraps to more rows than the screen has.
+func TestSpinnerPrintlnWrappedLines(t *testing.T) {
+	const rows = 5
+	width := cmdio.TestTerminalWidth
+	lines := map[string]string{
+		"tabs": strings.Repeat("tab\t", width/8+2),
+		// The terminal moves 字 to the second row and the last w to a third;
+		// counted by width, the line takes two.
+		"wide":   strings.Repeat("w", width-1) + "字" + strings.Repeat("w", width-1),
+		"screen": strings.Repeat("s", width*(rows+1)),
+	}
+	for name, line := range lines {
+		t.Run(name, func(t *testing.T) {
+			drawn := make(chan struct{})
+			prog := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{ScreenRows: rows}, func(ctx context.Context) (struct{}, error) {
+				sp := cmdio.NewSpinner(ctx)
+				defer sp.Close()
+				sp.Update("Waiting for the first frame")
+				<-drawn
+				sp.Println(line)
+				sp.Update("Waiting after the line")
+				<-drawn
+				return struct{}{}, nil
+			})
+			t.Cleanup(func() { close(drawn) })
+			prog.WaitForScreen("Waiting for the first frame")
+			drawn <- struct{}{}
+			snap := prog.WaitForScreen("Waiting after the line")
+			assert.Regexp(t, `(?m)^\S Waiting after the line$`, snap.Text())
+			drawn <- struct{}{}
+			_, _ = prog.Result()
+			assert.NotContains(t, prog.Snapshot().Text(), "Waiting", "screen after Close:\n%s", prog.Snapshot().Text())
+		})
+	}
 }

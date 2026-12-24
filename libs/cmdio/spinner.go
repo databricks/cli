@@ -6,11 +6,13 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	bubblespinner "charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // spinnerModel is the Bubble Tea model for the spinner.
@@ -22,6 +24,9 @@ type spinnerModel struct {
 	suffix    string
 	quitting  bool
 	startTime time.Time // non-zero when elapsed time display is enabled
+	// width is the program's screen width, kept for Println, which runs
+	// outside the program. Zero until the program reports a size.
+	width *atomic.Int64
 }
 
 // Message types for spinner updates.
@@ -55,6 +60,7 @@ func newSpinnerModel(ctx context.Context, w io.Writer, opts ...SpinnerOption) sp
 	m := spinnerModel{
 		spinner: s,
 		glyph:   r,
+		width:   &atomic.Int64{},
 	}
 	for _, opt := range opts {
 		opt(&m)
@@ -70,6 +76,10 @@ func (m spinnerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case suffixMsg:
 		m.suffix = string(msg)
+		return m, nil
+
+	case tea.WindowSizeMsg:
+		m.width.Store(int64(msg.Width))
 		return m, nil
 
 	case quitMsg:
@@ -117,6 +127,7 @@ type spinner struct {
 	ctx      context.Context
 	sendQuit func()
 	done     chan struct{} // Closed when tea.Program finishes
+	width    *atomic.Int64 // The program's screen width; see spinnerModel.
 
 	// mu orders Println against Close: a line sent before the quit is printed
 	// before the program ends, and a line after it waits for the program to end.
@@ -142,17 +153,9 @@ func (sp *spinner) Println(line string) {
 	if sp.p != nil && !sp.closing && !sp.ended() {
 		defer sp.mu.Unlock()
 		// The program reads its messages in order and writes a printed line at
-		// once, so the line is out before the quit that Close sends. Lines go
-		// one by one: printed at once, lines taller than the screen leave the
-		// program unsure where its spinner is, and it redraws the spinner's
-		// text in part.
-		for l := range strings.SplitSeq(line, "\n") {
-			if l == "" {
-				// The program prints nothing for an empty string. A zero-width
-				// reset gives the empty line LogString would write.
-				l = "\x1b[m"
-			}
-			sp.p.Println(l)
+		// once, so the line is out before the quit that Close sends.
+		for _, row := range screenRows(line, int(sp.width.Load())) {
+			sp.p.Println(row)
 		}
 		return
 	}
@@ -161,6 +164,54 @@ func (sp *spinner) Println(line string) {
 		<-sp.done
 	}
 	LogString(sp.ctx, line)
+}
+
+// screenRows splits line into the rows it takes on a screen width columns wide,
+// for the program to print one by one. The program counts the rows a print
+// takes to make room for it: counted short, as for lines taller than the
+// screen, tabs, or a wide character pushed to the next row, the spinner is drawn
+// over the print and its text is left in part. A row of its own takes exactly
+// one row. Widths are counted per rune, as the program does unless the terminal
+// counts graphemes, which never take more columns. Width 0 is not known yet and
+// leaves lines as they are.
+func screenRows(line string, width int) []string {
+	var rows []string
+	for l := range strings.SplitSeq(line, "\n") {
+		l = expandTabs(l)
+		if width > 0 {
+			l = ansi.HardwrapWc(l, width, true)
+		}
+		for row := range strings.SplitSeq(l, "\n") {
+			if row == "" {
+				// The program prints nothing for an empty string. A zero-width
+				// reset gives the empty line LogString would write.
+				row = "\x1b[m"
+			}
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
+// expandTabs replaces each tab in line with the spaces to the next tab stop,
+// every 8 columns, as a terminal moves the cursor. The program counts a tab
+// as no columns.
+func expandTabs(line string) string {
+	if !strings.Contains(line, "\t") {
+		return line
+	}
+	var b strings.Builder
+	col := 0
+	for i, part := range strings.Split(line, "\t") {
+		if i > 0 {
+			n := 8 - col%8
+			b.WriteString(strings.Repeat(" ", n))
+			col += n
+		}
+		b.WriteString(part)
+		col += ansi.StringWidthWc(part)
+	}
+	return b.String()
 }
 
 // ended reports whether the program has stopped, as it does on its own after a
@@ -232,6 +283,7 @@ func (c *cmdIO) NewSpinner(ctx context.Context, opts ...SpinnerOption) *spinner 
 		ctx:      ctx,
 		sendQuit: sync.OnceFunc(func() { p.Send(quitMsg{}) }),
 		done:     done,
+		width:    m.width,
 	}
 
 	// Start program in background
