@@ -279,14 +279,16 @@ func (s failingCreateStore) Create(path string) (io.WriteCloser, error) {
 	return w, nil
 }
 
-func TestRemoveWAL(t *testing.T) {
+func TestWALExistsAndRemoveWAL(t *testing.T) {
 	forEachWALStore(t, func(t *testing.T, ctx context.Context, store WALStore) {
 		path := filepath.Join(t.TempDir(), "resources.json")
 		// Removing a WAL that does not exist is not an error.
 		RemoveWAL(ctx, path)
+		assert.False(t, WALExists(ctx, path))
 		writeStoreFile(t, store, path+walSuffix, "x")
+		assert.True(t, WALExists(ctx, path))
 		RemoveWAL(ctx, path)
-		assert.False(t, storeHas(t, store, path+walSuffix))
+		assert.False(t, WALExists(ctx, path))
 	})
 }
 

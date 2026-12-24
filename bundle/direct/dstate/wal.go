@@ -19,7 +19,8 @@ type WALStore interface {
 	// Exists reports whether there is a file at path.
 	Exists(path string) (bool, error)
 	// Create creates the file at path for appending, failing if it already exists. Its errors are
-	// ready to be shown.
+	// ready to be shown. The file store also creates the parent directory; the state file save
+	// creates it again, so nothing relies on it.
 	Create(path string) (io.WriteCloser, error)
 	// Open opens the file at path for reading.
 	Open(path string) (io.ReadCloser, error)
@@ -42,6 +43,13 @@ func walStoreFromContext(ctx context.Context) WALStore {
 		return store
 	}
 	return fileWALStore{}
+}
+
+// WALExists reports whether the state at statePath has a WAL in the store on ctx. An error
+// checking for it counts as no WAL.
+func WALExists(ctx context.Context, statePath string) bool {
+	exists, err := walStoreFromContext(ctx).Exists(statePath + walSuffix)
+	return exists && err == nil
 }
 
 // RemoveWAL removes the WAL of the state at statePath, if there is one, from the store on ctx.
@@ -140,7 +148,7 @@ func (s *MemoryWALStore) Remove(path string) error {
 }
 
 // memoryWALWriter appends to a file of a MemoryWALStore. Like an open file that was unlinked, it
-// keeps writing to its buffer after the path is removed or replaced.
+// keeps writing to its buffer after the path is removed.
 type memoryWALWriter struct {
 	store  *MemoryWALStore
 	buf    *bytes.Buffer
