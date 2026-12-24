@@ -23,7 +23,7 @@ resources:
   #ADD_JOB#      # The bundle's own policy, named by its literal ID instead of a reference to it.
   #ADD_JOB#      - job_cluster_key: job_cluster
   #ADD_JOB#        new_cluster:
-  #ADD_JOB#          policy_id: POLICY_ID_PLACEHOLDER
+  #ADD_JOB#          policy_id: "POLICY_ID_PLACEHOLDER" # Quoted: an unquoted hex ID such as 1234E56 is a YAML number.
   #ADD_JOB#          node_type_id: $NODE_TYPE_ID
   #ADD_JOB#          num_workers: 1
   #ADD_JOB#    tasks:
