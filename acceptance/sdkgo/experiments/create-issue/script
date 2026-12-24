@@ -1,0 +1,14 @@
+create_experiment
+rm -f "$OUT_REQUESTS"
+
+ID=iss-0123456789abcdef0123456789abcdef
+trace $CLI experiments create-issue "experiments/$EXP" "Slow response" HIGH \
+    --issue-id "$ID" --description "Timeout" --last-seen-time 2030-04-05T06:07:08Z
+trace musterr $CLI experiments create-issue "experiments/$EXP" "Retry" LOW \
+    --issue-id "$ID"
+
+trace $CLI experiments delete-experiment "$EXP"
+trace musterr $CLI experiments create-issue "experiments/$EXP" "New issue" LOW
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

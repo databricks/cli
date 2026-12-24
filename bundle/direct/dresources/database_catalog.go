@@ -78,9 +78,9 @@ func (r *ResourceDatabaseCatalog) recoverFailedCreate(ctx context.Context, name 
 		alreadyExists: isAlreadyExists,
 		// The creator is not checked yet, unlike for postgres catalogs: a cloud test has not
 		// confirmed that the Unity Catalog catalog names the deployer for database catalogs.
-		createdByCaller: nil,
-		use:             useFound[foundDatabaseCatalog],
-		create:          repeatCreate(create),
+		createdBy: nil,
+		use:       useFound[foundDatabaseCatalog],
+		create:    repeatCreate(create),
 	}, createErr)
 }
 

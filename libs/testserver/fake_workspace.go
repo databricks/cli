@@ -28,6 +28,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/computemigrations"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
+	"github.com/databricks/databricks-sdk-go/service/dataclassification"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/disasterrecovery"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
@@ -281,11 +282,16 @@ type FakeWorkspace struct {
 	// recorded path flips it dirty for good, as in the real API.
 	snapshots map[string]*snapshotRecord
 
+	// appCreateRejectedWhileDeleting names the DELETING apps that have rejected a create
+	// (see AppsUpsert).
+	appCreateRejectedWhileDeleting map[string]bool
+
 	Jobs                  map[int64]jobs.Job
 	JobRuns               map[int64]jobs.Run
 	JobRunOutputs         map[int64]jobs.RunOutput
 	JobRunIdempotency     map[string]int64
 	JobTaskRunNotebooks   map[int64]string
+	taskPools             map[int64]string // Accelerator pool each task run was submitted with, by task run ID.
 	Pipelines             map[string]pipelines.GetPipelineResponse
 	PipelineGraphs        map[string][]pipelines.GraphElement // By pipelineGraphKey.
 	PipelineUpdates       map[string]pipelines.UpdateInfo
@@ -308,6 +314,10 @@ type FakeWorkspace struct {
 	Alerts                map[string]sql.AlertV2
 	PurgedAlertIDs        map[string]bool
 	Experiments           map[string]ml.GetExperimentResponse
+	issueDetectionRuns    map[string]*issueDetectionRun
+	issues                map[string]ml.Issue
+	loggedModels          map[string]*ml.LoggedModel
+	mlflowRuns            map[string]*mlflowRun
 	ModelRegistryModels   map[string]ml.Model
 	ModelRegistryModelIDs map[string]string // model name -> numeric ID
 	Clusters              map[string]compute.ClusterDetails
@@ -322,6 +332,7 @@ type FakeWorkspace struct {
 	Tables                map[string]catalog.TableInfo
 	RegisteredModels      map[string]catalog.RegisteredModelInfo
 	OnlineTables          map[string]catalog.OnlineTable
+	Skills                map[string]catalog.Skill
 	ModelServices         map[string]catalog.ModelService
 	McpServices           map[string]catalog.McpService
 	// McpUserCredentials holds the caller's sign-in to each MCP service, keyed by the service full name. The fake has one
@@ -373,6 +384,14 @@ type FakeWorkspace struct {
 	// RegisteredModelVersions holds the versions registered on each model, keyed by its modelKey.
 	RegisteredModelVersions map[string]registeredModelVersions
 
+	CatalogConfigs map[string]dataclassification.CatalogConfig
+	KafkaConfigs   map[string]ml.KafkaConfig
+	Streams        map[string]ml.Stream
+	// Only standalone features live here. Set members live in MaterializationSets.
+	MaterializedFeatures map[string]ml.MaterializedFeature
+	OnlineStores         map[string]ml.OnlineStore
+	PublishedTables      map[string]publishedTable
+
 	Features              map[string]ml.Feature
 	ServingEndpoints      map[string]serving.ServingEndpointDetailed
 	VectorSearchEndpoints map[string]vectorsearch.EndpointInfo
@@ -386,6 +405,9 @@ type FakeWorkspace struct {
 	MaterializationSets map[string]ml.MaterializationSet
 	// Operations belongs to MaterializationSets: the operations its handlers return, keyed by name.
 	Operations map[string]ml.Operation
+	// MaterializationSetCreates maps the request_id of each materialization set create to the
+	// response it got, which a repeat with the same request_id gets again.
+	MaterializationSetCreates map[string]Response
 
 	FeatureSpecs map[string]ml.FeatureSpec
 
@@ -409,6 +431,11 @@ type FakeWorkspace struct {
 
 	NotificationDestinations map[string]settings.NotificationDestination
 
+	externalMetadata map[string]catalog.ExternalMetadata
+	externalLineage  []catalog.ExternalLineageRelationship
+	shares           map[string]*deltaShare
+	providers        map[string]deltaProvider
+
 	// Recipients holds the Delta Sharing recipients, keyed by name.
 	Recipients map[string]sharing.RecipientInfo
 	// RecipientActivationTokens maps the token of each unused activation link to its
@@ -431,6 +458,10 @@ type FakeWorkspace struct {
 	// RestrictedSharingGroups holds the IDs of the SCIM groups that are restricted.
 	RestrictedSharingGroups map[string]bool
 
+	// CustomAppIntegrations holds the account's custom OAuth app integrations, keyed by
+	// integration ID. The fake ignores the account ID in their paths.
+	CustomAppIntegrations map[string]oauth2.GetCustomAppIntegrationOutput
+
 	Repos map[string]workspace.RepoInfo
 
 	DatabaseInstances    map[string]database.DatabaseInstance
@@ -446,7 +477,12 @@ type FakeWorkspace struct {
 	PostgresSyncedTables      map[string]postgres.SyncedTable
 	PostgresSnapshotSchedules map[string]postgres.SnapshotSchedule
 	PostgresDataApis          map[string]postgres.DataApi
+	PostgresMigrations        map[string]postgres.Migration
+	PostgresAssessments       map[string]postgres.Assessment
+	PostgresSnapshots         map[string]postgres.Snapshot
+	PostgresCdfConfigs        map[string]postgres.CdfConfig
 	PostgresOperations        map[string]postgres.Operation
+	postgresRolePasswords     map[string]string
 
 	// Branches and endpoints that the server provisioned implicitly together
 	// with their parent (e.g. the production branch on a new project, or the
@@ -637,14 +673,24 @@ func pageByOffset[T any](req Request, items []T, pageSizeParam string) ([]T, str
 
 // pageAtOffset is pageByOffset with a page size that the caller picks.
 func pageAtOffset[T any](req Request, items []T, pageSize int) ([]T, string, *Response) {
-	query := req.URL.Query()
-	offset, err := strconv.Atoi(query.Get("page_token"))
-	if query.Get("page_token") != "" && (err != nil || offset < 0 || offset > len(items)) {
+	return pageFromToken(items, pageSize, req.URL.Query().Get("page_token"))
+}
+
+// Search endpoints can send the page token in the body instead of the URL.
+func pageFromToken[T any](
+	items []T, pageSize int, token string,
+) ([]T, string, *Response) {
+	if pageSize < 1 {
+		resp := apiError(400, "INVALID_PARAMETER_VALUE", "Invalid page size.")
+		return nil, "", &resp
+	}
+	offset, err := strconv.Atoi(token)
+	if token != "" && (err != nil || offset < 0 || offset > len(items)) {
 		resp := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			"Invalid page_token")
 		return nil, "", &resp
 	}
-	end := min(offset+pageSize, len(items))
+	end := offset + min(pageSize, len(items)-offset)
 	var nextPageToken string
 	if end < len(items) {
 		nextPageToken = strconv.Itoa(end)
@@ -785,11 +831,14 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		snapshots:    make(map[string]*snapshotRecord),
 		tableNames:   make(map[string]bool),
 
+		appCreateRejectedWhileDeleting: map[string]bool{},
+
 		Jobs:                map[int64]jobs.Job{},
 		JobRuns:             map[int64]jobs.Run{},
 		JobRunOutputs:       map[int64]jobs.RunOutput{},
 		JobRunIdempotency:   map[string]int64{},
 		JobTaskRunNotebooks: map[int64]string{},
+		taskPools:           map[int64]string{},
 		Grants:              map[string][]catalog.PrivilegeAssignment{},
 		Pipelines:           map[string]pipelines.GetPipelineResponse{},
 		PipelineGraphs:      map[string][]pipelines.GraphElement{},
@@ -815,10 +864,17 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Schemas:               map[string]catalog.SchemaInfo{},
 		RegisteredModels:      map[string]catalog.RegisteredModelInfo{},
 		OnlineTables:          map[string]catalog.OnlineTable{},
+		Skills:                map[string]catalog.Skill{},
 		ModelServices:         map[string]catalog.ModelService{},
 		McpServices:           map[string]catalog.McpService{},
 		McpUserCredentials:    map[string]catalog.McpServiceUserMappedCredential{},
 		ModelProviderServices: map[string]catalog.ModelProviderService{},
+		CatalogConfigs:        map[string]dataclassification.CatalogConfig{},
+		KafkaConfigs:          map[string]ml.KafkaConfig{},
+		Streams:               map[string]ml.Stream{},
+		MaterializedFeatures:  map[string]ml.MaterializedFeature{},
+		OnlineStores:          map[string]ml.OnlineStore{},
+		PublishedTables:       map[string]publishedTable{},
 		Features:              map[string]ml.Feature{},
 		MaterializationSets:   map[string]ml.MaterializationSet{},
 		Operations:            map[string]ml.Operation{},
@@ -831,6 +887,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		GenieAgentIDsInTrash:  map[string]bool{},
 		ZeroOpsAgents:         map[string]zeroops.ZeroOpsAgent{},
 		ZeroOpsNotifications:  map[string]zeroops.ZeroOpsAgentNotificationSubscription{},
+
+		MaterializationSetCreates: map[string]Response{},
 		SqlWarehouses: map[string]sql.GetWarehouseResponse{
 			TestDefaultWarehouseId: {
 				Id:    TestDefaultWarehouseId,
@@ -852,11 +910,15 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		StableUrls:                map[string]disasterrecovery.StableUrl{},
 		LogDeliveryConfigurations: map[string]billing.LogDeliveryConfiguration{},
 		NotificationDestinations:  map[string]settings.NotificationDestination{},
+		externalMetadata:          map[string]catalog.ExternalMetadata{},
+		shares:                    map[string]*deltaShare{},
+		providers:                 map[string]deltaProvider{},
 		Recipients:                map[string]sharing.RecipientInfo{},
 		RecipientActivationTokens: map[string]string{},
 		Permissions:               map[string]iam.ObjectPermissions{},
 		scim:                      newSCIMStore(),
 		RestrictedSharingGroups:   map[string]bool{},
+		CustomAppIntegrations:     map[string]oauth2.GetCustomAppIntegrationOutput{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
 		DatabaseCatalogs:          map[string]database.DatabaseCatalog{},
 		SyncedDatabaseTables:      map[string]database.SyncedDatabaseTable{},
@@ -869,7 +931,12 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		PostgresSyncedTables:      map[string]postgres.SyncedTable{},
 		PostgresSnapshotSchedules: map[string]postgres.SnapshotSchedule{},
 		PostgresDataApis:          map[string]postgres.DataApi{},
+		PostgresMigrations:        map[string]postgres.Migration{},
+		PostgresAssessments:       map[string]postgres.Assessment{},
+		PostgresSnapshots:         map[string]postgres.Snapshot{},
+		PostgresCdfConfigs:        map[string]postgres.CdfConfig{},
 		PostgresOperations:        map[string]postgres.Operation{},
+		postgresRolePasswords:     map[string]string{},
 		postgresImplicitBranches:  map[string]bool{},
 		postgresImplicitEndpoints: map[string]bool{},
 		clusterVenvs:              map[string]*clusterEnv{},
@@ -887,6 +954,10 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		DeletedComputeMigrations:  map[string]computemigrations.Migration{},
 		ComputeMigrationRequests:  map[string]string{},
 		Experiments:               map[string]ml.GetExperimentResponse{},
+		issueDetectionRuns:        map[string]*issueDetectionRun{},
+		issues:                    map[string]ml.Issue{},
+		loggedModels:              map[string]*ml.LoggedModel{},
+		mlflowRuns:                map[string]*mlflowRun{},
 		ModelRegistryModels:       map[string]ml.Model{},
 		ModelRegistryModelIDs:     map[string]string{},
 		Clusters: map[string]compute.ClusterDetails{

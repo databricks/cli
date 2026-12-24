@@ -1,0 +1,24 @@
+
+>>> [CLI] experiments update-experiment [ID] --new-name /Shared/v2
+
+>>> [CLI] experiments get-experiment [ID]
+"/Shared/v2"
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/update",
+  "body": {
+    "experiment_id": "[ID]",
+    "new_name": "/Shared/v2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/get",
+  "q": {
+    "experiment_id": "[ID]"
+  }
+}

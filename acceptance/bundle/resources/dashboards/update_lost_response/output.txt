@@ -1,0 +1,61 @@
+
+>>> [CLI] bundle deploy
+Bundle "dashboard-lost-response-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dashboard-lost-response-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard-lost-response-[UNIQUE_NAME]/default/files...
+Created dashboards.dashboard1
+Files: 4 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Recover an applied dashboard PATCH after a 504 response
+
+>>> update_file.py dashboard.lvdash.json Initial Page Recovered Page
+
+>>> update_file.py dashboard.lvdash.json SELECT 1 SELECT 2
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] --log-level=debug --log-format=json --log-file=LOG.sdk-504.json bundle deploy --plan LOG.plan-504.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard-lost-response-[UNIQUE_NAME]/default/files...
+Updated dashboards.dashboard1
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> python3 assert_recovery.py 504
+504: 1 SDK PATCH attempt(s), all using the original CAS and identical complete payload.
+Verified normalized draft, metadata, persisted fresh etag, and exactly one matching publication.
+
+>>> [CLI] bundle plan -o json
+
+>>> verify_no_drift.py LOG.next-plan-504.json
+Fresh etag persisted; normalized draft and publication match; next plan is clean.
+
+=== Recover an applied dashboard PATCH after a 503 response
+
+>>> update_file.py dashboard.lvdash.json Recovered Page SDK Retry Page
+
+>>> update_file.py dashboard.lvdash.json SELECT 2 SELECT 3
+
+>>> [CLI] bundle plan -o json
+
+>>> [CLI] --log-level=debug --log-format=json --log-file=LOG.sdk-503.json bundle deploy --plan LOG.plan-503.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard-lost-response-[UNIQUE_NAME]/default/files...
+Updated dashboards.dashboard1
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> python3 assert_recovery.py 503
+503: 2 SDK PATCH attempt(s), all using the original CAS and identical complete payload.
+Verified normalized draft, metadata, persisted fresh etag, and exactly one matching publication.
+
+>>> [CLI] bundle plan -o json
+
+>>> verify_no_drift.py LOG.next-plan-503.json
+Fresh etag persisted; normalized draft and publication match; next plan is clean.
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.dashboards.dashboard1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/dashboard-lost-response-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

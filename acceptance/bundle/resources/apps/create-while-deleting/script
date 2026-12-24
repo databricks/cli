@@ -1,0 +1,11 @@
+title "Deploy an app, then destroy it"
+trace $CLI bundle deploy
+trace $CLI bundle destroy --auto-approve
+$CLI apps get test-app-create-while-deleting -o json | app_fields
+
+title "Deploy again while the app is deleting"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+# The create is rejected, the read finds the old app deleting, and the create is sent again.
+trace print_requests.py --get //apps

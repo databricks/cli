@@ -1,0 +1,11 @@
+# The lock write creates the state directory. Its mkdirs is repeated by the lock's own retries
+# only, so three failures in a row fail the deploy after three requests, as on main.
+fault.py "POST /api/2.0/workspace/mkdirs" 500 0 3
+trace musterr $CLI bundle deploy
+trace print_requests.py --get //workspace/mkdirs --del-field headers --oneline
+
+# Deploy creates the bundle's other directories with mkdirs that nothing else repeats. One answered
+# with 500 is repeated by the transport, rather than failing the deploy.
+fault.py --body-contains default/files "POST /api/2.0/workspace/mkdirs" 500 0 1
+trace $CLI bundle deploy
+trace print_requests.py --get //workspace/mkdirs --del-field headers --oneline

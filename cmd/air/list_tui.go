@@ -38,6 +38,7 @@ func renderListText(cmd *cobra.Command, f *runFetcher, limit int, activeOnly boo
 			return err
 		}
 		if len(first) == 0 {
+			warnIfTruncated(ctx, f)
 			_, err := io.WriteString(out, emptyListMessage(activeOnly))
 			return err
 		}

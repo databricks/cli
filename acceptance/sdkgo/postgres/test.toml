@@ -1,0 +1,19 @@
+# The get, list and reveal-role-password cases record only the classic SDK until
+# the group switches to the modular SDK. Other cases run with both settings.
+# Both settings select the classic command until the switch. Tests share
+# output.txt unless a difference in libs/sdkgo/KNOWN_DIFFERENCES.md requires
+# separate out.<name>.legacy.txt and out.<name>.modular.txt files.
+# These tests are temporary and will be deleted after the migration.
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"
+
+[[Repls]]
+# The test server derives each endpoint's host from a new UUID.
+Old = 'ep-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]+'
+New = '[ENDPOINT_UID]'
+
+[[Repls]]
+# The branch UID contains a truncated UUID.
+Old = 'br-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]+'
+New = '[BRANCH_UID]'

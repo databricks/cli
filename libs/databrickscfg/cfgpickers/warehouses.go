@@ -232,7 +232,7 @@ func SelectWarehouse(ctx context.Context, w *databricks.WorkspaceClient, descrip
 	if description != "" {
 		cmdio.LogString(ctx, description)
 	}
-	warehouseId, err := cmdio.SelectOrdered(ctx, items, "warehouse\n")
+	warehouseId, err := cmdio.SelectOrdered(ctx, items, "warehouse")
 	if err != nil {
 		return "", err
 	}

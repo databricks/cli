@@ -1,0 +1,34 @@
+# Both cases need stubs. The server does not model deleting migrations.
+# The --no-wait case needs an operation that is still running on the first poll.
+[[Server]]
+Pattern = "DELETE /api/2.0/postgres/migrations/mig-nowait"
+Response.Body = '{"name": "migrations/mig-nowait/operations/op-1", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/postgres/migrations/mig-nowait/operations/op-1"
+Response.Body = '''
+{
+  "name": "migrations/mig-nowait/operations/op-1",
+  "metadata": {"@type": "type.googleapis.com/databricks.postgres.v1.MigrationOperationMetadata"},
+  "done": false
+}
+'''
+
+[[Server]]
+Pattern = "DELETE /api/2.0/postgres/migrations/mig-wait"
+Response.Body = '{"name": "migrations/mig-wait/operations/op-2", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/postgres/migrations/mig-wait/operations/op-2"
+Response.Body = '''
+{
+  "name": "migrations/mig-wait/operations/op-2",
+  "done": true,
+  "response": {
+    "name": "migrations/mig-wait",
+    "source_connection": "conn-1",
+    "database_mappings": [{"source_database": "src", "target_database": "dst"}],
+    "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY"
+  }
+}
+'''
