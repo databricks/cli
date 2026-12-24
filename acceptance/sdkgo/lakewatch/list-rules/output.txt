@@ -1,5 +1,6 @@
 
->>> [CLI] lakewatch list-rules main --schema-name security --page-size 1 --view RULE_VIEW_BASIC -o json
+>>> [CLI] lakewatch list-rules main --schema-name security --page-size 1 \
+  --view RULE_VIEW_BASIC -o json
 [
   {
     "catalog_name": "main",
@@ -23,7 +24,7 @@
   }
 ]
 
->>> [CLI] lakewatch list-rules main --filter rule_name = "login"
+>>> [CLI] lakewatch list-rules main --filter 'rule_name = "login"'
 [
   {
     "batch": {
@@ -56,7 +57,7 @@
   }
 ]
 
->>> musterr [CLI] lakewatch list-rules main --filter category = "other"
+>>> musterr [CLI] lakewatch list-rules main --filter 'category = "other"'
 Error: Expected a comparison on rule_name.
 
 === Recorded requests

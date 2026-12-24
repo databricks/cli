@@ -1,5 +1,5 @@
 
->>> [CLI] lakewatch list-builtin-parser-versions builtin-parsers/[UUID] --page-size 1 -o json
+>>> [CLI] lakewatch list-builtin-parser-versions "builtin-parsers/[UUID]" --page-size 1 -o json
 [
   {
     "description": "Parse audit events.",

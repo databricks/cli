@@ -1,5 +1,5 @@
 
->>> [CLI] domains get-domain domains/[UUID]
+>>> [CLI] domains get-domain "domains/[UUID]"
 {
   "create_time": "[TIMESTAMP]",
   "domain_id": "[UUID]",

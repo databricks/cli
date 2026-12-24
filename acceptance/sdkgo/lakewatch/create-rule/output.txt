@@ -1,17 +1,6 @@
 
->>> [CLI] lakewatch create-rule --json {
-  "catalog_name": "main",
-  "schema_name": "security",
-  "rule_name": "login",
-  "severity": "High",
-  "fidelity": "FIDELITY_HIGH",
-  "schedule": {"at_least_every": "1h"},
-  "batch": {
-    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
-    "sql": {"query": "SELECT * FROM main.logs.login WHERE failed"}
-  },
-  "output": {"summary": "Failed login", "default_context": true}
-} --category Behavioral --deduplication DEDUPLICATION_ENABLED
+>>> [CLI] lakewatch create-rule --json "$(rule_body login)" \
+  --category Behavioral --deduplication DEDUPLICATION_ENABLED
 {
   "batch": {
     "sql": {
@@ -45,19 +34,7 @@
   "version": 1
 }
 
->>> musterr [CLI] lakewatch create-rule --json {
-  "catalog_name": "main",
-  "schema_name": "security",
-  "rule_name": "login",
-  "severity": "High",
-  "fidelity": "FIDELITY_HIGH",
-  "schedule": {"at_least_every": "1h"},
-  "batch": {
-    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
-    "sql": {"query": "SELECT * FROM main.logs.login WHERE failed"}
-  },
-  "output": {"summary": "Failed login", "default_context": true}
-}
+>>> musterr [CLI] lakewatch create-rule --json "$(rule_body login)"
 Error: login already exists.
 
 === Recorded requests

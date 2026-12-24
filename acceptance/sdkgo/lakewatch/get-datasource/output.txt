@@ -1,5 +1,5 @@
 
->>> [CLI] lakewatch get-datasource datasources/[UUID][0]
+>>> [CLI] lakewatch get-datasource "datasources/[UUID][0]"
 {
   "autoloader": {
     "format": "AUTOLOADER_FORMAT_JSONL",

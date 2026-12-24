@@ -1,5 +1,6 @@
 
->>> [CLI] lakewatch list-datasources main --schema-name logs --page-size 1 --view DATASOURCE_VIEW_BASIC -o json
+>>> [CLI] lakewatch list-datasources main --schema-name logs --page-size 1 \
+  --view DATASOURCE_VIEW_BASIC -o json
 [
   {
     "catalog_name": "main",
@@ -19,7 +20,7 @@
   }
 ]
 
->>> [CLI] lakewatch list-datasources main --filter datasource_name = "audit"
+>>> [CLI] lakewatch list-datasources main --filter 'datasource_name = "audit"'
 [
   {
     "autoloader": {
@@ -45,7 +46,7 @@
   }
 ]
 
->>> musterr [CLI] lakewatch list-datasources main --filter category = "other"
+>>> musterr [CLI] lakewatch list-datasources main --filter 'category = "other"'
 Error: Expected a comparison on datasource_name.
 
 === Recorded requests

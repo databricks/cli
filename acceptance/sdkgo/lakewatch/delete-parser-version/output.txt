@@ -1,13 +1,13 @@
 
->>> musterr [CLI] lakewatch delete-parser-version parsers/[UUID]/versions/latest
+>>> musterr [CLI] lakewatch delete-parser-version "parsers/[UUID]/versions/latest"
 Error: Delete requires an explicit version number.
 
->>> [CLI] lakewatch delete-parser-version parsers/[UUID]/versions/2
+>>> [CLI] lakewatch delete-parser-version "parsers/[UUID]/versions/2"
 
->>> musterr [CLI] lakewatch delete-parser-version parsers/[UUID]/versions/2
+>>> musterr [CLI] lakewatch delete-parser-version "parsers/[UUID]/versions/2"
 Error: parsers/[UUID]/versions/2 does not exist.
 
->>> [CLI] lakewatch delete-parser-version parsers/[UUID]/versions/1
+>>> [CLI] lakewatch delete-parser-version "parsers/[UUID]/versions/1"
 
 === Recorded requests
 
