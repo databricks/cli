@@ -67,6 +67,14 @@ func CrashedUpdate(v Variant) {
 	})
 }
 
+// CrashedDelete is CrashedCreate for a second deploy that deletes every resource.
+func CrashedDelete(v Variant) {
+	runCrashed(v, func(v Variant) {
+		// Every config names its bundle test-bundle-$UNIQUE_NAME.
+		writeConfig(v, fmt.Sprintf("bundle:\n  name: test-bundle-%s\n\nresources: {}\n", v.UniqueName()))
+	})
+}
+
 // runCrashed crashes the first deploy, or with second set, deploys the config, calls second to change
 // it and crashes the deploy of the changed config, whose cuts all replay the whole first deploy.
 func runCrashed(v Variant, second func(v Variant)) {
@@ -92,11 +100,12 @@ func runCrashed(v Variant, second func(v Variant)) {
 		deployAndNote(v, reference)
 		second(v)
 	}
+	firstIDs := maps.Clone(reference.ids)
 	tl := recordDeploy(v, opts, -1)
 	reference.noteIDs(v)
 	VerifyNoDrift(v)
 	reference.capture(v)
-	backend.recorded(v, tl, reference)
+	backend.recorded(v, tl, reference, firstIDs)
 
 	cuts := tl.cuts()
 	if opts.sampleCuts {
@@ -117,8 +126,9 @@ func runCrashed(v Variant, second func(v Variant)) {
 // between the fake server (replayBackend) and a real workspace (cloudBackend).
 type crashBackend interface {
 	options() crashOptions
-	// recorded is told the reference deploy's timeline and end once the end is captured.
-	recorded(v Variant, tl *timeline, reference *end)
+	// recorded is told the reference deploy's timeline and end once the end is captured, and the ids
+	// of the first deploy (none without one).
+	recorded(v Variant, tl *timeline, reference *end, firstIDs map[string]string)
 	// reachCut makes the backend what a process that died at c left, and returns the timeline of
 	// the deploy that died there, whose events give the WAL and the local files at the cut, and the
 	// end to note the run's ids in.
@@ -144,6 +154,9 @@ type crashOptions struct {
 type replayBackend struct {
 	ws        *testserver.FakeWorkspace
 	reference *timeline
+	// firstIDs start each cut's end: a cut after Finalize has the new state, without the resources
+	// the deploy deleted, and the first deploy's ids name what the backend still has.
+	firstIDs map[string]string
 }
 
 func newReplayBackend(v Variant) *replayBackend {
@@ -155,11 +168,16 @@ func newReplayBackend(v Variant) *replayBackend {
 
 func (b *replayBackend) options() crashOptions { return crashOptions{recording: b.ws} }
 
-func (b *replayBackend) recorded(_ Variant, tl *timeline, _ *end) { b.reference = tl }
+func (b *replayBackend) recorded(_ Variant, tl *timeline, _ *end, firstIDs map[string]string) {
+	b.reference = tl
+	b.firstIDs = firstIDs
+}
 
 func (b *replayBackend) reachCut(v Variant, c crashCut) (*timeline, *end) {
 	v.UseReplayedWorkspace(b.reference.recording, b.reference.requestsAt(c))
-	return b.reference, newEnd(v)
+	got := newEnd(v)
+	maps.Copy(got.ids, b.firstIDs)
+	return b.reference, got
 }
 
 // finish gives the harness, which destroys the bundle at the end in the reference workspace, the
@@ -576,6 +594,10 @@ func readConfig(v Variant) string {
 	raw, err := os.ReadFile(configPath(v))
 	require.NoError(v.T(), err)
 	return string(raw)
+}
+
+func writeConfig(v Variant, config string) {
+	require.NoError(v.T(), os.WriteFile(configPath(v), []byte(config), 0o600))
 }
 
 func localFilesDir(v Variant) string {

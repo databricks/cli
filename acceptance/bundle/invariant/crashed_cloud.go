@@ -26,7 +26,7 @@ func newCloudBackend(v Variant, second func(v Variant)) *cloudBackend {
 func (b *cloudBackend) options() crashOptions { return crashOptions{sampleCuts: true} }
 
 // recorded destroys the reference: each cut deploys a bundle of its own.
-func (b *cloudBackend) recorded(v Variant, _ *timeline, reference *end) {
+func (b *cloudBackend) recorded(v Variant, _ *timeline, reference *end, _ map[string]string) {
 	b.reference = reference
 	destroy(v)
 }

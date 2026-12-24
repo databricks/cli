@@ -1,0 +1,9 @@
+# Recording, replay and the in-memory WAL need the fake server and the in-process CLI.
+Cloud = false
+# A fault would fail the reference deploy.
+FaultInjection = false
+# Deployment history (DMS) is out of scope for crash tests for now.
+EnvMatrix.DMS = [""]
+
+# No exclusions: the next deploy sends an unrecorded delete again, finds the resource gone and goes
+# on.
