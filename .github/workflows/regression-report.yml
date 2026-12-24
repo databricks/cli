@@ -183,16 +183,23 @@ jobs:
               // The blank line ends the table, which would otherwise take the note as a row.
               const omittedRows = count =>
                 `\n_${count} of ${rows.length} table rows omitted, see the full report in the [run](${runUrl})._\n`;
-              // The ranks are the report's categories in classifyRegression
-              // (acceptance/regression_test.go): failing, skipped, regression or
-              // unreleased, coverage. Go turns spaces in test names into underscores, so
-              // ' | ' only separates cells.
+              // Failing and regression rows rank first, so no skipped or unreleased row
+              // crowds them out, then skipped and unreleased rows, then coverage. As in
+              // classifyRegression (acceptance/regression_test.go), a row the branch
+              // passes is named by its first other column that is not ✅ or ⏭️, and only
+              // the main column's marks a regression. Go turns spaces in test names into
+              // underscores, so ' | ' only separates cells.
+              const cells = line => line.slice(2, -2).split(' | ').slice(1);
+              const titles = cells(lines[first - 2]).slice(1);
+              const isMain = titles.map(title => title.startsWith('main ('));
               const ok = mark => mark === '✅' || mark === '⏭️';
               const rank = row => {
-                const [branch, ...refs] = row.slice(2, -2).split(' | ').slice(1);
+                const [branch, ...refs] = cells(row);
                 if (!ok(branch)) return 0;
                 if (branch !== '✅') return 1;
-                return refs.every(ok) ? 3 : 2;
+                const failed = refs.findIndex(mark => !ok(mark));
+                if (failed === -1) return 2;
+                return isMain[failed] ? 0 : 1;
               };
               const ranks = rows.map(rank);
               const byRank = rows.map((row, i) => i).sort((a, b) => ranks[a] - ranks[b]);
