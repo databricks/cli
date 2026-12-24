@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -36,10 +38,15 @@ import (
 // up via the generic permissions adapter (permissions.go).
 type ResourceGenieSpace struct {
 	client *databricks.WorkspaceClient
+
+	// lostWrites holds, per space id, the serialized_space of a write sent
+	// without an etag that failed with an error the engine retries. It may have
+	// landed and moved the etag, so the retry resends it instead of checking.
+	lostWrites sync.Map
 }
 
 func (*ResourceGenieSpace) New(client *databricks.WorkspaceClient) *ResourceGenieSpace {
-	return &ResourceGenieSpace{client: client}
+	return &ResourceGenieSpace{client: client, lostWrites: sync.Map{}}
 }
 
 func (*ResourceGenieSpace) PrepareState(input *resources.GenieSpace) *resources.GenieSpaceConfig {
@@ -195,6 +202,9 @@ func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *re
 		// for one a read just before the write compares it instead.
 		if genieEtagComparable(serializedSpace, plannedSerializedSpace) {
 			requestEtag = plannedEtag
+		} else if lost, ok := r.lostWrites.LoadAndDelete(id); ok && lost == serializedSpace {
+			// The backend migrates such a file on write, so a read cannot tell
+			// that write from an edit. Resend it, as the SDK retry does.
 		} else if err := r.checkGenieSpaceEtag(ctx, id, plannedEtag); err != nil {
 			return nil, err
 		}
@@ -213,6 +223,9 @@ func (r *ResourceGenieSpace) DoUpdate(ctx context.Context, id string, config *re
 	})
 	if err != nil {
 		if requestEtag == "" {
+			if serializedSpace != "" && retry.IsTransient(ctx, err) {
+				r.lostWrites.Store(id, serializedSpace)
+			}
 			return nil, err
 		}
 		var recovered bool

@@ -259,6 +259,43 @@ func TestGenieSpaceDoUpdateBelowPlannedExportVersionFailsOnEditSincePlan(t *test
 	assert.Empty(t, config.Etag)
 }
 
+func TestGenieSpaceDoUpdateBelowPlannedExportVersionResendsLostWrite(t *testing.T) {
+	ctx := t.Context()
+	m := mocks.NewMockWorkspaceClient(t)
+	r := (&ResourceGenieSpace{}).New(m.WorkspaceClient)
+	entry := &deployplan.PlanEntry{RemoteState: &resources.GenieSpaceConfig{Etag: "etag-7", SerializedSpace: `{"version":2}`}}
+	config := &resources.GenieSpaceConfig{Title: "new", SerializedSpace: `{"version":1}`}
+	request := dashboards.GenieUpdateSpaceRequest{
+		SpaceId:         "space-id",
+		Title:           "new",
+		SerializedSpace: `{"version":1}`,
+		ForceSendFields: []string{"Description"},
+	}
+
+	// Only the first attempt reads the space: the second one is the engine's
+	// retry of a write whose response was lost, and that write moved the etag.
+	m.GetMockGenieAPI().EXPECT().
+		GetSpace(ctx, dashboards.GenieGetSpaceRequest{SpaceId: "space-id", IncludeSerializedSpace: true}).
+		Return(&dashboards.GenieSpace{SpaceId: "space-id", Etag: "etag-7"}, nil).
+		Once()
+	m.GetMockGenieAPI().EXPECT().
+		UpdateSpace(ctx, request).
+		Return(nil, &apierr.APIError{StatusCode: http.StatusGatewayTimeout}).
+		Once()
+	m.GetMockGenieAPI().EXPECT().
+		UpdateSpace(ctx, request).
+		Return(&dashboards.GenieSpace{SpaceId: "space-id", Title: "new", Etag: "etag-9"}, nil).
+		Once()
+
+	_, err := r.DoUpdate(ctx, "space-id", config, entry)
+	require.Error(t, err)
+	require.True(t, retry.IsTransient(ctx, err), "the engine retries this error")
+
+	_, err = r.DoUpdate(ctx, "space-id", config, entry)
+	require.NoError(t, err)
+	assert.Equal(t, "etag-9", config.Etag)
+}
+
 func TestGenieSpaceDoUpdateWithoutPlannedEtagFails(t *testing.T) {
 	ctx := t.Context()
 	m := mocks.NewMockWorkspaceClient(t)
