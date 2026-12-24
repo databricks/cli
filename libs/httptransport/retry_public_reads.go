@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"slices"
 	"syscall"
+	"time"
 
 	"github.com/databricks/cli/libs/retry"
 )
@@ -19,8 +21,8 @@ import (
 //
 // It is for clients that fetch files outside the Go SDK, such as the skills manifest or a
 // pyproject.toml from GitHub, which get none of the SDK's retries or those of RetryReads. Unlike
-// RetryReads it also repeats 429, 503 and reset connections, which the SDK retries for its own
-// requests. A refused connection or a failed DNS lookup is not repeated: the host is likely
+// RetryReads it also repeats 503 and reset connections, which the SDK retries for its own requests.
+// It leaves 429 alone: a rate limit outlasts its pauses, and callers report it at once. A refused connection or a failed DNS lookup is not repeated: the host is likely
 // unreachable, and callers such as libs/skills fall back to a bundled copy within a short budget. It reads each response body whole, so it suits small files only.
 func RetryPublicReads(base http.RoundTripper) http.RoundTripper {
 	if base == nil {
@@ -31,7 +33,6 @@ func RetryPublicReads(base http.RoundTripper) http.RoundTripper {
 
 // publicReadRetriedStatuses are the statuses RetryPublicReads repeats a read on.
 var publicReadRetriedStatuses = []int{
-	http.StatusTooManyRequests,
 	http.StatusInternalServerError,
 	http.StatusBadGateway,
 	http.StatusServiceUnavailable,
@@ -48,6 +49,7 @@ func (t publicReadRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	ctx := r.Context()
 	for attempt := 0; ; attempt++ {
+		attemptStart := time.Now()
 		resp, failure := t.attempt(r)
 		if p, ok := errors.AsType[permanent](failure); ok {
 			return nil, p.err
@@ -55,10 +57,15 @@ func (t publicReadRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 		if failure == nil || attempt >= retry.MaxRetries || ctx.Err() != nil {
 			return resp, failureErr(resp, failure)
 		}
+		pause := retry.Interval(ctx, readRetryPauses[attempt])
+		// The next attempt likely takes as long as this one.
+		if outlastsDeadline(ctx, pause+time.Since(attemptStart)) {
+			return resp, failureErr(resp, failure)
+		}
 		if resp != nil {
 			resp.Body.Close()
 		}
-		if err := retry.PauseFor(ctx, failure, retry.Interval(ctx, readRetryPauses[attempt])); err != nil {
+		if err := retry.PauseFor(ctx, failure, pause); err != nil {
 			return nil, err
 		}
 	}
@@ -74,12 +81,16 @@ func (t publicReadRetrier) attempt(r *http.Request) (*http.Response, error) {
 		}
 		return nil, permanent{err}
 	}
-	body, err := io.ReadAll(resp.Body)
-	resp.Body.Close()
+	original := resp.Body
+	body, err := io.ReadAll(io.LimitReader(original, maxBufferedBody+1))
+	resp.Body = rest(body, err, original)
 	if err != nil {
-		resp.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), errReader{err}))
 		return resp, fmt.Errorf("a cut-off response body from %s %s: %w", r.Method, r.URL.Path, err)
 	}
+	if len(body) > maxBufferedBody {
+		return resp, nil
+	}
+	original.Close()
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 	if slices.Contains(publicReadRetriedStatuses, resp.StatusCode) {
 		return resp, fmt.Errorf("%d %s from %s %s", resp.StatusCode, http.StatusText(resp.StatusCode), r.Method, r.URL.Path)
@@ -102,7 +113,12 @@ type permanent struct{ err error }
 func (p permanent) Error() string { return p.err.Error() }
 
 // isConnectionCut reports whether err says the connection was reset or closed before the answer
-// came, which a new connection likely gets past.
+// came, which a new connection likely gets past. A reset is a failed read on the connection: on
+// Windows it is WSAECONNRESET, which syscall.ECONNRESET does not match.
 func isConnectionCut(err error) bool {
-	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || IsStreamError(err)
+	if errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || IsStreamError(err) {
+		return true
+	}
+	opErr, ok := errors.AsType[*net.OpError](err)
+	return ok && opErr.Op == "read"
 }

@@ -1,10 +1,15 @@
 package httptransport
 
 import (
+	"context"
+	"errors"
 	"io"
+	"net"
 	"net/http"
+	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/retry"
@@ -29,7 +34,7 @@ func sendPublicRead(t *testing.T, rt http.RoundTripper, method string) (int, str
 }
 
 func TestRetryPublicReadsRepeatsTransientStatuses(t *testing.T) {
-	for _, status := range []int{429, 500, 502, 503, 504} {
+	for _, status := range []int{500, 502, 503, 504} {
 		rt, received := scriptedTransport(t, scriptedResponse{status: status}, scriptedResponse{status: http.StatusOK, body: `{"ok":true}`})
 		got, body, err := sendPublicRead(t, rt, http.MethodGet)
 		require.NoError(t, err)
@@ -80,6 +85,14 @@ func TestRetryPublicReadsGivesUpWithTheLastAnswer(t *testing.T) {
 }
 
 func TestRetryPublicReadsLeavesOtherAnswersAndMethods(t *testing.T) {
+	for _, status := range []int{404, 429} {
+		rt, received := scriptedTransport(t, statuses(status)...)
+		got, _, err := sendPublicRead(t, rt, http.MethodGet)
+		require.NoError(t, err)
+		assert.Equal(t, status, got)
+		assert.Len(t, *received, 1)
+	}
+
 	rt, received := scriptedTransport(t, statuses(404)...)
 	got, _, err := sendPublicRead(t, rt, http.MethodGet)
 	require.NoError(t, err)
@@ -102,4 +115,44 @@ func TestRetryPublicReadsLeavesRefusedConnections(t *testing.T) {
 	_, _, err := sendPublicRead(t, rt, http.MethodGet)
 	assert.ErrorIs(t, err, syscall.ECONNREFUSED)
 	assert.Equal(t, 1, calls)
+}
+
+func TestRetryPublicReadsStopsBeforeTheDeadline(t *testing.T) {
+	// No interval override: the first pause is 1s, longer than the time left.
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	rt, received := scriptedTransport(t, statuses(503, 200)...)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://example.com/manifest.json", nil)
+	require.NoError(t, err)
+	resp, err := RetryPublicReads(rt).RoundTrip(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+	assert.Len(t, *received, 1)
+}
+
+func TestRetryPublicReadsStreamsLargeBodies(t *testing.T) {
+	large := strings.Repeat("x", maxBufferedBody+10)
+	rt, received := scriptedTransport(t, scriptedResponse{status: http.StatusServiceUnavailable, body: large})
+	got, body, err := sendPublicRead(t, rt, http.MethodGet)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusServiceUnavailable, got)
+	assert.Len(t, body, len(large))
+	assert.Len(t, *received, 1)
+}
+
+func TestRetryPublicReadsRepeatsResetsSeenAsFailedReads(t *testing.T) {
+	calls := 0
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if calls == 1 {
+			// What a reset looks like on Windows, where it is WSAECONNRESET.
+			return nil, &net.OpError{Op: "read", Net: "tcp", Err: errors.New("wsarecv: An existing connection was forcibly closed by the remote host.")}
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: r}, nil
+	})
+	got, _, err := sendPublicRead(t, rt, http.MethodGet)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, got)
+	assert.Equal(t, 2, calls)
 }
