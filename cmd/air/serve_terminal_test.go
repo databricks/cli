@@ -3,6 +3,7 @@ package aircmd
 import (
 	"bytes"
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -24,12 +25,16 @@ func TestServeWaitSpinnerOnATerminal(t *testing.T) {
 		endpoint *servingEndpoint
 		wait     string
 		want     string
+		// notice, when set, is the start of a note the wait prints on its first poll. It
+		// must start a line: a note written past the spinner would follow its text.
+		notice string
 	}{
 		{
 			name:     "own update's message after the state, with the counter in front",
 			endpoint: ownUpdateEndpoint("qwen-4", creatingState, time.Now().Add(-37*time.Minute).UnixMilli()),
 			wait:     "Deploying served entities.",
 			want:     `00:0[0-2] \{fg=10\}\S\{/\} Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\): Deploying served entities\.`,
+			notice:   "Endpoint qwen-chat: version 4 of main.models.qwen hasn't become ready after 37 minutes.",
 		},
 		{
 			name:     "a long message is cut to the wait line's width",
@@ -42,6 +47,7 @@ func TestServeWaitSpinnerOnATerminal(t *testing.T) {
 			endpoint: otherUpdateEndpoint(time.Now().Add(-37 * time.Minute).UnixMilli()),
 			wait:     "Waiting for endpoint qwen-chat (NOT_READY",
 			want:     `\d\d:\d\d \{fg=10\}\S\{/\} Waiting for endpoint qwen-chat \(NOT_READY, IN_PROGRESS\)…`,
+			notice:   "Endpoint qwen-chat is being updated to serve",
 		},
 	}
 	for _, tt := range tests {
@@ -55,6 +61,10 @@ func TestServeWaitSpinnerOnATerminal(t *testing.T) {
 				return struct{}{}, nil
 			})
 			prog.WaitForOrExit(tt.wait)
+			if tt.notice != "" {
+				prog.WaitForOrExit(tt.notice)
+				assert.Regexp(t, `(?m)^`+regexp.QuoteMeta(tt.notice), prog.Snapshot().Text())
+			}
 			snap := prog.SnapshotStyled()
 			assert.Regexp(t, tt.want, snap)
 			if strings.Contains(tt.name, "long") {
