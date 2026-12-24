@@ -6,9 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
+	"net/http/httptrace"
 	"slices"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -103,9 +104,15 @@ func (t publicReadRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 // attempt sends r once. It returns what to give the caller, with the body read ahead, and why the
 // attempt is worth repeating, or nil if it is not.
 func (t publicReadRetrier) attempt(r *http.Request) (*http.Response, error, error) {
-	resp, err := t.base.RoundTrip(r)
+	var wrote atomic.Bool
+	traced := r.WithContext(httptrace.WithClientTrace(r.Context(), &httptrace.ClientTrace{
+		WroteRequest: func(httptrace.WroteRequestInfo) { wrote.Store(true) },
+	}))
+	resp, err := t.base.RoundTrip(traced)
 	if err != nil {
-		if isReset(err) {
+		// A connection that fails before the request is out, while connecting or in the TLS
+		// handshake, is left alone: a firewall that blocks the host fails every attempt the same way.
+		if wrote.Load() && isReset(err) {
 			return nil, err, err
 		}
 		return nil, err, nil
@@ -137,11 +144,7 @@ func (t publicReadRetrier) attempt(r *http.Request) (*http.Response, error, erro
 }
 
 // isReset reports whether err says the connection was reset or closed before the answer came,
-// which a new connection likely gets past. A reset while connecting is left alone: a firewall that
-// blocks the host resets every attempt the same way.
+// which a new connection likely gets past.
 func isReset(err error) bool {
-	if opErr, ok := errors.AsType[*net.OpError](err); ok && opErr.Op == "dial" {
-		return false
-	}
 	return errors.Is(err, syscall.ECONNRESET) || IsClosedConnection(err)
 }

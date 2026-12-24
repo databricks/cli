@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
 	"syscall"
 	"testing"
@@ -19,6 +20,14 @@ import (
 
 // sendPublicRead sends a request through RetryPublicReads(rt) and returns the status and body of
 // the answer.
+// wroteRequest tells a RetryPublicReads trace that r was sent, as net/http does once the request is
+// out, so that the error a test transport returns next counts as a failure after the request.
+func wroteRequest(r *http.Request) {
+	if trace := httptrace.ContextClientTrace(r.Context()); trace != nil && trace.WroteRequest != nil {
+		trace.WroteRequest(httptrace.WroteRequestInfo{})
+	}
+}
+
 func sendPublicRead(t *testing.T, rt http.RoundTripper, method string) (int, string, error) {
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	req, err := http.NewRequestWithContext(ctx, method, "https://example.com/manifest.json", nil)
@@ -57,6 +66,7 @@ func TestRetryPublicReadsRepeatsResetConnections(t *testing.T) {
 	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
 		if calls == 1 {
+			wroteRequest(r)
 			return nil, syscall.ECONNRESET
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: r}, nil
@@ -75,8 +85,9 @@ func TestRetryPublicReadsGivesUpWithTheLastAnswer(t *testing.T) {
 	assert.Len(t, *received, retry.MaxRetries+1)
 
 	calls := 0
-	failing := roundTripFunc(func(*http.Request) (*http.Response, error) {
+	failing := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
+		wroteRequest(r)
 		return nil, syscall.ECONNRESET
 	})
 	_, _, err = sendPublicRead(t, failing, http.MethodGet)
@@ -142,6 +153,7 @@ func TestRetryPublicReadsRepeatsResetsSeenAsFailedReads(t *testing.T) {
 	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
 		if calls == 1 {
+			wroteRequest(r)
 			// What a reset looks like on Windows, where it is WSAECONNRESET.
 			return nil, &net.OpError{Op: "read", Net: "tcp", Err: errors.New("wsarecv: An existing connection was forcibly closed by the remote host.")}
 		}
@@ -232,11 +244,12 @@ func TestRetryPublicReadsLeavesAnswersWithRetryAfter(t *testing.T) {
 	assert.Len(t, *received, 1)
 }
 
-func TestRetryPublicReadsLeavesResetsWhileConnecting(t *testing.T) {
+func TestRetryPublicReadsLeavesResetsBeforeTheRequestIsOut(t *testing.T) {
+	// A reset while connecting, or a read failing in the TLS handshake: the request never went out.
 	calls := 0
 	rt := roundTripFunc(func(*http.Request) (*http.Response, error) {
 		calls++
-		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNRESET}
+		return nil, &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}
 	})
 	_, _, err := sendPublicRead(t, rt, http.MethodGet)
 	assert.ErrorIs(t, err, syscall.ECONNRESET)
