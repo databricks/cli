@@ -89,17 +89,14 @@ func InterruptedUpdate(v Variant) {
 	runInterruptedSuite(v, configChange{deployFirst: true, v2: StripCanRemoveFields, actions: []string{"update"}})
 }
 
-// InterruptedDelete is the interrupted_delete suite. It is interrupted_create for a delete: the
-// bundle is deployed with the config (v1), and the interrupted deploy removes every resource from
-// it (v2), as delete_idempotent does. The nodes are those the reference deleted, and a step is a
-// request a node sent from its delete on. After the interruption, the plan must still show the
-// node's delete, unless the state no longer has it: the failed request was the wait after the
-// delete, and the plan must leave the node out. Each subtest deploys v1 without a fault first,
-// and the deploy that finishes the interrupted one deploys v2.
+// InterruptedDelete is interrupted_create for a delete: v1 is the config, v2 has no resources, as
+// in delete_idempotent. After the interruption the plan must still delete the node, unless the
+// delete applied and the state dropped the node: the engine does that before the wait after a
+// delete, so a failed wait leaves nothing to plan.
 //
-// The check that the plan doesn't skip the target's dependents doesn't apply here: deletes run
-// child-first, so the dependents are already gone. The parents the interrupted delete holds back,
-// such as the endpoint of a vector search index, are not checked.
+// The dependents check checks nothing here: deletes run child-first, so the dependents are gone.
+// The parents an interrupted delete holds back, such as a vector search index's endpoint, are not
+// checked.
 func InterruptedDelete(v Variant) {
 	runInterruptedSuite(v, configChange{deployFirst: true, v2: WriteEmptyConfig, actions: []string{"delete"}})
 }
@@ -203,7 +200,7 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 		verifyNoDriftJSON(t, planJSON)
 	} else {
 		plan := decodeInterruptedPlan(t, planJSON)
-		// A create has no state to compare when it failed first; for the others, v1's deploy wrote it.
+		// A create that failed first has no state; for the other changes, v1's deploy wrote one.
 		stateRecorded := fault.action != "create" && sameNodeState(t, reference, readState(v), got.ids, target)
 		// The engine saves the state of an update before its wait (WaitAfterUpdate), so the state
 		// doesn't tell a failed wait from a failed read after it; the error does.
@@ -452,11 +449,11 @@ func (f *resourceFault) String() string {
 	return fmt.Sprintf("a backend error on %s (%s at %s, failed %v)", f.target, f.kind, f.step.name, f.failed)
 }
 
-// want returns what the plan must do to target after the interrupted deploy: what the reference
-// plan did, unless the deploy got further. A create that applied leaves an update. For an update,
-// see InterruptedUpdate, and for a delete InterruptedDelete. stateRecorded tells whether the state
-// after the interrupted deploy records the target as the reference's end does (for a delete, that
-// it no longer has it), and waitFailed whether the deploy failed in the wait after an update.
+// want returns the target's action the plan must show after the interrupted deploy, "" for none:
+// the reference's, unless the deploy got further. A create that applied leaves an update; for an
+// update or a delete, see InterruptedUpdate and InterruptedDelete. stateRecorded: the state
+// already holds the target as the reference's end does (for a delete, it no longer has it).
+// waitFailed: the deploy failed in WaitAfterUpdate.
 func (f *resourceFault) want(stateRecorded, waitFailed bool) string {
 	switch {
 	case f.action == "create" && !f.appliedNothing():
@@ -464,9 +461,7 @@ func (f *resourceFault) want(stateRecorded, waitFailed bool) string {
 	case f.action == "update" && !f.appliedNothing() && stateRecorded && !waitFailed:
 		return "skip"
 	case f.action == "delete" && !f.appliedNothing() && stateRecorded:
-		// The engine drops a deleted node from the state before the wait after the delete, on
-		// purpose (see DeploymentBundle.Apply in bundle/direct/bundle_apply.go), so a failed wait
-		// leaves nothing to plan.
+		// Deliberate in the engine: see DeploymentBundle.Apply in bundle/direct/bundle_apply.go.
 		return ""
 	default:
 		return f.action
