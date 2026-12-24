@@ -24,10 +24,32 @@
   }
 }
 
+>>> [CLI] feature-engineering get-operation operations/unsorted
+{
+  "done": true,
+  "metadata": {
+    "state": "SUCCEEDED",
+    "materialization_set_id": "ms-1"
+  },
+  "name": "operations/unsorted",
+  "response": {
+    "materialized_features": [
+      {
+        "feature_name": "main.sales.quantity"
+      }
+    ],
+    "materialization_set_id": "ms-1"
+  }
+}
+
 === Recorded requests
 
 >>> print_requests.py --get //feature-engineering
 {
   "method": "GET",
   "path": "/api/2.0/feature-engineering/operations/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/operations/unsorted"
 }

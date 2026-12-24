@@ -4,6 +4,7 @@ operation=$(jq -r .name LOG.operation)
 rm -f "$OUT_REQUESTS"
 
 trace $CLI feature-engineering get-operation "$operation"
+trace $CLI feature-engineering get-operation operations/unsorted
 
 title "Recorded requests"
 trace print_requests.py --get //feature-engineering
