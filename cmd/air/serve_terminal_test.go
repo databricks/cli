@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // On a terminal, the spinner's counter is the time this command has waited, in front of
@@ -62,7 +63,7 @@ func TestServeWaitSpinnerOnATerminal(t *testing.T) {
 			})
 			prog.WaitForOrExit(tt.wait)
 			if tt.notice != "" {
-				prog.WaitForOrExit(tt.notice)
+				require.True(t, prog.WaitForOrExit(tt.notice), "notice never appeared; screen:\n%s", prog.Snapshot().Text())
 				assert.Regexp(t, `(?m)^`+regexp.QuoteMeta(tt.notice), prog.Snapshot().Text())
 			}
 			snap := prog.SnapshotStyled()
