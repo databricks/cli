@@ -8,6 +8,9 @@ variables:
 
 resources:
   schemas:
+    #ADD_OTHER#other:
+    #ADD_OTHER#  name: MyOtherSchema
+    #ADD_OTHER#  catalog_name: main
     s:
       name: MySelectSchema
       catalog_name: main
