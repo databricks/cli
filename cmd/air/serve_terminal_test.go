@@ -74,7 +74,8 @@ func TestServeWaitSpinnerOnATerminal(t *testing.T) {
 				return struct{}{}, nil
 			})
 			t.Cleanup(closeDrawn)
-			prog.WaitForOrExit("00:00")
+			// Any counter: the first frame seen may already be a second in.
+			prog.WaitForOrExit("00:")
 			closeDrawn()
 			prog.WaitForOrExit(tt.wait)
 			if tt.notice != "" {
