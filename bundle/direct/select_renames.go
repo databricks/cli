@@ -57,7 +57,14 @@ func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.Works
 		}
 		// Grants are re-keyed with their resource. Only selecting the resource itself brings
 		// them into the plan; one pulled in as a dependency comes without them.
-		subject, isGrants := strings.CutSuffix(key, ".grants")
+		// By type, not by key: a volume can be named grants.
+		isGrants := strings.HasSuffix(config.GetResourceTypeFromKey(key), ".grants")
+		var subject string
+		if isGrants {
+			subject = strings.TrimSuffix(key, ".grants")
+		} else {
+			subject = key
+		}
 		parent, err := b.movingParent(state, renamed, subject)
 		if err != nil {
 			return err
