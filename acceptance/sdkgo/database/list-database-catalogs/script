@@ -1,11 +1,8 @@
-$CLI database create-database-instance inventory --no-wait --capacity CU_2 > LOG.other
-$CLI database create-database-catalog stock inventory stock > LOG.stock
-$CLI database create-database-catalog sales orders sales > LOG.sales
-$CLI database create-database-catalog returns orders returns > LOG.returns
 rm -f "$OUT_REQUESTS"
 
-trace $CLI database list-database-catalogs orders
-trace $CLI database list-database-catalogs orders --page-size 1 -o json
+# The API documents this command as unimplemented, so each call fails.
+trace musterr $CLI database list-database-catalogs orders
+trace musterr $CLI database list-database-catalogs orders --page-size 1 -o json
 trace musterr $CLI database list-database-catalogs orders --page-token bad
 
 title "Recorded requests"

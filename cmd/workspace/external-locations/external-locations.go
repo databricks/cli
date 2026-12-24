@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	externallocations "github.com/databricks/sdk-go/uc/externallocations/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -49,11 +51,11 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newGet())
+	cmd.AddCommand(newCreate(ctx))
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newUpdate())
+	cmd.AddCommand(newUpdate(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -70,7 +72,19 @@ var createOverrides []func(
 	*catalog.CreateExternalLocation,
 )
 
-func newCreate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*externallocations.CreateExternalLocationRequest,
+)
+
+func newCreate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "external-locations", newCreateLegacy, newCreateModular)
+}
+
+func newCreateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createReq catalog.CreateExternalLocation
@@ -164,6 +178,109 @@ func newCreate() *cobra.Command {
 	return cmd
 }
 
+func newCreateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createReq externallocations.CreateExternalLocationRequest
+	var createJson flags.JsonFlag
+
+	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createReq.Comment, "comment", `User-provided free-form text description.`)
+	flags.PtrVar(cmd.Flags(), &createReq.EnableFileEvents, "enable-file-events", `Whether to enable file events on this external location.`)
+	flags.PtrVar(cmd.Flags(), &createReq.Fallback, "fallback", `Indicates whether fallback mode is enabled for this external location.`)
+	flags.PtrVar(cmd.Flags(), &createReq.ReadOnly, "read-only", `Indicates whether the external location is read-only.`)
+	flags.PtrVar(cmd.Flags(), &createReq.SkipValidation, "skip-validation", `Skips validation of the storage credential associated with the external location.`)
+
+	cmd.Use = "create NAME URL CREDENTIAL_NAME"
+	cmd.Short = `Create an external location.`
+	cmd.Long = `Create an external location.
+
+  Creates a new external location entry in the metastore. The caller must be a
+  metastore admin or have the **CREATE_EXTERNAL_LOCATION** privilege on both the
+  metastore and the associated storage credential.
+
+  Arguments:
+    NAME: Name of the external location.
+    URL: URL of the cloud storage path that the external location points to,
+      including the scheme (for example s3://, abfss://, or gs://).
+    CREDENTIAL_NAME: Name of the storage credential used with this location.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'name', 'url', 'credential_name' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(3)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, externallocations.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "uc/externallocations/v1.CreateExternalLocationRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			createReq.Name = &args[0]
+		}
+		if !cmd.Flags().Changed("json") {
+			createReq.Url = &args[1]
+		}
+		if !cmd.Flags().Changed("json") {
+			createReq.CredentialName = &args[2]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if createReq.CredentialName == nil {
+			createReq.CredentialName = new(string)
+		}
+		if createReq.Name == nil {
+			createReq.Name = new(string)
+		}
+		if createReq.Url == nil {
+			createReq.Url = new(string)
+		}
+
+		response, err := c.CreateExternalLocation(ctx, createReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createModularOverrides {
+		fn(cmd, &createReq)
+	}
+
+	return cmd
+}
+
 // start delete command
 
 // Slice with functions to override default command behavior.
@@ -173,7 +290,19 @@ var deleteOverrides []func(
 	*catalog.DeleteExternalLocationRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*externallocations.DeleteExternalLocationRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "external-locations", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq catalog.DeleteExternalLocationRequest
@@ -225,6 +354,60 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq externallocations.DeleteExternalLocationRequest
+	flags.PtrVar(cmd.Flags(), &deleteReq.Force, "force", `Force deletion even if there are dependent external tables or mounts.`)
+
+	cmd.Use = "delete NAME"
+	cmd.Short = `Delete an external location.`
+	cmd.Long = `Delete an external location.
+
+  Deletes the specified external location from the metastore. The caller must be
+  the owner of the external location.
+
+  Arguments:
+    NAME: Name of the external location.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, externallocations.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteReq.NameArg = &args[0]
+
+		_, err = c.DeleteExternalLocation(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -234,7 +417,19 @@ var getOverrides []func(
 	*catalog.GetExternalLocationRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*externallocations.GetExternalLocationRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "external-locations", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq catalog.GetExternalLocationRequest
@@ -288,6 +483,61 @@ func newGet() *cobra.Command {
 	return cmd
 }
 
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq externallocations.GetExternalLocationRequest
+	flags.PtrVar(cmd.Flags(), &getReq.IncludeBrowse, "include-browse", `Whether to include external locations in the response for which the principal can only access selective metadata.`)
+
+	cmd.Use = "get NAME"
+	cmd.Short = `Get an external location.`
+	cmd.Long = `Get an external location.
+
+  Gets an external location from the metastore. The caller must be either a
+  metastore admin, the owner of the external location, or a user that has some
+  privilege on the external location.
+
+  Arguments:
+    NAME: Name of the external location.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, externallocations.NewClient)
+		if err != nil {
+			return err
+		}
+		getReq.NameArg = &args[0]
+
+		response, err := c.GetExternalLocation(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
 // start list command
 
 // Slice with functions to override default command behavior.
@@ -295,6 +545,14 @@ func newGet() *cobra.Command {
 var listOverrides []func(
 	*cobra.Command,
 	*catalog.ListExternalLocationsRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*externallocations.ListExternalLocationsRequest,
 )
 
 func newList() *cobra.Command {
@@ -381,7 +639,19 @@ var updateOverrides []func(
 	*catalog.UpdateExternalLocation,
 )
 
-func newUpdate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*externallocations.UpdateExternalLocationRequest,
+)
+
+func newUpdate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "external-locations", newUpdateLegacy, newUpdateModular)
+}
+
+func newUpdateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateReq catalog.UpdateExternalLocation
@@ -457,6 +727,86 @@ func newUpdate() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range updateOverrides {
+		fn(cmd, &updateReq)
+	}
+
+	return cmd
+}
+
+func newUpdateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateReq externallocations.UpdateExternalLocationRequest
+	var updateJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &updateReq.Comment, "comment", `User-provided free-form text description.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.CredentialName, "credential-name", `Name of the storage credential used with this location.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.EnableFileEvents, "enable-file-events", `Whether to enable file events on this external location.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.Fallback, "fallback", `Indicates whether fallback mode is enabled for this external location.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.Force, "force", `Force update even if changing url invalidates dependent external tables or mounts.`)
+	flags.EnumVar(cmd.Flags(), &updateReq.IsolationMode, "isolation-mode", "IsolationMode", `Whether the current securable is accessible from all workspaces or a specific set of workspaces. Supported values: [ISOLATION_MODE_ISOLATED, ISOLATION_MODE_OPEN]`, "ISOLATION_MODE_ISOLATED", "ISOLATION_MODE_OPEN")
+	flags.PtrVar(cmd.Flags(), &updateReq.NewName, "new-name", `New name for the external location.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.Owner, "owner", `The owner of the external location.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.ReadOnly, "read-only", `Indicates whether the external location is read-only.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.SkipValidation, "skip-validation", `Skips validation of the storage credential associated with the external location.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.Url, "url", `URL of the cloud storage path that the external location points to, including the scheme (for example s3://, abfss://, or gs://).`)
+
+	cmd.Use = "update NAME"
+	cmd.Short = `Update an external location.`
+	cmd.Long = `Update an external location.
+
+  Updates an external location in the metastore. The caller must be the owner of
+  the external location, or be a metastore admin. In the second case, the admin
+  can only update the name of the external location.
+
+  Arguments:
+    NAME: Name of the external location.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, externallocations.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "uc/externallocations/v1.UpdateExternalLocationRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		updateReq.NameArg = &args[0]
+
+		response, err := c.UpdateExternalLocation(ctx, updateReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateModularOverrides {
 		fn(cmd, &updateReq)
 	}
 
