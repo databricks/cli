@@ -37,6 +37,7 @@ test-output-unit.json
 test-output-unit-root.json
 test-output-unit-tools.json
 test-output-acc.json
+test-output-changed*.json
 
 # Taskfile cache
 .task/

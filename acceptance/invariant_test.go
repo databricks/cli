@@ -173,7 +173,8 @@ func TestInvariant(t *testing.T) {
 	suiteDirs := dirSet(invariantDirs)
 	// Fault mode alone selects no variants, it only gives the changed ones more fault runs.
 	if selectChanged || subset.enabled || internal.SelectsChangedTests() {
-		result, err := selection.FromGit(".", suiteDirs, internal.RegisteredFixtures(), math.MaxInt)
+		base := os.Getenv(selection.BaseEnvVar)
+		result, err := selection.FromGit(".", base, suiteDirs, internal.RegisteredFixtures(), math.MaxInt)
 		require.NoError(t, err)
 		changed = result.Tests()
 		subset.changed = changed

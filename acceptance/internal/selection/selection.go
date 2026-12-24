@@ -27,6 +27,11 @@ const (
 	// EnvVar holds the number of changed tests to select. Unset means no selection.
 	EnvVar = "DATABRICKS_TEST_SELECT_CHANGED"
 
+	// BaseEnvVar names the commit for TestAccept and TestInvariant to select changes
+	// against. Unset means the merge base of HEAD and origin/main. The merge queue sets the
+	// group's base commit, which its shallow checkout cannot reach through a merge base.
+	BaseEnvVar = "DATABRICKS_TEST_SELECT_BASE"
+
 	// EntryPointScript is the file whose presence marks a directory as a test case.
 	EntryPointScript = "script"
 
@@ -265,6 +270,9 @@ func FindInvariantDirs(root string) ([]string, error) {
 }
 
 // FromGit selects among testDirs the tests this branch changed, at most limit of them.
+// A nonempty base replaces the merge base with an explicit commit. It is a parameter, not
+// read from BaseEnvVar here, so that the selection a test script runs in its own repo
+// never diffs against a commit of the outer one.
 //
 // --merge-base diffs the working tree against the merge base of HEAD and
 // origin/main. This covers committed, staged, and unstaged changes alike —
@@ -277,22 +285,29 @@ func FindInvariantDirs(root string) ([]string, error) {
 // tools/testmask makes the same comparison to skip the PR cloud run when it has no test to
 // run (GetFilesChangedFromMain; the tools module cannot import this package). Keep the two
 // in sync.
-func FromGit(root string, testDirs map[string]bool, fixtures map[string]internal.Fixture, limit int) (Result, error) {
-	out, err := exec.Command("git", "diff", "--name-status", "--merge-base", "-M", "origin/main").Output()
+func FromGit(root, base string, testDirs map[string]bool, fixtures map[string]internal.Fixture, limit int) (Result, error) {
+	args := []string{"diff", "--name-status", "--merge-base", "-M", "origin/main"}
+	command := "git diff --merge-base origin/main"
+	if base != "" {
+		args = []string{"diff", "--name-status", "-M", base}
+		command = "git diff " + base
+	}
+	out, err := exec.Command("git", args...).Output()
 	if err != nil {
 		// A failed diff (most commonly a missing origin/main in a shallow CI checkout)
 		// must not be silently treated as "nothing changed": that disables change
 		// detection and lets newly added tests skip. Every caller (push.yml PR cells,
-		// integration runs) fetches origin/main, so the caller should fail loudly.
+		// integration runs) fetches origin/main or the base commit, so the caller should
+		// fail loudly.
 		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			if stderr := strings.TrimSpace(string(exitErr.Stderr)); stderr != "" {
-				return Result{}, fmt.Errorf("git diff --merge-base origin/main failed: %w: %s", err, stderr)
+				return Result{}, fmt.Errorf("%s failed: %w: %s", command, err, stderr)
 			}
 		}
-		return Result{}, fmt.Errorf("git diff --merge-base origin/main failed: %w", err)
+		return Result{}, fmt.Errorf("%s failed: %w", command, err)
 	}
 
-	diff, err := withoutAddedExclusions(root, strings.TrimSpace(string(out)))
+	diff, err := withoutAddedExclusions(root, strings.TrimSpace(string(out)), base)
 	if err != nil {
 		return Result{}, err
 	}
@@ -301,9 +316,10 @@ func FromGit(root string, testDirs map[string]bool, fixtures map[string]internal
 
 // withoutAddedExclusions ignores invariant configs that only disable more variants:
 // none of the remaining variants changed, so running the whole directory adds no coverage.
-func withoutAddedExclusions(root, diff string) (string, error) {
+// base is the commit the diff was taken against, or empty for the merge base with
+// origin/main.
+func withoutAddedExclusions(root, diff, base string) (string, error) {
 	lines := strings.Split(diff, "\n")
-	var base string
 	for i, line := range lines {
 		fields := strings.Split(line, "\t")
 		if len(fields) != 2 || fields[0] != "M" {

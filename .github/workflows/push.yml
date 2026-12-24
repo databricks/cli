@@ -70,13 +70,68 @@ jobs:
           # Always run all tests
           echo "targets=[\"test\"]" >> $GITHUB_OUTPUT
 
+  # In the merge queue, when testmask selects other test jobs besides `test`, first run
+  # the acceptance tests that the group changes, in both deployment variants. Every test
+  # job waits for this one, so when a changed test fails and fails again in each rerun
+  # alone, no test job starts and test-result fails within minutes instead of after the
+  # longest of them. A group that selects only `test` runs the same check in its cells
+  # instead, without another runner.
+  changed-tests:
+    needs:
+      - cleanups
+      - testmask
+    if: >-
+      ${{ github.event_name == 'merge_group'
+      && contains(fromJSON(needs.testmask.outputs.targets), 'test')
+      && needs.testmask.outputs.targets != '["test"]' }}
+    name: changed acceptance tests
+    runs-on:
+      group: databricks-protected-runner-group-large
+      labels: linux-ubuntu-latest-large
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout repository and submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build-environment
+        with:
+          cache-key: test-direct
+          save-cache: false
+
+      - name: Run changed acceptance tests first
+        env:
+          DATABRICKS_TEST_SELECT_BASE: ${{ github.event.merge_group.base_sha }}
+        run: .github/scripts/changed-tests-first.sh
+
+      - name: Upload changed acceptance test JSON output
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-output-changed
+          path: test-output-changed*.json
+          if-no-files-found: warn
+          retention-days: 7
+
   test:
     needs:
       - cleanups
       - testmask
+      - changed-tests
 
-    # Only run if the target is in the list of targets from testmask
-    if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test') }}
+    # Only run if the target is in the list of targets from testmask. changed-tests is
+    # skipped outside merge groups that select other test jobs besides `test`.
+    if: >-
+      ${{ !cancelled() && needs.cleanups.result == 'success'
+      && needs.testmask.result == 'success'
+      && (needs.changed-tests.result == 'success'
+      || needs.changed-tests.result == 'skipped')
+      && contains(fromJSON(needs.testmask.outputs.targets), 'test') }}
     name: "task test (${{matrix.os.name}}, ${{matrix.deployment.name}})"
     runs-on: ${{ matrix.os.runner }}
     # In the merge queue, each cell that succeeds sets the output for its index to the
@@ -199,6 +254,20 @@ jobs:
             echo "acc=$RUNNER_TEMP/cover-acc" >> "$GITHUB_OUTPUT"
           fi
 
+      # In a merge group that selects only `test`, first run the acceptance tests the
+      # group changes, so that a broken one fails the cell, and with fail-fast the group,
+      # within minutes; changed-tests does this for other groups. The next step still runs
+      # every test.
+      - name: Run changed acceptance tests first
+        id: changed
+        if: >-
+          ${{ github.event_name == 'merge_group'
+          && needs.testmask.outputs.targets == '["test"]' }}
+        env:
+          ENVFILTER: ${{ matrix.deployment.envfilter }}
+          DATABRICKS_TEST_SELECT_BASE: ${{ github.event.merge_group.base_sha }}
+        run: .github/scripts/changed-tests-first.sh
+
       - name: Run tests
         env:
           CLI_GOCOVERDIR_UNIT: ${{ steps.cover.outputs.unit }}
@@ -225,6 +294,18 @@ jobs:
         with:
           name: test-output-${{ matrix.os.name }}-${{ matrix.deployment.name }}
           path: test-output.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload changed acceptance test JSON output
+        if: >-
+          ${{ always() && github.event_name == 'merge_group'
+          && steps.changed.outcome != 'skipped' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-output-changed-${{ matrix.os.name }}-${{ matrix.deployment.name }}
+          path: test-output-changed*.json
           if-no-files-found: warn
           retention-days: 7
 
@@ -262,7 +343,8 @@ jobs:
       # surface just the failed test names on the job summary page (and in this
       # step's log) for a quick read of what broke.
       - name: Summarize failed tests
-        if: ${{ failure() }}
+        # The changed-tests step writes its own summary, and the full run did not start.
+        if: ${{ failure() && steps.changed.outcome != 'failure' }}
         run: uv run tools/summarize_failed_tests.py test-output.json | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Check no files changed or appeared after running tests
@@ -281,9 +363,16 @@ jobs:
     needs:
       - cleanups
       - testmask
+      - changed-tests
 
-    # Only run if the target is in the list of targets from testmask
-    if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test-exp-aitools') }}
+    # Only run if the target is in the list of targets from testmask. changed-tests is
+    # skipped outside merge groups that select other test jobs besides `test`.
+    if: >-
+      ${{ !cancelled() && needs.cleanups.result == 'success'
+      && needs.testmask.result == 'success'
+      && (needs.changed-tests.result == 'success'
+      || needs.changed-tests.result == 'skipped')
+      && contains(fromJSON(needs.testmask.outputs.targets), 'test-exp-aitools') }}
     name: "task test-exp-aitools (${{matrix.os.name}})"
     runs-on: ${{ matrix.os.runner }}
     # As in the test job.
@@ -343,9 +432,16 @@ jobs:
     needs:
       - cleanups
       - testmask
+      - changed-tests
 
-    # Only run if the target is in the list of targets from testmask
-    if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test-exp-ssh') }}
+    # Only run if the target is in the list of targets from testmask. changed-tests is
+    # skipped outside merge groups that select other test jobs besides `test`.
+    if: >-
+      ${{ !cancelled() && needs.cleanups.result == 'success'
+      && needs.testmask.result == 'success'
+      && (needs.changed-tests.result == 'success'
+      || needs.changed-tests.result == 'skipped')
+      && contains(fromJSON(needs.testmask.outputs.targets), 'test-exp-ssh') }}
     name: "task test-exp-ssh (${{matrix.os.name}})"
     runs-on: ${{ matrix.os.runner }}
     # As in the test job.
@@ -414,9 +510,16 @@ jobs:
     needs:
       - cleanups
       - testmask
+      - changed-tests
 
-    # Only run if the target is in the list of targets from testmask
-    if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test-pipelines') }}
+    # Only run if the target is in the list of targets from testmask. changed-tests is
+    # skipped outside merge groups that select other test jobs besides `test`.
+    if: >-
+      ${{ !cancelled() && needs.cleanups.result == 'success'
+      && needs.testmask.result == 'success'
+      && (needs.changed-tests.result == 'success'
+      || needs.changed-tests.result == 'skipped')
+      && contains(fromJSON(needs.testmask.outputs.targets), 'test-pipelines') }}
     name: "task test-pipelines (${{matrix.os.name}})"
     runs-on: ${{ matrix.os.runner }}
     # As in the test job.
@@ -478,9 +581,16 @@ jobs:
     needs:
       - cleanups
       - testmask
+      - changed-tests
 
-    # Only run if the target is in the list of targets from testmask
-    if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test-sandbox') }}
+    # Only run if the target is in the list of targets from testmask. changed-tests is
+    # skipped outside merge groups that select other test jobs besides `test`.
+    if: >-
+      ${{ !cancelled() && needs.cleanups.result == 'success'
+      && needs.testmask.result == 'success'
+      && (needs.changed-tests.result == 'success'
+      || needs.changed-tests.result == 'skipped')
+      && contains(fromJSON(needs.testmask.outputs.targets), 'test-sandbox') }}
     name: "task test-sandbox (${{matrix.os.name}})"
     runs-on: ${{ matrix.os.runner }}
     # As in the test job.
@@ -547,7 +657,8 @@ jobs:
   #
   # In the merge queue, the first step fails if this job sees the run as canceled. The
   # second fails unless cleanups, testmask and every test job testmask selected
-  # succeeded with an output from each of its cells, or if any test job was canceled.
+  # succeeded with an output from each of its cells, or if any test job was canceled. A
+  # group that selects other test jobs besides `test` also needs changed-tests to succeed.
   #
   # The last step fails if any test job failed.
   # Reference: https://github.com/orgs/community/discussions/25970
@@ -555,6 +666,7 @@ jobs:
     needs:
       - cleanups
       - testmask
+      - changed-tests
       - test
       - test-exp-aitools
       - test-exp-ssh
@@ -592,12 +704,16 @@ jobs:
           fi
           # jq fails on targets that are not a JSON list, and so does this step. Every
           # merge queue target is a test job; any other target reports "null". A selected
-          # job passes only if its cell outputs are N for each of its N cells.
+          # job passes only if its cell outputs are N for each of its N cells, which
+          # changed-tests, with no cells, never sets. A group that selects other test jobs
+          # besides `test` also needs changed-tests to have succeeded.
           incomplete=$(jq -nr --argjson targets "$TARGETS" --argjson needs "$NEEDS" '
             if ($targets | type) != "array" then error("targets is not a list") else . end
             | ($needs | del(.cleanups, .testmask)) as $tests
             | [($targets[] | select($tests[.].result != "success")),
               ($tests | to_entries[] | select(.value.result == "cancelled") | .key),
+              (select(any($targets[]; . == "test") and $targets != ["test"]
+                and $tests."changed-tests".result != "success") | "changed-tests"),
               ($targets[] | select(
                 [range(3) as $i | $tests[.].outputs["cell_\($i)"] // ""] as $cells
                 | ($cells[0] | IN("1", "2", "3") | not)

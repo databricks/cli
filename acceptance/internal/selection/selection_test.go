@@ -560,7 +560,7 @@ func TestFromGitExclusionChanges(t *testing.T) {
 			// Both the inspection command (repo root) and harness (acceptance/) use FromGit.
 			for _, cwd := range []string{repo, root} {
 				t.Chdir(cwd)
-				result, err := selection.FromGit(root, map[string]bool{dir: true}, nil, 10)
+				result, err := selection.FromGit(root, "", map[string]bool{dir: true}, nil, 10)
 				require.NoError(t, err)
 				want := map[string][]string{}
 				if tc.wantDir {
@@ -570,6 +570,68 @@ func TestFromGitExclusionChanges(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFromGitExplicitBase(t *testing.T) {
+	// A stacked merge-queue group: main, an earlier group's commit that adds one test, and
+	// this group's commit that adds another and only adds an exclusion to an invariant
+	// config. Its checkout is shallow and has no origin/main, only the fetched base commit.
+	const config = "bundle/invariant/jobs/test.toml"
+	const before = "Cloud = false\n"
+	const added = before + "EnvMatrixExclude.new = [\"INPUT_CONFIG=new.yml.tmpl\"]\n"
+	dirs := map[string]bool{"bundle/earlier": true, "bundle/this": true, "bundle/invariant/jobs": true}
+
+	origin := t.TempDir()
+	t.Chdir(origin)
+	write := func(path, contents string) {
+		path = filepath.Join(origin, "acceptance", path)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(contents), 0o644))
+	}
+	commit := func(message string) string {
+		runSelectionGit(t, "add", ".")
+		runSelectionGit(t, "commit", "--quiet", "-m", message)
+		return strings.TrimSpace(runSelectionGit(t, "rev-parse", "HEAD"))
+	}
+	runSelectionGit(t, "init", "--quiet", "--initial-branch=main")
+	write(config, before)
+	write("bundle/invariant/jobs/script", "echo\n")
+	commit("main")
+	runSelectionGit(t, "update-ref", "refs/remotes/origin/main", "HEAD")
+	write("bundle/earlier/script", "echo\n")
+	write(config, "Cloud = true\n")
+	earlier := commit("earlier group")
+	write("bundle/this/script", "echo\n")
+	write(config, strings.Replace(added, "false", "true", 1))
+	commit("this group")
+
+	root := filepath.Join(origin, "acceptance")
+	// The selection a test script runs in its own repo must not see the outer run's base.
+	t.Setenv(selection.BaseEnvVar, strings.Repeat("0", 40))
+	result, err := selection.FromGit(root, "", dirs, nil, 10)
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"bundle/earlier": nil, "bundle/this": nil, "bundle/invariant/jobs": nil}, result.Tests())
+
+	result, err = selection.FromGit(root, earlier, dirs, nil, 10)
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"bundle/this": nil}, result.Tests())
+
+	shallow := filepath.Join(t.TempDir(), "shallow")
+	// Without --no-local, git ignores --depth for a local path.
+	runSelectionGit(t, "clone", "--quiet", "--no-local", "--depth=1", "--no-tags", origin, shallow)
+	t.Chdir(shallow)
+	assert.Equal(t, "true", strings.TrimSpace(runSelectionGit(t, "rev-parse", "--is-shallow-repository")))
+	runSelectionGit(t, "update-ref", "-d", "refs/remotes/origin/main")
+	runSelectionGit(t, "fetch", "--quiet", "--depth=1", "--no-tags", "origin", earlier)
+	result, err = selection.FromGit(filepath.Join(shallow, "acceptance"), earlier, dirs, nil, 10)
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"bundle/this": nil}, result.Tests())
+
+	_, err = selection.FromGit(filepath.Join(shallow, "acceptance"), "", dirs, nil, 10)
+	assert.ErrorContains(t, err, "git diff --merge-base origin/main failed")
+
+	_, err = selection.FromGit(filepath.Join(shallow, "acceptance"), strings.Repeat("0", 40), dirs, nil, 10)
+	assert.ErrorContains(t, err, "git diff "+strings.Repeat("0", 40)+" failed")
 }
 
 // runSelectionGit runs git with a fixed identity and returns its output.

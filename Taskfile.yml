@@ -561,6 +561,27 @@ tasks:
           --packages ./acceptance/... \
           -- -timeout=${LOCAL_TIMEOUT:-${ACCEPTANCE_TIMEOUT:-60m}}{{if .ACCEPTANCE_TEST_FILTER}} -run "{{.ACCEPTANCE_TEST_FILTER}}"{{end}}
 
+  test-acc-changed:
+    desc: Run the acceptance tests changed since DATABRICKS_TEST_SELECT_BASE once, uncached
+    # The merge queue runs this before `test`, so that a changed test that is broken fails
+    # the group within minutes. It only adds an earlier signal: `test` still runs every test.
+    # -count=1 keeps go test from replaying a cached result. There are no reruns here:
+    # .github/scripts/changed-tests-first.sh reruns a failed test alone, with
+    # CHANGED_TEST_RUN set to that test and CHANGED_TEST_JSONFILE to a file of its own. No
+    # sources/generates: like local-select, the selection depends on the git diff.
+    cmds:
+      - |
+        run=${CHANGED_TEST_RUN:-'^(TestAccept|TestInvariant)$'}
+        DATABRICKS_TEST_SELECT_CHANGED=${DATABRICKS_TEST_SELECT_CHANGED:-{{.CHANGED_TEST_LIMIT}}} \
+        {{.GO_TOOL}} gotestsum \
+          --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
+          --no-summary=skipped \
+          --jsonfile "${CHANGED_TEST_JSONFILE:-test-output-changed.json}" \
+          --packages ./acceptance \
+          -- -count=1 -run "$run" -timeout=${LOCAL_TIMEOUT:-5m}
+    vars:
+      CHANGED_TEST_LIMIT: 50
+
   local-select:
     desc: Run selection of local tests (tests changed in this branch)
     # Local counterpart of cloud-select: the same DATABRICKS_TEST_SELECT_CHANGED selection,

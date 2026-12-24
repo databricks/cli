@@ -438,7 +438,8 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 		if cloudEnv != "" {
 			limit = math.MaxInt
 		}
-		result, err := selection.FromGit(".", testDirsSet, internal.RegisteredFixtures(), limit)
+		base := os.Getenv(selection.BaseEnvVar)
+		result, err := selection.FromGit(".", base, testDirsSet, internal.RegisteredFixtures(), limit)
 		require.NoError(t, err)
 
 		// The tests the last commit message names run on top of the changed ones, without
