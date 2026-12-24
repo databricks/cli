@@ -1,0 +1,65 @@
+# validate/library_type.go:17-66: a library entry that sets none of the library types (a misspelled key is dropped
+# with a warning first) is an error at the entry: in a task, in the task of a for_each_task and in a cluster policy.
+# An entry written as one whole reference to a library of another resource is checked where that library is
+# defined; one that comes from a variable is checked after it is resolved.
+bundle:
+  name: library-type
+workspace:
+  host: https://acme.test
+
+variables:
+  lib:
+    type: complex
+    default:
+      pypi_package: requests
+
+resources:
+  clusters:
+    base:
+      cluster_name: base
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+      libraries:
+        - whl: /Workspace/my.whl
+    copy:
+      cluster_name: copy
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+      libraries:
+        # Checked where it is defined, in clusters.base.
+        - ${resources.clusters.base.libraries[0]}
+
+  cluster_policies:
+    mypolicy:
+      name: mypolicy
+      definition: "{}"
+      libraries:
+        - jar_file: /Workspace/my.jar
+
+  jobs:
+    myjob:
+      name: myjob
+      tasks:
+        - task_key: main
+          existing_cluster_id: "0000-000000-abcdefgh"
+          python_wheel_task:
+            package_name: my
+            entry_point: main
+          libraries:
+            # Resolved before the check, so the entry it resolves to is checked.
+            - ${var.lib}
+            - maven:
+                coordinates: org.example:lib:1.0
+        - task_key: repeat
+          for_each_task:
+            inputs: "[1]"
+            task:
+              task_key: repeat_inner
+              existing_cluster_id: "0000-000000-abcdefgh"
+              python_wheel_task:
+                package_name: my
+                entry_point: main
+              libraries:
+                - {}

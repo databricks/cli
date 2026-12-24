@@ -1,0 +1,17 @@
+bundle:
+  name: users
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: j
+targets:
+  dev:
+    mode: development
+    presets:
+      name_prefix: ""
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/prod

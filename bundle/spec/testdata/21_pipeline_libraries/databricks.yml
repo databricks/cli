@@ -1,0 +1,21 @@
+bundle:
+  name: pipeline-libraries
+workspace:
+  host: https://acme.test
+resources:
+  pipelines:
+    p:
+      name: p
+      libraries:
+        - notebook:
+            path: ./nb_*.py
+        - file:
+            path: q_a.sql
+        - file:
+            path: ./q_*.sql
+        - notebook:
+            path: /Workspace/Shared/remote
+        - file:
+            path: dbfs:/remote/*.sql
+targets:
+  dev: {}

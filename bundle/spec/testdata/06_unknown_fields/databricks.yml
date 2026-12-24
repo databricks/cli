@@ -1,0 +1,14 @@
+bundle:
+  name: unknown
+  nonsense: 1
+workspace:
+  host: https://acme.test
+  bogus_key: x
+resources:
+  jobs:
+    j:
+      name: j
+      made_up: true
+targets:
+  dev:
+    mode: development

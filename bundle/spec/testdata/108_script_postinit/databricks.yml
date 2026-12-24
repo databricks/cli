@@ -1,0 +1,9 @@
+# scripts.go: the preinit hook passes, the postinit hook exits with a status other than 0.
+bundle:
+  name: script-postinit
+workspace:
+  host: https://acme.test
+experimental:
+  scripts:
+    preinit: exit 0
+    postinit: exit 2

@@ -1,0 +1,19 @@
+bundle:
+  name: vars
+workspace:
+  host: https://acme.test
+  root_path: /Workspace/${var.base}/${var.suffix}
+variables:
+  base:
+    default: root
+  suffix:
+    default: default-suffix
+  from_env:
+    default: fallback
+  flagged:
+    default: fallback2
+targets:
+  dev:
+    mode: development
+    variables:
+      suffix: target-suffix

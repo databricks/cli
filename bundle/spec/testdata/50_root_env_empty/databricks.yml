@@ -1,0 +1,5 @@
+# bundle/env/env.go: a variable that is set to nothing is set: the root it names is the empty path, which does not exist.
+bundle:
+  name: root-env-empty
+workspace:
+  host: https://acme.test

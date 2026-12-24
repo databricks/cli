@@ -1,0 +1,7 @@
+# process_root_includes.go: an include entry is a relative path.
+bundle:
+  name: include-absolute
+workspace:
+  host: https://acme.test
+include:
+  - /abs/x.yml

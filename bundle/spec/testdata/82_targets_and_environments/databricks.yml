@@ -1,0 +1,9 @@
+# environments_to_targets.go: the old name and the new one are not written together.
+bundle:
+  name: both-names
+workspace:
+  host: https://acme.test
+targets:
+  dev: {}
+environments:
+  dev: {}

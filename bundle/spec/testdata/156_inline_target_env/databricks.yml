@@ -1,0 +1,20 @@
+# set_variables.go:51-55 (assignVariable), select_target.go:95-130: the environment cannot give a complex variable its value, so a target
+# that inlines the variable gets Go's error.
+bundle:
+  name: inline-target-env
+workspace:
+  host: https://acme.test
+variables:
+  cluster:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+resources:
+  clusters:
+    c: ${var.cluster}
+targets:
+  env:
+    resources:
+      clusters:
+        c:
+          num_workers: 4

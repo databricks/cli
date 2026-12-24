@@ -1,0 +1,12 @@
+# validate_engine.go:52-64: bundle.engine: terraform is an error, except under the commands that read a deployment
+# made with it (summary, run: b.AllowTerraformEngineConfig): there it is a warning with the same text and the
+# bundle is processed. The command of this bundle is summary (inputs.json).
+bundle:
+  name: engine-terraform-summary
+  engine: terraform
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: job

@@ -1,0 +1,54 @@
+bundle:
+  name: task_source
+
+workspace:
+  host: https://acme.test
+
+resources:
+  jobs:
+    # a job with a git source: a task that reads a file gets the source GIT, unless it writes one
+    from_git:
+      git_source:
+        git_url: https://git.example.test/repo.git
+        git_provider: gitHub
+        git_branch: main
+      tasks:
+        - task_key: notebook
+          notebook_task:
+            notebook_path: notebooks/a
+        - task_key: workspace_notebook
+          notebook_task:
+            notebook_path: /Workspace/a
+            source: WORKSPACE
+        - task_key: python
+          spark_python_task:
+            python_file: src/main.py
+        - task_key: sql
+          sql_task:
+            warehouse_id: abc
+            file:
+              path: queries/q.sql
+        - task_key: dbt
+          dbt_task:
+            commands: ["dbt run"]
+        - task_key: each
+          for_each_task:
+            inputs: "[1, 2]"
+            task:
+              task_key: inner
+              notebook_task:
+                notebook_path: notebooks/b
+        - task_key: wheel
+          python_wheel_task:
+            package_name: pkg
+            entry_point: run
+    # no git source: nothing is set
+    plain:
+      tasks:
+        - task_key: notebook
+          notebook_task:
+            notebook_path: /Workspace/a
+
+targets:
+  dev:
+    default: true

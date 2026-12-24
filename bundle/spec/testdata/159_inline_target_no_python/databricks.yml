@@ -1,0 +1,22 @@
+# select_target.go:154-177 (pythonConfigured, mayEnablePython): an empty python section does not enable Python, so a target may inline a
+# complex variable into a field of L9 as usual.
+bundle:
+  name: inline-target-no-python
+workspace:
+  host: https://acme.test
+python: {}
+variables:
+  cluster:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+      num_workers: 1
+resources:
+  clusters:
+    c: ${var.cluster}
+targets:
+  no_python:
+    resources:
+      clusters:
+        c:
+          num_workers: 4

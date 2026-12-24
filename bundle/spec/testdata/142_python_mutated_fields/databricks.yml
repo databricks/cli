@@ -1,0 +1,60 @@
+# §9 Y2, `mutated: skip`: a Python mutator writes each kind of field an entry rule owns, one resource type per
+# kind: a name, a tag map and a tag list, a field with a default it removes, a flag the presets force, run_as.
+# None gets its entry rule a second time: no second prefix, no preset tag added back, no default, no preset value.
+bundle:
+  name: python-mutated-fields
+workspace:
+  host: https://acme.test
+python:
+  mutators:
+    - "defs.mutators:job"
+    - "defs.mutators:pipeline"
+    - "defs.mutators:cluster"
+    - "defs.mutators:warehouse"
+    - "defs.mutators:volume"
+    - "defs.mutators:model"
+    - "defs.mutators:pool"
+run_as:
+  user_name: runner@example.com
+resources:
+  jobs:
+    j:
+      name: job
+      tags:
+        team: data
+      trigger:
+        periodic:
+          interval: 1
+          unit: DAYS
+  pipelines:
+    p:
+      name: pipeline
+      continuous: false
+  clusters:
+    c:
+      cluster_name: cluster
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+      custom_tags:
+        team: data
+  sql_warehouses:
+    w:
+      name: warehouse
+      cluster_size: Small
+  volumes:
+    v:
+      name: vol
+      catalog_name: main
+      schema_name: default
+  models:
+    m:
+      name: model
+  instance_pools:
+    ip:
+      instance_pool_name: pool
+      node_type_id: i3.xlarge
+targets:
+  dev:
+    mode: development
+  prod: {}

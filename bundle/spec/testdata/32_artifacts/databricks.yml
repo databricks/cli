@@ -1,0 +1,45 @@
+bundle:
+  name: artifacts
+
+workspace:
+  host: https://acme.test
+
+artifacts:
+  # a wheel with no files: the build command and the files default
+  built:
+    type: whl
+  # files and no build: the patterns are expanded, and only the latest version of a wheel is kept
+  prebuilt:
+    type: whl
+    dynamic_version: false
+    files:
+      - source: lib-*.whl
+      - source: other-1.0-py3-none-any.whl
+  # a build command: the files are made absolute and not expanded
+  custom:
+    build: make
+    files:
+      - source: out/*.jar
+  # a tgz the CLI builds: its file is the output, which does not exist yet
+  tarball:
+    type: tgz
+    include:
+      - notes.txt
+    files:
+      - source: out.tgz
+
+targets:
+  dev:
+    default: true
+  dynamic:
+    presets:
+      artifacts_dynamic_version: true
+  # the artifacts of a target are merged into the root's: by field for one of the same name
+  merged:
+    artifacts:
+      built:
+        build: make wheel
+      extra:
+        type: whl
+        build: make extra
+        dynamic_version: true

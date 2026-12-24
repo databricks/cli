@@ -1,0 +1,28 @@
+# sensitive_variable_references.go:126-141 (SensitiveVariables), select_target.go:102-106: a variable is sensitive before the merge when a
+# reference to it is in a sensitive field of the files. Here the secret's value refers to creds, so inlining creds into a target is an
+# error, with no value in the text.
+bundle:
+  name: inline-target-sensitive-in-files
+workspace:
+  host: https://acme.test
+variables:
+  creds:
+    type: complex
+    default:
+      TOKEN: not-a-real-token
+resources:
+  secrets:
+    token:
+      name: token
+      catalog_name: main
+      schema_name: default
+      value: ${var.creds.TOKEN}
+  clusters:
+    with_creds: ${var.creds}
+targets:
+  dev:
+    resources:
+      clusters:
+        with_creds:
+          custom_tags:
+            team: data

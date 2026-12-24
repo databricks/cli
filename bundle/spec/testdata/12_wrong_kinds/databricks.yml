@@ -1,0 +1,14 @@
+bundle:
+  name: kinds
+  mode: [development]
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name:
+        nested: map
+      max_concurrent_runs: [1, 2]
+targets:
+  dev:
+    mode: development

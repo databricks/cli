@@ -1,0 +1,37 @@
+# trampoline/python_dbr_warning.go: a task with a local library on a runtime below 13.1 is reported, by its new
+# cluster (job j) or by the job cluster it names (job k: any task with a local library, not only a wheel task), and
+# then the advice once.
+bundle:
+  name: python-wheel
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: j
+      tasks:
+        - task_key: t
+          python_wheel_task:
+            package_name: p
+            entry_point: e
+          new_cluster:
+            spark_version: 12.2.x-scala2.12
+            node_type_id: n
+            num_workers: 1
+          libraries:
+            - whl: ./dist/p-0.1-py3-none-any.whl
+    k:
+      name: k
+      job_clusters:
+        - job_cluster_key: main
+          new_cluster:
+            spark_version: 11.3.x-scala2.12
+            node_type_id: n
+            num_workers: 1
+      tasks:
+        - task_key: u
+          job_cluster_key: main
+          spark_python_task:
+            python_file: /Workspace/x.py
+          libraries:
+            - whl: ./dist/p-0.1-py3-none-any.whl

@@ -1,0 +1,73 @@
+# validate_secret_value_is_variable.go: the value of a secret is one variable reference, to a variable
+# without a default.
+bundle:
+  name: secrets
+workspace:
+  host: https://acme.test
+variables:
+  with_default:
+    default: plain
+  no_default:
+    description: set from outside
+resources:
+  secret_scopes:
+    sc:
+      name: sc
+targets:
+  literal:
+    resources:
+      secrets:
+        s:
+          scope: sc
+          key: k
+          value: plain-text
+  default:
+    resources:
+      secrets:
+        s:
+          scope: sc
+          key: k
+          value: ${var.with_default}
+  definition:
+    resources:
+      secrets:
+        s:
+          scope: sc
+          key: k
+          value: ${variables.with_default}
+  dotted_value:
+    resources:
+      secrets:
+        s:
+          scope: sc
+          key: k
+          value: ${variables.with_default.value}
+  number:
+    resources:
+      secrets:
+        s:
+          scope: sc
+          key: k
+          value: 5
+  ok:
+    resources:
+      secrets:
+        s:
+          scope: sc
+          key: k
+          value: ${var.no_default}
+  # validate_secret_value_is_variable.go:31-41: no value at all is "must be a string" too
+  missing:
+    resources:
+      secrets:
+        s:
+          scope: sc
+          key: k
+  map_value:
+    resources:
+      secrets:
+        s:
+          scope: sc
+          key: k
+          value:
+            a: b

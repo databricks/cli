@@ -1,0 +1,35 @@
+bundle:
+  name: run-as
+workspace:
+  host: https://acme.test
+run_as:
+  user_name: steve@example.com
+resources:
+  jobs:
+    plain:
+      name: plain
+    own:
+      name: own
+      run_as:
+        service_principal_name: 6a6ffa73-af58-4f47-94cd-bed9ffcc1234
+  pipelines:
+    p:
+      name: p
+      permissions:
+        - level: CAN_VIEW
+          user_name: runner@example.com
+targets:
+  me: {}
+  other:
+    run_as:
+      user_name: runner@example.com
+  group:
+    run_as:
+      group_name: runners
+    permissions:
+      - level: CAN_VIEW
+        group_name: runners
+  two:
+    run_as:
+      user_name: runner@example.com
+      group_name: runners

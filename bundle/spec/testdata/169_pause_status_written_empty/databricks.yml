@@ -1,0 +1,28 @@
+# A pause status written as "" is no value for its default (apply_presets.go:83-95 sets the preset on an empty
+# status): the schedule, the trigger, the continuous block and a triggers element get the preset of development
+# mode, PAUSED, from the default alone.
+bundle:
+  name: pause-status-written-empty
+  mode: development
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: j
+      schedule:
+        quartz_cron_expression: "0 0 * * * ?"
+        timezone_id: UTC
+        pause_status: ""
+      trigger:
+        pause_status: ""
+        periodic: {interval: 1, unit: DAYS}
+    k:
+      name: k
+      continuous:
+        pause_status: ""
+    t:
+      name: t
+      triggers:
+        - pause_status: ""
+          periodic: {interval: 1, unit: DAYS}

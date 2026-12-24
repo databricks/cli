@@ -1,0 +1,22 @@
+bundle:
+  name: pause
+workspace:
+  host: https://acme.test
+resources:
+  jobs:
+    j:
+      name: j
+      schedule:
+        quartz_cron_expression: "0 0 * * * ?"
+        timezone_id: UTC
+      continuous:
+        pause_status: UNPAUSED
+    k:
+      name: k
+      trigger:
+        periodic:
+          interval: 1
+          unit: DAYS
+targets:
+  dev:
+    mode: development

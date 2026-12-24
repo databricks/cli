@@ -1,0 +1,27 @@
+# What lint.py allows that its checks would report, one field per line: the check, two spaces, the field
+# (a path of gen_fields.json), two spaces, the reason. An entry that no longer applies is a finding.
+#
+# verbs: a field with more than one value verb (default, fill, rewrite, drop, managed).
+verbs  workspace.sync_mode  the default comes from the deprecated settings and development mode; the rewrite turns a written in-place outside the workspace into overwrite (apply_sync_mode.go)
+verbs  workspace.root_path  the default is the text "~/.bundle/..."; the rewrite writes "~" out and adds /Workspace, to a written root too
+verbs  workspace.file_path  the default is under the root; the rewrite adds /Workspace by the text as written, to a written path too
+verbs  workspace.artifact_path  the default is under the root; the rewrite adds /Workspace by the text as written, to a written path too
+verbs  workspace.resource_path  the default is under the root; the rewrite adds /Workspace by the text as written, to a written path too
+verbs  workspace.state_path  the default is under the root; the rewrite adds /Workspace by the text as written, to a written path too
+verbs  sync.paths  the default is ["."]; the rewrite makes every path, a written one too, relative to the sync root
+verbs  presets.name_prefix  development mode replaces a written "" too; the Go fix that makes it one rule is a separate change
+verbs  presets.jobs_max_concurrent_runs  development mode replaces a written 0 too; the Go fix that makes it one rule is a separate change
+verbs  presets.trigger_pause_status  a "" written in presets records (ForceSendFields), so the default does not see it and the rewrite gives PAUSED (testdata/63)
+verbs  resources.jobs.*.max_concurrent_runs  the preset replaces a written 0 too; the Go fix that makes it one rule is a separate change
+verbs  resources.jobs.*.name  the rewrite is the preset prefix of every type (resources.*.*.name); the default Untitled of a job applies without a prefix
+verbs  resources.feature_specs.*.name  the preset prefix of every type (resources.*.*.name, whose guard leaves this type out) and the UC capture
+verbs  resources.vector_search_indexes.*.name  the preset prefix of every type (resources.*.*.name, whose guard leaves this type out) and the UC capture
+verbs  resources.dashboards.*.parent_path  the default is the resource path; the rewrite adds /Workspace to a written path too (dashboard_fixups.go)
+verbs  resources.genie_spaces.*.parent_path  the default is the resource path; the rewrite adds /Workspace to a written path too (genie_space_fixups.go)
+verbs  resources.dashboards.*.serialized_dashboard  the default reads the file; the rewrite turns a map, a written one too, into its JSON text
+verbs  resources.genie_spaces.*.serialized_space  the default reads the file; the rewrite turns a map, a written one too, into its JSON text
+verbs  artifacts.*.path  the default is the bundle root; the rewrite makes a written path absolute (the local path rules)
+verbs  artifacts.*.files  the default names the wheels of a wheel artifact; the rewrite makes every source absolute and expands its pattern
+#
+# untagged: a managed field whose Go field has no readonly or internal tag.
+untagged  resources.job_runs.*.idempotency_token  the CLI sets it on each run-now request, outside config processing; Go rejects a written one with an error and does not tag the field

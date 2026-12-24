@@ -1,0 +1,83 @@
+# target_variable_overrides.go:56-119, select_target.go:54-60: a target that writes a list or a map onto a field whose value is one
+# whole reference to a complex variable merges into the variable's value, as into an inline value. One target per case: a list
+# (keyed by task_key), a map, a top-level field, ${variables.X.value}, a reference nested in the value, a default the target sets,
+# and the value of the variables file.
+bundle:
+  name: inline-target-values
+workspace:
+  host: https://acme.test
+variables:
+  tasks:
+    type: complex
+    default:
+      - task_key: a
+        notebook_task:
+          notebook_path: /a
+  cluster:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+      num_workers: 1
+      spark_conf: ${var.spark_conf}
+  spark_conf:
+    type: complex
+    default:
+      spark.speculation: "false"
+  perms:
+    type: complex
+    default:
+      - level: CAN_MANAGE
+        user_name: someone@example.com
+resources:
+  jobs:
+    j:
+      name: j
+      tasks: ${var.tasks}
+  clusters:
+    c: ${var.cluster}
+    v: ${variables.cluster.value}
+permissions: ${var.perms}
+targets:
+  list:
+    resources:
+      jobs:
+        j:
+          tasks:
+            - task_key: b
+              notebook_task:
+                notebook_path: /b
+  map:
+    resources:
+      clusters:
+        c:
+          num_workers: 4
+  permissions:
+    permissions:
+      - level: CAN_VIEW
+        group_name: viewers
+  value_form:
+    resources:
+      clusters:
+        v:
+          num_workers: 5
+  nested:
+    resources:
+      clusters:
+        c:
+          spark_conf:
+            spark.speculation: "true"
+  target_default:
+    variables:
+      cluster:
+        default:
+          spark_version: 16.4.x-scala2.12
+          num_workers: 8
+    resources:
+      clusters:
+        c:
+          num_workers: 5
+  from_file:
+    resources:
+      clusters:
+        c:
+          num_workers: 6

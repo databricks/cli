@@ -1,0 +1,55 @@
+# A resource key that holds "." or "[" is a warning under destroy, summary and unbind, and the bundle is processed.
+# Every rule reads such a key as one key: the name prefix, the defaults, the permissions, the paths of the
+# diagnostics (resources.jobs['a.b']), the definition count of the key, and the nodes of the pipeline dependencies.
+bundle:
+  name: key-path-syntax
+workspace:
+  host: https://acme.test
+permissions:
+  - level: CAN_VIEW
+    group_name: readers
+resources:
+  jobs:
+    a.b:
+      name: dotted
+      description: ""
+      tasks:
+        - task_key: x
+          notebook_task:
+            notebook_path: ./nb.py
+    a:
+      name: plain
+    c[0]:
+      name: bracket
+    it's:
+      name: quote
+  schemas:
+    s.x:
+      name: sch
+      catalog_name: main
+      grants:
+        - principal: readers
+          privileges: [USE_SCHEMA]
+    s:
+      name: sch2
+      catalog_name: main
+      grants:
+        - principal: readers
+          privileges: [USE_SCHEMA]
+  pipelines:
+    p.q:
+      name: dotted-pipeline
+      catalog: main
+      schema: ${resources.schemas.s.name}
+    p[x]:
+      name: bracket-pipeline
+      catalog: main
+      schema: ${resources.schemas.s.name}
+    p:
+      name: plain-pipeline
+      catalog: main
+      schema: sch
+targets:
+  dev:
+    mode: development
+  prod: {}
