@@ -487,7 +487,8 @@ func (h heredoc) ends(line string) bool {
 
 // parseHeredoc parses a heredoc operator such as <<EOF, <<-EOF, << 'EOF', <<\EOF or <<"END-1".
 // It returns the length of that text, the heredoc, and whether there was a delimiter word at
-// all: an empty quoted word ('' or "") is a heredoc that ends at the first empty line.
+// all: an empty quoted word, such as two single or double quotes, is a heredoc that ends at the
+// first empty line.
 func parseHeredoc(text string) (int, heredoc, bool) {
 	var h heredoc
 	i := 2
