@@ -65,6 +65,8 @@ func (s *FakeWorkspace) syncedDatabaseTableList(req Request) Response {
 	for _, table := range listChildren(s.SyncedDatabaseTables, "") {
 		name := table.DatabaseInstanceName
 		if name == "" {
+			// The API requires the instance except for a table in a registered database
+			// catalog, which belongs to that catalog's instance.
 			catalog, _, _ := strings.Cut(table.Name, ".")
 			name = s.DatabaseCatalogs[catalog].DatabaseInstanceName
 		}

@@ -1,9 +1,8 @@
-create_table_monitor
-$CLI data-quality create-monitor --json "$SCHEMA_MONITOR" > LOG.schema
 rm -f "$OUT_REQUESTS"
 
-trace $CLI data-quality list-monitor
-trace $CLI data-quality list-monitor --page-size 1 -o json
+# The API documents this command as unimplemented, so each call fails.
+trace musterr $CLI data-quality list-monitor
+trace musterr $CLI data-quality list-monitor --page-size 1 -o json
 trace musterr $CLI data-quality list-monitor --page-token bad
 
 title "Recorded requests"
