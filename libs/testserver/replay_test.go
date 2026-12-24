@@ -108,8 +108,8 @@ func deploySomeResources(t *testing.T, s *Server) *replayClient {
 
 	run := c.call("POST", "/api/2.2/jobs/run-now", `{"job_id": `+jobID+`}`)
 	c.call("GET", "/api/2.2/jobs/runs/get?run_id="+fmt.Sprint(run["run_id"]), "")
-	// More runs than a small Go map holds, as only a bigger one is iterated in random order: the
-	// list must still answer in the order the recording has.
+	// Ten runs, so that map order would almost surely differ between the recording and a replay:
+	// the list must still answer in the order the recording has.
 	for range 9 {
 		c.call("POST", "/api/2.2/jobs/run-now", `{"job_id": `+jobID+`}`)
 	}
@@ -271,8 +271,8 @@ func TestReplayPresignedUpload(t *testing.T) {
 }
 
 // TestReplayListsInMapOrder checks the lists that recorded workspaces sort and others answer in
-// map order. They hold more items than a small Go map, which is the size whose iteration order is
-// random.
+// map order. Ten items each make it near certain that map order would differ between the
+// recording and a replay.
 func TestReplayListsInMapOrder(t *testing.T) {
 	s := newReplayServer(t)
 	c := newReplayClient(t, s)
