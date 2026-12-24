@@ -59,6 +59,14 @@ func CrashedUpdate(v Variant) {
 	})
 }
 
+// CrashedDelete is CrashedCreate for a second deploy that deletes every resource.
+func CrashedDelete(v Variant) {
+	runCrashed(v, func(v Variant) {
+		// Every config names its bundle test-bundle-$UNIQUE_NAME.
+		writeConfig(v, fmt.Sprintf("bundle:\n  name: test-bundle-%s\n\nresources: {}\n", v.UniqueName()))
+	})
+}
+
 // runCrashed crashes the first deploy, or with second set, deploys the config, calls second to change
 // it and crashes the deploy of the changed config, whose cuts all replay the whole first deploy.
 func runCrashed(v Variant, second func(v Variant)) {
@@ -77,6 +85,9 @@ func runCrashed(v Variant, second func(v Variant)) {
 		deployAndNote(v, reference)
 		second(v)
 	}
+	// A cut after Finalize has the new state, without the resources the deploy deleted, so each cut
+	// starts from the first deploy's ids, which name what the backend still has.
+	firstIDs := maps.Clone(reference.ids)
 	timeline := recordTimeline(v, ws)
 
 	reference.noteIDs(v)
@@ -88,7 +99,7 @@ func runCrashed(v Variant, second func(v Variant)) {
 			if rule := v.ExcludedBy("SUBTEST=" + c.name); rule != "" {
 				t.Skipf("excluded by EnvMatrixExclude.%s", rule)
 			}
-			runAfterCrash(v.WithT(t), timeline.recording, c, reference)
+			runAfterCrash(v.WithT(t), timeline.recording, c, reference, firstIDs)
 		})
 	}
 
@@ -97,7 +108,7 @@ func runCrashed(v Variant, second func(v Variant)) {
 	restoreLocalFiles(v, timeline.endFiles)
 }
 
-func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *end) {
+func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *end, firstIDs map[string]string) {
 	t := v.T()
 	v.UseReplayedWorkspace(rec, c.requests)
 	restoreLocalFiles(v, c.files)
@@ -110,7 +121,7 @@ func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *e
 	stdout, stderr, err := v.RunCLI("bundle", "deploy", "--force-lock", "--auto-approve")
 	AssertNoPanicOrInternalError(t, stdout+stderr, err)
 	require.NoErrorf(t, err, "the deploy after the crash failed:\n%s%s", stdout, stderr)
-	got := newEnd()
+	got := &end{ids: maps.Clone(firstIDs)}
 	got.noteIDs(v)
 	VerifyNoDrift(v)
 	got.capture(v)
@@ -384,6 +395,10 @@ func readConfig(v Variant) string {
 	raw, err := os.ReadFile(configPath(v))
 	require.NoError(v.T(), err)
 	return string(raw)
+}
+
+func writeConfig(v Variant, config string) {
+	require.NoError(v.T(), os.WriteFile(configPath(v), []byte(config), 0o600))
 }
 
 func localFilesDir(v Variant) string {
