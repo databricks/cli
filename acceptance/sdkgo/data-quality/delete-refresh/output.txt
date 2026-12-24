@@ -1,7 +1,14 @@
 
->>> [CLI] data-quality delete-refresh table [UUID] 1
+=== A missing monitor
 
->>> musterr [CLI] data-quality delete-refresh table [UUID] 1
+>>> musterr [CLI] data-quality delete-refresh table "[UUID][0]" "1"
+Error: Resource dataquality.Monitor not found: table/[UUID][0]
+
+=== Delete the refresh on its own monitor
+
+>>> [CLI] data-quality delete-refresh table "[UUID][1]" "1"
+
+>>> musterr [CLI] data-quality delete-refresh table "[UUID][1]" "1"
 Error: Resource dataquality.Refresh not found: 1
 
 === Recorded requests
@@ -9,9 +16,13 @@ Error: Resource dataquality.Refresh not found: 1
 >>> print_requests.py --get //data-quality
 {
   "method": "DELETE",
-  "path": "/api/data-quality/v1/monitors/table/[UUID]/refreshes/1"
+  "path": "/api/data-quality/v1/monitors/table/[UUID][0]/refreshes/1"
 }
 {
   "method": "DELETE",
-  "path": "/api/data-quality/v1/monitors/table/[UUID]/refreshes/1"
+  "path": "/api/data-quality/v1/monitors/table/[UUID][1]/refreshes/1"
+}
+{
+  "method": "DELETE",
+  "path": "/api/data-quality/v1/monitors/table/[UUID][1]/refreshes/1"
 }

@@ -764,19 +764,6 @@ func ucDoesNotExist(errorCode, securable, name string) Response {
 		fmt.Sprintf("%s '%s' does not exist.", securable, name))
 }
 
-// pagedList wraps a page of items for APIs that use page_size and page_token.
-func pagedList[T any](req Request, items []T, field string) Response {
-	page, token, invalid := pageByOffset(req, items, "page_size")
-	if invalid != nil {
-		return *invalid
-	}
-	body := map[string]any{field: page}
-	if token != "" {
-		body["next_page_token"] = token
-	}
-	return Response{Body: body}
-}
-
 func MapList[K comparable, T any](w *FakeWorkspace, collection map[K]T, responseFieldName string) Response {
 	defer w.LockUnlock()()
 

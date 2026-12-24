@@ -1,5 +1,5 @@
 
->>> [CLI] database find-database-instance-by-uid --uid [UUID][0]
+>>> [CLI] database find-database-instance-by-uid --uid "[UUID][0]"
 {
   "capacity": "CU_1",
   "creation_time": "[TIMESTAMP]",
@@ -18,7 +18,8 @@
 
 === A missing instance
 
->>> musterr [CLI] database find-database-instance-by-uid --uid [UUID][1]
+>>> musterr [CLI] database find-database-instance-by-uid \
+    --uid [UUID][1]
 Error: Resource database.DatabaseInstance not found: [UUID][1]
 
 === Recorded requests

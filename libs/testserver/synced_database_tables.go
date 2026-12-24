@@ -72,5 +72,12 @@ func (s *FakeWorkspace) syncedDatabaseTableList(req Request) Response {
 			tables = append(tables, table)
 		}
 	}
-	return pagedList(req, tables, "synced_tables")
+	page, next, invalid := pageByOffset(req, tables, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: database.ListSyncedDatabaseTablesResponse{
+		SyncedTables:  page,
+		NextPageToken: next,
+	}}
 }

@@ -1,5 +1,6 @@
 
->>> [CLI] database create-database-table main.public.orders --database-instance-name orders --logical-database-name sales
+>>> [CLI] database create-database-table main.public.orders \
+    --database-instance-name orders --logical-database-name sales
 {
   "database_instance_name": "orders",
   "logical_database_name": "sales",
@@ -8,16 +9,17 @@
 
 === A duplicate table
 
->>> musterr [CLI] database create-database-table --json {
+>>> musterr [CLI] database create-database-table --json '{
   "name": "main.public.orders",
   "database_instance_name": "orders",
   "logical_database_name": "sales"
-}
+}'
 Error: Database table already exists: main.public.orders
 
 === A table without its logical database
 
->>> musterr [CLI] database create-database-table main.public.items --database-instance-name orders
+>>> musterr [CLI] database create-database-table main.public.items \
+    --database-instance-name orders
 Error: Provide a three-part table name, instance and logical database.
 
 === Recorded requests

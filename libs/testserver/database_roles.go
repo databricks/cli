@@ -38,9 +38,13 @@ func (s *FakeWorkspace) databaseRoleCreate(req Request) Response {
 func (s *FakeWorkspace) databaseRoleGet(req Request) Response {
 	defer s.LockUnlock()()
 
-	role, ok := s.databaseRoles[req.Vars["instance_name"]][req.Vars["name"]]
+	instance, name := req.Vars["instance_name"], req.Vars["name"]
+	if _, ok := s.DatabaseInstances[instance]; !ok {
+		return resourceNotFound[database.DatabaseInstance](instance)
+	}
+	role, ok := s.databaseRoles[instance][name]
 	if !ok {
-		return resourceNotFound[database.DatabaseInstanceRole](req.Vars["name"])
+		return resourceNotFound[database.DatabaseInstanceRole](name)
 	}
 	return Response{Body: role}
 }
@@ -53,7 +57,14 @@ func (s *FakeWorkspace) databaseRoleList(req Request) Response {
 		return resourceNotFound[database.DatabaseInstance](instance)
 	}
 	roles := listChildren(s.databaseRoles[instance], "")
-	return pagedList(req, roles, "database_instance_roles")
+	page, next, invalid := pageByOffset(req, roles, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: database.ListDatabaseInstanceRolesResponse{
+		DatabaseInstanceRoles: page,
+		NextPageToken:         next,
+	}}
 }
 
 func (s *FakeWorkspace) databaseRoleDelete(req Request) Response {

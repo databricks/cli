@@ -1,5 +1,5 @@
 
->>> [CLI] data-quality create-refresh table [UUID][0]
+>>> [CLI] data-quality create-refresh table "[UUID][0]"
 {
   "object_id": "[UUID][0]",
   "object_type": "table",
@@ -11,7 +11,8 @@
 
 === The body names a different object
 
->>> [CLI] data-quality create-refresh table [UUID][0] --json {"object_type": "schema", "object_id": "[UUID][1]"}
+>>> [CLI] data-quality create-refresh table "[UUID][0]" \
+    --json '{"object_type": "schema", "object_id": "'[UUID][1]'"}'
 {
   "object_id": "[UUID][0]",
   "object_type": "table",
@@ -23,12 +24,12 @@
 
 === A table without a monitor
 
->>> musterr [CLI] data-quality create-refresh table [UUID][1]
+>>> musterr [CLI] data-quality create-refresh table "[UUID][1]"
 Error: Resource dataquality.Monitor not found: table/[UUID][1]
 
 === Only table monitors support refreshes
 
->>> musterr [CLI] data-quality create-refresh schema [UUID][1]
+>>> musterr [CLI] data-quality create-refresh schema "[UUID][1]"
 Error: Only table monitors support refreshes.
 
 === Recorded requests

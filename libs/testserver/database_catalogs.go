@@ -122,5 +122,12 @@ func (s *FakeWorkspace) databaseCatalogList(req Request) Response {
 			catalogs = append(catalogs, item)
 		}
 	}
-	return pagedList(req, catalogs, "database_catalogs")
+	page, next, invalid := pageByOffset(req, catalogs, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: database.ListDatabaseCatalogsResponse{
+		DatabaseCatalogs: page,
+		NextPageToken:    next,
+	}}
 }

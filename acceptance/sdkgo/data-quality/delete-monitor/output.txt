@@ -1,7 +1,7 @@
 
->>> [CLI] data-quality delete-monitor table [UUID]
+>>> [CLI] data-quality delete-monitor table "[UUID]"
 
->>> musterr [CLI] data-quality delete-monitor table [UUID]
+>>> musterr [CLI] data-quality delete-monitor table "[UUID]"
 Error: Not Found
 
 === Recorded requests

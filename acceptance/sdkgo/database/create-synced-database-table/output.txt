@@ -1,5 +1,5 @@
 
->>> [CLI] database create-synced-database-table --json {
+>>> [CLI] database create-synced-database-table --json "{
   "name": "main.public.items",
   "database_instance_name": "orders",
   "logical_database_name": "sales",
@@ -8,7 +8,7 @@
     "primary_key_columns": ["id"],
     "scheduling_policy": "TRIGGERED"
   }
-}
+}"
 {
   "database_instance_name": "orders",
   "logical_database_name": "sales",
@@ -24,7 +24,8 @@
 
 === A missing database instance
 
->>> musterr [CLI] database create-synced-database-table main.public.orders --database-instance-name missing --logical-database-name sales
+>>> musterr [CLI] database create-synced-database-table main.public.orders \
+    --database-instance-name missing --logical-database-name sales
 Error: database instance with name 'missing' not found
 
 === Recorded requests

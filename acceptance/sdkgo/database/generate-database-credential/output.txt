@@ -1,8 +1,8 @@
 
->>> [CLI] database generate-database-credential --json {
+>>> [CLI] database generate-database-credential --json '{
   "request_id": "[UUID][0]",
   "instance_names": ["orders"]
-}
+}'
 {
   "expiration_time": "[TIMESTAMP]",
   "token": "fake-[UUID][1]"
@@ -10,13 +10,13 @@
 
 === A read-only claim on a registered table
 
->>> [CLI] database generate-database-credential --json {
+>>> [CLI] database generate-database-credential --json '{
   "request_id": "[UUID][2]",
   "claims": [{
     "permission_set": "READ_ONLY",
     "resources": [{"table_name": "main.public.orders"}]
   }]
-}
+}'
 {
   "expiration_time": "[TIMESTAMP]",
   "token": "fake-[UUID][3]"
@@ -24,10 +24,10 @@
 
 === One of the requested instances is missing
 
->>> musterr [CLI] database generate-database-credential --json {
+>>> musterr [CLI] database generate-database-credential --json '{
   "request_id": "[UUID][4]",
   "instance_names": ["orders", "missing"]
-}
+}'
 Error: Resource database.DatabaseInstance not found: missing
 
 === A request without instances or claims
@@ -37,7 +37,8 @@ Error: At least one instance name or claim is required.
 
 === The SDK supplies a request ID
 
->>> [CLI] database generate-database-credential --json {"instance_names": ["orders"]}
+>>> [CLI] database generate-database-credential \
+    --json '{"instance_names": ["orders"]}'
 {
   "expiration_time": "[TIMESTAMP]",
   "token": "fake-[UUID][5]"

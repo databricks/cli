@@ -4,7 +4,10 @@ rm -f "$OUT_REQUESTS"
 
 trace $CLI data-quality get-refresh table "$TABLE_ID" "$REFRESH_ID"
 
-title "The refresh belongs to a different monitor"
+title "A missing refresh on an existing monitor"
+trace musterr $CLI data-quality get-refresh table "$TABLE_ID" 999
+
+title "A missing monitor"
 trace musterr $CLI data-quality get-refresh table "$SCHEMA_ID" "$REFRESH_ID"
 
 title "Recorded requests"

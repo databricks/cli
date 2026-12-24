@@ -80,6 +80,20 @@ func setDataProfilingOutputs(config *dataquality.DataProfilingConfig, version in
 	}
 }
 
+func dataQualityMonitorList(req Request) any {
+	defer req.Workspace.LockUnlock()()
+
+	items := listChildren(req.Workspace.DataQualityMonitors, "")
+	page, next, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return dataquality.ListMonitorResponse{
+		Monitors:      page,
+		NextPageToken: next,
+	}
+}
+
 func monitorKey(req Request) string {
 	return dataQualityMonitorKey(req.Vars["object_type"], req.Vars["object_id"])
 }

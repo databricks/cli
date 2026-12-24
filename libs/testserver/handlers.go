@@ -907,11 +907,7 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.DataQualityMonitorCreate(req)
 	})
 
-	server.Handle("GET", monitors, func(req Request) any {
-		defer req.Workspace.LockUnlock()()
-		items := listChildren(req.Workspace.DataQualityMonitors, "")
-		return pagedList(req, items, "monitors")
-	})
+	server.Handle("GET", monitors, dataQualityMonitorList)
 
 	server.Handle("GET", monitor, func(req Request) any {
 		return MapGet(req.Workspace, req.Workspace.DataQualityMonitors, monitorKey(req))
