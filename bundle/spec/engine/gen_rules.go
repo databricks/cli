@@ -2785,7 +2785,9 @@ func (s *state) rule_resources_jobs_x_max_concurrent_runs(k0 rt.Opt[string], ck0
 	if !s.getResourcesJobsMaxConcurrentRunsIn3(ck0, mk0).Ok {
 		s.setDResourcesJobsMaxConcurrentRunsIn3(ck0, mk0, rt.FirstNonzero(s.getPresetsJobsMaxConcurrentRuns(), rt.Some(int64(1))))
 	}
-	s.setResourcesJobsMaxConcurrentRunsIn3(ck0, mk0, rt.FirstNonzero(s.getResourcesJobsMaxConcurrentRunsIn3(ck0, mk0), s.getPresetsJobsMaxConcurrentRuns(), rt.Some(int64(0))))
+	if !s.metaResourcesJobsMaxConcurrentRunsIn3(ck0, mk0).hasRef() {
+		s.setResourcesJobsMaxConcurrentRunsIn3(ck0, mk0, rt.FirstNonzero(s.getResourcesJobsMaxConcurrentRunsIn3(ck0, mk0), s.getPresetsJobsMaxConcurrentRuns(), rt.Some(int64(0))))
+	}
 }
 
 func (s *state) rule_resources_jobs_x_queue(k0 rt.Opt[string], ck0 *resources.Job, mk0 *JobMeta) {
@@ -48970,6 +48972,15 @@ func (s *state) setResourcesJobsMaxConcurrentRunsIn3(ac *resources.Job, am *JobM
 		c0.JobSettings.MaxConcurrentRuns = 0
 		fm.setPres(Absent)
 	}
+}
+
+func (s *state) metaResourcesJobsMaxConcurrentRunsIn3(ac *resources.Job, am *JobMeta) FieldMeta {
+	c0, m0 := ac, am
+	if c0 == nil || m0 == nil {
+		return FieldMeta{}
+	}
+	_ = c0
+	return m0.F[fJob_MaxConcurrentRuns]
 }
 
 func (s *state) writtenResourcesJobsQueueIn3(ac *resources.Job, am *JobMeta) int64 {

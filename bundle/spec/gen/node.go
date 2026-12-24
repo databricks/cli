@@ -387,6 +387,16 @@ func (c *compiler) compileRule(sc *scope, r dspec.Result) (out string, err error
 		c.inputSet = r.Rule.Kind == "input"
 		set := c.setStmt(sc, v)
 		c.inputSet = false
+		if p := sc.this.path; r.Rule.Kind == "rewrite" && g == "" && p != nil && p.leaf != nil && (p.leaf.Kind == KInt || p.leaf.Kind == KBool || p.leaf.Kind == KFloat) {
+			// A rewrite does not apply to a field of a type other than string whose value is still one
+			// whole reference (spec §0): the typed field holds a zero there. A guarded rewrite tests the
+			// value it reads; one without a guard is skipped by the meta of the field.
+			meta, err := c.fieldMetaOf(p)
+			if err != nil {
+				return "", err
+			}
+			set = fmt.Sprintf("if !s.%s(%s).hasRef() {\n%s}\n", meta, strings.Join(p.keyArgs(), ", "), indent(set))
+		}
 		return head + wrap(set+c.resolveStmt(sc)), nil
 	case "default":
 		e, err := dspec.ParseExpr(body, c.known)
