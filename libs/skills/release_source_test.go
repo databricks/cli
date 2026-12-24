@@ -432,7 +432,7 @@ func failWith(fail *atomic.Pointer[http.HandlerFunc], h http.HandlerFunc) { fail
 func TestChainWithWarmCacheRetriesA503OnceWithinTheBudget(t *testing.T) {
 	// Real pauses of 1s and 2s. Once the server has answered, the budget leaves room for the first
 	// with a wide margin for a stalled runner, and never for the second.
-	setLiveBudget(t, liveFirstAnswerWait, 2500*time.Millisecond)
+	setLiveBudget(t, 900*time.Millisecond, 2500*time.Millisecond)
 	c, manifestRequests, fail := warmChain(t)
 	failWith(fail, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) })
 
