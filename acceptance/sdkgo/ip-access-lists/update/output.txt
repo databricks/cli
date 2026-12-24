@@ -1,5 +1,5 @@
 
->>> [CLI] ip-access-lists update [UUID] --label remote --list-type BLOCK
+>>> [CLI] ip-access-lists update "[UUID]" --label remote --list-type BLOCK
 {
   "label": "remote",
   "list_type": "BLOCK",
@@ -11,7 +11,8 @@
   ]
 }
 
->>> [CLI] ip-access-lists update [UUID] --json {"enabled":false,"ip_addresses":["203.0.113.7"]}
+>>> [CLI] ip-access-lists update "[UUID]" --json \
+    '{"enabled":false,"ip_addresses":["203.0.113.7"]}'
 {
   "label": "remote",
   "list_type": "BLOCK",
@@ -22,7 +23,7 @@
   ]
 }
 
->>> musterr [CLI] ip-access-lists update [UUID] --json {"ip_addresses":["bad-ip"]}
+>>> musterr [CLI] ip-access-lists update "[UUID]" --json '{"ip_addresses":["bad-ip"]}'
 Error: Invalid IP address or CIDR: bad-ip
 
 === Recorded requests

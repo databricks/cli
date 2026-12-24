@@ -1,5 +1,5 @@
 
->>> [CLI] token-management get [UUID]
+>>> [CLI] token-management get "[UUID]"
 {
   "token_info": {
     "autoscope_state": "AUTOSCOPE_STATE_DISABLED",
@@ -14,7 +14,7 @@
   }
 }
 
->>> musterr [CLI] token-management get [MISSING_ID]
+>>> musterr [CLI] token-management get "[MISSING_ID]"
 Error: Token not found.
 
 === Recorded requests

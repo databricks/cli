@@ -14,11 +14,11 @@
   }
 }
 
->>> [CLI] ip-access-lists create --json {
+>>> [CLI] ip-access-lists create --json '{
     "label":"blocked",
     "list_type":"BLOCK",
     "ip_addresses":["192.0.2.0/24","198.51.100.7"]
-}
+}'
 {
   "ip_access_list": {
     "address_count": 2,
@@ -37,7 +37,7 @@
   }
 }
 
->>> musterr [CLI] ip-access-lists create  BLOCK
+>>> musterr [CLI] ip-access-lists create "" BLOCK
 Error: Label cannot be empty.
 
 === Recorded requests

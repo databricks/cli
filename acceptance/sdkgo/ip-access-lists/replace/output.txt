@@ -1,5 +1,5 @@
 
->>> [CLI] ip-access-lists replace [UUID] remote BLOCK false
+>>> [CLI] ip-access-lists replace "[UUID]" remote BLOCK false
 {
   "label": "remote",
   "list_type": "BLOCK",
@@ -7,12 +7,12 @@
   "address_count": 0
 }
 
->>> [CLI] ip-access-lists replace [UUID] --json {
+>>> [CLI] ip-access-lists replace "[UUID]" --json '{
     "label":"campus",
     "list_type":"ALLOW",
     "enabled":true,
     "ip_addresses":["203.0.113.1"]
-}
+}'
 {
   "label": "campus",
   "list_type": "ALLOW",
@@ -23,7 +23,7 @@
   ]
 }
 
->>> musterr [CLI] ip-access-lists replace [MISSING_ID] office ALLOW true
+>>> musterr [CLI] ip-access-lists replace "[MISSING_ID]" office ALLOW true
 Error: IP access list [MISSING_ID] does not exist.
 
 === Recorded requests

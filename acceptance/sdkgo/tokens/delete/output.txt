@@ -1,7 +1,7 @@
 
->>> [CLI] tokens delete [UUID]
+>>> [CLI] tokens delete "[UUID]"
 
->>> musterr [CLI] tokens delete --json {"token_id":"[UUID]"}
+>>> musterr [CLI] tokens delete --json "{\"token_id\":\"[UUID]\"}"
 Error: Token not found.
 
 === Recorded requests

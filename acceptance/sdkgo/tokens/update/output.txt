@@ -1,8 +1,8 @@
 
->>> [CLI] tokens update [UUID] --json {
+>>> [CLI] tokens update "[UUID]" --json '{
     "token":{"comment":"renamed","scopes":["jobs"]},
     "update_mask":"comment,scopes"
-}
+}'
 {}
 {
   "comment": "renamed",
@@ -11,10 +11,12 @@
   ]
 }
 
->>> musterr [CLI] tokens update [MISSING_ID] --json {"token":{"comment":"missing"},"update_mask":"comment"}
+>>> musterr [CLI] tokens update "[MISSING_ID]" --json \
+    '{"token":{"comment":"missing"},"update_mask":"comment"}'
 Error: Token not found.
 
->>> musterr [CLI] tokens update [UUID] --json {"token":{"expiry_time":0},"update_mask":"expiry_time"}
+>>> musterr [CLI] tokens update "[UUID]" --json \
+    '{"token":{"expiry_time":0},"update_mask":"expiry_time"}'
 Error: Cannot update token field: expiry_time
 
 === Recorded requests

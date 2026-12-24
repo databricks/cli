@@ -1,8 +1,8 @@
 
->>> [CLI] token-management update-token-management [UUID] --json {
+>>> [CLI] token-management update-token-management "[UUID]" --json '{
     "token":{"comment":"renamed","scopes":["jobs"]},
     "update_mask":"comment"
-}
+}'
 {
   "autoscope_state": "AUTOSCOPE_STATE_RUNNING",
   "comment": "renamed",
@@ -17,7 +17,8 @@
 
 === Clearing selected scopes restores autoscoping
 
->>> [CLI] token-management update-token-management [UUID] --json {"token":{"scopes":["jobs"]},"update_mask":"scopes"}
+>>> [CLI] token-management update-token-management "[UUID]" --json \
+    '{"token":{"scopes":["jobs"]},"update_mask":"scopes"}'
 {
   "autoscope_state": "AUTOSCOPE_STATE_USER_SELECTED",
   "comment": "renamed",
@@ -36,7 +37,8 @@
   "workspace_id": [WORKSPACE_ID]
 }
 
->>> [CLI] token-management update-token-management [UUID] --json {"token":{"scopes":[]},"update_mask":"scopes"}
+>>> [CLI] token-management update-token-management "[UUID]" --json \
+    '{"token":{"scopes":[]},"update_mask":"scopes"}'
 {
   "autoscope_state": "AUTOSCOPE_STATE_RUNNING",
   "comment": "renamed",
@@ -54,7 +56,8 @@
 
 === Opting out persists across scope changes
 
->>> [CLI] token-management update-token-management [UUID] --json {"disable_autoscoping":true}
+>>> [CLI] token-management update-token-management "[UUID]" \
+    --json '{"disable_autoscoping":true}'
 {
   "autoscope_state": "AUTOSCOPE_STATE_DISABLED",
   "comment": "renamed",
@@ -71,14 +74,15 @@
   "autoscope_state": "AUTOSCOPE_STATE_DISABLED"
 }
 
->>> musterr [CLI] token-management update-token-management [UUID] --json {
+>>> musterr [CLI] token-management update-token-management "[UUID]" --json '{
     "token":{"comment":"ignored"},
     "update_mask":"comment",
     "disable_autoscoping":false
-}
+}'
 Error: Cannot re-enable autoscoping on this token.
 
->>> [CLI] token-management update-token-management [UUID] --json {"token":{"scopes":["clusters"]},"update_mask":"scopes","disable_autoscoping":true}
+>>> [CLI] token-management update-token-management "[UUID]" --json \
+    '{"token":{"scopes":["clusters"]},"update_mask":"scopes","disable_autoscoping":true}'
 {
   "autoscope_state": "AUTOSCOPE_STATE_USER_SELECTED",
   "comment": "renamed",
@@ -98,7 +102,8 @@ Error: Cannot re-enable autoscoping on this token.
   "workspace_id": [WORKSPACE_ID]
 }
 
->>> [CLI] token-management update-token-management [UUID] --json {"token":{"scopes":[]},"update_mask":"scopes","disable_autoscoping":false}
+>>> [CLI] token-management update-token-management "[UUID]" --json \
+    '{"token":{"scopes":[]},"update_mask":"scopes","disable_autoscoping":false}'
 {
   "autoscope_state": "AUTOSCOPE_STATE_DISABLED",
   "comment": "renamed",
@@ -115,7 +120,8 @@ Error: Cannot re-enable autoscoping on this token.
   "autoscope_state": "AUTOSCOPE_STATE_DISABLED"
 }
 
->>> musterr [CLI] token-management update-token-management [MISSING_ID] --json {"token":{"comment":"missing"},"update_mask":"comment"}
+>>> musterr [CLI] token-management update-token-management "[MISSING_ID]" --json \
+    '{"token":{"comment":"missing"},"update_mask":"comment"}'
 Error: Token not found.
 
 === Recorded requests

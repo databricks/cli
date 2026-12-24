@@ -1,7 +1,7 @@
 
->>> [CLI] ip-access-lists delete [UUID]
+>>> [CLI] ip-access-lists delete "[UUID]"
 
->>> musterr [CLI] ip-access-lists delete [UUID]
+>>> musterr [CLI] ip-access-lists delete "[UUID]"
 Error: IP access list [UUID] does not exist.
 
 === Recorded requests

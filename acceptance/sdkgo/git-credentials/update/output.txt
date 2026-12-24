@@ -9,7 +9,7 @@
   }
 ]
 
->>> [CLI] git-credentials update [CREDENTIAL_ID] gitHub --name renamed --is-default-for-provider
+>>> [CLI] git-credentials update "[CREDENTIAL_ID]" gitHub --name renamed --is-default-for-provider
 [
   {
     "name": "renamed",
@@ -21,17 +21,19 @@
   }
 ]
 
->>> [CLI] git-credentials update [CREDENTIAL_ID] --json {"git_provider":"github","git_username":"editor","personal_access_token":"other"}
+>>> [CLI] git-credentials update "[CREDENTIAL_ID]" --json \
+    '{"git_provider":"github","git_username":"editor","personal_access_token":"other"}'
 {
   "name": "renamed",
   "git_username": "editor",
   "git_email": "dev@example.test"
 }
 
->>> musterr [CLI] git-credentials update [CREDENTIAL_ID] gitLab
+>>> musterr [CLI] git-credentials update "[CREDENTIAL_ID]" gitLab
 Error: Cannot change the Git provider.
 
->>> musterr [CLI] git-credentials update [CREDENTIAL_ID] --json {"git_provider":"gitHub","is_default_for_provider":false}
+>>> musterr [CLI] git-credentials update "[CREDENTIAL_ID]" --json \
+    '{"git_provider":"gitHub","is_default_for_provider":false}'
 Error: Make another credential the default instead.
 
 === Recorded requests

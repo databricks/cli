@@ -1,5 +1,5 @@
 
->>> [CLI] ip-access-lists get [UUID]
+>>> [CLI] ip-access-lists get "[UUID]"
 {
   "ip_access_list": {
     "address_count": 2,
@@ -18,7 +18,7 @@
   }
 }
 
->>> musterr [CLI] ip-access-lists get [MISSING_ID]
+>>> musterr [CLI] ip-access-lists get "[MISSING_ID]"
 Error: IP access list [MISSING_ID] does not exist.
 
 === Recorded requests

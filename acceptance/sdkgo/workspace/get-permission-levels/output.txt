@@ -1,5 +1,5 @@
 
->>> [CLI] workspace get-permission-levels directories [DIRECTORY_ID]
+>>> [CLI] workspace get-permission-levels directories "[DIRECTORY_ID]"
 {
   "permission_levels": [
     {
