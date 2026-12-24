@@ -3,6 +3,7 @@ package resourcemutator
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -44,10 +45,10 @@ func addManageForCurrentUser(scope *resources.SecretScope, currentUser *iam.User
 }
 
 // If a principal has multiple permissions configured, only retain the highest level.
-// MANAGE > WRITE > READ.
-func collapsePermissions(scope *resources.SecretScope) error {
-	// Map to track the highest permission for each principal
-	principalPermissions := make(map[string]resources.SecretScopePermission)
+// MANAGE > WRITE > READ. It returns, for each permission it keeps, the index it had.
+func collapsePermissions(scope *resources.SecretScope) ([]int, error) {
+	// The index of the highest permission for each principal
+	principalPermissions := make(map[string]int)
 
 	// Define permission hierarchy
 	permissionRank := map[resources.SecretScopePermissionLevel]int{
@@ -57,10 +58,10 @@ func collapsePermissions(scope *resources.SecretScope) error {
 	}
 
 	// Process all permissions and keep the highest level for each principal
-	for _, perm := range scope.Permissions {
+	for i, perm := range scope.Permissions {
 		// Validate permission level
 		if _, ok := permissionRank[perm.Level]; !ok {
-			return fmt.Errorf("unknown permission level %q for secret scope", perm.Level)
+			return nil, fmt.Errorf("unknown permission level %q for secret scope", perm.Level)
 		}
 
 		// Add a prefix to retain the original principal type. In practice collisions here should
@@ -73,23 +74,21 @@ func collapsePermissions(scope *resources.SecretScope) error {
 		} else if perm.ServicePrincipalName != "" {
 			principal = "sp:" + perm.ServicePrincipalName
 		} else {
-			return fmt.Errorf("missing principal in permissions for secret scope %q", scope.Name)
+			return nil, fmt.Errorf("missing principal in permissions for secret scope %q", scope.Name)
 		}
 
 		existing, exists := principalPermissions[principal]
-		if !exists || permissionRank[perm.Level] > permissionRank[existing.Level] {
-			principalPermissions[principal] = perm
+		if !exists || permissionRank[perm.Level] > permissionRank[scope.Permissions[existing].Level] {
+			principalPermissions[principal] = i
 		}
 	}
 
 	// Rebuild the permissions list with deduplicated entries
-	newPermissions := make([]resources.SecretScopePermission, 0, len(principalPermissions))
-	for _, perm := range principalPermissions {
-		newPermissions = append(newPermissions, perm)
-	}
+	kept := slices.Collect(maps.Values(principalPermissions))
 
 	// Sort to convert the map back to a list with a deterministic order.
-	slices.SortFunc(newPermissions, func(a, b resources.SecretScopePermission) int {
+	slices.SortFunc(kept, func(i, j int) int {
+		a, b := scope.Permissions[i], scope.Permissions[j]
 		var principalA string
 		switch {
 		case a.UserName != "":
@@ -113,8 +112,12 @@ func collapsePermissions(scope *resources.SecretScope) error {
 		return strings.Compare(principalA, principalB)
 	})
 
+	newPermissions := make([]resources.SecretScopePermission, len(kept))
+	for i, k := range kept {
+		newPermissions[i] = scope.Permissions[k]
+	}
 	scope.Permissions = newPermissions
-	return nil
+	return kept, nil
 }
 
 func (m *secretScopeFixups) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
@@ -138,7 +141,7 @@ func (m *secretScopeFixups) Apply(ctx context.Context, b *bundle.Bundle) diag.Di
 		currentUser := b.Config.Workspace.CurrentUser.User
 
 		addManageForCurrentUser(scope, currentUser)
-		err := collapsePermissions(scope)
+		kept, err := collapsePermissions(scope)
 		if err != nil {
 			return diag.Diagnostics{
 				{
@@ -150,6 +153,12 @@ func (m *secretScopeFixups) Apply(ctx context.Context, b *bundle.Bundle) diag.Di
 				},
 			}
 		}
+		// Keep the locations of each kept entry; the deployer's added MANAGE has none.
+		sources := make([][]int, len(kept))
+		for i, k := range kept {
+			sources[i] = []int{k}
+		}
+		b.Config.UpdateSequence(structpath.NewPath(nil, "resources", "secret_scopes", key, "permissions"), sources)
 	}
 
 	return nil
