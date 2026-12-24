@@ -1,11 +1,13 @@
 package direct
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -120,16 +122,45 @@ resources:
 	assert.Equal(t, "resources.jobs.by_id.name", found[0].Path.String())
 }
 
-// Deploy adds the immutable-folder snapshot to the config only after the check.
-func TestFindMissingReferenceTargetsSkipsInternalResources(t *testing.T) {
+// A secret scope ACL's principal is a reference its adapter registers under a state path the config
+// does not have; each config value that holds it gets its own location.
+func TestFindMissingReferenceTargetsSecretScopeACLs(t *testing.T) {
 	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
 resources:
-  jobs:
-    a: {name: "${resources.internal_immutable_snapshots.immutable.full_path}"}
+  secret_scopes:
+    s:
+      name: s
+      permissions:
+        - {level: READ, user_name: "${resources.jobs.gone.name}"}
+        - {level: READ, group_name: "${resources.jobs.gone.name}"}
+        - {level: READ, service_principal_name: "${resources.jobs.gone.name}"}
 `))
 	require.Empty(t, diags)
 
 	found, err := FindMissingReferenceTargets(root, PlanOffline(t.Context(), root, nil))
 	require.NoError(t, err)
-	assert.Empty(t, found)
+	var got []string
+	for _, f := range found {
+		got = append(got, f.Path.String())
+		assert.NotEmpty(t, f.Value.Locations(), f.Path.String())
+	}
+	assert.Equal(t, []string{
+		"resources.secret_scopes.s.permissions[0].user_name",
+		"resources.secret_scopes.s.permissions[1].group_name",
+		"resources.secret_scopes.s.permissions[2].service_principal_name",
+	}, got)
+}
+
+func TestComparePaths(t *testing.T) {
+	paths := []string{"a.tasks[10].x", "a.tasks[2].x", "a.name", "a.tasks[2]"}
+	parsed := make([]dyn.Path, len(paths))
+	for i, p := range paths {
+		parsed[i] = dyn.MustPathFromString(p)
+	}
+	slices.SortFunc(parsed, comparePaths)
+	var got []string
+	for _, p := range parsed {
+		got = append(got, p.String())
+	}
+	assert.Equal(t, []string{"a.name", "a.tasks[2]", "a.tasks[2].x", "a.tasks[10].x"}, got)
 }

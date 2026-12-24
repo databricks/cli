@@ -2,10 +2,12 @@ package validate
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/direct/dstate"
@@ -83,25 +85,31 @@ func (m *planReferences) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 		diags = append(diags, d...)
 	}
 
-	// The plan does not see the references the wrapper moves, so they neither fail it nor make the
-	// id references fail it.
-	if beforeWheelWrapper {
-		missing = slices.DeleteFunc(missing, func(f direct.MissingReferenceTarget) bool {
-			return len(f.Path) > 0 && isInWheelTask(f.Path) && mayBeWrapped(b, f.Path)
-		})
-	}
-	failsPlan := slices.ContainsFunc(missing, direct.MissingReferenceTarget.FailsPlan)
+	missing = slices.DeleteFunc(missing, func(f direct.MissingReferenceTarget) bool {
+		// The plan does not see the references the wrapper moves, so they neither fail it nor
+		// make the id references fail it.
+		if beforeWheelWrapper && len(f.Path) > 0 && isInWheelTask(f.Path) && mayBeWrapped(b, f.Path) {
+			return true
+		}
+		// Deploy adds the immutable-folder snapshot to the config after this check.
+		return f.Target == resources.SnapshotKey && b.IsImmutableFolder()
+	})
+	severity := diag.Error
 	switch {
-	case !failsPlan:
+	case !slices.ContainsFunc(missing, direct.MissingReferenceTarget.FailsPlan):
 		missing = referencesToDeletedAfterSelect(ctx, b, plan, missing)
 	case !m.afterBuild && !slices.ContainsFunc(missing, func(f direct.MissingReferenceTarget) bool { return !f.ID }):
-		// Validate plans without the state, so a resource removed from the config but still in the
-		// state looks undefined. Only id references to it would be left: the plan accepts those,
-		// and a deploy with a --select that leaves them out succeeds, so leave them to the plan.
-		missing = nil
+		// Validate plans without the state, so it cannot tell a resource that was never defined,
+		// which every plan rejects, from one removed from the config but still deployed, whose id
+		// references a deploy with a --select that leaves them out accepts. Warn about both.
+		severity = diag.Warning
 	}
 	for _, f := range missing {
-		d := diag.Errorf("%s", f.Err)
+		summary := f.Err.Error()
+		if severity == diag.Warning {
+			summary += fmt.Sprintf("; plan and deploy fail on it unless %s is still deployed and --select leaves %s out", f.Target, f.Node)
+		}
+		d := diag.Diagnostics{{Severity: severity, Summary: summary}}
 		if len(f.Path) > 0 {
 			d[0].Locations = f.Value.Locations()
 			d[0].Paths = dyn.ToStructPaths(f.Path)

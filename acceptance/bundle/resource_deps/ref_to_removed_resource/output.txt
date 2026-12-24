@@ -92,16 +92,20 @@ Error: cannot plan resources.jobs.foo: ${resources.jobs.bar.id} refers to resour
   in databricks.yml:11:21
 
 
-=== Validate, which reads no state, leaves the id reference to the deploy; selecting an unrelated resource still works
+=== Validate, which reads no state, warns about the id reference; selecting an unrelated resource still works
 
 >>> [CLI] bundle validate
+Warning: cannot plan resources.jobs.foo: ${resources.jobs.bar.id} refers to resources.jobs.bar, which is not defined in the bundle configuration; plan and deploy fail on it unless resources.jobs.bar is still deployed and --select leaves resources.jobs.foo out
+  at resources.jobs.foo.tasks[0].run_job_task.job_id
+  in databricks.yml:11:21
+
 Name: test-bundle
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Validation OK!
+Found 1 warning
 
 >>> [CLI] bundle plan --select jobs.keep
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged, 3 not selected
