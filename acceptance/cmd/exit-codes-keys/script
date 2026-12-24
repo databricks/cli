@@ -127,6 +127,10 @@ trace musterr $CLI pipelines generate --existing-pipeline-dir src/nopipeline > "
 code
 trace musterr $CLI pipelines generate --existing-pipeline-dir src/twice > "$logs/LOG.pipelines-generate-two-yaml" 2>&1
 code
+# Written here: a checked-in file that does not parse would fail the repo's YAML formatting check.
+mkdir -p src/badyaml
+echo 'name: [unclosed' > src/badyaml/spark-pipeline.yml
 trace musterr $CLI pipelines generate --existing-pipeline-dir src/badyaml > "$logs/LOG.pipelines-generate-bad-yaml" 2>&1
+rm -r src/badyaml
 code
 cd ..
