@@ -90,11 +90,11 @@ func CrashTimeline(v Variant) {
 	restoreLocalFiles(v, timeline.endFiles)
 }
 
-// nodeCutsOnly are the configs whose deploy is too slow to repeat at every cut: the job with 1000
-// tasks, and the job run, whose deploy waits for the run. They cut only next to the events of a
-// bundle node, leaving out the cuts between the deploy's own events, such as file uploads and the
-// lock, state and history writes, which the other configs cover.
-var nodeCutsOnly = []string{"job_pydabs_1000_tasks.yml.tmpl", "job_run.yml.tmpl"}
+// nodeCutsOnly are the configs whose deploy is too slow to repeat at every cut: the job run, whose
+// deploy waits for the run. They cut only next to the events of a bundle node, leaving out the cuts
+// between the deploy's own events, such as file uploads and the lock, state and history writes,
+// which the other configs cover.
+var nodeCutsOnly = []string{"job_run.yml.tmpl"}
 
 // runAfterCrash rebuilds what a deploy that died at c left behind, deploys again and compares the
 // end with reference.
