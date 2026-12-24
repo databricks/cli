@@ -46,7 +46,7 @@ func DetectDependencyCycle(plan *deployplan.Plan) *dagrun.CycleError {
 	return cycleErr
 }
 
-// PlanOffline returns makePlan's plan for configRoot against db (empty state when nil), without
+// PlanOffline returns makePlan's graph-only plan for configRoot against db (empty state when nil), without
 // reading the workspace and without changing configRoot or db, for the checks that validate runs
 // before deploy uploads anything (DetectDependencyCycle, FindUnknownReferenceFields). It returns
 // nil when the plan cannot be built; the plan reports those errors.
@@ -67,7 +67,7 @@ func PlanOffline(ctx context.Context, configRoot *config.Root, db *dstate.Databa
 	if db == nil {
 		db = &dstate.Database{}
 	}
-	plan, err := b.makePlan(ctx, configRoot, db)
+	plan, err := b.makePlan(ctx, configRoot, db, true)
 	if err != nil {
 		return nil
 	}
