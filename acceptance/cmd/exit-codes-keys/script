@@ -121,7 +121,7 @@ title "2, 3 and 1: generate paths; 1 for a spark-pipeline.yml that does not pars
 cd gen
 trace musterr $CLI pipelines generate --existing-pipeline-dir other > "$logs/LOG.pipelines-generate-outside-src" 2>&1
 code
-trace musterr $CLI pipelines generate --existing-pipeline-dir src/missing > "$logs/LOG.pipelines-generate-missing-dir" 2>&1
+trace musterr $CLI pipelines generate --existing-pipeline-dir src/missing > "$logs/LOG.pipelines-generate-dir-not-found" 2>&1
 code
 trace musterr $CLI pipelines generate --existing-pipeline-dir src/nopipeline > "$logs/LOG.pipelines-generate-no-yaml" 2>&1
 code
