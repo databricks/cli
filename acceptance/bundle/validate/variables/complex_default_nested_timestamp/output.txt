@@ -1,7 +1,7 @@
 
 >>> musterr [CLI] bundle validate
-Warn: unable to convert typed configuration to dynamic configuration: cannot convert struct field to dynamic type "time": src=time.Date(2020, time.January, 2, 0, 0, 0, 0, time.UTC) ref=time.Date(2020, time.January, 2, 0, 0, 0, 0, time.UTC)
-Error: exit error: cannot convert struct field to dynamic type "time": src=time.Date(2020, time.January, 2, 0, 0, 0, 0, time.UTC) ref=time.Date(2020, time.January, 2, 0, 0, 0, 0, time.UTC)
+Warn: unable to convert typed configuration to dynamic configuration: [TEST_TMP_DIR]/databricks.yml:8:16: cannot convert struct field to dynamic type "time"
+Error: exit error: [TEST_TMP_DIR]/databricks.yml:8:16: cannot convert struct field to dynamic type "time"
 
 Name: test-bundle
 
