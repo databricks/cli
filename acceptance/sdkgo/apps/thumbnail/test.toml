@@ -1,0 +1,4 @@
+# The modular command refuses KD-38's thumbnails, so this case runs on the modular SDK only
+# once internal/cligen puts the apps group on it; until then that variant runs the classic
+# command, which sends them.
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
