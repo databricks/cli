@@ -219,6 +219,14 @@ func (r *ResourceVectorSearchIndex) WaitAfterCreate(ctx context.Context, id stri
 	return &VectorSearchIndexRemote{VectorIndex: *index, EndpointUuid: config.EndpointUuid}, nil
 }
 
+// NeedsWaiting reports an index that is still provisioning, which WaitAfterCreate waits out. An
+// index that is not ready for another reason (offline, or its sync failed) stays so until someone
+// fixes it, so it is not waited for.
+func (*ResourceVectorSearchIndex) NeedsWaiting(remote *VectorSearchIndexRemote) bool {
+	status := remote.Status
+	return status == nil || (!status.Ready && strings.HasPrefix(string(status.DetailedState), "PROVISIONING"))
+}
+
 // indexFailedError reports a failed index. The reason is in failed_status when the
 // backend fills it, otherwise only in status.message.
 func indexFailedError(id string, status *vectorsearch.VectorIndexStatus) error {

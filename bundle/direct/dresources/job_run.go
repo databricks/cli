@@ -208,6 +208,12 @@ func (r *ResourceJobRun) WaitAfterCreate(ctx context.Context, id string, _ *JobR
 	return r.waitForRun(ctx, id)
 }
 
+// NeedsWaiting reports a run that has not reached a terminal state, which WaitAfterCreate waits
+// out, so resources that read the run's outcome get it.
+func (*ResourceJobRun) NeedsWaiting(remote *JobRunRemote) bool {
+	return remote.State != nil && !runIsTerminal(remote.State.LifeCycleState)
+}
+
 // waitForRun polls the run until it stops, and fails unless it succeeded.
 func (r *ResourceJobRun) waitForRun(ctx context.Context, id string) (*JobRunRemote, error) {
 	runID, err := parseRunID(id)

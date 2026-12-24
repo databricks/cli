@@ -55,6 +55,10 @@ var knownMissingInRemoteType = map[string][]string{
 	},
 	"postgres_projects": {
 		"purge_on_delete",
+		"create_operation",
+	},
+	"postgres_data_apis": {
+		"create_operation",
 	},
 	"vector_search_endpoints": {
 		"usage_policy_id",

@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
@@ -53,7 +54,24 @@ type ResourcePostgresDataApi struct {
 	client *databricks.WorkspaceClient
 }
 
-type PostgresDataApiState = resources.PostgresDataApiConfig
+// PostgresDataApiState is the Data API's config plus the create operation of a Data API recorded
+// before that operation finished (see DoCreate). The config never sets CreateOperation, so the next
+// plan schedules an update that clears it, and DoUpdate waits for the operation first. It has no
+// remote counterpart.
+type PostgresDataApiState struct {
+	postgres.DataApiDataApiSpec
+
+	Parent          string `json:"parent"`
+	CreateOperation string `json:"create_operation,omitempty"`
+}
+
+func (s *PostgresDataApiState) UnmarshalJSON(b []byte) error {
+	return marshal.Unmarshal(b, s)
+}
+
+func (s PostgresDataApiState) MarshalJSON() ([]byte, error) {
+	return marshal.Marshal(s)
+}
 
 func (*ResourcePostgresDataApi) New(client *databricks.WorkspaceClient) *ResourcePostgresDataApi {
 	return &ResourcePostgresDataApi{client: client}
@@ -63,6 +81,7 @@ func (*ResourcePostgresDataApi) PrepareState(input *resources.PostgresDataApi) *
 	return &PostgresDataApiState{
 		DataApiDataApiSpec: input.DataApiDataApiSpec,
 		Parent:             input.Parent,
+		CreateOperation:    "",
 	}
 }
 
@@ -70,6 +89,7 @@ func (*ResourcePostgresDataApi) RemapState(remote *PostgresDataApiRemote) *Postg
 	return &PostgresDataApiState{
 		DataApiDataApiSpec: remote.DataApiDataApiSpec,
 		Parent:             remote.Parent,
+		CreateOperation:    "",
 	}
 }
 
@@ -135,16 +155,36 @@ func (r *ResourcePostgresDataApi) DoCreate(ctx context.Context, config *Postgres
 		return "", nil, err
 	}
 
+	// A database has one Data API, named after it, so the name is known before the operation
+	// finishes, and a deploy that fails or is killed during the wait leaves it tracked. The next
+	// DoUpdate waits for the recorded operation, and applies the spec only if it changed since.
+	name := config.Parent + "/data-api"
+	partial := *config
+	partial.CreateOperation = waiter.Name()
+	Progress(ctx, name, &partial, "waiting for its create operation")
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
 		return "", nil, err
 	}
-
 	remote := makePostgresDataApiRemote(result)
 	return remote.Name, remote, nil
 }
 
-func (r *ResourcePostgresDataApi) DoUpdate(ctx context.Context, id string, config *PostgresDataApiState, _ *PlanEntry) (*PostgresDataApiRemote, error) {
+func (r *ResourcePostgresDataApi) DoUpdate(ctx context.Context, id string, config *PostgresDataApiState, entry *PlanEntry) (*PostgresDataApiRemote, error) {
+	if change := entry.Changes["create_operation"]; change != nil {
+		// A deploy failed or was killed while it waited for the create's operation (see DoCreate).
+		name, _ := change.Old.(string)
+		if err := waitPendingOperation(ctx, r.client, name); err != nil {
+			return nil, err
+		}
+		specChanged := false
+		for path, c := range entry.Changes {
+			specChanged = specChanged || (path != "create_operation" && c.Action != deployplan.Skip)
+		}
+		if !specChanged {
+			return r.DoRead(ctx, id)
+		}
+	}
 	waiter, err := r.client.Postgres.UpdateDataApi(ctx, postgres.UpdateDataApiRequest{
 		Name: id,
 		DataApi: postgres.DataApi{

@@ -142,9 +142,15 @@ func (r *ResourcePostgresBranch) DoCreate(ctx context.Context, config *PostgresB
 
 // waitCreated waits for the create operation of a branch that a create request returned.
 func (r *ResourcePostgresBranch) waitCreated(ctx context.Context, req postgres.CreateBranchRequest, config *PostgresBranchState, waiter postgres.CreateBranchOperationInterface) (*PostgresBranchRemote, error) {
+	// Recorded before the wait when the bundle chose the id, so a deploy that fails or is killed
+	// during it leaves the resource tracked; otherwise the backend assigns the id, and there is
+	// nothing to record until the operation returns it.
+	if req.BranchId != "" {
+		Progress(ctx, req.Parent+"/branches/"+req.BranchId, config, "waiting for its create operation")
+	}
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, acceptedCreateFailed(req.BranchId, req.Parent+"/branches/"+req.BranchId, config, err)
+		return nil, err
 	}
 	return makePostgresBranchRemote(result), nil
 }

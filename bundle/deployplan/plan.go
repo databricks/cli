@@ -265,7 +265,18 @@ type PlanEntry struct {
 	//   - set at apply, not plan: an Update or Recreate lowered to a skip once delayed references
 	//     resolved to the deployed values. Applying it writes the saved state again with the
 	//     current dependencies, and it is not reported as applied.
-	StateOnly   bool                     `json:"state_only,omitempty"`
+	//   - an Update of an otherwise unchanged resource whose create's wait did not finish (see
+	//     ResumeWait). The exception to "no backend effect": applying it reads the resource until it
+	//     is ready, though it changes nothing there.
+	StateOnly bool `json:"state_only,omitempty"`
+	// ResumeWait marks a StateOnly update that waits for the resource as its create did, because
+	// the plan found it still on its way there (see dresources.IResource.NeedsWaiting): the deploy
+	// that created it was killed or failed during that wait, or a max wait cut it short, e.g. a job run
+	// that is still going. Only the current plan's max wait matters: with one set, the wait is
+	// resumed only for a resource that later resources need ready, the one kind apply does not cap;
+	// without one, any such wait is resumed. Applying it waits again, and the resource's dependents then read
+	// it with DoRead, e.g. the run's outcome.
+	ResumeWait  bool                     `json:"resume_wait,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
 	Changes     Changes                  `json:"changes,omitempty"`
@@ -299,7 +310,9 @@ type PlanEntry struct {
 // IsStateOnly reports whether applying this entry makes no backend call and only changes the
 // state: a delete of a resource already gone remotely (Gone) or without a delete operation, or a
 // re-key (StateOnly). Such entries need no approval, and human output omits them, except for a
-// re-key, which the textual plan shows with -v, marked "(state only)".
+// re-key, which the textual plan shows with -v, marked "(state only)". A ResumeWait entry is the
+// exception: it reads the resource until it is ready (changing nothing there), and the textual
+// plan shows it as "wait".
 func (e *PlanEntry) IsStateOnly() bool {
 	return e.Gone || e.StateOnly
 }

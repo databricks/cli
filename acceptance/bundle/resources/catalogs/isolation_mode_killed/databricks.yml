@@ -1,0 +1,8 @@
+bundle:
+  name: test-bundle
+
+resources:
+  catalogs:
+    catalog1:
+      name: mycatalog
+      isolation_mode: ISOLATED

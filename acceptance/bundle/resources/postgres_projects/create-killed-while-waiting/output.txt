@@ -23,41 +23,37 @@ Exit code: [KILLED]
   }
 }
 
-=== Badness: nothing records the project, so the next deploy creates it again and fails
+=== The project was recorded before the wait, so the next deploy waits for it instead of creating it again
 
 >>> [CLI] bundle plan
-create postgres_projects.my_project
+update postgres_projects.my_project
+  - create_operation:
+      - "projects/test-pg-proj/operations/[UUID]"
 
-Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> musterr [CLI] bundle deploy --force-lock
+>>> [CLI] bundle deploy --force-lock
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Error: cannot create resources.postgres_projects.my_project: A project with this resource name already exists in the workspace. (400 BAD_REQUEST)
-
-Endpoint: POST [DATABRICKS_URL]/api/2.0/postgres/projects?project_id=test-pg-proj
-HTTP Status: 400 Bad Request
-API error_code: BAD_REQUEST
-API message: A project with this resource name already exists in the workspace.
-
+Updated postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //postgres/projects
+>>> print_requests.py --keep //postgres/projects
+
+>>> print_requests.py --get //operations
 {
-  "method": "POST",
-  "path": "/api/2.0/postgres/projects",
-  "q": {
-    "project_id": "test-pg-proj"
-  },
-  "body": {
-    "spec": {
-      "display_name": "Test Postgres Project",
-      "pg_version": 16
-    }
-  }
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/test-pg-proj/operations/[UUID]"
 }
 
 >>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Destroy: 0 deleted
+Destroy: 1 deleted

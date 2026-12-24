@@ -42,7 +42,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 	// Read before the early return below so a malformed value is reported even when there is
 	// nothing to deploy.
-	maxWait, err := resourceMaxWait(ctx)
+	maxWait, err := ResourceMaxWait(ctx)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return
@@ -101,6 +101,10 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 		action := entry.Action
 		errorPrefix := fmt.Sprintf("cannot %s %s", action, resourceKey)
+		if entry.ResumeWait {
+			// Applied as a state-only update, but all it does is wait.
+			errorPrefix = "cannot wait for " + resourceKey
+		}
 
 		if action == deployplan.Undefined {
 			logdiag.LogError(ctx, fmt.Errorf("cannot deploy %s: unknown action %q", resourceKey, action))
@@ -234,6 +238,8 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			// A re-key changes nothing in the backend, so it is not reported (see PlanEntry.StateOnly).
 			if reportApplied && !entry.IsStateOnly() {
 				cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
+			} else if reportApplied && entry.ResumeWait && !d.createNotWaited {
+				cmdio.LogString(ctx, "Waited "+strings.TrimPrefix(resourceKey, "resources."))
 			}
 		}
 
@@ -456,12 +462,12 @@ func downgradedLine(resourceKey string, planned, actual deployplan.ActionType) s
 }
 
 // applyError is the error a deploy reports for a resource whose Deploy failed. A resource the
-// failed call still changed (see dresources.PartialStateError) is reported as what was done and
-// then what failed, e.g. "created resources.catalogs.c, but setting isolation_mode failed: ...",
+// failed call still changed (see dresources.Progress) is reported as what was done and then what
+// failed, e.g. "created resources.catalogs.c, but setting isolation_mode failed: ...",
 // since "cannot create" would say it does not exist. The summary still counts it as failed: the
 // next deploy finishes it. action is the action that ran: a recreate's partial step is its create.
 func applyError(errorPrefix string, action deployplan.ActionType, resourceKey string, err error) error {
-	if _, ok := errors.AsType[*dresources.PartialStateError](err); !ok {
+	if _, stepFailed := errors.AsType[*stepFailedError](err); !stepFailed {
 		return fmt.Errorf("%s: %w", errorPrefix, err)
 	}
 	done := "updated"

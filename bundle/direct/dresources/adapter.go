@@ -102,7 +102,21 @@ type IResource interface {
 	DoUpdateWithID(ctx context.Context, id string, newState any, entry *PlanEntry) (newID string, remoteState any, e error)
 
 	// [Optional] WaitAfterCreate waits for the resource to become ready after creation. Returns optionally updated remote state.
-	// TODO: wait status should be persisted in the state.
+	//
+	// Deprecated: the framework is to do every wait itself, polling DoRead until NeedsWaiting is false, after
+	// a create or an update and in a later deploy alike; WaitAfterCreate, WaitAfterUpdate and StateBeforeWait
+	// then go away. Until then, a new async resource still implements them (see README.md, "Async APIs").
+	// What still holds them:
+	//   - Work after the wait: some of these methods do more than wait (a cluster installs libraries and
+	//     terminates when lifecycle.started is false, a warehouse stops, an app deploys and starts, a
+	//     registered model sets its aliases). That work moves into DoCreate/DoUpdate as Progress steps,
+	//     with an inline wait before a step that needs the resource ready.
+	//   - Failures: a wait ends with an error when the resource settles in a failed state (a run that
+	//     failed, an index whose sync failed, a cluster in ERROR). NeedsWaiting has to report that too,
+	//     e.g. as NeedsWaiting(remote) (bool, error).
+	//   - Polling: each wait has its own timeout and progress output (a run's URL and state changes),
+	//     which the framework's poll needs per resource.
+	//   - Coverage: NeedsWaiting is implemented only for job runs and vector search indexes so far.
 	WaitAfterCreate(ctx context.Context, id string, newState any) (remoteState any, e error)
 
 	// [Optional] StateBeforeWait returns the state to record right after DoCreate, before WaitAfterCreate runs:
@@ -110,6 +124,9 @@ type IResource interface {
 	// WaitAfterCreate succeeds, so a wait that fails, is interrupted or is cut short by the max wait leaves those
 	// fields unrecorded, and the next plan applies them again. Return newState itself to record it only once.
 	// Example: func (*ResourceApp) StateBeforeWait(state *AppState) *AppState
+	//
+	// Deprecated: goes away with WaitAfterCreate; see there. Work that only the wait does becomes a Progress
+	// step, whose recorded state already leaves it out.
 	StateBeforeWait(newState any) any
 
 	// [Optional] StateWithoutApply returns the state to record for a resource that is recorded without being
@@ -120,6 +137,8 @@ type IResource interface {
 	StateWithoutApply(newState any) any
 
 	// [Optional] WaitAfterUpdate waits for the resource to become ready after update. Returns optionally updated remote state.
+	//
+	// Deprecated: goes away with WaitAfterCreate, for the same reasons; see there.
 	WaitAfterUpdate(ctx context.Context, id string, newState any, entry *PlanEntry) (remoteState any, e error)
 
 	// [Optional] WaitAfterDelete waits for the resource to be fully removed after DoDelete returns.
@@ -138,6 +157,14 @@ type IResource interface {
 	// (returned by GET, not 404) that rejects a second DELETE.
 	// Example: func (*ResourceApp) IsGone(remote *AppRemote) bool
 	IsGone(remoteState any) bool
+
+	// [Optional] NeedsWaiting reports whether the remote resource is still on its way to the state
+	// its last create or update brings about (a run that is RUNNING, an index that is PROVISIONING), so
+	// that a deploy should wait for it. It must decide from remoteState alone, which the plan has
+	// already read. It is checked only when no other change is planned: a resource with changes is
+	// updated first, and the update waits as it always does.
+	// Example: func (*ResourceJobRun) NeedsWaiting(remote *JobRunRemote) bool
+	NeedsWaiting(remoteState any) bool
 
 	// [Optional] IDFromState returns the ID the state gives the resource, for resource types whose ID
 	// is built from their own fields (a UC full name). With it, an update that changes the ID only to
@@ -169,6 +196,7 @@ type Adapter struct {
 	waitAfterDelete    *calladapt.BoundCaller
 	overrideChangeDesc *calladapt.BoundCaller
 	isGone             *calladapt.BoundCaller
+	needsWaiting       *calladapt.BoundCaller
 	idFromState        *calladapt.BoundCaller
 	keyedSlicesCall    *calladapt.BoundCaller
 
@@ -309,6 +337,7 @@ func buildAdapterTemplate(implType reflect.Type, resourceType string) *adapterTe
 		waitAfterDelete:         nil,
 		overrideChangeDesc:      nil,
 		isGone:                  nil,
+		needsWaiting:            nil,
 		idFromState:             nil,
 		keyedSlicesCall:         nil,
 		internalIDPath:          nil,
@@ -346,7 +375,7 @@ func rebind(c *calladapt.BoundCaller, receiver reflect.Value) *calladapt.BoundCa
 
 // callers lists every BoundCaller field so bind can rebind them all;
 // TestAdapterBindsAllCallers fails if one is missing.
-func (a *Adapter) callers() [19]**calladapt.BoundCaller {
+func (a *Adapter) callers() [20]**calladapt.BoundCaller {
 	return [...]**calladapt.BoundCaller{
 		&a.prepareState,
 		&a.remapState,
@@ -365,6 +394,7 @@ func (a *Adapter) callers() [19]**calladapt.BoundCaller {
 		&a.waitAfterDelete,
 		&a.overrideChangeDesc,
 		&a.isGone,
+		&a.needsWaiting,
 		&a.idFromState,
 		&a.keyedSlicesCall,
 	}
@@ -476,6 +506,11 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
+	a.needsWaiting, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "NeedsWaiting")
+	if err != nil {
+		return err
+	}
+
 	a.idFromState, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "IDFromState")
 	if err != nil {
 		return err
@@ -562,6 +597,12 @@ func (a *Adapter) validate() error {
 		validations = append(validations, "DoUpdate remoteState return", a.doUpdate.OutTypes[0], remoteType)
 	}
 
+	if a.needsWaiting != nil {
+		validations = append(validations, "NeedsWaiting remoteState", a.needsWaiting.InTypes[0], remoteType)
+		if !a.HasWaitAfterCreate() {
+			return errors.New("NeedsWaiting requires WaitAfterCreate, which is how a deploy waits")
+		}
+	}
 	if a.isGone != nil {
 		validations = append(validations, "IsGone remoteState", a.isGone.InTypes[0], remoteType)
 	}
@@ -891,6 +932,11 @@ func (a *Adapter) DoUpdateWithID(ctx context.Context, oldID string, newState any
 	return id, remoteState, nil
 }
 
+// HasWaitAfterCreate returns true if the resource implements WaitAfterCreate method.
+func (a *Adapter) HasWaitAfterCreate() bool {
+	return a.waitAfterCreate != nil
+}
+
 // WaitAfterCreate waits for the resource to become ready after creation.
 // If the resource doesn't implement this method, this is a no-op.
 // Returns the updated remoteState if available, otherwise returns nil
@@ -991,6 +1037,18 @@ func (a *Adapter) IsGone(remoteState any) bool {
 		return false
 	}
 	return outs[0].(bool)
+}
+
+// NeedsWaiting reports whether a deploy should wait for the resource; see IResource.NeedsWaiting.
+func (a *Adapter) NeedsWaiting(remoteState any) (bool, error) {
+	if a.needsWaiting == nil || remoteState == nil {
+		return false, nil
+	}
+	outs, err := a.needsWaiting.Call(remoteState)
+	if err != nil {
+		return false, err
+	}
+	return outs[0].(bool), nil
 }
 
 // HasIDFromState reports whether the resource implements IDFromState.

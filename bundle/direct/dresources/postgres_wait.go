@@ -2,9 +2,15 @@ package dresources
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/api"
+	"github.com/databricks/databricks-sdk-go/retries"
+	"github.com/databricks/databricks-sdk-go/service/postgres"
 )
 
 // waitCreateOperation polls a postgres create operation, polling again when a poll fails with a
@@ -17,13 +23,31 @@ func waitCreateOperation[T any](ctx context.Context, wait func(context.Context, 
 	})
 }
 
-// acceptedCreateFailed returns err for a create request the backend accepted whose operation could
-// not be waited for. The resource exists, so the error carries a partial state that records it
-// under id, and the next deploy finds it instead of failing with "already exists". requestedID is
-// the id the bundle chose; when it is empty the backend assigns one, and there is nothing to record.
-func acceptedCreateFailed(requestedID, id string, state any, err error) error {
-	if requestedID == "" {
-		return err
+// waitPendingOperation waits for operation, the create operation of a resource that an earlier
+// deploy recorded before the operation finished (see Progress), and returns its failure.
+func waitPendingOperation(ctx context.Context, client *databricks.WorkspaceClient, operation string) error {
+	if operation == "" {
+		return nil
 	}
-	return createdPartially(id, state, "waiting for its create operation", err)
+	_, err := retries.Poll(ctx, 20*time.Minute, func() (*postgres.Operation, *retries.Err) {
+		op, err := client.Postgres.GetOperation(ctx, postgres.GetOperationRequest{Name: operation})
+		if apierr.IsMissing(err) {
+			// The backend no longer keeps the operation, so it finished long ago.
+			return nil, nil
+		}
+		if retry.IsTransientRead(ctx, err) {
+			return nil, retries.Continues(err.Error())
+		}
+		if err != nil {
+			return nil, retries.Halt(err)
+		}
+		if !op.Done {
+			return nil, retries.Continues("operation " + operation + " is still running")
+		}
+		if op.Error != nil {
+			return nil, retries.Halt(fmt.Errorf("create operation %s failed: %s", operation, op.Error.Message))
+		}
+		return op, nil
+	})
+	return err
 }

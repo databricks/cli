@@ -261,6 +261,14 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		}
 	}
 
+	// Bind, config-remote-sync and the migration plan too, and do not wait, so a malformed value is
+	// not an error here: plan, deploy and destroy reject it (RunPlan, Apply). Taken as a cap, so no
+	// wait is resumed that deploy would not run.
+	maxWait, err := ResourceMaxWait(ctx)
+	if err != nil {
+		maxWait = 0
+	}
+
 	b.ClusterPolicies = clusterpolicy.NewLoader(client.ClusterPolicies)
 	policies := newClusterPolicies(b.ClusterPolicies, !b.SkipClusterPolicyWarnings, clusterPolicyKeys(b.StateDB.Data.State))
 
@@ -568,6 +576,27 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			// The backend already moved the resource with its renamed parent, or the plan found it
 			// at its new ID: applying only records the state under the ID IDFromState gives it.
 			entry.StateOnly = true
+		}
+		if action == deployplan.Skip {
+			// Lowest priority: a resource with changes is updated, and the update waits. Checked
+			// before the internal ID: waiting also records it, from the remote state the plan read.
+			needsWaiting, err := adapter.NeedsWaiting(remoteState)
+			if err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				return false
+			}
+			// With a max wait set (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT) for this plan, no wait is
+			// resumed: the cap means not waiting longer. Apply does not cap a resource that later
+			// resources need ready, so such a resource is waited for even then. Only this plan's cap
+			// matters: a wait an earlier capped deploy cut short is resumed by one without a cap.
+			if maxWait != maxWaitUnset && !hasBlockingDependents(g, resourceKey) {
+				needsWaiting = false
+			}
+			if needsWaiting {
+				action = deployplan.Update
+				entry.StateOnly = true
+				entry.ResumeWait = true
+			}
 		}
 		if action == deployplan.Skip {
 			stale, err := staleInternalID(adapter, savedState, remoteStateComparable)
@@ -1843,9 +1872,11 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	// which would otherwise recreate dependents that reference it as their parent.
 	// A state-only update changes nothing remotely either (unlike a state-only
 	// update that changes the ID, whose remote state predates its parent's rename).
-	canReadRemoteCache := targetAction == deployplan.Skip ||
+	// None of this holds for a resumed wait: the remote state was read before what the
+	// wait waits for, such as a run's outcome.
+	canReadRemoteCache := !targetEntry.ResumeWait && (targetAction == deployplan.Skip ||
 		(targetAction == deployplan.Update && targetEntry.StateOnly && !targetEntry.ChangesID) ||
-		(targetEntry.KeepsID() && (adapter.FieldTriggersRecreate(fieldPath) || adapter.FieldIsStableOutput(fieldPath)))
+		(targetEntry.KeepsID() && (adapter.FieldTriggersRecreate(fieldPath) || adapter.FieldIsStableOutput(fieldPath))))
 
 	if configValidErr != nil && remoteValidErr == nil {
 		// The field is only present in remote state schema.

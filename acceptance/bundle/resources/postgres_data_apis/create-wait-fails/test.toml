@@ -1,3 +1,2 @@
 # Local only: the failure is injected by the test server.
 Cloud = false
-Badness = "A Data API whose create was accepted but whose wait failed is not recorded, so the next deploy creates it again and fails."

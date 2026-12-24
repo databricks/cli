@@ -59,6 +59,11 @@ type PostgresProjectState struct {
 	ProjectId     string `json:"project_id"`
 	PurgeOnDelete *bool  `json:"purge_on_delete,omitempty"`
 	Uid           string `json:"uid,omitempty"`
+
+	// CreateOperation names the create operation of a project recorded before that operation
+	// finished (see waitCreated). The config never sets it, so the next plan schedules an update
+	// that clears it, and DoUpdate waits for the operation first. It has no remote counterpart.
+	CreateOperation string `json:"create_operation,omitempty"`
 }
 
 func (s *PostgresProjectState) UnmarshalJSON(b []byte) error {
@@ -79,6 +84,8 @@ func (*ResourcePostgresProject) PrepareState(input *resources.PostgresProject) *
 		PurgeOnDelete: input.PurgeOnDelete,
 		ProjectSpec:   input.ProjectSpec,
 		Uid:           "", // Recorded by the framework from the remote state (internal_id_field).
+
+		CreateOperation: "",
 	}
 }
 
@@ -91,6 +98,8 @@ func (*ResourcePostgresProject) RemapState(remote *PostgresProjectRemote) *Postg
 		// purge_on_delete is a delete-time query parameter; the GET API never
 		// returns it, so RemapState leaves it unset.
 		PurgeOnDelete: nil,
+
+		CreateOperation: "",
 	}
 }
 
@@ -157,11 +166,16 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 	return remote.Name, remote, nil
 }
 
-// waitCreated waits for the create operation of a project that a create request returned.
+// waitCreated waits for the create operation of a project that a create request returned. The
+// project is recorded first: the API requires project_id, so its name is known before the
+// operation finishes, and a deploy that fails or is killed during the wait leaves it tracked.
 func (r *ResourcePostgresProject) waitCreated(ctx context.Context, req postgres.CreateProjectRequest, config *PostgresProjectState, waiter postgres.CreateProjectOperationInterface) (*PostgresProjectRemote, error) {
+	partial := *config
+	partial.CreateOperation = waiter.Name()
+	Progress(ctx, "projects/"+req.ProjectId, &partial, "waiting for its create operation")
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, acceptedCreateFailed(req.ProjectId, "projects/"+req.ProjectId, config, err)
+		return nil, err
 	}
 	return makePostgresProjectRemote(result), nil
 }
@@ -248,10 +262,25 @@ func (r *ResourcePostgresProject) DoUpdate(ctx context.Context, id string, confi
 	// becomes a state-only refresh (the framework saves newState when this
 	// returns nil error).
 	fieldPaths = slices.DeleteFunc(fieldPaths, func(p string) bool {
-		return p == "spec.purge_on_delete"
+		return p == "spec.purge_on_delete" || p == "spec.create_operation"
 	})
+	var remote *PostgresProjectRemote
+	if change := entry.Changes["create_operation"]; change != nil {
+		// A deploy failed or was killed while it waited for the create's operation (see
+		// waitCreated), so wait for that operation now. Dependent resources are created on the
+		// project's default branch, which is ready only once the operation is done.
+		name, _ := change.Old.(string)
+		if err := waitPendingOperation(ctx, r.client, name); err != nil {
+			return nil, err
+		}
+		project, err := r.client.Postgres.GetProject(ctx, postgres.GetProjectRequest{Name: id})
+		if err != nil {
+			return nil, err
+		}
+		remote = makePostgresProjectRemote(project)
+	}
 	if len(fieldPaths) == 0 {
-		return nil, nil
+		return remote, nil
 	}
 
 	waiter, err := r.client.Postgres.UpdateProject(ctx, postgres.UpdateProjectRequest{
