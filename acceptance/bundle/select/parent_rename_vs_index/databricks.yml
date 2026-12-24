@@ -1,0 +1,26 @@
+bundle:
+  name: select-parent-rename-vs-index
+
+resources:
+  catalogs:
+    catalog1:
+      name: mycatalog
+  schemas:
+    schema1:
+      catalog_name: ${resources.catalogs.catalog1.name}
+      name: myschema1
+  vector_search_endpoints:
+    endpoint1:
+      name: myendpoint
+      endpoint_type: STANDARD
+  vector_search_indexes:
+    index1:
+      name: ${resources.catalogs.catalog1.name}.${resources.schemas.schema1.name}.myindex
+      endpoint_name: ${resources.vector_search_endpoints.endpoint1.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768

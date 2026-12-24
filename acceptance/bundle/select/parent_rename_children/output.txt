@@ -39,6 +39,12 @@ Files: 0 uploaded, 0 deleted
 Error: plan.json: renaming schemas.schema1 moves volumes.volume1, volumes.volume2 with it, but --select leaves them out; add them to --select, or deploy without --select
 
 
+=== A plan narrowed when it was made is refused without --select at deploy
+
+>>> musterr [CLI] bundle deploy --plan plan.json --auto-approve
+Error: plan.json: renaming schemas.schema1 moves volumes.volume2 with it, but the plan leaves it out; make the plan again with it in --select, or without --select
+
+
 >>> print_requests.py //unity-catalog
 
 === Selecting the schema and its volumes renames schema1 and records them at their new IDs; volume3 is not needed

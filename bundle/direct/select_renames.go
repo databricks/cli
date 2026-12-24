@@ -9,6 +9,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/databricks-sdk-go"
 )
 
@@ -35,48 +36,55 @@ func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.Works
 	// renamed catalog is blamed on the catalog and not on the schema that follows it.
 	var renamed []string
 	for key, entry := range plan.Plan {
-		if entry.ChangesID && slices.Contains(ucContainerGroups, config.GetResourceTypeFromKey(key)) && state[key].ID != "" && !onlyCaseChanges(entry) {
+		// A rename that only changes case counts too: the resources left out would keep names in
+		// the old case, which the next full deploy sees as a new parent and recreates them.
+		if entry.ChangesID && slices.Contains(ucContainerGroups, config.GetResourceTypeFromKey(key)) && state[key].ID != "" {
 			renamed = append(renamed, key)
 		}
+	}
+	if len(renamed) == 0 {
+		return nil
 	}
 	slices.SortFunc(renamed, func(a, b string) int {
 		return strings.Compare(strings.ToLower(state[a].ID), strings.ToLower(state[b].ID))
 	})
 
 	moved := map[string][]string{}
+	hasGrants := false
 	for _, key := range slices.Sorted(maps.Keys(state)) {
 		if _, inPlan := plan.Plan[key]; inPlan {
 			continue
 		}
-		adapter, err := b.getAdapterForKey(key)
+		// Grants are re-keyed with their resource. Only selecting the resource itself brings
+		// them into the plan; one pulled in as a dependency comes without them.
+		subject, isGrants := strings.CutSuffix(key, ".grants")
+		parent, err := b.movingParent(state, renamed, subject)
 		if err != nil {
 			return err
 		}
-		// Only these are addressed by a full name that starts with their parent's. Others in a
-		// schema, such as synced tables and vector search indexes, are not re-keyed by a full
-		// deploy either.
-		if len(adapter.ResourceConfig().ParentIDFields) == 0 {
+		if parent == "" {
 			continue
 		}
-		for _, parent := range renamed {
-			// UC names are case-insensitive, and a resource re-keyed after a rename keeps the case
-			// of the config while its parent's ID is the backend's lowercased name.
-			if strings.HasPrefix(strings.ToLower(state[key].ID), strings.ToLower(state[parent].ID)+".") {
-				parent = strings.TrimPrefix(parent, "resources.")
-				moved[parent] = append(moved[parent], strings.TrimPrefix(key, "resources."))
-				break
-			}
+		item := strings.TrimPrefix(subject, "resources.")
+		if isGrants {
+			item = "the grants of " + item
+			hasGrants = true
 		}
+		parent = strings.TrimPrefix(parent, "resources.")
+		moved[parent] = append(moved[parent], item)
 	}
 
 	var errs []string
 	for _, parent := range slices.Sorted(maps.Keys(moved)) {
 		children := moved[parent]
 		pronoun := "it"
-		if len(children) > 1 {
+		if len(children) > 1 || strings.HasPrefix(children[0], "the grants of ") {
 			pronoun = "them"
 		}
 		advice := fmt.Sprintf("but --select leaves %s out; add %s to --select, or deploy without --select", pronoun, pronoun)
+		if hasGrants {
+			advice += " (selecting a resource brings its grants)"
+		}
 		if remakePlan {
 			advice = fmt.Sprintf("but the plan leaves %s out; make the plan again with %s in --select, or without --select", pronoun, pronoun)
 		}
@@ -88,20 +96,32 @@ func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.Works
 	return errors.New(strings.Join(errs, "\n"))
 }
 
-// onlyCaseChanges reports whether every change that gives entry a new ID only changes the case of
-// a name, which moves nothing in Unity Catalog.
-func onlyCaseChanges(entry *deployplan.PlanEntry) bool {
-	found := false
-	for _, change := range entry.Changes {
-		if !change.ChangesID {
-			continue
-		}
-		oldName, oldOK := change.Old.(string)
-		newName, newOK := change.New.(string)
-		if !oldOK || !newOK || !strings.EqualFold(oldName, newName) {
-			return false
-		}
-		found = true
+// movingParent returns the renamed container that moves the deployed resource key: key itself, or
+// the outermost one its full name is under. It returns "" when nothing moves it.
+func (b *DeploymentBundle) movingParent(state map[string]dstate.ResourceEntry, renamed []string, key string) (string, error) {
+	if slices.Contains(renamed, key) {
+		return key, nil
 	}
-	return found
+	entry, ok := state[key]
+	if !ok {
+		return "", nil
+	}
+	adapter, err := b.getAdapterForKey(key)
+	if err != nil {
+		return "", err
+	}
+	// Only these are addressed by a full name that starts with their parent's. Others in a
+	// schema, such as synced tables and vector search indexes, are not re-keyed by a full
+	// deploy either.
+	if len(adapter.ResourceConfig().ParentIDFields) == 0 {
+		return "", nil
+	}
+	for _, parent := range renamed {
+		// UC names are case-insensitive, and a resource re-keyed after a rename keeps the case
+		// of the config while its parent's ID is the backend's lowercased name.
+		if strings.HasPrefix(strings.ToLower(entry.ID), strings.ToLower(state[parent].ID)+".") {
+			return parent, nil
+		}
+	}
+	return "", nil
 }

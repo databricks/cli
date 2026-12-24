@@ -21,6 +21,13 @@ title "Deploying a saved full plan with --select schemas.schema1 is refused too"
 $CLI bundle plan -o json > plan.json
 trace musterr $CLI bundle deploy --plan plan.json --select schemas.schema1 --auto-approve
 rm plan.json
+
+title "A plan narrowed when it was made is refused without --select at deploy"
+$CLI bundle plan --select schemas.schema1,volumes.volume1,volumes.volume2 -o json > plan.json
+# A CLI from before this check could save it without volume2.
+jq 'del(.plan["resources.volumes.volume2"])' plan.json > tmp.json && mv tmp.json plan.json
+trace musterr $CLI bundle deploy --plan plan.json --auto-approve
+rm plan.json
 trace print_requests.py //unity-catalog
 
 title "Selecting the schema and its volumes renames schema1 and records them at their new IDs; volume3 is not needed"
