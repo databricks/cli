@@ -1,0 +1,78 @@
+
+=== One resource at a time: independent jobs are created and read in key order
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.job_a
+Created jobs.job_b
+Created jobs.job_c
+Created jobs.job_d
+Created jobs.job_e
+Created jobs.job_f
+Created jobs.job_g
+Created jobs.job_h
+Files: 0 uploaded, 0 deleted
+Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //jobs/create | jq -r .body.name
+job_a
+job_b
+job_c
+job_d
+job_e
+job_f
+job_g
+job_h
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
+
+>>> sort -n -c ids.txt && echo "8 reads in key order: $(wc -l < ids.txt | tr -d ' ')"
+8 reads in key order: 8
+
+=== A value that is not a positive integer is rejected by bundle, apps and pipelines commands, before they start
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 musterr [CLI] bundle validate
+Error: invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="0": expected a positive integer
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=two musterr [CLI] bundle deploy
+Error: invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="two": expected a positive integer
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=-1 musterr [CLI] apps list
+Error: invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="-1": expected a positive integer
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 musterr [CLI] pipelines deploy
+Error: invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="0": expected a positive integer
+
+=== Other commands ignore it, and an empty value means the default
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 [CLI] current-user me
+{
+  "id": "[USERID]",
+  "userName": "[USERNAME]"
+}
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM= [CLI] bundle validate
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Validation OK!
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.job_a
+  delete resources.jobs.job_b
+  delete resources.jobs.job_c
+  delete resources.jobs.job_d
+  delete resources.jobs.job_e
+  delete resources.jobs.job_f
+  delete resources.jobs.job_g
+  delete resources.jobs.job_h
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 8 deleted
