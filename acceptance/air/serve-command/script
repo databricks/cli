@@ -9,7 +9,7 @@ title "the JSON plan has the engine block"
 trace $CLI air serve -f serve.yaml --dry-run -o json
 
 title "an engine with no value is refused, not read as no engine"
-musterr trace $CLI air serve -f engine-empty.yaml --dry-run
+trace musterr $CLI air serve -f engine-empty.yaml --dry-run
 
 # Endpoint qwen-chat serves the version as it was registered.
 $CLI serving-endpoints create --no-wait --json @endpoint.json > LOG.create
@@ -24,5 +24,5 @@ trace $CLI air serve --uc-model main.models.qwen --endpoint-name qwen-chat --mod
 trace print_requests.py //serving-endpoints
 
 title "a workspace that leaves the command out of the update is reported"
-musterr trace $CLI air serve -f serve.yaml --endpoint-name qwen-registered
+trace musterr $CLI air serve -f serve.yaml --endpoint-name qwen-registered
 trace print_requests.py //serving-endpoints

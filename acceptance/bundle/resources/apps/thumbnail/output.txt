@@ -8,14 +8,14 @@ Created apps.mykey
 Files: 5 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests
+>>> print_requests > out.requests.json
 
->>> [CLI] apps get myappname
+>>> [CLI] apps get myappname | jq .thumbnail_url
 "/ajax-api/2.0/thumbnails/raw/apps/1000/SMALL_DEFAULT.png"
 
 === State keeps only a hash of the image
 
->>> jq .state["resources.apps.mykey"].state.thumbnail .databricks/bundle/default/resources.json
+>>> jq '.state["resources.apps.mykey"].state.thumbnail' .databricks/bundle/default/resources.json
 "sha256:[HASH]"
 
 === Redeploy with an unchanged image: no thumbnail request
@@ -28,7 +28,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> print_requests
+>>> print_requests >> out.requests.json
 
 === New content at the same path: only the thumbnail is uploaded
 
@@ -43,7 +43,7 @@ Updated apps.mykey
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests
+>>> print_requests >> out.requests.json
 
 === Deploy from a saved plan: the plan carries the image, not its hash
 
@@ -53,7 +53,7 @@ Updated apps.mykey
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //apps ^//api/2.0/bundle
+>>> print_requests.py //apps '^//api/2.0/bundle' | jq -r '.body.app_thumbnail.thumbnail | .[0:12]'
 iVBORw0KGgoA
 
 === Remove thumbnail_path: the thumbnail is deleted
@@ -69,9 +69,9 @@ Updated apps.mykey
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests
+>>> print_requests >> out.requests.json
 
->>> [CLI] apps get myappname
+>>> [CLI] apps get myappname | jq .thumbnail_url
 null
 
 >>> [CLI] bundle destroy --auto-approve
@@ -82,4 +82,4 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> print_requests
+>>> print_requests >> out.requests.json

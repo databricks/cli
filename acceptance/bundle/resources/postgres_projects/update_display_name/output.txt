@@ -15,7 +15,7 @@ create postgres_projects.my_project
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > out.plan.create.json
 
 >>> [CLI] bundle deploy
 Bundle "update-postgres-project-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/update-postgres-project-[UNIQUE_NAME]/default
@@ -24,9 +24,9 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.create.json
 
->>> retry [CLI] postgres get-project [MY_PROJECT_ID]
+>>> retry [CLI] postgres get-project "[MY_PROJECT_ID]" | project_fields
 {
   "name": "[MY_PROJECT_ID]",
   "project_id": "test-pg-proj-[UNIQUE_NAME]",
@@ -54,18 +54,18 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > out.plan.no_change.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-project-[UNIQUE_NAME]/default/files...
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.no_change.json
 
 === Update display_name and re-deploy
 
->>> update_file.py databricks.yml Original Name Updated Name
+>>> update_file.py databricks.yml "Original Name" "Updated Name"
 
 >>> cat databricks.yml
 bundle:
@@ -92,7 +92,7 @@ update postgres_projects.my_project
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > out.plan.update.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-project-[UNIQUE_NAME]/default/files...
@@ -100,9 +100,9 @@ Updated postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.update.json
 
->>> retry [CLI] postgres get-project [MY_PROJECT_ID]
+>>> retry [CLI] postgres get-project "[MY_PROJECT_ID]" | project_fields
 {
   "name": "[MY_PROJECT_ID]",
   "project_id": "test-pg-proj-[UNIQUE_NAME]",
@@ -127,7 +127,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Restore display_name to original value
 
->>> update_file.py databricks.yml Updated Name Original Name
+>>> update_file.py databricks.yml "Updated Name" "Original Name"
 
 >>> [CLI] bundle plan
 update postgres_projects.my_project
@@ -135,7 +135,7 @@ update postgres_projects.my_project
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > out.plan.restore.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-project-[UNIQUE_NAME]/default/files...
@@ -143,9 +143,9 @@ Updated postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.restore.json
 
->>> retry [CLI] postgres get-project [MY_PROJECT_ID]
+>>> retry [CLI] postgres get-project "[MY_PROJECT_ID]" | project_fields
 {
   "name": "[MY_PROJECT_ID]",
   "project_id": "test-pg-proj-[UNIQUE_NAME]",

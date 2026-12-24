@@ -19,3 +19,8 @@ New = '"Host": "127.0.0.1:[APP_PORT]"'
 [[Repls]]
 Old='curl/[0-9]+\.[0-9]+\.[0-9]+'
 New='curl/(version)'
+
+# The ports are picked at random; trace headers show the flags.
+[[Repls]]
+Old = '--(port|app-port|debug-port) "\d+"'
+New = '--$1 "[PORT]"'

@@ -1,9 +1,11 @@
 
->>> [CLI] ai-gateway create-mcp-service-user-mapped-credential mcp-services/main.default.support --json {"options": {
+>>> [CLI] ai-gateway create-mcp-service-user-mapped-credential \
+    mcp-services/main.default.support \
+    --json '{"options": {
         "authorization_code": "example",
         "oauth_redirect_uri": "https://client.test/callback",
         "pkce_verifier": "verifier"
-    }}
+    }}'
 {
   "provisioning_info": {
     "state": "ACTIVE"

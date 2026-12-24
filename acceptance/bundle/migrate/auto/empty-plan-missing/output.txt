@@ -8,5 +8,5 @@ Error: reading plan file: open does-not-exist.json: no such file or directory
 
 === Terraform state is untouched - the empty migration was never committed or swept
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 .databricks/bundle/default/terraform/terraform.tfstate

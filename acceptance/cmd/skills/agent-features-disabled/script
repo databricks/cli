@@ -2,7 +2,7 @@ export DATABRICKS_SKILLS_DIR="$TESTDIR/../../../cmd/skills/release"
 
 # With DATABRICKS_CLI_DISABLE_AGENT_FEATURES set and a coding agent calling, the
 # skills group is not registered, so it is an unknown command.
-musterr trace DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 CLAUDECODE=1 $CLI skills list
+trace musterr DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 CLAUDECODE=1 $CLI skills list
 
 # Help shows no skills footer, on the root or on a group the fixture skill covers.
 trace DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 CLAUDECODE=1 $CLI --help | contains.py "!databricks skills" > LOG.help

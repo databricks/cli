@@ -37,7 +37,8 @@
 
 === The FULL view across two pages
 
->>> [CLI] ai-gateway list-model-provider-services --parent schemas/main.default --view FULL --page-size 1 -o json
+>>> [CLI] ai-gateway list-model-provider-services \
+    --parent schemas/main.default --view FULL --page-size 1 -o json
 [
   {
     "config": {

@@ -8,6 +8,6 @@ title "from a subdirectory"
 trace withdir src $CLI bundle summary
 
 title "from a subdirectory with a relative DATABRICKS_BUNDLE_ROOT"
-DATABRICKS_BUNDLE_ROOT=.. trace withdir src $CLI bundle summary
+trace DATABRICKS_BUNDLE_ROOT=.. withdir src $CLI bundle summary
 
 rm -fr .databricks __pycache__ .venv

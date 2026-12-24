@@ -1,11 +1,11 @@
 
 === The bundle sets nothing and the workspace is enrolled, so the bind asks and records history
 
->>> [CLI] bundle deployment bind foo [JOB_ID] --auto-approve
+>>> [CLI] bundle deployment bind foo "[JOB_ID]" --auto-approve
 Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> jq {features} .databricks/bundle/default/resources.json
+>>> jq '{features}' .databricks/bundle/default/resources.json
 {
   "features": {
     "deployment_history_shadow": {}
@@ -23,7 +23,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 >>> [CLI] bundle deployment unbind foo
 
->>> jq {features} .databricks/bundle/default/resources.json
+>>> jq '{features}' .databricks/bundle/default/resources.json
 {
   "features": {
     "deployment_history_shadow": {}
@@ -39,14 +39,14 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 === The check fails from a recording state: the unbind keeps the marker and still records
 
->>> fault.py GET /api/2.0/bundle/enrollments:check 500 0 1000 INTERNAL_ERROR
+>>> fault.py "GET /api/2.0/bundle/enrollments:check" 500 0 1000 INTERNAL_ERROR
 
 >>> [CLI] bundle deployment unbind foo
 Warn: Could not check whether this workspace records deployment history, so this unbind records it only if the bundle already did: checking enrollments: Fault injected by test.
 
->>> fault.py GET /api/2.0/bundle/enrollments:check 500 0 0
+>>> fault.py "GET /api/2.0/bundle/enrollments:check" 500 0 0
 
->>> jq {features} .databricks/bundle/default/resources.json
+>>> jq '{features}' .databricks/bundle/default/resources.json
 {
   "features": {
     "deployment_history_shadow": {}
@@ -66,7 +66,7 @@ Warn: Could not check whether this workspace records deployment history, so this
 
 >>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle deployment unbind foo
 
->>> jq {features} .databricks/bundle/default/resources.json
+>>> jq '{features}' .databricks/bundle/default/resources.json
 {
   "features": null
 }
@@ -75,11 +75,11 @@ Warn: Could not check whether this workspace records deployment history, so this
 
 === A first bind on a development target creates the state folder, so the record succeeds
 
->>> [CLI] bundle deployment bind -t dev foo [JOB_ID] --auto-approve
+>>> [CLI] bundle deployment bind -t dev foo "[JOB_ID]" --auto-approve
 Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> jq {features} .databricks/bundle/dev/resources.json
+>>> jq '{features}' .databricks/bundle/dev/resources.json
 {
   "features": {
     "deployment_history_shadow": {}
@@ -95,13 +95,13 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 === The service does not serve this workspace: the bind asks, drops the marker, and records nothing
 
->>> fault.py GET /api/2.0/bundle/enrollments:check 403 0 1 PERMISSION_DENIED
+>>> fault.py "GET /api/2.0/bundle/enrollments:check" 403 0 1 PERMISSION_DENIED
 
->>> [CLI] bundle deployment bind foo [JOB_ID] --auto-approve
+>>> [CLI] bundle deployment bind foo "[JOB_ID]" --auto-approve
 Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> jq {features} .databricks/bundle/default/resources.json
+>>> jq '{features}' .databricks/bundle/default/resources.json
 {
   "features": null
 }
