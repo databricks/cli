@@ -96,7 +96,6 @@ alerts:
 
 			// A Python mutator updated this alert after an earlier pass loaded it:
 			// keep the fields loaded from the file and the mutator's changes to them.
-			// Loading again would also drop the defaults set since the first load.
 			// Alerts with all these fields unset are loaded again, as on the first pass.
 			if wasLoaded {
 				if loaded == alert.FilePath {
