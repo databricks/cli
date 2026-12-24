@@ -267,7 +267,9 @@ func TestServerKillRuleSeesPresignedToken(t *testing.T) {
 	resp.Body.Close()
 
 	select {
-	case <-exited:
+	case err := <-exited:
+		// Killed, so it never reaches a zero exit code.
+		assert.Error(t, err)
 	case <-time.After(10 * time.Second):
 		_ = target.Process.Kill()
 		t.Fatal("the kill rule did not fire on the presigned request")
