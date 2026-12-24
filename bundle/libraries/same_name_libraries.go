@@ -39,6 +39,9 @@ var patterns = []libraryPattern{
 }
 
 type libData struct {
+	// localPath is the file the upload reads, so that two spellings of one path
+	// (./dist/a.whl and dist/a.whl) are not a duplicate.
+	localPath  string
 	fullPath   string
 	locations  []diag.Location
 	paths      []*structpath.PathNode
@@ -66,18 +69,20 @@ func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) 
 				// The upload drops pip extras, so wheels that differ only in their
 				// extras are the same file and wheels with different extras can collide.
 				libPath, _ = patchwheel.SplitWheelExtras(libPath)
+				localPath := filepath.Join(b.SyncRootPath, libPath)
 				lib := filepath.Base(libPath)
 				// If the same basename was seen already but full path is different
 				// then it's a duplicate. Add the location to the location list.
 				lp, ok := libs[lib]
 				if !ok {
 					libs[lib] = &libData{
+						localPath:  localPath,
 						fullPath:   libPath,
 						locations:  []diag.Location{libraryValue.Location()},
 						paths:      dyn.ToStructPaths(dp),
 						otherPaths: []string{},
 					}
-				} else if lp.fullPath != libPath {
+				} else if lp.localPath != localPath {
 					lp.locations = append(lp.locations, libraryValue.Location())
 					lp.paths = append(lp.paths, dyn.ToStructPath(dp))
 					lp.otherPaths = append(lp.otherPaths, libPath)
