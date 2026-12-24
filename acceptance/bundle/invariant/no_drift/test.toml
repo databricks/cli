@@ -1,5 +1,5 @@
-# The engine's default, to cover parallel apply (the parent sets 1).
-Env.DATABRICKS_BUNDLE_ENGINE_PARALLELISM = "10"
+# Empty means the engine's default, to cover parallel apply (the parent test.toml sets 1).
+Env.DATABRICKS_BUNDLE_ENGINE_PARALLELISM = ""
 
 EnvMatrix.READPLAN = ["", "1"]
 
