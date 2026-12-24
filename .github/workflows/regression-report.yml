@@ -169,22 +169,58 @@ jobs:
             const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
             const commitUrl = `${context.serverUrl}/${owner}/${repo}/commit/${sha}`;
 
+            // Returns the table in at most budget characters: its header, each row that still fits, first
+            // those whose branch result is not ✅ and then the others, and a line on the rows left out.
+            function shortenTable(table, budget) {
+              const lines = table.split('\n');
+              const first = lines.findIndex(line => line.startsWith('|---|')) + 1;
+              let end = first;
+              while (lines[end].startsWith('| ')) end++;
+              const header = lines.slice(0, first).join('\n') + '\n';
+              const footer = lines.slice(end).join('\n');
+              const rows = lines.slice(first, end);
+              // The blank line ends the table, which would otherwise take the note as a row.
+              const omittedRows = count =>
+                `\n_${count} of ${rows.length} table rows omitted, see the full report in the [run](${runUrl})._\n`;
+              // Go turns spaces in test names into underscores, so the second cell is the branch's.
+              const passed = row => /^\| \S+ \| ✅ \|/.test(row);
+              const ordered = [...rows.filter(row => !passed(row)), ...rows.filter(passed)];
+              let left = budget - header.length - footer.length - omittedRows(rows.length).length;
+              let kept = '';
+              let shown = 0;
+              for (const row of ordered) {
+                if (row.length + 1 > left) continue;
+                kept += row + '\n';
+                left -= row.length + 1;
+                shown++;
+              }
+              return header + kept + omittedRows(rows.length - shown) + footer;
+            }
+
             // Comments are limited to 65536 characters; the artifact holds the full report. The table
             // comes first, then one <details> block per failure: drop whole blocks that do not fit,
-            // as cutting one in the middle would leave its markup open.
+            // as cutting one in the middle would leave its markup open. A table that does not fit on
+            // its own is shortened to fill the comment, so no failure block follows it.
             const MAX_REPORT = 60000;
             let report = fs.readFileSync(path, 'utf8');
             if (report.length > MAX_REPORT) {
               // The first <details> block is the table, which is always kept.
               const [head, table, ...blocks] = report.split('<details>\n');
+              const omittedBlocks = count =>
+                `_${count} more failure details omitted, see the full report in the [run](${runUrl})._\n`;
               let kept = head + '<details>\n' + table;
               let shown = 0;
-              for (const block of blocks) {
-                if (kept.length + block.length > MAX_REPORT) break;
-                kept += '<details>\n' + block;
-                shown++;
+              if (kept.length + omittedBlocks(blocks.length).length > MAX_REPORT) {
+                const budget = MAX_REPORT - head.length - '<details>\n'.length - omittedBlocks(blocks.length).length;
+                kept = head + '<details>\n' + shortenTable(table, budget);
+              } else {
+                for (const block of blocks) {
+                  if (kept.length + block.length > MAX_REPORT) break;
+                  kept += '<details>\n' + block;
+                  shown++;
+                }
               }
-              report = kept + `_${blocks.length - shown} more failure details omitted, see the full report in the [run](${runUrl})._\n`;
+              report = kept + omittedBlocks(blocks.length - shown);
             }
 
             // The links go below the heading, at the first blank line: a notification shows only
