@@ -180,7 +180,7 @@ func TestResumeHandoverWithPendingAck(t *testing.T) {
 	assert.Eventually(t, func() bool { return bytes.Equal(want, output.bytes()) }, 2*time.Second, time.Millisecond)
 	cancel()
 	select {
-	case <-done:
+	case <-done: //nolint:errcheck
 	case <-time.After(time.Second):
 		t.Fatal("client did not stop after cancellation")
 	}

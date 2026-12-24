@@ -1520,7 +1520,7 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 		cancelInstall()
 		if installCh != nil {
 			// Stop the installer before removing files it may still be writing.
-			<-installCh
+			<-installCh //nolint:errcheck
 		}
 		if runErr == nil || !projectStarted || projectComplete {
 			return
