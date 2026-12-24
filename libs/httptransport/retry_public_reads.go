@@ -26,7 +26,8 @@ import (
 // refused connection or a failed DNS lookup, since the host is likely unreachable.
 //
 // To see a cut-off body it reads ahead the body of a success or a retried status, up to maxBody
-// bytes, the most the caller reads. A larger body, or the body of any other status, goes to the
+// bytes, usually the cap the caller applies. A larger body, such as a skill file over that cap on
+// the shared skills client, which reads files uncapped, or the body of any other status, goes to the
 // caller as it comes, and a cut there fails the read. It returns the last answer rather than pause
 // past the request context's deadline or the time [WithCancelAt] names.
 func RetryPublicReads(base http.RoundTripper, maxBody int64) http.RoundTripper {

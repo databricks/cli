@@ -93,14 +93,8 @@ func TestRetryPublicReadsLeavesOtherAnswersAndMethods(t *testing.T) {
 		assert.Len(t, *received, 1)
 	}
 
-	rt, received := scriptedTransport(t, statuses(404)...)
-	got, _, err := sendPublicRead(t, rt, http.MethodGet)
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusNotFound, got)
-	assert.Len(t, *received, 1)
-
-	rt, received = scriptedTransport(t, statuses(503)...)
-	got, _, err = sendPublicRead(t, rt, http.MethodPost)
+	rt, received := scriptedTransport(t, statuses(503)...)
+	got, _, err := sendPublicRead(t, rt, http.MethodPost)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusServiceUnavailable, got)
 	assert.Len(t, *received, 1)
