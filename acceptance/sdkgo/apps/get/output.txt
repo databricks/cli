@@ -1,0 +1,47 @@
+
+>>> [CLI] apps get dashboard
+{
+  "active_deployment": {
+    "deployment_id": "[DEPLOYMENT_ID]",
+    "source_code_path": "/Workspace/Users/[USERNAME]/dashboard",
+    "status": {
+      "message": "Deployment succeeded",
+      "state": "SUCCEEDED"
+    }
+  },
+  "app_status": {
+    "message": "Application is running.",
+    "state": "RUNNING"
+  },
+  "compute_size": "LARGE",
+  "compute_status": {
+    "message": "App compute is active.",
+    "state": "ACTIVE"
+  },
+  "create_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "default_source_code_path": "/Workspace/Users/[USERNAME]/dashboard",
+  "description": "Team dashboard",
+  "forward_user_access_token": true,
+  "id": "1000",
+  "name": "dashboard",
+  "service_principal_client_id": "[UUID]",
+  "service_principal_id": [SERVICE_PRINCIPAL_ID],
+  "service_principal_name": "app-dashboard",
+  "url": "dashboard-123.cloud.databricksapps.com"
+}
+
+>>> musterr [CLI] apps get missing
+Error: Resource apps.App not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //apps
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/dashboard"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/missing"
+}

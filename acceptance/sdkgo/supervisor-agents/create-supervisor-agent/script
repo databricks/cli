@@ -1,0 +1,6 @@
+trace $CLI supervisor-agents create-supervisor-agent Sales --description 'Sales support' \
+    --instructions 'Route questions by topic.'
+trace musterr $CLI supervisor-agents create-supervisor-agent Sales
+
+title "Recorded requests"
+trace print_requests.py --get //supervisor-agents

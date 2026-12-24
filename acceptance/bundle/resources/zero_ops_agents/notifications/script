@@ -50,7 +50,7 @@ trace $CLI bundle deploy --auto-approve
 AGENT=notifications-second
 trace print_requests.py //zero-ops --summary
 trace musterr get_agent notifications-first
-MSYS_NO_PATHCONV=1 trace $CLI api get "/api/zero-ops/v1/agents/$AGENT/notificationSubscription" | notification_fields
+trace MSYS_NO_PATHCONV=1 $CLI api get "/api/zero-ops/v1/agents/$AGENT/notificationSubscription" | notification_fields
 trace $CLI bundle plan
 
 title "A denied agent deletion leaves the agent in state"
@@ -69,7 +69,7 @@ title "Removing notifications clears the subscription"
 grep -v REMOVE_NOTIFICATIONS databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 trace $CLI bundle deploy
 trace print_requests.py //zero-ops
-MSYS_NO_PATHCONV=1 trace $CLI api get "/api/zero-ops/v1/agents/$AGENT/notificationSubscription" | notification_fields
+trace MSYS_NO_PATHCONV=1 $CLI api get "/api/zero-ops/v1/agents/$AGENT/notificationSubscription" | notification_fields
 trace $CLI bundle plan
 
 title "An empty list clears receivers added in the workspace"
@@ -79,7 +79,7 @@ trace $CLI bundle plan
 trace update_file.py databricks.yml '#CLEAR#notifications: []' 'notifications: []'
 trace $CLI bundle deploy
 trace print_requests.py //zero-ops --summary
-MSYS_NO_PATHCONV=1 trace $CLI api get "/api/zero-ops/v1/agents/$AGENT/notificationSubscription" | notification_fields
+trace MSYS_NO_PATHCONV=1 $CLI api get "/api/zero-ops/v1/agents/$AGENT/notificationSubscription" | notification_fields
 trace $CLI bundle plan
 
 title "Destroy the agent"

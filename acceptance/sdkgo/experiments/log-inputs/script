@@ -8,7 +8,7 @@ trace $CLI experiments log-inputs --json "{
     \"source_type\":\"local\",\"source\":\"data.csv\"
   }}]
 }"
-trace $CLI experiments get-run "$RUN" | jq .run.inputs.dataset_inputs
+trace $CLI experiments get-run "$RUN" | dataset_input_fields
 
 title "Recorded requests"
 trace print_requests.py --get //mlflow

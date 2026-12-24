@@ -11,7 +11,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Rename the bundle, keeping the uuid and the local .databricks cache
 
->>> update_file.py databricks.yml rename-a- rename-b-
+>>> update_file.py databricks.yml "rename-a-" "rename-b-"
 
 >>> [CLI] bundle deploy
 Bundle "rename-b-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/rename-b-[UNIQUE_NAME]/default
@@ -32,7 +32,7 @@ renamed:    {"resources.jobs.job1":"[JOB1_ID]","resources.schemas.schema1":"[SCH
 
 === Rename again, without the local cache (a CI runner that does not keep .databricks)
 
->>> update_file.py databricks.yml rename-b- rename-c-
+>>> update_file.py databricks.yml "rename-b-" "rename-c-"
 
 >>> rm -rf .databricks
 
@@ -59,7 +59,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 === Cleanup: destroy each deployment from its own remote state
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve || true
 The following resources will be deleted:
   delete resources.jobs.job1
 
@@ -67,7 +67,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve || true
 The following resources will be deleted:
   delete resources.jobs.job1
   delete resources.schemas.schema1
@@ -79,7 +79,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 2 deleted
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve || true
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/rename-a-[UNIQUE_NAME]/default
 
 Destroy: 0 deleted

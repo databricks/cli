@@ -1,0 +1,1 @@
+* Fix deleting a Postgres project (in `bundle destroy` or a deploy that removes it) failing with "Another operation on this project is pending" right after a deploy. ([#9337](https://github.com/databricks/cli/pull/9337))

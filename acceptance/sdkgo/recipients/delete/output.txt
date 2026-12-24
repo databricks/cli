@@ -1,0 +1,17 @@
+
+>>> [CLI] recipients delete buyer
+
+>>> musterr [CLI] recipients delete buyer
+Error: Recipient 'buyer' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/recipients
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/recipients/buyer"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/recipients/buyer"
+}

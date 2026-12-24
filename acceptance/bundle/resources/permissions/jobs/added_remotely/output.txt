@@ -16,7 +16,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> [CLI] permissions get jobs [JOB_WITH_PERMISSIONS_ID]
+>>> [CLI] permissions get jobs "[JOB_WITH_PERMISSIONS_ID]"
 {
   "access_control_list": [
     {
@@ -58,7 +58,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Add permissions out of band
 
->>> [CLI] permissions set jobs [JOB_WITH_PERMISSIONS_ID] --json @remote_add.json
+>>> [CLI] permissions set jobs "[JOB_WITH_PERMISSIONS_ID]" --json @remote_add.json
 {
   "access_control_list": [
     {
@@ -114,7 +114,7 @@ update jobs.job_with_permissions.permissions
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
@@ -125,7 +125,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> [CLI] permissions get jobs [JOB_WITH_PERMISSIONS_ID]
+>>> [CLI] permissions get jobs "[JOB_WITH_PERMISSIONS_ID]"
 {
   "access_control_list": [
     {

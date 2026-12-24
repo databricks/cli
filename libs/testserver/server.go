@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -19,6 +21,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/cli/libs/testserver/testsql"
@@ -64,11 +67,13 @@ type Server struct {
 	*httptest.Server
 	*Router
 
-	t testing.TB
+	t           testing.TB
+	inMemory    bool
+	CompactJSON bool
 
 	fakeWorkspaces map[string]*FakeWorkspace
 	fakeOidc       *FakeOidc
-	mu             sync.Mutex
+	mu             sync.RWMutex
 
 	// presignKeys name a token's workspace in the fake's part and download
 	// URLs (see filesapi).
@@ -135,15 +140,22 @@ func NewRequest(t testing.TB, r *http.Request, fakeWorkspace *FakeWorkspace) Req
 	}
 }
 
-func normalizeResponse(t testing.TB, resp any) EncodedResponse {
-	result := normalizeResponseBody(t, resp)
+func normalizeResponse(t testing.TB, resp any, compact bool) EncodedResponse {
+	result := normalizeResponseBody(t, resp, compact)
 	if result.StatusCode == 0 {
 		result.StatusCode = 200
 	}
 	return result
 }
 
-func normalizeResponseBody(t testing.TB, resp any) EncodedResponse {
+func marshalResponseJSON(v any, compact bool) ([]byte, error) {
+	if compact {
+		return json.Marshal(v)
+	}
+	return json.MarshalIndent(v, "", "    ")
+}
+
+func normalizeResponseBody(t testing.TB, resp any, compact bool) EncodedResponse {
 	if isNil(resp) {
 		t.Errorf("Handler must not return nil")
 		return EncodedResponse{StatusCode: 500}
@@ -193,7 +205,7 @@ func normalizeResponseBody(t testing.TB, resp any) EncodedResponse {
 			}
 		}
 
-		respBytes, err := json.MarshalIndent(respStruct.Body, "", "    ")
+		respBytes, err := marshalResponseJSON(respStruct.Body, compact)
 		if err != nil {
 			t.Errorf("JSON encoding error: %s", err)
 			return EncodedResponse{
@@ -214,7 +226,7 @@ func normalizeResponseBody(t testing.TB, resp any) EncodedResponse {
 		}
 	}
 
-	respBytes, err := json.MarshalIndent(resp, "", "    ")
+	respBytes, err := marshalResponseJSON(resp, compact)
 	if err != nil {
 		t.Errorf("JSON encoding error: %s", err)
 		return EncodedResponse{
@@ -245,18 +257,36 @@ func getHeaders(value []byte) http.Header {
 	}
 }
 
+// New starts a testserver listening on a loopback TCP port.
 func New(t testing.TB) *Server {
+	return newServer(t, false)
+}
+
+// NewInMemory creates a testserver that serves requests in memory without
+// opening any sockets. Call [Server.RoundTripper] to route HTTP clients to it.
+func NewInMemory(t testing.TB) *Server {
+	return newServer(t, true)
+}
+
+func newServer(t testing.TB, inMemory bool) *Server {
 	router := NewRouter()
 	kills := newKillRules()
 	faults := NewFaultRules()
 
-	server := NewLoopbackServer(t, withKillRules(t, kills, router, getToken))
-	t.Cleanup(server.Close)
+	var server *httptest.Server
+	if inMemory {
+		server = &httptest.Server{URL: "http://testserver.test"}
+	} else {
+		server = NewLoopbackServer(t, withKillRules(t, kills, router, getToken))
+		t.Cleanup(server.Close)
+	}
 
 	s := &Server{
 		Server:         server,
 		Router:         router,
 		t:              t,
+		inMemory:       inMemory,
+		CompactJSON:    inMemory,
 		fakeWorkspaces: map[string]*FakeWorkspace{},
 		fakeOidc:       &FakeOidc{url: server.URL},
 		hosts:          map[string]*namedHost{},
@@ -325,8 +355,27 @@ Response.Body = '<response body here>'
 	router.NotFound = notFoundFunc
 
 	// Register test-only endpoints for setting up kill, fault and hook rules from scripts.
-	s.Handle("POST", "/__testserver/kill", killEndpointHandler(s.kills))
-	s.Handle("POST", "/__testserver/fault", faultEndpointHandler(s.faults, s.knownHost))
+	if inMemory {
+		// Kills and truncated bodies act on the connection, which an in-memory server has none
+		// of: a kill would stop the test process and a cut body would arrive whole. Refuse them
+		// instead of returning an answer the loopback server wouldn't.
+		s.Handle("POST", "/__testserver/kill", func(Request) any {
+			return Response{StatusCode: 501, Body: map[string]string{"error": "kill rules need a loopback testserver (testserver.New)"}}
+		})
+		fault := faultEndpointHandler(s.faults, s.knownHost)
+		s.Handle("POST", "/__testserver/fault", func(req Request) any {
+			var rule struct {
+				Truncate bool `json:"truncate"`
+			}
+			if json.Unmarshal(req.Body, &rule) == nil && rule.Truncate {
+				return Response{StatusCode: 501, Body: map[string]string{"error": "truncate faults need a loopback testserver (testserver.New)"}}
+			}
+			return fault(req)
+		})
+	} else {
+		s.Handle("POST", "/__testserver/kill", killEndpointHandler(s.kills))
+		s.Handle("POST", "/__testserver/fault", faultEndpointHandler(s.faults, s.knownHost))
+	}
 	s.Handle("POST", "/__testserver/hook", hookEndpointHandler(s.hooks))
 	s.Handle("POST", "/__testserver/genie/agents/{genie_agent_id}/move", func(req Request) any {
 		return req.Workspace.GenieAgentMove(req)
@@ -374,14 +423,22 @@ func (s *Server) getWorkspaceForToken(token string) *FakeWorkspace {
 
 	key := workspaceKeyForToken(token)
 
+	s.mu.RLock()
+	ws, ok := s.fakeWorkspaces[key]
+	s.mu.RUnlock()
+	if ok {
+		return ws
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, ok := s.fakeWorkspaces[key]; !ok {
-		s.fakeWorkspaces[key] = NewFakeWorkspace(s.URL, token)
+	if ws, ok := s.fakeWorkspaces[key]; ok {
+		return ws
 	}
-
-	return s.fakeWorkspaces[key]
+	ws = NewFakeWorkspace(s.URL, token)
+	s.fakeWorkspaces[key] = ws
+	return ws
 }
 
 // WorkspaceHost names the workspace host, the one at the server's URL, in fault
@@ -413,10 +470,13 @@ func (s *Server) requestToken(r *http.Request) string {
 
 // knownHost reports whether name is the workspace host or one AddHost added.
 func (s *Server) knownHost(name string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	if name == WorkspaceHost {
+		return true
+	}
+	s.mu.RLock()
 	_, ok := s.hosts[name]
-	return ok || name == WorkspaceHost
+	s.mu.RUnlock()
+	return ok
 }
 
 // namedHost is one of the fake's other hosts (see AddHost).
@@ -455,10 +515,164 @@ func (s *Server) AddHost(name string, notFound HandlerFunc) string {
 		}
 		s.serve(name, w, r, notFound, nil)
 	}
-	server := NewLoopbackServer(s.t, withKillRules(s.t, s.kills, router, s.requestToken))
-	s.t.Cleanup(server.Close)
-	s.hosts[name] = &namedHost{url: server.URL, router: router}
-	return server.URL
+	var url string
+	if s.inMemory {
+		url = "http://" + name + ".testserver.test"
+	} else {
+		server := NewLoopbackServer(s.t, withKillRules(s.t, s.kills, router, s.requestToken))
+		s.t.Cleanup(server.Close)
+		url = server.URL
+	}
+	s.hosts[name] = &namedHost{url: url, router: router}
+	return url
+}
+
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+type inMemResponseWriter struct {
+	header      http.Header
+	buf         bytes.Buffer
+	statusCode  int
+	wroteHeader bool
+	// conn is set once a handler hijacks the connection, as the reset and truncated request
+	// faults do; what they write to it is the whole response.
+	conn *inMemConn
+}
+
+// Hijack hands the handler a connection that records what it writes, so the request faults that
+// cut or reset the connection work without a socket.
+func (w *inMemResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	w.conn = &inMemConn{}
+	return w.conn, bufio.NewReadWriter(bufio.NewReader(w.conn), bufio.NewWriter(w.conn)), nil
+}
+
+func (w *inMemResponseWriter) Header() http.Header {
+	if w.header == nil {
+		w.header = make(http.Header, 2)
+	}
+	return w.header
+}
+
+func (w *inMemResponseWriter) WriteHeader(code int) {
+	if w.wroteHeader {
+		return
+	}
+	w.statusCode = code
+	w.wroteHeader = true
+}
+
+func (w *inMemResponseWriter) Write(p []byte) (int, error) {
+	if !w.wroteHeader {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.buf.Write(p)
+}
+
+// result returns the response the handler wrote, or for a hijacked connection what a client
+// reads from the bytes written to it: a reset connection if there are none, and otherwise the
+// response they hold, whose body fails with io.ErrUnexpectedEOF if it was cut short.
+func (w *inMemResponseWriter) result(req *http.Request) (*http.Response, error) {
+	if w.conn != nil {
+		if w.conn.buf.Len() == 0 {
+			// The message the SDK retries on (see isRetriableUrlError in its httpclient).
+			return nil, &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)}
+		}
+		return http.ReadResponse(bufio.NewReader(bytes.NewReader(w.conn.buf.Bytes())), req)
+	}
+	code := w.statusCode
+	if code == 0 {
+		code = http.StatusOK
+	}
+	var body io.ReadCloser = http.NoBody
+	n := int64(w.buf.Len())
+	if n > 0 {
+		body = io.NopCloser(bytes.NewReader(w.buf.Bytes()))
+	}
+	header := w.header
+	if header == nil {
+		header = make(http.Header)
+	}
+	return &http.Response{
+		Status:        strconv.Itoa(code) + " " + http.StatusText(code),
+		StatusCode:    code,
+		Proto:         "HTTP/1.1",
+		ProtoMajor:    1,
+		ProtoMinor:    1,
+		Header:        header,
+		Body:          body,
+		ContentLength: n,
+		Request:       req,
+	}, nil
+}
+
+// inMemConn is the connection inMemResponseWriter.Hijack returns. It records what is written
+// and has nothing to read.
+type inMemConn struct {
+	buf bytes.Buffer
+}
+
+func (c *inMemConn) Read([]byte) (int, error)         { return 0, io.EOF }
+func (c *inMemConn) Write(p []byte) (int, error)      { return c.buf.Write(p) }
+func (c *inMemConn) Close() error                     { return nil }
+func (c *inMemConn) LocalAddr() net.Addr              { return &net.TCPAddr{} }
+func (c *inMemConn) RemoteAddr() net.Addr             { return &net.TCPAddr{} }
+func (c *inMemConn) SetDeadline(time.Time) error      { return nil }
+func (c *inMemConn) SetReadDeadline(time.Time) error  { return nil }
+func (c *inMemConn) SetWriteDeadline(time.Time) error { return nil }
+
+// RoundTripper returns an http.RoundTripper that dispatches requests directly to
+// this server's workspace and named-host routers in memory, without network sockets.
+func (s *Server) RoundTripper() http.RoundTripper {
+	workspaceHandler := withKillRules(s.t, s.kills, s.Router, getToken)
+	workspaceHost := hostFromURL(s.URL)
+	return roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Body != nil && req.Body != http.NoBody {
+			defer req.Body.Close()
+		}
+		var handler http.Handler
+		if req.URL.Host == workspaceHost {
+			handler = workspaceHandler
+		} else {
+			s.mu.RLock()
+			for _, h := range s.hosts {
+				if hostFromURL(h.url) == req.URL.Host {
+					handler = withKillRules(s.t, s.kills, h.router, s.requestToken)
+					break
+				}
+			}
+			s.mu.RUnlock()
+		}
+		if handler == nil {
+			return nil, fmt.Errorf("in-memory testserver: unexpected external request to %s", req.URL)
+		}
+		u := *req.URL
+		r := *req
+		r.URL = &u
+		if r.Body == nil {
+			r.Body = http.NoBody
+		}
+		r.Host = u.Host
+		r.RequestURI = u.RequestURI()
+		var rec inMemResponseWriter
+		handler.ServeHTTP(&rec, &r)
+		// Over a socket the client sees a canceled request fail, not the handler's partial answer.
+		if err := req.Context().Err(); err != nil {
+			return nil, err
+		}
+		return rec.result(req)
+	})
+}
+
+func hostFromURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	return u.Host
 }
 
 // HostURLs returns the URLs of the hosts AddHost added, by name.
@@ -522,7 +736,7 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 			if respAny == nil && request.Context.Err() != nil {
 				return
 			}
-			resp = normalizeResponse(s.t, respAny)
+			resp = normalizeResponse(s.t, respAny, s.CompactJSON && s.ResponseCallback == nil)
 		}
 	}
 

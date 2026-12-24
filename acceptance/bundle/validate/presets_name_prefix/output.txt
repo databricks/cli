@@ -2,7 +2,7 @@
 >>> grep prefix: databricks.yml
   name_prefix: "prefix-"
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources
 {
   "jobs": {
     "job1": {
@@ -58,7 +58,7 @@
 >>> grep prefix: databricks.yml
   name_prefix: "[prefix]"
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources
 {
   "jobs": {
     "job1": {
@@ -114,7 +114,7 @@
 >>> grep prefix: databricks.yml
   name_prefix: ""
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources
 {
   "jobs": {
     "job1": {

@@ -25,10 +25,10 @@ Resource: resources.jobs.var_job
 -                notebook_path: /Users/${var.dev_dir}/zzz
 +                notebook_path: /Users/${var.dev_dir}/renamed
 
->>> grep -c var.dev_dir databricks.yml
+>>> grep -c 'var.dev_dir' databricks.yml
 1
 
->>> grep -c var.shared_dir databricks.yml
+>>> grep -c 'var.shared_dir' databricks.yml
 1
 
 >>> [CLI] bundle destroy --auto-approve -t dev

@@ -18,5 +18,5 @@ sub
 
 >>> [CLI] fs rm -r dbfs:/Volumes/main/default/fs-rm-[UNIQUE_NAME]/dir
 
->>> [CLI] fs ls dbfs:/Volumes/main/default/fs-rm-[UNIQUE_NAME]/dir
+>>> musterr [CLI] fs ls dbfs:/Volumes/main/default/fs-rm-[UNIQUE_NAME]/dir
 Error: no such directory: /Volumes/main/default/fs-rm-[UNIQUE_NAME]/dir

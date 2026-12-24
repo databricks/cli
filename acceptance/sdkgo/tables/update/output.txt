@@ -1,11 +1,11 @@
 
 >>> [CLI] tables update main.default.mytable --owner someone@example.com
 
->>> [CLI] tables update main.default.mytable --json {"owner": "other@example.com"}
+>>> [CLI] tables update main.default.mytable --json '{"owner": "other@example.com"}'
 
 === The table's owner after the updates
 
->>> [CLI] tables get main.default.mytable
+>>> [CLI] tables get main.default.mytable | gron.py | grep '^json.owner '
 json.owner = "other@example.com";
 
 === Recorded requests

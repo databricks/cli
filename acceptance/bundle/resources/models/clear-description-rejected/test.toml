@@ -1,0 +1,9 @@
+# The golden asserts MLflow's message verbatim, so run on cloud to catch it drifting.
+Cloud = true
+
+Badness = "Clearing a model's description cannot be applied: the CLI omits the emptied description from the update, and the model registry rejects an update without one, so the deploy fails until the description is set again"
+
+Ignore = [
+    ".databricks",
+    "databricks.yml",
+]
