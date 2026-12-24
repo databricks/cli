@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/stretchr/testify/assert"
@@ -203,6 +204,7 @@ func TestSpinnerScreenRows(t *testing.T) {
 	assert.Equal(t, []string{"ab", "字"}, screenRows("ab字", 3))
 	assert.Equal(t, []string{"one", "\x1b[m", "two"}, screenRows("one\n\ntwo", 10))
 	assert.Equal(t, []string{"\x1b[m"}, screenRows("", 10))
+	assert.Equal(t, []string{"abc", "def"}, screenRows("abc\r\ndef\r", 3))
 }
 
 func TestSpinnerExpandTabs(t *testing.T) {
@@ -211,4 +213,17 @@ func TestSpinnerExpandTabs(t *testing.T) {
 	assert.Equal(t, "abcdefgh        x", expandTabs("abcdefgh\tx"))
 	assert.Equal(t, "字      x", expandTabs("字\tx"))
 	assert.Equal(t, "\x1b[1mab\x1b[m      x", expandTabs("\x1b[1mab\x1b[m\tx"))
+}
+
+// Println wraps from the first frame on: the program's first WindowSizeMsg
+// can reach the model after it.
+func TestSpinnerStartsWithTheProgramsWidth(t *testing.T) {
+	ctx, _ := NewTestContextWithStderr(t.Context())
+	c := fromContext(ctx)
+	c.capabilities = TestOptions{PromptSupported: true}.capabilities()
+	c.teaWindowSize = &tea.WindowSizeMsg{Width: 70, Height: 20}
+
+	sp := c.NewSpinner(ctx)
+	defer sp.Close()
+	assert.Equal(t, int64(70), sp.width.Load())
 }

@@ -25,7 +25,7 @@ type spinnerModel struct {
 	quitting  bool
 	startTime time.Time // non-zero when elapsed time display is enabled
 	// width is the program's screen width, kept for Println, which runs
-	// outside the program. Zero until the program reports a size.
+	// outside the program. Zero when not known.
 	width *atomic.Int64
 }
 
@@ -172,12 +172,12 @@ func (sp *spinner) Println(line string) {
 // screen, tabs, or a wide character pushed to the next row, the spinner is drawn
 // over the print and its text is left in part. A row of its own takes exactly
 // one row. Widths are counted per rune, as the program does unless the terminal
-// counts graphemes, which never take more columns. Width 0 is not known yet and
-// leaves lines as they are.
+// counts graphemes. Width 0 is not known and leaves lines as they are.
 func screenRows(line string, width int) []string {
 	var rows []string
 	for l := range strings.SplitSeq(line, "\n") {
-		l = expandTabs(l)
+		// A CRLF line ending would wrap to a row of its own.
+		l = expandTabs(strings.TrimSuffix(l, "\r"))
 		if width > 0 {
 			l = ansi.HardwrapWc(l, width, true)
 		}
@@ -270,7 +270,15 @@ func (c *cmdIO) NewSpinner(ctx context.Context, opts ...SpinnerOption) *spinner 
 	}
 	// The window size is set up front because Run renders the first frame
 	// before a sent message lands.
-	teaOpts = append(teaOpts, teaContextOptions(ctx, c.err, c.teaWindowSize)...)
+	size := c.teaWindowSize
+	if size == nil {
+		size = fallbackWindowSize(ctx, c.err)
+	}
+	teaOpts = append(teaOpts, teaContextOptions(ctx, c.err, size)...)
+	// Bubble Tea's first WindowSizeMsg can arrive after the first frame, so
+	// Println starts with the width the program starts with.
+	width, _ := teaStartSize(ctx, c.err, size)
+	m.width.Store(int64(width))
 	p := tea.NewProgram(m, teaOpts...)
 
 	// Acquire program slot (queues if another program is running)
