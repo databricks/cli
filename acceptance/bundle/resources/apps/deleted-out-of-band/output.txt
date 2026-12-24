@@ -132,6 +132,16 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
             ]
           }
         },
+        "create_time": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "[TIMESTAMP]"
+        },
+        "creator": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "[USERNAME]"
+        },
         "forward_user_access_token": {
           "action": "skip",
           "reason": "backend_default",
