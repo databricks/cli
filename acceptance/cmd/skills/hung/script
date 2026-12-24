@@ -35,4 +35,4 @@ export DATABRICKS_CACHE_DIR=$PWD/empty-cache
 # release and the budget is the long one; a release build gets 1.5 s from its
 # bundled copy.
 export DATABRICKS_SKILLS_LIVE_TIMEOUT=1500ms
-musterr trace python3 $TESTDIR/timed.py 3 $CLI skills list
+trace musterr python3 $TESTDIR/timed.py 3 $CLI skills list

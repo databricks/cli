@@ -1,7 +1,7 @@
 
 === interactive install in HOME skips the scope prompt and opens the global agent picker
 
->>> ptytest --timeout 20s -- [CLI] aitools install
+>>> ptytest --timeout 20s -- [CLI] aitools install <<'TAPE'
 --- snapshot: global-agent-picker (120x40) ---
 Detecting coding agents...
   Claude Code      not found

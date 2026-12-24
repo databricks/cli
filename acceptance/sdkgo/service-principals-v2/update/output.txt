@@ -1,7 +1,7 @@
 
 >>> [CLI] service-principals-v2 update [SP_ID] --display-name renamed --application-id [UUID] --active
 
->>> [CLI] service-principals-v2 update [SP_ID] --json {"displayName": "json", "applicationId": "[UUID]", "active": false}
+>>> [CLI] service-principals-v2 update [SP_ID] --json '{"displayName": "json", "applicationId": "[UUID]", "active": false}'
 
 === the service principal after the updates
 {

@@ -3,6 +3,8 @@
 Created job with ID: [JOB_ID]
 
 === Expect binding to fail without an auto-approve flag:
+
+>>> musterr [CLI] bundle deployment bind foo [JOB_ID] &> out.bind-result.txt
 Error: this bind operation requires user confirmation, but the current console does not support prompting.
 To proceed, use --auto-approve after reviewing the plan above.
 
@@ -18,7 +20,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Check that job is not bound and not updated with config from bundle:
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get [JOB_ID] | jq '{job_id, settings: {name: .settings.name, tasks: [.settings.tasks[] | {task_key, spark_python_task: .spark_python_task}]}}'
 {
   "job_id": [JOB_ID],
   "settings": {

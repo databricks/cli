@@ -15,7 +15,7 @@
   "updated_by": "[USERNAME]"
 }
 
->>> [CLI] metastores update [UUID] --json {"owner": "other@example.com", "external_access_enabled": false}
+>>> [CLI] metastores update [UUID] --json '{"owner": "other@example.com", "external_access_enabled": false}'
 {
   "created_at": [UNIX_TIME_MILLIS][0],
   "created_by": "[USERNAME]",

@@ -1,5 +1,3 @@
-
->>> print_requests.py --get //data-classification
 {
   "method": "POST",
   "path": "/api/data-classification/v1/catalogs/main/config",

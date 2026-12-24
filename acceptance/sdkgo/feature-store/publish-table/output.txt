@@ -1,12 +1,12 @@
 
->>> [CLI] feature-store publish-table main.sales.orders --json {
+>>> [CLI] feature-store publish-table main.sales.orders --json "{
   "publish_spec": {
     "online_store": "sales",
     "online_table_name": "main.sales.online_orders",
     "publish_mode": "TRIGGERED",
     "tags": {"team": "sales"}
   }
-}
+}"
 {
   "online_table_name": "main.sales.online_orders",
   "pipeline_id": "[UUID]"
@@ -14,14 +14,14 @@
 
 === republish to the same online table
 
->>> [CLI] feature-store publish-table main.sales.orders --json {
+>>> [CLI] feature-store publish-table main.sales.orders --json "{
   "publish_spec": {
     "online_store": "sales",
     "online_table_name": "main.sales.online_orders",
     "publish_mode": "TRIGGERED",
     "tags": {"team": "sales"}
   }
-}
+}"
 {
   "online_table_name": "main.sales.online_orders",
   "pipeline_id": "[UUID]"

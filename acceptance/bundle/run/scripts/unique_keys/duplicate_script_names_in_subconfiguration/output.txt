@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: multiple resources or scripts have been defined with the same key: foo
   at scripts.foo
   in script1.yml:3:5
@@ -9,7 +9,7 @@ Name: test
 
 Found 1 error
 
->>> [CLI] bundle run foo
+>>> musterr [CLI] bundle run foo
 Error: multiple resources or scripts have been defined with the same key: foo
   at scripts.foo
   in script1.yml:3:5

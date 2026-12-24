@@ -8,7 +8,7 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> retry [CLI] postgres get-project projects/test-pg-proj-[UNIQUE_NAME]
+>>> retry [CLI] postgres get-project "projects/test-pg-proj-[UNIQUE_NAME]" | project_fields
 {
   "name": "projects/test-pg-proj-[UNIQUE_NAME]",
   "project_id": "test-pg-proj-[UNIQUE_NAME]",
@@ -33,14 +33,14 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Change history_retention_duration to 259200s and re-deploy
 
->>> update_file.py databricks.yml history_retention_duration: 604800s history_retention_duration: 259200s
+>>> update_file.py databricks.yml "history_retention_duration: 604800s" "history_retention_duration: 259200s"
 
 >>> [CLI] bundle plan -q
 update postgres_projects.my_project
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | jq '.plan."resources.postgres_projects.my_project" | {action, changes}' > out.plan.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-project-retention-[UNIQUE_NAME]/default/files...
@@ -48,9 +48,9 @@ Updated postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --del-body project_id --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
 
->>> retry [CLI] postgres get-project projects/test-pg-proj-[UNIQUE_NAME]
+>>> retry [CLI] postgres get-project "projects/test-pg-proj-[UNIQUE_NAME]" | project_fields
 {
   "name": "projects/test-pg-proj-[UNIQUE_NAME]",
   "project_id": "test-pg-proj-[UNIQUE_NAME]",

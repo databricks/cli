@@ -1,5 +1,7 @@
 
 === First call in a session is expected to be a cache miss:
+
+>>> [CLI] bundle validate --debug 2>&1 | grep "Local Cache" | grep -v "cache path"
 [DEBUG_TIMESTAMP] Debug: [Local Cache] using cache key: [SHA256_HASH]
 [DEBUG_TIMESTAMP] Debug: [Local Cache] cache miss, computing
 [DEBUG_TIMESTAMP] Debug: [Local Cache] computed and stored result
@@ -8,6 +10,8 @@
 [DEBUG_TIMESTAMP] Debug: [Local Cache] computed and stored result
 
 === Second call in a session is expected to be a cache hit
+
+>>> [CLI] bundle validate --debug 2>&1 | grep "Local Cache" | grep -v "cache path"
 [DEBUG_TIMESTAMP] Debug: [Local Cache] using cache key: [SHA256_HASH]
 [DEBUG_TIMESTAMP] Debug: [Local Cache] cache hit
 [DEBUG_TIMESTAMP] Debug: [Local Cache] using cache key: [SHA256_HASH]
@@ -17,6 +21,8 @@
 Cache cleared successfully from [TEST_TMP_DIR]/.cache
 
 === First call after a clear is expected to be a cache miss:
+
+>>> [CLI] bundle validate --debug 2>&1 | grep "Local Cache" | grep -v "cache path"
 [DEBUG_TIMESTAMP] Debug: [Local Cache] using cache key: [SHA256_HASH]
 [DEBUG_TIMESTAMP] Debug: [Local Cache] cache miss, computing
 [DEBUG_TIMESTAMP] Debug: [Local Cache] computed and stored result

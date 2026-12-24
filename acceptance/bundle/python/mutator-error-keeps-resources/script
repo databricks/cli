@@ -1,11 +1,11 @@
 title "Python updates job_a with an unknown variable reference\n"
 export BAD_UPDATED_JOB=1
-musterr trace uv run $UV_ARGS -q $CLI bundle validate --output json | jq '.resources.jobs | keys'
+trace musterr uv run $UV_ARGS -q $CLI bundle validate --output json | jq '.resources.jobs | keys'
 unset BAD_UPDATED_JOB
 
 title "Python adds job_c with an unknown variable reference\n"
 export BAD_ADDED_JOB=1
-musterr trace uv run $UV_ARGS -q $CLI bundle validate --output json | jq '.resources.jobs | keys'
+trace musterr uv run $UV_ARGS -q $CLI bundle validate --output json | jq '.resources.jobs | keys'
 unset BAD_ADDED_JOB
 
 rm -fr .databricks __pycache__

@@ -1,6 +1,1 @@
-
->>> musterr [CLI] data-classification create-catalog-config catalogs/main --json {
-  "included_schemas": {"names": ["sales"]},
-  "excluded_schemas": {"names": ["scratch"]}
-}
 Error: CatalogConfig.SelectedSchemas: multiple oneof members set
