@@ -22,7 +22,11 @@ title "Entry point given as an absolute path"
 # differs per OS, so it goes to a log. Expected: the absolute path is read as is and its command
 # runs ("Hello, world") (https://github.com/databricks/cli/issues/6910, OSS-65).
 # Run from the test root: from app/ the fallback would start app.py.
-(cd .. && trace musterr $CLI apps run-local --entry-point "$PWD/app/test.yml" --port "$ENTRY_POINT_PORT" &> LOG.abs-entry-point)
+(
+    cd ..
+    # The header shows $PWD, which differs on Windows; it goes to the log with the output.
+    trace musterr $CLI apps run-local --entry-point "$PWD/app/test.yml" --port "$ENTRY_POINT_PORT" &> LOG.abs-entry-point 9>&2
+)
 trace musterr grep -q "Hello, world" ../LOG.abs-entry-point
 # Fail on any other error (auth, missing python, a taken port): only the skipped entry point is the bug.
 trace grep -Eq "no python file found|reading error" ../LOG.abs-entry-point
@@ -38,7 +42,7 @@ cleanup() {
     [ "$status" -eq 0 ] || kill_port.py "$APP_PORT" "$PROXY_PORT"
 }
 
-trace $CLI apps run-local --port "$PROXY_PORT" --app-port "$APP_PORT" &> ../LOG.run &
+$CLI apps run-local --port "$PROXY_PORT" --app-port "$APP_PORT" &> ../LOG.run &
 PID=$!
 trap cleanup EXIT
 cd ..

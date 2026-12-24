@@ -1,0 +1,10 @@
+# KD-40. Both commands fail, but the classic SDK includes the request log.
+{
+    for id in array string flag top; do
+        trace musterr $CLI notification-destinations get "$id"
+    done
+    trace musterr $CLI notification-destinations list
+    trace musterr $CLI notification-destinations create --display-name Alerts
+    trace musterr $CLI notification-destinations update bad --display-name Alerts
+} &> out.errors.$DATABRICKS_CLI_GO_SDK.txt 9>&2
+trace print_requests.py --get --oneline //notification-destinations

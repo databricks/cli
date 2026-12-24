@@ -1,0 +1,63 @@
+
+>>> [CLI] shares list-asset-global-distribution-statuses sales aws us-west-2 \
+  --page-size 1
+{
+  "asset_global_distribution_statuses": [
+    {
+      "data_object_type": "TABLE",
+      "shared_as": "sales.customers",
+      "state": "PENDING"
+    }
+  ],
+  "next_page_token": "1"
+}
+
+>>> [CLI] shares list-asset-global-distribution-statuses sales AWS US-WEST-2
+{
+  "asset_global_distribution_statuses": [
+    {
+      "data_object_type": "TABLE",
+      "last_replicated_time": "[TIMESTAMP]",
+      "shared_as": "sales.customers",
+      "state": "REPLICATED"
+    },
+    {
+      "data_object_type": "TABLE",
+      "last_replicated_time": "[TIMESTAMP]",
+      "shared_as": "sales.daily",
+      "state": "REPLICATED"
+    }
+  ]
+}
+
+>>> musterr [CLI] shares list-asset-global-distribution-statuses sales aws us-east-1
+Error: Share is not distributed to aws:us-east-1.
+
+=== Recorded requests
+
+>>> print_requests.py --get //asset-global-distribution-statuses
+{
+  "method": "GET",
+  "path": "/api/2.1/data-sharing/shares/sales/asset-global-distribution-statuses",
+  "q": {
+    "cloud": "aws",
+    "page_size": "1",
+    "region": "us-west-2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/data-sharing/shares/sales/asset-global-distribution-statuses",
+  "q": {
+    "cloud": "AWS",
+    "region": "US-WEST-2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/data-sharing/shares/sales/asset-global-distribution-statuses",
+  "q": {
+    "cloud": "aws",
+    "region": "us-east-1"
+  }
+}

@@ -1,5 +1,6 @@
 
->>> [CLI] agent-kit fork-session session-stores/support chat bob --session-id copy --up-to-item-id [UUID][0]
+>>> [CLI] agent-kit fork-session "session-stores/support" chat bob --session-id copy \
+    --up-to-item-id "[UUID][0]"
 {
   "session": {
     "actor_id": "bob",

@@ -1,5 +1,6 @@
 
->>> [CLI] agent-kit list-sessions session-stores/support --page-size 1 --filter actor_id = "alice" --order-by create_time asc
+>>> [CLI] agent-kit list-sessions "session-stores/support" --page-size 1 \
+    --filter 'actor_id = "alice"' --order-by "create_time asc"
 [
   {
     "actor_id": "alice",

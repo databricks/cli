@@ -13,13 +13,13 @@ contains.py "failed to unmarshal response body" < LOG.malformed > /dev/null
 printf '\n%s\n' "OK: unmarshal error reported"
 
 title "A CSV body is printed as is"
-MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/csv
+trace MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/test/csv
 
 title "An XML body is printed as is, not reported as HTML"
-MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/xml
+trace MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/test/xml
 
 title "An event stream is printed as is"
-MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/event-stream
+trace MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/test/event-stream
 
 title "A CSV body with --output json is an error"
 MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/csv -o json

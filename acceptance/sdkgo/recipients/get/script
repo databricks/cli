@@ -1,0 +1,8 @@
+$CLI recipients create buyer TOKEN --comment "Sales team" > LOG.buyer
+rm -f "$OUT_REQUESTS"
+
+trace $CLI recipients get buyer
+trace musterr $CLI recipients get missing
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/recipients

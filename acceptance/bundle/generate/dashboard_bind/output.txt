@@ -13,12 +13,12 @@ Error: src/d.lvdash.json already exists. Use --force to overwrite
 
 === Local files still hold the first dashboard
 
->>> cat src/d.lvdash.json
+>>> cat src/d.lvdash.json | jq -c '.pages[0].displayName'
 "first page"
 
 === The failed run bound nothing
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq -r '.resources.dashboards.d.id'
 null
 
 === With --force, generate and bind succeed
@@ -28,7 +28,7 @@ Writing dashboard to src/d.lvdash.json
 Writing configuration to resources/d.dashboard.yml
 Successfully bound dashboard with an id '[SECOND_ID]'
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq -r '.resources.dashboards.d.id'
 [SECOND_ID]
 
 === Binding key 'd' to the first dashboard fails: it is already bound to the second one

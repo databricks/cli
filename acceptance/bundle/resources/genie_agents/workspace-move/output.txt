@@ -8,16 +8,16 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Move in the workspace browser without changing the echoed parent_path
 
->>> [CLI] api post /__testserver/genie/agents/[AGENT_ID]/move --json {"parent_path":"/Shared/moved"}
+>>> MSYS_NO_PATHCONV=1 [CLI] api post "/__testserver/genie/agents/[AGENT_ID]/move" --json '{"parent_path":"/Shared/moved"}'
 {}
 
->>> [CLI] genie-agents get-genie-agent agents/[AGENT_ID]
+>>> [CLI] genie-agents get-genie-agent "agents/[AGENT_ID]" | jq '{parent_path, effective_parent_path}'
 {
   "parent_path": "/Workspace/Shared/configured",
   "effective_parent_path": "/Shared/moved"
 }
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.genie_agents.agent
 {
   "action": "update",
   "new_state": {
@@ -85,7 +85,7 @@ Updated genie_agents.agent
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> [CLI] genie-agents get-genie-agent agents/[AGENT_ID]
+>>> [CLI] genie-agents get-genie-agent "agents/[AGENT_ID]" | jq '{parent_path, effective_parent_path}'
 {
   "parent_path": "/Workspace/Shared/configured",
   "effective_parent_path": "/Shared/configured"

@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] selftest tui select-ordered
+>>> ptytest --svg -- [CLI] selftest tui select-ordered <<'TAPE'
 --- snapshot: initial (100x20) ---
 Search: █
 ? Pick an item:

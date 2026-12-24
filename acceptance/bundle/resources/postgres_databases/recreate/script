@@ -31,7 +31,7 @@ trace cat databricks.yml
 trace $CLI bundle plan -q
 
 title "Recreate requires approval: non-interactive deploy must abort, not silently delete the database"
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 
 trace $CLI bundle deploy --auto-approve
 

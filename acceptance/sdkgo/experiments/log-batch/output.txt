@@ -1,0 +1,69 @@
+
+>>> [CLI] experiments log-batch --run-id "[HEX_ID]" --json '{
+  "metrics":[{"key":"loss","value":0.25,"timestamp":1600000001000,"step":3}],
+  "params":[{"key":"epochs","value":"8"}],
+  "tags":[{"key":"team","value":"ranking"}]
+}'
+
+>>> [CLI] experiments get-run "[HEX_ID]" | run_data_fields
+{
+  "metrics": [
+    {
+      "key": "loss",
+      "run_id": "[HEX_ID]",
+      "step": 3,
+      "timestamp": 1600000001000,
+      "value": 0.25
+    }
+  ],
+  "params": [
+    {
+      "key": "epochs",
+      "value": "8"
+    }
+  ],
+  "tags": [
+    {
+      "key": "team",
+      "value": "ranking"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/log-batch",
+  "body": {
+    "metrics": [
+      {
+        "key": "loss",
+        "step": 3,
+        "timestamp": 1600000001000,
+        "value": 0.25
+      }
+    ],
+    "params": [
+      {
+        "key": "epochs",
+        "value": "8"
+      }
+    ],
+    "run_id": "[HEX_ID]",
+    "tags": [
+      {
+        "key": "team",
+        "value": "ranking"
+      }
+    ]
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/runs/get",
+  "q": {
+    "run_id": "[HEX_ID]"
+  }
+}

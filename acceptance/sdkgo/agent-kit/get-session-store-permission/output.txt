@@ -1,5 +1,5 @@
 
->>> [CLI] agent-kit get-session-store-permission session-stores/support
+>>> [CLI] agent-kit get-session-store-permission "session-stores/support"
 {
   "permission": "WRITE",
   "principal": {
@@ -8,7 +8,7 @@
   }
 }
 
->>> as-test-sp [CLI] agent-kit get-session-store-permission session-stores/support
+>>> as-test-sp [CLI] agent-kit get-session-store-permission "session-stores/support"
 {
   "permission": "PERMISSION_LEVEL_UNSPECIFIED",
   "principal": {
@@ -19,7 +19,7 @@
 
 === After granting read access to the service principal
 
->>> as-test-sp [CLI] agent-kit get-session-store-permission session-stores/support
+>>> as-test-sp [CLI] agent-kit get-session-store-permission "session-stores/support"
 {
   "permission": "READ",
   "principal": {

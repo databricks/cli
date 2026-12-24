@@ -1,5 +1,6 @@
 
->>> [CLI] agent-kit revoke-session-store-permission session-stores/support --json {"principal":{"name":"reader@example.test","principal_type":"USER"}}
+>>> [CLI] agent-kit revoke-session-store-permission "session-stores/support" \
+    --json "{"principal":{"name":"reader@example.test","principal_type":"USER"}}"
 {}
 [
   {

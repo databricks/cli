@@ -14,6 +14,12 @@ CLI_RELEASES_DIR="$PWD/releases"
 # Upload the committed env.yaml to the workspace for the path case.
 ENV_YAML="/Workspace/Users/$CURRENT_USER_NAME/ssh-env.yaml"
 $CLI workspace import "$ENV_YAML" --format AUTO --file env.yaml
+$CLI environments create-workspace-base-environment team-cpu \
+    --workspace-base-environment-id cpu-env-id --base-environment-type CPU \
+    --filepath "$ENV_YAML" > LOG.cpu
+$CLI environments create-workspace-base-environment team-gpu \
+    --workspace-base-environment-id gpu-env-id --base-environment-type GPU \
+    --filepath "$ENV_YAML" > LOG.gpu
 # Drop the setup requests so the checks below only see what ssh connect sent.
 print_requests.py //api >/dev/null
 

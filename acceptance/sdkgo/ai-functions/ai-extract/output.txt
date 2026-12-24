@@ -3,7 +3,7 @@
 
 === --json without content and schema
 
->>> musterr [CLI] ai-functions ai-extract --json {"options": {"enable_citations": true, "mode": "precision"}}
+>>> musterr [CLI] ai-functions ai-extract --json '{"options": {"enable_citations": true, "mode": "precision"}}'
 Error: content is required
 
 === ai-extract takes its input only from --json
@@ -12,3 +12,5 @@ Error: content is required
 Error: please provide command input in JSON format by specifying the --json flag
 
 === Recorded requests
+
+>>> print_requests.py //ai-functions &> out.requests.[SDK].txt

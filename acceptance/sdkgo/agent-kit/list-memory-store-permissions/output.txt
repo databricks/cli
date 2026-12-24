@@ -1,5 +1,5 @@
 
->>> [CLI] agent-kit list-memory-store-permissions memory-stores/preferences --page-size 1
+>>> [CLI] agent-kit list-memory-store-permissions "memory-stores/preferences" --page-size 1
 [
   {
     "permission": "READ",
@@ -19,7 +19,7 @@
 
 === Only the owner or an admin can list grants
 
->>> musterr as-test-sp [CLI] agent-kit list-memory-store-permissions memory-stores/preferences
+>>> musterr as-test-sp [CLI] agent-kit list-memory-store-permissions "memory-stores/preferences"
 Error: Only the owner or a workspace admin can manage store permissions.
 
 Host:      [DATABRICKS_URL]

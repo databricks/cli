@@ -18,4 +18,4 @@ Error: invalid value "bogus" for DATABRICKS_CLI_GO_SDK: valid values are "legacy
 
 === no request was sent
 
->>> test ! -e [OUTPUT_DIR]/out.requests.txt
+>>> test ! -e "[OUTPUT_DIR]/out.requests.txt"

@@ -1,5 +1,6 @@
 
->>> [CLI] agent-kit create-session session-stores/support --session-id chat --json {"actor_id":"alice","metadata":{"language":"en"}}
+>>> [CLI] agent-kit create-session "session-stores/support" --session-id chat \
+    --json '{"actor_id":"alice","metadata":{"language":"en"}}'
 {
   "actor_id": "alice",
   "create_time": "[TIMESTAMP]",
@@ -13,7 +14,7 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> [CLI] agent-kit create-session session-stores/support alice --parent-session-id chat
+>>> [CLI] agent-kit create-session "session-stores/support" alice --parent-session-id chat
 {
   "actor_id": "alice",
   "create_time": "[TIMESTAMP]",
@@ -27,12 +28,12 @@
 
 === A child must have the same actor as its parent
 
->>> musterr [CLI] agent-kit create-session session-stores/support bob --parent-session-id chat
+>>> musterr [CLI] agent-kit create-session "session-stores/support" bob --parent-session-id chat
 Error: A child session must use its parent's actor_id.
 
 === Duplicate session ID
 
->>> musterr [CLI] agent-kit create-session session-stores/support alice --session-id chat
+>>> musterr [CLI] agent-kit create-session "session-stores/support" alice --session-id chat
 Error: session-stores/support/sessions/chat already exists.
 
 === Recorded requests

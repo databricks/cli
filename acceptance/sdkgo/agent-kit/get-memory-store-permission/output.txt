@@ -1,5 +1,5 @@
 
->>> [CLI] agent-kit get-memory-store-permission memory-stores/preferences
+>>> [CLI] agent-kit get-memory-store-permission "memory-stores/preferences"
 {
   "permission": "WRITE",
   "principal": {
@@ -8,7 +8,7 @@
   }
 }
 
->>> as-test-sp [CLI] agent-kit get-memory-store-permission memory-stores/preferences
+>>> as-test-sp [CLI] agent-kit get-memory-store-permission "memory-stores/preferences"
 {
   "permission": "PERMISSION_LEVEL_UNSPECIFIED",
   "principal": {
@@ -19,7 +19,7 @@
 
 === After granting read access to the service principal
 
->>> as-test-sp [CLI] agent-kit get-memory-store-permission memory-stores/preferences
+>>> as-test-sp [CLI] agent-kit get-memory-store-permission "memory-stores/preferences"
 {
   "permission": "READ",
   "principal": {

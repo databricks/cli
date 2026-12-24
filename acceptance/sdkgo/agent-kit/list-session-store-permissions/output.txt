@@ -1,5 +1,5 @@
 
->>> [CLI] agent-kit list-session-store-permissions session-stores/support --page-size 1
+>>> [CLI] agent-kit list-session-store-permissions "session-stores/support" --page-size 1
 [
   {
     "permission": "READ",
@@ -19,7 +19,7 @@
 
 === Only the owner or an admin can list grants
 
->>> musterr as-test-sp [CLI] agent-kit list-session-store-permissions session-stores/support
+>>> musterr as-test-sp [CLI] agent-kit list-session-store-permissions "session-stores/support"
 Error: Only the owner or a workspace admin can manage store permissions.
 
 Host:      [DATABRICKS_URL]

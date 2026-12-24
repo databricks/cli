@@ -1,5 +1,5 @@
 
->>> [CLI] agent-kit list-session-items session-stores/support/sessions/chat
+>>> [CLI] agent-kit list-session-items "session-stores/support/sessions/chat"
 [
   {
     "create_time": "[TIMESTAMP]",
@@ -19,7 +19,7 @@
   }
 ]
 
->>> [CLI] agent-kit list-session-items session-stores/support/sessions/chat --order-by create_time asc --page-size 1
+>>> [CLI] agent-kit list-session-items "session-stores/support/sessions/chat" --order-by "create_time asc" --page-size 1
 [
   {
     "create_time": "[TIMESTAMP]",

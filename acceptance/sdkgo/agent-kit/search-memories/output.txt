@@ -1,5 +1,6 @@
 
->>> [CLI] agent-kit search-memories memory-stores/preferences alice tea --path-prefix /drinks --page-size 2
+>>> MSYS_NO_PATHCONV=1 [CLI] agent-kit search-memories "memory-stores/preferences" alice tea \
+    --path-prefix /drinks --page-size 2
 [
   {
     "managed_memory_entry": {
@@ -28,7 +29,8 @@
   }
 ]
 
->>> [CLI] agent-kit search-memories memory-stores/preferences alice tea --view MANAGED_MEMORY_ENTRY_VIEW_BASIC --page-size 1
+>>> [CLI] agent-kit search-memories "memory-stores/preferences" alice tea \
+    --view MANAGED_MEMORY_ENTRY_VIEW_BASIC --page-size 1
 [
   {
     "managed_memory_entry": {

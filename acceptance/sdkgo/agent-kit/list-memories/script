@@ -1,7 +1,7 @@
 setup_memories
 rm -f "$OUT_REQUESTS"
 
-MSYS_NO_PATHCONV=1 trace $CLI agent-kit list-memories "$MEMORIES" alice \
+trace MSYS_NO_PATHCONV=1 $CLI agent-kit list-memories "$MEMORIES" alice \
     --page-size 1 --path-prefix /drinks --view MANAGED_MEMORY_ENTRY_VIEW_BASIC
 
 title "Recorded requests"

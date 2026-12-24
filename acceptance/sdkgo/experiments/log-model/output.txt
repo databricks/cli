@@ -1,0 +1,30 @@
+
+>>> [CLI] experiments log-model --run-id "[HEX_ID]" \
+    --model-json '{"artifact_path":"classifier","flavors":{"python_function":{}}}'
+
+>>> [CLI] experiments get-run "[HEX_ID]" | run_data_fields tags
+[
+  {
+    "key": "mlflow.log-model.history",
+    "value": "[{\"artifact_path\":\"classifier\",\"flavors\":{\"python_function\":{}}}]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/log-model",
+  "body": {
+    "model_json": "{\"artifact_path\":\"classifier\",\"flavors\":{\"python_function\":{}}}",
+    "run_id": "[HEX_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/runs/get",
+  "q": {
+    "run_id": "[HEX_ID]"
+  }
+}

@@ -12,7 +12,7 @@ Created postgres_roles.owner
 Files: 0 uploaded, 0 deleted
 Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
->>> retry [CLI] postgres get-data-api projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api
+>>> retry [CLI] postgres get-data-api "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api" | data_api_fields
 {
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api",
   "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database",
@@ -29,7 +29,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === Change the spec out of band
 
->>> [CLI] postgres update-data-api projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api spec --json {"spec": {"db_schemas": ["public"], "db_max_rows": 7}}
+>>> [CLI] postgres update-data-api "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api" spec --json '{"spec": {"db_schemas": ["public"], "db_max_rows": 7}}' | data_api_fields
 {
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api",
   "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database",
@@ -57,7 +57,7 @@ Updated postgres_data_apis.my_data_api
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 4 unchanged
 
->>> retry [CLI] postgres get-data-api projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api
+>>> retry [CLI] postgres get-data-api "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api" | data_api_fields
 {
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api",
   "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database",
@@ -77,7 +77,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 
 === Disable the Data API out of band
 
->>> [CLI] postgres delete-data-api projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api
+>>> [CLI] postgres delete-data-api "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api"
 
 === Plan detects the Data API is gone and re-creates it
 
@@ -92,7 +92,7 @@ Created postgres_data_apis.my_data_api
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 4 unchanged
 
->>> retry [CLI] postgres get-data-api projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api
+>>> retry [CLI] postgres get-data-api "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api" | data_api_fields
 {
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api",
   "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database",

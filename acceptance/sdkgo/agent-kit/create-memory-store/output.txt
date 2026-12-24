@@ -1,5 +1,6 @@
 
->>> [CLI] agent-kit create-memory-store preferences --description Drink preferences
+>>> [CLI] agent-kit create-memory-store preferences \
+    --description "Drink preferences"
 {
   "create_time": "[TIMESTAMP]",
   "creator_user_id": "[USERID]",

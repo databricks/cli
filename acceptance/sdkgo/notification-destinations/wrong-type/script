@@ -1,0 +1,9 @@
+# KD-10. Legacy converts a number to a string even for enums and page tokens.
+for id in name type; do
+    trace_fails_on_modular $CLI notification-destinations get "$id" -o json \
+        &> out.$id.$DATABRICKS_CLI_GO_SDK.txt
+done
+trace_fails_on_modular $CLI notification-destinations list --limit 1 -o json \
+    &> out.token.$DATABRICKS_CLI_GO_SDK.txt
+print_requests.py --get --oneline //notification-destinations \
+    > out.requests.$DATABRICKS_CLI_GO_SDK.txt

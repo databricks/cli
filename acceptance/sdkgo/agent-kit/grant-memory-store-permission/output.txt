@@ -1,10 +1,11 @@
 
->>> [CLI] agent-kit grant-memory-store-permission memory-stores/preferences --json {"principal":{"name":"writer@example.test","principal_type":"USER"},"permission":"WRITE"}
+>>> [CLI] agent-kit grant-memory-store-permission "memory-stores/preferences" --json "{"principal":{"name":"writer@example.test","principal_type":"USER"},"permission":"WRITE"}"
 {}
 
 === A read grant keeps existing write access
 
->>> [CLI] agent-kit grant-memory-store-permission memory-stores/preferences --json {"principal":{"name":"writer@example.test","principal_type":"USER"},"permission":"READ"}
+>>> [CLI] agent-kit grant-memory-store-permission "memory-stores/preferences" \
+    --json '{"principal":'"{"name":"writer@example.test","principal_type":"USER"}"',"permission":"READ"}'
 {}
 [
   {

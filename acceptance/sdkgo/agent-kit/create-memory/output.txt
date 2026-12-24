@@ -1,5 +1,7 @@
 
->>> [CLI] agent-kit create-memory memory-stores/preferences alice /drinks/tea --managed-memory-entry-id tea --description Favorite tea --content Green tea --source-type MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT
+>>> MSYS_NO_PATHCONV=1 [CLI] agent-kit create-memory "memory-stores/preferences" alice /drinks/tea \
+    --managed-memory-entry-id tea --description "Favorite tea" --content "Green tea" \
+    --source-type MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT
 {
   "actor_id": "alice",
   "content": "Green tea",
@@ -13,12 +15,14 @@
 
 === The path is unique per actor even with a different session ID
 
->>> musterr [CLI] agent-kit create-memory memory-stores/preferences alice /drinks/tea --session-id other
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] agent-kit create-memory "memory-stores/preferences" alice \
+    /drinks/tea --session-id other
 Error: memory-stores/preferences/entries/tea already exists.
 
 === The service assigns an ID
 
->>> [CLI] agent-kit create-memory memory-stores/preferences --json {"actor_id":"bob","path":"/drinks/tea","content":"Black tea"}
+>>> [CLI] agent-kit create-memory "memory-stores/preferences" \
+    --json '{"actor_id":"bob","path":"/drinks/tea","content":"Black tea"}'
 {
   "actor_id": "bob",
   "content": "Black tea",

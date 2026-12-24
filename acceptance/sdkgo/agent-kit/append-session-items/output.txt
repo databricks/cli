@@ -1,7 +1,7 @@
 
 === Object-valued item data
 
->>> [CLI] agent-kit append-session-items session-stores/support/sessions/chat --json {"items":[{"data":{"role":"user","content":"I prefer green tea."}},{"data":{"role":"assistant","content":"Got it."}}]}
+>>> [CLI] agent-kit append-session-items "session-stores/support/sessions/chat" --json "{"items":[{"data":{"role":"user","content":"I prefer green tea."}},{"data":{"role":"assistant","content":"Got it."}}]}"
 Warning: expected sequence, found map
   at items[0].data
   in (inline):1:19
@@ -27,7 +27,8 @@ Warning: expected sequence, found map
 
 === An empty array survives normalization
 
->>> [CLI] agent-kit append-session-items session-stores/support/sessions/chat --json {"items":[{"data":[]}]}
+>>> [CLI] agent-kit append-session-items "session-stores/support/sessions/chat" \
+    --json '{"items":[{"data":[]}]}'
 {
   "session_items": [
     {

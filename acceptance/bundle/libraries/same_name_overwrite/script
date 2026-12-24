@@ -1,0 +1,5 @@
+trace $CLI bundle deploy
+
+title "Both archives and both wheels are uploaded to one remote file each"
+trace print_requests.py --keep //api/2.2/jobs/create | jq '{code_source_paths: [.body.tasks[].ai_runtime_task.code_source_path], dependencies: .body.environments[0].spec.dependencies}'
+trace print_requests.py --summary --sort //import-file/Workspace/foo/bar/artifacts

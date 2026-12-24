@@ -1,7 +1,7 @@
 
 === a failed update names the logs commands
 
->>> [CLI] air serve -f serve.yaml --watch
+>>> musterr [CLI] air serve -f serve.yaml --watch
 Serving version 3 of main.models.qwen on endpoint qwen-chat
 Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, on the compute it has now, with no environment variables.
 Error: serving version 3 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).
@@ -17,7 +17,7 @@ To read the build logs, run:
 
 === a failed update names the logs commands (json)
 
->>> [CLI] air serve -f serve.yaml --watch -o json
+>>> musterr [CLI] air serve -f serve.yaml --watch -o json
 Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, on the compute it has now, with no environment variables.
 {
   "v": 1,

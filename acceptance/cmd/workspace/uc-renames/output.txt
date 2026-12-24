@@ -1,39 +1,39 @@
 
 === Create a catalog with a schema, and a volume, a registered model and a secret in it
 
->>> [CLI] catalogs create test_catalog_[UNIQUE_NAME]
+>>> [CLI] catalogs create "test_catalog_[UNIQUE_NAME]" | jq '{name}'
 {
   "name": "test_catalog_[UNIQUE_NAME]"
 }
 
->>> [CLI] schemas create myschema test_catalog_[UNIQUE_NAME]
+>>> [CLI] schemas create myschema "test_catalog_[UNIQUE_NAME]" | jq '{full_name}'
 {
   "full_name": "test_catalog_[UNIQUE_NAME].myschema"
 }
 
->>> [CLI] volumes create test_catalog_[UNIQUE_NAME] myschema myvolume MANAGED
+>>> [CLI] volumes create "test_catalog_[UNIQUE_NAME]" myschema myvolume MANAGED | jq '{full_name}'
 {
   "full_name": "test_catalog_[UNIQUE_NAME].myschema.myvolume"
 }
 
->>> [CLI] registered-models create --catalog-name test_catalog_[UNIQUE_NAME] --schema-name myschema --name mymodel
+>>> [CLI] registered-models create --catalog-name "test_catalog_[UNIQUE_NAME]" --schema-name myschema --name mymodel | jq '{full_name}'
 {
   "full_name": "test_catalog_[UNIQUE_NAME].myschema.mymodel"
 }
 
->>> [CLI] secrets-uc create-secret mysecret test_catalog_[UNIQUE_NAME] myschema value
+>>> [CLI] secrets-uc create-secret mysecret "test_catalog_[UNIQUE_NAME]" myschema value | jq '{full_name}'
 {
   "full_name": "test_catalog_[UNIQUE_NAME].myschema.mysecret"
 }
 
 === Creating a catalog under a taken name fails
 
->>> musterr [CLI] catalogs create test_catalog_[UNIQUE_NAME]
+>>> musterr [CLI] catalogs create "test_catalog_[UNIQUE_NAME]"
 Error: Catalog 'test_catalog_[UNIQUE_NAME]' already exists
 
 === Renaming the volume lowercases the new name
 
->>> [CLI] volumes update test_catalog_[UNIQUE_NAME].myschema.myvolume --new-name MyVolume2
+>>> [CLI] volumes update "test_catalog_[UNIQUE_NAME].myschema.myvolume" --new-name MyVolume2 | jq '{full_name, name}'
 {
   "full_name": "test_catalog_[UNIQUE_NAME].myschema.myvolume2",
   "name": "myvolume2"
@@ -41,7 +41,7 @@ Error: Catalog 'test_catalog_[UNIQUE_NAME]' already exists
 
 === Renaming the model keeps its full name in sync
 
->>> [CLI] registered-models update test_catalog_[UNIQUE_NAME].myschema.mymodel --new-name mymodel2
+>>> [CLI] registered-models update "test_catalog_[UNIQUE_NAME].myschema.mymodel" --new-name mymodel2 | jq '{full_name, name}'
 {
   "full_name": "test_catalog_[UNIQUE_NAME].myschema.mymodel2",
   "name": "mymodel2"
@@ -49,49 +49,49 @@ Error: Catalog 'test_catalog_[UNIQUE_NAME]' already exists
 
 === Renaming the schema moves the volume, the model and the secret with it
 
->>> [CLI] schemas update test_catalog_[UNIQUE_NAME].myschema --new-name myschema2
+>>> [CLI] schemas update "test_catalog_[UNIQUE_NAME].myschema" --new-name myschema2 | jq '{full_name}'
 {
   "full_name": "test_catalog_[UNIQUE_NAME].myschema2"
 }
 
->>> [CLI] volumes read test_catalog_[UNIQUE_NAME].myschema2.myvolume2
+>>> [CLI] volumes read "test_catalog_[UNIQUE_NAME].myschema2.myvolume2" | jq '{full_name}'
 {
   "full_name": "test_catalog_[UNIQUE_NAME].myschema2.myvolume2"
 }
 
->>> [CLI] registered-models get test_catalog_[UNIQUE_NAME].myschema2.mymodel2
+>>> [CLI] registered-models get "test_catalog_[UNIQUE_NAME].myschema2.mymodel2" | jq '{full_name}'
 {
   "full_name": "test_catalog_[UNIQUE_NAME].myschema2.mymodel2"
 }
 
->>> [CLI] secrets-uc get-secret test_catalog_[UNIQUE_NAME].myschema2.mysecret
+>>> [CLI] secrets-uc get-secret "test_catalog_[UNIQUE_NAME].myschema2.mysecret" | jq '{full_name}'
 {
   "full_name": "test_catalog_[UNIQUE_NAME].myschema2.mysecret"
 }
 
 === Renaming the catalog moves everything in it
 
->>> [CLI] catalogs update test_catalog_[UNIQUE_NAME] --new-name test_catalog_renamed_[UNIQUE_NAME]
+>>> [CLI] catalogs update "test_catalog_[UNIQUE_NAME]" --new-name "test_catalog_renamed_[UNIQUE_NAME]" | jq '{name}'
 {
   "name": "test_catalog_renamed_[UNIQUE_NAME]"
 }
 
->>> [CLI] schemas get test_catalog_renamed_[UNIQUE_NAME].myschema2
+>>> [CLI] schemas get "test_catalog_renamed_[UNIQUE_NAME].myschema2" | jq '{full_name}'
 {
   "full_name": "test_catalog_renamed_[UNIQUE_NAME].myschema2"
 }
 
->>> [CLI] volumes read test_catalog_renamed_[UNIQUE_NAME].myschema2.myvolume2
+>>> [CLI] volumes read "test_catalog_renamed_[UNIQUE_NAME].myschema2.myvolume2" | jq '{full_name}'
 {
   "full_name": "test_catalog_renamed_[UNIQUE_NAME].myschema2.myvolume2"
 }
 
->>> [CLI] registered-models get test_catalog_renamed_[UNIQUE_NAME].myschema2.mymodel2
+>>> [CLI] registered-models get "test_catalog_renamed_[UNIQUE_NAME].myschema2.mymodel2" | jq '{full_name}'
 {
   "full_name": "test_catalog_renamed_[UNIQUE_NAME].myschema2.mymodel2"
 }
 
->>> [CLI] secrets-uc get-secret test_catalog_renamed_[UNIQUE_NAME].myschema2.mysecret
+>>> [CLI] secrets-uc get-secret "test_catalog_renamed_[UNIQUE_NAME].myschema2.mysecret" | jq '{full_name}'
 {
   "full_name": "test_catalog_renamed_[UNIQUE_NAME].myschema2.mysecret"
 }
@@ -103,7 +103,7 @@ secret: gone
 
 === Deleting the catalog with force deletes its schemas
 
->>> [CLI] schemas create other test_catalog_renamed_[UNIQUE_NAME]
+>>> [CLI] schemas create other "test_catalog_renamed_[UNIQUE_NAME]" | jq '{full_name}'
 {
   "full_name": "test_catalog_renamed_[UNIQUE_NAME].other"
 }

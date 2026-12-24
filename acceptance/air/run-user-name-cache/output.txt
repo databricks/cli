@@ -1,0 +1,27 @@
+
+=== the second launch with the same credential does not call Me
+
+>>> [CLI] air run -f [TESTROOT]/air/run-user-name-cache/valid.yaml --dry-run -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "status": "DRY_RUN_OK",
+    "dry_run": true,
+    "note": "configuration for \"smoke-test\" ([TESTROOT]/air/run-user-name-cache/valid.yaml) passed static and workspace validation; dependencies were not installed and code was not run."
+  }
+}
+
+>>> [CLI] air run -f [TESTROOT]/air/run-user-name-cache/valid.yaml --dry-run -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "status": "DRY_RUN_OK",
+    "dry_run": true,
+    "note": "configuration for \"smoke-test\" ([TESTROOT]/air/run-user-name-cache/valid.yaml) passed static and workspace validation; dependencies were not installed and code was not run."
+  }
+}
+
+>>> print_requests.py --get //api/2.0/preview/scim/v2/Me --oneline --sort
+{"method": "GET", "path": "/api/2.0/preview/scim/v2/Me", "q": {"attributes": "userName"}}
