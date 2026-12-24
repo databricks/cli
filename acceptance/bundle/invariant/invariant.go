@@ -326,3 +326,11 @@ func stripCanRemoveLines(s string) string {
 	}
 	return out.String()
 }
+
+// WriteEmptyConfig writes a databricks.yml without resources, so the next deploy deletes them all.
+// It also drops the resources that Python code defines. Every config names its bundle
+// test-bundle-$UNIQUE_NAME.
+func WriteEmptyConfig(v Variant) {
+	config := fmt.Sprintf("bundle:\n  name: test-bundle-%s\n\nresources: {}\n", v.UniqueName())
+	require.NoError(v.T(), os.WriteFile(filepath.Join(v.TmpDir(), "databricks.yml"), []byte(config), 0o600))
+}

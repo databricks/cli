@@ -1,0 +1,5 @@
+# The fault and the workspace snapshot need the fake server, so this suite runs locally only.
+Cloud = false
+# Fault mode: the suite fails requests itself, and its steps come from the reference deploy's
+# requests, which a retried fault would change.
+FaultInjection = false
