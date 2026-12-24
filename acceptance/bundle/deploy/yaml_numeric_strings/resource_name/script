@@ -15,9 +15,6 @@ update_file.py databricks.yml 'name: 007' 'name: "7"'
 trace $CLI bundle plan
 
 title "a new scope named by an unquoted number is created as written"
-cat >> databricks.yml <<'YAML'
-    new_scope:
-      name: 008
-YAML
+update_file.py databricks.yml '#NEW_SCOPE#' ''
 trace $CLI bundle deploy
 trace $CLI secrets list-scopes -o json | jq -r '.[].name' | sort

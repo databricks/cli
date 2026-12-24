@@ -437,7 +437,6 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 }
 
 func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
-	b.DeploymentBundle.LegacyJobRunValueTriggers = b.JobRunLegacyValueTriggers
 	plan, err := b.DeploymentBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), &b.Config, b.Select)
 	if err != nil {
 		logdiag.LogError(ctx, err)

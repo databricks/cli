@@ -77,16 +77,4 @@ resources:
 		"2.50":                   "2.50",
 	}, b.Config.Resources.JobRuns["run"].Lifecycle.TriggersState.OnValueChange)
 	assert.Nil(t, b.Config.Resources.JobRuns["plain"].Lifecycle)
-
-	// What earlier CLI versions stored, which formatted the unquoted numbers.
-	assert.Equal(t, map[string]map[string]string{"run": {
-		"${var.a}":               "1",
-		"1":                      "1",
-		"${var.m}":               `{"a":["x",2],"z":1}`,
-		"${resources.jobs.j.id}": "${resources.jobs.j.id}",
-		"5":                      "5",
-		"${var.ver}":             "3.1",
-		"${var.id}":              "42",
-		"2.5":                    "2.5",
-	}}, b.JobRunLegacyValueTriggers)
 }

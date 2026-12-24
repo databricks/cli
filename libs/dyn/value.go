@@ -22,14 +22,9 @@ type Value struct {
 	// If this node doesn't map to a type, we don't need to warn about it.
 	anchor bool
 
-	// For a number: the source text of a scalar that the YAML loader resolved to it,
+	// Source text of a scalar that the YAML loader resolved to a number,
 	// e.g. "0042" for the int 42. A string field uses it verbatim instead of
 	// formatting the resolved value, which would drop leading zeros and similar.
-	//
-	// For a string made from such a number: the text earlier CLI versions produced
-	// for it, e.g. "42" for "0042". Deployments made by those versions are identified
-	// by it, which is how a change that comes only from keeping the source text is told
-	// apart from a real one.
 	src string
 }
 
@@ -98,24 +93,6 @@ func (v Value) WithSourceText(text string) Value {
 // SourceText returns the text a number was parsed from, if it was recorded.
 func (v Value) SourceText() (string, bool) {
 	if v.k != KindInt && v.k != KindFloat {
-		return "", false
-	}
-	return v.src, v.src != ""
-}
-
-// WithLegacyText returns a copy of the string value that remembers the text earlier
-// CLI versions produced for it. Text equal to the value is not recorded.
-func (v Value) WithLegacyText(text string) Value {
-	if s, ok := v.v.(string); ok && v.k == KindString && s != text {
-		v.src = text
-	}
-	return v
-}
-
-// LegacyText returns the text earlier CLI versions produced for a string that
-// holds an unquoted number as written, when it differs from the string.
-func (v Value) LegacyText() (string, bool) {
-	if v.k != KindString {
 		return "", false
 	}
 	return v.src, v.src != ""

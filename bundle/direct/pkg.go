@@ -78,15 +78,6 @@ type DeploymentBundle struct {
 	// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT skipped or cut it short.
 	CreatedNotWaited sync.Map
 
-	// LegacyJobRunValueTriggers is bundle.Bundle.JobRunLegacyValueTriggers: per job_run, the
-	// on_value_change map earlier CLI versions stored. Set before CalculatePlan.
-	LegacyJobRunValueTriggers map[string]map[string]string
-
-	// legacyStates maps a resource key to what earlier CLI versions would deploy for it, for
-	// the resources where that differs from the desired state (see legacy_number_text.go).
-	// makePlan writes it before the resources are planned in parallel, which only read it.
-	legacyStates map[string]*legacyNumberState
-
 	// HistoryAutoEnrolled is set when this command records deployment history only because the
 	// workspace is enrolled by default, not because the bundle or the environment asked for it.
 	// The plan then sets deployment.deployment_id on a job or pipeline that lacks it only along

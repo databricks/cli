@@ -138,13 +138,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// and variables prefixes
 		mutator.ResolveVariableReferencesWithoutResources(),
 
-		// Reads (dynamic): workspace.state_path, bundle.name, variables (texts of unquoted numbers)
-		// Updates (typed): b.LegacyStatePath, b.LegacyStatePathCauses
-		// Records the state path earlier CLI versions used, which differs from the current one
-		// when an unquoted number in it is now kept as written. Runs after the workspace paths
-		// are resolved.
-		mutator.RecordLegacyStatePath(),
-
 		// Check for invalid use of /Volumes in workspace paths
 		validate.ValidateVolumePath(),
 

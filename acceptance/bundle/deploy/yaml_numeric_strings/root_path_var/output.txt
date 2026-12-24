@@ -14,15 +14,15 @@ json.workspace.root_path = "/Workspace/Users/[USERNAME]/.bundle/root-path-var/v2
 === on a fresh checkout the unquoted number would move the deployed bundle
 
 >>> [CLI] bundle plan
-Error: the bundle would move to a new workspace path because unquoted numbers are now kept as written
+Error: this bundle is deployed at a workspace path that unquoted numbers no longer lead to
   in databricks.yml:6:14
 
-This bundle is deployed at /Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.1, where earlier CLI versions put it. This version keeps unquoted numbers as written, which moves the bundle to /Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.10, where no deployment exists yet.
+Earlier CLI versions keep this bundle's state at /Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.1/state. This version keeps unquoted numbers as written, so it looks for the state at /Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.10/state, where there is none, and would deploy every resource again.
 
-The unquoted numbers that move it:
+The unquoted numbers in the path:
   variables.release.default: 2.10, which earlier versions read as "2.1"
 
-To keep using the existing deployment, quote each number as earlier versions read it: "2.1". To deploy a new copy at the new path and leave the existing one as it is, quote each number as written: "2.10".
+To keep using the existing deployment, quote each number as earlier versions read it: "2.1".
 
 
 === quoted as earlier versions read it, the bundle stays where it is deployed

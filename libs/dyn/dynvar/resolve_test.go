@@ -44,36 +44,6 @@ func TestResolveKeepsSourceText(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, "0012345678901234", text)
 	assert.Equal(t, "id-0012345678901234", getByPath(t, out, "c").MustString())
-
-	// Earlier CLI versions interpolated the number with fmt.Sprint.
-	legacy, ok := getByPath(t, out, "c").LegacyText()
-	assert.True(t, ok)
-	assert.Equal(t, "id-1.2345678901234e+13", legacy)
-}
-
-func TestResolveKeepsLegacyText(t *testing.T) {
-	in := dyn.V(map[string]dyn.Value{
-		"name":  dyn.V("2024.10").WithLegacyText("2024.1"),
-		"plain": dyn.V("x"),
-		"root":  dyn.V("~/.bundle/${name}/${plain}"),
-		"pure":  dyn.V("${name}"),
-		"same":  dyn.V("v-${plain}"),
-	})
-
-	out, err := dynvar.Resolve(in, dynvar.DefaultLookup(in))
-	require.NoError(t, err)
-
-	assert.Equal(t, "~/.bundle/2024.10/x", getByPath(t, out, "root").MustString())
-	legacy, ok := getByPath(t, out, "root").LegacyText()
-	assert.True(t, ok)
-	assert.Equal(t, "~/.bundle/2024.1/x", legacy)
-
-	legacy, ok = getByPath(t, out, "pure").LegacyText()
-	assert.True(t, ok)
-	assert.Equal(t, "2024.1", legacy)
-
-	_, ok = getByPath(t, out, "same").LegacyText()
-	assert.False(t, ok)
 }
 
 func TestResolveNotFound(t *testing.T) {

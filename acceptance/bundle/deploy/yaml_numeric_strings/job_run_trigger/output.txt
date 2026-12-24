@@ -77,6 +77,18 @@ json.state.resources.job_runs.my_run.state.lifecycle.triggers_state.on_value_cha
 
 >>> [CLI] bundle plan
 recreate job_runs.my_run
-  ~ lifecycle.triggers_state.on_value_change['${var.ver}']: "3.1" → "3.11" (forces recreate)
+  ~ lifecycle.triggers_state:
+    ~ on_value_change['${var.ver}']: "3.1" → "3.11" (forces recreate)
+    + on_value_change['2.50']: "2.50" (forces recreate)
+
+Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== a literal that really changes fires the run
+
+>>> [CLI] bundle plan
+recreate job_runs.my_run
+  ~ lifecycle.triggers_state:
+    ~ on_value_change['${var.ver}']: "3.1" → "3.10" (forces recreate)
+    + on_value_change['2.60']: "2.60" (forces recreate)
 
 Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged

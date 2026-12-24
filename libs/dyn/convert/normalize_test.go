@@ -591,28 +591,7 @@ func TestNormalizeStringFromSourceText(t *testing.T) {
 	vin := dyn.NewValue(1.1, []diag.Location{{File: "file", Line: 1, Column: 1}}).WithSourceText("1.10")
 	vout, err := Normalize(&typ, vin)
 	assert.Empty(t, err)
-	assert.Equal(t, dyn.NewValue("1.10", vin.Locations()).WithLegacyText("1.1"), vout)
-	legacy, ok := vout.LegacyText()
-	assert.True(t, ok)
-	assert.Equal(t, "1.1", legacy)
-}
-
-func TestNormalizeStringFromSourceTextEqualToFormatted(t *testing.T) {
-	var typ string
-	vout, err := Normalize(&typ, dyn.V(42).WithSourceText("42"))
-	assert.Empty(t, err)
-	assert.Equal(t, "42", vout.MustString())
-	_, ok := vout.LegacyText()
-	assert.False(t, ok)
-}
-
-func TestNormalizeStringKeepsLegacyText(t *testing.T) {
-	var typ string
-	vout, err := Normalize(&typ, dyn.V("0042").WithLegacyText("42"))
-	assert.Empty(t, err)
-	legacy, ok := vout.LegacyText()
-	assert.True(t, ok)
-	assert.Equal(t, "42", legacy)
+	assert.Equal(t, dyn.NewValue("1.10", vin.Locations()), vout)
 }
 
 func TestNormalizeIntIgnoresSourceText(t *testing.T) {
