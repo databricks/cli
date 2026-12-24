@@ -231,7 +231,7 @@ func recreatedResources(plan *deployplan.Plan) []string {
 func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migrate.TFState) (string, bool, *config.Root, error) {
 	// Write the converted state to a deterministic sibling of the final resources.json path. The
 	// caller (Migrate) reads it into memory with OpenWithData and then removes it; nothing renames
-	// it into place. The state DB creates the file and its .wal itself, and UpgradeToWrite creates
+	// it into place. The state DB creates the file and its .wal itself, and saving the state creates
 	// the parent directory, so no CreateTemp or MkdirAll is needed here.
 	_, localDirectPath := b.StateFilenameDirect(ctx)
 	tempStatePath := filepath.Join(filepath.Dir(localDirectPath), "resources.migrating.json")
