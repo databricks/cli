@@ -1,0 +1,9 @@
+start_chat
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie generate-download-full-query-result "$SPACE" "$CHAT" "$MSG" "$ATT"
+trace musterr $CLI genie generate-download-full-query-result \
+    "$SPACE" "$CHAT" "$MSG" missing
+
+title "Recorded requests"
+trace print_requests.py --get //genie

@@ -1,0 +1,22 @@
+create_model
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry create-webhook --model-name forecast --status TEST_MODE \
+    --json '{
+    "events": ["MODEL_VERSION_CREATED", "COMMENT_CREATED"],
+    "http_url_spec": {"url": "https://hooks.example.test/versions"}
+}'
+
+trace $CLI model-registry create-webhook --json '{
+    "events": ["REGISTERED_MODEL_CREATED"],
+    "job_spec": {"job_id": "123", "access_token": "test-value"}
+}'
+
+trace musterr $CLI model-registry create-webhook --json '{"events": ["COMMENT_CREATED"]}'
+trace musterr $CLI model-registry create-webhook --model-name forecast --json '{
+    "events": ["REGISTERED_MODEL_CREATED"],
+    "http_url_spec": {"url": "https://hooks.example.test/models"}
+}'
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

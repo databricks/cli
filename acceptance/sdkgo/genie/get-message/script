@@ -1,0 +1,9 @@
+start_chat
+$CLI genie send-message-feedback "$SPACE" "$CHAT" "$MSG" POSITIVE --comment Useful
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie get-message "$SPACE" "$CHAT" "$MSG"
+trace musterr $CLI genie get-message "$SPACE" "$CHAT" missing
+
+title "Recorded requests"
+trace print_requests.py --get //genie

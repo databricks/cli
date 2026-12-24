@@ -38,7 +38,7 @@ func (s *FakeWorkspace) RecipientCreate(req Request) Response {
 	now := req.nowMilli()
 	user := s.CurrentUser().UserName
 	recipient := sharing.RecipientInfo{
-		Id:                             nextUUID(),
+		Id:                             s.nextUUID(),
 		Name:                           request.Name,
 		AuthenticationType:             request.AuthenticationType,
 		Comment:                        request.Comment,
@@ -73,13 +73,13 @@ func (s *FakeWorkspace) RecipientCreate(req Request) Response {
 }
 
 func (s *FakeWorkspace) issueRecipientToken(recipient *sharing.RecipientInfo, now int64) {
-	token := nextUUID()
+	token := s.nextUUID()
 	s.RecipientActivationTokens[token] = recipient.Name
 	recipient.ActivationUrl = s.url + "/delta_sharing/retrieve_config.html?" + token
 	user := s.CurrentUser().UserName
 	// Activation always redeems the newest token first.
 	recipient.Tokens = append([]sharing.RecipientTokenInfo{{
-		Id:             nextUUID(),
+		Id:             s.nextUUID(),
 		ActivationUrl:  recipient.ActivationUrl,
 		ExpirationTime: recipient.ExpirationTime,
 		CreatedAt:      now,
@@ -367,7 +367,7 @@ func (s *FakeWorkspace) RecipientFederationPolicyCreate(req Request) Response {
 		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 			fmt.Sprintf("Recipient '%s' does not use OIDC_FEDERATION authentication.", recipientName))
 	}
-	policy.Id = nextUUID()
+	policy.Id = s.nextUUID()
 	// The name is optional. The backend's name for an unnamed policy isn't pinned, so the
 	// fake names it after its ID.
 	if policy.Name == "" {
@@ -379,7 +379,7 @@ func (s *FakeWorkspace) RecipientFederationPolicyCreate(req Request) Response {
 			fmt.Sprintf("Federation policy '%s' already exists.", policy.Name))
 	}
 
-	policy.CreateTime = nextTimestamp()
+	policy.CreateTime = s.nextTimestamp()
 	policy.UpdateTime = policy.CreateTime
 	s.RecipientFederationPolicies[key] = policy
 	return Response{Body: policy}

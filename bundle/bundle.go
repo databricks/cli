@@ -197,6 +197,11 @@ type Bundle struct {
 	// and trigger index.
 	JobRunValueTriggerExpressions map[string]map[int]string
 
+	// ResourceFilesLoaded maps a resource path, such as "resources.dashboards.foo",
+	// to the file_path its content was loaded from. Resources that a Python mutator
+	// updated are normalized again; their content is already loaded then.
+	ResourceFilesLoaded map[string]string
+
 	// Metadata about the bundle deployment. This is the interface Databricks services
 	// rely on to integrate with bundles when they need additional information about
 	// a bundle deployment.
@@ -355,6 +360,22 @@ func TryLoad(ctx context.Context) *Bundle {
 		return nil
 	}
 	return b
+}
+
+// MarkResourceFileLoaded records that the content of the resource at path was
+// loaded from filePath.
+func (b *Bundle) MarkResourceFileLoaded(path, filePath string) {
+	if b.ResourceFilesLoaded == nil {
+		b.ResourceFilesLoaded = make(map[string]string)
+	}
+	b.ResourceFilesLoaded[path] = filePath
+}
+
+// ResourceFileLoaded returns the file_path the content of the resource at path
+// was loaded from, if it was loaded.
+func (b *Bundle) ResourceFileLoaded(path string) (string, bool) {
+	filePath, ok := b.ResourceFilesLoaded[path]
+	return filePath, ok
 }
 
 func (b *Bundle) initClientOnce(ctx context.Context) {

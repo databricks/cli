@@ -1,0 +1,11 @@
+start_chat
+$CLI genie create-message-comment "$SPACE" "$CHAT" "$MSG" First > LOG.first
+$CLI genie create-message-comment "$SPACE" "$CHAT" "$MSG" Second > LOG.second
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie list-message-comments "$SPACE" "$CHAT" "$MSG" --page-size 1
+trace $CLI genie list-message-comments "$SPACE" "$CHAT" "$MSG" --page-token 1
+trace musterr $CLI genie list-message-comments "$SPACE" "$CHAT" missing
+
+title "Recorded requests"
+trace print_requests.py --get //genie

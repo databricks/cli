@@ -1,0 +1,10 @@
+create_agent
+ETAG=$(jq -er .etag LOG.agent)
+rm -f "$OUT_REQUESTS"
+
+trace musterr $CLI genie-agents delete-genie-agent "$AGENT" --etag stale
+trace $CLI genie-agents delete-genie-agent "$AGENT" --etag "$ETAG"
+trace musterr $CLI genie-agents delete-genie-agent "$AGENT"
+
+title "Recorded requests"
+trace print_requests.py --get //genie/agents

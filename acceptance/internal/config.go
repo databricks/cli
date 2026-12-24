@@ -159,6 +159,8 @@ type TestConfig struct {
 	//   EnvMatrixExclude.jobs = ["INPUT_CONFIG=job.yml.tmpl", "INPUT_CONFIG=job_with_task.yml.tmpl"]
 	//   EnvMatrixExclude.apps = ["INPUT_CONFIG=app*.yml.tmpl"]
 	// Special pseudo-var CONFIG_Cloud=true is available for excluding combinations on cloud runs.
+	// A TestInvariant suite can also exclude its own subtests: a rule with SUBTEST=<subtest name>
+	// values never excludes a whole variant, only the subtests it names (invariant.Variant.ExcludedBy).
 	EnvMatrixExclude map[string][]string
 
 	// List of keys for which to do string replacement value -> [KEY]. If not set, defaults to true.
@@ -498,6 +500,17 @@ func SubsetExpanded(expanded [][]string, testDir string) [][]string {
 	h := fnv.New64a()
 	h.Write([]byte(testDir))
 	return [][]string{expanded[h.Sum64()%uint64(len(expanded))]}
+}
+
+// ExclusionRule returns the name of the first rule of exclude, by name, that excludes envSet,
+// or "" if none does.
+func ExclusionRule(envSet []string, exclude map[string][]string) string {
+	for _, name := range slices.Sorted(maps.Keys(exclude)) {
+		if matchesExclusionRule(envSet, exclude[name]) {
+			return name
+		}
+	}
+	return ""
 }
 
 // matchesExclusionRule returns true if envSet contains, for every KEY in excludeRule, one of the

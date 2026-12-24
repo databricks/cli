@@ -1,0 +1,10 @@
+trace $CLI ip-access-lists create office ALLOW
+trace $CLI ip-access-lists create --json '{
+    "label":"blocked",
+    "list_type":"BLOCK",
+    "ip_addresses":["192.0.2.0/24","198.51.100.7"]
+}'
+trace musterr $CLI ip-access-lists create "" BLOCK
+
+title "Recorded requests"
+trace print_requests.py --get //ip-access-lists

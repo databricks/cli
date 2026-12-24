@@ -1,0 +1,8 @@
+setup_example
+rm -f "$OUT_REQUESTS"
+
+trace $CLI knowledge-assistants delete-example "$EXAMPLE"
+trace musterr $CLI knowledge-assistants delete-example "$EXAMPLE"
+
+title "Recorded requests"
+trace print_requests.py --get //knowledge-assistants

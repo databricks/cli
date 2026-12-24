@@ -1,0 +1,9 @@
+create_clean_room_notebook
+create_jar_analysis
+
+trace $CLI clean-room-assets list cr
+trace $CLI clean-room-assets list cr --limit 1 -o json
+trace musterr $CLI clean-room-assets list cr --page-token bad
+
+title "Recorded requests"
+trace print_requests.py --get //clean-rooms

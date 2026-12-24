@@ -54,7 +54,7 @@ func (s *Server) AddGroups(token string, member, nonMember []string) {
 	ws := s.getWorkspaceForToken(token)
 	defer ws.LockUnlock()()
 	for _, name := range slices.Concat(member, nonMember) {
-		id := strconv.FormatInt(nextID(), 10)
+		id := strconv.FormatInt(ws.nextID(), 10)
 		ws.scimResources("Groups")[id] = scimResource{"id": id, "displayName": name}
 		if slices.Contains(member, name) {
 			ws.addMember(token, id)

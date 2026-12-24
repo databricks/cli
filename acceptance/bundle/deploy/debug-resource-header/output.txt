@@ -1,0 +1,89 @@
+
+=== With the debug option, the requests of each resource name it and the others name none
+
+>>> DATABRICKS_BUNDLE_DEBUG_RESOURCE_HEADER=1 [CLI] bundle deploy
+Bundle "debug-resource-header-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/debug-resource-header-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/debug-resource-header-[UNIQUE_NAME]/default/files...
+Created jobs.foo
+Created jobs.foo.permissions
+Created schemas.bar
+Files: 2 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+GET /.well-known/databricks-config -
+GET /api/2.0/identity/me -
+GET /api/2.0/identity/me/transitive-parent-groups -
+GET /api/2.0/workspace/export -
+GET /api/2.0/workspace/export -
+GET /api/2.0/workspace/export -
+GET /api/2.0/workspace/export -
+GET /api/2.0/workspace/export -
+GET /api/2.0/workspace/get-status -
+GET /api/2.0/workspace/get-status -
+GET /api/2.0/workspace/get-status -
+GET /api/2.0/workspace/get-status -
+GET /api/2.0/workspace/get-status -
+GET /api/2.2/jobs/get resources.jobs.foo
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/debug-resource-header-[UNIQUE_NAME]/default/files/databricks.yml -
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/debug-resource-header-[UNIQUE_NAME]/default/files/databricks.yml.tmpl -
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/debug-resource-header-[UNIQUE_NAME]/default/state/deploy.lock -
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/debug-resource-header-[UNIQUE_NAME]/default/state/deploy.lock -
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/debug-resource-header-[UNIQUE_NAME]/default/state/deployment.json -
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/debug-resource-header-[UNIQUE_NAME]/default/state/metadata.json -
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/debug-resource-header-[UNIQUE_NAME]/default/state/resources.json -
+POST /api/2.0/workspace/delete -
+POST /api/2.0/workspace/delete -
+POST /api/2.0/workspace/mkdirs -
+POST /api/2.0/workspace/mkdirs -
+POST /api/2.0/workspace/mkdirs -
+POST /api/2.1/unity-catalog/schemas resources.schemas.bar
+POST /api/2.2/jobs/create resources.jobs.foo
+POST /telemetry-ext -
+PUT /api/2.0/permissions/jobs/[ID] resources.jobs.foo.permissions
+
+>>> DATABRICKS_BUNDLE_DEBUG_RESOURCE_HEADER=1 [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.foo
+  delete resources.schemas.bar
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.bar
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/debug-resource-header-[UNIQUE_NAME]/default
+
+Destroy: 2 deleted
+DELETE /api/2.1/unity-catalog/schemas/main.bar_[UNIQUE_NAME] resources.schemas.bar
+GET /api/2.0/workspace/export -
+GET /api/2.0/workspace/export -
+GET /api/2.0/workspace/export -
+GET /api/2.0/workspace/get-status -
+GET /api/2.0/workspace/get-status -
+GET /api/2.0/workspace/get-status -
+GET /api/2.1/unity-catalog/schemas/main.bar_[UNIQUE_NAME] resources.schemas.bar
+GET /api/2.2/jobs/get resources.jobs.foo
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/debug-resource-header-[UNIQUE_NAME]/default/state/deploy.lock -
+POST /api/2.0/workspace/delete -
+POST /api/2.0/workspace/delete -
+POST /api/2.2/jobs/delete resources.jobs.foo
+
+=== Without it, no request names a resource
+
+>>> [CLI] bundle deploy
+Bundle "debug-resource-header-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/debug-resource-header-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/debug-resource-header-[UNIQUE_NAME]/default/files...
+Created jobs.foo
+Created jobs.foo.permissions
+Created schemas.bar
+Files: 2 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.foo
+  delete resources.schemas.bar
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.bar
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/debug-resource-header-[UNIQUE_NAME]/default
+
+Destroy: 2 deleted

@@ -1,0 +1,14 @@
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+
+# The SDK reports 500, 502 and 504 on writes. A lost create response can leave
+# the domain in place, so a retry can conflict with its own first attempt.
+# The second delete expects a 404, which the CLI treats as success after a
+# 503 or reset. Truncated write responses also fail without a retry.
+FaultSkip = [
+  "POST /api/2.0/domains 50[024]",
+  "POST /api/2.0/domains *-after",
+  "DELETE /api/2.0/domains/* 50[0234]*",
+  "DELETE /api/2.0/domains/* reset*",
+  "DELETE /api/2.0/domains/* eof-after",
+]

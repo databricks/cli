@@ -1,0 +1,16 @@
+create_model
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry create-model-version forecast dbfs:/runs/first \
+    --description "Initial version" --run-id run1 --run-link https://runs.example.test/1
+
+trace $CLI model-registry create-model-version --json '{
+    "name": "forecast",
+    "source": "dbfs:/runs/second",
+    "tags": [{"key": "dataset", "value": "sales"}]
+}'
+
+trace musterr $CLI model-registry create-model-version missing dbfs:/runs/first
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

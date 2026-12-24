@@ -21,15 +21,15 @@ func (s *FakeWorkspace) CustomAppIntegrationsCreate(req Request) Response {
 	createdBy, _ := strconv.ParseInt(creator.Id, 10, 64)
 	// nextUUID grows with each call, so the IDs sort in the order of creation.
 	integration := oauth2.GetCustomAppIntegrationOutput{
-		IntegrationId:        nextUUID(),
-		ClientId:             nextUUID(),
+		IntegrationId:        s.nextUUID(),
+		ClientId:             s.nextUUID(),
 		Name:                 request.Name,
 		Confidential:         request.Confidential,
 		RedirectUrls:         request.RedirectUrls,
 		Scopes:               request.Scopes,
 		TokenAccessPolicy:    request.TokenAccessPolicy,
 		UserAuthorizedScopes: request.UserAuthorizedScopes,
-		CreateTime:           nextTimestamp(),
+		CreateTime:           s.nextTimestamp(),
 		CreatedBy:            createdBy,
 		CreatorUsername:      creator.UserName,
 	}
@@ -41,7 +41,7 @@ func (s *FakeWorkspace) CustomAppIntegrationsCreate(req Request) Response {
 	// Only a confidential client authenticates with a secret, which the API returns once,
 	// on create.
 	if request.Confidential {
-		resp.ClientSecret = nextUUID()
+		resp.ClientSecret = s.nextUUID()
 	}
 	return Response{Body: resp}
 }
