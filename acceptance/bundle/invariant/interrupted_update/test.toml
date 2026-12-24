@@ -4,9 +4,8 @@ Cloud = false
 # requests, which a retried fault would change.
 FaultInjection = false
 
-# Exclusions name the configs and the subtests (SUBTEST, <node>/<step>/<before|after>) where the
-# invariant fails, grouped per failure and resource type. A rule excludes a subtest when its config
-# is one of the rule's INPUT_CONFIG values and its name matches one of the SUBTEST patterns.
+# A rule excludes a subtest when its config is one of the rule's INPUT_CONFIG values and its name,
+# <node>/<step>/<before|after>, matches one of its SUBTEST patterns.
 
 # Engine bug: the deploy stopped after the backend applied an update and before the state saved it.
 # The next deploy sees the backend already matching the config and plans skip instead of a
@@ -46,19 +45,18 @@ EnvMatrixExclude.bug_stale_state_after_update_zero_ops_agents = [
   "SUBTEST=zero_ops_agents.*/zero-ops-agents-notificationSubscription/after",
 ]
 
-# Engine bug: the deploy stopped in the wait after an update (WaitAfterUpdate), until the resource
-# is ready again. The engine saved the state before that wait, so the next deploy plans skip and
-# never waits for the update to finish. These rules go once that bug is fixed.
+# Engine bug: the deploy stopped in the wait after an update (WaitAfterUpdate). The engine saved
+# the state before that wait, so the next deploy plans skip and never waits for the update to
+# finish. These rules go once that bug is fixed.
 EnvMatrixExclude.bug_wait_lost_after_update_model_serving_endpoints = [
   "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
   "SUBTEST=model_serving_endpoints.*/serving-endpoints/before",
 ]
 
-# Engine bugs: two of apps, and this rule covers both. An app update runs in the background: the
-# CLI starts it and polls its status. The deploy stopped after the update started, at the start request or a
-# poll. The next deploy sees the new config on the app and plans skip, so no deploy checks the
-# update's status again, and an update that fails on the backend goes unreported. The same skip
-# leaves the state with the old values for good, as in bug_stale_state_after_update_* above. These
+# Engine bugs: two of apps, both covered by this rule. An app update runs in the background and
+# the CLI polls its status. The deploy stopped after the update started, at the start or a poll.
+# The next deploy finds the new config on the app and plans skip: no deploy checks the status
+# again, so a failed update goes unreported, and the state keeps the old values for good. These
 # rules go once both bugs are fixed.
 EnvMatrixExclude.bug_update_status_lost_apps = [
   "INPUT_CONFIG=app.yml.tmpl",

@@ -207,8 +207,8 @@ func decodeBackend(t require.TestingT, e *end) any {
 	return backend
 }
 
-// sameNodeState reports whether stateFile, the direct engine state file of a run whose resources
-// have ids, records node as the reference's end does.
+// sameNodeState reports whether stateFile holds node as the reference's end does. ids are the
+// run's resource ids, to normalize by.
 func sameNodeState(t require.TestingT, reference *end, stateFile []byte, ids map[string]string, node string) bool {
 	var db struct {
 		State map[string]json.RawMessage `json:"state"`

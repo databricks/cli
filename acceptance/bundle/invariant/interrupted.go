@@ -69,23 +69,17 @@ func InterruptedCreate(v Variant) {
 	runInterruptedSuite(v, configChange{v2: keepConfig, actions: []string{"create"}})
 }
 
-// InterruptedUpdate is the interrupted_update suite. It is interrupted_create for an update: the
-// bundle is deployed with the config (v1), and the interrupted deploy removes the fields tagged
-// "# CAN_REMOVE" (v2), as no_drift does. The nodes are those whose update the reference sent, and
-// a step is a request a node sent from its first change in the deploy of v2 on. Each subtest
-// deploys v1 without a fault first, and the deploy that finishes the interrupted one deploys v2.
-// After the interruption, the plan must show (resourceFault.want):
-//   - an update, if the update failed before it applied;
-//   - a skip, if the state already records v2 for the node: the request that failed came after
-//     the engine saved it, such as the read of the remote state after the update. A failed wait
-//     until the resource is ready again (WaitAfterUpdate) also comes after, but it must still
-//     plan an update, so the next deploy waits;
-//   - otherwise an update: the backend has v2 but the state doesn't record it. A state-only
-//     update records it; one that sends the update again converges too. A skip leaves the state
-//     stale.
+// InterruptedUpdate is interrupted_create for an update: v1 is the config, v2 drops its
+// "# CAN_REMOVE" fields, as no_drift does. Steps start at the node's first change in v2's deploy.
+// After the interruption the plan must show (resourceFault.want):
+//   - update, if the update failed before it applied;
+//   - skip, if the state already holds v2: the failed request came after the engine saved it,
+//     such as the read after the update. A failed WaitAfterUpdate comes after too, but must still
+//     plan an update, so that the next deploy waits;
+//   - otherwise update: the backend has v2 and the state doesn't. A state-only update and a resent
+//     update both converge; a skip leaves the state stale for good.
 //
-// An update that changes a value, or one that recreates the resource, would need its own marker
-// in the configs. It is not covered yet.
+// Not covered yet: updates that change a value, and recreates. Each needs its own config marker.
 func InterruptedUpdate(v Variant) {
 	raw, err := os.ReadFile(filepath.Join(v.TmpDir(), "databricks.yml"))
 	require.NoError(v.T(), err)
@@ -95,19 +89,19 @@ func InterruptedUpdate(v Variant) {
 	runInterruptedSuite(v, configChange{deployFirst: true, v2: StripCanRemoveFields, actions: []string{"update"}})
 }
 
-// configChange is what the deploy that a suite interrupts changes: the bundle was deployed with
-// the config as RenderConfig wrote it (v1), and the interrupted deploy deploys v2.
+// configChange is the change the interrupted deploy makes: from v1, the config as RenderConfig
+// wrote it, to v2.
 type configChange struct {
-	// deployFirst deploys v1 before the change. A create starts from nothing.
+	// deployFirst deploys v1 first. A create starts from nothing.
 	deployFirst bool
-	// v2 rewrites databricks.yml as RenderConfig wrote it in the workspace at hand, since an init
-	// hook can put values of the workspace into it.
+	// v2 edits the rendered databricks.yml in place, because an init hook can put values of the
+	// workspace into it.
 	v2 func(Variant)
-	// actions are the plan actions of the nodes the suite interrupts, in the plan of v2.
+	// actions picks the nodes to interrupt by their action in v2's plan.
 	actions []string
 }
 
-// prepare deploys v1 if the change starts from it, noting its ids in e, and writes v2.
+// prepare deploys v1 if the change starts from it, and writes v2.
 func (c configChange) prepare(v Variant, e *end) {
 	if c.deployFirst {
 		deployAndNote(v, e)
@@ -115,10 +109,9 @@ func (c configChange) prepare(v Variant, e *end) {
 	c.v2(v)
 }
 
-// keepConfig leaves the config as RenderConfig wrote it.
 func keepConfig(Variant) {}
 
-// runInterruptedSuite runs the subtests of an interrupted suite for change. See InterruptedCreate.
+// runInterruptedSuite: see InterruptedCreate.
 func runInterruptedSuite(v Variant, change configChange) {
 	t := v.T()
 	faults := v.RequestFaults()
@@ -265,8 +258,8 @@ func decodeInterruptedPlan(t require.TestingT, planJSON string) interruptedPlan 
 	return p
 }
 
-// changedNodes returns the keys of the nodes whose action in plan is one of actions, sorted.
-// planJSON is the plan as the CLI printed it, for the failure message.
+// changedNodes returns the sorted keys of the nodes whose action is one of actions. planJSON is
+// only for the failure message.
 func changedNodes(t require.TestingT, plan interruptedPlan, planJSON string, actions []string) []string {
 	var keys []string
 	for key, entry := range plan.Plan {
@@ -435,11 +428,10 @@ func (f *resourceFault) String() string {
 	return fmt.Sprintf("a backend error on %s (%s at %s, failed %v)", f.target, f.kind, f.step.name, f.failed)
 }
 
-// want returns what the plan must do to target after the interrupted deploy: what the reference
-// plan did, unless the deploy got further. A create that applied leaves an update. For an update,
-// see InterruptedUpdate; stateRecorded tells whether the state after the interrupted deploy
-// records the target as the reference's end does, and waitFailed whether the deploy failed in the
-// wait after an update.
+// want returns the target's action the plan must show after the interrupted deploy: the
+// reference's, unless the deploy got further. A create that applied leaves an update; for an
+// update, see InterruptedUpdate. stateRecorded: the state already holds the target as the
+// reference's end does. waitFailed: the deploy failed in WaitAfterUpdate.
 func (f *resourceFault) want(stateRecorded, waitFailed bool) string {
 	switch {
 	case f.action == "create" && !f.appliedNothing():
@@ -451,8 +443,7 @@ func (f *resourceFault) want(stateRecorded, waitFailed bool) string {
 	}
 }
 
-// appliedNothing reports whether the fault failed the node's first change before it applied, so
-// the deploy cannot have done the node's work.
+// appliedNothing reports whether the fault failed the node's first change before it applied.
 func (f *resourceFault) appliedNothing() bool {
 	return f.step.first && !testserver.FaultRunsHandler(f.kind)
 }

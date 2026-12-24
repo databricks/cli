@@ -296,8 +296,7 @@ func verifyUpdateJSON(t *testing.T, raw string) {
 	require.Emptyf(t, unexpected, "update check failed:\n%s\nplan:\n%s", strings.Join(unexpected, "\n"), raw)
 }
 
-// StripCanRemoveFields removes the lines tagged "# CAN_REMOVE" from the variant's databricks.yml
-// (see no_drift).
+// StripCanRemoveFields drops the lines tagged "# CAN_REMOVE" from databricks.yml (see no_drift).
 func StripCanRemoveFields(v Variant) {
 	configPath := filepath.Join(v.TmpDir(), "databricks.yml")
 	rawConfig, err := os.ReadFile(configPath)
