@@ -3,7 +3,7 @@ rm -f "$OUT_REQUESTS"
 
 title "Object-valued item data"
 # KD-29: The classic SDK sends null for each object in item data.
-# KD-48: The modular command prints content before role.
+# KD-48: The modular command sends content before role, as the response shows.
 trace $CLI agent-kit append-session-items "$CHAT" --json "$ITEMS" \
     &> out.items.$DATABRICKS_CLI_GO_SDK.txt
 

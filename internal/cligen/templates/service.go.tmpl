@@ -593,6 +593,16 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	}
 {{- end -}}
 
+{{- /* modular-render prints .Value, the message that the modular constructor .Mod prints,
+       with sorted keys and its raw JSON fields as the server sent them. */ -}}
+{{- define "modular-render" -}}
+	{{- if .Mod.Raw -}}
+	return sdkgo.Render(ctx, {{.Value}}, {{.Mod.Raw}})
+	{{- else -}}
+	return cmdio.Render(cmdio.WithSortedKeys(ctx), {{.Value}})
+	{{- end -}}
+{{- end -}}
+
 {{- /* modular-command renders a method's constructor on the modular Go SDK
        (github.com/databricks/sdk-go) from the method's Modular plan. It has the legacy
        constructor's flags, help, prompt and output, and uses no classic SDK package. */ -}}
@@ -807,7 +817,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), info)
+		{{template "modular-render" (dict "Mod" $mod "Value" "info")}}
 		{{- else if $mod.Operation }}
 		{{- $op := $mod.Operation }}
 
@@ -829,7 +839,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		{{template "modular-render" (dict "Mod" $mod "Value" "response")}}
 		{{- else }}
 		return sdkgo.WaitOperationDone(ctx, "{{.KebabName}}", {{.CamelName}}Timeout, wait.Wait)
 		{{- end }}
@@ -857,7 +867,11 @@ func new{{.PascalName}}Modular() *cobra.Command {
 			page(yield)
 		}
 		{{- end }}
+		{{- if $mod.Raw }}
+		return sdkgo.RenderSeq(ctx, items, {{$mod.Raw}})
+		{{- else }}
 		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+		{{- end }}
 		{{- else if .Response.IsEmptyResponse }}
 
 		{{if $mod.Method.Response}}_, {{end}}err = c.{{$mod.Method.Method}}(ctx, {{$mod.Req}})
@@ -871,7 +885,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		{{template "modular-render" (dict "Mod" $mod "Value" "response")}}
 		{{- end }}
 	}
 

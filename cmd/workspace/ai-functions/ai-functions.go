@@ -184,7 +184,7 @@ func newAiClassifyModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response, sdkgo.RawFields{"response": nil})
 	}
 
 	// Disable completions since they are not applicable.
@@ -345,7 +345,7 @@ func newAiDecideModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response, sdkgo.RawFields{"response": nil})
 	}
 
 	// Disable completions since they are not applicable.
@@ -490,7 +490,7 @@ func newAiExtractModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response, sdkgo.RawFields{"response": nil})
 	}
 
 	// Disable completions since they are not applicable.
@@ -678,7 +678,7 @@ func newAiParseDocumentModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response, sdkgo.RawFields{"document": nil})
 	}
 
 	// Disable completions since they are not applicable.

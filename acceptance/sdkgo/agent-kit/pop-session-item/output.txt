@@ -1,4 +1,40 @@
 
+>>> [CLI] agent-kit pop-session-item "session-stores/support/sessions/chat"
+{
+  "item": {
+    "create_time": "[TIMESTAMP]",
+    "data": {
+      "content": "first",
+      "content": "last"
+    },
+    "item_id": "[UUID][0]"
+  }
+}
+
+>>> [CLI] agent-kit pop-session-item "session-stores/support/sessions/chat"
+{
+  "item": {
+    "create_time": "[TIMESTAMP]",
+    "data": {
+      "role": "assistant",
+      "content": "Got it."
+    },
+    "item_id": "[UUID][1]"
+  }
+}
+
+>>> [CLI] agent-kit pop-session-item "session-stores/support/sessions/chat"
+{
+  "item": {
+    "create_time": "[TIMESTAMP]",
+    "data": {
+      "role": "user",
+      "content": "I prefer green tea."
+    },
+    "item_id": "[UUID][2]"
+  }
+}
+
 === The session is empty
 
 >>> [CLI] agent-kit pop-session-item "session-stores/support/sessions/chat"
