@@ -252,7 +252,8 @@ func (r *Root) InitializeVariables(vars []string) error {
 }
 
 // Merge merges the other configurations into this one, in order. It takes the others
-// over: they must not be used afterwards.
+// over: they must not be used afterwards. Load them with [LoadToMerge] so that their
+// values keep the locations a merge gives them (see [structvar.StructVar.MergeOwned]).
 func (r *Root) Merge(others ...*Root) error {
 	sv := r.vars()
 	defer r.store(sv)

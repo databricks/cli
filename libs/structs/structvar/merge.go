@@ -25,8 +25,10 @@ func (sv *StructVar) Merge(path *structpath.PathNode, src View) error {
 }
 
 // MergeOwned merges all of src, a value of the same type as sv's that is not used
-// afterwards, into sv, like [StructVar.Merge] of its [View.WrittenAll] view: a value
-// that src has and sv has not is moved into sv rather than decoded again.
+// afterwards, into sv: a value that src has and sv has not is moved into sv rather than
+// decoded again. For src decoded with [DecodeYAMLNodeToMerge] it is the same as
+// [StructVar.Merge] of its [View.WrittenAll] view; with [DecodeYAMLNode], a moved value
+// keeps the locations of written nulls that the view leaves out.
 func (sv *StructVar) MergeOwned(src *StructVar) error {
 	return sv.merge(nil, src.View().WrittenAll(), merger{refs: maps.Clone(sv.Refs), move: true}, src.Refs)
 }

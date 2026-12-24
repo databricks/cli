@@ -120,7 +120,9 @@ func checkParity(t *testing.T, docs []yamlDoc) {
 }
 
 // TestMergeMovesParity merges the YAML files of every acceptance test bundle with
-// MergeYAML and one by one, in both orders, and expects the same result.
+// Root.Merge of roots loaded to merge and with Merge of each root's WrittenAll view, in
+// three orders (as listed, with the included files reversed, and every file twice), and
+// expects the same result.
 func TestMergeMovesParity(t *testing.T) {
 	root := "../../acceptance/bundle"
 	var dirs []string
