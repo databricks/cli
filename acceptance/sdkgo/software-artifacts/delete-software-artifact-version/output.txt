@@ -1,0 +1,27 @@
+
+>>> [CLI] software-artifacts delete-software-artifact-version "software-artifacts/main.default.worker/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+>>> musterr [CLI] software-artifacts delete-software-artifact-version "software-artifacts/main.default.worker/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+Error: Software artifact version 'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' does not exist.
+
+>>> musterr [CLI] software-artifacts resolve-software-artifact-version "software-artifacts/main.default.worker" latest
+Error: Image tag 'latest' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //software-artifacts
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/software-artifacts/main.default.worker/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/software-artifacts/main.default.worker/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/software-artifacts/main.default.worker/versions:resolve",
+  "body": {
+    "alias": "latest"
+  }
+}

@@ -180,3 +180,30 @@ func (s *FakeWorkspace) GenieAgentMove(req Request) Response {
 	s.GenieAgents[req.Vars["genie_agent_id"]] = agent
 	return Response{Body: map[string]any{}}
 }
+
+func genieListAgents(req Request) any {
+	defer req.Workspace.LockUnlock()()
+
+	query := req.URL.Query()
+	size, _ := strconv.Atoi(query.Get("page_size"))
+	if size < 0 {
+		return apiError(400, "INVALID_PARAMETER_VALUE", "Negative page_size")
+	}
+	if size == 0 {
+		size = 20
+	}
+	agents := listChildren(req.Workspace.GenieAgents, "")
+	page, next, err := pageAtOffset(req, agents, min(size, 100))
+	if err != nil {
+		return *err
+	}
+	if query.Get("view") != "GENIE_AGENT_VIEW_FULL" {
+		for i := range page {
+			page[i].Definition = genieagents.GenieAgentDefinition{}
+		}
+	}
+	return genieagents.ListGenieAgentsResponse{
+		GenieAgents:   page,
+		NextPageToken: next,
+	}
+}

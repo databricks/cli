@@ -1,0 +1,18 @@
+create_agent daily
+NAME=agents/daily/notificationSubscription
+trace $CLI zero-ops get-zero-ops-agent-notification-subscription "$NAME"
+
+$CLI zero-ops update-zero-ops-agent-notification-subscription \
+    "$NAME" event_subscriptions --json '{
+        "event_subscriptions": [{
+            "event_type": "ZERO_OPS_NEW_INSIGHT",
+            "receivers": [{"destination_id": "8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c01"}]
+        }]
+    }' > LOG.update
+
+trace $CLI zero-ops get-zero-ops-agent-notification-subscription "$NAME"
+trace musterr $CLI zero-ops get-zero-ops-agent-notification-subscription \
+    agents/missing/notificationSubscription
+
+title "Recorded requests"
+trace print_requests.py --get //zero-ops

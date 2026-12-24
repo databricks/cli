@@ -1,0 +1,51 @@
+
+>>> [CLI] clean-room-assets list cr
+[
+  {
+    "added_at": [UNIX_TIME_MILLIS][0],
+    "asset_type": "JAR_ANALYSIS",
+    "clean_room_name": "cr",
+    "name": "aggregate",
+    "status": "ACTIVE"
+  },
+  {
+    "added_at": [UNIX_TIME_MILLIS][1],
+    "asset_type": "NOTEBOOK_FILE",
+    "clean_room_name": "cr",
+    "name": "analysis",
+    "status": "ACTIVE"
+  }
+]
+
+>>> [CLI] clean-room-assets list cr --limit 1 -o json
+[
+  {
+    "added_at": [UNIX_TIME_MILLIS][0],
+    "asset_type": "JAR_ANALYSIS",
+    "clean_room_name": "cr",
+    "name": "aggregate",
+    "status": "ACTIVE"
+  }
+]
+
+>>> musterr [CLI] clean-room-assets list cr --page-token bad
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/assets"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/assets"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/assets",
+  "q": {
+    "page_token": "bad"
+  }
+}

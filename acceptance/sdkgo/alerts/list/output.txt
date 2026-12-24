@@ -1,0 +1,170 @@
+
+>>> [CLI] alerts list
+[
+  {
+    "condition": {
+      "op": "LESS_THAN",
+      "operand": {
+        "column": {
+          "name": "orders"
+        }
+      },
+      "threshold": {
+        "value": {
+          "double_value": 10
+        }
+      }
+    },
+    "create_time": "[TIMESTAMP]",
+    "display_name": "Low orders",
+    "id": "[UUID][0]",
+    "lifecycle_state": "ACTIVE",
+    "notify_on_ok": false,
+    "owner_user_name": "[USERNAME]",
+    "query_id": "[UUID][1]",
+    "seconds_to_retrigger": 600,
+    "state": "UNKNOWN",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "condition": {
+      "op": "LESS_THAN",
+      "operand": {
+        "column": {
+          "name": "orders"
+        }
+      },
+      "threshold": {
+        "value": {
+          "double_value": 10
+        }
+      }
+    },
+    "create_time": "[TIMESTAMP]",
+    "display_name": "Other",
+    "id": "[UUID][2]",
+    "lifecycle_state": "ACTIVE",
+    "notify_on_ok": true,
+    "owner_user_name": "[USERNAME]",
+    "query_id": "[UUID][1]",
+    "seconds_to_retrigger": 600,
+    "state": "UNKNOWN",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> [CLI] alerts list --page-size 1 -o json
+[
+  {
+    "condition": {
+      "op": "LESS_THAN",
+      "operand": {
+        "column": {
+          "name": "orders"
+        }
+      },
+      "threshold": {
+        "value": {
+          "double_value": 10
+        }
+      }
+    },
+    "create_time": "[TIMESTAMP]",
+    "display_name": "Low orders",
+    "id": "[UUID][0]",
+    "lifecycle_state": "ACTIVE",
+    "notify_on_ok": false,
+    "owner_user_name": "[USERNAME]",
+    "query_id": "[UUID][1]",
+    "seconds_to_retrigger": 600,
+    "state": "UNKNOWN",
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "condition": {
+      "op": "LESS_THAN",
+      "operand": {
+        "column": {
+          "name": "orders"
+        }
+      },
+      "threshold": {
+        "value": {
+          "double_value": 10
+        }
+      }
+    },
+    "create_time": "[TIMESTAMP]",
+    "display_name": "Other",
+    "id": "[UUID][2]",
+    "lifecycle_state": "ACTIVE",
+    "notify_on_ok": true,
+    "owner_user_name": "[USERNAME]",
+    "query_id": "[UUID][1]",
+    "seconds_to_retrigger": 600,
+    "state": "UNKNOWN",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+=== the list omits trashed alerts
+
+>>> [CLI] alerts list -o json
+[
+  {
+    "condition": {
+      "op": "LESS_THAN",
+      "operand": {
+        "column": {
+          "name": "orders"
+        }
+      },
+      "threshold": {
+        "value": {
+          "double_value": 10
+        }
+      }
+    },
+    "create_time": "[TIMESTAMP]",
+    "display_name": "Other",
+    "id": "[UUID][2]",
+    "lifecycle_state": "ACTIVE",
+    "notify_on_ok": true,
+    "owner_user_name": "[USERNAME]",
+    "query_id": "[UUID][1]",
+    "seconds_to_retrigger": 600,
+    "state": "UNKNOWN",
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/alerts
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/alerts"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/alerts",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/alerts",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/sql/alerts/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/alerts"
+}

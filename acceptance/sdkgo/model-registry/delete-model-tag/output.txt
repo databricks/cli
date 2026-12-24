@@ -1,0 +1,33 @@
+
+>>> [CLI] model-registry delete-model-tag forecast team
+
+>>> musterr [CLI] model-registry delete-model-tag missing team
+Error: Model not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/registered-models/delete-tag",
+  "q": {
+    "key": "team",
+    "name": "forecast"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/registered-models/delete-tag",
+  "q": {
+    "key": "team",
+    "name": "missing"
+  }
+}
+
+>>> [CLI] model-registry get-model forecast | jq '.registered_model_databricks.tags'
+[
+  {
+    "key": "region",
+    "value": "west"
+  }
+]
