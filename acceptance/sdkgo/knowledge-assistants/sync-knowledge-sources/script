@@ -1,0 +1,19 @@
+setup_source
+$CLI knowledge-assistants create-knowledge-source "$ASSISTANT" --json "$INDEX" > LOG.index
+$CLI knowledge-assistants create-knowledge-source "$ASSISTANT" --json '{
+    "display_name": "Forms", "description": "Benefit forms",
+    "source_type": "file_table",
+    "file_table": {"table_name": "main.hr.forms", "file_col": "content"}
+}' > LOG.forms
+rm -f "$OUT_REQUESTS"
+
+trace $CLI knowledge-assistants sync-knowledge-sources "$ASSISTANT"
+trace musterr $CLI knowledge-assistants sync-knowledge-sources \
+    "knowledge-assistants/$MISSING_ID"
+
+title "Only file-based sources have an ingestion cutoff after sync"
+$CLI knowledge-assistants list-knowledge-sources "$ASSISTANT" -o json \
+    | knowledge_source_fields
+
+title "Recorded requests"
+trace print_requests.py --get //knowledge-assistants

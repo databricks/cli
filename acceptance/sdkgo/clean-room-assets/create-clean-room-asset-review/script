@@ -1,0 +1,21 @@
+create_clean_room_notebook
+create_jar_analysis
+NOTEBOOK_ETAG=$(jq -r .notebook.etag LOG.create)
+JAR_ETAG=$(jq -r .jar_analysis.etag LOG.jar)
+
+trace $CLI clean-room-assets create-clean-room-asset-review cr NOTEBOOK_FILE analysis \
+    --json "{\"notebook_review\": {
+        \"etag\": \"$NOTEBOOK_ETAG\", \"review_state\": \"APPROVED\"
+    }}"
+
+trace $CLI clean-room-assets create-clean-room-asset-review cr JAR_ANALYSIS aggregate \
+    --json "{\"jar_analysis_review\": {
+        \"etag\": \"$JAR_ETAG\", \"review_state\": \"REJECTED\", \"comment\": \"Revise\"
+    }}"
+
+trace musterr $CLI clean-room-assets create-clean-room-asset-review \
+    cr NOTEBOOK_FILE analysis \
+    --json '{"notebook_review": {"etag": "stale", "review_state": "APPROVED"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //clean-rooms

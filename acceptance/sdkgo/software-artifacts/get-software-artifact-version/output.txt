@@ -1,0 +1,26 @@
+
+>>> [CLI] software-artifacts get-software-artifact-version "software-artifacts/Main.Default.Trainer/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+{
+  "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "name": "software-artifacts/main.default.trainer/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "tags": [
+    "v2",
+    "latest"
+  ]
+}
+
+>>> musterr [CLI] software-artifacts get-software-artifact-version \
+    "software-artifacts/Main.Default.Missing/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+Error: Software artifact 'Main.Default.Missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //software-artifacts
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/software-artifacts/Main.Default.Trainer/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/software-artifacts/Main.Default.Missing/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}

@@ -1,0 +1,98 @@
+
+>>> [CLI] clean-room-auto-approval-rules create cr --json '{
+    "auto_approval_rule": {
+        "author_collaborator_alias": "author",
+        "runner_collaborator_alias": "runner"
+    }
+}'
+{
+  "author_collaborator_alias": "author",
+  "clean_room_name": "cr",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "rule_id": "[UUID][0]",
+  "rule_owner_collaborator_alias": "local",
+  "runner_collaborator_alias": "runner"
+}
+
+>>> [CLI] clean-room-auto-approval-rules create cr --json '{
+    "auto_approval_rule": {
+        "clean_room_name": "cr",
+        "author_scope": "ANY_AUTHOR",
+        "runner_collaborator_alias": "author"
+    }
+}'
+{
+  "author_scope": "ANY_AUTHOR",
+  "clean_room_name": "cr",
+  "created_at": [UNIX_TIME_MILLIS][1],
+  "rule_id": "[UUID][1]",
+  "rule_owner_collaborator_alias": "local",
+  "runner_collaborator_alias": "author"
+}
+
+=== A rule cannot select an author and a scope together
+
+>>> musterr [CLI] clean-room-auto-approval-rules create cr --json '{
+    "auto_approval_rule": {
+        "author_collaborator_alias": "author",
+        "author_scope": "ANY_AUTHOR",
+        "runner_collaborator_alias": "runner"
+    }
+}'
+Error: Set either author_collaborator_alias or author_scope
+
+=== An unknown author scope
+
+>>> musterr [CLI] clean-room-auto-approval-rules create cr --json '{
+    "auto_approval_rule": {
+        "author_scope": "SOME_OTHER_SCOPE",
+        "runner_collaborator_alias": "runner"
+    }
+}'
+Error: author_scope must be ANY_AUTHOR
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
+  "body": {
+    "auto_approval_rule": {
+      "author_collaborator_alias": "author",
+      "runner_collaborator_alias": "runner"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
+  "body": {
+    "auto_approval_rule": {
+      "author_scope": "ANY_AUTHOR",
+      "clean_room_name": "cr",
+      "runner_collaborator_alias": "author"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
+  "body": {
+    "auto_approval_rule": {
+      "author_collaborator_alias": "author",
+      "author_scope": "ANY_AUTHOR",
+      "runner_collaborator_alias": "runner"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
+  "body": {
+    "auto_approval_rule": {
+      "author_scope": "SOME_OTHER_SCOPE",
+      "runner_collaborator_alias": "runner"
+    }
+  }
+}

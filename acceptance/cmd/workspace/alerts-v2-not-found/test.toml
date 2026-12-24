@@ -1,0 +1,13 @@
+# Generated commands don't recover a write that fails with 500, 502 or 504 or after the backend
+# applied it: the SDK sends most writes once. The few writes libs/httptransport repeats because they
+# are safe to repeat (isRetriableWrite) lose these faults here too; cmd/workspace/write-retried
+# covers them. See "Fault injection" in acceptance/README.md.
+FaultSkip = [
+  "POST /** 50[024]", "POST /** *-after",
+  "PUT /** 50[024]", "PUT /** *-after",
+  "PATCH /** 50[024]", "PATCH /** *-after",
+  "DELETE /** 50[024]", "DELETE /** *-after",
+  # A delete that the CLI repeats after a 503 or a reset takes "not found" as done, by design
+  # (libs/httptransport RetriedDelete), so the trashes this test expects to fail with a 404 would succeed.
+  "DELETE /api/2.0/alerts/* 503", "DELETE /api/2.0/alerts/* reset",
+]

@@ -193,6 +193,35 @@ func TestExpandEnvMatrix(t *testing.T) {
 				{"KEY=B"},
 			},
 		},
+		{
+			name: "several values of one key match any of them",
+			matrix: map[string][]string{
+				"KEY":   {"A", "B", "C"},
+				"OTHER": {"X", "Y"},
+			},
+			exclude: map[string][]string{
+				"rule1": {"KEY=A", "KEY=B", "OTHER=X"},
+			},
+			expected: [][]string{
+				{"KEY=A", "OTHER=Y"},
+				{"KEY=B", "OTHER=Y"},
+				{"KEY=C", "OTHER=X"},
+				{"KEY=C", "OTHER=Y"},
+			},
+		},
+		{
+			name: "a value can be a pattern",
+			matrix: map[string][]string{
+				"INPUT_CONFIG": {"app.yml", "app_lifecycle.yml", "job.yml", "dir/app.yml"},
+			},
+			exclude: map[string][]string{
+				"apps": {"INPUT_CONFIG=app*.yml"},
+			},
+			expected: [][]string{
+				{"INPUT_CONFIG=job.yml"},
+				{"INPUT_CONFIG=dir/app.yml"},
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -280,4 +309,28 @@ func TestLoadConfigPhaseIsNotInherited(t *testing.T) {
 			assert.Equal(t, tt.wantConfig, configPath)
 		})
 	}
+}
+
+func TestCheckExcludePatterns(t *testing.T) {
+	assert.NoError(t, checkExcludePatterns(map[string][]string{"ok": {"INPUT_CONFIG=app*.yml", "DMS=true"}}))
+	err := checkExcludePatterns(map[string][]string{"ok": {"DMS=true"}, "bad": {"INPUT_CONFIG=app[.yml"}})
+	assert.ErrorContains(t, err, `EnvMatrixExclude.bad: bad pattern "INPUT_CONFIG=app[.yml"`)
+}
+
+func TestFilteredEnvMatrix(t *testing.T) {
+	matrix := map[string][]string{
+		"INPUT_CONFIG": {"app.yml", "app_two.yml", "job.yml", "pipeline.yml"},
+		"DMS":          {"", "true"},
+		"EMPTY":        {},
+	}
+	exclude := map[string][]string{
+		"apps":     {"INPUT_CONFIG=app*.yml"},
+		"jobs":     {"INPUT_CONFIG=job.yml", "INPUT_CONFIG=nothing.yml"},
+		"combined": {"INPUT_CONFIG=pipeline.yml", "DMS=true"},
+	}
+	assert.Equal(t, map[string][]string{
+		"INPUT_CONFIG": {"pipeline.yml"},
+		"DMS":          {"", "true"},
+		"EMPTY":        {},
+	}, filteredEnvMatrix(matrix, exclude))
 }
