@@ -35,11 +35,8 @@ type profileMetadata struct {
 	WorkspaceID string `json:"workspace_id,omitempty"`
 	Cloud       string `json:"cloud"`
 	AuthType    string `json:"auth_type"`
-	// InferredAuthType is set only with --skip-validate when the profile has
-	// no auth_type. See inferAuthType for what it covers.
-	InferredAuthType string `json:"inferred_auth_type,omitempty"`
-	Valid            bool   `json:"valid"`
-	Default          bool   `json:"default,omitempty"`
+	Valid       bool   `json:"valid"`
+	Default     bool   `json:"default,omitempty"`
 }
 
 func (c *profileMetadata) IsEmpty() bool {
@@ -72,7 +69,7 @@ func (c *profileMetadata) Load(ctx context.Context, configFilePath string, skipV
 			return nil, nil
 		}
 	}
-	_ = cfg.EnsureResolved()
+	resolveErr := cfg.EnsureResolved()
 	if cfg.IsAws() {
 		c.Cloud = "aws"
 	} else if cfg.IsAzure() {
@@ -84,8 +81,9 @@ func (c *profileMetadata) Load(ctx context.Context, configFilePath string, skipV
 	if skipValidate {
 		c.Host = cfg.CanonicalHostName()
 		c.AuthType = cfg.AuthType
-		if c.AuthType == "" {
-			c.InferredAuthType = inferAuthType(cfg)
+		// Don't infer from a config that failed to resolve (a malformed value).
+		if resolveErr == nil {
+			c.AuthType = authTypeFromConfig(cfg)
 		}
 		return
 	}
@@ -129,27 +127,29 @@ func (c *profileMetadata) Load(ctx context.Context, configFilePath string, skipV
 	}
 }
 
-// inferAuthType returns the first auth type that the CLI credential chain
-// (credentialChain in libs/auth) tries for cfg, when the config keys alone
-// decide it. It covers only the steps before databricks-cli (U2M): from that
-// step on, the choice depends on cached tokens, the environment or the
-// network, which a --skip-validate listing does not check. A step that it
-// names can still fail at runtime, for example on a wrong client secret.
-func inferAuthType(cfg *config.Config) string {
-	// With keys of more than one auth method and no auth_type, the SDK
-	// refuses to pick one, so there is nothing to infer.
-	if cfg.Host == "" || config.ConfigAttributes.Validate(cfg) != nil {
+// authTypeFromConfig reports explicit auth types and methods identifiable from
+// local keys. Ordering matches the SDK among these methods; runtime-dependent
+// strategies can still take precedence when authenticating.
+// https://github.com/databricks/databricks-sdk-go/blob/v0.208.0/config/auth_default.go.
+// https://github.com/databricks/databricks-sdk-go/blob/v0.208.0/config/auth_rbac.go.
+func authTypeFromConfig(cfg *config.Config) string {
+	if cfg.AuthType != "" {
+		return cfg.AuthType
+	}
+	if config.ConfigAttributes.Validate(cfg) != nil {
 		return ""
 	}
-	// PAT and basic auth reject group_id (group role assumption), and the
-	// chain then moves on to steps that this function does not cover.
 	switch {
-	case cfg.Token != "" && cfg.GroupID == "":
+	case cfg.GroupID == "" && cfg.Host != "" && cfg.Token != "":
 		return auth.AuthTypePat
-	case cfg.Username != "" && cfg.Password != "" && cfg.GroupID == "":
+	case cfg.GroupID == "" && cfg.Host != "" && cfg.Username != "" && cfg.Password != "":
 		return auth.AuthTypeBasic
-	case cfg.ClientID != "" && cfg.ClientSecret != "":
+	case cfg.Host != "" && cfg.ClientID != "" && cfg.ClientSecret != "":
 		return auth.AuthTypeOAuthM2M
+	case cfg.GroupID == "" && cfg.IsAzure() && cfg.AzureUseMSI && (cfg.Host != "" || cfg.AzureResourceID != ""):
+		return auth.AuthTypeAzureMSI
+	case cfg.GroupID == "" && cfg.IsAzure() && cfg.AzureClientID != "" && cfg.AzureClientSecret != "" && cfg.AzureTenantID != "":
+		return auth.AuthTypeAzureSecret
 	}
 	return ""
 }

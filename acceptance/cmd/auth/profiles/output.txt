@@ -30,8 +30,7 @@
       "name": "m2m-profile",
       "host": "https://m2m.cloud.databricks.test",
       "cloud": "aws",
-      "auth_type": "",
-      "inferred_auth_type": "oauth-m2m",
+      "auth_type": "oauth-m2m",
       "valid": false
     }
   ]
