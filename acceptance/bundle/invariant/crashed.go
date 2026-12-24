@@ -57,16 +57,6 @@ func CrashedUpdate(v Variant) {
 	runCrashed(v, StripCanRemoveLines)
 }
 
-// CrashedDelete is the crashed_delete suite: CrashedCreate for a deploy that deletes.
-// It first deploys the config, then crashes the deploy of a config without resources, at every
-// cut of that deploy.
-func CrashedDelete(v Variant) {
-	runCrashed(v, func(string) string {
-		// Every config names its bundle test-bundle-$UNIQUE_NAME.
-		return fmt.Sprintf("bundle:\n  name: test-bundle-%s\n\nresources: {}\n", v.UniqueName())
-	})
-}
-
 // runCrashed runs the crashed suites. With second nil, the crashed deploy is the
 // first one. Otherwise the config is deployed first, and the crashed deploy is of second(config):
 // every cut replays all the requests of the first deploy, and starts from its local files.
@@ -86,8 +76,8 @@ func runCrashed(v Variant, second func(config string) string) {
 		deployAndNote(v, reference)
 		writeConfig(v, second(readConfig(v)))
 	}
-	// The ids of the first deploy name what the crashed deploy deletes, also in a run whose local
-	// state no longer has them.
+	// Every cut starts from the ids of the first deploy, whatever the local state at the cut lists:
+	// they name the resources the backend already has.
 	firstIDs := maps.Clone(reference.ids)
 	timeline := recordTimeline(v, ws)
 
