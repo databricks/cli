@@ -29,7 +29,9 @@ import (
 // The suite runs one reference deploy of the config from nothing, in a workspace that records
 // every request (Variant.RecordNewWorkspace), with the WAL in memory. Resources are deployed one at
 // a time (DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 in the suites' test.toml), so the deploy does
-// things in the same order in every run. The deploy's timeline is what it did, in order:
+// things in the same order in every run. Two exceptions: files upload concurrently, and with
+// deployment history (DMS=true) a buffer sends the history operations in the background, so their
+// number and place can differ between runs. The deploy's timeline is what it did, in order:
 //   - writes: the requests other than GET and HEAD, which may change the backend;
 //   - WAL changes: each line appended to the WAL, and the WAL's removal when the deploy finishes
 //     the state.
