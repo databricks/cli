@@ -1,0 +1,166 @@
+
+=== get (text)
+
+>>> musterr [CLI] air get 123
+Error: multiple targets are marked as default ([TARGETS])
+
+
+=== get (json)
+
+>>> musterr [CLI] air get 123 -o json
+Error: multiple targets are marked as default ([TARGETS])
+
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "multiple targets are marked as default ([TARGETS])",
+    "retryable": false
+  }
+}
+
+=== logs (json)
+
+>>> musterr [CLI] air logs 123 -o json
+Error: multiple targets are marked as default ([TARGETS])
+
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "multiple targets are marked as default ([TARGETS])",
+    "retryable": false
+  }
+}
+
+=== cancel (json)
+
+>>> musterr [CLI] air cancel 123 -o json
+Error: multiple targets are marked as default ([TARGETS])
+
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "multiple targets are marked as default ([TARGETS])",
+    "retryable": false
+  }
+}
+
+=== list (json)
+
+>>> musterr [CLI] air list -o json
+Error: multiple targets are marked as default ([TARGETS])
+
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "multiple targets are marked as default ([TARGETS])",
+    "retryable": false
+  }
+}
+
+=== pools list (json)
+
+>>> musterr [CLI] air pools list -o json
+Error: multiple targets are marked as default ([TARGETS])
+
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "multiple targets are marked as default ([TARGETS])",
+    "retryable": false
+  }
+}
+
+=== pools get (json)
+
+>>> musterr [CLI] air pools get pool-1 -o json
+Error: multiple targets are marked as default ([TARGETS])
+
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "multiple targets are marked as default ([TARGETS])",
+    "retryable": false
+  }
+}
+
+=== images push (json)
+
+>>> musterr [CLI] air images push --source alpine:3 --catalog main --schema default -o json
+Error: multiple targets are marked as default ([TARGETS])
+
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "multiple targets are marked as default ([TARGETS])",
+    "retryable": false
+  }
+}
+
+=== recap2026 (json)
+
+>>> musterr [CLI] air recap2026 -o json
+Error: multiple targets are marked as default ([TARGETS])
+
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "multiple targets are marked as default ([TARGETS])",
+    "retryable": false
+  }
+}
+
+=== serve (json)
+
+>>> musterr [CLI] air serve -f serve.yaml -o json
+Error: multiple targets are marked as default ([TARGETS])
+
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "multiple targets are marked as default ([TARGETS])",
+    "retryable": false
+  }
+}
+
+=== models register (json)
+
+>>> musterr [CLI] air models register -f register.yaml -o json
+Error: multiple targets are marked as default ([TARGETS])
+
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "multiple targets are marked as default ([TARGETS])",
+    "retryable": false
+  }
+}
