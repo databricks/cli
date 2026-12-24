@@ -23,7 +23,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 5 not selected
 
 === It blocks a deploy that selects the dashboard, or a job that refers to it
 
->>> [CLI] bundle deploy --select dashboards.edited
+>>> musterr [CLI] bundle deploy --select dashboards.edited
 Error: dashboard "edited" has been modified remotely
   at resources.dashboards.edited
   in databricks.yml:26:7
@@ -38,7 +38,7 @@ To overwrite the remote changes with your local version, use --force.
 The remote modifications will be lost.
 
 
->>> [CLI] bundle deploy --select jobs.uses_dashboard
+>>> musterr [CLI] bundle deploy --select jobs.uses_dashboard
 Error: dashboard "edited" has been modified remotely
   at resources.dashboards.edited
   in databricks.yml:26:7
@@ -55,7 +55,7 @@ The remote modifications will be lost.
 
 === Deleting a job something still refers to fails in planning, not on the unrelated dashboard
 
->>> [CLI] bundle deploy --select jobs.producer
+>>> musterr [CLI] bundle deploy --select jobs.producer
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-predeploy-checks/default/files...
 Error: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
 
@@ -63,13 +63,13 @@ Files: 2 uploaded, 0 deleted
 
 === A running job blocks every deploy: the files and artifacts it runs from are uploaded with any selection
 
->>> [CLI] bundle deploy --select jobs.other
+>>> musterr [CLI] bundle deploy --select jobs.other
 Error: job [RUNNING_ID] is running
 
 
 === And a deploy of the whole bundle, with --force past the dashboard
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Error: dashboard "edited" has been modified remotely
   at resources.dashboards.edited
   in databricks.yml:26:7
@@ -84,7 +84,7 @@ To overwrite the remote changes with your local version, use --force.
 The remote modifications will be lost.
 
 
->>> [CLI] bundle deploy --force
+>>> musterr [CLI] bundle deploy --force
 Error: job [RUNNING_ID] is running
 
 
