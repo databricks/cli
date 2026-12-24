@@ -1,5 +1,5 @@
 
->>> [CLI] experiments get-logged-model m-[HEX_ID][0]
+>>> [CLI] experiments get-logged-model "m-[HEX_ID][0]"
 {
   "model": {
     "data": {

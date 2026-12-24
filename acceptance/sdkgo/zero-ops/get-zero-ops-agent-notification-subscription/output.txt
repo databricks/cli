@@ -1,0 +1,59 @@
+
+>>> [CLI] zero-ops get-zero-ops-agent-notification-subscription "agents/daily/notificationSubscription"
+{
+  "name": "agents/daily/notificationSubscription"
+}
+
+>>> [CLI] zero-ops get-zero-ops-agent-notification-subscription "agents/daily/notificationSubscription"
+{
+  "event_subscriptions": [
+    {
+      "event_type": "ZERO_OPS_NEW_INSIGHT",
+      "receivers": [
+        {
+          "destination_id": "[UUID]"
+        }
+      ]
+    }
+  ],
+  "name": "agents/daily/notificationSubscription"
+}
+
+>>> musterr [CLI] zero-ops get-zero-ops-agent-notification-subscription \
+    agents/missing/notificationSubscription
+Error: ZeroOps configuration does not exist for the caller
+
+=== Recorded requests
+
+>>> print_requests.py --get //zero-ops
+{
+  "method": "GET",
+  "path": "/api/zero-ops/v1/agents/daily/notificationSubscription"
+}
+{
+  "method": "PATCH",
+  "path": "/api/zero-ops/v1/agents/daily/notificationSubscription",
+  "q": {
+    "update_mask": "event_subscriptions"
+  },
+  "body": {
+    "event_subscriptions": [
+      {
+        "event_type": "ZERO_OPS_NEW_INSIGHT",
+        "receivers": [
+          {
+            "destination_id": "[UUID]"
+          }
+        ]
+      }
+    ]
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/zero-ops/v1/agents/daily/notificationSubscription"
+}
+{
+  "method": "GET",
+  "path": "/api/zero-ops/v1/agents/missing/notificationSubscription"
+}

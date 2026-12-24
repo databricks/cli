@@ -88,7 +88,7 @@ OK: redeployed
   }
 }
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve || true
 The following resources will be deleted:
   delete resources.clusters.test_cluster
   delete resources.jobs.some_other_job

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/testserver/testsql"
 	"github.com/databricks/databricks-sdk-go/service/sql"
@@ -35,6 +36,43 @@ func TestHandleSQL(t *testing.T) {
 	assert.Equal(t, sql.StatementStateSucceeded, resp.Status.State)
 	require.NotNil(t, resp.Result)
 	assert.Equal(t, [][]string{{"1"}}, resp.Result.DataArray)
+}
+
+func TestSQLStatementWarehouseDoesNotWaitForServerLock(t *testing.T) {
+	server := NewInMemory(t)
+	AddDefaultHandlers(server)
+	workspace := server.getWorkspaceForToken("testtoken")
+
+	// Recipient activation can hold the server lock while waiting for the
+	// workspace lock that Genie holds during submission.
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	result := make(chan any, 1)
+	go func() {
+		unlock := workspace.LockUnlock()
+		statement := server.sqlSubmit(sql.ExecuteStatementRequest{
+			Statement: "SELECT 1",
+		}, TestDefaultWarehouseId)
+		unlock()
+
+		get := server.sqlOnStatementWarehouse(server.sqlGetStatement)
+		result <- get(Request{
+			Workspace: workspace,
+			Vars: map[string]string{
+				"warehouse_id": TestDefaultWarehouseId,
+				"statement_id": statement.StatementId,
+			},
+		})
+	}()
+
+	select {
+	case response := <-result:
+		statement, ok := response.(*sql.StatementResponse)
+		require.True(t, ok)
+		assert.Equal(t, sql.StatementStateSucceeded, statement.Status.State)
+	case <-time.After(5 * time.Second):
+		t.Fatal("SQL submission or lookup blocked on the server lock")
+	}
 }
 
 func TestHandleSQLPattern(t *testing.T) {

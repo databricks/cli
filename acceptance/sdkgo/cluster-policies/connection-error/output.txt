@@ -1,2 +1,4 @@
 
 === list
+
+>>> musterr [CLI] cluster-policies list &> out.list.[SDK].txt

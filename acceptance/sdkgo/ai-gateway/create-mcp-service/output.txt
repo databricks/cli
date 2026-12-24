@@ -1,10 +1,11 @@
 
->>> [CLI] ai-gateway create-mcp-service schemas/main.default support --json {
+>>> [CLI] ai-gateway create-mcp-service schemas/main.default support \
+    --json "{
   "config": {
     "source_connection": {"name": "connections/main.default.support"},
     "include_tool_selectors": ["read_*", "search"]
   }
-}
+}"
 {
   "config": {
     "include_tool_selectors": [

@@ -9,7 +9,7 @@ update_file.py databricks.yml bar_job 'bar*job'
 print_requests.py //telemetry-ext > /dev/null
 
 title "Deploy rejects the keys and sets the telemetry bit"
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 print_requests.py //telemetry-ext | jq -r '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.bundle_bitmap' > LOG.bitmap
 $CLI bundle bitmap decode < LOG.bitmap | contains.py telemetry.resource_key_has_star > LOG.decode
 rm LOG.bitmap

@@ -20,7 +20,7 @@ Resources:
       Name: Test Postgres Project
       URL:  (not deployed)
 
->>> [CLI] bundle open my_project
+>>> musterr [CLI] bundle open my_project
 Error: resource does not have a URL associated with it (has it been deployed?)
 
 >>> [CLI] bundle deploy
@@ -30,7 +30,7 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> retry [CLI] postgres get-project projects/test-pg-proj-[UNIQUE_NAME]
+>>> retry [CLI] postgres get-project "projects/test-pg-proj-[UNIQUE_NAME]" | tee LOG.project | project_fields
 {
   "name": "projects/test-pg-proj-[UNIQUE_NAME]",
   "project_id": "test-pg-proj-[UNIQUE_NAME]",
@@ -65,11 +65,11 @@ Resources:
       Name: Test Postgres Project
       URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
 
->>> [CLI] bundle open my_project
+>>> [CLI] bundle open my_project | tee LOG.open
 Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
 [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

@@ -1,10 +1,13 @@
+# These helpers trace with 9>&2: the header differs per SDK, so it goes with the output
+# into the caller's per-SDK file.
+
 # trace_fails_on_modular traces a command of a known difference that fails on the modular
 # SDK and succeeds on the legacy one, asserting each outcome.
 trace_fails_on_modular() {
     if [ "$DATABRICKS_CLI_GO_SDK" = modular ]; then
-        trace musterr "$@"
+        trace musterr "$@" 9>&2
     else
-        trace "$@"
+        trace "$@" 9>&2
     fi
 }
 
@@ -12,9 +15,9 @@ trace_fails_on_modular() {
 # SDK and succeeds on the modular one, asserting each outcome.
 trace_fails_on_legacy() {
     if [ "$DATABRICKS_CLI_GO_SDK" = legacy ]; then
-        trace musterr "$@"
+        trace musterr "$@" 9>&2
     else
-        trace "$@"
+        trace "$@" 9>&2
     fi
 }
 
@@ -32,6 +35,53 @@ WEATHER_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c03
 FORECAST_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c02
 FOOT_TRAFFIC_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c04
 
-# An ID that names no Marketplace object.
+# No resource in the fake workspace has this ID.
 MISSING_ID=00000000-0000-4000-8000-000000000000
 add_repl "$MISSING_ID" MISSING_ID
+
+# ANY_AUTHOR rules require three collaborators, including the local creator.
+create_clean_room() {
+    $CLI clean-rooms create --no-wait --name "$1" --json '{
+      "remote_detailed_info": {
+        "cloud_vendor": "aws",
+        "region": "us-east-1",
+        "collaborators": [
+          {
+            "collaborator_alias": "local",
+            "global_metastore_id": "aws:us-east-1:120efa64-9b68-46ba-be38-f319458430d2"
+          },
+          {
+            "collaborator_alias": "author",
+            "global_metastore_id": "aws:us-east-1:121efa64-9b68-46ba-be38-f319458430d2",
+            "invite_recipient_email": "author@example.test"
+          },
+          {
+            "collaborator_alias": "runner",
+            "global_metastore_id": "aws:us-east-1:122efa64-9b68-46ba-be38-f319458430d2",
+            "invite_recipient_email": "runner@example.test"
+          }
+        ]
+      }
+    }' > LOG.room
+    rm -f "$OUT_REQUESTS"
+}
+
+create_clean_room_notebook() {
+    create_clean_room cr
+    $CLI clean-room-assets create cr --json '{
+        "asset_type": "NOTEBOOK_FILE", "name": "analysis",
+        "notebook": {"notebook_content": "PGh0bWw+djE8L2h0bWw+"}
+    }' > LOG.create
+    rm -f "$OUT_REQUESTS"
+}
+
+create_clean_room_rule() {
+    $CLI clean-room-auto-approval-rules create cr --json '{
+        "auto_approval_rule": {
+            "author_collaborator_alias": "author",
+            "runner_collaborator_alias": "runner"
+        }
+    }' > LOG.rule
+    RULE_ID=$(jq -r .rule_id LOG.rule)
+    rm -f "$OUT_REQUESTS"
+}

@@ -1,0 +1,54 @@
+
+>>> musterr [CLI] model-registry delete-transition-request forecast 1 Staging other
+Error: No pending transition request for Staging.
+
+>>> [CLI] model-registry delete-transition-request forecast 1 Staging "[USERNAME]" \
+    --comment "Withdrawn"
+{
+  "activity": {
+    "activity_type": "CANCELLED_REQUEST",
+    "comment": "Withdrawn",
+    "from_stage": "None",
+    "id": "[UUID]",
+    "to_stage": "Staging",
+    "user_id": "[USERNAME]"
+  }
+}
+
+>>> musterr [CLI] model-registry delete-transition-request forecast 1 Staging "[USERNAME]"
+Error: No pending transition request for Staging.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/transition-requests/delete",
+  "q": {
+    "creator": "other",
+    "name": "forecast",
+    "stage": "Staging",
+    "version": "1"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/transition-requests/delete",
+  "q": {
+    "comment": "Withdrawn",
+    "creator": "[USERNAME]",
+    "name": "forecast",
+    "stage": "Staging",
+    "version": "1"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/transition-requests/delete",
+  "q": {
+    "creator": "[USERNAME]",
+    "name": "forecast",
+    "stage": "Staging",
+    "version": "1"
+  }
+}

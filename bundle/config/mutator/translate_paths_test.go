@@ -858,7 +858,7 @@ func TestTranslatePathEditableProjectFolder(t *testing.T) {
 	}, b.Config.Resources.Pipelines["pipeline"].Environment.Dependencies)
 
 	// -r takes a file, so a folder after it is still an error, also after the same folder after -e.
-	notebookErr := "unable to determine if " + filepath.Join(dir, "project") + " is not a notebook"
+	notebookErr := "unable to determine if " + filepath.ToSlash(filepath.Join(dir, "project")) + " is not a notebook"
 	_, diags = translate(ctx, "-r ./project")
 	assert.ErrorContains(t, diags.Error(), notebookErr)
 	_, diags = translate(ctx, "-e ./project", "-r ./project")

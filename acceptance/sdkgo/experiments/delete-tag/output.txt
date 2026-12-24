@@ -1,7 +1,7 @@
 
->>> [CLI] experiments delete-tag [HEX_ID] stage
+>>> [CLI] experiments delete-tag "[HEX_ID]" stage
 
->>> [CLI] experiments get-run [HEX_ID]
+>>> [CLI] experiments get-run "[HEX_ID]" | run_data_fields tags
 [
   {
     "key": "team",
@@ -9,7 +9,7 @@
   }
 ]
 
->>> musterr [CLI] experiments delete-tag [HEX_ID] stage
+>>> musterr [CLI] experiments delete-tag "[HEX_ID]" stage
 Error: Tag stage not found.
 
 === Recorded requests

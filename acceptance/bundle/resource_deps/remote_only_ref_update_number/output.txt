@@ -11,7 +11,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Updating other leaves created_time the same
 
->>> plan_filter.py resources.jobs.number_ref
+>>> plan_filter.py resources.jobs.number_ref < plan.json
 {
   "depends_on": [
     {
@@ -62,7 +62,7 @@ Updated jobs.other
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --sort //jobs/reset
+>>> print_requests.py --sort //jobs/reset | jq -c '.body.new_settings | {name, timeout_seconds}'
 {"name":"other-job","timeout_seconds":null}
 
 >>> [CLI] bundle destroy --auto-approve

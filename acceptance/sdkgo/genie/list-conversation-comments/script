@@ -1,0 +1,13 @@
+start_chat
+$CLI genie create-message-comment "$SPACE" "$CHAT" "$MSG" Orders > LOG.comment
+$CLI genie create-message "$SPACE" "$CHAT" "How many returns?" --no-wait > LOG.reply
+REPLY=$(jq -er .message_id LOG.reply)
+$CLI genie send-message-feedback "$SPACE" "$CHAT" "$REPLY" POSITIVE --comment Returns
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie list-conversation-comments "$SPACE" "$CHAT" --page-size 1
+trace $CLI genie list-conversation-comments "$SPACE" "$CHAT" --page-token 1
+trace musterr $CLI genie list-conversation-comments "$SPACE" missing
+
+title "Recorded requests"
+trace print_requests.py --get //genie

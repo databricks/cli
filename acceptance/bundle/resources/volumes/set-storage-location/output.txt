@@ -7,6 +7,8 @@ Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> print_requests.py //unity
 
+>>> musterr [CLI] bundle deploy &> out.deploy.txt
+
 >>> print_requests.py //unity
 {
   "method": "POST",

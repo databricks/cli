@@ -6,7 +6,7 @@
   "permissions_migrated": 1
 }
 
->>> [CLI] permission-migration migrate-permissions --json {"workspace_id": [WORKSPACE_ID], "from_workspace_group_name": "workspace-group", "to_account_group_name": "account-group"}
+>>> [CLI] permission-migration migrate-permissions --json '{"workspace_id": [WORKSPACE_ID], "from_workspace_group_name": "workspace-group", "to_account_group_name": "account-group"}'
 {
   "permissions_migrated": 1
 }

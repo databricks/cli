@@ -1,7 +1,7 @@
 
 === Initial summary before deploy
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq .resources.features.feature1
 {
   "description": "DESCRIPTION1",
   "entities": [
@@ -84,7 +84,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Summary should show the id and the Catalog Explorer url
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq ".resources.features.feature1 | {id, url}"
 {
   "id": "main.myschema.myfeature",
   "url": "[DATABRICKS_URL]/explore/data/features/main/myschema/myfeature?w=[WORKSPACE_ID]"
@@ -92,7 +92,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Verify deployment
 
->>> [CLI] feature-engineering get-feature main.myschema.myfeature
+>>> [CLI] feature-engineering get-feature main.myschema.myfeature | jq '{full_name, description, catalog_name, schema_name, name}'
 {
   "full_name": "main.myschema.myfeature",
   "description": "DESCRIPTION1",
@@ -150,7 +150,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] feature-engineering get-feature main.myschema.myfeature
+>>> [CLI] feature-engineering get-feature main.myschema.myfeature | jq .description
 "DESCRIPTION2"
 
 === Change an immutable field (should recreate, and ask for approval first)

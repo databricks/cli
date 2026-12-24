@@ -32,7 +32,7 @@ databricks-c
 >>> recorded_skills
 {"databricks-a":"1.0.0","databricks-b":"1.0.0","databricks-c":"1.0.0"}
 
->>> cat [TEST_TMP_DIR]/home/.databricks/aitools/skills/databricks-a/SKILL.md
+>>> cat "[TEST_TMP_DIR]/home/.databricks/aitools/skills/databricks-a/SKILL.md"
 a 1.0.0
 my notes
 

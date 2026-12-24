@@ -1,7 +1,7 @@
 
 === The service rejects the deployment create, as it does when the workspace hits its deployment limit
 
->>> fault.py POST /api/2.0/bundle/deployments 400 0 1000 RESOURCE_LIMIT_EXCEEDED
+>>> fault.py "POST /api/2.0/bundle/deployments" 400 0 1000 RESOURCE_LIMIT_EXCEEDED
 
 >>> [CLI] bundle deploy
 Bundle "dms-create-failed-lookups-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-create-failed-lookups-[UNIQUE_NAME]/default
@@ -51,7 +51,7 @@ Note: no deployment recorded in deployment history, reading resources.json
 
 === The ID works for a later command
 
->>> [CLI] jobs get [FOO_ID]
+>>> [CLI] jobs get "[FOO_ID]" | jq -r .settings.name
 foo-[UNIQUE_NAME]
 
 >>> [CLI] bundle destroy --auto-approve

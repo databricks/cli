@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json -t dev
+>>> [CLI] bundle validate -o json -t dev | jq .resources
 Warning: expected map, found string
   at resources.clusters.my_cluster
   in databricks.yml:6:17

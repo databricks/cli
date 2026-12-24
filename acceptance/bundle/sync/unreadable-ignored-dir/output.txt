@@ -1,5 +1,5 @@
 
->>> [CLI] sync --dry-run . /Workspace/Users/[USERNAME]/plain-sync
+>>> [CLI] sync --dry-run . /Workspace/Users/[USERNAME]/plain-sync 2>&1 | sort
 Action: PUT: .gitignore, databricks.yml, main.py
 Initial Sync Complete
 Uploaded .gitignore
@@ -16,7 +16,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle sync --dry-run --output text
+>>> [CLI] bundle sync --dry-run --output text | sort
 Warn: Running in dry-run mode. No actual changes will be made.
 Action: PUT: .gitignore, databricks.yml, main.py
 Initial Sync Complete
@@ -30,11 +30,11 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
+>>> musterr [CLI] bundle validate -t broad 2>&1 | sort
 
 
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/broad
   User: [USERNAME]
->>> [CLI] bundle validate -t broad
 Error: cannot list include files: open pgdata: permission denied
 Error: open pgdata: permission denied
 Found 1 error
@@ -42,7 +42,7 @@ Name: test-bundle
 Target: broad
 Workspace:
 
->>> [CLI] bundle sync --dry-run --output text
+>>> musterr [CLI] bundle sync --dry-run --output text
 Warn: Running in dry-run mode. No actual changes will be made.
 Error: cannot list files: open pgdata: permission denied
 Error: open pgdata: permission denied

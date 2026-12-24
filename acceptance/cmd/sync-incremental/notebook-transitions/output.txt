@@ -1,7 +1,7 @@
 
 === Python notebook is uploaded without its extension
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: PUT: foo.py
 Initial Sync Complete
 Uploaded foo.py
@@ -14,7 +14,7 @@ foo.py
 
 === Turn the notebook into a plain Python file
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: PUT: foo.py, DELETE: foo
 Deleted foo
 Initial Sync Complete
@@ -28,7 +28,7 @@ foo.py
 
 === Delete the plain Python file
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: DELETE: foo.py
 Deleted foo.py
 Initial Sync Complete
@@ -39,7 +39,7 @@ Initial Sync Complete
 
 === Turn a notebook into a plain Python file with the same mtime
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: PUT: baz.py
 Initial Sync Complete
 Uploaded baz.py
@@ -47,7 +47,7 @@ Uploaded baz.py
 >>> remote_tree
 NOTEBOOK baz PYTHON
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: PUT: baz.py, DELETE: baz
 Deleted baz
 Initial Sync Complete
@@ -59,14 +59,14 @@ FILE baz.py
 >>> remote_content baz.py
 # Same mtime, no longer a notebook
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: DELETE: baz.py
 Deleted baz.py
 Initial Sync Complete
 
 === Plain Python file
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: PUT: bar.py
 Initial Sync Complete
 Uploaded bar.py
@@ -79,7 +79,7 @@ bar.py
 
 === Turn the plain Python file into a notebook
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: PUT: bar.py, DELETE: bar.py
 Deleted bar.py
 Initial Sync Complete
@@ -93,7 +93,7 @@ bar.py
 
 === Delete the notebook
 
->>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync src "/Users/[USERNAME]/sync-[UNIQUE_NAME]" "$@" | sort
 Action: DELETE: bar
 Deleted bar
 Initial Sync Complete

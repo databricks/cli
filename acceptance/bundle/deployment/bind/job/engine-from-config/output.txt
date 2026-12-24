@@ -10,7 +10,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle deployment unbind job_1
 
->>> [CLI] jobs create --json {"name": "My Job"}
+>>> [CLI] jobs create --json '{"name": "My Job"}' | jq -r '.job_id'
 
 >>> [CLI] bundle deployment bind job_1 [JOB_ID] --auto-approve
 Successfully bound job with an id '[JOB_ID]'

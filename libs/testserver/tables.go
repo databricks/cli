@@ -139,6 +139,7 @@ func (s *FakeWorkspace) TablesDelete(fullName string) Response {
 	delete(s.Tables, key)
 	// UC drops a table's grants with it, so a recreated table starts with none.
 	delete(s.Grants, grantsKey("table", table.FullName))
+	s.changeMetadata("table", table.FullName, "", false)
 	return Response{}
 }
 

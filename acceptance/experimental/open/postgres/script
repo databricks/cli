@@ -22,14 +22,14 @@ trace $CLI experimental open --url postgres_synced_tables sales.reporting.orders
 
 title "UID lookup failures report an actionable error"
 fault.py "GET /api/2.0/postgres/projects/project-slug" 200 0 1
-musterr trace $CLI experimental open --url postgres_projects projects/project-slug
+trace musterr $CLI experimental open --url postgres_projects projects/project-slug
 fault.py "GET /api/2.0/postgres/projects/project-slug/branches/branch-slug" 403 0 1 PERMISSION_DENIED
-musterr trace $CLI experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug/endpoints/endpoint-slug
+trace musterr $CLI experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug/endpoints/endpoint-slug
 fault.py "GET /api/2.0/postgres/projects/project-slug/branches/branch-slug" 403 0 1 PERMISSION_DENIED
-musterr trace $CLI experimental open --url postgres_snapshots projects/project-slug/snapshots/no-access
+trace musterr $CLI experimental open --url postgres_snapshots projects/project-slug/snapshots/no-access
 
 title "Postgres names must identify the expected resource type"
-musterr trace $CLI experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug
+trace musterr $CLI experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug
 
 title "open a Postgres collection in the browser"
 export BROWSER=echo_browser.py

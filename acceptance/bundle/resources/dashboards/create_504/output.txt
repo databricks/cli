@@ -9,7 +9,7 @@ Created dashboards.dashboard1
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //lakeview //workspace/get-status
+>>> print_requests.py --get //lakeview //workspace/get-status | jq -r 'select(.path != "/api/2.0/workspace/get-status" or (.q.path | endswith(".lvdash.json"))) | .method + " " + .path + (if .q.path then " " + .q.path else "" end)' | sed -E 's/[0-9a-f]{32}/[DASHBOARD_ID]/'
 POST /api/2.0/lakeview/dashboards
 GET /api/2.0/workspace/get-status /Workspace/Users/[USERNAME]/test-dashboard.lvdash.json
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
@@ -28,7 +28,7 @@ Created dashboards.dashboard1
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //lakeview //workspace/get-status
+>>> print_requests.py --get //lakeview //workspace/get-status | jq -r 'select(.path != "/api/2.0/workspace/get-status" or (.q.path | endswith(".lvdash.json"))) | .method + " " + .path + (if .q.path then " " + .q.path else "" end)' | sed -E 's/[0-9a-f]{32}/[DASHBOARD_ID]/'
 POST /api/2.0/lakeview/dashboards
 GET /api/2.0/workspace/get-status /Workspace/Users/[USERNAME]/test-dashboard.lvdash.json
 POST /api/2.0/lakeview/dashboards

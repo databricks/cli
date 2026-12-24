@@ -1,22 +1,22 @@
 
->>> [CLI] feature-engineering delete-materialized-feature [UUID][0]
+>>> [CLI] feature-engineering delete-materialized-feature "[UUID][0]"
 
->>> musterr [CLI] feature-engineering delete-materialized-feature [UUID][0]
+>>> musterr [CLI] feature-engineering delete-materialized-feature "[UUID][0]"
 Error: Resource ml.MaterializedFeature not found: [UUID][0]
 
 === deleting the offline member also deletes its paired online member
 
->>> musterr [CLI] feature-engineering delete-materialized-feature [UUID][1]
+>>> musterr [CLI] feature-engineering delete-materialized-feature "[UUID][1]"
 Error: Cannot delete online materialization of feature 'main.sales.quantity'. If this feature has an offline materialization, please delete that instead.
 
->>> [CLI] feature-engineering delete-materialized-feature [UUID][2]
+>>> [CLI] feature-engineering delete-materialized-feature "[UUID][2]"
 
->>> musterr [CLI] feature-engineering delete-materialized-feature [UUID][1]
+>>> musterr [CLI] feature-engineering delete-materialized-feature "[UUID][1]"
 Error: Resource ml.MaterializedFeature not found: [UUID][1]
 
 === the empty set still exists
 
->>> jq -e .materialized_features | length == 0 LOG.after
+>>> jq -e '.materialized_features | length == 0' LOG.after
 true
 
 === Recorded requests

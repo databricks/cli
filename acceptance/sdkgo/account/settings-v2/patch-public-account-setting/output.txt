@@ -1,5 +1,5 @@
 
->>> [CLI] account settings-v2 patch-public-account-setting setting-1 --json {"boolean_val": {"value": true}}
+>>> [CLI] account settings-v2 patch-public-account-setting setting-1 --json '{"boolean_val": {"value": true}}'
 {
   "boolean_val": {
     "value": true

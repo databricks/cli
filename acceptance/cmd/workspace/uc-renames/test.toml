@@ -1,7 +1,17 @@
 # Checks the test server's Unity Catalog renames and deletes against a real workspace.
 Cloud = true
 
-# This test also runs the catalogs, schemas, volumes, registered-models and secrets-uc
-# commands on each Go SDK in the matrix, which holds only the classic one until they
-# support the modular one.
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+# Commands without modular support use the classic SDK in both runs.
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"
+
+# Generated commands don't recover a write that fails with 500, 502 or 504 or after the backend
+# applied it: the SDK sends most writes once. The few writes libs/httptransport repeats because they
+# are safe to repeat (isRetriableWrite) lose these faults here too; cmd/workspace/write-retried
+# covers them. See "Fault injection" in acceptance/README.md.
+FaultSkip = [
+  "POST /** 50[024]", "POST /** *-after",
+  "PUT /** 50[024]", "PUT /** *-after",
+  "PATCH /** 50[024]", "PATCH /** *-after",
+  "DELETE /** 50[024]", "DELETE /** *-after",
+]

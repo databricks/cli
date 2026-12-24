@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -t dev -o json
+>>> [CLI] bundle validate -t dev -o json | jq '{job_prevent_destroy: .resources.jobs.j.lifecycle.prevent_destroy, cluster_prevent_destroy: .resources.clusters.c.lifecycle.prevent_destroy}'
 {
   "job_prevent_destroy": false,
   "cluster_prevent_destroy": false

@@ -20,7 +20,7 @@
   ]
 }
 
->>> [CLI] compute-migrations create --json {"asset_type": "INTERACTIVE", "asset_uri": "clusters/0123-456789-abcdef01", "auto_approve": true, "baking_config": {"run_count": 3, "time_window_hours": 24}}
+>>> [CLI] compute-migrations create --json '{"asset_type": "INTERACTIVE", "asset_uri": "clusters/0123-456789-abcdef01", "auto_approve": true, "baking_config": {"run_count": 3, "time_window_hours": 24}}'
 {
   "asset_type": "INTERACTIVE",
   "asset_uri": "clusters/0123-456789-abcdef01",
@@ -94,7 +94,9 @@ Error: Asset jobs/123 has migration [UUID][0]
 
 === --json without asset_type
 
->>> musterr [CLI] compute-migrations create --json {"asset_uri": "jobs/1"}
+>>> musterr [CLI] compute-migrations create --json '{"asset_uri": "jobs/1"}'
 Error: asset_type and asset_uri are required
 
 === Recorded requests
+
+>>> print_requests.py //compute-migrations &> out.requests.[SDK].txt

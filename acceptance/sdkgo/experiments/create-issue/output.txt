@@ -1,5 +1,6 @@
 
->>> [CLI] experiments create-issue experiments/[ID] Slow response HIGH --issue-id iss-[HEX_ID] --description Timeout --last-seen-time [TIMESTAMP]
+>>> [CLI] experiments create-issue "experiments/[ID]" "Slow response" HIGH \
+    --issue-id "iss-[HEX_ID]" --description "Timeout" --last-seen-time [TIMESTAMP]
 {
   "create_time": "[TIMESTAMP]",
   "created_by": "[USERNAME]",
@@ -15,12 +16,13 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> musterr [CLI] experiments create-issue experiments/[ID] Retry LOW --issue-id iss-[HEX_ID]
+>>> musterr [CLI] experiments create-issue "experiments/[ID]" "Retry" LOW \
+    --issue-id "iss-[HEX_ID]"
 Error: Issue already exists.
 
->>> [CLI] experiments delete-experiment [ID]
+>>> [CLI] experiments delete-experiment "[ID]"
 
->>> musterr [CLI] experiments create-issue experiments/[ID] New issue LOW
+>>> musterr [CLI] experiments create-issue "experiments/[ID]" "New issue" LOW
 Error: Experiment [ID] not found.
 
 === Recorded requests

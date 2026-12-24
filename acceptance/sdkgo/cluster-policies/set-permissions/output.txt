@@ -1,7 +1,7 @@
 
 === set-permissions
 
->>> [CLI] cluster-policies set-permissions [UUID] --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}
+>>> [CLI] cluster-policies set-permissions [UUID] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}'
 {
   "access_control_list": [
     {

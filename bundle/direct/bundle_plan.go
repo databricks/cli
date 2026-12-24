@@ -215,7 +215,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		return nil, err
 	}
 
-	plan, err := b.makePlan(ctx, configRoot, &b.StateDB.Data)
+	plan, err := b.makePlan(ctx, configRoot, &b.StateDB.Data, false)
 	if err != nil {
 		return nil, fmt.Errorf("reading config: %w", err)
 	}
@@ -262,7 +262,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	// We're processing resources in DAG order because we're resolving references (that can be resolved at plan stage).
 	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
 		errorPrefix := "cannot plan " + resourceKey
-		ctx := log.WithPrefix(ctx, "planning "+resourceKey)
+		ctx := nodeContext(log.WithPrefix(ctx, "planning "+resourceKey), resourceKey)
 
 		entry, err := plan.WriteLockEntry(resourceKey)
 		if err != nil {
@@ -1351,7 +1351,7 @@ func ReadMissingInternalIDs(ctx context.Context, client *databricks.WorkspaceCli
 		if internalID, err := adapter.InternalID(state); err != nil || (internalID != "" && findsMoved(adapter)) {
 			continue
 		}
-		remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+		remote, err := retry.With(nodeContext(ctx, resourceKey), retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return adapter.DoRead(ctx, record.ID)
 		})
 		if apierr.IsMissing(err) {
@@ -1434,11 +1434,12 @@ func canFollowParentRename(adapter *dresources.Adapter) bool {
 	return adapter.HasDoUpdateWithID() && adapter.HasIDFromState()
 }
 
-// shouldSkipNormalized skips a change that is a false diff caused by UC API
-// normalization: the API strips trailing slashes from storage URLs
-// (normalize_slash). The direct engine saves local config to state, so without
-// this the next plan sees the original value against the normalized remote value
-// and triggers a spurious recreate/update.
+// shouldSkipNormalized skips a change that is a false diff caused by backend
+// normalization: the UC API strips trailing slashes from storage URLs
+// (normalize_slash), and some fields are stored in a canonical case such as
+// upper-case enums (normalize_case). The direct engine saves local config to
+// state, so without this the next plan sees the original value against the
+// normalized remote value and triggers a spurious recreate/update.
 func shouldSkipNormalized(cfg *dresources.ResourceLifecycleConfig, path *structpath.PathNode, ch *deployplan.ChangeDesc) (string, bool) {
 	if cfg == nil {
 		return "", false
@@ -1448,7 +1449,17 @@ func shouldSkipNormalized(cfg *dresources.ResourceLifecycleConfig, path *structp
 	if !newOk || !remoteOk {
 		return "", false
 	}
-	if reason, ok := findMatchingRule(path, cfg.NormalizeSlash); ok && strings.TrimRight(newStr, "/") == strings.TrimRight(remoteStr, "/") {
+	// normalize_slash strips trailing slashes and normalize_case folds letter case. A field
+	// under both rules is normalized on both axes, so trim first and then fold: a value
+	// differing by slash and case at once still converges.
+	newVal, remoteVal := newStr, remoteStr
+	if reason, ok := findMatchingRule(path, cfg.NormalizeSlash); ok {
+		newVal, remoteVal = strings.TrimRight(newVal, "/"), strings.TrimRight(remoteVal, "/")
+		if newVal == remoteVal {
+			return reason, true
+		}
+	}
+	if reason, ok := findMatchingRule(path, cfg.NormalizeCase); ok && strings.EqualFold(newVal, remoteVal) {
 		return reason, true
 	}
 	return "", false
@@ -1936,7 +1947,9 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	return true
 }
 
-func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root, db *dstate.Database) (*deployplan.Plan, error) {
+// makePlan builds the plan of configRoot against db. With graphOnly, for PlanOffline, each entry has
+// only DependsOn: it skips the new state, which only deploy reads and which costs most of the time.
+func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root, db *dstate.Database, graphOnly bool) (*deployplan.Plan, error) {
 	p := deployplan.NewPlanDirect()
 
 	// Copy state metadata to plan for validation during apply
@@ -2019,8 +2032,13 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		// This runs on the typed state rather than the dynamic config so that
 		// extractReferences below still sees the escaped form and does not mistake
 		// these placeholders for bundle references.
-		if err := unescapeRefs(newStateConfig); err != nil {
-			return nil, fmt.Errorf("%s: %w", prefix, err)
+		//
+		// Unescaping keeps a non-empty string non-empty, so IsEmptyState below gives the same answer
+		// without it.
+		if !graphOnly {
+			if err := unescapeRefs(newStateConfig); err != nil {
+				return nil, fmt.Errorf("%s: %w", prefix, err)
+			}
 		}
 
 		// A managed node must stay in the plan when emptied so apply can revoke its grants.
@@ -2100,6 +2118,11 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			}
 			return strings.Compare(a.Label, b.Label)
 		})
+
+		if graphOnly {
+			p.Plan[node] = &deployplan.PlanEntry{DependsOn: dependsOn}
+			continue
+		}
 
 		// Store an unredacted copy in the cache so Apply can deploy with the
 		// actual values. The original newStateConfig is redacted below and used

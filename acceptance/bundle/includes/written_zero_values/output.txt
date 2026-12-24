@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '{git: .bundle.git, root_path: .workspace.root_path, file_path: .workspace.file_path, artifact: .artifacts.my_wheel | {path, build_kept: (.build == "echo build")}}'
 {
   "git": {
     "bundle_root_path": "."

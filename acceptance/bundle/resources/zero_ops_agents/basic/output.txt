@@ -1,7 +1,7 @@
 
 === Summary before deploy
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, display_name}'
 {
   "id": null,
   "display_name": "test-zero-ops-agent-[UNIQUE_NAME]"
@@ -17,7 +17,7 @@ create zero_ops_agents.agent1.permissions
 
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.zero_ops_agents.agent1
 {
   "depends_on": [
     {
@@ -138,14 +138,14 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, zero_ops_agent_id, display_name}'
 {
   "id": "[AGENT1_ID]",
   "zero_ops_agent_id": "[AGENT1_ID]",
   "display_name": "test-zero-ops-agent-[UNIQUE_NAME]"
 }
 
->>> get_agent [AGENT1_ID]
+>>> get_agent "[AGENT1_ID]" | agent_fields
 {
   "automatic_maintenance": {
     "mode": "NO_AUTOMATIC_MAINTENANCE"
@@ -191,7 +191,7 @@ Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
 
 === Update the description in place and remove one grant
 
->>> update_file.py resources/agent.yml Monitors the bundle job Monitors the bundle job, updated
+>>> update_file.py resources/agent.yml "Monitors the bundle job" "Monitors the bundle job, updated"
 
 >>> [CLI] bundle plan
 update zero_ops_agents.agent1
@@ -264,7 +264,7 @@ Resources: 0 created, 2 changed, 0 deleted, 2 unchanged
   }
 }
 
->>> get_agent [AGENT1_ID]
+>>> get_agent "[AGENT1_ID]" | agent_fields
 {
   "automatic_maintenance": {
     "mode": "NO_AUTOMATIC_MAINTENANCE"
@@ -301,7 +301,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 === Replace the monitored job and enable retries
 
->>> update_file.py resources/agent.yml resources.jobs.etl.id resources.jobs.backup.id
+>>> update_file.py resources/agent.yml 'resources.jobs.etl.id' 'resources.jobs.backup.id'
 
 >>> update_file.py resources/agent.yml NO_AUTOMATIC_MAINTENANCE BASIC_RETRY_ONLY
 
@@ -311,7 +311,7 @@ Updated zero_ops_agents.agent1
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
->>> get_agent [AGENT1_ID]
+>>> get_agent "[AGENT1_ID]" | agent_fields
 {
   "automatic_maintenance": {
     "mode": "BASIC_RETRY_ONLY"
@@ -351,7 +351,7 @@ Updated zero_ops_agents.agent1
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
->>> get_agent [AGENT1_ID]
+>>> get_agent "[AGENT1_ID]" | agent_fields
 {
   "automatic_maintenance": {
     "mode": "NO_AUTOMATIC_MAINTENANCE"
@@ -368,7 +368,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 === Repair an out-of-band display name change
 
->>> env MSYS_NO_PATHCONV=1 [CLI] api patch /api/zero-ops/v1/agents/[AGENT1_ID]?update_mask=display_name --json {"display_name":"remote edit"}
+>>> env MSYS_NO_PATHCONV=1 [CLI] api patch "/api/zero-ops/v1/agents/[AGENT1_ID]?update_mask=display_name" --json '{"display_name":"remote edit"}' | agent_fields
 {
   "automatic_maintenance": {
     "mode": "NO_AUTOMATIC_MAINTENANCE"
@@ -394,7 +394,7 @@ Updated zero_ops_agents.agent1
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
->>> get_agent [AGENT1_ID]
+>>> get_agent "[AGENT1_ID]" | agent_fields
 {
   "automatic_maintenance": {
     "mode": "NO_AUTOMATIC_MAINTENANCE"
@@ -411,7 +411,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 === Changing the chosen ID recreates the agent
 
->>> update_file.py resources/agent.yml [AGENT1_ID] changed-[UNIQUE_NAME]
+>>> update_file.py resources/agent.yml "[AGENT1_ID]" "changed-[UNIQUE_NAME]"
 
 >>> [CLI] bundle plan
 recreate zero_ops_agents.agent1
@@ -486,10 +486,10 @@ Resources: 1 created, 1 changed, 1 deleted, 2 unchanged
   }
 }
 
->>> musterr get_agent [AGENT1_ID]
+>>> musterr get_agent "[AGENT1_ID]"
 Error: ZeroOps configuration does not exist for the caller
 
->>> get_agent changed-[UNIQUE_NAME]
+>>> get_agent "changed-[UNIQUE_NAME]" | agent_fields
 {
   "automatic_maintenance": {
     "mode": "NO_AUTOMATIC_MAINTENANCE"
@@ -501,7 +501,7 @@ Error: ZeroOps configuration does not exist for the caller
   }
 }
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, zero_ops_agent_id, display_name}'
 {
   "id": "changed-[UNIQUE_NAME]",
   "zero_ops_agent_id": "changed-[UNIQUE_NAME]",
@@ -582,10 +582,10 @@ Resources: 1 created, 1 changed, 1 deleted, 2 unchanged
   }
 }
 
->>> musterr get_agent changed-[UNIQUE_NAME]
+>>> musterr get_agent "changed-[UNIQUE_NAME]"
 Error: ZeroOps configuration does not exist for the caller
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, display_name}'
 {
   "id": "[AGENT1_ID_3]",
   "display_name": "test-zero-ops-agent-[UNIQUE_NAME]"
@@ -624,5 +624,5 @@ Destroy: 3 deleted
   "path": "/api/zero-ops/v1/agents/[AGENT1_ID_3]"
 }
 
->>> musterr get_agent [AGENT1_ID_3]
+>>> musterr get_agent "[AGENT1_ID_3]"
 Error: ZeroOps configuration does not exist for the caller

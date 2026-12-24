@@ -1,7 +1,7 @@
 
 === Discovery forwards the group in the nested authorization request
 
->>> [CLI] auth login --profile discovered --group-id  42  --scopes identity
+>>> [CLI] auth login --profile discovered --group-id ' 42 ' --scopes identity
 Opening login.databricks.com in your browser...
 Profile discovered was successfully saved
 

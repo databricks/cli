@@ -8,7 +8,7 @@ Created vector_search_endpoints.my_endpoint
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] vector-search-endpoints get-endpoint vs-endpoint-[UNIQUE_NAME]
+>>> [CLI] vector-search-endpoints get-endpoint "vs-endpoint-[UNIQUE_NAME]" | jq '{id, name, endpoint_type}'
 {
   "id": "[ORIGINAL_ENDPOINT_UUID]",
   "name": "vs-endpoint-[UNIQUE_NAME]",
@@ -17,16 +17,16 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Delete and recreate remotely with the same name
 
->>> [CLI] vector-search-endpoints delete-endpoint vs-endpoint-[UNIQUE_NAME]
+>>> [CLI] vector-search-endpoints delete-endpoint "vs-endpoint-[UNIQUE_NAME]"
 
->>> [CLI] vector-search-endpoints create-endpoint vs-endpoint-[UNIQUE_NAME] STANDARD
+>>> [CLI] vector-search-endpoints create-endpoint "vs-endpoint-[UNIQUE_NAME]" STANDARD | jq '{id, name, endpoint_type}'
 {
   "id": "[REMOTE_RECREATED_ENDPOINT_UUID]",
   "name": "vs-endpoint-[UNIQUE_NAME]",
   "endpoint_type": "STANDARD"
 }
 
->>> [CLI] vector-search-endpoints get-endpoint vs-endpoint-[UNIQUE_NAME]
+>>> [CLI] vector-search-endpoints get-endpoint "vs-endpoint-[UNIQUE_NAME]" | jq '{id, name, endpoint_type}'
 {
   "id": "[REMOTE_RECREATED_ENDPOINT_UUID]",
   "name": "vs-endpoint-[UNIQUE_NAME]",
@@ -45,7 +45,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/drift-vs-endpoint-
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] vector-search-endpoints get-endpoint vs-endpoint-[UNIQUE_NAME]
+>>> [CLI] vector-search-endpoints get-endpoint "vs-endpoint-[UNIQUE_NAME]" | jq '{id, name, endpoint_type}'
 {
   "id": "[REMOTE_RECREATED_ENDPOINT_UUID]",
   "name": "vs-endpoint-[UNIQUE_NAME]",
@@ -54,7 +54,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === Verify no permanent drift after deploy
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "Plan: 0 to add, 0 to change, 0 to delete"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

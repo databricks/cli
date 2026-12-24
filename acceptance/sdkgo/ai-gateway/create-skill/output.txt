@@ -1,5 +1,6 @@
 
->>> [CLI] ai-gateway create-skill schemas/main.default reports --comment Monthly reports
+>>> [CLI] ai-gateway create-skill schemas/main.default reports \
+    --comment "Monthly reports"
 {
   "comment": "Monthly reports",
   "create_time": "[TIMESTAMP]",

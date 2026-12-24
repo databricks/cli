@@ -1,9 +1,9 @@
 
->>> [CLI] experiments set-tag stage train --run-id [HEX_ID]
+>>> [CLI] experiments set-tag stage train --run-id "[HEX_ID]"
 
->>> [CLI] experiments set-tag stage evaluate --run-id [HEX_ID]
+>>> [CLI] experiments set-tag stage evaluate --run-id "[HEX_ID]"
 
->>> [CLI] experiments get-run [HEX_ID]
+>>> [CLI] experiments get-run "[HEX_ID]" | run_data_fields tags
 [
   {
     "key": "stage",

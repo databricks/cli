@@ -14,7 +14,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle deployment unbind set1
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_plan
 {
@@ -23,7 +23,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Binding the existing set takes ownership of it again
 
->>> [CLI] bundle deployment bind set1 [UUID] --auto-approve
+>>> [CLI] bundle deployment bind set1 "[UUID]" --auto-approve
 Successfully bound materialization_set with an id '[UUID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
@@ -33,7 +33,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 === it is on a set the bundle created
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_plan
 {

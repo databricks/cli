@@ -1,10 +1,6 @@
 
->>> [CLI] feature-engineering create-feature --description Order amount --json {
-  "full_name": "main.sales.amount",
-  "source": {"delta_table_source": {"full_name": "main.sales.orders"}},
-  "entities": [{"name": "customer_id"}],
-  "function": {"column_selection": {"column": "amount"}}
-}
+>>> [CLI] feature-engineering create-feature --description "Order amount" \
+    --json "$(feature_json main.sales.amount)"
 {
   "catalog_name": "main",
   "created_at": "[TIMESTAMP]",

@@ -1,4 +1,8 @@
 
 === a number in a boolean field
 
+>>> musterr [CLI] cluster-policies "get a-policy"
+
 === a fractional number in an int64 field
+
+>>> musterr [CLI] cluster-policies "list"

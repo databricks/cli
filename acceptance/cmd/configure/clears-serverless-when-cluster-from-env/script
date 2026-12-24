@@ -8,7 +8,7 @@ cat "./home/.databrickscfg"
 export DATABRICKS_CLUSTER_ID=env-cluster-789
 
 title "Run configure with cluster from env var"
-echo "new-token" | trace $CLI configure --token --host https://host
+trace $CLI configure --token --host https://host <<< "new-token"
 
 title "Profile after configure (serverless should be cleared)"
 cat "./home/.databrickscfg"

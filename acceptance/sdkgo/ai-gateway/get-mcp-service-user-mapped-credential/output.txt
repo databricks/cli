@@ -1,5 +1,6 @@
 
->>> [CLI] ai-gateway get-mcp-service-user-mapped-credential mcp-services/main.default.support
+>>> [CLI] ai-gateway get-mcp-service-user-mapped-credential \
+    mcp-services/main.default.support
 {
   "provisioning_info": {
     "state": "ACTIVE"

@@ -28,7 +28,7 @@ state_files
 title "Apply again in the same checkout, which keeps its cache but has no wrapper on disk (plan saved in another checkout)"
 mkdir planner
 cp databricks.yml planner/
-(cd planner && trace $CLI bundle plan -o json > ../tmp.plan.json)
+trace withdir planner $CLI bundle plan -o json > tmp.plan.json
 rm -rf planner
 trace $CLI bundle deploy --plan tmp.plan.json
 wrapper_status
@@ -50,7 +50,7 @@ title "A later plain deploy from a fresh checkout deletes the wrapper once the t
 trace update_file.py databricks.yml 'python_wheel_wrapper: true' 'python_wheel_wrapper: false'
 trace rm -rf .databricks
 trace $CLI bundle deploy
-musterr trace MSYS_NO_PATHCONV=1 $CLI workspace list "$INTERNAL"
+trace musterr MSYS_NO_PATHCONV=1 $CLI workspace list "$INTERNAL"
 state_files
 
 title "Plan and apply in one checkout after the wrapper is no longer needed: the apply deletes it and the state drops it"
@@ -60,7 +60,7 @@ trace update_file.py databricks.yml 'python_wheel_wrapper: true' 'python_wheel_w
 trace rm -rf .databricks
 trace $CLI bundle plan -o json > tmp.plan.json
 trace $CLI bundle deploy --plan tmp.plan.json
-musterr trace MSYS_NO_PATHCONV=1 $CLI workspace list "$INTERNAL"
+trace musterr MSYS_NO_PATHCONV=1 $CLI workspace list "$INTERNAL"
 state_files
 trace $CLI bundle plan -o json > tmp.plan.json
 trace $CLI bundle deploy --plan tmp.plan.json

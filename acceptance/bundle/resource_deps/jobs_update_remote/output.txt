@@ -65,7 +65,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Update trigger.periodic.unit remotely and re-deploy; jobs.bar is unchanged
 
->>> envsubst
+>>> envsubst < job_update.json > tmp.json && mv tmp.json job_update.json
 
 >>> [CLI] jobs reset --json @job_update.json
 

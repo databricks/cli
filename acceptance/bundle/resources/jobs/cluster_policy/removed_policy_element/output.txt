@@ -9,7 +9,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Both values come from the policy
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_env_vars|spark_version")))'
 {
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_env_vars": {
     "action": "skip",
@@ -35,7 +36,7 @@ Updated cluster_policies.my_policy
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> [CLI] jobs get [MY_JOB_ID]
+>>> [CLI] jobs get "[MY_JOB_ID]" | jq '.settings.job_clusters[0].new_cluster.spark_env_vars'
 {
   "PIP_INDEX_URL": "https://pypi.example.test/simple"
 }
@@ -49,7 +50,8 @@ update jobs.my_job
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("spark_env_vars|spark_version")))'
 {
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_env_vars": {
     "action": "update",
@@ -73,7 +75,7 @@ Updated jobs.my_job
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> [CLI] jobs get [MY_JOB_ID]
+>>> [CLI] jobs get "[MY_JOB_ID]" | jq '.settings.job_clusters[0].new_cluster | has("spark_env_vars")'
 false
 
 >>> [CLI] bundle plan

@@ -1,4 +1,4 @@
 
->>> DATABRICKS_SKILLS_PREVIEW=0 [CLI] skills list
+>>> DATABRICKS_SKILLS_PREVIEW=0 [CLI] skills list | contains.py "databricks skills read" > LOG.skills
 
->>> [CLI] --help
+>>> [CLI] --help | contains.py "!  skills " > LOG.help

@@ -1,16 +1,17 @@
 
 === DATABASE_MAPPINGS, a list, can't be given as an argument
 
->>> musterr [CLI] postgres create-migration mig-1 conn-1 [{"source_database": "src"}] MIGRATION_TYPE_ONE_TIME_COPY
+>>> musterr [CLI] postgres create-migration mig-1 conn-1 \
+    '[{"source_database": "src"}]' MIGRATION_TYPE_ONE_TIME_COPY
 Error: invalid DATABASE_MAPPINGS: [{"source_database": "src"}]
 
 === with --no-wait, the command starts the operation and gets it once
 
->>> [CLI] postgres create-migration mig-nowait --no-wait --json {
+>>> [CLI] postgres create-migration mig-nowait --no-wait --json "{
     "source_connection": "conn-1",
     "database_mappings": [{"source_database": "src", "target_database": "dst"}],
     "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY"
-}
+}"
 {
   "done": true,
   "metadata": {
@@ -36,11 +37,11 @@ Error: invalid DATABASE_MAPPINGS: [{"source_database": "src"}]
 
 === without --no-wait, the command waits for the operation and prints the migration
 
->>> [CLI] postgres create-migration mig-wait --json {
+>>> [CLI] postgres create-migration mig-wait --json "{
     "source_connection": "conn-1",
     "database_mappings": [{"source_database": "src", "target_database": "dst"}],
     "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY"
-}
+}"
 {
   "create_time": "[TIMESTAMP]",
   "database_mappings": [

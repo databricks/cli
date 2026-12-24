@@ -2,7 +2,7 @@
 >>> cat .git
 gitdir: ../.git/modules/sub
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .bundle.git
 {
   "actual_branch": "main",
   "branch": "main",

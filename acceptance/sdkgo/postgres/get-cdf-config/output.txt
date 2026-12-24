@@ -1,5 +1,5 @@
 
->>> [CLI] postgres get-cdf-config projects/proj-1/branches/production/databases/appdb/cdf-configs/events
+>>> [CLI] postgres get-cdf-config "projects/proj-1/branches/production/databases/appdb/cdf-configs/events"
 {
   "catalog": "main",
   "cdf_config_id": "events",
@@ -9,7 +9,7 @@
   "schema": "replica"
 }
 
->>> musterr [CLI] postgres get-cdf-config projects/proj-1/branches/production/databases/appdb/cdf-configs/missing
+>>> musterr [CLI] postgres get-cdf-config "projects/proj-1/branches/production/databases/appdb/cdf-configs/missing"
 Error: CDF config id not found [TraceId: [UUID]]
 
 === Recorded requests

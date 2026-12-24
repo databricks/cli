@@ -1,5 +1,5 @@
 
->>> [CLI] bundle run foo
+>>> musterr [CLI] bundle run foo
 Error: Script bar has no content
   at scripts.bar.content
 
@@ -7,7 +7,7 @@ Error: Script foo has no content
   at scripts.foo.content
 
 
->>> [CLI] bundle run bar
+>>> musterr [CLI] bundle run bar
 Error: Script bar has no content
   at scripts.bar.content
 

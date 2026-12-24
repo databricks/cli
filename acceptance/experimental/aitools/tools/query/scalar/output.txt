@@ -1,9 +1,9 @@
 
->>> [CLI] experimental aitools tools query --output csv SELECT 1
+>>> [CLI] experimental aitools tools query --output csv "SELECT 1"
 1
 1
 
 === statement on the wire
 
->>> print_requests.py //api/2.0/sql/statements
+>>> print_requests.py //api/2.0/sql/statements | jq -r .body.statement
 SELECT 1

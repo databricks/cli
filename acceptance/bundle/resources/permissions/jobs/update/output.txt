@@ -5,7 +5,7 @@ create jobs.job_with_permissions.permissions
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan_create.json
 
 >>> [CLI] bundle deploy
 Bundle "jobs-permissions-test" path: /Workspace/Users/[USERNAME]/.bundle/jobs-permissions-test/default
@@ -15,14 +15,14 @@ Created jobs.job_with_permissions.permissions
 Files: 3 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --nostamp //jobs/
+>>> print_requests.py --nostamp //jobs/ > out.requests_create.json
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan_post_create.json
 
->>> [CLI] permissions get jobs [JOB_WITH_PERMISSIONS_ID]
+>>> [CLI] permissions get jobs "[JOB_WITH_PERMISSIONS_ID]"
 {
   "access_control_list": [
     {
@@ -73,7 +73,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Update one permission and deploy again
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan_update.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-permissions-test/default/files...
@@ -81,14 +81,14 @@ Updated jobs.job_with_permissions.permissions
 Files: 4 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --nostamp //jobs/
+>>> print_requests.py --nostamp //jobs/ > out.requests_update.json
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Delete one permission and deploy again
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan_delete_one.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-permissions-test/default/files...
@@ -96,21 +96,21 @@ Updated jobs.job_with_permissions.permissions
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --nostamp //jobs/
+>>> print_requests.py --nostamp //jobs/ > out.requests_delete_one.json
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Delete the whole block and deploy again
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan_delete_all.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-permissions-test/default/files...
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --nostamp //jobs/
+>>> print_requests.py --nostamp //jobs/ > out.requests_delete_all.json
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
@@ -130,7 +130,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 -          group_name: data-team # DELETE_ONE
        # permissions: [] # EXPLICIT_EMPTY
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan_restore.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-permissions-test/default/files...
@@ -138,21 +138,21 @@ Created jobs.job_with_permissions.permissions
 Files: 2 uploaded, 1 deleted
 Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --nostamp //jobs/
+>>> print_requests.py --nostamp //jobs/ > out.requests_restore_original.json
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Set permissions: []
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan_set_empty.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-permissions-test/default/files...
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --nostamp //jobs/
+>>> print_requests.py --nostamp //jobs/ > out.requests_set_empty.json
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
@@ -162,4 +162,4 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> print_requests.py --nostamp //jobs/
+>>> print_requests.py --nostamp //jobs/ > out.requests_destroy.json

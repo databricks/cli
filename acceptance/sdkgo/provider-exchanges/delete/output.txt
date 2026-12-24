@@ -6,7 +6,7 @@
 >>> musterr [CLI] provider-exchanges get [UUID]
 Error: Exchange id [UUID] is not found
 
->>> [CLI] provider-exchange-filters list [UUID] -o json
+>>> [CLI] provider-exchange-filters list [UUID] -o json | marketplace_ids
 []
 
 === Recorded requests

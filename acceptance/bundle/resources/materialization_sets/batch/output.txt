@@ -1,10 +1,10 @@
 
->>> [CLI] schemas create matset_[UNIQUE_NAME] main -o json
+>>> [CLI] schemas create "matset_[UNIQUE_NAME]" "main" -o json | jq '{full_name}'
 {
   "full_name": "main.matset_[UNIQUE_NAME]"
 }
 
->>> create_table.py main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]
+>>> create_table.py "main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]"
 Created table main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]
 Inserted sample data into main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME]
 Table main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME] is now visible (catalog_name=main)
@@ -22,7 +22,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> read_id.py set1
 [SET1_ID]
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_actions
 {
@@ -33,7 +33,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === delete endpoint. Restoring the member plans nothing, so no refusal wrote.
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_actions
 {
@@ -58,7 +58,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === immutable rules match it just as readily.
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_actions
 {
@@ -77,7 +77,7 @@ API message: Updating materialization set '[SET1_ID]' with no materialized featu
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_actions
 {
@@ -88,7 +88,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === delete and settles. This is the deploy path's delete, not bundle destroy's.
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_actions
 {
@@ -106,7 +106,7 @@ Deleted materialization_sets.set1
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 1 deleted, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_actions
 {
@@ -123,21 +123,21 @@ Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 === materialization in place, so the set is rebuilt at the new location.
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_actions
 {
   "resources.materialization_sets.set1": "recreate"
 }
 
->>> jq -r .plan["resources.materialization_sets.set1"].changes | to_entries | map(select(.value.action == "recreate")) | .[] | "\(.value.reason) old=\(.value.old) new=\(.value.new)" out.plan.json
+>>> jq -r '.plan["resources.materialization_sets.set1"].changes | to_entries | map(select(.value.action == "recreate")) | .[] | "\(.value.reason) old=\(.value.old) new=\(.value.new)"' out.plan.json
 spec:immutable old=batch_[UNIQUE_NAME]_off new=moved_[UNIQUE_NAME]_off
 
 === The schedule state is write-once, so pausing the feature is a recreate rather than the
 
 === in-place update the endpoint would refuse
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_actions
 {
@@ -155,7 +155,7 @@ Recreated materialization_sets.set1
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_actions
 {

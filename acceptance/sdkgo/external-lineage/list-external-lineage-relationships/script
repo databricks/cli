@@ -7,10 +7,10 @@ trace musterr $CLI external-lineage list-external-lineage-relationships --page-s
            "lineage_direction":"UPSTREAM"}'
 
 title "Query both directions of the same edge"
-MSYS_NO_PATHCONV=1 trace $CLI api get \
+trace MSYS_NO_PATHCONV=1 $CLI api get \
   "$LINEAGE?object_info.$TARGET&lineage_direction=UPSTREAM" |
   jq '.external_lineage_relationships[].external_metadata_info | {name, system_type}'
-MSYS_NO_PATHCONV=1 trace $CLI api get \
+trace MSYS_NO_PATHCONV=1 $CLI api get \
   "$LINEAGE?object_info.$SOURCE&lineage_direction=DOWNSTREAM" |
   jq '.external_lineage_relationships[].table_info | {catalog_name, schema_name, name}'
 

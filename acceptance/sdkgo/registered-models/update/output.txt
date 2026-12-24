@@ -1,5 +1,5 @@
 
->>> [CLI] registered-models update main.default.mymodel --comment updated --owner someone@example.com
+>>> [CLI] registered-models update main.default.mymodel --comment "updated" --owner someone@example.com
 {
   "catalog_name": "main",
   "comment": "updated",
@@ -14,7 +14,7 @@
   "updated_by": "[USERNAME]"
 }
 
->>> [CLI] registered-models update main.default.mymodel --json {"comment": "from json"} --new-name renamed
+>>> [CLI] registered-models update main.default.mymodel --json '{"comment": "from json"}' --new-name renamed
 {
   "catalog_name": "main",
   "comment": "from json",

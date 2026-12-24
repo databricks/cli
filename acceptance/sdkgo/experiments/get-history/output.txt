@@ -1,5 +1,5 @@
 
->>> [CLI] experiments get-history loss --run-id [HEX_ID] --max-results 1
+>>> [CLI] experiments get-history loss --run-id "[HEX_ID]" --max-results 1
 [
   {
     "key": "loss",

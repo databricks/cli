@@ -1,0 +1,37 @@
+
+>>> [CLI] apps update-app-thumbnail dashboard --json "{"app_thumbnail":{"thumbnail":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}}"
+{}
+
+>>> musterr [CLI] apps update-app-thumbnail missing --json "{"app_thumbnail":{"thumbnail":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}}"
+Error: Not Found
+
+=== The app now has a thumbnail
+{
+  "thumbnail_url": "/ajax-api/2.0/thumbnails/raw/apps/1000/SMALL_DEFAULT.png"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //apps
+{
+  "method": "PATCH",
+  "path": "/api/2.0/apps/dashboard/thumbnail",
+  "body": {
+    "app_thumbnail": {
+      "thumbnail": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/apps/missing/thumbnail",
+  "body": {
+    "app_thumbnail": {
+      "thumbnail": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    }
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/dashboard"
+}

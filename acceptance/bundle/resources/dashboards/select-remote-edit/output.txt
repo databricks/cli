@@ -9,7 +9,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Edit the dashboard outside the bundle and change only the job in the configuration
 
->>> update_file.py databricks.yml job- renamed-job-
+>>> update_file.py databricks.yml "job-" "renamed-job-"
 
 === Deploying only the job is refused because of the dashboard
 
@@ -30,7 +30,7 @@ The remote modifications will be lost.
 
 === The same selection through a saved plan is deployed without --force
 
->>> [CLI] bundle plan --select jobs.my_job -o json
+>>> [CLI] bundle plan --select jobs.my_job -o json > plan.json
 Warning: dashboard "my_dashboard" has been modified remotely
   at resources.dashboards.my_dashboard
   in databricks.yml:15:7
@@ -51,14 +51,14 @@ Updated jobs.my_job
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
 
->>> [CLI] lakeview get [DASHBOARD_ID]
+>>> [CLI] lakeview get "[DASHBOARD_ID]" | jq '[.serialized_dashboard | fromjson | .pages[].displayName]'
 [
   "Edited in the UI"
 ]
 
 === With --force a fresh selected deploy goes through and the dashboard is left alone
 
->>> update_file.py databricks.yml renamed-job- again-renamed-job-
+>>> update_file.py databricks.yml "renamed-job-" "again-renamed-job-"
 
 >>> [CLI] bundle deploy --select jobs.my_job --force
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-remote-edit-[UNIQUE_NAME]/default/files...
@@ -66,7 +66,7 @@ Updated jobs.my_job
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
 
->>> [CLI] lakeview get [DASHBOARD_ID]
+>>> [CLI] lakeview get "[DASHBOARD_ID]" | jq '[.serialized_dashboard | fromjson | .pages[].displayName]'
 [
   "Edited in the UI"
 ]

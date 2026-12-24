@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan_create.json
 
 >>> [CLI] bundle deploy
 Bundle "permissions-test" path: /Workspace/Users/[USERNAME]/.bundle/permissions-test/default
@@ -9,12 +9,12 @@ Created pipelines.foo.permissions
 Files: 3 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --nostamp //pipeline ^//api/2.0/bundle
+>>> print_requests.py --nostamp //pipeline '^//api/2.0/bundle' > out.requests_create.json
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> [CLI] permissions get pipelines [FOO_ID]
+>>> [CLI] permissions get pipelines "[FOO_ID]"
 {
   "access_control_list": [
     {
@@ -65,7 +65,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Update one permission and deploy again
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan_update.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/permissions-test/default/files...
@@ -73,14 +73,14 @@ Updated pipelines.foo.permissions
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --nostamp //pipeline ^//api/2.0/bundle
+>>> print_requests.py --nostamp //pipeline '^//api/2.0/bundle' > out.requests_update.json
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Delete one permission and deploy again
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan_delete_one.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/permissions-test/default/files...
@@ -88,7 +88,7 @@ Updated pipelines.foo.permissions
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --nostamp //pipeline ^//api/2.0/bundle
+>>> print_requests.py --nostamp //pipeline '^//api/2.0/bundle' > out.requests_delete_one.json
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
@@ -104,21 +104,21 @@ resources:
     foo:
       name: foo
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan_delete_all.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/permissions-test/default/files...
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --nostamp //pipeline ^//api/2.0/bundle --sort
+>>> print_requests.py --nostamp //pipeline '^//api/2.0/bundle' --sort > out.requests_delete_all.json
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Restore original config
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan_restore.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/permissions-test/default/files...
@@ -126,7 +126,7 @@ Created pipelines.foo.permissions
 Files: 2 uploaded, 1 deleted
 Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --nostamp //pipeline ^//api/2.0/bundle
+>>> print_requests.py --nostamp //pipeline '^//api/2.0/bundle' > out.requests_restore_original.json
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

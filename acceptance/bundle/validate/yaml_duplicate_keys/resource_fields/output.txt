@@ -26,7 +26,7 @@ Workspace:
 
 Found 3 warnings
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.resources.jobs.j | {name, max_concurrent_runs, tags}'
 Warning: duplicate key "name" (first defined at line 7, column 7); the last value is used
   at resources.jobs.j.name
   in databricks.yml:12:7
@@ -54,7 +54,7 @@ YAML requires keys to be unique. A future release will reject duplicate keys.
   }
 }
 
->>> [CLI] bundle validate --strict
+>>> musterr [CLI] bundle validate --strict
 Warning: duplicate key "name" (first defined at line 7, column 7); the last value is used
   at resources.jobs.j.name
   in databricks.yml:12:7

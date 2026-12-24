@@ -1,9 +1,9 @@
 
->>> [CLI] vector-search-indexes upsert-data-vector-index main.default.docs [
+>>> [CLI] vector-search-indexes upsert-data-vector-index main.default.docs "[
   {"id": "a", "text": "User guide", "vector": [1, 0]},
   {"id": "b", "text": "Reference", "vector": [0, 1]},
   {"id": "c", "text": "Setup guide", "vector": [0.5, 0.5]}
-]
+]"
 {
   "result": {
     "success_row_count": 3

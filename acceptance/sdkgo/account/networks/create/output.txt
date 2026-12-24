@@ -48,7 +48,7 @@
 
 === --json sets the fields that have no flag
 
->>> [CLI] account networks create --json {"network_name": "network", "vpc_id": "vpc-1", "subnet_ids": ["subnet-1", "subnet-2"], "security_group_ids": ["sg-1"], "vpc_endpoints": {"rest_api": ["vpce-1"], "dataplane_relay": ["vpce-2"]}}
+>>> [CLI] account networks create --json '{"network_name": "network", "vpc_id": "vpc-1", "subnet_ids": ["subnet-1", "subnet-2"], "security_group_ids": ["sg-1"], "vpc_endpoints": {"rest_api": ["vpce-1"], "dataplane_relay": ["vpce-2"]}}'
 {
   "account_id": "abc-123",
   "creation_time": 1600000000000,
@@ -95,7 +95,7 @@
 
 === --json sets gcp_network_info for a Google Cloud network
 
->>> [CLI] account networks create --json {"network_name": "gcp-network", "gcp_network_info": {"network_project_id": "project-1", "vpc_id": "vpc-gcp", "subnet_id": "subnet-gcp", "subnet_region": "us-central1", "pod_ip_range_name": "pods", "service_ip_range_name": "services"}}
+>>> [CLI] account networks create --json '{"network_name": "gcp-network", "gcp_network_info": {"network_project_id": "project-1", "vpc_id": "vpc-gcp", "subnet_id": "subnet-gcp", "subnet_region": "us-central1", "pod_ip_range_name": "pods", "service_ip_range_name": "services"}}'
 {
   "account_id": "abc-123",
   "creation_time": 1600000000000,
@@ -142,7 +142,7 @@
 
 === --json sets its keys over the flags, an empty string included
 
->>> [CLI] account networks create --network-name other --vpc-id vpc-2 --json {"network_name": "network", "vpc_id": ""}
+>>> [CLI] account networks create --network-name other --vpc-id vpc-2 --json '{"network_name": "network", "vpc_id": ""}'
 {
   "account_id": "abc-123",
   "creation_time": 1600000000000,
@@ -189,7 +189,7 @@
 
 === an unknown field in --json warns
 
->>> [CLI] account networks create --json {"network_name": "network", "not_a_field": true}
+>>> [CLI] account networks create --json '{"network_name": "network", "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:30
 
@@ -239,7 +239,7 @@ Warning: unknown field: not_a_field
 
 === a --json field of the wrong type warns and is left out
 
->>> [CLI] account networks create --json {"network_name": "network", "subnet_ids": "subnet-1"}
+>>> [CLI] account networks create --json '{"network_name": "network", "subnet_ids": "subnet-1"}'
 Warning: expected sequence, found string
   at subnet_ids
   in (inline):1:53
@@ -290,7 +290,7 @@ Warning: expected sequence, found string
 
 === --json that isn't an object
 
->>> musterr [CLI] account networks create --json "network"
+>>> musterr [CLI] account networks create --json '"network"'
 Error: expected JSON object, received string
 
 === Recorded requests
