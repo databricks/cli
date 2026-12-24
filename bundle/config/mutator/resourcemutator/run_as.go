@@ -248,17 +248,25 @@ func setPipelineOwnersToRunAsIdentity(b *bundle.Bundle) {
 		return
 	}
 
-	for i := range b.Config.Resources.Pipelines {
-		pipeline := b.Config.Resources.Pipelines[i]
-		pipeline.Permissions = slices.DeleteFunc(pipeline.Permissions, func(p resources.PipelinePermission) bool {
-			return (runAs.ServicePrincipalName != "" && p.ServicePrincipalName == runAs.ServicePrincipalName) ||
-				(runAs.UserName != "" && p.UserName == runAs.UserName)
-		})
-		pipeline.Permissions = append(pipeline.Permissions, resources.PipelinePermission{
+	for key, pipeline := range b.Config.Resources.Pipelines {
+		// Keep the locations of the entries that stay; the added IS_OWNER has none.
+		var kept []resources.PipelinePermission
+		var sources [][]int
+		for i, p := range pipeline.Permissions {
+			if (runAs.ServicePrincipalName != "" && p.ServicePrincipalName == runAs.ServicePrincipalName) ||
+				(runAs.UserName != "" && p.UserName == runAs.UserName) {
+				continue
+			}
+			kept = append(kept, p)
+			sources = append(sources, []int{i})
+		}
+		pipeline.Permissions = append(kept, resources.PipelinePermission{
 			Level:                pipelines.PipelinePermissionLevelIsOwner,
 			ServicePrincipalName: runAs.ServicePrincipalName,
 			UserName:             runAs.UserName,
 		})
+		sources = append(sources, nil)
+		b.Config.UpdateSequence(structpath.NewPath(nil, "resources", "pipelines", key, "permissions"), sources)
 	}
 }
 
