@@ -12,8 +12,10 @@ import (
 	"github.com/databricks/cli/bundle/appdeploy"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -535,10 +537,11 @@ func (*ResourceApp) OverrideChangeDesc(ctx context.Context, path *structpath.Pat
 	case "compute_type":
 		// compute_type takes effect only when the app is created (ignore_local_changes in
 		// apps.yml), so a value the config changes later is skipped. Say so, because the
-		// plan shows nothing for it. Old is the value the app was created with.
-		if change.Old != nil && change.New != nil && !structdiff.IsEqual(change.Old, change.New) {
-			log.Warnf(ctx, "compute_type cannot change after the app is created: the app was created with %q, "+
-				"so %q is not applied. To change it, delete the app and deploy again", change.Old, change.New)
+		// plan shows nothing for it. Old is the value the app was created with. A nil
+		// remote is an app deleted out of band: the planner creates it with the new value.
+		if remote != nil && change.Old != nil && change.New != nil && !structdiff.IsEqual(change.Old, change.New) {
+			logdiag.LogDiag(ctx, diag.Warningf("app %s: compute_type cannot change after the app is created: the app was created with %q, "+
+				"so %q is not applied. To change it, delete the app and deploy again", remote.Name, change.Old, change.New)[0])
 		}
 	}
 	return nil

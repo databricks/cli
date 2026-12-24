@@ -41,7 +41,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 >>> update_file.py databricks.yml PROVISIONED LIQUID
 
 >>> [CLI] bundle plan
-Warn: planning resources.apps.mykey: compute_type cannot change after the app is created: the app was created with "PROVISIONED", so "LIQUID" is not applied. To change it, delete the app and deploy again
+Warning: app [UNIQUE_NAME]: compute_type cannot change after the app is created: the app was created with "PROVISIONED", so "LIQUID" is not applied. To change it, delete the app and deploy again
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Remove compute_type
