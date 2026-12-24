@@ -41,6 +41,9 @@ func (f *fakeVariant) ExecCLI(binary string, env []string, args ...string) (stri
 	return "", nil
 }
 
+// WithT returns the same fake, so that calls through the copy land in calls.
+func (f *fakeVariant) WithT(t *testing.T) invariant.Variant { return f }
+
 func (f *fakeVariant) ReplayTFState(requestsFile, tfstateFile string) {
 	f.calls = append(f.calls, "replay")
 }
@@ -87,4 +90,17 @@ func TestRunSuiteRequiresReadPlanToBeRead(t *testing.T) {
 	assert.ErrorContains(t, invariant.RunSuite(&fakeVariant{readPlan: true}, ignores), "never called ReadPlan")
 	assert.NoError(t, invariant.RunSuite(&fakeVariant{readPlan: true}, reads))
 	assert.NoError(t, invariant.RunSuite(&fakeVariant{}, ignores))
+}
+
+func TestRunSuiteCountsWhatSubtestsDo(t *testing.T) {
+	v := &fakeVariant{readPlan: true}
+	err := invariant.RunSuite(v, func(v invariant.Variant) {
+		t.Run("sub", func(t *testing.T) {
+			sub := v.WithT(t)
+			_ = sub.ReadPlan()
+			sub.MustCLI("bundle", "deploy")
+		})
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"render", "deploy", "destroy", "cleanup"}, v.calls)
 }
