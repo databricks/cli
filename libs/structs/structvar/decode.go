@@ -70,8 +70,8 @@ func DecodeYAMLNode(file string, node *yaml.Node, dst any, mapLocations Location
 // [StructVar.MergeOwned]: a written null that the merge leaves out (a nil pointer, map or
 // slice of a struct field that ForceSendFields cannot record) has no locations either,
 // as it has none after merging.
-func DecodeYAMLNodeToMerge(file string, node *yaml.Node, dst any) (*StructVar, diag.Diagnostics, error) {
-	return decodeYAMLNode(file, node, dst, nil, decoder{asMerged: true})
+func DecodeYAMLNodeToMerge(file string, node *yaml.Node, dst any, mapLocations LocationMapper) (*StructVar, diag.Diagnostics, error) {
+	return decodeYAMLNode(file, node, dst, mapLocations, decoder{asMerged: true})
 }
 
 func decodeYAMLNode(file string, node *yaml.Node, dst any, mapLocations LocationMapper, d decoder) (*StructVar, diag.Diagnostics, error) {

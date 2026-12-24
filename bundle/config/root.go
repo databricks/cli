@@ -143,7 +143,7 @@ func Load(path string) (*Root, diag.Diagnostics) {
 }
 
 func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
-	return loadFromBytes(path, raw, structvar.DecodeYAMLNode)
+	return loadFromBytes(path, raw, false)
 }
 
 // LoadToMerge is [Load] for a file that is merged into another configuration with
@@ -153,16 +153,10 @@ func LoadToMerge(path string) (*Root, diag.Diagnostics) {
 	if err != nil {
 		return nil, diag.FromErr(err)
 	}
-	return loadFromBytes(path, raw, decodeToMerge)
+	return loadFromBytes(path, raw, true)
 }
 
-func decodeToMerge(path string, node *yaml.Node, dst any, _ structvar.LocationMapper) (*structvar.StructVar, diag.Diagnostics, error) {
-	return structvar.DecodeYAMLNodeToMerge(path, node, dst)
-}
-
-type decodeFunc func(path string, node *yaml.Node, dst any, mapLocations structvar.LocationMapper) (*structvar.StructVar, diag.Diagnostics, error)
-
-func loadFromBytes(path string, raw []byte, decode decodeFunc) (*Root, diag.Diagnostics) {
+func loadFromBytes(path string, raw []byte, toMerge bool) (*Root, diag.Diagnostics) {
 	node, err := structvar.ParseYAML(bytes.NewReader(raw))
 	if err != nil {
 		return nil, diag.Errorf("failed to load %s: %v", filepath.ToSlash(path), err)
@@ -187,6 +181,10 @@ func loadFromBytes(path string, raw []byte, decode decodeFunc) (*Root, diag.Diag
 	}
 
 	var r Root
+	decode := structvar.DecodeYAMLNode
+	if toMerge {
+		decode = structvar.DecodeYAMLNodeToMerge
+	}
 	sv, decodeDiags, err := decode(path, node, &r, nil)
 	diags = diags.Extend(decodeDiags)
 	if err != nil {

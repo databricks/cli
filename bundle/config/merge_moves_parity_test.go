@@ -72,7 +72,7 @@ func diagsDump(docs []diag.Diagnostics) []string {
 }
 
 // loadAll decodes each document on its own.
-func loadAll(docs []yamlDoc, decode decodeFunc) ([]*Root, []diag.Diagnostics, bool) {
+func loadAll(docs []yamlDoc, decode func(string, *yaml.Node, any, structvar.LocationMapper) (*structvar.StructVar, diag.Diagnostics, error)) ([]*Root, []diag.Diagnostics, bool) {
 	var roots []*Root
 	var diags []diag.Diagnostics
 	for _, doc := range docs {
@@ -95,7 +95,7 @@ func checkParity(t *testing.T, docs []yamlDoc) {
 	if !ok {
 		return
 	}
-	gotRoots, gotDiags, _ := loadAll(docs, decodeToMerge)
+	gotRoots, gotDiags, _ := loadAll(docs, structvar.DecodeYAMLNodeToMerge)
 	assert.Equal(t, diagsDump(wantDiags), diagsDump(gotDiags))
 	var want, got Root
 	var wantErr error
