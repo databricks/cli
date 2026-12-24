@@ -1,0 +1,12 @@
+setup_items
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-kit delete-session-store "$SESSIONS"
+trace musterr $CLI agent-kit delete-session-store "$SESSIONS"
+
+title "Reusing the store ID does not restore its contents"
+$CLI agent-kit create-session-store support > LOG.recreated
+trace musterr $CLI agent-kit get-session "$CHAT"
+
+title "Recorded requests"
+trace print_requests.py --get //agents

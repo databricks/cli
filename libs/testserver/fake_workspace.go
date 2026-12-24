@@ -264,6 +264,10 @@ type FakeWorkspace struct {
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
 
+	// Agent Kit stores use full resource names. Entries and sessions use bare IDs.
+	memoryStores  map[string]*agentMemoryStore
+	sessionStores map[string]*agentSessionStore
+
 	// filesAPI is the Files API state other than files (see filesapi).
 	filesAPI filesapi.State
 
@@ -877,6 +881,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		url:                 url,
 		isServicePrincipal:  strings.HasPrefix(token, ServicePrincipalTokenPrefix),
 		eventualConsistency: eventualConsistency,
+		memoryStores:        make(map[string]*agentMemoryStore),
+		sessionStores:       make(map[string]*agentSessionStore),
 
 		appSpaces:          make(map[string]apps.Space),
 		spaceOperations:    make(map[string]longRunningOperation),
