@@ -34,6 +34,11 @@ func TestRewriteTraceLines(t *testing.T) {
 			want: `_trace_line "echo ${name-\$name} ${1-\$1} \"${*-\$@}\" \"${list[*]}\"" echo ${name} $1 "$@" "${list[@]}"`,
 		},
 		{
+			name: "UTF-8 text keeps its bytes in quotes, $'...' and comments",
+			in:   `trace echo "café" 'café' $'café' # café`,
+			want: `_trace_line "echo \"café\" 'café' \$'café' # café" echo "café" 'café' $'café' # café`,
+		},
+		{
 			name: "$? is printed as written, since the header prints before the command runs",
 			in:   "trace false || code=$?",
 			want: "_trace_line \"false || code=\\$?\" false || code=$?",
