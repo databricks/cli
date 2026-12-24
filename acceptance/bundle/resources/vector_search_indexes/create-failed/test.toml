@@ -1,4 +1,6 @@
 Cloud = false
 
+Badness = "The second deploy reports the failed index as unchanged and succeeds, though the index is still OFFLINE_FAILED."
+
 # Keeps a regression from waiting out the 75-minute create timeout; it shows up as a warning and "Created" instead.
 Env.DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT = "3"

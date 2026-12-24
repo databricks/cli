@@ -42,7 +42,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 	// Read before the early return below so a malformed value is reported even when there is
 	// nothing to deploy.
-	maxWait, err := ResourceMaxWait(ctx)
+	maxWait, err := resourceMaxWait(ctx)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return
@@ -101,10 +101,6 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 		action := entry.Action
 		errorPrefix := fmt.Sprintf("cannot %s %s", action, resourceKey)
-		if entry.ResumeWait {
-			// Applied as a state-only update, but all it does is wait.
-			errorPrefix = "cannot wait for " + resourceKey
-		}
 
 		if action == deployplan.Undefined {
 			logdiag.LogError(ctx, fmt.Errorf("cannot deploy %s: unknown action %q", resourceKey, action))
@@ -238,8 +234,6 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			// A re-key changes nothing in the backend, so it is not reported (see PlanEntry.StateOnly).
 			if reportApplied && !entry.IsStateOnly() {
 				cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
-			} else if reportApplied && entry.ResumeWait && !d.createNotWaited {
-				cmdio.LogString(ctx, "Waited "+strings.TrimPrefix(resourceKey, "resources."))
 			}
 		}
 

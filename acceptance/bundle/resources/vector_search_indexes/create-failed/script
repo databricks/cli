@@ -1,7 +1,6 @@
 trace musterr $CLI bundle deploy
 
-# The index is still OFFLINE_FAILED. It stays so until someone fixes its source, so there is
-# nothing to wait for (see NeedsWaiting): the next deploy leaves it as it is.
+# The index is still OFFLINE_FAILED.
 trace $CLI bundle deploy
 
 trace $CLI vector-search-indexes get-index main.default.vs_index_sync_failed | jq '{name, detailed_state: .status.detailed_state, ready: (.status.ready // false)}'

@@ -17,7 +17,6 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
-	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
@@ -157,75 +156,6 @@ func (*slowWaitResource) WaitAfterCreate(ctx context.Context, id string, newStat
 	}
 	_, err := waitForCtx(ctx)
 	return nil, err
-}
-
-// resumeWaitState stands in for a state with a field that DoCreate and DoRead fill in, such as a
-// vector search index's endpoint_uuid.
-type resumeWaitState struct {
-	Name         string `json:"name"`
-	EndpointUUID string `json:"endpoint_uuid,omitempty"`
-}
-
-// resumeWaitResource is a fake resource whose WaitAfterCreate copies the endpoint UUID from the
-// state it gets into the remote state, as ResourceVectorSearchIndex.WaitAfterCreate does, and
-// whose DoRead resolves it.
-type resumeWaitResource struct{}
-
-func (*resumeWaitResource) New(client *databricks.WorkspaceClient) any {
-	return &resumeWaitResource{}
-}
-
-func (*resumeWaitResource) PrepareState(input *resumeWaitState) *resumeWaitState {
-	return input
-}
-
-func (*resumeWaitResource) DoRead(ctx context.Context, id string) (*resumeWaitState, error) {
-	return &resumeWaitState{Name: "foo", EndpointUUID: "uuid-remote"}, nil
-}
-
-func (*resumeWaitResource) DoCreate(ctx context.Context, newState *resumeWaitState) (string, *resumeWaitState, error) {
-	return "new-id", nil, nil
-}
-
-func (*resumeWaitResource) DoUpdate(ctx context.Context, id string, newState *resumeWaitState, entry *dresources.PlanEntry) (*resumeWaitState, error) {
-	return nil, nil
-}
-
-func (*resumeWaitResource) WaitAfterCreate(ctx context.Context, id string, newState *resumeWaitState) (*resumeWaitState, error) {
-	return &resumeWaitState{Name: newState.Name, EndpointUUID: newState.EndpointUUID}, nil
-}
-
-func TestResumeWaitDependentsReadRemote(t *testing.T) {
-	adapter, err := dresources.NewAdapter((*resumeWaitResource)(nil), "fake", nil)
-	require.NoError(t, err)
-	path := filepath.Join(t.TempDir(), "resources.json")
-	open := func() *dstate.DeploymentState {
-		db := &dstate.DeploymentState{}
-		require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
-		return db
-	}
-
-	// A deploy whose wait a max wait of 0 skipped records a state without the UUID, as after a
-	// bind or a failed lookup at create.
-	db := open()
-	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: 0}
-	require.NoError(t, d.Create(t.Context(), db, &resumeWaitState{Name: "foo"}))
-	require.True(t, d.createNotWaited)
-	finalizeEmptyIDState(t, db)
-
-	// The next deploy's new state comes from the config, without what DoCreate filled in.
-	db = open()
-	defer finalizeEmptyIDState(t, db)
-	d = &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
-	entry := &deployplan.PlanEntry{RemoteState: &resumeWaitState{Name: "foo", EndpointUUID: "uuid-remote"}}
-	ctx, _ := cmdio.NewTestContextWithStderr(t.Context())
-	require.NoError(t, d.ResumeWait(ctx, db, "new-id", &resumeWaitState{Name: "foo"}, entry))
-
-	// Dependents read the remote state as Apply does for them, which resolves the UUID.
-	require.NoError(t, d.refreshRemoteState(ctx, "new-id"))
-	remote, ok := d.RemoteState.(*resumeWaitState)
-	require.True(t, ok, "remote state is %T", d.RemoteState)
-	assert.Equal(t, "uuid-remote", remote.EndpointUUID)
 }
 
 func TestCreateRecordsWhetherItWaited(t *testing.T) {

@@ -771,17 +771,6 @@ func TestPlanLines(t *testing.T) {
 			want: "",
 		},
 		{
-			name: "a resumed wait is shown as wait",
-			plan: map[string]*deployplan.PlanEntry{
-				"resources.job_runs.my_run": {
-					Action:     deployplan.Update,
-					StateOnly:  true,
-					ResumeWait: true,
-				},
-			},
-			want: "<bold>wait</> <bold>job_runs.my_run</>\n",
-		},
-		{
 			name: "permissions and grants are resources of their own",
 			plan: map[string]*deployplan.PlanEntry{
 				"resources.jobs.etl": {

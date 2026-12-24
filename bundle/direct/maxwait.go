@@ -18,11 +18,11 @@ import (
 // 0 ("do not wait at all").
 const maxWaitUnset = time.Duration(-1)
 
-// ResourceMaxWait returns the cap on waiting for a resource to reach its target state, or
+// resourceMaxWait returns the cap on waiting for a resource to reach its target state, or
 // maxWaitUnset when the environment variable is absent. Unlike the retry interval, a malformed
 // value is an error rather than a silent fallback: ignoring a typo would restore the
 // multi-hour default wait that the user was trying to shorten.
-func ResourceMaxWait(ctx context.Context) (time.Duration, error) {
+func resourceMaxWait(ctx context.Context) (time.Duration, error) {
 	v, ok := bundleenv.ResourceMaxWait(ctx)
 	if !ok {
 		return maxWaitUnset, nil

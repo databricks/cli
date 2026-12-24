@@ -556,30 +556,3 @@ func TestJobRunOverrideChangeDescTriggerRemoved(t *testing.T) {
 		})
 	}
 }
-
-func TestJobRunNeedsWaiting(t *testing.T) {
-	tests := []struct {
-		state *jobs.RunState
-		want  bool
-	}{
-		{nil, false},
-		{&jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}, true},
-		{&jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateQueued}, true},
-		{&jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}, true},
-		{&jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminating}, true},
-		{&jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateWaitingForRetry}, true},
-		{&jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateSuccess}, false},
-		{&jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateFailed}, false},
-		{&jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateSkipped}, false},
-		{&jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateInternalError}, false},
-	}
-	for _, tc := range tests {
-		name := "no state"
-		if tc.state != nil {
-			name = string(tc.state.LifeCycleState) + "/" + string(tc.state.ResultState)
-		}
-		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, tc.want, (&ResourceJobRun{}).NeedsWaiting(&JobRunRemote{State: tc.state}))
-		})
-	}
-}

@@ -1,3 +1,0 @@
-# The interruption is staged by injecting a fault into the testserver, so this
-# stays off cloud.
-Ignore = ["tmp.plan.json", "tmp.deploy.txt"]

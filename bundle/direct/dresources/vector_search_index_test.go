@@ -60,26 +60,3 @@ func TestIndexFailedError(t *testing.T) {
 	status.FailedStatus.ErrorMessage = "Column 'vector' has dimension 3, expected 768."
 	assert.EqualError(t, indexFailedError(id, status), "vector search index main.default.idx is OFFLINE_FAILED: Column 'vector' has dimension 3, expected 768.")
 }
-
-func TestVectorSearchIndexNeedsWaiting(t *testing.T) {
-	tests := []struct {
-		name   string
-		status *vectorsearch.VectorIndexStatus
-		want   bool
-	}{
-		{"no status yet", nil, true},
-		{"provisioning", &vectorsearch.VectorIndexStatus{DetailedState: vectorsearch.IndexStatusProvisioning}, true},
-		{"provisioning its endpoint", &vectorsearch.VectorIndexStatus{DetailedState: vectorsearch.IndexStatusProvisioningEndpoint}, true},
-		{"provisioning its initial snapshot", &vectorsearch.VectorIndexStatus{DetailedState: vectorsearch.IndexStatusProvisioningInitialSnapshot}, true},
-		{"ready", &vectorsearch.VectorIndexStatus{DetailedState: vectorsearch.IndexStatusOnline, Ready: true}, false},
-		{"offline", &vectorsearch.VectorIndexStatus{DetailedState: vectorsearch.IndexStatusOffline}, false},
-		{"sync failed", &vectorsearch.VectorIndexStatus{DetailedState: vectorsearch.IndexStatusOfflineFailed, Message: "sync failed"}, false},
-		{"pipeline failed", &vectorsearch.VectorIndexStatus{DetailedState: vectorsearch.IndexStatusOnlinePipelineFailed}, false},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			remote := &VectorSearchIndexRemote{Status: tc.status}
-			assert.Equal(t, tc.want, (&ResourceVectorSearchIndex{}).NeedsWaiting(remote))
-		})
-	}
-}
