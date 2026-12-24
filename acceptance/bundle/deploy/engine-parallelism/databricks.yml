@@ -1,0 +1,22 @@
+bundle:
+  name: test-bundle
+
+sync:
+  paths: []
+
+resources:
+  jobs:
+    upstream:
+      name: upstream
+    a:
+      name: a
+      tasks:
+        - task_key: run_upstream
+          run_job_task:
+            job_id: ${resources.jobs.upstream.id}
+    b:
+      name: b
+      tasks:
+        - task_key: run_upstream
+          run_job_task:
+            job_id: ${resources.jobs.upstream.id}

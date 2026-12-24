@@ -1,0 +1,9 @@
+title "One resource at a time: deploy still resolves references across resources"
+trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 $CLI bundle deploy
+trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 $CLI bundle plan
+
+title "A value that is not a positive integer is rejected"
+trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 musterr $CLI bundle plan
+trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=two musterr $CLI bundle deploy
+
+trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 $CLI bundle destroy --auto-approve

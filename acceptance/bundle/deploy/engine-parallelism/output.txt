@@ -1,0 +1,36 @@
+
+=== One resource at a time: deploy still resolves references across resources
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.a
+Created jobs.b
+Created jobs.upstream
+Files: 0 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== A value that is not a positive integer is rejected
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=0 musterr [CLI] bundle plan
+Error: invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="0": expected a positive integer
+
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=two musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: invalid DATABRICKS_BUNDLE_ENGINE_PARALLELISM="two": expected a positive integer
+
+Files: 0 uploaded, 0 deleted
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.a
+  delete resources.jobs.b
+  delete resources.jobs.upstream
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 3 deleted
