@@ -56,8 +56,8 @@ Profile test was successfully saved
 json.access_token = "oauth-token";
 
 >>> [CLI] auth profiles
-Name            Host                    Valid
-test (Default)  [DATABRICKS_URL]  YES
+Name            Host
+test (Default)  [DATABRICKS_URL]
 
 === Start the login again with the host from the saved profile
 

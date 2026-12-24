@@ -1,0 +1,5 @@
+Ignore = ["home"]
+
+[[Repls]]
+Old = '[\\/]home[\\/][.]databrickscfg'
+New = '/home/.databrickscfg'

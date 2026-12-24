@@ -7,6 +7,7 @@ export DATABRICKS_TEST_CLIENT_ID="discovery-client-id"
 trace $CLI auth login --profile discovery-test --client-id discovery-client-id
 
 trace $CLI auth profiles
+trace $CLI --profile discovery-test auth token | gron.py | grep access_token
 
 # Verify the introspection endpoint was called (workspace_id in profile confirms this too).
 trace print_requests.py --get //tokens/introspect
