@@ -1,7 +1,7 @@
 
 === a filter that matches no event
 
->>> [CLI] pipelines list-pipeline-events [UUID][0] --filter level='ERROR' --max-results 5
+>>> [CLI] pipelines list-pipeline-events [UUID][0] --filter "level='ERROR'" --max-results 5
 [
   
 ]
@@ -38,7 +38,8 @@
 
 === a filter that more than a page of events matches
 
->>> [CLI] pipelines list-pipeline-events [UUID][0] --filter level='INFO' --max-results 1
+>>> [CLI] pipelines list-pipeline-events [UUID][0] \
+    --filter "level='INFO'" --max-results 1
 [
   {
     "event_type": "create_update",

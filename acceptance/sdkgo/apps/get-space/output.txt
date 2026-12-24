@@ -1,0 +1,28 @@
+
+>>> [CLI] apps get-space team
+{
+  "assume_group_id": "123",
+  "creator": "[USERNAME]",
+  "description": "Team apps",
+  "id": "[UUID]",
+  "name": "team",
+  "space_type": "SPACE_TYPE_STANDARD",
+  "status": {
+    "state": "SPACE_ACTIVE"
+  }
+}
+
+>>> musterr [CLI] apps get-space missing
+Error: Resource apps.Space not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //app-spaces
+{
+  "method": "GET",
+  "path": "/api/2.0/app-spaces/team"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/app-spaces/missing"
+}

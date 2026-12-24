@@ -24,6 +24,7 @@ and proxies them to local SSH daemon processes.`,
 
 	var maxClients int
 	var shutdownDelay time.Duration
+	var serverTimeout time.Duration
 	var clusterID string
 	var sessionID string
 	var version string
@@ -49,6 +50,7 @@ and proxies them to local SSH daemon processes.`,
 
 	cmd.Flags().IntVar(&maxClients, "max-clients", defaultMaxClients, "Maximum number of SSH clients")
 	cmd.Flags().DurationVar(&shutdownDelay, "shutdown-delay", defaultShutdownDelay, "Delay before shutting down the server when there are no active connections")
+	cmd.Flags().DurationVar(&serverTimeout, "server-timeout", 0, "Maximum lifetime the job was submitted with")
 	cmd.Flags().StringVar(&version, "version", "", "Client version of the Databricks CLI")
 	cmd.Flags().BoolVar(&serverless, "serverless", false, "Whether the server runs on serverless compute")
 	cmd.Flags().StringVar(&usagePolicyID, "usage-policy-id", "", "Usage policy ID the job was submitted with")
@@ -82,6 +84,7 @@ and proxies them to local SSH daemon processes.`,
 			SessionID:               sessionID,
 			MaxClients:              maxClients,
 			ShutdownDelay:           shutdownDelay,
+			ServerTimeout:           serverTimeout,
 			Version:                 version,
 			ConfigDir:               serverConfigDir,
 			SecretScopeName:         secretScopeName,

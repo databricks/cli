@@ -14,7 +14,7 @@ To get started, refer to the project README.md file and the documentation at htt
 
 >>> replay_tfstate.py ../terraform-requests.json ../terraform.tfstate -t dev
 
->>> print_state.py
+>>> print_state.py > ../out.state_original.json
 
 >>> [CLI] bundle deployment migrate
 Building python_artifact...
@@ -27,9 +27,9 @@ The state file is not synchronized to the workspace yet. To do that and finalize
 To undo the migration, remove [TEST_TMP_DIR]/my_default_python/.databricks/bundle/dev/resources.json and rename [TEST_TMP_DIR]/my_default_python/.databricks/bundle/dev/terraform/terraform.tfstate.backup to [TEST_TMP_DIR]/my_default_python/.databricks/bundle/dev/terraform/terraform.tfstate
 
 
->>> print_state.py
+>>> print_state.py > ../out.state_after_migration.json
 
->>> jq .. | .libraries? | select(.) ../out.state_after_migration.json
+>>> jq '.. | .libraries? | select(.)' ../out.state_after_migration.json
 [
   {
     "whl": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/artifacts/.internal/my_default_python-0.0.1+[UNIX_TIME_NANOS][0]-py3-none-any.whl"
@@ -54,10 +54,10 @@ update jobs.sample_job
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
->>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan -o json
+>>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan -o json | nostamp > ../out.plan_after_migration.json
 Building python_artifact...
 
->>> jq .plan[] | .changes ../out.plan_after_migration.json
+>>> jq '.plan[] | .changes' ../out.plan_after_migration.json  # Badness: contains changes for whl: every plan rebuilds the wheel with a new timestamped version
 {
   "email_notifications": {
     "action": "skip",
@@ -145,7 +145,7 @@ Building python_artifact...
   }
 }
 
->>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle deploy
+>>> DATABRICKS_BUNDLE_ENGINE="" [CLI] bundle deploy
 Building python_artifact...
 Bundle "my_default_python" path: /Workspace/Users/[USERNAME]/.bundle/my_default_python/dev
 Uploading .databricks/bundle/dev/patched_wheels/python_artifact_my_default_python/my_default_python-0.0.1+[UNIX_TIME_NANOS][3]-py3-none-any.whl...
@@ -154,7 +154,7 @@ Updated jobs.sample_job
 Files: 20 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_state.py
+>>> print_state.py > ../out.state_after_deploy.json
 
 >>> diff.py ../out.state_after_migration.json ../out.state_after_deploy.json
 --- ../out.state_after_migration.json
@@ -175,10 +175,10 @@ update jobs.sample_job
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
->>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan -o json
+>>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan -o json | nostamp > ../out.plan_after_deploy.json
 Building python_artifact...
 
->>> jq .plan[] | .changes ../out.plan_after_migration.json
+>>> jq '.plan[] | .changes' ../out.plan_after_migration.json  # Badness: contains changes for whl
 {
   "email_notifications": {
     "action": "skip",

@@ -10,7 +10,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Expecting 1 wheel in libraries section in /jobs/create
 
->>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body.tasks [OUTPUT_DIR]/out.requests.txt
+>>> jq -s '.[] | select(.path=="/api/2.2/jobs/create") | .body.tasks' "[OUTPUT_DIR]/out.requests.txt"
 [
   {
     "existing_cluster_id": "0717-132531-5opeqon1",
@@ -29,4 +29,4 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Expecting no wheels to be uploaded
 
->>> musterr sh -c jq .path < "$OUT_REQUESTS" | grep import | grep whl
+>>> musterr sh -c 'jq .path < "$OUT_REQUESTS" | grep import | grep whl'

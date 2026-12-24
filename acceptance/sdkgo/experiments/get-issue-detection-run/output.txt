@@ -1,0 +1,24 @@
+
+>>> [CLI] experiments get-issue-detection-run "experiments/[ID][0]/issue-detection-runs/[ID][1]"
+{
+  "job_run_id": "[ID][1]",
+  "name": "experiments/[ID][0]/issue-detection-runs/[ID][1]",
+  "start_time": "[TIMESTAMP]",
+  "state": "ISSUE_DETECTION_RUN_STATE_RUNNING"
+}
+
+>>> musterr [CLI] experiments get-issue-detection-run \
+    "experiments/[ID][0]/issue-detection-runs/404"
+Error: Issue detection run experiments/[ID][0]/issue-detection-runs/404 not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/[ID][0]/issue-detection-runs/[ID][1]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/[ID][0]/issue-detection-runs/404"
+}

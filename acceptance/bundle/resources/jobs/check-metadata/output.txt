@@ -1,7 +1,7 @@
 
 === First summary, should not have id and modified_status should be created
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq '.resources.jobs.foo | {id, modified_status}'
 {
   "id": null,
   "modified_status": "created"
@@ -17,7 +17,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Second summary, should have id and modified status should be absent
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq '.resources.jobs.foo | {id, modified_status}' > out.summary.json
 
 >>> cat out.summary.json
 {
@@ -37,7 +37,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Read metadata object from the workspace
 
->>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/state/metadata.json
+>>> [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/state/metadata.json" > metadata.json
 
 >>> cat metadata.json
 {
@@ -74,21 +74,21 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 }
 === Check that metadata contains created job ids
 
->>> cat metadata.json
+>>> cat metadata.json | grep "[JOB_1_ID]"
           "id": "[JOB_1_ID]",
 
->>> cat metadata.json
+>>> cat metadata.json | grep "[JOB_2_ID]"
           "id": "[JOB_2_ID]",
 
 === Check that metadata contains bundle name, target, and mode
 
->>> cat metadata.json
+>>> cat metadata.json | jq '.config.bundle.name'
 "deploy-jobs-check-metadata-[UNIQUE_NAME]"
 
->>> cat metadata.json
+>>> cat metadata.json | jq '.config.bundle.target'
 "default"
 
->>> cat metadata.json
+>>> cat metadata.json | jq '.config.bundle.mode'
 "development"
 
 >>> [CLI] bundle destroy --auto-approve

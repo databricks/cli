@@ -6,7 +6,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === existing_cluster_id is injected by OverrideCompute; the YAML has none
 
->>> grep -c existing_cluster_id databricks.yml
+>>> grep -c "existing_cluster_id" databricks.yml
 1
 
 === Edit that locationless field remotely on a two-block task
@@ -31,7 +31,7 @@ Resource: resources.jobs.cli_default_job
 
  targets:
 
->>> grep -c existing_cluster_id: 0101-000000-remote1 databricks.yml
+>>> grep -c "existing_cluster_id: 0101-000000-remote1" databricks.yml
 1
 
 >>> [CLI] bundle destroy --auto-approve -t dev

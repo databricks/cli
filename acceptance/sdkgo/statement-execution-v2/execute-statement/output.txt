@@ -1,5 +1,5 @@
 
->>> [CLI] statement-execution-v2 execute-statement [TEST_DEFAULT_WAREHOUSE_ID] SELECT 1
+>>> [CLI] statement-execution-v2 execute-statement [TEST_DEFAULT_WAREHOUSE_ID] "SELECT 1"
 {
   "manifest": {
     "schema": {
@@ -24,7 +24,7 @@
   }
 }
 
->>> [CLI] statement-execution-v2 execute-statement [TEST_DEFAULT_WAREHOUSE_ID] --json {"statement": "SELECT 2", "wait_timeout": "0s"}
+>>> [CLI] statement-execution-v2 execute-statement [TEST_DEFAULT_WAREHOUSE_ID] --json '{"statement": "SELECT 2", "wait_timeout": "0s"}'
 {
   "statement_id": "statement-2",
   "status": {
@@ -34,7 +34,7 @@
 
 === a warehouse that doesn't exist
 
->>> musterr [CLI] statement-execution-v2 execute-statement missing-warehouse SELECT 1
+>>> musterr [CLI] statement-execution-v2 execute-statement missing-warehouse "SELECT 1"
 Error: Resource sql.GetWarehouseResponse not found: missing-warehouse
 
 === Recorded requests
