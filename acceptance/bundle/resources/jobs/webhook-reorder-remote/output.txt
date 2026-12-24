@@ -9,7 +9,7 @@ Created jobs.my_job
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "0 to add, 0 to change, 0 to delete"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Remote returns webhook destinations in a different order

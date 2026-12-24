@@ -66,6 +66,7 @@ var modularGroups = map[string]bool{
 	"policy-compliance-for-clusters":              true,
 	"policy-compliance-for-jobs":                  true,
 	"policy-families":                             true,
+	"postgres":                                    true,
 	"provider-exchange-filters":                   true,
 	"provider-exchanges":                          true,
 	"provider-files":                              true,
@@ -85,6 +86,7 @@ var modularGroups = map[string]bool{
 	"token-management":                            true,
 	"tokens":                                      true,
 	"users-v2":                                    true,
+	"volumes":                                     true,
 	"workspace":                                   true,
 	"workspace-settings-v2":                       true,
 }

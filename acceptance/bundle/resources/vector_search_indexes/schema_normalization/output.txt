@@ -7,7 +7,7 @@ Created vector_search_indexes.my_index
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] vector-search-indexes get-index main.default.vs_index_[UNIQUE_NAME]
+>>> [CLI] vector-search-indexes get-index "main.default.vs_index_[UNIQUE_NAME]" | jq -rcS '.direct_access_index_spec.schema_json | fromjson'
 {"count":"bigint","id":"int","label":"string","score":"float","small":"smallint","tags":"array<int>","tiny":"tinyint","vector":"array<float>"}
 
 >>> [CLI] bundle plan

@@ -1,7 +1,7 @@
 
->>> [CLI] workspace mkdirs /Shared/SDK tests/child
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace mkdirs "/Shared/SDK tests/child"
 
->>> [CLI] workspace mkdirs --json {"path":"/Shared/SDK tests/child"}
+>>> [CLI] workspace mkdirs --json '{"path":"/Shared/SDK tests/child"}'
 {
   "path": "/Shared/SDK tests",
   "object_type": "DIRECTORY"

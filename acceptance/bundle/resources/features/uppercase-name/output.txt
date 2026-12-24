@@ -43,12 +43,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === UC lowercases the name, so the id is lowercase
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq .resources.features.feature1.id
 "main.myschema.myfeature"
 
 === A plan on an unchanged bundle skips the name instead of recreating the feature
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan | map_values({action, changes: (.changes // {} | map_values({action, reason}) | with_entries(select(.key == "full_name")))})'
 {
   "resources.features.feature1": {
     "action": "skip",
@@ -66,7 +66,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Renaming the feature still recreates it
 
->>> update_file.py databricks.yml main.myschema.MyFeature main.myschema.MyOtherFeature
+>>> update_file.py databricks.yml "main.myschema.MyFeature" "main.myschema.MyOtherFeature"
 
 >>> [CLI] bundle plan
 recreate features.feature1

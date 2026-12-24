@@ -8,9 +8,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Verify no drift after deploy
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | jq '.plan."resources.apps.myapp".changes.config // .plan."resources.apps.myapp".changes' | jq 'del(.[] | select(.action == "skip"))' > out.plan.direct.json
 
->>> [CLI] apps get [UNIQUE_NAME] --output json
+>>> [CLI] apps get [UNIQUE_NAME] --output json | jq -r '.active_deployment.source_code_path'
 
 === Simulate out-of-band deployment with changed command and env
 
@@ -38,7 +38,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Verify no drift after fix
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | jq '.plan."resources.apps.myapp".changes.config // .plan."resources.apps.myapp".changes' | jq 'del(.[] | select(.action == "skip"))' >> out.plan.direct.json
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

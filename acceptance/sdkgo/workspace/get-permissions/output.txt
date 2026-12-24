@@ -1,5 +1,5 @@
 
->>> [CLI] workspace get-permissions directories [DIRECTORY_ID]
+>>> [CLI] workspace get-permissions directories "[DIRECTORY_ID]"
 {
   "access_control_list": [
     {
@@ -16,7 +16,7 @@
   "object_type": "directory"
 }
 
->>> musterr [CLI] workspace get-permissions unknown [DIRECTORY_ID]
+>>> musterr [CLI] workspace get-permissions unknown "[DIRECTORY_ID]"
 Error: request_object_type is not recognized: unknown
 
 === Recorded requests

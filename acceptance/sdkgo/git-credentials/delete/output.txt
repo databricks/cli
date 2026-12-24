@@ -9,7 +9,7 @@
   }
 ]
 
->>> [CLI] git-credentials delete [CREDENTIAL_ID] --principal-id [USERID]
+>>> [CLI] git-credentials delete "[CREDENTIAL_ID]" --principal-id [USERID]
 [
   {
     "name": "secondary",
@@ -17,7 +17,7 @@
   }
 ]
 
->>> musterr [CLI] git-credentials delete [CREDENTIAL_ID] --principal-id [USERID]
+>>> musterr [CLI] git-credentials delete "[CREDENTIAL_ID]" --principal-id [USERID]
 Error: Git credential [CREDENTIAL_ID] does not exist.
 
 === Recorded requests

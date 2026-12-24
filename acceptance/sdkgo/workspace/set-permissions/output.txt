@@ -1,5 +1,5 @@
 
->>> [CLI] workspace set-permissions directories [DIRECTORY_ID] --json {"access_control_list":[{"group_name":"users","permission_level":"CAN_READ"}]}
+>>> [CLI] workspace set-permissions directories "[DIRECTORY_ID]" --json "{"access_control_list":[{"group_name":"users","permission_level":"CAN_READ"}]}"
 {
   "access_control_list": [
     {
@@ -16,13 +16,14 @@
   "object_type": "directory"
 }
 
->>> [CLI] workspace set-permissions directories [DIRECTORY_ID] --json {"access_control_list":[]}
+>>> [CLI] workspace set-permissions directories "[DIRECTORY_ID]" --json '{"access_control_list":[]}'
 {
   "object_id": "/directories/[DIRECTORY_ID]",
   "object_type": "directory"
 }
 
->>> musterr [CLI] workspace set-permissions directories [DIRECTORY_ID] --json {"access_control_list":[{"permission_level":"CAN_READ"}]}
+>>> musterr [CLI] workspace set-permissions directories "[DIRECTORY_ID]" \
+    --json '{"access_control_list":[{"permission_level":"CAN_READ"}]}'
 Error: Principal name not defined
 
 === Recorded requests

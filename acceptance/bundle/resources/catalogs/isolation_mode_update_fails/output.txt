@@ -30,7 +30,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
   }
 }
 
->>> [CLI] catalogs get mycatalog
+>>> [CLI] catalogs get mycatalog | catalog_fields
 {
   "name": "mycatalog",
   "isolation_mode": "OPEN"
@@ -62,7 +62,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] catalogs get mycatalog
+>>> [CLI] catalogs get mycatalog | catalog_fields
 {
   "name": "mycatalog",
   "isolation_mode": "ISOLATED"

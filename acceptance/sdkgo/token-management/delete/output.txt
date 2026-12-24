@@ -1,7 +1,7 @@
 
->>> [CLI] token-management delete [UUID]
+>>> [CLI] token-management delete "[UUID]"
 
->>> musterr [CLI] token-management delete [UUID]
+>>> musterr [CLI] token-management delete "[UUID]"
 Error: Token not found.
 
 === Recorded requests

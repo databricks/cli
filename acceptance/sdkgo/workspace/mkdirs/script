@@ -1,4 +1,4 @@
-MSYS_NO_PATHCONV=1 trace $CLI workspace mkdirs "/Shared/SDK tests/child"
+trace MSYS_NO_PATHCONV=1 $CLI workspace mkdirs "/Shared/SDK tests/child"
 trace $CLI workspace mkdirs --json '{"path":"/Shared/SDK tests/child"}'
 
 MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Shared/SDK tests" | directory_fields

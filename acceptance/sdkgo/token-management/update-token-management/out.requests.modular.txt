@@ -1,5 +1,3 @@
-
->>> print_requests.py --get //token-management/
 {
   "method": "PATCH",
   "path": "/api/2.0/token-management/tokens/[UUID]",
