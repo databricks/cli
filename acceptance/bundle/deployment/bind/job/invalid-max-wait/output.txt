@@ -1,0 +1,25 @@
+
+>>> [CLI] jobs create --json '{"name": "My Job"}' | jq -r '.job_id'
+
+=== bind plans too, but does not wait, so a malformed max wait does not stop it
+
+>>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=soon [CLI] bundle deployment bind job_1 [JOB_ID] --auto-approve
+Successfully bound job with an id '[JOB_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+=== plan and deploy still reject the malformed value
+
+>>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=soon musterr [CLI] bundle plan
+Error: invalid DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT="soon": expected a non-negative number of seconds
+
+
+>>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=soon musterr [CLI] bundle deploy
+Bundle "my_project" path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/my_project/default/files...
+Error: invalid DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT="soon": expected a non-negative number of seconds
+
+Files: 1 uploaded, 0 deleted
+
+>>> [CLI] bundle deployment unbind job_1
+
+>>> [CLI] jobs delete [JOB_ID]

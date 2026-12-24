@@ -1,0 +1,47 @@
+
+=== the deploy stops waiting before the run finishes
+
+>>> musterr [CLI] bundle deploy
+Bundle "job-runs-interrupted-run-skipped-wait" path: /Workspace/Users/[USERNAME]/.bundle/job-runs-interrupted-run-skipped-wait/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-interrupted-run-skipped-wait/default/files...
+Created jobs.my_job
+Error: cannot create resources.job_runs.my_run: waiting after creating id=[MY_RUN_ID]: Fault injected by test. (403 INJECTED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.2/jobs/runs/get?run_id=[MY_RUN_ID]
+HTTP Status: 403 Forbidden
+API error_code: INJECTED
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> read_id.py my_run
+[MY_RUN_ID]
+
+=== with no max wait set, the next plan waits for the run
+
+>>> jq -c '.plan["resources.job_runs.my_run"] | {action, state_only, resume_wait}' tmp.plan.json
+{"action":"update","state_only":true,"resume_wait":true}
+
+=== applied with a max wait of 0, the saved wait is skipped: neither announced nor reported as waited
+
+>>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 [CLI] bundle deploy --plan tmp.plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-interrupted-run-skipped-wait/default/files...
+Warn: deploying resources.job_runs.my_run: Not waiting for creation of resources.job_runs.my_run (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0); it may still be in progress
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+=== the run is still tracked, and the deploy did not poll it
+
+>>> read_state.py job_runs my_run id
+job_runs my_run id='[MY_RUN_ID]'
+
+>>> print_requests.py --get --summary //jobs/runs
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/job-runs-interrupted-run-skipped-wait/default
+
+Destroy: 1 deleted

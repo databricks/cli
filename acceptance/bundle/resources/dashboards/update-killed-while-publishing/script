@@ -1,0 +1,33 @@
+# dashboards/test.toml sets MSYS_NO_PATHCONV; see publish_504.
+kill_after.py() { env -u MSYS_NO_PATHCONV "$(type -P kill_after.py)" "$@"; }
+print_requests.py() { env -u MSYS_NO_PATHCONV "$(type -P print_requests.py)" "$@"; }
+update_file.py() { env -u MSYS_NO_PATHCONV "$(type -P update_file.py)" "$@"; }
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+show_requests() {
+  print_requests.py --get //lakeview | jq -r '.method + " " + .path' | sort
+}
+
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+# An update of a dashboard is a PATCH, then a publish.
+update_file.py databricks.yml "display_name: test-dashboard" "display_name: test-dashboard-renamed"
+kill_after.py "POST /api/2.0/lakeview/dashboards/*/published" 0 1
+
+title "The deploy is killed while it publishes the updated dashboard"
+trace musterr $CLI bundle deploy
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+trace show_requests
+
+# --force-lock: the killed deploy never released its lock.
+title "The update was recorded before the publish, so the next deploy publishes it"
+trace $CLI bundle plan
+trace $CLI bundle deploy --force-lock
+trace show_requests
+trace $CLI bundle plan

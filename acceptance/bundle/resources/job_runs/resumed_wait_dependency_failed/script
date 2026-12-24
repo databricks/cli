@@ -1,0 +1,21 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# The first poll fails, so the deploy stops waiting while the run keeps going (see ../interrupted_run).
+fault.py "GET /api/2.2/jobs/runs/get" 403 0 1
+
+title "the deploy stops waiting before the run finishes"
+trace musterr $CLI bundle deploy
+trace read_id.py my_job
+trace read_id.py my_run
+
+title "the next plan updates the job and waits for the run"
+$CLI bundle plan --var job_name=renamed-job -o json > tmp.plan.json
+trace jq -c '.plan | to_entries | map({key, action: .value.action, resume_wait: .value.resume_wait})' tmp.plan.json
+
+title "the job update fails, so the resumed wait is reported as a wait whose dependency failed"
+fault.py "POST /api/2.2/jobs/reset" 403 0 1
+trace musterr $CLI bundle deploy --var job_name=renamed-job --plan tmp.plan.json

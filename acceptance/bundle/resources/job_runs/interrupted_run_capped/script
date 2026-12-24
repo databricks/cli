@@ -1,0 +1,23 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# Both runs' first poll fails, so the deploy stops waiting for both while they keep going
+# (see ../interrupted_run).
+fault.py "GET /api/2.2/jobs/runs/get" 403 0 2
+
+title "the deploy stops waiting before the runs finish"
+# The runs are created in parallel, so the errors come in either order: list them sorted.
+musterr $CLI bundle deploy > tmp.deploy.txt 2>&1
+trace grep -o "cannot create resources[^:]*" tmp.deploy.txt | sort
+trace read_id.py my_run
+trace read_id.py lone_run
+
+title "a malformed max wait fails the plan, as it fails the deploy"
+trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=soon musterr $CLI bundle plan
+
+title "with a max wait set, the plan resumes only the wait for the run another resource reads"
+DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=30 $CLI bundle plan -o json > tmp.plan.json
+trace jq -c '.plan | to_entries | map({key, action: .value.action, resume_wait: .value.resume_wait})' tmp.plan.json

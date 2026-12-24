@@ -1,0 +1,1 @@
+* `bundle plan` now rejects a malformed `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT`, as `bundle deploy` does; `bundle deployment bind` and other commands that plan without waiting still accept it. ([#9182](https://github.com/databricks/cli/pull/9182))

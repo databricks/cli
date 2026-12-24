@@ -310,12 +310,14 @@ func (resource *ResourceDashboard) DoCreate(ctx context.Context, config *Dashboa
 		// DoCreate is not retried on transient errors as DoUpdate is (see apply.go), so retry the
 		// publish here rather than leave the new dashboard unpublished. Publishing the same draft again is
 		// harmless, so a publish that landed despite the error can be repeated.
+		// Recorded as unpublished first, so a failed or killed publish leaves the next deploy to
+		// publish it.
+		Progress(ctx, createResp.DashboardId, unpublished(config), "publishing it")
 		publishResp, err = retry.With(ctx, retry.IsTransientRead, func(context.Context) (*dashboards.PublishedDashboard, error) {
 			return resource.publishDashboard(retry.WithWritesRetried(ctx), createResp.DashboardId, config)
 		})
 		if err != nil {
-			// Recorded as unpublished, so the next deploy publishes it.
-			return "", nil, createdPartially(createResp.DashboardId, unpublished(config), "publishing it", err)
+			return "", nil, err
 		}
 	}
 
@@ -364,7 +366,7 @@ func (resource *ResourceDashboard) DoUpdate(ctx context.Context, id string, conf
 	// Send the etag the plan read, so that an edit made after planning fails the
 	// API precondition, including when --force accepted earlier drift. The engine
 	// retries the whole update only when this write failed, so the planned etag is
-	// still the one to send: a failed publish returns a partial state instead.
+	// still the one to send: the publish comes after Progress, which ends the engine's retries.
 	dashboard.Etag, err = RemoteEtag(entry.RemoteState)
 	if err != nil {
 		return nil, fmt.Errorf("cannot update dashboard without a planned etag: %w", err)
@@ -401,15 +403,16 @@ func (resource *ResourceDashboard) DoUpdate(ctx context.Context, id string, conf
 	var publishResp *dashboards.PublishedDashboard
 	// Note, today config.Published is always true (we do not have this field in input config).
 	if config.Published {
-		// The framework does not retry an update that returns a partial state, so retry the
+		// The update moved the etag. Recording it before the publish keeps the next plan from
+		// reporting the dashboard as modified remotely if the publish fails, and the next deploy
+		// republishes it. The framework does not retry an update after Progress, so retry the
 		// publish here, as DoCreate does.
+		Progress(ctx, id, unpublished(config), "publishing it")
 		publishResp, err = retry.With(ctx, retry.IsTransientRead, func(context.Context) (*dashboards.PublishedDashboard, error) {
 			return resource.publishDashboard(retry.WithWritesRetried(ctx), id, config)
 		})
 		if err != nil {
-			// The update moved the etag. Recording it keeps the next plan from reporting the
-			// dashboard as modified remotely, and the next deploy republishes it.
-			return nil, updatedPartially(unpublished(config), "publishing it", err)
+			return nil, err
 		}
 	}
 

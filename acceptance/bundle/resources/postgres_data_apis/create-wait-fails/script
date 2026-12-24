@@ -9,8 +9,10 @@ fault.py "GET /api/2.0/postgres/projects/*/branches/*/databases/*/data-api/opera
 trace musterr $CLI bundle deploy
 trace print_requests.py //data-api
 
-title "Badness: nothing records the Data API, so the next deploy creates it again"
+title "The Data API was recorded before the wait, so the next deploy finds it instead of creating it again"
 trace read_state.py postgres_data_apis my_data_api id
 trace $CLI bundle plan
-trace musterr $CLI bundle deploy
-trace print_requests.py //data-api
+trace $CLI bundle deploy
+trace print_requests.py --keep //data-api
+# The deploy waits for the operation the failed one recorded.
+trace print_requests.py --get //data-api/operations

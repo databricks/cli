@@ -286,6 +286,11 @@ tasks:
     cmds:
       - 'uv run -p ">=3.11" --no-project python tools/validate_dyn_allowlist.py'
 
+  check-progress:
+    desc: Check that each dresources.Progress call passes its resource's state type
+    cmds:
+      - go run -modfile=tools/go.mod ./tools/checkprogress/main.go
+
   test-cli-wheels:
     # release-build.yml runs the scripts themselves on the release binaries.
     desc: Unit-test the scripts that build and validate the CLI wheels for PyPI
@@ -326,7 +331,7 @@ tasks:
       - "! git grep -lF databricks.com -- '*uv.lock' '*.py.lock'"
 
   checks:
-    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, libs/dyn allowlist, lockfiles)
+    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, libs/dyn allowlist, Progress state types, lockfiles)
     # Sequential: `tidy` rewrites go.mod/go.sum and any future tidy work
     # touching more paths should not race with the whitespace scanner.
     cmds:
@@ -336,6 +341,7 @@ tasks:
       - task: check-changelog
       - task: check-codeowners
       - task: check-dyn-allowlist
+      - task: check-progress
       - task: check-lockfiles
       - task: test-cli-wheels
 

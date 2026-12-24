@@ -37,7 +37,7 @@ func TestResourceMaxWait(t *testing.T) {
 				ctx = env.Set(ctx, bundleenv.ResourceMaxWaitVariable, tc.value)
 			}
 
-			got, err := resourceMaxWait(ctx)
+			got, err := ResourceMaxWait(ctx)
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
 				return

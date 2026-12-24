@@ -13,7 +13,9 @@ title "The project is in state, so the next deploy finds it instead of creating 
 trace print_state.py | jq '.state["resources.postgres_projects.my_project"] | {id: .__id__, uid: .state.uid}'
 trace $CLI bundle plan
 trace $CLI bundle deploy
-trace print_requests.py //postgres/projects
+trace print_requests.py --keep //postgres/projects
+# The deploy waits for the operation the failed one recorded.
+trace print_requests.py --get //operations
 # The next deploy records the uid with a state-only update.
 trace print_state.py | jq '.state["resources.postgres_projects.my_project"] | {id: .__id__, uid: .state.uid}'
 trace $CLI bundle plan

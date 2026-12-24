@@ -1,6 +1,5 @@
 # Local only: the kill is staged by the test server.
 Cloud = false
-Badness = "A deploy killed while it waits for a create's operation records nothing, so the next deploy creates the project again and fails because a project with that name already exists."
 
 # KillCaller needs the CLI pid; output normalized as in bundle/deploy/wal.
 Env.DATABRICKS_CLI_TEST_PID = "1"

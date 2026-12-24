@@ -580,7 +580,8 @@ func TestDashboardDoUpdateUsesPlannedEtagInsteadOfLoadedEtag(t *testing.T) {
 // The written etag, not the planned one, must reach state, or the next plan reports the
 // dashboard's own update as a remote edit.
 func TestDashboardDoUpdateRecordsWrittenEtagWhenPublishFails(t *testing.T) {
-	ctx := t.Context()
+	var recorded any
+	ctx := WithProgress(t.Context(), func(_ string, state any, _ string) { recorded = state })
 	m := mocks.NewMockWorkspaceClient(t)
 	r := (&ResourceDashboard{}).New(m.WorkspaceClient)
 	config := &DashboardState{
@@ -624,9 +625,7 @@ func TestDashboardDoUpdateRecordsWrittenEtagWhenPublishFails(t *testing.T) {
 	remote, err := r.DoUpdate(ctx, "dashboard-id", config, entry)
 	require.ErrorIs(t, err, publishErr)
 	assert.Nil(t, remote)
-	partial, ok := errors.AsType[*PartialStateError](err)
-	require.True(t, ok)
-	state, ok := partial.State.(*DashboardState)
+	state, ok := recorded.(*DashboardState)
 	require.True(t, ok)
 	assert.Equal(t, "written-etag", state.Etag)
 	assert.False(t, state.Published)

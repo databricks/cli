@@ -180,6 +180,9 @@ func isShown(entry *deployplan.PlanEntry, detail Detail) bool {
 	if entry.Action == deployplan.Skip {
 		return detail == SkippedFields && len(entry.Changes) > 0
 	}
+	if entry.ResumeWait {
+		return true
+	}
 	if entry.IsStateOnly() {
 		return detail == SkippedFields && isRekey(entry)
 	}
@@ -228,6 +231,9 @@ func showsFields(action deployplan.ActionType) bool {
 
 func headerLine(resourceKey string, entry *deployplan.PlanEntry) line {
 	verb := string(entry.Action)
+	if entry.ResumeWait {
+		verb = "wait"
+	}
 	key := strings.TrimPrefix(resourceKey, "resources.")
 	if isRekey(entry) {
 		return line{{verb + " " + key, styleFaint}, {" ", styleNone}, {"(state only)", styleDim}}

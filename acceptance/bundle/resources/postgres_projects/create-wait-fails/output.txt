@@ -38,14 +38,25 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 }
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+update postgres_projects.my_project
+  - create_operation:
+      - "projects/test-pg-proj/operations/[UUID][0]"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //postgres/projects
+>>> print_requests.py --keep //postgres/projects
+
+>>> print_requests.py --get //operations
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/test-pg-proj/operations/[UUID][0]"
+}
 
 >>> print_state.py | jq '.state["resources.postgres_projects.my_project"] | {id: .__id__, uid: .state.uid}'
 {
@@ -112,7 +123,11 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 }
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+update postgres_projects.my_project
+  - create_operation:
+      - "projects/test-pg-proj/operations/[UUID][2]"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
