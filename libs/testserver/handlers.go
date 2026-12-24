@@ -900,21 +900,42 @@ func AddDefaultHandlers(server *Server) {
 
 	// Data Quality Monitors:
 
-	server.Handle("POST", "/api/data-quality/v1/monitors", func(req Request) any {
+	const monitors = "/api/data-quality/v1/monitors"
+	const monitor = monitors + "/{object_type}/{object_id}"
+	const refreshes = monitor + "/refreshes"
+	const refresh = refreshes + "/{refresh_id}"
+
+	server.Handle("POST", monitors, func(req Request) any {
 		return req.Workspace.DataQualityMonitorCreate(req)
 	})
 
-	server.Handle("GET", "/api/data-quality/v1/monitors/{object_type}/{object_id}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.DataQualityMonitors, dataQualityMonitorKey(req.Vars["object_type"], req.Vars["object_id"]))
+	server.Handle("GET", monitors, dataQualityMonitorList)
+
+	server.Handle("GET", monitor, func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.DataQualityMonitors, monitorKey(req))
 	})
 
-	server.Handle("PATCH", "/api/data-quality/v1/monitors/{object_type}/{object_id}", func(req Request) any {
-		return req.Workspace.DataQualityMonitorUpdate(req, req.Vars["object_type"], req.Vars["object_id"])
+	server.Handle("PATCH", monitor, func(req Request) any {
+		return req.Workspace.DataQualityMonitorUpdate(
+			req, req.Vars["object_type"], req.Vars["object_id"],
+		)
 	})
 
-	server.Handle("DELETE", "/api/data-quality/v1/monitors/{object_type}/{object_id}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.DataQualityMonitors, dataQualityMonitorKey(req.Vars["object_type"], req.Vars["object_id"]))
+	server.Handle("DELETE", monitor, func(req Request) any {
+		return req.Workspace.dataQualityMonitorDelete(monitorKey(req))
 	})
+
+	server.Handle("POST", refreshes, func(req Request) any {
+		return req.Workspace.dataQualityRefreshCreate(req)
+	})
+
+	server.Handle("GET", refreshes, func(req Request) any {
+		return req.Workspace.dataQualityRefreshList(req)
+	})
+
+	server.Handle("GET", refresh, dataQualityRefresh)
+	server.Handle("DELETE", refresh, dataQualityRefresh)
+	server.Handle("POST", refresh+"/cancel", dataQualityRefresh)
 
 	const spaces = "/api/2.0/app-spaces"
 	server.Handle("POST", spaces, createAppSpace)
@@ -1820,6 +1841,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.MarketplaceProviderListingDelete(req.Vars["id"])
 	})
 
+	addKnowledgeHandlers(server)
+	addKnowledgeAssistantHandlers(server)
+	addSupervisorAgentHandlers(server)
+
 	// Agent Bricks custom LLMs:
 	server.Handle("POST", "/api/2.0/custom-llms", func(req Request) any {
 		return req.Workspace.CustomLlmCreate(req)
@@ -2306,8 +2331,15 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.DatabaseInstanceCreate(req)
 	})
 
-	server.Handle("GET", "/api/2.0/database/instances/", func(req Request) any {
-		return MapList(req.Workspace, req.Workspace.DatabaseInstances, "database_instances")
+	server.Handle("GET", "/api/2.0/database/instances", databaseInstanceList)
+	server.Handle("GET", "/api/2.0/database/instances/", databaseInstanceList)
+
+	server.Handle("GET", "/api/2.0/database/instances:findByUid", func(req Request) any {
+		return req.Workspace.databaseInstanceByUID(req.URL.Query().Get("uid"))
+	})
+
+	server.Handle("POST", "/api/2.0/database/credentials", func(req Request) any {
+		return req.Workspace.generateDatabaseCredential(req)
 	})
 
 	server.Handle("GET", "/api/2.0/database/instances/{name}", func(req Request) any {
@@ -2322,7 +2354,42 @@ func AddDefaultHandlers(server *Server) {
 		return DatabaseInstanceMapDelete(req)
 	})
 
+	const instance = "/api/2.0/database/instances/{instance_name}"
+	const roles = instance + "/roles"
+
+	server.Handle("POST", roles, func(req Request) any {
+		return req.Workspace.databaseRoleCreate(req)
+	})
+
+	server.Handle("GET", roles, func(req Request) any {
+		return req.Workspace.databaseRoleList(req)
+	})
+
+	server.Handle("GET", roles+"/{name}", func(req Request) any {
+		return req.Workspace.databaseRoleGet(req)
+	})
+
+	server.Handle("DELETE", roles+"/{name}", func(req Request) any {
+		return req.Workspace.databaseRoleDelete(req)
+	})
+
+	server.Handle("POST", "/api/2.0/database/tables", func(req Request) any {
+		return req.Workspace.databaseTableCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/database/tables/{name}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.DatabaseTables, req.Vars["name"])
+	})
+
+	server.Handle("DELETE", "/api/2.0/database/tables/{name}", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.DatabaseTables, req.Vars["name"])
+	})
+
 	// Database Catalogs:
+
+	server.Handle("GET", instance+"/catalogs", func(req Request) any {
+		return req.Workspace.databaseCatalogList(req)
+	})
 
 	server.Handle("POST", "/api/2.0/database/catalogs", func(req Request) any {
 		return req.Workspace.DatabaseCatalogCreate(req)
@@ -2341,6 +2408,10 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	// Synced Database Tables:
+
+	server.Handle("GET", instance+"/synced_tables", func(req Request) any {
+		return req.Workspace.syncedDatabaseTableList(req)
+	})
 
 	server.Handle("POST", "/api/2.0/database/synced_tables", func(req Request) any {
 		return req.Workspace.SyncedDatabaseTableCreate(req)

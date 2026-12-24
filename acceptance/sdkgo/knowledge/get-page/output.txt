@@ -1,0 +1,29 @@
+
+>>> [CLI] knowledge get-page "pages/[UUID]"
+{
+  "body": "Revenue before expenses.",
+  "create_time": "[TIMESTAMP]",
+  "display_name": "Revenue",
+  "domain": "domains/finance",
+  "name": "pages/[UUID]",
+  "owner_ids": [
+    "[USERID]"
+  ],
+  "state": "DRAFT",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] knowledge get-page "pages/[MISSING_ID]"
+Error: pages/[MISSING_ID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge
+{
+  "method": "GET",
+  "path": "/api/2.0/knowledge/pages/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/knowledge/pages/[MISSING_ID]"
+}

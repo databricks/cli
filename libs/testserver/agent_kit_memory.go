@@ -171,17 +171,25 @@ func (s *agentMemoryStore) deleteEntry(req Request) any {
 
 func (s *agentMemoryStore) actorEntries(
 	actor, prefix string,
-) []agentkit.ManagedMemoryEntry {
+) ([]agentkit.ManagedMemoryEntry, *Response) {
+	if prefix != "" && !validMemoryPath(prefix) {
+		resp := agentInvalid("Invalid path_prefix.")
+		return nil, &resp
+	}
 	var entries []agentkit.ManagedMemoryEntry
 	for _, entry := range listChildren(s.entries, "") {
-		if entry.ActorId == actor && strings.HasPrefix(entry.Path, prefix) {
+		if entry.ActorId != actor {
+			continue
+		}
+		// The fake matches the path itself and its descendants on both routes.
+		if entry.Path == prefix || strings.HasPrefix(entry.Path, prefix+"/") {
 			entries = append(entries, entry)
 		}
 	}
 	slices.SortStableFunc(entries, func(a, b agentkit.ManagedMemoryEntry) int {
 		return a.CreateTime.AsTime().Compare(b.CreateTime.AsTime())
 	})
-	return entries
+	return entries, nil
 }
 
 func (s *agentMemoryStore) listEntries(req Request) any {
@@ -189,7 +197,10 @@ func (s *agentMemoryStore) listEntries(req Request) any {
 	if query.Get("actor_id") == "" {
 		return agentInvalid("An actor_id is required.")
 	}
-	entries := s.actorEntries(query.Get("actor_id"), query.Get("path_prefix"))
+	entries, invalid := s.actorEntries(query.Get("actor_id"), query.Get("path_prefix"))
+	if invalid != nil {
+		return *invalid
+	}
 	page, token, invalid := agentPage(req, entries, 10, 100)
 	if invalid != nil {
 		return *invalid
@@ -212,9 +223,6 @@ func (s *agentMemoryStore) search(req Request) any {
 	if search.ActorId == "" || search.Query == "" {
 		return agentInvalid("An actor_id and query are required.")
 	}
-	if search.PathPrefix != "" && !validMemoryPath(search.PathPrefix) {
-		return agentInvalid("Invalid path_prefix.")
-	}
 	if search.Limit != 0 && search.PageSize != 0 && search.Limit != search.PageSize {
 		return agentInvalid("The limit and page_size must match.")
 	}
@@ -223,10 +231,14 @@ func (s *agentMemoryStore) search(req Request) any {
 		return agentInvalid("Invalid page_size.")
 	}
 
+	entries, invalid := s.actorEntries(search.ActorId, search.PathPrefix)
+	if invalid != nil {
+		return *invalid
+	}
 	// Use literal match counts for reproducible ranking without a search model.
 	query := strings.ToLower(search.Query)
 	var results []agentkit.ManagedMemoryEntrySearchResult
-	for _, entry := range s.actorEntries(search.ActorId, search.PathPrefix) {
+	for _, entry := range entries {
 		score := strings.Count(strings.ToLower(entry.Content), query) +
 			strings.Count(strings.ToLower(entry.Description), query)
 		if score > 0 {
@@ -240,6 +252,7 @@ func (s *agentMemoryStore) search(req Request) any {
 	slices.SortStableFunc(results, func(a, b agentkit.ManagedMemoryEntrySearchResult) int {
 		return cmp.Compare(b.Score, a.Score)
 	})
+	// SearchManagedMemoryEntriesRequest reserves page_token but returns only the top N.
 	result := agentkit.SearchManagedMemoryEntriesResponse{
 		Results: results[:min(size, len(results))],
 	}
