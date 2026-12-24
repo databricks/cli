@@ -7,11 +7,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
-	"github.com/databricks/cli/libs/structs/structaccess"
-	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/databricks-sdk-go"
 )
+
+// ucContainerGroups are the resource types whose rename moves the Unity Catalog objects in them;
+// their IDs are full names that prefix the full names of what they contain.
+var ucContainerGroups = []string{"catalogs", "schemas"}
 
 // CheckRenamesMoveOnlySelected rejects a plan narrowed by --select that renames a parent other
 // deployed resources follow, such as a schema with volumes in it, while leaving them out. The
@@ -24,19 +27,39 @@ func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.Works
 	if err := b.init(client); err != nil {
 		return err
 	}
+	state := b.StateDB.Data.State
+
+	// The old full names of the renamed containers, outermost first, so that a resource in a
+	// renamed catalog is blamed on the catalog and not on the schema that follows it.
+	var renamed []string
+	for key, entry := range plan.Plan {
+		if entry.ChangesID && slices.Contains(ucContainerGroups, config.GetResourceTypeFromKey(key)) && state[key].ID != "" {
+			renamed = append(renamed, key)
+		}
+	}
+	slices.SortFunc(renamed, func(a, b string) int {
+		return strings.Compare(state[a].ID, state[b].ID)
+	})
 
 	moved := map[string][]string{}
-	for _, key := range slices.Sorted(maps.Keys(b.StateDB.Data.State)) {
+	for _, key := range slices.Sorted(maps.Keys(state)) {
 		if _, inPlan := plan.Plan[key]; inPlan {
 			continue
 		}
-		parent, err := b.movingParent(plan, key)
+		adapter, err := b.getAdapterForKey(key)
 		if err != nil {
-			return fmt.Errorf("%s: %w", key, err)
+			return err
 		}
-		if parent != "" {
-			parent = strings.TrimPrefix(parent, "resources.")
-			moved[parent] = append(moved[parent], strings.TrimPrefix(key, "resources."))
+		// Only these are addressed by a full name that starts with their parent's.
+		if len(adapter.ResourceConfig().ParentIDFields) == 0 {
+			continue
+		}
+		for _, parent := range renamed {
+			if strings.HasPrefix(state[key].ID, state[parent].ID+".") {
+				parent = strings.TrimPrefix(parent, "resources.")
+				moved[parent] = append(moved[parent], strings.TrimPrefix(key, "resources."))
+				break
+			}
 		}
 	}
 
@@ -54,44 +77,4 @@ func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.Works
 		return nil
 	}
 	return errors.New(strings.Join(errs, "\n"))
-}
-
-// movingParent returns the parent whose rename in plan moves the deployed resource key, or "".
-// Like the backend, it goes by the fields that place the resource under its parent
-// (parent_id_fields): the resource moves when one holds the parent's old name.
-func (b *DeploymentBundle) movingParent(plan *deployplan.Plan, key string) (string, error) {
-	adapter, err := b.getAdapterForKey(key)
-	if err != nil {
-		return "", err
-	}
-	rules := adapter.ResourceConfig().ParentIDFields
-	if len(rules) == 0 {
-		return "", nil
-	}
-	entry := b.StateDB.Data.State[key]
-	var savedState any
-	for _, dep := range entry.DependsOn {
-		parent := plan.Plan[dep.Node]
-		if parent == nil || !parent.ChangesID {
-			continue
-		}
-		if savedState == nil {
-			savedState, err = parseState(adapter.StateType(), entry.State)
-			if err != nil {
-				return "", fmt.Errorf("interpreting state: %w", err)
-			}
-		}
-		for _, rule := range rules {
-			value, err := structaccess.GetByString(savedState, rule.Field.String())
-			if err != nil {
-				return "", err
-			}
-			for _, change := range parent.Changes {
-				if change.ChangesID && structdiff.IsEqual(value, change.Old) {
-					return dep.Node, nil
-				}
-			}
-		}
-	}
-	return "", nil
 }
