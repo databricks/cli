@@ -46,10 +46,8 @@ func CrashedCreate(v Variant) {
 	runCrashed(v, nil)
 }
 
-// CrashedUpdate is the crashed_update suite: CrashedCreate for a deploy that updates.
-// It first deploys the config, then crashes the deploy of the config without its fields tagged
-// "# CAN_REMOVE" (StripCanRemoveLines), at every cut of that deploy. A config that tags no field
-// has no update to make, and the suite skips it.
+// CrashedUpdate is CrashedCreate for a second deploy that drops the fields tagged "# CAN_REMOVE"
+// (StripCanRemoveLines). Configs that tag none skip.
 func CrashedUpdate(v Variant) {
 	if !strings.Contains(readConfig(v), "# CAN_REMOVE") {
 		v.T().Skip("the config tags no field # CAN_REMOVE")
@@ -57,9 +55,8 @@ func CrashedUpdate(v Variant) {
 	runCrashed(v, StripCanRemoveLines)
 }
 
-// runCrashed runs the crashed suites. With second nil, the crashed deploy is the
-// first one. Otherwise the config is deployed first, and the crashed deploy is of second(config):
-// every cut replays all the requests of the first deploy, and starts from its local files.
+// runCrashed crashes the first deploy, or with second set, deploys the config and crashes the deploy
+// of second(config): then every cut replays the whole first deploy and starts from its local files.
 func runCrashed(v Variant, second func(config string) string) {
 	t := v.T()
 	if !v.InProcess() {
@@ -76,9 +73,6 @@ func runCrashed(v Variant, second func(config string) string) {
 		deployAndNote(v, reference)
 		writeConfig(v, second(readConfig(v)))
 	}
-	// Every cut starts from the ids of the first deploy, whatever the local state at the cut lists:
-	// they name the resources the backend already has.
-	firstIDs := maps.Clone(reference.ids)
 	timeline := recordTimeline(v, ws)
 
 	reference.noteIDs(v)
@@ -90,7 +84,7 @@ func runCrashed(v Variant, second func(config string) string) {
 			if rule := v.ExcludedBy("SUBTEST=" + c.name); rule != "" {
 				t.Skipf("excluded by EnvMatrixExclude.%s", rule)
 			}
-			runAfterCrash(v.WithT(t), timeline.recording, c, reference, firstIDs)
+			runAfterCrash(v.WithT(t), timeline.recording, c, reference)
 		})
 	}
 
@@ -99,11 +93,10 @@ func runCrashed(v Variant, second func(config string) string) {
 	restoreLocalFiles(v, timeline.endFiles)
 }
 
-func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *end, firstIDs map[string]string) {
+func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *end) {
 	t := v.T()
 	v.UseReplayedWorkspace(rec, c.requests)
 	restoreLocalFiles(v, c.files)
-	got := &end{ids: maps.Clone(firstIDs)}
 	store := dstate.NewMemoryWALStore()
 	for path, data := range c.wal {
 		require.NoError(t, store.WriteFile(path, data))
@@ -113,6 +106,7 @@ func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *e
 	stdout, stderr, err := v.RunCLI("bundle", "deploy", "--force-lock", "--auto-approve")
 	AssertNoPanicOrInternalError(t, stdout+stderr, err)
 	require.NoErrorf(t, err, "the deploy after the crash failed:\n%s%s", stdout, stderr)
+	got := newEnd()
 	got.noteIDs(v)
 	VerifyNoDrift(v)
 	got.capture(v)
@@ -364,7 +358,7 @@ func (s *recordingWALStore) Remove(path string) error {
 
 // WriteFile is how WAL recovery replaces a corrupted WAL; a deploy from nothing has none to recover.
 func (s *recordingWALStore) WriteFile(path string, _ []byte) error {
-	return fmt.Errorf("the crashed_create suite does not expect the deploy to replace %s", path)
+	return fmt.Errorf("the crashed suites don't expect the deploy to replace %s", path)
 }
 
 type recordingWALWriter struct {

@@ -1,17 +1,15 @@
-# The recorded workspaces, their replay and the in-memory WAL need the fake server and the
-# in-process CLI, so this suite runs locally only.
+# Recording, replay and the in-memory WAL need the fake server and the in-process CLI.
 Cloud = false
-# The suite makes its own crashes; a fault on top would fail the reference deploy.
+# A fault would fail the reference deploy.
 FaultInjection = false
 # Deployment history (DMS) is out of scope for crash tests for now.
 EnvMatrix.DMS = [""]
 
-# Exclusions name subtests (SUBTEST, <node>/<event>, the last event before the crash) where the
-# invariant fails, grouped per gap and resource type.
+# SUBTEST is <node>/<event>, the event before the crash.
 
 # Engine bug: the deploy stopped after the backend applied an update and before the state saved it.
 # The next deploy sees the backend already matching the config and plans skip instead of a
-# state-only update, so the state keeps the old values for good. The rules go when it is fixed.
+# state-only update, so the state keeps the old values for good.
 EnvMatrixExclude.bug_stale_state_after_update_apps = [
   "SUBTEST=apps.*/write-apps-update",
 ]
