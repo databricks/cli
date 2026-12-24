@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+	"uuid"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -14,6 +15,7 @@ import (
 	"github.com/databricks/cli/bundle/run/output"
 	"github.com/databricks/cli/bundle/run/progress"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/workspaceurls"
@@ -160,7 +162,13 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 		ctx: ctx,
 	}
 
-	waiter, err := w.Jobs.RunNow(ctx, *req)
+	// Repeat run-now with the same token when its response is lost: the backend answers a request
+	// whose token it has seen with the run the first one started, so the repeat starts no second run.
+	runNow := *req
+	runNow.IdempotencyToken = uuid.New().String()
+	waiter, err := httptransport.RepeatWithToken(ctx, func(ctx context.Context) (*jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse], error) {
+		return w.Jobs.RunNow(ctx, runNow)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("cannot start job: %w", err)
 	}

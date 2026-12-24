@@ -1,5 +1,5 @@
 
->>> python -c import sys; print("%s.%s" % sys.version_info[:2])
+>>> python -c 'import sys; print("%s.%s" % sys.version_info[:2])'
 [UV_PYTHON]
 
 >>> [CLI] bundle init default-python --config-file ./input.json --output-dir .
@@ -25,7 +25,9 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle validate -t dev -o json
+>>> [CLI] bundle validate -t dev -o json | jq -S "del(
+  .workspace.current_user
+)" > ../out.validate.dev.json
 Building python_artifact...
 
 >>> [CLI] bundle deploy -t dev
@@ -55,7 +57,9 @@ Resources:
       Name: [dev [USERNAME]] project_name_[UNIQUE_NAME]_etl
       URL:  [DATABRICKS_URL]/pipelines/[PROJECT_NAME_UNIQUE_NAME_ETL_ID]
 
->>> [CLI] bundle summary -t dev -o json
+>>> [CLI] bundle summary -t dev -o json | jq -S "del(
+  .workspace.current_user
+)" > ../out.summary.dev.json
 
 >>> diff.py ../out.validate.dev.json ../out.summary.dev.json
 --- ../out.validate.dev.json
@@ -119,7 +123,9 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle validate -t prod -o json
+>>> [CLI] bundle validate -t prod -o json | jq -S "del(
+  .workspace.current_user
+)" > ../out.validate.prod.json
 
 >>> diff.py ../out.validate.dev.json ../out.validate.prod.json
 --- ../out.validate.dev.json
@@ -323,7 +329,9 @@ Resources:
       Name: project_name_[UNIQUE_NAME]_etl
       URL:  [DATABRICKS_URL]/pipelines/[PROJECT_NAME_UNIQUE_NAME_ETL_ID_2]
 
->>> [CLI] bundle summary -t prod -o json
+>>> [CLI] bundle summary -t prod -o json | jq -S "del(
+  .workspace.current_user
+)" > ../out.summary.prod.json
 
 >>> diff.py ../out.summary.dev.json ../out.summary.prod.json
 --- ../out.summary.dev.json

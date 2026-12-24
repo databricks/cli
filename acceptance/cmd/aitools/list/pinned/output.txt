@@ -1,5 +1,5 @@
 
->>> [CLI] aitools list --output json
+>>> [CLI] aitools list --output json | list_fields
 {
   "release": "0.2.32",
   "skills": [
@@ -24,7 +24,7 @@
 
 === A pinned version skips the latest-release lookup
 
->>> print_requests.py --get ^//telemetry-ext ^//.well-known
+>>> print_requests.py --get '^//telemetry-ext' '^//.well-known'
 {
   "method": "GET",
   "path": "/v0.2.32/manifest.json"

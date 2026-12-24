@@ -1,5 +1,5 @@
 
->>> [CLI] postgres get-operation projects/proj-1/operations/[UUID][0]
+>>> [CLI] postgres get-operation "projects/proj-1/operations/[UUID][0]"
 {
   "done": true,
   "metadata": {
@@ -15,6 +15,20 @@
   }
 }
 
+>>> [CLI] postgres get-operation projects/proj-1/operations/unsorted
+{
+  "done": true,
+  "metadata": {
+    "target": "projects/proj-1",
+    "action": "create"
+  },
+  "name": "projects/proj-1/operations/unsorted",
+  "response": {
+    "uid": "project-uid",
+    "name": "projects/proj-1"
+  }
+}
+
 >>> musterr [CLI] postgres get-operation projects/proj-1/operations/missing
 Error: operation id not found [TraceId: [UUID][2]]
 
@@ -24,6 +38,10 @@ Error: operation id not found [TraceId: [UUID][2]]
 {
   "method": "GET",
   "path": "/api/2.0/postgres/projects/proj-1/operations/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/operations/unsorted"
 }
 {
   "method": "GET",

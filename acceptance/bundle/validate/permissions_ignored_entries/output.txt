@@ -1,7 +1,7 @@
 
 === job entries
 
->>> [CLI] bundle validate -o json -t entries
+>>> [CLI] bundle validate -o json -t entries | gron.py | grep permissions
 Warning: permission without a principal is ignored
   at resources.jobs.a_job.permissions[0]
   in databricks.yml:17:11
@@ -29,7 +29,7 @@ json.resources.jobs.my_job.permissions[1].user_name = "[USERNAME]";
 
 === top-level entry without principal
 
->>> [CLI] bundle validate -o json -t top_level
+>>> [CLI] bundle validate -o json -t top_level | gron.py | grep permissions
 Warning: permission without a principal is ignored
   at resources.jobs.a_job.permissions[0]
   in databricks.yml:17:11
@@ -76,7 +76,7 @@ json.resources.jobs.my_job.permissions[1].user_name = "[USERNAME]";
 
 === empty top-level entry: the level error, without a principal warning
 
->>> [CLI] bundle validate -t top_level_empty
+>>> musterr [CLI] bundle validate -t top_level_empty
 Error: invalid permission level: , allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]
 
 Name: test-bundle
@@ -89,7 +89,7 @@ Found 1 error
 
 === top-level entry with an unknown level: the level error, without a principal warning
 
->>> [CLI] bundle validate -t top_level_unknown_level
+>>> musterr [CLI] bundle validate -t top_level_unknown_level
 Error: invalid permission level: CAN_USE, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]
 
 Name: test-bundle
@@ -102,7 +102,7 @@ Found 1 error
 
 === whole-entry reference: dropped, with its own warning
 
->>> [CLI] bundle validate -o json -t entry_reference
+>>> [CLI] bundle validate -o json -t entry_reference | gron.py | grep ref_job.permissions
 Warning: permission without a principal is ignored
   at resources.jobs.a_job.permissions[0]
   in databricks.yml:17:11
@@ -132,7 +132,7 @@ json.resources.jobs.ref_job.permissions[0].user_name = "[USERNAME]";
 
 === top-level CAN_RUN without principal and a scope entry without principal: both reported
 
->>> [CLI] bundle validate -t top_level_can_run_with_scope
+>>> musterr [CLI] bundle validate -t top_level_can_run_with_scope
 Warning: permission without a principal is ignored
   at resources.jobs.a_job.permissions[0]
   in databricks.yml:17:11
@@ -173,7 +173,7 @@ Found 1 error and 4 warnings
 
 === secret scope entry without principal
 
->>> [CLI] bundle validate -t secret_scope_no_principal
+>>> musterr [CLI] bundle validate -t secret_scope_no_principal
 Warning: permission without a principal is ignored
   at resources.jobs.a_job.permissions[0]
   in databricks.yml:17:11

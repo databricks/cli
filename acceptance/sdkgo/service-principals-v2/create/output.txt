@@ -1,7 +1,7 @@
 
 === create with flags
 
->>> [CLI] service-principals-v2 create --display-name flags --application-id [UUID][0] --external-id ext-1 --active
+>>> [CLI] service-principals-v2 create --display-name flags --application-id [UUID][0] --external-id ext-1 --active | tee LOG.flags
 {
   "active": true,
   "applicationId": "[UUID][0]",
@@ -20,7 +20,7 @@
 
 === create with --json, without an application ID
 
->>> [CLI] service-principals-v2 create --json {"displayName": "json", "entitlements": [{"value": "allow-cluster-create"}], "roles": [{"value": "arn:aws:iam::123456789012:instance-profile/a", "primary": true}]}
+>>> [CLI] service-principals-v2 create --json '{"displayName": "json", "entitlements": [{"value": "allow-cluster-create"}], "roles": [{"value": "arn:aws:iam::123456789012:instance-profile/a", "primary": true}]}' | tee LOG.json
 {
   "active": true,
   "applicationId": "[UUID][1]",
@@ -44,7 +44,7 @@
 
 === --active=false
 
->>> [CLI] service-principals-v2 create --display-name inactive --active=false
+>>> [CLI] service-principals-v2 create --display-name inactive --active=false | tee LOG.inactive
 {
   "active": true,
   "applicationId": "[UUID][2]",
@@ -62,7 +62,7 @@
 
 === --json sets its keys over the flags, a false value included
 
->>> [CLI] service-principals-v2 create --display-name from-flag --active --json {"displayName": "from-json", "active": false}
+>>> [CLI] service-principals-v2 create --display-name from-flag --active --json '{"displayName": "from-json", "active": false}' | tee LOG.from-json
 {
   "active": false,
   "applicationId": "[UUID][3]",

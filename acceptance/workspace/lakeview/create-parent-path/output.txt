@@ -1,7 +1,7 @@
 
->>> [CLI] workspace mkdirs /Users/[USERNAME]/dashboards
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace mkdirs /Users/[USERNAME]/dashboards
 
->>> [CLI] lakeview create --display-name Test Dashboard --parent-path /Users/[USERNAME]/dashboards
+>>> MSYS_NO_PATHCONV=1 [CLI] lakeview create --display-name "Test Dashboard" --parent-path /Users/[USERNAME]/dashboards > LOG.create
 
 >>> print_requests.py //lakeview
 {

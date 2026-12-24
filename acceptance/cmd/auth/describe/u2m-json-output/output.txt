@@ -1,5 +1,5 @@
 
->>> [CLI] auth describe --profile u2m-profile --output json
+>>> [CLI] auth describe --profile u2m-profile --output json | jq '.token_storage'
 Warn: [hostmetadata] failed to fetch host metadata for https://u2m-profile.databricks.test, will skip for 1m0s
 {
   "mode": "secure",

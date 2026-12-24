@@ -1,0 +1,17 @@
+
+>>> [CLI] vector-search-endpoints update-endpoint-budget-policy search \
+    [UUID]
+{
+  "effective_budget_policy_id": "[UUID]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //vector-search/endpoints
+{
+  "method": "PATCH",
+  "path": "/api/2.0/vector-search/endpoints/search/budget-policy",
+  "body": {
+    "budget_policy_id": "[UUID]"
+  }
+}

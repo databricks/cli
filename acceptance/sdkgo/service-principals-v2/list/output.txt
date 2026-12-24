@@ -53,7 +53,7 @@
   }
 ]
 
->>> [CLI] service-principals-v2 list --filter applicationId eq "[UUID][2]"
+>>> [CLI] service-principals-v2 list --filter 'applicationId eq "[UUID][2]"'
 [
   {
     "active": true,
@@ -71,7 +71,7 @@
   }
 ]
 
->>> [CLI] service-principals-v2 list --filter displayName eq 'alpha'
+>>> [CLI] service-principals-v2 list --filter "displayName eq 'alpha'"
 [
   {
     "active": true,
