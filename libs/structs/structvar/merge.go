@@ -73,6 +73,14 @@ func (m *merger) moveRefs(srcRefs map[string]string) {
 	if len(m.moved) == 0 || len(srcRefs) == 0 {
 		return
 	}
+	if m.refs == nil {
+		m.refs = map[string]string{}
+	}
+	if _, ok := m.moved[""]; ok {
+		// The whole value was moved.
+		maps.Copy(m.refs, srcRefs)
+		return
+	}
 	for k, ref := range srcRefs {
 		p, ok := ParseRefKey(k)
 		if !ok {
@@ -80,9 +88,6 @@ func (m *merger) moveRefs(srcRefs map[string]string) {
 		}
 		for q := p; q != nil; q = q.Parent() {
 			if _, ok := m.moved[q.String()]; ok {
-				if m.refs == nil {
-					m.refs = map[string]string{}
-				}
 				m.refs[k] = ref
 				break
 			}
@@ -233,9 +238,22 @@ func (m *merger) assign(dst reflect.Value, src View, path *structpath.PathNode) 
 	return n.locations(), nil
 }
 
-// moveValue sets dst to the value of src, of the same type, and returns its locations.
-func (m *merger) moveValue(dst reflect.Value, src View, path *structpath.PathNode) *Locations {
-	dst.Set(src.v)
+// movable returns the value of src to move into dst: src's own value, or the one it
+// points to, if it has dst's type.
+func (m *merger) movable(dst reflect.Value, src View) (reflect.Value, bool) {
+	if !m.move {
+		return reflect.Value{}, false
+	}
+	v := src.v
+	if v.Type() != dst.Type() && v.Kind() == reflect.Pointer && !v.IsNil() {
+		v = v.Elem()
+	}
+	return v, v.Type() == dst.Type()
+}
+
+// moveValue sets dst to v, the value of src, and returns its locations.
+func (m *merger) moveValue(dst, v reflect.Value, src View, path *structpath.PathNode) *Locations {
+	dst.Set(v)
 	key := path.String()
 	delete(m.refs, key)
 	if m.moved == nil {
@@ -252,11 +270,14 @@ func (m *merger) merge(dst reflect.Value, dstView, src View, path *structpath.Pa
 	case bk == KindInvalid:
 		return dstView.loc, nil
 	case ak == KindInvalid:
-		if m.move && src.v.Type() == dst.Type() {
-			return m.moveValue(dst, src, path), nil
+		if v, ok := m.movable(dst, src); ok {
+			return m.moveValue(dst, v, src, path), nil
 		}
 		return m.assign(dst, src, path)
 	case ak == KindNil:
+		if v, ok := m.movable(dst, src); ok {
+			return m.moveValue(dst, v, src, path).WithLocations(concatLocations(src.loc.Get(), dstView.loc.Get())), nil
+		}
 		locs, err := m.assign(dst, src, path)
 		return locs.WithLocations(concatLocations(src.loc.Get(), dstView.loc.Get())), err
 	case bk == KindNil, ak != KindMap && isEmptyStruct(src):

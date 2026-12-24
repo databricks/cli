@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle/config/loader"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -242,5 +243,20 @@ func TestProcessRootIncludesGlobInRootPath(t *testing.T) {
 			assert.Len(t, diags, 1)
 			assert.Equal(t, test.diag, diags[0])
 		})
+	}
+}
+
+// TestLoadDropsLocationOfMergedOutNull expects a written null that merging leaves out
+// (run_as of a target) to have no location, in the root file and in an included one.
+func TestLoadDropsLocationOfMergedOutNull(t *testing.T) {
+	dir := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(dir, "databricks.yml"), "bundle:\n  name: x\ninclude:\n  - b.yml\ntargets:\n  dev:\n    run_as:\n")
+	testutil.WriteFile(t, filepath.Join(dir, "b.yml"), "targets:\n  prod:\n    run_as:\n")
+	b := &bundle.Bundle{BundleRootPath: dir}
+	diags := bundle.ApplySeq(t.Context(), b, loader.EntryPoint(), loader.ProcessRootIncludes())
+	require.NoError(t, diags.Error())
+	for _, target := range []string{"dev", "prod"} {
+		assert.Empty(t, b.Config.GetLocationsOfExact(structpath.NewPath(nil, "targets", target, "run_as")), target)
+		assert.NotEmpty(t, b.Config.GetLocationsOfExact(structpath.NewPath(nil, "targets", target)), target)
 	}
 }
