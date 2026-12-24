@@ -1,0 +1,11 @@
+create_pg_project
+create_pg_snapshot backup
+$CLI postgres create-snapshot projects/proj-1 archive --json "{
+    \"spec\": {\"source_branch\": \"$PG_BRANCH\", \"ttl\": \"3600s\"}
+}" >> LOG.setup
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres list-snapshots projects/proj-1 --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

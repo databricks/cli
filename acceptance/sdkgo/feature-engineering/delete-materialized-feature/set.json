@@ -1,0 +1,23 @@
+{
+  "materialized_features": [
+    {
+      "feature_name": "main.sales.quantity",
+      "offline_store_config": {
+        "catalog_name": "main",
+        "schema_name": "sales",
+        "table_name_prefix": "items"
+      },
+      "external_trigger": {}
+    },
+    {
+      "feature_name": "main.sales.quantity",
+      "online_store_config": {
+        "online_store_name": "sales",
+        "catalog_name": "main",
+        "schema_name": "sales",
+        "table_name_prefix": "online_items"
+      },
+      "external_trigger": {}
+    }
+  ]
+}

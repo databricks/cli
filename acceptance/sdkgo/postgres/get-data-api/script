@@ -1,0 +1,11 @@
+setup_pg_database
+$CLI postgres create-data-api "$PG_DATABASE" \
+    --json '{"spec": {"db_schemas": ["public"], "db_max_rows": 100}}' >> LOG.setup
+create_pg_database warehouse
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres get-data-api "$PG_DATABASE/data-api"
+trace musterr $CLI postgres get-data-api "$PG_BRANCH/databases/warehouse/data-api"
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

@@ -6,6 +6,8 @@ cleanup() {
 trap cleanup EXIT
 
 trace $CLI bundle deploy
+# Masks the policy ID, which plan JSON prints in reason_details.
+read_id.py my_policy > /dev/null
 job_id=$(read_id.py my_job)
 
 title "Inject a remote-only tag on the ungated cluster (no policy_id) to show it is not gated"

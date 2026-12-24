@@ -1,7 +1,7 @@
 
 === with --no-wait, the command starts the operation and gets it once
 
->>> [CLI] environments create-workspace-base-environment Team env --workspace-base-environment-id env-1 --filepath /Workspace/team.yml --no-wait
+>>> [CLI] environments create-workspace-base-environment Team env --workspace-base-environment-id env-1 --filepath /Workspace/team.yml --request-id [UUID][0] --no-wait
 {
   "done": true,
   "name": "operations/env-1",
@@ -13,6 +13,26 @@
     "status": "CREATED"
   }
 }
+
+=== Replaying the request returns the same operation
+
+>>> [CLI] environments create-workspace-base-environment Team env --workspace-base-environment-id env-1 --filepath /Workspace/team.yml --request-id [UUID][0] --no-wait
+{
+  "done": true,
+  "name": "operations/env-1",
+  "response": {
+    "base_environment_type": "CPU",
+    "display_name": "Team env",
+    "filepath": "/Workspace/team.yml",
+    "name": "workspace-base-environments/env-1",
+    "status": "CREATED"
+  }
+}
+
+=== A different request ID cannot create the same environment twice
+
+>>> musterr [CLI] environments create-workspace-base-environment Team env --workspace-base-environment-id env-1 --filepath /Workspace/team.yml --request-id [UUID][1] --no-wait
+Error: Environment already exists: workspace-base-environments/env-1
 
 === without --no-wait, the command waits for the operation and prints the environment
 
@@ -48,7 +68,35 @@
   "method": "POST",
   "path": "/api/environments/v1/workspace-base-environments",
   "q": {
+    "request_id": "[UUID][0]",
+    "workspace_base_environment_id": "env-1"
+  },
+  "body": {
+    "display_name": "Team env",
+    "filepath": "/Workspace/team.yml"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/environments/v1/operations/env-1"
+}
+{
+  "method": "POST",
+  "path": "/api/environments/v1/workspace-base-environments",
+  "q": {
     "request_id": "[UUID][1]",
+    "workspace_base_environment_id": "env-1"
+  },
+  "body": {
+    "display_name": "Team env",
+    "filepath": "/Workspace/team.yml"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/environments/v1/workspace-base-environments",
+  "q": {
+    "request_id": "[UUID][2]",
     "workspace_base_environment_id": "env-2"
   },
   "body": {

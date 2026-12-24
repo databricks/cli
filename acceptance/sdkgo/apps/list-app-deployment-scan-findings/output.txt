@@ -23,12 +23,14 @@
   }
 ]
 
->>> musterr [CLI] apps list-app-deployment-scan-findings apps/dashboard/deployments/bad
-Error: Resource apps.AppDeployment not found: apps/dashboard/deployments/bad
+=== Recreating the app removes its old deployment findings
+
+>>> musterr [CLI] apps list-app-deployment-scan-findings apps/dashboard/deployments/[DEPLOYMENT_ID]
+Error: Resource apps.AppDeployment not found: apps/dashboard/deployments/[DEPLOYMENT_ID]
 
 === Recorded requests
 
->>> print_requests.py --get //apps
+>>> print_requests.py --get //scanFindings
 {
   "method": "GET",
   "path": "/api/2.0/apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings",
@@ -46,5 +48,5 @@ Error: Resource apps.AppDeployment not found: apps/dashboard/deployments/bad
 }
 {
   "method": "GET",
-  "path": "/api/2.0/apps/dashboard/deployments/bad/scanFindings"
+  "path": "/api/2.0/apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings"
 }

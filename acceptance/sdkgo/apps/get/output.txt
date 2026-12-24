@@ -18,6 +18,8 @@
     "message": "App compute is active.",
     "state": "ACTIVE"
   },
+  "create_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
   "default_source_code_path": "/Workspace/Users/[USERNAME]/dashboard",
   "description": "Team dashboard",
   "forward_user_access_token": true,

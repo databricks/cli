@@ -6,6 +6,6 @@ $CLI apps get test-app-create-while-deleting -o json | app_fields
 title "Deploy again while the app is deleting"
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle plan
-trace musterr $CLI bundle deploy
-# One create and no read after it: the wait for the deleting app did not run.
+trace $CLI bundle deploy
+# The create is rejected, the read finds the old app deleting, and the create is sent again.
 trace print_requests.py --get //apps

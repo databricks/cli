@@ -40,7 +40,7 @@ func createAppSpace(req Request) any {
 		Status:        &apps.SpaceStatus{State: apps.SpaceStatusSpaceStateSpaceActive},
 	}
 	s.appSpaces[space.Name] = space
-	return startOperation(s.spaceOperations, space.Name, space, "")
+	return startOperation(s.spaceOperations, space.Name, space, true, "")
 }
 
 func deleteAppSpace(req Request) any {
@@ -52,7 +52,7 @@ func deleteAppSpace(req Request) any {
 		return resourceNotFound[apps.Space](name)
 	}
 	delete(s.appSpaces, name)
-	return startOperation(s.spaceOperations, name, struct{}{},
+	return startOperation(s.spaceOperations, name, struct{}{}, false,
 		"databricks.apps.SpaceOperationMetadata")
 }
 

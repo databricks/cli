@@ -2,6 +2,9 @@
 >>> [CLI] environments get-operation operations/team
 {
   "done": true,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.environments.v1.WorkspaceBaseEnvironmentOperationMetadata"
+  },
   "name": "operations/team",
   "response": {
     "base_environment_type": "CPU",

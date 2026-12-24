@@ -38,7 +38,7 @@
 {}
 
 >>> musterr [CLI] serving-endpoints put missing --json {"rate_limits":[{"key":"user","calls":20,"renewal_period":"minute"}]}
-Error: Resource serving.ServingEndpointDetailed not found: missing
+Error: Serving endpoint with name missing not found
 
 === Recorded requests
 
