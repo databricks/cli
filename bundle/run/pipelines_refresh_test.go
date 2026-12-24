@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -72,6 +73,8 @@ func TestResolveRefreshSelectors(t *testing.T) {
 		tables    []string
 		paths     []string
 		err       string
+		// status is the exit status of err; it defaults to exitcode.Usage.
+		status int
 	}{
 		{name: "no selection"},
 		{name: "long qualified table", selectors: []string{longTable}, tables: []string{longTable}},
@@ -115,12 +118,12 @@ func TestResolveRefreshSelectors(t *testing.T) {
 		{name: "escaped backtick in workspace path", selectors: []string{"file:`/Workspace/Shared/a``b.py`"}, paths: []string{"/Workspace/Shared/a`b.py"}},
 		{name: "local file with spaces", selectors: []string{"file:`src/my query.sql`"}, paths: []string{"/Workspace/Shared/project/files/src/my query.sql"}},
 		{name: "empty path", selectors: []string{"file:"}, err: "file: requires a source file path"},
-		{name: "missing relative file", selectors: []string{"file:src/missing.sql"}, err: `source file "src/missing.sql" not found`},
-		{name: "explicit missing filename", selectors: []string{"file:./missing.sql"}, err: `source file "./missing.sql" not found`},
+		{name: "missing relative file", selectors: []string{"file:src/missing.sql"}, err: `source file "src/missing.sql" not found`, status: exitcode.FileSystem},
+		{name: "explicit missing filename", selectors: []string{"file:./missing.sql"}, err: `source file "./missing.sql" not found`, status: exitcode.FileSystem},
 		{name: "table named like a directory", selectors: []string{"src"}, tables: []string{"src"}},
 		{name: "explicit directory", selectors: []string{"file:./src"}, err: "is a directory"},
-		{name: "excluded file", selectors: []string{"file:src/excluded.sql"}, err: "is excluded from bundle sync"},
-		{name: "invalid notebook", selectors: []string{"file:src/invalid.ipynb"}, err: "invalid Jupyter notebook file"},
+		{name: "excluded file", selectors: []string{"file:src/excluded.sql"}, err: "is excluded from bundle sync", status: exitcode.Failure},
+		{name: "invalid notebook", selectors: []string{"file:src/invalid.ipynb"}, err: "invalid Jupyter notebook file", status: exitcode.Failure},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -144,6 +147,11 @@ func TestResolveRefreshSelectors(t *testing.T) {
 			tables, paths, err := (&refreshSelectorResolver{bundle: b}).resolve(t.Context(), tt.selectors)
 			if tt.err != "" {
 				require.ErrorContains(t, err, tt.err)
+				status := tt.status
+				if status == 0 {
+					status = exitcode.Usage
+				}
+				assert.Equal(t, status, exitcode.FromError(err))
 				return
 			}
 			require.NoError(t, err)
@@ -189,6 +197,7 @@ func TestResolveRefreshSelectorsOutsideSyncRoot(t *testing.T) {
 	t.Chdir(filepath.Join(root, "project"))
 	_, _, err := (&refreshSelectorResolver{bundle: refreshTestBundle(filepath.Join(root, "project"))}).resolve(t.Context(), []string{"file:../outside.sql"})
 	require.ErrorContains(t, err, "is outside the bundle sync root")
+	assert.Equal(t, exitcode.Usage, exitcode.FromError(err))
 }
 
 func TestResolveRefreshSelectorsDeploymentMode(t *testing.T) {

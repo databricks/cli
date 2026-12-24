@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/exitcode"
 	flag "github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -76,6 +77,7 @@ func TestPipelineOptionsRejectMixedSelectors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			payload, err := tt.opts.toPayload(nil, "pipeline-id", false)
 			require.ErrorContains(t, err, "cannot mix table names and source files in "+tt.name)
+			assert.Equal(t, exitcode.Usage, exitcode.FromError(err))
 			assert.Nil(t, payload)
 		})
 	}
@@ -166,6 +168,7 @@ func TestPipelineOptionsValidateFailureWithMultipleOptions(t *testing.T) {
 			require.NoError(t, err)
 			err = opts.Validate(nil)
 			assert.ErrorContains(t, err, "pipeline run flags are mutually exclusive")
+			assert.Equal(t, exitcode.Usage, exitcode.FromError(err))
 		}
 	}
 }

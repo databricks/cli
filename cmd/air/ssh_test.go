@@ -1954,10 +1954,27 @@ func TestSSHFlagChecksAreUsageErrors(t *testing.T) {
 	} {
 		cmd := withOutput(newSSHCommand(SSHTunnel{}), flags.OutputText)
 		cmd.SetContext(cmdio.MockDiscard(t.Context()))
-		file := writeConfigFile(t, "ssh.yaml", "experiment_name: my-run\ncompute:\n  accelerator_type: GPU_1xH100\n  num_accelerators: 1\n")
+		file := writeConfigFile(t, "ssh.yaml", sshUsageTestConfig)
 		require.NoError(t, cmd.ParseFlags(append([]string{"-f", file}, flagValues...)))
 		err := cmd.RunE(cmd, nil)
 		require.Error(t, err, flagValues)
 		assert.Equal(t, exitcode.Usage, root.ExitStatus(err), "%v: %v", flagValues, err)
+	}
+}
+
+const sshUsageTestConfig = "experiment_name: my-run\ncompute:\n  accelerator_type: GPU_1xH100\n  num_accelerators: 1\n"
+
+// A config that sets a name air ssh reserves is input to fix too, rejected with the flag checks.
+func TestSSHReservedConfigNamesAreUsageErrors(t *testing.T) {
+	for _, extra := range []string{
+		"env_variables:\n  DATABRICKS_AIR_SSH_SESSION_ID: x\n",
+		"secrets:\n  DATABRICKS_AIR_SSH_CLI_VERSION: s/k\n",
+	} {
+		cmd := withOutput(newSSHCommand(SSHTunnel{}), flags.OutputText)
+		cmd.SetContext(cmdio.MockDiscard(t.Context()))
+		require.NoError(t, cmd.ParseFlags([]string{"-f", writeConfigFile(t, "ssh.yaml", sshUsageTestConfig+extra)}))
+		err := cmd.RunE(cmd, nil)
+		require.ErrorContains(t, err, "air ssh sets it")
+		assert.Equal(t, exitcode.Usage, root.ExitStatus(err), err)
 	}
 }
