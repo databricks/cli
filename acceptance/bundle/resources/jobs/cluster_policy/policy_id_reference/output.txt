@@ -37,12 +37,8 @@ update cluster_policies.my_policy
       + "{\"spark_version\":{\"type\":…"
 
 update jobs.my_job
-  ~ job_clusters[job_cluster_key='job_cluster'].new_cluster:
-    ~ policy_id:
-        - "[MY_POLICY_ID]"
-        + "${resources.cluster_policies.my_policy.policy_id}"
-    - spark_env_vars:
-        @ {PIP_INDEX_URL: "https://pypi.example.test/simple"}
+  - job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_env_vars:
+      @ {PIP_INDEX_URL: "https://pypi.example.test/simple"}
 
 Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 
@@ -58,7 +54,7 @@ Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
   "job_clusters[job_cluster_key='job_cluster'].new_cluster.spark_version": {
     "action": "skip",
     "reason": "set_by_policy",
-    "reason_details": "policy fixed key=my_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
     "remote": "13.3.x-snapshot-scala2.12"
   }
 }
