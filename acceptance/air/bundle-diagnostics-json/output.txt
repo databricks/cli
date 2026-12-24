@@ -164,3 +164,19 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+
+=== bundle auth configuration error (json)
+
+>>> musterr withdir missing-profile env DATABRICKS_CONFIG_FILE=profiles.databrickscfg [CLI] air get 123 -o json
+Error: cannot resolve bundle auth configuration: resolve: profiles.databrickscfg has no missing profile configured. Config: profile=missing, config_file=profiles.databrickscfg, databricks_cli_path=[CLI]. Env: DATABRICKS_CONFIG_FILE, DATABRICKS_CLI_PATH
+
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "cannot resolve bundle auth configuration: resolve: profiles.databrickscfg has no missing profile configured. Config: profile=missing, config_file=profiles.databrickscfg, databricks_cli_path=[CLI]. Env: DATABRICKS_CONFIG_FILE, DATABRICKS_CLI_PATH",
+    "retryable": false
+  }
+}

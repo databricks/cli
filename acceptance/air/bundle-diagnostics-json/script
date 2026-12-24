@@ -35,3 +35,6 @@ trace musterr $CLI air serve -f serve.yaml -o json
 
 title "models register (json)"
 trace musterr $CLI air models register -f register.yaml -o json
+
+title "bundle auth configuration error (json)"
+trace musterr withdir missing-profile env DATABRICKS_CONFIG_FILE=profiles.databrickscfg $CLI air get 123 -o json
