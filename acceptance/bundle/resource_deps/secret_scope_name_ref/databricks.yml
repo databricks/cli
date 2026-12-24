@@ -1,0 +1,15 @@
+bundle:
+  name: secret-scope-name-ref
+
+resources:
+  jobs:
+    foo:
+      name: my-job
+
+    # The same reference in a job field: the plan resolves it and depends on jobs.foo.
+    bar:
+      name: ${resources.jobs.foo.name}-copy
+
+  secret_scopes:
+    scope:
+      name: ${resources.jobs.foo.name}-scope
