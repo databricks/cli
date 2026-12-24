@@ -9,6 +9,7 @@ export DATABRICKS_BUNDLE_ENGINE=
 # are in the destructive-approval group, so without --auto-approve the deploy refuses the
 # recreate (exit 1) and the migration is not committed.
 
+create_main_default
 title "Replay the prior terraform deployment (captured from a real terraform run)"
 trace replay_tfstate.py terraform-requests.json terraform.tfstate
 rm -f "$OUT_REQUESTS"

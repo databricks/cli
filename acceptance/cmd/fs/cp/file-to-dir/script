@@ -8,6 +8,7 @@ cleanup() {
 trap cleanup EXIT
 
 # Create volume for testing.
+create_main_default
 $CLI volumes create "${CATALOG_NAME}" "${SCHEMA_NAME}" "${VOLUME_NAME}" MANAGED >/dev/null
 
 # Create target directory.

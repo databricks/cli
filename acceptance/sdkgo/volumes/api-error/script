@@ -1,4 +1,5 @@
 path=/api/2.1/unity-catalog/volumes
+create_main_default
 $CLI volumes create main default files MANAGED > LOG.volume
 rm -f "$OUT_REQUESTS"
 
@@ -8,9 +9,8 @@ trace musterr $CLI volumes create main default managed MANAGED \
     --storage-location s3://bucket/managed
 trace musterr $CLI volumes list main default --max-results -1
 trace musterr $CLI volumes update main.default.files --json '{}'
-fault.py "GET $path/*" 400 0 1 INVALID_PARAMETER_VALUE
 trace musterr $CLI volumes read invalid
-fault.py "DELETE $path/*" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI volumes update invalid --comment invalid
 trace musterr $CLI volumes delete invalid
 
 title "403"
@@ -26,10 +26,10 @@ fault.py "DELETE $path/*" 403 0 1 PERMISSION_DENIED
 trace musterr $CLI volumes delete main.default.files
 
 title "404"
-fault.py "POST $path" 404 0 1 SCHEMA_DOES_NOT_EXIST
 trace musterr $CLI volumes create main missing files MANAGED
-fault.py "GET $path" 404 0 1 SCHEMA_DOES_NOT_EXIST
 trace musterr $CLI volumes list main missing
+# The failed create stored no volume.
+trace musterr $CLI volumes read main.missing.files
 trace musterr $CLI volumes update main.default.missing --comment missing
 trace musterr $CLI volumes read main.default.missing
 trace musterr $CLI volumes delete main.default.missing

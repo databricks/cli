@@ -124,6 +124,19 @@ func (s *FakeWorkspace) SchemasList(req Request) Response {
 	return Response{Body: catalog.ListSchemasResponse{Schemas: page, NextPageToken: nextPageToken}}
 }
 
+// missingSchema is UC's 404 for a securable created or listed in schema
+// catalogName.schemaName when that schema doesn't exist, and nil when it does. The caller
+// must hold the lock.
+func (s *FakeWorkspace) missingSchema(catalogName, schemaName string) *Response {
+	for _, schema := range s.Schemas {
+		if inUCSchema(schema.CatalogName, schema.Name, catalogName, schemaName) {
+			return nil
+		}
+	}
+	response := ucDoesNotExist("SCHEMA_DOES_NOT_EXIST", "Schema", catalogName+"."+schemaName)
+	return &response
+}
+
 func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 	defer s.LockUnlock()()
 

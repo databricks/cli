@@ -142,8 +142,11 @@ func (c multipartClient) partURLs(bodyPath, token string) string {
 	return urls.UploadPartURLs[0].URL
 }
 
+// createVolume creates managed volume main.default.<name>, with its schema, and returns its path.
 func (c multipartClient) createVolume(name string) string {
-	status, _, out := c.do("POST", c.url+"/api/2.1/unity-catalog/volumes", []byte(`{"catalog_name":"main","schema_name":"default","name":"`+name+`","volume_type":"MANAGED"}`))
+	status, _, out := c.do("POST", c.url+"/api/2.1/unity-catalog/schemas", []byte(`{"catalog_name":"main","name":"default"}`))
+	require.Equal(c.t, http.StatusOK, status, string(out))
+	status, _, out = c.do("POST", c.url+"/api/2.1/unity-catalog/volumes", []byte(`{"catalog_name":"main","schema_name":"default","name":"`+name+`","volume_type":"MANAGED"}`))
 	require.Equal(c.t, http.StatusOK, status, string(out))
 	return "/Volumes/main/default/" + name
 }

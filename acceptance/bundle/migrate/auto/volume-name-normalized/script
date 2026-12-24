@@ -1,4 +1,5 @@
 envsubst < databricks.yml.tmpl > databricks.yml
+create_main_default
 
 cleanup() {
   title "Cleanup"

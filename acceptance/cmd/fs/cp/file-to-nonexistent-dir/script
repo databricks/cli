@@ -13,6 +13,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
+create_main_default
 $CLI volumes create "${CATALOG_NAME}" "${SCHEMA_NAME}" "${VOLUME_NAME}" MANAGED >/dev/null
 for root in ${VOLUME} ${DBFS}; do
   $CLI fs mkdir $root/src

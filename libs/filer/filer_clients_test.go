@@ -68,7 +68,9 @@ func newDbfsTestFiler(t *testing.T) filer.Filer {
 
 func newFilesTestFiler(t *testing.T) filer.Filer {
 	w := newTestserverWorkspaceClient(t)
-	_, err := w.Volumes.Create(t.Context(), catalog.CreateVolumeRequestContent{
+	_, err := w.Schemas.Create(t.Context(), catalog.CreateSchema{CatalogName: "main", Name: "default"})
+	require.NoError(t, err)
+	_, err = w.Volumes.Create(t.Context(), catalog.CreateVolumeRequestContent{
 		CatalogName: "main",
 		SchemaName:  "default",
 		Name:        "filer",

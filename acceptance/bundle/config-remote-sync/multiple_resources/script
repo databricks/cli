@@ -11,6 +11,7 @@ cleanup() {
 trap cleanup EXIT
 
 touch dummy.whl
+create_main_default
 $CLI bundle deploy
 
 job_one_id="$(read_id.py job_one)"

@@ -281,6 +281,8 @@ func TestVolumeArtifactListAndDownload(t *testing.T) {
 
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
+	_, err = w.Schemas.Create(t.Context(), catalog.CreateSchema{CatalogName: "main", Name: "default"})
+	require.NoError(t, err)
 	_, err = w.Volumes.Create(t.Context(), catalog.CreateVolumeRequestContent{
 		CatalogName: "main",
 		SchemaName:  "default",

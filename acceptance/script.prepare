@@ -177,6 +177,16 @@ setup_custom_host() {
     export WORKSPACE_ID
 }
 
+# create_main_default creates schema main.default, which every test workspace has, on the local
+# test server, which starts with no schemas, for a test that creates volumes in it. Its arguments
+# go to the CLI, such as the target of a bundle in the test directory. It writes no file, which a
+# bundle in the test directory would upload on the local run only.
+create_main_default() {
+    if [ -z "${CLOUD_ENV:-}" ]; then
+        $CLI schemas create default main "$@" > /dev/null
+    fi
+}
+
 nostamp() {
     # Same MSYS_NO_PATHCONV workaround as envsubst above: otherwise Python cannot
     # find nostamp.py on Windows.

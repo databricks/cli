@@ -1,3 +1,5 @@
+$CLI schemas create s c > LOG.schema
+
 # KD-17. The debug log names the selected SDK.
 $CLI volumes list c s --debug 2>&1 |
     grep -o 'Using the .* Go SDK for volumes commands' \

@@ -1,2 +1,2 @@
-Badness = "The malformed reference ${resources.volumes.bar.bad..syntax} is not reported: validate, plan and deploy all accept it, and deploy succeeds (out.deploy.txt ends with 'Unexpected success'). It should be rejected as invalid reference syntax."
+Badness = "The malformed reference ${resources.volumes.bar.bad..syntax} is not reported: validate, plan and deploy all accept it, and deploy sends it as the catalog name of volume foo, whose create then fails because no such schema exists (out.deploy.txt). It should be rejected as invalid reference syntax."
 RecordRequests = false
