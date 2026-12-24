@@ -19,9 +19,13 @@ create_comment() {
 }
 
 create_webhook() {
-    $CLI model-registry create-webhook --json '{
+    $CLI model-registry create-webhook "$@" --json '{
         "events": ["MODEL_VERSION_CREATED"],
         "http_url_spec": {"url": "https://hooks.example.test/versions"}
     }' > LOG.webhook
     WEBHOOK_ID=$(jq -er .webhook.id LOG.webhook)
+}
+
+webhook_models() {
+    jq '[.[].model_name]'
 }

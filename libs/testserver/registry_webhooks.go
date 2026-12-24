@@ -37,18 +37,24 @@ func setRegistryDestination(
 	return nil
 }
 
-func createRegistryWebhook(req Request, body ml.CreateRegistryWebhook) any {
+func validateRegistryEvents(hook ml.RegistryWebhook) *Response {
+	if len(hook.Events) == 0 {
+		resp := apiError(400, "INVALID_PARAMETER_VALUE", "Specify at least one event.")
+		return &resp
+	}
+	if hook.ModelName != "" &&
+		slices.Contains(hook.Events, ml.RegistryWebhookEventRegisteredModelCreated) {
+		resp := apiError(400, "INVALID_PARAMETER_VALUE",
+			"REGISTERED_MODEL_CREATED requires a registry-wide webhook.")
+		return &resp
+	}
+	return nil
+}
+
+func createRegistryWebhook(req Request, body ml.CreateRegistryWebhook) Response {
 	s := req.Workspace
 	if body.ModelName != "" && s.ModelRegistryModels[body.ModelName] == nil {
 		return registryModelMissing(body.ModelName)
-	}
-	if len(body.Events) == 0 {
-		return apiError(400, "INVALID_PARAMETER_VALUE", "Specify at least one event.")
-	}
-	if body.ModelName != "" &&
-		slices.Contains(body.Events, ml.RegistryWebhookEventRegisteredModelCreated) {
-		return apiError(400, "INVALID_PARAMETER_VALUE",
-			"REGISTERED_MODEL_CREATED requires a registry-wide webhook.")
 	}
 
 	hook := ml.RegistryWebhook{
@@ -58,6 +64,9 @@ func createRegistryWebhook(req Request, body ml.CreateRegistryWebhook) any {
 		Status:      body.Status,
 		Events:      body.Events,
 	}
+	if invalid := validateRegistryEvents(hook); invalid != nil {
+		return *invalid
+	}
 	if hook.Status == "" {
 		hook.Status = ml.RegistryWebhookStatusActive
 	}
@@ -66,12 +75,10 @@ func createRegistryWebhook(req Request, body ml.CreateRegistryWebhook) any {
 		return *invalid
 	}
 	s.ModelRegistryWebhooks[hook.Id] = hook
-	return ml.CreateWebhookResponse{Webhook: &hook}
+	return Response{Body: ml.CreateWebhookResponse{Webhook: &hook}}
 }
 
-func listRegistryWebhooks(req Request) any {
-	defer req.Workspace.LockUnlock()()
-
+func listRegistryWebhooks(req Request) Response {
 	model := req.URL.Query().Get("model_name")
 	hooks := req.Workspace.ModelRegistryWebhooks
 	var results []ml.RegistryWebhook
@@ -84,10 +91,10 @@ func listRegistryWebhooks(req Request) any {
 	if invalid != nil {
 		return *invalid
 	}
-	return ml.ListRegistryWebhooks{Webhooks: page, NextPageToken: token}
+	return Response{Body: ml.ListRegistryWebhooks{Webhooks: page, NextPageToken: token}}
 }
 
-func updateRegistryWebhook(req Request, body ml.UpdateRegistryWebhook) any {
+func updateRegistryWebhook(req Request, body ml.UpdateRegistryWebhook) Response {
 	hook, ok := req.Workspace.ModelRegistryWebhooks[body.Id]
 	if !ok {
 		return registryWebhookMissing(body.Id)
@@ -97,22 +104,20 @@ func updateRegistryWebhook(req Request, body ml.UpdateRegistryWebhook) any {
 		return *invalid
 	}
 	applyUpdatedFields(&hook, body, fields)
+	if invalid := validateRegistryEvents(hook); invalid != nil {
+		return *invalid
+	}
 	if body.HttpUrlSpec != nil || body.JobSpec != nil {
 		invalid := setRegistryDestination(&hook, body.HttpUrlSpec, body.JobSpec)
 		if invalid != nil {
 			return *invalid
 		}
 	}
-	if len(hook.Events) == 0 {
-		return apiError(400, "INVALID_PARAMETER_VALUE", "Specify at least one event.")
-	}
 	req.Workspace.ModelRegistryWebhooks[hook.Id] = hook
-	return ml.UpdateWebhookResponse{Webhook: &hook}
+	return Response{Body: ml.UpdateWebhookResponse{Webhook: &hook}}
 }
 
-func deleteRegistryWebhook(req Request) any {
-	defer req.Workspace.LockUnlock()()
-
+func deleteRegistryWebhook(req Request) Response {
 	id := req.URL.Query().Get("id")
 	if _, ok := req.Workspace.ModelRegistryWebhooks[id]; !ok {
 		return registryWebhookMissing(id)
@@ -121,7 +126,7 @@ func deleteRegistryWebhook(req Request) any {
 	return Response{}
 }
 
-func testRegistryWebhook(req Request, body ml.TestRegistryWebhookRequest) any {
+func testRegistryWebhook(req Request, body ml.TestRegistryWebhookRequest) Response {
 	hook, ok := req.Workspace.ModelRegistryWebhooks[body.Id]
 	if !ok {
 		return registryWebhookMissing(body.Id)
@@ -131,5 +136,8 @@ func testRegistryWebhook(req Request, body ml.TestRegistryWebhookRequest) any {
 	if event == "" {
 		event = hook.Events[0]
 	}
-	return ml.TestRegistryWebhookResponse{StatusCode: 200, Body: string(event)}
+	return Response{Body: ml.TestRegistryWebhookResponse{
+		StatusCode: 200,
+		Body:       string(event),
+	}}
 }

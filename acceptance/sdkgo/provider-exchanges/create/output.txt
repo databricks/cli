@@ -1,5 +1,5 @@
 
->>> [CLI] provider-exchanges create --json {"exchange": {"name": "partners", "comment": "Listings for our partners"}}
+>>> [CLI] provider-exchanges create --json '{"exchange": {"name": "partners", "comment": "Listings for our partners"}}'
 {
   "exchange_id": "[UUID][0]"
 }
@@ -20,9 +20,11 @@
 
 === A create whose --json leaves out the required exchange
 
->>> [CLI] provider-exchanges create --json {}
+>>> [CLI] provider-exchanges create --json '{}'
 {
   "exchange_id": "[UUID][1]"
 }
 
 === Its request
+
+>>> print_requests.py --get //marketplace-exchange &> out.requests.[SDK].txt

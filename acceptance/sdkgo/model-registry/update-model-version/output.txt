@@ -1,5 +1,5 @@
 
->>> [CLI] model-registry update-model-version forecast 1 --description New data
+>>> [CLI] model-registry update-model-version forecast 1 --description "New data"
 {
   "model_version": {
     "current_stage": "None",
@@ -11,7 +11,7 @@
   }
 }
 
->>> musterr [CLI] model-registry update-model-version forecast 2 --description New data
+>>> musterr [CLI] model-registry update-model-version forecast 2 --description "New data"
 Error: Model version not found: forecast version 2
 
 === Recorded requests

@@ -9,7 +9,7 @@ Created jobs.other
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //jobs
+>>> print_requests.py //jobs | jq -r 'select(.body.name == "my_job") | .body.description'
 timeout=0
 
 === unset map field
@@ -22,7 +22,7 @@ Created jobs.other
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //jobs
+>>> print_requests.py //jobs | jq -r 'select(.body.name == "my_job") | .body.description'
 tags=
 
 === set map field
@@ -36,7 +36,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle deploy -t set_map
+>>> musterr [CLI] bundle deploy -t set_map
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/set_map
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/set_map/files...
 Error: cannot plan resources.jobs.my_job: cannot update description with value of "${resources.jobs.other.tags}": cannot set description to map[string]string (map[string]string{"team":"data"}): unsupported type for string conversion: map[string]string
@@ -47,7 +47,7 @@ Files: 1 uploaded, 0 deleted
 
 === unknown field
 
->>> [CLI] bundle validate -t unknown_field
+>>> musterr [CLI] bundle validate -t unknown_field
 Error: cannot resolve "${resources.jobs.other.no_such_field}": resource type "jobs" has no field "no_such_field"
   at resources.jobs.my_job.description
   in databricks.yml:34:24
@@ -60,7 +60,7 @@ Workspace:
 
 Found 1 error
 
->>> [CLI] bundle deploy -t unknown_field
+>>> musterr [CLI] bundle deploy -t unknown_field
 Error: cannot resolve "${resources.jobs.other.no_such_field}": resource type "jobs" has no field "no_such_field"
   at resources.jobs.my_job.description
   in databricks.yml:34:24

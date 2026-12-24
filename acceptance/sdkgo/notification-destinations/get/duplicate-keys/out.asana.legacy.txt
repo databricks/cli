@@ -1,0 +1,12 @@
+
+>>> "[CLI] notification-destinations get asana -o json" 9>&2
+{
+  "config": {
+    "asana": {
+      "rule_trigger": {
+        "anchor_task_gid": "2",
+        "rule_trigger_gid": "3"
+      }
+    }
+  }
+}

@@ -1,5 +1,11 @@
 
->>> [CLI] model-registry update-webhook [UUID] --status DISABLED
+>>> musterr [CLI] model-registry update-webhook --json "{
+    \"id\": \"[UUID]\",
+    \"events\": [\"REGISTERED_MODEL_CREATED\"]
+}"
+Error: REGISTERED_MODEL_CREATED requires a registry-wide webhook.
+
+>>> [CLI] model-registry update-webhook "[UUID]" --status DISABLED
 {
   "webhook": {
     "events": [
@@ -10,15 +16,16 @@
       "url": "https://hooks.example.test/versions"
     },
     "id": "[UUID]",
+    "model_name": "forecast",
     "status": "DISABLED"
   }
 }
 
->>> [CLI] model-registry update-webhook --json {
-    "id": "[UUID]",
-    "events": ["COMMENT_CREATED"],
-    "description": "Send comments"
-}
+>>> [CLI] model-registry update-webhook --json "{
+    \"id\": \"[UUID]\",
+    \"events\": [\"COMMENT_CREATED\"],
+    \"description\": \"Send comments\"
+}"
 {
   "webhook": {
     "description": "Send comments",
@@ -30,16 +37,27 @@
       "url": "https://hooks.example.test/versions"
     },
     "id": "[UUID]",
+    "model_name": "forecast",
     "status": "DISABLED"
   }
 }
 
->>> musterr [CLI] model-registry update-webhook [MISSING_ID] --status DISABLED
+>>> musterr [CLI] model-registry update-webhook "[MISSING_ID]" --status DISABLED
 Error: Webhook not found: [MISSING_ID]
 
 === Recorded requests
 
 >>> print_requests.py --get //mlflow
+{
+  "method": "PATCH",
+  "path": "/api/2.0/mlflow/registry-webhooks/update",
+  "body": {
+    "events": [
+      "REGISTERED_MODEL_CREATED"
+    ],
+    "id": "[UUID]"
+  }
+}
 {
   "method": "PATCH",
   "path": "/api/2.0/mlflow/registry-webhooks/update",

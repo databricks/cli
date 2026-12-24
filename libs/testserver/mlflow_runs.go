@@ -187,6 +187,7 @@ func (s *FakeWorkspace) changeRunStages(
 			break
 		}
 	}
+	// Both bulk APIs report zero matches, which the SDK omits by default.
 	if stage == "deleted" {
 		return Response{Body: ml.DeleteRunsResponse{
 			RunsDeleted: count, ForceSendFields: []string{"RunsDeleted"},
@@ -244,8 +245,9 @@ func (r *mlflowRun) recordMetric(m ml.Metric) {
 	r.history = append(r.history, m)
 	for i, old := range r.Data.Metrics {
 		if m.Key == old.Key {
-			if m.Timestamp > old.Timestamp ||
-				m.Timestamp == old.Timestamp && m.Value > old.Value {
+			// Databricks keeps the first value for a given step and timestamp.
+			if m.Step > old.Step ||
+				m.Step == old.Step && m.Timestamp > old.Timestamp {
 				r.Data.Metrics[i] = m
 			}
 			return

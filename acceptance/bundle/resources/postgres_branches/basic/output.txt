@@ -32,7 +32,7 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> retry [CLI] postgres get-branch projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+>>> retry [CLI] postgres get-branch "projects/test-pg-proj-[UNIQUE_NAME]/branches/main" | tee LOG.branch | branch_fields
 {
   "branch_id": "main",
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main",
@@ -66,11 +66,11 @@ Resources:
       Name: Test Project for Branch
       URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
 
->>> [CLI] bundle open main
+>>> [CLI] bundle open main | tee LOG.open
 Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]
 [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

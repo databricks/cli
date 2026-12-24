@@ -1,9 +1,9 @@
 
->>> [CLI] model-registry create-model --json {
+>>> [CLI] model-registry create-model --json '{
     "name": "forecast",
     "description": "Daily demand",
     "tags": [{"key": "team", "value": "retail"}]
-}
+}'
 {
   "registered_model": {
     "description": "Daily demand",
@@ -20,7 +20,7 @@
 >>> musterr [CLI] model-registry create-model forecast
 Error: Model already exists: forecast
 
->>> musterr [CLI] model-registry create-model --json {"name": ""}
+>>> musterr [CLI] model-registry create-model --json '{"name": ""}'
 Error: Got an invalid name ''. Registered Model names cannot be empty strings.
 
 === Recorded requests

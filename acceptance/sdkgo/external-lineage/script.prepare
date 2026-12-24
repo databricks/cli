@@ -1,0 +1,10 @@
+EDGE='{"source":{"external_metadata":{"name":"orders"}},
+  "target":{"table":{"name":"main.sales.orders"}}}'
+LINEAGE=/api/2.0/lineage-tracking/external-lineage
+SOURCE=external_metadata.name=orders
+TARGET=table.name=main.sales.orders
+
+setup_lineage() {
+  $CLI external-metadata create-external-metadata orders POSTGRESQL TABLE > LOG.orders
+  $CLI external-lineage create-external-lineage-relationship --json "$EDGE" > LOG.edge
+}

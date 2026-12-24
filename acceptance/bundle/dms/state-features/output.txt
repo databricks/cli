@@ -8,7 +8,7 @@ Created jobs.foo
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> jq {state_version, features, state} .databricks/bundle/default/resources.json
+>>> jq '{state_version, features, state}' .databricks/bundle/default/resources.json
 {
   "state_version": 3,
   "features": {
@@ -45,19 +45,19 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Disabling deployment history allows plan and deploy, and removes the file marker
 
->>> env DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle plan
+>>> env DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle "plan"
 update jobs.foo
   - deployment.deployment_id: "[DEPLOYMENT_ID]"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> env DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle deploy
+>>> env DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle "deploy"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-state-features-[UNIQUE_NAME]/default/files...
 Updated jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> jq .features // {} .databricks/bundle/default/resources.json
+>>> jq '.features // {}' .databricks/bundle/default/resources.json
 {}
 
 >>> print_requests.py --dms //api/2.0/bundle --oneline

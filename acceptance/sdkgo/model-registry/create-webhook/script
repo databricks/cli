@@ -13,6 +13,10 @@ trace $CLI model-registry create-webhook --json '{
 }'
 
 trace musterr $CLI model-registry create-webhook --json '{"events": ["COMMENT_CREATED"]}'
+trace musterr $CLI model-registry create-webhook --model-name forecast --json '{
+    "events": ["REGISTERED_MODEL_CREATED"],
+    "http_url_spec": {"url": "https://hooks.example.test/models"}
+}'
 
 title "Recorded requests"
 trace print_requests.py --get //mlflow

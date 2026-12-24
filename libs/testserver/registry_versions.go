@@ -38,7 +38,7 @@ func (s *FakeWorkspace) versionFromQuery(req Request) (*registryVersion, *Respon
 	return s.registryVersion(q.Get("name"), q.Get("version"))
 }
 
-func createRegistryVersion(req Request, body ml.CreateModelVersionRequest) any {
+func createRegistryVersion(req Request, body ml.CreateModelVersionRequest) Response {
 	model := req.Workspace.ModelRegistryModels[body.Name]
 	if model == nil {
 		return registryModelMissing(body.Name)
@@ -64,31 +64,26 @@ func createRegistryVersion(req Request, body ml.CreateModelVersionRequest) any {
 		ModelVersion: version,
 		comments:     make(map[string]ml.CommentObject),
 	})
-	return ml.CreateModelVersionResponse{ModelVersion: &version}
+	return Response{Body: ml.CreateModelVersionResponse{ModelVersion: &version}}
 }
 
-func getRegistryVersion(req Request) any {
-	defer req.Workspace.LockUnlock()()
-
+func getRegistryVersion(req Request) Response {
 	v, missing := req.Workspace.versionFromQuery(req)
 	if missing != nil {
 		return *missing
 	}
-	version := v.ModelVersion
-	return ml.GetModelVersionResponse{ModelVersion: &version}
+	return Response{Body: ml.GetModelVersionResponse{ModelVersion: &v.ModelVersion}}
 }
 
-func getVersionDownloadURI(req Request) any {
-	defer req.Workspace.LockUnlock()()
-
+func getVersionDownloadURI(req Request) Response {
 	v, missing := req.Workspace.versionFromQuery(req)
 	if missing != nil {
 		return *missing
 	}
-	return ml.GetModelVersionDownloadUriResponse{ArtifactUri: v.Source}
+	return Response{Body: ml.GetModelVersionDownloadUriResponse{ArtifactUri: v.Source}}
 }
 
-func updateRegistryVersion(req Request, body ml.UpdateModelVersionRequest) any {
+func updateRegistryVersion(req Request, body ml.UpdateModelVersionRequest) Response {
 	v, missing := req.Workspace.registryVersion(body.Name, body.Version)
 	if missing != nil {
 		return *missing
@@ -96,13 +91,10 @@ func updateRegistryVersion(req Request, body ml.UpdateModelVersionRequest) any {
 	if body.Description != "" || slices.Contains(body.ForceSendFields, "Description") {
 		v.Description = body.Description
 	}
-	version := v.ModelVersion
-	return ml.UpdateModelVersionResponse{ModelVersion: &version}
+	return Response{Body: ml.UpdateModelVersionResponse{ModelVersion: &v.ModelVersion}}
 }
 
-func deleteRegistryVersion(req Request) any {
-	defer req.Workspace.LockUnlock()()
-
+func deleteRegistryVersion(req Request) Response {
 	v, missing := req.Workspace.versionFromQuery(req)
 	if missing != nil {
 		return *missing
@@ -113,26 +105,24 @@ func deleteRegistryVersion(req Request) any {
 	return Response{}
 }
 
-func setModelVersionTag(req Request, body ml.SetModelVersionTagRequest) any {
+func setModelVersionTag(req Request, body ml.SetModelVersionTagRequest) Response {
 	v, missing := req.Workspace.registryVersion(body.Name, body.Version)
 	if missing != nil {
 		return *missing
 	}
 	tag := ml.ModelVersionTag{Key: body.Key, Value: body.Value}
-	v.Tags = mergeByKey(slices.Clone(v.Tags), []ml.ModelVersionTag{tag},
+	v.Tags = mergeByKey(v.Tags, []ml.ModelVersionTag{tag},
 		func(t ml.ModelVersionTag) string { return t.Key })
 	return Response{}
 }
 
-func deleteModelVersionTag(req Request) any {
-	defer req.Workspace.LockUnlock()()
-
+func deleteModelVersionTag(req Request) Response {
 	v, missing := req.Workspace.versionFromQuery(req)
 	if missing != nil {
 		return *missing
 	}
 	key := req.URL.Query().Get("key")
-	v.Tags = slices.DeleteFunc(slices.Clone(v.Tags), func(t ml.ModelVersionTag) bool {
+	v.Tags = slices.DeleteFunc(v.Tags, func(t ml.ModelVersionTag) bool {
 		return t.Key == key
 	})
 	return Response{}
@@ -154,17 +144,17 @@ func (m *registryModel) latestVersions(stages []string) []ml.ModelVersion {
 	return versions
 }
 
-func latestModelVersions(req Request, body ml.GetLatestVersionsRequest) any {
+func latestModelVersions(req Request, body ml.GetLatestVersionsRequest) Response {
 	model := req.Workspace.ModelRegistryModels[body.Name]
 	if model == nil {
 		return registryModelMissing(body.Name)
 	}
-	return ml.GetLatestVersionsResponse{ModelVersions: model.latestVersions(body.Stages)}
+	return Response{Body: ml.GetLatestVersionsResponse{
+		ModelVersions: model.latestVersions(body.Stages),
+	}}
 }
 
-func searchRegistryVersions(req Request) any {
-	defer req.Workspace.LockUnlock()()
-
+func searchRegistryVersions(req Request) Response {
 	filter := req.URL.Query().Get("filter")
 	field, value, ok := strings.Cut(filter, "=")
 	field = strings.TrimSpace(field)
@@ -189,5 +179,8 @@ func searchRegistryVersions(req Request) any {
 	if invalid != nil {
 		return *invalid
 	}
-	return ml.SearchModelVersionsResponse{ModelVersions: page, NextPageToken: token}
+	return Response{Body: ml.SearchModelVersionsResponse{
+		ModelVersions: page,
+		NextPageToken: token,
+	}}
 }

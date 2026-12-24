@@ -1,5 +1,5 @@
 
->>> [CLI] model-registry get-model forecast
+>>> [CLI] model-registry get-model forecast | tee LOG.get
 {
   "registered_model_databricks": {
     "description": "Daily demand",

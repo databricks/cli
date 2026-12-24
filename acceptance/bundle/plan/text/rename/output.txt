@@ -18,7 +18,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 === With -v the plan also shows the ones that change only in the state
 
->>> ptytest --svg -- [CLI] bundle plan -v
+>>> ptytest --svg -- [CLI] bundle plan -v <<'TAPE'
 --- snapshot: verbose (200x40) ---
 update catalogs.sales
     isolation_mode: (remote: "OPEN", skipped: backend_default)
@@ -39,7 +39,7 @@ exit code: 0
 
 === Rename the volume as well: a rename is an update that changes the ID
 
->>> ptytest --svg -- [CLI] bundle plan
+>>> ptytest --svg -- [CLI] bundle plan <<'TAPE'
 --- snapshot: rename (200x40) ---
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)

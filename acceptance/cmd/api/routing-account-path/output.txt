@@ -1,6 +1,6 @@
 {}
 
->>> print_requests.py --get //api/2.0/accounts/abc-123/network-policies
+>>> print_requests.py --get //api/2.0/accounts/abc-123/network-policies | contains.py "!X-Databricks-Workspace-Id"
 {
   "headers": {
     "Authorization": [

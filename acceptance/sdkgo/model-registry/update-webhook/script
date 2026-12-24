@@ -1,6 +1,11 @@
-create_webhook
+create_model
+create_webhook --model-name forecast
 rm -f "$OUT_REQUESTS"
 
+trace musterr $CLI model-registry update-webhook --json "{
+    \"id\": \"$WEBHOOK_ID\",
+    \"events\": [\"REGISTERED_MODEL_CREATED\"]
+}"
 trace $CLI model-registry update-webhook "$WEBHOOK_ID" --status DISABLED
 trace $CLI model-registry update-webhook --json "{
     \"id\": \"$WEBHOOK_ID\",

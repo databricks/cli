@@ -1,7 +1,7 @@
 
->>> [CLI] model-registry delete-comment [UUID]
+>>> [CLI] model-registry delete-comment "[UUID]"
 
->>> musterr [CLI] model-registry delete-comment [UUID]
+>>> musterr [CLI] model-registry delete-comment "[UUID]"
 Error: Comment not found: [UUID]
 
 === Recorded requests

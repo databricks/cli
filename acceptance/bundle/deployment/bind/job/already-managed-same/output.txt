@@ -6,5 +6,7 @@ Created jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan
+>>> musterr [CLI] bundle deployment bind foo [FOO_ID] &> out.bind.txt
+
+>>> [CLI] bundle plan | contains.py "1 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

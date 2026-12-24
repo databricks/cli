@@ -1,5 +1,5 @@
 
->>> [CLI] model-registry create-transition-request forecast 1 Staging --comment Review
+>>> [CLI] model-registry create-transition-request forecast 1 Staging --comment "Review"
 {
   "request": {
     "comment": "Review",

@@ -42,5 +42,10 @@ Error: Model already exists: existing
 >>> musterr [CLI] model-registry get-model forecast
 Error: Model not found: forecast
 
->>> [CLI] model-registry get-model-version demand 1
+>>> [CLI] model-registry get-model-version demand 1 | jq '.model_version.name'
 "demand"
+
+>>> [CLI] model-registry list-webhooks | webhook_models
+[
+  "demand"
+]

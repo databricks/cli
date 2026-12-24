@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources.jobs.my_job.tasks
 [
   {
     "notebook_task": {

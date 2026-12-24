@@ -1,7 +1,7 @@
 
 >>> [CLI] model-registry set-model-tag forecast team sales
 
->>> [CLI] model-registry set-model-tag forecast team Retail analytics
+>>> [CLI] model-registry set-model-tag forecast team "Retail analytics"
 
 >>> musterr [CLI] model-registry set-model-tag missing team retail
 Error: Model not found: missing
@@ -37,7 +37,7 @@ Error: Model not found: missing
   }
 }
 
->>> [CLI] model-registry get-model forecast
+>>> [CLI] model-registry get-model forecast | jq '.registered_model_databricks.tags'
 [
   {
     "key": "team",

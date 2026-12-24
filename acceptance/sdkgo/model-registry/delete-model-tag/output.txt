@@ -24,7 +24,7 @@ Error: Model not found: missing
   }
 }
 
->>> [CLI] model-registry get-model forecast
+>>> [CLI] model-registry get-model forecast | jq '.registered_model_databricks.tags'
 [
   {
     "key": "region",
