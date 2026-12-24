@@ -1,4 +1,7 @@
 
+>>> [CLI] lakewatch list-parser-versions "parsers/[UUID]" --page-size 1 -o json \
+  &> out.list.[SDK].txt
+
 >>> musterr [CLI] lakewatch list-parser-versions parsers/missing
 Error: parsers/missing/versions does not exist.
 

@@ -1,0 +1,60 @@
+
+>>> [CLI] feature-store publish-table main.sales.orders --json "{
+  "publish_spec": {
+    "online_store": "sales",
+    "online_table_name": "main.sales.online_orders",
+    "publish_mode": "TRIGGERED",
+    "tags": {"team": "sales"}
+  }
+}"
+{
+  "online_table_name": "main.sales.online_orders",
+  "pipeline_id": "[UUID]"
+}
+
+=== republish to the same online table
+
+>>> [CLI] feature-store publish-table main.sales.orders --json "{
+  "publish_spec": {
+    "online_store": "sales",
+    "online_table_name": "main.sales.online_orders",
+    "publish_mode": "TRIGGERED",
+    "tags": {"team": "sales"}
+  }
+}"
+{
+  "online_table_name": "main.sales.online_orders",
+  "pipeline_id": "[UUID]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-store
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-store/tables/main.sales.orders/publish",
+  "body": {
+    "publish_spec": {
+      "online_store": "sales",
+      "online_table_name": "main.sales.online_orders",
+      "publish_mode": "TRIGGERED",
+      "tags": {
+        "team": "sales"
+      }
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-store/tables/main.sales.orders/publish",
+  "body": {
+    "publish_spec": {
+      "online_store": "sales",
+      "online_table_name": "main.sales.online_orders",
+      "publish_mode": "TRIGGERED",
+      "tags": {
+        "team": "sales"
+      }
+    }
+  }
+}

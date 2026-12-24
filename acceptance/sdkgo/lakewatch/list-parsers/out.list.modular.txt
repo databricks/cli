@@ -25,7 +25,7 @@
   }
 ]
 
->>> [CLI] lakewatch list-parsers main --filter parser_name = "app"
+>>> [CLI] lakewatch list-parsers main --filter 'parser_name = "app"'
 [
   {
     "catalog_name": "main",

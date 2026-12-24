@@ -1,5 +1,5 @@
 
->>> [CLI] account storage create --role-arn arn:aws:iam::123456789012:role/uc --json {"storage_configuration_name": "storage", "root_bucket_info": {"bucket_name": "bucket"}}
+>>> [CLI] account storage create --role-arn arn:aws:iam::123456789012:role/uc --json '{"storage_configuration_name": "storage", "root_bucket_info": {"bucket_name": "bucket"}}'
 {
   "account_id": "abc-123",
   "creation_time": 1600000000000,

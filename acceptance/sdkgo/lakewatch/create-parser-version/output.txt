@@ -1,5 +1,6 @@
 
->>> [CLI] lakewatch create-parser-version parsers/[UUID] fields: [action, user] --description Add user
+>>> [CLI] lakewatch create-parser-version "parsers/[UUID]" 'fields: [action, user]' \
+  --description "Add user"
 {
   "create_time": "[TIMESTAMP]",
   "description": "Add user",
@@ -8,7 +9,8 @@
   "version": 2
 }
 
->>> [CLI] lakewatch create-parser-version parsers/[UUID] --json {"spec": "fields: [action, user, time]", "description": "Add time"}
+>>> [CLI] lakewatch create-parser-version "parsers/[UUID]" \
+  --json '{"spec": "fields: [action, user, time]", "description": "Add time"}'
 {
   "create_time": "[TIMESTAMP]",
   "description": "Add time",
@@ -17,7 +19,7 @@
   "version": 3
 }
 
->>> musterr [CLI] lakewatch create-parser-version parsers/missing fields: [action]
+>>> musterr [CLI] lakewatch create-parser-version parsers/missing 'fields: [action]'
 Error: parsers/missing/versions does not exist.
 
 === Recorded requests

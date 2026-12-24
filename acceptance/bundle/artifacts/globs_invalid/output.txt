@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> musterr [CLI] bundle validate -o json | jq .artifacts
 Error: a[.txt: syntax error in pattern
   at artifacts.test.files[0].source
   in databricks.yml:7:17

@@ -1,5 +1,3 @@
-
->>> [CLI] lakewatch list-parser-versions parsers/[UUID] --page-size 1 -o json
 [
   {
     "create_time": "[TIMESTAMP]",

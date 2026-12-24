@@ -1,0 +1,13 @@
+# Plans and state files write resource keys unquoted, so a key with "." or "[" would read
+# back as a different path. Plan rejects such keys with an error naming the key.
+trace musterr $CLI bundle plan -t open_bracket
+trace musterr $CLI bundle plan -t brackets
+trace musterr $CLI bundle plan -t index
+trace musterr $CLI bundle plan -t dot
+
+# Permissions refer to their job as ${resources.jobs.<key>.id}. A reference cannot hold a
+# space, quotes, "]" or ",", so plan rejects the permissions of every key of
+# resource_key_special_chars except the non-ASCII one.
+for t in permissions_space permissions_quote permissions_dquote permissions_close_bracket permissions_comma; do
+  trace musterr $CLI bundle plan -t $t
+done

@@ -1,7 +1,7 @@
 
->>> [CLI] lakewatch delete-datasource datasources/[UUID]
+>>> [CLI] lakewatch delete-datasource "datasources/[UUID]"
 
->>> musterr [CLI] lakewatch delete-datasource datasources/[UUID]
+>>> musterr [CLI] lakewatch delete-datasource "datasources/[UUID]"
 Error: datasources/[UUID] does not exist.
 
 === Recorded requests

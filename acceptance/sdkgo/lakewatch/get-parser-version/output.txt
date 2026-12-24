@@ -1,5 +1,5 @@
 
->>> [CLI] lakewatch get-parser-version parsers/[UUID]/versions/1
+>>> [CLI] lakewatch get-parser-version "parsers/[UUID]/versions/1"
 {
   "create_time": "[TIMESTAMP]",
   "description": "Audit events",
@@ -9,7 +9,7 @@
   "version": 1
 }
 
->>> [CLI] lakewatch get-parser-version parsers/[UUID]/versions/latest
+>>> [CLI] lakewatch get-parser-version "parsers/[UUID]/versions/latest"
 {
   "create_time": "[TIMESTAMP]",
   "description": "Add user",
@@ -19,7 +19,7 @@
   "version": 2
 }
 
->>> musterr [CLI] lakewatch get-parser-version parsers/[UUID]/versions/3
+>>> musterr [CLI] lakewatch get-parser-version "parsers/[UUID]/versions/3"
 Error: parsers/[UUID]/versions/3 does not exist.
 
 === Recorded requests

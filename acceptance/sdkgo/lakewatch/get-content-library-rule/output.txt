@@ -1,5 +1,5 @@
 
->>> [CLI] lakewatch get-content-library-rule content-library/rules/[UUID]
+>>> [CLI] lakewatch get-content-library-rule "content-library/rules/[UUID]"
 {
   "content_resource_id": "[UUID]",
   "display_name": "Audit login",

@@ -1,0 +1,17 @@
+
+>>> [CLI] shares delete sales
+
+>>> musterr [CLI] shares delete sales
+Error: Share 'sales' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //shares
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/shares/sales"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/shares/sales"
+}

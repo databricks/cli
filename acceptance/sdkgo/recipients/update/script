@@ -1,0 +1,12 @@
+$CLI recipients create buyer TOKEN --comment "Sales team" > LOG.buyer
+rm -f "$OUT_REQUESTS"
+
+trace $CLI recipients update buyer --new-name partner
+trace $CLI recipients update partner --json '{
+  "comment": "Regional sales",
+  "ip_access_list": {"allowed_ip_addresses": ["192.0.2.0/24"]}
+}'
+trace musterr $CLI recipients update buyer --comment "Old name"
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/recipients

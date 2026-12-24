@@ -1,5 +1,8 @@
 envsubst < databricks.yml.tmpl > databricks.yml
-trap "trace '$CLI' bundle destroy --auto-approve || true" EXIT
+cleanup() {
+    trace $CLI bundle destroy --auto-approve || true
+}
+trap cleanup EXIT
 trace $CLI bundle deploy
 replace_ids.py
 trace $CLI bundle run jar_job

@@ -105,7 +105,18 @@ func searchIssues(req Request, body ml.SearchIssuesRequest) Response {
 			len(body.Statuses) > 0 && !slices.Contains(body.Statuses, issue.Status) ||
 			len(body.Severities) > 0 && !slices.Contains(body.Severities, issue.Severity)
 	})
+	statuses := []ml.IssueStatus{
+		ml.IssueStatusPending, ml.IssueStatusResolved, ml.IssueStatusRejected,
+	}
+	severities := []ml.IssueSeverity{
+		ml.IssueSeverityLow, ml.IssueSeverityMedium, ml.IssueSeverityHigh,
+	}
+	// listChildren returns copies in issue ID order. Keep that order for ties.
 	slices.SortStableFunc(issues, func(a, b ml.Issue) int {
+		// The API groups by status first in both directions (ml.IssueSortKey).
+		if a.Status != b.Status {
+			return slices.Index(statuses, a.Status) - slices.Index(statuses, b.Status)
+		}
 		if body.SortOrder != ml.SortOrderAscending {
 			a, b = b, a
 		}
@@ -117,17 +128,27 @@ func searchIssues(req Request, body ml.SearchIssuesRequest) Response {
 		case ml.IssueSortKeyLastSeenTime:
 			return a.LastSeenTime.AsTime().Compare(b.LastSeenTime.AsTime())
 		default:
-			order := []ml.IssueSeverity{
-				ml.IssueSeverityLow, ml.IssueSeverityMedium,
-				ml.IssueSeverityHigh,
-			}
-			return slices.Index(order, a.Severity) - slices.Index(order, b.Severity)
+			return cmp.Or(
+				slices.Index(severities, a.Severity)-slices.Index(severities, b.Severity),
+				a.LastSeenTime.AsTime().Compare(b.LastSeenTime.AsTime()),
+			)
 		}
 	})
 	size := min(cmp.Or(body.PageSize, 20), 100)
 	page, token, invalid := pageFromToken(issues, size, body.PageToken)
 	if invalid != nil {
 		return *invalid
+	}
+	if body.View != ml.IssueViewFull {
+		for i := range page {
+			page[i].Description = ""
+			// Decoding the create request puts Description in ForceSendFields.
+			// Leaving it there would send an empty string in BASIC results.
+			fields := page[i].ForceSendFields
+			if j := slices.Index(fields, "Description"); j >= 0 {
+				page[i].ForceSendFields = slices.Concat(fields[:j], fields[j+1:])
+			}
+		}
 	}
 	return Response{Body: ml.SearchIssuesResponse{
 		Issues: page, TotalSize: len(issues), NextPageToken: token,

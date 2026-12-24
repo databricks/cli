@@ -1,0 +1,11 @@
+$CLI apps create dashboard > LOG.create
+rm -f "$OUT_REQUESTS"
+
+trace $CLI apps update-app-thumbnail dashboard --json "$thumbnail"
+trace musterr $CLI apps update-app-thumbnail missing --json "$thumbnail"
+
+title "The app now has a thumbnail"
+$CLI apps get dashboard | jq '{thumbnail_url}'
+
+title "Recorded requests"
+trace print_requests.py --get //apps

@@ -1,7 +1,7 @@
 
->>> [CLI] lakewatch delete-rule rules/[UUID]
+>>> [CLI] lakewatch delete-rule "rules/[UUID]"
 
->>> musterr [CLI] lakewatch delete-rule rules/[UUID]
+>>> musterr [CLI] lakewatch delete-rule "rules/[UUID]"
 Error: rules/[UUID] does not exist.
 
 === Recorded requests

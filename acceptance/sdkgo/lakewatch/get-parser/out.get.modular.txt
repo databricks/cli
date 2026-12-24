@@ -1,5 +1,3 @@
-
->>> [CLI] lakewatch get-parser parsers/[UUID]
 {
   "catalog_name": "main",
   "create_time": "[TIMESTAMP]",

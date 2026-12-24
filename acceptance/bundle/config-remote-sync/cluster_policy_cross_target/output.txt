@@ -68,7 +68,7 @@ Updated jobs.policy_sync
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> [CLI] jobs get [POLICY_SYNC_ID_2] -o json
+>>> [CLI] jobs get "[POLICY_SYNC_ID_2]" -o json | jq '.settings.job_clusters[0].new_cluster.custom_tags'
 {
   "UserTag": "edited-in-ui",
   "owner": "bundle-author",

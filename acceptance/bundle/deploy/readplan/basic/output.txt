@@ -1,7 +1,7 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > tmp.plan_create.json
 
->>> print_requests.py --get //jobs
+>>> print_requests.py --get //jobs | nostamp | contains.py "!GET" "!POST"
 
 >>> [CLI] bundle deploy --plan tmp.plan_create.json
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
@@ -10,7 +10,7 @@ Created jobs.job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //jobs
+>>> print_requests.py --get //jobs | nostamp | contains.py "!GET" "POST"
 {
   "method": "POST",
   "path": "/api/2.2/jobs/create",
@@ -29,9 +29,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > tmp.plan_skip.json
 
->>> print_requests.py --get //jobs
+>>> print_requests.py --get //jobs | nostamp | contains.py "GET"
 {
   "method": "GET",
   "path": "/api/2.2/jobs/get",
@@ -45,7 +45,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --get //jobs
+>>> print_requests.py --get //jobs | nostamp | contains.py "!GET" "!POST"
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

@@ -1,4 +1,6 @@
 
+>>> [CLI] lakewatch get-parser "parsers/[UUID]" &> out.get.[SDK].txt
+
 >>> musterr [CLI] lakewatch get-parser parsers/missing
 Error: parsers/missing does not exist.
 

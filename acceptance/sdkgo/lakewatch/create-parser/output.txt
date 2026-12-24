@@ -1,5 +1,5 @@
 
->>> musterr [CLI] lakewatch create-parser main logs audit fields: [user]
+>>> musterr [CLI] lakewatch create-parser main logs audit 'fields: [user]'
 Error: audit already exists.
 
 === Recorded requests

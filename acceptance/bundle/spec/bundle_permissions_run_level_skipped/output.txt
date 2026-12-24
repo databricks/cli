@@ -1,5 +1,11 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '{
+  jobs: .resources.jobs.my_job.permissions,
+  pipelines: .resources.pipelines.my_pipeline.permissions,
+  experiments: .resources.experiments.my_experiment.permissions,
+  dashboards: .resources.dashboards.my_dashboard.permissions,
+  cluster_policies: .resources.cluster_policies.my_policy.permissions
+}'
 Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
 If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
 

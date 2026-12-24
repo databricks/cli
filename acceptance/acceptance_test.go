@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -259,80 +260,9 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	// Consistent behavior of locale-dependent tools, such as 'sort'
 	t.Setenv("LC_ALL", "C")
 
-	// Unset AI-agent detection env vars so the SDK's user-agent does not
-	// pick up the host's agent. Setting these to "" via test.toml is not
-	// enough: the SDK (since v0.132.0) treats empty values as a truthy
-	// signal because os.LookupEnv reports them as present.
-	// Keep this list in sync with listKnownAgents() in
-	// github.com/databricks/databricks-sdk-go/useragent/agent.go and
-	// listKnownMetaHarnesses() in useragent/meta_harness.go,
-	// plus the AGENT and AI_AGENT generic fallbacks and the CLI's own
-	// AIDEVKIT_HOME detection override.
-	for _, v := range []string{
-		"AGENT",
-		"AI_AGENT",
-		"AIDEVKIT_HOME",
-		"AMP_CURRENT_THREAD_ID",
-		"ANTIGRAVITY_AGENT",
-		"AUGMENT_AGENT",
-		"CLAUDECODE",
-		"CLINE_ACTIVE",
-		"CODEX_CI",
-		"COPILOT_CLI",
-		"CURSOR_AGENT",
-		"GEMINI_CLI",
-		"GOOSE_TERMINAL",
-		"KIRO",
-		"OMNIGENT",
-		"OPENCLAW_SHELL",
-		"OPENCODE",
-		"PI_CODING_AGENT",
-		"VSCODE_AGENT",
-		"WINDSURF_AGENT",
-	} {
-		os.Unsetenv(v) //nolint:usetesting // t.Setenv cannot unset
-	}
-
-	// Claude Code sets this in the commands it runs; it enables the native
-	// <claude-code-hint> line, so a host Claude Code session must not leak it.
-	os.Unsetenv("CLAUDE_CODE_CHILD_SESSION") //nolint:usetesting // t.Setenv cannot unset
-
-	// A host opt-out of the automatic installation of Databricks AI tools also
-	// silences the install hint for coding agents, which many tests print.
-	os.Unsetenv("DATABRICKS_AITOOLS_AUTO_INSTALL") //nolint:usetesting // t.Setenv cannot unset
-
-	// environments setup-local follows uv's UV_PROJECT_ENVIRONMENT, so a value
-	// from the host shell would move the venv the localenv tests expect.
-	os.Unsetenv("UV_PROJECT_ENVIRONMENT") //nolint:usetesting // t.Setenv cannot unset
-
-	// Agent skills set DATABRICKS_SKILLS_INVOKED (experimental skill tracking),
-	// so a host value would add skill/ pairs to recorded user agents.
-	os.Unsetenv("DATABRICKS_SKILLS_INVOKED") //nolint:usetesting // t.Setenv cannot unset
-
-	// A host DATABRICKS_CLI_DISABLE_AGENT_FEATURES would hide the expected hints.
-	os.Unsetenv("DATABRICKS_CLI_DISABLE_AGENT_FEATURES") //nolint:usetesting // t.Setenv cannot unset
-
-	// DATABRICKS_NOT_AN_AGENT hides the calling agent from the CLI. A host value would drop the nudges
-	// that the goldens expect, so the acceptance run starts without it.
-	os.Unsetenv("DATABRICKS_NOT_AN_AGENT") //nolint:usetesting // t.Setenv cannot unset
-
-	// DBR notebooks force color output, which the goldens assume is off.
-	for _, v := range []string{"CLICOLOR", "CLICOLOR_FORCE", "FORCE_COLOR"} {
-		os.Unsetenv(v) //nolint:usetesting // t.Setenv cannot unset
-	}
-
-	// The developer's terminal and the CI provider would change what commands
-	// print: termenv reads the color and terminal variables to pick a color
-	// profile, Bubble Tea reads WT_SESSION and TERM_PROGRAM, and the SDK's user
-	// agent and the agent hints read the CI providers (useragent/cicd.go). A test
-	// that needs one sets it in test.toml, or with ptytest --env.
-	for _, v := range []string{
-		"COLORTERM", "COLORFGBG", "NO_COLOR", "TERM_PROGRAM", "WT_SESSION",
-		"GOOGLE_CLOUD_SHELL", "ConEmuANSI", "ANSICON", "ANSICON_VER",
-		"CI", "GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "TRAVIS",
-		"BITBUCKET_BUILD_NUMBER", "PROJECT_ID", "BUILD_ID", "PROJECT_NUMBER", "LOCATION",
-		"CODEBUILD_BUILD_ARN", "TFC_RUN_ID",
-	} {
+	// The host's agent, terminal and CI variables would change what commands print; see
+	// internal.HostEnvVars.
+	for _, v := range internal.HostEnvVars {
 		os.Unsetenv(v) //nolint:usetesting // t.Setenv cannot unset
 	}
 
@@ -429,17 +359,10 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	if cloudEnv == "" {
 		internal.StartDefaultServer(t, LogRequests)
 		liteboxConfigured = internal.DMSLiteboxConfigured(t)
-		if os.Getenv("TEST_DEFAULT_WAREHOUSE_ID") == "" {
-			t.Setenv("TEST_DEFAULT_WAREHOUSE_ID", testserver.TestDefaultWarehouseId)
-		}
-		if os.Getenv("TEST_DEFAULT_CLUSTER_ID") == "" {
-			t.Setenv("TEST_DEFAULT_CLUSTER_ID", testserver.TestDefaultClusterId)
-		}
-		if os.Getenv("TEST_INSTANCE_POOL_ID") == "" {
-			t.Setenv("TEST_INSTANCE_POOL_ID", testserver.TestDefaultInstancePoolId)
-		}
-		if os.Getenv("TEST_SANDBOX_ID") == "" {
-			t.Setenv("TEST_SANDBOX_ID", testserver.TestDefaultSandboxId)
+		for name, id := range internal.LocalResourceIDs {
+			if os.Getenv(name) == "" {
+				t.Setenv(name, id)
+			}
 		}
 
 		// The fake workspace always uses this metastore. Tests opt in with add_repl
@@ -925,6 +848,22 @@ func runTest(t *testing.T,
 		t.Log("no fault runs: the test renders a terminal with ptytest")
 		return
 	}
+	runFaultRuns(t, config, clean, faultCount, runParallel, func(t *testing.T, fault *testserver.RequestFault) *internal.FaultRun {
+		// The fault runs' coverage goes to a throwaway directory: in the clean run's directory it
+		// would count the error paths of faults, and without one a CLI built with -cover warns
+		// "GOCOVERDIR not set" into the output.
+		faultCoverDir := ""
+		if coverDir != "" {
+			faultCoverDir = t.TempDir()
+		}
+		return runTestOnce(t, dir, variant, faultCoverDir, faultRepls.Clone(), config, customEnv, envFilters, sharedProxyURL, runCtx, fixtures, fault)
+	})
+}
+
+// runFaultRuns runs the fault runs of a test that passed its clean run, as subtests fault_1,
+// fault_2, ...: faultCount of them (-1 for all), drawn from the requests of clean. run runs the
+// test once with the fault and returns its request faults. TestAccept and TestInvariant share it.
+func runFaultRuns(t *testing.T, config internal.TestConfig, clean *internal.FaultRun, faultCount int, parallel bool, run func(t *testing.T, fault *testserver.RequestFault) *internal.FaultRun) {
 	faults, err := internal.DrawFaults(t, config, clean, faultCount)
 	if errors.Is(err, internal.ErrNoFaults) {
 		t.Log(err)
@@ -933,7 +872,7 @@ func runTest(t *testing.T,
 	require.NoError(t, err)
 	for i, fault := range faults {
 		t.Run(fmt.Sprintf("fault_%d", i+1), func(t *testing.T) {
-			if runParallel {
+			if parallel {
 				t.Parallel()
 			}
 			// With -fault, the only fault run is fault_1. Naming it leaves out the test dirs nested in
@@ -941,15 +880,8 @@ func runTest(t *testing.T,
 			rerun := t.Name()[:strings.LastIndex(t.Name(), "/")] + "/fault_1"
 			t.Logf("Failing %s #%d with %s. Rerun: go test ./acceptance -run %s -fault %s",
 				fault.Request, fault.Occurrence, fault.Kind, shellQuote(exactRunPattern(rerun)), shellQuote(internal.FormatFault(fault)))
-			// The fault runs' coverage goes to a throwaway directory: in the clean run's directory it
-			// would count the error paths of faults, and without one a CLI built with -cover warns
-			// "GOCOVERDIR not set" into the output.
-			faultCoverDir := ""
-			if coverDir != "" {
-				faultCoverDir = t.TempDir()
-			}
-			run := runTestOnce(t, dir, variant, faultCoverDir, faultRepls.Clone(), config, customEnv, envFilters, sharedProxyURL, runCtx, fixtures, &fault)
-			if !t.Failed() && run.Fired() == nil {
+			result := run(t, &fault)
+			if !t.Failed() && result.Fired() == nil {
 				// A rerun with -fault must reproduce the fault, or it passes without testing it.
 				if internal.FaultFlag != "" {
 					t.Error("The fault matched no request: -fault names no request of this test, or the test made other requests than in the run that printed it")
@@ -1297,7 +1229,11 @@ func runTestOnce(t *testing.T,
 	require.NoError(t, err)
 	defer out.Close()
 
-	skipReason, err := runWithLog(t, cmd, out, tailOutput, timeout)
+	skipReason, leaked, err := runWithLog(t, cmd, out, tailOutput, timeout)
+	if leaked {
+		// Whatever the script's exit code, also when the test expects it to fail.
+		t.Errorf("the script exited, but a process it started kept its output open for %s; stop background jobs before the script ends", scriptOutputWaitDelay)
+	}
 
 	if skipReason != "" {
 		t.Skip("Skipping based on output: " + skipReason)
@@ -1687,7 +1623,8 @@ func shouldShowDiff(pathNew, valueNew string) bool {
 // Returns combined script.prepare (root) + script.prepare (parent) + ... + script + ... + script.cleanup (parent) + ...
 // Note, cleanups are not executed if main script fails; that's not a huge issue, since it runs it temp dir.
 func readMergedScriptContents(t *testing.T, dir string) string {
-	scriptContents := testutil.ReadFile(t, filepath.Join(dir, EntryPointScript))
+	scriptPath := filepath.Join(dir, EntryPointScript)
+	scriptContents := rewriteTraceLines(t, scriptPath, testutil.ReadFile(t, scriptPath))
 
 	// Wrap script contents in a subshell such that changing the working
 	// directory only affects the main script and not cleanup.
@@ -1699,12 +1636,12 @@ func readMergedScriptContents(t *testing.T, dir string) string {
 	for {
 		x, ok := tryReading(t, filepath.Join(dir, CleanupScript))
 		if ok {
-			cleanups = append(cleanups, x)
+			cleanups = append(cleanups, rewriteTraceLines(t, filepath.Join(dir, CleanupScript), x))
 		}
 
 		x, ok = tryReading(t, filepath.Join(dir, PrepareScript))
 		if ok {
-			prepares = append(prepares, x)
+			prepares = append(prepares, rewriteTraceLines(t, filepath.Join(dir, PrepareScript), x))
 		}
 
 		if dir == "" || dir == "." {
@@ -1719,6 +1656,12 @@ func readMergedScriptContents(t *testing.T, dir string) string {
 	prepares = append(prepares, scriptContents)
 	prepares = append(prepares, cleanups...)
 	return strings.Join(prepares, "\n")
+}
+
+func rewriteTraceLines(t *testing.T, path, contents string) string {
+	rewritten, err := internal.RewriteTraceLines(filepath.ToSlash(path), contents)
+	require.NoError(t, err)
+	return rewritten
 }
 
 func getBuildDirRoot(cwd string) string {
@@ -1979,11 +1922,28 @@ func isTruePtr(value *bool) bool {
 	return value != nil && *value
 }
 
-func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout time.Duration) (string, error) {
+// runWithLog runs the script and copies its output to out. leaked is set when a process the
+// script started still held the output open scriptOutputWaitDelay after the script exited.
+func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout time.Duration) (skipReason string, leaked bool, err error) {
+	// The script writes to an OS pipe that the runner copies itself, rather than leaving the
+	// copy to exec: a process that the script leaves running can hold that pipe open (stdout,
+	// stderr or the trace headers' fd 9), and the runner must notice that and stop reading,
+	// whatever the script's exit code.
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		return "", false, err
+	}
 	r, w := io.Pipe()
-	cmd.Stdout = w
-	cmd.Stderr = w
-	processErrCh := make(chan error, 1)
+	copied := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(w, pr)
+		_ = pr.Close()
+		close(copied)
+	}()
+	cmd.Stdout = pw
+	cmd.Stderr = pw
+	processErrCh := make(chan error, 2)
+	var leakedOutput atomic.Bool
 
 	cmd.Cancel = func() error {
 		processErrCh <- fmt.Errorf("Test script killed due to a timeout (%s)", timeout)
@@ -1993,13 +1953,26 @@ func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout ti
 	}
 
 	start := time.Now()
-	err := cmd.Start()
+	err = cmd.Start()
+	// The script's copy is the only writer left; the reader sees the end once it closes.
+	_ = pw.Close()
 	if err != nil {
-		return "", err
+		_ = pr.Close()
+		_ = w.Close()
+		return "", false, err
 	}
 
 	go func() {
-		processErrCh <- cmd.Wait()
+		waitErr := cmd.Wait()
+		select {
+		case <-copied:
+		case <-time.After(scriptOutputWaitDelay):
+			leakedOutput.Store(true)
+			// Closing the read end stops the copy.
+			_ = pr.Close()
+			<-copied
+		}
+		processErrCh <- waitErr
 		_ = w.Close()
 	}()
 
@@ -2033,13 +2006,17 @@ func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout ti
 	}
 
 	mostRecentLine = strings.TrimRight(mostRecentLine, "\n")
-	skipReason := ""
 	if strings.HasPrefix(mostRecentLine, "SKIP_TEST") {
 		skipReason = mostRecentLine
 	}
 
-	return skipReason, <-processErrCh
+	err = <-processErrCh
+	return skipReason, leakedOutput.Load(), err
 }
+
+// scriptOutputWaitDelay is how long the runner reads a test's output after its script exits.
+// It is generous, so that only a process that is never stopped fails the test.
+var scriptOutputWaitDelay = 30 * time.Second
 
 func logWithDurationSince(t *testing.T, start time.Time, msg string) {
 	d := time.Since(start)

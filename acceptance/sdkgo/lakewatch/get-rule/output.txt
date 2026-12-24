@@ -1,5 +1,5 @@
 
->>> [CLI] lakewatch get-rule rules/[UUID][0]
+>>> [CLI] lakewatch get-rule "rules/[UUID][0]"
 {
   "batch": {
     "sql": {

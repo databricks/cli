@@ -1,11 +1,12 @@
 
->>> [CLI] experiments restore-experiment [ID]
+>>> [CLI] experiments restore-experiment "[ID]"
 
->>> [CLI] experiments get-experiment [ID]
-"active"
+>>> [CLI] experiments get-experiment "[ID]" |
+    gron.py | grep -F 'json.experiment.lifecycle_stage ='
+json.experiment.lifecycle_stage = "active";
 
->>> [CLI] experiments get-run [HEX_ID]
-"active"
+>>> [CLI] experiments get-run "[HEX_ID]" | run_stage
+json.run.info.lifecycle_stage = "active";
 
 === Recorded requests
 

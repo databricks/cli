@@ -1,5 +1,6 @@
 
->>> [CLI] domains create-domain sales --domain-id sales --draft --description Sales data
+>>> [CLI] domains create-domain sales --domain-id sales --draft \
+  --description "Sales data"
 {
   "create_time": "[TIMESTAMP]",
   "description": "Sales data",
@@ -10,13 +11,13 @@
   "update_time": "[TIMESTAMP]"
 }
 
->>> [CLI] domains create-domain --json {
+>>> [CLI] domains create-domain --json '{
   "tag_key": "orders",
   "parent_domain_id": "sales",
   "draft": false,
   "icon": {"name": "BASKET", "color": "#FF5733"},
   "business_owner_ids": [123, 456]
-}
+}'
 {
   "business_owner_ids": [
     123,

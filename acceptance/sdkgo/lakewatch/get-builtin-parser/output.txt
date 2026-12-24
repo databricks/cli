@@ -1,5 +1,5 @@
 
->>> [CLI] lakewatch get-builtin-parser builtin-parsers/[UUID]
+>>> [CLI] lakewatch get-builtin-parser "builtin-parsers/[UUID]"
 {
   "latest_version": 2,
   "name": "builtin-parsers/[UUID]",

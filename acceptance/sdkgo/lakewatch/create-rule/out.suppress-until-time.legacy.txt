@@ -1,5 +1,5 @@
 
->>> [CLI] lakewatch create-rule --json {
+>>> "[CLI] lakewatch create-rule --json {
   "catalog_name": "main",
   "schema_name": "security",
   "rule_name": "flag_time",
@@ -11,7 +11,7 @@
     "sql": {"query": "SELECT * FROM main.logs.flag_time WHERE failed"}
   },
   "output": {"summary": "Failed flag_time", "default_context": true}
-} --suppress-until-time 3030-01-02T03:04:05,5Z
+} --suppress-until-time 3030-01-02T03:04:05,5Z" 9>&2
 {
   "batch": {
     "sql": {
@@ -44,7 +44,7 @@
   "version": 1
 }
 
->>> [CLI] lakewatch create-rule --json {
+>>> "[CLI] lakewatch create-rule --json {
   "catalog_name": "main",
   "schema_name": "security",
   "rule_name": "json_time",
@@ -64,7 +64,7 @@
     "default_context": true
   },
   "suppress_until_time": "3030-01-02T03:04:05,5Z"
-}
+}" 9>&2
 {
   "batch": {
     "sql": {

@@ -22,4 +22,4 @@ until_time=3030-01-02T03:04:05,5Z
   if [ -f "$OUT_REQUESTS" ]; then
     trace print_requests.py //lakewatch
   fi
-} &> out.suppress-until-time.$DATABRICKS_CLI_GO_SDK.txt
+} &> out.suppress-until-time.$DATABRICKS_CLI_GO_SDK.txt 9>&2

@@ -1,5 +1,6 @@
 
->>> [CLI] lakewatch create-parser main logs audit fields: [action] --description Audit events
+>>> [CLI] lakewatch create-parser main logs audit 'fields: [action]' \
+    --description "Audit events"
 {
   "catalog_name": "main",
   "create_time": "[TIMESTAMP]",
@@ -13,12 +14,12 @@
   "spec": ""
 }
 
->>> [CLI] lakewatch create-parser --json {
+>>> [CLI] lakewatch create-parser --json '{
     "catalog_name": "main",
     "schema_name": "logs",
     "parser_name": "access",
     "spec": "fields: [path, user]"
-  }
+  }'
 {
   "catalog_name": "main",
   "create_time": "[TIMESTAMP]",

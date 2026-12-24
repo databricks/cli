@@ -1,16 +1,6 @@
 
->>> [CLI] lakewatch create-datasource --json {
-  "catalog_name": "main",
-  "schema_name": "logs",
-  "datasource_name": "audit",
-  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
-  "schedule": {"at_least_every": "15m"},
-  "autoloader": {
-    "location": "/Volumes/main/logs/events/audit",
-    "format": "AUTOLOADER_FORMAT_JSONL",
-    "raw_table": {"table_name": "audit_raw"}
-  }
-} --compute-mode DS_COMPUTE_STANDARD --description Audit logs
+>>> [CLI] lakewatch create-datasource --json "$(datasource_body audit)" \
+  --compute-mode DS_COMPUTE_STANDARD --description "Audit logs"
 {
   "autoloader": {
     "format": "AUTOLOADER_FORMAT_JSONL",
@@ -39,18 +29,7 @@
   "version": 1
 }
 
->>> musterr [CLI] lakewatch create-datasource --json {
-  "catalog_name": "main",
-  "schema_name": "logs",
-  "datasource_name": "audit",
-  "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
-  "schedule": {"at_least_every": "15m"},
-  "autoloader": {
-    "location": "/Volumes/main/logs/events/audit",
-    "format": "AUTOLOADER_FORMAT_JSONL",
-    "raw_table": {"table_name": "audit_raw"}
-  }
-}
+>>> musterr [CLI] lakewatch create-datasource --json "$(datasource_body audit)"
 Error: audit already exists.
 
 === Recorded requests

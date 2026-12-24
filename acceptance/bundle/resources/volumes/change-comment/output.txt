@@ -1,7 +1,7 @@
 
 === Initial summary for resource, before the deployment
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq .resources.volumes.volume1
 {
   "catalog_name": "main",
   "comment": "COMMENT1",
@@ -93,7 +93,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Verify updated deployment: should show new comment
 
->>> [CLI] volumes read main.myschema.myvolume
+>>> [CLI] volumes read main.myschema.myvolume | jq .comment
 "COMMENT2"
 
 >>> [CLI] bundle destroy --auto-approve

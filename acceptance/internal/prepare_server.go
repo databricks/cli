@@ -213,8 +213,7 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 	// use the default shared server.
 	if len(config.Server) == 0 && !recordRequests {
 		if faultRun != nil {
-			faultRun.attach(t, defaultServer.RequestFaults(token))
-			t.Cleanup(func() { defaultServer.RemoveRequestFaults(token) })
+			faultRun.AttachShared(t, defaultServer, token)
 		}
 		cfg := &sdkconfig.Config{
 			Host:  env.Get(t.Context(), "DATABRICKS_DEFAULT_HOST"),
@@ -251,8 +250,8 @@ type requestRecorder struct {
 	// entries holds what was written for requests still waiting for a response; nil unless
 	// failed attempts are dropped.
 	entries map[*testserver.Request]recordedEntry
-	// failed holds, per attempt key (see attemptKey), the entries answered with a transient error
-	// and not repeated yet.
+	// failed holds, per attempt key (see attemptKey), the entries answered with a transient error,
+	// or deletes rejected while the resource is busy (isBusyConflict), and not repeated yet.
 	failed map[string][]string
 	// createLookups maps the path of a resource that a create request answered with a transient
 	// error names (the request path plus one of its query values, e.g. /api/2.0/postgres/projects
@@ -378,7 +377,7 @@ func (r *requestRecorder) record(request *testserver.Request) {
 		}
 		dropped := r.dropEntries(entries)
 		if dropped[0] {
-			r.t.Logf("Dropped from out.requests.txt, repeated after a transient error: %s %s", request.Method, request.URL.Path)
+			r.t.Logf("Dropped from out.requests.txt, repeated after a transient error or a busy conflict: %s %s", request.Method, request.URL.Path)
 		}
 		for i, lookup := range lookups {
 			if dropped[i+1] {
@@ -440,9 +439,10 @@ func isTransientStatus(status int) bool {
 	return status == 0 || status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500
 }
 
-// noteResponse remembers a request answered with a transient error, so that if the CLI repeats
-// it, the failed attempt is dropped from out.requests.txt. A real workspace answers with such
-// errors now and then, so recording both attempts makes request goldens flaky. A request that is
+// noteResponse remembers a request answered with a transient error, or a delete rejected while
+// the resource is busy (see isBusyConflict), so that if the CLI repeats it, the failed attempt is
+// dropped from out.requests.txt. A real workspace answers with such errors now and
+// then, so recording both attempts makes request goldens flaky. A request that is
 // not repeated stays recorded. A request whose operation poll is answered with such an error
 // counts as failed too, since the CLI may then repeat the request rather than the poll.
 //
@@ -467,7 +467,7 @@ func (r *requestRecorder) noteResponse(request *testserver.Request, response *te
 	}
 	path := request.URL.Path
 	entry, attempt := recorded.text, recorded.key
-	failed := isTransientStatus(response.StatusCode)
+	failed := isTransientStatus(response.StatusCode) || isBusyConflict(request, response)
 	if r.onlyInjected {
 		failed = request.InjectedFault != ""
 	}
@@ -553,6 +553,23 @@ type recordedResource struct {
 		CurrentState  string `json:"current_state"`
 		DefaultBranch string `json:"default_branch"`
 	} `json:"status"`
+}
+
+// isBusyConflict reports a delete rejected with a 409 that the CLI answers by sending the same
+// delete again: ABORTED, such as the Postgres API's "Another operation on this project is
+// pending" right after a deploy, and an endpoint's "reconciliation still in progress"
+// (ResourcePostgresProject.DoDelete and ResourcePostgresEndpoint.DoDelete). The request changed
+// nothing. Other methods are not repeated after a 409, so their attempts stay recorded.
+func isBusyConflict(request *testserver.Request, response *testserver.EncodedResponse) bool {
+	if request.Method != http.MethodDelete || response.StatusCode != http.StatusConflict {
+		return false
+	}
+	var body struct {
+		ErrorCode string `json:"error_code"`
+		Message   string `json:"message"`
+	}
+	_ = json.Unmarshal(response.Body, &body)
+	return body.ErrorCode == "ABORTED" || strings.Contains(body.Message, "reconciliation")
 }
 
 // parseRecordedResource returns the zero value for a body that is not a JSON object.
@@ -670,6 +687,42 @@ func startLocalServer(t *testing.T,
 		}
 	}
 
+	registerServerStubs(t, s, stubs)
+
+	// The first handler registered for a given pattern wins, so default
+	// handlers registered last serve as fallbacks.
+	testserver.AddDefaultHandlers(s)
+	configureDMSLitebox(t, s)
+	return s.URL, s.HostURLs()
+}
+
+// NewDefaultInMemoryServer creates an in-memory testserver configured with stubs,
+// default handlers, and optional Litebox DMS routing.
+func NewDefaultInMemoryServer(t *testing.T, stubs []ServerStub, logRequests bool) *testserver.Server {
+	s := testserver.NewInMemory(t)
+	if logRequests {
+		s.ResponseCallback = logResponseCallback(t)
+	}
+	registerServerStubs(t, s, stubs)
+	testserver.AddDefaultHandlers(s)
+	configureDMSLitebox(t, s)
+	return s
+}
+
+// NewDefaultLoopbackServer creates a loopback HTTP testserver configured with stubs,
+// default handlers, and optional Litebox DMS routing.
+func NewDefaultLoopbackServer(t *testing.T, stubs []ServerStub, logRequests bool) *testserver.Server {
+	s := testserver.New(t)
+	if logRequests {
+		s.ResponseCallback = logResponseCallback(t)
+	}
+	registerServerStubs(t, s, stubs)
+	testserver.AddDefaultHandlers(s)
+	configureDMSLitebox(t, s)
+	return s
+}
+
+func registerServerStubs(t *testing.T, s *testserver.Server, stubs []ServerStub) {
 	for ind := range stubs {
 		// Later stubs take precedence over earlier ones (leaf configs override parent configs).
 		// The first handler registered for a given pattern wins, so we reverse the order.
@@ -699,12 +752,6 @@ func startLocalServer(t *testing.T,
 			return stub.Response
 		})
 	}
-
-	// The first handler registered for a given pattern wins, so default
-	// handlers registered last serve as fallbacks.
-	testserver.AddDefaultHandlers(s)
-	configureDMSLitebox(t, s)
-	return s.URL, s.HostURLs()
 }
 
 func startProxyServer(t *testing.T,

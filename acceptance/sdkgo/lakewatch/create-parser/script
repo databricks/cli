@@ -9,7 +9,7 @@
     "parser_name": "access",
     "spec": "fields: [path, user]"
   }'
-} &> out.create.$DATABRICKS_CLI_GO_SDK.txt
+} &> out.create.$DATABRICKS_CLI_GO_SDK.txt 9>&2
 
 trace musterr $CLI lakewatch create-parser main logs audit 'fields: [user]'
 

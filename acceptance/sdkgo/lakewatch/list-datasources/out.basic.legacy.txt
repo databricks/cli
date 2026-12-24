@@ -1,5 +1,3 @@
-
->>> [CLI] lakewatch list-datasources main --schema-name logs --page-size 1 --view DATASOURCE_VIEW_BASIC -o json
 [
   {
     "catalog_name": "main",

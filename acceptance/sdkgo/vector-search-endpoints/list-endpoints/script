@@ -1,0 +1,4 @@
+trace $CLI vector-search-endpoints list-endpoints -o json
+
+title "Recorded requests"
+trace print_requests.py --get //vector-search/endpoints

@@ -23,8 +23,8 @@ trace $CLI bundle plan --select 'p*.*'
 trace $CLI bundle plan --select 'etl_*,report' --select 'pipelines.in*'
 
 # Patterns that match nothing are rejected.
-musterr trace $CLI bundle plan --select 'jobs.etl_*x'
-musterr trace $CLI bundle plan --select 'x*'
+trace musterr $CLI bundle plan --select 'jobs.etl_*x'
+trace musterr $CLI bundle plan --select 'x*'
 
 title "bundle deploy --select 'etl_*'"
 trace $CLI bundle deploy --select 'etl_*'

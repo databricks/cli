@@ -1,5 +1,5 @@
 
->>> [CLI] lakewatch get-builtin-parser-version builtin-parsers/[UUID]/versions/1
+>>> [CLI] lakewatch get-builtin-parser-version "builtin-parsers/[UUID]/versions/1"
 {
   "description": "Parse audit events.",
   "name": "builtin-parsers/[UUID]/versions/1",
@@ -14,7 +14,7 @@
   "version": 1
 }
 
->>> [CLI] lakewatch get-builtin-parser-version builtin-parsers/[UUID]/versions/latest
+>>> [CLI] lakewatch get-builtin-parser-version "builtin-parsers/[UUID]/versions/latest"
 {
   "description": "Include the event principal.",
   "name": "builtin-parsers/[UUID]/versions/2",
@@ -29,7 +29,7 @@
   "version": 2
 }
 
->>> musterr [CLI] lakewatch get-builtin-parser-version builtin-parsers/[UUID]/versions/99
+>>> musterr [CLI] lakewatch get-builtin-parser-version "builtin-parsers/[UUID]/versions/99"
 Error: builtin-parsers/[UUID]/versions/99 does not exist.
 
 === Recorded requests
