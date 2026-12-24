@@ -157,3 +157,14 @@ EnvMatrixExclude.dms_history_lost = [
   "SUBTEST=deploy/wal-remove",
   "SUBTEST=deploy/write-bundle-deployments-versions-operations*",
 ]
+
+# Skipped for speed, not a known gap. The deploy of job_run waits for the run, so repeating it at
+# every cut is slow. The rule drops the cuts after the deploy's own events (file uploads, the lock,
+# the WAL header, state and history writes), which the other configs cover. It keeps the cuts after
+# the events of its nodes. A cut is named after the event before it, so the rule also drops the
+# cut between a deploy event and a node's first event. A crash there leaves the node untouched,
+# which the other configs cover too.
+EnvMatrixExclude.slow_deploy_cuts_job_run = [
+  "INPUT_CONFIG=job_run.yml.tmpl",
+  "SUBTEST=deploy/*",
+]
