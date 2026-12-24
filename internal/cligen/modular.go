@@ -84,6 +84,7 @@ var modularGroups = map[string]bool{
 	"users-v2":                                    true,
 	"vector-search-endpoints":                     true,
 	"vector-search-indexes":                       true,
+	"volumes":                                     true,
 	"workspace-settings-v2":                       true,
 }
 

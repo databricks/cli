@@ -1,5 +1,3 @@
-
->>> [CLI] notification-destinations get nulls -o json
 {
   "config": {
     "generic_webhook": {

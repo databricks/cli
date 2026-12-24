@@ -34,7 +34,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Only a source file changed: the app is deployed once more
 
->>> update_file.py app/app.py version one version two
+>>> update_file.py app/app.py "version one" "version two"
 
 >>> [CLI] apps deploy --skip-validation
 Deploying project...
@@ -92,7 +92,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> update_file.py databricks.yml name: myapp name: myapp-nowait
+>>> update_file.py databricks.yml "name: myapp" "name: myapp-nowait"
 
 >>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 [CLI] apps deploy --skip-validation
 Deploying project...

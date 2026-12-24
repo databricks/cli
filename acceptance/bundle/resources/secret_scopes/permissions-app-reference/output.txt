@@ -20,7 +20,7 @@ app service principal: [APP_SP_CLIENT_ID]
   }
 }
 
->>> [CLI] secrets list-acls appsecrets-[UNIQUE_NAME]
+>>> [CLI] secrets list-acls appsecrets-[UNIQUE_NAME] | jq -c '.[]' | sort
 {"permission":"MANAGE","principal":"[USERNAME]"}
 {"permission":"READ","principal":"[APP_SP_CLIENT_ID]"}
 
