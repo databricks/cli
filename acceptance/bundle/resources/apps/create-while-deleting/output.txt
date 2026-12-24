@@ -27,18 +27,13 @@ create apps.mykey
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> musterr [CLI] bundle deploy
+>>> [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Error: cannot create resources.apps.mykey: Failed to create app test-app-create-while-deleting. An app with the same name already exists. (409 ALREADY_EXISTS)
-
-Endpoint: POST [DATABRICKS_URL]/api/2.0/apps?no_compute=true
-HTTP Status: 409 Conflict
-API error_code: ALREADY_EXISTS
-API message: Failed to create app test-app-create-while-deleting. An app with the same name already exists.
-
+Warn: deploying resources.apps.mykey: app test-app-create-while-deleting is being deleted: retrying after it is gone (waiting up to 20m0s)
+Created apps.mykey
 Files: 2 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py --get //apps
 {
@@ -51,4 +46,23 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
     "description": "my app",
     "name": "test-app-create-while-deleting"
   }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/test-app-create-while-deleting"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/apps",
+  "q": {
+    "no_compute": "true"
+  },
+  "body": {
+    "description": "my app",
+    "name": "test-app-create-while-deleting"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/test-app-create-while-deleting"
 }
