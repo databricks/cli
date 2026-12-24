@@ -2,10 +2,10 @@
 >>> [CLI] experiments restore-experiment [ID]
 
 >>> [CLI] experiments get-experiment [ID]
-"active"
+json.experiment.lifecycle_stage = "active";
 
 >>> [CLI] experiments get-run [HEX_ID]
-"active"
+json.run.info.lifecycle_stage = "active";
 
 === Recorded requests
 

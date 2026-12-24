@@ -204,8 +204,10 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 }
 
 // CalculatePlan computes the deployment plan by comparing local config against remote state.
+// A non-empty selected (--select) narrows the plan with [deployplan.Plan.FilterToSelected],
+// before the remote reads when that cannot change the result (see filterBeforeReads).
 // StateDB must already be open for read before calling this function.
-func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root) (*deployplan.Plan, error) {
+func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, selected []string) (*deployplan.Plan, error) {
 	b.StateDB.AssertOpenedForRead()
 
 	err := b.init(client)
@@ -229,6 +231,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		return nil, err
 	}
 
+	// The whole bundle is checked for invalid dependencies and cycles, with or without --select.
 	g, err := makeGraph(plan)
 	if err != nil {
 		return nil, err
@@ -237,6 +240,20 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	err = g.DetectCycle()
 	if err != nil {
 		return nil, err
+	}
+
+	filterEarly := false
+	if len(selected) > 0 {
+		filterEarly, err = b.filterBeforeReads(ctx, plan, selected)
+		if err != nil {
+			return nil, err
+		}
+		if filterEarly {
+			g, err = makeGraph(plan)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	b.ClusterPolicies = clusterpolicy.NewLoader(client.ClusterPolicies)
@@ -599,6 +616,12 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		return nil, err
 	}
 
+	if len(selected) > 0 && !filterEarly {
+		if err := plan.FilterToSelected(ctx, selected); err != nil {
+			return nil, err
+		}
+	}
+
 	for _, entry := range plan.Plan {
 		if entry.Action == deployplan.Skip {
 			entry.NewState = nil
@@ -616,6 +639,53 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	}
 
 	return plan, nil
+}
+
+// filterBeforeReads narrows plan to the --select closure before any resource is read, so that
+// only the selection is read, and reports whether it did. The closure FilterToSelected follows
+// depends only on DependsOn and on which entries are deletions, both set by makePlan. The one
+// edge planning adds later is addParentMoves', from a recreated resource to the parent its state
+// records, when that parent is renamed in this plan. A resource that can get that edge and whose
+// state records a parent outside the closure (it moved to another parent since the last deploy)
+// makes the whole bundle planned and filtered afterwards, as without this optimization.
+func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deployplan.Plan, selected []string) (bool, error) {
+	filtered := &deployplan.Plan{Plan: maps.Clone(plan.Plan)}
+	if err := filtered.FilterToSelected(ctx, selected); err != nil {
+		return false, err
+	}
+	for key, entry := range filtered.Plan {
+		if entry.Action == deployplan.Delete {
+			continue
+		}
+		adapter, err := b.getAdapterForKey(key)
+		if err != nil {
+			return false, err
+		}
+		// Only these can follow a parent's rename (see addParentMoves).
+		if !adapter.HasIDFromState() {
+			continue
+		}
+		dbentry, ok := b.StateDB.GetResourceEntry(key)
+		if !ok {
+			continue
+		}
+		for _, dep := range dbentry.DependsOn {
+			if _, _, pure, _ := pureRefTarget(dep.Label); !pure {
+				continue
+			}
+			if _, inFiltered := filtered.Plan[dep.Node]; !inFiltered {
+				return false, nil
+			}
+		}
+	}
+	// FilterToSelected keeps a live dependent of a selected deletion without its own
+	// dependencies, which makeGraph would reject; such a plan fails this check anyway.
+	if err := filtered.CheckReferencesToDeleted(); err != nil {
+		return false, err
+	}
+	plan.Plan = filtered.Plan
+	plan.NotSelected = filtered.NotSelected
+	return true, nil
 }
 
 // skipDeploymentIDAttach skips setting deployment.deployment_id on a job or pipeline whose remote
@@ -1364,11 +1434,12 @@ func canFollowParentRename(adapter *dresources.Adapter) bool {
 	return adapter.HasDoUpdateWithID() && adapter.HasIDFromState()
 }
 
-// shouldSkipNormalized skips a change that is a false diff caused by UC API
-// normalization: the API strips trailing slashes from storage URLs
-// (normalize_slash). The direct engine saves local config to state, so without
-// this the next plan sees the original value against the normalized remote value
-// and triggers a spurious recreate/update.
+// shouldSkipNormalized skips a change that is a false diff caused by backend
+// normalization: the UC API strips trailing slashes from storage URLs
+// (normalize_slash), and some fields are stored in a canonical case such as
+// upper-case enums (normalize_case). The direct engine saves local config to
+// state, so without this the next plan sees the original value against the
+// normalized remote value and triggers a spurious recreate/update.
 func shouldSkipNormalized(cfg *dresources.ResourceLifecycleConfig, path *structpath.PathNode, ch *deployplan.ChangeDesc) (string, bool) {
 	if cfg == nil {
 		return "", false
@@ -1378,7 +1449,17 @@ func shouldSkipNormalized(cfg *dresources.ResourceLifecycleConfig, path *structp
 	if !newOk || !remoteOk {
 		return "", false
 	}
-	if reason, ok := findMatchingRule(path, cfg.NormalizeSlash); ok && strings.TrimRight(newStr, "/") == strings.TrimRight(remoteStr, "/") {
+	// normalize_slash strips trailing slashes and normalize_case folds letter case. A field
+	// under both rules is normalized on both axes, so trim first and then fold: a value
+	// differing by slash and case at once still converges.
+	newVal, remoteVal := newStr, remoteStr
+	if reason, ok := findMatchingRule(path, cfg.NormalizeSlash); ok {
+		newVal, remoteVal = strings.TrimRight(newVal, "/"), strings.TrimRight(remoteVal, "/")
+		if newVal == remoteVal {
+			return reason, true
+		}
+	}
+	if reason, ok := findMatchingRule(path, cfg.NormalizeCase); ok && strings.EqualFold(newVal, remoteVal) {
 		return reason, true
 	}
 	return "", false

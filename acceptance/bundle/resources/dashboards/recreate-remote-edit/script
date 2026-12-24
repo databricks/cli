@@ -8,9 +8,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Replaces the content of dashboard $1 outside the bundle, like an edit in the UI.
+# Replaces the content of dashboard $1 outside the bundle, like an edit in the UI, and waits
+# until a read returns the edit: the first read after an update can return the old content.
 edit_remotely() {
     $CLI lakeview update "$1" --serialized-dashboard '{"pages":[{"name":"ui","displayName":"Edited in the UI"}]}' --warehouse-id "$TEST_DEFAULT_WAREHOUSE_ID" > LOG.remote-update
+    retry --until "Edited in the UI" $CLI lakeview get "$1" >> LOG.remote-update
 }
 
 dashboard_fields() {

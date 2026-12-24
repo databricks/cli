@@ -10,7 +10,7 @@
 }
 
 >>> [CLI] experiments get-run [HEX_ID]
-"active"
+json.run.info.lifecycle_stage = "active";
 
 === Recorded requests
 

@@ -4,7 +4,7 @@ $CLI experiments set-tag team ranking --run-id "$RUN"
 rm -f "$OUT_REQUESTS"
 
 trace $CLI experiments delete-tag "$RUN" stage
-trace $CLI experiments get-run "$RUN" | jq .run.data.tags
+trace $CLI experiments get-run "$RUN" | run_data_fields tags
 trace musterr $CLI experiments delete-tag "$RUN" stage
 
 title "Recorded requests"

@@ -1,0 +1,8 @@
+
+>>> [CLI] notification-destinations list -o json
+[
+  {
+    "destination_type": "EMAIL",
+    "id": "b"
+  }
+]
