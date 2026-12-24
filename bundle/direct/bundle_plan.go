@@ -645,6 +645,53 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	return plan, nil
 }
 
+// filterBeforeReads narrows plan to the --select closure before any resource is read, so that
+// only the selection is read, and reports whether it did. The closure FilterToSelected follows
+// depends only on DependsOn and on which entries are deletions, both set by makePlan. The one
+// edge planning adds later is addParentMoves', from a recreated resource to the parent its state
+// records, when that parent is renamed in this plan. A resource that can get that edge and whose
+// state records a parent outside the closure (it moved to another parent since the last deploy)
+// makes the whole bundle planned and filtered afterwards, as without this optimization.
+func (b *DeploymentBundle) filterBeforeReads(ctx context.Context, plan *deployplan.Plan, selected []string) (bool, error) {
+	filtered := &deployplan.Plan{Plan: maps.Clone(plan.Plan)}
+	if err := filtered.FilterToSelected(ctx, selected); err != nil {
+		return false, err
+	}
+	for key, entry := range filtered.Plan {
+		if entry.Action == deployplan.Delete {
+			continue
+		}
+		adapter, err := b.getAdapterForKey(key)
+		if err != nil {
+			return false, err
+		}
+		// Only these can follow a parent's rename (see addParentMoves).
+		if !adapter.HasIDFromState() {
+			continue
+		}
+		dbentry, ok := b.StateDB.GetResourceEntry(key)
+		if !ok {
+			continue
+		}
+		for _, dep := range dbentry.DependsOn {
+			if _, _, pure, _ := pureRefTarget(dep.Label); !pure {
+				continue
+			}
+			if _, inFiltered := filtered.Plan[dep.Node]; !inFiltered {
+				return false, nil
+			}
+		}
+	}
+	// FilterToSelected keeps a live dependent of a selected deletion without its own
+	// dependencies, which makeGraph would reject; such a plan fails this check anyway.
+	if err := filtered.CheckReferencesToDeleted(); err != nil {
+		return false, err
+	}
+	plan.Plan = filtered.Plan
+	plan.NotSelected = filtered.NotSelected
+	return true, nil
+}
+
 // skipDeploymentIDAttach skips setting deployment.deployment_id on a job or pipeline whose remote
 // has none, for a deployment that records history only because the workspace is enrolled by
 // default. Recording then starts without any change to the bundle, and the first deploy has no
