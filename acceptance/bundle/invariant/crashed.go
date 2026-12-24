@@ -43,34 +43,34 @@ import (
 // lock, file sync, state uploads, the WAL's creation, header and removal, the changes of
 // .databricks as local-files-N) are deploy/<event>, and the first cut is deploy/start. EnvMatrixExclude names subtests as SUBTEST=<pattern>.
 func CrashedCreate(v Variant) {
-	runCrashTimeline(v, nil)
+	runCrashed(v, nil)
 }
 
-// CrashTimelineUpdate is the crash_timeline_update suite: CrashTimeline for a deploy that updates.
+// CrashedUpdate is the crashed_update suite: CrashedCreate for a deploy that updates.
 // It first deploys the config, then crashes the deploy of the config without its fields tagged
 // "# CAN_REMOVE" (StripCanRemoveLines), at every cut of that deploy. A config that tags no field
 // has no update to make, and the suite skips it.
-func CrashTimelineUpdate(v Variant) {
+func CrashedUpdate(v Variant) {
 	if !strings.Contains(readConfig(v), "# CAN_REMOVE") {
 		v.T().Skip("the config tags no field # CAN_REMOVE")
 	}
-	runCrashTimeline(v, StripCanRemoveLines)
+	runCrashed(v, StripCanRemoveLines)
 }
 
-// CrashTimelineDelete is the crash_timeline_delete suite: CrashTimeline for a deploy that deletes.
+// CrashedDelete is the crashed_delete suite: CrashedCreate for a deploy that deletes.
 // It first deploys the config, then crashes the deploy of a config without resources, at every
 // cut of that deploy.
-func CrashTimelineDelete(v Variant) {
-	runCrashTimeline(v, func(string) string {
+func CrashedDelete(v Variant) {
+	runCrashed(v, func(string) string {
 		// Every config names its bundle test-bundle-$UNIQUE_NAME.
 		return fmt.Sprintf("bundle:\n  name: test-bundle-%s\n\nresources: {}\n", v.UniqueName())
 	})
 }
 
-// runCrashTimeline runs the crash_timeline suites. With second nil, the crashed deploy is the
+// runCrashed runs the crashed suites. With second nil, the crashed deploy is the
 // first one. Otherwise the config is deployed first, and the crashed deploy is of second(config):
 // every cut replays all the requests of the first deploy, and starts from its local files.
-func runCrashTimeline(v Variant, second func(config string) string) {
+func runCrashed(v Variant, second func(config string) string) {
 	t := v.T()
 	if !v.InProcess() {
 		t.Skip("the crashed suites need the in-process CLI: its WAL and fake servers are in memory")
