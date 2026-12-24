@@ -1,1 +1,1 @@
-* `bundle validate`, `bundle plan` and `bundle deploy` now report a `${resources...}` reference to a resource that is not in the configuration, or was removed from it and is planned for deletion, before uploading any files, with the location of the reference.
+* `bundle validate`, `bundle plan` and `bundle deploy` now report a `${resources...}` reference to a resource that is not in the configuration, or was removed from it and is planned for deletion, before uploading any files, with the location of the reference. ([#9433](https://github.com/databricks/cli/pull/9433))
