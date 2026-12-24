@@ -12,10 +12,10 @@ bitmap '!telemetry.yaml_number_in_other_string' '!telemetry.yaml_number_trailing
 
 title "scope_name: a resource ID written with a leading zero"
 trace $CLI bundle deploy -t scope_name
-bitmap telemetry.yaml_number_in_resource_id telemetry.yaml_number_leading_zero '!telemetry.yaml_number_via_variable'
+bitmap telemetry.yaml_number_in_resource_id telemetry.yaml_number_leading_zero '!telemetry.yaml_number_via_reference'
 
 title "policy_variable: a reference to another object, through a variable"
 trace $CLI bundle deploy -t policy_variable
-bitmap telemetry.yaml_number_in_external_id telemetry.yaml_number_via_variable telemetry.yaml_number_leading_zero '!telemetry.yaml_number_in_resource_id'
+bitmap telemetry.yaml_number_in_external_id telemetry.yaml_number_via_reference telemetry.yaml_number_leading_zero '!telemetry.yaml_number_in_resource_id'
 
 rm -f "$OUT_REQUESTS"

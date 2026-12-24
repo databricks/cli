@@ -189,7 +189,7 @@ type Telemetry struct {
 
 	// Whether such a number reached a string field through a reference: to a variable, the
 	// bundle name or another resource's field.
-	YAMLNumberViaVariable bool
+	YAMLNumberViaReference bool
 
 	// How such numbers are written: with a leading zero (007), with a trailing zero after
 	// the decimal point (3.10), or otherwise (1e3, 0x1F, 1_000, +12, .5).

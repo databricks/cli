@@ -1,4 +1,4 @@
-package mutator
+package resourcemutator
 
 import (
 	"context"
@@ -77,139 +77,155 @@ func (*recordNumberTextTelemetry) Apply(_ context.Context, b *bundle.Bundle) dia
 	if len(byLocation) == 0 {
 		return nil
 	}
-	root := b.Config.Value()
-
-	// recorded returns the number v is, if it is one of the recorded numbers: it has its location.
-	// A value a target, a file or --var set instead has another location, or none.
-	recorded := func(v dyn.Value) (config.NumberText, bool) {
-		n, ok := byLocation[v.Location()]
-		return n, ok
+	// Merge the lists keyed by name, such as tasks by task_key, as a later mutator does: a
+	// target's task replaces the fields of the root's task with the same key.
+	root, err := MergeKeyedLists(b.Config.Value())
+	if err != nil {
+		return diag.FromErr(err)
 	}
 
-	// numbersOf returns the recorded numbers in the value a reference selects, each with its path
-	// inside that value: var.x and var.versions[1] select in the variable's value (set from its
-	// default, a target, the overrides file or --var), other references such as
-	// variables.x.default, bundle.name or resources.jobs.j.name select in the configuration.
-	numbersOf := func(reference string) []numberAt {
-		path := reference
-		if rest, ok := strings.CutPrefix(reference, "var."); ok {
-			name, sub := splitVariableReference(rest)
-			path = "variables." + name + ".value" + sub
-		}
-		p, err := dyn.NewPathFromString(path)
-		if err != nil {
-			return nil
-		}
-		base, err := dyn.GetByPath(root, p)
-		if err != nil {
-			return nil
-		}
-		var out []numberAt
-		_, _ = dyn.Walk(base, func(sub dyn.Path, v dyn.Value) (dyn.Value, error) {
-			if n, ok := recorded(v); ok {
-				out = append(out, numberAt{n: n, path: slices.Clone(sub)})
-			}
-			return v, nil
-		})
-		return out
+	r := &numberTextRecorder{byLocation: byLocation, root: root, telemetry: &b.Telemetry, groups: map[numberTextGroup]bool{}}
+	_, _ = dyn.Walk(root, r.visit)
+
+	b.Telemetry.YAMLNumberInDeploymentPath = r.groups[numberTextDeploymentPath]
+	b.Telemetry.YAMLNumberInResourceID = r.groups[numberTextResourceID]
+	b.Telemetry.YAMLNumberInRecreateField = r.groups[numberTextRecreateField]
+	b.Telemetry.YAMLNumberInRenameField = r.groups[numberTextRenameField]
+	b.Telemetry.YAMLNumberInJobRunTrigger = r.groups[numberTextJobRunTrigger]
+	b.Telemetry.YAMLNumberInExternalID = r.groups[numberTextExternalID]
+	b.Telemetry.YAMLNumberInOtherString = r.groups[numberTextOtherString]
+	return nil
+}
+
+// numberTextRecorder walks the merged configuration and records where the recorded numbers land.
+type numberTextRecorder struct {
+	byLocation map[diag.Location]config.NumberText
+	root       dyn.Value
+	telemetry  *bundle.Telemetry
+	groups     map[numberTextGroup]bool
+}
+
+// recorded returns the number v is, if it is one of the recorded numbers: it has its location.
+// A value a target, a file or --var set instead has another location, or none.
+func (r *numberTextRecorder) recorded(v dyn.Value) (config.NumberText, bool) {
+	n, ok := r.byLocation[v.Location()]
+	return n, ok
+}
+
+// numbersOf returns the recorded numbers in the value a reference selects, each with its path
+// inside that value: var.x and var.versions[1] select in the variable's value (set from its
+// default, a target, the overrides file or --var), other references such as
+// variables.x.default, bundle.name or resources.jobs.j.name select in the configuration.
+func (r *numberTextRecorder) numbersOf(reference string) []numberAt {
+	path := reference
+	if rest, ok := strings.CutPrefix(reference, "var."); ok {
+		name, sub := splitVariableReference(rest)
+		path = "variables." + name + ".value" + sub
 	}
-
-	groups := map[numberTextGroup]bool{}
-	record := func(path dyn.Path, ns []config.NumberText) {
-		if len(ns) == 0 {
-			return
-		}
-		groups[classifyNumberTextPath(path, isMapKey(path))] = true
-		for _, n := range ns {
-			switch {
-			case hasLeadingZero(n.Text):
-				b.Telemetry.YAMLNumberLeadingZero = true
-			case hasTrailingZero(n.Text):
-				b.Telemetry.YAMLNumberTrailingZero = true
-			default:
-				b.Telemetry.YAMLNumberOtherSpelling = true
-			}
-		}
+	p, err := dyn.NewPathFromString(path)
+	if err != nil {
+		return nil
 	}
-
-	recordWholeReference := func(path dyn.Path, s string) {
-		if !dynvar.IsPureVariableReference(s) {
-			return
-		}
-		ref, ok := dynvar.NewRef(dyn.V(s))
-		if !ok {
-			return
-		}
-		for _, r := range ref.References() {
-			for _, at := range numbersOf(r) {
-				dest := append(slices.Clone(path), at.path...)
-				if isStringDestination(dest) && at.n.FieldText() != at.n.Text {
-					b.Telemetry.YAMLNumberViaVariable = true
-					record(dest, []config.NumberText{at.n})
-				}
-			}
-		}
+	base, err := dyn.GetByPath(r.root, p)
+	if err != nil {
+		return nil
 	}
-
-	_, _ = dyn.Walk(root, func(path dyn.Path, v dyn.Value) (dyn.Value, error) {
-		if len(path) == 1 && slices.Contains([]string{"targets", "environments", "variables"}, path[0].Key()) {
-			// Merged into the configuration already, or read through references.
-			return v, dyn.ErrSkip
-		}
-
-		// A job_run trigger value is stored as the text of its numbers, whatever its type.
-		trigger := isJobRunTrigger(path)
-		s, isString := v.AsString()
-		if !trigger && (!isString || !isStringDestination(path)) {
-			if isString {
-				// A whole reference in a map, list or struct field puts the numbers it selects
-				// into the string fields below it.
-				recordWholeReference(path, s)
-			}
-			return v, nil
-		}
-
-		// The number written in the field: sent as formatted for a string field.
-		if n, ok := recorded(v); ok {
-			if n.FieldText() != n.Text {
-				record(path, []config.NumberText{n})
-			}
-			return v, nil
-		}
-		if !isString {
-			return v, nil
-		}
-
-		// A reference in the field: a whole reference is sent as formatted for a string field,
-		// one inside a longer string as interpolated.
-		ref, ok := dynvar.NewRef(v)
-		if !ok {
-			return v, nil
-		}
-		pure := dynvar.IsPureVariableReference(s)
-		var used []config.NumberText
-		for _, r := range ref.References() {
-			for _, at := range numbersOf(r) {
-				if (pure && at.n.FieldText() != at.n.Text) || (!pure && at.n.InterpolatedText() != at.n.Text) {
-					used = append(used, at.n)
-				}
-			}
-		}
-		if len(used) > 0 {
-			b.Telemetry.YAMLNumberViaVariable = true
-			record(path, used)
+	var out []numberAt
+	_, _ = dyn.Walk(base, func(sub dyn.Path, v dyn.Value) (dyn.Value, error) {
+		if n, ok := r.recorded(v); ok {
+			out = append(out, numberAt{n: n, path: slices.Clone(sub)})
 		}
 		return v, nil
 	})
+	return out
+}
 
-	b.Telemetry.YAMLNumberInDeploymentPath = groups[numberTextDeploymentPath]
-	b.Telemetry.YAMLNumberInResourceID = groups[numberTextResourceID]
-	b.Telemetry.YAMLNumberInRecreateField = groups[numberTextRecreateField]
-	b.Telemetry.YAMLNumberInRenameField = groups[numberTextRenameField]
-	b.Telemetry.YAMLNumberInJobRunTrigger = groups[numberTextJobRunTrigger]
-	b.Telemetry.YAMLNumberInExternalID = groups[numberTextExternalID]
-	b.Telemetry.YAMLNumberInOtherString = groups[numberTextOtherString]
-	return nil
+// record notes that the numbers ns land in the field at path.
+func (r *numberTextRecorder) record(path dyn.Path, ns []config.NumberText) {
+	if len(ns) == 0 {
+		return
+	}
+	r.groups[classifyNumberTextPath(path, isMapKey(path))] = true
+	for _, n := range ns {
+		switch {
+		case hasLeadingZero(n.Text):
+			r.telemetry.YAMLNumberLeadingZero = true
+		case hasTrailingZero(n.Text):
+			r.telemetry.YAMLNumberTrailingZero = true
+		default:
+			r.telemetry.YAMLNumberOtherSpelling = true
+		}
+	}
+}
+
+// recordWholeReference records the numbers a whole reference in a map, list or struct field
+// selects, in the string fields below it.
+func (r *numberTextRecorder) recordWholeReference(path dyn.Path, s string) {
+	if !dynvar.IsPureVariableReference(s) {
+		return
+	}
+	ref, ok := dynvar.NewRef(dyn.V(s))
+	if !ok {
+		return
+	}
+	for _, reference := range ref.References() {
+		for _, at := range r.numbersOf(reference) {
+			dest := append(slices.Clone(path), at.path...)
+			if isStringDestination(dest) && at.n.FieldText() != at.n.Text {
+				r.telemetry.YAMLNumberViaReference = true
+				r.record(dest, []config.NumberText{at.n})
+			}
+		}
+	}
+}
+
+func (r *numberTextRecorder) visit(path dyn.Path, v dyn.Value) (dyn.Value, error) {
+	if len(path) == 1 && slices.Contains([]string{"targets", "environments", "variables"}, path[0].Key()) {
+		// Merged into the configuration already, or read through references.
+		return v, dyn.ErrSkip
+	}
+
+	// A job_run trigger value is stored as the text of its numbers, whatever its type.
+	trigger := isJobRunTrigger(path)
+	s, isString := v.AsString()
+	if !trigger && (!isString || !isStringDestination(path)) {
+		if isString {
+			r.recordWholeReference(path, s)
+		}
+		return v, nil
+	}
+
+	// The number written in the field: sent as formatted for a string field.
+	if n, ok := r.recorded(v); ok {
+		if n.FieldText() != n.Text {
+			r.record(path, []config.NumberText{n})
+		}
+		return v, nil
+	}
+	if !isString {
+		return v, nil
+	}
+
+	// A reference in the field: a whole reference is sent as formatted for a string field,
+	// one inside a longer string as interpolated.
+	ref, ok := dynvar.NewRef(v)
+	if !ok {
+		return v, nil
+	}
+	pure := dynvar.IsPureVariableReference(s)
+	var used []config.NumberText
+	for _, reference := range ref.References() {
+		for _, at := range r.numbersOf(reference) {
+			if (pure && at.n.FieldText() != at.n.Text) || (!pure && at.n.InterpolatedText() != at.n.Text) {
+				used = append(used, at.n)
+			}
+		}
+	}
+	if len(used) > 0 {
+		r.telemetry.YAMLNumberViaReference = true
+		r.record(path, used)
+	}
+	return v, nil
 }
 
 // splitVariableReference splits "versions[1].x" into the variable name "versions" and the
@@ -250,9 +266,6 @@ func isStringDestination(path dyn.Path) bool {
 // names, rather than a field the configuration declares.
 func isMapKey(path dyn.Path) bool {
 	t, err := structaccess.TypeAt(reflect.TypeFor[config.Root](), numberTextStructPath(path[:len(path)-1]))
-	for err == nil && t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
 	return err == nil && t.Kind() == reflect.Map
 }
 

@@ -341,7 +341,7 @@
 5636 telemetry.yaml_number_in_job_run_trigger
 5637 telemetry.yaml_number_in_external_id
 5638 telemetry.yaml_number_in_other_string
-5639 telemetry.yaml_number_via_variable
+5639 telemetry.yaml_number_via_reference
 5640 telemetry.yaml_number_leading_zero
 5641 telemetry.yaml_number_trailing_zero
 5642 telemetry.yaml_number_other_spelling
