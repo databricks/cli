@@ -5,7 +5,7 @@ rm "$OUT_REQUESTS"
 # StateUpdate, where a first deploy gets its deployment id.
 echo "this upload fails" > fail.txt
 fault.py "POST /api/2.0/workspace-files/import-file/**/fail.txt" 400 0 1 INVALID_PARAMETER_VALUE
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 
 title "Failed deploy reports the API error's status and code, not its message"
 print_telemetry_safe_error

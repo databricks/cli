@@ -1,15 +1,15 @@
 
->>> [CLI] experiments restore-runs [ID] 4102444800000
+>>> [CLI] experiments restore-runs "[ID]" 4102444800000
 {
   "runs_restored": 0
 }
 
->>> [CLI] experiments restore-runs [ID] 1600000000000 --max-runs 1
+>>> [CLI] experiments restore-runs "[ID]" 1600000000000 --max-runs 1
 {
   "runs_restored": 1
 }
 
->>> [CLI] experiments get-run [HEX_ID]
+>>> [CLI] experiments get-run "[HEX_ID]" | run_stage
 json.run.info.lifecycle_stage = "active";
 
 === Recorded requests

@@ -23,11 +23,11 @@ safe_error_message: [403]
 
 === Local state is direct (the migration wrote it) though the remote push did not land
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 .databricks/bundle/default/resources.json
 .databricks/bundle/default/terraform/terraform.tfstate
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state"
 ID                   Type  Language  Path
 [OBJECT_ID]  FILE            /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deployment.json
 [OBJECT_ID]  FILE            /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/terraform.tfstate
@@ -43,11 +43,11 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === Retry recovered: local state is direct (the outranked local terraform.tfstate lingers)
 
->>> find.py \.databricks/.*(\.tfstate|resources.*\.json|\.wal)
+>>> find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 .databricks/bundle/default/resources.json
 .databricks/bundle/default/terraform/terraform.tfstate
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state"
 ID                   Type  Language  Path
 [OBJECT_ID]  FILE            /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deployment.json
 [OBJECT_ID]  FILE            /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json

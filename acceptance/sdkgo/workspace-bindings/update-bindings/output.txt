@@ -1,5 +1,5 @@
 
->>> [CLI] workspace-bindings update-bindings catalog main --json {"add": [{"workspace_id": 1234567890123456, "binding_type": "BINDING_TYPE_READ_ONLY"}], "remove": [{"workspace_id": 2345678901234567}]}
+>>> [CLI] workspace-bindings update-bindings catalog main --json '{"add": [{"workspace_id": 1234567890123456, "binding_type": "BINDING_TYPE_READ_ONLY"}], "remove": [{"workspace_id": 2345678901234567}]}'
 {
   "bindings": [
     {

@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === JSON output lists the anchored value as skip
 
->>> [CLI] bundle config-remote-sync -t dev -o json
+>>> [CLI] bundle config-remote-sync -t dev -o json | jq -c '.changes["resources.jobs.my_job"] | map_values(del(.value))'
 {"description":{"operation":"replace"},"max_concurrent_runs":{"operation":"skip","reason":"change cannot be attributed to a single source block: the winning definition's value holds an anchor"},"schedule.quartz_cron_expression":{"operation":"replace"}}
 
 === Sync edits under the anchored mapping and leaves the anchored value unapplied
@@ -43,7 +43,7 @@ Resource: resources.jobs.my_job
            max_concurrent_runs: &runs 2
            timeout_seconds: *runs
 
->>> [CLI] bundle validate -t dev -o json
+>>> [CLI] bundle validate -t dev -o json | jq -c ".resources.jobs.my_job | {description, max_concurrent_runs, timeout_seconds}"
 {"description":"edited","max_concurrent_runs":2,"timeout_seconds":2}
 
 >>> [CLI] bundle destroy --auto-approve -t dev

@@ -1,0 +1,3 @@
+# lit.sql is sent as written once cleanSQL keeps literals, so a Windows \r would change
+# the statement and the recorded output.
+*.sql text eol=lf

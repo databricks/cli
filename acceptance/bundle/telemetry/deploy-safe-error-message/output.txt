@@ -1,7 +1,7 @@
 
 === A resource that fails to deploy: the safe message keeps the resource type and the API status and code
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: cannot create resources.jobs.my_secret_job: Fault injected by test. (400 INVALID_PARAMETER_VALUE)

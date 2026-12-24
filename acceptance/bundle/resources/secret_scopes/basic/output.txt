@@ -1,11 +1,11 @@
 
 === create the secret scope
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | gron.py --sort-arrays acls > out.plan1.txt
 
 >>> [CLI] bundle deploy -qq
 
->>> [CLI] secrets list-scopes -o json
+>>> [CLI] secrets list-scopes -o json | jq ".[] | select(.name == \"test-scope-[UNIQUE_NAME]-1\")"
 {
   "backend_type": "DATABRICKS",
   "name": "test-scope-[UNIQUE_NAME]-1"
@@ -13,7 +13,7 @@
 
 === put and get secret in first scope
 
->>> [CLI] secrets put-secret test-scope-[UNIQUE_NAME]-1 my-key --string-value my-secret-value
+>>> [CLI] secrets put-secret test-scope-[UNIQUE_NAME]-1 my-key --string-value "my-secret-value"
 
 >>> [CLI] secrets get-secret test-scope-[UNIQUE_NAME]-1 my-key
 {
@@ -21,7 +21,7 @@
   "value": "bXktc2VjcmV0LXZhbHVl"
 }
 
->>> [CLI] secrets list-acls test-scope-[UNIQUE_NAME]-1
+>>> [CLI] secrets list-acls test-scope-[UNIQUE_NAME]-1 | jq -c '.[]' | sort
 {"permission":"MANAGE","principal":"[USERNAME]"}
 {"permission":"WRITE","principal":"deco-test-user@databricks.com"}
 
@@ -55,13 +55,13 @@
 
 === update the name of the scope (should recreate)
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | gron.py --sort-arrays acls > out.plan2.txt
 
 >>> [CLI] bundle deploy -qq
 
->>> print_requests.py //secrets
+>>> print_requests.py //secrets > out.recreate-requests.txt
 
->>> [CLI] secrets list-scopes -o json
+>>> [CLI] secrets list-scopes -o json | jq ".[] | select(.name == \"test-scope-[UNIQUE_NAME]-2\")"
 {
   "backend_type": "DATABRICKS",
   "name": "test-scope-[UNIQUE_NAME]-2"
@@ -69,7 +69,7 @@
 
 === put and get secret in recreated scope
 
->>> [CLI] secrets put-secret test-scope-[UNIQUE_NAME]-2 another-key --string-value another-secret-value
+>>> [CLI] secrets put-secret test-scope-[UNIQUE_NAME]-2 another-key --string-value "another-secret-value"
 
 >>> [CLI] secrets get-secret test-scope-[UNIQUE_NAME]-2 another-key
 {
@@ -77,7 +77,7 @@
   "value": "YW5vdGhlci1zZWNyZXQtdmFsdWU="
 }
 
->>> [CLI] secrets list-acls test-scope-[UNIQUE_NAME]-2
+>>> [CLI] secrets list-acls test-scope-[UNIQUE_NAME]-2 | jq -c '.[]' | sort
 {"permission":"MANAGE","principal":"[USERNAME]"}
 {"permission":"WRITE","principal":"deco-test-user@databricks.com"}
 
@@ -94,7 +94,7 @@
 
 === verify there's no persistent drift
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | gron.py --sort-arrays acls > out.plan_verify_no_drift.txt
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

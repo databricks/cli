@@ -1,7 +1,7 @@
 
 === Replay a prior terraform deployment
 
->>> replay_tfstate.py [TESTROOT]/bundle/migrate/terraform-state/engine-pinned/../terraform-requests.json [TESTROOT]/bundle/migrate/terraform-state/engine-pinned/../terraform.tfstate
+>>> replay_tfstate.py "[TESTROOT]/bundle/migrate/terraform-state/engine-pinned/../terraform-requests.json" "[TESTROOT]/bundle/migrate/terraform-state/engine-pinned/../terraform.tfstate"
 
 === deploy with DATABRICKS_BUNDLE_ENGINE=terraform
 
@@ -35,7 +35,7 @@ safe_error_message: the Terraform deployment engine has been removed in Databric
 
 === summary with bundle.engine: terraform
 
->>> [CLI] bundle summary
+>>> [CLI] bundle summary > LOG.summary
 Warning: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
   in databricks.yml:3:11
 

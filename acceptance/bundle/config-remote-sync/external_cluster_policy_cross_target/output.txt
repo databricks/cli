@@ -42,9 +42,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === A deleted policy leaves the job unchanged, including its unrelated edits
 
->>> [CLI] cluster-policies delete [DEV_POLICY_ID]
+>>> [CLI] cluster-policies delete "[DEV_POLICY_ID]"
 
->>> [CLI] bundle config-remote-sync -t dev --save -o json
+>>> [CLI] bundle config-remote-sync -t dev --save -o json | jq '{status, changes, skippedChanges}' | contains.py '"status": "partial"'
 {
   "status": "partial",
   "changes": {},
@@ -61,7 +61,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === The job stays skipped on the next sync
 
->>> [CLI] bundle config-remote-sync -t dev -o json
+>>> [CLI] bundle config-remote-sync -t dev -o json | jq '{status, changes, skippedChanges}' | contains.py '"status": "partial"'
 {
   "status": "partial",
   "changes": {},
@@ -81,7 +81,7 @@ Sync is incomplete: some remote changes were skipped.
 Left resources.jobs.policy_sync unchanged: cluster policy [DEV_POLICY_ID] was not found.
 No changes could be synced.
 
->>> [CLI] bundle destroy -t prod --auto-approve
+>>> [CLI] bundle destroy -t prod --auto-approve || true
 The following resources will be deleted:
   delete resources.jobs.policy_sync
 
@@ -89,7 +89,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> [CLI] bundle destroy -t dev --auto-approve
+>>> [CLI] bundle destroy -t dev --auto-approve || true
 The following resources will be deleted:
   delete resources.jobs.policy_sync
 
@@ -97,4 +97,4 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> [CLI] cluster-policies delete [PROD_POLICY_ID]
+>>> [CLI] cluster-policies delete "[PROD_POLICY_ID]" || true

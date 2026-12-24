@@ -1,5 +1,5 @@
 
->>> [CLI] external-locations update myloc --comment updated --isolation-mode ISOLATION_MODE_ISOLATED --force
+>>> [CLI] external-locations update myloc --comment "updated" --isolation-mode ISOLATION_MODE_ISOLATED --force
 {
   "comment": "updated",
   "created_at": [UNIX_TIME_MILLIS][0],
@@ -14,7 +14,7 @@
   "url": "s3://bucket/path"
 }
 
->>> [CLI] external-locations update myloc --json {"url": "s3://bucket/moved"} --new-name renamed
+>>> [CLI] external-locations update myloc --json '{"url": "s3://bucket/moved"}' --new-name renamed
 {
   "comment": "updated",
   "created_at": [UNIX_TIME_MILLIS][0],
