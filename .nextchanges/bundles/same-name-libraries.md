@@ -1,1 +1,1 @@
-* Reject `ai_runtime_task.code_source_path` archives and wheels with pip extras whose file names collide with another local library from a different directory; deploy uploaded both to the same remote path, so one task ran the other's file.
+* Reject `ai_runtime_task.code_source_path` archives and wheels with pip extras whose file names collide with another local library from a different directory; deploy uploaded both to the same remote path, so one task ran the other's file. ([#9435](https://github.com/databricks/cli/pull/9435))
