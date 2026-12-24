@@ -33,12 +33,12 @@ func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.Works
 	// renamed catalog is blamed on the catalog and not on the schema that follows it.
 	var renamed []string
 	for key, entry := range plan.Plan {
-		if entry.ChangesID && slices.Contains(ucContainerGroups, config.GetResourceTypeFromKey(key)) && state[key].ID != "" {
+		if entry.ChangesID && slices.Contains(ucContainerGroups, config.GetResourceTypeFromKey(key)) && state[key].ID != "" && !onlyCaseChanges(entry) {
 			renamed = append(renamed, key)
 		}
 	}
 	slices.SortFunc(renamed, func(a, b string) int {
-		return strings.Compare(state[a].ID, state[b].ID)
+		return strings.Compare(strings.ToLower(state[a].ID), strings.ToLower(state[b].ID))
 	})
 
 	moved := map[string][]string{}
@@ -50,12 +50,16 @@ func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.Works
 		if err != nil {
 			return err
 		}
-		// Only these are addressed by a full name that starts with their parent's.
+		// Only these are addressed by a full name that starts with their parent's. Others in a
+		// schema, such as synced tables and vector search indexes, are not re-keyed by a full
+		// deploy either.
 		if len(adapter.ResourceConfig().ParentIDFields) == 0 {
 			continue
 		}
 		for _, parent := range renamed {
-			if strings.HasPrefix(state[key].ID, state[parent].ID+".") {
+			// UC names are case-insensitive, and a resource re-keyed after a rename keeps the case
+			// of the config while its parent's ID is the backend's lowercased name.
+			if strings.HasPrefix(strings.ToLower(state[key].ID), strings.ToLower(state[parent].ID)+".") {
 				parent = strings.TrimPrefix(parent, "resources.")
 				moved[parent] = append(moved[parent], strings.TrimPrefix(key, "resources."))
 				break
@@ -77,4 +81,22 @@ func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.Works
 		return nil
 	}
 	return errors.New(strings.Join(errs, "\n"))
+}
+
+// onlyCaseChanges reports whether every change that gives entry a new ID only changes the case of
+// a name, which moves nothing in Unity Catalog.
+func onlyCaseChanges(entry *deployplan.PlanEntry) bool {
+	found := false
+	for _, change := range entry.Changes {
+		if !change.ChangesID {
+			continue
+		}
+		oldName, oldOK := change.Old.(string)
+		newName, newOK := change.New.(string)
+		if !oldOK || !newOK || !strings.EqualFold(oldName, newName) {
+			return false
+		}
+		found = true
+	}
+	return found
 }
