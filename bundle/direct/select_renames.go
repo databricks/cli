@@ -22,7 +22,8 @@ var ucContainerGroups = []string{"catalogs", "schemas"}
 // removes one from the config finds nothing at that ID and drops it from the state, leaving it
 // behind in the workspace.
 // StateDB must already be open for read before calling this function.
-func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.WorkspaceClient, plan *deployplan.Plan) error {
+// savedPlan words the advice for a plan read from a file, which can only be made again.
+func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.WorkspaceClient, plan *deployplan.Plan, savedPlan bool) error {
 	b.StateDB.AssertOpenedForRead()
 	if err := b.init(client); err != nil {
 		return err
@@ -74,8 +75,11 @@ func (b *DeploymentBundle) CheckRenamesMoveOnlySelected(client *databricks.Works
 		if len(children) > 1 {
 			pronoun = "them"
 		}
-		errs = append(errs, fmt.Sprintf("renaming %s moves %s with it, but --select leaves %s out; add %s to --select, or deploy without --select",
-			parent, strings.Join(children, ", "), pronoun, pronoun))
+		advice := fmt.Sprintf("but --select leaves %s out; add %s to --select, or deploy without --select", pronoun, pronoun)
+		if savedPlan {
+			advice = fmt.Sprintf("but the plan leaves %s out; make the plan again with %s in --select, or without --select", pronoun, pronoun)
+		}
+		errs = append(errs, fmt.Sprintf("renaming %s moves %s with it, %s", parent, strings.Join(children, ", "), advice))
 	}
 	if len(errs) == 0 {
 		return nil

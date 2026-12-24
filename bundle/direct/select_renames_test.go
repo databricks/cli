@@ -34,6 +34,7 @@ func TestCheckRenamesMoveOnlySelected(t *testing.T) {
 		selected []string
 		renamed  []string
 		caseOnly bool
+		saved    bool
 		wantErr  string
 	}{
 		{
@@ -71,6 +72,13 @@ func TestCheckRenamesMoveOnlySelected(t *testing.T) {
 			wantErr:  "renaming schemas.s2 moves volumes.mixed_case with it, but --select leaves it out; add it to --select, or deploy without --select",
 		},
 		{
+			name:     "saved plan",
+			selected: []string{"resources.schemas.s2", "resources.volumes.in_s2"},
+			renamed:  []string{"resources.schemas.s2"},
+			saved:    true,
+			wantErr:  "renaming schemas.s2 moves volumes.mixed_case with it, but the plan leaves it out; make the plan again with it in --select, or without --select",
+		},
+		{
 			name:     "case-only rename moves nothing",
 			selected: []string{"resources.schemas.s2"},
 			renamed:  []string{"resources.schemas.s2"},
@@ -100,7 +108,7 @@ func TestCheckRenamesMoveOnlySelected(t *testing.T) {
 
 			b := &DeploymentBundle{Adapters: adapters}
 			b.StateDB.OpenWithData("state.json", dstate.Database{State: entries})
-			err = b.CheckRenamesMoveOnlySelected(nil, plan)
+			err = b.CheckRenamesMoveOnlySelected(nil, plan, tt.saved)
 			if tt.wantErr == "" {
 				assert.NoError(t, err)
 			} else {
