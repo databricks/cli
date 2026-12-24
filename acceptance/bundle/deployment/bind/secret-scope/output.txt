@@ -1,13 +1,13 @@
 
->>> [CLI] secrets create-scope test-secret-scope-[UNIQUE_NAME]
+>>> [CLI] secrets create-scope "test-secret-scope-[UNIQUE_NAME]"
 
->>> [CLI] bundle deployment bind secret_scope1 test-secret-scope-[UNIQUE_NAME] --auto-approve
+>>> [CLI] bundle deployment bind secret_scope1 "test-secret-scope-[UNIQUE_NAME]" --auto-approve
 Successfully bound secret_scope with an id 'test-secret-scope-[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
 
 >>> [CLI] bundle deploy -qq
 
->>> [CLI] secrets list-scopes -o json
+>>> [CLI] secrets list-scopes -o json | jq --arg value test-secret-scope-[UNIQUE_NAME] '.[] | select(.name == $value)'
 {
   "backend_type": "DATABRICKS",
   "name": "test-secret-scope-[UNIQUE_NAME]"
@@ -20,10 +20,10 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 0 deleted
 
->>> [CLI] secrets list-scopes -o json
+>>> [CLI] secrets list-scopes -o json | jq --arg value test-secret-scope-[UNIQUE_NAME] '.[] | select(.name == $value)'
 {
   "backend_type": "DATABRICKS",
   "name": "test-secret-scope-[UNIQUE_NAME]"
 }
 
->>> [CLI] secrets delete-scope test-secret-scope-[UNIQUE_NAME]
+>>> [CLI] secrets delete-scope "test-secret-scope-[UNIQUE_NAME]"

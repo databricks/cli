@@ -19,5 +19,5 @@ trace $CLI air pools get -o json
 pool_calls
 
 title "get a pool that does not exist"
-musterr trace $CLI air pools get no-such-pool
+trace musterr $CLI air pools get no-such-pool
 pool_calls

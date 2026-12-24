@@ -16,7 +16,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Expecting 2 wheels in libraries section in /jobs/create
 
->>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body.tasks [OUTPUT_DIR]/out.requests.txt
+>>> jq -s '.[] | select(.path=="/api/2.2/jobs/create") | .body.tasks' "[OUTPUT_DIR]/out.requests.txt"
 [
   {
     "environment_key": "test_env",
@@ -44,7 +44,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 ]
 
->>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body.environments [OUTPUT_DIR]/out.requests.txt
+>>> jq -s '.[] | select(.path=="/api/2.2/jobs/create") | .body.environments' "[OUTPUT_DIR]/out.requests.txt"
 [
   {
     "environment_key": "test_env",
@@ -60,6 +60,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Expecting 2 wheels to be uploaded
 
->>> jq .path
+>>> jq .path < "[OUTPUT_DIR]/out.requests.txt" | grep import | grep whl | sort
 "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/python-wheel/default/artifacts/.internal/my_test_code-0.0.1+[UNIX_TIME_NANOS][0]-py3-none-any.whl"
 "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/python-wheel/default/artifacts/.internal/other_test_code-0.0.1+[UNIX_TIME_NANOS][1]-py3-none-any.whl"

@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json > tmp
 Warning: You are using the legacy mode of run_as. The support for this mode is experimental and might be removed in a future release of the CLI. In order to run the pipelines in your DABs project as the run_as user this mode changes the owners of the pipelines to the run_as identity, which requires the user deploying the bundle to be a workspace admin, and also a Metastore admin if the pipeline target is in UC.
   at experimental.use_legacy_run_as
   in databricks.yml:8:22
@@ -13,26 +13,26 @@ Add a top-level permission so this identity can access deployed files and resour
       level: CAN_VIEW
 
 
->>> jq .run_as
+>>> jq .run_as < tmp
 {
   "service_principal_name": "my_service_principal"
 }
 
 === Jobs one and two run_as is updated to bundle-level setting (service_principal_name)
 
->>> jq .resources.jobs.job_one.run_as
+>>> jq .resources.jobs.job_one.run_as < tmp
 {
   "service_principal_name": "my_service_principal"
 }
 
->>> jq .resources.jobs.job_two.run_as
+>>> jq .resources.jobs.job_two.run_as < tmp
 {
   "service_principal_name": "my_service_principal"
 }
 
 === Pipeline's CAN_VIEW permissions for my_service_principal is upgraded to IS_OWNER
 
->>> jq .resources.pipelines.nyc_taxi_pipeline.permissions
+>>> jq .resources.pipelines.nyc_taxi_pipeline.permissions < tmp
 [
   {
     "level": "CAN_VIEW",
@@ -50,19 +50,19 @@ Add a top-level permission so this identity can access deployed files and resour
 
 === Other resources are not affected
 
->>> jq .resources.jobs.job_three.run_as
+>>> jq .resources.jobs.job_three.run_as < tmp
 {
   "service_principal_name": "my_service_principal_for_job"
 }
 
->>> jq .resources.experiments
+>>> jq .resources.experiments < tmp
 {
   "experiment_one": {
     "name": "experiment_one"
   }
 }
 
->>> jq .resources.models
+>>> jq .resources.models < tmp
 {
   "model_one": {
     "name": "skynet"

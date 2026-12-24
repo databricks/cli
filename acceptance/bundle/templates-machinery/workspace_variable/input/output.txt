@@ -1,7 +1,7 @@
 
 === String input
 
->>> [CLI] bundle debug render-template-schema ./string
+>>> [CLI] bundle debug render-template-schema ./string | schema_fields
 {
   "welcome_message": null,
   "success_message": "Created for \"\"",
@@ -17,7 +17,7 @@
   }
 }
 
->>> [CLI] bundle debug render-template-schema ./string --input-file input.value.json
+>>> [CLI] bundle debug render-template-schema ./string --input-file input.value.json | schema_fields
 {
   "welcome_message": null,
   "success_message": "Created for \"team-dev\"",
@@ -33,7 +33,7 @@
   }
 }
 
->>> [CLI] bundle init ./string
+>>> [CLI] bundle init ./string 
 Created for ""
 workspace_name: ""
 message: "Deploying to "
@@ -53,7 +53,7 @@ Error: failed to load config from file input.invalid.json: invalid value for wor
 
 === Input without a value yet
 
->>> [CLI] bundle debug render-template-schema ./no_value
+>>> [CLI] bundle debug render-template-schema ./no_value | schema_fields
 {
   "welcome_message": "Welcome, team-prod",
   "success_message": null,
@@ -75,7 +75,7 @@ workspace: team-dev
 
 === Boolean input
 
->>> [CLI] bundle init ./boolean
+>>> [CLI] bundle init ./boolean 
 ✨ Successfully initialized template
 workspace: false
 
@@ -85,7 +85,7 @@ workspace: false
 
 === Integer input
 
->>> [CLI] bundle init ./integer
+>>> [CLI] bundle init ./integer 
 ✨ Successfully initialized template
 workspace: 0
 
@@ -95,7 +95,7 @@ workspace: 0
 
 === Undeclared input
 
->>> [CLI] bundle debug render-template-schema ./undeclared --input-file input.value.json
+>>> [CLI] bundle debug render-template-schema ./undeclared --input-file input.value.json | schema_fields
 {
   "welcome_message": "workspace: {[CUSTOM_HOSTNAME] [CUSTOM_HOST] [WORKSPACE_ID] [WORKSPACE_ID]}",
   "success_message": null,

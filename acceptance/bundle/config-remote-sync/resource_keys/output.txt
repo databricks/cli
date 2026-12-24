@@ -5,7 +5,7 @@
 
 === Sync only job with spaces
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[JOB WITH SPACES_ID] --save
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[JOB WITH SPACES_ID]" --save
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.job with spaces
@@ -32,13 +32,13 @@ Resource: resources.jobs.job with spaces
 
 === Syncing job with spaces again is idempotent
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[JOB WITH SPACES_ID] --save
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[JOB WITH SPACES_ID]" --save | contains.py "No changes detected."
 No changes detected.
 
 
 === Add a sibling task in job with spaces
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[JOB WITH SPACES_ID] --save
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[JOB WITH SPACES_ID]" --save
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.job with spaces
@@ -62,7 +62,7 @@ Resource: resources.jobs.job with spaces
 
 === Sync only job's"quotes
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[JOB'S\"QUOTES_ID] --save
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[JOB'S\"QUOTES_ID]" --save
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.job's"quotes
@@ -89,13 +89,13 @@ Resource: resources.jobs.job's"quotes
 
 === Syncing job's"quotes again is idempotent
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[JOB'S\"QUOTES_ID] --save
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[JOB'S\"QUOTES_ID]" --save | contains.py "No changes detected."
 No changes detected.
 
 
 === Add a sibling task in job's"quotes
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[JOB'S\"QUOTES_ID] --save
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[JOB'S\"QUOTES_ID]" --save
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.job's"quotes

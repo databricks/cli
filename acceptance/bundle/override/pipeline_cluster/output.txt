@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json -t development
+>>> [CLI] bundle validate -o json -t development | jq .resources.pipelines
 {
   "foo": {
     "channel": "CURRENT",
@@ -22,7 +22,7 @@
   }
 }
 
->>> [CLI] bundle validate -o json -t staging
+>>> [CLI] bundle validate -o json -t staging | jq .resources.pipelines
 {
   "foo": {
     "channel": "CURRENT",

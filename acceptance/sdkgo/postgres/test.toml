@@ -1,8 +1,4 @@
-# The get, list and reveal-role-password cases record only the classic SDK until
-# the group switches to the modular SDK. Other cases run with both settings.
-# Both settings select the classic command until the switch. Tests share
-# output.txt unless a difference in libs/sdkgo/KNOWN_DIFFERENCES.md requires
-# separate out.<name>.legacy.txt and out.<name>.modular.txt files.
+# Both SDKs share output.txt unless a case records a known difference.
 # These tests are temporary and will be deleted after the migration.
 RecordRequests = true
 EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]

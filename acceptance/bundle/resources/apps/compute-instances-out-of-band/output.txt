@@ -8,12 +8,12 @@ Created apps.mykey
 Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] apps get [UNIQUE_NAME]
+>>> [CLI] apps get [UNIQUE_NAME] | app_instances
 {}
 
 === Set them outside the bundle
 
->>> [CLI] apps get [UNIQUE_NAME]
+>>> [CLI] apps get [UNIQUE_NAME] | app_instances
 {
   "compute_min_instances": 2,
   "compute_max_instances": 2
@@ -55,7 +55,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === compute_min_instances and compute_max_instances after the deploy
 
->>> [CLI] apps get [UNIQUE_NAME]
+>>> [CLI] apps get [UNIQUE_NAME] | app_instances
 {
   "compute_min_instances": 2,
   "compute_max_instances": 2
