@@ -44,7 +44,7 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	volume.Name = strings.ToLower(volume.Name)
 	volume.FullName = volume.CatalogName + "." + volume.SchemaName + "." + volume.Name
 
-	volume.VolumeId = nextUUID()
+	volume.VolumeId = s.nextUUID()
 	volume.MetastoreId = TestMetastore.MetastoreId
 
 	if volume.StorageLocation != "" {
@@ -54,7 +54,7 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 		volume.StorageLocation = fmt.Sprintf("s3://%s/metastore/%s/volumes/%s", testMetastoreName, TestMetastore.MetastoreId, volume.VolumeId)
 	}
 
-	volume.CreatedAt = nowMilli()
+	volume.CreatedAt = s.nowMilli()
 	volume.UpdatedAt = volume.CreatedAt
 	volume.CreatedBy = s.CurrentUser().UserName
 	volume.Owner = s.CurrentUser().UserName
@@ -274,7 +274,7 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 		s.changeMetadata("volume", oldFullName, existing.FullName, false)
 	}
 
-	existing.UpdatedAt = nowMilli()
+	existing.UpdatedAt = s.nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
 
 	s.Volumes[volumeKey(existing.FullName)] = existing

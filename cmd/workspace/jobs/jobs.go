@@ -69,7 +69,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newGetRun())
 	cmd.AddCommand(newGetRunOutput())
-	cmd.AddCommand(newList())
+	cmd.AddCommand(newList(ctx))
 	cmd.AddCommand(newListRuns())
 	cmd.AddCommand(newRepairRun())
 	cmd.AddCommand(newReset(ctx))
@@ -1571,7 +1571,11 @@ var listModularOverrides []func(
 	*jobsv2.ListJobsRequest,
 )
 
-func newList() *cobra.Command {
+func newList(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newListLegacy, newListModular)
+}
+
+func newListLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listReq jobs.ListJobsRequest
@@ -1630,6 +1634,68 @@ func newList() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range listOverrides {
+		fn(cmd, &listReq)
+	}
+
+	return cmd
+}
+
+func newListModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listReq jobsv2.ListJobsRequest
+	var listLimit int
+	flags.PtrVar(cmd.Flags(), &listReq.ExpandTasks, "expand-tasks", `Whether to include task and cluster details in the response.`)
+	flags.PtrVar(cmd.Flags(), &listReq.Name, "name", `A filter on the list based on the exact (case insensitive) job name.`)
+	flags.PtrVar(cmd.Flags(), &listReq.Offset, "offset", `The offset of the first job to return, relative to the most recently created job.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listReq.Limit, "page-size", `The number of jobs to return.`)
+	cmd.Flags().Lookup("page-size").Hidden = true
+	flags.PtrVar(cmd.Flags(), &listReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list"
+	cmd.Short = `List jobs.`
+	cmd.Long = `List jobs.
+
+  Retrieves a list of jobs.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listLimit)
+		}
+		if listLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listLimit)
+		}
+		items := c.ListJobsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listModularOverrides {
 		fn(cmd, &listReq)
 	}
 
