@@ -1,6 +1,8 @@
 package selection
 
 import (
+	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -23,7 +25,11 @@ const invariantImportPath = "github.com/databricks/cli/acceptance/bundle/invaria
 //     being named somewhere. Names the file declares itself, locals included, don't count.
 //   - A suite starts from the invariant.X names in its own Go files, plus what runs for every
 //     suite: the X named by Go code anywhere else under root (the TestInvariant harness, the
-//     config hooks in configs/) and the files of package invariant with an init function.
+//     config hooks in configs/), the names of the suite packages it imports, and the files of
+//     package invariant with an init function or a var _ = initializer.
+//
+// It reads the files as they are now, so a change that removes the only thing that tied a
+// file to a suite (an init, a use) selects the suites that still reach the file.
 //
 // suites are FindInvariantDirs's names.
 func invariantCodeUsers(root string, suites []string) (map[string][]string, error) {
@@ -67,6 +73,10 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 						declaredIn[spec.Name.Name] = append(declaredIn[spec.Name.Name], name)
 					case *ast.ValueSpec:
 						for _, ident := range spec.Names {
+							// var _ = f() exists for what f does at init.
+							if ident.Name == "_" && len(spec.Values) > 0 {
+								always = append(always, name)
+							}
 							declaredIn[ident.Name] = append(declaredIn[ident.Name], name)
 						}
 					}
@@ -102,11 +112,16 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 	}
 
 	isSuiteDir := map[string]bool{}
+	suiteOfImport := map[string]string{}
 	for _, suite := range suites {
-		isSuiteDir[filepath.Join(root, filepath.FromSlash(suite))] = true
+		dir := filepath.Join(root, filepath.FromSlash(suite))
+		isSuiteDir[dir] = true
+		suiteOfImport[invariantImportPath+"/"+strings.TrimPrefix(suite, invariantDirPrefix)] = dir
 	}
 	var common []string
 	suiteNames := map[string][]string{}
+	// A suite that imports another suite's package runs that package's code too.
+	suiteImports := map[string][]string{}
 	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -118,9 +133,17 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 		if err != nil {
 			return err
 		}
-		names := invariantNamesUsed(file)
+		names, err := invariantNamesUsed(file)
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
 		if dir := filepath.Dir(path); isSuiteDir[dir] && !strings.HasSuffix(path, "_test.go") {
 			suiteNames[dir] = append(suiteNames[dir], names...)
+			for _, spec := range file.Imports {
+				if imported, ok := suiteOfImport[importPath(spec)]; ok {
+					suiteImports[dir] = append(suiteImports[dir], imported)
+				}
+			}
 		} else {
 			common = append(common, names...)
 		}
@@ -135,8 +158,20 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 		users[name] = nil
 	}
 	for _, suite := range suites {
-		dir := filepath.Join(root, filepath.FromSlash(suite))
-		for file := range reach(append(slices.Clone(common), suiteNames[dir]...)) {
+		names := slices.Clone(common)
+		seen := map[string]bool{}
+		queue := []string{filepath.Join(root, filepath.FromSlash(suite))}
+		for len(queue) > 0 {
+			dir := queue[0]
+			queue = queue[1:]
+			if seen[dir] {
+				continue
+			}
+			seen[dir] = true
+			names = append(names, suiteNames[dir]...)
+			queue = append(queue, suiteImports[dir]...)
+		}
+		for file := range reach(names) {
 			users[file] = append(users[file], suite)
 		}
 	}
@@ -163,20 +198,29 @@ func receiverTypeName(recv *ast.FieldList) string {
 	}
 }
 
+// importPath returns the path spec imports.
+func importPath(spec *ast.ImportSpec) string {
+	path, _ := strconv.Unquote(spec.Path.Value)
+	return path
+}
+
 // invariantNamesUsed returns the X of each invariant.X in file, under whatever name file
-// imports package invariant.
-func invariantNamesUsed(file *ast.File) []string {
+// imports package invariant. A dot import names them bare, which this doesn't follow.
+func invariantNamesUsed(file *ast.File) ([]string, error) {
 	pkgName := ""
 	for _, spec := range file.Imports {
-		if path, err := strconv.Unquote(spec.Path.Value); err == nil && path == invariantImportPath {
+		if importPath(spec) == invariantImportPath {
 			pkgName = "invariant"
 			if spec.Name != nil {
 				pkgName = spec.Name.Name
 			}
 		}
 	}
+	if pkgName == "." {
+		return nil, errors.New("dot import of " + invariantImportPath)
+	}
 	if pkgName == "" {
-		return nil
+		return nil, nil
 	}
 	var names []string
 	ast.Inspect(file, func(node ast.Node) bool {
@@ -187,5 +231,5 @@ func invariantNamesUsed(file *ast.File) []string {
 		}
 		return true
 	})
-	return names
+	return names, nil
 }
