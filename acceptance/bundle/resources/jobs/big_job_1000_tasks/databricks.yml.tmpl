@@ -1,0 +1,11 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+# The job uses no local files; leaving them out keeps .venv from being uploaded.
+sync:
+  paths: []
+
+python:
+  venv_path: .venv
+  resources:
+    - "resources:load_resources"

@@ -1,0 +1,26 @@
+bundle:
+  name: test-bundle
+
+sync:
+  paths: []
+
+# Independent jobs: with one resource at a time they are planned and applied in key order, while
+# the default pool of 10 handles them in whatever order its workers get to them.
+resources:
+  jobs:
+    job_a:
+      name: job_a
+    job_b:
+      name: job_b
+    job_c:
+      name: job_c
+    job_d:
+      name: job_d
+    job_e:
+      name: job_e
+    job_f:
+      name: job_f
+    job_g:
+      name: job_g
+    job_h:
+      name: job_h

@@ -3,7 +3,7 @@ package testserver
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/binary"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,7 +18,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"uuid"
 
 	"github.com/databricks/databricks-sdk-go/service/agentbricks"
 	"github.com/databricks/databricks-sdk-go/service/aifunctions"
@@ -133,12 +132,6 @@ func nextTreenodeID() int64 {
 	return 4_000_000_000_000_000 + workspaceID.Add(1)
 }
 
-// IDs are prefixed with 7 and padded to avoid matching regex 1[78]\d{14}
-func nextID() int64 {
-	// offset enough so that it does not match UNIX_TIME_NANO regex
-	return nowNano() + 7000000000000000000
-}
-
 // nextID returns nanosecond timestamp but offset but strictly incremental
 // (saves last value, protects with mutex and ensures next value is at least last+1)
 func nowNano() int64 {
@@ -171,36 +164,18 @@ func nowMilli() int64 {
 
 // nowMilli is nowMilli for a handler that stamps a resource with the time of this request. A
 // request sent by a hook can shift it, so that a test gets e.g. a resource that was created 30
-// seconds ago without waiting for 30 seconds. Handlers that call the package-level nowMilli
+// seconds ago without waiting for 30 seconds. Handlers that call the workspace's nowMilli
 // ignore the shift.
 func (r Request) nowMilli() int64 {
-	if r.Context == nil {
+	// A test that calls a handler directly may pass a Request with no workspace or context.
+	if r.Workspace == nil {
 		return nowMilli()
 	}
+	if r.Context == nil {
+		return r.Workspace.nowMilli()
+	}
 	offset, _ := r.Context.Value(clockOffsetKey{}).(int64)
-	return nowMilli() + offset
-}
-
-// nextTimestamp returns a strictly-increasing RFC3339 timestamp with nanosecond
-// precision. The sub-second component keeps distinct events ordered even within the
-// same wall-clock second, which the dashboard publish lifecycle relies on to compare
-// a draft's update_time against a published revision's revision_create_time.
-func nextTimestamp() string {
-	return time.Unix(0, nowNano()).UTC().Format(time.RFC3339Nano)
-}
-
-func nextUUID() string {
-	var b [16]byte
-	binary.BigEndian.PutUint64(b[0:8], uint64(nextID()))
-	binary.BigEndian.PutUint64(b[8:16], uint64(nextID()))
-	return uuid.UUID(b).String()
-}
-
-func nextDashboardID() string {
-	var b [16]byte
-	binary.BigEndian.PutUint64(b[0:8], uint64(nextID()))
-	binary.BigEndian.PutUint64(b[8:16], uint64(nextID()))
-	return fmt.Sprintf("%032x", b)
+	return r.Workspace.nowMilli() + offset
 }
 
 type FileEntry struct {
@@ -253,6 +228,11 @@ type FakeWorkspace struct {
 	url                string
 	isServicePrincipal bool
 
+	// ids mints the workspace's ids and timestamps (see idSource).
+	ids idSource
+	// recorder, if set, records the requests the workspace handles (see Server.RecordWorkspaces).
+	recorder *recorder
+
 	// eventualConsistency simulates propagation delays (see EventualConsistencyTokenPrefix).
 	// For synced tables it makes deletion slow: a deleted table stays in DELETING and keeps
 	// being returned by GET, so the direct engine's post-delete poll (WaitAfterDelete) has a
@@ -263,6 +243,10 @@ type FakeWorkspace struct {
 	directories  map[string]workspace.ObjectInfo
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
+
+	// Agent Kit stores use full resource names. Entries and sessions use bare IDs.
+	memoryStores  map[string]*agentMemoryStore
+	sessionStores map[string]*agentSessionStore
 
 	// filesAPI is the Files API state other than files (see filesapi).
 	filesAPI filesapi.State
@@ -839,13 +823,14 @@ func ucDoesNotExist(errorCode, securable, name string) Response {
 		fmt.Sprintf("%s '%s' does not exist.", securable, name))
 }
 
-func MapList[K comparable, T any](w *FakeWorkspace, collection map[K]T, responseFieldName string) Response {
+func MapList[K cmp.Ordered, T any](w *FakeWorkspace, collection map[K]T, responseFieldName string) Response {
 	defer w.LockUnlock()()
 
 	items := make([]T, 0, len(collection))
 
-	for _, value := range collection {
-		items = append(items, value)
+	// In key order, so that a replay answers a list exactly as the recording did.
+	for _, key := range slices.Sorted(maps.Keys(collection)) {
+		items = append(items, collection[key])
 	}
 
 	// Create a map with the provided field name containing the items
@@ -872,11 +857,18 @@ func MapDelete[K comparable, V any](w *FakeWorkspace, collection map[K]V, key K)
 }
 
 func NewFakeWorkspace(url, token string) *FakeWorkspace {
+	return newFakeWorkspace(url, token, wallIDs{})
+}
+
+func newFakeWorkspace(url, token string, ids idSource) *FakeWorkspace {
 	eventualConsistency := strings.HasPrefix(token, EventualConsistencyTokenPrefix)
-	return &FakeWorkspace{
+	s := &FakeWorkspace{
 		url:                 url,
+		ids:                 ids,
 		isServicePrincipal:  strings.HasPrefix(token, ServicePrincipalTokenPrefix),
 		eventualConsistency: eventualConsistency,
+		memoryStores:        make(map[string]*agentMemoryStore),
+		sessionStores:       make(map[string]*agentSessionStore),
 
 		appSpaces:          make(map[string]apps.Space),
 		spaceOperations:    make(map[string]longRunningOperation),
@@ -894,22 +886,22 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 			"/Workspace": {
 				ObjectType: "DIRECTORY",
 				Path:       "/Workspace",
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   ids.nextTreenodeID(),
 			},
 			"/Users": {
 				ObjectType: "DIRECTORY",
 				Path:       "/Users",
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   ids.nextTreenodeID(),
 			},
 			"/Users/" + TestUser.UserName: {
 				ObjectType: "DIRECTORY",
 				Path:       "/Users/" + TestUser.UserName,
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   ids.nextTreenodeID(),
 			},
 			"/Users/" + TestUserSP.UserName: {
 				ObjectType: "DIRECTORY",
 				Path:       "/Users/" + TestUserSP.UserName,
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   ids.nextTreenodeID(),
 			},
 			// The user home also exists under the /Workspace alias on real
 			// workspaces, so model it here too. Imports require the parent
@@ -917,17 +909,17 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 			"/Workspace/Users": {
 				ObjectType: "DIRECTORY",
 				Path:       "/Workspace/Users",
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   ids.nextTreenodeID(),
 			},
 			"/Workspace/Users/" + TestUser.UserName: {
 				ObjectType: "DIRECTORY",
 				Path:       "/Workspace/Users/" + TestUser.UserName,
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   ids.nextTreenodeID(),
 			},
 			"/Workspace/Users/" + TestUserSP.UserName: {
 				ObjectType: "DIRECTORY",
 				Path:       "/Workspace/Users/" + TestUserSP.UserName,
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   ids.nextTreenodeID(),
 			},
 		},
 		files:        make(map[string]FileEntry),
@@ -999,25 +991,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		GenieAgents:           map[string]genieagents.GenieAgent{},
 		GenieAgentIDsInTrash:  map[string]bool{},
 		ComputePolicies:       map[string]compute.ComputePolicy{},
-		// Interactive computes are provisioned outside the policy API.
-		ServerlessComputes: []compute.ServerlessCompute{
-			{
-				ServerlessComputeId: nextUUID(),
-				Name:                "Default",
-				IsDefault:           true,
-				CanUse:              true,
-				CreateTime:          nowTime(),
-			},
-			{
-				ServerlessComputeId: nextUUID(),
-				Name:                "Analytics",
-				CanUse:              true,
-				CanManage:           true,
-				CreateTime:          nowTime(),
-			},
-		},
-		ZeroOpsAgents:        map[string]zeroops.ZeroOpsAgent{},
-		ZeroOpsNotifications: map[string]zeroops.ZeroOpsAgentNotificationSubscription{},
+		ZeroOpsAgents:         map[string]zeroops.ZeroOpsAgent{},
+		ZeroOpsNotifications:  map[string]zeroops.ZeroOpsAgentNotificationSubscription{},
 
 		MaterializationSetCreates: map[string]Response{},
 		SqlWarehouses: map[string]sql.GetWarehouseResponse{
@@ -1140,6 +1115,24 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		RecipientFederationPolicies:        map[string]sharing.FederationPolicy{},
 		clusterPendingEnforcements:         map[string]pendingClusterEnforcement{},
 	}
+	// Interactive computes are provisioned outside the policy API.
+	s.ServerlessComputes = []compute.ServerlessCompute{
+		{
+			ServerlessComputeId: s.nextUUID(),
+			Name:                "Default",
+			IsDefault:           true,
+			CanUse:              true,
+			CreateTime:          nowTime(s),
+		},
+		{
+			ServerlessComputeId: s.nextUUID(),
+			Name:                "Analytics",
+			CanUse:              true,
+			CanManage:           true,
+			CreateTime:          nowTime(s),
+		},
+	}
+	return s
 }
 
 func (s *FakeWorkspace) CurrentUser() iam.User {
@@ -1426,7 +1419,7 @@ func (s *FakeWorkspace) WorkspaceMkdirs(request workspace.Mkdirs) {
 			s.directories[dir] = workspace.ObjectInfo{
 				ObjectType: "DIRECTORY",
 				Path:       dir,
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   s.nextTreenodeID(),
 			}
 		}
 	}
@@ -1969,8 +1962,8 @@ func (s *FakeWorkspace) storeNotebook(requestPath, notebookPath string, body []b
 // first write (kept on overwrite) and modified_at of this one. The caller must hold
 // the lock.
 func (s *FakeWorkspace) writtenObjectInfo(info workspace.ObjectInfo) workspace.ObjectInfo {
-	now := nowMilli()
-	info.ObjectId = nextTreenodeID()
+	now := s.nowMilli()
+	info.ObjectId = s.nextTreenodeID()
 	info.CreatedAt = now
 	if existing, ok := s.files[info.Path]; ok && existing.Info.CreatedAt != 0 {
 		info.CreatedAt = existing.Info.CreatedAt
