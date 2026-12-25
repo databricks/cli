@@ -405,3 +405,66 @@ func TestProxyAfterHandlerFaultSDKRetryKeepsOriginalCAS(testingT *testing.T) {
 	assert.Equal(testingT, 1, mutations)
 	assert.Equal(testingT, "applied-etag", etag)
 }
+
+// resourceInterceptor fails every request of one bundle resource with kind.
+type resourceInterceptor struct {
+	resource  string
+	kind      string
+	responded []int
+}
+
+func (i *resourceInterceptor) FaultKind(r testserver.RecordedRequest) string {
+	if r.Resource == i.resource {
+		return i.kind
+	}
+	return ""
+}
+
+func (i *resourceInterceptor) Responded(r testserver.RecordedRequest) {
+	i.responded = append(i.responded, r.Status)
+}
+
+// The interrupted invariant suites pick the requests to fail by the resource header, through the
+// same interceptor as on the fake server. A "-after" fault reaches upstream; the other kinds don't.
+func TestProxyRequestFaultsInterceptByResource(t *testing.T) {
+	for _, tc := range []struct {
+		kind  string
+		calls int32
+	}{
+		{kind: testserver.FaultBadGateway, calls: 0},
+		{kind: testserver.FaultBadGatewayLate, calls: 1},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			upstream, calls := newCountingUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{}`))
+			})
+			proxy := New(t, upstream)
+			interceptor := &resourceInterceptor{resource: "resources.jobs.foo", kind: tc.kind}
+			proxy.RequestFaults().SetInterceptor(interceptor)
+
+			post := func(resource string) int {
+				req, err := http.NewRequest(http.MethodPost, proxy.URL+"/api/2.0/x", strings.NewReader("{}"))
+				require.NoError(t, err)
+				req.Header.Set(httptransport.ResourceKeyHeader, resource)
+				resp, err := http.DefaultClient.Do(req)
+				require.NoError(t, err)
+				defer resp.Body.Close()
+				return resp.StatusCode
+			}
+			assert.Equal(t, http.StatusOK, post("resources.jobs.bar"))
+			assert.Equal(t, http.StatusBadGateway, post("resources.jobs.foo"))
+			assert.Equal(t, tc.calls+1, calls.Load())
+
+			requests := proxy.RequestFaults().Requests()
+			require.Len(t, requests, 2)
+			assert.Equal(t, "resources.jobs.foo", requests[1].Resource)
+			// The upstream answered the forwarded request with 200, and Responded saw it.
+			want := []int{200}
+			if tc.calls == 1 {
+				want = append(want, 200)
+			}
+			assert.Equal(t, want, interceptor.responded)
+		})
+	}
+}
