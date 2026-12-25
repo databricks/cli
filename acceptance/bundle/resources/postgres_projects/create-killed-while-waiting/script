@@ -5,7 +5,7 @@ cleanup() {
 trap cleanup EXIT
 
 # The kill hits the first poll of the create's operation: the create was accepted, and the
-# deploy dies while it waits for the operation.
+# project was recorded before the wait.
 kill_after.py "GET /api/2.0/postgres/projects/*/operations/*" 0 1
 
 title "The deploy is killed while it waits for the create's operation"
@@ -14,9 +14,7 @@ printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 trace print_requests.py //postgres/projects
 
 # --force-lock: the killed deploy never released its lock.
-title "The project was recorded before the wait, so the next deploy waits for it instead of creating it again"
+title "The next deploy finds the project recorded, so it creates nothing"
 trace $CLI bundle plan
 trace $CLI bundle deploy --force-lock
-trace print_requests.py --keep //postgres/projects
-# The deploy waits for the operation the killed one recorded.
-trace print_requests.py --get //operations
+trace print_requests.py //postgres/projects

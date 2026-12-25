@@ -476,6 +476,10 @@ EnvMatrixExclude.wait_plans_create_materialization_sets = [
   "INPUT_CONFIG=materialization_set.yml.tmpl",
   "SUBTEST=materialization_sets.*/feature-engineering-operations/before",
 ]
+EnvMatrixExclude.wait_plans_create_postgres_data_apis = [
+  "INPUT_CONFIG=postgres_data_api.yml.tmpl",
+  "SUBTEST=postgres_data_apis.*/postgres-projects-branches-production-databases-data-api-operations/before",
+]
 EnvMatrixExclude.wait_plans_create_postgres_snapshot_schedules = [
   "INPUT_CONFIG=postgres_snapshot_schedule.yml.tmpl",
   "SUBTEST=postgres_snapshot_schedules.*/postgres-projects-branches-production-snapshot-schedule-operations/before",

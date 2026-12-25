@@ -1,4 +1,3 @@
-resources.postgres_data_apis.*.create_operation	string	STATE
 resources.postgres_data_apis.*.create_time	*time.Time	REMOTE
 resources.postgres_data_apis.*.db_aggregates_enabled	bool	ALL
 resources.postgres_data_apis.*.db_extra_search_path	[]string	ALL

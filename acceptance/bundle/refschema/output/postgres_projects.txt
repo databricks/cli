@@ -1,5 +1,4 @@
 resources.postgres_projects.*.budget_policy_id	string	ALL
-resources.postgres_projects.*.create_operation	string	STATE
 resources.postgres_projects.*.create_time	*time.Time	REMOTE
 resources.postgres_projects.*.custom_tags	[]postgres.ProjectCustomTag	ALL
 resources.postgres_projects.*.custom_tags[*]	postgres.ProjectCustomTag	ALL
