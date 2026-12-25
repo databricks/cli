@@ -25,8 +25,8 @@ type end struct {
 	backend string
 	state   string
 
-	// texts are backend and state as assertSameEnd compares them, made on its first call.
-	textsOnce              sync.Once
+	// backendText and stateText are backend and state as assertSameEnd compares them. A reference
+	// end is compared with the end of every cut or subtest, so capture makes them once.
 	backendText, stateText string
 }
 
@@ -69,6 +69,9 @@ func (e *end) capture(v Variant) {
 	require.NoError(v.T(), json.Unmarshal(readState(v), &db))
 	e.state = string(db.State)
 	e.backend = string(v.WorkspaceSnapshot())
+	// The ids are noted before the capture, so the texts normalize them.
+	e.backendText = indentJSON(v.T(), decodeBackend(v.T(), e))
+	e.stateText = indentJSON(v.T(), decodeNormalized(v.T(), e.state, e.ids))
 }
 
 // placeholders return the patterns of what differs between two workspaces that did the same:
@@ -235,24 +238,13 @@ func sameNodeState(t require.TestingT, reference *end, stateFile []byte, ids map
 
 // assertSameEnd checks that got left the same backend and direct engine state as reference.
 func assertSameEnd(t testing.TB, reference, got *end) {
-	wantBackend, wantState := reference.texts(t)
-	gotBackend, gotState := got.texts(t)
-	testdiff.AssertEqualTexts(t, "backend without interruption", "backend after the interrupted deploy", wantBackend, gotBackend)
-	testdiff.AssertEqualTexts(t, "direct engine state without interruption", "direct engine state after the interrupted deploy", wantState, gotState)
+	testdiff.AssertEqualTexts(t, "backend without interruption", "backend after the interrupted deploy", reference.backendText, got.backendText)
+	testdiff.AssertEqualTexts(t, "direct engine state without interruption", "direct engine state after the interrupted deploy", reference.stateText, got.stateText)
 }
 
-// texts returns the normalized backend and state as indented JSON with sorted keys, so that a
-// difference shows as a unified diff of the lines around it. The reference end is compared with
-// the end of every cut, so they are made once: the end must not change after the first call.
-func (e *end) texts(t testing.TB) (backend, state string) {
-	e.textsOnce.Do(func() {
-		e.backendText = indentJSON(t, decodeBackend(t, e))
-		e.stateText = indentJSON(t, decodeNormalized(t, e.state, e.ids))
-	})
-	return e.backendText, e.stateText
-}
-
-func indentJSON(t testing.TB, v any) string {
+// indentJSON prints v as indented JSON with sorted keys, so that a difference shows as a unified
+// diff of the lines around it.
+func indentJSON(t require.TestingT, v any) string {
 	text, err := json.MarshalIndent(v, "", "  ")
 	require.NoError(t, err)
 	return string(text)
