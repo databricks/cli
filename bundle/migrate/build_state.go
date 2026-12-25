@@ -343,15 +343,7 @@ func decodeToFieldType(target any, fieldPath *structpath.PathNode, value any) (a
 	if err != nil {
 		return nil, err
 	}
-	raw, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
-	}
-	decoded := reflect.New(typ)
-	if err := json.Unmarshal(raw, decoded.Interface()); err != nil {
-		return nil, err
-	}
-	return decoded.Elem().Interface(), nil
+	return structaccess.DecodeJSONAs(typ, value)
 }
 
 // unsetField sets the field at fieldPath to its type's zero value.

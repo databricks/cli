@@ -108,11 +108,11 @@ func ResolveFieldRef(ctx context.Context, state TFStateAttrs, srcGroup, srcName 
 		}
 	}
 
-	// A pure reference to a whole map or list: method B's formatted string cannot be set on the
-	// field. Use the deployed value (nil when the field was not deployed, so the first plan sets
-	// it), or the referenced value when the field cannot be read from the source resource.
-	switch pureB.(type) {
-	case map[string]any, []any:
+	// A pure reference to a whole map or list, or a null one where the deployed value is a map or
+	// list: method B's formatted string cannot be set on the field. Use the deployed value (nil when
+	// the field was not deployed, so the first plan sets it), or the referenced value when the field
+	// cannot be read from the source resource.
+	if errB == nil && dynvar.IsPureVariableReference(refTemplate) && (isMapOrList(pureB) || (errA == nil && isMapOrList(valueA))) {
 		if errA == nil {
 			if !reflect.DeepEqual(valueA, pureB) {
 				log.Warnf(ctx, warnPrefix+"resource %s.%s field %s: deployed value %v differs from the referenced value %v; using the deployed value",
@@ -147,4 +147,12 @@ func ResolveFieldRef(ctx context.Context, state TFStateAttrs, srcGroup, srcName 
 		return nil, false, fmt.Errorf("%s.%s field %s: method A: %w; method B: %w",
 			srcGroup, srcName, fieldPath, errA, errB)
 	}
+}
+
+func isMapOrList(v any) bool {
+	switch v.(type) {
+	case map[string]any, []any:
+		return true
+	}
+	return false
 }

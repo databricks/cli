@@ -153,15 +153,11 @@ func retypeChange(stateType reflect.Type, pathString string, ch *deployplan.Chan
 		if *v == nil {
 			continue
 		}
-		data, err := json.Marshal(*v)
+		typed, err := structaccess.DecodeJSONAs(fieldType, *v)
 		if err != nil {
 			continue
 		}
-		typed := reflect.New(fieldType)
-		if json.Unmarshal(data, typed.Interface()) != nil {
-			continue
-		}
-		*v = typed.Elem().Interface()
+		*v = typed
 	}
 }
 
