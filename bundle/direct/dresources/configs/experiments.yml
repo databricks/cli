@@ -9,3 +9,7 @@ ignore_remote_changes:
 ignore_local_changes:
   - field: tags
     reason: terraform_compat
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: experiment_id
+  - field: creation_time

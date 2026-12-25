@@ -39,7 +39,7 @@ Fault mode (`-faultcount`, `-faultcountchanged`, `-faultseed`, `-fault`, see `ac
 - The config hooks' commands run in-process with `testserver.NoFaultHeader`, also with `-clipath`, as the Terraform state replay does, so setup is never failed; the `bundle destroy` of the cleanup is the CLI under test and can be.
 - The in-memory transport emulates the `reset` and `eof-after` faults: a connection reset, or a body cut short. It is stricter than a socket, where net/http re-sends an idempotent request whose reused connection is reset: in memory the SDK's own retry has to recover it.
 - The panic and internal-error check leaves out the lines `SuppressLines` drops in `TestAccept`: a retry warning quotes the injected error.
-- `FaultInjection` and `FaultSkip` in the suites' `test.toml` apply as in `TestAccept`; `continue_293` has `FaultInjection = false`, and `test.toml` lists, per endpoint, the faults the CLI doesn't recover from yet (creates answered with a 500, 502 or 504, cut response bodies, a few lost responses), each a follow-up. With `-faultcountchanged`, only the first 50 changed variants that can fault get its count.
+- `FaultInjection` and `FaultSkip` in the suites' `test.toml` apply as in `TestAccept`; `continue_293` (a pinned released CLI) and `interrupted_create` (it fails requests itself, and a retried fault would change the reference deploy its steps come from) have `FaultInjection = false`, and `test.toml` lists, per endpoint, the faults the CLI doesn't recover from yet (creates answered with a 500, 502 or 504, cut response bodies, a few lost responses), each a follow-up. With `-faultcountchanged`, only the first 50 changed variants that can fault get its count.
 - Without `-parallel`, and when some variant gets fault runs, the pool runs 4 times as many workers: a fault run spends most of its time in the SDK's retry backoff (a second or more).
 
 ## How to Run
@@ -63,7 +63,7 @@ When `CLOUD_ENV` is non-empty, `TestInvariant` uses `internal.PrepareServerAndCl
 
 - **`continue_293` (`CLI_293` v0.293.0)**: Lazily downloads/reuses the v0.293.0 binary once (`sync.OnceValues`) and lazily starts one shared loopback `testserver.New(t)` (`CompactJSON = true`) for its seed deploy. Subsequent in-process CLI calls use `loopbackServer.RoundTripper()`.
 - **`validate_bitmap` (Python `databricks.bundles._bitmap`)**: A single persistent `python3` worker (`bitmapPythonWorker`, `PYTHONPATH=../python`) imports `databricks.bundles._bitmap` once and decodes encoded bitmaps over a mutex-guarded JSON-lines pipe.
-- **`job_pydabs_10_tasks` / `job_pydabs_1000_tasks`**: `python/pyproject.toml` declares zero external runtime dependencies, so `createEditableVenv` runs `uv venv --quiet` and writes `site-packages/databricks_bundles.pth` pointing to `../python` (avoiding `uv build` + `uv pip install` + 1500-file venv cleanup). `process.WithStub` routes `python -m databricks.bundles.build` to a warm 2-worker Python pool (`pydabsWorkerPool`, started concurrently) with `sync.OnceValues` cross-variant caching (`pyCache`, keyed on `(inputConfig, phase, canonicalized input)`). `TestInvariant` runs all subtests across a weight-ordered `GOMAXPROCS` (`-parallel`) worker pool so 1000-task, `continue_293`, and `pydabs` seeders start deterministically at `t=0` without runqueue-tail stalls.
+- **`job_pydabs_10_tasks`**: `python/pyproject.toml` declares zero external runtime dependencies, so `createEditableVenv` runs `uv venv --quiet` and writes `site-packages/databricks_bundles.pth` pointing to `../python` (avoiding `uv build` + `uv pip install` + 1500-file venv cleanup). `process.WithStub` routes `python -m databricks.bundles.build` to a warm 2-worker Python pool (`pydabsWorkerPool`, started concurrently) with `sync.OnceValues` cross-variant caching (`pyCache`, keyed on `(inputConfig, phase, canonicalized input)`). `TestInvariant` runs all subtests across a weight-ordered `GOMAXPROCS` (`-parallel`) worker pool so the `continue_293` and `pydabs` seeders start deterministically at `t=0` without runqueue-tail stalls.
 
 ## Measured Results (8-core Arclet, 2026-12-16, same CLI on both sides)
 
@@ -73,6 +73,8 @@ Measured before the bash suite was removed. Both suites ran this branch's CLI, w
 |---|---|---|---|
 | All 743 local variants | 107-109s | 18-23s | about 5-6x |
 | Without `job_pydabs_1000_tasks` (736 variants) | 89-90s | 12.8-13.5s | about 7x |
+
+`job_pydabs_1000_tasks` has since left the suites for `TestAccept/bundle/resources/jobs/big_job_1000_tasks`.
 
 ## Follow-ups
 
