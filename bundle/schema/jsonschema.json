@@ -11651,6 +11651,11 @@
                 {
                   "type": "object",
                   "properties": {
+                    "accelerator_pool_id": {
+                      "description": "[Public Preview] ID of the GPU Pool to run on, `AUTO` to let AI Runtime pick an accessible pool for the\naccelerator type, or `ON_DEMAND` for on-demand capacity. Requires `hardware_accelerator`; a\nnamed pool must be accessible in the workspace and support that accelerator type. An invalid\nor inaccessible pool, or `AUTO` with no usable pool, fails the run rather than falling back\nto on-demand capacity.\nWhen omitted, the notebook's or workspace's GPU pool setting applies.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
                     "hardware_accelerator": {
                       "description": "[Public Preview] Hardware accelerator configuration for Serverless GPU workloads.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/compute.HardwareAcceleratorType",
@@ -11712,10 +11717,9 @@
                       "x-databricks-launch-stage": "GA"
                     },
                     "accelerator_pool_id": {
-                      "description": "[Private Preview] ID of the GPU Pool to use for this deployment. The pool must be accessible\nin the workspace and support the requested accelerator type. An invalid or\ninaccessible pool is rejected and the workload will not fall back to on-demand\ncapacity.\nWhen omitted, the workspace's default capacity selection applies.",
+                      "description": "[Public Preview] ID of the GPU Pool to use for this deployment. The pool must be accessible\nin the workspace and support the requested accelerator type. An invalid or\ninaccessible pool is rejected and the workload will not fall back to on-demand\ncapacity.\nWhen omitted, the workspace's default capacity selection applies.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "accelerator_type": {
                       "description": "Hardware accelerator type (for example, `GPU_1xA10` or `GPU_8xH100`).\nThe number of accelerators per node is encoded in the enum value —\n`GPU_8xH100` means 8 H100 GPUs per node.",
@@ -18195,7 +18199,7 @@
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "tiktok_ads_options": {
-                      "description": "[Public Preview] TikTok Ads specific options for ingestion",
+                      "description": "[Public Preview] TikTok Ads options for this object, such as the lookback window, sync start date and\ncustom report definition.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.TikTokAdsOptions",
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
