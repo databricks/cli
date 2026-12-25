@@ -164,3 +164,54 @@ func TestResolveFieldRefNewTaskReferencesDeployedValue(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "4", value)
 }
+
+// A pure reference to a whole map resolves to the value deployed on the source resource, which
+// may differ from the referenced one when the reference was added since the last deploy.
+func TestResolveFieldRefPureMapReference(t *testing.T) {
+	tests := []struct {
+		name    string
+		dst     string
+		want    any
+		warning bool
+	}{
+		{
+			name: "same as referenced",
+			dst:  `{"id": "222", "tags": {"team": "analytics"}}`,
+			want: map[string]any{"team": "analytics"},
+		},
+		{
+			name:    "different from referenced",
+			dst:     `{"id": "222", "tags": {"team": "x"}}`,
+			want:    map[string]any{"team": "x"},
+			warning: true,
+		},
+		{
+			name:    "not deployed",
+			dst:     `{"id": "222", "tags": null}`,
+			want:    nil,
+			warning: true,
+		},
+		{
+			name: "not readable from the source resource",
+			dst:  `{"id": "222"}`,
+			want: map[string]any{"team": "analytics"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			state := migrate.TFStateAttrs{
+				"databricks_job": {
+					"src": json.RawMessage(`{"id": "111", "tags": {"team": "analytics"}}`),
+					"dst": json.RawMessage(tc.dst),
+				},
+			}
+			fieldPath, err := structpath.ParsePath("tags")
+			require.NoError(t, err)
+
+			value, warned, err := migrate.ResolveFieldRef(t.Context(), state, "jobs", "dst", fieldPath, "${resources.jobs.src.tags}", "")
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, value)
+			assert.Equal(t, tc.warning, warned)
+		})
+	}
+}
