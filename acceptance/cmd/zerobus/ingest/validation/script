@@ -99,7 +99,7 @@ title "--profile M2M beats credentials from the environment"
 trace musterr DATABRICKS_CLIENT_ID=env-client $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
-title "an account-level profile needs a workspace profile"
+title "a profile with an account_id and workspace_id = none is not refused: the token request runs"
 trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile ACCOUNT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 

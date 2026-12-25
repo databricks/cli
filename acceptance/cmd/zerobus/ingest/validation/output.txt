@@ -49,9 +49,9 @@ Exit codes:
   1   unexpected error or flag error
   10  configuration error: the profile has no zerobus_endpoint, or it is not
       valid (not https, no numeric workspace ID first, or for another workspace
-      than the profile's workspace_id); the profile can't be loaded, is an
-      account profile, or is a service principal profile with no host (and
-      DATABRICKS_HOST is not set); --target or --environment is set, or the
+      than the profile's workspace_id); the profile can't be loaded, is for
+      the account console, or is a service principal profile with no host
+      (and DATABRICKS_HOST is not set); --target or --environment is set, or the
       command runs in a bundle directory without --profile
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
@@ -274,12 +274,12 @@ Error: no records written: zerobus: IngestRecords: transport: open "main.default
 
 Exit code: 12
 
-=== an account-level profile needs a workspace profile
+=== a profile with an account_id and workspace_id = none is not refused: the token request runs
 
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile ACCOUNT
-Error: profile ACCOUNT has no workspace_id set (account-only); this command requires a workspace. Edit the profile to set workspace_id to a real ID, or pass --profile with a workspace-scoped profile
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile ACCOUNT were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile ACCOUNT
 
-Exit code: 10
+Exit code: 12
 
 === an account console host is refused, with or without workspace_id
 

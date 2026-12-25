@@ -147,9 +147,9 @@ Exit codes:
   1   unexpected error or flag error
   10  configuration error: the profile has no zerobus_endpoint, or it is not
       valid (not https, no numeric workspace ID first, or for another workspace
-      than the profile's workspace_id); the profile can't be loaded, is an
-      account profile, or is a service principal profile with no host (and
-      DATABRICKS_HOST is not set); --target or --environment is set, or the
+      than the profile's workspace_id); the profile can't be loaded, is for
+      the account console, or is a service principal profile with no host
+      (and DATABRICKS_HOST is not set); --target or --environment is set, or the
       command runs in a bundle directory without --profile
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
@@ -252,8 +252,7 @@ func resolveClient(cmd *cobra.Command) error {
 	envlib.ApplyIsolated(ctx, cfg)
 	httptransport.RetryReads(cfg)
 	// Ingest takes the workspace ID from zerobus_endpoint, so it needs no host
-	// metadata. Skipping the fetch saves a request, and keeps an account_id from
-	// the host from making the account-only check refuse a workspace profile.
+	// metadata. Skipping the fetch saves a request.
 	cfg.HostMetadataResolver = func(context.Context, string) (*config.HostMetadata, error) {
 		return nil, nil
 	}
@@ -362,7 +361,7 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 }
 
 // profileCredentials returns the service principal of the current OAuth M2M
-// profile, and where it came from. It refuses an account-level profile or a
+// profile, and where it came from. It refuses an account console profile or a
 // profile with no host (exit 10), credentials set in environment variables (exit
 // 11), and any other kind of profile, such as a user login from
 // `databricks auth login` (exit 11): Zerobus needs a token scoped to the table,
@@ -378,13 +377,7 @@ func profileCredentials(cfg *config.Config) (zb.Credentials, string, error) {
 		return zb.Credentials{}, "", zb.WithExit(zb.ExitConfig, fmt.Errorf(
 			"%s is for the account console, not a workspace. Pass --profile with a workspace profile", name))
 	}
-	// Same test as root's account-only check: an account profile has no workspace ID.
-	if cfg.Profile != "" && cfg.AccountID != "" && (cfg.WorkspaceID == "" || cfg.WorkspaceID == profile.WorkspaceIDNone) {
-		return zb.Credentials{}, "", zb.WithExit(zb.ExitConfig, fmt.Errorf(
-			"profile %s has no workspace_id set (account-only); this command requires a workspace. "+
-				"Edit the profile to set workspace_id to a real ID, or pass --profile with a workspace-scoped profile", cfg.Profile))
-	}
-	// The CLI-only sentinel must survive config resolution and the account check.
+	// workspace_id = none is the CLI's way to say that a profile has no workspace ID.
 	if cfg.WorkspaceID == profile.WorkspaceIDNone {
 		cfg.WorkspaceID = ""
 	}

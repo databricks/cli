@@ -307,8 +307,8 @@ func TestResolveClientUsesIsolatedContext(t *testing.T) {
 func TestResolveClientMakesNoRequests(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 	path := filepath.Join(t.TempDir(), "databrickscfg")
-	// An M2M profile: a workspace client would mint a workspace token for it, and
-	// host metadata could set an account_id that the account-only check refuses.
+	// An M2M profile: a workspace client would mint a workspace token for it and
+	// fetch the host metadata.
 	require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = https://ws.test\nclient_id = id\nclient_secret = secret\n"), 0o600))
 	t.Setenv("DATABRICKS_CONFIG_FILE", path)
 
@@ -328,6 +328,29 @@ func TestResolveClientMakesNoRequests(t *testing.T) {
 	assert.Empty(t, cfg.AccountID)
 	_, _, err := profileCredentials(cfg)
 	require.NoError(t, err)
+}
+
+func TestProfileWithAccountIDIsNotRefused(t *testing.T) {
+	// Ingest reads the workspace ID from zerobus_endpoint, so a profile with an
+	// account_id and no workspace_id is not an account-only profile.
+	for name, workspaceID := range map[string]string{
+		"workspace_id none": "none",
+		"no workspace_id":   "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := &config.Config{
+				Profile:      "P",
+				Host:         "https://ws.test",
+				AccountID:    "account",
+				WorkspaceID:  workspaceID,
+				ClientID:     "id",
+				ClientSecret: "secret",
+			}
+			creds, _, err := profileCredentials(cfg)
+			require.NoError(t, err)
+			assert.Equal(t, zb.Credentials{ClientID: "id", ClientSecret: "secret"}, creds)
+		})
+	}
 }
 
 func TestAccountConsoleProfileNeedsWorkspaceProfile(t *testing.T) {
