@@ -615,6 +615,9 @@ func markChanged(dirs changedDirs, dir, path string) *changedDir {
 func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]internal.Fixture, limit int) Result {
 	dirs := changedDirs{}
 	changedFixtures := map[string]bool{}
+	// Read on the first changed Go file of package invariant (see invariantCodeUsers).
+	var codeUsers map[string][]string
+	codeUsersLoaded := false
 
 	for line := range strings.SplitSeq(diff, "\n") {
 		// A rename line carries both paths ("R100\told\tnew"); the last field is the
@@ -687,8 +690,29 @@ func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]i
 		// suites is left out: it lists the configs, and a config added to it is selected by
 		// its own change, one variant per suite, instead of every variant of every suite.
 		if dir == "" && strings.HasPrefix(path, acceptanceDirPrefix+invariantDirPrefix) && path != acceptanceDirPrefix+invariantDirPrefix+internal.ConfigFilename {
+			name, isPackageFile := strings.CutPrefix(path, acceptanceDirPrefix+invariantDirPrefix)
+			isPackageFile = isPackageFile && !strings.Contains(name, "/") && strings.HasSuffix(name, ".go")
+			// The package's own tests run in go test of the package, not in any suite.
+			if isPackageFile && strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			// A Go file of package invariant changes only the suites that can run its code.
+			// When that can't be told (a file deleted, or code that doesn't parse), every suite.
+			var only map[string]bool
+			if isPackageFile {
+				if !codeUsersLoaded {
+					codeUsers, _ = invariantCodeUsers(root, invariantSuites(testDirs))
+					codeUsersLoaded = true
+				}
+				if suites, ok := codeUsers[name]; ok {
+					only = map[string]bool{}
+					for _, suite := range suites {
+						only[suite] = true
+					}
+				}
+			}
 			for suite := range testDirs {
-				if !strings.HasPrefix(suite, invariantDirPrefix) {
+				if !strings.HasPrefix(suite, invariantDirPrefix) || (only != nil && !only[suite]) {
 					continue
 				}
 				d := markChanged(dirs, suite, path)
@@ -779,6 +803,18 @@ func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]i
 	dropped := max(len(tests)-limit, 0)
 	tests = tests[:len(tests)-dropped]
 	return Result{Selected: tests, Dropped: dropped, Limit: limit}
+}
+
+// invariantSuites returns the invariant suites among testDirs, sorted.
+func invariantSuites(testDirs map[string]bool) []string {
+	var suites []string
+	for dir := range testDirs {
+		if strings.HasPrefix(dir, invariantDirPrefix) {
+			suites = append(suites, dir)
+		}
+	}
+	slices.Sort(suites)
+	return suites
 }
 
 // scriptsUse reports whether the script of the test dir, or a script.prepare or
