@@ -65,7 +65,11 @@ func CrashedUpdate(v Variant) {
 func runCrashed(v Variant, second func(v Variant)) {
 	t := v.T()
 	if !v.InProcess() {
-		t.Skip("the crashed suites need the in-process CLI: its WAL and fake servers are in memory")
+		t.Skip("the crashed suites need the in-process CLI: its WAL is in memory")
+	}
+	if v.Cloud() {
+		runCrashedCloud(v, second)
+		return
 	}
 	// The resource key on each request tells which node a write belongs to.
 	v.SetEnv(direct.ResourceHeaderEnv, "1")
