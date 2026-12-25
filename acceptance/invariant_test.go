@@ -27,6 +27,7 @@ import (
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/continue_293"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/delete_idempotent"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/destroy_idempotent"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_create"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/migrate"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/no_drift"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/validate_bitmap"
@@ -254,8 +255,8 @@ func TestInvariant(t *testing.T) {
 	}
 
 	// Flatten all variants into one priority-ordered worker pool so heavy variants
-	// (1000-task seed, continue_293/pydabs, remaining 1000-task) always run at the
-	// start in deterministic order regardless of Go's runqueue layout.
+	// (pydabs seed, continue_293) always run at the start in deterministic order
+	// regardless of Go's runqueue layout.
 	type queuedVariant struct {
 		suiteName string
 		dir       string
@@ -270,7 +271,7 @@ func TestInvariant(t *testing.T) {
 
 	var queue []queuedVariant
 	changedFaults := changedFaultLimit{limit: subsetChangedLimit}
-	seenSeed1000, seenSeed10, seenSeed293 := false, false, false
+	seenSeed10, seenSeed293 := false, false
 	for _, dir := range invariantDirs {
 		_, dirChanged := changed[dir]
 		if selectChanged && !dirChanged && !named.Has(dir) {
@@ -310,9 +311,6 @@ func TestInvariant(t *testing.T) {
 			faultCount := changedFaults.count(isChangedVariant(changed, dir, envset) && canFault(cfg, testEnv, envFilters))
 			w := invariantVariantWeight(suiteName, envset)
 			switch {
-			case !seenSeed1000 && suiteName == "no_drift" && w == 3:
-				seenSeed1000 = true
-				w = 5
 			case !seenSeed10 && suiteName == "no_drift" && w == 2:
 				seenSeed10 = true
 				w = 5
@@ -353,8 +351,8 @@ func TestInvariant(t *testing.T) {
 	if slices.ContainsFunc(queue, func(v queuedVariant) bool { return getsFaultRuns(v.cfg, v.faultCount) }) && !flagSet("test.parallel") {
 		// A fault run spends most of its time asleep in the SDK's retry backoff (a second or more),
 		// not on the CPU. Only when some variant gets fault runs: -faultcountchanged alone gives the
-		// unchanged ones none, and continue_293 opts out. An explicit -parallel is taken as is, e.g.
-		// -parallel 1 to run serially.
+		// unchanged ones none, and continue_293 and interrupted_create opt out. An explicit
+		// -parallel is taken as is, e.g. -parallel 1 to run serially.
 		workers *= 4
 	}
 	workers = min(workers, max(len(queue), 1))
@@ -379,6 +377,22 @@ func TestInvariant(t *testing.T) {
 		})
 	}
 	wg.Wait()
+
+	// A rule that excluded no subtest names a failure that is gone. Only a run of every variant
+	// and subtest, here and with this checkout's CLI, can tell. A failed variant may have stopped
+	// before it reached the subtest a rule names.
+	if !t.Failed() && !selectChanged && !subset.enabled && len(envFilters) == 0 && !isCloud && cliPath == "" && runsEverySubtest(flagValue("test.run"), flagValue("test.skip")) {
+		for _, rule := range runner.subtestRules.stale() {
+			t.Errorf("%s excluded no subtest: the failure it names is gone, so delete the rule", rule)
+		}
+	}
+}
+
+func flagValue(name string) string {
+	if f := flag.Lookup(name); f != nil {
+		return f.Value.String()
+	}
+	return ""
 }
 
 // canFault reports whether a changed variant can get fault runs, so that only those count toward
@@ -444,8 +458,6 @@ func invariantVariantWeight(suiteName string, envset []string) int {
 	for _, kv := range envset {
 		if strings.HasPrefix(kv, "INPUT_CONFIG=") {
 			switch {
-			case strings.Contains(kv, "1000_tasks"):
-				return 3
 			case strings.Contains(kv, "job_run.yml"):
 				return 4
 			case strings.Contains(kv, "pydabs"):

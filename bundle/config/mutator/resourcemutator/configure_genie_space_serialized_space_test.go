@@ -1,6 +1,7 @@
 package resourcemutator_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -123,6 +124,89 @@ func TestConfigureGenieSpaceSerializedSpace(t *testing.T) {
 
 			require.NoError(t, diags.Error())
 			assert.Equal(t, tt.wantSerialized, b.Config.Resources.GenieSpaces["my_space"].SerializedSpace)
+		})
+	}
+}
+
+// A resource that a Python mutator updated is normalized again, with the content
+// the first pass read from file_path still set unless the mutator changed it.
+func TestConfigureGenieSpaceSerializedSpaceAfterPythonMutator(t *testing.T) {
+	tests := []struct {
+		name string
+		// mutate is what the Python mutator does between the two passes.
+		mutate  func(r *resources.GenieSpace)
+		want    any
+		wantErr string
+	}{
+		{
+			name:   "content is kept",
+			mutate: func(r *resources.GenieSpace) {},
+			want:   `{"version": 1}`,
+		},
+		{
+			name:   "edited string is kept",
+			mutate: func(r *resources.GenieSpace) { r.SerializedSpace = `{"edited": true}` },
+			want:   `{"edited": true}`,
+		},
+		{
+			name:   "map is marshaled to a string",
+			mutate: func(r *resources.GenieSpace) { r.SerializedSpace = map[string]any{"edited": true} },
+			want:   `{"edited":true}`,
+		},
+		{
+			name:    "list is rejected",
+			mutate:  func(r *resources.GenieSpace) { r.SerializedSpace = []any{1} },
+			wantErr: "serialized_space must be a string or map, got sequence",
+		},
+		{
+			name:   "cleared content is loaded again",
+			mutate: func(r *resources.GenieSpace) { r.SerializedSpace = nil },
+			want:   `{"version": 1}`,
+		},
+		{
+			name: "another file is loaded when the content is cleared",
+			mutate: func(r *resources.GenieSpace) {
+				r.FilePath = "b.geniespace.json"
+				r.SerializedSpace = nil
+			},
+			want: `{"version": 2}`,
+		},
+		{
+			name:    "another file with the old content is rejected",
+			mutate:  func(r *resources.GenieSpace) { r.FilePath = "b.geniespace.json" },
+			wantErr: "file_path changed from a.geniespace.json to b.geniespace.json after the content was loaded; to load the new file, also unset serialized_space",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "a.geniespace.json"), []byte(`{"version": 1}`), 0o600))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "b.geniespace.json"), []byte(`{"version": 2}`), 0o600))
+
+			b := &bundle.Bundle{
+				SyncRootPath:   dir,
+				BundleRootPath: dir,
+				SyncRoot:       vfs.MustNew(dir),
+				Config: config.Root{
+					Resources: config.Resources{
+						GenieSpaces: map[string]*resources.GenieSpace{"my_space": {Title: "My Genie Space", FilePath: "a.geniespace.json"}},
+					},
+				},
+			}
+
+			require.NoError(t, bundle.Apply(t.Context(), b, resourcemutator.ConfigureGenieSpaceSerializedSpace()).Error())
+			bundle.ApplyFuncContext(t.Context(), b, func(ctx context.Context, b *bundle.Bundle) {
+				tt.mutate(b.Config.Resources.GenieSpaces["my_space"])
+			})
+			diags := bundle.Apply(t.Context(), b, resourcemutator.ConfigureGenieSpaceSerializedSpace())
+
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, diags.Error(), tt.wantErr)
+				return
+			}
+			require.NoError(t, diags.Error())
+			assert.Equal(t, tt.want, b.Config.Resources.GenieSpaces["my_space"].SerializedSpace)
 		})
 	}
 }

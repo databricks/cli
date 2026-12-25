@@ -14,7 +14,7 @@ func createPostgresSnapshot(req Request) any {
 
 	parent := strings.TrimSuffix(postgresName(req), "/snapshots")
 	if _, ok := s.PostgresProjects[parent]; !ok {
-		return postgresNotFoundResponse("project")
+		return postgresNotFoundResponse(req.Workspace, "project")
 	}
 	var input postgres.Snapshot
 	if err := json.Unmarshal(req.Body, &input); err != nil {
@@ -28,14 +28,14 @@ func createPostgresSnapshot(req Request) any {
 	}
 	branch, ok := s.PostgresBranches[spec.SourceBranch]
 	if !ok || branch.Parent != parent {
-		return postgresNotFoundResponse("branch")
+		return postgresNotFoundResponse(req.Workspace, "branch")
 	}
 	name := parent + "/snapshots/" + id
 	if _, ok := s.PostgresSnapshots[name]; ok {
 		return apiError(409, "ALREADY_EXISTS", "Snapshot already exists")
 	}
 
-	now := nowTime()
+	now := nowTime(req.Workspace)
 	if spec.Ttl != nil {
 		if spec.ExpireTime != nil || spec.Ttl.AsDuration() <= 0 {
 			return apiError(400, "INVALID_PARAMETER_VALUE",
@@ -55,7 +55,7 @@ func createPostgresSnapshot(req Request) any {
 	snapshot := postgres.Snapshot{
 		Name:       name,
 		SnapshotId: id,
-		Uid:        nextUUID(),
+		Uid:        req.Workspace.nextUUID(),
 		CreateTime: now,
 		Spec:       spec,
 		Status: &postgres.SnapshotStatus{
@@ -74,7 +74,7 @@ func listPostgresSnapshots(req Request) any {
 
 	parent := strings.TrimSuffix(postgresName(req), "/snapshots")
 	if _, ok := s.PostgresProjects[parent]; !ok {
-		return postgresNotFoundResponse("project")
+		return postgresNotFoundResponse(req.Workspace, "project")
 	}
 	items := listChildren(s.PostgresSnapshots, parent+"/snapshots/")
 	page, token, invalid := pageByOffset(req, items, "page_size")

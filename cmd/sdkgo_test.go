@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/cmd/root"
@@ -152,7 +153,17 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 
 	var built []string
 	for path, cmd := range legacy {
-		assert.Equal(t, surfaceOf(cmd), surfaceOf(modular[path]), path)
+		want := surfaceOf(cmd)
+		if path == "jobs list" {
+			// Only the two value calls for sdk-go's pointer fields may differ.
+			require.NotEmpty(t, want.Annotations["template"])
+			want.Annotations = maps.Clone(want.Annotations)
+			want.Annotations["template"] = strings.NewReplacer(
+				".JobId", "(value .JobId)",
+				".Settings.Name", "value .Settings.Name",
+			).Replace(want.Annotations["template"])
+		}
+		assert.Equal(t, want, surfaceOf(modular[path]), path)
 		// Each constructor's RunE is its own function literal.
 		legacyRunE := reflect.ValueOf(cmd.RunE).Pointer()
 		modularRunE := reflect.ValueOf(modular[path].RunE).Pointer()
@@ -321,6 +332,9 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"assume-group delete-restricted-sharing-group",
 		"assume-group get-restricted-sharing-group",
 		"assume-group list-restricted-sharing-groups",
+		"catalogs create",
+		"catalogs delete",
+		"catalogs get",
 		"clean-room-asset-revisions get",
 		"clean-room-asset-revisions list",
 		"clean-room-task-runs list",
@@ -339,6 +353,11 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"compute-migrations list",
 		"compute-migrations reject-migration-execution",
 		"compute-migrations reject-migration-translation",
+		"connections create",
+		"connections delete",
+		"connections get",
+		"connections list",
+		"connections update",
 		"consumer-fulfillments get",
 		"consumer-fulfillments list",
 		"consumer-installations create",
@@ -356,6 +375,8 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"consumer-providers batch-get",
 		"consumer-providers get",
 		"consumer-providers list",
+		"credentials delete-credential",
+		"credentials generate-temporary-service-credential",
 		"credentials-manager exchange-token",
 		"current-user me",
 		"experiments cancel-issue-detection-run",
@@ -400,6 +421,20 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"experiments set-tag",
 		"experiments update-experiment",
 		"experiments update-run",
+		"external-locations create",
+		"external-locations delete",
+		"external-locations get",
+		"external-locations update",
+		"functions create",
+		"functions delete",
+		"functions get",
+		"functions list",
+		"functions update",
+		"grants get",
+		"grants get-effective",
+		"grants list",
+		"grants list-effective",
+		"grants update",
 		"groups-v2 create",
 		"groups-v2 delete",
 		"groups-v2 get",
@@ -411,14 +446,32 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"jobs delete",
 		"jobs delete-run",
 		"jobs export-run",
+		"jobs list",
 		"jobs reset",
 		"jobs update",
 		"lakeview-embedded get-published-dashboard-token-info",
+		"metastores assign",
+		"metastores create",
+		"metastores current",
+		"metastores delete",
+		"metastores get",
+		"metastores summary",
+		"metastores unassign",
+		"metastores undrop-metastore-by-id",
+		"metastores update",
+		"metastores update-assignment",
+		"model-versions delete",
+		"model-versions get",
+		"model-versions get-by-alias",
+		"model-versions list",
+		"model-versions update",
 		"notification-destinations create",
 		"notification-destinations delete",
 		"notification-destinations get",
 		"notification-destinations list",
 		"notification-destinations update",
+		"online-tables delete",
+		"online-tables get",
 		"permission-migration migrate-permissions",
 		"permissions get",
 		"permissions get-permission-levels",
@@ -531,6 +584,9 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"recipient-federation-policies list",
 		"resource-quotas get-quota",
 		"resource-quotas list-quotas",
+		"schemas create",
+		"schemas delete",
+		"schemas get",
 		"service-principals-v2 create",
 		"service-principals-v2 delete",
 		"service-principals-v2 get",
@@ -541,6 +597,21 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"statement-execution-v2 execute-statement",
 		"statement-execution-v2 get-result-data",
 		"statement-execution-v2 get-statement-result",
+		"storage-credentials create",
+		"storage-credentials delete",
+		"storage-credentials get",
+		"storage-credentials update",
+		"system-schemas disable",
+		"system-schemas enable",
+		"system-schemas list",
+		"table-constraints create",
+		"table-constraints delete",
+		"tables create",
+		"tables delete",
+		"tables exists",
+		"tables get",
+		"tables list-summaries",
+		"tables update",
 		"temporary-path-credentials generate-temporary-path-credentials",
 		"temporary-table-credentials generate-temporary-table-credentials",
 		"temporary-volume-credentials generate-temporary-volume-credentials",
@@ -559,6 +630,10 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"volumes list",
 		"volumes read",
 		"volumes update",
+		"workspace-bindings get",
+		"workspace-bindings get-bindings",
+		"workspace-bindings update",
+		"workspace-bindings update-bindings",
 		"workspace-settings-v2 get-public-workspace-setting",
 		"workspace-settings-v2 list-workspace-settings-metadata",
 		"workspace-settings-v2 patch-public-workspace-setting",

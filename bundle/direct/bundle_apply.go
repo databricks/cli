@@ -47,6 +47,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		logdiag.LogError(ctx, err)
 		return
 	}
+	workers, err := Parallelism(ctx)
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return
+	}
 
 	if len(plan.Plan) == 0 {
 		// Avoid creating state file if nothing to deploy
@@ -74,7 +79,8 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 	// The state DB records every write with DMS from here on (via the buffer InitializeOperationBuffer opened
 	// in the deploy phase), so the service mirrors the WAL. Writes go out on one background
 	// goroutine, off the apply path, and are drained below once every worker has finished recording.
-	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
+	g.Run(workers, func(resourceKey string, failedDependency *string) bool {
+		ctx := nodeContext(ctx, resourceKey)
 		entry, err := plan.WriteLockEntry(resourceKey)
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: %w", resourceKey, err))
@@ -265,7 +271,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: cannot get adapter for delete verification: %w", action.ResourceKey, err))
 			continue
 		}
-		readCtx := dresources.WithResourceKey(ctx, strings.TrimPrefix(action.ResourceKey, "resources."))
+		readCtx := nodeContext(dresources.WithResourceKey(ctx, strings.TrimPrefix(action.ResourceKey, "resources.")), action.ResourceKey)
 		_, err = retry.With(readCtx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return adapter.DoRead(ctx, id)
 		})

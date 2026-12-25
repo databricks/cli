@@ -76,9 +76,9 @@ func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
 	}
 
 	creatorName := userForToken(req.Token).UserName
-	id := nextUUID()
+	id := s.nextUUID()
 	policy.PolicyId = id
-	policy.CreatedAtTimestamp = nowMilli()
+	policy.CreatedAtTimestamp = s.nowMilli()
 	policy.CreatorUserName = creatorName
 	s.ClusterPolicies[id] = policy
 

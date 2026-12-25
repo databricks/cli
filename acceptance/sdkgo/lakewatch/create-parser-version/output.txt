@@ -1,0 +1,50 @@
+
+>>> [CLI] lakewatch create-parser-version "parsers/[UUID]" 'fields: [action, user]' \
+  --description "Add user"
+{
+  "create_time": "[TIMESTAMP]",
+  "description": "Add user",
+  "name": "parsers/[UUID]/versions/2",
+  "spec": "fields: [action, user]",
+  "version": 2
+}
+
+>>> [CLI] lakewatch create-parser-version "parsers/[UUID]" \
+  --json '{"spec": "fields: [action, user, time]", "description": "Add time"}'
+{
+  "create_time": "[TIMESTAMP]",
+  "description": "Add time",
+  "name": "parsers/[UUID]/versions/3",
+  "spec": "fields: [action, user, time]",
+  "version": 3
+}
+
+>>> musterr [CLI] lakewatch create-parser-version parsers/missing 'fields: [action]'
+Error: parsers/missing/versions does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "POST",
+  "path": "/api/2.0/lakewatch/parsers/[UUID]/versions",
+  "body": {
+    "description": "Add user",
+    "spec": "fields: [action, user]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/lakewatch/parsers/[UUID]/versions",
+  "body": {
+    "description": "Add time",
+    "spec": "fields: [action, user, time]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/lakewatch/parsers/missing/versions",
+  "body": {
+    "spec": "fields: [action]"
+  }
+}
