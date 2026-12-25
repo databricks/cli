@@ -79,14 +79,17 @@ type Variant interface {
 	// the extra pair SUBTEST=<name> in this variant, or "" if none does. A suite skips the subtests
 	// excluded this way. A full TestInvariant run fails for a SUBTEST rule that excluded nothing.
 	ExcludedBy(pairs ...string) string
+	// Cloud reports whether the variant runs against a real workspace.
+	Cloud() bool
 	// RequestFaults returns the request faults of the variant's workspace on the fake server, or
-	// nil on cloud.
+	// of the proxy in front of the workspace for a suite that runs on cloud through one (see
+	// INVARIANT_CLOUD_SUITES in acceptance/invariant_test.go), or nil.
 	RequestFaults() *testserver.RequestFaults
 	// WorkspaceSnapshot returns the fake server's state of the variant's workspace as JSON (see
-	// testserver.Server.WorkspaceSnapshot). Only on the fake server.
+	// testserver.Server.WorkspaceSnapshot), or nil on cloud.
 	WorkspaceSnapshot() []byte
 	// UseNewWorkspace points the commands that follow at a new, empty workspace of the fake
-	// server. Only on the fake server.
+	// server. On cloud the workspace is shared, so it gives the variant a new unique name instead.
 	UseNewWorkspace()
 	// InProcess reports whether the CLI runs in the test process against the in-memory fake
 	// server: not on cloud, no -clipath or -useversion.
