@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
-	"time"
 
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/service/zeroops"
@@ -25,7 +24,7 @@ func (s *FakeWorkspace) ZeroOpsAgentCreate(req Request) Response {
 
 	agentID := req.URL.Query().Get("zero_ops_agent_id")
 	if agentID == "" {
-		agentID = strconv.FormatInt(nextID(), 10)
+		agentID = strconv.FormatInt(s.nextID(), 10)
 	}
 	if _, exists := s.ZeroOpsAgents[agentID]; exists {
 		return Response{
@@ -37,7 +36,7 @@ func (s *FakeWorkspace) ZeroOpsAgentCreate(req Request) Response {
 		}
 	}
 	agent.Name = zeroOpsAgentNamePrefix + agentID
-	now := sdktime.New(time.Now())
+	now := sdktime.New(s.now())
 	agent.CreateTime = now
 	agent.UpdateTime = now
 
@@ -126,7 +125,7 @@ func (s *FakeWorkspace) ZeroOpsAgentUpdate(req Request) Response {
 	if resp := validateZeroOpsAgent(&agent, caller); resp != nil {
 		return *resp
 	}
-	agent.UpdateTime = sdktime.New(time.Now())
+	agent.UpdateTime = sdktime.New(s.now())
 
 	s.ZeroOpsAgents[agentID] = agent
 	return Response{Body: agent}
