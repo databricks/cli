@@ -18,16 +18,10 @@ FaultSkip = [
     "POST /api/2.0/mlflow/registered-models/create eof-after",
     # The same, and a create the SDK repeats after it was applied (503-after, reset-after) leaves a
     # duplicate behind: the run passes, and nothing checks for the extra resource.
-    "POST /api/2.0/alerts 50[024]",
-    "POST /api/2.0/alerts *-after",
     "POST /api/2.0/genie/agents 50[024]",
     "POST /api/2.0/genie/agents *-after",
     "POST /api/2.0/genie/spaces 50[024]",
     "POST /api/2.0/genie/spaces *-after",
-    "POST /api/2.0/instance-pools/create 50[024]",
-    "POST /api/2.0/instance-pools/create *-after",
-    "POST /api/2.0/sql/warehouses 50[024]",
-    "POST /api/2.0/sql/warehouses *-after",
     "POST /api/2.1/clusters/create 50[024]",
     "POST /api/2.1/clusters/create *-after",
     "POST /api/2.2/jobs/create 50[024]",
@@ -35,7 +29,16 @@ FaultSkip = [
     "POST /api/zero-ops/v1/agents 50[024]",
     "POST /api/zero-ops/v1/agents *-after",
     # The same, and the repeated create fails with "already exists": these have no create recovery,
-    # or one that doesn't match the error (pipelines).
+    # or one that doesn't match the error (pipelines; external locations, whose
+    # EXTERNAL_LOCATION_ALREADY_EXISTS isAlreadyExists doesn't know).
+    "POST /api/2.0/alerts 50[024]",
+    "POST /api/2.0/alerts *-after",
+    "POST /api/2.0/instance-pools/create 50[024]",
+    "POST /api/2.0/instance-pools/create *-after",
+    "POST /api/2.0/sql/warehouses 50[024]",
+    "POST /api/2.0/sql/warehouses *-after",
+    "POST /api/2.1/unity-catalog/external-locations 503-after",
+    "POST /api/2.1/unity-catalog/external-locations reset-after",
     "POST /api/2.0/feature-engineering/feature-specs 50[024]",
     "POST /api/2.0/feature-engineering/feature-specs *-after",
     "POST /api/2.0/mlflow/experiments/create 50[024]",

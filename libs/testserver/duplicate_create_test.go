@@ -1,9 +1,12 @@
 package testserver
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/service/sql"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -64,12 +67,15 @@ func TestCreateRejectsExistingName(t *testing.T) {
 			message:   "Instance Pool with name: pool already exists.",
 		},
 		{
-			name:      "alert",
-			create:    func(w *FakeWorkspace, body string) Response { return w.AlertsUpsert(Request{Body: []byte(body)}, "") },
+			name: "alert",
+			create: func(w *FakeWorkspace, body string) Response {
+				w.WorkspaceMkdirs(workspace.Mkdirs{Path: "/Users/u"})
+				return w.AlertsUpsert(Request{Body: []byte(body)}, "")
+			},
 			body:      `{"display_name":"a","parent_path":"/Users/u","warehouse_id":"w","query_text":"select 1"}`,
 			status:    409,
 			errorCode: "ALREADY_EXISTS",
-			message:   "A node of same type ALERT_V2 with name 'a.dbalert.json' already exists under parent 0",
+			message:   "A node of same type ALERT_V2 with name 'a.dbalert.json' already exists under parent [/Users/u]",
 		},
 	}
 	for _, tt := range tests {
@@ -84,7 +90,9 @@ func TestCreateRejectsExistingName(t *testing.T) {
 			}
 			response := tt.create(w, second)
 			assert.Equal(t, tt.status, response.StatusCode)
-			assert.Equal(t, map[string]string{"error_code": tt.errorCode, "message": tt.message}, response.Body)
+			// [/Users/u] stands for the folder's object id, which the fake generates.
+			message := strings.ReplaceAll(tt.message, "[/Users/u]", strconv.FormatInt(w.directories["/Users/u"].ObjectId, 10))
+			assert.Equal(t, map[string]string{"error_code": tt.errorCode, "message": message}, response.Body)
 		})
 	}
 }
@@ -101,4 +109,14 @@ func TestAlertRenameFreesOldName(t *testing.T) {
 
 	again := upsert("a", "")
 	assert.Equal(t, 200, again.StatusCode, "%v", again.Body)
+}
+
+// An update that names no path leaves the alert's file where it is.
+func TestAlertUpdateWithoutPathKeepsFile(t *testing.T) {
+	w := NewFakeWorkspace("http://test", "dbapi123")
+	created := w.AlertsUpsert(Request{Body: []byte(`{"display_name":"a","parent_path":"/Users/u","warehouse_id":"w","query_text":"select 1"}`)}, "")
+	require.Equal(t, 200, created.StatusCode)
+	updated := w.AlertsUpsert(Request{Body: []byte(`{"custom_summary":"new"}`)}, created.Body.(sql.AlertV2).Id)
+	require.Equal(t, 200, updated.StatusCode)
+	assert.Contains(t, w.files, "/Users/u/a.dbalert.json")
 }
