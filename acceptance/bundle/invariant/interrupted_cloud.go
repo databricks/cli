@@ -116,11 +116,14 @@ func resourceType(key string) string {
 // under listField, each with its name and id in nameField and idField.
 func sweepListed(listPath, listField, nameField, idField string, deleteArgs func(id string) []string) func(Variant, map[string]any) {
 	return func(v Variant, state map[string]any) {
-		var list map[string][]map[string]any
-		if !sweepGet(v, listPath, &list) {
+		// The response has other fields too, such as next_page_token.
+		var response map[string]json.RawMessage
+		var items []map[string]any
+		if !sweepGet(v, listPath, &response) || json.Unmarshal(response[listField], &items) != nil {
+			v.T().Logf("sweep: cannot list %s, so a leftover %s stays", listPath, str(state[nameField]))
 			return
 		}
-		for _, item := range list[listField] {
+		for _, item := range items {
 			if str(item[nameField]) == str(state[nameField]) {
 				sweepCLI(v, deleteArgs(str(item[idField]))...)
 			}
@@ -141,7 +144,8 @@ func str(v any) string {
 	return s
 }
 
-// sweepGet reports whether the GET succeeded and decoded into out.
+// sweepGet reports whether the GET succeeded and decoded into out. A failed lookup of one resource
+// usually means it is gone.
 func sweepGet(v Variant, path string, out any) bool {
 	stdout, _, err := v.RunCLI("api", "get", path)
 	return err == nil && json.Unmarshal([]byte(stdout), out) == nil
