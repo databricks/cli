@@ -77,7 +77,6 @@ jobs:
       labels: ubuntu-latest-deco
 
     permissions:
-      id-token: write
       contents: read
       pull-requests: write
 

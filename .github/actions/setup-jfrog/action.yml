@@ -1,8 +1,9 @@
 name: 'Setup JFrog'
 description: >-
   Exchange a GitHub OIDC token for a JFrog access token and configure
-  Go and Python package managers to use the JFrog Artifactory proxy.
-  Requires the calling job to have "permissions: id-token: write".
+  uv and pip to use the JFrog PyPI proxy, for GitHub-hosted runners that
+  cannot reach the registry proxy. Requires the calling job to have
+  "permissions: id-token: write".
 
 runs:
   using: 'composite'
@@ -50,15 +51,6 @@ runs:
         fi
 
         echo "JFROG_ACCESS_TOKEN=${ACCESS_TOKEN}" >> "$GITHUB_ENV"
-
-    - name: Configure Go to use JFrog proxy
-      shell: bash
-      run: |-
-        set -euo pipefail
-        CREDS="gha-service-account:${JFROG_ACCESS_TOKEN}"
-        echo "::add-mask::${CREDS}"
-        echo "GOPROXY=https://${CREDS}@databricks.jfrog.io/artifactory/api/go/db-golang,direct" >> "$GITHUB_ENV"
-        echo "GONOSUMDB=*" >> "$GITHUB_ENV"
 
     - name: Configure Python (uv/pip) to use JFrog proxy
       shell: bash
