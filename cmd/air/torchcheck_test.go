@@ -42,7 +42,7 @@ func TestMissingTorchWarning(t *testing.T) {
 			cfg, err := loadRunConfig(path)
 			require.NoError(t, err)
 
-			got := missingTorchWarning(t.Context(), cfg, path)
+			got := missingTorchWarning(t.Context(), cfg, newCodeSourceScan(cfg, path))
 			if tc.want {
 				assert.Contains(t, got, "train.py imports torch, but Standard environment 6 does not include PyTorch")
 				assert.Contains(t, got, "no direct torch dependency is declared")
@@ -71,8 +71,8 @@ func TestMissingTorchWarningHonorsRuntimeImageOverride(t *testing.T) {
 	path := filepath.Join(dir, "run.yaml")
 
 	// Submission uses DATABRICKS_DL_RUNTIME_IMAGE when environment.version is unset.
-	assert.Empty(t, missingTorchWarning(env.Set(t.Context(), dlRuntimeImageEnv, "databricks_ai_v6"), cfg, path))
-	assert.Contains(t, missingTorchWarning(env.Set(t.Context(), dlRuntimeImageEnv, "CLIENT-GPU-6"), cfg, path), "Standard environment 6 does not include PyTorch")
+	assert.Empty(t, missingTorchWarning(env.Set(t.Context(), dlRuntimeImageEnv, "databricks_ai_v6"), cfg, newCodeSourceScan(cfg, path)))
+	assert.Contains(t, missingTorchWarning(env.Set(t.Context(), dlRuntimeImageEnv, "CLIENT-GPU-6"), cfg, newCodeSourceScan(cfg, path)), "Standard environment 6 does not include PyTorch")
 }
 
 func TestMissingTorchWarningScansPinnedCommit(t *testing.T) {
@@ -84,7 +84,7 @@ func TestMissingTorchWarningScansPinnedCommit(t *testing.T) {
 		writeRepoFile(t, repo, "src/train.py", "print('hi')\n")
 		cfg := writeTorchRunConfig(t, repo, "  git:\n    commit: "+sha+"\n")
 
-		assert.Contains(t, missingTorchWarning(t.Context(), cfg, filepath.Join(repo, "run.yaml")), "src/train.py imports torch")
+		assert.Contains(t, missingTorchWarning(t.Context(), cfg, newCodeSourceScan(cfg, filepath.Join(repo, "run.yaml"))), "src/train.py imports torch")
 	})
 
 	t.Run("import only in the working tree", func(t *testing.T) {
@@ -94,7 +94,7 @@ func TestMissingTorchWarningScansPinnedCommit(t *testing.T) {
 		writeRepoFile(t, repo, "src/train.py", "import torch\n")
 		cfg := writeTorchRunConfig(t, repo, "  git:\n    commit: "+sha+"\n")
 
-		assert.Empty(t, missingTorchWarning(t.Context(), cfg, filepath.Join(repo, "run.yaml")))
+		assert.Empty(t, missingTorchWarning(t.Context(), cfg, newCodeSourceScan(cfg, filepath.Join(repo, "run.yaml"))))
 	})
 
 	t.Run("subdirectory root reports a root-relative path", func(t *testing.T) {
@@ -105,7 +105,7 @@ func TestMissingTorchWarningScansPinnedCommit(t *testing.T) {
 		dir := filepath.Join(repo, "proj")
 		cfg := writeTorchRunConfig(t, dir, "  git:\n    commit: "+sha+"\n  include_paths:\n    - model\n")
 
-		assert.Contains(t, missingTorchWarning(t.Context(), cfg, filepath.Join(dir, "run.yaml")), "Warning: model/train.py imports torch")
+		assert.Contains(t, missingTorchWarning(t.Context(), cfg, newCodeSourceScan(cfg, filepath.Join(dir, "run.yaml"))), "Warning: model/train.py imports torch")
 	})
 
 	t.Run("single file include", func(t *testing.T) {
@@ -114,7 +114,7 @@ func TestMissingTorchWarningScansPinnedCommit(t *testing.T) {
 		sha := commitAll(t, repo, "torch")
 		cfg := writeTorchRunConfig(t, repo, "  git:\n    commit: "+sha+"\n  include_paths:\n    - train.py\n")
 
-		assert.Contains(t, missingTorchWarning(t.Context(), cfg, filepath.Join(repo, "run.yaml")), "Warning: train.py imports torch")
+		assert.Contains(t, missingTorchWarning(t.Context(), cfg, newCodeSourceScan(cfg, filepath.Join(repo, "run.yaml"))), "Warning: train.py imports torch")
 	})
 
 	t.Run("single file include excludes other imports", func(t *testing.T) {
@@ -124,6 +124,6 @@ func TestMissingTorchWarningScansPinnedCommit(t *testing.T) {
 		sha := commitAll(t, repo, "torch outside include")
 		cfg := writeTorchRunConfig(t, repo, "  git:\n    commit: "+sha+"\n  include_paths:\n    - train.py\n")
 
-		assert.Empty(t, missingTorchWarning(t.Context(), cfg, filepath.Join(repo, "run.yaml")))
+		assert.Empty(t, missingTorchWarning(t.Context(), cfg, newCodeSourceScan(cfg, filepath.Join(repo, "run.yaml"))))
 	})
 }

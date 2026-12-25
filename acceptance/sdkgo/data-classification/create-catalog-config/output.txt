@@ -1,0 +1,79 @@
+
+>>> [CLI] data-classification create-catalog-config catalogs/main --json '{
+  "included_schemas": {"names": ["sales", "reports"]},
+  "auto_tag_configs": [{
+    "classification_tag": "class.name",
+    "auto_tagging_mode": "AUTO_TAGGING_ENABLED"
+  }]
+}'
+{
+  "auto_tag_configs": [
+    {
+      "auto_tagging_mode": "AUTO_TAGGING_ENABLED",
+      "classification_tag": "class.name"
+    }
+  ],
+  "included_schemas": {
+    "names": [
+      "sales",
+      "reports"
+    ]
+  },
+  "name": "catalogs/main/config"
+}
+
+=== classification is already enabled
+
+>>> musterr [CLI] data-classification create-catalog-config catalogs/main
+Error: Data classification is already enabled for catalog main.
+
+=== incompatible schema filters
+
+>>> musterr [CLI] data-classification create-catalog-config catalogs/main --json '{
+  "included_schemas": {"names": ["sales"]},
+  "excluded_schemas": {"names": ["scratch"]}
+}'
+Error: included_schemas and excluded_schemas are mutually exclusive.
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-classification
+{
+  "method": "POST",
+  "path": "/api/data-classification/v1/catalogs/main/config",
+  "body": {
+    "auto_tag_configs": [
+      {
+        "auto_tagging_mode": "AUTO_TAGGING_ENABLED",
+        "classification_tag": "class.name"
+      }
+    ],
+    "included_schemas": {
+      "names": [
+        "sales",
+        "reports"
+      ]
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/data-classification/v1/catalogs/main/config",
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/data-classification/v1/catalogs/main/config",
+  "body": {
+    "excluded_schemas": {
+      "names": [
+        "scratch"
+      ]
+    },
+    "included_schemas": {
+      "names": [
+        "sales"
+      ]
+    }
+  }
+}

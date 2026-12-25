@@ -180,6 +180,7 @@ func TestPipelineEventsQuery(t *testing.T) {
 		updateIds = append(updateIds, response.Body.(pipelines.StartUpdateResponse).UpdateId)
 	}
 	firstTimestamp := workspace.PipelineEventLog[pipelineId][0].Timestamp
+	const infoAscToken = "filter=level%3D%27INFO%27&offset=1&order_by=timestamp+asc"
 
 	tests := []struct {
 		name          string
@@ -187,6 +188,7 @@ func TestPipelineEventsQuery(t *testing.T) {
 		wantUpdateIds []string
 		wantNextToken string
 		wantStatus    int
+		wantMessage   string
 	}{
 		{
 			name:          "no query lists the most recent first",
@@ -230,7 +232,36 @@ func TestPipelineEventsQuery(t *testing.T) {
 				"max_results": {"1"},
 			},
 			wantUpdateIds: []string{updateIds[0]},
-			wantNextToken: "filter=level%3D%27INFO%27&offset=1&order_by=timestamp+asc",
+			wantNextToken: infoAscToken,
+		},
+		{
+			name: "the next page repeats the filter and order_by",
+			query: url.Values{
+				"page_token": {infoAscToken},
+				"filter":     {"level='INFO'"},
+				"order_by":   {"timestamp asc"},
+			},
+			wantUpdateIds: []string{updateIds[1]},
+		},
+		{
+			name: "the next page changes the filter",
+			query: url.Values{
+				"page_token": {infoAscToken},
+				"filter":     {"level='ERROR'"},
+			},
+			wantStatus: 400,
+			wantMessage: "When providing a page token and a filter, " +
+				"the filter must match the filter represented by the page token.",
+		},
+		{
+			name: "the next page changes order_by",
+			query: url.Values{
+				"page_token": {infoAscToken},
+				"order_by":   {"timestamp desc"},
+			},
+			wantStatus: 400,
+			wantMessage: "page_token is mutually exclusive with all fields " +
+				"in this request except max_results",
 		},
 		{
 			name: "a page reads its order_by from the token",
@@ -250,12 +281,12 @@ func TestPipelineEventsQuery(t *testing.T) {
 			wantUpdateIds: []string{updateIds[0]},
 		},
 		{
-			name:       "page_token with filter",
+			name:       "the next page adds a filter",
 			query:      url.Values{"page_token": {"offset=1"}, "filter": {"level='INFO'"}},
 			wantStatus: 400,
 		},
 		{
-			name:       "page_token with order_by",
+			name:       "the next page adds order_by",
 			query:      url.Values{"page_token": {"offset=1"}, "order_by": {"timestamp asc"}},
 			wantStatus: 400,
 		},
@@ -284,7 +315,11 @@ func TestPipelineEventsQuery(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			response := listPipelineEvents(workspace, pipelineId, tt.query)
 			if tt.wantStatus != 0 {
-				assert.Equal(t, tt.wantStatus, response.StatusCode)
+				require.Equal(t, tt.wantStatus, response.StatusCode)
+				if tt.wantMessage != "" {
+					body := response.Body.(map[string]string)
+					assert.Equal(t, tt.wantMessage, body["message"])
+				}
 				return
 			}
 			require.Zero(t, response.StatusCode)
@@ -477,12 +512,17 @@ func TestPipelineListGraphElements(t *testing.T) {
 
 func TestPipelineRunAsUserName(t *testing.T) {
 	const user = "runner@databricks.com"
+	const owner = "owner@databricks.com"
 	sp := TestUserSP.UserName
 	tests := []struct {
 		name   string
 		create string
 		edit   string
-		want   string
+		// acl, when set, is the ACL of a PUT of the pipeline's permissions, or of a PATCH
+		// when patch is set.
+		acl   string
+		patch bool
+		want  string
 	}{
 		{
 			name:   "create without run_as",
@@ -522,6 +562,32 @@ func TestPipelineRunAsUserName(t *testing.T) {
 			edit:   `{"name": "p"}`,
 			want:   user,
 		},
+		{
+			name:   "a PUT that moves the owner, without run_as",
+			create: `{"name": "p"}`,
+			acl:    `[{"user_name": "` + owner + `", "permission_level": "IS_OWNER"}]`,
+			want:   owner,
+		},
+		{
+			name:   "a PATCH that moves the owner to a service principal, without run_as",
+			create: `{"name": "p"}`,
+			acl:    `[{"user_name": "` + TestUser.UserName + `", "permission_level": "CAN_MANAGE"}, {"service_principal_name": "` + sp + `", "permission_level": "IS_OWNER"}]`,
+			patch:  true,
+			want:   sp,
+		},
+		{
+			name:   "a PUT that moves the owner, with run_as",
+			create: `{"name": "p", "run_as": {"user_name": "` + user + `"}}`,
+			acl:    `[{"user_name": "` + owner + `", "permission_level": "IS_OWNER"}]`,
+			want:   user,
+		},
+		{
+			name:   "a PATCH that moves the owner, with run_as",
+			create: `{"name": "p", "run_as": {"service_principal_name": "` + sp + `"}}`,
+			acl:    `[{"user_name": "` + TestUser.UserName + `", "permission_level": "CAN_MANAGE"}, {"user_name": "` + owner + `", "permission_level": "IS_OWNER"}]`,
+			patch:  true,
+			want:   sp,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -531,6 +597,17 @@ func TestPipelineRunAsUserName(t *testing.T) {
 			pipelineId := created.Body.(pipelines.CreatePipelineResponse).PipelineId
 			if tt.edit != "" {
 				require.Zero(t, workspace.PipelineUpdate(Request{Body: []byte(tt.edit)}, pipelineId).StatusCode)
+			}
+			if tt.acl != "" {
+				req := Request{
+					Body: []byte(`{"access_control_list": ` + tt.acl + `}`),
+					Vars: map[string]string{"object_type": "pipelines", "object_id": pipelineId},
+				}
+				set := workspace.SetPermissions
+				if tt.patch {
+					set = workspace.UpdatePermissions
+				}
+				require.Zero(t, set(req).(Response).StatusCode)
 			}
 
 			got := workspace.PipelineGet(pipelineId).Body.(pipelines.GetPipelineResponse)

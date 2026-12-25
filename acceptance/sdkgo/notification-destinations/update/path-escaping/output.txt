@@ -1,0 +1,15 @@
+
+>>> musterr [CLI] notification-destinations "update" "a?b" "--display-name Edited"
+
+>>> musterr [CLI] notification-destinations "update" "a#b" "--display-name Edited"
+
+>>> musterr [CLI] notification-destinations "update" "a%2Fb" "--display-name Edited"
+
+>>> musterr [CLI] notification-destinations "update" "a%20b" "--display-name Edited"
+
+>>> musterr [CLI] notification-destinations "update" "a%zz" "--display-name Edited"
+
+>>> musterr [CLI] notification-destinations "update" "a	b" "--display-name Edited"
+
+>>> musterr [CLI] notification-destinations "update" "a
+b" "--display-name Edited"

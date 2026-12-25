@@ -198,6 +198,12 @@
                         "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/apps.ComputeSize",
                         "x-databricks-launch-stage": "GA"
                       },
+                      "compute_type": {
+                        "description": "[Private Preview] The kind of compute the app asks for. LIQUID requires a space. PROVISIONED is available\noutside a space and is the default there. Omitting this field in a space creates a micro app.\nThe kind of compute can't change after the app is created. This field returns the last value\nthe client set and is omitted if the client never set it; effective_compute_type has the kind\nof compute the app runs on.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/apps.AppComputeType",
+                        "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                        "doNotSuggest": true
+                      },
                       "config": {
                         "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.AppConfig"
                       },
@@ -3949,6 +3955,111 @@
                   }
                 ]
               },
+              "resources.ZeroOpsAgent": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "description": "[Beta] Genie ZeroOps Agents run in the background to maintain jobs and other\nDatabricks resources. They discover issues, investigate root causes,\nand propose fixes to keep data and AI assets healthy.\n\nA ZeroOps Agent defines which assets to monitor, which identity to use when\ninvestigating issues, and other maintenance settings.",
+                    "properties": {
+                      "automatic_maintenance": {
+                        "description": "[Beta] Configures automatic maintenance. This field must be explicitly set.\n\nAutomatic maintenance is coming soon. `BASIC_RETRY_ONLY` will not trigger retries yet.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.ZeroOpsAgentAutomaticMaintenance",
+                        "x-databricks-launch-stage": "PUBLIC_BETA"
+                      },
+                      "custom_instructions_path": {
+                        "description": "[Beta] Path to a workspace file containing custom instructions for the agent.\n\nCustom instructions may contain guidance for the agent, such as\n\"Treat failures in development jobs as low priority.\"\n\nPaths must start with `/Workspace/`, for example, `/Workspace/Shared/zero_ops`.\nBackslashes and `.` or `..` path segments are not supported.",
+                        "$ref": "#/$defs/string",
+                        "x-databricks-launch-stage": "PUBLIC_BETA"
+                      },
+                      "description": {
+                        "description": "[Beta] User-provided description of the agent, at most 1,024 Unicode characters.\nMay be empty.",
+                        "$ref": "#/$defs/string",
+                        "x-databricks-launch-stage": "PUBLIC_BETA"
+                      },
+                      "display_name": {
+                        "description": "[Beta] User-provided display name for the agent, between 1 and 63 Unicode characters.\nMust not be blank. Does not need to be unique. May be unset on existing agents.",
+                        "$ref": "#/$defs/string",
+                        "x-databricks-launch-stage": "PUBLIC_BETA"
+                      },
+                      "lifecycle": {
+                        "description": "Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.",
+                        "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.Lifecycle"
+                      },
+                      "notifications": {
+                        "description": "Existing workspace destinations to notify for each event type. Deployment replaces the entire subscription. Omitting `notifications` or setting it to `[]` clears all destinations, including those added in the workspace.",
+                        "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/zeroops.EventSubscription"
+                      },
+                      "pause_status": {
+                        "description": "[Beta] Controls whether the agent investigates new issues. When unspecified, the behavior\ndefaults to `UNPAUSED`. If the agent was previously unpaused, pausing it does not\nautomatically disable data quality monitoring for referenced schemas.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.ZeroOpsAgentPauseStatus",
+                        "x-databricks-launch-stage": "PUBLIC_BETA"
+                      },
+                      "permissions": {
+                        "description": "The permissions to apply to this resource.",
+                        "$ref": "#/$defs/slice/github.com/databricks/cli/bundle/config/resources.ZeroOpsAgentPermission",
+                        "markdownDescription": "A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.\n\nSee [permissions](https://docs.databricks.com/dev-tools/bundles/settings.html#permissions) and [link](https://docs.databricks.com/dev-tools/bundles/permissions.html)."
+                      },
+                      "run_as": {
+                        "description": "[Beta] Identity used to investigate issues. Required unless the agent inherits `run_as` from the bundle or target. To set this identity, specify the caller or a service principal for which the caller has `CAN_USE`.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.ExecutionIdentity",
+                        "x-databricks-launch-stage": "PUBLIC_BETA"
+                      },
+                      "scope": {
+                        "description": "[Beta] Rules defining which assets the agent monitors. If the scope is omitted or its\ninclusion list is empty, the agent does not monitor any assets. When determining\nthe scope, all \"include\" rules are applied first, and then all \"exclude\" rules\nare applied afterwards.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.ZeroOpsAgentScope",
+                        "x-databricks-launch-stage": "PUBLIC_BETA"
+                      },
+                      "zero_ops_agent_id": {
+                        "description": "Agent ID. If omitted, the service assigns one. Changing it recreates the agent and permanently deletes its insights.\nDevelopment mode does not prefix this ID. To deploy separate agents to the same workspace, omit the ID or use a different ID for each target.",
+                        "$ref": "#/$defs/string"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "display_name",
+                      "automatic_maintenance"
+                    ],
+                    "x-databricks-launch-stage": "PUBLIC_BETA"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "resources.ZeroOpsAgentPermission": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "group_name": {
+                        "description": "The name of the group granted the permission level.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "level": {
+                        "description": "The permission level to apply. ZeroOps agents support `CAN_VIEW`, `CAN_MANAGE_INSIGHTS`, and `CAN_MANAGE`.",
+                        "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.ZeroOpsAgentPermissionLevel"
+                      },
+                      "service_principal_name": {
+                        "description": "The name of the service principal granted the permission level.",
+                        "$ref": "#/$defs/string"
+                      },
+                      "user_name": {
+                        "description": "The name of the user granted the permission level.",
+                        "$ref": "#/$defs/string"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "level"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
               "variable.Lookup": {
                 "oneOf": [
                   {
@@ -4649,6 +4760,10 @@
                       "description": "The volume definitions for the bundle, where each key is the name of the volume.",
                       "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.Volume",
                       "markdownDescription": "The volume definitions for the bundle, where each key is the name of the volume. See [volumes](https://docs.databricks.com/dev-tools/bundles/resources.html#volumes)."
+                    },
+                    "zero_ops_agents": {
+                      "description": "The ZeroOps agent definitions for the bundle, where each key is the name of the agent.",
+                      "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.ZeroOpsAgent"
                     }
                   },
                   "additionalProperties": false
@@ -4926,6 +5041,26 @@
             }
           },
           "service": {
+            "apps.AppComputeType": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The kind of compute an app runs on.",
+                  "enum": [
+                    "LIQUID",
+                    "PROVISIONED"
+                  ],
+                  "enumDescriptions": [
+                    "[Private Preview]",
+                    "[Private Preview]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "apps.AppDeployment": {
               "oneOf": [
                 {
@@ -12284,6 +12419,56 @@
                 }
               ]
             },
+            "jobs.IncrementalRefreshConfig": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Configuration for Power BI incremental refresh applied to all IMPORT mode tables.\nWhen set, IMPORT tables with incremental_refresh_datetime_column will use\ndate-based partitioning for incremental imports instead of full refreshes.\nThe refresh windows and mode are shared across all tables; the partition\ncolumn is specified per-table on PowerBiTable.",
+                  "properties": {
+                    "archive_window_granularity": {
+                      "description": "[Public Preview] Granularity for the archive window. Default: MONTH",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.RefreshGranularity",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "archive_window_periods": {
+                      "description": "[Public Preview] Number of periods in the archive window (total data retained).\nMust be greater than the refresh window when using the same granularity.\nDefault: 3 (with YEAR granularity = 3 years)",
+                      "$ref": "#/$defs/int",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "detect_data_changes": {
+                      "description": "[Public Preview] If true, Power BI will check whether data has changed in each partition\nbefore reimporting. Partitions with unchanged data are skipped, reducing\nrefresh cost further. Uses MAX(datetime_column) as the change detector.",
+                      "$ref": "#/$defs/bool",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "mode": {
+                      "description": "[Public Preview] The refresh policy mode. Hybrid adds a real-time DirectQuery partition\nfor the most recent data; Import uses only batch-imported partitions.\nDefault: HYBRID",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.RefreshPolicyMode",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "only_refresh_complete_periods": {
+                      "description": "[Public Preview] If true, only refresh complete periods (e.g., skip today's partial data).",
+                      "$ref": "#/$defs/bool",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "refresh_window_granularity": {
+                      "description": "[Public Preview] Granularity for the refresh window. Default: DAY",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.RefreshGranularity",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "refresh_window_periods": {
+                      "description": "[Public Preview] Number of periods in the rolling refresh window.\nPartitions within this window are re-imported on each refresh.\nDefault: 1",
+                      "$ref": "#/$defs/int",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "jobs.JobCluster": {
               "oneOf": [
                 {
@@ -13245,6 +13430,16 @@
                       "$ref": "#/$defs/string",
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
+                    "detect_data_changes_column": {
+                      "description": "[Public Preview] The column used for Power BI's \"detect data changes\" polling expression\non this table. When the task's IncrementalRefreshConfig.detect_data_changes\nis true, Power BI evaluates MAX(this_column) per partition and skips\npartitions whose value hasn't changed since the previous refresh.\nFalls back to incremental_refresh_datetime_column when unset, which is\nfine for the common case where the partition column is also a good\nchange-detection signal. Set this explicitly when you want to partition\non one column (e.g., event_date) but detect changes on another (e.g.,\nlast_modified_at).",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "incremental_refresh_datetime_column": {
+                      "description": "[Public Preview] The datetime column used for incremental refresh partitioning on this table.\ne.g., \"order_date\", \"updated_at\"\nOnly applicable when the task has incremental_refresh_config set and\nthis table uses IMPORT storage mode.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
                     "name": {
                       "description": "[Public Preview] The table name in Databricks",
                       "$ref": "#/$defs/string",
@@ -13277,6 +13472,11 @@
                     "connection_resource_name": {
                       "description": "[Public Preview] The resource name of the UC connection to authenticate from Databricks to Power BI",
                       "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
+                    "incremental_refresh_config": {
+                      "description": "[Public Preview] Incremental refresh policy applied to all IMPORT mode tables in the model.\nWindows and mode are shared; partition columns are set per-table on PowerBiTable.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.IncrementalRefreshConfig",
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "power_bi_model": {
@@ -13438,6 +13638,50 @@
                   "additionalProperties": false,
                   "required": [
                     "enabled"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "jobs.RefreshGranularity": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Granularity for incremental refresh windows.",
+                  "enum": [
+                    "REFRESH_GRANULARITY_DAY",
+                    "REFRESH_GRANULARITY_MONTH",
+                    "REFRESH_GRANULARITY_QUARTER",
+                    "REFRESH_GRANULARITY_YEAR"
+                  ],
+                  "enumDescriptions": [
+                    "[Public Preview]",
+                    "[Public Preview]",
+                    "[Public Preview]",
+                    "[Public Preview]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "jobs.RefreshPolicyMode": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The refresh policy mode for incremental refresh.",
+                  "enum": [
+                    "REFRESH_POLICY_MODE_HYBRID",
+                    "REFRESH_POLICY_MODE_IMPORT_ONLY"
+                  ],
+                  "enumDescriptions": [
+                    "[Public Preview]",
+                    "[Public Preview]"
                   ]
                 },
                 {
@@ -23577,6 +23821,453 @@
                   "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
                 }
               ]
+            },
+            "zeroops.AllAccessibleSelector": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Selects all eligible assets that the agent's execution identity can access,\nlimited to the specified resource types.",
+                  "properties": {
+                    "resource_types": {
+                      "description": "[Beta] Asset types to select. If empty, selects every type supported by this\nselector, including types added in the future. Specify types to restrict\nselection to that set. Duplicate and unsupported values are invalid.",
+                      "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/zeroops.AllAccessibleSelectorResourceType",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.AllAccessibleSelectorResourceType": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Asset types that support selection by visibility.",
+                  "enum": [
+                    "JOB"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.EventSubscription": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Receivers to notify when one type of ZeroOps event occurs.",
+                  "properties": {
+                    "event_type": {
+                      "description": "[Beta] Event that triggers notifications. Each event type may appear only once.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.NotificationEventType",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "receivers": {
+                      "description": "[Beta] A list of 1 to 25 unique notification destinations.\nTo stop notifying everyone about this event type, remove its entry.",
+                      "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/zeroops.Receiver",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "event_type",
+                    "receivers"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.ExcludeAssetSelector": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Identifies assets to exclude from monitoring.",
+                  "properties": {
+                    "job_id": {
+                      "description": "[Beta] ID of a job to exclude. Supports up to 100 job exclusions per scope.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.ExecutionIdentity": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "The user or service principal whose permissions the agent uses to investigate issues.",
+                  "properties": {
+                    "service_principal_name": {
+                      "description": "[Beta] Service principal application ID (UUID).",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "user_name": {
+                      "description": "[Beta] Workspace user's email address.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.IncludeAssetSelector": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "A rule identifying assets whose health ZeroOps should maintain.",
+                  "properties": {
+                    "all_accessible": {
+                      "description": "[Beta] Selects assets that the agent's execution identity can access\n(for example, assets on which the identity has the `CAN_VIEW` permission level,\nor all assets if the execution identity has admin privileges).\nSupports one all-accessible selector per scope list.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.AllAccessibleSelector",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "job_id": {
+                      "description": "[Beta] ID of a job to monitor. Supports up to 100 job selectors per scope list.\nUse other selectors, such as `tag`, to monitor more jobs.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "owner": {
+                      "description": "[Beta] Selects assets owned by the specified identity. Supports one owner selector\nper scope list.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.OwnerSelector",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "run_as": {
+                      "description": "[Beta] Selects assets running as this identity. Supports up to 10 run-as selectors\nper scope list.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.RunAsSelector",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "schema": {
+                      "description": "[Beta] Fully qualified name of a Unity Catalog schema whose tables the agent monitors,\nin the format `catalog.schema`. Supports up to 500 schema selectors per scope list.\n\nNewly added schemas must be accessible to the caller and have Data Quality Monitoring\n(DQM) enabled. This API does not enable DQM. Without DQM, ZeroOps cannot detect\ndata quality issues in the schema.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "tag": {
+                      "description": "[Beta] Selects assets carrying this tag. Supports up to 10 tag selectors per\nscope list.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.TagSelector",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.NotificationEventType": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "ZeroOps events that can trigger notifications.",
+                  "enum": [
+                    "ZERO_OPS_NEW_INSIGHT"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.OwnerSelector": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Selects assets owned by a particular user or service principal.\nOwnership selection does not change the agent's execution identity.",
+                  "properties": {
+                    "resource_types": {
+                      "description": "[Beta] Asset types to select. If empty, selects every type supported by this\nselector, including types added in the future. Specify types to restrict\nselection to that set. Duplicate and unsupported values are invalid.",
+                      "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/zeroops.OwnerSelectorResourceType",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "service_principal_name": {
+                      "description": "[Beta] Service principal application ID (UUID).",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "user_name": {
+                      "description": "[Beta] Workspace user's email address, at most 320 characters.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.OwnerSelectorResourceType": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Asset types that support owner selection.",
+                  "enum": [
+                    "JOB"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.Receiver": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "A destination for ZeroOps notifications.",
+                  "properties": {
+                    "destination_id": {
+                      "description": "[Beta] ID of an existing notification destination the caller is allowed to use.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.RunAsSelector": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Selects assets configured to run as a particular user or service principal.",
+                  "properties": {
+                    "resource_types": {
+                      "description": "[Beta] Asset types to select. If empty, selects every type supported by this\nselector, including types added in the future. Specify types to restrict\nselection to that set. Duplicate and unsupported values are rejected.",
+                      "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/zeroops.RunAsSelectorResourceType",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "service_principal_name": {
+                      "description": "[Beta] Service principal application ID (UUID).",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "user_name": {
+                      "description": "[Beta] Workspace user's email address, at most 320 characters.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.RunAsSelectorResourceType": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Asset types that have a run-as identity.",
+                  "enum": [
+                    "JOB"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.TagSelector": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Selects assets with a matching tag. Keys and values are case-sensitive.\nSurrounding whitespace is removed when the agent is saved.\nEquivalent tag rules are rejected as duplicates. An unset value and an empty\nvalue are treated as equivalent.",
+                  "properties": {
+                    "key": {
+                      "description": "[Beta] Specifies the tag key, which must contain 1-127 characters.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "resource_types": {
+                      "description": "[Beta] Asset types to select. If empty, selects every type supported by this\nselector, including types added in the future. Specify types to restrict\nselection to that set. Duplicate and unsupported values are rejected.",
+                      "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/zeroops.TagSelectorResourceType",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "value": {
+                      "description": "[Beta] Specifies the tag value, which can contain at most 256 characters. If the value\nis unset or empty, the selector matches any value for the specified key.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "key"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.TagSelectorResourceType": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Asset types that support selection by tag.",
+                  "enum": [
+                    "JOB"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.ZeroOpsAgentAutomaticMaintenance": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Controls which maintenance actions the agent may take automatically.",
+                  "properties": {
+                    "mode": {
+                      "description": "[Beta] Controls which maintenance actions the agent may take automatically.\nThis field must be explicitly set.\n\nAutomatic maintenance is coming soon. `BASIC_RETRY_ONLY` will not trigger retries yet.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.ZeroOpsAgentAutomaticMaintenanceMode",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "mode"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.ZeroOpsAgentAutomaticMaintenanceMode": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Controls which maintenance actions the agent may take automatically.\nA mode must be explicitly set.",
+                  "enum": [
+                    "BASIC_RETRY_ONLY",
+                    "NO_AUTOMATIC_MAINTENANCE"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]",
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.ZeroOpsAgentPauseStatus": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Controls whether the agent investigates new issues.",
+                  "enum": [
+                    "UNPAUSED",
+                    "PAUSED"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]",
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.ZeroOpsAgentPermissionLevel": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Permission level",
+                  "enum": [
+                    "CAN_MANAGE",
+                    "CAN_MANAGE_INSIGHTS",
+                    "CAN_VIEW"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "zeroops.ZeroOpsAgentScope": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Defines which assets are monitored by a ZeroOps Agent. An asset is selected when it\nmatches any inclusion selector and no exclusion selector. The agent can\nmonitor only eligible assets accessible to its execution identity.\n\nAll selectors are limited to assets in the agent's workspace or its attached\nUnity Catalog metastore.",
+                  "properties": {
+                    "exclude": {
+                      "description": "[Beta] Assets to exclude by ID, even if an inclusion rule matches.",
+                      "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/zeroops.ExcludeAssetSelector",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "include": {
+                      "description": "[Beta] Rules that select assets to monitor. An asset can match any rule in this\nlist; an empty list selects no assets.",
+                      "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/zeroops.IncludeAssetSelector",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
             }
           }
         }
@@ -24259,6 +24950,20 @@
                     }
                   ]
                 },
+                "resources.ZeroOpsAgent": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.ZeroOpsAgent"
+                      }
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                    }
+                  ]
+                },
                 "variable.TargetVariable": {
                   "oneOf": [
                     {
@@ -24585,6 +25290,20 @@
                       "type": "array",
                       "items": {
                         "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.VectorSearchEndpointPermission"
+                      }
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                    }
+                  ]
+                },
+                "resources.ZeroOpsAgentPermission": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.ZeroOpsAgentPermission"
                       }
                     },
                     {
@@ -25906,6 +26625,118 @@
                     "type": "array",
                     "items": {
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/vectorsearch.EmbeddingVectorColumn"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "zeroops.AllAccessibleSelectorResourceType": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.AllAccessibleSelectorResourceType"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "zeroops.EventSubscription": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.EventSubscription"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "zeroops.ExcludeAssetSelector": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.ExcludeAssetSelector"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "zeroops.IncludeAssetSelector": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.IncludeAssetSelector"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "zeroops.OwnerSelectorResourceType": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.OwnerSelectorResourceType"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "zeroops.Receiver": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.Receiver"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "zeroops.RunAsSelectorResourceType": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.RunAsSelectorResourceType"
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "\\$\\{(var(\\._*[\\p{L}\\p{N}]+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                  }
+                ]
+              },
+              "zeroops.TagSelectorResourceType": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/zeroops.TagSelectorResourceType"
                     }
                   },
                   {

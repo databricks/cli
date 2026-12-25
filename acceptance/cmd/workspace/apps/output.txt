@@ -20,6 +20,8 @@
     "message": "App compute is active.",
     "state": "ACTIVE"
   },
+  "create_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
   "default_source_code_path": "/Workspace/Users/[USERNAME]/test-name",
   "description": "My app description.",
   "forward_user_access_token": true,
@@ -36,7 +38,7 @@
       }
     }
   ],
-  "service_principal_client_id": "[UUID][0]",
+  "service_principal_client_id": "[UUID]",
   "service_principal_id": [SERVICE_PRINCIPAL_ID],
   "service_principal_name": "app-test-name",
   "url": "test-name-123.cloud.databricksapps.com"
@@ -63,6 +65,8 @@
     "message": "App compute is active.",
     "state": "ACTIVE"
   },
+  "create_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
   "default_source_code_path": "/Workspace/Users/[USERNAME]/test-name",
   "description": "My app description.",
   "forward_user_access_token": true,
@@ -79,7 +83,7 @@
       }
     }
   ],
-  "service_principal_client_id": "[UUID][1]",
+  "service_principal_client_id": "[UUID]",
   "service_principal_id": [SERVICE_PRINCIPAL_ID],
   "service_principal_name": "app-test-name",
   "url": "test-name-123.cloud.databricksapps.com"
@@ -98,6 +102,7 @@ Flags:
       --compute-max-instances int                Maximum number of app instances the app is configured to run.
       --compute-min-instances int                Minimum number of app instances the app is configured to run.
       --compute-size ComputeSize                 Size of the compute instances the app runs on. Supported values: [LARGE, MEDIUM, XLARGE]
+      --compute-type AppComputeType              The kind of compute the app asks for. Supported values: [LIQUID, PROVISIONED]
       --description string                       The description of the app.
       --forward-user-access-token[=true|false]   Forward the user's access token to the app.
       --git-auto-deploy[=true|false]             Automatically redeploy the app on pushes to the configured Git branch. Requires --git-url and --git-provider.

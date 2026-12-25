@@ -9,7 +9,7 @@ import (
 )
 
 func TestBitsRejectsUnsupportedTelemetryField(t *testing.T) {
-	_, err := NewBuilder(EmbeddedSchema()).Bits(struct {
+	_, err := NewBuilder().Bits(struct {
 		Count int `metric:"count"`
 	}{})
 	assert.ErrorContains(t, err, "telemetry field Count has unsupported type int")

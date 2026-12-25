@@ -156,6 +156,11 @@ type Bundle struct {
 	// It is loaded from the bundle configuration files and mutators may update it.
 	Config config.Root
 
+	// ResourceURLUnavailable records command-local URL lookup failures for summary
+	// rendering, keyed by <plural>.<key> without the resources. prefix.
+	// InitializeURLs and InitializeResourceURL replace it on every run.
+	ResourceURLUnavailable map[string]bool
+
 	// includePatterns holds the raw (unexpanded) 'include' patterns from the root
 	// databricks.yml. ProcessRootIncludes overwrites Config.Include with the
 	// expanded list of loaded files, so this preserves the original patterns for
@@ -192,6 +197,11 @@ type Bundle struct {
 	// RecordJobRunValueTriggers, the unresolved on_value_change expressions per job_run
 	// and trigger index.
 	JobRunValueTriggerExpressions map[string]map[int]string
+
+	// ResourceFilesLoaded maps a resource path, such as "resources.dashboards.foo",
+	// to the file_path its content was loaded from. Resources that a Python mutator
+	// updated are normalized again; their content is already loaded then.
+	ResourceFilesLoaded map[string]string
 
 	// Metadata about the bundle deployment. This is the interface Databricks services
 	// rely on to integrate with bundles when they need additional information about
@@ -351,6 +361,22 @@ func TryLoad(ctx context.Context) *Bundle {
 		return nil
 	}
 	return b
+}
+
+// MarkResourceFileLoaded records that the content of the resource at path was
+// loaded from filePath.
+func (b *Bundle) MarkResourceFileLoaded(path, filePath string) {
+	if b.ResourceFilesLoaded == nil {
+		b.ResourceFilesLoaded = make(map[string]string)
+	}
+	b.ResourceFilesLoaded[path] = filePath
+}
+
+// ResourceFileLoaded returns the file_path the content of the resource at path
+// was loaded from, if it was loaded.
+func (b *Bundle) ResourceFileLoaded(path string) (string, bool) {
+	filePath, ok := b.ResourceFilesLoaded[path]
+	return filePath, ok
 }
 
 func (b *Bundle) initClientOnce(ctx context.Context) {

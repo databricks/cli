@@ -1,0 +1,17 @@
+
+>>> [CLI] feature-engineering delete-feature-spec main.sales.scoring
+
+>>> musterr [CLI] feature-engineering delete-feature-spec main.sales.scoring
+Error: Function 'main.sales.scoring' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/feature-specs/main.sales.scoring"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/feature-specs/main.sales.scoring"
+}

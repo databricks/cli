@@ -45,7 +45,7 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	}
 	schema.ForceSendFields = []string{"BrowseOnly"}
 	schema.CatalogType = "MANAGED_CATALOG"
-	schema.CreatedAt = nowMilli()
+	schema.CreatedAt = s.nowMilli()
 	schema.UpdatedAt = schema.CreatedAt
 	schema.CreatedBy = s.CurrentUser().UserName
 	schema.UpdatedBy = s.CurrentUser().UserName
@@ -53,7 +53,7 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	schema.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(schema, s.Catalogs[schema.CatalogName])
 	schema.MetastoreId = TestMetastore.MetastoreId
 	schema.Owner = s.CurrentUser().UserName
-	schema.SchemaId = nextUUID()
+	schema.SchemaId = s.nextUUID()
 	if schema.Properties == nil && schema.Name == schemaNameManagedDefaults {
 		// Mirror UC behavior: managed system defaults are populated when the user
 		// doesn't specify any properties. Required to cover backend-default drift.
@@ -160,15 +160,12 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 		// UC normalizes schema names to lowercase.
 		existing.Name = strings.ToLower(schemaUpdate.NewName)
 		existing.FullName = existing.CatalogName + "." + existing.Name
-		oldGrantsKey := grantsKey("schema", name)
-		if assignments, ok := s.Grants[oldGrantsKey]; ok {
-			delete(s.Grants, oldGrantsKey)
-			s.Grants[grantsKey("schema", existing.FullName)] = assignments
-		}
+		s.moveGrants("schema", existing.CatalogName+"."+oldName, existing.FullName)
+		s.changeMetadata("schema", name, existing.FullName, true)
 		s.moveSchemaChildren(existing.CatalogName, oldName, existing.Name)
 	}
 
-	existing.UpdatedAt = nowMilli()
+	existing.UpdatedAt = s.nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
 	existing.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(existing, s.Catalogs[existing.CatalogName])
 
@@ -182,6 +179,7 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 // moveSchemaChildren mirrors UC, where the tables, volumes, functions, connections, registered models and secrets of a renamed schema move with it.
 func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchemaName string) {
 	s.moveConnections(catalogName+"."+oldSchemaName+".", catalogName+"."+newSchemaName+".")
+	s.moveGrantsUnder(catalogName+"."+oldSchemaName+".", catalogName+"."+newSchemaName+".")
 	for key, volume := range s.Volumes {
 		if !inUCSchema(volume.CatalogName, volume.SchemaName, catalogName, oldSchemaName) {
 			continue
@@ -200,7 +198,7 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 		delete(s.Tables, key)
 		table.SchemaName = newSchemaName
 		table.FullName = catalogName + "." + newSchemaName + "." + table.Name
-		s.Tables[strings.ToLower(table.FullName)] = table
+		s.putTable(table)
 	}
 	for key, function := range s.Functions {
 		if !inUCSchema(function.CatalogName, function.SchemaName, catalogName, oldSchemaName) {
@@ -238,7 +236,10 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 		return Response{StatusCode: http.StatusNotFound}
 	}
 	delete(s.Schemas, fullName)
-	if req.URL.Query().Get("force") == "true" {
+	delete(s.Grants, grantsKey("schema", fullName))
+	force := req.URL.Query().Get("force") == "true"
+	s.changeMetadata("schema", fullName, "", force)
+	if force {
 		for key, volume := range s.Volumes {
 			if inUCSchema(volume.CatalogName, volume.SchemaName, schema.CatalogName, schema.Name) {
 				s.removeVolume(key)
@@ -255,6 +256,7 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 			}
 		}
 		s.deleteConnections(fullName + ".")
+		s.deleteGrantsUnder(fullName + ".")
 		for key, model := range s.RegisteredModels {
 			if inUCSchema(model.CatalogName, model.SchemaName, schema.CatalogName, schema.Name) {
 				delete(s.RegisteredModels, key)

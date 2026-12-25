@@ -188,8 +188,7 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 
 	{{- if .LongRunningOperation }}
 
-	cmd.Flags().BoolVar(&{{.CamelName}}SkipWait, "no-wait", {{.CamelName}}SkipWait, `do not wait to reach DONE state`)
-	cmd.Flags().DurationVar(&{{.CamelName}}Timeout, "timeout", 0, `maximum amount of time to reach DONE state`)
+	{{template "operation-flags" .}}
 	{{- else if .Wait }}
 
 	{{template "wait-flags" .}}
@@ -525,6 +524,13 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	cmd.Flags().DurationVar(&{{.CamelName}}Timeout, "timeout", {{.Wait.Timeout}}*time.Minute, `maximum amount of time to reach {{range $i, $e := .Wait.Success}}{{if $i}} or {{end}}{{.Content}}{{end}} state`)
 {{- end -}}
 
+{{- /* operation-flags declares the --no-wait and --timeout flags of method ., which waits
+       for the long-running operation that it starts. */ -}}
+{{- define "operation-flags" -}}
+	cmd.Flags().BoolVar(&{{.CamelName}}SkipWait, "no-wait", {{.CamelName}}SkipWait, `do not wait to reach DONE state`)
+	cmd.Flags().DurationVar(&{{.CamelName}}Timeout, "timeout", 0, `maximum amount of time to reach DONE state`)
+{{- end -}}
+
 {{- /* flag-usage is the help of the flag of request field .Field, which names the field's
        wire name when .HasFieldMask, and enum-flag-usage is the help of an enum flag. */ -}}
 {{- define "flag-usage" -}}
@@ -607,20 +613,20 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	{{- with $mod.BodySetup }}
 	{{.}}
 	{{- end }}
-	{{- if $mod.JSONSchema }}
+	{{- if $mod.JSONRoot.Climod }}
 	var {{.CamelName}}Json flags.JsonFlag
 	{{- end }}
 	{{- if .Pagination }}
 	var {{.CamelName}}Limit int
 	{{- end }}
-	{{- if $mod.Wait }}
+	{{- if or $mod.Wait $mod.Operation }}
 
 	var {{.CamelName}}SkipWait bool
 	var {{.CamelName}}Timeout time.Duration
 
-	{{template "wait-flags" .}}
+	{{if $mod.Wait}}{{template "wait-flags" .}}{{else}}{{template "operation-flags" .}}{{end}}
 	{{- end }}
-	{{- if $mod.JSONSchema }}
+	{{- if $mod.JSONRoot.Climod }}
 
 	{{template "json-flag" .}}
 	{{- end }}
@@ -649,9 +655,9 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		{{- if $mod.JSONSchema }}
+		{{- if $mod.JSONRoot.Climod }}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&{{.CamelName}}Json, {{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONSchema}}")
+			diags := sdkgo.UnmarshalJSONFlag(&{{.CamelName}}Json, {{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONKey}}")
 			{{template "json-diagnostics"}}
 		}
 		{{- if .MustUseJson }} else {
@@ -660,7 +666,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- end }}
 		{{- end }}
 		{{- if $hasPosArgs }}
-		{{- if and $mod.JSONSchema $withPrompt }} else {
+		{{- if and $mod.JSONRoot.Climod $withPrompt }} else {
 		{{- end }}
 		{{- if $hasIdPrompt }}
 		{{- $p := $mod.Prompt }}
@@ -694,7 +700,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 			}
 		{{- end }}
 		{{- range $i, $a := $mod.Args }}
-		{{- $optionalIfJsonIsUsed := and (not $hasIdPrompt) $a.Field.IsRequestBodyField $mod.JSONSchema }}
+		{{- $optionalIfJsonIsUsed := and (not $hasIdPrompt) $a.Field.IsRequestBodyField $mod.JSONRoot.Climod }}
 		{{- if $optionalIfJsonIsUsed }}
 			if !cmd.Flags().Changed("json") {
 		{{- end }}
@@ -703,7 +709,10 @@ func new{{.PascalName}}Modular() *cobra.Command {
 				{{.Target}} = &{{.Type}}{}
 			}
 		{{- end }}
-		{{- if eq $a.GoType "string" }}
+		{{- if $a.Unscannable }}
+				// The legacy command's fmt.Sscan fails on a message or a list.
+				return fmt.Errorf("invalid {{$a.Field.ConstantName}}: %s", args[{{$i}}])
+		{{- else if eq $a.GoType "string" }}
 			{{$a.Target}} = {{if $a.Pointer}}&{{end}}args[{{$i}}]
 		{{- else if $a.Pointer }}
 			var {{$a.Field.CamelName}}Arg {{$a.GoType}}
@@ -732,7 +741,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 			}
 		{{- end }}
 		{{- end }}
-		{{- if and $mod.JSONSchema $withPrompt }}
+		{{- if and $mod.JSONRoot.Climod $withPrompt }}
 		}
 		{{- end }}
 		{{- end }}
@@ -799,6 +808,31 @@ func new{{.PascalName}}Modular() *cobra.Command {
 			return err
 		}
 		return cmdio.Render(cmdio.WithSortedKeys(ctx), info)
+		{{- else if $mod.Operation }}
+		{{- $op := $mod.Operation }}
+
+		wait, err := c.{{$mod.Method.Method}}(ctx, {{$mod.Req}})
+		if err != nil {
+			return err
+		}
+		if {{.CamelName}}SkipWait {
+			operation, err := c.{{$op.Get}}(ctx, {{$op.Request}}{
+				{{$op.Name}}: wait.Name(),
+			})
+			if err != nil {
+				return err
+			}
+			return sdkgo.RenderOperation(ctx, operation)
+		}
+		{{- if $op.Result }}
+		response, err := sdkgo.WaitOperation(ctx, "{{.KebabName}}", {{.CamelName}}Timeout, wait.Wait)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		{{- else }}
+		return sdkgo.WaitOperationDone(ctx, "{{.KebabName}}", {{.CamelName}}Timeout, wait.Wait)
+		{{- end }}
 		{{- else if $mod.List }}
 
 		{{template "limit-check" .}}
@@ -808,8 +842,20 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- if $mod.List.Iterator }}
 		items := c.{{$mod.List.Iterator}}(sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}})
 		{{- else }}
-		response, err := c.{{$mod.List.Method}}(sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}})
-		items := sdkgo.Page(response, err, func(r *{{$mod.List.Response}}) []{{$mod.List.Item}} { return r.{{$mod.List.Items}} })
+		// Fetch on the first pull so the pager can show its spinner during the request.
+		items := func(
+			yield func(*{{$mod.List.Item}}, error) bool,
+		) {
+			response, err := c.{{$mod.List.Method}}(
+				sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}},
+			)
+			page := sdkgo.Page(response, err, func(
+				r *{{$mod.List.Response}},
+			) []{{$mod.List.Item}} {
+				return r.{{$mod.List.Items}}
+			})
+			page(yield)
+		}
 		{{- end }}
 		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
 		{{- else if .Response.IsEmptyResponse }}

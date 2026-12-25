@@ -5,8 +5,12 @@ SuppressLines.debug_cli_lifecycle = '^HH:MM:SS Info: (start|failed execution) '
 SuppressLines.debug_local_cache = '^HH:MM:SS Debug: \[Local Cache\] '
 SuppressLines.debug_resolved_config = '^HH:MM:SS Debug: Resolved \w+ from '
 
+# With --debug the CLI logs every attempt, so a retried list adds lines to the output.
+FaultSkip = ["GET /api/2.0/policies/clusters/list"]
+
 # A proxy or a login page can answer with a 2xx that isn't JSON, which the test server never
 # does, so these are stubs.
+
 [[Server]]
 Pattern = "GET /api/2.0/policies/clusters/get"
 Response.Body = '<html><body>Sign in</body></html>'

@@ -1,0 +1,12 @@
+$CLI database create-database-instance inventory --no-wait --capacity CU_2 > LOG.other
+$CLI database create-database-instance-role inventory analysts > LOG.other-role
+$CLI database create-database-instance-role orders analysts > LOG.analysts
+$CLI database create-database-instance-role orders writers > LOG.writers
+rm -f "$OUT_REQUESTS"
+
+trace $CLI database list-database-instance-roles orders
+trace $CLI database list-database-instance-roles orders --page-size 1 -o json
+trace musterr $CLI database list-database-instance-roles orders --page-token bad
+
+title "Recorded requests"
+trace print_requests.py --get //database

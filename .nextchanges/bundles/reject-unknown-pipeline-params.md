@@ -1,1 +1,0 @@
-* Reject `bundle run --pipeline-params` keys other than `full_refresh` when passed together with it; they were dropped from the run request without an error. ([#9136](https://github.com/databricks/cli/pull/9136))

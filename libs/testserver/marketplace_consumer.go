@@ -136,6 +136,13 @@ func (s *FakeWorkspace) findMarketplaceListing(id string) (marketplaceListing, b
 	return marketplaceListings[i], true
 }
 
+// marketplaceListingRemoved is the API's 404 of a listing that doesn't reach a consumer.
+func marketplaceListingRemoved(id string) Response {
+	return marketplaceNotFound(fmt.Sprintf(
+		"Listing %s has been removed by the provider. "+
+			"This operation cannot be performed.", id))
+}
+
 func MarketplaceProvidersList(req Request) Response {
 	providers := marketplaceProviders
 	if req.URL.Query().Get("is_featured") == "true" {
@@ -159,7 +166,7 @@ func findMarketplaceProvider(id string) (marketplace.ProviderInfo, bool) {
 func MarketplaceProvidersGet(id string) Response {
 	provider, ok := findMarketplaceProvider(id)
 	if !ok {
-		return resourceNotFound[marketplace.ProviderInfo](id)
+		return marketplaceProviderNotFound(id)
 	}
 	return Response{Body: marketplace.GetProviderResponse{Provider: &provider}}
 }
@@ -180,7 +187,7 @@ func MarketplaceProvidersBatchGet(req Request) Response {
 func (s *FakeWorkspace) MarketplaceFulfillmentsList(req Request, listingID string) Response {
 	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
-		return resourceNotFound[marketplace.Listing](listingID)
+		return marketplaceListingRemoved(listingID)
 	}
 	page, nextPageToken, invalid := pageByOffset(req, listing.fulfillments, "page_size")
 	if invalid != nil {
@@ -192,7 +199,8 @@ func (s *FakeWorkspace) MarketplaceFulfillmentsList(req Request, listingID strin
 func (s *FakeWorkspace) MarketplaceListingContentGet(req Request, listingID string) Response {
 	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
-		return resourceNotFound[marketplace.Listing](listingID)
+		// The API's content words its not-found unlike the other consumer calls.
+		return marketplaceNotFound(fmt.Sprintf("Listing %s not found", listingID))
 	}
 	page, nextPageToken, invalid := pageByOffset(req, listing.content, "page_size")
 	if invalid != nil {
@@ -204,7 +212,7 @@ func (s *FakeWorkspace) MarketplaceListingContentGet(req Request, listingID stri
 func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID string) Response {
 	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
-		return resourceNotFound[marketplace.Listing](listingID)
+		return marketplaceListingRemoved(listingID)
 	}
 	var request marketplace.CreateInstallationRequest
 	if err := json.Unmarshal(req.Body, &request); err != nil {
@@ -212,7 +220,7 @@ func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID st
 	}
 
 	installation := marketplace.InstallationDetail{
-		Id:            nextUUID(),
+		Id:            s.nextUUID(),
 		ListingId:     listing.id,
 		ListingName:   listing.name,
 		CatalogName:   request.CatalogName,
@@ -262,7 +270,7 @@ func (s *FakeWorkspace) MarketplaceInstallationsList(req Request) Response {
 
 func (s *FakeWorkspace) MarketplaceListingInstallationsList(req Request, listingID string) Response {
 	if _, ok := s.findMarketplaceListing(listingID); !ok {
-		return resourceNotFound[marketplace.Listing](listingID)
+		return marketplaceListingRemoved(listingID)
 	}
 	defer s.LockUnlock()()
 	page, nextPageToken, invalid := pageByOffset(req, s.marketplaceInstallations(listingID), "page_size")
@@ -272,6 +280,9 @@ func (s *FakeWorkspace) MarketplaceListingInstallationsList(req Request, listing
 	return Response{Body: marketplace.ListInstallationsResponse{Installations: page, NextPageToken: nextPageToken}}
 }
 
+// MarketplaceInstallationsUpdate looks up the installation, and then, as the API does,
+// the listing only to rotate the token. So it updates an installation whose listing no
+// longer reaches the consumer, unless it rotates the token.
 func (s *FakeWorkspace) MarketplaceInstallationsUpdate(req Request, listingID, installationID string) Response {
 	var request marketplace.UpdateInstallationRequest
 	var named struct {
@@ -280,11 +291,18 @@ func (s *FakeWorkspace) MarketplaceInstallationsUpdate(req Request, listingID, i
 	if err := errors.Join(json.Unmarshal(req.Body, &request), json.Unmarshal(req.Body, &named)); err != nil {
 		return Response{StatusCode: http.StatusBadRequest, Body: fmt.Sprintf("request parsing error: %s", err)}
 	}
+	// findMarketplaceListing takes the lock to read the caller's own listings, so it runs
+	// before the lock is held.
+	_, listingFound := s.findMarketplaceListing(listingID)
 
 	defer s.LockUnlock()()
 	installation, ok := s.MarketplaceInstallations[installationID]
 	if !ok || installation.ListingId != listingID {
-		return resourceNotFound[marketplace.InstallationDetail](installationID)
+		return marketplaceNotFound(fmt.Sprintf(
+			"Installation id %s is not found", installationID))
+	}
+	if request.RotateToken && !listingFound {
+		return marketplaceListingRemoved(listingID)
 	}
 
 	// The server sets the ID, the listing, the install time and the status, so an update
@@ -299,11 +317,19 @@ func (s *FakeWorkspace) MarketplaceInstallationsUpdate(req Request, listingID, i
 	return Response{Body: marketplace.UpdateInstallationResponse{Installation: &installation}}
 }
 
+// MarketplaceInstallationsDelete looks up the listing before the installation, as the
+// API does, so it can't delete an installation of a listing that no longer reaches the
+// consumer.
 func (s *FakeWorkspace) MarketplaceInstallationsDelete(listingID, installationID string) Response {
+	if _, ok := s.findMarketplaceListing(listingID); !ok {
+		return marketplaceListingRemoved(listingID)
+	}
 	defer s.LockUnlock()()
 	installation, ok := s.MarketplaceInstallations[installationID]
 	if !ok || installation.ListingId != listingID {
-		return resourceNotFound[marketplace.InstallationDetail](installationID)
+		// The API's delete words its not-found unlike update's, with "Id" and a period.
+		return marketplaceNotFound(fmt.Sprintf(
+			"Installation Id %s is not found.", installationID))
 	}
 	delete(s.MarketplaceInstallations, installationID)
 	return Response{}
@@ -312,7 +338,7 @@ func (s *FakeWorkspace) MarketplaceInstallationsDelete(listingID, installationID
 func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, listingID string) Response {
 	listing, ok := s.findMarketplaceListing(listingID)
 	if !ok {
-		return resourceNotFound[marketplace.Listing](listingID)
+		return marketplaceListingRemoved(listingID)
 	}
 	var request marketplace.CreatePersonalizationRequest
 	if err := json.Unmarshal(req.Body, &request); err != nil {
@@ -322,7 +348,7 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 	consumer := s.MeUser(req.Token)
 	now := req.nowMilli()
 	personalizationRequest := marketplace.PersonalizationRequest{
-		Id:               nextUUID(),
+		Id:               s.nextUUID(),
 		ListingId:        listing.id,
 		ListingName:      listing.name,
 		ProviderId:       listing.providerID,
@@ -376,7 +402,7 @@ func (s *FakeWorkspace) marketplacePersonalizationRequests(req Request, listingI
 
 func (s *FakeWorkspace) MarketplacePersonalizationRequestsGet(req Request, listingID string) Response {
 	if _, ok := s.findMarketplaceListing(listingID); !ok {
-		return resourceNotFound[marketplace.Listing](listingID)
+		return marketplaceListingRemoved(listingID)
 	}
 	defer s.LockUnlock()()
 	return Response{Body: marketplace.GetPersonalizationRequestResponse{PersonalizationRequests: s.marketplacePersonalizationRequests(req, listingID)}}

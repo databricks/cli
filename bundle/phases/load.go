@@ -81,7 +81,7 @@ func recordConfig(ctx context.Context, b *bundle.Bundle) {
 		}
 	}
 
-	b.Bitmap = bitmap.NewBuilder(bitmap.EmbeddedSchema())
+	b.Bitmap = bitmap.NewBuilder()
 	b.Bitmap.Mark(cfg)
 	if computeIdUsed {
 		b.Bitmap.Mark(dyn.V(map[string]dyn.Value{

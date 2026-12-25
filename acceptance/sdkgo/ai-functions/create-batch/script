@@ -1,4 +1,4 @@
-MSYS_NO_PATHCONV=1 trace $CLI ai-functions create-batch ai_parse_document /Volumes/main/default/batch/args.jsonl /Volumes/main/default/batch/output/
+trace MSYS_NO_PATHCONV=1 $CLI ai-functions create-batch ai_parse_document /Volumes/main/default/batch/args.jsonl /Volumes/main/default/batch/output/
 
 trace $CLI ai-functions create-batch --json '{"endpoint": "ai_extract", "input_ref": "/Volumes/main/default/batch/json.jsonl", "output_ref": "/Volumes/main/default/batch/output/"}'
 

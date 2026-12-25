@@ -1128,7 +1128,7 @@ func TestWriteConfigFieldHelp(t *testing.T) {
 	require.NoError(t, writeConfigFieldHelp(&root, "config"))
 	rootHelp := root.String()
 	// Required fields lead their group even when declared later in the struct.
-	assert.Contains(t, rootHelp, "  Workload:\n    experiment_name              (required) Name of the experiment.\n    compute                      (required) Which accelerators to run on and how many.\n    command                      (required unless containers is set) Shell command that starts the workload.\n    environment  ")
+	assert.Contains(t, rootHelp, "  Workload:\n    experiment_name              (required) Name of the experiment.\n    compute                      (required) Which accelerators to run on and how many.\n    command                      (required unless containers is set) Shell command run with bash -euo pipefail to start the workload.\n    environment  ")
 	headings := []string{"  Workload:", "  Execution:", "  MLflow tracking:", "  Access and cost attribution:"}
 	last := -1
 	for _, h := range headings {
@@ -1179,7 +1179,7 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 		{
 			name:        "empty response",
 			response:    `{}`,
-			wantOptions: "    No accelerator types are currently available for AI Runtime in this workspace.",
+			wantOptions: "    No accelerator types are supported for AI Runtime in this workspace.",
 		},
 		{
 			name:        "endpoint unavailable warns and omits the list",
@@ -1216,7 +1216,7 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 			if tt.wantOptions == "" {
 				assert.NotContains(t, out.String(), "Supported accelerator types")
 			} else {
-				options, found := strings.CutPrefix(out.String(), "config.compute\n  Which accelerators to run on and how many.\n\n  Supported accelerator types:\n")
+				options, found := strings.CutPrefix(out.String(), "config.compute\n  Which accelerators to run on and how many.\n\n  Supported accelerator types in this workspace:\n")
 				require.True(t, found)
 				options, _, found = strings.Cut(options, "\n\n  Fields:")
 				require.True(t, found)

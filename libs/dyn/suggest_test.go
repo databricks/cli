@@ -63,6 +63,13 @@ func TestSuggestKeys(t *testing.T) {
 			want: []string{"prfile", "profile"},
 		},
 		{
+			// A length difference of two is still within reach; three is not.
+			name: "length difference bound",
+			keys: []string{"hostxyz", "hostxy", "ho"},
+			typo: "host",
+			want: []string{"hostxy", "ho"},
+		},
+		{
 			name: "empty map",
 			keys: nil,
 			typo: "anything",
@@ -103,43 +110,43 @@ func TestSuggestedReferences(t *testing.T) {
 	}{
 		{
 			name:      "single suggestion",
-			err:       noSuchKeyError{p: NewPath(Key("variables"), Key("hst")), suggestions: []string{"host"}},
+			err:       noSuchKeyError{p: NewPath(Key("variables"), Key("hst")), key: "hst", m: newSuggestMapping("host", "token")},
 			reference: "var.hst",
 			want:      []string{"var.host"},
 		},
 		{
 			name:      "multiple suggestions",
-			err:       noSuchKeyError{p: NewPath(Key("variables"), Key("hst")), suggestions: []string{"host", "hosts"}},
+			err:       noSuchKeyError{p: NewPath(Key("variables"), Key("hst")), key: "hst", m: newSuggestMapping("hosts", "token", "host")},
 			reference: "var.hst",
 			want:      []string{"var.host", "var.hosts"},
 		},
 		{
 			name:      "nested outer-key typo keeps suffix",
-			err:       noSuchKeyError{p: NewPath(Key("variables"), Key("clustr")), suggestions: []string{"cluster"}},
+			err:       noSuchKeyError{p: NewPath(Key("variables"), Key("clustr")), key: "clustr", m: newSuggestMapping("cluster")},
 			reference: "var.clustr.spark_version",
 			want:      []string{"var.cluster.spark_version"},
 		},
 		{
 			name:      "deep leaf typo keeps prefix",
-			err:       noSuchKeyError{p: NewPath(Key("variables"), Key("cluster"), Key("value"), Key("spark_versio")), suggestions: []string{"spark_version"}},
+			err:       noSuchKeyError{p: NewPath(Key("variables"), Key("cluster"), Key("value"), Key("spark_versio")), key: "spark_versio", m: newSuggestMapping("spark_version", "node_type_id")},
 			reference: "var.cluster.spark_versio",
 			want:      []string{"var.cluster.spark_version"},
 		},
 		{
 			name:      "index component preserved",
-			err:       noSuchKeyError{p: NewPath(Key("variables"), Key("librariez")), suggestions: []string{"libraries"}},
+			err:       noSuchKeyError{p: NewPath(Key("variables"), Key("librariez")), key: "librariez", m: newSuggestMapping("libraries")},
 			reference: "var.librariez[0].jar",
 			want:      []string{"var.libraries[0].jar"},
 		},
 		{
 			name:      "non-var prefix",
-			err:       noSuchKeyError{p: NewPath(Key("workspace"), Key("stot_path")), suggestions: []string{"root_path", "state_path"}},
+			err:       noSuchKeyError{p: NewPath(Key("workspace"), Key("stot_path")), key: "stot_path", m: newSuggestMapping("root_path", "host", "state_path")},
 			reference: "workspace.stot_path",
 			want:      []string{"workspace.root_path", "workspace.state_path"},
 		},
 		{
 			name:      "no suggestions",
-			err:       noSuchKeyError{p: NewPath(Key("xyz"))},
+			err:       noSuchKeyError{p: NewPath(Key("xyz")), key: "xyz", m: newSuggestMapping("host")},
 			reference: "var.xyz",
 			want:      nil,
 		},

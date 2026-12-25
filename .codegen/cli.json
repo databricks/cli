@@ -1714,44 +1714,44 @@
       }
     },
     "aifunctions.Batch": {
-      "description": "The AI Functions Asynchronous API lets you process large volumes of requests as a batch in a single call.\nIt is in Beta: a workspace admin must turn on the **AI Functions Asynchronous API** preview on the workspace\nPreviews page before you can call it.\n\nFor examples, see [`ai_parse_document`](/agents/agent-bricks/document-parsing#asynchronous-api),\n[`ai_extract`](/agents/agent-bricks/info-extraction#asynchronous-api), and\n[`ai_classify`](/agents/agent-bricks/classification#asynchronous-api).",
+      "description": "The AI Functions Asynchronous API lets you process large volumes of requests as a batch in a single call.\n\nFor examples, see [`ai_parse_document`](/agents/agent-bricks/document-parsing#asynchronous-api),\n[`ai_extract`](/agents/agent-bricks/info-extraction#asynchronous-api), and\n[`ai_classify`](/agents/agent-bricks/classification#asynchronous-api).",
       "fields": {
         "create_time": {
           "description": "Output only. The time when the batch was created.",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
         },
         "endpoint": {
-          "description": "The AI function, for example `ai_parse_document`.",
-          "launch_stage": "PUBLIC_BETA"
+          "description": "The AI function: `ai_classify`, `ai_decide`, `ai_extract`, or `ai_parse_document`.",
+          "launch_stage": "GA"
         },
         "input_ref": {
-          "description": "Unity Catalog volume path of the JSONL input file. Each line is one request, in the form `{\"custom_id\": ..., \"body\": ...}`. The file can hold up to 50,000 requests and be up to 200 MiB.",
-          "launch_stage": "PUBLIC_BETA"
+          "description": "Unity Catalog volume path of the JSONL input file (or a volume directory for `ai_parse_document`). Each line is one request in the form `{\"custom_id\": ..., \"body\": ...}`, up to 50,000 requests and 200 MiB.\n\n`body` holds per-request arguments under their SQL parameter names (see `params`). Inline binary and base64 media inputs are not supported; pass Unity Catalog volume paths for multimodal media (for example, documents for `ai_parse_document` and image files for `ai_decide`).\n\nFor example, a line for `ai_classify` with per-row `labels`:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"content\": \"The mug arrived damaged.\", \"labels\": [\"refund\", \"support\"]}}\n```\n\nFor example, a line for `ai_decide` with an image in a volume:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"state\": [{\"type\": \"text\", \"text\": \"The mug arrived damaged.\"}, {\"type\": \"image\", \"file\": \"/Volumes/main/default/batch/ticket-1.png\"}]}}\n```",
+          "launch_stage": "GA"
         },
         "name": {
           "description": "Output only. Unique identifier of the batch, returned by create. Format: `batch_\u003cid\u003e`.",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
         },
         "output_ref": {
           "description": "Unity Catalog volume path to write the JSONL output file to. If the path is a directory, the file is `\u003cpath\u003e/\u003cname\u003e_output.jsonl`. Each line is the result of one request, in the form `{\"custom_id\": ..., \"response\": ...}`, or `{\"custom_id\": ..., \"error\": {\"type\": ..., \"message\": ...}}` for a request that failed or did not finish.",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "params": {
-          "description": "Parameters of the function other than its input, applied to every request in the batch, for example\n`schema` for `ai_extract`. Put function options, such as `version`, in a nested `options` object. For\nthe parameters of each function, see [AI Functions](/large-language-models/ai-functions).",
-          "launch_stage": "PUBLIC_BETA",
+          "description": "Parameters applied to every request in the batch, using each function's SQL parameter names. Put function options, such as `version`, in a nested `options` object.\n\nArgument placement follows each function's SQL signature:\n\n- **Constant literal parameters in SQL** (for example, `schema`, `questions`, or `options`): go in `params` only.\n- **SQL expression parameters** (for example, `content`, `state`, or `labels`): go in every request's `body`. Non-input expression parameters (such as `labels`) can alternatively go in `params` to share one value across the batch, never in both.\n\nFor each function's parameters, see the SQL docs at [AI Functions](/large-language-models/ai-functions).",
+          "launch_stage": "GA",
           "behaviors": [
             "OPTIONAL"
           ]
         },
         "percent_complete": {
           "description": "Output only. The percentage of requests that are processed, from 0 to 100. Returned when you get a batch, not when you\nlist batches.",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
@@ -1759,15 +1759,15 @@
         "request_counts": {
           "description": "Output only. The number of requests in the batch, by result. Returned when you get a batch, not when you list\nbatches.",
           "ref": "aifunctions.BatchRequestCounts",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
         },
         "status": {
-          "description": "Output only. The status of the batch. A batch starts as `PENDING`, runs as `IN_PROGRESS`, is `FINALIZING` while the output file is written, and ends as `COMPLETED`. A running batch that is cancelled is `CANCELLING`, then `CANCELLED`. A `COMPLETED` batch can include requests that failed, and a `FAILED` batch has no `output_ref`.",
+          "description": "Output only. The status of the batch. A batch starts as `PENDING`, runs as `IN_PROGRESS` until the output file is written, and ends as `COMPLETED`. A running batch that is cancelled is `CANCELLING`, then `CANCELLED`. A `COMPLETED` batch can include requests that failed, and a `FAILED` batch has no `output_ref`.",
           "ref": "aifunctions.BatchStatus",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
@@ -1779,21 +1779,21 @@
       "fields": {
         "failed": {
           "description": "Output only. The number of requests that failed. The service does not retry them.",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
         },
         "succeeded": {
           "description": "Output only. The number of requests that were processed successfully.",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
         },
         "total": {
           "description": "Output only. The number of requests in the batch.",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
@@ -1805,20 +1805,18 @@
       "enum": [
         "PENDING",
         "IN_PROGRESS",
-        "FINALIZING",
         "COMPLETED",
         "CANCELLING",
         "CANCELLED",
         "FAILED"
       ],
       "enum_launch_stages": {
-        "CANCELLED": "PUBLIC_BETA",
-        "CANCELLING": "PUBLIC_BETA",
-        "COMPLETED": "PUBLIC_BETA",
-        "FAILED": "PUBLIC_BETA",
-        "FINALIZING": "PUBLIC_BETA",
-        "IN_PROGRESS": "PUBLIC_BETA",
-        "PENDING": "PUBLIC_BETA"
+        "CANCELLED": "GA",
+        "CANCELLING": "GA",
+        "COMPLETED": "GA",
+        "FAILED": "GA",
+        "IN_PROGRESS": "GA",
+        "PENDING": "GA"
       }
     },
     "aifunctions.CancelBatchRequest": {},
@@ -1828,7 +1826,7 @@
         "batch": {
           "description": "The batch to create.",
           "ref": "aifunctions.Batch",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         }
       }
     },
@@ -1837,14 +1835,14 @@
       "fields": {
         "page_size": {
           "description": "Maximum number of batches to return in one page.",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OPTIONAL"
           ]
         },
         "page_token": {
           "description": "A page token from a previous call to list batches. Omit it to get the first page.",
-          "launch_stage": "PUBLIC_BETA",
+          "launch_stage": "GA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -1856,11 +1854,11 @@
         "batches": {
           "description": "The batches in this page.",
           "items_ref": "aifunctions.Batch",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "next_page_token": {
           "description": "A token to get the next page. It is empty on the last page.",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         }
       }
     },
@@ -3494,6 +3492,14 @@
             "OUTPUT_ONLY"
           ]
         },
+        "compute_type": {
+          "description": "The kind of compute the app asks for. LIQUID requires a space. PROVISIONED is available\noutside a space and is the default there. Omitting this field in a space creates a micro app.\nThe kind of compute can't change after the app is created. This field returns the last value\nthe client set and is omitted if the client never set it; effective_compute_type has the kind\nof compute the app runs on.",
+          "ref": "apps.AppComputeType",
+          "launch_stage": "PRIVATE_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
         "create_time": {
           "description": "The creation time of the app. Formatted timestamp in ISO 8601.",
           "launch_stage": "GA",
@@ -3530,6 +3536,14 @@
         "effective_budget_policy_id": {
           "description": "ID of the budget policy in effect for the app, after Databricks applies any defaults.",
           "launch_stage": "PUBLIC_PREVIEW",
+          "behaviors": [
+            "OUTPUT_ONLY"
+          ]
+        },
+        "effective_compute_type": {
+          "description": "The kind of compute the app runs on. Omitted for a micro app created without compute_type.",
+          "ref": "apps.AppComputeType",
+          "launch_stage": "PRIVATE_PREVIEW",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
@@ -3729,6 +3743,17 @@
           "description": "name of the user",
           "launch_stage": "GA"
         }
+      }
+    },
+    "apps.AppComputeType": {
+      "description": "The kind of compute an app runs on.",
+      "enum": [
+        "LIQUID",
+        "PROVISIONED"
+      ],
+      "enum_launch_stages": {
+        "LIQUID": "PRIVATE_PREVIEW",
+        "PROVISIONED": "PRIVATE_PREVIEW"
       }
     },
     "apps.AppDeployment": {
@@ -7534,7 +7559,7 @@
           "launch_stage": "PRIVATE_PREVIEW"
         },
         "update_mask": {
-          "description": "The fields to update; supported paths are `display_name`, `deployment_mode`, `target_name`,\nand `workspace_info`. An empty mask or any other path returns INVALID_PARAMETER_VALUE.",
+          "description": "The fields to update; supported paths are `display_name`, `deployment_mode`, `target_name`,\n`workspace_info`, and `sibling_targets`. An empty mask or any other path returns\nINVALID_PARAMETER_VALUE.",
           "launch_stage": "PRIVATE_PREVIEW"
         }
       }
@@ -38471,6 +38496,42 @@
         }
       }
     },
+    "jobs.IncrementalRefreshConfig": {
+      "description": "Configuration for Power BI incremental refresh applied to all IMPORT mode tables.\nWhen set, IMPORT tables with incremental_refresh_datetime_column will use\ndate-based partitioning for incremental imports instead of full refreshes.\nThe refresh windows and mode are shared across all tables; the partition\ncolumn is specified per-table on PowerBiTable.",
+      "fields": {
+        "archive_window_granularity": {
+          "description": "Granularity for the archive window. Default: MONTH",
+          "ref": "jobs.RefreshGranularity",
+          "launch_stage": "PUBLIC_PREVIEW"
+        },
+        "archive_window_periods": {
+          "description": "Number of periods in the archive window (total data retained).\nMust be greater than the refresh window when using the same granularity.\nDefault: 3 (with YEAR granularity = 3 years)",
+          "launch_stage": "PUBLIC_PREVIEW"
+        },
+        "detect_data_changes": {
+          "description": "If true, Power BI will check whether data has changed in each partition\nbefore reimporting. Partitions with unchanged data are skipped, reducing\nrefresh cost further. Uses MAX(datetime_column) as the change detector.",
+          "launch_stage": "PUBLIC_PREVIEW"
+        },
+        "mode": {
+          "description": "The refresh policy mode. Hybrid adds a real-time DirectQuery partition\nfor the most recent data; Import uses only batch-imported partitions.\nDefault: HYBRID",
+          "ref": "jobs.RefreshPolicyMode",
+          "launch_stage": "PUBLIC_PREVIEW"
+        },
+        "only_refresh_complete_periods": {
+          "description": "If true, only refresh complete periods (e.g., skip today's partial data).",
+          "launch_stage": "PUBLIC_PREVIEW"
+        },
+        "refresh_window_granularity": {
+          "description": "Granularity for the refresh window. Default: DAY",
+          "ref": "jobs.RefreshGranularity",
+          "launch_stage": "PUBLIC_PREVIEW"
+        },
+        "refresh_window_periods": {
+          "description": "Number of periods in the rolling refresh window.\nPartitions within this window are re-imported on each refresh.\nDefault: 1",
+          "launch_stage": "PUBLIC_PREVIEW"
+        }
+      }
+    },
     "jobs.Job": {
       "description": "Job was retrieved successfully.",
       "fields": {
@@ -39712,6 +39773,14 @@
           "description": "The catalog name in Databricks",
           "launch_stage": "PUBLIC_PREVIEW"
         },
+        "detect_data_changes_column": {
+          "description": "The column used for Power BI's \"detect data changes\" polling expression\non this table. When the task's IncrementalRefreshConfig.detect_data_changes\nis true, Power BI evaluates MAX(this_column) per partition and skips\npartitions whose value hasn't changed since the previous refresh.\nFalls back to incremental_refresh_datetime_column when unset, which is\nfine for the common case where the partition column is also a good\nchange-detection signal. Set this explicitly when you want to partition\non one column (e.g., event_date) but detect changes on another (e.g.,\nlast_modified_at).",
+          "launch_stage": "PUBLIC_PREVIEW"
+        },
+        "incremental_refresh_datetime_column": {
+          "description": "The datetime column used for incremental refresh partitioning on this table.\ne.g., \"order_date\", \"updated_at\"\nOnly applicable when the task has incremental_refresh_config set and\nthis table uses IMPORT storage mode.",
+          "launch_stage": "PUBLIC_PREVIEW"
+        },
         "name": {
           "description": "The table name in Databricks",
           "launch_stage": "PUBLIC_PREVIEW"
@@ -39731,6 +39800,11 @@
       "fields": {
         "connection_resource_name": {
           "description": "The resource name of the UC connection to authenticate from Databricks to Power BI",
+          "launch_stage": "PUBLIC_PREVIEW"
+        },
+        "incremental_refresh_config": {
+          "description": "Incremental refresh policy applied to all IMPORT mode tables in the model.\nWindows and mode are shared; partition columns are set per-table on PowerBiTable.",
+          "ref": "jobs.IncrementalRefreshConfig",
           "launch_stage": "PUBLIC_PREVIEW"
         },
         "power_bi_model": {
@@ -39849,6 +39923,32 @@
           "description": "If true, enable queueing for the job. This is a required field.",
           "launch_stage": "GA"
         }
+      }
+    },
+    "jobs.RefreshGranularity": {
+      "description": "Granularity for incremental refresh windows.",
+      "enum": [
+        "REFRESH_GRANULARITY_DAY",
+        "REFRESH_GRANULARITY_MONTH",
+        "REFRESH_GRANULARITY_QUARTER",
+        "REFRESH_GRANULARITY_YEAR"
+      ],
+      "enum_launch_stages": {
+        "REFRESH_GRANULARITY_DAY": "PUBLIC_PREVIEW",
+        "REFRESH_GRANULARITY_MONTH": "PUBLIC_PREVIEW",
+        "REFRESH_GRANULARITY_QUARTER": "PUBLIC_PREVIEW",
+        "REFRESH_GRANULARITY_YEAR": "PUBLIC_PREVIEW"
+      }
+    },
+    "jobs.RefreshPolicyMode": {
+      "description": "The refresh policy mode for incremental refresh.",
+      "enum": [
+        "REFRESH_POLICY_MODE_HYBRID",
+        "REFRESH_POLICY_MODE_IMPORT_ONLY"
+      ],
+      "enum_launch_stages": {
+        "REFRESH_POLICY_MODE_HYBRID": "PUBLIC_PREVIEW",
+        "REFRESH_POLICY_MODE_IMPORT_ONLY": "PUBLIC_PREVIEW"
       }
     },
     "jobs.RepairHistoryItem": {
@@ -66413,7 +66513,7 @@
           ]
         },
         "inactivity_timeout": {
-          "description": "Idle time after which the sandbox is automatically stopped. Unset or 0 disables inactivity\nauto-stop. Negative values are rejected. Can be changed on an existing sandbox with\nUpdateSandbox.",
+          "description": "Idle time after which the sandbox is automatically stopped. Unset or 0 disables inactivity\nauto-stop. Otherwise the minimum is 30s; shorter and negative values are rejected. Can be\nchanged on an existing sandbox with UpdateSandbox.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
@@ -66559,7 +66659,7 @@
           ]
         },
         "execution_timeout": {
-          "description": "Maximum execution duration. If omitted, the service default applies.\nThe effective limit is bounded by the service maximum\nand the remaining API request budget minus response-processing headroom.\nExpiration returns TIMED_OUT and terminates the command.\nThe execution limit is separate from transport deadlines and cleanup.\nZero, negative or invalid durations are rejected with INVALID_ARGUMENT.",
+          "description": "Maximum execution duration. If omitted, the service default applies.\nThe whole request, including sandbox startup, is limited to 55 seconds.\nLarger values are not rejected. They are lowered automatically to fit the\ntime left in that limit.\nExpiration returns TIMED_OUT and terminates the command.\nThe execution limit is separate from transport deadlines and cleanup.\nZero, negative or invalid durations are rejected with INVALID_ARGUMENT.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
@@ -72590,6 +72690,13 @@
     },
     "settings.RestrictWorkspaceAdminsMessage": {
       "fields": {
+        "disable_domain_creation": {
+          "description": "When true, workspace admins cannot create discovery domains.\nALLOW_ALL status does not override this; they are independent.",
+          "launch_stage": "PUBLIC_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
         "disable_gov_tag_creation": {
           "description": "When true, workspace admins cannot create governance tags.\nALLOW_ALL status does not override this; they are independent.",
           "launch_stage": "PUBLIC_PREVIEW",
@@ -74528,6 +74635,13 @@
     },
     "settingsv2.RestrictWorkspaceAdminsMessage": {
       "fields": {
+        "disable_domain_creation": {
+          "description": "When true, workspace admins cannot create discovery domains.\nALLOW_ALL status does not override this; they are independent.",
+          "launch_stage": "PUBLIC_PREVIEW",
+          "behaviors": [
+            "OPTIONAL"
+          ]
+        },
         "disable_gov_tag_creation": {
           "description": "When true, workspace admins cannot create governance tags.\nALLOW_ALL status does not override this; they are independent.",
           "launch_stage": "PUBLIC_PREVIEW",
@@ -85901,7 +86015,7 @@
       "fields": {
         "resource_types": {
           "description": "Asset types to select. If empty, selects every type supported by this\nselector, including types added in the future. Specify types to restrict\nselection to that set. Duplicate and unsupported values are invalid.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL",
             "UNORDERED_LIST"
@@ -85915,7 +86029,7 @@
         "JOB"
       ],
       "enum_launch_stages": {
-        "JOB": "PRIVATE_PREVIEW"
+        "JOB": "PUBLIC_BETA"
       }
     },
     "zeroops.CreateZeroOpsAgentRequest": {
@@ -85923,11 +86037,11 @@
         "zero_ops_agent": {
           "description": "The configuration for the new agent. Its `name` and output-only fields are ignored.",
           "ref": "zeroops.ZeroOpsAgent",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "zero_ops_agent_id": {
-          "description": "Optional client-chosen ID: 1-63 lowercase ASCII letters, digits, or hyphens;\nfor example, `daily-monitor` produces `agents/daily-monitor`.\nIf omitted, the server generates an ID. An ID that would produce an existing\nresource name returns `ALREADY_EXISTS`.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "description": "Optional client-chosen ID: 1-63 lowercase ASCII letters, digits, or hyphens;\nfor example, `daily-monitor` produces `agents/daily-monitor`.\nIf you omit the ID, the server generates one. If the ID is already in use,\nthe API returns either `ALREADY_EXISTS` or `RESOURCE_ALREADY_EXISTS`.",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -85941,12 +86055,12 @@
         "event_type": {
           "description": "The event that triggers notifications.",
           "ref": "zeroops.NotificationEventType",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "receivers": {
           "description": "A list of 1 to 25 unique notification destinations.\nTo stop notifying everyone about this event type, remove its entry.",
           "items_ref": "zeroops.Receiver",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "UNORDERED_LIST"
           ]
@@ -85958,7 +86072,7 @@
       "fields": {
         "job_id": {
           "description": "ID of a job to exclude. Supports up to 100 job exclusions per scope.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -85970,14 +86084,14 @@
       "fields": {
         "service_principal_name": {
           "description": "Service principal application ID (UUID).",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
         },
         "user_name": {
           "description": "Workspace user's email address.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -85991,7 +86105,7 @@
         "permission_levels": {
           "description": "Specific permission levels",
           "items_ref": "zeroops.ZeroOpsAgentPermissionsDescription",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -86003,14 +86117,14 @@
         "all_accessible": {
           "description": "Selects assets that the agent's execution identity can access\n(for example, assets on which the identity has the `CAN_VIEW` permission level,\nor all assets if the execution identity has admin privileges).\nSupports one all-accessible selector per scope list.",
           "ref": "zeroops.AllAccessibleSelector",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
         },
         "job_id": {
           "description": "ID of a job to monitor. Supports up to 100 job selectors per scope list.\nUse other selectors, such as `tag`, to monitor more jobs.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86018,22 +86132,22 @@
         "owner": {
           "description": "Selects assets owned by the specified identity. Supports one owner selector\nper scope list.",
           "ref": "zeroops.OwnerSelector",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
         },
         "run_as": {
-          "description": "Selects assets running as this identity. Supports up to 3 run-as selectors\nper scope list.",
+          "description": "Selects assets running as this identity. Supports up to 10 run-as selectors\nper scope list.",
           "ref": "zeroops.RunAsSelector",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
         },
         "schema": {
           "description": "Fully qualified name of a Unity Catalog schema whose tables the agent monitors,\nin the format `catalog.schema`. Supports up to 500 schema selectors per scope list.\n\nNewly added schemas must be accessible to the caller and have Data Quality Monitoring\n(DQM) enabled. This API does not enable DQM. Without DQM, ZeroOps cannot detect\ndata quality issues in the schema.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86041,7 +86155,7 @@
         "tag": {
           "description": "Selects assets carrying this tag. Supports up to 10 tag selectors per\nscope list.",
           "ref": "zeroops.TagSelector",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86052,14 +86166,14 @@
       "fields": {
         "page_size": {
           "description": "Maximum number of agents to return. If `page_size` is omitted or set to 0, the default is 20.\nValues greater than 20 are reduced to 20; negative values return `INVALID_PARAMETER_VALUE`.\nThe service may return fewer results, including zero, with a next-page token.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
         },
         "page_token": {
           "description": "The `next_page_token` returned by the previous list response. Omit it to\nretrieve the first page. Tokens are opaque and at most 4,096 ASCII characters.\nUse the same workspace, caller, and request parameters; only `page_size`\nmay change. Invalid or expired tokens return `INVALID_PARAMETER_VALUE`;\nrestart listing without a token. Tokens grant no access.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86071,7 +86185,7 @@
       "fields": {
         "next_page_token": {
           "description": "Pass this token as `page_token` in the next request to continue listing.\nAt most 4,096 ASCII characters. Empty only when there are no more results.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86079,7 +86193,7 @@
         "zero_ops_agents": {
           "description": "Agents with their full configuration. Result order is not guaranteed.",
           "items_ref": "zeroops.ZeroOpsAgent",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86092,7 +86206,7 @@
         "ZERO_OPS_NEW_INSIGHT"
       ],
       "enum_launch_stages": {
-        "ZERO_OPS_NEW_INSIGHT": "PRIVATE_PREVIEW"
+        "ZERO_OPS_NEW_INSIGHT": "PUBLIC_BETA"
       }
     },
     "zeroops.OwnerSelector": {
@@ -86100,7 +86214,7 @@
       "fields": {
         "resource_types": {
           "description": "Asset types to select. If empty, selects every type supported by this\nselector, including types added in the future. Specify types to restrict\nselection to that set. Duplicate and unsupported values are invalid.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL",
             "UNORDERED_LIST"
@@ -86108,14 +86222,14 @@
         },
         "service_principal_name": {
           "description": "Service principal application ID (UUID).",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
         },
         "user_name": {
           "description": "Workspace user's email address, at most 320 characters.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86128,7 +86242,7 @@
         "JOB"
       ],
       "enum_launch_stages": {
-        "JOB": "PRIVATE_PREVIEW"
+        "JOB": "PUBLIC_BETA"
       }
     },
     "zeroops.Receiver": {
@@ -86136,7 +86250,7 @@
       "fields": {
         "destination_id": {
           "description": "ID of an existing notification destination the caller is allowed to use.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86148,7 +86262,7 @@
       "fields": {
         "resource_types": {
           "description": "Asset types to select. If empty, selects every type supported by this\nselector, including types added in the future. Specify types to restrict\nselection to that set. Duplicate and unsupported values are rejected.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL",
             "UNORDERED_LIST"
@@ -86156,14 +86270,14 @@
         },
         "service_principal_name": {
           "description": "Service principal application ID (UUID).",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
         },
         "user_name": {
           "description": "Workspace user's email address, at most 320 characters.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86176,7 +86290,7 @@
         "JOB"
       ],
       "enum_launch_stages": {
-        "JOB": "PRIVATE_PREVIEW"
+        "JOB": "PUBLIC_BETA"
       }
     },
     "zeroops.TagSelector": {
@@ -86184,11 +86298,11 @@
       "fields": {
         "key": {
           "description": "Specifies the tag key, which must contain 1-127 characters.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "resource_types": {
           "description": "Asset types to select. If empty, selects every type supported by this\nselector, including types added in the future. Specify types to restrict\nselection to that set. Duplicate and unsupported values are rejected.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL",
             "UNORDERED_LIST"
@@ -86196,7 +86310,7 @@
         },
         "value": {
           "description": "Specifies the tag value, which can contain at most 256 characters. If the value\nis unset or empty, the selector matches any value for the specified key.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86209,19 +86323,19 @@
         "JOB"
       ],
       "enum_launch_stages": {
-        "JOB": "PRIVATE_PREVIEW"
+        "JOB": "PUBLIC_BETA"
       }
     },
     "zeroops.UpdateZeroOpsAgentNotificationSubscriptionRequest": {
       "fields": {
         "update_mask": {
           "description": "Must be `*` or `event_subscriptions`. Either replaces the whole `event_subscriptions` list.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "zero_ops_agent_notification_subscription": {
           "description": "The complete notification subscription. Set `name` to identify the agent's\nnotification subscription. An empty `event_subscriptions` list disables notifications.",
           "ref": "zeroops.ZeroOpsAgentNotificationSubscription",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -86229,12 +86343,12 @@
       "fields": {
         "update_mask": {
           "description": "Required, non-empty paths relative to `ZeroOpsAgent`. Supports `*` for full replacement\nof mutable configuration. Repeated fields are replaced as a whole. If an optional field\nis included in `update_mask` but omitted from the request, it is cleared.\nFields outside the mask are unchanged.\nOutput-only fields and their paths are ignored. Unknown fields, unknown\npaths, and identifier changes return `INVALID_PARAMETER_VALUE`.\n\nRequired configuration must remain valid after the update. Existing `job_id` and\n`schema` selectors that reference deleted or inaccessible assets don't block\nupdates, including when the client sends an updated scope. New references are\nrejected if the asset doesn't exist or the caller doesn't have access to it.\nNote that if the run-as identity loses access to an asset, the agent won't\ninvestigate any new issues with that asset, even if it remains in scope.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "zero_ops_agent": {
           "description": "The agent configuration with the desired changes. Set `name` to identify\nthe existing agent and `update_mask` to select the fields to update.",
           "ref": "zeroops.ZeroOpsAgent",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -86242,41 +86356,41 @@
       "description": "Genie ZeroOps Agents run in the background to maintain jobs and other\nDatabricks resources. They discover issues, investigate root causes,\nand propose fixes to keep data and AI assets healthy.\n\nA ZeroOps Agent defines which assets to monitor, which identity to use when\ninvestigating issues, and other maintenance settings.",
       "fields": {
         "automatic_maintenance": {
-          "description": "Configures automatic maintenance. This field must be explicitly set.",
+          "description": "Configures automatic maintenance. This field must be explicitly set.\n\nAutomatic maintenance is coming soon. `BASIC_RETRY_ONLY` will not trigger retries yet.",
           "ref": "zeroops.ZeroOpsAgentAutomaticMaintenance",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
         },
         "create_time": {
           "description": "Time the agent was created, in UTC.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
         },
         "custom_instructions_path": {
           "description": "Path to a workspace file containing custom instructions for the agent.\n\nCustom instructions may contain guidance for the agent, such as\n\"Treat failures in development jobs as low priority.\"\n\nPaths must start with `/Workspace/`, for example, `/Workspace/Shared/zero_ops`.\nBackslashes and `.` or `..` path segments are not supported.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
         },
         "description": {
           "description": "User-provided description of the agent, at most 1,024 Unicode characters.\nMay be empty.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
         },
         "display_name": {
           "description": "User-provided display name for the agent, between 1 and 63 Unicode characters.\nMust not be blank. Does not need to be unique. May be unset on existing agents.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "name": {
           "description": "The agent's immutable resource name, in the format `agents/{zero_ops_agent_id}`.\nIgnored when creating an agent; identifies the agent when updating it.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86284,7 +86398,7 @@
         "pause_status": {
           "description": "Controls whether the agent investigates new issues. When unspecified, the behavior\ndefaults to `UNPAUSED`. If the agent was previously unpaused, pausing it does not\nautomatically disable data quality monitoring for referenced schemas.",
           "ref": "zeroops.ZeroOpsAgentPauseStatus",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86292,7 +86406,7 @@
         "run_as": {
           "description": "The identity used to investigate issues. Create requests and update requests\nthat change this field must set it to the caller or to a service principal\nfor which the caller has the `CAN_USE` permission. Update requests that resend\nthe unchanged identity don't require this permission.\n\nThe agent can monitor assets and query data only if the `run_as` identity can access them.",
           "ref": "zeroops.ExecutionIdentity",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86300,14 +86414,14 @@
         "scope": {
           "description": "Rules defining which assets the agent monitors. If the scope is omitted or its\ninclusion list is empty, the agent does not monitor any assets. When determining\nthe scope, all \"include\" rules are applied first, and then all \"exclude\" rules\nare applied afterwards.",
           "ref": "zeroops.ZeroOpsAgentScope",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
         },
         "update_time": {
           "description": "Time the agent configuration last changed, in UTC.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
@@ -86318,19 +86432,19 @@
       "fields": {
         "group_name": {
           "description": "name of the group",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "permission_level": {
           "ref": "zeroops.ZeroOpsAgentPermissionLevel",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "service_principal_name": {
           "description": "application ID of a service principal",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "user_name": {
           "description": "name of the user",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -86339,23 +86453,23 @@
         "all_permissions": {
           "description": "All permissions.",
           "items_ref": "zeroops.ZeroOpsAgentPermission",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "display_name": {
           "description": "Display name of the user or service principal.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "group_name": {
           "description": "name of the group",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "service_principal_name": {
           "description": "Name of the service principal.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "user_name": {
           "description": "name of the user",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -86363,9 +86477,9 @@
       "description": "Controls which maintenance actions the agent may take automatically.",
       "fields": {
         "mode": {
-          "description": "Controls which maintenance actions the agent may take automatically.\nThis field must be explicitly set.",
+          "description": "Controls which maintenance actions the agent may take automatically.\nThis field must be explicitly set.\n\nAutomatic maintenance is coming soon. `BASIC_RETRY_ONLY` will not trigger retries yet.",
           "ref": "zeroops.ZeroOpsAgentAutomaticMaintenanceMode",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86379,8 +86493,8 @@
         "NO_AUTOMATIC_MAINTENANCE"
       ],
       "enum_launch_stages": {
-        "BASIC_RETRY_ONLY": "PRIVATE_PREVIEW",
-        "NO_AUTOMATIC_MAINTENANCE": "PRIVATE_PREVIEW"
+        "BASIC_RETRY_ONLY": "PUBLIC_BETA",
+        "NO_AUTOMATIC_MAINTENANCE": "PUBLIC_BETA"
       }
     },
     "zeroops.ZeroOpsAgentNotificationSubscription": {
@@ -86389,7 +86503,7 @@
         "event_subscriptions": {
           "description": "Receivers for each event type. Each event type may appear only once.\nAn empty list disables notifications.",
           "items_ref": "zeroops.EventSubscription",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL",
             "UNORDERED_LIST"
@@ -86397,7 +86511,7 @@
         },
         "name": {
           "description": "The notification subscription's resource name, in the format\n`agents/{zero_ops_agent_id}/notificationSubscription`.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -86411,21 +86525,21 @@
         "PAUSED"
       ],
       "enum_launch_stages": {
-        "PAUSED": "PRIVATE_PREVIEW",
-        "UNPAUSED": "PRIVATE_PREVIEW"
+        "PAUSED": "PUBLIC_BETA",
+        "UNPAUSED": "PUBLIC_BETA"
       }
     },
     "zeroops.ZeroOpsAgentPermission": {
       "fields": {
         "inherited": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "inherited_from_object": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "permission_level": {
           "ref": "zeroops.ZeroOpsAgentPermissionLevel",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -86441,24 +86555,24 @@
       "fields": {
         "access_control_list": {
           "items_ref": "zeroops.ZeroOpsAgentAccessControlResponse",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "object_id": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "object_type": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
     "zeroops.ZeroOpsAgentPermissionsDescription": {
       "fields": {
         "description": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "permission_level": {
           "ref": "zeroops.ZeroOpsAgentPermissionLevel",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -86466,7 +86580,7 @@
       "fields": {
         "access_control_list": {
           "items_ref": "zeroops.ZeroOpsAgentAccessControlRequest",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -86476,7 +86590,7 @@
         "exclude": {
           "description": "Assets to exclude by ID, even if an inclusion rule matches.",
           "items_ref": "zeroops.ExcludeAssetSelector",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL",
             "UNORDERED_LIST"
@@ -86485,7 +86599,7 @@
         "include": {
           "description": "Rules that select assets to monitor. An asset can match any rule in this\nlist; an empty list selects no assets.",
           "items_ref": "zeroops.IncludeAssetSelector",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL",
             "UNORDERED_LIST"
@@ -93188,10 +93302,8 @@
             "verb": "POST",
             "path": "/api/2.0/ai-functions/batches/{name}/cancel",
             "has_required_positional_arguments": true,
-            "launch_stage": "PUBLIC_BETA",
-            "cli_launch_stage_label": "*Beta*",
-            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
-            "cli_launch_stage_display": "Beta",
+            "launch_stage": "GA",
+            "cli_launch_stage_display": "GA",
             "request": {
               "pascal_name": "CancelBatchRequest",
               "is_object": true,
@@ -93254,10 +93366,8 @@
             "can_use_json": true,
             "is_crud_create": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PUBLIC_BETA",
-            "cli_launch_stage_label": "*Beta*",
-            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
-            "cli_launch_stage_display": "Beta",
+            "launch_stage": "GA",
+            "cli_launch_stage_display": "GA",
             "request": {
               "pascal_name": "CreateBatchRequest",
               "is_object": true,
@@ -93299,7 +93409,7 @@
                 "required_fields": [
                   {
                     "name": "endpoint",
-                    "description": "The AI function, for example `ai_parse_document`.",
+                    "description": "The AI function: `ai_classify`, `ai_decide`, `ai_extract`, or `ai_parse_document`.",
                     "required": true,
                     "is_request_body_field": true,
                     "entity": {
@@ -93308,7 +93418,7 @@
                   },
                   {
                     "name": "input_ref",
-                    "description": "Unity Catalog volume path of the JSONL input file. Each line is one request, in the form `{\"custom_id\": ..., \"body\": ...}`. The file can hold up to 50,000 requests and be up to 200 MiB.",
+                    "description": "Unity Catalog volume path of the JSONL input file (or a volume directory for `ai_parse_document`). Each line is one request in the form `{\"custom_id\": ..., \"body\": ...}`, up to 50,000 requests and 200 MiB.\n\n`body` holds per-request arguments under their SQL parameter names (see `params`). Inline binary and base64 media inputs are not supported; pass Unity Catalog volume paths for multimodal media (for example, documents for `ai_parse_document` and image files for `ai_decide`).\n\nFor example, a line for `ai_classify` with per-row `labels`:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"content\": \"The mug arrived damaged.\", \"labels\": [\"refund\", \"support\"]}}\n```\n\nFor example, a line for `ai_decide` with an image in a volume:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"state\": [{\"type\": \"text\", \"text\": \"The mug arrived damaged.\"}, {\"type\": \"image\", \"file\": \"/Volumes/main/default/batch/ticket-1.png\"}]}}\n```",
                     "required": true,
                     "is_request_body_field": true,
                     "entity": {
@@ -93328,7 +93438,7 @@
                 "required_request_body_fields": [
                   {
                     "name": "endpoint",
-                    "description": "The AI function, for example `ai_parse_document`.",
+                    "description": "The AI function: `ai_classify`, `ai_decide`, `ai_extract`, or `ai_parse_document`.",
                     "required": true,
                     "is_request_body_field": true,
                     "entity": {
@@ -93337,7 +93447,7 @@
                   },
                   {
                     "name": "input_ref",
-                    "description": "Unity Catalog volume path of the JSONL input file. Each line is one request, in the form `{\"custom_id\": ..., \"body\": ...}`. The file can hold up to 50,000 requests and be up to 200 MiB.",
+                    "description": "Unity Catalog volume path of the JSONL input file (or a volume directory for `ai_parse_document`). Each line is one request in the form `{\"custom_id\": ..., \"body\": ...}`, up to 50,000 requests and 200 MiB.\n\n`body` holds per-request arguments under their SQL parameter names (see `params`). Inline binary and base64 media inputs are not supported; pass Unity Catalog volume paths for multimodal media (for example, documents for `ai_parse_document` and image files for `ai_decide`).\n\nFor example, a line for `ai_classify` with per-row `labels`:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"content\": \"The mug arrived damaged.\", \"labels\": [\"refund\", \"support\"]}}\n```\n\nFor example, a line for `ai_decide` with an image in a volume:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"state\": [{\"type\": \"text\", \"text\": \"The mug arrived damaged.\"}, {\"type\": \"image\", \"file\": \"/Volumes/main/default/batch/ticket-1.png\"}]}}\n```",
                     "required": true,
                     "is_request_body_field": true,
                     "entity": {
@@ -93363,7 +93473,7 @@
               "required_fields": [
                 {
                   "name": "endpoint",
-                  "description": "The AI function, for example `ai_parse_document`.",
+                  "description": "The AI function: `ai_classify`, `ai_decide`, `ai_extract`, or `ai_parse_document`.",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -93372,7 +93482,7 @@
                 },
                 {
                   "name": "input_ref",
-                  "description": "Unity Catalog volume path of the JSONL input file. Each line is one request, in the form `{\"custom_id\": ..., \"body\": ...}`. The file can hold up to 50,000 requests and be up to 200 MiB.",
+                  "description": "Unity Catalog volume path of the JSONL input file (or a volume directory for `ai_parse_document`). Each line is one request in the form `{\"custom_id\": ..., \"body\": ...}`, up to 50,000 requests and 200 MiB.\n\n`body` holds per-request arguments under their SQL parameter names (see `params`). Inline binary and base64 media inputs are not supported; pass Unity Catalog volume paths for multimodal media (for example, documents for `ai_parse_document` and image files for `ai_decide`).\n\nFor example, a line for `ai_classify` with per-row `labels`:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"content\": \"The mug arrived damaged.\", \"labels\": [\"refund\", \"support\"]}}\n```\n\nFor example, a line for `ai_decide` with an image in a volume:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"state\": [{\"type\": \"text\", \"text\": \"The mug arrived damaged.\"}, {\"type\": \"image\", \"file\": \"/Volumes/main/default/batch/ticket-1.png\"}]}}\n```",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -93392,7 +93502,7 @@
               "required_request_body_fields": [
                 {
                   "name": "endpoint",
-                  "description": "The AI function, for example `ai_parse_document`.",
+                  "description": "The AI function: `ai_classify`, `ai_decide`, `ai_extract`, or `ai_parse_document`.",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -93401,7 +93511,7 @@
                 },
                 {
                   "name": "input_ref",
-                  "description": "Unity Catalog volume path of the JSONL input file. Each line is one request, in the form `{\"custom_id\": ..., \"body\": ...}`. The file can hold up to 50,000 requests and be up to 200 MiB.",
+                  "description": "Unity Catalog volume path of the JSONL input file (or a volume directory for `ai_parse_document`). Each line is one request in the form `{\"custom_id\": ..., \"body\": ...}`, up to 50,000 requests and 200 MiB.\n\n`body` holds per-request arguments under their SQL parameter names (see `params`). Inline binary and base64 media inputs are not supported; pass Unity Catalog volume paths for multimodal media (for example, documents for `ai_parse_document` and image files for `ai_decide`).\n\nFor example, a line for `ai_classify` with per-row `labels`:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"content\": \"The mug arrived damaged.\", \"labels\": [\"refund\", \"support\"]}}\n```\n\nFor example, a line for `ai_decide` with an image in a volume:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"state\": [{\"type\": \"text\", \"text\": \"The mug arrived damaged.\"}, {\"type\": \"image\", \"file\": \"/Volumes/main/default/batch/ticket-1.png\"}]}}\n```",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -93432,7 +93542,7 @@
                   "required_fields": [
                     {
                       "name": "endpoint",
-                      "description": "The AI function, for example `ai_parse_document`.",
+                      "description": "The AI function: `ai_classify`, `ai_decide`, `ai_extract`, or `ai_parse_document`.",
                       "required": true,
                       "is_request_body_field": true,
                       "entity": {
@@ -93441,7 +93551,7 @@
                     },
                     {
                       "name": "input_ref",
-                      "description": "Unity Catalog volume path of the JSONL input file. Each line is one request, in the form `{\"custom_id\": ..., \"body\": ...}`. The file can hold up to 50,000 requests and be up to 200 MiB.",
+                      "description": "Unity Catalog volume path of the JSONL input file (or a volume directory for `ai_parse_document`). Each line is one request in the form `{\"custom_id\": ..., \"body\": ...}`, up to 50,000 requests and 200 MiB.\n\n`body` holds per-request arguments under their SQL parameter names (see `params`). Inline binary and base64 media inputs are not supported; pass Unity Catalog volume paths for multimodal media (for example, documents for `ai_parse_document` and image files for `ai_decide`).\n\nFor example, a line for `ai_classify` with per-row `labels`:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"content\": \"The mug arrived damaged.\", \"labels\": [\"refund\", \"support\"]}}\n```\n\nFor example, a line for `ai_decide` with an image in a volume:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"state\": [{\"type\": \"text\", \"text\": \"The mug arrived damaged.\"}, {\"type\": \"image\", \"file\": \"/Volumes/main/default/batch/ticket-1.png\"}]}}\n```",
                       "required": true,
                       "is_request_body_field": true,
                       "entity": {
@@ -93461,7 +93571,7 @@
                   "required_request_body_fields": [
                     {
                       "name": "endpoint",
-                      "description": "The AI function, for example `ai_parse_document`.",
+                      "description": "The AI function: `ai_classify`, `ai_decide`, `ai_extract`, or `ai_parse_document`.",
                       "required": true,
                       "is_request_body_field": true,
                       "entity": {
@@ -93470,7 +93580,7 @@
                     },
                     {
                       "name": "input_ref",
-                      "description": "Unity Catalog volume path of the JSONL input file. Each line is one request, in the form `{\"custom_id\": ..., \"body\": ...}`. The file can hold up to 50,000 requests and be up to 200 MiB.",
+                      "description": "Unity Catalog volume path of the JSONL input file (or a volume directory for `ai_parse_document`). Each line is one request in the form `{\"custom_id\": ..., \"body\": ...}`, up to 50,000 requests and 200 MiB.\n\n`body` holds per-request arguments under their SQL parameter names (see `params`). Inline binary and base64 media inputs are not supported; pass Unity Catalog volume paths for multimodal media (for example, documents for `ai_parse_document` and image files for `ai_decide`).\n\nFor example, a line for `ai_classify` with per-row `labels`:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"content\": \"The mug arrived damaged.\", \"labels\": [\"refund\", \"support\"]}}\n```\n\nFor example, a line for `ai_decide` with an image in a volume:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"state\": [{\"type\": \"text\", \"text\": \"The mug arrived damaged.\"}, {\"type\": \"image\", \"file\": \"/Volumes/main/default/batch/ticket-1.png\"}]}}\n```",
                       "required": true,
                       "is_request_body_field": true,
                       "entity": {
@@ -93501,7 +93611,7 @@
               },
               {
                 "name": "endpoint",
-                "description": "The AI function, for example `ai_parse_document`.",
+                "description": "The AI function: `ai_classify`, `ai_decide`, `ai_extract`, or `ai_parse_document`.",
                 "required": true,
                 "is_request_body_field": true,
                 "entity": {
@@ -93510,7 +93620,7 @@
               },
               {
                 "name": "input_ref",
-                "description": "Unity Catalog volume path of the JSONL input file. Each line is one request, in the form `{\"custom_id\": ..., \"body\": ...}`. The file can hold up to 50,000 requests and be up to 200 MiB.",
+                "description": "Unity Catalog volume path of the JSONL input file (or a volume directory for `ai_parse_document`). Each line is one request in the form `{\"custom_id\": ..., \"body\": ...}`, up to 50,000 requests and 200 MiB.\n\n`body` holds per-request arguments under their SQL parameter names (see `params`). Inline binary and base64 media inputs are not supported; pass Unity Catalog volume paths for multimodal media (for example, documents for `ai_parse_document` and image files for `ai_decide`).\n\nFor example, a line for `ai_classify` with per-row `labels`:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"content\": \"The mug arrived damaged.\", \"labels\": [\"refund\", \"support\"]}}\n```\n\nFor example, a line for `ai_decide` with an image in a volume:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"state\": [{\"type\": \"text\", \"text\": \"The mug arrived damaged.\"}, {\"type\": \"image\", \"file\": \"/Volumes/main/default/batch/ticket-1.png\"}]}}\n```",
                 "required": true,
                 "is_request_body_field": true,
                 "entity": {
@@ -93537,7 +93647,7 @@
               },
               {
                 "name": "params",
-                "description": "Parameters of the function other than its input, applied to every request in the batch, for example\n`schema` for `ai_extract`. Put function options, such as `version`, in a nested `options` object. For\nthe parameters of each function, see [AI Functions](/large-language-models/ai-functions).",
+                "description": "Parameters applied to every request in the batch, using each function's SQL parameter names. Put function options, such as `version`, in a nested `options` object.\n\nArgument placement follows each function's SQL signature:\n\n- **Constant literal parameters in SQL** (for example, `schema`, `questions`, or `options`): go in `params` only.\n- **SQL expression parameters** (for example, `content`, `state`, or `labels`): go in every request's `body`. Non-input expression parameters (such as `labels`) can alternatively go in `params` to share one value across the batch, never in both.\n\nFor each function's parameters, see the SQL docs at [AI Functions](/large-language-models/ai-functions).",
                 "is_request_body_field": true,
                 "entity": {
                   "map_value": {}
@@ -93565,7 +93675,7 @@
               },
               {
                 "name": "status",
-                "description": "Output only. The status of the batch. A batch starts as `PENDING`, runs as `IN_PROGRESS`, is `FINALIZING` while the output file is written, and ends as `COMPLETED`. A running batch that is cancelled is `CANCELLING`, then `CANCELLED`. A `COMPLETED` batch can include requests that failed, and a `FAILED` batch has no `output_ref`.",
+                "description": "Output only. The status of the batch. A batch starts as `PENDING`, runs as `IN_PROGRESS` until the output file is written, and ends as `COMPLETED`. A running batch that is cancelled is `CANCELLING`, then `CANCELLED`. A `COMPLETED` batch can include requests that failed, and a `FAILED` batch has no `output_ref`.",
                 "is_output_only": true,
                 "is_request_body_field": true,
                 "entity": {
@@ -93584,9 +93694,6 @@
                       "content": "FAILED"
                     },
                     {
-                      "content": "FINALIZING"
-                    },
-                    {
                       "content": "IN_PROGRESS"
                     },
                     {
@@ -93599,7 +93706,7 @@
             "required_positional_arguments": [
               {
                 "name": "endpoint",
-                "description": "The AI function, for example `ai_parse_document`.",
+                "description": "The AI function: `ai_classify`, `ai_decide`, `ai_extract`, or `ai_parse_document`.",
                 "required": true,
                 "is_request_body_field": true,
                 "entity": {
@@ -93608,7 +93715,7 @@
               },
               {
                 "name": "input_ref",
-                "description": "Unity Catalog volume path of the JSONL input file. Each line is one request, in the form `{\"custom_id\": ..., \"body\": ...}`. The file can hold up to 50,000 requests and be up to 200 MiB.",
+                "description": "Unity Catalog volume path of the JSONL input file (or a volume directory for `ai_parse_document`). Each line is one request in the form `{\"custom_id\": ..., \"body\": ...}`, up to 50,000 requests and 200 MiB.\n\n`body` holds per-request arguments under their SQL parameter names (see `params`). Inline binary and base64 media inputs are not supported; pass Unity Catalog volume paths for multimodal media (for example, documents for `ai_parse_document` and image files for `ai_decide`).\n\nFor example, a line for `ai_classify` with per-row `labels`:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"content\": \"The mug arrived damaged.\", \"labels\": [\"refund\", \"support\"]}}\n```\n\nFor example, a line for `ai_decide` with an image in a volume:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"state\": [{\"type\": \"text\", \"text\": \"The mug arrived damaged.\"}, {\"type\": \"image\", \"file\": \"/Volumes/main/default/batch/ticket-1.png\"}]}}\n```",
                 "required": true,
                 "is_request_body_field": true,
                 "entity": {
@@ -93634,10 +93741,8 @@
             "path": "/api/2.0/ai-functions/batches/{name}",
             "is_crud_read": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PUBLIC_BETA",
-            "cli_launch_stage_label": "*Beta*",
-            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
-            "cli_launch_stage_display": "Beta",
+            "launch_stage": "GA",
+            "cli_launch_stage_display": "GA",
             "request": {
               "pascal_name": "GetBatchRequest",
               "is_object": true,
@@ -93671,7 +93776,7 @@
               "required_fields": [
                 {
                   "name": "endpoint",
-                  "description": "The AI function, for example `ai_parse_document`.",
+                  "description": "The AI function: `ai_classify`, `ai_decide`, `ai_extract`, or `ai_parse_document`.",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -93680,7 +93785,7 @@
                 },
                 {
                   "name": "input_ref",
-                  "description": "Unity Catalog volume path of the JSONL input file. Each line is one request, in the form `{\"custom_id\": ..., \"body\": ...}`. The file can hold up to 50,000 requests and be up to 200 MiB.",
+                  "description": "Unity Catalog volume path of the JSONL input file (or a volume directory for `ai_parse_document`). Each line is one request in the form `{\"custom_id\": ..., \"body\": ...}`, up to 50,000 requests and 200 MiB.\n\n`body` holds per-request arguments under their SQL parameter names (see `params`). Inline binary and base64 media inputs are not supported; pass Unity Catalog volume paths for multimodal media (for example, documents for `ai_parse_document` and image files for `ai_decide`).\n\nFor example, a line for `ai_classify` with per-row `labels`:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"content\": \"The mug arrived damaged.\", \"labels\": [\"refund\", \"support\"]}}\n```\n\nFor example, a line for `ai_decide` with an image in a volume:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"state\": [{\"type\": \"text\", \"text\": \"The mug arrived damaged.\"}, {\"type\": \"image\", \"file\": \"/Volumes/main/default/batch/ticket-1.png\"}]}}\n```",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -93700,7 +93805,7 @@
               "required_request_body_fields": [
                 {
                   "name": "endpoint",
-                  "description": "The AI function, for example `ai_parse_document`.",
+                  "description": "The AI function: `ai_classify`, `ai_decide`, `ai_extract`, or `ai_parse_document`.",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -93709,7 +93814,7 @@
                 },
                 {
                   "name": "input_ref",
-                  "description": "Unity Catalog volume path of the JSONL input file. Each line is one request, in the form `{\"custom_id\": ..., \"body\": ...}`. The file can hold up to 50,000 requests and be up to 200 MiB.",
+                  "description": "Unity Catalog volume path of the JSONL input file (or a volume directory for `ai_parse_document`). Each line is one request in the form `{\"custom_id\": ..., \"body\": ...}`, up to 50,000 requests and 200 MiB.\n\n`body` holds per-request arguments under their SQL parameter names (see `params`). Inline binary and base64 media inputs are not supported; pass Unity Catalog volume paths for multimodal media (for example, documents for `ai_parse_document` and image files for `ai_decide`).\n\nFor example, a line for `ai_classify` with per-row `labels`:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"content\": \"The mug arrived damaged.\", \"labels\": [\"refund\", \"support\"]}}\n```\n\nFor example, a line for `ai_decide` with an image in a volume:\n\n```json\n{\"custom_id\": \"ticket-1\", \"body\": {\"state\": [{\"type\": \"text\", \"text\": \"The mug arrived damaged.\"}, {\"type\": \"image\", \"file\": \"/Volumes/main/default/batch/ticket-1.png\"}]}}\n```",
                   "required": true,
                   "is_request_body_field": true,
                   "entity": {
@@ -93757,10 +93862,8 @@
             "verb": "GET",
             "path": "/api/2.0/ai-functions/batches",
             "has_required_positional_arguments": true,
-            "launch_stage": "PUBLIC_BETA",
-            "cli_launch_stage_label": "*Beta*",
-            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
-            "cli_launch_stage_display": "Beta",
+            "launch_stage": "GA",
+            "cli_launch_stage_display": "GA",
             "request": {
               "pascal_name": "ListBatchesRequest",
               "is_object": true
@@ -102672,6 +102775,22 @@
                 }
               },
               {
+                "name": "compute_type",
+                "description": "The kind of compute the app asks for. LIQUID requires a space. PROVISIONED is available\noutside a space and is the default there. Omitting this field in a space creates a micro app.\nThe kind of compute can't change after the app is created. This field returns the last value\nthe client set and is omitted if the client never set it; effective_compute_type has the kind\nof compute the app runs on.",
+                "is_request_body_field": true,
+                "entity": {
+                  "pascal_name": "AppComputeType",
+                  "enum": [
+                    {
+                      "content": "LIQUID"
+                    },
+                    {
+                      "content": "PROVISIONED"
+                    }
+                  ]
+                }
+              },
+              {
                 "name": "create_time",
                 "description": "The creation time of the app. Formatted timestamp in ISO 8601.",
                 "is_computed": true,
@@ -102727,6 +102846,24 @@
                 "is_request_body_field": true,
                 "entity": {
                   "is_string": true
+                }
+              },
+              {
+                "name": "effective_compute_type",
+                "description": "The kind of compute the app runs on. Omitted for a micro app created without compute_type.",
+                "is_computed": true,
+                "is_output_only": true,
+                "is_request_body_field": true,
+                "entity": {
+                  "pascal_name": "AppComputeType",
+                  "enum": [
+                    {
+                      "content": "LIQUID"
+                    },
+                    {
+                      "content": "PROVISIONED"
+                    }
+                  ]
                 }
               },
               {
@@ -105727,6 +105864,22 @@
                 }
               },
               {
+                "name": "compute_type",
+                "description": "The kind of compute the app asks for. LIQUID requires a space. PROVISIONED is available\noutside a space and is the default there. Omitting this field in a space creates a micro app.\nThe kind of compute can't change after the app is created. This field returns the last value\nthe client set and is omitted if the client never set it; effective_compute_type has the kind\nof compute the app runs on.",
+                "is_request_body_field": true,
+                "entity": {
+                  "pascal_name": "AppComputeType",
+                  "enum": [
+                    {
+                      "content": "LIQUID"
+                    },
+                    {
+                      "content": "PROVISIONED"
+                    }
+                  ]
+                }
+              },
+              {
                 "name": "create_time",
                 "description": "The creation time of the app. Formatted timestamp in ISO 8601.",
                 "is_computed": true,
@@ -105782,6 +105935,24 @@
                 "is_request_body_field": true,
                 "entity": {
                   "is_string": true
+                }
+              },
+              {
+                "name": "effective_compute_type",
+                "description": "The kind of compute the app runs on. Omitted for a micro app created without compute_type.",
+                "is_computed": true,
+                "is_output_only": true,
+                "is_request_body_field": true,
+                "entity": {
+                  "pascal_name": "AppComputeType",
+                  "enum": [
+                    {
+                      "content": "LIQUID"
+                    },
+                    {
+                      "content": "PROVISIONED"
+                    }
+                  ]
                 }
               },
               {
@@ -112288,7 +112459,7 @@
                 },
                 {
                   "name": "update_mask",
-                  "description": "The fields to update; supported paths are `display_name`, `deployment_mode`, `target_name`,\nand `workspace_info`. An empty mask or any other path returns INVALID_PARAMETER_VALUE.",
+                  "description": "The fields to update; supported paths are `display_name`, `deployment_mode`, `target_name`,\n`workspace_info`, and `sibling_targets`. An empty mask or any other path returns\nINVALID_PARAMETER_VALUE.",
                   "required": true,
                   "is_query": true,
                   "entity": {
@@ -112308,7 +112479,7 @@
                 },
                 {
                   "name": "update_mask",
-                  "description": "The fields to update; supported paths are `display_name`, `deployment_mode`, `target_name`,\nand `workspace_info`. An empty mask or any other path returns INVALID_PARAMETER_VALUE.",
+                  "description": "The fields to update; supported paths are `display_name`, `deployment_mode`, `target_name`,\n`workspace_info`, and `sibling_targets`. An empty mask or any other path returns\nINVALID_PARAMETER_VALUE.",
                   "required": true,
                   "is_query": true,
                   "entity": {
@@ -112365,7 +112536,7 @@
               },
               {
                 "name": "update_mask",
-                "description": "The fields to update; supported paths are `display_name`, `deployment_mode`, `target_name`,\nand `workspace_info`. An empty mask or any other path returns INVALID_PARAMETER_VALUE.",
+                "description": "The fields to update; supported paths are `display_name`, `deployment_mode`, `target_name`,\n`workspace_info`, and `sibling_targets`. An empty mask or any other path returns\nINVALID_PARAMETER_VALUE.",
                 "required": true,
                 "is_query": true,
                 "entity": {
@@ -129074,7 +129245,7 @@
           },
           {
             "name": "RescanCatalog",
-            "description": "Rescan the tables in a catalog's Data Classification scope that changed since their last scan.\n\nThe rescan uses the catalog's current classifiers and follows its config (schema selection)\nand SKIP tags. Tables with no commits since their last scan are skipped. Views and tables\nwithout a Delta commit history keep their regular rescan schedule. The call returns once the\nrescan is scheduled; scanning runs in the background. If a scan of the catalog is running, the\ncall cancels it and starts a new run.\n- Data Classification must be enabled for the catalog.\n- The call must come from the workspace where Data Classification was enabled.",
+            "description": "Rescan the tables in a catalog's Data Classification scope that changed since their last scan.\n\nThe rescan uses the catalog's current classifiers, follows its schema selection, and skips\ntables and columns tagged to skip scanning. Tables with no commits since their last scan are\nskipped. Views and tables without a Delta commit history keep their regular rescan schedule.\nThe call returns once the rescan is scheduled; scanning runs in the background. If a scan of\nthe catalog is running, the call cancels it and starts a new run.\n- Data Classification must be enabled for the catalog.\n- The call must come from the workspace where Data Classification was enabled.",
             "summary": "Rescan a catalog.",
             "verb": "POST",
             "path": "/api/data-classification/v1/{name=catalogs/*}/rescan",
@@ -240289,7 +240460,7 @@
           },
           {
             "name": "ExecuteCommandSync",
-            "description": "Runs a command in the sandbox and blocks until it exits, returning the\ncaptured stdout, stderr and exit code in a single response.\n\nCaptures the first 512 KiB of stdout and stderr independently, measured as\nraw bytes before UTF-8 conversion. Excess output is discarded and truncated\nis set without stopping the command. See execution_timeout for time limits.",
+            "description": "Runs a command in the sandbox and blocks until it exits, returning the\ncaptured stdout, stderr and exit code in a single response.\n\nCaptures the first 512 KiB of stdout and stderr independently, measured as\nraw bytes before UTF-8 conversion. Excess output is discarded and truncated\nis set without stopping the command.\n\nRequests are limited to 55 seconds. Use streaming command execution for\nlonger-running commands.",
             "summary": "Run a command in a sandbox and wait for its result.",
             "verb": "POST",
             "path": "/api/2.0/sandbox-exec/{name=sandboxes/*}/exec-sync",
@@ -240383,7 +240554,7 @@
               },
               {
                 "name": "execution_timeout",
-                "description": "Maximum execution duration. If omitted, the service default applies.\nThe effective limit is bounded by the service maximum\nand the remaining API request budget minus response-processing headroom.\nExpiration returns TIMED_OUT and terminates the command.\nThe execution limit is separate from transport deadlines and cleanup.\nZero, negative or invalid durations are rejected with INVALID_ARGUMENT.",
+                "description": "Maximum execution duration. If omitted, the service default applies.\nThe whole request, including sandbox startup, is limited to 55 seconds.\nLarger values are not rejected. They are lowered automatically to fit the\ntime left in that limit.\nExpiration returns TIMED_OUT and terminates the command.\nThe execution limit is separate from transport deadlines and cleanup.\nZero, negative or invalid durations are rejected with INVALID_ARGUMENT.",
                 "is_request_body_field": true,
                 "is_optional_object": true,
                 "entity": {
@@ -279131,22 +279302,24 @@
         "package": {
           "name": "zeroops"
         },
-        "is_hidden_cli": true,
         "docs_group": "dashboards",
-        "launch_stage": "PRIVATE_PREVIEW",
-        "cli_launch_stage_display": "Private Preview",
+        "launch_stage": "PUBLIC_BETA",
+        "cli_launch_stage_label": "*Beta*",
+        "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+        "cli_launch_stage_display": "Beta",
         "methods": [
           {
             "name": "CreateZeroOpsAgent",
-            "description": "Creates a ZeroOps Agent with the specified monitoring configuration.\nThe creator receives the `CAN_MANAGE` permission. New agents have no notifications\nconfigured.\n\nRequests are not idempotent: retrying a successful request creates duplicate agents.\n\nThe agent must run as the caller or as a service principal on which the\ncaller has the `CAN_USE` permission.",
+            "description": "Creates a ZeroOps Agent with the specified monitoring configuration.\nThe creator receives the `CAN_MANAGE` permission. New agents have no notifications\nconfigured.\n\nTo make creation idempotent, specify `zero_ops_agent_id` and reuse it on retries.\nIf an agent with that ID already exists, the request fails and leaves the agent\nunchanged. If you omit the ID, a retry can create another agent.\n\nThe agent must run as the caller or as a service principal on which the\ncaller has the `CAN_USE` permission.",
             "summary": "Create a ZeroOps Agent.",
             "verb": "POST",
             "path": "/api/zero-ops/v1/agents",
             "can_use_json": true,
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "CreateZeroOpsAgentRequest",
               "is_object": true,
@@ -279272,7 +279445,7 @@
               },
               {
                 "name": "zero_ops_agent_id",
-                "description": "Optional client-chosen ID: 1-63 lowercase ASCII letters, digits, or hyphens;\nfor example, `daily-monitor` produces `agents/daily-monitor`.\nIf omitted, the server generates an ID. An ID that would produce an existing\nresource name returns `ALREADY_EXISTS`.",
+                "description": "Optional client-chosen ID: 1-63 lowercase ASCII letters, digits, or hyphens;\nfor example, `daily-monitor` produces `agents/daily-monitor`.\nIf you omit the ID, the server generates one. If the ID is already in use,\nthe API returns either `ALREADY_EXISTS` or `RESOURCE_ALREADY_EXISTS`.",
                 "is_query": true,
                 "entity": {
                   "is_string": true
@@ -279280,7 +279453,7 @@
               },
               {
                 "name": "automatic_maintenance",
-                "description": "Configures automatic maintenance. This field must be explicitly set.",
+                "description": "Configures automatic maintenance. This field must be explicitly set.\n\nAutomatic maintenance is coming soon. `BASIC_RETRY_ONLY` will not trigger retries yet.",
                 "is_request_body_field": true,
                 "is_optional_object": true,
                 "entity": {
@@ -279392,21 +279565,22 @@
           },
           {
             "name": "DeleteZeroOpsAgent",
-            "description": "Permanently deletes a ZeroOps Agent and all insights it created.\nMonitored assets are unaffected.\n\nThe caller must have the `CAN_MANAGE` permission on the agent to call this API.",
+            "description": "Removes a ZeroOps Agent. Its insights will no longer be available.\nMonitored assets are unaffected.\n\nThe caller must have the `CAN_MANAGE` permission on the agent to call this API.",
             "summary": "Delete a ZeroOps Agent.",
             "verb": "DELETE",
             "path": "/api/zero-ops/v1/{name=agents/*}",
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "DeleteZeroOpsAgentRequest",
               "is_object": true,
               "required_fields": [
                 {
                   "name": "name",
-                  "description": "The agent to delete, identified by its resource name: `agents/{zero_ops_agent_id}`.",
+                  "description": "The agent to remove, identified by its resource name: `agents/{zero_ops_agent_id}`.",
                   "required": true,
                   "is_path": true,
                   "entity": {
@@ -279417,7 +279591,7 @@
               "required_in_url_fields": [
                 {
                   "name": "name",
-                  "description": "The agent to delete, identified by its resource name: `agents/{zero_ops_agent_id}`.",
+                  "description": "The agent to remove, identified by its resource name: `agents/{zero_ops_agent_id}`.",
                   "required": true,
                   "is_path": true,
                   "entity": {
@@ -279432,7 +279606,7 @@
             "all_fields": [
               {
                 "name": "name",
-                "description": "The agent to delete, identified by its resource name: `agents/{zero_ops_agent_id}`.",
+                "description": "The agent to remove, identified by its resource name: `agents/{zero_ops_agent_id}`.",
                 "required": true,
                 "is_path": true,
                 "entity": {
@@ -279443,7 +279617,7 @@
             "required_positional_arguments": [
               {
                 "name": "name",
-                "description": "The agent to delete, identified by its resource name: `agents/{zero_ops_agent_id}`.",
+                "description": "The agent to remove, identified by its resource name: `agents/{zero_ops_agent_id}`.",
                 "required": true,
                 "is_path": true,
                 "entity": {
@@ -279458,10 +279632,11 @@
             "summary": "Get ZeroOps agent permission levels.",
             "verb": "GET",
             "path": "/api/2.0/permissions/zero-ops-agents/{agent_id}/permissionLevels",
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "GetZeroOpsAgentPermissionLevelsRequest",
               "is_object": true,
@@ -279521,10 +279696,11 @@
             "summary": "Get ZeroOps agent permissions.",
             "verb": "GET",
             "path": "/api/2.0/permissions/zero-ops-agents/{agent_id}",
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "GetZeroOpsAgentPermissionsRequest",
               "is_object": true,
@@ -279584,10 +279760,11 @@
             "summary": "Get a ZeroOps Agent.",
             "verb": "GET",
             "path": "/api/zero-ops/v1/{name=agents/*}",
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "GetZeroOpsAgentRequest",
               "is_object": true,
@@ -279670,10 +279847,11 @@
             "summary": "Get ZeroOps Agent notification subscription.",
             "verb": "GET",
             "path": "/api/zero-ops/v1/{name=agents/*/notificationSubscription}",
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "GetZeroOpsAgentNotificationSubscriptionRequest",
               "is_object": true,
@@ -279733,10 +279911,11 @@
             "summary": "List ZeroOps Agents.",
             "verb": "GET",
             "path": "/api/zero-ops/v1/agents",
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "ListZeroOpsAgentsRequest",
               "is_object": true
@@ -279783,10 +279962,11 @@
             "verb": "PUT",
             "path": "/api/2.0/permissions/zero-ops-agents/{agent_id}",
             "can_use_json": true,
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "ZeroOpsAgentPermissionsRequest",
               "is_object": true,
@@ -279858,10 +280038,11 @@
             "verb": "PATCH",
             "path": "/api/2.0/permissions/zero-ops-agents/{agent_id}",
             "can_use_json": true,
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "ZeroOpsAgentPermissionsRequest",
               "is_object": true,
@@ -279933,10 +280114,11 @@
             "verb": "PATCH",
             "path": "/api/zero-ops/v1/{name=agents/*}",
             "can_use_json": true,
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "UpdateZeroOpsAgentRequest",
               "is_object": true,
@@ -280119,7 +280301,7 @@
               },
               {
                 "name": "automatic_maintenance",
-                "description": "Configures automatic maintenance. This field must be explicitly set.",
+                "description": "Configures automatic maintenance. This field must be explicitly set.\n\nAutomatic maintenance is coming soon. `BASIC_RETRY_ONLY` will not trigger retries yet.",
                 "is_request_body_field": true,
                 "is_optional_object": true,
                 "entity": {
@@ -280254,10 +280436,11 @@
             "verb": "PATCH",
             "path": "/api/zero-ops/v1/{name=agents/*/notificationSubscription}",
             "can_use_json": true,
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "UpdateZeroOpsAgentNotificationSubscriptionRequest",
               "is_object": true,

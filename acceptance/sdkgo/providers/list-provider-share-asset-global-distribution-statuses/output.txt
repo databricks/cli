@@ -1,0 +1,55 @@
+
+>>> [CLI] providers list-provider-share-asset-global-distribution-statuses \
+  supplier sales --page-size 1
+{
+  "asset_global_distribution_statuses": [
+    {
+      "data_object_type": "TABLE",
+      "last_replicated_time": "[TIMESTAMP]",
+      "shared_as": "sales.customers",
+      "state": "REPLICATED"
+    }
+  ],
+  "global_distribution_enabled": true,
+  "next_page_token": "1"
+}
+
+>>> [CLI] providers list-provider-share-asset-global-distribution-statuses \
+  supplier sales --page-token 1
+{
+  "asset_global_distribution_statuses": [
+    {
+      "data_object_type": "TABLE",
+      "last_replicated_time": "[TIMESTAMP]",
+      "shared_as": "sales.daily",
+      "state": "REPLICATED"
+    }
+  ],
+  "global_distribution_enabled": true
+}
+
+>>> musterr [CLI] providers list-provider-share-asset-global-distribution-statuses \
+  missing sales
+Error: Provider 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //providers
+{
+  "method": "GET",
+  "path": "/api/2.1/data-sharing/providers/supplier/shares/sales/asset-global-distribution-statuses",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/data-sharing/providers/supplier/shares/sales/asset-global-distribution-statuses",
+  "q": {
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/data-sharing/providers/missing/shares/sales/asset-global-distribution-statuses"
+}

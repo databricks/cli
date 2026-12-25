@@ -7,6 +7,5 @@ trace $CLI compute-migrations approve-migration-execution $ID --additional-feedb
 title "The agent runs the migration before the next get"
 state $ID
 
-# KD-20: the request body also holds the path parameter migration_id.
 title "Recorded requests"
-trace print_requests.py //compute-migrations &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py //compute-migrations

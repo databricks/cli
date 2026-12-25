@@ -1,0 +1,62 @@
+
+>>> [CLI] software-artifacts resolve-software-artifact-version "software-artifacts/main.default.worker" latest
+{
+  "software_artifact_version": {
+    "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "name": "software-artifacts/main.default.worker/versions/sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "tags": [
+      "v2",
+      "latest"
+    ]
+  }
+}
+
+>>> [CLI] software-artifacts resolve-software-artifact-version "software-artifacts/main.default.worker" \
+    --json '{"alias":"v1"}'
+{
+  "software_artifact_version": {
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "name": "software-artifacts/main.default.worker/versions/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "tags": [
+      "v1"
+    ]
+  }
+}
+
+>>> musterr [CLI] software-artifacts resolve-software-artifact-version "software-artifacts/main.default.worker" old
+Error: Image tag 'old' does not exist.
+
+>>> musterr [CLI] software-artifacts resolve-software-artifact-version "software-artifacts/main.default.worker" .bad
+Error: Invalid image tag
+
+=== Recorded requests
+
+>>> print_requests.py --get //software-artifacts
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/software-artifacts/main.default.worker/versions:resolve",
+  "body": {
+    "alias": "latest"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/software-artifacts/main.default.worker/versions:resolve",
+  "body": {
+    "alias": "v1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/software-artifacts/main.default.worker/versions:resolve",
+  "body": {
+    "alias": "old"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/software-artifacts/main.default.worker/versions:resolve",
+  "body": {
+    "alias": ".bad"
+  }
+}

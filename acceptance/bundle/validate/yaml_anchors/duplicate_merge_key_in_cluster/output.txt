@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: duplicate YAML merge key ('<<') is not allowed; to merge multiple maps, use a sequence: '<<: [*anchor1, *anchor2]'
   in databricks.yml:18:13
 

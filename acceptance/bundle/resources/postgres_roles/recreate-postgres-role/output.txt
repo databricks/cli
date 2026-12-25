@@ -42,7 +42,7 @@ Created postgres_roles.my_role
 Files: 0 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --unique --del-body parent,project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --unique --del-body parent,project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
 {
   "method": "POST",
   "path": "/api/2.0/postgres/projects",
@@ -121,7 +121,7 @@ Recreated postgres_roles.my_role
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
 
->>> print_requests.py --unique --del-body parent,project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --unique --del-body parent,project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
 {
   "method": "DELETE",
   "path": "/api/2.0/postgres/[MY_ROLE_ID]"
@@ -141,7 +141,7 @@ Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
 
 === Fetch role and verify the new postgres_role value is live
 
->>> retry [CLI] postgres get-role [MY_ROLE_ID]
+>>> retry [CLI] postgres get-role [MY_ROLE_ID] | role_fields
 {
   "name": "[MY_ROLE_ID]",
   "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main",
@@ -179,7 +179,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 3 deleted
 
->>> print_requests.py --unique --del-body parent,project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --unique --del-body parent,project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
 {
   "method": "DELETE",
   "path": "/api/2.0/postgres/[MY_ROLE_ID]"

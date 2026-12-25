@@ -1,0 +1,7 @@
+[[Server]]
+Pattern = "POST /api/2.0/accounts/abc-123/metastores"
+Response.Body = '{"metastore_info": {"metastore_id": "metastore-1", "name": "metastore"}}'
+
+[[Server]]
+Pattern = "PUT /api/2.0/accounts/abc-123/metastores/metastore-1"
+Response.Body = '{"metastore_info": {"metastore_id": "metastore-1", "name": "metastore", "owner": "admins"}}'

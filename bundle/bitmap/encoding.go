@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 )
 
 // magic marks the inflated payload as a bundle telemetry bitmap.
@@ -36,6 +37,20 @@ const MaxSize = 32768
 // Encode never exceeds it (TestEncodeFitsShape).
 const MaxEncodedBodyLen = 5504
 
+// flateWriters reuses DEFLATE writers across Encode calls in one process (the
+// CLI deploys once per process, but in-process acceptance tests deploy many
+// times): at BestCompression each holds about 1 MB of state, far more than the
+// bitmap it compresses. Reset makes a reused writer equivalent to a new one, so
+// output is unchanged.
+var flateWriters = sync.Pool{New: func() any {
+	// NewWriter fails only for an invalid level.
+	w, err := flate.NewWriter(nil, flate.BestCompression)
+	if err != nil {
+		panic(err)
+	}
+	return w
+}}
+
 // Encode packs bits into the wire format (magic, size, context, bitmap),
 // compresses it with DEFLATE, base64-encodes the result, and prefixes it with
 // "bm1.". DEFLATE is used rather than gzip because it has no timestamp, keeping
@@ -56,10 +71,9 @@ func Encode(bits []bool, context uint16) (string, error) {
 	}
 
 	var buf bytes.Buffer
-	w, err := flate.NewWriter(&buf, flate.BestCompression)
-	if err != nil {
-		return "", err
-	}
+	w := flateWriters.Get().(*flate.Writer)
+	defer flateWriters.Put(w)
+	w.Reset(&buf)
 	if _, err := w.Write(raw); err != nil {
 		return "", err
 	}

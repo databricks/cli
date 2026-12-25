@@ -1,0 +1,29 @@
+bundle:
+  name: test-bundle
+
+# Two schemas and two catalogs share a Unity Catalog name, so the volume's
+# catalog_name and schema_name match more than one bundle resource.
+resources:
+  catalogs:
+    cat_a:
+      name: mycatalog
+    cat_b:
+      name: mycatalog
+  schemas:
+    schema_a:
+      catalog_name: main
+      name: same
+    schema_b:
+      catalog_name: main
+      name: same
+  volumes:
+    my_volume:
+      catalog_name: main
+      schema_name: same
+      name: myvolume
+      volume_type: MANAGED
+    other_volume:
+      catalog_name: mycatalog
+      schema_name: other
+      name: myvolume
+      volume_type: MANAGED

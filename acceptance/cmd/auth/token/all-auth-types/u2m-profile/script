@@ -16,4 +16,4 @@ trace $CLI auth token --profile test-profile --experimental-all-auth-types | gro
 
 title "A host without credentials keeps the U2M error, which older SDKs depend on"
 rm ./home/.databrickscfg ./home/.databricks/token-cache.json
-DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" trace musterr $CLI auth token --experimental-all-auth-types
+trace DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" musterr $CLI auth token --experimental-all-auth-types

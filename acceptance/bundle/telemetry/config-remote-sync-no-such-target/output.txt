@@ -6,7 +6,7 @@ Created jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle config-remote-sync -t dev -p myprofile --select-ids jobs:[FOO_ID] -o json
+>>> [CLI] bundle config-remote-sync -t dev -p myprofile --select-ids "jobs:[FOO_ID]" -o json
 Error: dev: no such target. Available targets: prod, renamed
 
 {
@@ -17,11 +17,11 @@ Error: dev: no such target. Available targets: prod, renamed
   "changes": {}
 }
 
->>> musterr [CLI] bundle config-remote-sync -t dev -p myprofile --select-ids jobs:[FOO_ID]
+>>> musterr [CLI] bundle config-remote-sync -t dev -p myprofile --select-ids "jobs:[FOO_ID]"
 Error: dev: no such target. Available targets: prod, renamed
 
 
->>> print_requests.py //telemetry-ext
+>>> print_requests.py //telemetry-ext | jq '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | {error_message, error_category}'
 {
   "error_message": "dev: no such target. Available targets: prod, renamed",
   "error_category": "TARGET_NOT_IN_CONFIG"
@@ -31,7 +31,7 @@ Error: dev: no such target. Available targets: prod, renamed
   "error_category": "TARGET_NOT_IN_CONFIG"
 }
 
->>> [CLI] bundle config-remote-sync -t dev -p myprofile --select-ids jobs: -o json
+>>> [CLI] bundle config-remote-sync -t dev -p myprofile --select-ids "jobs:" -o json
 Error: dev: no such target. Available targets: prod, renamed
 
 {
@@ -51,7 +51,7 @@ Error: typo: no such target. Available targets: prod, renamed
   "changes": {}
 }
 
->>> [CLI] bundle config-remote-sync -t dev -p myprofile --select-ids jobs:[FOO_ID] -o json
+>>> [CLI] bundle config-remote-sync -t dev -p myprofile --select-ids "jobs:[FOO_ID]" -o json
 Error: failed to load [TEST_TMP_DIR]/databricks.yml: yaml: line 17: did not find expected node content
 
 {
@@ -61,7 +61,7 @@ Error: failed to load [TEST_TMP_DIR]/databricks.yml: yaml: line 17: did not find
   "changes": {}
 }
 
->>> print_requests.py //telemetry-ext
+>>> print_requests.py //telemetry-ext | jq '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | {error_message, error_category}'
 {
   "error_message": "dev: no such target. Available targets: prod, renamed",
   "error_category": "BUNDLE_LOAD_FAILED"

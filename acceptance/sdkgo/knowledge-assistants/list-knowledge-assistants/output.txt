@@ -1,0 +1,54 @@
+
+>>> [CLI] knowledge-assistants list-knowledge-assistants --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "creator": "[USERNAME]",
+    "description": "Answer HR questions.",
+    "display_name": "HR",
+    "instructions": "Cite the handbook.",
+    "name": "knowledge-assistants/[UUID][0]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "creator": "[USERNAME]",
+    "description": "Troubleshoot laptops.",
+    "display_name": "IT",
+    "name": "knowledge-assistants/[UUID][1]"
+  }
+]
+
+>>> [CLI] knowledge-assistants list-knowledge-assistants --limit 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "creator": "[USERNAME]",
+    "description": "Answer HR questions.",
+    "display_name": "HR",
+    "instructions": "Cite the handbook.",
+    "name": "knowledge-assistants/[UUID][0]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //knowledge-assistants
+{
+  "method": "GET",
+  "path": "/api/2.1/knowledge-assistants",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/knowledge-assistants",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/knowledge-assistants"
+}

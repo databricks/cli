@@ -1,7 +1,7 @@
 
 === Target overrides merge into the variable's default
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | gron.py | grep -E "json\.(permissions|resources\.(cluster_policies|clusters|jobs\.job_[a-z]+\.tasks))" | grep -E "permissions|\.(spark_version|num_workers|spark_conf.*|task_key|job_cluster_key|max_retries|python_file|notebook_path) =|definition"
 Warning: Ignoring Databricks CLI version constraint for development build. Required: >= 0.229.0, current: [CLI_VERSION]
 
 json.permissions[0].level = "CAN_MANAGE";
@@ -41,7 +41,7 @@ json.resources.jobs.job_two.tasks[1].task_key = "Task_Two";
 
 === Target overrides merge into the value from the variables file
 
->>> [CLI] bundle validate -o json -t from_file
+>>> [CLI] bundle validate -o json -t from_file | gron.py | grep -E "json\.resources\.(clusters|jobs\.job_(one|two)\.tasks)" | grep -E "permissions|\.(spark_version|num_workers|spark_conf.*|task_key|job_cluster_key|max_retries|python_file|notebook_path) ="
 Warning: Ignoring Databricks CLI version constraint for development build. Required: >= 0.229.0, current: [CLI_VERSION]
 
 Warning: substring "/Workspace${workspace.file_path}" found in "/Workspace${workspace.file_path}/three". Please update this to "${workspace.file_path}/three".
@@ -66,7 +66,7 @@ json.resources.jobs.job_two.tasks[1].task_key = "Task_Three";
 
 === Variable origins still name the variables file and the target default for inlined variables
 
->>> [CLI] bundle summary -o json --include-locations -t from_file
+>>> [CLI] bundle summary -o json --include-locations -t from_file | gron.py | grep -E '__variable_origins\.(cluster|job_tasks)\.winner\.kind'
 Warning: Ignoring Databricks CLI version constraint for development build. Required: >= 0.229.0, current: [CLI_VERSION]
 
 Warning: substring "/Workspace${workspace.file_path}" found in "/Workspace${workspace.file_path}/three". Please update this to "${workspace.file_path}/three".
@@ -78,14 +78,14 @@ For more information, please refer to: https://docs.databricks.com/en/release-no
 json.__variable_origins.cluster.winner.kind = "overrides_file";
 json.__variable_origins.job_tasks.winner.kind = "overrides_file";
 
->>> [CLI] bundle summary -o json --include-locations -t target_default
+>>> [CLI] bundle summary -o json --include-locations -t target_default | gron.py | grep -E '__variable_origins\.cluster\.winner\.kind'
 Warning: Ignoring Databricks CLI version constraint for development build. Required: >= 0.229.0, current: [CLI_VERSION]
 
 json.__variable_origins.cluster.winner.kind = "target_override";
 
 === Target overrides merge into the target's own variable default
 
->>> [CLI] bundle validate -o json -t target_default
+>>> [CLI] bundle validate -o json -t target_default | gron.py | grep -E "json\.resources\.clusters" | grep -E "permissions|\.(spark_version|num_workers|spark_conf.*|task_key|job_cluster_key|max_retries|python_file|notebook_path) ="
 Warning: Ignoring Databricks CLI version constraint for development build. Required: >= 0.229.0, current: [CLI_VERSION]
 
 json.resources.clusters.my_cluster.num_workers = 5;
@@ -151,7 +151,7 @@ Found 1 error
 
 === The error for a scalar complex variable does not show its value
 
->>> musterr [CLI] bundle validate -t scalar_default
+>>> musterr [CLI] bundle validate -t scalar_default 2>&1 | contains.py '!would-be-secret-value'
 Error: failed to perform target override for target=scalar_default: cannot merge the target override into resources.clusters.scalar: it is set to ${var.scalar_cluster}, whose value is not a map or a sequence; set targets.<target>.variables.scalar_cluster.default to replace the whole value instead
 
 Name: errors
@@ -178,7 +178,7 @@ Found 1 error
 
 === Warnings about the merged value of a complex variable do not show the value
 
->>> [CLI] bundle validate
+>>> [CLI] bundle validate 2>&1 | contains.py '!would-be-secret-number'
 Warning: cannot parse the value as an integer
   at resources.clusters.c.num_workers
   in databricks.yml:9:20
@@ -193,12 +193,14 @@ Found 1 warning
 
 === An inlined value that makes another inlined variable sensitive is rejected, and neither output shows it
 
->>> musterr [CLI] bundle validate
+>>> musterr [CLI] bundle validate 2>&1 | contains.py '!yaml-only-secret-value'
 Error: failed to perform target override for target=dev: cannot merge a target override into the value of ${var.creds}: the merged configuration makes it a sensitive variable
 
 Name: sensitive-via-variable
 
 Found 1 error
+
+>>> musterr [CLI] bundle validate -o json 2>&1 | contains.py '!yaml-only-secret-value' > /dev/null
 
 === A reference that may enable Python counts as Python: python
 
@@ -229,6 +231,6 @@ Found 1 error
 
 === Without Python the override merges
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | gron.py | grep -E 'json\.resources\.clusters\.c\.(num_workers|autotermination_minutes) ='
 json.resources.clusters.c.autotermination_minutes = 30;
 json.resources.clusters.c.num_workers = 1;

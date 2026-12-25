@@ -1,0 +1,33 @@
+
+>>> [CLI] feature-engineering get-operation "operations/[UUID][0]"
+{
+  "done": true,
+  "metadata": {
+    "feature_full_names": [
+      "main.sales.quantity"
+    ],
+    "materialization_set_id": "[UUID][1]",
+    "state": "SUCCEEDED"
+  },
+  "name": "operations/[UUID][0]",
+  "response": {
+    "materialization_set_id": "[UUID][1]",
+    "materialized_features": [
+      {
+        "external_trigger": {},
+        "feature_name": "main.sales.quantity",
+        "materialization_set_id": "[UUID][1]",
+        "materialized_feature_id": "[UUID][2]",
+        "pipeline_schedule_state": "ACTIVE"
+      }
+    ]
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/operations/[UUID][0]"
+}

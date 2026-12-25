@@ -1,0 +1,107 @@
+
+=== with --no-wait, the command starts the operation and gets it once
+
+>>> [CLI] feature-engineering create-materialization-set --no-wait --json '{"materialized_features": [{"feature_name": "main.myschema.feat_nowait", "offline_store_config": {"catalog_name": "main", "schema_name": "myschema", "table_name_prefix": "nowait"}, "cron_schedule_trigger": {"mode": "MANUAL", "cron_expression": "0 0 * * * ?"}}]}'
+{
+  "done": true,
+  "metadata": {
+    "feature_full_names": [
+      "main.myschema.feat_nowait"
+    ],
+    "materialization_set_id": "[UUID][0]",
+    "state": "SUCCEEDED"
+  },
+  "name": "operations/[UUID][1]",
+  "response": {
+    "materialization_set_id": "[UUID][0]",
+    "materialized_features": [
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        },
+        "feature_name": "main.myschema.feat_nowait",
+        "materialization_set_id": "[UUID][0]",
+        "materialized_feature_id": "[UUID][2]",
+        "pipeline_schedule_state": "ACTIVE"
+      }
+    ]
+  }
+}
+
+=== without --no-wait, the command waits for the operation and prints the set
+
+>>> [CLI] feature-engineering create-materialization-set --json '{"materialized_features": [{"feature_name": "main.myschema.feat_wait", "offline_store_config": {"catalog_name": "main", "schema_name": "myschema", "table_name_prefix": "wait"}, "cron_schedule_trigger": {"mode": "MANUAL", "cron_expression": "0 0 * * * ?"}}]}'
+{
+  "materialization_set_id": "[UUID][3]",
+  "materialized_features": [
+    {
+      "cron_schedule_trigger": {
+        "cron_expression": "0 0 * * * ?",
+        "mode": "MANUAL"
+      },
+      "feature_name": "main.myschema.feat_wait",
+      "materialization_set_id": "[UUID][3]",
+      "materialized_feature_id": "[UUID][4]",
+      "pipeline_schedule_state": "ACTIVE"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/materialization-sets",
+  "q": {
+    "request_id": "[UUID][5]"
+  },
+  "body": {
+    "materialized_features": [
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        },
+        "feature_name": "main.myschema.feat_nowait",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "nowait"
+        }
+      }
+    ]
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/operations/[UUID][1]"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/materialization-sets",
+  "q": {
+    "request_id": "[UUID][6]"
+  },
+  "body": {
+    "materialized_features": [
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL"
+        },
+        "feature_name": "main.myschema.feat_wait",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "wait"
+        }
+      }
+    ]
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/operations/[UUID][7]"
+}

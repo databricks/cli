@@ -457,6 +457,7 @@ tasks:
       # internal/build reads these at test time.
       - NOTICE
       - .codegen/_openapi_sha
+      - .codegen/climod/.codegen/_last_sha
       - .github/labeler-test-only.yml
       # bundle/internal/schema TestRequiredAnnotationsForNewFields reads these.
       - bundle/internal/schema/annotations*.yml
@@ -469,7 +470,8 @@ tasks:
       - test-output-unit-root.json
     cmds:
       # Unit packages default to a far shorter per-package timeout than the acceptance
-      # suite (test-acc keeps 60m for the single, legitimately long ./acceptance binary).
+      # suite (test-acc defaults to 60m for the single, legitimately long ./acceptance binary;
+      # ACCEPTANCE_TIMEOUT raises it).
       # The slowest unit package observed across Linux/macOS/Windows is ~83s, so 10m is
       # ample headroom while a hung package (e.g. a wedged goroutine) fails in minutes
       # instead of burning the full hour. LOCAL_TIMEOUT still overrides when needed.
@@ -548,6 +550,8 @@ tasks:
       # Other out.* files are read-only inputs in non-update mode — see test-update.
       - acceptance/**/out.test.toml
     cmds:
+      # ACCEPTANCE_TIMEOUT (set by CI for the slower Windows cells) is read only here;
+      # local-select, regr* and test-update* use only LOCAL_TIMEOUT.
       - |
         {{.GO_TOOL}} gotestsum \
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
@@ -555,16 +559,17 @@ tasks:
           --jsonfile test-output-acc.json \
           --rerun-fails \
           --packages ./acceptance/... \
-          -- -timeout=${LOCAL_TIMEOUT:-60m}{{if .ACCEPTANCE_TEST_FILTER}} -run "{{.ACCEPTANCE_TEST_FILTER}}"{{end}}
+          -- -timeout=${LOCAL_TIMEOUT:-${ACCEPTANCE_TIMEOUT:-60m}}{{if .ACCEPTANCE_TEST_FILTER}} -run "{{.ACCEPTANCE_TEST_FILTER}}"{{end}}
 
   local-select:
     desc: Run selection of local tests (tests changed in this branch)
     # Local counterpart of cloud-select: the same DATABRICKS_TEST_SELECT_CHANGED selection,
-    # against the testserver instead of a real workspace. -v to show the selection summary
-    # and the tests that ran; no sources/generates because the selection depends on the git
-    # diff, which Task cannot checksum.
+    # against the testserver instead of a real workspace, of both TestAccept and TestInvariant
+    # (the invariant suites). -v to show the selection summary and the tests that ran; no
+    # sources/generates because the selection depends on the git diff, which Task cannot
+    # checksum.
     cmds:
-      - "DATABRICKS_TEST_SELECT_CHANGED=${DATABRICKS_TEST_SELECT_CHANGED:-50} go test ./acceptance -run '^TestAccept$' -v -timeout=${LOCAL_TIMEOUT:-60m}"
+      - "DATABRICKS_TEST_SELECT_CHANGED=${DATABRICKS_TEST_SELECT_CHANGED:-50} go test ./acceptance -run '^(TestAccept|TestInvariant)$' -v -timeout=${LOCAL_TIMEOUT:-60m}"
 
   regr:
     desc: Run acceptance tests changed in this branch against main and the latest release, write regression_report.md
@@ -1015,6 +1020,9 @@ tasks:
         "$BUILD_DIR/universe/bazel-bin/deco/genkit/genkit_/genkit" experimental-update-sdk \
           --dir "{{.ROOT_DIR}}/.codegen/climod" \
           --descriptor-set "$BUILD_DIR/universe/bazel-bin/deco/public_proto/public_proto_sdk_go_with_source_info.pb"
+
+        # Genkit receives only the descriptor set, so record its source commit here.
+        printf '%s\n' "$OPENAPI_SHA" > "{{.ROOT_DIR}}/.codegen/climod/.codegen/_last_sha"
       # The SDK-version consistency check runs here for fast feedback when
       # generate-clijson is invoked manually. Cleanup of genkit's output is
       # delegated to generate-clijson-post so the SDK bumper can reuse it.
@@ -1035,12 +1043,15 @@ tasks:
       - mv tagging.py internal/genkit/tagging.py
       - mv tagging.py.lock internal/genkit/tagging.py.lock
       # The release workflow tagging.yml expects tagging.py in a different location
-      # so we rewrite via sed
+      # so we rewrite via sed. It also runs the script with --frozen instead of
+      # --locked: --locked re-validates the lock against a requires-python that uv
+      # infers from the runner's interpreter (the script declares none), and the
+      # resulting re-resolve queries pypi.org, which protected runners cannot reach.
       - |
         if [ "$(uname)" = "Darwin" ]; then
-          sed -i '' 's|tagging.py|internal/genkit/tagging.py|g' .github/workflows/tagging.yml
+          sed -i '' -e 's|tagging.py|internal/genkit/tagging.py|g' -e 's|uv run --locked|uv run --frozen|g' .github/workflows/tagging.yml
         else
-          sed -i 's|tagging.py|internal/genkit/tagging.py|g' .github/workflows/tagging.yml
+          sed -i -e 's|tagging.py|internal/genkit/tagging.py|g' -e 's|uv run --locked|uv run --frozen|g' .github/workflows/tagging.yml
         fi
       # In an environment configured with the internal PyPI proxy, uv bakes the
       # proxy URL into the resolved locks. Unlike pydabs (which blind-reverts its

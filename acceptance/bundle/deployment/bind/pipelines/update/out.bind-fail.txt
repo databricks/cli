@@ -1,5 +1,3 @@
-
->>> musterr [CLI] bundle deployment bind foo [NEW_PIPELINE_ID]
 Plan: update resources.pipelines.foo
 
 Changes detected:

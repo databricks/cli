@@ -1,0 +1,15 @@
+setup_lineage
+rm -f "$OUT_REQUESTS"
+
+# The classic CLI drops the query-only field from --json.
+trace musterr $CLI external-lineage delete-external-lineage-relationship \
+  --json '{"external_lineage_relationship":'"$EDGE"'}'
+
+title "Delete the same edge with its source and target in the query"
+KEY=external_lineage_relationship
+URL="$LINEAGE?$KEY.source.$SOURCE&$KEY.target.$TARGET"
+trace MSYS_NO_PATHCONV=1 $CLI api delete "$URL"
+trace MSYS_NO_PATHCONV=1 musterr $CLI api delete "$URL"
+
+title "Recorded requests"
+trace print_requests.py --get //external-lineage

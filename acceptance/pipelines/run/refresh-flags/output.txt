@@ -26,7 +26,7 @@ View your schema test_schema here: [DATABRICKS_URL]/explore/data/main/pipeline_r
 
 === Running pipeline with --refresh flag and specific tables
 
->>> run_pipeline --refresh table1 table2
+>>> run_pipeline --refresh "table1 table2"
 • Refreshed [table1, table2]
 
 >>> print_requests.py //pipelines
@@ -44,7 +44,7 @@ View your schema test_schema here: [DATABRICKS_URL]/explore/data/main/pipeline_r
 
 === Running pipeline with --full-refresh flag and specific tables
 
->>> run_pipeline --full-refresh table1 table2
+>>> run_pipeline --full-refresh "table1 table2"
 • Full refreshed [table1, table2]
 
 >>> print_requests.py //pipelines
@@ -62,7 +62,7 @@ View your schema test_schema here: [DATABRICKS_URL]/explore/data/main/pipeline_r
 
 === Running pipeline with --full-refresh flag and --refresh flag
 
->>> run_pipeline --full-refresh table:table1 table:table2 --refresh table:table3 table:table4
+>>> run_pipeline --full-refresh "table:table1 table:table2" --refresh "table:table3 table:table4"
 • Refreshed [table3, table4]
 • Full refreshed [table1, table2]
 
@@ -85,7 +85,7 @@ View your schema test_schema here: [DATABRICKS_URL]/explore/data/main/pipeline_r
 
 === Refreshing tables and fully refreshing a source file together
 
->>> run_pipeline --refresh table:table3 table:table4 --full-refresh file:pipeline_file.py
+>>> run_pipeline --refresh "table:table3 table:table4" --full-refresh file:pipeline_file.py
 • Refreshed [table3, table4]
 • Full refreshed tables defined in [/Workspace/Users/[USERNAME]/.bundle/test-pipeline-run-flags/[UNIQUE_NAME]/files/pipeline_file.py]
 
@@ -158,7 +158,7 @@ View your schema test_schema here: [DATABRICKS_URL]/explore/data/main/pipeline_r
 
 === Refreshing an absolute workspace path
 
->>> run_pipeline --refresh file:/Workspace/Users/[USERNAME]/.bundle/test-pipeline-run-flags/[UNIQUE_NAME]/files/pipeline_file.py
+>>> run_pipeline --refresh "file:/Workspace/Users/[USERNAME]/.bundle/test-pipeline-run-flags/[UNIQUE_NAME]/files/pipeline_file.py"
 • Refreshed tables defined in [/Workspace/Users/[USERNAME]/.bundle/test-pipeline-run-flags/[UNIQUE_NAME]/files/pipeline_file.py]
 
 >>> print_requests.py //pipelines
@@ -192,6 +192,8 @@ View your schema test_schema here: [DATABRICKS_URL]/explore/data/main/pipeline_r
 
 === Bundle run supports both file flags
 
+>>> [CLI] bundle run my_pipeline --refresh file:pipeline_file.py --full-refresh file:src/pipeline_notebook.sql &> LOG.bundle
+
 >>> print_requests.py //pipelines
 {
   "method": "POST",
@@ -209,7 +211,7 @@ View your schema test_schema here: [DATABRICKS_URL]/explore/data/main/pipeline_r
 
 === Refreshing a source file and fully refreshing tables together
 
->>> run_pipeline --refresh file:pipeline_file.py --full-refresh table:table3 table:table4
+>>> run_pipeline --refresh file:pipeline_file.py --full-refresh "table:table3 table:table4"
 • Full refreshed [table3, table4]
 • Refreshed tables defined in [/Workspace/Users/[USERNAME]/.bundle/test-pipeline-run-flags/[UNIQUE_NAME]/files/pipeline_file.py]
 
@@ -250,15 +252,15 @@ Error: invalid --full-refresh: source file "./missing.sql" not found; use an exi
 
 === Rejecting mixed selectors before restarting the pipeline
 
->>> musterr [CLI] pipelines run --refresh table:table1 file:pipeline_file.py --restart --no-wait
+>>> musterr [CLI] pipelines run --refresh "table:table1 file:pipeline_file.py" --restart --no-wait
 Error: cannot mix table names and source files in --refresh; use only table names or only source files
 
->>> musterr [CLI] pipelines run --full-refresh table:table2 file:pipeline_file.py --restart --no-wait
+>>> musterr [CLI] pipelines run --full-refresh "table:table2 file:pipeline_file.py" --restart --no-wait
 Error: cannot mix table names and source files in --full-refresh; use only table names or only source files
 
 >>> print_requests.py //pipelines
 
->>> musterr [CLI] bundle run my_pipeline --refresh table:table1 file:pipeline_file.py --restart --no-wait
+>>> musterr [CLI] bundle run my_pipeline --refresh "table:table1 file:pipeline_file.py" --restart --no-wait
 Error: cannot mix table names and source files in --refresh; use only table names or only source files
 
 >>> print_requests.py //pipelines
@@ -281,7 +283,7 @@ Error: cannot mix table names and source files in --refresh; use only table name
   }
 }
 
->>> run_pipeline --full-refresh table:`table1` `table2`
+>>> run_pipeline --full-refresh 'table:`table1` `table2`'
 • Full refreshed [`table1`, `table2`]
 
 >>> print_requests.py //pipelines
@@ -299,7 +301,7 @@ Error: cannot mix table names and source files in --refresh; use only table name
 
 === Selecting multiple source files
 
->>> run_pipeline --refresh file:`pipeline_file.py` file:src/pipeline_notebook.sql
+>>> run_pipeline --refresh 'file:`pipeline_file.py` file:src/pipeline_notebook.sql'
 • Refreshed tables defined in [/Workspace/Users/[USERNAME]/.bundle/test-pipeline-run-flags/[UNIQUE_NAME]/files/pipeline_file.py, /Workspace/Users/[USERNAME]/.bundle/test-pipeline-run-flags/[UNIQUE_NAME]/files/src/pipeline_notebook]
 
 >>> print_requests.py //pipelines
@@ -315,6 +317,8 @@ Error: cannot mix table names and source files in --refresh; use only table name
   }
 }
 
+>>> [CLI] bundle run my_pipeline --full-refresh 'file:pipeline_file.py file:src/pipeline_notebook.sql' &> LOG.bundle.files
+
 >>> print_requests.py //pipelines
 {
   "method": "POST",
@@ -329,13 +333,17 @@ Error: cannot mix table names and source files in --refresh; use only table name
 }
 
 === Rejecting invalid selector syntax before restart
->>> musterr [CLI] pipelines run --refresh table1,table2 --restart --no-wait
+
+>>> musterr [CLI] pipelines run --refresh table1,table2 --restart --no-wait 2>&1 | grep -E '^(>>> |Error:)'
 Error: invalid argument "table1,table2" for "--refresh" flag: comma-separated selectors are no longer supported; separate selectors with spaces inside quotes, or repeat the flag; use backticks for literal commas
->>> musterr [CLI] pipelines run --full-refresh table1,table2 --restart --no-wait
+
+>>> musterr [CLI] pipelines run --full-refresh table1,table2 --restart --no-wait 2>&1 | grep -E '^(>>> |Error:)'
 Error: invalid argument "table1,table2" for "--full-refresh" flag: comma-separated selectors are no longer supported; separate selectors with spaces inside quotes, or repeat the flag; use backticks for literal commas
->>> musterr [CLI] pipelines run --refresh table:`table1 --restart --no-wait
+
+>>> musterr [CLI] pipelines run --refresh 'table:`table1' --restart --no-wait 2>&1 | grep -E '^(>>> |Error:)'
 Error: invalid argument "table:`table1" for "--refresh" flag: unclosed backtick in refresh selector
->>> musterr [CLI] pipelines run --refresh  --restart --no-wait
+
+>>> musterr [CLI] pipelines run --refresh '' --restart --no-wait 2>&1 | grep -E '^(>>> |Error:)'
 Error: invalid argument "" for "--refresh" flag: expected at least one table or file selector
 
 >>> musterr [CLI] pipelines run --refresh flow:ingest --restart --no-wait

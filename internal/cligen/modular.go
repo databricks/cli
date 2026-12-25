@@ -21,63 +21,84 @@ import (
 // DATABRICKS_CLI_GO_SDK selects it. A command of such a group without a plan keeps only
 // its legacy constructor.
 var modularGroups = map[string]bool{
-	"access-control":                          true,
-	"account access-control":                  true,
-	"account custom-app-integration":          true,
-	"account endpoints":                       true,
-	"account groups-v2":                       true,
-	"account metastores":                      true,
-	"account network-policies":                true,
-	"account o-auth-published-apps":           true,
-	"account published-app-integration":       true,
-	"account service-principals-v2":           true,
-	"account settings-v2":                     true,
-	"account usage-dashboards":                true,
-	"account users-v2":                        true,
-	"account workspace-assignment":            true,
-	"account workspace-network-configuration": true,
-	"agent-bricks":                            true,
-	"ai-functions":                            true,
-	"artifact-allowlists":                     true,
-	"assume-group":                            true,
-	"clean-room-asset-revisions":              true,
-	"clean-room-task-runs":                    true,
-	"cluster-policies":                        true,
-	"compute-migrations":                      true,
-	"consumer-fulfillments":                   true,
-	"consumer-installations":                  true,
-	"consumer-listings":                       true,
-	"consumer-personalization-requests":       true,
-	"consumer-providers":                      true,
-	"credentials-manager":                     true,
-	"current-user":                            true,
-	"groups-v2":                               true,
-	"jobs":                                    true,
-	"lakeview-embedded":                       true,
-	"notification-destinations":               true,
-	"permission-migration":                    true,
-	"permissions":                             true,
-	"pipelines":                               true,
-	"policy-compliance-for-clusters":          true,
-	"policy-compliance-for-jobs":              true,
-	"policy-families":                         true,
-	"provider-exchange-filters":               true,
-	"provider-exchanges":                      true,
-	"provider-files":                          true,
-	"provider-listings":                       true,
-	"provider-personalization-requests":       true,
-	"provider-provider-analytics-dashboards":  true,
-	"provider-providers":                      true,
-	"recipient-activation":                    true,
-	"recipient-federation-policies":           true,
-	"resource-quotas":                         true,
-	"service-principals-v2":                   true,
-	"statement-execution-v2":                  true,
-	"temporary-path-credentials":              true,
-	"temporary-table-credentials":             true,
-	"temporary-volume-credentials":            true,
-	"users-v2":                                true,
-	"workspace-settings-v2":                   true,
+	"access-control":                              true,
+	"account access-control":                      true,
+	"account custom-app-integration":              true,
+	"account endpoints":                           true,
+	"account federation-policy":                   true,
+	"account groups-v2":                           true,
+	"account metastores":                          true,
+	"account network-connectivity":                true,
+	"account network-policies":                    true,
+	"account o-auth-published-apps":               true,
+	"account published-app-integration":           true,
+	"account service-principal-federation-policy": true,
+	"account service-principals-v2":               true,
+	"account settings-v2":                         true,
+	"account usage-dashboards":                    true,
+	"account users-v2":                            true,
+	"account workspace-assignment":                true,
+	"account workspace-network-configuration":     true,
+	"agent-bricks":                                true,
+	"ai-functions":                                true,
+	"artifact-allowlists":                         true,
+	"assume-group":                                true,
+	"catalogs":                                    true,
+	"clean-room-asset-revisions":                  true,
+	"clean-room-task-runs":                        true,
+	"cluster-policies":                            true,
+	"compute-migrations":                          true,
+	"connections":                                 true,
+	"consumer-fulfillments":                       true,
+	"consumer-installations":                      true,
+	"consumer-listings":                           true,
+	"consumer-personalization-requests":           true,
+	"consumer-providers":                          true,
+	"credentials":                                 true,
+	"credentials-manager":                         true,
+	"current-user":                                true,
+	"experiments":                                 true,
+	"external-locations":                          true,
+	"functions":                                   true,
+	"grants":                                      true,
+	"groups-v2":                                   true,
+	"jobs":                                        true,
+	"lakeview-embedded":                           true,
+	"metastores":                                  true,
+	"model-versions":                              true,
+	"notification-destinations":                   true,
+	"online-tables":                               true,
+	"permission-migration":                        true,
+	"permissions":                                 true,
+	"pipelines":                                   true,
+	"policy-compliance-for-clusters":              true,
+	"policy-compliance-for-jobs":                  true,
+	"policy-families":                             true,
+	"postgres":                                    true,
+	"provider-exchange-filters":                   true,
+	"provider-exchanges":                          true,
+	"provider-files":                              true,
+	"provider-listings":                           true,
+	"provider-personalization-requests":           true,
+	"provider-provider-analytics-dashboards":      true,
+	"provider-providers":                          true,
+	"recipient-activation":                        true,
+	"recipient-federation-policies":               true,
+	"resource-quotas":                             true,
+	"schemas":                                     true,
+	"service-principals-v2":                       true,
+	"statement-execution-v2":                      true,
+	"storage-credentials":                         true,
+	"system-schemas":                              true,
+	"table-constraints":                           true,
+	"tables":                                      true,
+	"temporary-path-credentials":                  true,
+	"temporary-table-credentials":                 true,
+	"temporary-volume-credentials":                true,
+	"users-v2":                                    true,
+	"volumes":                                     true,
+	"workspace-bindings":                          true,
+	"workspace-settings-v2":                       true,
 }
 
 // ModularJSON is the render context of a command's modular constructor: its plan, with
@@ -94,10 +115,11 @@ type ModularJSON struct {
 	Req     string
 	Body    string
 
-	// BodySetup allocates the body's message, and JSONTarget is the message that --json
-	// decodes into.
+	// BodySetup allocates the body's message, JSONTarget is the message that --json
+	// decodes into, and JSONKey is the key of its schema in the group's mapping.
 	BodySetup  string
 	JSONTarget string
+	JSONKey    string
 
 	Flags    []ModularFlagJSON
 	Args     []ModularFieldJSON
@@ -110,6 +132,22 @@ type ModularJSON struct {
 
 	// Wait is how a command that waits for a state polls its object.
 	Wait *ModularWaitJSON
+
+	// Operation is how a command that starts a long-running operation gets it.
+	Operation *ModularOperationJSON
+}
+
+// ModularOperationJSON is how a modular constructor gets the long-running operation that
+// it starts.
+type ModularOperationJSON struct {
+	// Get is the method that gets the operation, Request its request type, and Name the
+	// field of the request that takes the operation's name.
+	Get     string
+	Request string
+	Name    string
+
+	// Result reports whether the operation returns a result once it completes.
+	Result bool
 }
 
 // ModularWaitJSON is how a modular constructor polls the object of its wait.
@@ -158,6 +196,11 @@ type ModularFieldJSON struct {
 	// type, a qualified enum or message type or sdk-go's qualified timestamp type.
 	Pointer bool
 	GoType  string
+
+	// Unscannable reports a message or a list argument that the constructor doesn't set:
+	// without --json, it returns the legacy command's invalid <ARG> error, since fmt.Sscan
+	// can't scan a message or a list.
+	Unscannable bool
 
 	// Message reports that the field holds a message, which a required field that nothing
 	// sets gets empty.
@@ -270,7 +313,14 @@ func planModularGroups(
 			m.Modular = newModularJSON(m, plan, planner, imports)
 		}
 		s.ModularImports = imports.list()
-		mapping, err := renderMapping(s, planner.climod)
+		views := serviceJSONViews(s)
+		keys := jsonKeys(views)
+		for _, m := range s.Methods {
+			if m.Modular != nil && m.Modular.JSONRoot.Climod != "" {
+				m.Modular.JSONKey = keys[m.Modular.JSONRoot]
+			}
+		}
+		mapping, err := renderMapping(s, planner.climod, views, keys)
 		if err != nil {
 			return nil, fmt.Errorf("render the climod mapping of %s: %w", s.Name, err)
 		}
@@ -317,11 +367,17 @@ func newModularJSON(
 			}
 		}
 		f := ModularFieldJSON{
-			Field:   fp.Field,
-			Target:  holder + "." + fp.Climod.Go,
-			Pointer: fp.Climod.Pointer,
-			GoType:  fp.GoType,
-			Parents: parents,
+			Field:       fp.Field,
+			Target:      holder + "." + fp.Climod.Go,
+			Pointer:     fp.Climod.Pointer,
+			GoType:      fp.GoType,
+			Unscannable: fp.Unscannable,
+			Parents:     parents,
+		}
+		// The template never writes an Unscannable field's type, such as the enum of a list
+		// of enums, so importing its package would leave the import unused.
+		if fp.Unscannable {
+			return f
 		}
 		if e := p.climod.Enums[fp.Climod.Enum]; e != nil {
 			f.GoType = imports.alias(schemaPackage(fp.Climod.Enum)) + "." + e.Go
@@ -377,6 +433,14 @@ func newModularJSON(
 	}
 	if w := plan.Wait; w != nil {
 		mod.Wait = waitJSON(w, mod.Req, imports)
+	}
+	if op := plan.Operation; op != nil {
+		mod.Operation = &ModularOperationJSON{
+			Get:     op.Get.Method,
+			Request: imports.qualify(op.Get.Request),
+			Name:    op.Name.Go,
+			Result:  op.Result != "",
+		}
 	}
 	return mod
 }
@@ -588,40 +652,59 @@ func mappingFilename(s *ServiceJSON) string {
 // carries them as Go literals because go:embed can't reach climod's cli.json from an
 // importable package, and the commands need only these schemas of it. It fails on a
 // schema or enum that climod lacks, which the planner doesn't check for every field, and
-// without which the command's --json fails.
-func renderMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
-	schemas := map[string]bool{}
+// without which the command's --json fails. Each schema is a view of an sdk-go message
+// under its key in keys, without the fields that the view omits.
+func renderMapping(
+	s *ServiceJSON,
+	doc *climodDoc,
+	views map[jsonView]*jsonViewFields,
+	keys map[jsonView]string,
+) ([]byte, error) {
+	schemas := map[string]*sdkgo.Schema{}
 	enums := map[string]bool{}
-	var visit func(key string) error
-	visit = func(key string) error {
-		if schemas[key] {
+	var visit func(v jsonView) error
+	visit = func(v jsonView) error {
+		key := keys[v]
+		if schemas[key] != nil {
 			return nil
 		}
-		schema := doc.Schemas[key]
+		schema := doc.Schemas[v.Climod]
 		if schema == nil {
-			return fmt.Errorf("climod has no schema %s", key)
+			return fmt.Errorf("climod has no schema %s", v.Climod)
 		}
-		schemas[key] = true
+		view := views[v]
+		out := &sdkgo.Schema{Fields: map[string]*sdkgo.Field{}}
+		schemas[key] = out
 		for _, name := range slices.Sorted(maps.Keys(schema.Fields)) {
-			f := schema.Fields[name]
+			if slices.Contains(view.Omits, name) {
+				continue
+			}
+			f := *schema.Fields[name]
 			if f.Enum != "" {
 				if doc.Enums[f.Enum] == nil {
 					return fmt.Errorf(
-						"climod has no enum %s for field %s of %s", f.Enum, name, key)
+						"climod has no enum %s for field %s of %s", f.Enum, name, v.Climod)
 				}
 				enums[f.Enum] = true
 			}
 			if f.Ref != "" {
-				if err := visit(f.Ref); err != nil {
+				// The planner gives no view of a message that climod lacks.
+				child, ok := view.Refs[name]
+				if !ok {
+					return fmt.Errorf("climod has no schema %s", f.Ref)
+				}
+				if err := visit(child); err != nil {
 					return err
 				}
+				f.Ref = keys[child]
 			}
+			out.Fields[name] = &f
 		}
 		return nil
 	}
 	for _, m := range s.Methods {
-		if m.Modular != nil && m.Modular.JSONSchema != "" {
-			if err := visit(m.Modular.JSONSchema); err != nil {
+		if m.Modular != nil && m.Modular.JSONRoot.Climod != "" {
+			if err := visit(m.Modular.JSONRoot); err != nil {
 				return nil, err
 			}
 		}
@@ -636,13 +719,14 @@ func renderMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
 	fmt.Fprintf(&sb, "package %s\n\n", s.TrimPrefix("account").SnakeName)
 	sb.WriteString("import \"github.com/databricks/cli/libs/sdkgo\"\n\n")
 	sb.WriteString("// climodMapping holds the messages of the modular Go SDK that\n")
-	sb.WriteString("// the --json flags of this group's commands decode, and the\n")
-	sb.WriteString("// enums of their fields.\n")
+	sb.WriteString("// the --json flags of this group's commands decode, without the\n")
+	sb.WriteString("// fields that the classic messages lack, and the enums of their\n")
+	sb.WriteString("// fields.\n")
 	sb.WriteString("var climodMapping = sdkgo.Mapping{\n")
 	sb.WriteString("Schemas: map[string]*sdkgo.Schema{\n")
 	for _, key := range slices.Sorted(maps.Keys(schemas)) {
 		fmt.Fprintf(&sb, "%q: {Fields: map[string]*sdkgo.Field{\n", key)
-		fields := doc.Schemas[key].Fields
+		fields := schemas[key].Fields
 		for _, name := range slices.Sorted(maps.Keys(fields)) {
 			fmt.Fprintf(&sb, "%q: {%s},\n", name, fieldLiteral(fields[name]))
 		}
@@ -663,6 +747,41 @@ func renderMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
 	}
 	sb.WriteString("}\n")
 	return formatSource([]byte(sb.String()))
+}
+
+// serviceJSONViews returns the views that the --json flags of s's modular constructors
+// decode with.
+func serviceJSONViews(s *ServiceJSON) map[jsonView]*jsonViewFields {
+	views := map[jsonView]*jsonViewFields{}
+	for _, m := range s.Methods {
+		if m.Modular != nil {
+			maps.Copy(views, m.Modular.JSONViews)
+		}
+	}
+	return views
+}
+
+// jsonKeys returns the key in the group's mapping of each of views. A message that the
+// group's commands see in one way keeps its climod key. Otherwise each view takes the
+// climod key with its classic schema, or with "whole" when it keeps the whole message,
+// since a view's fields follow from that pair.
+func jsonKeys(views map[jsonView]*jsonViewFields) map[jsonView]string {
+	perMessage := map[string]int{}
+	for v := range views {
+		perMessage[v.Climod]++
+	}
+	keys := map[jsonView]string{}
+	for v := range views {
+		switch {
+		case perMessage[v.Climod] == 1:
+			keys[v] = v.Climod
+		case v.Classic == "":
+			keys[v] = v.Climod + " whole"
+		default:
+			keys[v] = v.Climod + " as " + v.Classic
+		}
+	}
+	return keys
 }
 
 // fieldLiteral returns the keyed elements of an sdkgo.Field literal with f's non-zero

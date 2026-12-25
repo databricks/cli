@@ -1,0 +1,17 @@
+
+>>> [CLI] serverless-compute-service delete-compute-policy "[UUID]"
+
+>>> musterr [CLI] serverless-compute-service delete-compute-policy "[UUID]"
+Error: Compute policy [UUID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //policies/compute
+{
+  "method": "DELETE",
+  "path": "/api/2.0/policies/compute/[UUID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/policies/compute/[UUID]"
+}

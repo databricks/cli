@@ -1,0 +1,13 @@
+# Python code writes resource names with characters that the path syntax quotes. Each
+# job's location is read back from the Python output by its resource name.
+title "Names that are read back"
+RESOURCE_NAMES="daily job|a'b|a\"b|x]|a,b|ünï" uv run $UV_ARGS -q $CLI bundle validate --output json --include-locations > tmp.json
+jq -c '.__locations.locations | to_entries[] | select(.key | test("^resources\\.jobs\\.[^.]*$")) | [.key, .value]' tmp.json
+
+# The locations of a name with a "[" that does not start an index cannot be read back.
+title "reports["
+RESOURCE_NAMES="reports[" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.open_bracket
+title "foo[bar]"
+RESOURCE_NAMES="foo[bar]" musterr uv run $UV_ARGS -q $CLI bundle validate --output json > LOG.brackets
+
+rm -fr .databricks __pycache__ tmp.json

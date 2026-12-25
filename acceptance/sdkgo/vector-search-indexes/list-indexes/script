@@ -1,0 +1,19 @@
+create_index
+$CLI vector-search-endpoints create-endpoint other STANDARD --no-wait > LOG.other
+$CLI vector-search-indexes create-index --json '{
+  "name": "main.default.archive",
+  "endpoint_name": "other",
+  "primary_key": "id",
+  "index_type": "DELTA_SYNC",
+  "index_subtype": "FULL_TEXT",
+  "delta_sync_index_spec": {
+    "source_table": "main.default.history",
+    "pipeline_type": "TRIGGERED"
+  }
+}' > LOG.archive
+rm -f "$OUT_REQUESTS"
+
+trace $CLI vector-search-indexes list-indexes search -o json
+
+title "Recorded requests"
+trace print_requests.py --get //vector-search/indexes

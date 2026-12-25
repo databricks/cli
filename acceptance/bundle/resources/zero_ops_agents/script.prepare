@@ -1,0 +1,12 @@
+# Use the REST endpoint so these tests depend only on bundle resource support.
+get_agent() {
+    MSYS_NO_PATHCONV=1 $CLI api get "/api/zero-ops/v1/agents/$1"
+}
+
+agent_fields() {
+    jq -S '{display_name, description, pause_status, run_as, scope, custom_instructions_path, automatic_maintenance} | with_entries(select(.value != null and .value != ""))'
+}
+
+notification_fields() {
+    jq '{event_subscriptions: [.event_subscriptions[]? | {event_type, receivers: [.receivers[] | {destination_id}]}]}'
+}

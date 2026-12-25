@@ -8,7 +8,7 @@ Ignore = [
 ]
 
 [[Repls]]
-# Clean up ?[ow]=<num> suffix after URL since not all workspaces have that
+# Clean up workspace selector suffixes since not all workspaces have them
 Old = '\?[ow]=\[(WORKSPACE_ID|ALPHANUMID)\]'
 New = ''
 Order = 1000

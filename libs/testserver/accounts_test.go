@@ -1,6 +1,7 @@
 package testserver_test
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/databricks/cli/libs/testserver"
@@ -138,6 +139,16 @@ func TestFailoverGroupsCreateAndList(t *testing.T) {
 
 	_, err = a.DisasterRecovery.ListFailoverGroupsAll(ctx, disasterrecovery.ListFailoverGroupsRequest{Parent: "accounts/abc-123", PageSize: -1})
 	assert.ErrorIs(t, err, apierr.ErrBadRequest)
+}
+
+func TestDisasterRecoveryRejectsNonNumericPageSize(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	for _, resource := range []string{"failover-groups", "stable-urls"} {
+		path := "/api/disaster-recovery/v1/accounts/abc-123/" + resource
+		status, _ := sendTestRequest(t, server, http.MethodGet, path+"?page_size=abc", nil)
+		assert.Equal(t, http.StatusBadRequest, status, resource)
+	}
 }
 
 func stableURLRequest(id string, validateOnly bool) disasterrecovery.CreateStableUrlRequest {

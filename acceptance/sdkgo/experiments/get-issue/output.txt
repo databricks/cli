@@ -1,0 +1,31 @@
+
+>>> [CLI] experiments get-issue "experiments/[ID]/issues/iss-[HEX_ID]"
+{
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "description": "Timeout on the first call",
+  "issue_id": "iss-[HEX_ID]",
+  "last_seen_time": "[TIMESTAMP]",
+  "last_updated_by": "[USERNAME]",
+  "name": "experiments/[ID]/issues/iss-[HEX_ID]",
+  "severity": "HIGH",
+  "source_type": "MANUAL",
+  "status": "PENDING",
+  "title": "Slow response",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] experiments get-issue "experiments/404/issues/unknown"
+Error: Issue experiments/404/issues/unknown not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/[ID]/issues/iss-[HEX_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/experiments/404/issues/unknown"
+}

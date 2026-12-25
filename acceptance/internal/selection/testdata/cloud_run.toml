@@ -36,10 +36,16 @@
 "acceptance/bundle/lower-case/script" = ""
 "acceptance/bundle/lower-case/test.toml" = "cloud = true"
 
-# An invariant test runs the configs its out.test.toml lists.
-"acceptance/bundle/invariant/test.toml" = "Cloud = true"
-"acceptance/bundle/invariant/no_drift/script" = ""
-"acceptance/bundle/invariant/no_drift/out.test.toml" = 'EnvMatrix.INPUT_CONFIG = ["job.yml.tmpl"]'
+# An invariant suite is a subdir with a test.toml and no script, which TestInvariant runs on
+# the configs its test.toml files list. The files beside the suites are shared by all of them.
+"acceptance/bundle/invariant/test.toml" = """
+Cloud = true
+EnvMatrix.INPUT_CONFIG = ["job.yml.tmpl"]
+"""
+"acceptance/bundle/invariant/no_drift/test.toml" = 'EnvMatrix.READPLAN = ["", "1"]'
+"acceptance/bundle/invariant/workers/worker.py" = ""
+"acceptance/bundle/invariant/DESIGN.md" = ""
+"acceptance/bundle/invariant/no_drift/README.md" = ""
 
 "acceptance/bundle/script.prepare" = ""
 "acceptance/bin/helper.py" = ""
@@ -110,6 +116,21 @@ CloudRun = true
 Name = "invariant config"
 Changed = ["acceptance/bundle/invariant/configs/job.yml.tmpl"]
 CloudRun = true
+
+[[Cases]]
+Name = "test.toml of an invariant suite"
+Changed = ["acceptance/bundle/invariant/no_drift/test.toml"]
+CloudRun = true
+
+[[Cases]]
+Name = "file the invariant suites share"
+Changed = ["acceptance/bundle/invariant/workers/worker.py"]
+CloudRun = true
+
+[[Cases]]
+Name = "docs of the invariant suites"
+Changed = ["acceptance/bundle/invariant/DESIGN.md", "acceptance/bundle/invariant/no_drift/README.md"]
+CloudRun = false
 
 [[Cases]]
 Name = "test.toml turns off the cloud run that one above it enables"

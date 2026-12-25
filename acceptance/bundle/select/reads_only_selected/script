@@ -1,0 +1,29 @@
+cleanup() {
+    title "Destroy"
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+replace_ids.py
+rm -f "$OUT_REQUESTS"
+
+# Planning a selection reads only the selected resources and what must change with them.
+# foo pulls in its permissions and its dependency bar; baz is never read.
+trace $CLI bundle plan --select jobs.foo
+trace print_requests.py --get --oneline //jobs/get //permissions | sort_lines.py --repl
+
+trace $CLI bundle plan --select jobs.baz
+trace print_requests.py --get --oneline //jobs/get //permissions | sort_lines.py --repl
+
+# A job that changed which job it references is not planned in full: only a resource whose ID
+# comes from its parent can follow a parent's rename. foo now reads baz instead of bar.
+update_file.py databricks.yml 'job_id: ${resources.jobs.bar.id}' 'job_id: ${resources.jobs.baz.id}'
+trace $CLI bundle plan --select jobs.foo
+trace print_requests.py --get --oneline //jobs/get //permissions | sort_lines.py --repl
+
+# Deleting bar also deletes its dependent foo, so both are read, and baz is not.
+grep -v REMOVE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle plan --select jobs.bar
+trace print_requests.py --get --oneline //jobs/get //permissions | sort_lines.py --repl

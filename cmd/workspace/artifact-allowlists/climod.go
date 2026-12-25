@@ -6,8 +6,9 @@ package artifact_allowlists
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"uc/artifactallowlists/v1.ArtifactMatcher": {Fields: map[string]*sdkgo.Field{
@@ -16,7 +17,6 @@ var climodMapping = sdkgo.Mapping{
 		}},
 		"uc/artifactallowlists/v1.SetArtifactAllowlistRequest": {Fields: map[string]*sdkgo.Field{
 			"artifact_matchers": {Go: "ArtifactMatchers", Type: "array", Items: "object", Ref: "uc/artifactallowlists/v1.ArtifactMatcher"},
-			"artifact_type":     {Go: "ArtifactType", Type: "string", Enum: "uc/artifactallowlists/v1.ArtifactType"},
 			"created_at":        {Go: "CreatedAt", Pointer: true, Type: "integer", Int64: true},
 			"created_by":        {Go: "CreatedBy", Pointer: true, Type: "string"},
 			"metastore_id":      {Go: "MetastoreId", Pointer: true, Type: "string"},
@@ -25,11 +25,6 @@ var climodMapping = sdkgo.Mapping{
 	Enums: map[string]*sdkgo.Enum{
 		"uc/artifactallowlists/v1.ArtifactMatcher_MatchType": {Go: "ArtifactMatcher_MatchType", Values: []sdkgo.EnumValue{
 			{Wire: "PREFIX_MATCH", Go: "ArtifactMatcher_MatchType_PrefixMatch"},
-		}},
-		"uc/artifactallowlists/v1.ArtifactType": {Go: "ArtifactType", Values: []sdkgo.EnumValue{
-			{Wire: "INIT_SCRIPT", Go: "ArtifactType_InitScript"},
-			{Wire: "LIBRARY_JAR", Go: "ArtifactType_LibraryJar"},
-			{Wire: "LIBRARY_MAVEN", Go: "ArtifactType_LibraryMaven"},
 		}},
 	},
 }

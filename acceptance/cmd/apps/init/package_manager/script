@@ -6,27 +6,27 @@ export PATH="$PWD/fake-bin:$PATH"
 export CLI_TEST_NPM_VERSION=unavailable
 
 title "Missing pnpm fails before creating files, and the same name can be retried"
-PATH="$PWD/fake-bin" musterr trace $CLI apps init --name retry-app --template pnpm-template
+trace PATH="$PWD/fake-bin" musterr $CLI apps init --name retry-app --template pnpm-template
 test ! -e retry-app
-PATH="$PWD/fake-bin" trace $CLI apps init --name retry-app --template pnpm-template --skip-install
+trace PATH="$PWD/fake-bin" $CLI apps init --name retry-app --template pnpm-template --skip-install
 jq '.packageManager' retry-app/package.json
 
 title "Missing npm also fails before creating files"
 mkdir empty-bin
-PATH="$PWD/empty-bin" musterr trace $CLI apps init --name missing-npm --template npm-only-template
+trace PATH="$PWD/empty-bin" musterr $CLI apps init --name missing-npm --template npm-only-template
 test ! -e missing-npm
 
 title "Explicit manager values must be nonempty and supported"
-musterr trace $CLI apps init --name invalid-manager --package-manager= --skip-install
-musterr trace $CLI apps init --name invalid-manager --package-manager yarn --skip-install
+trace musterr $CLI apps init --name invalid-manager --package-manager= --skip-install
+trace musterr $CLI apps init --name invalid-manager --package-manager yarn --skip-install
 test ! -e invalid-manager
 
 title "Python templates reject an explicit Node.js package manager"
 for template in python-template python-pip-template; do
-    PATH="$PWD/fake-bin" musterr trace $CLI apps init --name python-app --template "$template" --package-manager npm --skip-install
+    trace PATH="$PWD/fake-bin" musterr $CLI apps init --name python-app --template "$template" --package-manager npm --skip-install
     test ! -e python-app
 done
-PATH="$PWD/fake-bin" trace $CLI apps init --name python-app --template python-template --skip-install
+trace PATH="$PWD/fake-bin" $CLI apps init --name python-app --template python-template --skip-install
 
 cp "fake-bin/npm$(go env GOEXE)" "fake-bin/pnpm$(go env GOEXE)"
 
@@ -37,32 +37,32 @@ trace NODE_ENV=production CLI_TEST_INSTALL_MODE=retry $CLI apps init --name pnpm
 cat pnpm-retried/node_modules/installed-pin
 
 title "Failed installs remove the project so the same name can be retried"
-musterr trace CLI_TEST_INSTALL_MODE=fail $CLI apps init --name install-failed --template pnpm-template
+trace musterr CLI_TEST_INSTALL_MODE=fail $CLI apps init --name install-failed --template pnpm-template
 test ! -e install-failed
 trace $CLI apps init --name install-failed --template pnpm-template
 test -d install-failed/node_modules
 
 title "Validation after background preparation cancels installation and removes files"
-musterr trace CLI_TEST_INSTALL_MODE=wait $CLI apps init --name validation-failed --template pnpm-template --run invalid
+trace musterr CLI_TEST_INSTALL_MODE=wait $CLI apps init --name validation-failed --template pnpm-template --run invalid
 test ! -e validation-failed
 test ! -e uncanceled-install
 
 title "Failed background preparation is cleaned up even without an installer channel"
-musterr trace $CLI apps init --name preparation-failed --template broken-template
+trace musterr $CLI apps init --name preparation-failed --template broken-template
 test ! -e preparation-failed
 
 title "Failed setup removes the project"
-musterr trace CLI_TEST_NPM_VERSION=11.4.1 $CLI apps init --name setup-failed --template setup-template
+trace musterr CLI_TEST_NPM_VERSION=11.4.1 $CLI apps init --name setup-failed --template setup-template
 test ! -e setup-failed
 
 title "In-place failures preserve the current directory and existing git metadata"
 mkdir -p in-place-failed/.git
-musterr withdir in-place-failed trace CLI_TEST_INSTALL_MODE=fail $CLI apps init --name . --template ../pnpm-template
+trace musterr withdir in-place-failed CLI_TEST_INSTALL_MODE=fail $CLI apps init --name . --template ../pnpm-template
 test -d in-place-failed/.git
 test -f in-place-failed/package.json
 
 title "A failed dev command preserves the completed project"
-musterr trace $CLI apps init --name dev-failed --template pnpm-template --run dev
+trace musterr $CLI apps init --name dev-failed --template pnpm-template --run dev
 test -f dev-failed/package.json
 test -d dev-failed/node_modules
 
@@ -96,12 +96,12 @@ jq '.scripts, .packageManager, .overrides' standard-app-npm/package.json
 
 title "Lockless templates reject installation before creating the project"
 for manager in npm pnpm; do
-    musterr trace $CLI apps init --name "lockless-app-$manager" --template standard-template --package-manager "$manager"
+    trace musterr $CLI apps init --name "lockless-app-$manager" --template standard-template --package-manager "$manager"
     test ! -e "lockless-app-$manager"
 done
 
 title "Npm-only custom template rejects pnpm before copying"
-musterr trace $CLI apps init --name incompatible-app --template npm-only-template --package-manager pnpm --skip-install
+trace musterr $CLI apps init --name incompatible-app --template npm-only-template --package-manager pnpm --skip-install
 test ! -e incompatible-app
 test -f npm-only-template/package-lock.json
 
@@ -123,15 +123,15 @@ diff.py rendered-app/node_modules/installed-pin final-pin
 cat final-pin
 
 title "Npm version detection failure stops before creating the project"
-musterr trace $CLI apps init --name failed-app --template npm-only-template --package-manager npm
+trace musterr $CLI apps init --name failed-app --template npm-only-template --package-manager npm
 test ! -e failed-app
 
 title "Npm invalid version stops before creating the project"
-musterr trace CLI_TEST_NPM_VERSION=invalid $CLI apps init --name invalid-app --template npm-only-template --package-manager npm
+trace musterr CLI_TEST_NPM_VERSION=invalid $CLI apps init --name invalid-app --template npm-only-template --package-manager npm
 test ! -e invalid-app
 
 title "Npm empty version stops before creating the project"
-musterr trace CLI_TEST_NPM_VERSION= $CLI apps init --name empty-app --template npm-only-template --package-manager npm
+trace musterr CLI_TEST_NPM_VERSION= $CLI apps init --name empty-app --template npm-only-template --package-manager npm
 test ! -e empty-app
 
 # Use a local repository to exercise default-template version resolution without network access.

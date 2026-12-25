@@ -24,6 +24,7 @@ and proxies them to local SSH daemon processes.`,
 
 	var maxClients int
 	var shutdownDelay time.Duration
+	var serverTimeout time.Duration
 	var clusterID string
 	var sessionID string
 	var version string
@@ -35,6 +36,8 @@ and proxies them to local SSH daemon processes.`,
 	var baseEnvironment string
 	var environmentVersion int
 	var accelerator string
+	var acceleratorPoolID string
+	var jobRunID string
 
 	cmd.Flags().StringVar(&clusterID, "cluster", "", "Databricks cluster ID")
 	cmd.MarkFlagRequired("cluster")
@@ -47,6 +50,7 @@ and proxies them to local SSH daemon processes.`,
 
 	cmd.Flags().IntVar(&maxClients, "max-clients", defaultMaxClients, "Maximum number of SSH clients")
 	cmd.Flags().DurationVar(&shutdownDelay, "shutdown-delay", defaultShutdownDelay, "Delay before shutting down the server when there are no active connections")
+	cmd.Flags().DurationVar(&serverTimeout, "server-timeout", 0, "Maximum lifetime the job was submitted with")
 	cmd.Flags().StringVar(&version, "version", "", "Client version of the Databricks CLI")
 	cmd.Flags().BoolVar(&serverless, "serverless", false, "Whether the server runs on serverless compute")
 	cmd.Flags().StringVar(&usagePolicyID, "usage-policy-id", "", "Usage policy ID the job was submitted with")
@@ -54,6 +58,8 @@ and proxies them to local SSH daemon processes.`,
 	cmd.Flags().StringVar(&baseEnvironment, "base-environment", "", "Serverless base environment the job was submitted with")
 	cmd.Flags().IntVar(&environmentVersion, "environment-version", 0, "Serverless environment version the job was submitted with")
 	cmd.Flags().StringVar(&accelerator, "accelerator", "", "Hardware accelerator the job was submitted with")
+	cmd.Flags().StringVar(&acceleratorPoolID, "accelerator-pool-id", "", "GPU pool the job was submitted with")
+	cmd.Flags().StringVar(&jobRunID, "job-run-id", "", "ID of the job run that started the server")
 
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		// The server can be executed under a directory with an invalid bundle configuration.
@@ -78,6 +84,7 @@ and proxies them to local SSH daemon processes.`,
 			SessionID:               sessionID,
 			MaxClients:              maxClients,
 			ShutdownDelay:           shutdownDelay,
+			ServerTimeout:           serverTimeout,
 			Version:                 version,
 			ConfigDir:               serverConfigDir,
 			SecretScopeName:         secretScopeName,
@@ -93,6 +100,8 @@ and proxies them to local SSH daemon processes.`,
 			EnvironmentVersion:      environmentVersion,
 			Accelerator:             accelerator,
 			Nodes:                   nodes,
+			AcceleratorPoolID:       acceleratorPoolID,
+			JobRunID:                jobRunID,
 		}
 		return server.Run(ctx, wsc, opts)
 	}

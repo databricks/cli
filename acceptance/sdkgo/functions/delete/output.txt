@@ -1,9 +1,14 @@
 
 >>> [CLI] functions delete main.default.add_one --force
 
+=== A get after the delete misses the function
+
+>>> musterr [CLI] functions get main.default.add_one
+Error: Routine or Model 'main.default.add_one' does not exist.
+
 === Recorded requests
 
->>> print_requests.py --get //unity-catalog/functions
+>>> print_requests.py //unity-catalog/functions
 {
   "method": "DELETE",
   "path": "/api/2.1/unity-catalog/functions/main.default.add_one",

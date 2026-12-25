@@ -1,1 +1,0 @@
-* `bundle deploy` now leaves the ACLs of a secret scope without `permissions` in the config as they are, as it does for other resources: it keeps ACLs added outside the bundle, and removing a `permissions` block no longer revokes the ACLs it granted. ([#9036](https://github.com/databricks/cli/pull/9036))

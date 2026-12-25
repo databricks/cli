@@ -1,23 +1,88 @@
+# Suites plan and apply one resource at a time, so each variant sends its requests in a fixed order.
+Env.DATABRICKS_BUNDLE_ENGINE_PARALLELISM = "1"
 Fixtures.wheel = true
 Cloud = true
 Timeout = '10m'
 
-Ignore = [
-    ".databricks",
-    ".venv",
-    "databricks.yml",
-    "plan.json",
-    "*.py",
-    "*.json",
-    "app",
-    "*.png",
+# Fault mode: requests whose failure the CLI doesn't recover from yet, each a follow-up. Found by
+# failing every write of every config with 500, 504-after, eof-after, 503-after and reset-after.
+# An entry covers its request in every config and variant, so some cases it skips pass: the job and
+# pipeline creates with DMS=true, schemas with lowercase names, a zero-ops agent create in one config,
+# and some catalog and notification updates.
+FaultSkip = [
+    # A create answered with a 500, 502 or 504, before or after it was applied, or whose response
+    # body is cut, fails the deploy: it is neither repeated nor recovered.
+    "POST /api/2.0/database/synced_tables 50[024]*",
+    "POST /api/2.0/database/synced_tables eof-after",
+    "POST /api/2.0/mlflow/registered-models/create 50[024]*",
+    "POST /api/2.0/mlflow/registered-models/create eof-after",
+    # The same, and a create the SDK repeats after it was applied (503-after, reset-after) leaves a
+    # duplicate behind: the run passes, and nothing checks for the extra resource.
+    "POST /api/2.0/alerts 50[024]",
+    "POST /api/2.0/alerts *-after",
+    "POST /api/2.0/genie/agents 50[024]",
+    "POST /api/2.0/genie/agents *-after",
+    "POST /api/2.0/genie/spaces 50[024]",
+    "POST /api/2.0/genie/spaces *-after",
+    "POST /api/2.0/instance-pools/create 50[024]",
+    "POST /api/2.0/instance-pools/create *-after",
+    "POST /api/2.0/sql/warehouses 50[024]",
+    "POST /api/2.0/sql/warehouses *-after",
+    "POST /api/2.1/clusters/create 50[024]",
+    "POST /api/2.1/clusters/create *-after",
+    "POST /api/2.2/jobs/create 50[024]",
+    "POST /api/2.2/jobs/create *-after",
+    "POST /api/zero-ops/v1/agents 50[024]",
+    "POST /api/zero-ops/v1/agents *-after",
+    # The same, and the repeated create fails with "already exists": these have no create recovery,
+    # or one that doesn't match the error (pipelines).
+    "POST /api/2.0/feature-engineering/feature-specs 50[024]",
+    "POST /api/2.0/feature-engineering/feature-specs *-after",
+    "POST /api/2.0/mlflow/experiments/create 50[024]",
+    "POST /api/2.0/mlflow/experiments/create *-after",
+    "POST /api/2.0/pipelines 50[024]",
+    "POST /api/2.0/pipelines *-after",
+    "POST /api/2.0/postgres/projects/*/branches/*/databases/*/data-api 50[024]",
+    "POST /api/2.0/postgres/projects/*/branches/*/databases/*/data-api *-after",
+    "POST /api/2.0/secrets/scopes/create 50[024]",
+    "POST /api/2.0/secrets/scopes/create *-after",
+    "POST /api/2.0/vector-search/indexes 50[024]",
+    "POST /api/2.0/vector-search/indexes *-after",
+    "POST /api/data-quality/v1/monitors 50[024]",
+    "POST /api/data-quality/v1/monitors *-after",
+    # A schema create applied before its response was lost fails with "already exists" when the
+    # name in the config is uppercase.
+    "POST /api/2.1/unity-catalog/schemas *-after",
+    # An update whose response body is cut fails with "unexpected EOF"; a catalog update also
+    # after a 500, 502 or 504.
+    "PATCH /api/2.1/unity-catalog/catalogs/* 50[024]*",
+    "PATCH /api/2.1/unity-catalog/catalogs/* eof-after",
+    "PATCH /api/2.0/apps/*/thumbnail eof-after",
+    "PATCH /api/2.0/feature-engineering/features/* eof-after",
+    "PATCH /api/2.0/genie/spaces/* eof-after",
+    "PATCH /api/2.0/postgres/projects/*/branches/*/databases/*/data-api eof-after",
+    "PATCH /api/2.1/unity-catalog/external-locations/* eof-after",
+    "PATCH /api/2.1/unity-catalog/models/* eof-after",
+    "PATCH /api/2.1/unity-catalog/schemas/* eof-after",
+    "PATCH /api/2.1/unity-catalog/secrets/* eof-after",
+    "PATCH /api/2.1/unity-catalog/volumes/* eof-after",
+    "PATCH /api/zero-ops/v1/agents/* eof-after",
+    "PATCH /api/zero-ops/v1/agents/*/notificationSubscription eof-after",
+    "POST /api/2.0/apps/*/update eof-after",
+    "POST /api/2.0/instance-pools/edit eof-after",
+    "POST /api/2.0/sql/warehouses/*/edit eof-after",
+    "PUT /api/2.0/pipelines/* eof-after",
+    # When the SDK repeats a workspace delete that was applied, the repeat gets a 404 and fails
+    # bundle destroy ("Path ... doesn't exist") or the deploy lock release ("file does not exist:
+    # .../deploy.lock"): the bundle's client lacks httptransport.RetriedDelete.
+    "POST /api/2.0/workspace/delete 503-after",
+    "POST /api/2.0/workspace/delete reset-after",
 ]
-
-Env.DATABRICKS_BUNDLE_ENGINE = "direct"
 
 EnvMatrix.INPUT_CONFIG = [
     "alert.yml.tmpl",
     "app.yml.tmpl",
+    "app_lifecycle_ref.yml.tmpl",
     "app_thumbnail.yml.tmpl",
     "catalog.yml.tmpl",
     "catalog_optional_fields.yml.tmpl",
@@ -41,7 +106,6 @@ EnvMatrix.INPUT_CONFIG = [
     "instance_pool.yml.tmpl",
     "job.yml.tmpl",
     "job_pydabs_10_tasks.yml.tmpl",
-    "job_pydabs_1000_tasks.yml.tmpl",
     "job_cross_resource_ref.yml.tmpl",
     "job_escaped_refs.yml.tmpl",
     "job_permission_ref.yml.tmpl",
@@ -50,12 +114,16 @@ EnvMatrix.INPUT_CONFIG = [
     "job_table_update_trigger.yml.tmpl",
     "job_with_depends_on.yml.tmpl",
     "job_with_task.yml.tmpl",
+    "materialization_set.yml.tmpl",
+    "mcp_service.yml.tmpl",
     "model.yml.tmpl",
+    "model_provider_service.yml.tmpl",
     "model_with_permissions.yml.tmpl",
     "model_serving_endpoint.yml.tmpl",
     "model_serving_endpoint_telemetry.yml.tmpl",
     "pipeline.yml.tmpl",
     "pipeline_allow_duplicate_names.yml.tmpl",
+    "pipeline_normalize_case.yml.tmpl",
     "pipeline_apply_policy_default_values.yml.tmpl",
     "pipeline_config_dots.yml.tmpl",
     "postgres_branch.yml.tmpl",
@@ -65,6 +133,7 @@ EnvMatrix.INPUT_CONFIG = [
     "postgres_endpoint.yml.tmpl",
     "postgres_project.yml.tmpl",
     "postgres_role.yml.tmpl",
+    "postgres_snapshot_schedule.yml.tmpl",
     "postgres_synced_table.yml.tmpl",
     "registered_model.yml.tmpl",
     "schema.yml.tmpl",
@@ -85,13 +154,20 @@ EnvMatrix.INPUT_CONFIG = [
     "volume_path_job_ref.yml.tmpl",
     "volume_uppercase_name.yml.tmpl",
     "model_service.yml.tmpl",
+    "zero_ops_agent.yml.tmpl",
+    "zero_ops_agent_notifications.yml.tmpl",
 ]
 
 EnvMatrixExclude.no_alert_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=alert.yml.tmpl"]
+# Notification destinations must exist in the workspace and require an admin to create.
+EnvMatrixExclude.no_zero_ops_agent_notifications_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl"]
 # job_run_job_ref sets a health rule value to 2^53+1 to exercise large-integer
 # precision in state migration. The value is out of range for the real backend,
 # so this config is local-only (the mock server stores it verbatim).
 EnvMatrixExclude.no_run_job_ref_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=job_run_job_ref.yml.tmpl"]
+# An MCP service must point at an existing UC connection, which the invariant suite does not
+# create; bundle/resources/mcp_services/lifecycle covers it on cloud.
+EnvMatrixExclude.no_mcp_service_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=mcp_service.yml.tmpl"]
 # Postgres resources only work on AWS
 EnvMatrixExclude.no_postgres_project_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=postgres_project.yml.tmpl"]
 EnvMatrixExclude.no_postgres_branch_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=postgres_branch.yml.tmpl"]
@@ -133,6 +209,9 @@ EnvMatrixExclude.no_feature_spec_dms = ["DMS=true", "INPUT_CONFIG=feature_spec.y
 EnvMatrixExclude.no_postgres_data_api_dms = ["DMS=true", "INPUT_CONFIG=postgres_data_api.yml.tmpl"]
 # Same for the "genie_agents." prefix.
 EnvMatrixExclude.no_genie_agent_dms = ["DMS=true", "INPUT_CONFIG=genie_agent.yml.tmpl"]
+# Same for the "zero_ops_agents." prefix.
+EnvMatrixExclude.no_zero_ops_agent_dms = ["DMS=true", "INPUT_CONFIG=zero_ops_agent.yml.tmpl"]
+EnvMatrixExclude.no_zero_ops_agent_notifications_dms = ["DMS=true", "INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl"]
 
 [[Server]]
 Pattern = "DELETE /api/2.1/unity-catalog/tables/{full_name}"

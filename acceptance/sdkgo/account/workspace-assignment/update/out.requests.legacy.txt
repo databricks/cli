@@ -1,9 +1,0 @@
-{
-  "method": "PUT",
-  "path": "/api/2.0/accounts/abc-123/workspaces/1234/permissionassignments/principals/5678",
-  "body": {
-    "permissions": [
-      "USER"
-    ]
-  }
-}

@@ -1,9 +1,14 @@
 
 >>> [CLI] connections delete myconn
 
+=== A get after the delete misses the connection
+
+>>> musterr [CLI] connections get myconn
+Error: Connection 'myconn' does not exist.
+
 === Recorded requests
 
->>> print_requests.py --get //unity-catalog/connections
+>>> print_requests.py //unity-catalog/connections
 {
   "method": "DELETE",
   "path": "/api/2.1/unity-catalog/connections/myconn"

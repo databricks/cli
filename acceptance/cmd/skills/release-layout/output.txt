@@ -1,7 +1,7 @@
 
 === The latest release is looked up and its catalog is served with no provenance line
 
->>> [CLI] skills list
+>>> [CLI] skills list > /dev/null
 version lookups: 1
 
 === The catalog is stored in the release folder, keyed by the release version
@@ -9,12 +9,12 @@ release folders: 1
 
 === A file is read at the release of the catalog and stored next to it
 
->>> [CLI] skills read guide-skill
+>>> [CLI] skills read guide-skill > LOG.guide
 cached files: 1
 
 === A file that is not stored yet is read with the manifest fetched once for the command
 
->>> [CLI] skills read-file guide-skill references/guide.md
+>>> [CLI] skills read-file guide-skill references/guide.md > /dev/null
 manifest requests: 1
 
 === An empty file is stored like any other
@@ -24,6 +24,6 @@ cached files: 1
 
 === With the server down, the stored file is read from the cache
 
->>> [CLI] skills read guide-skill
+>>> [CLI] skills read guide-skill > /dev/null
 
 >>> [CLI] skills read-file guide-skill references/empty.md

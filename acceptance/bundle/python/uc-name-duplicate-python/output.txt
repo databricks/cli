@@ -1,0 +1,17 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate
+Warning: schema main.same is defined by several resources: resources.schemas.schema_a, resources.schemas.schema_b
+  at resources.schemas.schema_a
+     resources.schemas.schema_b
+  in databricks.yml:13:7
+     resources.py:6:1
+
+Unity Catalog names are unique, so deploy fails when it creates the second one.
+
+Name: my_project
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
+
+Found 1 warning

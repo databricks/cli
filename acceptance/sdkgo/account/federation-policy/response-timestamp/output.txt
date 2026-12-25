@@ -1,0 +1,14 @@
+
+>>> [CLI] account federation-policy get policy-2 &> out.get.[SDK].txt
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/federationPolicies/policy-2"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/federationPolicies/policy-3"
+}

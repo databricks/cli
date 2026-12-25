@@ -1,1 +1,0 @@
-* Fix references such as `${resources.apps.<app>.service_principal_client_id}` in secret scope permissions being sent literally as the ACL principal. ([#9036](https://github.com/databricks/cli/pull/9036))

@@ -7,7 +7,7 @@
 <div style="height:150px;white-space:pre">  <span style="color:#d4d4d4;font-weight:bold">default-sql</span> (<span style="color:#8b8b8b">The default SQL template for .sql files that run with Databricks SQL</span>)</div>
 <div style="height:150px;white-space:pre">  default-minimal</div>
 <div style="height:150px;white-space:pre">  default-scala</div>
-<div style="height:150px;white-space:pre">↓ lakeflow-integrations</div>
+<div style="height:150px;white-space:pre">↓ lakeflow-pipelines</div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>

@@ -1,0 +1,21 @@
+# Permission entries without a level or a principal are dropped with a warning; a secret scope entry without a principal is an error.
+title "job entries"
+trace $CLI bundle validate -o json -t entries | gron.py | grep permissions
+
+title "top-level entry without principal"
+trace $CLI bundle validate -o json -t top_level | gron.py | grep permissions
+
+title "empty top-level entry: the level error, without a principal warning"
+trace musterr $CLI bundle validate -t top_level_empty
+
+title "top-level entry with an unknown level: the level error, without a principal warning"
+trace musterr $CLI bundle validate -t top_level_unknown_level
+
+title "whole-entry reference: dropped, with its own warning"
+trace $CLI bundle validate -o json -t entry_reference | gron.py | grep ref_job.permissions
+
+title "top-level CAN_RUN without principal and a scope entry without principal: both reported"
+trace musterr $CLI bundle validate -t top_level_can_run_with_scope
+
+title "secret scope entry without principal"
+trace musterr $CLI bundle validate -t secret_scope_no_principal

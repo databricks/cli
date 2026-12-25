@@ -1,0 +1,8 @@
+title "with --no-wait, the command starts the operation and gets it once, still running"
+trace $CLI feature-engineering trigger-materialization-set ms-nowait --no-wait
+
+title "without --no-wait, the command waits for the operation and prints what it returns"
+trace $CLI feature-engineering trigger-materialization-set ms-wait --materialization-time 2026-01-02T03:04:05Z
+
+title "Recorded requests"
+trace print_requests.py --get //feature-engineering

@@ -21,7 +21,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Assert the catalog is created with grants
 
->>> [CLI] catalogs get test_catalog_[UNIQUE_NAME]
+>>> [CLI] catalogs get "test_catalog_[UNIQUE_NAME]" | jq "{name, comment, properties}"
 {
   "name": "test_catalog_[UNIQUE_NAME]",
   "comment": "Test catalog for external locations",
@@ -30,7 +30,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] grants get catalog test_catalog_[UNIQUE_NAME]
+>>> [CLI] grants get catalog "test_catalog_[UNIQUE_NAME]" | jq --sort-keys
 {
   "privilege_assignments": [
     {
@@ -45,7 +45,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Assert the external location is created with grants
 
->>> [CLI] external-locations get test_ext_location_[UNIQUE_NAME]
+>>> [CLI] external-locations get "test_ext_location_[UNIQUE_NAME]" | jq "{name, url, credential_name, comment}"
 {
   "name": "test_ext_location_[UNIQUE_NAME]",
   "url": "s3://test-bucket/path",
@@ -53,7 +53,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
   "comment": "Test external location from DABs"
 }
 
->>> [CLI] grants get external_location test_ext_location_[UNIQUE_NAME]
+>>> [CLI] grants get external_location "test_ext_location_[UNIQUE_NAME]" | jq --sort-keys
 {
   "privilege_assignments": [
     {
@@ -86,7 +86,7 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 === Assert the external location comment is updated
 
->>> [CLI] external-locations get test_ext_location_[UNIQUE_NAME]
+>>> [CLI] external-locations get "test_ext_location_[UNIQUE_NAME]" | jq "{name, comment}"
 {
   "name": "test_ext_location_[UNIQUE_NAME]",
   "comment": "Updated external location from DABs"
@@ -112,7 +112,7 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 === Assert the catalog comment is updated
 
->>> [CLI] catalogs get test_catalog_[UNIQUE_NAME]
+>>> [CLI] catalogs get "test_catalog_[UNIQUE_NAME]" | jq "{name, comment}"
 {
   "name": "test_catalog_[UNIQUE_NAME]",
   "comment": "Updated catalog for external locations"

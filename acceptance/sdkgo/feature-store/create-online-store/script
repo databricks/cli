@@ -1,0 +1,12 @@
+trace $CLI feature-store create-online-store sales CU_2 --read-replica-count 1
+trace $CLI feature-store create-online-store --json '{
+  "name": "reports",
+  "capacity": "CU_4",
+  "usage_policy_id": "12345678-1234-4234-8234-123456789abc"
+}'
+
+title "duplicate store name"
+trace musterr $CLI feature-store create-online-store sales CU_1
+
+title "Recorded requests"
+trace print_requests.py --get //feature-store

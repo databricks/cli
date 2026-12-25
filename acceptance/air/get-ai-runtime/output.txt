@@ -43,6 +43,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "run_name": "",
     "task_key": "train",
     "status": "SUCCESS",
     "started_at": "[TIMESTAMP]",
@@ -77,6 +78,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "run_name": "",
     "task_key": "train",
     "status": "SUCCESS",
     "started_at": "[TIMESTAMP]",
@@ -147,6 +149,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "run_name": "",
     "task_key": "train",
     "status": "SUCCESS",
     "started_at": "[TIMESTAMP]",
@@ -181,6 +184,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "run_name": "",
     "task_key": "train",
     "status": "SUCCESS",
     "started_at": "[TIMESTAMP]",

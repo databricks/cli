@@ -14,7 +14,7 @@ Error: device code login is not enabled for this host
 
 === Account without device code login
 
->>> DATABRICKS_DISCOVERY_URL=[DATABRICKS_URL]/oidc/accounts/spog-acct-123/.well-known/oauth-authorization-server musterr [CLI] auth login --host [DATABRICKS_URL]?a=spog-acct-123 --profile test --use-device-code
+>>> DATABRICKS_DISCOVERY_URL="[DATABRICKS_URL]/oidc/accounts/spog-acct-123/.well-known/oauth-authorization-server" musterr [CLI] auth login --host "[DATABRICKS_URL]?a=spog-acct-123" --profile test --use-device-code
 Error: device code login is not enabled for this host
 
 === Device authorization requests

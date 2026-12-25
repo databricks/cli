@@ -1,0 +1,37 @@
+# Both cases need stubs. The server does not model restoring deleted migrations.
+# The --no-wait case needs an operation that is still running on the first poll.
+[[Server]]
+Pattern = "POST /api/2.0/postgres/migrations/mig-nowait/undelete"
+Response.Body = '{"name": "migrations/mig-nowait/operations/op-1", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/postgres/migrations/mig-nowait/operations/op-1"
+Response.Body = '''
+{
+  "name": "migrations/mig-nowait/operations/op-1",
+  "metadata": {"@type": "type.googleapis.com/databricks.postgres.v1.MigrationOperationMetadata"},
+  "done": false
+}
+'''
+
+[[Server]]
+Pattern = "POST /api/2.0/postgres/migrations/mig-wait/undelete"
+Response.Body = '{"name": "migrations/mig-wait/operations/op-2", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/postgres/migrations/mig-wait/operations/op-2"
+Response.Body = '''
+{
+  "name": "migrations/mig-wait/operations/op-2",
+  "done": true,
+  "response": {
+    "migration": {
+      "name": "migrations/mig-wait",
+      "source_connection": "conn-1",
+      "database_mappings": [{"source_database": "src", "target_database": "dst"}],
+      "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY",
+      "state": "MIGRATION_STATE_DRAFT"
+    }
+  }
+}
+'''

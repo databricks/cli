@@ -2,6 +2,8 @@
 
 __all__ = [
     "App",
+    "AppComputeType",
+    "AppComputeTypeParam",
     "AppConfig",
     "AppConfigDict",
     "AppConfigParam",
@@ -94,6 +96,10 @@ __all__ = [
 
 
 from databricks.bundles.apps._models.app import App, AppDict, AppParam
+from databricks.bundles.apps._models.app_compute_type import (
+    AppComputeType,
+    AppComputeTypeParam,
+)
 from databricks.bundles.apps._models.app_config import (
     AppConfig,
     AppConfigDict,

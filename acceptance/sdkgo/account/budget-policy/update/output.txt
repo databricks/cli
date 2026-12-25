@@ -12,7 +12,7 @@
 
 === update with --json
 
->>> [CLI] account budget-policy update policy-1 --json {"policy_name": "team-a", "binding_workspace_ids": [1234, 5678], "custom_tags": [{"key": "team", "value": "a"}]}
+>>> [CLI] account budget-policy update policy-1 --json '{"policy_name": "team-a", "binding_workspace_ids": [1234, 5678], "custom_tags": [{"key": "team", "value": "a"}]}'
 {
   "binding_workspace_ids": [
     1234
@@ -23,7 +23,7 @@
 
 === --json names another policy_id than the argument
 
->>> [CLI] account budget-policy update policy-1 --json {"policy_id": "policy-2", "policy_name": "team-a"}
+>>> [CLI] account budget-policy update policy-1 --json '{"policy_id": "policy-2", "policy_name": "team-a"}'
 {
   "binding_workspace_ids": [
     1234
@@ -34,7 +34,7 @@
 
 === an unknown field in --json warns
 
->>> [CLI] account budget-policy update policy-1 --json {"policy_name": "team-a", "not_a_field": true}
+>>> [CLI] account budget-policy update policy-1 --json '{"policy_name": "team-a", "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:28
 

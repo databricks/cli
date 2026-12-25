@@ -15,11 +15,11 @@ Error: Not Found
 
 === --json with a quoted integer
 
->>> [CLI] jobs delete-run --json {"run_id": "[SECOND_RUN_ID]"}
+>>> [CLI] jobs delete-run --json '{"run_id": "'[SECOND_RUN_ID]'"}'
 
 === an unknown field in --json warns
 
->>> [CLI] jobs delete-run --json {"run_id": [THIRD_RUN_ID], "not_a_field": true}
+>>> [CLI] jobs delete-run --json '{"run_id": '[THIRD_RUN_ID]', "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:34
 

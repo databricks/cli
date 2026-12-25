@@ -1,0 +1,18 @@
+
+>>> [CLI] labs show foo
+Name: foo
+Description: installed project
+Python: false
+Folders:
+ - lib: [TEST_TMP_DIR]/home/.databricks/labs/foo/lib
+ - cache: [TEST_TMP_DIR]/home/.databricks/labs/foo/cache
+ - config: [TEST_TMP_DIR]/home/.databricks/labs/foo/config
+
+>>> musterr [CLI] labs show bar
+Error: not found: bar
+
+>>> musterr [CLI] labs show bar -o json
+Error: not found: bar
+
+>>> musterr [CLI] labs show .
+Error: not inside a labs project checkout

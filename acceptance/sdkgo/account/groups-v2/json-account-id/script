@@ -1,6 +1,5 @@
-# KD-24: --json that sets account_id, which the profile sets in the path.
 title "create with another account_id in --json"
-trace $CLI account groups-v2 create --json '{"account_id": "other-456", "displayName": "group"}' &> out.create.$DATABRICKS_CLI_GO_SDK.txt
+trace $CLI account groups-v2 create --json '{"account_id": "other-456", "displayName": "group"}'
 
 title "Recorded requests"
-trace print_requests.py --get //accounts/ &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py --get //accounts/

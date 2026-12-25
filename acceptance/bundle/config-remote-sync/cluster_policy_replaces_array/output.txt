@@ -8,11 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Replace authored scripts with a script from an updated policy
 
->>> [CLI] cluster-policies edit --json {
-  "policy_id": "[POLICY_ID]",
-  "name": "test-policy-[UNIQUE_NAME]",
-  "definition": "{\"init_scripts.0.volumes.destination\":{\"type\":\"fixed\",\"value\":\"/Volumes/catalog/schema/volume/policy.sh\"}}"
-}
+>>> [CLI] cluster-policies edit --json "$(envsubst < updated-policy.json.tmpl)"
 
 >>> [CLI] bundle config-remote-sync --save
 No changes detected.
@@ -22,10 +18,10 @@ No changes detected.
 
 === Authored scripts are kept without copying the policy script
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq -e '.resources.jobs.test_job.tasks[0].new_cluster.init_scripts | map(keys) == [["workspace"], ["workspace"]]'
 true
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve || true
 The following resources will be deleted:
   delete resources.jobs.test_job
 
@@ -33,4 +29,4 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> [CLI] cluster-policies delete [POLICY_ID]
+>>> [CLI] cluster-policies delete "[POLICY_ID]" || true

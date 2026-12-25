@@ -1,4 +1,10 @@
+$CLI tables create mytable main default EXTERNAL DELTA s3://bucket/mytable > LOG.table
+rm -f "$OUT_REQUESTS"
+
 trace $CLI tables delete main.default.mytable
 
+title "A get after the delete misses the table"
+trace musterr $CLI tables get main.default.mytable
+
 title "Recorded requests"
-trace print_requests.py --get //unity-catalog/tables
+trace print_requests.py //unity-catalog/tables

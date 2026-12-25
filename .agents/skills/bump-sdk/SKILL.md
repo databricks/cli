@@ -7,16 +7,15 @@ allowed-tools: Read, Edit, Write, Bash, Glob, Grep, WebFetch, AskUserQuestion
 
 # Bump the Go SDK
 
-The SDK version lives in `go.mod` (`github.com/databricks/databricks-sdk-go`) and the pinned spec SHA lives in `.codegen/_openapi_sha`.
-These two move as a pair; everything else in this skill is regenerated from them or is fallout you fix by hand.
-Do not hand-edit generated files (`.codegen/cli.json`, `cmd/workspace/*`, `cmd/account/*`, `bundle/schema/jsonschema.json`, `bundle/internal/validation/generated/*`, `bundle/direct/dresources/configs/*.generated.yml`, `python/databricks/bundles/**`); regenerate them.
+The classic SDK and all modular SDK dependencies in `go.mod` must come from the same Universe commit as the CLI markers `.codegen/_openapi_sha` and `.codegen/climod/.codegen/_last_sha`.
+Regenerate these files (`.codegen/cli.json`, `.codegen/climod/`, `cmd/workspace/*`, `cmd/account/*`, `bundle/schema/jsonschema.json`, `bundle/internal/validation/generated/*`, `bundle/direct/dresources/configs/*.generated.yml`, `python/databricks/bundles/**`) instead of editing them by hand.
 
 The Python tasks (`pydabs-*`, and the `pydabs-codegen` step inside `generate-check`) all run through `uv`. If one fails because `uv` is missing or because the host's `python3` is too old (e.g. 3.9), install `uv` (`curl -LsSf https://astral.sh/uv/install.sh | sh`) rather than touching the system Python: `uv run` provisions the interpreter each package pins (`>=3.10`, and `==3.13.*` under `python/codegen/`) and downloads it if needed. Do not chase the system Python version.
 The acceptance goldens are the exception: they need CI's `uv` index, see step 4.
 
 ## The SDK bumper
 
-The SDK bumper (eng-dev-ecosystem automation) does steps 1-4 for every new stable Go SDK release.
+The SDK bumper (eng-dev-ecosystem automation) starts the update for each new stable classic Go SDK release.
 It opens a PR from the `automation/go-sdk-vX.Y.Z` branch of `databricks/cli`, titled `Update Go SDK to vX.Y.Z`, containing the `go get` + `go mod tidy` result, `.codegen/_openapi_sha`, `.codegen/cli.json` (genkit, followed by `./task generate-clijson-post`), and a changelog fragment without a PR link.
 `generate-clijson-post` ends with `bump-sdk-post` (step 4), whose error it ignores so that the bumper, which aborts on any error there, still opens a PR. The PR therefore carries whatever got regenerated, and stays red while the bump needs hand fixes (step 5).
 Nothing logs the task's output in the bumper, so judge from the PR what got regenerated.
@@ -28,25 +27,27 @@ So for a release the bumper already picked up, finish its PR instead of starting
 
 - Find it with `gh pr list --repo databricks/cli --head automation/go-sdk-vX.Y.Z`.
 - Check its branch out in a worktree (it lives on `databricks/cli`, not a fork) and `git merge origin/main` into it: CI tests the PR merged into `main`, so the goldens must be produced against the same base.
-- Continue at step 4: rerun `./task bump-sdk-post` against the merged base and in your environment, which also shows what it failed on in the bumper.
+- Run `go test ./internal/build -run TestConsistent -count=1`. If climod or the sdk-go modules are out of sync, follow steps 1–3 using the bumper PR's classic SDK version to align the modules and regenerate climod. If the check passes, continue at step 4 to rerun `./task bump-sdk-post` in your environment.
 
 ## Steps
 
-Steps 1-4 are the manual equivalent of the bumper (no bumper PR yet, a pinned version, or the version a given Terraform provider uses).
+Start at step 1 for a manual bump, including a pinned version or the version a given Terraform provider uses.
 
 **1. Resolve the target versions.**
 Use the SDK version the user gave. If they didn't specify one, look up the latest released version yourself (the newest `vX.Y.Z` tag at `https://github.com/databricks/databricks-sdk-go/tags`) instead of prompting for it.
 If they want "the version the Terraform provider vX.Y.Z uses", read the provider's `go.mod` at that tag: `https://raw.githubusercontent.com/databricks/terraform-provider-databricks/vX.Y.Z/go.mod`.
-The accompanying OpenAPI SHA is pinned inside the SDK at that tag: `https://raw.githubusercontent.com/databricks/databricks-sdk-go/vX.Y.Z/.codegen/_last_sha`.
-Always bump the spec SHA together with the SDK; they are expected to move as a pair.
+Read the classic SDK's OpenAPI SHA from `https://raw.githubusercontent.com/databricks/databricks-sdk-go/vX.Y.Z/.codegen/_openapi_sha`.
+In `databricks/sdk-go`, find a release on the first-parent history of `main` whose `.codegen/_last_sha` contains that SHA. If none exists, wait for a matching release.
 
 **2. Apply the core bump.**
-Run `go get github.com/databricks/databricks-sdk-go@vX.Y.Z` to update `go.mod`/`go.sum`.
+Run `go get github.com/databricks/databricks-sdk-go@vX.Y.Z` with a `github.com/databricks/sdk-go/<module>@<version>` argument for each required modular SDK dependency. Use each module's highest stable version tag reachable from the chosen sdk-go release. Unchanged modules can keep tags from earlier releases.
 Write the new SHA with `echo ${SHA} > .codegen/_openapi_sha`; `generate` reformats the file afterward, so a trailing newline here does not matter.
-Run `go mod tidy` and confirm the `go.mod`/`go.sum` diff is the SDK line only.
+Run `go mod tidy` and confirm the `go.mod` and `go.sum` changes are limited to the SDK upgrades and their dependencies.
+Use the final versions in step 9.
 
-**3. Regenerate cli.json via genkit.**
+**3. Regenerate both CLI specs via genkit.**
 Run `./task generate-clijson`, which clones `$UNIVERSE_DIR` (default `$HOME/universe`) into a temporary directory and builds genkit and the OpenAPI spec at `.codegen/_openapi_sha`. If that commit is absent locally, the task fetches `master` from the Universe checkout's `origin` remote into the temporary clone.
+This refreshes `.codegen/cli.json` and `.codegen/climod/.codegen/`, including `_last_sha`. Run `go test ./internal/build -run TestConsistent -count=1` to check both markers and all SDK versions.
 The task also syncs `internal/genkit/tagging.py`, its two `.lock` files, and `.github/workflows/tagging.yml` from that Universe commit; this is drift unrelated to the SDK bump.
 Decide with the user whether to keep the tagging-producer drift or restore those files to `origin/main`.
 The task ends with step 4 (`generate-clijson-post` runs `bump-sdk-post`) and ignores its error, so read the end of its output, or go on with step 4 directly.
@@ -103,6 +104,37 @@ If a test fails, confirm whether it is pre-existing by reproducing it on the bas
 The bumper writes `.nextchanges/dependency-updates/go-sdk-vX.Y.Z.md` as `* Update the Go SDK to [vX.Y.Z](https://github.com/databricks/databricks-sdk-go/releases/tag/vX.Y.Z).`; for a manual bump, write the same file so both read alike.
 Never reference the Terraform provider version in the changelog fragment or PR body.
 The trailing PR link is missing until the PR exists, and the `Changelog Preview` check fails until it is there: append `([#NNNN](https://github.com/databricks/cli/pull/NNNN))` after the period and commit the result.
+
+For both manual and bumper PRs, refresh the versions already named in `.nextchanges/dependency-updates/sdk-go-*.md` from the final `go.mod`.
+Run these commands from the repository root on the bump branch once the PR number is known.
+For a manual bump, return here after opening the PR in step 10.
+
+```bash
+uv run --script tools/refresh_sdk_go_fragments.py --pr "$(gh pr view --json number -q .number)"
+uv run --script tools/refresh_sdk_go_fragments.py --check
+git diff -- '.nextchanges/dependency-updates/sdk-go-*.md'
+./task check-changelog
+```
+
+The helper scans only `sdk-go-*.md` and does nothing if none exist.
+It matches full paths like `github.com/databricks/sdk-go/jobs` and short names like `pipelines` and `uc/resourcequotas`.
+It updates plain and linked versions, including `to vY`, `vX to vY` and `from vX to vY`, preserving source versions and link destinations.
+
+If modules share a version in the entry but have different requirements in `go.mod`, repeat the original version after each name and rerun.
+If a target URL names a different version, the helper stops before writing.
+Verify the destination for the version in `go.mod` and update only the version in the target URL by hand.
+If the label is already current, add the bump PR link by hand if missing.
+Rerun `--pr` to refresh stale labels and add their bump PR links, then rerun `--check`.
+
+`--check` prints each matched version alongside its `go.mod` requirement and fails on a mismatch.
+The helper preserves the version recorded in a removal entry even if the module remains in `go.mod` as an indirect dependency.
+Investigate missing full SDK paths, unmatched short names, and entries without a recognized version.
+`./task check-changelog` checks format and links only.
+
+Review the diff before committing.
+Only stale versions should change, with the bump PR link appended once to each corrected entry's trailing link group.
+Preserve all prose and all other links.
+Commit and push the corrections with the SDK fragment's PR link.
 
 **10. Commit, push, PR.**
 If the push 403s, the active gh account lacks write access to `databricks/cli`; switch to one that has it with `gh auth switch`.

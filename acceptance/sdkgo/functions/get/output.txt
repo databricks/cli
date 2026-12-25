@@ -2,9 +2,12 @@
 >>> [CLI] functions get main.default.add_one --include-browse
 {
   "catalog_name": "main",
+  "created_at": [UNIX_TIME_MILLIS],
+  "created_by": "[USERNAME]",
   "data_type": "INT",
   "full_data_type": "INT",
   "full_name": "main.default.add_one",
+  "function_id": "[UUID][0]",
   "input_params": {
     "parameters": [
       {
@@ -17,14 +20,18 @@
   },
   "is_deterministic": true,
   "is_null_call": false,
+  "metastore_id": "[UUID][1]",
   "name": "add_one",
+  "owner": "[USERNAME]",
   "parameter_style": "S",
   "routine_body": "SQL",
   "routine_definition": "x + 1",
   "schema_name": "default",
   "security_type": "DEFINER",
   "specific_name": "add_one",
-  "sql_data_access": "CONTAINS_SQL"
+  "sql_data_access": "CONTAINS_SQL",
+  "updated_at": [UNIX_TIME_MILLIS],
+  "updated_by": "[USERNAME]"
 }
 
 === Recorded requests

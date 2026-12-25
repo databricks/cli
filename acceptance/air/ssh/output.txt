@@ -1,19 +1,19 @@
 
 === an idempotency_token is rejected before anything starts
 
->>> [CLI] air ssh -f idempotent.yaml
+>>> musterr [CLI] air ssh -f idempotent.yaml
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: idempotency_token cannot be used with air ssh: each launch starts a new session
 
 === retries are rejected: an interactive session is never retried
 
->>> [CLI] air ssh -f retries.yaml
+>>> musterr [CLI] air ssh -f retries.yaml
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: max_retries must be 0 with air ssh: an interactive session is never retried
 
 === json output is rejected: a session prints no JSON result
 
->>> [CLI] air ssh -f valid.yaml -o json
+>>> musterr [CLI] air ssh -f valid.yaml -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -27,66 +27,66 @@ Error: max_retries must be 0 with air ssh: an interactive session is never retri
 
 === a run timeout is rejected: the session's length is --time-limit
 
->>> [CLI] air ssh -f timeout.yaml
+>>> musterr [CLI] air ssh -f timeout.yaml
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: timeout_minutes cannot be used with air ssh: use --time-limit
 
 === ssh arguments are rejected with --ide, which runs no remote command
 
->>> [CLI] air ssh -f valid.yaml --ide vscode -- echo hello
+>>> musterr [CLI] air ssh -f valid.yaml --ide vscode -- echo hello
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: ssh arguments cannot be used with an IDE session: only a terminal session passes them to ssh
 
 === --auto-approve is rejected without --ide, the only path with prompts to answer
 
->>> [CLI] air ssh -f valid.yaml --auto-approve
+>>> musterr [CLI] air ssh -f valid.yaml --auto-approve
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: --auto-approve can only be used with --ide
 
 === --skip-settings-check is rejected without --ide, the only path with settings to check
 
->>> [CLI] air ssh -f valid.yaml --skip-settings-check
+>>> musterr [CLI] air ssh -f valid.yaml --skip-settings-check
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: --skip-settings-check can only be used with --ide
 
 === a command is rejected: the run starts none, and commands run over SSH
 
->>> [CLI] air ssh -f command.yaml
+>>> musterr [CLI] air ssh -f command.yaml
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: command cannot be used with air ssh: the run starts no command, and you run commands over SSH
 
 === a negative --node is rejected before anything starts
 
->>> [CLI] air ssh -f valid.yaml --node -1
+>>> musterr [CLI] air ssh -f valid.yaml --node -1
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: --node must not be negative, got -1
 
 === a session needs a config file or a run ID
 
->>> [CLI] air ssh
+>>> musterr [CLI] air ssh
 Error: pass either -f FILE to start a session or --run RUN_ID to reconnect to one
 
 === --run rejects a flag that shapes a new run, and an ID that is no run
 
->>> [CLI] air ssh --run 42 -f valid.yaml
+>>> musterr [CLI] air ssh --run 42 -f valid.yaml
 Error: pass either -f FILE to start a session or --run RUN_ID to reconnect to one
 
->>> [CLI] air ssh --run 0
+>>> musterr [CLI] air ssh --run 0
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: --run must be a positive run ID, got 0
 
->>> [CLI] air ssh --run 42 --time-limit 1h
+>>> musterr [CLI] air ssh --run 42 --time-limit 1h
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: --time-limit cannot be used with --run: the session's time limit was set when it started
 
->>> [CLI] air ssh --run 42 --override compute.num_accelerators=8
+>>> musterr [CLI] air ssh --run 42 --override compute.num_accelerators=8
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: --override cannot be used with --run: --override changes the config of a new run, and --run starts none
 
->>> [CLI] air ssh --run 42 --releases-dir dist
+>>> musterr [CLI] air ssh --run 42 --releases-dir dist
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: --releases-dir cannot be used with --run: --run uploads no binaries: the session's server already runs them
 
->>> [CLI] air ssh --run 42 --startup-timeout 0
+>>> musterr [CLI] air ssh --run 42 --startup-timeout 0
 Warning: air ssh is experimental and may change or be removed without notice.
 Error: --startup-timeout must be positive, got 0s

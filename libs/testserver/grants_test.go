@@ -125,9 +125,15 @@ func TestGrantsListEffectiveOfMissingCatalogOrSchema(t *testing.T) {
 
 	response := grantsTestListEffective(t, workspace, "schema", "main.missing", "")
 	assert.Equal(t, 404, response.StatusCode)
-	assert.Equal(t, map[string]string{"message": "Schema 'main.missing' does not exist."}, response.Body)
+	assert.Equal(t, map[string]string{
+		"error_code": "SCHEMA_DOES_NOT_EXIST",
+		"message":    "Schema 'main.missing' does not exist.",
+	}, response.Body)
 
 	response = grantsTestListEffective(t, workspace, "catalog", "missing", "")
 	assert.Equal(t, 404, response.StatusCode)
-	assert.Equal(t, map[string]string{"message": "Catalog 'missing' does not exist."}, response.Body)
+	assert.Equal(t, map[string]string{
+		"error_code": "CATALOG_DOES_NOT_EXIST",
+		"message":    "Catalog 'missing' does not exist.",
+	}, response.Body)
 }

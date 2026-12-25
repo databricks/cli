@@ -1,0 +1,25 @@
+resources:
+  zero_ops_agents:
+    agent1:
+      run_as:
+        service_principal_name: $CURRENT_USER_NAME
+      zero_ops_agent_id: zeroops-$UNIQUE_NAME # CLIENT_ID
+      display_name: test-zero-ops-agent-$UNIQUE_NAME
+      description: Monitors the bundle job # CLEAR_OPTIONALS
+      custom_instructions_path: ../instructions.md # CLEAR_OPTIONALS
+      automatic_maintenance:
+        mode: NO_AUTOMATIC_MAINTENANCE
+      pause_status: PAUSED
+      scope: # CLEAR_OPTIONALS
+        include: # CLEAR_OPTIONALS
+          - job_id: ${resources.jobs.etl.id} # CLEAR_OPTIONALS
+          - tag: # CLEAR_OPTIONALS
+              key: team # CLEAR_OPTIONALS
+              value: $UNIQUE_NAME # CLEAR_OPTIONALS
+        exclude: # REMOVE_EXCLUSION
+          - job_id: ${resources.jobs.backup.id} # REMOVE_EXCLUSION
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+        - level: CAN_MANAGE_INSIGHTS # REMOVE_GRANT
+          user_name: $TEST_USER_EMAIL # REMOVE_GRANT

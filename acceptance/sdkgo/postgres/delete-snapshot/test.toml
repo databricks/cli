@@ -1,0 +1,23 @@
+# Both cases need stubs. The server does not model deleting snapshots.
+# The --no-wait case needs an operation that is still running on the first poll.
+[[Server]]
+Pattern = "DELETE /api/2.0/postgres/projects/proj-1/snapshots/snap-nowait"
+Response.Body = '{"name": "projects/proj-1/operations/op-1", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/postgres/projects/proj-1/operations/op-1"
+Response.Body = '''
+{
+  "name": "projects/proj-1/operations/op-1",
+  "metadata": {"@type": "type.googleapis.com/databricks.postgres.v1.SnapshotOperationMetadata"},
+  "done": false
+}
+'''
+
+[[Server]]
+Pattern = "DELETE /api/2.0/postgres/projects/proj-1/snapshots/snap-wait"
+Response.Body = '{"name": "projects/proj-1/operations/op-2", "done": false}'
+
+[[Server]]
+Pattern = "GET /api/2.0/postgres/projects/proj-1/operations/op-2"
+Response.Body = '{"name": "projects/proj-1/operations/op-2", "done": true, "response": {}}'

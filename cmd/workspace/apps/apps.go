@@ -110,6 +110,7 @@ func newCreate() *cobra.Command {
 	cmd.Flags().IntVar(&createReq.App.ComputeMinInstances, "compute-min-instances", createReq.App.ComputeMinInstances, `Minimum number of app instances the app is configured to run.`)
 	cmd.Flags().Var(&createReq.App.ComputeSize, "compute-size", `Size of the compute instances the app runs on. Supported values: [LARGE, MEDIUM, XLARGE]`)
 	// TODO: complex arg: compute_status
+	cmd.Flags().Var(&createReq.App.ComputeType, "compute-type", `The kind of compute the app asks for. Supported values: [LIQUID, PROVISIONED]`)
 	// TODO: complex arg: default_git_source
 	cmd.Flags().StringVar(&createReq.App.Description, "description", createReq.App.Description, `The description of the app.`)
 	// TODO: array: effective_resources
@@ -1977,6 +1978,7 @@ func newUpdate() *cobra.Command {
 	cmd.Flags().IntVar(&updateReq.App.ComputeMinInstances, "compute-min-instances", updateReq.App.ComputeMinInstances, `Minimum number of app instances the app is configured to run.`)
 	cmd.Flags().Var(&updateReq.App.ComputeSize, "compute-size", `Size of the compute instances the app runs on. Supported values: [LARGE, MEDIUM, XLARGE]`)
 	// TODO: complex arg: compute_status
+	cmd.Flags().Var(&updateReq.App.ComputeType, "compute-type", `The kind of compute the app asks for. Supported values: [LIQUID, PROVISIONED]`)
 	// TODO: complex arg: default_git_source
 	cmd.Flags().StringVar(&updateReq.App.Description, "description", updateReq.App.Description, `The description of the app.`)
 	// TODO: array: effective_resources

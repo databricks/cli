@@ -1,8 +1,14 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Warning: expected string, found sequence
   at resources.secret_scopes.wrong_type_principal.permissions[0].group_name
   in databricks.yml:22:23
+
+Warning: permission without a principal is ignored
+  at resources.jobs.job.permissions[0]
+  in databricks.yml:59:11
+
+Set one of user_name, group_name or service_principal_name
 
 Error: permission principal is required
   at resources.secret_scopes.no_principal.permissions[0]
@@ -40,16 +46,22 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Found 5 errors and 1 warning
+Found 5 errors and 2 warnings
 
 === Entries that are not rejected: the whole-entry reference is kept, the job entry is dropped
 ["${resources.cluster_policies.policy_valid.permissions[0]}"]
 [{"level":"IS_OWNER","user_name":"[USERNAME]"}]
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Warning: expected string, found sequence
   at resources.secret_scopes.wrong_type_principal.permissions[0].group_name
   in databricks.yml:22:23
+
+Warning: permission without a principal is ignored
+  at resources.jobs.job.permissions[0]
+  in databricks.yml:59:11
+
+Set one of user_name, group_name or service_principal_name
 
 Error: permission principal is required
   at resources.secret_scopes.no_principal.permissions[0]
@@ -86,7 +98,7 @@ Set one of user_name, group_name or service_principal_name
 
 === A top-level permission with no principal
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: permission principal is required
   at resources.secret_scopes.scope.permissions[0]
   in databricks.yml:12:7

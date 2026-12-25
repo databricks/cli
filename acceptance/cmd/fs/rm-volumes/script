@@ -19,4 +19,4 @@ trace $CLI fs ls ${DIR}
 title "rm -r of a directory where the file DELETE is applied but answered with a 504"
 fault.py --after-handler "DELETE /api/2.0/fs/files/**" 504 0 1
 trace $CLI fs rm -r ${DIR}
-musterr trace $CLI fs ls ${DIR}
+trace musterr $CLI fs ls ${DIR}

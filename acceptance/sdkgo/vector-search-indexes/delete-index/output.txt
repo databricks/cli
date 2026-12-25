@@ -1,0 +1,15 @@
+
+>>> [CLI] vector-search-indexes delete-index main.default.docs
+
+=== Recorded requests
+
+>>> print_requests.py --get //vector-search/indexes
+{
+  "method": "DELETE",
+  "path": "/api/2.0/vector-search/indexes/main.default.docs"
+}
+
+=== The index is gone
+
+>>> musterr [CLI] vector-search-indexes get-index main.default.docs
+Error: Resource testserver.fakeVectorSearchIndex not found: main.default.docs

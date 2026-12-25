@@ -1,9 +1,14 @@
 
 >>> [CLI] tables delete main.default.mytable
 
+=== A get after the delete misses the table
+
+>>> musterr [CLI] tables get main.default.mytable
+Error: Table 'main.default.mytable' does not exist.
+
 === Recorded requests
 
->>> print_requests.py --get //unity-catalog/tables
+>>> print_requests.py //unity-catalog/tables
 {
   "method": "DELETE",
   "path": "/api/2.1/unity-catalog/tables/main.default.mytable"

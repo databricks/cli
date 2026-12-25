@@ -1,0 +1,13 @@
+bundle:
+  name: app-504
+
+variables:
+  # A destroyed app stays DELETING, so each scenario uses its own name.
+  attempt:
+    default: ""
+
+resources:
+  apps:
+    myapp:
+      name: app-504-${var.attempt}
+      source_code_path: ./app

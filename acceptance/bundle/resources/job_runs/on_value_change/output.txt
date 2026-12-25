@@ -26,7 +26,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === resolved values are stored in state under their expressions; a map is stored as JSON
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle.triggers_state'
 {
   "on_file_change": {
     "watched.txt": "[FILE_HASH][0]"

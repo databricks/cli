@@ -1,0 +1,100 @@
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/branch-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/branch-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/branch-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/branch-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/branch-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/branch-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/branch-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/branch-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/branch-slug"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/branches/deleted"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/snapshots/deleted-source"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/snapshots/no-access"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/project-slug/snapshots/snapshot-slug"
+}

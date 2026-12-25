@@ -24,7 +24,7 @@ Created jobs.my_job
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] jobs get [MY_JOB_ID]
+>>> [CLI] jobs get "$(read_id.py -t dev my_job)" | jq '{name: .settings.name, python_file: .settings.tasks[0].spark_python_task.python_file}'
 {
   "name": "[dev [USERNAME]] my job",
   "python_file": "/Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][1]/snapshot/files/src/main.py"

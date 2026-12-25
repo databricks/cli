@@ -8,6 +8,5 @@ trace $CLI agent-bricks cancel-optimize $ID
 title "The optimization run is canceled"
 $CLI agent-bricks get-custom-llm $ID | gron.py | grep optimization_state
 
-# KD-20: the request body also holds the path parameter id.
 title "Recorded requests"
-trace print_requests.py --get //custom-llms &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py --get //custom-llms

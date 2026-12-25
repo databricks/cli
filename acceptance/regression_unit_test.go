@@ -37,6 +37,26 @@ func TestLeafTests(t *testing.T) {
 		leafTests(parseTestOutput(sampleOutput)))
 }
 
+func TestLeafTestsInvariant(t *testing.T) {
+	// TestInvariant runs in the same child as TestAccept. A suite it skips is a leaf, a variant
+	// is named after its suite as go test prints it, and TestInvariant itself is no test.
+	output := `=== RUN   TestAccept
+--- SKIP: TestAccept (0.00s)
+=== RUN   TestInvariant
+=== RUN   TestInvariant/migrate
+=== RUN   TestInvariant/no_drift/DMS=/INPUT_CONFIG=job.yml.tmpl/READPLAN=
+    suite.go:1: drift
+--- FAIL: TestInvariant (1.00s)
+    --- SKIP: TestInvariant/migrate (0.00s)
+    --- FAIL: TestInvariant/no_drift/DMS=/INPUT_CONFIG=job.yml.tmpl/READPLAN= (0.50s)
+`
+	results := parseTestOutput(output)
+	assert.Equal(t,
+		[]string{"TestInvariant/migrate", "TestInvariant/no_drift/DMS=/INPUT_CONFIG=job.yml.tmpl/READPLAN="},
+		leafTests(results))
+	assert.Equal(t, []string{"    suite.go:1: drift"}, results["TestInvariant/no_drift/DMS=/INPUT_CONFIG=job.yml.tmpl/READPLAN="].Output)
+}
+
 func TestClassifyRegression(t *testing.T) {
 	refCats := []string{catRegression, catUnreleased}
 	tests := []struct {
@@ -44,11 +64,41 @@ func TestClassifyRegression(t *testing.T) {
 		refs   []string
 		want   string
 	}{
-		{statusFail, []string{statusPass, statusPass}, catFailing},
-		{statusPass, []string{statusFail, statusFail}, catRegression},
-		{statusPass, []string{statusPass, statusFail}, catUnreleased},
-		{statusPass, []string{statusSkip, statusSkip}, catCoverage},
-		{statusPass, []string{"", statusPass}, catRegression},
+		{
+			branch: statusFail,
+			refs:   []string{statusPass, statusPass},
+			want:   catFailing,
+		},
+		{
+			branch: statusPass,
+			refs:   []string{statusFail, statusFail},
+			want:   catRegression,
+		},
+		{
+			branch: statusPass,
+			refs:   []string{statusPass, statusFail},
+			want:   catUnreleased,
+		},
+		{
+			branch: statusPass,
+			refs:   []string{statusSkip, statusSkip},
+			want:   catCoverage,
+		},
+		{
+			branch: statusSkip,
+			refs:   []string{statusSkip, statusSkip},
+			want:   catSkipped,
+		},
+		{
+			branch: statusSkip,
+			refs:   []string{statusFail, statusFail},
+			want:   catSkipped,
+		},
+		{
+			branch: statusPass,
+			refs:   []string{"", statusPass},
+			want:   catRegression,
+		},
 	}
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, classifyRegression(tt.branch, tt.refs, refCats), "%v", tt)
@@ -62,7 +112,7 @@ func TestRenderRegressionReport(t *testing.T) {
 	}}
 
 	report := renderRegressionReport("Selected 2", []regrColumn{branch, main})
-	assert.Contains(t, report, "<details>\n<summary>2 tests: regression=1 unreleased=0 coverage=0 failing=1</summary>\n\n| test | branch | main (abc) |")
+	assert.Contains(t, report, "<details>\n<summary>2 tests: regression=1 unreleased=0 coverage=0 skipped=0 failing=1</summary>\n\n| test | branch | main (abc) |")
 	assert.Contains(t, report, "| TestAccept/bundle/a | ❌ | ❌ |")
 	assert.Contains(t, report, "| TestAccept/bundle/inv/DMS=true/INPUT_CONFIG=x.yml.tmpl | ✅ | ➖ |\n\n</details>\n")
 	assert.Contains(t, report, "**main (abc):**\n````\nmain failure\n````")
@@ -75,12 +125,43 @@ func TestRenderRegressionReportHeading(t *testing.T) {
 		branchStatus string
 		mainStatus   string
 		want         string
+		wantSkipped  string
 	}{
-		{"passed", statusPass, statusPass, "✅"},
-		{"main failed", statusPass, statusFail, "✅"},
-		{"skipped", statusSkip, statusPass, "✅"},
-		{"branch failed", statusFail, statusPass, "❌"},
-		{"both failed", statusFail, statusFail, "❌"},
+		{
+			name:         "passed",
+			branchStatus: statusPass,
+			mainStatus:   statusPass,
+			want:         "✅",
+			wantSkipped:  "skipped=0",
+		},
+		{
+			name:         "main failed",
+			branchStatus: statusPass,
+			mainStatus:   statusFail,
+			want:         "✅",
+			wantSkipped:  "skipped=0",
+		},
+		{
+			name:         "skipped",
+			branchStatus: statusSkip,
+			mainStatus:   statusPass,
+			want:         "✅",
+			wantSkipped:  "skipped=1",
+		},
+		{
+			name:         "branch failed",
+			branchStatus: statusFail,
+			mainStatus:   statusPass,
+			want:         "❌",
+			wantSkipped:  "skipped=0",
+		},
+		{
+			name:         "both failed",
+			branchStatus: statusFail,
+			mainStatus:   statusFail,
+			want:         "❌",
+			wantSkipped:  "skipped=0",
+		},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -99,6 +180,7 @@ func TestRenderRegressionReportHeading(t *testing.T) {
 			// The workflow that posts the report adds its links at the first blank line.
 			heading, _, _ := strings.Cut(report, "\n\n")
 			assert.Equal(t, "## Regression test report "+testCase.want, heading)
+			assert.Contains(t, report, " "+testCase.wantSkipped+" ")
 		})
 	}
 }

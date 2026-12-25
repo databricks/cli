@@ -43,6 +43,11 @@
   }
 ]
 
+=== A missing listing
+
+>>> musterr [CLI] consumer-fulfillments list [MISSING_ID]
+Error: Listing [MISSING_ID] has been removed by the provider. This operation cannot be performed.
+
 === Recorded requests
 
 >>> print_requests.py --get //marketplace-consumer
@@ -64,4 +69,8 @@
     "page_size": "1",
     "page_token": "1"
   }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_ID]/fulfillments"
 }

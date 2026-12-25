@@ -1,1 +1,0 @@
-* Add `github.com/databricks/sdk-go/jobs` v0.26.0 and `pipelines` v0.23.0, used by the `jobs`, `pipelines` and `policy-compliance-for-jobs` commands with `DATABRICKS_CLI_GO_SDK=modular`. ([#8857](https://github.com/databricks/cli/pull/8857))

@@ -1,5 +1,5 @@
 
->>> [CLI] bundle run -t oauth -- [CLI] bundle validate -o json
+>>> [CLI] bundle run -t oauth -- [CLI] bundle validate -o json| jq .bundle.target
 "oauth"
 
 >>> print_requests.py --get //

@@ -1,9 +1,0 @@
-
->>> [CLI] account groups-v2 create --json {"account_id": "other-456", "displayName": "group"}
-Warning: unknown field: account_id
-  in (inline):1:3
-
-{
-  "displayName": "group",
-  "id": "1234"
-}

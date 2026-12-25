@@ -38,7 +38,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === A root change with default state paths shows the new path
 
->>> update_file.py databricks.yml custom-[UNIQUE_NAME] moved-[UNIQUE_NAME]
+>>> update_file.py databricks.yml "custom-[UNIQUE_NAME]" "moved-[UNIQUE_NAME]"
 
 >>> [CLI] bundle deploy -t custom
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/moved-[UNIQUE_NAME]
@@ -59,7 +59,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fixed-[UNIQUE_NAME
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> update_file.py databricks.yml root_path: /Workspace/Users/[USERNAME]/.bundle/fixed-[UNIQUE_NAME] root_path: /Workspace/Users/[USERNAME]/.bundle/fixed-moved-[UNIQUE_NAME]
+>>> update_file.py databricks.yml "root_path: /Workspace/Users/[USERNAME]/.bundle/fixed-[UNIQUE_NAME]" "root_path: /Workspace/Users/[USERNAME]/.bundle/fixed-moved-[UNIQUE_NAME]"
 
 >>> [CLI] bundle deploy -t fixed-state
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fixed-moved-[UNIQUE_NAME]/files...

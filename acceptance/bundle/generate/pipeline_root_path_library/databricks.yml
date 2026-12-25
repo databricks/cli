@@ -1,0 +1,5 @@
+bundle:
+  name: pipeline_root_path_library
+
+include:
+  - "*.pipeline.yml"

@@ -1,11 +1,13 @@
 # Use a small Git repo so selection sees the contents of changed test.toml files.
 # File arguments to $SELECTION only exercise path-based selection.
+# An invariant suite is a dir with a test.toml and Go code; the configs it runs are listed in
+# the test.toml above the suites.
 mkdir -p repo/acceptance/bundle/invariant/{configs,migrate,no_drift}
+cp fixtures/old_matrix.toml repo/acceptance/bundle/invariant/test.toml
 for test in migrate no_drift; do
-    cp fixtures/script.txt "repo/acceptance/bundle/invariant/$test/script"
-    cp fixtures/old_matrix.toml "repo/acceptance/bundle/invariant/$test/out.test.toml"
+    cp fixtures/suite.txt "repo/acceptance/bundle/invariant/$test/suite.go"
+    cp fixtures/base.toml "repo/acceptance/bundle/invariant/$test/test.toml"
 done
-cp fixtures/base.toml repo/acceptance/bundle/invariant/migrate/test.toml
 cp fixtures/old.yml.tmpl repo/acceptance/bundle/invariant/configs/
 cd repo
 git init -qb main
@@ -22,30 +24,29 @@ selection() {
 title "A new template excluded from migration selects only its no_drift variant"
 cp ../fixtures/new.yml.tmpl acceptance/bundle/invariant/configs/
 cp ../fixtures/excluded.toml acceptance/bundle/invariant/migrate/test.toml
-cp ../fixtures/new_matrix.toml acceptance/bundle/invariant/no_drift/out.test.toml
+cp ../fixtures/new_matrix.toml acceptance/bundle/invariant/test.toml
 git add .
 trace cat acceptance/bundle/invariant/migrate/test.toml
 trace selection
 
-title "Changing the migration script also selects its existing variants"
-cp ../fixtures/changed_script.txt acceptance/bundle/invariant/migrate/script
+title "Changing the migration suite's code also selects its existing variants"
+cp ../fixtures/changed_suite.txt acceptance/bundle/invariant/migrate/suite.go
 trace selection
 
 # Make the added template and exclusion part of the baseline for the next change.
-cp ../fixtures/script.txt acceptance/bundle/invariant/migrate/script
+cp ../fixtures/suite.txt acceptance/bundle/invariant/migrate/suite.go
 git commit -qm 'Add template and exclusion'
 git update-ref refs/remotes/origin/main HEAD
 
 title "Removing the exclusion selects migration, including the re-enabled variant"
 cp ../fixtures/base.toml acceptance/bundle/invariant/migrate/test.toml
-cp ../fixtures/new_matrix.toml acceptance/bundle/invariant/migrate/out.test.toml
 trace cat acceptance/bundle/invariant/migrate/test.toml
 trace selection
 
 title "Tests named in the last commit message are listed after the changed ones"
 git commit -q --allow-empty -m 'Run tests
 
-aws: TestAccept/bundle/invariant/no_drift
+aws: TestInvariant/no_drift
 cloud: TestAccept/bundle/invariant/migrate/INPUT_CONFIG=new.yml.tmpl TestAccept/nope
 gcp: `TestAccept/bundle`'
 trace selection

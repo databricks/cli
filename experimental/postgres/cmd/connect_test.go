@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"testing"
 	"time"
@@ -64,6 +65,16 @@ func TestIsRetryableConnectError(t *testing.T) {
 			name: "XX000 other internal error not retryable",
 			err:  &pgconn.PgError{Code: "XX000", Message: "internal error"},
 			want: false,
+		},
+		{
+			name: "connection closed during startup message",
+			err:  fmt.Errorf("failed to receive message: %w", io.ErrUnexpectedEOF),
+			want: true,
+		},
+		{
+			name: "connection closed during TLS handshake",
+			err:  fmt.Errorf("tls error: %w", io.EOF),
+			want: true,
 		},
 		{
 			name: "57P01 admin shutdown not retryable",
@@ -150,6 +161,40 @@ func TestConnectWithRetry_RecoversFromComputeNodeNotReady(t *testing.T) {
 	require.NoError(t, err)
 	assert.Same(t, conn, got)
 	assert.Equal(t, 2, calls)
+}
+
+// A server that accepts and closes the connection makes pgx fail the
+// handshake with EOF; this goes through pgx so the real error chain is tested.
+func TestIsRetryableConnectError_ServerClosesDuringHandshake(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			// Read the SSLRequest so the close is seen as EOF, not a reset.
+			_, _ = c.Read(make([]byte, 8))
+			c.Close()
+		}
+	}()
+
+	addr := ln.Addr().(*net.TCPAddr)
+	cfg, err := buildPgxConfig(connectConfig{
+		Host:           addr.IP.String(),
+		Port:           addr.Port,
+		Username:       "u",
+		Password:       "p",
+		Database:       "db",
+		ConnectTimeout: 5 * time.Second,
+	})
+	require.NoError(t, err)
+
+	_, err = pgx.ConnectConfig(t.Context(), cfg)
+	require.Error(t, err)
+	assert.True(t, isRetryableConnectError(err), "error: %v", err)
 }
 
 func TestConnectWithRetry_StopsOnNonRetryable(t *testing.T) {

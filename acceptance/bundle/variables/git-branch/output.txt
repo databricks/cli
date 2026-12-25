@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq 'del(.workspace.current_user, .bundle.git.commit)'
 {
   "bundle": {
     "environment": "prod",
@@ -39,7 +39,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle validate -o json -t dev
+>>> [CLI] bundle validate -o json -t dev | jq 'del(.workspace.current_user, .bundle.git.commit)'
 {
   "bundle": {
     "environment": "dev",

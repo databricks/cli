@@ -1,0 +1,3 @@
+# KD-46. Only the modular list result has a config field.
+trace $CLI notification-destinations list -o json &> out.list.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py --get --oneline //notification-destinations

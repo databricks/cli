@@ -26,6 +26,12 @@ func marketplaceNotFound(message string) Response {
 	return apiError(http.StatusNotFound, "NOT_FOUND", message)
 }
 
+// marketplaceProviderNotFound is the API's 404 of a missing provider, to a consumer or to
+// its provider.
+func marketplaceProviderNotFound(id string) Response {
+	return marketplaceNotFound(fmt.Sprintf("Provider id %s is not found", id))
+}
+
 func marketplaceInvalid(message string) Response {
 	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", message)
 }
@@ -101,7 +107,7 @@ func (s *FakeWorkspace) MarketplaceProviderCreate(req Request) Response {
 	if s.marketplaceProviderNameTaken(provider.Name, "") {
 		return apiError(http.StatusConflict, "ALREADY_EXISTS", "A record with the same provider name + account id + cloud combination already exists.")
 	}
-	provider.Id = nextUUID()
+	provider.Id = s.nextUUID()
 	// Create ignores the icons, which only an update sets, and the server fills their paths.
 	provider.IconFileId = ""
 	provider.DarkModeIconFileId = ""
@@ -116,7 +122,7 @@ func (s *FakeWorkspace) MarketplaceProviderGet(id string) Response {
 
 	provider, ok := s.MarketplaceProviders[id]
 	if !ok {
-		return marketplaceNotFound(fmt.Sprintf("Provider id %s is not found", id))
+		return marketplaceProviderNotFound(id)
 	}
 	return Response{Body: marketplace.GetProviderResponse{Provider: &provider}}
 }
@@ -146,7 +152,7 @@ func (s *FakeWorkspace) MarketplaceProviderUpdate(req Request, id string) Respon
 
 	stored, ok := s.MarketplaceProviders[id]
 	if !ok {
-		return marketplaceNotFound(fmt.Sprintf("Provider id %s is not found", id))
+		return marketplaceProviderNotFound(id)
 	}
 	provider := request.Provider
 	if s.marketplaceProviderNameTaken(provider.Name, id) {
@@ -169,7 +175,7 @@ func (s *FakeWorkspace) MarketplaceProviderDelete(id string) Response {
 	defer s.LockUnlock()()
 
 	if _, ok := s.MarketplaceProviders[id]; !ok {
-		return marketplaceNotFound(fmt.Sprintf("Provider id %s is not found", id))
+		return marketplaceProviderNotFound(id)
 	}
 	delete(s.MarketplaceProviders, id)
 	return Response{}
@@ -225,7 +231,7 @@ func (s *FakeWorkspace) MarketplaceFileCreate(req Request) Response {
 	}
 	now := req.nowMilli()
 	file := marketplace.FileInfo{
-		Id:                  nextUUID(),
+		Id:                  s.nextUUID(),
 		DisplayName:         request.DisplayName,
 		FileParent:          &parent,
 		MarketplaceFileType: request.MarketplaceFileType,
@@ -313,7 +319,7 @@ func (s *FakeWorkspace) MarketplaceExchangeCreate(req Request) Response {
 	}
 	now := req.nowMilli()
 	exchange := marketplace.Exchange{
-		Id:        nextUUID(),
+		Id:        s.nextUUID(),
 		Name:      request.Exchange.Name,
 		Comment:   request.Exchange.Comment,
 		CreatedAt: now,
@@ -435,7 +441,7 @@ func (s *FakeWorkspace) MarketplaceExchangeFilterCreate(req Request) Response {
 		return apiError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("No exchange record(s) found for id %s with the given account and metastore information.", filter.ExchangeId))
 	}
 	now := req.nowMilli()
-	filter.Id = nextUUID()
+	filter.Id = s.nextUUID()
 	filter.CreatedAt = now
 	filter.CreatedBy = userForToken(req.Token).UserName
 	filter.UpdatedAt = now
@@ -516,7 +522,7 @@ func (s *FakeWorkspace) MarketplaceExchangeListingAdd(req Request) Response {
 		return apiError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("No exchange record(s) found for id %s or listing for id %s with the given account and metastore information.", request.ExchangeId, request.ListingId))
 	}
 	link := marketplace.ExchangeListing{
-		Id:         nextUUID(),
+		Id:         s.nextUUID(),
 		ExchangeId: request.ExchangeId,
 		ListingId:  request.ListingId,
 		CreatedAt:  req.nowMilli(),
@@ -575,8 +581,8 @@ func (s *FakeWorkspace) MarketplaceAnalyticsDashboardCreate() Response {
 		return marketplaceInvalid("Provider analytics dashboard already exists")
 	}
 	s.MarketplaceAnalyticsDashboard = &marketplace.ListProviderAnalyticsDashboardResponse{
-		Id:          nextUUID(),
-		DashboardId: nextDashboardID(),
+		Id:          s.nextUUID(),
+		DashboardId: s.nextDashboardID(),
 		Version:     marketplaceAnalyticsDashboardTemplateVersion,
 	}
 	return Response{Body: marketplace.ProviderAnalyticsDashboard{Id: s.MarketplaceAnalyticsDashboard.Id}}

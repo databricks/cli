@@ -11,11 +11,13 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === The gated cluster's policy tag is skipped; the ungated cluster's tag is drift
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq -S '.plan["resources.jobs.my_job"].changes
+  | with_entries(select(.key | test("custom_tags")))'
 {
   "job_clusters[job_cluster_key='gated'].new_cluster.custom_tags": {
     "action": "skip",
     "reason": "set_by_policy",
+    "reason_details": "policy fixed key=my_policy id=[MY_POLICY_ID]",
     "remote": {
       "CostCenter": "from-policy"
     }

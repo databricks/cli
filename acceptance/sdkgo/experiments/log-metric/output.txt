@@ -1,0 +1,53 @@
+
+>>> [CLI] experiments log-metric loss 0.25 1600000001000 --run-id "[HEX_ID]" --step 2 \
+    --dataset-name training --dataset-digest abcd1234
+
+>>> [CLI] experiments log-metric loss 0.75 1600000000000 --run-id "[HEX_ID]" --step 1
+
+>>> [CLI] experiments get-run "[HEX_ID]" | run_data_fields metrics
+[
+  {
+    "dataset_digest": "abcd1234",
+    "dataset_name": "training",
+    "key": "loss",
+    "run_id": "[HEX_ID]",
+    "step": 2,
+    "timestamp": 1600000001000,
+    "value": 0.25
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/log-metric",
+  "body": {
+    "dataset_digest": "abcd1234",
+    "dataset_name": "training",
+    "key": "loss",
+    "run_id": "[HEX_ID]",
+    "step": 2,
+    "timestamp": 1600000001000,
+    "value": 0.25
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/log-metric",
+  "body": {
+    "key": "loss",
+    "run_id": "[HEX_ID]",
+    "step": 1,
+    "timestamp": 1600000000000,
+    "value": 0.75
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/runs/get",
+  "q": {
+    "run_id": "[HEX_ID]"
+  }
+}

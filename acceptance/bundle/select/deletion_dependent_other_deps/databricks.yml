@@ -1,0 +1,20 @@
+bundle:
+  name: select-deletion-dependent-other-deps
+
+resources:
+  jobs:
+    keep:
+      name: keep
+
+    producer: # REMOVE_PRODUCER
+      name: producer # REMOVE_PRODUCER
+
+    consumer:
+      name: consumer
+      tasks:
+        - task_key: run_producer
+          run_job_task:
+            job_id: ${resources.jobs.producer.id}
+        - task_key: run_keep
+          run_job_task:
+            job_id: ${resources.jobs.keep.id}

@@ -1,0 +1,24 @@
+trace $CLI bundle deploy
+replace_ids.py
+trace print_requests.py //zero-ops
+
+title "An unchanged redeploy makes no writes"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //zero-ops
+
+title "Select all supported resource types"
+trace update_file.py databricks.yml '[JOB]' '[]'
+trace $CLI bundle deploy
+trace print_requests.py //zero-ops
+trace $CLI bundle plan
+
+title "Clear an explicit pause status added in the workspace"
+AGENT=$(read_id.py agent1)
+trace MSYS_NO_PATHCONV=1 $CLI api patch "/api/zero-ops/v1/agents/$AGENT?update_mask=pause_status" --json '{"pause_status":"UNPAUSED"}' | jq .pause_status
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace get_agent "$AGENT" | jq 'has("pause_status")'
+trace $CLI bundle plan
+
+trace $CLI bundle destroy --auto-approve

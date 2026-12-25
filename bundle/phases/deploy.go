@@ -319,6 +319,15 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		return
 	}
 
+	// For a plan computed above, this covers a remote edit made after PreDeployChecks
+	// read the etags. A saved plan already passed this check when it was loaded.
+	if !planFromFile {
+		bundle.ApplyContext(ctx, b, deploy.CheckPlanModifiedRemotely(plan))
+		if logdiag.HasError(ctx) {
+			return
+		}
+	}
+
 	haveApproval, err := approvalForDeploy(ctx, b, plan)
 	if !haveApproval {
 		// No version was created, so the deferred CompleteVersion is a no-op and the version
@@ -378,7 +387,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	// Upgrade from read (opened by process.go, or by Migrate) to write mode. After approval
 	// and the migration commit above, so a declined deploy never opens a WAL it must discard,
 	// and the migration's tf+1 push lands before this advances the WAL header to tf+2.
-	if err := b.DeploymentBundle.StateDB.UpgradeToWrite(); err != nil {
+	if err := b.DeploymentBundle.StateDB.UpgradeToWrite(ctx); err != nil {
 		logdiag.LogError(ctx, err)
 		return
 	}
@@ -428,16 +437,10 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 }
 
 func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
-	plan, err := b.DeploymentBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), &b.Config)
+	plan, err := b.DeploymentBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), &b.Config, b.Select)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return nil
-	}
-	if len(b.Select) > 0 {
-		if err := plan.FilterToSelected(ctx, b.Select); err != nil {
-			logdiag.LogError(ctx, err)
-			return nil
-		}
 	}
 	if err := plan.CheckReferencesToDeleted(); err != nil {
 		logdiag.LogError(ctx, err)

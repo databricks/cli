@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.first-plan.json
 
 >>> [CLI] bundle deploy
 Bundle "test-mse-route-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
@@ -8,11 +8,11 @@ Created model_serving_endpoints.test_endpoint
 Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] serving-endpoints get [ORIGINAL_ENDPOINT_ID]
+>>> [CLI] serving-endpoints get "[ORIGINAL_ENDPOINT_ID]" | jq '{route_optimized, id}' > out.first-get.json
 
->>> update_file.py databricks.yml route_optimized: false route_optimized: true
+>>> update_file.py databricks.yml "route_optimized: false" "route_optimized: true"
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.second-plan.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
@@ -45,7 +45,7 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
   }
 }
 
->>> [CLI] serving-endpoints get [ORIGINAL_ENDPOINT_ID]
+>>> [CLI] serving-endpoints get "[ORIGINAL_ENDPOINT_ID]"
 {
   "config": {
     "served_entities": [

@@ -1,0 +1,10 @@
+$CLI postgres create-project proj-1 --no-wait > LOG.create
+operation=$(jq -r .name LOG.create)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres get-operation "$operation"
+trace $CLI postgres get-operation projects/proj-1/operations/unsorted
+trace musterr $CLI postgres get-operation projects/proj-1/operations/missing
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

@@ -1,11 +1,12 @@
 
->>> [CLI] volumes update mycatalog.myschema.myvolume --comment updated --owner someone@example.com
+>>> [CLI] volumes update mycatalog.myschema.myvolume --comment "updated" --owner someone@example.com
 {
   "catalog_name": "mycatalog",
   "comment": "updated",
   "created_at": [UNIX_TIME_MILLIS][0],
   "created_by": "[USERNAME]",
   "full_name": "mycatalog.myschema.myvolume",
+  "metastore_id": "[UUID][0]",
   "name": "myvolume",
   "owner": "someone@example.com",
   "schema_name": "myschema",
@@ -16,13 +17,14 @@
   "volume_type": "MANAGED"
 }
 
->>> [CLI] volumes update mycatalog.myschema.myvolume --json {"comment": "from json"} --new-name renamed
+>>> [CLI] volumes update mycatalog.myschema.myvolume --json '{"comment": "from json"}' --new-name renamed
 {
   "catalog_name": "mycatalog",
   "comment": "from json",
   "created_at": [UNIX_TIME_MILLIS][0],
   "created_by": "[USERNAME]",
   "full_name": "mycatalog.myschema.renamed",
+  "metastore_id": "[UUID][0]",
   "name": "renamed",
   "owner": "someone@example.com",
   "schema_name": "myschema",

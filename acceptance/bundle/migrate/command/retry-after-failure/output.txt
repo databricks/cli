@@ -4,7 +4,7 @@
 >>> musterr [CLI] bundle deployment migrate
 Error: resources.jobs.job_a: cannot resolve field "tasks[0].description" (template "${databricks_job.job_b.name}"): jobs.job_a field tasks[0].description: method A: index 0 out of range (len 0); method B: unexpected reference format (too short): "databricks_job.job_b.name"
 
->>> find .databricks/bundle/default -name resources.json*
+>>> find .databricks/bundle/default -name 'resources.json*' | sort
 
 === Retry the migration after reverting the change
 
@@ -23,5 +23,5 @@ The state file is not synchronized to the workspace yet. To do that and finalize
 To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/default/resources.json and rename [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate.backup to [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate
 
 
->>> find .databricks/bundle/default -name resources.json*
+>>> find .databricks/bundle/default -name 'resources.json*' | sort
 .databricks/bundle/default/resources.json

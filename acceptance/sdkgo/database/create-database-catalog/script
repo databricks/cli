@@ -1,0 +1,10 @@
+rm -f "$OUT_REQUESTS"
+
+trace $CLI database create-database-catalog online orders sales \
+    --create-database-if-not-exists
+
+title "A duplicate catalog name"
+trace musterr $CLI database create-database-catalog online orders inventory
+
+title "Recorded requests"
+trace print_requests.py --get //database

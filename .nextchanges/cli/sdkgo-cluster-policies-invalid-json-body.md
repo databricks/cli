@@ -1,1 +1,0 @@
-* A 2xx response whose body is neither HTML nor valid JSON now fails with the same decode error as the legacy commands, its bug-report prompt and request log included, in commands that run on the modular Go SDK (`DATABRICKS_CLI_GO_SDK=modular`), such as `cluster-policies` and `policy-families`. ([#8713](https://github.com/databricks/cli/pull/8713))

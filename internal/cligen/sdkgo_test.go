@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/internal/clijson"
@@ -267,6 +268,41 @@ func int64Size(p *modularPlanner) *sdkgo.Field {
 	return size
 }
 
+// unscannableArgs gives createWidget two more required positional arguments of its
+// request body, the message spec and the list of strings labels, which both SDKs hold.
+func unscannableArgs(p *modularPlanner, m *MethodJSON) {
+	spec := &FieldJSON{
+		Name:               "spec",
+		Required:           true,
+		IsRequestBodyField: true,
+		Entity:             &EntityJSON{PascalName: "Part", IsObject: true},
+	}
+	labels := &FieldJSON{
+		Name:               "labels",
+		Required:           true,
+		IsRequestBodyField: true,
+		Entity:             &EntityJSON{ArrayValue: &EntityJSON{IsString: true}},
+	}
+	m.AllFields = append(m.AllFields, spec, labels)
+	m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, spec, labels)
+
+	classicFields := p.classic["compute.CreateWidget"].Fields
+	classicFields["spec"] = &clijson.SchemaFieldJSON{Ref: "compute.Part"}
+	classicFields["labels"] = &clijson.SchemaFieldJSON{}
+	fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+	fields["spec"] = &sdkgo.Field{
+		Go:      "Spec",
+		Pointer: true,
+		Type:    sdkgo.JSONTypeObject,
+		Ref:     "widgets/v1.Part",
+	}
+	fields["labels"] = &sdkgo.Field{
+		Go:    "Labels",
+		Type:  sdkgo.JSONTypeArray,
+		Items: sdkgo.JSONTypeString,
+	}
+}
+
 func listWidgets() *MethodJSON {
 	return &MethodJSON{
 		Name:       "List",
@@ -303,7 +339,10 @@ func TestPlanBindsEachInput(t *testing.T) {
 	assert.Equal(t, "widgets", plan.Group)
 	assert.Equal(t, "CreateWidget", plan.Method.Method)
 	assert.Nil(t, plan.Body)
-	assert.Equal(t, "widgets/v1.CreateWidgetRequest", plan.JSONSchema)
+	assert.Equal(t, jsonView{
+		Climod:  "widgets/v1.CreateWidgetRequest",
+		Classic: "compute.CreateWidget",
+	}, plan.JSONRoot)
 
 	type flag struct {
 		name, goField, goType string
@@ -401,6 +440,36 @@ func TestPlanSetsAnInt64FieldFromAnInt(t *testing.T) {
 		assert.Equal(t, "Size", plan.Args[1].Climod.Go)
 		assert.Equal(t, "int64", plan.Args[1].GoType)
 	}
+}
+
+func TestPlanTakesAMessageOrAListArgumentAsUnscannable(t *testing.T) {
+	p := testPlanner()
+	m := createWidgetWithoutTimestamp()
+	unscannableArgs(p, m)
+	plan, reason := p.plan(testService(), m)
+	require.Empty(t, reason)
+
+	type arg struct {
+		goField, goType string
+		unscannable     bool
+	}
+	var args []arg
+	for _, a := range plan.Args {
+		args = append(args, arg{a.Climod.Go, a.GoType, a.Unscannable})
+	}
+	assert.Equal(t, []arg{
+		{"Id", "string", false},
+		{"Spec", "", true},
+		{"Labels", "", true},
+	}, args)
+
+	// The request sends the message, but not the list, as an empty one when --json
+	// leaves it out, as it sends a required scalar as its zero value.
+	var required []string
+	for _, f := range plan.Required {
+		required = append(required, f.Climod.Go+" "+f.GoType)
+	}
+	assert.Equal(t, []string{"Owner string", "Spec widgets/v1.Part"}, required)
 }
 
 func TestPlanListsTheOnlyListFieldOfAResponse(t *testing.T) {
@@ -881,10 +950,231 @@ func TestPlanSkipsTheRequestBodyField(t *testing.T) {
 	require.Empty(t, reason)
 	require.NotNil(t, plan.Body)
 	assert.Equal(t, "Widget", plan.Body.Climod.Go)
-	assert.Equal(t, "widgets/v1.Widget", plan.JSONSchema)
+	assert.Equal(t, jsonView{Climod: "widgets/v1.Widget", Classic: "compute.Widget"},
+		plan.JSONRoot)
 	require.Len(t, plan.Required, 1)
 	assert.True(t, plan.Required[0].InBody)
 	assert.Equal(t, "Name", plan.Required[0].Climod.Go)
+}
+
+// --json leaves out each field of sdk-go's messages that the classic ones lack, such as
+// an account request's account_id, which the classic client takes from its config.
+func TestPlanOmitsTheFieldsThatTheClassicMessagesLack(t *testing.T) {
+	p := testPlanner()
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["account_id"] = str("AccountId")
+	p.climod.Schemas["widgets/v1.Part"].Fields["create_time"] = str("CreateTime")
+	plan, reason := p.plan(testService(), createWidgetWithoutTimestamp())
+	require.Empty(t, reason)
+	root := jsonView{Climod: "widgets/v1.CreateWidgetRequest", Classic: "compute.CreateWidget"}
+	part := jsonView{Climod: "widgets/v1.Part", Classic: "compute.Part"}
+	assert.Equal(t, root, plan.JSONRoot)
+	assert.Equal(t, map[jsonView]*jsonViewFields{
+		root: {Omits: []string{"account_id"}, Refs: map[string]jsonView{"parts": part}},
+		part: {Omits: []string{"create_time"}, Refs: map[string]jsonView{}},
+	}, plan.JSONViews)
+}
+
+// The classic request tags its query fields `json:"-"`, though the classic schema names
+// them, so --json leaves out each one and the views that only they reach.
+func TestPlanOmitsTheQueryFieldsOfTheRequest(t *testing.T) {
+	m := createWidgetWithoutTimestamp()
+	fieldNamed(m, "name").IsQuery = true
+	fieldNamed(m, "parts").IsQuery = true
+	plan, reason := testPlanner().plan(testService(), m)
+	require.Empty(t, reason)
+	assert.Equal(t, map[jsonView]*jsonViewFields{
+		plan.JSONRoot: {Omits: []string{"name", "parts"}, Refs: map[string]jsonView{}},
+	}, plan.JSONViews)
+}
+
+// A message that a query field and a kept field both hold keeps its view for the kept
+// field.
+func TestPlanKeepsAMessageThatAKeptFieldAlsoHolds(t *testing.T) {
+	p := testPlanner()
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["spare"] = &sdkgo.Field{
+		Go:    "Spare",
+		Type:  sdkgo.JSONTypeArray,
+		Items: sdkgo.JSONTypeObject,
+		Ref:   "widgets/v1.Part",
+	}
+	p.classic["compute.CreateWidget"].Fields["spare"] = &clijson.SchemaFieldJSON{
+		ItemsRef: "compute.Part",
+	}
+	m := createWidgetWithoutTimestamp()
+	fieldNamed(m, "parts").IsQuery = true
+	plan, reason := p.plan(testService(), m)
+	require.Empty(t, reason)
+	part := jsonView{Climod: "widgets/v1.Part", Classic: "compute.Part"}
+	assert.Equal(t, map[jsonView]*jsonViewFields{
+		plan.JSONRoot: {Omits: []string{"parts"}, Refs: map[string]jsonView{"spare": part}},
+		part:          {Refs: map[string]jsonView{}},
+	}, plan.JSONViews)
+}
+
+// A request whose --json decodes its body field sends no query field in that message, so
+// the message keeps a field named after one.
+func TestPlanKeepsABodyFieldNamedAfterAQueryField(t *testing.T) {
+	m := createWidgetWithBody()
+	fieldNamed(m, "name").IsQuery = true
+	plan, reason := bodyPlanner().plan(testService(), m)
+	require.Empty(t, reason)
+	assert.Empty(t, plan.JSONViews[plan.JSONRoot].Omits)
+}
+
+// A request can hold one sdk-go message where the classic request holds two messages
+// with different fields: --json sees the message through each of them.
+func TestPlanSeesAMessageThroughEachClassicMessage(t *testing.T) {
+	p := testPlanner()
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["spare"] = &sdkgo.Field{
+		Go:    "Spare",
+		Type:  sdkgo.JSONTypeArray,
+		Items: sdkgo.JSONTypeObject,
+		Ref:   "widgets/v1.Part",
+	}
+	p.classic["compute.CreateWidget"].Fields["spare"] = &clijson.SchemaFieldJSON{
+		ItemsRef: "compute.SparePart",
+	}
+	p.classic["compute.SparePart"] = &clijson.SchemaJSON{}
+	plan, reason := p.plan(testService(), createWidgetWithoutTimestamp())
+	require.Empty(t, reason)
+	root := plan.JSONViews[plan.JSONRoot]
+	part := jsonView{Climod: "widgets/v1.Part", Classic: "compute.Part"}
+	spare := jsonView{Climod: "widgets/v1.Part", Classic: "compute.SparePart"}
+	assert.Equal(t, map[string]jsonView{"parts": part, "spare": spare}, root.Refs)
+	assert.Empty(t, plan.JSONViews[part].Omits)
+	assert.Equal(t, []string{"label"}, plan.JSONViews[spare].Omits)
+}
+
+// A message that no classic schema describes keeps all of its fields, beside a view of
+// the same message that leaves one out.
+func TestPlanKeepsTheFieldsOfAMessageThatNoClassicSchemaDescribes(t *testing.T) {
+	plan := func(classicPartLacksLabel bool) (*ModularPlan, classicOnly) {
+		p := testPlanner()
+		p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["blob"] = &sdkgo.Field{
+			Go:   "Blob",
+			Type: sdkgo.JSONTypeObject,
+			Ref:  "widgets/v1.Part",
+		}
+		p.classic["compute.CreateWidget"].Fields["blob"] = &clijson.SchemaFieldJSON{}
+		if classicPartLacksLabel {
+			p.classic["compute.Part"] = &clijson.SchemaJSON{}
+		}
+		return p.plan(testService(), createWidgetWithoutTimestamp())
+	}
+
+	whole := jsonView{Climod: "widgets/v1.Part"}
+	got, reason := plan(false)
+	require.Empty(t, reason)
+	assert.Equal(t, whole, got.JSONViews[got.JSONRoot].Refs["blob"])
+	assert.Empty(t, got.JSONViews[whole].Omits)
+
+	got, reason = plan(true)
+	require.Empty(t, reason)
+	assert.Empty(t, got.JSONViews[whole].Omits)
+	part := jsonView{Climod: "widgets/v1.Part", Classic: "compute.Part"}
+	assert.Equal(t, []string{"label"}, got.JSONViews[part].Omits)
+}
+
+// Create's --json reaches widgets/v1.Part through a classic message with label, and
+// replace's decodes into it as one without label, as the jobs commands reach
+// jobs/v2.NotificationSettings through classic messages with other fields. Both commands
+// stay modular, the group's mapping holds one schema of the message for each, and replace
+// decodes with the key of its own view.
+func TestPlanModularGroupsKeepsEachCommandsFieldsOfAMessage(t *testing.T) {
+	p := testPlanner()
+	cm := &climodMethod{
+		JoinKey:      "PUT /api/2.0/widgets/{}",
+		PathParams:   []string{"id"},
+		Package:      "github.com/databricks/sdk-go/widgets/v1",
+		Constructor:  "NewClient",
+		Method:       "ReplaceWidget",
+		Request:      "widgets/v1.ReplaceWidgetRequest",
+		Response:     "widgets/v1.Widget",
+		RequestJSON:  true,
+		ResponseJSON: true,
+	}
+	p.climod.Methods["widgets/v1.ReplaceWidget"] = cm
+	p.byKey[cm.JoinKey] = cm
+	p.climod.Schemas[cm.Request] = &sdkgo.Schema{Fields: map[string]*sdkgo.Field{
+		"id": str("Id"),
+		"part": {
+			Go:      "Part",
+			Pointer: true,
+			Type:    sdkgo.JSONTypeObject,
+			Ref:     "widgets/v1.Part",
+		},
+	}}
+	p.classic["compute.ReplacePart"] = &clijson.SchemaJSON{}
+	id := idField()
+	part := &FieldJSON{
+		Name:               "part",
+		Required:           true,
+		IsRequestBodyField: true,
+		Entity:             &EntityJSON{PascalName: "ReplacePart", IsObject: true},
+	}
+	replace := &MethodJSON{
+		Name:                        "Replace",
+		Verb:                        "PUT",
+		Path:                        "/api/2.0/widgets/{id}",
+		CanUseJson:                  true,
+		Request:                     &EntityJSON{PascalName: "ReplaceWidget"},
+		RequestBodyField:            part,
+		Response:                    &EntityJSON{PascalName: "Widget"},
+		AllFields:                   []*FieldJSON{id, part},
+		RequiredPositionalArguments: []*FieldJSON{id},
+	}
+	create := createWidgetWithoutTimestamp()
+	s := testService(create, replace)
+	tmpl := serviceTemplate()
+	files, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}}, p,
+		map[string]bool{"widgets": true}, tmpl)
+	require.NoError(t, err)
+	require.NotNil(t, create.Modular)
+	require.NotNil(t, replace.Modular)
+	assert.Equal(t, "widgets/v1.CreateWidgetRequest", create.Modular.JSONKey)
+	assert.Equal(t, "widgets/v1.Part as compute.ReplacePart", replace.Modular.JSONKey)
+
+	mapping := string(files["cmd/workspace/widgets/climod.go"])
+	// Create's parts refer to the schema of its view of widgets/v1.Part, aligned by gofmt to
+	// expire_time.
+	assert.Contains(t, mapping, "\t\t\t\"parts\":       {Go: \"Parts\", Type: \"array\", "+
+		"Items: \"object\", Ref: \"widgets/v1.Part as compute.Part\"},\n")
+	assert.Contains(t, mapping, "\t\t\"widgets/v1.Part as compute.Part\": "+
+		"{Fields: map[string]*sdkgo.Field{\n"+
+		"\t\t\t\"label\": {Go: \"Label\", Pointer: true, Type: \"string\"},\n\t\t}},\n")
+	assert.Contains(t, mapping, "\t\t\"widgets/v1.Part as compute.ReplacePart\": "+
+		"{Fields: map[string]*sdkgo.Field{}},\n")
+	assert.NotContains(t, mapping, `"widgets/v1.Part":`)
+	assert.NotContains(t, mapping, `"widgets/v1.ReplaceWidgetRequest":`)
+
+	var sb strings.Builder
+	require.NoError(t, tmpl.ExecuteTemplate(&sb, "service.go.tmpl", s))
+	src := sb.String()
+	assert.Contains(t, src, `&climodMapping, "widgets/v1.CreateWidgetRequest")`)
+	assert.Contains(t, src, `&climodMapping, "widgets/v1.Part as compute.ReplacePart")`)
+}
+
+// viewAsA and viewAsB return the views of climod as two classic schemas.
+func viewAsA(climod string) jsonView { return jsonView{Climod: climod, Classic: "pkg.A"} }
+func viewAsB(climod string) jsonView { return jsonView{Climod: climod, Classic: "pkg.B"} }
+
+func TestJSONKeys(t *testing.T) {
+	views := map[jsonView]*jsonViewFields{
+		// A message that the group sees in one way keeps its climod key.
+		viewAsA("v1.Single"): {Omits: []string{"x"}},
+		{Climod: "v1.Whole"}: {},
+		// Otherwise each view takes a key of its own, even beside one with the same fields.
+		viewAsA("v1.Part"):  {Omits: []string{"size"}},
+		viewAsB("v1.Part"):  {Omits: []string{"size"}},
+		{Climod: "v1.Part"}: {},
+	}
+	assert.Equal(t, map[jsonView]string{
+		viewAsA("v1.Single"): "v1.Single",
+		{Climod: "v1.Whole"}: "v1.Whole",
+		viewAsA("v1.Part"):   "v1.Part as pkg.A",
+		viewAsB("v1.Part"):   "v1.Part as pkg.B",
+		{Climod: "v1.Part"}:  "v1.Part whole",
+	}, jsonKeys(views))
 }
 
 // requireSpec gives createWidget's request a required field spec, which climod
@@ -997,14 +1287,6 @@ func TestPlanReasonsOfAPathParameterInTheBody(t *testing.T) {
 		classic classicOnly
 	}{
 		{
-			name: "a classic body without the field",
-			change: func(p *modularPlanner, _ *MethodJSON) {
-				delete(p.classic["compute.Widget"].Fields, "id")
-			},
-			classic: "path parameter id is widget.id in sdk-go, " +
-				"whose --json also takes a field id, which the classic --json drops",
-		},
-		{
 			// As --clean-room-name of clean-room-assets create does.
 			name: "a flag that sets the field",
 			change: func(_ *modularPlanner, m *MethodJSON) {
@@ -1031,17 +1313,68 @@ func TestPlanReasonsOfAPathParameterInTheBody(t *testing.T) {
 	}
 }
 
-// Only a path parameter that sdk-go renames or nests can lose its name to another field:
-// a body field of the name that the classic schema lacks is any other sdk-go field that
-// the classic --json drops.
-func TestPlanAllowsABodyFieldNamedAfterAPathParameterThatKeepsItsName(t *testing.T) {
-	p := bodyPlanner()
-	delete(p.classic["compute.Widget"].Fields, "id")
-	plan, reason := p.plan(testService(), createWidgetWithBody())
-	require.Empty(t, reason)
-	require.Len(t, plan.Args, 1)
-	assert.False(t, plan.Args[0].InBody)
-	assert.Equal(t, "Id", plan.Args[0].Climod.Go)
+// A field of the --json message named after a path parameter, which the classic schema
+// lacks, is left out of --json however sdk-go binds the path parameter, and the argument
+// sets the path parameter.
+func TestPlanOmitsAJSONFieldNamedAfterAPathParameter(t *testing.T) {
+	testCases := []struct {
+		name    string
+		planner func() *modularPlanner
+		method  func() *MethodJSON
+		omits   []string
+		argGo   string
+		inBody  bool
+	}{
+		{
+			name: "a path parameter that keeps its name",
+			planner: func() *modularPlanner {
+				p := bodyPlanner()
+				delete(p.classic["compute.Widget"].Fields, "id")
+				return p
+			},
+			method: createWidgetWithBody,
+			omits:  []string{"id"},
+			argGo:  "Id",
+		},
+		{
+			name: "a path parameter that sdk-go renames",
+			planner: func() *modularPlanner {
+				p := testPlanner()
+				p.climod.Methods["widgets/v1.CreateWidget"].PathParams = []string{"id_arg"}
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["id_arg"] = str("IdArg")
+				// As cli.json does, the classic schema leaves the path parameter out.
+				delete(p.classic["compute.CreateWidget"].Fields, "id")
+				return p
+			},
+			method: createWidgetWithoutTimestamp,
+			omits:  []string{"id", "id_arg"},
+			argGo:  "IdArg",
+		},
+		{
+			name: "a path parameter that sdk-go nests in the body",
+			planner: func() *modularPlanner {
+				p := bodyPlanner()
+				p.climod.Methods["widgets/v1.CreateWidget"].PathParams = []string{"widget.id"}
+				delete(p.classic["compute.Widget"].Fields, "id")
+				return p
+			},
+			method: createWidgetWithBody,
+			omits:  []string{"id"},
+			argGo:  "Id",
+			inBody: true,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, reason := tc.planner().plan(testService(), tc.method())
+			require.Empty(t, reason)
+			assert.Equal(t, tc.omits, plan.JSONViews[plan.JSONRoot].Omits)
+			require.Len(t, plan.Args, 1)
+			assert.Equal(t, tc.argGo, plan.Args[0].Climod.Go)
+			assert.Equal(t, tc.inBody, plan.Args[0].InBody)
+		})
+	}
 }
 
 // nestWidgetID makes sdk-go's CreateWidgetRequest hold the id of the path in a widget,
@@ -1186,6 +1519,48 @@ func TestPlanReasons(t *testing.T) {
 			},
 			classic: "positional argument kind: " +
 				"climod has no enum widgets/v1.Kind for request field kind",
+		},
+		{
+			name: "a list argument that sdk-go holds as a string",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				unscannableArgs(p, m)
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["labels"] = str("Labels")
+			},
+			classic: "positional argument labels: request field labels has type list " +
+				"in the classic SDK and string in sdk-go",
+		},
+		{
+			name: "a message argument of a command without --json",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				unscannableArgs(p, m)
+				m.CanUseJson = false
+			},
+			classic: "positional argument spec: request field spec is a message, " +
+				unscannableOutsideJSON,
+		},
+		{
+			name: "a list argument outside the request body",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				unscannableArgs(p, m)
+				labels := fieldNamed(m, "labels")
+				labels.IsRequestBodyField = false
+				labels.IsQuery = true
+			},
+			classic: "positional argument labels: request field labels is a list, " +
+				unscannableOutsideJSON,
+		},
+		{
+			name: "a message argument with a name prompt",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				unscannableArgs(p, m)
+				spec := fieldNamed(m, "spec")
+				m.IsCrudCreate = false
+				m.RequiredPositionalArguments = []*FieldJSON{spec}
+				m.Request.RequiredFields = []*FieldJSON{spec}
+			},
+			classic: "positional argument spec: request field spec is a message, " +
+				unscannableOutsideJSON,
 		},
 		{
 			name: "a response field that sdk-go lacks",
@@ -1377,18 +1752,6 @@ func TestPlanReasons(t *testing.T) {
 				"which isn't in sdk-go's widgets/v1.CreateWidgetRequest",
 		},
 		{
-			name: "a path parameter whose name sdk-go's --json also takes",
-			change: func(p *modularPlanner, _ *MethodJSON) {
-				p.climod.Methods["widgets/v1.CreateWidget"].PathParams = []string{"id_arg"}
-				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
-				fields["id_arg"] = str("IdArg")
-				// As cli.json does, the classic schema leaves the path parameter out.
-				delete(p.classic["compute.CreateWidget"].Fields, "id")
-			},
-			classic: "path parameter id is id_arg in sdk-go, whose --json also takes " +
-				"a field id, which the classic --json drops",
-		},
-		{
 			name: "a path parameter nested in a field that isn't a message",
 			change: func(p *modularPlanner, _ *MethodJSON) {
 				method := p.climod.Methods["widgets/v1.CreateWidget"]
@@ -1518,6 +1881,11 @@ func TestPlanTakesAClassicEnumThatSdkGoHoldsAsAString(t *testing.T) {
 	_, reason = p.plan(testService(listWidgets(), get), get)
 	assert.Empty(t, reason)
 }
+
+// unscannableOutsideJSON ends the reason of a message or a list argument that --json
+// doesn't skip.
+const unscannableOutsideJSON = "which the modular path plans only as a request body " +
+	"field of a command with --json and no name prompt"
 
 func TestCoverageLines(t *testing.T) {
 	s := testService(createWidget(), listWidgets())
@@ -1687,35 +2055,162 @@ func TestPlanChecksThePromptsListMethod(t *testing.T) {
 }
 
 // startWidget makes createWidget start a long-running operation that returns the widget
-// once it completes, on both SDKs, as postgres create-project does.
-func startWidget(p *modularPlanner, m *MethodJSON) {
+// once it completes, on both SDKs, as postgres create-project does, and returns the
+// get-operation method of the widgets service, which the legacy command calls with
+// --no-wait.
+func startWidget(p *modularPlanner, m *MethodJSON) *MethodJSON {
 	m.Response = &EntityJSON{PascalName: "Operation"}
-	m.LongRunningOperation = &LROJSON{ResponseType: &EntityRef{}}
+	m.LongRunningOperation = &LROJSON{
+		GetOperation: &LROMethodRef{
+			KebabName:  "get-operation",
+			PascalName: "GetOperation",
+			Request:    &PascalRef{PascalName: "GetOperationRequest"},
+		},
+		ResponseType: &EntityRef{},
+	}
 	cm := p.climod.Methods["widgets/v1.CreateWidget"]
 	cm.Response = "widgets/v1.Operation"
 	cm.LongRunningOperation = &climodOperation{Result: "widgets/v1.Widget"}
+
+	getCm := &climodMethod{
+		JoinKey:      "GET /api/2.0/widgets/{=operations/*}",
+		PathParams:   []string{"name"},
+		Package:      "github.com/databricks/sdk-go/widgets/v1",
+		Constructor:  "NewClient",
+		Method:       "GetOperation",
+		Request:      "widgets/v1.GetOperationRequest",
+		Response:     "widgets/v1.Operation",
+		RequestJSON:  true,
+		ResponseJSON: true,
+	}
+	p.climod.Methods["widgets/v1.GetOperation"] = getCm
+	p.byKey[getCm.JoinKey] = getCm
+	p.climod.Schemas["widgets/v1.GetOperationRequest"] = &sdkgo.Schema{
+		Fields: map[string]*sdkgo.Field{"name": str("Name")},
+	}
+	p.climod.Schemas["widgets/v1.Operation"] = &sdkgo.Schema{Fields: map[string]*sdkgo.Field{
+		"done": {Go: "Done", Pointer: true, Type: sdkgo.JSONTypeBoolean},
+		"error": {
+			Go:           "Result.Error",
+			OneofVariant: "Operation_Result_Error",
+			Type:         sdkgo.JSONTypeObject,
+			Ref:          "widgets/v1.ApiError",
+		},
+		"metadata": {Go: "Metadata", Type: sdkgo.JSONTypeAny},
+		"name":     str("Name"),
+		"response": {
+			Go:           "Result.Response",
+			OneofVariant: "Operation_Result_Response",
+			Type:         sdkgo.JSONTypeAny,
+		},
+	}}
+	p.climod.Schemas["widgets/v1.ApiError"] = &sdkgo.Schema{
+		Fields: map[string]*sdkgo.Field{"message": str("Message")},
+	}
+	p.classic["compute.Operation"] = &clijson.SchemaJSON{
+		Fields: map[string]*clijson.SchemaFieldJSON{
+			"done":     {},
+			"error":    {Ref: "compute.ApiError"},
+			"metadata": {},
+			"name":     {},
+			"response": {},
+		},
+	}
+	p.classic["compute.ApiError"] = &clijson.SchemaJSON{
+		Fields: map[string]*clijson.SchemaFieldJSON{"message": {}},
+	}
+
+	name := &FieldJSON{
+		Name:     "name",
+		Required: true,
+		IsPath:   true,
+		Entity:   &EntityJSON{IsString: true},
+	}
+	return &MethodJSON{
+		Name: "GetOperation",
+		Verb: "GET",
+		Path: "/api/2.0/widgets/{name=operations/*}",
+		Request: &EntityJSON{
+			PascalName:     "GetOperationRequest",
+			RequiredFields: []*FieldJSON{name},
+		},
+		Response:                       &EntityJSON{PascalName: "Operation"},
+		AllFields:                      []*FieldJSON{name},
+		RequiredPositionalArguments:    []*FieldJSON{name},
+		HasRequiredPositionalArguments: true,
+	}
+}
+
+// startNothing makes the operation that startWidget gives createWidget return nothing,
+// on both SDKs, as postgres delete-project does.
+func startNothing(p *modularPlanner, m *MethodJSON) {
+	m.LongRunningOperation.ResponseType.IsEmptyResponse = true
+	p.climod.Methods["widgets/v1.CreateWidget"].LongRunningOperation.Result = ""
+}
+
+func TestPlanGetsAndWaitsForALongRunningOperation(t *testing.T) {
+	testCases := []struct {
+		name   string
+		change func(*modularPlanner, *MethodJSON)
+		result string
+	}{
+		{
+			name:   "an operation that returns a message",
+			change: func(*modularPlanner, *MethodJSON) {},
+			result: "widgets/v1.Widget",
+		},
+		{
+			name:   "an operation that returns nothing",
+			change: startNothing,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := testPlanner()
+			m := createWidgetWithoutTimestamp()
+			get := startWidget(p, m)
+			tc.change(p, m)
+			plan, reason := p.plan(testService(get, m), m)
+			require.Empty(t, reason)
+			assert.Nil(t, plan.Wait)
+			assert.Nil(t, plan.List)
+			assert.Equal(t, &OperationPlan{
+				Get:    p.climod.Methods["widgets/v1.GetOperation"],
+				Name:   p.climod.Schemas["widgets/v1.GetOperationRequest"].Fields["name"],
+				Result: tc.result,
+			}, plan.Operation)
+		})
+	}
+}
+
+// TestPlanBindsTheOperationNameByPosition checks that the operation's name sets the field
+// that sdk-go's get method binds to the position of the classic path parameter name.
+func TestPlanBindsTheOperationNameByPosition(t *testing.T) {
+	p := testPlanner()
+	m := createWidgetWithoutTimestamp()
+	get := startWidget(p, m)
+	p.climod.Methods["widgets/v1.GetOperation"].PathParams = []string{"name_arg"}
+	fields := p.climod.Schemas["widgets/v1.GetOperationRequest"].Fields
+	fields["name_arg"] = str("NameArg")
+
+	plan, reason := p.plan(testService(get, m), m)
+	require.Empty(t, reason)
+	assert.Equal(t, fields["name_arg"], plan.Operation.Name)
+
+	get.AllFields = nil
+	_, reason = p.plan(testService(get, m), m)
+	assert.Equal(t, classicOnly("the operation's get method: "+
+		"no input of the command sets path parameter name"), reason)
 }
 
 func TestPlanReasonsOfALongRunningOperation(t *testing.T) {
-	const noWait = classicOnly("sdk-go exports no operation for --no-wait to print")
+	const noName = classicOnly("sdk-go's widgets/v1.GetOperationRequest has no optional " +
+		"string field for the operation's name")
 	testCases := []struct {
 		name    string
 		change  func(*modularPlanner, *MethodJSON)
 		classic classicOnly
 	}{
-		{
-			name:    "an operation that returns a message",
-			change:  func(*modularPlanner, *MethodJSON) {},
-			classic: noWait,
-		},
-		{
-			name: "an operation that returns nothing",
-			change: func(p *modularPlanner, m *MethodJSON) {
-				m.LongRunningOperation.ResponseType.IsEmptyResponse = true
-				p.climod.Methods["widgets/v1.CreateWidget"].LongRunningOperation.Result = ""
-			},
-			classic: noWait,
-		},
 		{
 			name: "an operation that only the classic SDK waits for",
 			change: func(p *modularPlanner, _ *MethodJSON) {
@@ -1773,14 +2268,88 @@ func TestPlanReasonsOfALongRunningOperation(t *testing.T) {
 			classic: "request field size has type int in the classic SDK " +
 				"and float64 in sdk-go",
 		},
+		{
+			name: "a get method that the service lacks",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				m.LongRunningOperation.GetOperation.PascalName = "GetWidgetOperation"
+			},
+			classic: "the operation's get method GetWidgetOperation isn't in cli.json",
+		},
+		{
+			name: "a get method without an sdk-go method",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				delete(p.byKey, "GET /api/2.0/widgets/{=operations/*}")
+			},
+			classic: "the operation's get method: " +
+				"no sdk-go method for GET /api/2.0/widgets/{=operations/*}",
+		},
+		{
+			// sdk-go releases before the one that exports it keep the get method of an
+			// operation unexported.
+			name: "an unexported get method",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Methods["widgets/v1.GetOperation"].Method = "getOperation"
+			},
+			classic: "the operation's get method: sdk-go's method getOperation is unexported",
+		},
+		{
+			name: "a get request without a name",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				delete(p.climod.Schemas["widgets/v1.GetOperationRequest"].Fields, "name")
+			},
+			classic: noName,
+		},
+		{
+			name: "a get request whose name is in a message",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Methods["widgets/v1.GetOperation"].PathParams = []string{"operation.name"}
+			},
+			classic: noName,
+		},
+		{
+			name: "a get request whose name isn't a string",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Schemas["widgets/v1.GetOperationRequest"].Fields["name"] = int64Field("Name")
+			},
+			classic: noName,
+		},
+		{
+			name: "a get request whose name is held by value",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Schemas["widgets/v1.GetOperationRequest"].Fields["name"].Pointer = false
+			},
+			classic: noName,
+		},
+		{
+			name: "a get request whose name is a member of a oneof",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				name := p.climod.Schemas["widgets/v1.GetOperationRequest"].Fields["name"]
+				name.OneofVariant = "GetOperationRequest_Target_Name"
+			},
+			classic: noName,
+		},
+		{
+			name: "an operation without JSON methods",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Methods["widgets/v1.GetOperation"].ResponseJSON = false
+			},
+			classic: "sdk-go's widgets/v1.Operation has no JSON methods",
+		},
+		{
+			name: "an operation field that sdk-go lacks",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				delete(p.climod.Schemas["widgets/v1.Operation"].Fields, "metadata")
+			},
+			classic: "operation field metadata isn't in sdk-go's widgets/v1.Operation",
+		},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			p := testPlanner()
 			m := createWidgetWithoutTimestamp()
-			startWidget(p, m)
+			get := startWidget(p, m)
 			tc.change(p, m)
-			plan, reason := p.plan(testService(), m)
+			plan, reason := p.plan(testService(get, m), m)
 			assert.Nil(t, plan)
 			assert.Equal(t, tc.classic, reason)
 		})

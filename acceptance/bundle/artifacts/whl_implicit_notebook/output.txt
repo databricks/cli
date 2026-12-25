@@ -4,7 +4,7 @@ dist/my_test_code-0.0.1-py3-none-any.whl
 
 === Expecting 1 wheel in libraries section in /jobs/create
 
->>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body.tasks[0].libraries [OUTPUT_DIR]/out.requests.txt
+>>> jq -s '.[] | select(.path=="/api/2.2/jobs/create") | .body.tasks[0].libraries' "[OUTPUT_DIR]/out.requests.txt"
 [
   {
     "whl": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl"
@@ -13,6 +13,6 @@ dist/my_test_code-0.0.1-py3-none-any.whl
 
 === Expecting 1 wheel to be uploaded
 
->>> jq .path
+>>> jq .path < "[OUTPUT_DIR]/out.requests.txt" | grep import | grep whl | sort
 "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl"
 "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/dist/my_test_code-0.0.1-py3-none-any.whl"

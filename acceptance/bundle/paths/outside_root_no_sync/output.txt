@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate --output json
+>>> [CLI] bundle validate --output json | jq 'pick(.resources)'
 Error: path [TEST_TMP_DIR]/src/notebook.py is not contained in sync root path
 
 {

@@ -1,1 +1,0 @@
-* `agent-bricks update-custom-llm --json` with `DATABRICKS_CLI_GO_SDK=modular` now rejects an `update_mask` that combines `*` with field paths, such as `"*,instructions"`, instead of replacing the whole custom LLM. ([#9082](https://github.com/databricks/cli/pull/9082))

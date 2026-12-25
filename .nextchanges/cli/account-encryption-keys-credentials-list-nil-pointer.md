@@ -1,1 +1,0 @@
-* Fix `databricks account encryption-keys list` and `databricks account credentials list` failing with a nil pointer error in text output on a key without AWS key info, such as a Google Cloud key, or a credential without an STS role. ([#9144](https://github.com/databricks/cli/pull/9144))

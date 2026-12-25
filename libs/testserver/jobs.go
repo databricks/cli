@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -161,7 +163,7 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 
 	defer s.LockUnlock()()
 
-	jobId := nextID()
+	jobId := s.nextID()
 
 	jobSettings := jobs.JobSettings{}
 	if err := jsonConvert(request, &jobSettings); err != nil {
@@ -184,7 +186,7 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 		Settings:        &jobSettings,
 		CreatorUserName: creator,
 		RunAsUserName:   creator,
-		CreatedTime:     nowMilli(),
+		CreatedTime:     s.nowMilli(),
 	}
 	return Response{Body: jobs.CreateResponse{JobId: jobId}}
 }
@@ -572,7 +574,9 @@ func jobDeletePermissionDenied(principal string, jobId int64) Response {
 func (s *FakeWorkspace) JobsList(req Request) Response {
 	defer s.LockUnlock()()
 
-	name := req.URL.Query().Get("name")
+	query := req.URL.Query()
+	name := query.Get("name")
+	expandTasks := query.Get("expand_tasks") == "true"
 	list := make([]jobs.BaseJob, 0, len(s.Jobs))
 	for _, job := range s.Jobs {
 		if name != "" && (job.Settings == nil || !strings.EqualFold(job.Settings.Name, name)) {
@@ -585,6 +589,12 @@ func (s *FakeWorkspace) JobsList(req Request) Response {
 				StatusCode: 400,
 				Body:       fmt.Sprintf("failed to convert job to base job: %s", err),
 			}
+		}
+		// Expanded jobs with more than 100 tasks need jobs/get for the rest.
+		if expandTasks && baseJob.Settings != nil &&
+			len(baseJob.Settings.Tasks) > jobsGetTasksPageSize {
+			baseJob.Settings.Tasks = baseJob.Settings.Tasks[:jobsGetTasksPageSize]
+			baseJob.HasMore = true
 		}
 		list = append(list, baseJob)
 	}
@@ -633,7 +643,7 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 		}
 	}
 
-	runId := nextID()
+	runId := s.nextID()
 	runName := "run-name"
 	if job.Settings != nil && job.Settings.Name != "" {
 		runName = job.Settings.Name
@@ -648,7 +658,7 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 			// (all-purpose) cluster at run time, so cluster-status reports them like on cloud.
 			s.installTaskLibrariesOnCluster(t)
 
-			taskRunId := nextID()
+			taskRunId := s.nextID()
 			taskRun := jobs.RunTask{
 				RunId:                  taskRunId,
 				TaskKey:                t.TaskKey,
@@ -802,9 +812,24 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 		return *response
 	}
 
+	// The pinned SDK's jobs.Compute drops accelerator_pool_id, so the pools are read from the raw body.
+	var rawTasks struct {
+		Tasks []struct {
+			Compute struct {
+				AcceleratorPoolID string `json:"accelerator_pool_id"`
+			} `json:"compute"`
+		} `json:"tasks"`
+	}
+	if err := json.Unmarshal(req.Body, &rawTasks); err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       fmt.Sprintf("request parsing error: %s", err),
+		}
+	}
+
 	defer s.LockUnlock()()
 
-	runId := nextID()
+	runId := s.nextID()
 
 	// The default run name for one-time runs is "Untitled" (Jobs API behavior).
 	runName := cmp.Or(request.RunName, "Untitled")
@@ -814,9 +839,10 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 	// JobsGetRun drives to TERMINATED on the next poll, while `ssh connect`'s
 	// waitForJobToStart polls the V2 per-task status.
 	var tasks []jobs.RunTask
-	for _, t := range request.Tasks {
-		taskRunId := nextID()
+	for i, t := range request.Tasks {
+		taskRunId := s.nextID()
 		s.recordTaskRunNotebook(taskRunId, t.NotebookTask)
+		s.taskPools[taskRunId] = rawTasks.Tasks[i].Compute.AcceleratorPoolID
 		tasks = append(tasks, jobs.RunTask{
 			RunId:                  taskRunId,
 			TaskKey:                t.TaskKey,
@@ -842,7 +868,7 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 	// No tunnel server runs locally, so synthesize the metadata.json it would
 	// publish; `ssh connect` polls for it before connecting.
 	if strings.HasPrefix(runName, sshTunnelBootstrapRunPrefix) {
-		s.writeSSHTunnelMetadata(request)
+		s.writeSSHTunnelMetadata(request, tasks, runId)
 	}
 
 	return Response{Body: jobs.SubmitRunResponse{RunId: runId}}
@@ -862,9 +888,10 @@ const (
 
 // writeSSHTunnelMetadata publishes the metadata.json a real tunnel server would
 // write next to the bootstrap notebook, and the host key it would publish to the
-// session's secret scope. Callers must hold the workspace lock.
-func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun) {
-	for _, t := range request.Tasks {
+// session's secret scope. tasks are the run's tasks, in the order of request.Tasks, and runID
+// is the submitted run. Callers must hold the workspace lock.
+func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun, tasks []jobs.RunTask, runID int64) {
+	for i, t := range request.Tasks {
 		if t.NotebookTask == nil {
 			continue
 		}
@@ -885,8 +912,30 @@ func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun) {
 		if v := params["accelerator"]; v != "" {
 			fields["accelerator"] = v
 		}
+		// The real server records the pool its run reports, which is what runs/get returns for the
+		// task, and marks a requested pool the run doesn't report as unconfirmed.
+		reported := s.taskPools[tasks[i].RunId]
+		if reported != "" {
+			fields["accelerator_pool_id"] = reported
+		}
+		if params["acceleratorPoolId"] != "" {
+			fields["job_run_id"] = runID
+		}
+		// Record the lifecycle settings the job was submitted with, as the real server does, so a
+		// reconnect that asks for different ones can warn.
+		if v, err := strconv.Atoi(params["maxClients"]); err == nil {
+			fields["max_clients"] = v
+		}
+		if v, err := time.ParseDuration(params["shutdownDelay"]); err == nil {
+			fields["shutdown_delay"] = int64(v)
+		}
+		if v, err := time.ParseDuration(params["serverTimeout"]); err == nil {
+			fields["server_timeout"] = int64(v)
+		}
+		fields["lifecycle_recorded"] = true
 		if params["serverless"] == "true" {
 			fields["environment_recorded"] = true
+			fields["accelerator_pool_recorded"] = params["acceleratorPoolId"] == "" || reported != ""
 		}
 		metadata, err := json.Marshal(fields)
 		if err != nil {
@@ -994,8 +1043,10 @@ func (s *FakeWorkspace) executePythonWheelTask(jobSettings *jobs.JobSettings, ta
 	cmd := exec.Command(venvPython(env.venvDir), runArgs...)
 	if len(wt.NamedParameters) > 0 {
 		cmd.Env = os.Environ()
-		for k, v := range wt.NamedParameters {
-			cmd.Args = append(cmd.Args, fmt.Sprintf("--%s=%s", k, v))
+		names := slices.Collect(maps.Keys(wt.NamedParameters))
+		sortIfRecorded(s, names, func(name string) string { return name })
+		for _, k := range names {
+			cmd.Args = append(cmd.Args, fmt.Sprintf("--%s=%s", k, wt.NamedParameters[k]))
 		}
 	}
 
@@ -1277,10 +1328,74 @@ func (s *FakeWorkspace) JobsGetRun(req Request) Response {
 		runResp.State = &jobs.RunState{
 			LifeCycleState: jobs.RunLifeCycleStateRunning,
 		}
-		return Response{Body: runResp}
+		return Response{Body: s.runBody(runResp)}
 	}
 
-	return Response{Body: run}
+	return Response{Body: s.runBody(run)}
+}
+
+// runWithPools is a run as runs/get returns it. jobs.Run and jobs.RunTask marshal through the SDK,
+// which drops compute.accelerator_pool_id, so the pools are added to the encoded JSON here.
+type runWithPools struct {
+	run jobs.Run
+	// pools is the accelerator pool of each task in run.Tasks, by index.
+	pools []string
+}
+
+func (r runWithPools) MarshalJSON() ([]byte, error) {
+	body, err := json.Marshal(r.run)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return nil, err
+	}
+	if _, ok := fields["tasks"]; !ok {
+		return body, nil
+	}
+	var tasks []map[string]json.RawMessage
+	if err := json.Unmarshal(fields["tasks"], &tasks); err != nil {
+		return nil, err
+	}
+	for i, pool := range r.pools {
+		if pool == "" {
+			continue
+		}
+		compute := map[string]json.RawMessage{}
+		if existing, ok := tasks[i]["compute"]; ok {
+			if err := json.Unmarshal(existing, &compute); err != nil {
+				return nil, err
+			}
+		}
+		if compute["accelerator_pool_id"], err = json.Marshal(pool); err != nil {
+			return nil, err
+		}
+		if tasks[i]["compute"], err = json.Marshal(compute); err != nil {
+			return nil, err
+		}
+	}
+	fields["tasks"], err = json.Marshal(tasks)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(fields)
+}
+
+// runBody returns the body for runs/get: run itself unless a task was submitted with a pool. The
+// pools are snapshotted here, since the body is encoded after the workspace lock is released.
+// Callers must hold the workspace lock.
+func (s *FakeWorkspace) runBody(run jobs.Run) any {
+	pools := make([]string, len(run.Tasks))
+	hasPool := false
+	for i, t := range run.Tasks {
+		pools[i] = s.taskPools[t.RunId]
+		hasPool = hasPool || pools[i] != ""
+	}
+	if !hasPool {
+		return run
+	}
+	return runWithPools{run: run, pools: pools}
 }
 
 // JobsCancelRun settles a run that is still going. The real API cancels

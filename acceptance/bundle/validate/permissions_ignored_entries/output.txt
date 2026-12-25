@@ -1,0 +1,207 @@
+
+=== job entries
+
+>>> [CLI] bundle validate -o json -t entries | gron.py | grep permissions
+Warning: permission without a principal is ignored
+  at resources.jobs.a_job.permissions[0]
+  in databricks.yml:17:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a principal is ignored
+  at resources.jobs.my_job.permissions[0]
+  in databricks.yml:9:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a level is ignored
+  at resources.jobs.my_job.permissions[1]
+  in databricks.yml:10:11
+
+Set level
+
+json.resources.jobs.a_job.permissions[0].level = "IS_OWNER";
+json.resources.jobs.a_job.permissions[0].user_name = "[USERNAME]";
+json.resources.jobs.my_job.permissions[0].group_name = "admins";
+json.resources.jobs.my_job.permissions[0].level = "CAN_MANAGE";
+json.resources.jobs.my_job.permissions[1].level = "IS_OWNER";
+json.resources.jobs.my_job.permissions[1].user_name = "[USERNAME]";
+
+=== top-level entry without principal
+
+>>> [CLI] bundle validate -o json -t top_level | gron.py | grep permissions
+Warning: permission without a principal is ignored
+  at resources.jobs.a_job.permissions[0]
+  in databricks.yml:17:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a principal is ignored
+  at resources.jobs.my_job.permissions[0]
+  in databricks.yml:9:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a level is ignored
+  at resources.jobs.my_job.permissions[1]
+  in databricks.yml:10:11
+
+Set level
+
+Warning: permission without a principal is ignored for resources
+  at permissions[0]
+  in databricks.yml:24:9
+
+Set one of user_name, group_name or service_principal_name
+
+Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
+If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
+
+Consider using a adding a top-level permissions section such as the following:
+
+  permissions:
+    - user_name: [USERNAME]
+      level: CAN_MANAGE
+
+See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  in databricks.yml:24:7
+
+json.permissions[0].level = "CAN_VIEW";
+json.resources.jobs.a_job.permissions[0].level = "IS_OWNER";
+json.resources.jobs.a_job.permissions[0].user_name = "[USERNAME]";
+json.resources.jobs.my_job.permissions[0].group_name = "admins";
+json.resources.jobs.my_job.permissions[0].level = "CAN_MANAGE";
+json.resources.jobs.my_job.permissions[1].level = "IS_OWNER";
+json.resources.jobs.my_job.permissions[1].user_name = "[USERNAME]";
+
+=== empty top-level entry: the level error, without a principal warning
+
+>>> musterr [CLI] bundle validate -t top_level_empty
+Error: invalid permission level: , allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]
+
+Name: test-bundle
+Target: top_level_empty
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/top_level_empty
+
+Found 1 error
+
+=== top-level entry with an unknown level: the level error, without a principal warning
+
+>>> musterr [CLI] bundle validate -t top_level_unknown_level
+Error: invalid permission level: CAN_USE, allowed values: [CAN_MANAGE, CAN_VIEW, CAN_RUN]
+
+Name: test-bundle
+Target: top_level_unknown_level
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/top_level_unknown_level
+
+Found 1 error
+
+=== whole-entry reference: dropped, with its own warning
+
+>>> [CLI] bundle validate -o json -t entry_reference | gron.py | grep ref_job.permissions
+Warning: permission without a principal is ignored
+  at resources.jobs.a_job.permissions[0]
+  in databricks.yml:17:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a principal is ignored
+  at resources.jobs.my_job.permissions[0]
+  in databricks.yml:9:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a level is ignored
+  at resources.jobs.my_job.permissions[1]
+  in databricks.yml:10:11
+
+Set level
+
+Warning: permission given as a reference to another entry is ignored
+  at resources.jobs.ref_job.permissions[0]
+  in databricks.yml:37:15
+
+Write the entry out with level and one of user_name, group_name or service_principal_name
+
+json.resources.jobs.ref_job.permissions[0].level = "IS_OWNER";
+json.resources.jobs.ref_job.permissions[0].user_name = "[USERNAME]";
+
+=== top-level CAN_RUN without principal and a scope entry without principal: both reported
+
+>>> musterr [CLI] bundle validate -t top_level_can_run_with_scope
+Warning: permission without a principal is ignored
+  at resources.jobs.a_job.permissions[0]
+  in databricks.yml:17:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a principal is ignored
+  at resources.jobs.my_job.permissions[0]
+  in databricks.yml:9:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a level is ignored
+  at resources.jobs.my_job.permissions[1]
+  in databricks.yml:10:11
+
+Set level
+
+Warning: permission without a principal is ignored for resources
+  at permissions[0]
+  in databricks.yml:42:9
+
+Set one of user_name, group_name or service_principal_name
+
+Error: permission principal is required
+  at resources.secret_scopes.run_scope.permissions[0]
+  in databricks.yml:48:15
+
+Set one of user_name, group_name or service_principal_name
+
+Name: test-bundle
+Target: top_level_can_run_with_scope
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/top_level_can_run_with_scope
+
+Found 1 error and 4 warnings
+
+=== secret scope entry without principal
+
+>>> musterr [CLI] bundle validate -t secret_scope_no_principal
+Warning: permission without a principal is ignored
+  at resources.jobs.a_job.permissions[0]
+  in databricks.yml:17:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a principal is ignored
+  at resources.jobs.my_job.permissions[0]
+  in databricks.yml:9:11
+
+Set one of user_name, group_name or service_principal_name
+
+Warning: permission without a level is ignored
+  at resources.jobs.my_job.permissions[1]
+  in databricks.yml:10:11
+
+Set level
+
+Error: permission principal is required
+  at resources.secret_scopes.my_scope.permissions[0]
+  in databricks.yml:55:15
+
+Set one of user_name, group_name or service_principal_name
+
+Name: test-bundle
+Target: secret_scope_no_principal
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/secret_scope_no_principal
+
+Found 1 error and 3 warnings

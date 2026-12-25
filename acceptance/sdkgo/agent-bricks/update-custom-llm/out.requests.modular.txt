@@ -1,5 +1,3 @@
-
->>> print_requests.py --get //custom-llms
 {
   "method": "PATCH",
   "path": "/api/2.0/custom-llms/[UUID]",
@@ -45,6 +43,16 @@
       "name": "setup"
     },
     "update_mask": "*"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "instructions": "Answer briefly."
+    },
+    "update_mask": "instructions"
   }
 }
 {

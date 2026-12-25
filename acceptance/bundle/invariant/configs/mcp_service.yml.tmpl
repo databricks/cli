@@ -7,6 +7,9 @@ resources:
       parent: schemas/main.default
       mcp_service_id: test-mcp-service-$UNIQUE_NAME
       comment: test mcp service
+      config:
+        source_connection:
+          name: connections/main.default.mcp_conn_$UNIQUE_NAME
       grants:
         - principal: account users
           privileges:

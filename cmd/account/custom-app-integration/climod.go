@@ -6,12 +6,12 @@ package custom_app_integration
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"oauth/v1.CreateCustomOAuthAppIntegrationRequest": {Fields: map[string]*sdkgo.Field{
-			"account_id":             {Go: "AccountId", Pointer: true, Type: "string"},
 			"confidential":           {Go: "Confidential", Pointer: true, Type: "boolean"},
 			"name":                   {Go: "Name", Pointer: true, Type: "string"},
 			"redirect_urls":          {Go: "RedirectUrls", Type: "array", Items: "string"},
@@ -26,8 +26,6 @@ var climodMapping = sdkgo.Mapping{
 			"refresh_token_ttl_in_minutes":         {Go: "RefreshTokenTtlInMinutes", Pointer: true, Type: "integer"},
 		}},
 		"oauth/v1.UpdateCustomOAuthAppIntegrationRequest": {Fields: map[string]*sdkgo.Field{
-			"account_id":             {Go: "AccountId", Pointer: true, Type: "string"},
-			"integration_id":         {Go: "IntegrationId", Pointer: true, Type: "string"},
 			"redirect_urls":          {Go: "RedirectUrls", Type: "array", Items: "string"},
 			"scopes":                 {Go: "Scopes", Type: "array", Items: "string"},
 			"token_access_policy":    {Go: "TokenAccessPolicy", Pointer: true, Type: "object", Ref: "oauth/v1.TokenAccessPolicy"},

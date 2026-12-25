@@ -1,1 +1,0 @@
-Badness = "Job permission entries without a level or a principal are dropped silently, while a secret scope entry without a principal is an error. Expected validate to report each entry that is dropped, as it reports the secret scope one."

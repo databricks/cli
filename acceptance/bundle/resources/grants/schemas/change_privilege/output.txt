@@ -5,7 +5,7 @@ create schemas.grants_schema.grants
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan1.json
 
 >>> print_requests.py --get //permissions
 
@@ -17,12 +17,12 @@ Created schemas.grants_schema.grants
 Files: 3 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //permissions
+>>> print_requests.py //permissions > out.deploy1.requests.json
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> [CLI] grants get schema main.schema_grants_[UNIQUE_NAME]
+>>> [CLI] grants get schema main.schema_grants_[UNIQUE_NAME] | jq --sort-keys
 {
   "privilege_assignments": [
     {
@@ -35,7 +35,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
   ]
 }
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | normalize_uc_payload.py effective_predictive_optimization_flag enable_predictive_optimization metastore_id schema_id updated_at updated_by > out.plan2.json
 
 >>> print_requests.py --get //permissions
 {
@@ -57,9 +57,9 @@ Updated schemas.grants_schema.grants
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py //permissions
+>>> print_requests.py //permissions > out.deploy2.requests.json
 
->>> [CLI] grants get schema main.schema_grants_[UNIQUE_NAME]
+>>> [CLI] grants get schema main.schema_grants_[UNIQUE_NAME] | jq --sort-keys
 {
   "privilege_assignments": [
     {
@@ -83,4 +83,4 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> print_requests.py //permissions
+>>> print_requests.py //permissions > out.destroy.requests.json

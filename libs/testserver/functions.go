@@ -29,10 +29,10 @@ func (s *FakeWorkspace) FunctionsCreate(req Request) Response {
 	if s.routineOrModelExists(function.FullName) {
 		return registeredModelAlreadyExists(function.Name)
 	}
-	function.FunctionId = nextUUID()
+	function.FunctionId = s.nextUUID()
 	function.MetastoreId = TestMetastore.MetastoreId
 	function.Owner = s.CurrentUser().UserName
-	function.CreatedAt = nowMilli()
+	function.CreatedAt = s.nowMilli()
 	function.CreatedBy = s.CurrentUser().UserName
 	function.UpdatedAt = function.CreatedAt
 	function.UpdatedBy = s.CurrentUser().UserName
@@ -48,6 +48,62 @@ func (s *FakeWorkspace) routineOrModelExists(fullName string) bool {
 	_, isFunction := s.Functions[strings.ToLower(fullName)]
 	_, isModel := s.RegisteredModels[modelKey(fullName)]
 	return isFunction || isModel
+}
+
+// FunctionsGet returns the function whose full name matches name in any case. UC names a
+// missing function as it does a model, since both are routines.
+func (s *FakeWorkspace) FunctionsGet(name string) Response {
+	defer s.LockUnlock()()
+
+	function, ok := s.Functions[strings.ToLower(name)]
+	if !ok {
+		return registeredModelNotFound(name)
+	}
+	return Response{Body: function}
+}
+
+func (s *FakeWorkspace) FunctionsUpdate(req Request, name string) Response {
+	defer s.LockUnlock()()
+
+	key := strings.ToLower(name)
+	function, ok := s.Functions[key]
+	if !ok {
+		return registeredModelNotFound(name)
+	}
+
+	fields, errResponse := parseUpdateFields(req.Body)
+	if errResponse != nil {
+		return *errResponse
+	}
+	var updateRequest catalog.UpdateFunction
+	if err := json.Unmarshal(req.Body, &updateRequest); err != nil {
+		return Response{
+			Body:       fmt.Sprintf("internal error: %s", err),
+			StatusCode: http.StatusInternalServerError,
+		}
+	}
+
+	applyUpdatedFields(&function, updateRequest, fields)
+	function.UpdatedAt = s.nowMilli()
+	function.UpdatedBy = s.CurrentUser().UserName
+
+	s.Functions[key] = function
+	return Response{Body: function}
+}
+
+func (s *FakeWorkspace) FunctionsDelete(name string) Response {
+	defer s.LockUnlock()()
+
+	key := strings.ToLower(name)
+	function, ok := s.Functions[key]
+	if !ok {
+		return registeredModelNotFound(name)
+	}
+	delete(s.Functions, key)
+	// UC drops a function's grants with it, so a recreated function starts with none.
+	delete(s.Grants, grantsKey("function", function.FullName))
+	s.changeMetadata("function", function.FullName, "", false)
+	return Response{}
 }
 
 func (s *FakeWorkspace) FunctionsList(req Request) Response {

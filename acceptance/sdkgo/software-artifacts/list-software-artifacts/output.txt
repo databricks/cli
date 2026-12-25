@@ -1,0 +1,59 @@
+
+>>> [CLI] software-artifacts list-software-artifacts "schemas/main.default" --page-size 1 -o json
+[
+  {
+    "name": "software-artifacts/main.default.trainer",
+    "owner": "builders"
+  },
+  {
+    "name": "software-artifacts/main.default.worker",
+    "owner": "builders"
+  }
+]
+
+>>> [CLI] software-artifacts list-software-artifacts "schemas/main.default" --limit 1
+[
+  {
+    "name": "software-artifacts/main.default.trainer",
+    "owner": "builders"
+  }
+]
+
+>>> musterr [CLI] software-artifacts list-software-artifacts "schemas/main.default" --page-size 51
+Error: page_size must be from 0 to 50
+
+=== Recorded requests
+
+>>> print_requests.py --get //software-artifacts
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/software-artifacts",
+  "q": {
+    "page_size": "1",
+    "parent": "schemas/main.default"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/software-artifacts",
+  "q": {
+    "page_size": "1",
+    "page_token": "1",
+    "parent": "schemas/main.default"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/software-artifacts",
+  "q": {
+    "parent": "schemas/main.default"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/software-artifacts",
+  "q": {
+    "page_size": "51",
+    "parent": "schemas/main.default"
+  }
+}

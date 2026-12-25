@@ -6,7 +6,7 @@ Error: target dev has no auto-deploy trigger that you can view. Only a trigger's
 
 === The suggested command quotes the profile
 
->>> musterr env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_CONFIG_FILE=.databrickscfg [CLI] bundle deployment auto-deploy get -p my workspace
+>>> musterr env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_CONFIG_FILE=.databrickscfg [CLI] bundle deployment auto-deploy get -p 'my workspace'
 Error: target dev has no auto-deploy trigger that you can view. Only a trigger's creator and workspace admins can view it. To create one, run: databricks bundle deployment auto-deploy create -t dev -p 'my workspace'
 
 === The target's trigger

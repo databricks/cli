@@ -4,12 +4,12 @@ bundle:
 resources:
   apps:
     foo:
-      name: app-foo-$UNIQUE_NAME
-      source_code_path: ./app
+      name: app-$UNIQUE_NAME
+      source_code_path: ./app_foo
       lifecycle:
         started: true
     bar:
-      name: app-bar-$UNIQUE_NAME
-      source_code_path: ./app
+      name: bar-$UNIQUE_NAME
+      source_code_path: ./app_bar
       lifecycle:
         started: ${resources.apps.foo.lifecycle.started}

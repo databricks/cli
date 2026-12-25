@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '{presets, job: (.resources.jobs.j | {name, max_concurrent_runs})}'
 {
   "presets": {
     "artifacts_dynamic_version": false,

@@ -1,0 +1,14 @@
+$CLI external-metadata create-external-metadata orders POSTGRESQL TABLE > LOG.orders
+rm -f "$OUT_REQUESTS"
+
+trace $CLI external-lineage create-external-lineage-relationship --json '{
+  "source": {"external_metadata": {"name": "orders"}},
+  "target": {"table": {"name": "main.sales.orders"}},
+  "columns": [{"source": "id", "target": "order_id"}],
+  "properties": {"pipeline": "daily"}
+}'
+
+trace musterr $CLI external-lineage create-external-lineage-relationship --json "$EDGE"
+
+title "Recorded requests"
+trace print_requests.py --get //external-lineage

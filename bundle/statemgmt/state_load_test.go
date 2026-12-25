@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -50,6 +51,7 @@ func TestStateToBundleEmptyLocalResources(t *testing.T) {
 		"resources.dashboards.test_dashboard":                                   {ID: "1"},
 		"resources.genie_spaces.test_genie_space":                               {ID: "1"},
 		"resources.genie_agents.test_genie_agent":                               {ID: "1"},
+		"resources.zero_ops_agents.test_zero_ops_agent":                         {ID: "1"},
 		"resources.apps.test_app":                                               {ID: "app1"},
 		"resources.secret_scopes.test_secret_scope":                             {ID: "secret_scope1"},
 		"resources.sql_warehouses.test_sql_warehouse":                           {ID: "1"},
@@ -122,6 +124,9 @@ func TestStateToBundleEmptyLocalResources(t *testing.T) {
 
 	assert.Equal(t, "1", config.Resources.GenieAgents["test_genie_agent"].ID)
 	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.GenieAgents["test_genie_agent"].ModifiedStatus)
+
+	assert.Equal(t, "1", config.Resources.ZeroOpsAgents["test_zero_ops_agent"].ID)
+	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.ZeroOpsAgents["test_zero_ops_agent"].ModifiedStatus)
 
 	assert.Equal(t, "app1", config.Resources.Apps["test_app"].ID)
 	assert.Empty(t, config.Resources.Apps["test_app"].Name)
@@ -331,6 +336,13 @@ func TestStateToBundleEmptyRemoteResources(t *testing.T) {
 				"test_genie_agent": {
 					GenieAgentConfig: resources.GenieAgentConfig{
 						DisplayName: "test_genie_agent",
+					},
+				},
+			},
+			ZeroOpsAgents: map[string]*resources.ZeroOpsAgent{
+				"test_zero_ops_agent": {
+					ZeroOpsAgent: zeroops.ZeroOpsAgent{
+						DisplayName: "test_zero_ops_agent",
 					},
 				},
 			},
@@ -570,6 +582,9 @@ func TestStateToBundleEmptyRemoteResources(t *testing.T) {
 
 	assert.Empty(t, config.Resources.GenieAgents["test_genie_agent"].ID)
 	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.GenieAgents["test_genie_agent"].ModifiedStatus)
+
+	assert.Empty(t, config.Resources.ZeroOpsAgents["test_zero_ops_agent"].ID)
+	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.ZeroOpsAgents["test_zero_ops_agent"].ModifiedStatus)
 
 	assert.Empty(t, config.Resources.Apps["test_app"].Name)
 	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.Apps["test_app"].ModifiedStatus)
@@ -869,6 +884,18 @@ func TestStateToBundleModifiedResources(t *testing.T) {
 				"test_genie_agent_new": {
 					GenieAgentConfig: resources.GenieAgentConfig{
 						DisplayName: "test_genie_agent_new",
+					},
+				},
+			},
+			ZeroOpsAgents: map[string]*resources.ZeroOpsAgent{
+				"test_zero_ops_agent": {
+					ZeroOpsAgent: zeroops.ZeroOpsAgent{
+						DisplayName: "test_zero_ops_agent",
+					},
+				},
+				"test_zero_ops_agent_new": {
+					ZeroOpsAgent: zeroops.ZeroOpsAgent{
+						DisplayName: "test_zero_ops_agent_new",
 					},
 				},
 			},
@@ -1210,6 +1237,8 @@ func TestStateToBundleModifiedResources(t *testing.T) {
 		"resources.genie_spaces.test_genie_space_old":                       {ID: "2"},
 		"resources.genie_agents.test_genie_agent":                           {ID: "1"},
 		"resources.genie_agents.test_genie_agent_old":                       {ID: "2"},
+		"resources.zero_ops_agents.test_zero_ops_agent":                     {ID: "1"},
+		"resources.zero_ops_agents.test_zero_ops_agent_old":                 {ID: "2"},
 		"resources.apps.test_app":                                           {ID: "test_app"},
 		"resources.apps.test_app_old":                                       {ID: "test_app_old"},
 		"resources.secret_scopes.test_secret_scope":                         {ID: "test_secret_scope"},
@@ -1372,6 +1401,13 @@ func TestStateToBundleModifiedResources(t *testing.T) {
 	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.GenieAgents["test_genie_agent_old"].ModifiedStatus)
 	assert.Empty(t, config.Resources.GenieAgents["test_genie_agent_new"].ID)
 	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.GenieAgents["test_genie_agent_new"].ModifiedStatus)
+
+	assert.Equal(t, "1", config.Resources.ZeroOpsAgents["test_zero_ops_agent"].ID)
+	assert.Empty(t, config.Resources.ZeroOpsAgents["test_zero_ops_agent"].ModifiedStatus)
+	assert.Equal(t, "2", config.Resources.ZeroOpsAgents["test_zero_ops_agent_old"].ID)
+	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.ZeroOpsAgents["test_zero_ops_agent_old"].ModifiedStatus)
+	assert.Empty(t, config.Resources.ZeroOpsAgents["test_zero_ops_agent_new"].ID)
+	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.ZeroOpsAgents["test_zero_ops_agent_new"].ModifiedStatus)
 
 	assert.Equal(t, "test_app", config.Resources.Apps["test_app"].Name)
 	assert.Empty(t, config.Resources.Apps["test_app"].ModifiedStatus)

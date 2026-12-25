@@ -163,7 +163,8 @@ func isCutBody(err error) bool {
 // libs/httptransport.RetryReads to leave the retries to With, so a read that keeps failing is sent
 // MaxRetries+1 times, not that many times per attempt, and keeps With's longer schedule. A write's
 // fn ignores it and uses the caller's context, so that the reads the write makes along the way,
-// such as waiting for the resource, keep the transport's retries.
+// such as waiting for the resource, keep the transport's retries. A write that With repeats marks
+// that context with [WithWritesRetried], so that the transport does not also repeat its writes.
 func With[T any](ctx context.Context, check func(context.Context, error) bool, fn func(context.Context) (T, error)) (T, error) {
 	return WithPause(ctx, DefaultInterval, check, fn)
 }
@@ -186,6 +187,22 @@ func WithPause[T any](ctx context.Context, pause time.Duration, check func(conte
 
 type retriedByCallerKey struct{}
 
+type writesRetriedByCallerKey struct{}
+
+// WithWritesRetried returns ctx for a call whose writes the caller repeats with With, while its
+// reads, such as waiting for the result, are not repeated by the caller alone: the transport
+// leaves the writes to the caller and still retries the reads. See With.
+func WithWritesRetried(ctx context.Context) context.Context {
+	return context.WithValue(ctx, writesRetriedByCallerKey{}, true)
+}
+
+// WritesRetriedByCaller reports whether the caller repeats the writes made with ctx: ctx comes from
+// With or from WithWritesRetried.
+func WritesRetriedByCaller(ctx context.Context) bool {
+	v, _ := ctx.Value(writesRetriedByCallerKey{}).(bool)
+	return v || RetriedByCaller(ctx)
+}
+
 // RetriedByCaller reports whether ctx comes from With, whose caller retries the call itself.
 func RetriedByCaller(ctx context.Context) bool {
 	v, _ := ctx.Value(retriedByCallerKey{}).(bool)
@@ -196,10 +213,23 @@ func RetriedByCaller(ctx context.Context) bool {
 // that isMissing accepts counts as success on a retry, since the earlier attempt may have deleted
 // the target before its response was lost. On the first attempt that error is returned, since
 // nothing says the target was ever deleted.
-func Delete(ctx context.Context, isMissing func(error) bool, fn func() error) error {
+//
+// fn sends the delete with the context it is given, which [WithWritesRetried] marks: the transport
+// leaves the retries of the delete to Delete, and still retries the reads fn makes along the way,
+// such as checking that the target exists. Without them, a one-off failure on such a read would be
+// repeated by Delete, whose retry then takes a missing target for one the first attempt deleted.
+func Delete(ctx context.Context, isMissing func(error) bool, fn func(context.Context) error) error {
+	// A delete leaves the same result however often it is applied, so the transport errors of a
+	// read are worth repeating too, such as a response cut off after the backend applied it.
+	return DeleteWith(ctx, IsTransientRead, isMissing, fn)
+}
+
+// DeleteWith is Delete repeating the delete while check returns true for its error, for a target
+// that someone else may create again in the meantime, so that fewer failures are repeated.
+func DeleteWith(ctx context.Context, check func(context.Context, error) bool, isMissing func(error) bool, fn func(context.Context) error) error {
 	retried := false
-	_, err := With(ctx, IsTransient, func(context.Context) (struct{}, error) {
-		err := fn()
+	_, err := With(ctx, check, func(context.Context) (struct{}, error) {
+		err := fn(WithWritesRetried(ctx))
 		if retried && isMissing(err) {
 			return struct{}{}, nil
 		}

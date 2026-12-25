@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | gron.py --sort-arrays __embed__ > out.first-plan.txt
 
 >>> [CLI] bundle deploy -qq
 
@@ -9,7 +9,7 @@
   "creator": "[USERNAME]"
 }
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | gron.py --sort-arrays __embed__ > out.second-plan.txt
 
 >>> [CLI] bundle deploy -qq
 

@@ -6,15 +6,13 @@ package workspace_assignment
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"accessmanagement/v1.UpdateWorkspacePermissionAssignmentRequest": {Fields: map[string]*sdkgo.Field{
-			"account_id":   {Go: "AccountId", Pointer: true, Type: "string"},
-			"permissions":  {Go: "Permissions", Type: "array", Items: "string", Enum: "accessmanagement/v1.WorkspacePermission"},
-			"principal_id": {Go: "PrincipalId", Pointer: true, Type: "integer", Int64: true},
-			"workspace_id": {Go: "WorkspaceId", Pointer: true, Type: "integer", Int64: true},
+			"permissions": {Go: "Permissions", Type: "array", Items: "string", Enum: "accessmanagement/v1.WorkspacePermission"},
 		}},
 	},
 	Enums: map[string]*sdkgo.Enum{

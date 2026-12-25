@@ -324,7 +324,7 @@ func Destroy(ctx context.Context, b *bundle.Bundle) {
 		bundle.ApplyContext(ctx, b, lock.Release(lock.GoalDestroy))
 	}()
 
-	plan, err := b.DeploymentBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), nil)
+	plan, err := b.DeploymentBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), nil, nil)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return
@@ -363,7 +363,7 @@ func Destroy(ctx context.Context, b *bundle.Bundle) {
 		}
 
 		// History follows the opened state, not configuration.
-		if err := b.DeploymentBundle.StateDB.UpgradeToWrite(); err != nil {
+		if err := b.DeploymentBundle.StateDB.UpgradeToWrite(ctx); err != nil {
 			logdiag.LogError(ctx, err)
 			return
 		}

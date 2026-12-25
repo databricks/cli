@@ -576,7 +576,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				}
 			}
 			// The next deploy sets the field again, so the remote removal is lost. An inherited
-			// run_as key on a job or alert is the exception, checked below once we know whether a
+			// run_as key is the exception, checked below once we know whether a
 			// replacement run_as key was written.
 			if removesDefault {
 				if isInheritedRunAsPath(resourceKey, fieldPath) {
@@ -642,10 +642,10 @@ func removesThroughAlias(docs sourceDocs, blocks *blockResolver, destinations []
 }
 
 // isInheritedRunAsPath reports whether fieldPath is run_as or one of its keys on a resource type
-// that inherits bundle-level run_as (jobs and alerts; pipelines ignore remote run_as changes).
+// that inherits bundle-level run_as (pipelines ignore remote run_as changes).
 func isInheritedRunAsPath(resourceKey, fieldPath string) bool {
 	parts := strings.SplitN(resourceKey, ".", 3)
-	if len(parts) != 3 || parts[0] != "resources" || (parts[1] != "jobs" && parts[1] != "alerts") {
+	if len(parts) != 3 || parts[0] != "resources" || (parts[1] != "jobs" && parts[1] != "alerts" && parts[1] != "zero_ops_agents") {
 		return false
 	}
 	return fieldPath == runAsField || strings.HasPrefix(fieldPath, runAsField+".")

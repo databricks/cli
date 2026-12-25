@@ -1,1 +1,0 @@
-Badness = "A permission entry with several principals keeps only user_name and silently drops service_principal_name and group_name. Expected either a validation error for an entry with more than one principal, or a permission for each of them."

@@ -1,0 +1,54 @@
+
+=== with --no-wait, the command starts the operation and gets it once, still running
+
+>>> [CLI] account private-network-gateways create-private-network-gateway accounts/abc-123/network-connectivity-configs/ncc-nowait Gateway ALL_TRAFFIC --no-wait
+{
+  "done": false,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.networking.v1.PrivateNetworkGatewayOperationMetadata"
+  },
+  "name": "accounts/abc-123/network-connectivity-configs/ncc-nowait/private-network-gateways/gw-1/operations/op-1"
+}
+
+=== without --no-wait, the command waits for the operation and prints the gateway
+
+>>> [CLI] account private-network-gateways create-private-network-gateway accounts/abc-123/network-connectivity-configs/ncc-wait Gateway ALL_TRAFFIC
+{
+  "display_name": "Gateway",
+  "name": "accounts/abc-123/network-connectivity-configs/ncc-wait/private-network-gateways/gw-1",
+  "traffic_mode": "ALL_TRAFFIC"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/networking/v1/accounts/abc-123/network-connectivity-configs/ncc-nowait/private-network-gateways",
+  "q": {
+    "request_id": "[UUID][0]"
+  },
+  "body": {
+    "display_name": "Gateway",
+    "traffic_mode": "ALL_TRAFFIC"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/networking/v1/accounts/abc-123/network-connectivity-configs/ncc-nowait/private-network-gateways/gw-1/operations/op-1"
+}
+{
+  "method": "POST",
+  "path": "/api/networking/v1/accounts/abc-123/network-connectivity-configs/ncc-wait/private-network-gateways",
+  "q": {
+    "request_id": "[UUID][1]"
+  },
+  "body": {
+    "display_name": "Gateway",
+    "traffic_mode": "ALL_TRAFFIC"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/networking/v1/accounts/abc-123/network-connectivity-configs/ncc-wait/private-network-gateways/gw-1/operations/op-2"
+}

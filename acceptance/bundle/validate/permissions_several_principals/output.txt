@@ -1,0 +1,51 @@
+
+=== resource entry
+
+>>> [CLI] bundle validate -o json -t resource | gron.py | grep permissions
+Warning: permission names more than one principal
+  at resources.jobs.my_job.permissions[0]
+  in databricks.yml:9:11
+
+Only user_name is used; service_principal_name, group_name ignored. Use one entry per principal.
+
+json.resources.jobs.my_job.permissions[0].level = "CAN_VIEW";
+json.resources.jobs.my_job.permissions[0].user_name = "other@databricks.com";
+json.resources.jobs.my_job.permissions[1].level = "IS_OWNER";
+json.resources.jobs.my_job.permissions[1].user_name = "[USERNAME]";
+
+=== top-level entry
+
+>>> [CLI] bundle validate -o json -t top_level | gron.py | grep permissions
+Warning: permission names more than one principal
+  at resources.jobs.my_job.permissions[0]
+  in databricks.yml:9:11
+
+Only user_name is used; service_principal_name, group_name ignored. Use one entry per principal.
+
+Warning: permission names more than one principal
+  at permissions[0]
+  in databricks.yml:18:9
+
+Resource permissions use only one of them. Use one entry per principal.
+
+Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
+If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
+
+Consider using a adding a top-level permissions section such as the following:
+
+  permissions:
+    - user_name: [USERNAME]
+      level: CAN_MANAGE
+
+See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  in databricks.yml:18:7
+
+json.permissions[0].group_name = "top-group";
+json.permissions[0].level = "CAN_VIEW";
+json.permissions[0].service_principal_name = "[UUID]";
+json.resources.jobs.my_job.permissions[0].level = "CAN_VIEW";
+json.resources.jobs.my_job.permissions[0].user_name = "other@databricks.com";
+json.resources.jobs.my_job.permissions[1].level = "CAN_VIEW";
+json.resources.jobs.my_job.permissions[1].service_principal_name = "[UUID]";
+json.resources.jobs.my_job.permissions[2].level = "IS_OWNER";
+json.resources.jobs.my_job.permissions[2].user_name = "[USERNAME]";

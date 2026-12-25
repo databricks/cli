@@ -1,6 +1,0 @@
-
->>> [CLI] account groups-v2 create --json {"account_id": "other-456", "displayName": "group"}
-{
-  "displayName": "group",
-  "id": "1234"
-}

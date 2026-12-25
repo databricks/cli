@@ -1,1 +1,0 @@
-* Support the modular Go SDK (`github.com/databricks/sdk-go`) in the `consumer-listings` and `provider-listings` commands with `DATABRICKS_CLI_GO_SDK=modular` (experimental). Unset or `legacy`, they keep the classic SDK and their output. ([#8850](https://github.com/databricks/cli/pull/8850), [#8955](https://github.com/databricks/cli/pull/8955))

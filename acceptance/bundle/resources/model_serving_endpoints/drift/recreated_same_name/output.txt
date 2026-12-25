@@ -9,7 +9,7 @@ Created model_serving_endpoints.my_endpoint.permissions
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] serving-endpoints get mse-endpoint-[UNIQUE_NAME]
+>>> [CLI] serving-endpoints get "mse-endpoint-[UNIQUE_NAME]" | jq '{name, creator}'
 {
   "name": "mse-endpoint-[UNIQUE_NAME]",
   "creator": "[USERNAME]"
@@ -17,15 +17,15 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Delete and recreate remotely with the same name
 
->>> [CLI] serving-endpoints delete mse-endpoint-[UNIQUE_NAME]
+>>> [CLI] serving-endpoints delete "mse-endpoint-[UNIQUE_NAME]"
 
->>> [CLI] serving-endpoints create mse-endpoint-[UNIQUE_NAME] --no-wait
+>>> [CLI] serving-endpoints create "mse-endpoint-[UNIQUE_NAME]" --no-wait | jq '{name, creator}'
 {
   "name": "mse-endpoint-[UNIQUE_NAME]",
   "creator": "[USERNAME]"
 }
 
->>> [CLI] serving-endpoints get mse-endpoint-[UNIQUE_NAME]
+>>> [CLI] serving-endpoints get "mse-endpoint-[UNIQUE_NAME]" | jq '{name, creator}'
 {
   "name": "mse-endpoint-[UNIQUE_NAME]",
   "creator": "[USERNAME]"
@@ -46,7 +46,7 @@ Updated model_serving_endpoints.my_endpoint.permissions
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> [CLI] serving-endpoints get mse-endpoint-[UNIQUE_NAME]
+>>> [CLI] serving-endpoints get "mse-endpoint-[UNIQUE_NAME]" | jq '{name, creator}'
 {
   "name": "mse-endpoint-[UNIQUE_NAME]",
   "creator": "[USERNAME]"

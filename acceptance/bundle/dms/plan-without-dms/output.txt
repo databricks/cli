@@ -1,7 +1,7 @@
 
 === Generate and save plan WITHOUT DMS recording
 
->>> jq {features}
+>>> jq '{features}' < tmp.plan.json
 {
   "features": null
 }

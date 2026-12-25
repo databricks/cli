@@ -1,1 +1,0 @@
-* `cluster-policies create`, `get` and `list` on the modular Go SDK (`DATABRICKS_CLI_GO_SDK=modular`) now fail with `received HTML response instead of JSON` when a 2xx response body is HTML, whatever its `Content-Type`, as they do on the legacy SDK. ([#9017](https://github.com/databricks/cli/pull/9017), [#9001](https://github.com/databricks/cli/pull/9001))

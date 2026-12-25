@@ -40,4 +40,4 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle
+>>> [CLI] bundle > /dev/null

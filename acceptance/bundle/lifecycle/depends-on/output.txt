@@ -1,7 +1,7 @@
 
 === Plan records the edges
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan | map_values(.depends_on)'
 {
   "resources.jobs.a_job": [
     {
@@ -52,7 +52,7 @@ Created schemas.z_schema.grants
 Files: 1 uploaded, 0 deleted
 Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //jobs //pipelines //unity-catalog
+>>> print_requests.py //jobs //pipelines //unity-catalog | jq -r '.method + " " + .path + " " + (.body.name // "")' | tail -n 1
 POST /api/2.2/jobs/create a_job
 
 === Destroy deletes dependents first

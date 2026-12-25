@@ -7,7 +7,7 @@ Created alerts.myalert.permissions
 Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] alerts-v2 get-alert [ALERT_ID]
+>>> [CLI] alerts-v2 get-alert [ALERT_ID] | jq '{display_name, lifecycle_state, custom_summary, evaluation, query_text, schedule, warehouse_id}'
 {
   "display_name": "My alert",
   "lifecycle_state": "ACTIVE",
@@ -40,7 +40,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === assert that permissions are applied
 
->>> [CLI] permissions get alertsv2 [ALERT_ID]
+>>> [CLI] permissions get alertsv2 [ALERT_ID] | jq ".access_control_list.[]" -c | grep 'deco-test-user@databricks.com' | jq '{user_name, all_permissions}'
 {
   "user_name": "deco-test-user@databricks.com",
   "all_permissions": [

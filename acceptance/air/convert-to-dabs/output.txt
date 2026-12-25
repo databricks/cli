@@ -1,7 +1,7 @@
 
 === code_source outside the bundle directory: the error suggests the code directory's parent as --output-dir
 
->>> [CLI] air convert-to-dabs workloads/eval.yaml
+>>> musterr [CLI] air convert-to-dabs workloads/eval.yaml
 Error: code_source root_path "../src" ([TEST_TMP_DIR]/src) is not inside the bundle directory "workloads", and convert-to-dabs can package only code inside the bundle directory; pass --output-dir [TEST_TMP_DIR] to write the bundle to the code directory's parent, or move the code inside the bundle directory
 
 === convert an AIR run YAML into a DABs bundle (in place, next to the source)
@@ -95,12 +95,12 @@ Validation OK!
 
 === re-converting refuses to clobber the generated bundle
 
->>> [CLI] air convert-to-dabs train.yaml
+>>> musterr [CLI] air convert-to-dabs train.yaml
 Error: databricks.yml, generated_artifacts/training_config.yaml, generated_artifacts/command.sh already exist in .; pass --force to overwrite or remove them
 
 === removing only the bundle root leaves sidecar conflicts
 
->>> [CLI] air convert-to-dabs train.yaml
+>>> musterr [CLI] air convert-to-dabs train.yaml
 Error: generated_artifacts/training_config.yaml, generated_artifacts/command.sh already exist in .; pass --force to overwrite or remove them
 
 === --force overwrites it
@@ -189,7 +189,7 @@ resources:
 
 === the current SDK recognizes B300 so bundle validation is clean
 
->>> [CLI] bundle validate
+>>> withdir generated-b300 [CLI] bundle validate
 Name: b300-smoke-test
 Target: dev
 Workspace:
@@ -200,7 +200,7 @@ Validation OK!
 
 === --force does not replace a different workload's bundle
 
->>> [CLI] air convert-to-dabs databricks-ai.yaml --force
+>>> musterr [CLI] air convert-to-dabs databricks-ai.yaml --force
 Error: databricks.yml in . belongs to bundle "torchrun-a10-smoke-test", not to this workload's bundle "databricks-ai-v5-smoke-test"; pass --output-dir with another directory that contains the code directory
 
 === databricks_ai versions use a base environment
@@ -228,12 +228,12 @@ job and its uploaded files with:
 Note: the YAML does not set max_retries, so the job uses the `air run` default
 (max_retries: 3, retry_on_timeout: true). Edit databricks.yml to change it.
 
->>> grep -E environment_version|base_environment generated-databricks-ai/databricks.yml
+>>> grep -E 'environment_version|base_environment' generated-databricks-ai/databricks.yml
             base_environment: workspace-base-environments/databricks_ai_v5
 
 === the Databricks AI bundle validates
 
->>> [CLI] bundle validate
+>>> withdir generated-databricks-ai [CLI] bundle validate
 Name: databricks-ai-v5-smoke-test
 Target: dev
 Workspace:
@@ -325,7 +325,7 @@ resources:
 
 === bundle deploy resolves the usage policy; jobs/create carries the env vars, the policy id, the pool and the concurrency limit
 
->>> print_requests.py //jobs/create
+>>> print_requests.py //jobs/create | jq '.body | {max_concurrent_runs, budget_policy_id, environment_variables, environment_variables_key: .tasks[0].environment_variables_key, compute: .tasks[0].ai_runtime_task.deployments[0].compute}'
 {
   "max_concurrent_runs": 1000,
   "budget_policy_id": "[USAGE_POLICY_ID]",
@@ -351,5 +351,5 @@ resources:
 
 === a parent that already holds a bundle is not suggested: converting there would replace it
 
->>> [CLI] air convert-to-dabs workloads/eval.yaml
+>>> musterr [CLI] air convert-to-dabs workloads/eval.yaml
 Error: code_source root_path "../src" ([TEST_TMP_DIR]/src) is not inside the bundle directory "workloads", and convert-to-dabs can package only code inside the bundle directory; [TEST_TMP_DIR] already holds a bundle (databricks.yml), and converting there would replace it; pass --output-dir with another directory that contains the code directory, or move the code inside the bundle directory

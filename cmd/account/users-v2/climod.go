@@ -6,8 +6,9 @@ package users_v2
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"scim/v1.AccountComplexValue": {Fields: map[string]*sdkgo.Field{
@@ -27,7 +28,6 @@ var climodMapping = sdkgo.Mapping{
 			"value": {Go: "Value", Type: "any"},
 		}},
 		"scim/v1.CreateAccountUserRequest": {Fields: map[string]*sdkgo.Field{
-			"account_id":  {Go: "AccountId", Pointer: true, Type: "string"},
 			"active":      {Go: "Active", Pointer: true, Type: "boolean"},
 			"displayName": {Go: "DisplayName", Pointer: true, Type: "string"},
 			"emails":      {Go: "Emails", Type: "array", Items: "object", Ref: "scim/v1.AccountComplexValue"},
@@ -39,17 +39,13 @@ var climodMapping = sdkgo.Mapping{
 		}},
 		"scim/v1.PatchAccountUserRequest": {Fields: map[string]*sdkgo.Field{
 			"Operations": {Go: "Operations", Type: "array", Items: "object", Ref: "scim/v1.AccountPatch"},
-			"account_id": {Go: "AccountId", Pointer: true, Type: "string"},
-			"id":         {Go: "Id", Pointer: true, Type: "string"},
 			"schemas":    {Go: "Schemas", Type: "array", Items: "string", Enum: "scim/v1.AccountPatchSchema_PatchSchema"},
 		}},
 		"scim/v1.UpdateAccountUserRequest": {Fields: map[string]*sdkgo.Field{
-			"account_id":  {Go: "AccountId", Pointer: true, Type: "string"},
 			"active":      {Go: "Active", Pointer: true, Type: "boolean"},
 			"displayName": {Go: "DisplayName", Pointer: true, Type: "string"},
 			"emails":      {Go: "Emails", Type: "array", Items: "object", Ref: "scim/v1.AccountComplexValue"},
 			"externalId":  {Go: "ExternalId", Pointer: true, Type: "string"},
-			"id":          {Go: "Id", Pointer: true, Type: "string"},
 			"name":        {Go: "Name", Pointer: true, Type: "object", Ref: "scim/v1.AccountName"},
 			"roles":       {Go: "Roles", Type: "array", Items: "object", Ref: "scim/v1.AccountComplexValue"},
 			"userName":    {Go: "UserName", Pointer: true, Type: "string"},

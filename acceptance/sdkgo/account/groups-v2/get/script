@@ -1,4 +1,8 @@
-trace $CLI account groups-v2 get 1234
+GROUP_ID=$($CLI account groups-v2 create --json '{"displayName": "analysts", "externalId": "ext-1", "members": [{"value": "100", "display": "member", "$ref": "Users/100"}], "roles": [{"value": "account_admin", "primary": true}], "meta": {"resourceType": "Group"}}' | jq -r .id)
+add_repl "$GROUP_ID" GROUP_ID
+rm -f "$OUT_REQUESTS"
+
+trace $CLI account groups-v2 get $GROUP_ID
 
 title "Recorded requests"
 trace print_requests.py --get //accounts/

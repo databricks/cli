@@ -1,0 +1,66 @@
+
+=== create with fields that the classic request lacks in --json
+
+>>> [CLI] account metastores create --json '{"account_id": "other-456", "metastore_info": {"name": "metastore", "region": "us-west-2", "metastore_id": "metastore-9", "created_at": 1600000000000}}'
+Warning: unknown field: account_id
+  in (inline):1:3
+
+Warning: unknown field: metastore_id
+  at metastore_info
+  in (inline):1:93
+
+Warning: unknown field: created_at
+  at metastore_info
+  in (inline):1:124
+
+{
+  "metastore_info": {
+    "metastore_id": "metastore-1",
+    "name": "metastore"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/metastores",
+  "body": {
+    "metastore_info": {
+      "name": "metastore",
+      "region": "us-west-2"
+    }
+  }
+}
+
+=== update with fields that the classic request lacks in --json
+
+>>> [CLI] account metastores update metastore-1 --json '{"metastore_id": "other", "metastore_info": {"name": "renamed", "owner": "admins"}}'
+Warning: unknown field: metastore_id
+  in (inline):1:3
+
+Warning: unknown field: name
+  at metastore_info
+  in (inline):1:47
+
+{
+  "metastore_info": {
+    "metastore_id": "metastore-1",
+    "name": "metastore",
+    "owner": "admins"
+  }
+}
+
+=== Recorded update requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1",
+  "body": {
+    "metastore_info": {
+      "owner": "admins"
+    }
+  }
+}

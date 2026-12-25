@@ -31,6 +31,14 @@ resources:
             timezone_id: UTC
           pause_status: PAUSED
 
+  zero_ops_agents:
+    monitor:
+      display_name: monitor
+      run_as:
+        user_name: ${workspace.current_user.userName}
+      automatic_maintenance:
+        mode: NO_AUTOMATIC_MAINTENANCE
+
 targets:
   no_preset:
     default: true
