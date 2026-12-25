@@ -19,6 +19,9 @@ func IsOutputTTY(w io.Writer) bool {
 
 // isTTY detects if the given reader or writer is a terminal.
 func isTTY(v any) bool {
+	if w, ok := v.(io.Writer); ok {
+		v = unwrapWriter(w)
+	}
 	// Check if it's a fakeTTY first.
 	if _, ok := v.(*fakeTTY); ok {
 		return true
