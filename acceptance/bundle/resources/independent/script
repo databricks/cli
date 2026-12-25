@@ -1,1 +1,2 @@
+create_schema main myschema
 $CLI bundle deploy

@@ -39,6 +39,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
+create_main_default
 for v in $(volumes); do
   $CLI volumes create "${CATALOG_NAME}" "${SCHEMA_NAME}" "$v" MANAGED >>LOG.setup
 done

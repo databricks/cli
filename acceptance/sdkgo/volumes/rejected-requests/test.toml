@@ -1,0 +1,3 @@
+Cloud = true
+# The case checks the errors the CLI prints, not the requests it sends.
+RecordRequests = false

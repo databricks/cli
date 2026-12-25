@@ -94,7 +94,7 @@ var testConfig map[string]any = map[string]any{
 
 	"volumes": &resources.Volume{
 		CatalogName: "main",
-		SchemaName:  "myschema",
+		SchemaName:  "myvolumeschema",
 		Name:        "myvolume",
 		Comment:     "Test volume",
 	},
@@ -472,6 +472,17 @@ var testDeps = map[string]prepareWorkspace{
 		}
 
 		return testConfig["vector_search_indexes"], nil
+	},
+
+	// UC creates a volume only in a schema that exists. The volume has a schema of its own, since
+	// the schemas case creates and deletes main.myschema.
+	"volumes": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		_, err := client.Schemas.Create(ctx, catalog.CreateSchema{CatalogName: "main", Name: "myvolumeschema"})
+		if err != nil {
+			return nil, err
+		}
+
+		return testConfig["volumes"], nil
 	},
 
 	"job_runs": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {

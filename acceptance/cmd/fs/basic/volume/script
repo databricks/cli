@@ -5,6 +5,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
+create_main_default
 $CLI volumes create main default "${VOLUME_NAME}" MANAGED > LOG.volume
 
 fs_basic dbfs:/Volumes/main/default/${VOLUME_NAME}

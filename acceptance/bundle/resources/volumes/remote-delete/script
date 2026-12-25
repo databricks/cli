@@ -1,3 +1,4 @@
+create_schema mycatalog myschema
 trace $CLI bundle deploy
 trace $CLI volumes delete mycatalog.myschema.myname
 trace $CLI bundle plan

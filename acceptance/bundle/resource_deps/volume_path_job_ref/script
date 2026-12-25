@@ -1,4 +1,6 @@
 envsubst < databricks.yml.tmpl > databricks.yml
+# The volume's schema is named after the job's creator.
+create_schema main "$CURRENT_USER_NAME"
 mkdir -p .databricks
 trace $CLI bundle validate -o json | nostamp | jq '.resources.jobs, .resources.volumes'
 

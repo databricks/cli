@@ -681,9 +681,13 @@ func TestWorkspaceListFileReturnsTheFile(t *testing.T) {
 	assert.Equal(t, "FILE", resp.Objects[0]["object_type"])
 }
 
+// createVolume creates managed volume main.default.<name>, with its schema, and returns its path.
 func createVolume(t *testing.T, baseURL, name string) string {
 	t.Helper()
-	code, body := doRequest(t, http.MethodPost, baseURL+"/api/2.1/unity-catalog/volumes",
+	code, body := doRequest(t, http.MethodPost, baseURL+"/api/2.1/unity-catalog/schemas",
+		`{"catalog_name":"main","name":"default"}`)
+	require.Equal(t, 200, code, body)
+	code, body = doRequest(t, http.MethodPost, baseURL+"/api/2.1/unity-catalog/volumes",
 		`{"catalog_name":"main","schema_name":"default","name":"`+name+`","volume_type":"MANAGED"}`)
 	require.Equal(t, 200, code, body)
 	return "/Volumes/main/default/" + name

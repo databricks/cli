@@ -1,3 +1,4 @@
+create_main_default
 $CLI volumes create main default docs MANAGED > LOG.volume
 $CLI fs cp invoice.txt dbfs:/Volumes/main/default/docs/invoice.txt
 rm -f "$OUT_REQUESTS"

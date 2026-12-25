@@ -1,3 +1,4 @@
+create_main_default
 title "Unknown fields"
 trace $CLI volumes create --json '{"catalog_name":"main","schema_name":"default",
     "name":"files","volume_type":"MANAGED","unknown":"ignored"}'

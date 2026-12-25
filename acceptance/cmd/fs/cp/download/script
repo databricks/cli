@@ -1,5 +1,6 @@
 VOLUME="fs-cp-download-${UNIQUE_NAME}"
 DIR="dbfs:/Volumes/main/default/${VOLUME}"
+create_main_default
 $CLI volumes create main default "${VOLUME}" MANAGED > LOG.volume
 
 # The request listings below leave out a range sent again from the byte a broken

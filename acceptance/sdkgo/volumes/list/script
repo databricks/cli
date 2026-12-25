@@ -1,3 +1,4 @@
+create_main_default
 title "No results"
 trace $CLI volumes list main default
 trace $CLI volumes list main default -o json

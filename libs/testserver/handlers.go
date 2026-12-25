@@ -1523,7 +1523,10 @@ func AddDefaultHandlers(server *Server) {
 	// Volumes: looked up case-insensitively, see volumeKey.
 
 	server.Handle("GET", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {
-		return MapGetUC(req.Workspace, req.Workspace.Volumes, volumeKey(req.Vars["full_name"]), "Volume", "RESOURCE_DOES_NOT_EXIST")
+		if errResponse := malformedVolumeName("GetVolume", req.Vars["full_name"]); errResponse != nil {
+			return *errResponse
+		}
+		return req.Workspace.VolumesGet(volumeKey(req.Vars["full_name"]))
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/volumes", func(req Request) any {
@@ -1535,10 +1538,16 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("PATCH", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {
+		if errResponse := malformedVolumeName("UpdateVolume", req.Vars["full_name"]); errResponse != nil {
+			return *errResponse
+		}
 		return req.Workspace.VolumesUpdate(req, volumeKey(req.Vars["full_name"]))
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {
+		if errResponse := malformedVolumeName("DeleteVolume", req.Vars["full_name"]); errResponse != nil {
+			return *errResponse
+		}
 		return req.Workspace.VolumesDelete(volumeKey(req.Vars["full_name"]))
 	})
 

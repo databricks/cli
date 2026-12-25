@@ -1,3 +1,4 @@
+create_schema mycatalog myschema
 $CLI bundle plan -o json | nostamp > out.plan_create.json
 trace $CLI bundle deploy
 

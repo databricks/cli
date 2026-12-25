@@ -1,5 +1,6 @@
 VOLUME="fs-cp-endpoints-${UNIQUE_NAME}"
 DIR="dbfs:/Volumes/main/default/${VOLUME}"
+create_main_default
 $CLI volumes create main default "${VOLUME}" MANAGED > LOG.volume
 
 # 60 MiB is over the 50 MiB at which the upload engine switches to multipart.

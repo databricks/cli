@@ -1,3 +1,4 @@
+create_schema c s
 $CLI volumes create c s new MANAGED > LOG.create
 rm -f "$OUT_REQUESTS"
 

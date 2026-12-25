@@ -147,10 +147,18 @@ func TestUnityCatalogListsPage(t *testing.T) {
 		{
 			name: "volumes",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient, name string) error {
+				if name == "c" {
+					if _, err := w.Schemas.Create(ctx, catalog.CreateSchema{Name: "default", CatalogName: "main"}); err != nil {
+						return err
+					}
+				}
 				_, err := w.Volumes.Create(ctx, catalog.CreateVolumeRequestContent{Name: name, CatalogName: "main", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged})
 				return err
 			},
 			createOutside: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				if _, err := w.Schemas.Create(ctx, catalog.CreateSchema{Name: "other", CatalogName: "main"}); err != nil {
+					return err
+				}
 				_, err := w.Volumes.Create(ctx, catalog.CreateVolumeRequestContent{Name: "x", CatalogName: "main", SchemaName: "other", VolumeType: catalog.VolumeTypeManaged})
 				return err
 			},
@@ -424,7 +432,9 @@ func TestConnectionsOfOneNameInTwoSchemas(t *testing.T) {
 
 func TestUnityCatalogListsMatchParentsCaseInsensitively(t *testing.T) {
 	w := newUCWorkspace(t)
-	_, err := w.Volumes.Create(t.Context(), catalog.CreateVolumeRequestContent{Name: "v", CatalogName: "main", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged})
+	_, err := w.Schemas.Create(t.Context(), catalog.CreateSchema{Name: "default", CatalogName: "main"})
+	require.NoError(t, err)
+	_, err = w.Volumes.Create(t.Context(), catalog.CreateVolumeRequestContent{Name: "v", CatalogName: "main", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged})
 	require.NoError(t, err)
 
 	volumes, err := w.Volumes.ListAll(t.Context(), catalog.ListVolumesRequest{CatalogName: "MAIN", SchemaName: "Default"})
@@ -452,9 +462,8 @@ func TestUnityCatalogCascadesMatchParentsCaseInsensitively(t *testing.T) {
 	assert.Equal(t, "renamed.default.v", volumes[0].FullName)
 
 	require.NoError(t, w.Schemas.Delete(ctx, catalog.DeleteSchemaRequest{FullName: "renamed.default", Force: true}))
-	volumes, err = w.Volumes.ListAll(ctx, catalog.ListVolumesRequest{CatalogName: "renamed", SchemaName: "default"})
-	require.NoError(t, err)
-	assert.Empty(t, volumes)
+	_, err = w.Volumes.Read(ctx, catalog.ReadVolumeRequest{Name: "renamed.default.v"})
+	assert.ErrorIs(t, err, apierr.ErrNotFound)
 }
 
 func TestSchemaChildrenAndTheirParentsUseWorkspaceMetastore(t *testing.T) {

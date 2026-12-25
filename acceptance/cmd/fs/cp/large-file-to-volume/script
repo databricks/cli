@@ -5,6 +5,7 @@ cleanup() {
   $CLI volumes delete "main.default.${VOLUME}" >>LOG.cleanup 2>&1 || true
 }
 trap cleanup EXIT
+create_main_default
 $CLI volumes create main default "${VOLUME}" MANAGED > LOG.volume
 
 # 60 MiB is over the 50 MiB at which the default upload switches to multipart.

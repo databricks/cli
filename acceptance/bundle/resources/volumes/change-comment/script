@@ -1,3 +1,5 @@
+create_schema main myschema
+rm -f "$OUT_REQUESTS"
 title "Initial summary for resource, before the deployment"
 trace $CLI bundle summary -o json | jq .resources.volumes.volume1
 

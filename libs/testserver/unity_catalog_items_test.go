@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/files"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -127,6 +128,150 @@ func TestUnityCatalogItemsMissing(t *testing.T) {
 			assert.Equal(t, tt.wantMessage, apiErr.Message)
 		})
 	}
+}
+
+// TestVolumesRejectMalformedNames calls each volume route that takes a full name on a name of
+// fewer than three parts or with an empty part, which UC rejects before it looks the volume up,
+// creates a volume without a name, and creates and renames one to a name that would leave such a
+// full name.
+func TestVolumesRejectMalformedNames(t *testing.T) {
+	const invalid = " is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters."
+	tests := []struct {
+		name        string
+		call        func(ctx context.Context, w *databricks.WorkspaceClient) error
+		wantMessage string
+	}{
+		{
+			name: "read with one part",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Volumes.Read(ctx, catalog.ReadVolumeRequest{Name: "invalid"})
+				return err
+			},
+			wantMessage: "Invalid input: RPC GetVolume Field managedcatalog.volume.GetVolume.full_name_arg: name" + invalid,
+		},
+		{
+			name: "read with two parts",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Volumes.Read(ctx, catalog.ReadVolumeRequest{Name: "main.default"})
+				return err
+			},
+			wantMessage: `Invalid input: RPC GetVolume Field managedcatalog.volume.GetVolume.full_name_arg: name "main.default"` + invalid,
+		},
+		{
+			name: "update with one part",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Volumes.Update(ctx, catalog.UpdateVolumeRequestContent{Name: "invalid", Comment: "c"})
+				return err
+			},
+			wantMessage: "Invalid input: RPC UpdateVolume Field managedcatalog.volume.UpdateVolume.full_name_arg: name" + invalid,
+		},
+		{
+			name: "delete with two parts",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				return w.Volumes.Delete(ctx, catalog.DeleteVolumeRequest{Name: "main.default"})
+			},
+			wantMessage: `Invalid input: RPC DeleteVolume Field managedcatalog.volume.DeleteVolume.full_name_arg: name "main.default"` + invalid,
+		},
+		{
+			name: "delete with an empty part",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				return w.Volumes.Delete(ctx, catalog.DeleteVolumeRequest{Name: "main..files"})
+			},
+			wantMessage: `Invalid input: RPC DeleteVolume Field managedcatalog.volume.DeleteVolume.full_name_arg: name "main..files"` + invalid,
+		},
+		{
+			name: "create without a name",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Volumes.Create(ctx, catalog.CreateVolumeRequestContent{CatalogName: "main", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged})
+				return err
+			},
+			wantMessage: `Invalid input: RPC CreateVolume Field managedcatalog.volume.VolumeInfo.name: name ""` + invalid,
+		},
+		{
+			name: "create with a name that starts with a dot",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Volumes.Create(ctx, catalog.CreateVolumeRequestContent{Name: ".files", CatalogName: "main", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged})
+				return err
+			},
+			wantMessage: `Invalid input: RPC CreateVolume Field managedcatalog.volume.VolumeInfo.name: name ".files"` + invalid,
+		},
+		{
+			name: "rename to a name that starts with a dot",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				if _, err := w.Schemas.Create(ctx, catalog.CreateSchema{Name: "default", CatalogName: "main"}); err != nil {
+					return err
+				}
+				if _, err := w.Volumes.Create(ctx, catalog.CreateVolumeRequestContent{Name: "files", CatalogName: "main", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged}); err != nil {
+					return err
+				}
+				_, err := w.Volumes.Update(ctx, catalog.UpdateVolumeRequestContent{Name: "main.default.files", NewName: ".files"})
+				return err
+			},
+			wantMessage: `Invalid input: RPC UpdateVolume Field managedcatalog.volume.UpdateVolume.new_name: name ".files"` + invalid,
+		},
+		{
+			// UC validates the request before it looks the volume up.
+			name: "rename a missing volume to a name that starts with a dot",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Volumes.Update(ctx, catalog.UpdateVolumeRequestContent{Name: "main.default.missing", NewName: ".files"})
+				return err
+			},
+			wantMessage: `Invalid input: RPC UpdateVolume Field managedcatalog.volume.UpdateVolume.new_name: name ".files"` + invalid,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.call(t.Context(), newUCWorkspace(t))
+			apiErr, ok := errors.AsType[*apierr.APIError](err)
+			require.True(t, ok, err)
+			assert.Equal(t, 400, apiErr.StatusCode)
+			assert.Equal(t, "INVALID_PARAMETER_VALUE", apiErr.ErrorCode)
+			assert.Equal(t, tt.wantMessage, apiErr.Message)
+		})
+	}
+}
+
+// TestVolumesNeedTheirSchema checks that a create, list, read, update or delete in a schema that
+// doesn't exist is UC's 404, and that the failed create stores neither the volume nor its path.
+func TestVolumesNeedTheirSchema(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	create := catalog.CreateVolumeRequestContent{Name: "v", CatalogName: "main", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged}
+	list := catalog.ListVolumesRequest{CatalogName: "main", SchemaName: "default"}
+
+	_, err := w.Volumes.Create(ctx, create)
+	assertSchemaDoesNotExist(t, err, "main.default")
+	_, err = w.Volumes.ListAll(ctx, list)
+	assertSchemaDoesNotExist(t, err, "main.default")
+	// UC looks the schema up before the volume.
+	_, err = w.Volumes.Read(ctx, catalog.ReadVolumeRequest{Name: "main.default.v"})
+	assertSchemaDoesNotExist(t, err, "main.default")
+	_, err = w.Volumes.Update(ctx, catalog.UpdateVolumeRequestContent{Name: "main.default.v", Comment: "c"})
+	assertSchemaDoesNotExist(t, err, "main.default")
+	err = w.Volumes.Delete(ctx, catalog.DeleteVolumeRequest{Name: "main.default.v"})
+	assertSchemaDoesNotExist(t, err, "main.default")
+
+	_, err = w.Schemas.Create(ctx, catalog.CreateSchema{Name: "default", CatalogName: "main"})
+	require.NoError(t, err)
+	volumes, err := w.Volumes.ListAll(ctx, list)
+	require.NoError(t, err)
+	assert.Empty(t, volumes)
+	err = w.Files.GetDirectoryMetadata(ctx, files.GetDirectoryMetadataRequest{DirectoryPath: "/Volumes/main/default/v"})
+	assert.ErrorIs(t, err, apierr.ErrNotFound)
+
+	// UC finds the schema case-insensitively.
+	create.CatalogName, create.SchemaName = "MAIN", "Default"
+	_, err = w.Volumes.Create(ctx, create)
+	require.NoError(t, err)
+}
+
+func assertSchemaDoesNotExist(t *testing.T, err error, fullName string) {
+	t.Helper()
+	require.ErrorIs(t, err, apierr.ErrNotFound)
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	require.True(t, ok)
+	assert.Equal(t, "SCHEMA_DOES_NOT_EXIST", apiErr.ErrorCode)
+	assert.Equal(t, "Schema '"+fullName+"' does not exist.", apiErr.Message)
 }
 
 func TestConnectionsGetUpdateDelete(t *testing.T) {
@@ -363,12 +508,15 @@ func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			w := newUCWorkspace(t)
 			ctx := t.Context()
+			// The securables in a schema sit in main.default.
+			_, err := w.Schemas.Create(ctx, catalog.CreateSchema{Name: "default", CatalogName: "main"})
+			require.NoError(t, err)
 			require.NoError(t, tt.create(ctx, w))
 			tagSecurable(t, w, tt.entityType, strings.ToUpper(tt.fullName))
 			require.Len(t, securableTags(t, w, tt.entityType, tt.fullName), 1)
 
 			// The grant names the securable in another case, which UC accepts.
-			_, err := w.Grants.Update(ctx, catalog.UpdatePermissions{SecurableType: tt.securableType, FullName: strings.ToUpper(tt.fullName), Changes: []catalog.PermissionsChange{
+			_, err = w.Grants.Update(ctx, catalog.UpdatePermissions{SecurableType: tt.securableType, FullName: strings.ToUpper(tt.fullName), Changes: []catalog.PermissionsChange{
 				{Principal: "a", Add: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
 			}})
 			require.NoError(t, err)
@@ -549,10 +697,13 @@ func TestUnityCatalogRenamesMoveGrants(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			w := newUCWorkspace(t)
+			// The securables in a schema sit in main.default.
+			_, err := w.Schemas.Create(t.Context(), catalog.CreateSchema{Name: "default", CatalogName: "main"})
+			require.NoError(t, err)
 			require.NoError(t, tt.create(t.Context(), w))
 			tagSecurable(t, w, tt.entityType, tt.oldName)
 			// ALL_PRIVILEGES applies to every securable type, unlike SELECT.
-			_, err := w.Grants.Update(t.Context(), catalog.UpdatePermissions{SecurableType: tt.securableType, FullName: tt.oldName, Changes: []catalog.PermissionsChange{
+			_, err = w.Grants.Update(t.Context(), catalog.UpdatePermissions{SecurableType: tt.securableType, FullName: tt.oldName, Changes: []catalog.PermissionsChange{
 				{Principal: "a", Add: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
 			}})
 			require.NoError(t, err)

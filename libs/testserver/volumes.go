@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -20,15 +21,28 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 		}
 	}
 
-	// UC normalizes schema and volume names to lowercase.
-	volume.SchemaName = strings.ToLower(volume.SchemaName)
-	volume.Name = strings.ToLower(volume.Name)
-	volume.FullName = volume.CatalogName + "." + volume.SchemaName + "." + volume.Name
+	if volume.Name == "" {
+		return *invalidName("CreateVolume", "VolumeInfo.name", quotedName(""))
+	}
+	if errResponse := unreachableVolumeName("CreateVolume", "VolumeInfo.name", volume.Name); errResponse != nil {
+		return *errResponse
+	}
 
 	if volume.StorageLocation != "" && volume.VolumeType != catalog.VolumeTypeExternal {
 		return apiError(400, "INVALID_PARAMETER_VALUE",
 			"CreateVolume storage_location can not be provided.")
 	}
+
+	defer s.LockUnlock()()
+
+	if errResponse := s.missingSchema(volume.CatalogName, volume.SchemaName); errResponse != nil {
+		return *errResponse
+	}
+
+	// UC normalizes schema and volume names to lowercase.
+	volume.SchemaName = strings.ToLower(volume.SchemaName)
+	volume.Name = strings.ToLower(volume.Name)
+	volume.FullName = volume.CatalogName + "." + volume.SchemaName + "." + volume.Name
 
 	volume.VolumeId = s.nextUUID()
 	volume.MetastoreId = TestMetastore.MetastoreId
@@ -44,8 +58,6 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	volume.UpdatedAt = volume.CreatedAt
 	volume.CreatedBy = s.CurrentUser().UserName
 	volume.Owner = s.CurrentUser().UserName
-
-	defer s.LockUnlock()()
 
 	s.Volumes[volumeKey(volume.FullName)] = volume
 
@@ -89,7 +101,34 @@ func (s *FakeWorkspace) VolumesList(req Request) Response {
 	if invalid != nil {
 		return *invalid
 	}
+	// UC validates max_results before it looks the schema up.
+	if errResponse := s.missingSchema(catalogName, schemaName); errResponse != nil {
+		return *errResponse
+	}
 	return Response{Body: catalog.ListVolumesResponseContent{Volumes: page, NextPageToken: nextPageToken}}
+}
+
+// VolumesGet reads the volume stored under key.
+func (s *FakeWorkspace) VolumesGet(key string) Response {
+	defer s.LockUnlock()()
+
+	if errResponse := s.missingVolumeSchema(key); errResponse != nil {
+		return *errResponse
+	}
+	volume, ok := s.Volumes[key]
+	if !ok {
+		return ucDoesNotExist("RESOURCE_DOES_NOT_EXIST", "Volume", key)
+	}
+	return Response{Body: volume}
+}
+
+// missingVolumeSchema is UC's 404 for a volume full name whose schema doesn't exist, which UC
+// reports before it looks the volume up, and nil when the schema exists. The fake has no nested
+// schemas, so the schema is the second part, and a volume name may keep the dots after it. The
+// caller must hold the lock.
+func (s *FakeWorkspace) missingVolumeSchema(fullName string) *Response {
+	parts := strings.SplitN(fullName, ".", 3)
+	return s.missingSchema(parts[0], parts[1])
 }
 
 // VolumesDelete removes the volume and what is stored under its path: the Files API no
@@ -97,6 +136,9 @@ func (s *FakeWorkspace) VolumesList(req Request) Response {
 func (s *FakeWorkspace) VolumesDelete(key string) Response {
 	defer s.LockUnlock()()
 
+	if errResponse := s.missingVolumeSchema(key); errResponse != nil {
+		return *errResponse
+	}
 	if _, ok := s.Volumes[key]; !ok {
 		return Response{StatusCode: 404}
 	}
@@ -143,15 +185,55 @@ func volumeKey(fullName string) string {
 	return strings.ToLower(fullName)
 }
 
+// malformedVolumeName is UC's 400 for a volume full name of fewer than three parts or with an
+// empty part, which it rejects before it looks the volume up, and nil for any other name. UC
+// quotes the name only when it has a dot, since it parses a one-part name to an empty
+// placeholder, which it leaves out.
+func malformedVolumeName(rpc, fullName string) *Response {
+	parts := strings.Split(fullName, ".")
+	if len(parts) >= 3 && !slices.Contains(parts, "") {
+		return nil
+	}
+	preview := ""
+	if strings.Contains(fullName, ".") {
+		preview = quotedName(fullName)
+	}
+	return invalidName(rpc, rpc+".full_name_arg", preview)
+}
+
+// unreachableVolumeName is UC's 400 for a volume name, on create or rename, that would leave the
+// volume's full name with an empty part, such as ".files", and nil for any other name and for an
+// empty one, which an update that keeps the name sends. field is the request field that holds
+// the name. UC rejects every name with a period, a space, a slash or a control character, but
+// tests name volumes after values with periods, such as a user's email address, so the fake
+// rejects only the names whose volume malformedVolumeName would make it unable to look up.
+func unreachableVolumeName(rpc, field, name string) *Response {
+	if name == "" || !slices.Contains(strings.Split(name, "."), "") {
+		return nil
+	}
+	return invalidName(rpc, field, quotedName(name))
+}
+
+// invalidName is UC's 400 for a name it rejects in its request validation, which names the RPC
+// and the proto field, such as VolumeInfo.name, then the name as preview shows it, if at all.
+func invalidName(rpc, field, preview string) *Response {
+	message := "Invalid input: RPC " + rpc + " Field managedcatalog.volume." + field + ": name"
+	if preview != "" {
+		message += " " + preview
+	}
+	response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+		message+" is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.")
+	return &response
+}
+
+// quotedName is a name as UC's invalid-name message quotes it, without escaping.
+func quotedName(name string) string {
+	return `"` + name + `"`
+}
+
+// VolumesUpdate validates the request before it looks the volume up, as UC's UpdateVolume does.
 func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 	defer s.LockUnlock()()
-
-	existing, ok := s.Volumes[fullname]
-	if !ok {
-		return Response{
-			StatusCode: 404,
-		}
-	}
 
 	fields, errResponse := parseUCUpdate(req.Body, "UpdateVolume")
 	if errResponse != nil {
@@ -164,6 +246,20 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 		return Response{
 			Body:       fmt.Sprintf("internal error: %s", err),
 			StatusCode: http.StatusInternalServerError,
+		}
+	}
+
+	if errResponse := unreachableVolumeName("UpdateVolume", "UpdateVolume.new_name", request.NewName); errResponse != nil {
+		return *errResponse
+	}
+	if errResponse := s.missingVolumeSchema(fullname); errResponse != nil {
+		return *errResponse
+	}
+
+	existing, ok := s.Volumes[fullname]
+	if !ok {
+		return Response{
+			StatusCode: 404,
 		}
 	}
 
