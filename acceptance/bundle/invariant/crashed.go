@@ -18,6 +18,7 @@ import (
 
 	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/require"
 )
@@ -68,6 +69,9 @@ func runCrashed(v Variant, second func(v Variant)) {
 	}
 	// The resource key on each request tells which node a write belongs to.
 	v.SetEnv(direct.ResourceHeaderEnv, "1")
+	// One resource at a time, so every run reaches the reference deploy's events in the same order,
+	// file uploads aside (see CrashedCreate).
+	v.SetEnv(bundleenv.EngineParallelismVariable, "1")
 
 	ws := v.RecordNewWorkspace()
 	clearBundleDir(v)
