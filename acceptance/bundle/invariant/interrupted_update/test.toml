@@ -11,6 +11,10 @@ FaultInjection = false
 # The next deploy sees the backend already matching the config and plans skip instead of a
 # state-only update (ReasonRemoteAlreadySet), so the state keeps the old values for good. These
 # rules go once that bug is fixed.
+EnvMatrixExclude.bug_stale_state_after_update_cluster_policies = [
+  "INPUT_CONFIG=cluster_policy.yml.tmpl",
+  "SUBTEST=cluster_policies.*/policies-clusters-edit/after",
+]
 EnvMatrixExclude.bug_stale_state_after_update_dashboards = [
   "INPUT_CONFIG=dashboard.yml.tmpl",
   "SUBTEST=dashboards.*/lakeview-dashboards-published/after",

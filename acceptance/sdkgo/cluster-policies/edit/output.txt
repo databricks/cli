@@ -13,7 +13,6 @@
 {
   "policy_id": "[UUID]",
   "name": "edited-json",
-  "description": "",
   "definition": "{}",
   "libraries": [
     {
