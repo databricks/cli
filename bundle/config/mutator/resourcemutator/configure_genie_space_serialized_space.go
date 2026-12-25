@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 )
@@ -37,10 +38,22 @@ func (c configureGenieSpaceSerializedSpace) Apply(_ context.Context, b *bundle.B
 			ss := v.Get(serializedSpaceFieldName)
 
 			if hasFilePath {
-				// file_path and serialized_space are two ways to provide the same
-				// content. Accepting both is ambiguous, so reject it instead of
-				// silently picking one.
-				if ss.IsValid() && ss.Kind() != dyn.KindNil {
+				if !ss.IsValid() || ss.Kind() == dyn.KindNil {
+					contents, err := b.SyncRoot.ReadFile(filePath)
+					if err != nil {
+						return dyn.InvalidValue, fmt.Errorf("failed to read serialized genie space from file_path %s: %w", filePath, err)
+					}
+					b.MarkResourceFileLoaded(p.String(), filePath)
+					return dyn.Set(v, serializedSpaceFieldName, dyn.V(string(contents)))
+				}
+
+				// file_path and serialized_space are two ways to provide the
+				// same content. Accepting both is ambiguous, so reject it instead
+				// of silently picking one. Content an earlier pass loaded from this
+				// file_path is not a conflict: a Python mutator updated the resource,
+				// and may have edited the content, so it is normalized as inline below.
+				loaded, wasLoaded := b.ResourceFileLoaded(p.String())
+				if !wasLoaded {
 					diags = diags.Append(diag.Diagnostic{
 						Severity:  diag.Error,
 						Summary:   "both file_path and serialized_space are set; specify only one",
@@ -48,11 +61,16 @@ func (c configureGenieSpaceSerializedSpace) Apply(_ context.Context, b *bundle.B
 					})
 					return v, nil
 				}
-				contents, err := b.SyncRoot.ReadFile(filePath)
-				if err != nil {
-					return dyn.InvalidValue, fmt.Errorf("failed to read serialized genie space from file_path %s: %w", filePath, err)
+				// The content may be the old file's or the mutator's own, so it is
+				// neither kept nor replaced without the user saying which.
+				if loaded != filePath {
+					diags = diags.Append(diag.Diagnostic{
+						Severity:  diag.Error,
+						Summary:   mutator.FilePathChangedSummary(loaded, filePath, "serialized_space"),
+						Locations: v.Get(filePathFieldName).Locations(),
+					})
+					return v, nil
 				}
-				return dyn.Set(v, serializedSpaceFieldName, dyn.V(string(contents)))
 			}
 
 			// Marshal an inline structured serialized_space to a JSON string so

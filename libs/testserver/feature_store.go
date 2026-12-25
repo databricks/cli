@@ -20,7 +20,7 @@ func (s *FakeWorkspace) OnlineStoresCreate(req Request) Response {
 			"Online store "+store.Name+" already exists.")
 	}
 	store.Creator = s.CurrentUser().UserName
-	store.CreationTime = nextTimestamp()
+	store.CreationTime = s.nextTimestamp()
 	store.State = ml.OnlineStoreStateAvailable
 	s.OnlineStores[store.Name] = store
 	return Response{Body: store}
@@ -65,7 +65,7 @@ func (s *FakeWorkspace) PublishTable(req Request, source string) Response {
 		table = publishedTable{
 			source:     source,
 			store:      spec.OnlineStore,
-			pipelineID: nextUUID(),
+			pipelineID: s.nextUUID(),
 		}
 		s.PublishedTables[spec.OnlineTableName] = table
 	} else if table.source != source || table.store != spec.OnlineStore {
