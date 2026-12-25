@@ -1,7 +1,7 @@
 setup_lineage
 rm -f "$OUT_REQUESTS"
 
-# The classic CLI drops both query-only fields from --json.
+# Neither SDK sets query fields from --json.
 trace musterr $CLI external-lineage list-external-lineage-relationships --page-size 1 \
   --json '{"object_info":{"table":{"name":"main.sales.orders"}},
            "lineage_direction":"UPSTREAM"}'
@@ -14,5 +14,7 @@ trace MSYS_NO_PATHCONV=1 $CLI api get \
   "$LINEAGE?object_info.$SOURCE&lineage_direction=DOWNSTREAM" |
   lineage_table_fields
 
+# KD-41. Only the classic SDK sends an empty lineage_direction.
 title "Recorded requests"
-trace print_requests.py --get //external-lineage
+trace print_requests.py --get //external-lineage \
+  &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

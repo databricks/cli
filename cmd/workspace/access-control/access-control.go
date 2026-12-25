@@ -168,15 +168,13 @@ func newCheckPolicyModular() *cobra.Command {
 		}
 
 		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
 		if checkPolicyReq.Actor == nil {
 			checkPolicyReq.Actor = new(accessmanagement.Actor)
 		}
-		ctx = sdkgo.WithRequiredQueryEnum(ctx, "authz_identity")
+		// A required message gets an empty one, whose own fields stay unset.
 		if checkPolicyReq.ConsistencyToken == nil {
 			checkPolicyReq.ConsistencyToken = new(accessmanagement.ConsistencyToken)
-		}
-		if checkPolicyReq.ConsistencyToken.Value == nil {
-			checkPolicyReq.ConsistencyToken.Value = new(string)
 		}
 		if checkPolicyReq.Permission == nil {
 			checkPolicyReq.Permission = new(string)

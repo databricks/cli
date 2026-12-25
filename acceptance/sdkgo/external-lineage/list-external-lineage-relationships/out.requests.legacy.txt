@@ -1,0 +1,24 @@
+{
+  "method": "GET",
+  "path": "/api/2.0/lineage-tracking/external-lineage",
+  "q": {
+    "lineage_direction": "",
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lineage-tracking/external-lineage",
+  "q": {
+    "lineage_direction": "UPSTREAM",
+    "object_info.table.name": "main.sales.orders"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lineage-tracking/external-lineage",
+  "q": {
+    "lineage_direction": "DOWNSTREAM",
+    "object_info.external_metadata.name": "orders"
+  }
+}

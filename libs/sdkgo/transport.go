@@ -330,30 +330,11 @@ func sortedJSON(body []byte) ([]byte, error) {
 	return json.Marshal(v)
 }
 
-type requiredQueryEnumsKey struct{}
-
-// WithRequiredQueryEnum asks the transport to send an empty value if sdk-go
-// omits a required query enum. Unlike pointer fields, an enum has no way to
-// distinguish an explicit empty value from an unset one.
-func WithRequiredQueryEnum(ctx context.Context, name string) context.Context {
-	names, _ := ctx.Value(requiredQueryEnumsKey{}).([]string)
-	return context.WithValue(ctx, requiredQueryEnumsKey{}, append(slices.Clip(names), name))
-}
-
 // copyRequest is a classic request visitor that copies sdk-go's request onto the classic one.
 // It sets the headers the classic client didn't set: the classic client authenticates each
 // attempt itself, so its auth headers stay.
 func copyRequest(r *http.Request) error {
 	ex := exchangeFrom(r.Context())
-	if names, ok := r.Context().Value(requiredQueryEnumsKey{}).([]string); ok {
-		query := r.URL.Query()
-		for _, name := range names {
-			if !query.Has(name) {
-				query.Set(name, "")
-			}
-		}
-		r.URL.RawQuery = query.Encode()
-	}
 	if len(ex.queryMethodBody) > 0 {
 		r.Body = io.NopCloser(bytes.NewReader(ex.queryMethodBody))
 		r.ContentLength = int64(len(ex.queryMethodBody))

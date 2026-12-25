@@ -394,14 +394,9 @@ Delete an external lineage relationship.
 		}
 
 		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
 		if deleteExternalLineageRelationshipReq.ExternalLineageRelationship == nil {
 			deleteExternalLineageRelationshipReq.ExternalLineageRelationship = new(externallineage.DeleteRequestExternalLineage)
-		}
-		if deleteExternalLineageRelationshipReq.ExternalLineageRelationship.Source == nil {
-			deleteExternalLineageRelationshipReq.ExternalLineageRelationship.Source = new(externallineage.ExternalLineageRelationshipObject)
-		}
-		if deleteExternalLineageRelationshipReq.ExternalLineageRelationship.Target == nil {
-			deleteExternalLineageRelationshipReq.ExternalLineageRelationship.Target = new(externallineage.ExternalLineageRelationshipObject)
 		}
 
 		err = c.DeleteExternalLineageRelationship(ctx, deleteExternalLineageRelationshipReq)
@@ -573,7 +568,7 @@ List external lineage relationships.
 		}
 
 		// The classic SDK sends a required field that nothing sets as its zero value.
-		ctx = sdkgo.WithRequiredQueryEnum(ctx, "lineage_direction")
+		// A required message gets an empty one, whose own fields stay unset.
 		if listExternalLineageRelationshipsReq.ObjectInfo == nil {
 			listExternalLineageRelationshipsReq.ObjectInfo = new(externallineage.ExternalLineageRelationshipObject)
 		}

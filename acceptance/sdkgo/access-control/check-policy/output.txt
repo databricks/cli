@@ -26,14 +26,4 @@ Error: Missing required field: permission
 
 === Recorded requests
 
->>> print_requests.py --get //access-control
-{
-  "method": "GET",
-  "path": "/api/2.0/access-control/check-policy-v2",
-  "q": {
-    "authz_identity": "",
-    "consistency_token.value": "",
-    "permission": "",
-    "resource": ""
-  }
-}
+>>> print_requests.py --get //access-control &> out.requests.[SDK].txt

@@ -593,23 +593,6 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	}
 {{- end -}}
 
-{{- define "modular-required" -}}
-	{{- range .Fields }}
-	{{- if not .Pointer }}
-	ctx = sdkgo.WithRequiredQueryEnum(ctx, "{{.Field.Name}}")
-	{{- else if $.Prompt }}
-	{{.Target}} = new({{.GoType}})
-	{{- else }}
-	{{- if and .Message (not .Field.IsQuery) }}
-	// A required message gets an empty one, whose own fields stay unset.
-	{{- end }}
-	if {{.Target}} == nil {
-		{{.Target}} = new({{.GoType}})
-	}
-	{{- end }}
-	{{- end }}
-{{- end -}}
-
 {{- /* modular-command renders a method's constructor on the modular Go SDK
        (github.com/databricks/sdk-go) from the method's Modular plan. It has the legacy
        constructor's flags, help, prompt and output, and uses no classic SDK package. */ -}}
@@ -696,7 +679,9 @@ func new{{.PascalName}}Modular() *cobra.Command {
 					{{- if $p.Required }}
 					{{- $listReq = "listReq" }}
 					var listReq {{$p.Request}}
-					{{- template "modular-required" (dict "Fields" $p.Required "Prompt" true)}}
+					{{- range $p.Required }}
+					listReq.{{.Field}} = {{.Value}}
+					{{- end }}
 					{{- end }}
 					{{- if $p.Iterator }}
 					return c.{{$p.Iterator}}(ctx, {{$listReq}})
@@ -771,7 +756,14 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- if $mod.Required }}
 
 		// The classic SDK sends a required field that nothing sets as its zero value.
-		{{- template "modular-required" (dict "Fields" $mod.Required "Prompt" false)}}
+		{{- range $mod.Required }}
+		{{- if .Message }}
+		// A required message gets an empty one, whose own fields stay unset.
+		{{- end }}
+		if {{.Target}} == nil {
+			{{.Target}} = new({{.GoType}})
+		}
+		{{- end }}
 		{{- end }}
 
 		{{- if $mod.Wait }}

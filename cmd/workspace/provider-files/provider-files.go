@@ -662,6 +662,7 @@ func newListModular() *cobra.Command {
 		}
 
 		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
 		if listReq.FileParent == nil {
 			listReq.FileParent = new(marketplaces.FileParent)
 		}
