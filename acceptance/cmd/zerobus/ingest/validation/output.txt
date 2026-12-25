@@ -48,11 +48,10 @@ Exit codes:
   0   all records written
   1   unexpected error or flag error
   10  configuration error: the profile has no zerobus_endpoint, or it is not
-      valid (not https, no numeric workspace ID first, or for another workspace
-      than the profile's workspace_id); the profile can't be loaded, is for
-      the account console, or is a service principal profile with no host
-      (and DATABRICKS_HOST is not set); --target or --environment is set, or the
-      command runs in a bundle directory without --profile
+      valid (not https, or no numeric workspace ID first); the profile can't
+      be loaded, is for the account console, or is a service principal profile
+      with no host (and DATABRICKS_HOST is not set); --target or --environment
+      is set, or the command runs in a bundle directory without --profile
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
   12  the service principal's client ID or secret was rejected; the command
@@ -161,12 +160,12 @@ Error: the Zerobus endpoint https://zerobus.test does not start with a numeric w
 
 Exit code: 10
 
-=== an endpoint of another workspace
+=== the profile workspace_id is not read, though it differs from the endpoint: the token request runs
 
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile OTHER_WORKSPACE
-Error: the Zerobus endpoint https://1234.zerobus.us-west-2.cloud.databricks.test is for workspace 1234, but the profile OTHER_WORKSPACE is for workspace 5678. Set zerobus_endpoint in the profile OTHER_WORKSPACE to the endpoint for its workspace
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile OTHER_WORKSPACE were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile OTHER_WORKSPACE
 
-Exit code: 10
+Exit code: 12
 
 === a record that is not a JSON object
 

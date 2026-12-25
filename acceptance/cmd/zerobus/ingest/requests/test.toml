@@ -6,8 +6,9 @@ Ignore = [
     "home",
 ]
 
-# Host metadata with an account_id and no workspace_id. If ingest fetched it, the
-# account-only check would refuse the profile.
+# Host metadata with an account_id and no workspace_id, as an account-only host
+# serves. The stub stays so that a fetch would show in the request log and the
+# run would get these IDs; ingest doesn't fetch it.
 [[Server]]
 Pattern = "GET /.well-known/databricks-config"
 Response.Body = '{"account_id": "00000000-0000-0000-0000-000000000000"}'

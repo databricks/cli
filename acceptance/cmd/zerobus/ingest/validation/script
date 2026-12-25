@@ -38,7 +38,7 @@ title "an endpoint without a workspace ID"
 trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile NO_WORKSPACE_ID
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
-title "an endpoint of another workspace"
+title "the profile workspace_id is not read, though it differs from the endpoint: the token request runs"
 trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile OTHER_WORKSPACE
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 

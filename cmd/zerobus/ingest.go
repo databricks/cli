@@ -19,7 +19,6 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg"
-	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/diag"
 	envlib "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
@@ -146,11 +145,10 @@ Exit codes:
   0   all records written
   1   unexpected error or flag error
   10  configuration error: the profile has no zerobus_endpoint, or it is not
-      valid (not https, no numeric workspace ID first, or for another workspace
-      than the profile's workspace_id); the profile can't be loaded, is for
-      the account console, or is a service principal profile with no host
-      (and DATABRICKS_HOST is not set); --target or --environment is set, or the
-      command runs in a bundle directory without --profile
+      valid (not https, or no numeric workspace ID first); the profile can't
+      be loaded, is for the account console, or is a service principal profile
+      with no host (and DATABRICKS_HOST is not set); --target or --environment
+      is set, or the command runs in a bundle directory without --profile
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
   12  the service principal's client ID or secret was rejected; the command
@@ -309,9 +307,6 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	if !ok {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s does not start with a numeric workspace ID. Set zerobus_endpoint in the profile %s to https://<workspace-id>.zerobus.<region>.<cloud domain>", endpoint, profile))
 	}
-	if cfg.WorkspaceID != "" && workspaceID != cfg.WorkspaceID {
-		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s is for workspace %s, but the profile %s is for workspace %s. Set zerobus_endpoint in the profile %s to the endpoint for its workspace", endpoint, workspaceID, profile, cfg.WorkspaceID, profile))
-	}
 
 	if err := validateInputFormat(path, format, cmd.Flags().Changed("format")); err != nil {
 		return zb.WithExit(zb.ExitInvalidInput, err)
@@ -377,10 +372,6 @@ func profileCredentials(cfg *config.Config) (zb.Credentials, string, error) {
 		return zb.Credentials{}, "", zb.WithExit(zb.ExitConfig, fmt.Errorf(
 			"%s is for the account console, not a workspace. Pass --profile with a workspace profile", name))
 	}
-	// workspace_id = none is the CLI's way to say that a profile has no workspace ID.
-	if cfg.WorkspaceID == profile.WorkspaceIDNone {
-		cfg.WorkspaceID = ""
-	}
 	if cfg.ClientID != "" && cfg.ClientSecret != "" {
 		// Credentials from the environment are refused: the command reads the
 		// service principal from the profile, so a stray variable can't pick it.
@@ -427,11 +418,8 @@ func profileCredentials(cfg *config.Config) (zb.Credentials, string, error) {
 	if host == "" {
 		host = "https://<workspace-url>"
 	}
-	example := "  [SERVICE_PRINCIPAL]\n  host             = " + host + "\n"
-	if cfg.WorkspaceID != "" {
-		example += "  workspace_id     = " + cfg.WorkspaceID + "\n"
-	}
-	example += "  client_id        = <client-id>\n  client_secret    = <client-secret>\n" +
+	example := "  [SERVICE_PRINCIPAL]\n  host             = " + host + "\n" +
+		"  client_id        = <client-id>\n  client_secret    = <client-secret>\n" +
 		"  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>\n"
 	return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
 		"databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and %s uses %s. "+
