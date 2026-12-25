@@ -1,5 +1,3 @@
-# Suites plan and apply one resource at a time, so each variant sends its requests in a fixed order.
-Env.DATABRICKS_BUNDLE_ENGINE_PARALLELISM = "1"
 Fixtures.wheel = true
 Cloud = true
 Timeout = '10m'

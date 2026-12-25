@@ -3,6 +3,8 @@ Cloud = false
 # Fault mode: the suite fails requests itself, and its steps come from the reference deploy's
 # requests, which a retried fault would change.
 FaultInjection = false
+# One resource at a time, so every run sends the reference deploy's requests in the same order.
+Env.DATABRICKS_BUNDLE_ENGINE_PARALLELISM = "1"
 
 # A rule excludes a subtest when its config is one of the rule's INPUT_CONFIG values and its name,
 # <node>/<step>/<before|after>, matches one of its SUBTEST patterns.

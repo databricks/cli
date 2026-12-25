@@ -4,6 +4,8 @@ Cloud = false
 FaultInjection = false
 # Deployment history (DMS) is out of scope for crash tests for now.
 EnvMatrix.DMS = [""]
+# One resource at a time, so every run reaches the reference deploy's events in the same order.
+Env.DATABRICKS_BUNDLE_ENGINE_PARALLELISM = "1"
 
 # SUBTEST is <node>/<event>, the event before the crash. Each rule names the configs it fails in, so
 # it skips no cut that passes.
