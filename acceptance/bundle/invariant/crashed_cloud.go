@@ -3,7 +3,6 @@ package invariant
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 	"sync"
@@ -16,7 +15,7 @@ import (
 )
 
 // runCrashedCloud is runCrashed on a real workspace, which can't be replayed: every cut is its own
-// deploy. The proxy lets the deploy's first k node writes through and fails every request after them,
+// deploy. The proxy lets the deploy's first k node writes through and fails the next write and every request after it,
 // and the WAL and the local files are then set to what the process had written before the cut.
 // The next deploy must end as the reference did (assertSameEnd, on the engine state only).
 //
@@ -117,11 +116,12 @@ type cloudRun struct {
 	failed bool
 }
 
-// deploy runs a deploy, failing every request after the first limit node writes, unless limit is -1.
+// deploy runs a deploy, failing the next write after the first limit node writes and every request
+// after it, unless limit is -1.
 func (r *cloudRun) deploy(faults *testserver.RequestFaults, limit int) {
 	r.limit = limit
 	store := dstate.NewMemoryWALStore()
-	r.v.SetWALStore(&cloudWALStore{WALStore: store, run: r})
+	r.v.SetWALStore(&recordingWALStore{WALStore: store, recorder: r})
 	faults.SetInterceptor(r)
 	stdout, stderr, err := r.v.RunCLI("bundle", "deploy", "--auto-approve")
 	faults.SetInterceptor(nil)
@@ -145,15 +145,16 @@ func (r *cloudRun) FaultKind(req testserver.RecordedRequest) string {
 	files := snapshotLocalFiles(r.v)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	// The SDK sends a write again after a transient error, and that is no new event. It is checked
+	// first, so a cut lets the retries of its last write through.
+	if n := len(r.writes); req.Resource != "" && n > 0 && r.writes[n-1].Key == req.Key && bytes.Equal(r.writes[n-1].Body, req.Body) {
+		return ""
+	}
 	if r.limit >= 0 && len(r.writes) >= r.limit {
 		r.failed = true
 		return lastingFault
 	}
 	if req.Resource == "" {
-		return ""
-	}
-	// The SDK sends a write again after a transient error, and that is no new event.
-	if n := len(r.writes); n > 0 && r.writes[n-1].Key == req.Key && bytes.Equal(r.writes[n-1].Body, req.Body) {
 		return ""
 	}
 	r.events = append(r.events, timelineEvent{requests: len(r.writes), files: files})
@@ -224,41 +225,6 @@ func (r *cloudRun) cut(c cloudCut) (map[string][]byte, map[string][]byte) {
 	}
 	require.Truef(t, writes == c.writes && walChanges == c.walChanges, "the deploy stopped before the cut: %d node writes and %d WAL changes, the cut is after %d and %d: %s", writes, walChanges, c.writes, c.walChanges, r.debugEvents())
 	return wal, r.events[len(r.events)-1].files
-}
-
-// cloudWALStore reports every WAL change to run, as recordingWALStore does.
-type cloudWALStore struct {
-	dstate.WALStore
-	run *cloudRun
-}
-
-func (s *cloudWALStore) Create(path string) (io.WriteCloser, error) {
-	w, err := s.WALStore.Create(path)
-	if err != nil {
-		return nil, err
-	}
-	s.run.noteWAL(walChange{path: path})
-	return &cloudWALWriter{WriteCloser: w, path: path, run: s.run}, nil
-}
-
-func (s *cloudWALStore) Remove(path string) error {
-	s.run.noteWAL(walChange{path: path, remove: true})
-	return s.WALStore.Remove(path)
-}
-
-func (s *cloudWALStore) WriteFile(path string, _ []byte) error {
-	return fmt.Errorf("the crashed suites don't expect the deploy to replace %s", path)
-}
-
-type cloudWALWriter struct {
-	io.WriteCloser
-	path string
-	run  *cloudRun
-}
-
-func (w *cloudWALWriter) Write(p []byte) (int, error) {
-	w.run.noteWAL(walChange{path: w.path, data: slices.Clone(p)})
-	return w.WriteCloser.Write(p)
 }
 
 func (r *cloudRun) debugEvents() string {

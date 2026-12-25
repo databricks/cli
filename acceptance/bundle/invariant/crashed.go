@@ -350,7 +350,12 @@ func (r *timelineRecorder) noteWAL(change walChange) {
 // recordingWALStore reports every WAL change to recorder.
 type recordingWALStore struct {
 	dstate.WALStore
-	recorder *timelineRecorder
+	recorder walRecorder
+}
+
+// walRecorder is told of each WAL change: timelineRecorder for the replayed cuts, cloudRun on cloud.
+type walRecorder interface {
+	noteWAL(change walChange)
 }
 
 func (s *recordingWALStore) Create(path string) (io.WriteCloser, error) {
@@ -376,7 +381,7 @@ func (s *recordingWALStore) WriteFile(path string, _ []byte) error {
 type recordingWALWriter struct {
 	io.WriteCloser
 	path     string
-	recorder *timelineRecorder
+	recorder walRecorder
 }
 
 func (w *recordingWALWriter) Write(p []byte) (int, error) {
