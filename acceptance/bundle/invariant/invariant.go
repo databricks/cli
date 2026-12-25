@@ -238,6 +238,45 @@ func VerifyUpdate(v Variant) {
 	verifyUpdateJSON(v.T(), planJSON)
 }
 
+// VerifyChange checks that the plan changes at least one resource and deletes none: a config edit
+// that plans only skips was ignored. where names the edit in the failure.
+func VerifyChange(v Variant, where string) {
+	v.T().Helper()
+	raw := v.MustCLI("bundle", "plan", "-o", "json")
+	p := decodePlan(v.T(), raw)
+	changed := false
+	var unexpected []string
+	for key, entry := range p.Plan {
+		switch entry.Action {
+		case "skip":
+		case "delete":
+			unexpected = append(unexpected, "Unexpected delete of "+key)
+		default:
+			changed = true
+		}
+	}
+	if !changed {
+		unexpected = append(unexpected, "Expected a change, the plan has only skips")
+	}
+	slices.Sort(unexpected)
+	require.Emptyf(v.T(), unexpected, "plan %s:\n%s\nplan:\n%s", where, strings.Join(unexpected, "\n"), raw)
+}
+
+// VerifyNoDriftAfter is VerifyNoDrift with where, the step before it, in the failure.
+func VerifyNoDriftAfter(v Variant, where string) {
+	v.T().Helper()
+	raw := v.MustCLI("bundle", "plan", "-o", "json")
+	p := decodePlan(v.T(), raw)
+	var changes []string
+	for key, entry := range p.Plan {
+		if entry.Action != "skip" {
+			changes = append(changes, fmt.Sprintf("Unexpected action=%q for %s", entry.Action, key))
+		}
+	}
+	slices.Sort(changes)
+	require.Emptyf(v.T(), changes, "drift %s:\n%s\nplan:\n%s", where, strings.Join(changes, "\n"), raw)
+}
+
 func WritePlanFile(v Variant, filename string) string {
 	v.T().Helper()
 	planJSON := v.MustCLI("bundle", "plan", "-o", "json")

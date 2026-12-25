@@ -6,8 +6,8 @@ resources:
     foo:
       instance_pool_name: test-instance-pool-$UNIQUE_NAME
       node_type_id: $NODE_TYPE_ID
-      idle_instance_autotermination_minutes: 60 # CAN_REMOVE
-      enable_elastic_disk: true # CAN_REMOVE
+      idle_instance_autotermination_minutes: 60 # CAN_REMOVE # CHANGE_TO: 30
+      enable_elastic_disk: true # CAN_REMOVE # (edit can't change it, plans update not recreate)CHANGE_TO: false
       permissions:
         - level: CAN_ATTACH_TO
           group_name: users
