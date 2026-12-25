@@ -165,50 +165,94 @@ func TestResolveFieldRefNewTaskReferencesDeployedValue(t *testing.T) {
 	assert.Equal(t, "4", value)
 }
 
-// A pure reference to a whole map resolves to the value deployed on the source resource, which
-// may differ from the referenced one when the reference was added since the last deploy.
-func TestResolveFieldRefPureMapReference(t *testing.T) {
+// A pure reference to a whole map or list resolves to the value deployed on the source resource,
+// which may differ from the referenced one when the reference was added since the last deploy.
+func TestResolveFieldRefPureMapOrListReference(t *testing.T) {
+	const tagsRef = "${resources.jobs.src.tags}"
+	const onFailureRef = "${resources.jobs.src.email_notifications.on_failure}"
 	tests := []struct {
-		name    string
-		dst     string
-		want    any
-		warning bool
+		name     string
+		src      string
+		dst      string
+		field    string
+		template string
+		want     any
+		warning  bool
 	}{
 		{
-			name: "same as referenced",
-			dst:  `{"id": "222", "tags": {"team": "analytics"}}`,
-			want: map[string]any{"team": "analytics"},
+			name:     "map same as referenced",
+			src:      `{"id": "111", "tags": {"team": "analytics"}}`,
+			dst:      `{"id": "222", "tags": {"team": "analytics"}}`,
+			field:    "tags",
+			template: tagsRef,
+			want:     map[string]any{"team": "analytics"},
 		},
 		{
-			name:    "different from referenced",
-			dst:     `{"id": "222", "tags": {"team": "x"}}`,
-			want:    map[string]any{"team": "x"},
-			warning: true,
+			name:     "map different from referenced",
+			src:      `{"id": "111", "tags": {"team": "analytics"}}`,
+			dst:      `{"id": "222", "tags": {"team": "x"}}`,
+			field:    "tags",
+			template: tagsRef,
+			want:     map[string]any{"team": "x"},
+			warning:  true,
 		},
 		{
-			name:    "not deployed",
-			dst:     `{"id": "222", "tags": null}`,
-			want:    nil,
-			warning: true,
+			name:     "map not deployed",
+			src:      `{"id": "111", "tags": {"team": "analytics"}}`,
+			dst:      `{"id": "222", "tags": null}`,
+			field:    "tags",
+			template: tagsRef,
+			want:     nil,
+			warning:  true,
 		},
 		{
-			name: "not readable from the source resource",
-			dst:  `{"id": "222"}`,
-			want: map[string]any{"team": "analytics"},
+			name:     "map not readable from the source resource",
+			src:      `{"id": "111", "tags": {"team": "analytics"}}`,
+			dst:      `{"id": "222"}`,
+			field:    "tags",
+			template: tagsRef,
+			want:     map[string]any{"team": "analytics"},
+		},
+		{
+			name:     "referenced map null",
+			src:      `{"id": "111", "tags": null}`,
+			dst:      `{"id": "222", "tags": {"team": "x"}}`,
+			field:    "tags",
+			template: tagsRef,
+			want:     map[string]any{"team": "x"},
+			warning:  true,
+		},
+		{
+			name:     "referenced list null, deployed list empty",
+			src:      `{"id": "111", "email_notifications": [{"on_failure": null}]}`,
+			dst:      `{"id": "222", "email_notifications": [{"on_failure": []}]}`,
+			field:    "email_notifications.on_failure",
+			template: onFailureRef,
+			want:     []any{},
+			warning:  true,
+		},
+		{
+			name:     "referenced list null, deployed list short",
+			src:      `{"id": "111", "email_notifications": [{"on_failure": null}]}`,
+			dst:      `{"id": "222", "email_notifications": [{"on_failure": ["a"]}]}`,
+			field:    "email_notifications.on_failure",
+			template: onFailureRef,
+			want:     []any{"a"},
+			warning:  true,
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			state := migrate.TFStateAttrs{
 				"databricks_job": {
-					"src": json.RawMessage(`{"id": "111", "tags": {"team": "analytics"}}`),
+					"src": json.RawMessage(tc.src),
 					"dst": json.RawMessage(tc.dst),
 				},
 			}
-			fieldPath, err := structpath.ParsePath("tags")
+			fieldPath, err := structpath.ParsePath(tc.field)
 			require.NoError(t, err)
 
-			value, warned, err := migrate.ResolveFieldRef(t.Context(), state, "jobs", "dst", fieldPath, "${resources.jobs.src.tags}", "")
+			value, warned, err := migrate.ResolveFieldRef(t.Context(), state, "jobs", "dst", fieldPath, tc.template, "")
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, value)
 			assert.Equal(t, tc.warning, warned)
