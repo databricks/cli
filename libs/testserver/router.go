@@ -1,8 +1,12 @@
 package testserver
 
 import (
+	"context"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 )
 
 // HandlerFunc is the test-server handler signature.
@@ -44,10 +48,15 @@ type HandlerFunc func(req Request) any
 // slashes (%2F) match literal slashes in patterns; workspace file paths
 // in tests routinely contain encoded slashes.
 type Router struct {
-	mux      *http.ServeMux
 	exact    map[string]map[string]HandlerFunc
-	wildcard map[string]bool
+	wildcard map[string]wildcardRoute
 	fallback map[string]map[string]HandlerFunc
+
+	// mux matches the wildcard patterns. It is shared by every router with the same patterns and
+	// is built on the first request after a pattern is added: a ServeMux registration checks the
+	// pattern against all the others, and each test server registers hundreds of them.
+	muxMu sync.Mutex
+	mux   *http.ServeMux
 
 	// Dispatch is invoked when a route matches. vars holds the path values for
 	// wildcard routes and is nil for exact routes.
@@ -56,25 +65,18 @@ type Router struct {
 	NotFound http.HandlerFunc
 }
 
+// wildcardRoute is the handler of a wildcard pattern: handler, or raw for HandleRaw.
+type wildcardRoute struct {
+	handler HandlerFunc
+	raw     http.HandlerFunc
+}
+
 func NewRouter() *Router {
-	r := &Router{
-		mux:      http.NewServeMux(),
+	return &Router{
 		exact:    map[string]map[string]HandlerFunc{},
-		wildcard: map[string]bool{},
+		wildcard: map[string]wildcardRoute{},
 		fallback: map[string]map[string]HandlerFunc{},
 	}
-	r.mux.HandleFunc("/", func(w http.ResponseWriter, req *http.Request) {
-		if h, ok := r.fallback[req.URL.Path][req.Method]; ok {
-			if r.Dispatch != nil {
-				r.Dispatch(w, req, h, nil)
-			}
-			return
-		}
-		if r.NotFound != nil {
-			r.NotFound(w, req)
-		}
-	})
-	return r
 }
 
 // Handle registers a handler for method+path. First registration wins;
@@ -89,21 +91,17 @@ func (r *Router) Handle(method, path string, handler HandlerFunc) {
 		}
 		return
 	}
-	pattern := method + " " + path
-	if r.wildcard[pattern] {
+	r.addWildcard(method+" "+path, wildcardRoute{handler: handler})
+}
+
+func (r *Router) addWildcard(pattern string, route wildcardRoute) {
+	if _, ok := r.wildcard[pattern]; ok {
 		return
 	}
-	r.wildcard[pattern] = true
-	names := wildcardNames(path)
-	r.mux.HandleFunc(pattern, func(w http.ResponseWriter, req *http.Request) {
-		vars := make(map[string]string, len(names))
-		for _, name := range names {
-			vars[name] = req.PathValue(name)
-		}
-		if r.Dispatch != nil {
-			r.Dispatch(w, req, handler, vars)
-		}
-	})
+	r.wildcard[pattern] = route
+	r.muxMu.Lock()
+	r.mux = nil
+	r.muxMu.Unlock()
 }
 
 // HandleFallback registers a handler for an exact method+path that serves
@@ -123,12 +121,7 @@ func (r *Router) HandleFallback(method, path string, handler HandlerFunc) {
 // the JSON serve() pipeline, for endpoints that take over the connection (e.g. a
 // websocket upgrade). First registration wins; only wildcard patterns are supported.
 func (r *Router) HandleRaw(method, path string, handler http.HandlerFunc) {
-	pattern := method + " " + path
-	if r.wildcard[pattern] {
-		return
-	}
-	r.wildcard[pattern] = true
-	r.mux.HandleFunc(pattern, handler)
+	r.addWildcard(method+" "+path, wildcardRoute{raw: handler})
 }
 
 // ServeHTTP routes a request to the registered handler, falling back to
@@ -144,7 +137,75 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 	}
-	r.mux.ServeHTTP(w, req)
+	r.wildcardMux().ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), routerKey{}, r)))
+}
+
+func (r *Router) wildcardMux() *http.ServeMux {
+	r.muxMu.Lock()
+	defer r.muxMu.Unlock()
+	if r.mux == nil {
+		r.mux = sharedMux(slices.Sorted(maps.Keys(r.wildcard)))
+	}
+	return r.mux
+}
+
+// routerKey holds the Router serving a request, for the handlers of a shared mux.
+type routerKey struct{}
+
+var (
+	sharedMuxesMu sync.Mutex
+	sharedMuxes   = map[string]*http.ServeMux{}
+)
+
+// sharedMux returns the mux for the sorted patterns. Its handlers serve the request with the routes
+// of the Router in the request's context, so routers with the same patterns match the same way.
+func sharedMux(patterns []string) *http.ServeMux {
+	key := strings.Join(patterns, "\n")
+	sharedMuxesMu.Lock()
+	defer sharedMuxesMu.Unlock()
+	if mux, ok := sharedMuxes[key]; ok {
+		return mux
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, req *http.Request) {
+		req.Context().Value(routerKey{}).(*Router).serveFallback(w, req)
+	})
+	for _, pattern := range patterns {
+		_, path, _ := strings.Cut(pattern, " ")
+		names := wildcardNames(path)
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, req *http.Request) {
+			req.Context().Value(routerKey{}).(*Router).serveWildcard(pattern, names, w, req)
+		})
+	}
+	sharedMuxes[key] = mux
+	return mux
+}
+
+func (r *Router) serveWildcard(pattern string, names []string, w http.ResponseWriter, req *http.Request) {
+	route := r.wildcard[pattern]
+	if route.raw != nil {
+		route.raw(w, req)
+		return
+	}
+	vars := make(map[string]string, len(names))
+	for _, name := range names {
+		vars[name] = req.PathValue(name)
+	}
+	if r.Dispatch != nil {
+		r.Dispatch(w, req, route.handler, vars)
+	}
+}
+
+func (r *Router) serveFallback(w http.ResponseWriter, req *http.Request) {
+	if h, ok := r.fallback[req.URL.Path][req.Method]; ok {
+		if r.Dispatch != nil {
+			r.Dispatch(w, req, h, nil)
+		}
+		return
+	}
+	if r.NotFound != nil {
+		r.NotFound(w, req)
+	}
 }
 
 // wildcardNames extracts wildcard parameter names from a path pattern,
