@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/cmd/root"
@@ -152,7 +153,17 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 
 	var built []string
 	for path, cmd := range legacy {
-		assert.Equal(t, surfaceOf(cmd), surfaceOf(modular[path]), path)
+		want := surfaceOf(cmd)
+		if path == "jobs list" {
+			// Only the two value calls for sdk-go's pointer fields may differ.
+			require.NotEmpty(t, want.Annotations["template"])
+			want.Annotations = maps.Clone(want.Annotations)
+			want.Annotations["template"] = strings.NewReplacer(
+				".JobId", "(value .JobId)",
+				".Settings.Name", "value .Settings.Name",
+			).Replace(want.Annotations["template"])
+		}
+		assert.Equal(t, want, surfaceOf(modular[path]), path)
 		// Each constructor's RunE is its own function literal.
 		legacyRunE := reflect.ValueOf(cmd.RunE).Pointer()
 		modularRunE := reflect.ValueOf(modular[path].RunE).Pointer()
@@ -363,6 +374,7 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"jobs delete",
 		"jobs delete-run",
 		"jobs export-run",
+		"jobs list",
 		"jobs reset",
 		"jobs update",
 		"lakeview-embedded get-published-dashboard-token-info",
