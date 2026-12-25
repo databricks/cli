@@ -72,10 +72,12 @@ func evaluateTemplate(state TFStateAttrs, template string) (result string, pureV
 	return result, pureValue, hasNull, nil
 }
 
-// ErrFieldNotDeployed is returned by ResolveFieldRef when the source field is in a list element that
-// is not in the terraform state (e.g. a task added since the last deploy) and a referenced field is
-// missing from the state or has a null value there. Only a missing list element proves the source
-// field is not deployed: a missing key can also be a field stored under another name.
+// ErrFieldNotDeployed is returned by ResolveFieldRef when the deployed value of the source field is
+// not known and the reference is newer than the last deploy: a referenced field has a null value in
+// the terraform state and the source field cannot be read, or the source field is in a list element
+// that is not in the terraform state (e.g. a task added since the last deploy) and a referenced field
+// is missing from the state. Only a missing list element proves the source field is not deployed: a
+// missing key can also be a field stored under another name.
 var ErrFieldNotDeployed = errors.New("field is not in the terraform state")
 
 // ResolveFieldRef resolves a single reference for a field in resource (srcGroup, srcName).
@@ -98,12 +100,10 @@ func ResolveFieldRef(ctx context.Context, state TFStateAttrs, srcGroup, srcName 
 	valueB, pureB, hasNullB, errB := evaluateTemplate(state, refTemplate)
 
 	// The source field is in a list element that is not deployed (e.g. a task added since the
-	// last deploy), and a referenced field is not deployed either: missing, or null (e.g. in a
-	// block added since the last deploy). Other method B failures, such as a terraform-style
-	// reference, still fail the migration.
+	// last deploy), and a referenced field is missing from the state too. Other method B
+	// failures, such as a terraform-style reference, still fail the migration.
 	if missingA, ok := errors.AsType[*missingFieldError](errA); ok && missingA.listElement {
-		_, missingB := errors.AsType[*missingFieldError](errB)
-		if missingB || (errB == nil && hasNullB) {
+		if _, missingB := errors.AsType[*missingFieldError](errB); missingB {
 			return nil, false, fmt.Errorf("%s.%s field %s: %w", srcGroup, srcName, fieldPath, ErrFieldNotDeployed)
 		}
 	}
@@ -122,6 +122,17 @@ func ResolveFieldRef(ctx context.Context, state TFStateAttrs, srcGroup, srcName 
 			return valueA, false, nil
 		}
 		return pureB, false, nil
+	}
+
+	// A referenced field is null in the terraform state (e.g. in a block added since the last
+	// deploy), so terraform did not deploy this reference, and method B's value has "<nil>" in it.
+	// Use the deployed value, or record the field as unset when it cannot be read (terraform has no
+	// such field, or the source field is new); the first plan then sets it.
+	if errB == nil && hasNullB {
+		if errA == nil {
+			return valueA, false, nil
+		}
+		return nil, false, fmt.Errorf("%s.%s field %s: %w", srcGroup, srcName, fieldPath, ErrFieldNotDeployed)
 	}
 
 	switch {
