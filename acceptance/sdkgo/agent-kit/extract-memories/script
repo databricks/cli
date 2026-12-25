@@ -1,0 +1,13 @@
+setup_items
+setup_memory_store
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-kit extract-memories "$SESSIONS" chat "$MEMORIES" \
+    --instructions "Remember drink preferences" --dry-run
+$CLI agent-kit list-memories "$MEMORIES" alice | memory_fields
+
+trace $CLI agent-kit extract-memories "$SESSIONS" chat "$MEMORIES"
+$CLI agent-kit list-memories "$MEMORIES" alice | memory_fields
+
+title "Recorded requests"
+trace print_requests.py --get //agents

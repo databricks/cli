@@ -46,7 +46,7 @@ func (s *FakeWorkspace) SqlWarehousesUpsert(req Request, warehouseId string) Res
 			}
 		}
 	} else {
-		warehouseId = nextUUID()
+		warehouseId = s.nextUUID()
 	}
 	warehouse.Id = warehouseId
 	if warehouse.Name == "" {
@@ -193,6 +193,7 @@ func (s *FakeWorkspace) SqlDataSourcesList(req Request) Response {
 			WarehouseId: warehouse.Id,
 		})
 	}
+	sortIfRecorded(s, dataSources, func(source sql.DataSource) string { return source.Id })
 	return Response{
 		StatusCode: 200,
 		Body:       dataSources,

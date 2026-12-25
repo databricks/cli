@@ -73,7 +73,7 @@ func createTransitionRequest(req Request, body ml.CreateTransitionRequest) Respo
 	}
 	r := ml.Activity{
 		ActivityType: ml.ActivityTypeRequestedTransition,
-		Id:           nextUUID(),
+		Id:           req.Workspace.nextUUID(),
 		FromStage:    v.CurrentStage,
 		ToStage:      body.Stage,
 		Comment:      body.Comment,
@@ -96,7 +96,7 @@ func listTransitionRequests(req Request) Response {
 }
 
 func (v *registryVersion) resolveRequest(
-	stage, creator, comment, user string, action ml.ActivityType,
+	stage, creator, comment, user, id string, action ml.ActivityType,
 ) (*ml.Activity, *Response) {
 	i := slices.IndexFunc(v.requests, func(r ml.Activity) bool {
 		return r.ToStage == stage && (creator == "" || r.UserId == creator)
@@ -109,7 +109,7 @@ func (v *registryVersion) resolveRequest(
 	v.requests = slices.Delete(v.requests, i, i+1)
 	return &ml.Activity{
 		ActivityType: action,
-		Id:           nextUUID(),
+		Id:           id,
 		FromStage:    v.CurrentStage,
 		ToStage:      stage,
 		Comment:      comment,
@@ -124,7 +124,7 @@ func approveTransitionRequest(req Request, body ml.ApproveTransitionRequest) Res
 		return *missing
 	}
 	activity, missing := v.resolveRequest(body.Stage, "", body.Comment,
-		userForToken(req.Token).UserName, ml.ActivityTypeApprovedRequest)
+		userForToken(req.Token).UserName, s.nextUUID(), ml.ActivityTypeApprovedRequest)
 	if missing != nil {
 		return *missing
 	}
@@ -138,7 +138,7 @@ func rejectTransitionRequest(req Request, body ml.RejectTransitionRequest) Respo
 		return *missing
 	}
 	activity, missing := v.resolveRequest(body.Stage, "", body.Comment,
-		userForToken(req.Token).UserName, ml.ActivityTypeRejectedRequest)
+		userForToken(req.Token).UserName, req.Workspace.nextUUID(), ml.ActivityTypeRejectedRequest)
 	if missing != nil {
 		return *missing
 	}
@@ -152,7 +152,7 @@ func deleteTransitionRequest(req Request) Response {
 	}
 	q := req.URL.Query()
 	activity, missing := v.resolveRequest(q.Get("stage"), q.Get("creator"), q.Get("comment"),
-		userForToken(req.Token).UserName, ml.ActivityTypeCancelledRequest)
+		userForToken(req.Token).UserName, req.Workspace.nextUUID(), ml.ActivityTypeCancelledRequest)
 	if missing != nil {
 		return *missing
 	}
@@ -165,7 +165,7 @@ func createModelComment(req Request, body ml.CreateComment) Response {
 		return *missing
 	}
 	comment := ml.CommentObject{
-		Id:      nextUUID(),
+		Id:      req.Workspace.nextUUID(),
 		Comment: body.Comment,
 		UserId:  userForToken(req.Token).UserName,
 	}

@@ -30,7 +30,7 @@ func createDomain(req Request) any {
 	}
 	id := req.URL.Query().Get("domain_id")
 	if id == "" {
-		id = nextUUID()
+		id = req.Workspace.nextUUID()
 	}
 	if _, ok := s.Domains[id]; ok {
 		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
@@ -38,7 +38,7 @@ func createDomain(req Request) any {
 	}
 	domain.DomainId = id
 	domain.Name = "domains/" + id
-	domain.CreateTime = nowTime()
+	domain.CreateTime = nowTime(req.Workspace)
 	domain.UpdateTime = domain.CreateTime
 	// Draft is input-only. Preserve an explicit false on the resolved field.
 	domain.EffectiveDraft = domain.Draft
