@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -162,7 +163,7 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 
 	defer s.LockUnlock()()
 
-	jobId := nextID()
+	jobId := s.nextID()
 
 	jobSettings := jobs.JobSettings{}
 	if err := jsonConvert(request, &jobSettings); err != nil {
@@ -185,7 +186,7 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 		Settings:        &jobSettings,
 		CreatorUserName: creator,
 		RunAsUserName:   creator,
-		CreatedTime:     nowMilli(),
+		CreatedTime:     s.nowMilli(),
 	}
 	return Response{Body: jobs.CreateResponse{JobId: jobId}}
 }
@@ -573,7 +574,9 @@ func jobDeletePermissionDenied(principal string, jobId int64) Response {
 func (s *FakeWorkspace) JobsList(req Request) Response {
 	defer s.LockUnlock()()
 
-	name := req.URL.Query().Get("name")
+	query := req.URL.Query()
+	name := query.Get("name")
+	expandTasks := query.Get("expand_tasks") == "true"
 	list := make([]jobs.BaseJob, 0, len(s.Jobs))
 	for _, job := range s.Jobs {
 		if name != "" && (job.Settings == nil || !strings.EqualFold(job.Settings.Name, name)) {
@@ -586,6 +589,12 @@ func (s *FakeWorkspace) JobsList(req Request) Response {
 				StatusCode: 400,
 				Body:       fmt.Sprintf("failed to convert job to base job: %s", err),
 			}
+		}
+		// Expanded jobs with more than 100 tasks need jobs/get for the rest.
+		if expandTasks && baseJob.Settings != nil &&
+			len(baseJob.Settings.Tasks) > jobsGetTasksPageSize {
+			baseJob.Settings.Tasks = baseJob.Settings.Tasks[:jobsGetTasksPageSize]
+			baseJob.HasMore = true
 		}
 		list = append(list, baseJob)
 	}
@@ -634,7 +643,7 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 		}
 	}
 
-	runId := nextID()
+	runId := s.nextID()
 	runName := "run-name"
 	if job.Settings != nil && job.Settings.Name != "" {
 		runName = job.Settings.Name
@@ -649,7 +658,7 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 			// (all-purpose) cluster at run time, so cluster-status reports them like on cloud.
 			s.installTaskLibrariesOnCluster(t)
 
-			taskRunId := nextID()
+			taskRunId := s.nextID()
 			taskRun := jobs.RunTask{
 				RunId:                  taskRunId,
 				TaskKey:                t.TaskKey,
@@ -820,7 +829,7 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 
 	defer s.LockUnlock()()
 
-	runId := nextID()
+	runId := s.nextID()
 
 	// The default run name for one-time runs is "Untitled" (Jobs API behavior).
 	runName := cmp.Or(request.RunName, "Untitled")
@@ -831,7 +840,7 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 	// waitForJobToStart polls the V2 per-task status.
 	var tasks []jobs.RunTask
 	for i, t := range request.Tasks {
-		taskRunId := nextID()
+		taskRunId := s.nextID()
 		s.recordTaskRunNotebook(taskRunId, t.NotebookTask)
 		s.taskPools[taskRunId] = rawTasks.Tasks[i].Compute.AcceleratorPoolID
 		tasks = append(tasks, jobs.RunTask{
@@ -1034,8 +1043,10 @@ func (s *FakeWorkspace) executePythonWheelTask(jobSettings *jobs.JobSettings, ta
 	cmd := exec.Command(venvPython(env.venvDir), runArgs...)
 	if len(wt.NamedParameters) > 0 {
 		cmd.Env = os.Environ()
-		for k, v := range wt.NamedParameters {
-			cmd.Args = append(cmd.Args, fmt.Sprintf("--%s=%s", k, v))
+		names := slices.Collect(maps.Keys(wt.NamedParameters))
+		sortIfRecorded(s, names, func(name string) string { return name })
+		for _, k := range names {
+			cmd.Args = append(cmd.Args, fmt.Sprintf("--%s=%s", k, wt.NamedParameters[k]))
 		}
 	}
 

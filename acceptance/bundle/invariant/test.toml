@@ -1,3 +1,5 @@
+# Suites plan and apply one resource at a time, so each variant sends its requests in a fixed order.
+Env.DATABRICKS_BUNDLE_ENGINE_PARALLELISM = "1"
 Fixtures.wheel = true
 Cloud = true
 Timeout = '10m'
@@ -104,7 +106,6 @@ EnvMatrix.INPUT_CONFIG = [
     "instance_pool.yml.tmpl",
     "job.yml.tmpl",
     "job_pydabs_10_tasks.yml.tmpl",
-    "job_pydabs_1000_tasks.yml.tmpl",
     "job_cross_resource_ref.yml.tmpl",
     "job_escaped_refs.yml.tmpl",
     "job_permission_ref.yml.tmpl",

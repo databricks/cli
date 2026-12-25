@@ -40,7 +40,7 @@ type lakewatchParser struct {
 	lastAssigned int64
 }
 
-func (p *lakewatchParser) appendSpec(spec, description string) lakewatch.ParserVersion {
+func (p *lakewatchParser) appendSpec(s *FakeWorkspace, spec, description string) lakewatch.ParserVersion {
 	p.lastAssigned++
 	p.info.LatestVersion = p.lastAssigned
 	version := lakewatch.ParserVersion{
@@ -48,7 +48,7 @@ func (p *lakewatchParser) appendSpec(spec, description string) lakewatch.ParserV
 		Version:     p.lastAssigned,
 		Spec:        spec,
 		Description: description,
-		CreateTime:  nowTime(),
+		CreateTime:  nowTime(s),
 	}
 	p.versions = append(p.versions, version)
 	return version
@@ -74,7 +74,7 @@ func createLakewatchParser(req Request) any {
 		}
 	}
 
-	id := nextUUID()
+	id := req.Workspace.nextUUID()
 	p := &lakewatchParser{info: parserInfo{
 		Name:                 "parsers/" + id,
 		ParserID:             id,
@@ -84,7 +84,7 @@ func createLakewatchParser(req Request) any {
 		EffectiveCatalogName: input.CatalogName,
 		EffectiveSchemaName:  input.SchemaName,
 	}}
-	first := p.appendSpec(input.Spec, input.Description)
+	first := p.appendSpec(req.Workspace, input.Spec, input.Description)
 	p.info.CreateTime = first.CreateTime
 	s.lakewatch.parsers[id] = p
 	return p.info
@@ -153,7 +153,7 @@ func createParserVersion(req Request) any {
 	if !ok {
 		return lakewatchNotFound(req)
 	}
-	return p.appendSpec(input.Spec, input.Description)
+	return p.appendSpec(req.Workspace, input.Spec, input.Description)
 }
 
 func listParserVersions(req Request) any {
