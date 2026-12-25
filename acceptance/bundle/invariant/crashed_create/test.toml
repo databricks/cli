@@ -96,6 +96,7 @@ EnvMatrixExclude.create_not_recorded_jobs = [
   "INPUT_CONFIG=job_apply_policy_default_values_task_cluster.yml.tmpl",
   "INPUT_CONFIG=job_cross_resource_ref.yml.tmpl",
   "INPUT_CONFIG=job_escaped_refs.yml.tmpl",
+  "INPUT_CONFIG=job_extra_permission.yml.tmpl",
   "INPUT_CONFIG=job_permission_ref.yml.tmpl",
   "INPUT_CONFIG=job_pydabs_10_tasks.yml.tmpl",
   "INPUT_CONFIG=job_run.yml.tmpl",
@@ -125,6 +126,7 @@ EnvMatrixExclude.create_not_recorded_model_services = [
 ]
 EnvMatrixExclude.create_not_recorded_model_serving_endpoints = [
   "INPUT_CONFIG=model_serving_endpoint.yml.tmpl",
+  "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
   "INPUT_CONFIG=model_serving_endpoint_telemetry.yml.tmpl",
   "SUBTEST=model_serving_endpoints.*/write-serving-endpoints",
 ]
