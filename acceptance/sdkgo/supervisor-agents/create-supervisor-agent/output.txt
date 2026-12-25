@@ -1,0 +1,35 @@
+
+>>> [CLI] supervisor-agents create-supervisor-agent Sales --description 'Sales support' \
+    --instructions 'Route questions by topic.'
+{
+  "create_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "description": "Sales support",
+  "display_name": "Sales",
+  "instructions": "Route questions by topic.",
+  "name": "supervisor-agents/[UUID]",
+  "supervisor_agent_id": "[UUID]"
+}
+
+>>> musterr [CLI] supervisor-agents create-supervisor-agent Sales
+Error: Supervisor Agent Sales already exists
+
+=== Recorded requests
+
+>>> print_requests.py --get //supervisor-agents
+{
+  "method": "POST",
+  "path": "/api/2.1/supervisor-agents",
+  "body": {
+    "description": "Sales support",
+    "display_name": "Sales",
+    "instructions": "Route questions by topic."
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/supervisor-agents",
+  "body": {
+    "display_name": "Sales"
+  }
+}

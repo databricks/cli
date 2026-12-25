@@ -1,0 +1,7 @@
+trace $CLI alerts-v2 create-alert --json "$ALERT" --custom-summary "Check orders"
+
+title "run_as without an identity"
+trace musterr $CLI alerts-v2 create-alert --json '{"run_as": {},'"${ALERT#?}"
+
+title "Recorded requests"
+trace print_requests.py --get //alerts

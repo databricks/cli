@@ -1,0 +1,14 @@
+create_directory
+$CLI workspace set-permissions directories "$ID" --json "$READ_ACL" > LOG.set
+rm -f "$OUT_REQUESTS"
+
+trace $CLI workspace update-permissions directories "$ID" --json '{
+    "access_control_list":[
+        {"user_name":"dev@example.test","permission_level":"CAN_EDIT"}
+    ]
+}'
+trace musterr $CLI workspace update-permissions directories "$ID" \
+    --json '{"access_control_list":[{"permission_level":"CAN_READ"}]}'
+
+title "Recorded requests"
+trace print_requests.py --get //permissions/

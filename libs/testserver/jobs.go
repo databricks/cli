@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -161,7 +163,7 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 
 	defer s.LockUnlock()()
 
-	jobId := nextID()
+	jobId := s.nextID()
 
 	jobSettings := jobs.JobSettings{}
 	if err := jsonConvert(request, &jobSettings); err != nil {
@@ -184,7 +186,7 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 		Settings:        &jobSettings,
 		CreatorUserName: creator,
 		RunAsUserName:   creator,
-		CreatedTime:     nowMilli(),
+		CreatedTime:     s.nowMilli(),
 	}
 	return Response{Body: jobs.CreateResponse{JobId: jobId}}
 }
@@ -633,7 +635,7 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 		}
 	}
 
-	runId := nextID()
+	runId := s.nextID()
 	runName := "run-name"
 	if job.Settings != nil && job.Settings.Name != "" {
 		runName = job.Settings.Name
@@ -648,7 +650,7 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 			// (all-purpose) cluster at run time, so cluster-status reports them like on cloud.
 			s.installTaskLibrariesOnCluster(t)
 
-			taskRunId := nextID()
+			taskRunId := s.nextID()
 			taskRun := jobs.RunTask{
 				RunId:                  taskRunId,
 				TaskKey:                t.TaskKey,
@@ -819,7 +821,7 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 
 	defer s.LockUnlock()()
 
-	runId := nextID()
+	runId := s.nextID()
 
 	// The default run name for one-time runs is "Untitled" (Jobs API behavior).
 	runName := cmp.Or(request.RunName, "Untitled")
@@ -830,7 +832,7 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 	// waitForJobToStart polls the V2 per-task status.
 	var tasks []jobs.RunTask
 	for i, t := range request.Tasks {
-		taskRunId := nextID()
+		taskRunId := s.nextID()
 		s.recordTaskRunNotebook(taskRunId, t.NotebookTask)
 		s.taskPools[taskRunId] = rawTasks.Tasks[i].Compute.AcceleratorPoolID
 		tasks = append(tasks, jobs.RunTask{
@@ -911,6 +913,18 @@ func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun, tasks []j
 		if params["acceleratorPoolId"] != "" {
 			fields["job_run_id"] = runID
 		}
+		// Record the lifecycle settings the job was submitted with, as the real server does, so a
+		// reconnect that asks for different ones can warn.
+		if v, err := strconv.Atoi(params["maxClients"]); err == nil {
+			fields["max_clients"] = v
+		}
+		if v, err := time.ParseDuration(params["shutdownDelay"]); err == nil {
+			fields["shutdown_delay"] = int64(v)
+		}
+		if v, err := time.ParseDuration(params["serverTimeout"]); err == nil {
+			fields["server_timeout"] = int64(v)
+		}
+		fields["lifecycle_recorded"] = true
 		if params["serverless"] == "true" {
 			fields["environment_recorded"] = true
 			fields["accelerator_pool_recorded"] = params["acceleratorPoolId"] == "" || reported != ""
@@ -1021,8 +1035,10 @@ func (s *FakeWorkspace) executePythonWheelTask(jobSettings *jobs.JobSettings, ta
 	cmd := exec.Command(venvPython(env.venvDir), runArgs...)
 	if len(wt.NamedParameters) > 0 {
 		cmd.Env = os.Environ()
-		for k, v := range wt.NamedParameters {
-			cmd.Args = append(cmd.Args, fmt.Sprintf("--%s=%s", k, v))
+		names := slices.Collect(maps.Keys(wt.NamedParameters))
+		sortIfRecorded(s, names, func(name string) string { return name })
+		for _, k := range names {
+			cmd.Args = append(cmd.Args, fmt.Sprintf("--%s=%s", k, wt.NamedParameters[k]))
 		}
 	}
 

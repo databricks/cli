@@ -24,9 +24,9 @@ func (s *FakeWorkspace) externalMetadataCreate(req Request) Response {
 		return apiError(409, "ALREADY_EXISTS",
 			"External metadata '"+item.Name+"' already exists.")
 	}
-	item.Id = nextUUID()
+	item.Id = s.nextUUID()
 	item.MetastoreId = TestMetastore.MetastoreId
-	item.CreateTime = nextTimestamp()
+	item.CreateTime = s.nextTimestamp()
 	item.UpdateTime = item.CreateTime
 	item.CreatedBy = s.CurrentUser().UserName
 	item.UpdatedBy = item.CreatedBy
@@ -101,7 +101,7 @@ func (s *FakeWorkspace) externalLineageCreate(req Request) Response {
 			return apiError(409, "ALREADY_EXISTS", "Relationship already exists.")
 		}
 	}
-	edge.Id = nextUUID()
+	edge.Id = s.nextUUID()
 	s.externalLineage = append(s.externalLineage, edge)
 	return Response{Body: edge}
 }

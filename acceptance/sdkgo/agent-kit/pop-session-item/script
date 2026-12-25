@@ -1,0 +1,11 @@
+setup_items
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-kit pop-session-item "$CHAT"
+trace $CLI agent-kit pop-session-item "$CHAT"
+
+title "The session is empty"
+trace $CLI agent-kit pop-session-item "$CHAT"
+
+title "Recorded requests"
+trace print_requests.py --get //agents

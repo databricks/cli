@@ -1,0 +1,52 @@
+
+>>> [CLI] apps list-app-deployment-scan-findings "apps/dashboard/deployments/[DEPLOYMENT_ID]" --page-size 1 -o json
+[
+  {
+    "category": "SCAN_FINDING_CATEGORY_CODE_ANALYSIS",
+    "file_path": "app.py",
+    "finding_id": "cHJpbnQ6YXBwLnB5OjE",
+    "line": 1,
+    "message": "Use a logger for application output.",
+    "name": "apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings/cHJpbnQ6YXBwLnB5OjE",
+    "rule_id": "print",
+    "severity": "SCAN_FINDING_SEVERITY_INFO"
+  },
+  {
+    "category": "SCAN_FINDING_CATEGORY_CODE_ANALYSIS",
+    "file_path": "app.py",
+    "finding_id": "cHJpbnQ6YXBwLnB5OjI",
+    "line": 2,
+    "message": "Use a logger for application output.",
+    "name": "apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings/cHJpbnQ6YXBwLnB5OjI",
+    "rule_id": "print",
+    "severity": "SCAN_FINDING_SEVERITY_INFO"
+  }
+]
+
+=== Recreating the app removes its old deployment findings
+
+>>> musterr [CLI] apps list-app-deployment-scan-findings "apps/dashboard/deployments/[DEPLOYMENT_ID]"
+Error: Resource apps.AppDeployment not found: apps/dashboard/deployments/[DEPLOYMENT_ID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //scanFindings
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/dashboard/deployments/[DEPLOYMENT_ID]/scanFindings"
+}

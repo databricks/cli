@@ -1,0 +1,1 @@
+* `databricks auth profiles --skip-validate` now fills `auth_type` for a profile without one when its keys identify PAT, basic, OAuth M2M, Azure MSI or Azure client secret authentication. ([#9453](https://github.com/databricks/cli/pull/9453))

@@ -1,0 +1,9 @@
+$CLI database create-synced-database-table --json "$SYNCED_TABLE" > LOG.synced
+rm -f "$OUT_REQUESTS"
+
+trace $CLI database get-synced-database-table main.public.items
+
+trace musterr $CLI database get-synced-database-table main.public.missing
+
+title "Recorded requests"
+trace print_requests.py --get //database

@@ -1,0 +1,73 @@
+
+>>> [CLI] clean-rooms list
+[
+  {
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "local_collaborator_alias": "local",
+    "name": "research",
+    "owner": "[USERNAME]",
+    "status": "ACTIVE",
+    "updated_at": [UNIX_TIME_MILLIS][0]
+  },
+  {
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "local_collaborator_alias": "local",
+    "name": "sales",
+    "owner": "[USERNAME]",
+    "status": "ACTIVE",
+    "updated_at": [UNIX_TIME_MILLIS][1]
+  }
+]
+
+>>> [CLI] clean-rooms list --page-size 1 -o json
+[
+  {
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "local_collaborator_alias": "local",
+    "name": "research",
+    "owner": "[USERNAME]",
+    "status": "ACTIVE",
+    "updated_at": [UNIX_TIME_MILLIS][0]
+  },
+  {
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "local_collaborator_alias": "local",
+    "name": "sales",
+    "owner": "[USERNAME]",
+    "status": "ACTIVE",
+    "updated_at": [UNIX_TIME_MILLIS][1]
+  }
+]
+
+>>> musterr [CLI] clean-rooms list --page-token bad
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms",
+  "q": {
+    "page_token": "bad"
+  }
+}

@@ -1,0 +1,28 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+echo "$DATABRICKS_BUNDLES_WHEEL" > requirements-latest.txt
+uv venv -q .venv
+uv pip install -q --python .venv -r requirements-latest.txt
+
+cleanup() {
+    title "Destroy"
+    trace $CLI bundle destroy --auto-approve
+    rm -fr .venv .databricks __pycache__ requirements-latest.txt
+}
+trap cleanup EXIT
+
+# Saved plans go under .databricks, which sync skips. Only READPLAN=1 deploys from them.
+mkdir -p .databricks
+
+title "Deploy a job with 1000 tasks"
+[ -n "$READPLAN" ] && $CLI bundle plan -o json > .databricks/plan_create.json
+trace $CLI bundle deploy $(readplanarg .databricks/plan_create.json)
+trace $CLI bundle plan
+
+title "The job has all its tasks"
+job_id=$(read_id.py foo)
+trace $CLI jobs get $job_id | jq '.settings.tasks | length'
+
+title "Redeploy without changes"
+[ -n "$READPLAN" ] && $CLI bundle plan -o json > .databricks/plan_redeploy.json
+trace $CLI bundle deploy $(readplanarg .databricks/plan_redeploy.json)
+trace $CLI bundle plan

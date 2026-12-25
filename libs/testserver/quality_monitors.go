@@ -73,7 +73,7 @@ func (s *FakeWorkspace) QualityMonitorUpsert(req Request, tableName string, chec
 	}
 
 	if info.DashboardId == "" {
-		info.DashboardId = nextDashboardID()
+		info.DashboardId = s.nextDashboardID()
 	}
 
 	s.Monitors[tableName] = info

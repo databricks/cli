@@ -315,9 +315,14 @@ func findStructFieldMetaByKey(v reflect.Value, key string) (reflect.Value, direc
 		val  reflect.Value
 		meta *structMeta
 	}
+	// seen visits each embedded type once, as encoding/json's typeFields does. Without it a
+	// struct embedding a pointer to itself would enqueue the same type forever whenever the
+	// key is not found at all.
+	seen := map[reflect.Type]bool{v.Type(): true}
 	var level []embedNode
 	for _, idx := range meta.embeds {
-		if fv, ok := derefEmbedded(v.Field(idx)); ok {
+		if fv, ok := derefEmbedded(v.Field(idx)); ok && !seen[fv.Type()] {
+			seen[fv.Type()] = true
 			level = append(level, embedNode{val: fv, meta: getStructMeta(fv.Type())})
 		}
 	}
@@ -328,7 +333,8 @@ func findStructFieldMetaByKey(v reflect.Value, key string) (reflect.Value, direc
 				return node.val.Field(fm.idx), fm, node.val, true
 			}
 			for _, idx := range node.meta.embeds {
-				if fv, ok := derefEmbedded(node.val.Field(idx)); ok {
+				if fv, ok := derefEmbedded(node.val.Field(idx)); ok && !seen[fv.Type()] {
+					seen[fv.Type()] = true
 					next = append(next, embedNode{val: fv, meta: getStructMeta(fv.Type())})
 				}
 			}

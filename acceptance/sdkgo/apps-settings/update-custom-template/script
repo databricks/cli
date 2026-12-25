@@ -1,0 +1,22 @@
+create_template dashboard
+rm -f "$OUT_REQUESTS"
+
+template='{
+    "name": "dashboard",
+    "description": "Updated dashboard",
+    "git_repo": "https://git.example.test/team/apps",
+    "path": "templates/reports",
+    "git_provider": "gitHub",
+    "manifest": {"name": "reports", "version": 1}
+}'
+trace $CLI apps-settings update-custom-template dashboard --json "$template"
+
+title "Stored template"
+$CLI apps-settings get-custom-template dashboard | jq '{name, description, path}'
+
+title "The template name is immutable"
+trace musterr $CLI apps-settings update-custom-template dashboard \
+    --json '{"name":"other"}'
+
+title "Recorded requests"
+trace print_requests.py --get //apps-settings
