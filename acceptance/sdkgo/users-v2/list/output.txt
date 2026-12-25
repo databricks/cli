@@ -55,7 +55,7 @@
   }
 ]
 
->>> [CLI] users-v2 list --filter userName eq "beta@example.com"
+>>> [CLI] users-v2 list --filter 'userName eq "beta@example.com"'
 [
   {
     "displayName": "Beta",

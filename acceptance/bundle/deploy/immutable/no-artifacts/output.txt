@@ -8,29 +8,35 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle plan -o json > plan.json 2> out.plan.txt
+
+>>> jq '.plan["resources.jobs.my_job"].new_state.value.tasks' plan.json >> out.plan.txt 2>&1
+
+>>> jq '.plan["resources.internal_immutable_snapshots.immutable"]' plan.json >> out.plan.txt 2>&1
+
+>>> [CLI] bundle deploy $(readplanarg plan.json)
 Bundle "test-bundle-immutable-no-artifacts-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-no-artifacts-[UNIQUE_NAME]/default
 Created internal_immutable_snapshots.immutable
 Created jobs.my_job
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> jq .settings.tasks job.json
+>>> jq '.settings.tasks' job.json | jq '.[] | select(.spark_python_task != null) | .spark_python_task.python_file'
 "/Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][1]/snapshot/files/src/main.py"
 
->>> jq .settings.tasks job.json
+>>> jq '.settings.tasks' job.json | jq '.[] | select(.notebook_task != null) | .notebook_task.notebook_path'
 "/Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][1]/snapshot/files/src/notebook"
 
->>> jq .settings.tasks job.json
+>>> jq '.settings.tasks' job.json | jq '.[] | select(.notebook_task != null) | .notebook_task.base_parameters.path'
 "/Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][1]/snapshot/files/some_path"
 
->>> title Check snapshot plan after deploy: 
+>>> title "Check snapshot plan after deploy: "
 
 === Check snapshot plan after deploy: 
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 
->>> jq .plan["resources.internal_immutable_snapshots.immutable"] plan.json
+>>> jq '.plan["resources.internal_immutable_snapshots.immutable"]' plan.json
 {
   "action": "skip",
   "remote_state": {
@@ -86,7 +92,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg plan.json)
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 Snapshot did not change as expected

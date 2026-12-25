@@ -1,0 +1,15 @@
+
+>>> musterr [CLI] notification-destinations "get" "a?b" "$@"
+
+>>> musterr [CLI] notification-destinations "get" "a#b" "$@"
+
+>>> musterr [CLI] notification-destinations "get" "a%2Fb" "$@"
+
+>>> musterr [CLI] notification-destinations "get" "a%20b" "$@"
+
+>>> musterr [CLI] notification-destinations "get" "a%zz" "$@"
+
+>>> musterr [CLI] notification-destinations "get" "a	b" "$@"
+
+>>> musterr [CLI] notification-destinations "get" "a
+b" "$@"

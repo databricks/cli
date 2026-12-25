@@ -416,6 +416,15 @@ func TestOptionsSendOtherHostsUnchanged(t *testing.T) {
 	assert.Empty(t, header.Get("Traceparent"))
 }
 
+func TestRequiredQueryEnumsPreserveExplicitValues(t *testing.T) {
+	ctx := WithRequiredQueryEnum(t.Context(), "kind")
+	ctx = WithRequiredQueryEnum(ctx, "mode")
+	ctx = context.WithValue(ctx, exchangeKey{}, &exchange{request: &http.Request{}})
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/?kind=ACTIVE&page=2", nil)
+	require.NoError(t, copyRequest(req))
+	assert.Equal(t, "kind=ACTIVE&mode=&page=2", req.URL.RawQuery)
+}
+
 func TestOptionsSendBodyOfGet(t *testing.T) {
 	server := newTestServer(t)
 	w, _ := clients(t, server, &databricks.Config{})

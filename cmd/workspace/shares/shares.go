@@ -908,9 +908,6 @@ func newListSharesModular() *cobra.Command {
 		if listSharesLimit > 0 {
 			ctx = cmdio.WithLimit(ctx, listSharesLimit)
 		}
-		if listSharesReq.MaxResults == nil {
-			listSharesReq.MaxResults = new(int)
-		}
 		items := c.ListSharesIter(sdkgo.WithPaginationUserAgent(ctx), listSharesReq)
 		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
 	}

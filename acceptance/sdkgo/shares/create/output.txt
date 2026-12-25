@@ -1,5 +1,5 @@
 
->>> [CLI] shares create sales --comment Monthly sales
+>>> [CLI] shares create sales --comment "Monthly sales"
 {
   "comment": "Monthly sales",
   "created_at": [UNIX_TIME_MILLIS][0],
@@ -10,7 +10,7 @@
   "updated_by": "[USERNAME]"
 }
 
->>> [CLI] shares create --json {"name":"inventory","storage_root":"s3://example/root"}
+>>> [CLI] shares create --json '{"name":"inventory","storage_root":"s3://example/root"}'
 {
   "created_at": [UNIX_TIME_MILLIS][1],
   "created_by": "[USERNAME]",

@@ -1,0 +1,125 @@
+
+>>> [CLI] clean-rooms update cr --json '{
+    "clean_room": {"comment": "Shared analysis", "enable_shared_output": true}
+}'
+{
+  "comment": "Shared analysis",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "enable_shared_output": true,
+  "local_collaborator_alias": "local",
+  "name": "cr",
+  "owner": "[USERNAME]",
+  "remote_detailed_info": {
+    "central_clean_room_id": "[UUID][0]",
+    "cloud_vendor": "aws",
+    "collaborators": [
+      {
+        "collaborator_alias": "local",
+        "global_metastore_id": "aws:us-east-1:[UUID][1]"
+      },
+      {
+        "collaborator_alias": "author",
+        "global_metastore_id": "aws:us-east-1:[UUID][2]",
+        "invite_recipient_email": "author@example.test"
+      },
+      {
+        "collaborator_alias": "runner",
+        "global_metastore_id": "aws:us-east-1:[UUID][3]",
+        "invite_recipient_email": "runner@example.test"
+      }
+    ],
+    "creator": {
+      "collaborator_alias": "local",
+      "global_metastore_id": "aws:us-east-1:[UUID][1]"
+    },
+    "region": "us-east-1"
+  },
+  "status": "ACTIVE",
+  "updated_at": [UNIX_TIME_MILLIS][1]
+}
+
+=== A partial update preserves the comment
+
+>>> [CLI] clean-rooms update cr --json '{"clean_room": {"enable_shared_output": false}}'
+{
+  "comment": "Shared analysis",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "enable_shared_output": false,
+  "local_collaborator_alias": "local",
+  "name": "cr",
+  "owner": "[USERNAME]",
+  "remote_detailed_info": {
+    "central_clean_room_id": "[UUID][0]",
+    "cloud_vendor": "aws",
+    "collaborators": [
+      {
+        "collaborator_alias": "local",
+        "global_metastore_id": "aws:us-east-1:[UUID][1]"
+      },
+      {
+        "collaborator_alias": "author",
+        "global_metastore_id": "aws:us-east-1:[UUID][2]",
+        "invite_recipient_email": "author@example.test"
+      },
+      {
+        "collaborator_alias": "runner",
+        "global_metastore_id": "aws:us-east-1:[UUID][3]",
+        "invite_recipient_email": "runner@example.test"
+      }
+    ],
+    "creator": {
+      "collaborator_alias": "local",
+      "global_metastore_id": "aws:us-east-1:[UUID][1]"
+    },
+    "region": "us-east-1"
+  },
+  "status": "ACTIVE",
+  "updated_at": [UNIX_TIME_MILLIS][2]
+}
+
+>>> musterr [CLI] clean-rooms update cr --json '{"clean_room": {"status": "DELETED"}}'
+Error: Only owner, comment and enable_shared_output can change
+
+>>> musterr [CLI] clean-rooms update missing --json '{"clean_room": {"comment": "Test"}}'
+Error: Clean room missing does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "PATCH",
+  "path": "/api/2.0/clean-rooms/cr",
+  "body": {
+    "clean_room": {
+      "comment": "Shared analysis",
+      "enable_shared_output": true
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/clean-rooms/cr",
+  "body": {
+    "clean_room": {
+      "enable_shared_output": false
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/clean-rooms/cr",
+  "body": {
+    "clean_room": {
+      "status": "DELETED"
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/clean-rooms/missing",
+  "body": {
+    "clean_room": {
+      "comment": "Test"
+    }
+  }
+}

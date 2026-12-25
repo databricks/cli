@@ -26,8 +26,8 @@ print_telemetry_events() {
 musterr() {
     # Temporarily disable 'set -e' to prevent the script from exiting on error
     set +e
-    # Execute the provided command with all arguments
-    "$@"
+    # Execute the provided command with all arguments, after any VAR=value
+    _run_with_env "$@"
     MUSTERR_EXIT_CODE=$?
     # Re-enable 'set -e'
     set -e
@@ -37,27 +37,60 @@ musterr() {
     fi
 }
 
-trace() {
-    >&2 printf "\n>>> %s\n" "$*"
+# Headers go to the test output on fd 9, never into a pipe or a file that the traced
+# command's output is redirected to.
+exec 9>&2
 
-    if [[ "$1" == *"="* ]]; then
-        # If the first argument contains '=', collect all env vars
+# The test runner rewrites each `trace ...` line into `_trace_line "<header>" ...`, where the
+# header is the whole command line as written, with its variables expanded
+# (see RewriteTraceLines in acceptance/internal/trace.go).
+_trace_line() {
+    >&9 printf "\n>>> %s\n" "$1"
+    shift
+    _run_with_env "$@"
+}
+
+# For scripts the runner does not rewrite, such as helpers loaded with `source`.
+trace() {
+    >&9 printf "\n>>> %s\n" "$*"
+    _run_with_env "$@"
+}
+
+# Runs a command, exporting leading VAR=value arguments for it: `trace VAR=1 musterr $CLI ...`.
+_run_with_env() {
+    if _is_assignment "$1"; then
         local env_vars=()
-        while [[ "$1" == *"="* ]]; do
+        while _is_assignment "$1"; do
             env_vars+=("$1")
             shift
         done
         # Export environment variables in a subshell and execute the command
         (
             export "${env_vars[@]}"
-            "$@"
+            _run_without_trace_fd "$@"
         )
     else
-        # Execute the command normally
-        "$@"
+        _run_without_trace_fd "$@"
     fi
 
     return $?
+}
+
+# Only NAME=value is an assignment: a command path may contain '=' too. Shell patterns, not =~,
+# so that the caller's BASH_REMATCH survives.
+_is_assignment() {
+    local name="${1%%=*}"
+    [[ "$1" == *=* && -n "$name" && "$name" != [0-9]* && "$name" != *[!A-Za-z0-9_]* ]]
+}
+
+# Programs do not get fd 9, so a background server does not keep the test output open
+# through it. Shell functions keep it, since they may call trace themselves.
+_run_without_trace_fd() {
+    if [[ "$(type -t "$1")" == file ]]; then
+        "$@" 9>&-
+    else
+        "$@"
+    fi
 }
 
 git-repo-init() {
@@ -87,7 +120,7 @@ withdir() {
     shift
     local orig_dir="$(pwd)"
     cd "$dir" || return $?
-    "$@"
+    _run_with_env "$@"
     local exit_code=$?
     cd "$orig_dir" || return $?
     return $exit_code
@@ -123,6 +156,13 @@ add_repl() {
     # find add_repl.py on Windows.
     env -u MSYS_NO_PATHCONV add_repl.py "$@"
 }
+
+# On Windows $PWD is the MSYS form of the test directory (/tmp/...), not $TEST_TMP_DIR, and
+# trace headers show it as written ("PATH=$PWD/bin"). MSYS2_ARG_CONV_EXCL keeps add_repl's path
+# conversion from turning that argument back into the Windows form.
+if [[ "$PWD" != "$TEST_TMP_DIR" ]]; then
+    MSYS2_ARG_CONV_EXCL="$PWD" add_repl "$PWD" TEST_TMP_DIR
+fi
 
 # setup_custom_host sets CUSTOM_HOST to the test server reached as localhost
 # instead of 127.0.0.1, which stands in for a host shared by several workspaces,

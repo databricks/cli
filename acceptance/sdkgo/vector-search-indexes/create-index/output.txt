@@ -1,5 +1,5 @@
 
->>> [CLI] vector-search-indexes create-index --json {
+>>> [CLI] vector-search-indexes create-index --json "{
   "name": "main.default.docs",
   "endpoint_name": "search",
   "primary_key": "id",
@@ -8,7 +8,7 @@
     "schema_json": "{\"id\":\"string\",\"text\":\"string\",\"vector\":\"array<float>\"}",
     "embedding_vector_columns": [{"name": "vector", "embedding_dimension": 2}]
   }
-}
+}"
 {
   "creator": "[USERNAME]",
   "direct_access_index_spec": {

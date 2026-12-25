@@ -1,0 +1,11 @@
+create_space "$(cat "$TESTDIR/../space.json")"
+rm -f "$OUT_REQUESTS"
+
+trace $CLI genie genie-create-eval-run "$SPACE"
+trace $CLI genie genie-create-eval-run "$SPACE" \
+    --json '{"benchmark_question_ids":["01f23456789abcde0123456789abcdef"]}'
+trace musterr $CLI genie genie-create-eval-run "$SPACE" \
+    --json '{"benchmark_question_ids":["missing"]}'
+
+title "Recorded requests"
+trace print_requests.py --get //genie

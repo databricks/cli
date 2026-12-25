@@ -1,7 +1,7 @@
 
 === create with another account_id in --json
 
->>> [CLI] account groups-v2 create --json {"account_id": "other-456", "displayName": "group"}
+>>> [CLI] account groups-v2 create --json '{"account_id": "other-456", "displayName": "group"}'
 Warning: unknown field: account_id
   in (inline):1:3
 

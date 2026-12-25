@@ -15,4 +15,4 @@ rm -f "$OUT_REQUESTS"
   trace_fails_on_modular $CLI providers delete 'supplier?x=1'
   trace_fails_on_legacy $CLI providers delete supplier
   trace print_requests.py --get //providers
-} &> out.question-mark.$DATABRICKS_CLI_GO_SDK.txt
+} &> out.question-mark.$DATABRICKS_CLI_GO_SDK.txt 9>&2

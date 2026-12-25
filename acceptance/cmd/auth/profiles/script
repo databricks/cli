@@ -1,6 +1,7 @@
 sethome "./home"
 
-# home/.databrickscfg is a checked-in input with profiles including one with workspace_id.
+# home/.databrickscfg is a checked-in input with profiles including one with workspace_id
+# and one with client_id and client_secret but no auth_type (auth_type is inferred).
 title "Profiles with workspace_id (JSON output)"
 $CLI auth profiles --skip-validate --output json
 

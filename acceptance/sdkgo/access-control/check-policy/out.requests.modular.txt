@@ -1,6 +1,0 @@
-
->>> print_requests.py --get //access-control
-{
-  "method": "GET",
-  "path": "/api/2.0/access-control/check-policy-v2"
-}

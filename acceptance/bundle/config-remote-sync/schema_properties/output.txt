@@ -6,7 +6,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Add the owner property a schema created with SQL reads back, and a property of the user's own
 
->>> [CLI] schemas update main.schema_properties_[UNIQUE_NAME] --json {"properties": {"owner": "root", "team": "data"}}
+>>> [CLI] schemas update main.schema_properties_[UNIQUE_NAME] --json '{"properties": {"owner": "root", "team": "data"}}' | jq '{full_name, properties}'
 {
   "full_name": "main.schema_properties_[UNIQUE_NAME]",
   "properties": {

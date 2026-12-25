@@ -1,11 +1,11 @@
 
 === create the experiment
 
->>> export EXPERIMENT_ARTIFACT_LOCATION=s3://original-[UNIQUE_NAME]
+>>> export EXPERIMENT_ARTIFACT_LOCATION="s3://original-[UNIQUE_NAME]"
 
->>> export EXPERIMENT_NAME_PREFIX=original
+>>> export EXPERIMENT_NAME_PREFIX="original"
 
->>> envsubst
+>>> envsubst < templates/one_tag.tmpl > databricks.yml
 
 >>> [CLI] bundle plan -q
 create experiments.my_experiment
@@ -14,7 +14,7 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy -qq
 
->>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID]
+>>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID] | jq '.experiment | {name, artifact_location, tags}'
 {
   "name": "/Users/[USERNAME]/original-[UNIQUE_NAME]",
   "artifact_location": "s3://original-[UNIQUE_NAME]",
@@ -48,9 +48,9 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 === update the name
 
->>> export EXPERIMENT_NAME_PREFIX=new-name
+>>> export EXPERIMENT_NAME_PREFIX="new-name"
 
->>> envsubst
+>>> envsubst < templates/one_tag.tmpl > databricks.yml
 
 >>> [CLI] bundle plan -q
 update experiments.my_experiment
@@ -59,7 +59,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy -qq
 
->>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID]
+>>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID] | jq '.experiment | {name, artifact_location, tags}'
 {
   "name": "/Users/[USERNAME]/new-name-[UNIQUE_NAME]",
   "artifact_location": "s3://original-[UNIQUE_NAME]",
@@ -93,9 +93,9 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === updating the artifact location should cause a recreation
 
->>> export EXPERIMENT_ARTIFACT_LOCATION=s3://new-[UNIQUE_NAME]
+>>> export EXPERIMENT_ARTIFACT_LOCATION="s3://new-[UNIQUE_NAME]"
 
->>> envsubst
+>>> envsubst < templates/one_tag.tmpl > databricks.yml
 
 >>> [CLI] bundle plan -q
 recreate experiments.my_experiment
@@ -104,7 +104,7 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy -qq
 
->>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID_3]
+>>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID_3] | jq '.experiment | {name, artifact_location, tags}'
 {
   "name": "/Users/[USERNAME]/new-name-[UNIQUE_NAME]",
   "artifact_location": "s3://new-[UNIQUE_NAME]",
@@ -138,13 +138,13 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 === adding a new tag should be a no-op
 
->>> envsubst
+>>> envsubst < templates/two_tag.tmpl > databricks.yml
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan -q > out.plan.txt
 
 >>> [CLI] bundle deploy -qq
 
->>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID_3]
+>>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID_3] | jq '.experiment | {name, artifact_location, tags}'
 {
   "name": "/Users/[USERNAME]/new-name-[UNIQUE_NAME]",
   "artifact_location": "s3://new-[UNIQUE_NAME]",

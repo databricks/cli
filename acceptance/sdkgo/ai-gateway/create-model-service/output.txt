@@ -1,5 +1,6 @@
 
->>> [CLI] ai-gateway create-model-service schemas/main.default chat --json {
+>>> [CLI] ai-gateway create-model-service schemas/main.default chat \
+    --json "{
   "config": {
     "inference_table": {"parent": "schemas/main.default"},
     "routing": {
@@ -10,7 +11,7 @@
       }]
     }
   }
-}
+}"
 {
   "config": {
     "inference_table": {

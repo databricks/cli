@@ -12,7 +12,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] schemas delete main.myschema
 
->>> update_file.py databricks.yml name: myschema name: myschema2
+>>> update_file.py databricks.yml "name: myschema" "name: myschema2"
 
 >>> [CLI] bundle plan
 Warn: planning resources.schemas.schema1: looking for a moved resource at id="main.myschema2": User does not have USE SCHEMA on Schema main.myschema2
@@ -20,7 +20,7 @@ create schemas.schema1
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve || true
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
 Destroy: 0 deleted

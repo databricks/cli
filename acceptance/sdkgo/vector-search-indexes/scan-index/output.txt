@@ -1,5 +1,6 @@
 
->>> [CLI] vector-search-indexes scan-index main.default.docs --last-primary-key a --num-results 1
+>>> [CLI] vector-search-indexes scan-index main.default.docs \
+    --last-primary-key a --num-results 1
 {
   "data": [
     {

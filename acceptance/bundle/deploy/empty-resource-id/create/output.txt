@@ -11,7 +11,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 === The failed create does not save resource state
 
->>> print_state.py
+>>> print_state.py | jq -s '.[0].state // {}'
 {}
 
 === The next plan still creates the resource

@@ -1,0 +1,18 @@
+rm -f "$OUT_REQUESTS"
+
+trace $CLI rfa get-access-request-destinations catalog sales
+trace $CLI rfa get-access-request-destinations SCHEMA sales.orders
+trace musterr $CLI rfa get-access-request-destinations catalog missing
+
+title "the renamed catalog still supplies the schema's destination"
+$CLI catalogs update sales --new-name SalesData > LOG.rename
+trace $CLI rfa get-access-request-destinations SCHEMA SalesData.orders
+
+title "a recreated catalog defaults to its owner"
+$CLI catalogs delete SalesData --force
+$CLI catalogs create SalesData > LOG.recreated
+trace $CLI rfa get-access-request-destinations catalog SalesData
+trace $CLI rfa get-access-request-destinations catalog salesdata
+
+title "Recorded requests"
+trace print_requests.py --get //rfa

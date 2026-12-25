@@ -1,5 +1,5 @@
 
->>> [CLI] provider-exchange-filters create --json {"filter": {"exchange_id": "[UUID][0]", "name": "partner-metastore", "filter_type": "GLOBAL_METASTORE_ID", "filter_value": "aws:us-west-2:[UUID][1]"}}
+>>> [CLI] provider-exchange-filters create --json '{"filter": {"exchange_id": "'[UUID][0]'", "name": "partner-metastore", "filter_type": "GLOBAL_METASTORE_ID", "filter_value": "aws:us-west-2:[UUID][1]"}}'
 {
   "filter_id": "[UUID][2]"
 }
@@ -22,7 +22,9 @@
 
 === A create whose --json leaves out the required filter
 
->>> musterr [CLI] provider-exchange-filters create --json {}
+>>> musterr [CLI] provider-exchange-filters create --json '{}'
 Error: No exchange record(s) found for id  with the given account and metastore information.
 
 === Its request
+
+>>> print_requests.py --get //marketplace-exchange &> out.requests.[SDK].txt

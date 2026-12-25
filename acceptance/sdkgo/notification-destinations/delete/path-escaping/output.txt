@@ -1,0 +1,15 @@
+
+>>> musterr [CLI] notification-destinations "delete" "a?b" "$@"
+
+>>> musterr [CLI] notification-destinations "delete" "a#b" "$@"
+
+>>> musterr [CLI] notification-destinations "delete" "a%2Fb" "$@"
+
+>>> musterr [CLI] notification-destinations "delete" "a%20b" "$@"
+
+>>> musterr [CLI] notification-destinations "delete" "a%zz" "$@"
+
+>>> musterr [CLI] notification-destinations "delete" "a	b" "$@"
+
+>>> musterr [CLI] notification-destinations "delete" "a
+b" "$@"

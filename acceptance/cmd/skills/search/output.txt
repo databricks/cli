@@ -69,7 +69,7 @@ No skill matches. Run databricks skills list to see every skill.
   "skills": []
 }
 
->>> [CLI] skills search  
+>>> musterr [CLI] skills search " "
 Error: search words must not be blank
 
 >>> [CLI] skills search pipelines

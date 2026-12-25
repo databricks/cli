@@ -1,0 +1,37 @@
+
+>>> [CLI] agent-kit create-memory-store preferences \
+    --description "Drink preferences"
+{
+  "create_time": "[TIMESTAMP]",
+  "creator_user_id": "[USERID]",
+  "description": "Drink preferences",
+  "name": "memory-stores/preferences",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== Duplicate store ID
+
+>>> musterr [CLI] agent-kit create-memory-store preferences
+Error: memory-stores/preferences already exists.
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/memory-stores",
+  "q": {
+    "managed_memory_store_id": "preferences"
+  },
+  "body": {
+    "description": "Drink preferences"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/memory-stores",
+  "q": {
+    "managed_memory_store_id": "preferences"
+  },
+  "body": {}
+}

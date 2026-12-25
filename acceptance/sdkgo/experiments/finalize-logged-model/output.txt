@@ -1,5 +1,5 @@
 
->>> [CLI] experiments finalize-logged-model m-[HEX_ID][0] LOGGED_MODEL_READY
+>>> [CLI] experiments finalize-logged-model "m-[HEX_ID][0]" LOGGED_MODEL_READY
 {
   "model": {
     "data": {},
@@ -17,7 +17,8 @@
   }
 }
 
->>> [CLI] experiments get-logged-model m-[HEX_ID][0]
+>>> [CLI] experiments get-logged-model "m-[HEX_ID][0]" |
+    gron.py | grep -F 'json.model.info.status ='
 json.model.info.status = "LOGGED_MODEL_READY";
 
 === Recorded requests

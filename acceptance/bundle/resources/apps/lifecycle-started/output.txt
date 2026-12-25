@@ -26,7 +26,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] apps get [UNIQUE_NAME]
+>>> [CLI] apps get [UNIQUE_NAME] | jq '.compute_status.state'
 "ACTIVE"
 
 === Re-deploy with description change: code deployed again
@@ -51,7 +51,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Stop app externally while config says started=true: plan detects drift
 
->>> [CLI] apps stop [UNIQUE_NAME]
+>>> [CLI] apps stop [UNIQUE_NAME] | jq '.compute_status.state'
 "STOPPED"
 
 >>> [CLI] bundle plan -q
@@ -69,10 +69,10 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Stop app externally, then deploy with started=false: app stays stopped
 
->>> [CLI] apps stop [UNIQUE_NAME]
+>>> [CLI] apps stop [UNIQUE_NAME] | jq '.compute_status.state'
 "STOPPED"
 
->>> update_file.py databricks.yml started: true started: false
+>>> update_file.py databricks.yml "started: true" "started: false"
 
 >>> update_file.py databricks.yml MY_APP_DESCRIPTION MY_APP_DESCRIPTION_2
 
@@ -100,12 +100,12 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] apps get [UNIQUE_NAME]
+>>> [CLI] apps get [UNIQUE_NAME] | jq '.compute_status.state'
 "STOPPED"
 
 === Deploy with started=true: compute restarted and code deployed
 
->>> update_file.py databricks.yml started: false started: true
+>>> update_file.py databricks.yml "started: false" "started: true"
 
 >>> update_file.py databricks.yml MY_APP_DESCRIPTION_2 MY_APP_DESCRIPTION_3
 
@@ -141,7 +141,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] apps get [UNIQUE_NAME]
+>>> [CLI] apps get [UNIQUE_NAME] | jq '.compute_status.state'
 "ACTIVE"
 
 >>> [CLI] bundle destroy --auto-approve

@@ -1,9 +1,9 @@
 
 === A skills folder is read without any network call
 
->>> [CLI] skills list
+>>> [CLI] skills list > /dev/null
 
->>> [CLI] skills read demo-skill
+>>> [CLI] skills read demo-skill > /dev/null
 
->>> print_requests.py --get ^//telemetry-ext ^//.well-known
+>>> print_requests.py --get '^//telemetry-ext' '^//.well-known'
 No skills request reached the server

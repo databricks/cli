@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/shellquote"
@@ -94,9 +95,9 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 		ctx := cmd.Context()
 
 		if stateDesc.Lineage == "" {
-			cmdio.LogString(ctx, `Error: This command migrates the existing Terraform state file (terraform.tfstate) to a direct deployment state file (resources.json). However, no existing local or remote state was found.
-
-New bundles use the direct engine automatically, no migration is needed.`)
+			d := diag.Errorf("This command migrates the existing Terraform state file (terraform.tfstate) to a direct deployment state file (resources.json). However, no existing local or remote state was found.")[0]
+			d.Detail = "New bundles use the direct engine automatically, no migration is needed."
+			logdiag.LogDiag(ctx, d)
 			return root.ErrAlreadyPrinted
 		}
 
@@ -124,10 +125,12 @@ New bundles use the direct engine automatically, no migration is needed.`)
 		tempStatePath := localPath + ".temp-migration"
 		// The state DB writes the migrated resources to a WAL next to the temporary state first.
 		tempWALPath := tempStatePath + ".wal"
-		for _, path := range []string{tempStatePath, tempWALPath} {
-			if _, err = os.Stat(path); err == nil {
-				return fmt.Errorf("temporary state file %s already exists, another migration is in progress or was interrupted. In the latter case, delete the file", path)
-			}
+		const tempExistsFormat = "temporary state file %s already exists, another migration is in progress or was interrupted. In the latter case, delete the file"
+		if _, err = os.Stat(tempStatePath); err == nil {
+			return fmt.Errorf(tempExistsFormat, tempStatePath)
+		}
+		if dstate.WALExists(ctx, tempStatePath) {
+			return fmt.Errorf(tempExistsFormat, tempWALPath)
 		}
 		if _, err = os.Stat(localPath); err == nil {
 			return fmt.Errorf("state file %s already exists", localPath)
@@ -143,7 +146,7 @@ New bundles use the direct engine automatically, no migration is needed.`)
 				// Finalize closes the WAL; Windows can't remove a file that is still open.
 				_, _ = stateDB.Finalize(ctx)
 				_ = os.Remove(tempStatePath)
-				_ = os.Remove(tempWALPath)
+				dstate.RemoveWAL(ctx, tempStatePath)
 			}
 		}()
 
@@ -161,7 +164,7 @@ New bundles use the direct engine automatically, no migration is needed.`)
 			return err
 		}
 
-		if err := stateDB.UpgradeToWrite(); err != nil {
+		if err := stateDB.UpgradeToWrite(ctx); err != nil {
 			return fmt.Errorf("upgrading state for apply: %w", err)
 		}
 

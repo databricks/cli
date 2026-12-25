@@ -1,7 +1,7 @@
 
 === The first deploy's create is applied, but its response is lost
 
->>> fault.py --after-handler POST /api/2.0/bundle/deployments 500 0 1
+>>> fault.py --after-handler "POST /api/2.0/bundle/deployments" 500 0 1
 
 >>> [CLI] bundle deploy
 Bundle "dms-create-response-lost-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-create-response-lost-[UNIQUE_NAME]/default
@@ -12,7 +12,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === The deploy recovered the deployment: the job carries its id
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get "[JOB_ID]" | jq '.settings.deployment'
 {
   "deployment_id": "[DEPLOYMENT_ID]",
   "kind": "BUNDLE",
@@ -27,7 +27,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === A create that finds an earlier deployment with versions does not adopt it
 
->>> fault.py GET /api/2.0/bundle/deployments/* 500 0 3
+>>> fault.py "GET /api/2.0/bundle/deployments/*" 500 0 3
 
 >>> [CLI] bundle deploy
 Warn: Could not read deployment history: Fault injected by test.
@@ -48,7 +48,7 @@ Destroy: 1 deleted
 
 === A create retried into ALREADY_EXISTS is recovered
 
->>> fault.py --after-handler POST /api/2.0/bundle/deployments 503 0 1
+>>> fault.py --after-handler "POST /api/2.0/bundle/deployments" 503 0 1
 
 >>> [CLI] bundle deploy
 Bundle "dms-create-response-lost-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-create-response-lost-[UNIQUE_NAME]/default
@@ -57,7 +57,7 @@ Created jobs.foo
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] jobs get [JOB_ID_2]
+>>> [CLI] jobs get "[JOB_ID_2]" | jq '.settings.deployment'
 {
   "deployment_id": "[DEPLOYMENT_ID_2]",
   "kind": "BUNDLE",
@@ -80,7 +80,7 @@ Destroy: 1 deleted
 
 === A create answered with a 502 the service did not apply is repeated
 
->>> fault.py POST /api/2.0/bundle/deployments 502 0 1
+>>> fault.py "POST /api/2.0/bundle/deployments" 502 0 1
 
 >>> [CLI] bundle deploy
 Bundle "dms-create-response-lost-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-create-response-lost-[UNIQUE_NAME]/default
@@ -89,7 +89,7 @@ Created jobs.foo
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] jobs get [JOB_ID_3]
+>>> [CLI] jobs get "[JOB_ID_3]" | jq '.settings.deployment'
 {
   "deployment_id": "[DEPLOYMENT_ID_3]",
   "kind": "BUNDLE",

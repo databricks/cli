@@ -283,7 +283,7 @@ Resources: 12 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan > out.plan_sanity.txt
 
 === Destroy all via bundle destroy
 

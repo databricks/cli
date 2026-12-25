@@ -1,8 +1,8 @@
 
->>> musterr [CLI] recipients delete buyer?x=1
+>>> musterr "[CLI] recipients delete buyer?x=1" 9>&2
 Error: Recipient 'buyer?x=1' does not exist.
 
->>> [CLI] recipients delete buyer
+>>> "[CLI] recipients delete buyer" 9>&2
 
 >>> print_requests.py --get //unity-catalog/recipients
 {

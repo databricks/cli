@@ -1,0 +1,31 @@
+
+>>> [CLI] environments get-operation "operations/team"
+{
+  "done": true,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.environments.v1.WorkspaceBaseEnvironmentOperationMetadata"
+  },
+  "name": "operations/team",
+  "response": {
+    "base_environment_type": "CPU",
+    "display_name": "team",
+    "filepath": "/Workspace/team.yml",
+    "name": "workspace-base-environments/team",
+    "status": "CREATED"
+  }
+}
+
+>>> musterr [CLI] environments get-operation operations/missing
+Error: No such operation: operations/missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //environments
+{
+  "method": "GET",
+  "path": "/api/environments/v1/operations/team"
+}
+{
+  "method": "GET",
+  "path": "/api/environments/v1/operations/missing"
+}

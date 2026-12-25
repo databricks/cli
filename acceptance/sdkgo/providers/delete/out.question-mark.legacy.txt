@@ -1,7 +1,7 @@
 
->>> [CLI] providers delete supplier?x=1
+>>> "[CLI] providers delete supplier?x=1" 9>&2
 
->>> musterr [CLI] providers delete supplier
+>>> musterr "[CLI] providers delete supplier" 9>&2
 Error: Provider 'supplier' does not exist.
 
 >>> print_requests.py --get //providers

@@ -8,3 +8,8 @@ trace $CLI provider-files get $FILE_ID
 
 title "Recorded requests"
 trace print_requests.py --get //marketplace-provider
+
+title "Without an ID, get and delete list files with an empty file parent"
+trace musterr $CLI provider-files get
+trace musterr $CLI provider-files delete
+trace print_requests.py --get //marketplace-provider/files

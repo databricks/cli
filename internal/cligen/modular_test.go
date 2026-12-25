@@ -481,46 +481,31 @@ func TestServiceTemplateSendsAnEmptyRequiredMessage(t *testing.T) {
 		"\t\t\tcreateReq.Spec = new(widgets.Part)\n\t\t}\n")
 }
 
-func TestServiceTemplateDefaultsMaxResultsForListAndPrompt(t *testing.T) {
+func TestServiceTemplateDefaultsRequiredQueryFieldsInPrompts(t *testing.T) {
 	p := testPlanner()
 	list := listWidgets()
-	maxResults := optional("max_results", &EntityJSON{IsInt: true})
 	parent := &FieldJSON{
 		Name:     "parent",
 		Entity:   &EntityJSON{IsString: true},
 		Required: true,
 		IsQuery:  true,
 	}
-	list.AllFields = []*FieldJSON{parent, maxResults}
+	list.AllFields = []*FieldJSON{parent}
 	list.RequiredPositionalArguments = []*FieldJSON{parent}
 	list.HasRequiredPositionalArguments = true
-	p.climod.Schemas["widgets/v1.ListWidgetsRequest"].Fields = map[string]*sdkgo.Field{
-		"parent":      str("Parent"),
-		"max_results": {Go: "MaxResults", Pointer: true, Type: sdkgo.JSONTypeInteger},
-	}
-	p.climod.Methods["widgets/v1.ListWidgets"].Pagination = &climodPagination{
-		Iterator: "ListWidgetsIter",
-		Item:     "widgets/v1.Widget",
-	}
+	p.climod.Schemas["widgets/v1.ListWidgetsRequest"].Fields["parent"] = str("Parent")
 
-	// Without pagination.max_results the prompt still omits the required parent.
-	groups := map[string]bool{"widgets": true}
-	src := renderService(t, testService(list, getWidget()), p, groups)
-	assert.NotContains(t, src, "MaxResults = new(int)")
-	assert.Contains(t, funcSource(t, src, "func newGetModular() *cobra.Command"),
-		"c.ListWidgetsIter(ctx, widgets.ListWidgetsRequest{})")
+	// Even a list without an iterator needs the query field in a name prompt.
+	s := testService(list, getWidget())
+	src := renderService(t, s, p, map[string]bool{"widgets": true})
+	get := funcSource(t, src, "func newGetModular() *cobra.Command")
+	assert.Contains(t, get, "listReq.Parent = new(string)")
+	assert.Contains(t, get, "response, err := c.ListWidgets(ctx, listReq)")
 
-	list.Pagination.MaxResults = maxResults
-	src = renderService(t, testService(list, getWidget()), p, groups)
-	assert.Contains(t, funcSource(t, src, "func newListModular() *cobra.Command"),
-		"if listReq.MaxResults == nil {\n"+
-			"\t\t\tlistReq.MaxResults = new(int)\n\t\t}\n"+
-			"\t\titems := c.ListWidgetsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)")
-	assert.Contains(t, funcSource(t, src, "func newGetModular() *cobra.Command"),
-		`return c.ListWidgetsIter(ctx, widgets.ListWidgetsRequest{
-					MaxResults: new(int),
-					Parent:     new(string),
-				})`)
+	// The list command itself always gets its parent from the argument.
+	cmd := funcSource(t, src, "func newListModular() *cobra.Command")
+	assert.Contains(t, cmd, "listReq.Parent = &args[0]")
+	assert.NotContains(t, cmd, "listReq.Parent = new(string)")
 }
 
 // TestServiceTemplateStartsAnOffsetListAtTheFirstPage checks that the modular list

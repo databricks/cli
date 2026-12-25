@@ -1,7 +1,7 @@
 
 === the get response has no definition
 
->>> [CLI] cluster-policies get [UUID] -o json
+>>> [CLI] cluster-policies get [UUID] -o json | contains.py '!"definition"' > LOG.get
 
 === get prints nothing for a policy without a definition
 

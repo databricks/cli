@@ -13,18 +13,18 @@ nb.PY NOTEBOOK
 # Databricks notebook source
 print("notebook")
 
->>> filer stat nb
+>>> musterr filer stat nb
 Error: file does not exist: nb
 
->>> filer read nb
+>>> musterr filer read nb
 Error: file does not exist: nb
 
->>> filer stat nb.ipynb
+>>> musterr filer stat nb.ipynb
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/nb.ipynb
 
 === a second write of the notebook needs --overwrite
 
->>> filer write nb.py --file nb-v2.py
+>>> musterr filer write nb.py --file nb-v2.py
 Error: file already exists: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/nb.py
 
 >>> filer read nb.py
@@ -47,10 +47,10 @@ file.py FILE
 >>> filer read file.py
 print("file")
 
->>> filer stat file
+>>> musterr filer stat file
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/file
 
->>> filer write file.py --file file-v2.py
+>>> musterr filer write file.py --file file-v2.py
 Error: file already exists: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/file.py
 
 >>> filer read file.py
@@ -63,13 +63,13 @@ print("file")
 >>> filer read pretender
 not a notebook
 
->>> filer stat pretender.py
+>>> musterr filer stat pretender.py
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/pretender.py
 
->>> filer read pretender.ipynb
+>>> musterr filer read pretender.ipynb
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/pretender.ipynb
 
->>> filer delete pretender.py
+>>> musterr filer delete pretender.py
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/pretender.py
 
 === a notebook is not found under another language's extension
@@ -79,13 +79,13 @@ Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[U
 >>> filer stat s.scala
 s.scala NOTEBOOK
 
->>> filer stat s.py
+>>> musterr filer stat s.py
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/s.py
 
->>> filer read s.py
+>>> musterr filer read s.py
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/s.py
 
->>> filer delete s.py
+>>> musterr filer delete s.py
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/s.py
 
 >>> filer read s.scala
@@ -104,13 +104,13 @@ r.r NOTEBOOK
 >>> filer stat q.sql
 q.sql NOTEBOOK
 
->>> filer stat q.py
+>>> musterr filer stat q.py
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/q.py
 
->>> filer stat r1.r
+>>> musterr filer stat r1.r
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/r1.r
 
->>> filer read r1.ipynb
+>>> filer read r1.ipynb | jq '{nbformat, language: .metadata.language_info.name}'
 {
   "nbformat": 4,
   "language": "r"
@@ -123,21 +123,21 @@ Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[U
 >>> filer stat foo.ipynb
 foo.ipynb NOTEBOOK
 
->>> filer read foo.ipynb
+>>> filer read foo.ipynb | jq '{nbformat, language: .metadata.language_info.name}'
 {
   "nbformat": 4,
   "language": "python"
 }
 
->>> filer stat foo.py
+>>> musterr filer stat foo.py
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/foo.py
 
->>> filer stat foo
+>>> musterr filer stat foo
 Error: file does not exist: foo
 
 === deleting the bare name foo keeps foo.ipynb
 
->>> filer delete foo
+>>> musterr filer delete foo
 Error: file does not exist: foo
 
 >>> filer stat foo.ipynb
@@ -145,7 +145,7 @@ foo.ipynb NOTEBOOK
 
 === directories
 
->>> filer write missing/a.txt --file file.py
+>>> musterr filer write missing/a.txt --file file.py
 Error: no such directory: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/missing
 
 >>> filer write made/deeper/a.txt --file file.py --parents
@@ -153,26 +153,26 @@ Error: no such directory: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNI
 >>> filer read made/deeper/a.txt
 print("file")
 
->>> filer ls missing
+>>> musterr filer ls missing
 Error: no such directory: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]
 
->>> filer ls file.py
+>>> musterr filer ls file.py
 Error: not a directory: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/file.py
 
 >>> filer mkdir dir/sub
 
->>> filer write dir/sub/a.txt
+>>> filer write dir/sub/a.txt < file.py
 
 >>> filer stat dir
 dir DIRECTORY
 
->>> filer read dir
+>>> musterr filer read dir
 Error: not a file: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/dir
 
->>> filer read dir.py
+>>> musterr filer read dir.py
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/dir.py
 
->>> filer delete dir
+>>> musterr filer delete dir
 Error: directory not empty: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/dir
 
 === listing shows notebooks with their extensions
@@ -202,7 +202,7 @@ a.txt FILE
 
 >>> filer write conflict/dup.py --file nb.py
 
->>> filer write conflict/dup.py --file file.py
+>>> musterr filer write conflict/dup.py --file file.py
 Error: file already exists: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dup.py
 
 >>> filer ls conflict
@@ -212,13 +212,13 @@ dup.py NOTEBOOK
 
 >>> filer write conflict/dup.py --file file.py
 
->>> filer write conflict/dup.py --file nb.py
+>>> musterr filer write conflict/dup.py --file nb.py
 Error: file already exists: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dup.py
 
->>> [CLI] workspace import /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dup.py --file nb.py --format AUTO
+>>> musterr [CLI] workspace import "/Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dup.py" --file nb.py --format AUTO
 Error: Node named 'dup.py' already exists
 
->>> [CLI] workspace import /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dup.py --file nb.py --format AUTO --overwrite
+>>> musterr [CLI] workspace import "/Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dup.py" --file nb.py --format AUTO --overwrite
 Error: Node named 'dup.py' already exists
 
 >>> filer ls conflict
@@ -226,10 +226,10 @@ dup.py FILE
 
 >>> filer mkdir conflict/dir.py
 
->>> filer write conflict/dir.py --file nb.py
+>>> musterr filer write conflict/dir.py --file nb.py
 Error: file already exists: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dir.py
 
->>> filer write conflict/dir.py --file nb.py --overwrite
+>>> musterr filer write conflict/dir.py --file nb.py --overwrite
 Error: Request failed for POST /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dir.py: RESOURCE_ALREADY_EXISTS: Node named 'dir.py' already exists
 
 >>> filer ls conflict
@@ -240,7 +240,7 @@ dup.py FILE
 
 >>> filer delete nb.py
 
->>> filer stat nb.py
+>>> musterr filer stat nb.py
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/nb.py
 
 >>> filer delete foo.ipynb
@@ -249,10 +249,10 @@ Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[U
 
 >>> filer delete dir --recursive
 
->>> filer delete /
+>>> musterr filer delete /
 Error: unable to delete filer root
 
->>> filer delete / --recursive
+>>> musterr filer delete / --recursive
 Error: unable to delete filer root
 
 >>> filer ls
@@ -267,14 +267,14 @@ s.scala NOTEBOOK
 
 === usage errors
 
->>> filer delete
+>>> musterr filer delete
 Error: operation delete needs a PATH
 
->>> filer ls --overwrite
+>>> musterr filer ls --overwrite
 Error: --overwrite does not apply to operation ls
 
->>> filer copy a
+>>> musterr filer copy a
 Error: unknown operation "copy", expected one of: write, read, stat, delete, mkdir, ls
 
->>> [CLI] bundle debug wsfs-extensions-filer relative/root ls
+>>> musterr [CLI] bundle debug wsfs-extensions-filer relative/root ls
 Error: ROOT must be an absolute workspace path, got "relative/root"

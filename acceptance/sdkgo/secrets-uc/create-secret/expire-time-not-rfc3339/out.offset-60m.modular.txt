@@ -1,3 +1,3 @@
 
->>> musterr [CLI] secrets-uc create-secret offset-60m main default value --expire-time 3030-01-02T03:04:05+23:60
+>>> musterr "[CLI] secrets-uc create-secret offset-60m main default value --expire-time 3030-01-02T03:04:05+23:60" 9>&2
 Error: invalid EXPIRE_TIME: 3030-01-02T03:04:05+23:60

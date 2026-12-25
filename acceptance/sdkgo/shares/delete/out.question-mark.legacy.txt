@@ -1,7 +1,7 @@
 
->>> [CLI] shares delete sales?x=1
+>>> "[CLI] shares delete sales?x=1" 9>&2
 
->>> musterr [CLI] shares delete sales
+>>> musterr "[CLI] shares delete sales" 9>&2
 Error: Share 'sales' does not exist.
 
 >>> print_requests.py --get //shares

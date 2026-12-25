@@ -6,6 +6,6 @@ Created pipelines.foo.permissions
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //api/2.0/permissions/pipelines
+>>> print_requests.py //api/2.0/permissions/pipelines | jq '.method + " " + .path'
 "PUT /api/2.0/permissions/pipelines/[UUID]"
 "PUT /api/2.0/permissions/pipelines/[UUID]"

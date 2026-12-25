@@ -14,22 +14,3 @@ Ignore = [
 GOOS.linux = true
 GOOS.darwin = false
 GOOS.windows = false
-
-# The test server has no environments API, so stub the workspace base environments the CLI
-# resolves --base-environment against: a CPU one and a GPU one.
-[[Server]]
-Pattern = "GET /api/environments/v1/workspace-base-environments"
-Response.Body = '''
-{
-  "workspace_base_environments": [
-    {"name": "workspace-base-environments/cpu-env-id", "display_name": "team-cpu", "base_environment_type": "CPU"},
-    {"name": "workspace-base-environments/gpu-env-id", "display_name": "team-gpu", "base_environment_type": "GPU"}
-  ]
-}
-'''
-
-[[Server]]
-Pattern = "GET /api/environments/v1/workspace-base-environments/cpu-env-id"
-Response.Body = '''
-{"name": "workspace-base-environments/cpu-env-id", "display_name": "team-cpu", "base_environment_type": "CPU"}
-'''

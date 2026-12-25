@@ -1,0 +1,75 @@
+
+>>> [CLI] data-quality list-refresh table "[UUID]"
+[
+  {
+    "end_time_ms": [UNIX_TIME_MILLIS][0],
+    "object_id": "[UUID]",
+    "object_type": "table",
+    "refresh_id": 1,
+    "start_time_ms": [UNIX_TIME_MILLIS][1],
+    "state": "MONITOR_REFRESH_STATE_CANCELED",
+    "trigger": "MONITOR_REFRESH_TRIGGER_MANUAL"
+  },
+  {
+    "object_id": "[UUID]",
+    "object_type": "table",
+    "refresh_id": 2,
+    "start_time_ms": [UNIX_TIME_MILLIS][2],
+    "state": "MONITOR_REFRESH_STATE_RUNNING",
+    "trigger": "MONITOR_REFRESH_TRIGGER_MANUAL"
+  }
+]
+
+>>> [CLI] data-quality list-refresh table "[UUID]" --page-size 1 -o json
+[
+  {
+    "end_time_ms": [UNIX_TIME_MILLIS][0],
+    "object_id": "[UUID]",
+    "object_type": "table",
+    "refresh_id": 1,
+    "start_time_ms": [UNIX_TIME_MILLIS][1],
+    "state": "MONITOR_REFRESH_STATE_CANCELED",
+    "trigger": "MONITOR_REFRESH_TRIGGER_MANUAL"
+  },
+  {
+    "object_id": "[UUID]",
+    "object_type": "table",
+    "refresh_id": 2,
+    "start_time_ms": [UNIX_TIME_MILLIS][2],
+    "state": "MONITOR_REFRESH_STATE_RUNNING",
+    "trigger": "MONITOR_REFRESH_TRIGGER_MANUAL"
+  }
+]
+
+>>> musterr [CLI] data-quality list-refresh table "[UUID]" --page-token bad
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-quality
+{
+  "method": "GET",
+  "path": "/api/data-quality/v1/monitors/table/[UUID]/refreshes"
+}
+{
+  "method": "GET",
+  "path": "/api/data-quality/v1/monitors/table/[UUID]/refreshes",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/data-quality/v1/monitors/table/[UUID]/refreshes",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/data-quality/v1/monitors/table/[UUID]/refreshes",
+  "q": {
+    "page_token": "bad"
+  }
+}

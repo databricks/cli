@@ -1,19 +1,19 @@
 # Bundle-level checks of permissions and run_as run whether or not the bundle has resources.
 for target in permission_level run_as_two_identities trigger_pause_status; do
     title "$target"
-    musterr trace $CLI bundle validate -t $target
+    trace musterr $CLI bundle validate -t $target
 done
 
 title "dev_cluster_override: only changes to resources are kept, so bundle.cluster_id stays unset"
-DATABRICKS_CLUSTER_ID=0123-456789-abcdef trace $CLI bundle validate -t dev_cluster_override -o json | jq .bundle.cluster_id
+trace DATABRICKS_CLUSTER_ID=0123-456789-abcdef $CLI bundle validate -t dev_cluster_override -o json | jq .bundle.cluster_id
 
 title "legacy run_as with group_name"
-withdir legacy musterr trace $CLI bundle validate -t group
+trace withdir legacy musterr $CLI bundle validate -t group
 
 title "deploy and destroy fail the same way"
-musterr trace $CLI bundle deploy -t permission_level
-musterr trace $CLI bundle destroy -t permission_level --auto-approve
+trace musterr $CLI bundle deploy -t permission_level
+trace musterr $CLI bundle destroy -t permission_level --auto-approve
 
 title "legacy run_as warning"
-withdir legacy trace $CLI bundle validate -t user
+trace withdir legacy $CLI bundle validate -t user
 rm -rf legacy/.databricks

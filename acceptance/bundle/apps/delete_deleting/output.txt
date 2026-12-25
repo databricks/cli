@@ -1,5 +1,15 @@
 
 === Deploy the app
 
+>>> [CLI] bundle deploy &> LOG.deploy
+
+>>> [CLI] bundle plan -o json > plan_delete.json 2>LOG.plan_delete.err
+
+>>> [CLI] apps delete "app-[UNIQUE_NAME]" &> LOG.apps_delete
+
 === Apply the stale delete plan against the DELETING app
+
+>>> [CLI] bundle deploy --auto-approve --plan plan_delete.json &> LOG.deploy_delete
 DELETE_OK
+
+>>> [CLI] bundle destroy --auto-approve &> LOG.destroy

@@ -44,32 +44,5 @@ Error: expected to have Name of the provider in which to list shares
 >>> musterr [CLI] providers update
 Error: expected to have Name of the provider
 
->>> print_requests.py --get //providers
-{
-  "method": "GET",
-  "path": "/api/2.1/unity-catalog/providers",
-  "q": {
-    "max_results": "0"
-  }
-}
-{
-  "method": "GET",
-  "path": "/api/2.1/unity-catalog/providers",
-  "q": {
-    "max_results": "0"
-  }
-}
-{
-  "method": "GET",
-  "path": "/api/2.1/unity-catalog/providers",
-  "q": {
-    "max_results": "0"
-  }
-}
-{
-  "method": "GET",
-  "path": "/api/2.1/unity-catalog/providers",
-  "q": {
-    "max_results": "0"
-  }
-}
+>>> print_requests.py --get //providers \
+  &> out.prompts.[SDK].txt

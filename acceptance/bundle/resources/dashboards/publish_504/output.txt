@@ -79,7 +79,7 @@ Destroy: 1 deleted
 
 === Every publish attempt times out: deploy fails and keeps the dashboard in state as unpublished
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
@@ -114,7 +114,7 @@ Updated dashboards.dashboard1
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> show_requests
+>>> show_requests | sort
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
@@ -138,7 +138,7 @@ Created dashboards.dashboard1
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
 Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
@@ -152,7 +152,7 @@ API message: Fault injected by test.
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
->>> show_requests
+>>> show_requests | sort
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
@@ -175,7 +175,7 @@ Updated dashboards.dashboard1
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> show_requests
+>>> show_requests | sort
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
@@ -209,7 +209,7 @@ Updated dashboards.dashboard1
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> show_requests
+>>> show_requests | sort
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published

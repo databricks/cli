@@ -1,5 +1,5 @@
 
->>> DATABRICKS_CLOUD=bogus musterr [CLI] bundle validate
+>>> DATABRICKS_CLOUD=bogus musterr [CLI] bundle validate 2>&1 | tee LOG.validate | sed '/^goroutine /,$d'
 The Databricks CLI unexpectedly had a fatal error.
 Please report this issue to Databricks in the form of a GitHub issue at:
 https://github.com/databricks/cli

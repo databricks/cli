@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -1014,11 +1015,18 @@ func TestPlanKeepsAMessageThatAKeptFieldAlsoHolds(t *testing.T) {
 // A request whose --json decodes its body field sends no query field in that message, so
 // the message keeps a field named after one.
 func TestPlanKeepsABodyFieldNamedAfterAQueryField(t *testing.T) {
+	p := bodyPlanner()
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["name"] = str("QueryName")
 	m := createWidgetWithBody()
-	fieldNamed(m, "name").IsQuery = true
-	plan, reason := bodyPlanner().plan(testService(), m)
+	name := fieldNamed(m, "name")
+	name.IsQuery = true
+	name.IsRequestBodyField = false
+	plan, reason := p.plan(testService(), m)
 	require.Empty(t, reason)
 	assert.Empty(t, plan.JSONViews[plan.JSONRoot].Omits)
+	require.Len(t, plan.Required, 1)
+	assert.False(t, plan.Required[0].InBody)
+	assert.Equal(t, "QueryName", plan.Required[0].Climod.Go)
 }
 
 // A request can hold one sdk-go message where the classic request holds two messages
@@ -1196,6 +1204,32 @@ func specMessage() *sdkgo.Field {
 		Type:    sdkgo.JSONTypeObject,
 		Ref:     "widgets/v1.Part",
 	}
+}
+
+func TestPlanRequiredQueryMessage(t *testing.T) {
+	type part struct {
+		Label string `url:"label"`
+		Note  string `url:"note,omitempty"`
+	}
+	p := testPlanner()
+	spec := FieldPlan{
+		Field:  &FieldJSON{Name: "spec", Required: true, IsQuery: true},
+		Climod: specMessage(),
+	}
+	plan := &ModularPlan{}
+	require.Empty(t, p.addRequired(plan, spec, reflect.TypeFor[part]()))
+	require.Len(t, plan.Required, 2)
+	assert.Equal(t, "Spec", plan.Required[0].Climod.Go)
+	label := plan.Required[1]
+	assert.Equal(t, []*sdkgo.Field{spec.Climod}, label.Parents)
+	assert.Equal(t, "Label", label.Climod.Go)
+	assert.Equal(t, "spec.label", label.Field.Name)
+
+	// A missing required child keeps the command on the classic SDK.
+	delete(p.climod.Schemas[spec.Climod.Ref].Fields, "label")
+	reason := p.addRequired(&ModularPlan{}, spec, reflect.TypeFor[part]())
+	assert.Equal(t, classicOnly("required query field label isn't in sdk-go's "+
+		"widgets/v1.Part"), reason)
 }
 
 // The classic SDK sends a required message that nothing sets as its zero value, so the

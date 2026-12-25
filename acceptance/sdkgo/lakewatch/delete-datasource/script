@@ -1,0 +1,9 @@
+$CLI lakewatch create-datasource --json "$(datasource_body audit)" > LOG.create
+NAME=$(jq -r .name LOG.create)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakewatch delete-datasource "$NAME"
+trace musterr $CLI lakewatch delete-datasource "$NAME"
+
+title "Recorded requests"
+trace print_requests.py --get //lakewatch

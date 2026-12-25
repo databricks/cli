@@ -8,7 +8,7 @@
 
 === --json sets its keys over the flags, a zero value included
 
->>> [CLI] pipelines start-update [UUID][0] --full-refresh --json {"full_refresh": false, "refresh_selection": ["sales"]}
+>>> [CLI] pipelines start-update [UUID][0] --full-refresh --json '{"full_refresh": false, "refresh_selection": ["sales"]}'
 {
   "update_id": "[UUID][2]"
 }

@@ -16,7 +16,7 @@ trace print_requests.py --get --oneline //serving-endpoints | uniq -c | sed 's/^
 title "Remove telemetry_config"
 grep -v TELEMETRY databricks.yml > updated.yml && mv updated.yml databricks.yml
 trace $CLI bundle deploy
-MSYS_NO_PATHCONV=1 trace $CLI api get "/api/2.0/serving-endpoints/test-endpoint" | jq .telemetry_config
+trace MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/serving-endpoints/test-endpoint" | jq .telemetry_config
 
 title "Plan converges after removal"
 trace $CLI bundle plan | contains.py "Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged"

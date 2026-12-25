@@ -13,4 +13,6 @@ create pipelines.pipeline_c
 Plan: 5 to add, 0 to change, 0 to delete, 0 unchanged
 
 === job_a merged max_concurrent_runs from the override file
+
+>>> [CLI] bundle validate -o json 2>/dev/null | jq '.resources.jobs.job_a.max_concurrent_runs'
 4

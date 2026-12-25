@@ -1,0 +1,62 @@
+
+>>> [CLI] model-registry search-models --filter "name LIKE 'forecast'" --max-results 1
+[
+  {
+    "description": "Daily demand",
+    "name": "forecast"
+  },
+  {
+    "name": "sales-forecast"
+  }
+]
+
+>>> [CLI] model-registry search-models --filter "name = 'forecast'"
+[
+  {
+    "description": "Daily demand",
+    "name": "forecast"
+  }
+]
+
+>>> [CLI] model-registry search-models --filter "name='forecast'"
+[
+  {
+    "description": "Daily demand",
+    "name": "forecast"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/registered-models/search",
+  "q": {
+    "filter": "name LIKE 'forecast'",
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/registered-models/search",
+  "q": {
+    "filter": "name LIKE 'forecast'",
+    "max_results": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/registered-models/search",
+  "q": {
+    "filter": "name = 'forecast'"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/registered-models/search",
+  "q": {
+    "filter": "name='forecast'"
+  }
+}

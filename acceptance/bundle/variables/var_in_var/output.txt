@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json -t target_x
+>>> [CLI] bundle validate -o json -t target_x | jq .variables
 {
   "final": {
     "default": "hello from foo x",
@@ -19,7 +19,7 @@
   }
 }
 
->>> [CLI] bundle validate -o json -t target_y
+>>> [CLI] bundle validate -o json -t target_y | jq .variables
 {
   "final": {
     "default": "hi from foo y",

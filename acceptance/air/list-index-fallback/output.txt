@@ -7,6 +7,8 @@ Warn: air list: could not list training workflows from the AI Runtime run index 
    334747067049496  qwen-train  ● SUCCESS  [TIMESTAMP]       12s         -  qwen-train-001          [USERNAME]  8x H100
 
 === list --all-status fallback (json): the warning stays on stderr
+
+>>> [CLI] air list --all-status -o json > LOG.nonempty-stdout 2> LOG.nonempty-stderr
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
@@ -32,7 +34,9 @@ Warn: air list: could not list training workflows from the AI Runtime run index 
 
 === list --all-status explains the fallback when the index error has no message
 
->>> [CLI] air list --all-status -o json --limit 50
+>>> [CLI] air list --all-status -o json --limit 50 > LOG.stdout
 Warn: air list: could not list training workflows from the AI Runtime run index. Falling back to a slower scan of up to 250 recent Jobs runs.
 
 === list --all-status debug logs describe the empty index error
+
+>>> [CLI] air list --all-status -o json --limit 50 --debug > LOG.debug-stdout 2> LOG.debug-stderr

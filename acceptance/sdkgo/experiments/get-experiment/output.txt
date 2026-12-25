@@ -1,5 +1,5 @@
 
->>> [CLI] experiments get-experiment [ID]
+>>> [CLI] experiments get-experiment "[ID]"
 {
   "experiment": {
     "artifact_location": "dbfs:/databricks/mlflow-tracking/[ID]",

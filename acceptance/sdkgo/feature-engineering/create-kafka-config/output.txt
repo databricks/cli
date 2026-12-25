@@ -1,11 +1,5 @@
 
->>> [CLI] feature-engineering create-kafka-config --json {
-  "name": "orders",
-  "bootstrap_servers": "broker.test:9092",
-  "subscription_mode": {"subscribe": "orders"},
-  "auth_config": {"uc_service_credential_name": "stream_reader"},
-  "value_schema": {"json_schema": "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}}}"}
-}
+>>> [CLI] feature-engineering create-kafka-config --json "$(kafka_config_json orders)"
 {
   "auth_config": {
     "uc_service_credential_name": "stream_reader"

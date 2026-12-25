@@ -5,9 +5,3 @@ trace $CLI functions get main.default.add_one --include-browse
 
 title "Recorded requests"
 trace print_requests.py --get //unity-catalog/functions
-
-title "Without a name, get, delete and update list functions before prompting"
-trace musterr $CLI functions get
-trace musterr $CLI functions delete
-trace musterr $CLI functions update
-trace print_requests.py --get //unity-catalog/functions

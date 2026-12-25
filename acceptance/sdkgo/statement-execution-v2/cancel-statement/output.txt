@@ -23,5 +23,5 @@ Error: Resource sql.GetWarehouseResponse not found: missing-warehouse
 
 === The state of the statement after the cancel
 
->>> [CLI] statement-execution-v2 get-statement-result [TEST_DEFAULT_WAREHOUSE_ID] statement-1
+>>> [CLI] statement-execution-v2 get-statement-result [TEST_DEFAULT_WAREHOUSE_ID] statement-1 | gron.py | grep status.state
 json.status.state = "CANCELED";

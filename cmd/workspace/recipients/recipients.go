@@ -676,9 +676,6 @@ func newListModular() *cobra.Command {
 		if listLimit > 0 {
 			ctx = cmdio.WithLimit(ctx, listLimit)
 		}
-		if listReq.MaxResults == nil {
-			listReq.MaxResults = new(int)
-		}
 		items := c.ListRecipientsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)
 		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
 	}

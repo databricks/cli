@@ -167,6 +167,24 @@ func newCheckPolicyModular() *cobra.Command {
 			return errors.New("please provide command input in JSON format by specifying the --json flag")
 		}
 
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if checkPolicyReq.Actor == nil {
+			checkPolicyReq.Actor = new(accessmanagement.Actor)
+		}
+		ctx = sdkgo.WithRequiredQueryEnum(ctx, "authz_identity")
+		if checkPolicyReq.ConsistencyToken == nil {
+			checkPolicyReq.ConsistencyToken = new(accessmanagement.ConsistencyToken)
+		}
+		if checkPolicyReq.ConsistencyToken.Value == nil {
+			checkPolicyReq.ConsistencyToken.Value = new(string)
+		}
+		if checkPolicyReq.Permission == nil {
+			checkPolicyReq.Permission = new(string)
+		}
+		if checkPolicyReq.Resource == nil {
+			checkPolicyReq.Resource = new(string)
+		}
+
 		response, err := c.CheckPolicy(ctx, checkPolicyReq)
 		if err != nil {
 			return err

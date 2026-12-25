@@ -1,7 +1,7 @@
 
 === first deploy
 
->>> [CLI] bundle deploy
+>>> withdir bundle [CLI] bundle deploy
 Bundle "job-runs-on-file-change-include-sync-root" path: /Workspace/Users/[USERNAME]/.bundle/job-runs-on-file-change-include-sync-root/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-file-change-include-sync-root/default/files...
 Created jobs.my_job
@@ -72,7 +72,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle destroy --auto-approve
+>>> withdir bundle [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.my_job
 

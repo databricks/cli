@@ -11,11 +11,11 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Simulate remote endpoint deletion (index is orphaned, still exists by name)
 
->>> [CLI] vector-search-endpoints delete-endpoint vs-endpoint-[UNIQUE_NAME]
+>>> [CLI] vector-search-endpoints delete-endpoint "vs-endpoint-[UNIQUE_NAME]"
 
 === Plan must cascade-recreate the index because its endpoint is being recreated
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "create vector_search_endpoints.vs_endpoint" "recreate vector_search_indexes.my_index"
 create vector_search_endpoints.vs_endpoint
 
 recreate vector_search_indexes.my_index
@@ -38,7 +38,7 @@ Recreated vector_search_indexes.my_index
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 1 deleted, 0 unchanged
 
->>> [CLI] vector-search-indexes get-index main.default.vs_index_[UNIQUE_NAME]
+>>> [CLI] vector-search-indexes get-index "main.default.vs_index_[UNIQUE_NAME]" | jq '{name, endpoint_name, index_type, primary_key}'
 {
   "name": "main.default.vs_index_[UNIQUE_NAME]",
   "endpoint_name": "vs-endpoint-[UNIQUE_NAME]",

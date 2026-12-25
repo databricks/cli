@@ -1,5 +1,5 @@
 
->>> [CLI] feature-engineering get-operation operations/[UUID][0]
+>>> [CLI] feature-engineering get-operation "operations/[UUID][0]"
 {
   "done": true,
   "metadata": {

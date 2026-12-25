@@ -372,9 +372,7 @@ func newDeleteModular() *cobra.Command {
 			sp.Update("No NAME argument specified. Loading names for Providers drop-down.")
 			list := func(ctx context.Context) iter.Seq2[*sharingv1.ProviderInfo, error] {
 				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListProvidersIter(ctx, sharingv1.ListProvidersRequest{
-					MaxResults: new(int),
-				})
+				return c.ListProvidersIter(ctx, sharingv1.ListProvidersRequest{})
 			}
 			name := func(item *sharingv1.ProviderInfo) *string { return item.Name }
 			id := func(item *sharingv1.ProviderInfo) *string { return item.MetastoreId }
@@ -531,9 +529,7 @@ func newGetModular() *cobra.Command {
 			sp.Update("No NAME argument specified. Loading names for Providers drop-down.")
 			list := func(ctx context.Context) iter.Seq2[*sharingv1.ProviderInfo, error] {
 				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListProvidersIter(ctx, sharingv1.ListProvidersRequest{
-					MaxResults: new(int),
-				})
+				return c.ListProvidersIter(ctx, sharingv1.ListProvidersRequest{})
 			}
 			name := func(item *sharingv1.ProviderInfo) *string { return item.Name }
 			id := func(item *sharingv1.ProviderInfo) *string { return item.MetastoreId }
@@ -709,9 +705,6 @@ func newListModular() *cobra.Command {
 		}
 		if listLimit > 0 {
 			ctx = cmdio.WithLimit(ctx, listLimit)
-		}
-		if listReq.MaxResults == nil {
-			listReq.MaxResults = new(int)
 		}
 		items := c.ListProvidersIter(sdkgo.WithPaginationUserAgent(ctx), listReq)
 		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
@@ -1151,9 +1144,7 @@ func newListSharesModular() *cobra.Command {
 			sp.Update("No NAME argument specified. Loading names for Providers drop-down.")
 			list := func(ctx context.Context) iter.Seq2[*sharingv1.ProviderInfo, error] {
 				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListProvidersIter(ctx, sharingv1.ListProvidersRequest{
-					MaxResults: new(int),
-				})
+				return c.ListProvidersIter(ctx, sharingv1.ListProvidersRequest{})
 			}
 			name := func(item *sharingv1.ProviderInfo) *string { return item.Name }
 			id := func(item *sharingv1.ProviderInfo) *string { return item.MetastoreId }
@@ -1178,9 +1169,6 @@ func newListSharesModular() *cobra.Command {
 		}
 		if listSharesLimit > 0 {
 			ctx = cmdio.WithLimit(ctx, listSharesLimit)
-		}
-		if listSharesReq.MaxResults == nil {
-			listSharesReq.MaxResults = new(int)
 		}
 		items := c.ListProviderSharesIter(sdkgo.WithPaginationUserAgent(ctx), listSharesReq)
 		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
@@ -1357,9 +1345,7 @@ func newUpdateModular() *cobra.Command {
 			sp.Update("No NAME argument specified. Loading names for Providers drop-down.")
 			list := func(ctx context.Context) iter.Seq2[*sharingv1.ProviderInfo, error] {
 				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListProvidersIter(ctx, sharingv1.ListProvidersRequest{
-					MaxResults: new(int),
-				})
+				return c.ListProvidersIter(ctx, sharingv1.ListProvidersRequest{})
 			}
 			name := func(item *sharingv1.ProviderInfo) *string { return item.Name }
 			id := func(item *sharingv1.ProviderInfo) *string { return item.MetastoreId }

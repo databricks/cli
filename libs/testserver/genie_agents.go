@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
-	"time"
 
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
@@ -23,7 +22,7 @@ func (s *FakeWorkspace) GenieAgentCreate(req Request) Response {
 	// server assigns one otherwise. ALREADY_EXISTS when the id is in use.
 	agentId := req.URL.Query().Get("genie_agent_id")
 	if agentId == "" {
-		agentId, _ = generateGenieSpaceId()
+		agentId, _ = s.randomHexID()
 	}
 	if _, ok := s.GenieAgents[agentId]; ok || s.GenieAgentIDsInTrash[agentId] {
 		return apiError(409, "ALREADY_EXISTS", "Genie Agent "+agentId+" already exists")
@@ -51,8 +50,8 @@ func (s *FakeWorkspace) GenieAgentCreate(req Request) Response {
 	// The API echoes parent_path; effective_parent_path may omit /Workspace.
 	agent.ParentPath = body.ParentPath
 	agent.EffectiveParentPath = strings.TrimPrefix(parentPath, "/Workspace")
-	agent.CreateTime = sdktime.New(time.Now())
-	agent.UpdateTime = sdktime.New(time.Now())
+	agent.CreateTime = sdktime.New(s.now())
+	agent.UpdateTime = sdktime.New(s.now())
 	agent.Etag = "1"
 
 	s.GenieAgents[agentId] = agent
@@ -110,7 +109,7 @@ func (s *FakeWorkspace) GenieAgentUpdate(req Request) Response {
 	if body.ParentPath != "" {
 		agent.EffectiveParentPath = strings.TrimPrefix(body.ParentPath, "/Workspace")
 	}
-	agent.UpdateTime = sdktime.New(time.Now())
+	agent.UpdateTime = sdktime.New(s.now())
 
 	s.GenieAgents[req.Vars["genie_agent_id"]] = agent
 
@@ -179,4 +178,31 @@ func (s *FakeWorkspace) GenieAgentMove(req Request) Response {
 	agent.EffectiveParentPath = strings.TrimPrefix(body.ParentPath, "/Workspace")
 	s.GenieAgents[req.Vars["genie_agent_id"]] = agent
 	return Response{Body: map[string]any{}}
+}
+
+func genieListAgents(req Request) any {
+	defer req.Workspace.LockUnlock()()
+
+	query := req.URL.Query()
+	size, _ := strconv.Atoi(query.Get("page_size"))
+	if size < 0 {
+		return apiError(400, "INVALID_PARAMETER_VALUE", "Negative page_size")
+	}
+	if size == 0 {
+		size = 20
+	}
+	agents := listChildren(req.Workspace.GenieAgents, "")
+	page, next, err := pageAtOffset(req, agents, min(size, 100))
+	if err != nil {
+		return *err
+	}
+	if query.Get("view") != "GENIE_AGENT_VIEW_FULL" {
+		for i := range page {
+			page[i].Definition = genieagents.GenieAgentDefinition{}
+		}
+	}
+	return genieagents.ListGenieAgentsResponse{
+		GenieAgents:   page,
+		NextPageToken: next,
+	}
 }

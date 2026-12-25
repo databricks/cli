@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/providers"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/providers"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/providers"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/providers"
+}

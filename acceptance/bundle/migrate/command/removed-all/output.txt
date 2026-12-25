@@ -11,7 +11,7 @@ The state file is not synchronized to the workspace yet. To do that and finalize
 To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/default/resources.json and rename [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate.backup to [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate
 
 
->>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan
+>>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan | contains.py "2 to delete"
 delete jobs.job_a
 delete jobs.job_b
 

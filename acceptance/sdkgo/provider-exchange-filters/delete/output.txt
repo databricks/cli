@@ -3,7 +3,7 @@
 
 === the exchange has no filters left
 
->>> [CLI] provider-exchange-filters list [UUID][1] -o json
+>>> [CLI] provider-exchange-filters list [UUID][1] -o json | marketplace_ids
 []
 
 === Recorded requests
@@ -12,4 +12,17 @@
 {
   "method": "DELETE",
   "path": "/api/2.0/marketplace-exchange/filters/[UUID][0]"
+}
+
+=== Without an ID, delete lists filters before prompting
+
+>>> musterr [CLI] provider-exchange-filters delete &> LOG.prompt
+
+>>> print_requests.py --get //marketplace-exchange/filters
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-exchange/filters",
+  "q": {
+    "exchange_id": ""
+  }
 }

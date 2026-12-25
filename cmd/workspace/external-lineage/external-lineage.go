@@ -393,6 +393,17 @@ Delete an external lineage relationship.
 			return errors.New("please provide command input in JSON format by specifying the --json flag")
 		}
 
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if deleteExternalLineageRelationshipReq.ExternalLineageRelationship == nil {
+			deleteExternalLineageRelationshipReq.ExternalLineageRelationship = new(externallineage.DeleteRequestExternalLineage)
+		}
+		if deleteExternalLineageRelationshipReq.ExternalLineageRelationship.Source == nil {
+			deleteExternalLineageRelationshipReq.ExternalLineageRelationship.Source = new(externallineage.ExternalLineageRelationshipObject)
+		}
+		if deleteExternalLineageRelationshipReq.ExternalLineageRelationship.Target == nil {
+			deleteExternalLineageRelationshipReq.ExternalLineageRelationship.Target = new(externallineage.ExternalLineageRelationshipObject)
+		}
+
 		err = c.DeleteExternalLineageRelationship(ctx, deleteExternalLineageRelationshipReq)
 		if err != nil {
 			return err
@@ -559,6 +570,12 @@ List external lineage relationships.
 			}
 		} else {
 			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		ctx = sdkgo.WithRequiredQueryEnum(ctx, "lineage_direction")
+		if listExternalLineageRelationshipsReq.ObjectInfo == nil {
+			listExternalLineageRelationshipsReq.ObjectInfo = new(externallineage.ExternalLineageRelationshipObject)
 		}
 
 		if listExternalLineageRelationshipsLimit < 0 {

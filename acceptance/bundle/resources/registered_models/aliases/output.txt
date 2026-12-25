@@ -14,10 +14,10 @@
 
 === Out of band: a training run registers two versions and points 'champion' at version 1
 
->>> register_model_version main.default.model-aliases-[UNIQUE_NAME]
+>>> register_model_version "main.default.model-aliases-[UNIQUE_NAME]"
 1
 
->>> register_model_version main.default.model-aliases-[UNIQUE_NAME]
+>>> register_model_version "main.default.model-aliases-[UNIQUE_NAME]"
 2
 
 >>> print_requests.py //unity-catalog/models
@@ -139,7 +139,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
   }
 }
 
->>> [CLI] registered-models get main.default.model-aliases-[UNIQUE_NAME] --include-aliases
+>>> [CLI] registered-models get "main.default.model-aliases-[UNIQUE_NAME]" --include-aliases | alias_fields
 [
   {
     "alias_name": "champion",
@@ -282,7 +282,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
   }
 }
 
->>> [CLI] registered-models get main.default.model-aliases-[UNIQUE_NAME] --include-aliases
+>>> [CLI] registered-models get "main.default.model-aliases-[UNIQUE_NAME]" --include-aliases | alias_fields
 [
   {
     "alias_name": "champion",
@@ -375,7 +375,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
   "path": "/api/2.1/unity-catalog/models/main.default.model-aliases-[UNIQUE_NAME]/aliases/staging"
 }
 
->>> [CLI] registered-models get main.default.model-aliases-[UNIQUE_NAME] --include-aliases
+>>> [CLI] registered-models get "main.default.model-aliases-[UNIQUE_NAME]" --include-aliases | alias_fields
 [
   {
     "alias_name": "champion",
@@ -420,7 +420,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
   "path": "/api/2.1/unity-catalog/models/main.default.model-aliases-[UNIQUE_NAME]/aliases/champion"
 }
 
->>> [CLI] registered-models get main.default.model-aliases-[UNIQUE_NAME] --include-aliases
+>>> [CLI] registered-models get "main.default.model-aliases-[UNIQUE_NAME]" --include-aliases | alias_fields
 []
 
 === Remove the aliases section: aliases are unmanaged again, so one set out of band stays
@@ -454,7 +454,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> print_requests.py //unity-catalog/models
 
->>> [CLI] registered-models get main.default.model-aliases-[UNIQUE_NAME] --include-aliases
+>>> [CLI] registered-models get "main.default.model-aliases-[UNIQUE_NAME]" --include-aliases | alias_fields
 [
   {
     "alias_name": "champion",

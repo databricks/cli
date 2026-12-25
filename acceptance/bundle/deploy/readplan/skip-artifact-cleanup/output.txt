@@ -10,19 +10,19 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === The upload directory is not emptied, and the job keeps the planned jar
 
->>> print_requests.py --keep //workspace/delete //.internal/
+>>> print_requests.py --keep //workspace/delete //.internal/ | jq -c '[.method, .path, .body.path]'
 ["POST","/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/skip-artifact-cleanup/default/artifacts/.internal/app-1.1.jar",null]
 ["POST","/api/2.0/workspace/delete","/Workspace/Users/[USERNAME]/.bundle/skip-artifact-cleanup/default/files/target/app-1.0.jar"]
 ["POST","/api/2.0/workspace/delete","/Workspace/Users/[USERNAME]/.bundle/skip-artifact-cleanup/default/state/deploy.lock"]
 
->>> print_requests.py //api/2.2/jobs/reset
+>>> print_requests.py //api/2.2/jobs/reset | jq -c '.body.new_settings.tasks[].libraries[].jar'
 "/Workspace/Users/[USERNAME]/.bundle/skip-artifact-cleanup/default/artifacts/.internal/app-1.0.jar"
 "/Workspace/Users/[USERNAME]/.bundle/skip-artifact-cleanup/default/artifacts/.internal/shared.jar"
 
 === A planned jar that was never uploaded still fails before anything changes
 
->>> [CLI] bundle deploy --plan tmp.plan.json
+>>> musterr [CLI] bundle deploy --plan tmp.plan.json
 Error: the plan references app-1.2.jar, which no local file provides; the local files changed since the plan was created or the plan comes from another checkout, run 'bundle plan' again
 
 
->>> print_requests.py //.internal/ //api/2.2/jobs
+>>> print_requests.py //.internal/ //api/2.2/jobs | jq -c '[.method, .path, .body.path]'

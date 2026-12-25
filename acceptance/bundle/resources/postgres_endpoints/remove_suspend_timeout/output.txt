@@ -10,7 +10,7 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> retry [CLI] postgres get-endpoint projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/my-endpoint
+>>> retry [CLI] postgres get-endpoint "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/my-endpoint" | endpoint_fields
 {
   "endpoint_id": "my-endpoint",
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/my-endpoint",
@@ -27,7 +27,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Remove suspend_timeout_duration: neither engine can apply it
 
->>> update_file.py databricks.yml       suspend_timeout_duration: 300s 
+>>> update_file.py databricks.yml "      suspend_timeout_duration: 300s" ""
 
 >>> [CLI] bundle plan
 update postgres_endpoints.my_endpoint
@@ -35,11 +35,11 @@ update postgres_endpoints.my_endpoint
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp | jq '.plan."resources.postgres_endpoints.my_endpoint" | {action, changes}' > out.plan.json
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
 
->>> retry [CLI] postgres get-endpoint projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/my-endpoint
+>>> retry [CLI] postgres get-endpoint "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/my-endpoint" | endpoint_fields
 {
   "endpoint_id": "my-endpoint",
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/endpoints/my-endpoint",
@@ -54,7 +54,9 @@ Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
   }
 }
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan &> out.plan.drift.txt
+
+>>> [CLI] bundle plan -o json | nostamp | jq '.plan."resources.postgres_endpoints.my_endpoint" | {action, changes}' > out.plan.drift.json
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

@@ -7,5 +7,9 @@ rm -f "$OUT_REQUESTS"
 trace $CLI recipients list --max-results 1 -o json
 trace $CLI recipients list --data-recipient-global-metastore-id "$ID"
 
+# KD-50. Only the classic iterator sends max_results=0 for an omitted or zero flag.
+trace $CLI recipients list --max-results 0 > LOG.zero
+
 title "Recorded requests"
-trace print_requests.py --get //unity-catalog/recipients
+trace print_requests.py --get //unity-catalog/recipients \
+  &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

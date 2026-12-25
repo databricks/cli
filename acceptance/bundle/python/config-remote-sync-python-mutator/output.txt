@@ -10,7 +10,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Sync the job
 
->>> uv run [UV_ARGS] -q [CLI] bundle config-remote-sync --save -o json --select-ids jobs:[YAML_JOB_ID]
+>>> uv run [UV_ARGS] -q [CLI] bundle config-remote-sync --save -o json --select-ids "jobs:[YAML_JOB_ID]" | jq 'del(.files[]?.originalContent, .files[]?.modifiedContent)'
 {
   "status": "partial",
   "files": [

@@ -12,7 +12,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan --select jobs.foo
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged, 1 not selected
 
->>> print_requests.py --get --oneline //jobs/get //permissions
+>>> print_requests.py --get --oneline //jobs/get //permissions | sort_lines.py --repl
 {"method": "GET", "path": "/api/2.0/permissions/jobs/[FOO_ID]"}
 {"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[BAR_ID]"}}
 {"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[FOO_ID]"}}
@@ -20,7 +20,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged, 1 not selected
 >>> [CLI] bundle plan --select jobs.baz
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged, 3 not selected
 
->>> print_requests.py --get --oneline //jobs/get //permissions
+>>> print_requests.py --get --oneline //jobs/get //permissions | sort_lines.py --repl
 {"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[BAZ_ID]"}}
 
 >>> [CLI] bundle plan --select jobs.foo
@@ -29,7 +29,7 @@ update jobs.foo
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged, 1 not selected
 
->>> print_requests.py --get --oneline //jobs/get //permissions
+>>> print_requests.py --get --oneline //jobs/get //permissions | sort_lines.py --repl
 {"method": "GET", "path": "/api/2.0/permissions/jobs/[FOO_ID]"}
 {"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[BAZ_ID]"}}
 {"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[FOO_ID]"}}
@@ -40,7 +40,7 @@ delete jobs.foo
 
 Plan: 0 to add, 0 to change, 2 to delete, 0 unchanged, 1 not selected
 
->>> print_requests.py --get --oneline //jobs/get //permissions
+>>> print_requests.py --get --oneline //jobs/get //permissions | sort_lines.py --repl
 {"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[BAR_ID]"}}
 {"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[FOO_ID]"}}
 
