@@ -19,7 +19,10 @@ git_repo_size() {
 
 title "1,202 tracked files and 12 MB of loose objects"
 mkdir data
-for i in $(seq 1200); do echo "$i" > "data/f$i"; done
+# The files share one content, so they add one loose object, not 1,200. The deploy
+# reads the size in a 200ms budget and stats every loose object, which can take
+# longer than that on a slow Windows runner; the budget has its own unit tests.
+for i in $(seq 1200); do echo x > "data/f$i"; done
 # Random bytes do not compress, so the object store grows by 12 MB.
 head -c 12000000 /dev/urandom > data/blob.bin
 git add data
