@@ -78,7 +78,7 @@ func writeGitCredential(req Request) any {
 		}
 		first := credentials.firstForProvider(input.GitProvider) == 0
 		info := workspace.CredentialInfo{
-			CredentialId:         nextID(),
+			CredentialId:         req.Workspace.nextID(),
 			GitEmail:             input.GitEmail,
 			GitUsername:          input.GitUsername,
 			GitProvider:          input.GitProvider,

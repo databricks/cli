@@ -64,19 +64,19 @@ func (s *FakeWorkspace) ComputeMigrationCreate(req Request) Response {
 
 	userID, _ := strconv.ParseInt(s.CurrentUser().Id, 10, 64)
 	migration := computemigrations.Migration{
-		MigrationId:   nextUUID(),
+		MigrationId:   s.nextUUID(),
 		AssetType:     request.AssetType,
 		AssetUri:      request.AssetUri,
 		AutoApprove:   request.AutoApprove,
 		RunValidation: request.RunValidation,
 		BakingConfig:  request.BakingConfig,
-		CreateTime:    sdktime.New(time.Unix(0, nowNano()).UTC()),
+		CreateTime:    sdktime.New(time.Unix(0, s.nowNano()).UTC()),
 		Initiator: &computemigrations.MigrationInitiator{
 			Role:   computemigrations.MigrationInitiatorRoleWorkspaceAdmin,
 			UserId: userID,
 		},
 	}
-	transitionComputeMigration(&migration, computemigrations.MigrationStatePlanningPending, "")
+	transitionComputeMigration(s, &migration, computemigrations.MigrationStatePlanningPending, "")
 	s.ComputeMigrations[migration.MigrationId] = migration
 	if requestID != "" {
 		s.ComputeMigrationRequests[requestID] = migration.MigrationId
@@ -97,7 +97,7 @@ func (s *FakeWorkspace) ComputeMigrationGet(id string) Response {
 		if next == computemigrations.MigrationStateTranslationReady && migration.AutoApprove {
 			next = afterTranslationReview(migration)
 		}
-		transitionComputeMigration(&migration, next, "")
+		transitionComputeMigration(s, &migration, next, "")
 		s.ComputeMigrations[id] = migration
 	}
 	return Response{Body: migration}
@@ -170,7 +170,7 @@ func (s *FakeWorkspace) ComputeMigrationAct(req Request, id, action string) Resp
 		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "rejection_reason is required")
 	}
 
-	transitionComputeMigration(&migration, next, cmp.Or(request.AdditionalFeedback, request.RejectionReason, request.CancellationReason))
+	transitionComputeMigration(s, &migration, next, cmp.Or(request.AdditionalFeedback, request.RejectionReason, request.CancellationReason))
 	s.ComputeMigrations[id] = migration
 	return Response{Body: migration}
 }
@@ -202,11 +202,11 @@ func afterTranslationReview(migration computemigrations.Migration) computemigrat
 
 // transitionComputeMigration moves a migration to state, records the move in its history, and
 // gives it a new etag.
-func transitionComputeMigration(migration *computemigrations.Migration, state computemigrations.MigrationState, comment string) {
+func transitionComputeMigration(s *FakeWorkspace, migration *computemigrations.Migration, state computemigrations.MigrationState, comment string) {
 	migration.State = state
 	migration.StateHistory = append(migration.StateHistory, computemigrations.MigrationStateTransition{
 		State:          state,
-		TransitionTime: sdktime.New(time.Unix(0, nowNano()).UTC()),
+		TransitionTime: sdktime.New(time.Unix(0, s.nowNano()).UTC()),
 		UserComment:    comment,
 	})
 	version, _ := strconv.Atoi(migration.Etag)

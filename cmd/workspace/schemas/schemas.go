@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	schemas "github.com/databricks/sdk-go/uc/schemas/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -41,11 +43,11 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	createCmd := newCreate()
+	createCmd := newCreate(ctx)
 	root.RegisterGenerateSkeleton[catalog.CreateSchema](createCmd)
 	cmd.AddCommand(createCmd)
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newGet())
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newList())
 	updateCmd := newUpdate()
 	root.RegisterGenerateSkeleton[catalog.UpdateSchema](updateCmd)
@@ -66,7 +68,19 @@ var createOverrides []func(
 	*catalog.CreateSchema,
 )
 
-func newCreate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*schemas.CreateSchemaRequest,
+)
+
+func newCreate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "schemas", newCreateLegacy, newCreateModular)
+}
+
+func newCreateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createReq catalog.CreateSchema
@@ -152,6 +166,99 @@ func newCreate() *cobra.Command {
 	return cmd
 }
 
+func newCreateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createReq schemas.CreateSchemaRequest
+	var createJson flags.JsonFlag
+
+	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createReq.Comment, "comment", `User-provided free-form text description.`)
+	flags.PtrVar(cmd.Flags(), &createReq.CustomMaxRetentionHours, "custom-max-retention-hours", `Dropped objects in the schema remain recoverable for this number of hours before they are permanently purged.`)
+	flags.PtrVar(cmd.Flags(), &createReq.StorageRoot, "storage-root", `Managed tables and volumes in the schema are stored under this storage root URL.`)
+
+	cmd.Use = "create NAME CATALOG_NAME"
+	cmd.Short = `Create a schema.`
+	cmd.Long = `Create a schema.
+
+  Creates a new schema for catalog in the Metastore. The caller must be a
+  metastore admin, or have the **CREATE_SCHEMA** privilege in the parent
+  catalog.
+
+  Arguments:
+    NAME: Name of schema, relative to parent catalog.
+    CATALOG_NAME: Name of parent catalog.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'name', 'catalog_name' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, schemas.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "uc/schemas/v1.CreateSchemaRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			createReq.Name = &args[0]
+		}
+		if !cmd.Flags().Changed("json") {
+			createReq.CatalogName = &args[1]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if createReq.CatalogName == nil {
+			createReq.CatalogName = new(string)
+		}
+		if createReq.Name == nil {
+			createReq.Name = new(string)
+		}
+
+		response, err := c.CreateSchema(ctx, createReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createModularOverrides {
+		fn(cmd, &createReq)
+	}
+
+	return cmd
+}
+
 // start delete command
 
 // Slice with functions to override default command behavior.
@@ -161,7 +268,19 @@ var deleteOverrides []func(
 	*catalog.DeleteSchemaRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*schemas.DeleteSchemaRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "schemas", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq catalog.DeleteSchemaRequest
@@ -213,6 +332,60 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq schemas.DeleteSchemaRequest
+	flags.PtrVar(cmd.Flags(), &deleteReq.Force, "force", `Force deletion even if the schema is not empty.`)
+
+	cmd.Use = "delete FULL_NAME"
+	cmd.Short = `Delete a schema.`
+	cmd.Long = `Delete a schema.
+
+  Deletes the specified schema from the parent catalog. The caller must be the
+  owner of the schema or an owner of the parent catalog.
+
+  Arguments:
+    FULL_NAME: Full name of the schema, in the form catalog_name.schema_name.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, schemas.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteReq.FullNameArg = &args[0]
+
+		_, err = c.DeleteSchema(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -222,7 +395,19 @@ var getOverrides []func(
 	*catalog.GetSchemaRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*schemas.GetSchemaRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "schemas", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq catalog.GetSchemaRequest
@@ -276,6 +461,61 @@ func newGet() *cobra.Command {
 	return cmd
 }
 
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq schemas.GetSchemaRequest
+	flags.PtrVar(cmd.Flags(), &getReq.IncludeBrowse, "include-browse", `Whether to return the schema when the principal can only access selective metadata for it through the BROWSE privilege.`)
+
+	cmd.Use = "get FULL_NAME"
+	cmd.Short = `Get a schema.`
+	cmd.Long = `Get a schema.
+
+  Gets the specified schema within the metastore. The caller must be a metastore
+  admin, the owner of the schema, or a user that has the **USE_SCHEMA**
+  privilege on the schema.
+
+  Arguments:
+    FULL_NAME: Full name of the schema, in the form catalog_name.schema_name.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, schemas.NewClient)
+		if err != nil {
+			return err
+		}
+		getReq.FullNameArg = &args[0]
+
+		response, err := c.GetSchema(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
 // start list command
 
 // Slice with functions to override default command behavior.
@@ -283,6 +523,14 @@ func newGet() *cobra.Command {
 var listOverrides []func(
 	*cobra.Command,
 	*catalog.ListSchemasRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*schemas.ListSchemasRequest,
 )
 
 func newList() *cobra.Command {
@@ -372,6 +620,14 @@ func newList() *cobra.Command {
 var updateOverrides []func(
 	*cobra.Command,
 	*catalog.UpdateSchema,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*schemas.UpdateSchemaRequest,
 )
 
 func newUpdate() *cobra.Command {

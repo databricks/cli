@@ -143,7 +143,7 @@ func (s *FakeWorkspace) writeAlertFile(alert sql.AlertV2) error {
 		Info: workspace.ObjectInfo{
 			ObjectType: "FILE",
 			Path:       filePath,
-			ObjectId:   nextTreenodeID(),
+			ObjectId:   s.nextTreenodeID(),
 		},
 		Data: data,
 	}
@@ -203,7 +203,7 @@ func (s *FakeWorkspace) AlertsUpsert(req Request, alertId string) Response {
 				fmt.Sprintf("Cannot move node '%s' (ID: %s) because it is in trash folder", path.Base(alertFilePath(existing)), alertId))
 		}
 	} else {
-		alertId = nextUUID()
+		alertId = s.nextUUID()
 	}
 
 	alert.Id = alertId

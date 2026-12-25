@@ -47,8 +47,8 @@ func createLakewatchDatasource(req Request) any {
 		}
 	}
 	// The warehouse validates the request but is not part of the stored datasource.
-	id := nextUUID()
-	now := nowTime()
+	id := req.Workspace.nextUUID()
+	now := nowTime(req.Workspace)
 	ds := lakewatch.Datasource{
 		Name:                    "datasources/" + id,
 		DatasourceId:            id,
@@ -72,7 +72,7 @@ func createLakewatchDatasource(req Request) any {
 		CreateTime:              now,
 		UpdateTime:              now,
 		Version:                 1,
-		Etag:                    nextUUID(),
+		Etag:                    req.Workspace.nextUUID(),
 	}
 	ds.EffectiveRunAsPrincipal = cmp.Or(input.RunAsPrincipal, s.CurrentUser().UserName)
 	s.lakewatch.datasources[id] = ds
@@ -156,8 +156,8 @@ func createLakewatchRule(req Request) any {
 			return lakewatchDuplicate(input.RuleName)
 		}
 	}
-	id := nextUUID()
-	now := nowTime()
+	id := req.Workspace.nextUUID()
+	now := nowTime(req.Workspace)
 	rule := lakewatch.Rule{
 		Name:                    "rules/" + id,
 		RuleId:                  id,
@@ -191,7 +191,7 @@ func createLakewatchRule(req Request) any {
 		CreateTime:          now,
 		UpdateTime:          now,
 		Version:             1,
-		Etag:                nextUUID(),
+		Etag:                req.Workspace.nextUUID(),
 	}
 	rule.EffectiveRunAsPrincipal = cmp.Or(input.RunAsPrincipal, s.CurrentUser().UserName)
 	s.lakewatch.rules[id] = rule

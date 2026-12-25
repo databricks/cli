@@ -148,3 +148,8 @@ backend_defaults:
   - field: tasks[*].new_cluster.data_security_mode
   - field: tasks[*].for_each_task.task.new_cluster.data_security_mode
   - field: job_clusters[*].new_cluster.data_security_mode
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: job_id
+  - field: created_time
+  - field: creator_user_name

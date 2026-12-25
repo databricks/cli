@@ -65,14 +65,14 @@ func createSupervisorAgent(req Request) any {
 		}
 	}
 
-	id := nextUUID()
+	id := req.Workspace.nextUUID()
 	agent := supervisoragents.SupervisorAgent{
 		Name:              "supervisor-agents/" + id,
 		SupervisorAgentId: id,
 		DisplayName:       input.DisplayName,
 		Description:       input.Description,
 		Instructions:      input.Instructions,
-		CreateTime:        nowTime(),
+		CreateTime:        nowTime(req.Workspace),
 		Creator:           userForToken(req.Token).UserName,
 	}
 	req.Workspace.SupervisorAgents[id] = &fakeSupervisorAgent{
@@ -109,7 +109,7 @@ func createSupervisorExample(a *fakeSupervisorAgent, req Request) Response {
 	if example.Question == "" || len(example.Guidelines) == 0 {
 		return invalidParameter("question and guidelines are required")
 	}
-	example.ExampleId = nextUUID()
+	example.ExampleId = req.Workspace.nextUUID()
 	example.Name = a.agent.Name + "/examples/" + example.ExampleId
 	a.examples[example.Name] = example
 	return Response{Body: example}

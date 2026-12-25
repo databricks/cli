@@ -41,7 +41,7 @@ func createMemoryStore(req Request) any {
 	if req.Workspace.memoryStores[name] != nil {
 		return agentConflict(name)
 	}
-	now := nowTime()
+	now := nowTime(req.Workspace)
 	info := agentkit.ManagedMemoryStore{
 		Name:          name,
 		DisplayName:   input.DisplayName,
@@ -107,7 +107,7 @@ func (s *agentMemoryStore) createEntry(req Request) any {
 	}
 	id := req.URL.Query().Get("managed_memory_entry_id")
 	if id == "" {
-		id = nextUUID()
+		id = req.Workspace.nextUUID()
 	} else if !memoryEntryID().MatchString(id) {
 		return invalidParameter("Invalid managed_memory_entry_id.")
 	}
@@ -120,15 +120,15 @@ func (s *agentMemoryStore) createEntry(req Request) any {
 			return agentConflict(existing.Name)
 		}
 	}
-	entry := s.newEntry(id, input)
+	entry := s.newEntry(req.Workspace, id, input)
 	s.entries[id] = entry
 	return entry
 }
 
 func (s *agentMemoryStore) newEntry(
-	id string, input agentkit.ManagedMemoryEntry,
+	ws *FakeWorkspace, id string, input agentkit.ManagedMemoryEntry,
 ) agentkit.ManagedMemoryEntry {
-	now := nowTime()
+	now := nowTime(ws)
 	return agentkit.ManagedMemoryEntry{
 		Name:        s.info.Name + "/entries/" + id,
 		ActorId:     input.ActorId,
@@ -274,7 +274,7 @@ func (s *agentSession) extract(req Request) any {
 		return namedResourceNotFound(input.MemoryStore)
 	}
 	result := agentkit.ExtractMemoriesResponse{
-		Name: s.info.Name + "/extractions/" + nextUUID(),
+		Name: s.info.Name + "/extractions/" + req.Workspace.nextUUID(),
 	}
 	for _, item := range s.items {
 		var message struct {
@@ -285,8 +285,8 @@ func (s *agentSession) extract(req Request) any {
 			message.Role != "user" || message.Content == "" {
 			continue
 		}
-		id := nextUUID()
-		entry := store.newEntry(id, agentkit.ManagedMemoryEntry{
+		id := req.Workspace.nextUUID()
+		entry := store.newEntry(req.Workspace, id, agentkit.ManagedMemoryEntry{
 			ActorId: s.info.ActorId,
 			Path:    "/extracted/" + id,
 			Content: message.Content,
