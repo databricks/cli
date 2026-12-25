@@ -1,8 +1,8 @@
 
 === Development mode prefixes the agent display name
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources.genie_agents.agent.display_name
 "[dev [USERNAME]] taxi_agent"
 
->>> [CLI] bundle validate -o json -t prod
+>>> [CLI] bundle validate -o json -t prod | jq .resources.genie_agents.agent.display_name
 "taxi_agent"

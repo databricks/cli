@@ -4,7 +4,7 @@
 >>> musterr [CLI] compute-migrations approve-migration-translation [UUID] --etag 1
 Error: The etag does not match the current version of migration [UUID]
 
->>> [CLI] compute-migrations approve-migration-translation [UUID] --etag 2 --additional-feedback Keep the node type.
+>>> [CLI] compute-migrations approve-migration-translation [UUID] --etag 2 --additional-feedback 'Keep the node type.'
 {
   "asset_type": "JOB",
   "asset_uri": "jobs/123",
@@ -35,7 +35,7 @@ Error: The etag does not match the current version of migration [UUID]
 
 === The translation is no longer in review
 
->>> musterr [CLI] compute-migrations approve-migration-translation [UUID] --json {"additional_feedback": "Approve again."}
+>>> musterr [CLI] compute-migrations approve-migration-translation [UUID] --json '{"additional_feedback": "Approve again."}'
 Error: Migration [UUID] is in MIGRATION_REVIEW, not in TRANSLATION_READY
 
 === Recorded requests

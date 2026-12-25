@@ -1,0 +1,26 @@
+
+>>> [CLI] apps get-deployment dashboard "[DEPLOYMENT_ID]"
+{
+  "deployment_id": "[DEPLOYMENT_ID]",
+  "scan_status": "APP_DEPLOYMENT_SCAN_STATUS_FINDINGS",
+  "source_code_path": "/Workspace/dashboard",
+  "status": {
+    "message": "Deployment succeeded",
+    "state": "SUCCEEDED"
+  }
+}
+
+>>> musterr [CLI] apps get-deployment dashboard missing
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //apps
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/dashboard/deployments/[DEPLOYMENT_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/apps/dashboard/deployments/missing"
+}

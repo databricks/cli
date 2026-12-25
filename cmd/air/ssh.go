@@ -300,7 +300,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 		if err := makeInteractive(cfg, session, build.GetInfo().Version, timeLimit, startupTimeout); err != nil {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
-		if msg := missingTorchWarning(ctx, cfg, file); msg != "" {
+		if msg := missingTorchWarning(ctx, cfg, newCodeSourceScan(cfg, file)); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
 

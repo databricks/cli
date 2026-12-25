@@ -1,5 +1,5 @@
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate
 Error: permission principal is required
   at resources.secret_scopes.my_scope.permissions[0]
   in resources.py:7:1

@@ -122,12 +122,12 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
 
 === get --task-key prep: not an AI Runtime task
 
->>> [CLI] air get 123 --task-key prep
+>>> musterr [CLI] air get 123 --task-key prep
 Error: run 123 has no AI Runtime task "prep"; its AI Runtime tasks are: train, eval
 
 === get --task-key prep (json)
 
->>> [CLI] air get 123 --task-key prep -o json
+>>> musterr [CLI] air get 123 --task-key prep -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",

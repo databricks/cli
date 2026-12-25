@@ -1,0 +1,31 @@
+
+>>> musterr [CLI] data-quality list-monitor
+Error: List Monitors is not yet implemented.
+
+>>> musterr [CLI] data-quality list-monitor --page-size 1 -o json
+Error: List Monitors is not yet implemented.
+
+>>> musterr [CLI] data-quality list-monitor --page-token bad
+Error: List Monitors is not yet implemented.
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-quality
+{
+  "method": "GET",
+  "path": "/api/data-quality/v1/monitors"
+}
+{
+  "method": "GET",
+  "path": "/api/data-quality/v1/monitors",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/data-quality/v1/monitors",
+  "q": {
+    "page_token": "bad"
+  }
+}

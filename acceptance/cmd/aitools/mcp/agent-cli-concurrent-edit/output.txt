@@ -13,7 +13,7 @@ github-logfood  system.ai.github
 user wrote their own github-logfood entry
 claude refused to add github-logfood: the name is taken
 
->>> jq -c .mcpServers["github-logfood"] | {command, args} home/.claude.json
+>>> jq -c '.mcpServers["github-logfood"] | {command, args}' home/.claude.json
 {"command":"[CLI]","args":["aitools","mcp","serve","--profile","logfood","--service","system.ai.github","--agent","claude-code"]}
 
 === remove: the user replaces the Databricks entry with their own while the claude CLI starts
@@ -25,7 +25,7 @@ Removed github-logfood  system.ai.github  profile logfood  (Claude Code)
 user wrote their own github-logfood entry
 claude removed github-logfood
 
->>> jq -c .mcpServers home/.claude.json
+>>> jq -c '.mcpServers' home/.claude.json
 {}
 
 === two adds of one server name, one after the other: the second is refused
@@ -70,10 +70,10 @@ github  system.ai.github
 claude added github
 claude refused to add github: the name is taken
 
->>> jq -c .mcpServers | map_values(.args) home/.claude.json
+>>> jq -c '.mcpServers | map_values(.args)' home/.claude.json
 {"github":["aitools","mcp","serve","--profile","logfood","--service","system.ai.github","--agent","claude-code"]}
 
->>> jq -c .mcp | [.servers[] | {name, profile, agents: (.agents | keys)}] home/.databricks/aitools/skills/.state.json
+>>> jq -c '.mcp | [.servers[] | {name, profile, agents: (.agents | keys)}]' home/.databricks/aitools/skills/.state.json
 [{"name":"github","profile":"dogfood","agents":["claude-code"]},{"name":"github","profile":"logfood","agents":["claude-code"]}]
 
 === afterwards remove --all takes the logfood entry out of the agent config and drops the dogfood record
@@ -90,10 +90,10 @@ Profile logfood  ([DATABRICKS_URL], config file [TEST_TMP_DIR]/.databrickscfg)
 Removed github  system.ai.github  profile logfood  (Claude Code)
 Skipped github: Claude Code has an entry named github that was changed outside this CLI; left in place. To remove it, delete the entry from [TEST_TMP_DIR]/home/.claude.json by hand and run `databricks aitools mcp remove --names github` again
 
->>> jq -c .mcpServers home/.claude.json
+>>> jq -c '.mcpServers' home/.claude.json
 {}
 
->>> jq -c .mcp | [.servers[] | {name, profile, agents: (.agents | keys)}] home/.databricks/aitools/skills/.state.json
+>>> jq -c '.mcp | [.servers[] | {name, profile, agents: (.agents | keys)}]' home/.databricks/aitools/skills/.state.json
 [{"name":"github","profile":"logfood","agents":["claude-code"]}]
 
 >>> cat concurrent.log

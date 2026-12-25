@@ -2,4 +2,4 @@ trace $CLI bundle validate -o json -t dev | gron.py | grep '^json\.variables\..*
 
 # Full-form overrides under environments keep what normalization applied to them before.
 title full-form
-withdir full-form trace $CLI bundle validate -o json -t dev | gron.py | grep '^json\.variables\..*\.value'
+trace withdir full-form $CLI bundle validate -o json -t dev | gron.py | grep '^json\.variables\..*\.value'

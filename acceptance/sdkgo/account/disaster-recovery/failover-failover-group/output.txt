@@ -1,5 +1,5 @@
 
->>> [CLI] account disaster-recovery failover-failover-group accounts/abc-123/failover-groups/fg-1 us-west-2 FORCED --etag RENUAAABs+M/2w==
+>>> [CLI] account disaster-recovery failover-failover-group accounts/abc-123/failover-groups/fg-1 us-west-2 FORCED --etag 'RENUAAABs+M/2w=='
 {
   "create_time": "1999-01-02T03:04:05.123Z",
   "effective_primary_region": "us-west-2",

@@ -25,7 +25,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === The plan renames the schema in place instead of recreating it
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | jq .plan | normalize_uc_payload.py updated_at updated_by effective_predictive_optimization_flag
 {
   "resources.schemas.schema1": {
     "action": "update",
@@ -90,10 +90,10 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === The schema is only reachable under the new name, with its original schema_id
 
->>> musterr [CLI] schemas get main.test-schema-[UNIQUE_NAME]
+>>> musterr [CLI] schemas get "main.test-schema-[UNIQUE_NAME]"
 Error: Schema 'main.test-schema-[UNIQUE_NAME]' does not exist.
 
->>> [CLI] schemas get main.test-schema-renamed-[UNIQUE_NAME]
+>>> [CLI] schemas get "main.test-schema-renamed-[UNIQUE_NAME]" | jq '{full_name, name, comment, schema_id}'
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME]",
   "name": "test-schema-renamed-[UNIQUE_NAME]",
@@ -103,7 +103,7 @@ Error: Schema 'main.test-schema-[UNIQUE_NAME]' does not exist.
 
 === The state and summary track the new name
 
->>> [CLI] bundle summary --output json
+>>> [CLI] bundle summary --output json | jq '.resources.schemas.schema1 | {id, name}'
 {
   "id": "main.test-schema-renamed-[UNIQUE_NAME]",
   "name": "test-schema-renamed-[UNIQUE_NAME]"

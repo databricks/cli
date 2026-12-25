@@ -1,9 +1,9 @@
 
 === A file holds the name of notebook bom.sql, a notebook holds the name of file plain.sql
 
->>> [CLI] workspace import /Workspace/Users/[USERNAME]/.bundle/replace-node-type-[UNIQUE_NAME]/default/files/bom.sql --file bom.sql --format RAW
+>>> [CLI] workspace import "/Workspace/Users/[USERNAME]/.bundle/replace-node-type-[UNIQUE_NAME]/default/files/bom.sql" --file bom.sql --format RAW
 
->>> [CLI] workspace import /Workspace/Users/[USERNAME]/.bundle/replace-node-type-[UNIQUE_NAME]/default/files/plain --file plain.sql --format SOURCE --language SQL
+>>> [CLI] workspace import "/Workspace/Users/[USERNAME]/.bundle/replace-node-type-[UNIQUE_NAME]/default/files/plain" --file plain.sql --format SOURCE --language SQL
 
 >>> list
 FILE bom.sql
@@ -11,7 +11,7 @@ NOTEBOOK plain
 
 === Sync replaces both
 
->>> [CLI] bundle sync --output text
+>>> [CLI] bundle sync --output text 2>&1 | sort
 Action: PUT: bom.sql, plain.sql
 Initial Sync Complete
 Uploaded bom.sql
@@ -23,7 +23,7 @@ FILE plain.sql
 
 === Remove both local files and sync again
 
->>> [CLI] bundle sync --output text
+>>> [CLI] bundle sync --output text 2>&1 | sort
 Action: DELETE: bom, plain.sql
 Deleted bom
 Deleted plain.sql

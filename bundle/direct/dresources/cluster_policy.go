@@ -73,11 +73,9 @@ func (r *ResourceClusterPolicy) DoCreate(ctx context.Context, config *compute.Cr
 			},
 			createTime:    func(found *compute.Policy) (time.Time, bool) { return unixMilliTime(found.CreatedAtTimestamp) },
 			alreadyExists: isAlreadyExistsOrBadRequest,
-			createdByCaller: func(ctx context.Context, found *compute.Policy) (bool, error) {
-				return createdByCurrentUser(ctx, found.CreatorUserName)
-			},
-			use:    func(_ context.Context, found *compute.Policy) (string, error) { return found.PolicyId, nil },
-			create: repeatCreate(create),
+			createdBy:     func(found *compute.Policy) string { return found.CreatorUserName },
+			use:           func(_ context.Context, found *compute.Policy) (string, error) { return found.PolicyId, nil },
+			create:        repeatCreate(create),
 		}, err)
 	}
 	if err != nil {

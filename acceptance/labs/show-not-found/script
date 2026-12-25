@@ -9,10 +9,10 @@ trace $CLI labs show foo
 # The text template ends without a newline.
 echo
 
-musterr trace $CLI labs show bar
+trace musterr $CLI labs show bar
 
-musterr trace $CLI labs show bar -o json
+trace musterr $CLI labs show bar -o json
 
-musterr trace $CLI labs show .
+trace musterr $CLI labs show .
 
 rm -rf home

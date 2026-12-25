@@ -8,7 +8,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.resources.jobs[] | select(.name == "include_outside_root")'
 {
   "deployment": {
     "kind": "BUNDLE",
@@ -29,14 +29,14 @@ Validation OK!
   ]
 }
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.sync'
 {
   "paths": [
     "."
   ]
 }
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.bundle' | jq 'del(.terraform)'
 {
   "environment": "default",
   "git": {

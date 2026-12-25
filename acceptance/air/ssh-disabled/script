@@ -1,5 +1,5 @@
 title "a workspace without interactive sessions fails before any upload or secret scope"
-musterr trace $CLI air ssh -f valid.yaml
+trace musterr $CLI air ssh -f valid.yaml
 
 title "only the config check reached the workspace"
 trace print_requests.py --get --summary //api

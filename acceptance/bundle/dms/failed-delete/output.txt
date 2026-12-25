@@ -63,7 +63,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === The plan is a no-op now and records the deployment_history feature
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan "$@" -o json | jq 'del(.plan)'
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
@@ -74,12 +74,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan "$@"
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === After deploy, the service lists the resource at version 1
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
@@ -123,7 +123,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === A resource that fails to delete is recorded as a failed operation carrying the error, so the history says why rather than showing the resource gone
 
->>> fault.py POST /api/2.2/jobs/delete 400 0 1 INVALID_PARAMETER_VALUE
+>>> fault.py "POST /api/2.2/jobs/delete" 400 0 1 INVALID_PARAMETER_VALUE
 
 >>> musterr [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
@@ -183,7 +183,7 @@ Destroy: 0 deleted, 1 failed
 
 === After failure, the service shows the operation failed
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_DELETE",
@@ -194,7 +194,7 @@ Destroy: 0 deleted, 1 failed
 
 === The failed operation records the error message
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations deployments/[DEPLOYMENT_ID]/versions/2 -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations "deployments/[DEPLOYMENT_ID]/versions/2" -o json | jq -S 'map({resource_key, action_type, status, error_message})'
 [
   {
     "action_type": "OPERATION_ACTION_TYPE_DELETE",
@@ -239,8 +239,8 @@ Destroy: 0 deleted, 1 failed
 
 === The remote checkpoint stays at serial 1 while DMS advances to version 2
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/dms-failed-delete-[UNIQUE_NAME]/default/state/resources.json --format RAW
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/dms-failed-delete-[UNIQUE_NAME]/default/state/resources.json" --format RAW | jq -c '{serial}'
 {"serial":1}
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-deployment deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-deployment "deployments/[DEPLOYMENT_ID]" -o json | jq -c '{last_version_id}'
 {"last_version_id":"2"}

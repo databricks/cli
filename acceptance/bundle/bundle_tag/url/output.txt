@@ -14,7 +14,7 @@ Workspace:
 
 Found 1 warning
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | nostamp | jq .resources
 Warning: internal field: url
   at resources.jobs.foo.url
   in databricks.yml:8:7

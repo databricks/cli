@@ -1,5 +1,5 @@
 
->>> [CLI] account access-control get-rule-set accounts/abc-123/servicePrincipals/1234/ruleSets/default RENUAAABs+M/2w==
+>>> [CLI] account access-control get-rule-set accounts/abc-123/servicePrincipals/1234/ruleSets/default 'RENUAAABs+M/2w=='
 {
   "etag": "RENUAAABs+M/2w==",
   "grant_rules": [

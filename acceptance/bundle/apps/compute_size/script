@@ -14,7 +14,5 @@ trace $CLI bundle deploy
 
 title "Update compute size and redeploy"
 sed -i.bak 's/compute_size: LARGE/compute_size: MEDIUM/' databricks.yml
-{
-  trace $CLI bundle deploy
-  trace $CLI apps get "app-$UNIQUE_NAME" | jq '{compute_size: .compute_size}'
-} &> out.update.txt
+trace $CLI bundle deploy &> out.update.txt
+trace $CLI apps get "app-$UNIQUE_NAME" | jq '{compute_size: .compute_size}' >> out.update.txt 2>&1

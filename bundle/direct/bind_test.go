@@ -92,12 +92,14 @@ resources:
 			require.NoError(test, err)
 			etagField, err := structpath.ParsePattern("etag")
 			require.NoError(test, err)
-			lifecycle := adapter.ResourceConfig()
+			lifecycle := *adapter.ResourceConfig()
 			lifecycle.RequireEtag = testCase.requireEtag
 			lifecycle.IgnoreLocalChanges = append(slices.Clone(lifecycle.IgnoreLocalChanges), dresources.FieldRule{
 				Field:  etagField,
 				Reason: "output_only",
 			})
+			adapter, err = adapter.WithResourceConfig(&lifecycle)
+			require.NoError(test, err)
 			// The job has no cluster policy, so planning makes no API call.
 			client := mocks.NewMockWorkspaceClient(test).WorkspaceClient
 			deployment := &DeploymentBundle{Adapters: map[string]*dresources.Adapter{"jobs": adapter}}
@@ -120,7 +122,7 @@ resources:
 			assert.Equal(test, testCase.wantEtag, boundState.Etag)
 			assert.Equal(test, "123", entry.ID)
 
-			nextPlan, err := deployment.CalculatePlan(ctx, client, configRoot)
+			nextPlan, err := deployment.CalculatePlan(ctx, client, configRoot, nil)
 			require.NoError(test, err)
 			assert.Equal(test, testCase.wantAction, nextPlan.Plan[resourceKey].Action)
 			_, err = deployment.StateDB.Finalize(ctx)

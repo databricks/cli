@@ -1,0 +1,8 @@
+bundle:
+  name: app-504-foreign
+
+resources:
+  apps:
+    myapp:
+      name: app-504-foreign
+      source_code_path: ./app

@@ -1,0 +1,56 @@
+
+=== The header is the whole line, with variables expanded
+
+>>> echo "hello world" | tr a-z A-Z # shout it
+HELLO WORLD
+
+=== Quoted text and command substitutions are printed as written
+
+>>> echo 'x|$name' "$(echo sub)" | tr '|' '+'
+x+$name sub
+
+=== Loop variables expand on each iteration
+
+>>> echo "a"
+a
+
+>>> echo "b"
+b
+
+=== A variable set later on the line is printed as written
+
+>>> printf 'a\nb\n' | while read -r l; do echo "line $l"; done
+line a
+line b
+
+=== Continued lines
+
+>>> echo continued \
+    | tr a-z A-Z
+CONTINUED
+
+=== Headers never enter a pipe or an output file
+
+>>> echo merged 2>&1 | contains.py '!>>>'
+merged
+
+>>> echo to-file > out.file.txt 2>&1
+to-file
+
+=== Helper functions
+
+>>> echo "one two" | tr a-z A-Z
+ONE TWO
+
+=== A command path with = is a command, not an assignment
+
+>>> ./a=b/hello
+from a=b
+
+>>> musterr ./a=b/missing
+script: line [LINE]: ./a=b/missing: No such file or directory
+
+=== trace keeps the caller's BASH_REMATCH
+
+>>> VAR=1 true
+b

@@ -1,0 +1,13 @@
+setup_shared_tables
+$CLI recipients create east DATABRICKS \
+  --data-recipient-global-metastore-id "aws:us-east-1:$TEST_METASTORE_ID" > LOG.east
+$CLI shares update-permissions sales \
+  --json '{"changes":[{"principal":"east","add":["SELECT"]}]}' > LOG.east.grant
+rm -f "$OUT_REQUESTS"
+
+trace $CLI shares list-share-global-distribution-regions sales --page-size 1
+trace $CLI shares list-share-global-distribution-regions sales --page-token 1
+trace musterr $CLI shares list-share-global-distribution-regions missing
+
+title "Recorded requests"
+trace print_requests.py --get //shares

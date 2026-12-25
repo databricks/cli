@@ -49,7 +49,7 @@ done
 
 title "Probes and errors do not add a skills notice"
 trace DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-10 $CLI current-user me > LOG.current-user-me
-musterr trace DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-7 $CLI jobs get 123
+trace musterr DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-7 $CLI jobs get 123
 musterr env DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-11 DATABRICKS_CONFIG_FILE= $CLI auth profiles --skip-validate > LOG.auth-out 2> LOG.auth-err
 contains.py 'Error:' '!databricks skills' < LOG.auth-err > LOG.check
 

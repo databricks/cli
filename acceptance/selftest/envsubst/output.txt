@@ -1,18 +1,18 @@
 
 === Without an argument, every variable is replaced, unset ones with an empty string
 
->>> envsubst
+>>> envsubst < input.txt
 foo bar  $$FOO ${resources.jobs.x.id}
 
 === With a single-quoted argument, only the variables it names are replaced
 
->>> envsubst $FOO
+>>> envsubst '$FOO' < input.txt
 foo ${BAR} $UNSET $$FOO ${resources.jobs.x.id}
 
->>> envsubst ${BAR} $UNSET
+>>> envsubst '${BAR} $UNSET' < input.txt
 $FOO bar  $$FOO ${resources.jobs.x.id}
 
 === An argument that names no variable is an error, e.g. one the shell already expanded
 
->>> musterr envsubst foo
+>>> musterr envsubst "foo" < input.txt
 envsubst.py: argument 'foo' names no variable; quote it in single quotes: '$NAME'

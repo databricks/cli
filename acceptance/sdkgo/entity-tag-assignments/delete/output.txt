@@ -1,0 +1,17 @@
+
+>>> [CLI] entity-tag-assignments delete catalogs sales region
+
+>>> musterr [CLI] entity-tag-assignments delete catalogs sales region
+Error: Tag not assigned: region
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/entity-tag-assignments
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments/catalogs/sales/tags/region"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/entity-tag-assignments/catalogs/sales/tags/region"
+}

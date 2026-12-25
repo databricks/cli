@@ -22,3 +22,6 @@ backend_defaults:
     values: [60]
   # GCP seeds max_capacity (1000) when omitted; unconstrained as the default is cloud-dependent.
   - field: max_capacity
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: instance_pool_id

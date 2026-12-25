@@ -8,7 +8,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.sync'
 {
   "exclude": [
     "conf/dir/*.txt"

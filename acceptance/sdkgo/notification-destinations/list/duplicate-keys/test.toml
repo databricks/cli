@@ -1,0 +1,7 @@
+# The SDKs differ when the second array reuses the first one's elements.
+[[Server]]
+Pattern = "GET /api/2.0/notification-destinations"
+Response.Body = '''
+{"results":[{"id":"a","destination_type":"EMAIL"}],"results":[{"id":"b"}]}
+'''
+Response.Headers = { "Content-Type" = ["application/json"] }

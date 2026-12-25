@@ -143,7 +143,7 @@ func (s *FakeWorkspace) writeAlertFile(alert sql.AlertV2) error {
 		Info: workspace.ObjectInfo{
 			ObjectType: "FILE",
 			Path:       filePath,
-			ObjectId:   nextTreenodeID(),
+			ObjectId:   s.nextTreenodeID(),
 		},
 		Data: data,
 	}
@@ -203,7 +203,7 @@ func (s *FakeWorkspace) AlertsUpsert(req Request, alertId string) Response {
 				fmt.Sprintf("Cannot move node '%s' (ID: %s) because it is in trash folder", path.Base(alertFilePath(existing)), alertId))
 		}
 	} else {
-		alertId = nextUUID()
+		alertId = s.nextUUID()
 	}
 
 	alert.Id = alertId
@@ -248,4 +248,20 @@ func (s *FakeWorkspace) AlertsDelete(alertId string, purge bool) Response {
 	return Response{
 		StatusCode: 200,
 	}
+}
+
+func listAlertsV2(req Request) any {
+	s := req.Workspace
+	defer s.LockUnlock()()
+
+	// The fake allocates increasing IDs, so their order is creation order.
+	alerts := listChildren(s.Alerts, "")
+	alerts = slices.DeleteFunc(alerts, func(alert sql.AlertV2) bool {
+		return alert.LifecycleState == sql.AlertLifecycleStateDeleted
+	})
+	page, next, invalid := pageByOffset(req, alerts, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return sql.ListAlertsV2Response{Alerts: page, NextPageToken: next}
 }

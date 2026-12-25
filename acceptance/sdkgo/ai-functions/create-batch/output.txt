@@ -1,5 +1,5 @@
 
->>> [CLI] ai-functions create-batch ai_parse_document /Volumes/main/default/batch/args.jsonl /Volumes/main/default/batch/output/
+>>> MSYS_NO_PATHCONV=1 [CLI] ai-functions create-batch ai_parse_document /Volumes/main/default/batch/args.jsonl /Volumes/main/default/batch/output/
 {
   "create_time": "[TIMESTAMP]",
   "endpoint": "ai_parse_document",
@@ -9,7 +9,7 @@
   "status": "PENDING"
 }
 
->>> [CLI] ai-functions create-batch --json {"endpoint": "ai_extract", "input_ref": "/Volumes/main/default/batch/json.jsonl", "output_ref": "/Volumes/main/default/batch/output/"}
+>>> [CLI] ai-functions create-batch --json '{"endpoint": "ai_extract", "input_ref": "/Volumes/main/default/batch/json.jsonl", "output_ref": "/Volumes/main/default/batch/output/"}'
 {
   "create_time": "[TIMESTAMP]",
   "endpoint": "ai_extract",
@@ -22,3 +22,5 @@
 === --json with params
 
 === Recorded requests
+
+>>> print_requests.py //ai-functions &> out.requests.[SDK].txt

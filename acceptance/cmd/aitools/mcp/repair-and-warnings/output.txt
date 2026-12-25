@@ -18,7 +18,7 @@ Profile logfood  ([DATABRICKS_URL], config file [TEST_TMP_DIR]/.databrickscfg)
 >>> [CLI] aitools mcp remove --names genie_one_mcp-logfood --agents claude-code
 Removed genie_one_mcp-logfood  system.ai.genie_one_mcp  profile logfood  (Claude Code)
 
->>> jq has("mcpServers") home/.claude.json
+>>> jq 'has("mcpServers")' home/.claude.json
 false
 
 === A Codex config that cannot be parsed is a warning: list exits 0 and shows Codex CLI as unknown
@@ -30,7 +30,7 @@ Warning: could not read the Codex CLI config: [TEST_TMP_DIR]/home/.codex/config.
 
 === An entry that runs aitools mcp serve without an install record is unmanaged, and remove does not touch it
 
->>> jq .mcpServers.orphan = {"command": "databricks", "args": ["aitools", "mcp", "serve", "--profile", "logfood", "--service", "system.ai.genie_one_mcp", "--agent", "claude-code"]} home/.claude.json
+>>> jq '.mcpServers.orphan = {"command": "databricks", "args": ["aitools", "mcp", "serve", "--profile", "logfood", "--service", "system.ai.genie_one_mcp", "--agent", "claude-code"]}' home/.claude.json > home/claude.tmp && mv home/claude.tmp home/.claude.json
 
 >>> [CLI] aitools mcp list
 Profile logfood  ([DATABRICKS_URL], config file [TEST_TMP_DIR]/.databrickscfg)
@@ -44,7 +44,7 @@ Warning: could not read the Codex CLI config: [TEST_TMP_DIR]/home/.codex/config.
 >>> musterr [CLI] aitools mcp remove --names orphan
 Error: no installed MCP server named orphan; Claude Code has an entry named orphan that runs aitools mcp serve with no install record. To adopt it, so that remove works, run `DATABRICKS_CONFIG_FILE=[TEST_TMP_DIR]/home/.databrickscfg databricks aitools mcp add --names system.ai.genie_one_mcp --profile logfood --agents claude-code`
 
->>> jq .mcpServers | keys home/.claude.json
+>>> jq '.mcpServers | keys' home/.claude.json
 [
   "orphan"
 ]

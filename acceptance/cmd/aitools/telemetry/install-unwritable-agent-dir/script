@@ -9,11 +9,11 @@ mkdir -p "$HOME/.cursor/skills"
 chmod 555 "$HOME/.cursor/skills"
 
 title "a named agent whose skills directory is read-only fails"
-musterr trace $CLI aitools install --skills-only --scope=global --agents=cursor
+trace musterr $CLI aitools install --skills-only --scope=global --agents=cursor
 trace print_telemetry
 
 title "--output json reports the agent as failed"
-musterr trace $CLI aitools install --skills-only --scope=global --agents=cursor --output json
+trace musterr $CLI aitools install --skills-only --scope=global --agents=cursor --output json
 trace print_telemetry
 chmod 755 "$HOME/.cursor/skills"
 

@@ -1,7 +1,7 @@
 
 === Validate accepts isolation_mode
 
->>> [CLI] bundle validate --output json
+>>> [CLI] bundle validate --output json | jq '.resources.catalogs.catalog1 | {name, isolation_mode}'
 {
   "name": "test-catalog-[UNIQUE_NAME]",
   "isolation_mode": "ISOLATED"
@@ -32,7 +32,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] catalogs get test-catalog-[UNIQUE_NAME]
+>>> [CLI] catalogs get "test-catalog-[UNIQUE_NAME]" | jq '{name, isolation_mode}'
 {
   "name": "test-catalog-[UNIQUE_NAME]",
   "isolation_mode": "ISOLATED"
@@ -45,7 +45,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Removing isolation_mode from the config leaves the remote value alone
 
->>> update_file.py databricks.yml isolation_mode: ISOLATED # isolation_mode removed
+>>> update_file.py databricks.yml "isolation_mode: ISOLATED" "# isolation_mode removed"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
@@ -62,13 +62,13 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] catalogs get test-catalog-[UNIQUE_NAME]
+>>> [CLI] catalogs get "test-catalog-[UNIQUE_NAME]" | jq '{name, isolation_mode}'
 {
   "name": "test-catalog-[UNIQUE_NAME]",
   "isolation_mode": "ISOLATED"
 }
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | nostamp | jq '.plan[].changes'
 {
   "comment": {
     "action": "skip",
@@ -84,7 +84,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Setting OPEN patches the catalog
 
->>> update_file.py databricks.yml # isolation_mode removed isolation_mode: OPEN
+>>> update_file.py databricks.yml "# isolation_mode removed" "isolation_mode: OPEN"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
@@ -102,7 +102,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] catalogs get test-catalog-[UNIQUE_NAME]
+>>> [CLI] catalogs get "test-catalog-[UNIQUE_NAME]" | jq '{name, isolation_mode}'
 {
   "name": "test-catalog-[UNIQUE_NAME]",
   "isolation_mode": "OPEN"

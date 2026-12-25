@@ -1,0 +1,11 @@
+create_list
+
+trace $CLI ip-access-lists update "$ID" --label remote --list-type BLOCK
+show_list
+trace $CLI ip-access-lists update "$ID" --json \
+    '{"enabled":false,"ip_addresses":["203.0.113.7"]}'
+show_list
+trace musterr $CLI ip-access-lists update "$ID" --json '{"ip_addresses":["bad-ip"]}'
+
+title "Recorded requests"
+trace print_requests.py --get //ip-access-lists

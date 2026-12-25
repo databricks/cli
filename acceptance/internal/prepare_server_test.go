@@ -130,3 +130,41 @@ func TestRequestRecorderKeepsCreateWhosePollRecovered(t *testing.T) {
 		"POST /api/2.0/postgres/projects",
 	}, got)
 }
+
+func TestRequestRecorderDropsDeleteRejectedAsBusy(t *testing.T) {
+	busy := `{"error_code": "ABORTED", "message": "Another operation on this project is pending. Please try again later."}`
+	got := recordedSummaries(t, []recorderStep{
+		{method: http.MethodDelete, url: testProjectPath, status: http.StatusConflict, body: busy},
+		{method: http.MethodDelete, url: testProjectPath, status: http.StatusConflict, body: busy},
+		{method: http.MethodDelete, url: testProjectPath, status: http.StatusOK, body: `{"name": "projects/p/operations/op1", "done": true}`},
+	})
+	assert.Equal(t, []string{"DELETE " + testProjectPath}, got)
+}
+
+func TestRequestRecorderDropsEndpointDeleteRejectedDuringReconciliation(t *testing.T) {
+	endpoint := testBranchPath + "/endpoints/e"
+	got := recordedSummaries(t, []recorderStep{
+		{method: http.MethodDelete, url: endpoint, status: http.StatusConflict, body: `{"error_code": "INVALID_STATE", "message": "Endpoint reconciliation still in progress"}`},
+		{method: http.MethodDelete, url: endpoint, status: http.StatusOK, body: `{"name": "projects/p/operations/op1", "done": true}`},
+	})
+	assert.Equal(t, []string{"DELETE " + endpoint}, got)
+}
+
+func TestRequestRecorderKeepsUpdateRejectedAsAborted(t *testing.T) {
+	// An etag conflict on an update is also ABORTED, but the CLI does not repeat it: a second
+	// identical update later in the script is a separate request.
+	got := recordedSummaries(t, []recorderStep{
+		{method: http.MethodPatch, url: testProjectPath, status: http.StatusConflict, body: `{"error_code": "ABORTED"}`},
+		{method: http.MethodPatch, url: testProjectPath, status: http.StatusOK, body: `{"name": "projects/p/operations/op1", "done": true}`},
+	})
+	assert.Equal(t, []string{"PATCH " + testProjectPath, "PATCH " + testProjectPath}, got)
+}
+
+func TestRequestRecorderKeepsRequestRejectedWithOtherConflict(t *testing.T) {
+	// Only ABORTED marks a busy resource; the CLI does not repeat a request after another 409.
+	got := recordedSummaries(t, []recorderStep{
+		{method: http.MethodDelete, url: testProjectPath, status: http.StatusConflict, body: `{"error_code": "RESOURCE_CONFLICT"}`},
+		{method: http.MethodDelete, url: testProjectPath, status: http.StatusOK, body: `{"name": "projects/p/operations/op1", "done": true}`},
+	})
+	assert.Equal(t, []string{"DELETE " + testProjectPath, "DELETE " + testProjectPath}, got)
+}

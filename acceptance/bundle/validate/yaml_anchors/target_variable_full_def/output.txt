@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -t dev -o json
+>>> [CLI] bundle validate -t dev -o json | jq .variables.x
 {
   "default": "new",
   "value": "new"

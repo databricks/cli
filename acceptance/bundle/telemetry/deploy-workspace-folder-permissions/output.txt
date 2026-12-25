@@ -1,11 +1,11 @@
 
->>> [CLI] bundle deploy -t no_permissions
+>>> [CLI] bundle deploy -t "no_permissions"
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/no_permissions
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/no_permissions/files...
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_telemetry_bool_values
+>>> print_telemetry_bool_values | grep -E "state_path|permissions_section|dms_"
 dms_compat_auto true
 dms_undeclared_deploying_user false
 dms_undeclared_group false
@@ -17,13 +17,13 @@ state_path_in_other_user_home false
 state_path_is_shared false
 state_path_other false
 
->>> [CLI] bundle deploy -t user_declared
+>>> [CLI] bundle deploy -t "user_declared"
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/user_declared
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/user_declared/files...
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_telemetry_bool_values
+>>> print_telemetry_bool_values | grep -E "state_path|permissions_section|dms_"
 dms_compat_auto true
 dms_undeclared_deploying_user false
 dms_undeclared_group false
@@ -35,7 +35,7 @@ state_path_in_other_user_home false
 state_path_is_shared false
 state_path_other false
 
->>> [CLI] bundle deploy -t user_not_declared
+>>> [CLI] bundle deploy -t "user_not_declared"
 Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
 If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
 
@@ -53,7 +53,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/user_n
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_telemetry_bool_values
+>>> print_telemetry_bool_values | grep -E "state_path|permissions_section|dms_"
 dms_compat_only_self_undeclared true
 dms_undeclared_deploying_user true
 dms_undeclared_group false
@@ -65,13 +65,13 @@ state_path_in_other_user_home false
 state_path_is_shared false
 state_path_other false
 
->>> [CLI] bundle deploy -t other_user_not_declared
+>>> [CLI] bundle deploy -t "other_user_not_declared"
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/other_user_not_declared
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/other_user_not_declared/files...
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_telemetry_bool_values
+>>> print_telemetry_bool_values | grep -E "state_path|permissions_section|dms_"
 dms_compat_not true
 dms_undeclared_deploying_user false
 dms_undeclared_group false
@@ -83,13 +83,13 @@ state_path_in_other_user_home true
 state_path_is_shared false
 state_path_other false
 
->>> [CLI] bundle deploy -t workspace_other
+>>> [CLI] bundle deploy -t "workspace_other"
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/workspace_other
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/workspace_other/files...
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_telemetry_bool_values
+>>> print_telemetry_bool_values | grep -E "state_path|permissions_section|dms_"
 dms_compat_auto true
 dms_undeclared_deploying_user false
 dms_undeclared_group false
@@ -101,7 +101,7 @@ state_path_in_other_user_home false
 state_path_is_shared false
 state_path_other true
 
->>> [CLI] bundle deploy -t shared_users_can_manage
+>>> [CLI] bundle deploy -t "shared_users_can_manage"
 Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
 If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
 
@@ -119,7 +119,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/shared
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_telemetry_bool_values
+>>> print_telemetry_bool_values | grep -E "state_path|permissions_section|dms_"
 dms_compat_auto true
 dms_undeclared_deploying_user false
 dms_undeclared_group false
@@ -131,12 +131,12 @@ state_path_in_other_user_home false
 state_path_is_shared true
 state_path_other false
 
->>> [CLI] bundle deploy -t shared_not_declared
+>>> [CLI] bundle deploy -t "shared_not_declared"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/shared_not_declared/files...
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_telemetry_bool_values
+>>> print_telemetry_bool_values | grep -E "state_path|permissions_section|dms_"
 dms_compat_not true
 dms_undeclared_deploying_user false
 dms_undeclared_group true

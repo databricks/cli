@@ -10,13 +10,11 @@
   }
 ]
 
+>>> [CLI] workspace-bindings get-bindings catalog main --max-results 0 > LOG.zero
+
+>>> [CLI] workspace-bindings get-bindings catalog main --max-results 2 > LOG.two
+
 === Recorded requests
 
->>> print_requests.py --get //unity-catalog/bindings
-{
-  "method": "GET",
-  "path": "/api/2.1/unity-catalog/bindings/catalog/main",
-  "q": {
-    "max_results": "0"
-  }
-}
+>>> print_requests.py --get //unity-catalog/bindings \
+    &> out.requests.[SDK].txt

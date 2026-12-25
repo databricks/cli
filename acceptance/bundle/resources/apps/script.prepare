@@ -2,3 +2,8 @@
 app_fields() {
     jq '{name, compute_type, effective_compute_type, compute_status: .compute_status.state} | with_entries(select(.value != null))'
 }
+
+# The scaling fields of an app. A field the API does not return is left out.
+app_instances() {
+    jq '{compute_min_instances, compute_max_instances} | with_entries(select(.value != null))'
+}

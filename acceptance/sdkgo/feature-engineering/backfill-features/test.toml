@@ -1,3 +1,5 @@
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+
 # The test server models no backfill. The operation's result, BackfillFeaturesResponse, has
 # no fields, so the wait prints {}.
 [[Server]]

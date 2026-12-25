@@ -1,5 +1,3 @@
-
->>> print_requests.py //jobs/create
 {
   "method": "POST",
   "path": "/api/2.2/jobs/create",

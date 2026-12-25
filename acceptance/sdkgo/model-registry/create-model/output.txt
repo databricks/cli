@@ -1,0 +1,56 @@
+
+>>> [CLI] model-registry create-model --json '{
+    "name": "forecast",
+    "description": "Daily demand",
+    "tags": [{"key": "team", "value": "retail"}]
+}'
+{
+  "registered_model": {
+    "description": "Daily demand",
+    "name": "forecast",
+    "tags": [
+      {
+        "key": "team",
+        "value": "retail"
+      }
+    ]
+  }
+}
+
+>>> musterr [CLI] model-registry create-model forecast
+Error: Model already exists: forecast
+
+>>> musterr [CLI] model-registry create-model --json '{"name": ""}'
+Error: Got an invalid name ''. Registered Model names cannot be empty strings.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registered-models/create",
+  "body": {
+    "description": "Daily demand",
+    "name": "forecast",
+    "tags": [
+      {
+        "key": "team",
+        "value": "retail"
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registered-models/create",
+  "body": {
+    "name": "forecast"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registered-models/create",
+  "body": {
+    "name": ""
+  }
+}

@@ -17,7 +17,9 @@ for enable_pydabs in yes no; do
     rm -rf my_pydabs input.json
 done
 
-if ! trace diff -Naur enable_pydabs=yes enable_pydabs=no; then
+diff_status=0
+trace diff -Naur enable_pydabs=yes enable_pydabs=no || diff_status=$?
+if [ "$diff_status" -ne 0 ]; then
     cat <<'EOF'
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

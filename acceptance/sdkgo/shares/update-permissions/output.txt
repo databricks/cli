@@ -1,0 +1,92 @@
+
+>>> [CLI] shares update-permissions sales --json "{"changes":[{"principal":"buyer","add":["SELECT"]}]}"
+{
+  "privilege_assignments": [
+    {
+      "principal": "buyer",
+      "privileges": [
+        "SELECT"
+      ]
+    }
+  ]
+}
+
+>>> [CLI] shares update-permissions sales --json "{"changes":[{"principal":"buyer","remove":["SELECT"]}]}" --omit-permissions-list
+{}
+
+>>> [CLI] shares update-permissions sales --json "{"changes":[{"principal":"buyer","add":["SELECT"]}]}"
+{
+  "privilege_assignments": [
+    {
+      "principal": "buyer",
+      "privileges": [
+        "SELECT"
+      ]
+    }
+  ]
+}
+
+>>> musterr [CLI] shares update-permissions sales \
+  --json '{"changes":[{"principal":"missing","add":["SELECT"]}]}'
+Error: Recipient 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //shares
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/shares/sales/permissions",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "SELECT"
+        ],
+        "principal": "buyer"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/shares/sales/permissions",
+  "body": {
+    "changes": [
+      {
+        "principal": "buyer",
+        "remove": [
+          "SELECT"
+        ]
+      }
+    ],
+    "omit_permissions_list": true
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/shares/sales/permissions",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "SELECT"
+        ],
+        "principal": "buyer"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/shares/sales/permissions",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "SELECT"
+        ],
+        "principal": "missing"
+      }
+    ]
+  }
+}

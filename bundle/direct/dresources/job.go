@@ -173,8 +173,8 @@ func (r *ResourceJob) DoCreate(ctx context.Context, config *jobs.JobSettings) (s
 			get: func(ctx context.Context) (*jobs.CreateResponse, error) {
 				return r.findStampedJob(ctx, config.Name, stamp)
 			},
-			createTime:      nil,
-			createdByCaller: nil,
+			createTime: nil,
+			createdBy:  nil,
 			// Job names are not unique, so a repeated create request is never rejected.
 			alreadyExists: func(error) bool { return false },
 			use:           useFound[jobs.CreateResponse],

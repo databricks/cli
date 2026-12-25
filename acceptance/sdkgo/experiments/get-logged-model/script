@@ -1,0 +1,13 @@
+create_model
+$CLI experiments set-logged-model-tags "$MODEL" \
+    --json '{"tags":[{"key":"team","value":"ranking"}]}'
+$CLI experiments log-logged-model-params "$MODEL" \
+    --json '{"params":[{"key":"depth","value":"3"}]}'
+$CLI experiments log-metric score 0.75 1600000001000 --run-id "$RUN" --model-id "$MODEL"
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments get-logged-model "$MODEL"
+trace musterr $CLI experiments get-logged-model missing
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

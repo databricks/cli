@@ -1,0 +1,61 @@
+
+>>> [CLI] experiments search-runs --json "{
+  \"experiment_ids\":[\"[ID]\"], \"run_view_type\":\"ALL\", \"max_results\":1
+}"
+[
+  {
+    "data": {},
+    "info": {
+      "artifact_uri": "dbfs:/databricks/mlflow-tracking/[ID]/[HEX_ID][0]/artifacts",
+      "experiment_id": "[ID]",
+      "lifecycle_stage": "active",
+      "run_id": "[HEX_ID][0]",
+      "run_name": "second",
+      "run_uuid": "[HEX_ID][0]",
+      "start_time": 1600000001000,
+      "status": "RUNNING",
+      "user_id": "[USERNAME]"
+    }
+  },
+  {
+    "data": {},
+    "info": {
+      "artifact_uri": "dbfs:/databricks/mlflow-tracking/[ID]/[HEX_ID][1]/artifacts",
+      "experiment_id": "[ID]",
+      "lifecycle_stage": "deleted",
+      "run_id": "[HEX_ID][1]",
+      "run_name": "baseline",
+      "run_uuid": "[HEX_ID][1]",
+      "start_time": 1600000000000,
+      "status": "RUNNING",
+      "user_id": "[USERNAME]"
+    }
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/search",
+  "body": {
+    "experiment_ids": [
+      "[ID]"
+    ],
+    "max_results": 1,
+    "run_view_type": "ALL"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/runs/search",
+  "body": {
+    "experiment_ids": [
+      "[ID]"
+    ],
+    "max_results": 1,
+    "page_token": "1",
+    "run_view_type": "ALL"
+  }
+}

@@ -1,5 +1,5 @@
 
->>> [CLI] bundle sync --dry-run --output text
+>>> [CLI] bundle sync --dry-run --output text | sort
 Warn: Running in dry-run mode. No actual changes will be made.
 Action: PUT: link/a.py
 Initial Sync Complete

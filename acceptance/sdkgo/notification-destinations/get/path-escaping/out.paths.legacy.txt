@@ -1,0 +1,25 @@
+
+>>> "[CLI] notification-destinations get [UUID]?x=1" 9>&2
+{
+  "config": {
+    "email": {
+      "addresses": [
+        "ops@example.test"
+      ]
+    }
+  },
+  "destination_type": "EMAIL",
+  "id": "[UUID]"
+}
+Error: Notification destination a does not exist.
+Error: Notification destination a does not exist.
+Error: No such endpoint.
+Error: Notification destination a b does not exist.
+Error: failed creating new request: parse "/api/2.0/notification-destinations/a%zz?": invalid URL escape "%zz"
+Error: failed creating new request: parse "/api/2.0/notification-destinations/a\tb?": net/url: invalid control character in URL
+Error: failed creating new request: parse "/api/2.0/notification-destinations/a\nb?": net/url: invalid control character in URL
+{"method": "GET", "path": "/api/2.0/notification-destinations/[UUID]", "q": {"x": "1?"}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/a", "q": {"b?": ""}}
+{"method": "GET", "path": "/api/2.0/notification-destinations/a"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/a/b"}
+{"method": "GET", "path": "/api/2.0/notification-destinations/a b"}

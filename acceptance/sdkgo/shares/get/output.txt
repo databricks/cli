@@ -1,0 +1,62 @@
+
+>>> [CLI] shares get sales
+{
+  "comment": "Monthly sales",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "name": "sales",
+  "owner": "[USERNAME]",
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] shares get sales --include-shared-data
+{
+  "comment": "Monthly sales",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "name": "sales",
+  "objects": [
+    {
+      "added_at": [UNIX_TIME_MILLIS][1],
+      "added_by": "[USERNAME]",
+      "data_object_type": "TABLE",
+      "name": "main.sales.orders",
+      "shared_as": "sales.daily",
+      "status": "ACTIVE"
+    },
+    {
+      "added_at": [UNIX_TIME_MILLIS][1],
+      "added_by": "[USERNAME]",
+      "data_object_type": "TABLE",
+      "name": "main.sales.customers",
+      "shared_as": "sales.customers",
+      "status": "ACTIVE"
+    }
+  ],
+  "owner": "[USERNAME]",
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] shares get missing
+Error: Share 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //shares
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/shares/sales"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/shares/sales",
+  "q": {
+    "include_shared_data": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/shares/missing"
+}

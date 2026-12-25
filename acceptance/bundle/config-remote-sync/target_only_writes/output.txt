@@ -152,7 +152,7 @@ Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
 
 === run_as of both_job as dev deploys it after the save
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.resources.jobs.both_job.run_as'
 {
   "user_name": "[USERNAME]"
 }

@@ -1,0 +1,8 @@
+create_run
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments delete-run "$RUN"
+trace $CLI experiments get-run "$RUN" | run_stage
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

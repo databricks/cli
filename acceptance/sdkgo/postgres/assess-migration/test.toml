@@ -1,5 +1,4 @@
-# The test server models no migration. The operation of mig-nowait is still running when
-# --no-wait gets it, and the one of mig-wait is done.
+# The --no-wait case needs an operation that is still running on the first poll.
 [[Server]]
 Pattern = "POST /api/2.0/postgres/migrations/mig-nowait/assess"
 Response.Body = '{"name": "migrations/mig-nowait/operations/op-1", "done": false}'
@@ -11,25 +10,5 @@ Response.Body = '''
   "name": "migrations/mig-nowait/operations/op-1",
   "metadata": {"@type": "type.googleapis.com/databricks.postgres.v1.MigrationOperationMetadata"},
   "done": false
-}
-'''
-
-[[Server]]
-Pattern = "POST /api/2.0/postgres/migrations/mig-wait/assess"
-Response.Body = '{"name": "migrations/mig-wait/operations/op-2", "done": false}'
-
-[[Server]]
-Pattern = "GET /api/2.0/postgres/migrations/mig-wait/operations/op-2"
-Response.Body = '''
-{
-  "name": "migrations/mig-wait/operations/op-2",
-  "done": true,
-  "response": {
-    "assessment": {
-      "name": "migrations/mig-wait/assessments/a-1",
-      "state": "ASSESSMENT_STATE_AWAITING_ACK",
-      "checks": [{"check_id": "long-transaction", "database": "src", "blocks_migration": false, "reason": "A transaction ran for an hour."}]
-    }
-  }
 }
 '''

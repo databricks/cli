@@ -1,7 +1,9 @@
 
->>> musterr uv run [UV_ARGS] -q [CLI] bundle validate
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate 2>&1 | contains.py '!my-python-secret-value'
 Error: failed to perform target override for target=dev: cannot merge the target override into resources.clusters.with_creds: it is set to ${var.creds}, and the bundle may run Python code, which can make that variable sensitive; set targets.<target>.variables.creds.default to replace the whole value instead
 
 Name: my_project
 
 Found 1 error
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate -o json 2>&1 | contains.py '!my-python-secret-value' > /dev/null

@@ -1,7 +1,7 @@
 
 === Save a plan, then deploy it: records version 1
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan "$@" -o json | jq 'del(.plan)'
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
@@ -10,7 +10,7 @@
   }
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan "$@"
 create jobs.foo
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
@@ -20,7 +20,7 @@ Created jobs.foo
 Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
@@ -64,7 +64,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === A saved plan carries the version it was built against
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '{serial}'
 {
   "serial": 1
 }
@@ -85,12 +85,12 @@ Error: plan lineage "" does not match state lineage "[UUID]"; the state may have
 
 === Save a plan against the recorded deployment, then move the deployment on
 
->>> jq {serial} tmp.plan2.json
+>>> jq '{serial}' tmp.plan2.json
 {
   "serial": 1
 }
 
->>> update_file.py databricks.yml name: foo name: foo_renamed
+>>> update_file.py databricks.yml "name: foo" "name: foo_renamed"
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-stale-plan-[UNIQUE_NAME]/default/files...
@@ -98,7 +98,7 @@ Updated jobs.foo
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> jq {serial} .databricks/bundle/default/resources.json
+>>> jq '{serial}' .databricks/bundle/default/resources.json
 {
   "serial": 2
 }

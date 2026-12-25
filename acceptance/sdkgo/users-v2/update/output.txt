@@ -1,7 +1,7 @@
 
 >>> [CLI] users-v2 update [SETUP_USER_ID] --user-name renamed@example.com --display-name Renamed --active
 
->>> [CLI] users-v2 update [SETUP_USER_ID] --json {"userName": "json@example.com", "active": false, "name": {"familyName": "Json"}}
+>>> [CLI] users-v2 update [SETUP_USER_ID] --json '{"userName": "json@example.com", "active": false, "name": {"familyName": "Json"}}'
 
 === the user after the updates
 {

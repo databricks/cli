@@ -1,7 +1,7 @@
 
 === plan depends on the referenced job
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | jq '.plan["resources.job_runs.my_run"].depends_on'
 [
   {
     "node": "resources.jobs.my_job",
@@ -53,7 +53,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === state records the config field and the remote field
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle.triggers_state.on_value_change'
 {
   "${resources.jobs.other.creator_user_name}": "[USERNAME]",
   "${resources.jobs.other.name}": "other-job"
@@ -68,21 +68,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 >>> changes
 {
-  "action": "recreate",
-  "changes": {
-    "lifecycle.triggers_state.on_value_change['${resources.jobs.other.creator_user_name}']": {
-      "action": "recreate",
-      "reason": "immutable",
-      "old": "[USERNAME]",
-      "new": "${resources.jobs.other.creator_user_name}"
-    }
-  }
+  "action": "skip",
+  "changes": {}
 }
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-ref-fields/default/files...
-Skipped job_runs.chained: its references resolved to the deployed values, so the planned recreate is not needed
-Skipped job_runs.my_run: its references resolved to the deployed values, so the planned recreate is not needed
 Updated jobs.other
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
@@ -98,12 +89,6 @@ Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 {
   "action": "recreate",
   "changes": {
-    "lifecycle.triggers_state.on_value_change['${resources.jobs.other.creator_user_name}']": {
-      "action": "recreate",
-      "reason": "immutable",
-      "old": "[USERNAME]",
-      "new": "${resources.jobs.other.creator_user_name}"
-    },
     "lifecycle.triggers_state.on_value_change['${resources.jobs.other.name}']": {
       "action": "recreate",
       "reason": "immutable",
@@ -143,7 +128,7 @@ Resources: 2 created, 1 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle.triggers_state.on_value_change'
 {
   "${resources.jobs.other.creator_user_name}": "[USERNAME]",
   "${resources.jobs.other.name}": "other-job-renamed"

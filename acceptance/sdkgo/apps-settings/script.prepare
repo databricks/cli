@@ -1,0 +1,9 @@
+create_template() {
+    $CLI apps-settings create-custom-template --json '{
+        "name": "'"$1"'",
+        "git_repo": "https://git.example.test/team/apps",
+        "path": "templates/dashboard",
+        "git_provider": "gitHub",
+        "manifest": {"name": "dashboard", "version": 1}
+    }' > "LOG.$1"
+}

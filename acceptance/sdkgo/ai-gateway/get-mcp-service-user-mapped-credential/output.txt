@@ -1,0 +1,16 @@
+
+>>> [CLI] ai-gateway get-mcp-service-user-mapped-credential \
+    mcp-services/main.default.support
+{
+  "provisioning_info": {
+    "state": "ACTIVE"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/mcp-services
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/mcp-services/main.default.support/user-credentials"
+}

@@ -1,0 +1,9 @@
+create_experiment
+$CLI experiments create-experiment --json '{"name":"/Shared/testing"}' > LOG.second
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments search-experiments --filter "name = '/Shared/training'" \
+    --view-type ACTIVE_ONLY --max-results 10
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

@@ -54,7 +54,7 @@ volumes volume1.grants id='volume/main.test-schema-[UNIQUE_NAME].myvolume'
 
 >>> update_file.py databricks.yml myvolume myvolume_renamed
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | jq '.plan["resources.volumes.volume1.grants"].changes'
 {
   "full_name": {
     "action": "update",
@@ -102,7 +102,7 @@ Resources: 0 created, 2 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> [CLI] grants get volume main.test-schema-[UNIQUE_NAME].myvolume_renamed
+>>> [CLI] grants get volume "main.test-schema-[UNIQUE_NAME].myvolume_renamed" | jq '.privilege_assignments[] | select(.principal == "deco-test-user@databricks.com")'
 {
   "principal": "deco-test-user@databricks.com",
   "privileges": [

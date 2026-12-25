@@ -1,0 +1,10 @@
+create_pg_migration mig-1
+$CLI postgres assess-migration migrations/mig-1 > LOG.assess
+assessment=$(jq -r .assessment.name LOG.assess)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres get-assessment "$assessment"
+trace musterr $CLI postgres get-assessment migrations/mig-1/assessments/missing
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

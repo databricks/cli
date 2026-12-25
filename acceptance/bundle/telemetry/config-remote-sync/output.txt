@@ -14,7 +14,7 @@ Resource: resources.jobs.foo
 
 
 
->>> cat [OUTPUT_DIR]/out.requests.txt
+>>> cat "[OUTPUT_DIR]/out.requests.txt" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null)'
 {
   "engine": "direct",
   "changes_total": 1,
@@ -39,5 +39,5 @@ Resource: resources.jobs.foo
   "in_git_repo": false
 }
 
->>> cat [OUTPUT_DIR]/out.requests.txt
+>>> cat "[OUTPUT_DIR]/out.requests.txt" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log | select(.bundle_config_remote_sync_event != null) | .execution_context.state_lineage_hash'
 "[LINEAGE_HASH]"

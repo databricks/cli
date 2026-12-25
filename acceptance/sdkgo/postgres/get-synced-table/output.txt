@@ -1,0 +1,26 @@
+
+>>> [CLI] postgres get-synced-table synced_tables/app_catalog.public.orders
+{
+  "create_time": "[TIMESTAMP]",
+  "name": "synced_tables/app_catalog.public.orders",
+  "status": {
+    "detailed_state": "SYNCED_TABLE_ONLINE",
+    "unity_catalog_provisioning_state": "ACTIVE"
+  },
+  "uid": "[UUID][0]"
+}
+
+>>> musterr [CLI] postgres get-synced-table synced_tables/app_catalog.public.missing
+Error: synced table id not found [TraceId: [UUID][1]]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/synced_tables/app_catalog.public.orders"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/synced_tables/app_catalog.public.missing"
+}

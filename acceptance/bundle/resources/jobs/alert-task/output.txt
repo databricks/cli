@@ -6,7 +6,7 @@ Created jobs.my_job
 Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get [JOB_ID] | jq '.settings.tasks[0].alert_task'
 {
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
   "workspace_path": "/Workspace/Users/[USERNAME]/.bundle/alert-task-[UNIQUE_NAME]/default/files/my_alert.dbalert.json"

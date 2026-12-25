@@ -6,7 +6,7 @@ trap cleanup EXIT
 
 title "undeployed resource has no URL and needs no UID lookup"
 trace $CLI bundle summary
-musterr trace $CLI bundle open project
+trace musterr $CLI bundle open project
 
 title "undeployed JSON summary has no deployment ID or URL"
 trace $CLI bundle summary -o json | gron.py | grep -F 'json.resources.postgres_projects.project.' | contains.py '!resources.postgres_projects.project.id =' '!resources.postgres_projects.project.url ='
@@ -40,11 +40,11 @@ trace $CLI bundle summary -o json | gron.py | grep -F 'json.resources.postgres_b
 
 title "selected endpoint reports its branch failure"
 fault.py "GET /api/2.0/postgres/projects/project-slug/branches/main" 403 0 1 PERMISSION_DENIED
-musterr trace $CLI bundle open endpoint
+trace musterr $CLI bundle open endpoint
 
 title "unavailable metadata does not open a guessed URL"
 fault.py "GET /api/2.0/postgres/projects/project-slug/branches/main" 403 0 1 PERMISSION_DENIED
-musterr trace $CLI bundle open branch
+trace musterr $CLI bundle open branch
 
 title "a later command retries the metadata lookup"
 trace $CLI bundle summary

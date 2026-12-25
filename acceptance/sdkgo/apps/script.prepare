@@ -1,0 +1,14 @@
+deploy_dashboard() {
+    $CLI apps create dashboard > LOG.create
+    MSYS_NO_PATHCONV=1 $CLI workspace mkdirs /Workspace/dashboard
+    MSYS_NO_PATHCONV=1 $CLI workspace import /Workspace/dashboard/app.py \
+        --format AUTO --file "$TESTDIR/../app.py"
+    MSYS_NO_PATHCONV=1 $CLI apps deploy dashboard \
+        --source-code-path /Workspace/dashboard --no-wait > LOG.deploy
+    DEPLOYMENT_ID=$(jq -er .deployment_id LOG.deploy)
+    add_repl "$DEPLOYMENT_ID" DEPLOYMENT_ID
+    PARENT="apps/dashboard/deployments/$DEPLOYMENT_ID"
+}
+
+thumbnail='{"app_thumbnail":{"thumbnail":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwC'
+thumbnail+='AAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}}'

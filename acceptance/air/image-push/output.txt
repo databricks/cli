@@ -1,7 +1,12 @@
 
 === push image
 
->>> databricks air images push -p docker-test -s nvidia/cuda:13.4.1 --catalog my-catalog --schema my-schema --artifact cuda:13.4.1-cudnn-devel-ubuntu26.04
+>>> databricks air images push \
+  -p docker-test \
+  -s nvidia/cuda:13.4.1 \
+  --catalog my-catalog \
+  --schema my-schema \
+  --artifact cuda:13.4.1-cudnn-devel-ubuntu26.04
 Pushing nvidia/cuda:13.4.1 as my-catalog.my-schema.cuda:13.4.1-cudnn-devel-ubuntu26.04 using profile docker-test
 Configured Docker credential helper for [WORKSPACE_ID].container.us-west-2.localhost
 Updated Docker config: [TEST_TMP_DIR]/home/docker/config.json
@@ -58,7 +63,7 @@ Now you can set `environment.unity_catalog_image = main.training.image:v1` in yo
 
 === forced pull and JSON output
 
->>> databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training --pull -o json
+>>> databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training --pull -o json > "[TEST_TMP_DIR]/home/result.json"
 Pushing example/image:v1 as main.training.image:v1 using profile docker-test
 Configured Docker credential helper for [WORKSPACE_ID].container.us-west-2.localhost
 Updated Docker config: [TEST_TMP_DIR]/home/docker/config.json
@@ -73,7 +78,7 @@ Pushed image.
 Compressed image size: 3.1 GB (layers: 2).
 For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations
 
->>> jq -e {v, data} [TEST_TMP_DIR]/home/result.json
+>>> jq -e '{v, data}' "[TEST_TMP_DIR]/home/result.json"
 {
   "v": 1,
   "data": {
@@ -256,7 +261,7 @@ Global Flags:
 
 === reject oversized catalog.schema.artifact before Docker operations
 
->>> musterr databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training --artifact aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+>>> musterr databricks air images push -p docker-test -s example/image:v1 --catalog main --schema training --artifact "$(cat oversized-artifact.txt)"
 Error: invalid image repository name: catalog.schema.artifact must be 255 characters or less
 
 === all docker commands

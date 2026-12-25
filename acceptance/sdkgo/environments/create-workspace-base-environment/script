@@ -1,8 +1,22 @@
+request_id=$(uuid)
 title "with --no-wait, the command starts the operation and gets it once"
-trace $CLI environments create-workspace-base-environment "Team env" --workspace-base-environment-id env-1 --no-wait
+trace MSYS_NO_PATHCONV=1 $CLI environments create-workspace-base-environment "Team env" \
+    --workspace-base-environment-id env-1 --filepath /Workspace/team.yml \
+    --request-id "$request_id" --no-wait
+
+title "Replaying the request returns the same operation"
+trace MSYS_NO_PATHCONV=1 $CLI environments create-workspace-base-environment "Team env" \
+    --workspace-base-environment-id env-1 --filepath /Workspace/team.yml \
+    --request-id "$request_id" --no-wait
+
+title "A different request ID cannot create the same environment twice"
+trace MSYS_NO_PATHCONV=1 musterr $CLI environments create-workspace-base-environment \
+    "Team env" --workspace-base-environment-id env-1 --filepath /Workspace/team.yml \
+    --request-id "$(uuid)" --no-wait
 
 title "without --no-wait, the command waits for the operation and prints the environment"
-trace $CLI environments create-workspace-base-environment "Team env" --workspace-base-environment-id env-1
+trace MSYS_NO_PATHCONV=1 $CLI environments create-workspace-base-environment "Data env" \
+    --workspace-base-environment-id env-2 --filepath /Workspace/data.yml
 
 title "Recorded requests"
 trace print_requests.py --get //environments

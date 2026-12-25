@@ -1,0 +1,27 @@
+$CLI vector-search-endpoints create-endpoint search STANDARD --no-wait > LOG.endpoint
+
+DIRECT_INDEX='{
+  "name": "main.default.docs",
+  "endpoint_name": "search",
+  "primary_key": "id",
+  "index_type": "DIRECT_ACCESS",
+  "direct_access_index_spec": {
+    "schema_json": "{\"id\":\"string\",\"text\":\"string\",\"vector\":\"array<float>\"}",
+    "embedding_vector_columns": [{"name": "vector", "embedding_dimension": 2}]
+  }
+}'
+ROWS='[
+  {"id": "a", "text": "User guide", "vector": [1, 0]},
+  {"id": "b", "text": "Reference", "vector": [0, 1]},
+  {"id": "c", "text": "Setup guide", "vector": [0.5, 0.5]}
+]'
+
+create_index() {
+    $CLI vector-search-indexes create-index --json "$DIRECT_INDEX" > LOG.index
+}
+
+populate_index() {
+    create_index
+    $CLI vector-search-indexes upsert-data-vector-index main.default.docs "$ROWS" \
+        > LOG.upsert
+}

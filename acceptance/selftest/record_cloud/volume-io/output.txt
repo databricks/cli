@@ -1,5 +1,5 @@
 
->>> [CLI] schemas create schema-[UNIQUE_NAME] main
+>>> [CLI] schemas create schema-[UNIQUE_NAME] main | jq '{full_name, owner}'
 {
   "full_name": "main.schema-[UNIQUE_NAME]",
   "owner": "[USERNAME]"
@@ -19,7 +19,7 @@
   }
 }
 
->>> [CLI] schemas get main.schema-[UNIQUE_NAME]
+>>> [CLI] schemas get main.schema-[UNIQUE_NAME] | jq '{full_name, owner}'
 {
   "full_name": "main.schema-[UNIQUE_NAME]",
   "owner": "[USERNAME]"
@@ -31,7 +31,7 @@
   "path": "/api/2.1/unity-catalog/schemas/main.schema-[UNIQUE_NAME]"
 }
 
->>> [CLI] volumes create main schema-[UNIQUE_NAME] volume-[UNIQUE_NAME] MANAGED
+>>> [CLI] volumes create main schema-[UNIQUE_NAME] volume-[UNIQUE_NAME] MANAGED | jq '{full_name, owner}'
 {
   "full_name": "main.schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]",
   "owner": "[USERNAME]"
@@ -49,7 +49,7 @@
   }
 }
 
->>> [CLI] volumes read main.schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]
+>>> [CLI] volumes read main.schema-[UNIQUE_NAME].volume-[UNIQUE_NAME] | jq '{full_name, owner}'
 {
   "full_name": "main.schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]",
   "owner": "[USERNAME]"
@@ -131,7 +131,7 @@ hello, world
   "path": "/api/2.1/unity-catalog/volumes/main.schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]"
 }
 
->>> [CLI] volumes read main.schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]
+>>> musterr [CLI] volumes read main.schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]
 Error: Volume 'main.schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]' does not exist.
 
 >>> print_requests
@@ -148,7 +148,7 @@ Error: Volume 'main.schema-[UNIQUE_NAME].volume-[UNIQUE_NAME]' does not exist.
   "path": "/api/2.1/unity-catalog/schemas/main.schema-[UNIQUE_NAME]"
 }
 
->>> [CLI] schemas get main.schema-[UNIQUE_NAME]
+>>> musterr [CLI] schemas get main.schema-[UNIQUE_NAME]
 Error: Schema 'main.schema-[UNIQUE_NAME]' does not exist.
 
 >>> print_requests
