@@ -203,6 +203,13 @@ func (s *FakeWorkspace) AlertsUpsert(req Request, alertId string) Response {
 				fmt.Sprintf("Cannot move node '%s' (ID: %s) because it is in trash folder", path.Base(alertFilePath(existing)), alertId))
 		}
 	} else {
+		// The alert's file names it in its folder, and a create doesn't rename it on a conflict
+		// (observed on AWS, 2026-12).
+		filePath := alertFilePath(alert)
+		if _, exists := s.files[filePath]; exists && alert.ParentPath != "" && alert.DisplayName != "" {
+			return apiError(http.StatusConflict, "ALREADY_EXISTS",
+				fmt.Sprintf("A node of same type ALERT_V2 with name '%s' already exists under parent %d", path.Base(filePath), s.directories[alert.ParentPath].ObjectId))
+		}
 		alertId = s.nextUUID()
 	}
 
