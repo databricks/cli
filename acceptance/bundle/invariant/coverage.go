@@ -19,13 +19,14 @@ import (
 
 // Field operations a plan applies, by the kind of field they apply to.
 const (
-	OpCreate     = "create"      // the field is set when its resource is created
-	OpAdd        = "add"         // an unset field is set
-	OpRemove     = "remove"      // a set field is unset
-	OpChange     = "change"      // a set value changes; the source notes "(recreate)" if the resource is recreated
-	OpSetEmpty   = "set_empty"   // a set value changes to its zero value: "", 0, false, [] or {}
-	OpToRef      = "to_ref"      // a literal becomes a ${...} reference
-	OpToLiteral  = "to_literal"  // a ${...} reference becomes a literal
+	OpCreate   = "create"    // the field is set when its resource is created
+	OpAdd      = "add"       // an unset field is set
+	OpRemove   = "remove"    // a set field is unset
+	OpChange   = "change"    // a set value changes; the source notes "(recreate)" if the resource is recreated
+	OpSetEmpty = "set_empty" // a set value changes to its zero value: "", 0, false, [] or {}
+	// OpToRef is a change to a value set from a ${...} reference. A reference that becomes a
+	// literal isn't an op here: the saved state keeps only resolved values, so the plan can't tell.
+	OpToRef      = "to_ref"
 	OpListAdd    = "list_add"    // an element is added to a list
 	OpListRemove = "list_remove" // an element is removed from a list
 	OpReorder    = "list_reorder"
@@ -34,7 +35,7 @@ const (
 )
 
 var opsByKind = map[string][]string{
-	"scalar": {OpCreate, OpAdd, OpRemove, OpChange, OpSetEmpty, OpToRef, OpToLiteral},
+	"scalar": {OpCreate, OpAdd, OpRemove, OpChange, OpSetEmpty, OpToRef},
 	"list":   {OpCreate, OpAdd, OpRemove, OpSetEmpty, OpListAdd, OpListRemove, OpReorder},
 	"map":    {OpCreate, OpAdd, OpRemove, OpSetEmpty, OpMapAdd, OpMapRemove},
 	"object": {OpCreate, OpAdd, OpRemove},
@@ -58,11 +59,9 @@ func NewCoverage() *Coverage {
 func (c *Coverage) AddPlan(source, raw string) error {
 	var p struct {
 		Plan map[string]struct {
-			Action   string `json:"action"`
-			NewState *struct {
-				Value json.RawMessage `json:"value"`
-			} `json:"new_state"`
-			Changes map[string]struct {
+			Action   string        `json:"action"`
+			NewState *planNewState `json:"new_state"`
+			Changes  map[string]struct {
 				Action string          `json:"action"`
 				Old    json.RawMessage `json:"old"`
 				New    json.RawMessage `json:"new"`
@@ -98,12 +97,22 @@ func (c *Coverage) AddPlan(source, raw string) error {
 			if change.Action == "recreate" {
 				changeSource += " (recreate)"
 			}
-			for _, fo := range classifyChange(fields, path, change.Old, change.New) {
+			fromRef := false
+			if entry.NewState != nil {
+				_, fromRef = entry.NewState.Refs[path]
+			}
+			for _, fo := range classifyChange(fields, path, change.Old, change.New, fromRef) {
 				c.add(resourceType, fo.field, fo.op, changeSource)
 			}
 		}
 	}
 	return nil
+}
+
+type planNewState struct {
+	Value json.RawMessage `json:"value"`
+	// Refs are the fields set from a reference, by path.
+	Refs map[string]string `json:"vars"`
 }
 
 func (c *Coverage) add(resourceType, field, op, source string) {
@@ -130,7 +139,7 @@ type fieldOp struct{ field, op string }
 
 // classifyChange returns the ops of one plan change at path, from its old (saved state) and new
 // (config) values. A change at a list element or a map key is an op on the list or map.
-func classifyChange(fields *resourceFields, path string, oldRaw, newRaw json.RawMessage) []fieldOp {
+func classifyChange(fields *resourceFields, path string, oldRaw, newRaw json.RawMessage, fromRef bool) []fieldOp {
 	field := fields.pattern(path)
 	if field == "" {
 		return nil
@@ -157,21 +166,20 @@ func classifyChange(fields *resourceFields, path string, oldRaw, newRaw json.Raw
 		}
 	}
 
-	oldRef, newRef := isRef(oldV), isRef(newV)
+	// An unresolved reference shows as its ${...} text.
+	fromRef = fromRef || isRef(newV)
 	switch {
-	case !hasOld && !hasNew:
+	case !hasOld && !hasNew && !fromRef:
 		return nil
+	case fromRef && hasOld:
+		return []fieldOp{{field, OpToRef}}
 	case !hasOld:
-		if newRef {
+		if fromRef {
 			return []fieldOp{{field, OpAdd}, {field, OpToRef}}
 		}
 		return []fieldOp{{field, OpAdd}}
 	case !hasNew:
 		return []fieldOp{{field, OpRemove}}
-	case newRef && !oldRef:
-		return []fieldOp{{field, OpToRef}}
-	case oldRef && !newRef:
-		return []fieldOp{{field, OpToLiteral}}
 	case isZero(newV):
 		return []fieldOp{{field, OpSetEmpty}}
 	}
@@ -276,6 +284,8 @@ func walkJSON(path string, v any, visit func(string)) {
 	}
 }
 
+const embeddedSliceJSONName = "__embed__"
+
 // resourceFields are the fields of one resource type's state, by pattern.
 type resourceFields struct {
 	kinds map[string]string
@@ -376,6 +386,10 @@ func (f *resourceFields) pattern(path string) string {
 		switch {
 		case isIndex || isKeyValue:
 			out += "[*]"
+		case isString && name == embeddedSliceJSONName:
+			// Permissions and grants keep their list under this key; the type walk has it at the
+			// parent's path.
+			continue
 		case isString:
 			field := name
 			if out != "" {

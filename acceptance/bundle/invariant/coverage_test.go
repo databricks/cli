@@ -38,6 +38,7 @@ func TestCoveragePattern(t *testing.T) {
 		"tasks[task_key='a'].path":     "tasks[*].path",
 		"tasks[0].libs[1]":             "tasks[*].libs[*]",
 		"no_such_field":                "",
+		"__embed__[0].path":            "",
 		"tasks[task_key='a'].no_field": "",
 	} {
 		assert.Equal(t, want, f.pattern(path), path)
@@ -48,24 +49,25 @@ func TestCoverageClassifyChange(t *testing.T) {
 	f := testFields()
 	for _, tc := range []struct {
 		path, old, new string
+		fromRef        bool
 		want           []fieldOp
 	}{
-		{"comment", ``, `"x"`, []fieldOp{{"comment", OpAdd}}},
-		{"comment", `"x"`, ``, []fieldOp{{"comment", OpRemove}}},
-		{"comment", `"x"`, `"y"`, []fieldOp{{"comment", OpChange}}},
-		{"comment", `"x"`, `""`, []fieldOp{{"comment", OpSetEmpty}}},
-		{"comment", `"x"`, `"${resources.jobs.a.id}"`, []fieldOp{{"comment", OpToRef}}},
-		{"comment", `"${resources.jobs.a.id}"`, `"x"`, []fieldOp{{"comment", OpToLiteral}}},
-		{"tags.team", ``, `"a"`, []fieldOp{{"tags", OpMapAdd}}},
-		{"tags.team", `"a"`, ``, []fieldOp{{"tags", OpMapRemove}}},
-		{"tags.team", `"a"`, `"b"`, []fieldOp{{"tags.*", OpChange}}},
-		{"tags", `{"a":"1"}`, `{"b":"1"}`, []fieldOp{{"tags", OpMapAdd}, {"tags", OpMapRemove}}},
-		{"tasks[task_key='a']", ``, `{"task_key":"a"}`, []fieldOp{{"tasks", OpListAdd}}},
-		{"tasks[task_key='a']", `{"task_key":"a"}`, ``, []fieldOp{{"tasks", OpListRemove}}},
-		{"tasks[task_key='a'].libs", `["x","y"]`, `["y","x"]`, []fieldOp{{"tasks[*].libs", OpReorder}}},
-		{"tasks[task_key='a'].libs", `["x"]`, `["x","y"]`, []fieldOp{{"tasks[*].libs", OpListAdd}}},
+		{"comment", ``, `"x"`, false, []fieldOp{{"comment", OpAdd}}},
+		{"comment", `"x"`, ``, false, []fieldOp{{"comment", OpRemove}}},
+		{"comment", `"x"`, `"y"`, false, []fieldOp{{"comment", OpChange}}},
+		{"comment", `"x"`, `"y"`, true, []fieldOp{{"comment", OpToRef}}},
+		{"comment", `"x"`, `""`, false, []fieldOp{{"comment", OpSetEmpty}}},
+		{"comment", `"x"`, `"${resources.jobs.a.id}"`, false, []fieldOp{{"comment", OpToRef}}},
+		{"tags.team", ``, `"a"`, false, []fieldOp{{"tags", OpMapAdd}}},
+		{"tags.team", `"a"`, ``, false, []fieldOp{{"tags", OpMapRemove}}},
+		{"tags.team", `"a"`, `"b"`, false, []fieldOp{{"tags.*", OpChange}}},
+		{"tags", `{"a":"1"}`, `{"b":"1"}`, false, []fieldOp{{"tags", OpMapAdd}, {"tags", OpMapRemove}}},
+		{"tasks[task_key='a']", ``, `{"task_key":"a"}`, false, []fieldOp{{"tasks", OpListAdd}}},
+		{"tasks[task_key='a']", `{"task_key":"a"}`, ``, false, []fieldOp{{"tasks", OpListRemove}}},
+		{"tasks[task_key='a'].libs", `["x","y"]`, `["y","x"]`, false, []fieldOp{{"tasks[*].libs", OpReorder}}},
+		{"tasks[task_key='a'].libs", `["x"]`, `["x","y"]`, false, []fieldOp{{"tasks[*].libs", OpListAdd}}},
 	} {
-		got := classifyChange(f, tc.path, json.RawMessage(tc.old), json.RawMessage(tc.new))
+		got := classifyChange(f, tc.path, json.RawMessage(tc.old), json.RawMessage(tc.new), tc.fromRef)
 		assert.Equal(t, tc.want, got, "%s: %s -> %s", tc.path, tc.old, tc.new)
 	}
 }
