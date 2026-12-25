@@ -64,13 +64,19 @@ func TestFromDiffInvariantCodeUsers(t *testing.T) {
 		"bundle/invariant/harness.go":    "package invariant\n\nfunc Harness() {}\n",
 		"bundle/invariant/init.go":       "package invariant\n\nfunc init() {}\n",
 		"bundle/invariant/sideeffect.go": "package invariant\n\nvar _ = register()\n\nfunc register() int { return 0 }\n",
-		"bundle/invariant/onlyc.go":      "package invariant\n\nfunc OnlyC() {}\n",
-		"bundle/invariant/x_test.go":     "package invariant\n",
+		"bundle/invariant/onlyc.go":      "package invariant\n\nfunc OnlyC() { _ = Table() }\n",
+		// A type that the file declaring it uses, with its method elsewhere.
+		"bundle/invariant/owntype.go":   "package invariant\n\ntype own struct{}\n\nfunc Own() { own{}.m() }\n",
+		"bundle/invariant/ownmethod.go": "package invariant\n\nfunc (own) m() {}\n",
+		// A constant named only as a composite literal key.
+		"bundle/invariant/table.go":  "package invariant\n\nvar byKind = map[string]int{kindA: 1}\n\nfunc Table() int { return len(byKind) }\n",
+		"bundle/invariant/kinds.go":  "package invariant\n\nconst kindA = \"a\"\n",
+		"bundle/invariant/x_test.go": "package invariant\n",
 		// Suite a uses Shared, suite b OnlyB; the harness outside the package runs for both.
 		"bundle/invariant/a/test.toml": "",
 		"bundle/invariant/a/suite.go":  "package a\n\nimport \"github.com/databricks/cli/acceptance/bundle/invariant\"\n\nfunc run() { invariant.Shared() }\n",
 		"bundle/invariant/b/test.toml": "",
-		"bundle/invariant/b/suite.go":  "package b\n\nimport inv \"github.com/databricks/cli/acceptance/bundle/invariant\"\n\nfunc run() { inv.OnlyB() }\n",
+		"bundle/invariant/b/suite.go":  "package b\n\nimport inv \"github.com/databricks/cli/acceptance/bundle/invariant\"\n\nfunc run() { inv.OnlyB(); inv.Own() }\n",
 		// Suite c uses OnlyC; suite d runs c's code by importing its package.
 		"bundle/invariant/c/test.toml": "",
 		"bundle/invariant/c/suite.go":  "package c\n\nimport \"github.com/databricks/cli/acceptance/bundle/invariant\"\n\nfunc Run() { invariant.OnlyC() }\n",
@@ -90,19 +96,58 @@ func TestFromDiffInvariantCodeUsers(t *testing.T) {
 		diff string
 		want []string
 	}{
-		{"M\tacceptance/bundle/invariant/shared.go", []string{"bundle/invariant/a"}},
-		{"M\tacceptance/bundle/invariant/thing.go", []string{"bundle/invariant/a"}},
-		{"M\tacceptance/bundle/invariant/method.go", []string{"bundle/invariant/a"}},
-		{"M\tacceptance/bundle/invariant/onlyb.go", []string{"bundle/invariant/b"}},
+		{
+			diff: "M\tacceptance/bundle/invariant/shared.go",
+			want: []string{"bundle/invariant/a"},
+		},
+		{
+			diff: "M\tacceptance/bundle/invariant/thing.go",
+			want: []string{"bundle/invariant/a"},
+		},
+		{
+			diff: "M\tacceptance/bundle/invariant/method.go",
+			want: []string{"bundle/invariant/a"},
+		},
+		{
+			diff: "M\tacceptance/bundle/invariant/ownmethod.go",
+			want: []string{"bundle/invariant/b"},
+		},
+		{
+			diff: "M\tacceptance/bundle/invariant/onlyb.go",
+			want: []string{"bundle/invariant/b"},
+		},
 		// OnlyB's local configPath is not the function of the same name.
-		{"M\tacceptance/bundle/invariant/unused.go", nil},
-		{"M\tacceptance/bundle/invariant/onlyc.go", []string{"bundle/invariant/c", "bundle/invariant/d"}},
-		{"M\tacceptance/bundle/invariant/harness.go", all},
-		{"M\tacceptance/bundle/invariant/init.go", all},
-		{"M\tacceptance/bundle/invariant/sideeffect.go", all},
-		{"M\tacceptance/bundle/invariant/x_test.go", nil},
+		{
+			diff: "M\tacceptance/bundle/invariant/unused.go",
+		},
+		{
+			diff: "M\tacceptance/bundle/invariant/onlyc.go",
+			want: []string{"bundle/invariant/c", "bundle/invariant/d"},
+		},
+		{
+			diff: "M\tacceptance/bundle/invariant/kinds.go",
+			want: []string{"bundle/invariant/c", "bundle/invariant/d"},
+		},
+		{
+			diff: "M\tacceptance/bundle/invariant/harness.go",
+			want: all,
+		},
+		{
+			diff: "M\tacceptance/bundle/invariant/init.go",
+			want: all,
+		},
+		{
+			diff: "M\tacceptance/bundle/invariant/sideeffect.go",
+			want: all,
+		},
+		{
+			diff: "M\tacceptance/bundle/invariant/x_test.go",
+		},
 		// A deleted file's users can't be told any more.
-		{"D\tacceptance/bundle/invariant/gone.go", all},
+		{
+			diff: "D\tacceptance/bundle/invariant/gone.go",
+			want: all,
+		},
 	} {
 		t.Run(tc.diff, func(t *testing.T) {
 			assert.Equal(t, tc.want, selectedDirs(selection.FromDiff(root, tc.diff, dirs, nil, 100)))
