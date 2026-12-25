@@ -1,9 +1,9 @@
 package invariant
 
 import (
+	"bytes"
 	"fmt"
 	"io"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -41,6 +41,7 @@ func runCrashedCloud(v Variant, second func(v Variant)) {
 	reference.noteIDs(v)
 	VerifyNoDrift(v)
 	reference.capture(v)
+	destroy(v)
 
 	for _, c := range run.sampleCuts(pathNormalizer(v.UniqueName())) {
 		t.Run(c.name, func(t *testing.T) {
@@ -69,7 +70,8 @@ func runCloudCut(v Variant, second func(v Variant), reference *end, c cloudCut) 
 	got := newEnd(v)
 	t.Cleanup(func() {
 		if t.Failed() {
-			_, _, _ = v.RunCLI("bundle", "destroy", "--auto-approve")
+			// The crashed deploy still holds the lock.
+			_, _, _ = v.RunCLI("bundle", "destroy", "--force-lock", "--auto-approve")
 			v.Cleanup(false)
 		}
 		sweepCloud(v, reference, got)
@@ -106,7 +108,9 @@ func runCloudCut(v Variant, second func(v Variant), reference *end, c cloudCut) 
 type cloudRun struct {
 	v  Variant
 	mu sync.Mutex
-	// limit is how many node writes get through, or -1 for all; after them every request fails.
+	// limit is how many node writes get through, or -1 for all. The next write after them, of a
+	// node or not, and every request after it fail: a state upload that got through would let the
+	// next deploy pull the finished state instead of recovering.
 	limit  int
 	writes []testserver.RecordedRequest
 	events []timelineEvent
@@ -135,18 +139,25 @@ func (r *cloudRun) FaultKind(req testserver.RecordedRequest) string {
 	if failed {
 		return lastingFault
 	}
-	if !isWrite(req) || req.Resource == "" {
+	if !isWrite(req) {
 		return ""
 	}
 	files := snapshotLocalFiles(r.v)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.events = append(r.events, timelineEvent{requests: len(r.writes), files: files})
-	r.writes = append(r.writes, req)
-	if r.limit >= 0 && len(r.writes) > r.limit {
+	if r.limit >= 0 && len(r.writes) >= r.limit {
 		r.failed = true
 		return lastingFault
 	}
+	if req.Resource == "" {
+		return ""
+	}
+	// The SDK sends a write again after a transient error, and that is no new event.
+	if n := len(r.writes); n > 0 && r.writes[n-1].Key == req.Key && bytes.Equal(r.writes[n-1].Body, req.Body) {
+		return ""
+	}
+	r.events = append(r.events, timelineEvent{requests: len(r.writes), files: files})
+	r.writes = append(r.writes, req)
 	return ""
 }
 
@@ -188,7 +199,7 @@ func (r *cloudRun) sampleCuts(normalize func(string) string) []cloudCut {
 }
 
 // cut returns the WALs after the cut's WAL changes, and the local files right after the event
-// before the cut: those the next event found, or the current ones when no event followed.
+// before the cut, which are those just before it: no event changes the local files.
 func (r *cloudRun) cut(c cloudCut) (map[string][]byte, map[string][]byte) {
 	t := r.v.T()
 	r.mu.Lock()
@@ -197,7 +208,7 @@ func (r *cloudRun) cut(c cloudCut) (map[string][]byte, map[string][]byte) {
 	writes, walChanges := 0, 0
 	for i, e := range r.events {
 		if writes == c.writes && walChanges == c.walChanges {
-			return wal, e.files
+			return wal, r.events[i-1].files
 		}
 		switch {
 		case e.wal == nil:
@@ -211,8 +222,8 @@ func (r *cloudRun) cut(c cloudCut) (map[string][]byte, map[string][]byte) {
 		}
 		require.LessOrEqualf(t, writes, c.writes, "event %d: the deploy wrote in another order than the reference: %s", i, r.debugEvents())
 	}
-	require.Equalf(t, c.walChanges, walChanges, "the deploy made %d WAL changes before the cut, the reference %d", walChanges, c.walChanges)
-	return wal, maps.Clone(snapshotLocalFiles(r.v))
+	require.Truef(t, writes == c.writes && walChanges == c.walChanges, "the deploy stopped before the cut: %d node writes and %d WAL changes, the cut is after %d and %d: %s", writes, walChanges, c.writes, c.walChanges, r.debugEvents())
+	return wal, r.events[len(r.events)-1].files
 }
 
 // cloudWALStore reports every WAL change to run, as recordingWALStore does.
