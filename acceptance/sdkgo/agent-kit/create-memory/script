@@ -1,0 +1,17 @@
+setup_memory_store
+rm -f "$OUT_REQUESTS"
+
+trace MSYS_NO_PATHCONV=1 $CLI agent-kit create-memory "$MEMORIES" alice /drinks/tea \
+    --managed-memory-entry-id tea --description "Favorite tea" --content "Green tea" \
+    --source-type MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT
+
+title "The path is unique per actor even with a different session ID"
+trace MSYS_NO_PATHCONV=1 musterr $CLI agent-kit create-memory "$MEMORIES" alice \
+    /drinks/tea --session-id other
+
+title "The service assigns an ID"
+trace $CLI agent-kit create-memory "$MEMORIES" \
+    --json '{"actor_id":"bob","path":"/drinks/tea","content":"Black tea"}'
+
+title "Recorded requests"
+trace print_requests.py --get //agents

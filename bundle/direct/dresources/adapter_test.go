@@ -16,11 +16,39 @@ func BenchmarkInitAll(b *testing.B) {
 	var client *databricks.WorkspaceClient
 	b.ReportAllocs()
 	for b.Loop() {
-		_, err := InitAll(client)
+		_, err := initAll(client)
 		if err != nil {
 			b.Fatal(err)
 		}
 	}
+}
+
+func BenchmarkInitAllOffline(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		_, err := InitAll(nil)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// TestInitAllOfflineIsACopy checks that the offline adapters are built once and that a caller
+// gets its own map, so changing it doesn't reach the next caller.
+func TestInitAllOfflineIsACopy(t *testing.T) {
+	first, err := InitAll(nil)
+	require.NoError(t, err)
+	second, err := InitAll(nil)
+	require.NoError(t, err)
+	require.Len(t, first, len(SupportedResources))
+	for resourceType, adapter := range first {
+		assert.Same(t, adapter, second[resourceType], resourceType)
+	}
+	delete(first, "jobs")
+	assert.Contains(t, second, "jobs")
+	third, err := InitAll(nil)
+	require.NoError(t, err)
+	assert.Contains(t, third, "jobs")
 }
 
 // TestAdapterBindsAllCallers checks that bind rebinds every BoundCaller field: a field missing
@@ -59,9 +87,9 @@ func TestAdapterBindsAllCallers(t *testing.T) {
 // configs/ instead of each carrying a copy. It checks the sharing only; that no one writes to the
 // shared config is the documented contract of ResourceConfig.
 func TestAdaptersShareResourceConfig(t *testing.T) {
-	first, err := InitAll(nil)
+	first, err := initAll(nil)
 	require.NoError(t, err)
-	second, err := InitAll(nil)
+	second, err := initAll(nil)
 	require.NoError(t, err)
 	for resourceType, adapter := range first {
 		other, ok := second[resourceType]
@@ -121,10 +149,10 @@ func TestWithResourceConfig(t *testing.T) {
 // TestInitAllAllocs guards the per-process caching in NewAdapter: before it, InitAll redid the
 // reflection for every resource type, about 95 allocations per type.
 func TestInitAllAllocs(t *testing.T) {
-	_, err := InitAll(nil)
+	_, err := initAll(nil)
 	require.NoError(t, err)
 	allocs := testing.AllocsPerRun(10, func() {
-		_, _ = InitAll(nil)
+		_, _ = initAll(nil)
 	})
 	// Loose enough for new optional methods or toolchain changes; far below the old ~95 per type.
 	assert.Less(t, allocs, 40.0*float64(len(SupportedResources)))
@@ -141,7 +169,7 @@ func TestInitAllConcurrent(t *testing.T) {
 	for range 4 {
 		wg.Go(func() {
 			<-start
-			_, err := InitAll(nil)
+			_, err := initAll(nil)
 			assert.NoError(t, err)
 		})
 	}

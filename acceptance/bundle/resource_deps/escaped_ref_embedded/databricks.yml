@@ -1,0 +1,24 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    a:
+      name: job a
+      description: run with $${param}
+    b:
+      name: job b
+      # Embedded in a longer string: the resolved value of a.description is
+      # spliced in and then scanned for references again.
+      description: "like a: ${resources.jobs.a.description}"
+    c:
+      name: job c
+      # The whole value is the reference.
+      description: ${resources.jobs.a.description}
+    d:
+      name: job d
+      # The escaped literal names a real resource field.
+      description: run with $${resources.jobs.d.id}
+    e:
+      name: job e
+      description: "like d: ${resources.jobs.d.description}"

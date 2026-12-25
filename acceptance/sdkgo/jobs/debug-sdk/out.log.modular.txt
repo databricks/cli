@@ -3,6 +3,7 @@ create: Using the modular Go SDK for jobs commands
 delete: Using the modular Go SDK for jobs commands
 delete-run: Using the modular Go SDK for jobs commands
 export-run: Using the modular Go SDK for jobs commands
+list: Using the modular Go SDK for jobs commands
 list-runs: Using the modular Go SDK for jobs commands
 reset: Using the modular Go SDK for jobs commands
 update: Using the modular Go SDK for jobs commands
