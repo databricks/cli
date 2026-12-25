@@ -204,10 +204,11 @@ Examples:
 	}
 }
 
-// resolveClient loads the profile without authenticating it, as cmd/api/api.go does.
-// root.MustWorkspaceClient authenticates first, so a user login or a wrong service
-// principal secret would fail there with a generic error, before run can choose the
-// exit code. The Zerobus token is minted in run, where a rejected secret gets exit 12.
+// resolveClient loads the profile without authenticating it and without network
+// calls. root.MustWorkspaceClient authenticates first, so a user login or a wrong
+// service principal secret would fail there with a generic error, before run can
+// choose the exit code. The Zerobus token is minted in run, where a rejected secret
+// gets exit 12.
 func resolveClient(cmd *cobra.Command) error {
 	ctx := logdiag.InitContext(cmd.Context())
 	cmd.SetContext(ctx)
@@ -250,11 +251,21 @@ func resolveClient(cmd *cobra.Command) error {
 	}
 	envlib.ApplyIsolated(ctx, cfg)
 	httptransport.RetryReads(cfg)
-	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
-	if err != nil {
+	// Ingest takes the workspace ID from zerobus_endpoint, so it needs no host
+	// metadata. Skipping the fetch saves a request, and keeps an account_id from
+	// the host from making the account-only check refuse a workspace profile.
+	cfg.HostMetadataResolver = func(context.Context, string) (*config.HostMetadata, error) {
+		return nil, nil
+	}
+	// EnsureResolved only loads and validates the config. A workspace client would
+	// also mint a workspace OAuth token that ingest never uses.
+	if err := cfg.EnsureResolved(); err != nil {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("%w. Check the profile with `databricks auth profiles`, fix it in ~/.databrickscfg, or unset conflicting DATABRICKS_* variables", err))
 	}
-	ctx = cmdctx.SetConfigUsed(cmdctx.SetWorkspaceClient(ctx, w), cfg)
+	// Root's error path adds the account console note when the context has a
+	// workspace client. Ingest calls no workspace API, so the client holds only
+	// the config.
+	ctx = cmdctx.SetConfigUsed(cmdctx.SetWorkspaceClient(ctx, &databricks.WorkspaceClient{Config: cfg}), cfg)
 	cmd.SetContext(ctx)
 	return nil
 }
@@ -270,19 +281,19 @@ func withExitStatus(err error) error {
 
 func run(cmd *cobra.Command, args []string, path, records, format string) error {
 	ctx := cmd.Context()
-	w := cmdctx.WorkspaceClient(ctx)
+	cfg := cmdctx.ConfigUsed(ctx)
 	table := args[0]
 	if err := zb.ValidateTable(table); err != nil {
 		return zb.WithExit(zb.ExitInvalidInput, err)
 	}
 
-	creds, credentialsSource, err := profileCredentials(w)
+	creds, credentialsSource, err := profileCredentials(cfg)
 	if err != nil {
 		return err
 	}
 
-	endpoint := profileValue(ctx, w.Config, "zerobus_endpoint")
-	profile := w.Config.Profile
+	endpoint := profileValue(ctx, cfg, "zerobus_endpoint")
+	profile := cfg.Profile
 	if endpoint == "" {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the profile %s has no zerobus_endpoint. Add `zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>` to it. Find the workspace ID and region at %s", profile, endpointDocsURL))
 	}
@@ -299,8 +310,8 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	if !ok {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s does not start with a numeric workspace ID. Set zerobus_endpoint in the profile %s to https://<workspace-id>.zerobus.<region>.<cloud domain>", endpoint, profile))
 	}
-	if w.Config.WorkspaceID != "" && workspaceID != w.Config.WorkspaceID {
-		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s is for workspace %s, but the profile %s is for workspace %s. Set zerobus_endpoint in the profile %s to the endpoint for its workspace", endpoint, workspaceID, profile, w.Config.WorkspaceID, profile))
+	if cfg.WorkspaceID != "" && workspaceID != cfg.WorkspaceID {
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s is for workspace %s, but the profile %s is for workspace %s. Set zerobus_endpoint in the profile %s to the endpoint for its workspace", endpoint, workspaceID, profile, cfg.WorkspaceID, profile))
 	}
 
 	if err := validateInputFormat(path, format, cmd.Flags().Changed("format")); err != nil {
@@ -321,8 +332,8 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	}
 
 	start := time.Now()
-	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config)}
-	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify, func(message string) {
+	tokens := &zb.TokenSource{Host: cfg.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(cfg)}
+	batches, err := ingestUnary(ctx, endpoint, cfg.Host, tokens, rows, cfg.InsecureSkipVerify, func(message string) {
 		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
 	})
 	// A *zb.BatchesError does not unwrap to its causes, so it gets the hint only
@@ -356,8 +367,7 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 // 11), and any other kind of profile, such as a user login from
 // `databricks auth login` (exit 11): Zerobus needs a token scoped to the table,
 // and only the client-credentials grant can issue one today.
-func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, error) {
-	cfg := w.Config
+func profileCredentials(cfg *config.Config) (zb.Credentials, string, error) {
 	// An account console host serves no workspace, whatever workspace_id says.
 	// Root's error path adds a note that names the host.
 	if auth.IsClassicAccountHost(cfg.CanonicalHostName()) {
@@ -374,7 +384,7 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 			"profile %s has no workspace_id set (account-only); this command requires a workspace. "+
 				"Edit the profile to set workspace_id to a real ID, or pass --profile with a workspace-scoped profile", cfg.Profile))
 	}
-	// The CLI-only sentinel must survive client initialization and the account check.
+	// The CLI-only sentinel must survive config resolution and the account check.
 	if cfg.WorkspaceID == profile.WorkspaceIDNone {
 		cfg.WorkspaceID = ""
 	}
@@ -411,6 +421,10 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 	if cfg.Profile != "" {
 		name = "profile " + cfg.Profile
 	}
+	// Only authentication sets the auth type that the message names. A profile is
+	// authenticated only here, when it is refused: for an M2M profile it would mint
+	// a workspace token that ingest never uses.
+	_ = cfg.GetTokenSource()
 	authType := cfg.AuthType
 	if authType == "" {
 		authType = "an unknown auth type"

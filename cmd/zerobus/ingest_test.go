@@ -23,9 +23,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	zb "github.com/databricks/cli/libs/zerobus"
-	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -258,9 +256,12 @@ func TestResolveClientSetsConfigUsed(t *testing.T) {
 
 	require.NoError(t, resolveClient(cmd))
 	// The root error path and telemetry read the config from the context; without it they lose the profile and host.
-	assert.Equal(t, "P", cmdctx.ConfigUsed(cmd.Context()).Profile)
-	assert.Equal(t, "https://ws.test", cmdctx.WorkspaceClient(cmd.Context()).Config.Host)
-	transport := cmdctx.WorkspaceClient(cmd.Context()).Config.HTTPTransport
+	cfg := cmdctx.ConfigUsed(cmd.Context())
+	assert.Equal(t, "P", cfg.Profile)
+	assert.Equal(t, "https://ws.test", cfg.Host)
+	// Root's error path adds the account console note only with a workspace client on the context.
+	assert.Same(t, cfg, cmdctx.WorkspaceClient(cmd.Context()).Config)
+	transport := cfg.HTTPTransport
 	require.NotNil(t, transport)
 	assert.Nil(t, httptransport.ConfiguredTransport(transport))
 }
@@ -278,11 +279,7 @@ func TestResolveClientUsesIsolatedContext(t *testing.T) {
 	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		seen = append(seen, r.Method+" "+r.URL.Scheme+"://"+r.URL.Host+r.URL.Path)
 		body, code := `{}`, http.StatusNotFound
-		switch r.URL.Path {
-		case "/api/2.0/preview/scim/v2/Me":
-			assert.Equal(t, "Bearer isolated", r.Header.Get("Authorization"))
-			body, code = `{"userName":"u"}`, http.StatusOK
-		case "/oidc/v1/token":
+		if r.URL.Path == "/oidc/v1/token" {
 			body, code = `{"access_token":"tok"}`, http.StatusOK
 		}
 		return &http.Response{StatusCode: code, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
@@ -296,20 +293,41 @@ func TestResolveClientUsesIsolatedContext(t *testing.T) {
 	cmd.SetContext(ctx)
 	require.NoError(t, resolveClient(cmd))
 
-	w := cmdctx.WorkspaceClient(cmd.Context())
-	assert.Equal(t, "https://ws.test", w.Config.Host)
-	assert.Equal(t, isolatedPath, w.Config.ConfigFile)
-	_, err := w.CurrentUser.Me(cmd.Context(), iam.MeRequest{})
+	cfg := cmdctx.ConfigUsed(cmd.Context())
+	assert.Equal(t, "https://ws.test", cfg.Host)
+	assert.Equal(t, isolatedPath, cfg.ConfigFile)
+	assert.Equal(t, "isolated", cfg.Token)
+	// The token request takes the config's transport, so it goes through the context transport too.
+	s := &zb.TokenSource{Host: cfg.Host, WorkspaceID: "1", Table: "c.s.t", Creds: zb.Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: tokenHTTPClient(cfg)}
+	_, err := s.Token(cmd.Context())
 	require.NoError(t, err)
-	// The token request takes the workspace client's transport, so it goes through the context transport too.
-	s := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: "1", Table: "c.s.t", Creds: zb.Credentials{ClientID: "id", ClientSecret: "secret"}, HTTPClient: tokenHTTPClient(w.Config)}
-	_, err = s.Token(cmd.Context())
+	assert.Equal(t, []string{"POST https://ws.test/oidc/v1/token"}, seen)
+}
+
+func TestResolveClientMakesNoRequests(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	// An M2M profile: a workspace client would mint a workspace token for it, and
+	// host metadata could set an account_id that the account-only check refuses.
+	require.NoError(t, os.WriteFile(path, []byte("[P]\nhost = https://ws.test\nclient_id = id\nclient_secret = secret\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+
+	var seen []string
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"account_id":"a"}`)), Request: r}, nil
+	})
+	cmd := &cobra.Command{Use: "ingest"}
+	cmd.Flags().String("profile", "", "")
+	require.NoError(t, cmd.Flags().Set("profile", "P"))
+	cmd.SetContext(httptransport.WithTransport(t.Context(), rt))
+	require.NoError(t, resolveClient(cmd))
+
+	assert.Empty(t, seen)
+	cfg := cmdctx.ConfigUsed(cmd.Context())
+	assert.Empty(t, cfg.AccountID)
+	_, _, err := profileCredentials(cfg)
 	require.NoError(t, err)
-	assert.Contains(t, seen, "GET https://ws.test/api/2.0/preview/scim/v2/Me")
-	assert.Contains(t, seen, "POST https://ws.test/oidc/v1/token")
-	for _, request := range seen {
-		assert.NotContains(t, request, "process.test")
-	}
 }
 
 func TestAccountConsoleProfileNeedsWorkspaceProfile(t *testing.T) {
@@ -319,15 +337,15 @@ func TestAccountConsoleProfileNeedsWorkspaceProfile(t *testing.T) {
 		"real workspace_id": "1234",
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := &databricks.WorkspaceClient{Config: &config.Config{
+			cfg := &config.Config{
 				Profile:      "ACCOUNT",
 				Host:         "https://accounts.example.test",
 				AccountID:    "account",
 				WorkspaceID:  workspaceID,
 				ClientID:     "id",
 				ClientSecret: "secret",
-			}}
-			_, _, err := profileCredentials(w)
+			}
+			_, _, err := profileCredentials(cfg)
 			exitErr, ok := errors.AsType[*zb.ExitError](err)
 			require.True(t, ok, "error %v has no exit code", err)
 			assert.Equal(t, zb.ExitConfig, exitErr.Code)
@@ -344,17 +362,17 @@ func newRunCommand(t *testing.T, records string) *cobra.Command {
 	path := filepath.Join(t.TempDir(), "databrickscfg")
 	// The upper-case scheme checks that the https check ignores case.
 	require.NoError(t, os.WriteFile(path, []byte("[P]\nzerobus_endpoint = HTTPS://1234.zerobus.us-west-2.cloud.databricks.test\n"), 0o600))
-	w := &databricks.WorkspaceClient{Config: &config.Config{
+	cfg := &config.Config{
 		ConfigFile:   path,
 		Profile:      "P",
 		Host:         "https://ws.test",
 		ClientID:     "id",
 		ClientSecret: "secret",
-	}}
+	}
 	cmd := &cobra.Command{Use: "ingest"}
 	ingestSpec.Build(t.Context(), cmd)
 	require.NoError(t, cmd.Flags().Set("records", records))
-	cmd.SetContext(cmdctx.SetWorkspaceClient(t.Context(), w))
+	cmd.SetContext(cmdctx.SetConfigUsed(t.Context(), cfg))
 	return cmd
 }
 
