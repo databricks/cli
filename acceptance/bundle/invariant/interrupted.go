@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/direct"
+	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -117,6 +118,8 @@ func runInterruptedSuite(v Variant, change configChange) {
 	faults := v.RequestFaults()
 	require.NotNil(t, faults, "the interrupted suites need the fake server")
 	v.SetEnv(direct.ResourceHeaderEnv, "1")
+	// One resource at a time, so every run sends the reference deploy's requests in the same order.
+	v.SetEnv(bundleenv.EngineParallelismVariable, "1")
 
 	reference := newEnd()
 	change.prepare(v, reference)
