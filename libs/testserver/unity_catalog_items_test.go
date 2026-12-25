@@ -231,8 +231,8 @@ func TestVolumesRejectMalformedNames(t *testing.T) {
 	}
 }
 
-// TestVolumesNeedTheirSchema checks that a create or list in a schema that doesn't exist is
-// UC's 404, and that the failed create stores neither the volume nor its path.
+// TestVolumesNeedTheirSchema checks that a create, list, read, update or delete in a schema that
+// doesn't exist is UC's 404, and that the failed create stores neither the volume nor its path.
 func TestVolumesNeedTheirSchema(t *testing.T) {
 	w := newUCWorkspace(t)
 	ctx := t.Context()
@@ -242,6 +242,13 @@ func TestVolumesNeedTheirSchema(t *testing.T) {
 	_, err := w.Volumes.Create(ctx, create)
 	assertSchemaDoesNotExist(t, err, "main.default")
 	_, err = w.Volumes.ListAll(ctx, list)
+	assertSchemaDoesNotExist(t, err, "main.default")
+	// UC looks the schema up before the volume.
+	_, err = w.Volumes.Read(ctx, catalog.ReadVolumeRequest{Name: "main.default.v"})
+	assertSchemaDoesNotExist(t, err, "main.default")
+	_, err = w.Volumes.Update(ctx, catalog.UpdateVolumeRequestContent{Name: "main.default.v", Comment: "c"})
+	assertSchemaDoesNotExist(t, err, "main.default")
+	err = w.Volumes.Delete(ctx, catalog.DeleteVolumeRequest{Name: "main.default.v"})
 	assertSchemaDoesNotExist(t, err, "main.default")
 
 	_, err = w.Schemas.Create(ctx, catalog.CreateSchema{Name: "default", CatalogName: "main"})

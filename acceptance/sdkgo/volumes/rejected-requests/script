@@ -1,0 +1,17 @@
+# Requests UC rejects before it reads or writes a volume. The test runs on a real workspace too,
+# so it checks the test server's answers against UC's. The schema below never exists.
+missing="missing_$UNIQUE_NAME"
+
+title "A full name that is not catalog.schema.volume"
+trace musterr $CLI volumes read invalid
+trace musterr $CLI volumes update invalid --comment invalid
+trace musterr $CLI volumes delete invalid
+
+title "A create without a name"
+trace musterr $CLI volumes create main default '' MANAGED
+
+title "A schema that doesn't exist"
+trace musterr $CLI volumes create main "$missing" files MANAGED
+trace musterr $CLI volumes list main "$missing"
+# The failed create stored no volume, and UC looks the schema up before the volume.
+trace musterr $CLI volumes read "main.$missing.files"

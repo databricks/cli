@@ -108,11 +108,37 @@ func (s *FakeWorkspace) VolumesList(req Request) Response {
 	return Response{Body: catalog.ListVolumesResponseContent{Volumes: page, NextPageToken: nextPageToken}}
 }
 
+// VolumesGet reads the volume stored under key.
+func (s *FakeWorkspace) VolumesGet(key string) Response {
+	defer s.LockUnlock()()
+
+	if errResponse := s.missingVolumeSchema(key); errResponse != nil {
+		return *errResponse
+	}
+	volume, ok := s.Volumes[key]
+	if !ok {
+		return ucDoesNotExist("RESOURCE_DOES_NOT_EXIST", "Volume", key)
+	}
+	return Response{Body: volume}
+}
+
+// missingVolumeSchema is UC's 404 for a volume full name whose schema doesn't exist, which UC
+// reports before it looks the volume up, and nil when the schema exists. The fake has no nested
+// schemas, so the schema is the second part, and a volume name may keep the dots after it. The
+// caller must hold the lock.
+func (s *FakeWorkspace) missingVolumeSchema(fullName string) *Response {
+	parts := strings.SplitN(fullName, ".", 3)
+	return s.missingSchema(parts[0], parts[1])
+}
+
 // VolumesDelete removes the volume and what is stored under its path: the Files API no
 // longer finds the volume, whatever directories were created in it.
 func (s *FakeWorkspace) VolumesDelete(key string) Response {
 	defer s.LockUnlock()()
 
+	if errResponse := s.missingVolumeSchema(key); errResponse != nil {
+		return *errResponse
+	}
 	if _, ok := s.Volumes[key]; !ok {
 		return Response{StatusCode: 404}
 	}
@@ -221,6 +247,9 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 	}
 
 	if errResponse := unreachableVolumeName("UpdateVolume", request.NewName); errResponse != nil {
+		return *errResponse
+	}
+	if errResponse := s.missingVolumeSchema(fullname); errResponse != nil {
 		return *errResponse
 	}
 

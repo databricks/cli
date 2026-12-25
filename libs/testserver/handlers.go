@@ -1526,7 +1526,7 @@ func AddDefaultHandlers(server *Server) {
 		if errResponse := malformedVolumeName(getVolumeNameField, req.Vars["full_name"]); errResponse != nil {
 			return *errResponse
 		}
-		return MapGetUC(req.Workspace, req.Workspace.Volumes, volumeKey(req.Vars["full_name"]), "Volume", "RESOURCE_DOES_NOT_EXIST")
+		return req.Workspace.VolumesGet(volumeKey(req.Vars["full_name"]))
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/volumes", func(req Request) any {

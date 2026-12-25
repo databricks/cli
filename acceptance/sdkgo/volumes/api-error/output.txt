@@ -11,15 +11,6 @@ Error: max_results must not be negative
 >>> musterr [CLI] volumes update main.default.files --json '{}'
 Error: UpdateVolume Nothing to update.
 
->>> musterr [CLI] volumes read invalid
-Error: Invalid input: RPC GetVolume Field managedcatalog.volume.GetVolume.full_name_arg: name is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.
-
->>> musterr [CLI] volumes update invalid --comment invalid
-Error: UpdateVolume full_name_arg is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.
-
->>> musterr [CLI] volumes delete invalid
-Error: DeleteVolume full_name_arg is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.
-
 === 403
 
 >>> musterr [CLI] volumes create main default denied MANAGED
@@ -79,15 +70,6 @@ Next steps:
 
 === 404
 
->>> musterr [CLI] volumes create main missing files MANAGED
-Error: Schema 'main.missing' does not exist.
-
->>> musterr [CLI] volumes list main missing
-Error: Schema 'main.missing' does not exist.
-
->>> musterr [CLI] volumes read main.missing.files
-Error: Volume 'main.missing.files' does not exist.
-
 >>> musterr [CLI] volumes update main.default.missing --comment missing
 Error: Not Found
 
@@ -103,17 +85,11 @@ Error: Not Found
 {"method": "POST", "path": "/api/2.1/unity-catalog/volumes", "body": {"catalog_name": "main", "name": "managed", "schema_name": "default", "storage_location": "s3://bucket/managed", "volume_type": "MANAGED"}}
 {"method": "GET", "path": "/api/2.1/unity-catalog/volumes", "q": {"catalog_name": "main", "max_results": "-1", "schema_name": "default"}}
 {"method": "PATCH", "path": "/api/2.1/unity-catalog/volumes/main.default.files", "body": {}}
-{"method": "GET", "path": "/api/2.1/unity-catalog/volumes/invalid"}
-{"method": "PATCH", "path": "/api/2.1/unity-catalog/volumes/invalid", "body": {"comment": "invalid"}}
-{"method": "DELETE", "path": "/api/2.1/unity-catalog/volumes/invalid"}
 {"method": "POST", "path": "/api/2.1/unity-catalog/volumes", "body": {"catalog_name": "main", "name": "denied", "schema_name": "default", "volume_type": "MANAGED"}}
 {"method": "GET", "path": "/api/2.1/unity-catalog/volumes", "q": {"catalog_name": "main", "schema_name": "default"}}
 {"method": "PATCH", "path": "/api/2.1/unity-catalog/volumes/main.default.files", "body": {"comment": "denied"}}
 {"method": "GET", "path": "/api/2.1/unity-catalog/volumes/main.default.files"}
 {"method": "DELETE", "path": "/api/2.1/unity-catalog/volumes/main.default.files"}
-{"method": "POST", "path": "/api/2.1/unity-catalog/volumes", "body": {"catalog_name": "main", "name": "files", "schema_name": "missing", "volume_type": "MANAGED"}}
-{"method": "GET", "path": "/api/2.1/unity-catalog/volumes", "q": {"catalog_name": "main", "schema_name": "missing"}}
-{"method": "GET", "path": "/api/2.1/unity-catalog/volumes/main.missing.files"}
 {"method": "PATCH", "path": "/api/2.1/unity-catalog/volumes/main.default.missing", "body": {"comment": "missing"}}
 {"method": "GET", "path": "/api/2.1/unity-catalog/volumes/main.default.missing"}
 {"method": "DELETE", "path": "/api/2.1/unity-catalog/volumes/main.default.missing"}

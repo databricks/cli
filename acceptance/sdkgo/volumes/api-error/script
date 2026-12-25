@@ -3,15 +3,13 @@ create_main_default
 $CLI volumes create main default files MANAGED > LOG.volume
 rm -f "$OUT_REQUESTS"
 
-# Inject only the errors the local workspace cannot produce.
+# Inject only the errors the local workspace cannot produce. rejected-requests covers the 400s and
+# 404s for a malformed full name, a missing name and a missing schema, on a real workspace too.
 title "400"
 trace musterr $CLI volumes create main default managed MANAGED \
     --storage-location s3://bucket/managed
 trace musterr $CLI volumes list main default --max-results -1
 trace musterr $CLI volumes update main.default.files --json '{}'
-trace musterr $CLI volumes read invalid
-trace musterr $CLI volumes update invalid --comment invalid
-trace musterr $CLI volumes delete invalid
 
 title "403"
 fault.py "POST $path" 403 0 1 PERMISSION_DENIED
@@ -26,10 +24,6 @@ fault.py "DELETE $path/*" 403 0 1 PERMISSION_DENIED
 trace musterr $CLI volumes delete main.default.files
 
 title "404"
-trace musterr $CLI volumes create main missing files MANAGED
-trace musterr $CLI volumes list main missing
-# The failed create stored no volume.
-trace musterr $CLI volumes read main.missing.files
 trace musterr $CLI volumes update main.default.missing --comment missing
 trace musterr $CLI volumes read main.default.missing
 trace musterr $CLI volumes delete main.default.missing

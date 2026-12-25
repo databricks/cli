@@ -1,0 +1,27 @@
+
+=== A full name that is not catalog.schema.volume
+
+>>> musterr [CLI] volumes read invalid
+Error: Invalid input: RPC GetVolume Field managedcatalog.volume.GetVolume.full_name_arg: name is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.
+
+>>> musterr [CLI] volumes update invalid --comment invalid
+Error: UpdateVolume full_name_arg is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.
+
+>>> musterr [CLI] volumes delete invalid
+Error: DeleteVolume full_name_arg is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.
+
+=== A create without a name
+
+>>> musterr [CLI] volumes create main default '' MANAGED
+Error: CreateVolume Missing required field: name
+
+=== A schema that doesn't exist
+
+>>> musterr [CLI] volumes create main "missing_[UNIQUE_NAME]" files MANAGED
+Error: Schema 'main.missing_[UNIQUE_NAME]' does not exist.
+
+>>> musterr [CLI] volumes list main "missing_[UNIQUE_NAME]"
+Error: Schema 'main.missing_[UNIQUE_NAME]' does not exist.
+
+>>> musterr [CLI] volumes read "main.missing_[UNIQUE_NAME].files"
+Error: Schema 'main.missing_[UNIQUE_NAME]' does not exist.
