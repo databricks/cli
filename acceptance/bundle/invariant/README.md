@@ -31,3 +31,10 @@ leaving a failing `# CAN_REMOVE`. The marker is matched with its `# ` prefix, so
 and prose that mentions the marker are neither stripped nor treated as a tag. `crashed_update` crashes
 the same update at every cut; a field whose update cuts fail there gets an `EnvMatrixExclude` in
 `crashed_update/test.toml`, not `# CANNOT_REMOVE`.
+
+`field_ops` applies the field-op markers after the first deploy, one step at a time: `# CHANGE_TO: <value>`
+replaces the line's value, `# ADD: <line>` inserts a line after it at its indent, and markers with one group
+id (`# CHANGE_TO[g]: ...`) apply together. Each step must plan a change and deploy without drift. A marker
+that fails stays in the config, disabled by a short reason in parentheses right before it:
+`foo: v1 # (stale state)CHANGE_TO: v2`. `-invariantcoverage` lists every marker and its reason in
+`markers.tsv` (see `markers.go`).
