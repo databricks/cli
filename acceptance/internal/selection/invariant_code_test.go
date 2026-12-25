@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -37,7 +38,8 @@ func TestFromDiffInvariantLocalOnlyCode(t *testing.T) {
 	for _, file := range []string{"interrupted.go", "interrupted_end.go", "crashed.go"} {
 		t.Run(file, func(t *testing.T) {
 			selected := selectedDirs(selection.FromDiff(root, "M\tacceptance/bundle/invariant/"+file, dirs, nil, 100))
-			require.NotEmpty(t, selected)
+			// The suites the file is written for.
+			assert.Contains(t, selected, "bundle/invariant/"+strings.TrimSuffix(strings.TrimSuffix(file, "_end.go"), ".go")+"_create")
 			for _, suite := range selected {
 				config, _ := internal.LoadConfig(t, filepath.Join(root, suite))
 				assert.Falsef(t, config.Cloud == nil || *config.Cloud, "%s selects %s, which runs on cloud", file, suite)
@@ -54,19 +56,26 @@ func TestFromDiffInvariantCodeUsers(t *testing.T) {
 	files := map[string]string{
 		// The package: shared names another file uses, a method that goes with its type, an
 		// init that runs for every suite, and its own test.
-		"bundle/invariant/shared.go":  "package invariant\n\nfunc Shared() { _ = thing{} }\n",
-		"bundle/invariant/thing.go":   "package invariant\n\ntype thing struct{}\n",
-		"bundle/invariant/method.go":  "package invariant\n\nfunc (thing) m() {}\n",
-		"bundle/invariant/onlyb.go":   "package invariant\n\nfunc OnlyB() { configPath := 1; _ = configPath }\n",
-		"bundle/invariant/unused.go":  "package invariant\n\nfunc configPath() {}\n",
-		"bundle/invariant/harness.go": "package invariant\n\nfunc Harness() {}\n",
-		"bundle/invariant/init.go":    "package invariant\n\nfunc init() {}\n",
-		"bundle/invariant/x_test.go":  "package invariant\n",
+		"bundle/invariant/shared.go":     "package invariant\n\nfunc Shared() { _ = thing{} }\n",
+		"bundle/invariant/thing.go":      "package invariant\n\ntype thing struct{}\n",
+		"bundle/invariant/method.go":     "package invariant\n\nfunc (thing) m() {}\n",
+		"bundle/invariant/onlyb.go":      "package invariant\n\nfunc OnlyB() { configPath := 1; _ = configPath }\n",
+		"bundle/invariant/unused.go":     "package invariant\n\nfunc configPath() {}\n",
+		"bundle/invariant/harness.go":    "package invariant\n\nfunc Harness() {}\n",
+		"bundle/invariant/init.go":       "package invariant\n\nfunc init() {}\n",
+		"bundle/invariant/sideeffect.go": "package invariant\n\nvar _ = register()\n\nfunc register() int { return 0 }\n",
+		"bundle/invariant/onlyc.go":      "package invariant\n\nfunc OnlyC() {}\n",
+		"bundle/invariant/x_test.go":     "package invariant\n",
 		// Suite a uses Shared, suite b OnlyB; the harness outside the package runs for both.
 		"bundle/invariant/a/test.toml": "",
 		"bundle/invariant/a/suite.go":  "package a\n\nimport \"github.com/databricks/cli/acceptance/bundle/invariant\"\n\nfunc run() { invariant.Shared() }\n",
 		"bundle/invariant/b/test.toml": "",
 		"bundle/invariant/b/suite.go":  "package b\n\nimport inv \"github.com/databricks/cli/acceptance/bundle/invariant\"\n\nfunc run() { inv.OnlyB() }\n",
+		// Suite c uses OnlyC; suite d runs c's code by importing its package.
+		"bundle/invariant/c/test.toml": "",
+		"bundle/invariant/c/suite.go":  "package c\n\nimport \"github.com/databricks/cli/acceptance/bundle/invariant\"\n\nfunc Run() { invariant.OnlyC() }\n",
+		"bundle/invariant/d/test.toml": "",
+		"bundle/invariant/d/suite.go":  "package d\n\nimport \"github.com/databricks/cli/acceptance/bundle/invariant/c\"\n\nfunc run() { c.Run() }\n",
 		"runner_test.go":               "package acceptance\n\nimport \"github.com/databricks/cli/acceptance/bundle/invariant\"\n\nfunc run() { invariant.Harness() }\n",
 	}
 	for path, contents := range files {
@@ -74,7 +83,8 @@ func TestFromDiffInvariantCodeUsers(t *testing.T) {
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 		require.NoError(t, os.WriteFile(path, []byte(contents), 0o644))
 	}
-	dirs := map[string]bool{"bundle/invariant/a": true, "bundle/invariant/b": true}
+	dirs := map[string]bool{"bundle/invariant/a": true, "bundle/invariant/b": true, "bundle/invariant/c": true, "bundle/invariant/d": true}
+	all := []string{"bundle/invariant/a", "bundle/invariant/b", "bundle/invariant/c", "bundle/invariant/d"}
 
 	for _, tc := range []struct {
 		diff string
@@ -86,14 +96,37 @@ func TestFromDiffInvariantCodeUsers(t *testing.T) {
 		{"M\tacceptance/bundle/invariant/onlyb.go", []string{"bundle/invariant/b"}},
 		// OnlyB's local configPath is not the function of the same name.
 		{"M\tacceptance/bundle/invariant/unused.go", nil},
-		{"M\tacceptance/bundle/invariant/harness.go", []string{"bundle/invariant/a", "bundle/invariant/b"}},
-		{"M\tacceptance/bundle/invariant/init.go", []string{"bundle/invariant/a", "bundle/invariant/b"}},
+		{"M\tacceptance/bundle/invariant/onlyc.go", []string{"bundle/invariant/c", "bundle/invariant/d"}},
+		{"M\tacceptance/bundle/invariant/harness.go", all},
+		{"M\tacceptance/bundle/invariant/init.go", all},
+		{"M\tacceptance/bundle/invariant/sideeffect.go", all},
 		{"M\tacceptance/bundle/invariant/x_test.go", nil},
 		// A deleted file's users can't be told any more.
-		{"D\tacceptance/bundle/invariant/gone.go", []string{"bundle/invariant/a", "bundle/invariant/b"}},
+		{"D\tacceptance/bundle/invariant/gone.go", all},
 	} {
 		t.Run(tc.diff, func(t *testing.T) {
 			assert.Equal(t, tc.want, selectedDirs(selection.FromDiff(root, tc.diff, dirs, nil, 100)))
 		})
 	}
+}
+
+// A dot import names the package's members bare, which the mapping doesn't follow, so a change
+// to the package selects every suite.
+func TestFromDiffInvariantDotImport(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"bundle/invariant/shared.go":   "package invariant\n\nfunc Shared() {}\n",
+		"bundle/invariant/other.go":    "package invariant\n\nfunc Other() {}\n",
+		"bundle/invariant/a/test.toml": "",
+		"bundle/invariant/a/suite.go":  "package a\n\nimport . \"github.com/databricks/cli/acceptance/bundle/invariant\"\n\nfunc run() { Shared() }\n",
+		"bundle/invariant/b/test.toml": "",
+		"bundle/invariant/b/suite.go":  "package b\n\nimport \"github.com/databricks/cli/acceptance/bundle/invariant\"\n\nfunc run() { invariant.Other() }\n",
+	}
+	for path, contents := range files {
+		path = filepath.Join(root, filepath.FromSlash(path))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(contents), 0o644))
+	}
+	dirs := map[string]bool{"bundle/invariant/a": true, "bundle/invariant/b": true}
+	assert.Equal(t, []string{"bundle/invariant/a", "bundle/invariant/b"}, selectedDirs(selection.FromDiff(root, "M\tacceptance/bundle/invariant/shared.go", dirs, nil, 100)))
 }
