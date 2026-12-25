@@ -163,21 +163,21 @@ func TestVolumesRejectMalformedNames(t *testing.T) {
 				_, err := w.Volumes.Update(ctx, catalog.UpdateVolumeRequestContent{Name: "invalid", Comment: "c"})
 				return err
 			},
-			wantMessage: "UpdateVolume full_name_arg" + invalid,
+			wantMessage: "Invalid input: RPC UpdateVolume Field managedcatalog.volume.UpdateVolume.full_name_arg: name" + invalid,
 		},
 		{
 			name: "delete with two parts",
 			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
 				return w.Volumes.Delete(ctx, catalog.DeleteVolumeRequest{Name: "main.default"})
 			},
-			wantMessage: `DeleteVolume full_name_arg "main.default"` + invalid,
+			wantMessage: `Invalid input: RPC DeleteVolume Field managedcatalog.volume.DeleteVolume.full_name_arg: name "main.default"` + invalid,
 		},
 		{
 			name: "delete with an empty part",
 			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
 				return w.Volumes.Delete(ctx, catalog.DeleteVolumeRequest{Name: "main..files"})
 			},
-			wantMessage: `DeleteVolume full_name_arg "main..files"` + invalid,
+			wantMessage: `Invalid input: RPC DeleteVolume Field managedcatalog.volume.DeleteVolume.full_name_arg: name "main..files"` + invalid,
 		},
 		{
 			name: "create without a name",
@@ -185,7 +185,7 @@ func TestVolumesRejectMalformedNames(t *testing.T) {
 				_, err := w.Volumes.Create(ctx, catalog.CreateVolumeRequestContent{CatalogName: "main", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged})
 				return err
 			},
-			wantMessage: "CreateVolume Missing required field: name",
+			wantMessage: `Invalid input: RPC CreateVolume Field managedcatalog.volume.VolumeInfo.name: name ""` + invalid,
 		},
 		{
 			name: "create with a name that starts with a dot",
@@ -193,7 +193,7 @@ func TestVolumesRejectMalformedNames(t *testing.T) {
 				_, err := w.Volumes.Create(ctx, catalog.CreateVolumeRequestContent{Name: ".files", CatalogName: "main", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged})
 				return err
 			},
-			wantMessage: `CreateVolume name ".files"` + invalid,
+			wantMessage: `Invalid input: RPC CreateVolume Field managedcatalog.volume.VolumeInfo.name: name ".files"` + invalid,
 		},
 		{
 			name: "rename to a name that starts with a dot",
@@ -207,7 +207,7 @@ func TestVolumesRejectMalformedNames(t *testing.T) {
 				_, err := w.Volumes.Update(ctx, catalog.UpdateVolumeRequestContent{Name: "main.default.files", NewName: ".files"})
 				return err
 			},
-			wantMessage: `UpdateVolume name ".files"` + invalid,
+			wantMessage: `Invalid input: RPC UpdateVolume Field managedcatalog.volume.UpdateVolume.new_name: name ".files"` + invalid,
 		},
 		{
 			// UC validates the request before it looks the volume up.
@@ -216,7 +216,7 @@ func TestVolumesRejectMalformedNames(t *testing.T) {
 				_, err := w.Volumes.Update(ctx, catalog.UpdateVolumeRequestContent{Name: "main.default.missing", NewName: ".files"})
 				return err
 			},
-			wantMessage: `UpdateVolume name ".files"` + invalid,
+			wantMessage: `Invalid input: RPC UpdateVolume Field managedcatalog.volume.UpdateVolume.new_name: name ".files"` + invalid,
 		},
 	}
 	for _, tt := range tests {

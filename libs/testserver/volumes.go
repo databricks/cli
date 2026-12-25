@@ -22,9 +22,9 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	}
 
 	if volume.Name == "" {
-		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "CreateVolume Missing required field: name")
+		return *invalidName("CreateVolume", "VolumeInfo.name", quotedName(""))
 	}
-	if errResponse := unreachableVolumeName("CreateVolume", volume.Name); errResponse != nil {
+	if errResponse := unreachableVolumeName("CreateVolume", "VolumeInfo.name", volume.Name); errResponse != nil {
 		return *errResponse
 	}
 
@@ -185,47 +185,50 @@ func volumeKey(fullName string) string {
 	return strings.ToLower(fullName)
 }
 
-// How each volume RPC that takes a full name names that name when it rejects it: GetVolume in
-// its proto validation, UpdateVolume and DeleteVolume in their handlers.
-const (
-	getVolumeNameField    = "Invalid input: RPC GetVolume Field managedcatalog.volume.GetVolume.full_name_arg: name"
-	updateVolumeNameField = "UpdateVolume full_name_arg"
-	deleteVolumeNameField = "DeleteVolume full_name_arg"
-)
-
 // malformedVolumeName is UC's 400 for a volume full name of fewer than three parts or with an
-// empty part, which it rejects before it looks the volume up, and nil for any other name. field
-// is the RPC's wording for the name. UC quotes the name only when it has a dot, since it parses
-// a one-part name to an empty placeholder, which it leaves out.
-func malformedVolumeName(field, fullName string) *Response {
+// empty part, which it rejects before it looks the volume up, and nil for any other name. UC
+// quotes the name only when it has a dot, since it parses a one-part name to an empty
+// placeholder, which it leaves out.
+func malformedVolumeName(rpc, fullName string) *Response {
 	parts := strings.Split(fullName, ".")
 	if len(parts) >= 3 && !slices.Contains(parts, "") {
 		return nil
 	}
+	preview := ""
 	if strings.Contains(fullName, ".") {
-		field += ` "` + fullName + `"`
+		preview = quotedName(fullName)
 	}
-	return invalidName(field)
+	return invalidName(rpc, rpc+".full_name_arg", preview)
 }
 
 // unreachableVolumeName is UC's 400 for a volume name, on create or rename, that would leave the
 // volume's full name with an empty part, such as ".files", and nil for any other name and for an
-// empty one, which an update that keeps the name sends. UC rejects
-// every name with a period, a space, a slash or a control character, but tests name volumes after
-// values with periods, such as a user's email address, so the fake rejects only the names whose
-// volume malformedVolumeName would make it unable to look up.
-func unreachableVolumeName(rpc, name string) *Response {
+// empty one, which an update that keeps the name sends. field is the request field that holds
+// the name. UC rejects every name with a period, a space, a slash or a control character, but
+// tests name volumes after values with periods, such as a user's email address, so the fake
+// rejects only the names whose volume malformedVolumeName would make it unable to look up.
+func unreachableVolumeName(rpc, field, name string) *Response {
 	if name == "" || !slices.Contains(strings.Split(name, "."), "") {
 		return nil
 	}
-	return invalidName(rpc + ` name "` + name + `"`)
+	return invalidName(rpc, field, quotedName(name))
 }
 
-// invalidName is UC's 400 for a name it can't parse, which field describes.
-func invalidName(field string) *Response {
+// invalidName is UC's 400 for a name it rejects in its request validation, which names the RPC
+// and the proto field, such as VolumeInfo.name, then the name as preview shows it, if at all.
+func invalidName(rpc, field, preview string) *Response {
+	message := "Invalid input: RPC " + rpc + " Field managedcatalog.volume." + field + ": name"
+	if preview != "" {
+		message += " " + preview
+	}
 	response := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-		field+" is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.")
+		message+" is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.")
 	return &response
+}
+
+// quotedName is a name as UC's invalid-name message quotes it, without escaping.
+func quotedName(name string) string {
+	return `"` + name + `"`
 }
 
 // VolumesUpdate validates the request before it looks the volume up, as UC's UpdateVolume does.
@@ -246,7 +249,7 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 		}
 	}
 
-	if errResponse := unreachableVolumeName("UpdateVolume", request.NewName); errResponse != nil {
+	if errResponse := unreachableVolumeName("UpdateVolume", "UpdateVolume.new_name", request.NewName); errResponse != nil {
 		return *errResponse
 	}
 	if errResponse := s.missingVolumeSchema(fullname); errResponse != nil {
