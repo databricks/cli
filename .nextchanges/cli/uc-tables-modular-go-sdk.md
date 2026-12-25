@@ -1,0 +1,1 @@
+* Support `DATABRICKS_CLI_GO_SDK=modular` for `catalogs`, `functions`, `grants`, `model-versions`, `schemas`, `system-schemas`, `table-constraints`, `tables` and `workspace-bindings`. The `list` and `update` commands for catalogs and schemas and `tables list` still use the classic SDK. ([#9362](https://github.com/databricks/cli/pull/9362))
