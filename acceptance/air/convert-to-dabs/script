@@ -1,6 +1,6 @@
 title "code_source outside the bundle directory: the error suggests the code directory's parent as --output-dir"
 # Runs first: the in-place conversion below writes databricks.yml into src's parent.
-musterr trace $CLI air convert-to-dabs workloads/eval.yaml
+trace musterr $CLI air convert-to-dabs workloads/eval.yaml
 
 title "convert an AIR run YAML into a DABs bundle (in place, next to the source)"
 trace $CLI air convert-to-dabs train.yaml
@@ -15,11 +15,11 @@ title "the emitted bundle validates"
 trace $CLI bundle validate
 
 title "re-converting refuses to clobber the generated bundle"
-musterr trace $CLI air convert-to-dabs train.yaml
+trace musterr $CLI air convert-to-dabs train.yaml
 
 title "removing only the bundle root leaves sidecar conflicts"
 rm databricks.yml
-musterr trace $CLI air convert-to-dabs train.yaml
+trace musterr $CLI air convert-to-dabs train.yaml
 test ! -e databricks.yml
 
 title "--force overwrites it"
@@ -32,17 +32,17 @@ title "the B300 bundle preserves its accelerator and AI Runtime version"
 trace cat generated-b300/databricks.yml
 
 title "the current SDK recognizes B300 so bundle validation is clean"
-(cd generated-b300 && trace $CLI bundle validate)
+trace withdir generated-b300 $CLI bundle validate
 
 title "--force does not replace a different workload's bundle"
-musterr trace $CLI air convert-to-dabs databricks-ai.yaml --force
+trace musterr $CLI air convert-to-dabs databricks-ai.yaml --force
 
 title "databricks_ai versions use a base environment"
 trace $CLI air convert-to-dabs databricks-ai.yaml --output-dir generated-databricks-ai
 trace grep -E 'environment_version|base_environment' generated-databricks-ai/databricks.yml
 
 title "the Databricks AI bundle validates"
-(cd generated-databricks-ai && trace $CLI bundle validate)
+trace withdir generated-databricks-ai $CLI bundle validate
 
 title "jobs_api env delivery and usage_policy_name map onto the job"
 add_repl 11111111-2222-3333-4444-555555555555 USAGE_POLICY_ID
@@ -56,4 +56,4 @@ trace print_requests.py //jobs/create | jq '.body | {max_concurrent_runs, budget
 cd ..
 
 title "a parent that already holds a bundle is not suggested: converting there would replace it"
-musterr trace $CLI air convert-to-dabs workloads/eval.yaml
+trace musterr $CLI air convert-to-dabs workloads/eval.yaml

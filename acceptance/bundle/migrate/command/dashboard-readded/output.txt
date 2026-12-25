@@ -1,0 +1,57 @@
+
+=== Replay a prior terraform deployment of one dashboard
+
+>>> replay_tfstate.py terraform-requests.json terraform.tfstate
+
+=== Migrate while the dashboard is not in the configuration: it is recorded without an etag
+
+>>> [CLI] bundle deployment migrate 2>&1 | contains.py 'Migrated 1 resources'
+Success! Migrated 1 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/default/resources.json
+
+Validate the migration by running "databricks bundle plan", there should be no actions planned.
+
+The state file is not synchronized to the workspace yet. To do that and finalize the migration, run "bundle deploy".
+
+To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/default/resources.json and rename [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate.backup to [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate
+
+
+>>> print_state.py | jq -c '.state'
+{"resources.dashboards.dashboard1":{"__id__":"[DASHBOARD1_ID]","state":{}}}
+
+=== Add the dashboard back to the configuration
+
+>>> update_file.py databricks.yml '#READD#' ''
+
+>>> [CLI] bundle plan
+update dashboards.dashboard1
+  - etag: (remote: "80611980")
+  + serialized_dashboard:
+      + "sha256:[HASH]"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+=== Edit the dashboard outside the bundle
+
+>>> [CLI] lakeview get "[DASHBOARD1_ID]" | page_names
+{"etag":"80611981","pages":["Edited in the UI"]}
+
+=== Neither plan nor deploy reports the remote edit, and deploy overwrites it without --force
+
+>>> [CLI] bundle plan
+update dashboards.dashboard1
+  - etag: (remote: "80611981")
+  ~ published: false → true
+  + serialized_dashboard:
+      + "sha256:[HASH]"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated dashboards.dashboard1
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] lakeview get "[DASHBOARD1_ID]" | page_names
+{"etag":"80611982","pages":["Dashboard test bundle-deploy-dashboard"]}

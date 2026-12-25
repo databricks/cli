@@ -56,5 +56,5 @@ env:
 
 === App config the bundle deploys (app.yml, if kept, is uploaded with the source)
 
->>> [CLI] bundle validate -o json
+>>> withdir out [CLI] bundle validate -o json | jq '.resources.apps.app.config'
 null

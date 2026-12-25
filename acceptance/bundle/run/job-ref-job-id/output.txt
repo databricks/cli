@@ -9,7 +9,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === foo's task points at bar's job id
 
->>> [CLI] jobs get [FOO_ID]
+>>> [CLI] jobs get $(read_id.py foo) | jq '.settings.tasks[0].run_job_task'
 {
   "job_id": [BAR_ID]
 }

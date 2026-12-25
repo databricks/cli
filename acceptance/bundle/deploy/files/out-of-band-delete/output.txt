@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === After the initial deploy the python_file exists
 
->>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py
+>>> [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py" | jq '{object_type,path}'
 {
   "object_type": "FILE",
   "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py"
@@ -16,7 +16,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Delete the remote bundle directory out-of-band (simulates deleting it in the UI)
 
->>> [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete
+>>> [CLI] workspace delete --recursive "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete"
 
 === Redeploy reuses the stale snapshot, so the python_file is NOT re-uploaded
 
@@ -26,7 +26,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> musterr [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py
+>>> musterr [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py"
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py) doesn't exist.
 
 === Removing the sync snapshot forces a full re-upload, restoring the python_file
@@ -38,7 +38,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py
+>>> [CLI] workspace get-status "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py" | jq '{object_type,path}'
 {
   "object_type": "FILE",
   "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py"

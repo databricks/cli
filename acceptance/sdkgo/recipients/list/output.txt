@@ -1,0 +1,86 @@
+
+>>> [CLI] recipients list --max-results 1 -o json
+[
+  {
+    "activation_url": "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[UUID][0]",
+    "authentication_type": "TOKEN",
+    "comment": "Sales team",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "id": "[UUID][1]",
+    "metastore_id": "[UUID][2]",
+    "name": "buyer",
+    "owner": "[USERNAME]",
+    "tokens": [
+      {
+        "activation_url": "[DATABRICKS_URL]/delta_sharing/retrieve_config.html?[UUID][0]",
+        "created_at": [UNIX_TIME_MILLIS][0],
+        "created_by": "[USERNAME]",
+        "id": "[UUID][3]",
+        "updated_at": [UNIX_TIME_MILLIS][0],
+        "updated_by": "[USERNAME]"
+      }
+    ],
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]"
+  },
+  {
+    "authentication_type": "DATABRICKS",
+    "cloud": "aws",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "data_recipient_global_metastore_id": "aws:us-east-1:[UUID][4]",
+    "id": "[UUID][5]",
+    "metastore_id": "[UUID][2]",
+    "name": "east",
+    "owner": "[USERNAME]",
+    "region": "us-east-1",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
+  }
+]
+
+>>> [CLI] recipients list --data-recipient-global-metastore-id "aws:us-east-1:[UUID][4]"
+[
+  {
+    "authentication_type": "DATABRICKS",
+    "cloud": "aws",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "data_recipient_global_metastore_id": "aws:us-east-1:[UUID][4]",
+    "id": "[UUID][5]",
+    "metastore_id": "[UUID][2]",
+    "name": "east",
+    "owner": "[USERNAME]",
+    "region": "us-east-1",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/recipients
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/recipients",
+  "q": {
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/recipients",
+  "q": {
+    "max_results": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/recipients",
+  "q": {
+    "data_recipient_global_metastore_id": "aws:us-east-1:[UUID][4]",
+    "max_results": "0"
+  }
+}

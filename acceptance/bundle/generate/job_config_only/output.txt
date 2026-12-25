@@ -10,7 +10,7 @@ Error: --config-only cannot be used with --download-spark-python-files
 >>> musterr [CLI] bundle generate job --existing-job-id 1 --config-only --source-dir src
 Error: --config-only cannot be used with --source-dir
 
->>> find.py --expect 0 ^(resources|src)/
+>>> find.py --expect 0 '^(resources|src)/'
 
 === Workspace sources keep their paths, and only the job is read
 
@@ -100,7 +100,7 @@ Job configuration successfully saved to resources/many_tasks.job.yml
 {"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[MANY_TASKS_JOB_ID]"}}
 {"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[MANY_TASKS_JOB_ID]", "page_token": "100"}}
 
->>> grep -c task_key: resources/many_tasks.job.yml
+>>> grep -c 'task_key:' resources/many_tasks.job.yml
 101
 
 === A file with the old generated name is left in place, with a warning
@@ -110,7 +110,7 @@ Job configuration successfully saved to resources/workspace_job.job.yml
 Warning: --config-only does not rename resources/workspace_job.yml to resources/workspace_job.job.yml. If it still defines resources.jobs.workspace_job, bundle commands will report a duplicate resource key. Remove it or merge it into the new file.
 
 
->>> find.py ^(resources|src)/
+>>> find.py '^(resources|src)/'
 resources/git_job.job.yml
 resources/many_tasks.job.yml
 resources/workspace_job.job.yml

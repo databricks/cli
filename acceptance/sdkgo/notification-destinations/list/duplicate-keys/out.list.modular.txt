@@ -1,0 +1,6 @@
+[
+  {
+    "destination_type": "EMAIL",
+    "id": "b"
+  }
+]

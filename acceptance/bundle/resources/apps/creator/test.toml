@@ -1,0 +1,15 @@
+# Create recovery takes over an app only if its creator is the deploying identity, so this checks on
+# a real workspace that an app's creator is the userName of the identity that created it. Cloud
+# tests deploy as a service principal, so this covers the service principal form only.
+Cloud = true
+# The check doesn't involve deployment history, so only the variant with it off runs: a test
+# workspace at its bundle-deployment limit would add warnings to the output.
+EnvMatrix.DMS = [""]
+
+Ignore = [".databricks", "databricks.yml"]
+
+# App deployment progress messages are non-deterministic on cloud (different status messages
+# per poll), so filter them out entirely.
+[[Repls]]
+Old = '(?m)^✓ [^\n]*\n'
+New = ""

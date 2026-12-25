@@ -1,5 +1,5 @@
 
->>> [CLI] users-v2 set-permissions --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}, {"service_principal_name": "[UUID]", "permission_level": "CAN_USE"}]}
+>>> [CLI] users-v2 set-permissions --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}, {"service_principal_name": "[UUID]", "permission_level": "CAN_USE"}]}'
 {
   "access_control_list": [
     {
@@ -28,7 +28,7 @@
 
 === set-permissions replaces the list
 
->>> [CLI] users-v2 set-permissions --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_USE"}]}
+>>> [CLI] users-v2 set-permissions --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_USE"}]}'
 {
   "access_control_list": [
     {

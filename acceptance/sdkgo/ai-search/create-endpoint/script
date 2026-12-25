@@ -1,0 +1,12 @@
+trace $CLI ai-search create-endpoint "$PARENT" STANDARD --endpoint-id search \
+    --target-qps 20 --budget-policy-id policy
+trace $CLI ai-search create-endpoint "$PARENT" --endpoint-id archive --json '{
+  "endpoint_type": "STORAGE_OPTIMIZED",
+  "custom_tags": [{"key":"team","value":"research"}]
+}'
+
+trace musterr $CLI ai-search create-endpoint "$PARENT" STANDARD --endpoint-id search
+trace musterr $CLI ai-search create-endpoint "$PARENT" STANDARD
+
+title "Recorded requests"
+trace print_requests.py --get //ai-search

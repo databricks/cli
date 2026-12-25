@@ -35,10 +35,10 @@ id  name
 
 === invalid table name
 
->>> [CLI] pipelines show people
+>>> musterr [CLI] pipelines show people
 Error: invalid table name "people": expected catalog.schema.table (Unity Catalog) or schema.table (legacy Hive metastore)
 
->>> [CLI] pipelines show 
+>>> musterr [CLI] pipelines show ""
 Error: invalid table name "": expected catalog.schema.table (Unity Catalog) or schema.table (legacy Hive metastore)
 
 === query --dataset is the same preview as show
@@ -61,7 +61,7 @@ id  name
 
 === query runs SQL as given, with a row limit
 
->>> [CLI] pipelines query SELECT id, name FROM main.default.people --output json
+>>> [CLI] pipelines query "SELECT id, name FROM main.default.people" --output json
 [
   {
     "id": "1",

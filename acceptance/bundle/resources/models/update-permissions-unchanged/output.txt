@@ -9,7 +9,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Update only description: permissions stay unchanged
 
->>> update_file.py databricks.yml description: initial description: updated
+>>> update_file.py databricks.yml "description: initial" "description: updated"
 
 >>> [CLI] bundle plan
 update models.mymodel

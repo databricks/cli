@@ -1,7 +1,7 @@
 
 === A variable used as the value of a secret is sensitive and redacted in validate -o json
 
->>> [CLI] bundle validate -o json
+>>> withdir redact [CLI] bundle validate -o json | contains.py '!dummy-credential' | jq '{variables, resources}'
 {
   "variables": {
     "api_credential": {
@@ -38,7 +38,7 @@
 
 === Sensitive variable used in non-sensitive resource fields
 
->>> [CLI] bundle validate
+>>> withdir invalid-resource-field musterr [CLI] bundle validate
 Error: Sensitive variable "api_credential" is used in a non-sensitive field
   at resources.jobs.example_job.tasks[0].notebook_task.base_parameters.token
   in databricks.yml:25:22
@@ -63,7 +63,7 @@ Found 2 errors
 
 === Sensitive variable used in the default of a non-sensitive variable
 
->>> [CLI] bundle validate
+>>> withdir invalid-variable musterr [CLI] bundle validate
 Error: Sensitive variable "api_credential" is used in a non-sensitive field
   at variables.api_header.default
   in databricks.yml:9:14
@@ -81,7 +81,7 @@ Found 1 error
 
 === Sensitive variable passed as the value of a non-sensitive variable
 
->>> [CLI] bundle validate --var target_schema=${var.api_credential}
+>>> withdir redact musterr [CLI] bundle validate --var 'target_schema=${var.api_credential}'
 Error: Sensitive variable "api_credential" is used in a non-sensitive field
   at variables.target_schema.value
 

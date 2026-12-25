@@ -1,0 +1,5 @@
+trace $CLI feature-engineering create-feature --description "Order amount" \
+    --json "$(feature_json main.sales.amount)"
+
+title "Recorded requests"
+trace print_requests.py --get //feature-engineering

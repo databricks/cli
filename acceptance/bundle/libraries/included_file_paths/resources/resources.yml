@@ -1,0 +1,28 @@
+# These paths are meant to resolve relative to this file, to the files in resources/ (see the Badness note in test.toml).
+resources:
+  jobs:
+    job:
+      name: job
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+      tasks:
+        - task_key: train
+          environment_key: default
+          ai_runtime_task:
+            experiment: my-experiment
+            code_source_path: ./code.tgz
+            deployments:
+              - command_path: ./command.sh
+                compute:
+                  accelerator_type: GPU_1xA10
+                  accelerator_count: 1
+  clusters:
+    cluster:
+      cluster_name: cluster
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+      libraries:
+        - whl: ./pkg-1.0-py3-none-any.whl

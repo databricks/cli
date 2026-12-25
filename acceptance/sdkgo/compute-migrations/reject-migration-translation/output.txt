@@ -1,5 +1,5 @@
 
->>> [CLI] compute-migrations reject-migration-translation [UUID] Keep the cluster size. --etag 2
+>>> [CLI] compute-migrations reject-migration-translation [UUID] 'Keep the cluster size.' --etag 2
 {
   "asset_type": "JOB",
   "asset_uri": "jobs/123",
@@ -33,7 +33,7 @@ json.state = "TRANSLATION_READY";
 
 === The rejection reason can come from --json
 
->>> [CLI] compute-migrations reject-migration-translation [UUID] --json {"rejection_reason": "Use a smaller node type."}
+>>> [CLI] compute-migrations reject-migration-translation [UUID] --json '{"rejection_reason": "Use a smaller node type."}'
 {
   "asset_type": "JOB",
   "asset_uri": "jobs/123",

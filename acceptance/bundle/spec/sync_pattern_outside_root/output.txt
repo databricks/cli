@@ -16,7 +16,7 @@ Workspace:
 
 Found 2 warnings
 
->>> withdir bundle [CLI] bundle validate -o json
+>>> withdir bundle [CLI] bundle validate -o json | jq .sync
 Warning: Pattern ../sibling/skip.txt does not match any files
   at sync.exclude[0]
   in databricks.yml:8:7

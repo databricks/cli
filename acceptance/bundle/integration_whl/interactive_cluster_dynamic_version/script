@@ -1,6 +1,9 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 cp -r $TESTDIR/../interactive_cluster/{setup.py,my_test_code} .
-trap "trace '$CLI' bundle destroy --auto-approve || true" EXIT
+cleanup() {
+    trace $CLI bundle destroy --auto-approve || true
+}
+trap cleanup EXIT
 trace $CLI bundle deploy
 
 # Add all resource IDs to runtime replacements to avoid pattern matching ambiguity

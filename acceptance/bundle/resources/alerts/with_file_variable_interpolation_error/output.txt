@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: .alert file alert.dbalert.json must not contain variable interpolations.
   at resources.alerts.myalert.file_path
   in databricks.yml:9:18

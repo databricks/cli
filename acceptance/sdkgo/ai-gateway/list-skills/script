@@ -1,0 +1,16 @@
+$CLI ai-gateway create-skill schemas/main.default reports \
+    --comment "Monthly reports" > LOG.skill
+$CLI ai-gateway create-skill schemas/main.default analysis > LOG.analysis
+$CLI ai-gateway create-skill schemas/main.other hidden > LOG.other
+rm -f "$OUT_REQUESTS"
+
+trace $CLI ai-gateway list-skills schemas/main.default --page-size 1 -o json
+
+title "The parent must identify one schema"
+trace musterr $CLI ai-gateway list-skills schemas/main
+trace musterr $CLI ai-gateway list-skills schemas/main.
+trace musterr $CLI ai-gateway list-skills schemas/.default
+trace musterr $CLI ai-gateway list-skills schemas/main.default.extra
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/skills

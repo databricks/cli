@@ -10,11 +10,11 @@ Created jobs.worker_count_change
 Files: 5 uploaded, 0 deleted
 Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] cluster-policies delete [POLICY_ID]
+>>> [CLI] cluster-policies delete "[POLICY_ID]"
 
 === Selecting the unaffected job syncs it; planning still reads the policy of every planned job
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[UNAFFECTED_ID] -o json
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[UNAFFECTED_ID]" -o json | jq '{status, changes, skippedChanges}'
 {
   "status": "success",
   "changes": {
@@ -33,7 +33,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === A selected job's policy read error leaves the job unchanged without saving
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[ARRAY_CHANGE_ID] --save -o json
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[ARRAY_CHANGE_ID]" --save -o json | jq '{status, changes, skippedChanges}'
 {
   "status": "partial",
   "changes": {},
@@ -54,7 +54,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === An array replacement leaves the selected job unchanged
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[ARRAY_CHANGE_ID] --save -o json
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[ARRAY_CHANGE_ID]" --save -o json | jq '{status, changes, skippedChanges}'
 {
   "status": "partial",
   "changes": {},
@@ -71,7 +71,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === A log-storage switch leaves the selected job unchanged
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[LOG_STORAGE_CHANGE_ID] --save -o json
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[LOG_STORAGE_CHANGE_ID]" --save -o json | jq '{status, changes, skippedChanges}'
 {
   "status": "partial",
   "changes": {},
@@ -88,7 +88,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === Switching autoscale to a fixed worker count leaves the selected job unchanged
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[WORKER_COUNT_CHANGE_ID] --save -o json
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[WORKER_COUNT_CHANGE_ID]" --save -o json | jq '{status, changes, skippedChanges}'
 {
   "status": "partial",
   "changes": {},
@@ -105,7 +105,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === Unrelated jobs still sync when other jobs depend on the missing policy
 
->>> [CLI] bundle config-remote-sync --save -o json
+>>> [CLI] bundle config-remote-sync --save -o json | jq '{status, changes, skippedChanges}'
 {
   "status": "partial",
   "changes": {
@@ -151,7 +151,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
        tasks:
          - task_key: main
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve || true
 The following resources will be deleted:
   delete resources.jobs.array_change
   delete resources.jobs.log_storage_change

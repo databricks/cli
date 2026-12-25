@@ -10,28 +10,28 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Add matching grants out of band
 
->>> [CLI] grants update schema main.schema_grants_import_[UNIQUE_NAME] --json @update.rendered.json
+>>> [CLI] grants update schema "main.schema_grants_import_[UNIQUE_NAME]" --json @update.rendered.json > LOG.seed
 
 === Plan matching grants without writing state
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged"
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 null
 
 === Adopt matching grants without updating permissions
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
 Files: 6 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> print_requests.py //unity-catalog/permissions
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 {
   "__id__": "schema/main.schema_grants_import_[UNIQUE_NAME]",
   "state": {
@@ -54,7 +54,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
   ]
 }
 
->>> print_state.py --no-dms
+>>> print_state.py --no-dms | jq '(.features // {}) | has("adoption_provenance")'
 false
 
 >>> [CLI] bundle plan
@@ -62,18 +62,18 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Empty the adopted grants and verify revocation
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
 Updated schemas.grants_schema.grants
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> [CLI] grants get schema main.schema_grants_import_[UNIQUE_NAME]
+>>> [CLI] grants get schema "main.schema_grants_import_[UNIQUE_NAME]" | grants_fields
 []
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 null
 
 >>> [CLI] bundle plan
@@ -81,9 +81,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Adopt grants into empty assignments without requiring approval
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
 Updated schemas.grants_schema.grants
 Files: 2 uploaded, 0 deleted
@@ -104,22 +104,22 @@ Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 === Import differing grants, including an extra principal
 
->>> [CLI] grants update schema main.schema_grants_import_[UNIQUE_NAME] --json @update.rendered.json
+>>> [CLI] grants update schema "main.schema_grants_import_[UNIQUE_NAME]" --json @update.rendered.json > LOG.seed_differ
 
->>> [CLI] bundle plan -q
+>>> [CLI] bundle plan -q | contains.py "update schemas.grants_schema.grants"
 delete schemas.extra_schema
 update schemas.grants_schema.grants
 
 Plan: 0 to add, 1 to change, 1 to delete, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 null
 
 === Destruction and grants adoption both require approval
 
->>> musterr [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
@@ -139,7 +139,7 @@ Files: 6 uploaded, 0 deleted
 
 >>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 null
 
 === Remove the independent schema before testing grants-only approval
@@ -153,11 +153,17 @@ Deleted schemas.extra_schema
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 1 deleted, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 
 === Adoption requires approval before grants or history are written
 
->>> musterr [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy $(readplanarg plan.json) 2>&1 | contains.py \
+    "revoke CREATE_TABLE from [USERNAME]" \
+    "revoke MANAGE from [USERNAME]" \
+    "revoke MANAGE from deco-test-user@databricks.com" \
+    "revoke USE_SCHEMA from deco-test-user@databricks.com" \
+    "!revoke USE_SCHEMA from [USERNAME]" \
+    "!revoke ALL_PRIVILEGES"
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -173,12 +179,12 @@ Files: 3 uploaded, 0 deleted
 
 >>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 null
 
 === Approve the import and revoke grants absent from config
 
->>> [CLI] bundle deploy --auto-approve
+>>> [CLI] bundle deploy --auto-approve $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -191,7 +197,7 @@ Updated schemas.grants_schema.grants
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> [CLI] grants get schema main.schema_grants_import_[UNIQUE_NAME]
+>>> [CLI] grants get schema "main.schema_grants_import_[UNIQUE_NAME]" | grants_fields
 [
   {
     "principal": "[USERNAME]",
@@ -211,9 +217,9 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNI
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
 Updated schemas.grants_schema.grants
 Files: 2 uploaded, 0 deleted
@@ -226,9 +232,9 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNI
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
 Updated schemas.grants_schema.grants
 Files: 2 uploaded, 0 deleted
@@ -264,7 +270,7 @@ Files: 2 uploaded, 0 deleted
 
 >>> print_requests.py --dms //unity-catalog //api/2.0/bundle
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 null
 
 === Deploy the parent rename separately, without taking ownership of grants
@@ -281,7 +287,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml schema_grants_import_ schema_grants_import_renamed_
 
->>> plan_filter.py resources.schemas.grants_schema.grants
+>>> plan_filter.py resources.schemas.grants_schema.grants < plan.json | order_grants_changes
 {
   "id": "schema/main.schema_grants_import_renamed_[UNIQUE_NAME]",
   "depends_on": [
@@ -339,7 +345,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> musterr [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -353,12 +359,12 @@ Files: 3 uploaded, 0 deleted
 
 >>> print_requests.py --dms //unity-catalog //api/2.0/bundle
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 null
 
 === Approve adoption at the renamed ID
 
->>> [CLI] bundle deploy --auto-approve
+>>> [CLI] bundle deploy --auto-approve $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
 
 This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
@@ -369,7 +375,7 @@ Updated schemas.grants_schema.grants
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> [CLI] grants get schema main.schema_grants_import_renamed_[UNIQUE_NAME]
+>>> [CLI] grants get schema "main.schema_grants_import_renamed_[UNIQUE_NAME]" | grants_fields
 [
   {
     "principal": "[USERNAME]",
@@ -386,16 +392,16 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> update_file.py databricks.yml schema_grants_import_renamed_ schema_grants_import_managed_
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > plan.json
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
 Updated schemas.grants_schema
 Updated schemas.grants_schema.grants
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
->>> [CLI] grants get schema main.schema_grants_import_managed_[UNIQUE_NAME]
+>>> [CLI] grants get schema "main.schema_grants_import_managed_[UNIQUE_NAME]" | grants_fields
 [
   {
     "principal": "[USERNAME]",
@@ -408,7 +414,7 @@ Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve || true
 The following resources will be deleted:
   delete resources.schemas.grants_schema
 

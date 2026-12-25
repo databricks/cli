@@ -1,0 +1,68 @@
+
+>>> [CLI] ai-gateway create-model-service schemas/main.default chat \
+    --json "{
+  "config": {
+    "inference_table": {"parent": "schemas/main.default"},
+    "routing": {
+      "destinations": [{
+        "name": "primary",
+        "destination_type": "DESTINATION_TYPE_PAY_PER_TOKEN_FOUNDATION_MODEL",
+        "pay_per_token_config": {"model": "models/system.ai.llama_3_3_70b_instruct"}
+      }]
+    }
+  }
+}"
+{
+  "config": {
+    "inference_table": {
+      "parent": "schemas/main.default"
+    },
+    "routing": {
+      "destinations": [
+        {
+          "destination_type": "DESTINATION_TYPE_PAY_PER_TOKEN_FOUNDATION_MODEL",
+          "name": "primary",
+          "pay_per_token_config": {
+            "model": "models/system.ai.llama_3_3_70b_instruct"
+          }
+        }
+      ]
+    }
+  },
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "metastore_id": "[UUID]",
+  "name": "model-services/main.default.chat",
+  "updated_by": "[USERNAME]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/model-services
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/model-services",
+  "q": {
+    "model_service_id": "chat",
+    "parent": "schemas/main.default"
+  },
+  "body": {
+    "config": {
+      "inference_table": {
+        "parent": "schemas/main.default"
+      },
+      "routing": {
+        "destinations": [
+          {
+            "destination_type": "DESTINATION_TYPE_PAY_PER_TOKEN_FOUNDATION_MODEL",
+            "name": "primary",
+            "pay_per_token_config": {
+              "model": "models/system.ai.llama_3_3_70b_instruct"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

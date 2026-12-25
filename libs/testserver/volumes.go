@@ -30,7 +30,7 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 			"CreateVolume storage_location can not be provided.")
 	}
 
-	volume.VolumeId = nextUUID()
+	volume.VolumeId = s.nextUUID()
 	volume.MetastoreId = TestMetastore.MetastoreId
 
 	if volume.StorageLocation != "" {
@@ -40,7 +40,7 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 		volume.StorageLocation = fmt.Sprintf("s3://%s/metastore/%s/volumes/%s", testMetastoreName, TestMetastore.MetastoreId, volume.VolumeId)
 	}
 
-	volume.CreatedAt = nowMilli()
+	volume.CreatedAt = s.nowMilli()
 	volume.UpdatedAt = volume.CreatedAt
 	volume.CreatedBy = s.CurrentUser().UserName
 	volume.Owner = s.CurrentUser().UserName
@@ -93,6 +93,7 @@ func (s *FakeWorkspace) VolumesDelete(key string) Response {
 func (s *FakeWorkspace) removeVolume(key string) {
 	s.removePathsUnder(volumeRootPath(s.Volumes[key]))
 	delete(s.Grants, grantsKey("volume", s.Volumes[key].FullName))
+	s.changeMetadata("volume", s.Volumes[key].FullName, "", false)
 	delete(s.Volumes, key)
 }
 
@@ -160,9 +161,10 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 		existing.FullName = existing.CatalogName + "." + existing.SchemaName + "." + existing.Name
 		s.moveVolumePaths(oldRoot, volumeRootPath(existing))
 		s.moveGrants("volume", oldFullName, existing.FullName)
+		s.changeMetadata("volume", oldFullName, existing.FullName, false)
 	}
 
-	existing.UpdatedAt = nowMilli()
+	existing.UpdatedAt = s.nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
 
 	s.Volumes[volumeKey(existing.FullName)] = existing

@@ -1,0 +1,10 @@
+create_table
+rm -f "$OUT_REQUESTS"
+
+trace $CLI database delete-database-table main.public.orders
+
+title "Delete the same resource again"
+trace musterr $CLI database delete-database-table main.public.orders
+
+title "Recorded requests"
+trace print_requests.py --get //database

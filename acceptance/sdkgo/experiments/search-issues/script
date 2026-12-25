@@ -1,0 +1,35 @@
+create_experiment
+PARENT="experiments/$EXP"
+
+# These two HIGH issues tie on last_seen_time and are created in reverse ID order.
+# Only the ascending search splits them across pages.
+$CLI experiments create-issue "$PARENT" "Slow response" HIGH \
+    --issue-id iss-00000000000000000000000000000003 \
+    --last-seen-time 2025-01-02T00:00:00Z \
+    --description "Timeout on the first call" > LOG.response
+$CLI experiments create-issue "$PARENT" "Slow retry" HIGH \
+    --issue-id iss-00000000000000000000000000000001 \
+    --last-seen-time 2025-01-02T00:00:00Z > LOG.retry
+$CLI experiments create-issue "$PARENT" "Slow query" HIGH \
+    --issue-id iss-00000000000000000000000000000002 \
+    --last-seen-time 2025-01-01T00:00:00Z > LOG.query
+$CLI experiments create-issue "$PARENT" "Slow startup" LOW \
+    --last-seen-time 2025-01-03T00:00:00Z --description "Cold start" > LOG.startup
+$CLI experiments create-issue "$PARENT" "Slow export" LOW --status REJECTED > LOG.export
+$CLI experiments create-issue "$PARENT" "Slow import" MEDIUM \
+    --status RESOLVED > LOG.import
+$CLI experiments create-issue "$PARENT" "Bad input" MEDIUM > LOG.other
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments search-issues "$PARENT" --query slow \
+    --sort-key SEVERITY --sort-order DESCENDING --view BASIC --page-size 2
+trace $CLI experiments search-issues "$PARENT" --query slow \
+    --sort-key SEVERITY --sort-order ASCENDING --view FULL --page-size 1
+trace $CLI experiments search-issues "$PARENT" --query slow \
+    --sort-key LAST_SEEN_TIME --limit 1
+
+trace $CLI experiments delete-experiment "$EXP"
+trace musterr $CLI experiments search-issues "$PARENT"
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

@@ -1,16 +1,16 @@
 
 === DATABRICKS_HOST wins over the host of a profile from DATABRICKS_CONFIG_PROFILE
 
->>> musterr [CLI] auth token --experimental-all-auth-types
+>>> DATABRICKS_CONFIG_PROFILE=other-host DATABRICKS_HOST="[DATABRICKS_URL]" musterr [CLI] auth token --experimental-all-auth-types 2>&1 | contains.py "host=[DATABRICKS_URL]" '!host=https://other.test'
 Warn: [hostmetadata] failed to fetch host metadata for https://other.test, will skip for 1m0s
 Error: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Config: host=[DATABRICKS_URL], workspace_id=[WORKSPACE_ID], profile=other-host, client_id=test-client-id, client_secret=***, databricks_cli_path=[CLI]. Env: DATABRICKS_HOST, DATABRICKS_CONFIG_PROFILE, DATABRICKS_CLI_PATH. Run the command with --debug to see why the client credentials did not work
 
 === The account_id of a --profile wins over DATABRICKS_ACCOUNT_ID
 
->>> musterr [CLI] auth token --profile m2m-account --experimental-all-auth-types
+>>> DATABRICKS_ACCOUNT_ID=acc-env musterr [CLI] auth token --profile m2m-account --experimental-all-auth-types 2>&1 | contains.py 'account_id=acc-profile' '!acc-env'
 Error: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Config: host=[DATABRICKS_URL], account_id=acc-profile, workspace_id=[WORKSPACE_ID], profile=m2m-account, client_id=test-client-id, client_secret=***, databricks_cli_path=[CLI]. Env: DATABRICKS_ACCOUNT_ID, DATABRICKS_CLI_PATH. Run the command with --debug to see why the client credentials did not work
 
 === The IDs in the query of DATABRICKS_HOST reach the chain
 
->>> musterr [CLI] auth token --experimental-all-auth-types
+>>> DATABRICKS_HOST="[DATABRICKS_URL]/?o=900800&a=acc-host" DATABRICKS_CLIENT_ID=test-client-id DATABRICKS_CLIENT_SECRET=test-client-secret-value musterr [CLI] auth token --experimental-all-auth-types 2>&1 | contains.py 'account_id=acc-host' 'workspace_id=900800'
 Error: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Config: host=[DATABRICKS_URL], account_id=acc-host, workspace_id=900800, client_id=test-client-id, client_secret=***, databricks_cli_path=[CLI]. Env: DATABRICKS_HOST, DATABRICKS_CLIENT_ID, DATABRICKS_CLIENT_SECRET, DATABRICKS_CLI_PATH. Run the command with --debug to see why the client credentials did not work

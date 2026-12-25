@@ -1,7 +1,7 @@
 
 === update keeps the entries that it doesn't name
 
->>> [CLI] jobs update-permissions [JOB_ID] --json {"access_control_list": [{"service_principal_name": "[UUID]", "permission_level": "CAN_MANAGE_RUN"}]}
+>>> [CLI] jobs update-permissions [JOB_ID] --json '{"access_control_list": [{"service_principal_name": "[UUID]", "permission_level": "CAN_MANAGE_RUN"}]}'
 {
   "access_control_list": [
     {
@@ -52,7 +52,7 @@
 
 === update replaces the entry of a principal that it names
 
->>> [CLI] jobs update-permissions [JOB_ID] --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}
+>>> [CLI] jobs update-permissions [JOB_ID] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
 {
   "access_control_list": [
     {
@@ -103,7 +103,7 @@
 
 === a job that doesn't exist
 
->>> musterr [CLI] jobs update-permissions 1 --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}
+>>> musterr [CLI] jobs update-permissions 1 --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
 Error: job 1 does not exist
 
 === Recorded requests

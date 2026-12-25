@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -239,7 +240,8 @@ func (r *ResourcePermissions) DoRead(ctx context.Context, id string) (*Permissio
 // DoCreate calls https://docs.databricks.com/api/workspace/jobs/setjobpermissions.
 func (r *ResourcePermissions) DoCreate(ctx context.Context, newState *PermissionsState) (string, *PermissionsState, error) {
 	// should we remember the default here?
-	_, err := r.DoUpdate(ctx, newState.ObjectID, newState, nil)
+	// Create repeats the PUT on a retrySafe error, so the transport leaves the PUT to it.
+	_, err := r.DoUpdate(retry.WithWritesRetried(ctx), newState.ObjectID, newState, nil)
 	if err != nil {
 		// Permissions Set is idempotent (PUT), so retrying on transient errors is safe.
 		return "", nil, retrySafe(err)
@@ -282,7 +284,8 @@ func (r *ResourcePermissions) DoUpdate(ctx context.Context, _ string, newState *
 		AccessControlList: acl,
 	})
 
-	return nil, err
+	// The PUT replaces the whole list, so repeating it leaves the same permissions.
+	return nil, retrySafe(err)
 }
 
 // ResourcePermissions intentionally implements no DoDelete (deleting is a state-only

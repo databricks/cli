@@ -1,0 +1,27 @@
+
+>>> [CLI] database delete-database-instance orders --purge --force
+
+=== Delete the same resource again
+
+>>> musterr [CLI] database delete-database-instance orders --purge --force
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "DELETE",
+  "path": "/api/2.0/database/instances/orders",
+  "q": {
+    "force": "true",
+    "purge": "true"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/database/instances/orders",
+  "q": {
+    "force": "true",
+    "purge": "true"
+  }
+}

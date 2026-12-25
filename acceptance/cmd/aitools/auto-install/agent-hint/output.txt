@@ -4,7 +4,7 @@ Automatic installation of Databricks AI tools is enabled.
 
 === a failing command: no install, the hint once the command ends
 
->>> CLAUDECODE=1 [CLI] jobs get abc
+>>> musterr CLAUDECODE=1 [CLI] jobs get abc
 Error: invalid JOB_ID: abc
 Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
 

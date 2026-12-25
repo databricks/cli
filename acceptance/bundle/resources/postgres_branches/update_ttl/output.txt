@@ -11,7 +11,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Change ttl and re-deploy
 
->>> update_file.py databricks.yml ttl: 604800s ttl: 259200s
+>>> update_file.py databricks.yml "ttl: 604800s" "ttl: 259200s"
 
 >>> [CLI] bundle plan
 update postgres_branches.dev_branch
@@ -25,7 +25,7 @@ Updated postgres_branches.dev_branch
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py --del-body project_id,branch_id --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

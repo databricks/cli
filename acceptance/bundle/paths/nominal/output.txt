@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -t development -o json
+>>> [CLI] bundle validate -t development -o json > output.tmp.json
 Warning: required field "entry_point" is not set
   at resources.jobs.my_job.tasks[4].python_wheel_task
   in resources/my_job.yml:33:13
@@ -26,7 +26,7 @@ Warning: required field "task_key" is not set
      override_job.yml:52:19
 
 
->>> [CLI] bundle validate -t error
+>>> musterr [CLI] bundle validate -t error
 Warning: required field "entry_point" is not set
   at resources.jobs.my_job.tasks[4].python_wheel_task
   in resources/my_job.yml:33:13

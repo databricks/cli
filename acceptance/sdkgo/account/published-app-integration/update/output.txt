@@ -1,5 +1,5 @@
 
->>> [CLI] account published-app-integration update integration-1 --json {"token_access_policy": {"access_token_ttl_in_minutes": 120, "refresh_token_ttl_in_minutes": 1440}}
+>>> [CLI] account published-app-integration update integration-1 --json '{"token_access_policy": {"access_token_ttl_in_minutes": 120, "refresh_token_ttl_in_minutes": 1440}}'
 
 === Recorded requests
 

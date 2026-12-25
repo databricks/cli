@@ -23,5 +23,5 @@ Destroy: 1 deleted
 
 === Assert pipeline is deleted
 
->>> musterr [CLI] pipelines get [UUID]
+>>> musterr [CLI] pipelines get "[UUID]"
 Error: The specified pipeline [UUID] was not found.

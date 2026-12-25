@@ -11,7 +11,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === The plan records the deployment_history feature and the job
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan "$@" -o json | jq 'del(.plan)'
 {
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
@@ -22,12 +22,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan "$@"
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === The service lists the job at version 1
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
@@ -98,9 +98,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === A permissions update that fails records the failure with the permissions it still has. The resource ID here is a path rather than a number, and the state is the embedded permission list, so this covers a shape the resource tests do not
 
->>> update_file.py databricks.yml CAN_VIEW CAN_MANAGE
+>>> update_file.py databricks.yml "CAN_VIEW" "CAN_MANAGE"
 
->>> fault.py PUT /api/2.0/permissions/jobs/* 403 0 1 PERMISSION_DENIED
+>>> fault.py "PUT /api/2.0/permissions/jobs/*" 403 0 1 PERMISSION_DENIED
 
 >>> musterr [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-failed-update-permissions-[UNIQUE_NAME]/default/files...
@@ -116,7 +116,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === The service lists the job with the failure
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources "deployments/[DEPLOYMENT_ID]" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 [
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
@@ -132,7 +132,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
 
 === The failed operation (version 2) records the error message
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations deployments/[DEPLOYMENT_ID]/versions/2 -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations "deployments/[DEPLOYMENT_ID]/versions/2" -o json | jq -S 'map({resource_key, action_type, status, error_message})'
 [
   {
     "action_type": "OPERATION_ACTION_TYPE_UPDATE",

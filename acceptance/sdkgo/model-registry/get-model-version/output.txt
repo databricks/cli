@@ -1,0 +1,40 @@
+
+>>> [CLI] model-registry get-model-version forecast 1
+{
+  "model_version": {
+    "current_stage": "Staging",
+    "name": "forecast",
+    "source": "dbfs:/runs/first",
+    "status": "READY",
+    "tags": [
+      {
+        "key": "team",
+        "value": "retail"
+      }
+    ],
+    "version": "1"
+  }
+}
+
+>>> musterr [CLI] model-registry get-model-version forecast 2
+Error: Model version not found: forecast version 2
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/model-versions/get",
+  "q": {
+    "name": "forecast",
+    "version": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/model-versions/get",
+  "q": {
+    "name": "forecast",
+    "version": "2"
+  }
+}

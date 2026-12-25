@@ -1,7 +1,10 @@
 
 === submit with nested overrides
 
->>> [CLI] air run -f run.yaml --override compute.num_accelerators=2 --override parameters.model.hidden_size=2048 --override parameters.optimizer.learning_rate=0.001
+>>> [CLI] air run -f run.yaml \
+  --override compute.num_accelerators=2 \
+  --override parameters.model.hidden_size=2048 \
+  --override parameters.optimizer.learning_rate=0.001
 Override: changing compute.num_accelerators from 1 to 2
 Override: changing parameters.model.hidden_size from 1024 to 2048
 Override: setting parameters.optimizer.learning_rate to 0.001

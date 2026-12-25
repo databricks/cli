@@ -1,33 +1,33 @@
 
 === A repo path must exist
 
->>> musterr [CLI] sync src /Repos/[USERNAME]/doesnt-exist-[UNIQUE_NAME]
+>>> musterr [CLI] sync src "/Repos/[USERNAME]/doesnt-exist-[UNIQUE_NAME]"
 Error: /Repos/[USERNAME]/doesnt-exist-[UNIQUE_NAME] does not exist; please create it first
 
 === So must the repo a nested path points into
 
->>> musterr [CLI] sync src /Repos/[USERNAME]/doesnt-exist-[UNIQUE_NAME]/nested/directory
+>>> musterr [CLI] sync src "/Repos/[USERNAME]/doesnt-exist-[UNIQUE_NAME]/nested/directory"
 Error: /Repos/[USERNAME]/doesnt-exist-[UNIQUE_NAME] does not exist; please create it first
 
 === Syncing into an existing repo works
 
->>> [CLI] sync src /Repos/[USERNAME]/sync-repo-[UNIQUE_NAME]
+>>> [CLI] sync src "/Repos/[USERNAME]/sync-repo-[UNIQUE_NAME]" | sort
 Action: PUT: foo.txt
 Initial Sync Complete
 Uploaded foo.txt
 
 === A missing folder nested under the repo is created
 
->>> [CLI] sync empty /Repos/[USERNAME]/sync-repo-[UNIQUE_NAME]/nested/directory
+>>> [CLI] sync empty "/Repos/[USERNAME]/sync-repo-[UNIQUE_NAME]/nested/directory" | sort
 Initial Sync Complete
 
->>> [CLI] workspace get-status /Repos/[USERNAME]/sync-repo-[UNIQUE_NAME]/nested/directory
+>>> [CLI] workspace get-status "/Repos/[USERNAME]/sync-repo-[UNIQUE_NAME]/nested/directory" | jq -r .object_type
 DIRECTORY
 
 === A missing workspace folder is created
 
->>> [CLI] sync empty /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] sync empty "/Users/[USERNAME]/sync-[UNIQUE_NAME]" | sort
 Initial Sync Complete
 
->>> [CLI] workspace get-status /Users/[USERNAME]/sync-[UNIQUE_NAME]
+>>> [CLI] workspace get-status "/Users/[USERNAME]/sync-[UNIQUE_NAME]" | jq -r .object_type
 DIRECTORY

@@ -1,0 +1,26 @@
+$CLI recipients create buyer TOKEN > LOG.buyer
+URL=$(jq -r .activation_url LOG.buyer)
+$CLI recipient-activation retrieve-token "${URL##*\?}" > LOG.profile
+$CLI providers create supplier TOKEN --recipient-profile-str "$(< LOG.profile)" > LOG.new
+$CLI shares create sales > LOG.sales
+$CLI shares update sales --json '{"updates":[
+  {"action":"ADD","data_object":{"name":"main.sales.orders","shared_as":"sales.daily"}},
+  {"action":"ADD","data_object":{"name":"main.sales.customers"}},
+  {"action":"ADD","data_object":{"name":"main.sales.reports","data_object_type":"VOLUME",
+    "string_shared_as":"sales.files"}}
+]}' > LOG.objects
+$CLI shares update-permissions sales \
+  --json '{"changes":[{"principal":"buyer","add":["SELECT"]}]}' > LOG.grant
+$CLI shares create private > LOG.private
+rm -f "$OUT_REQUESTS"
+
+trace $CLI providers list-provider-share-assets supplier sales --table-max-results 1
+trace $CLI providers list-provider-share-assets supplier sales
+trace musterr $CLI providers list-provider-share-assets supplier private
+
+title "The provider loses access when its token expires"
+$CLI recipients rotate-token buyer 0 > LOG.rotation
+trace musterr $CLI providers list-provider-share-assets supplier sales
+
+title "Recorded requests"
+trace print_requests.py --get //providers

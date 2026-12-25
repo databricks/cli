@@ -1,0 +1,1 @@
+Error: Config must configure exactly one destination type, with the fields it requires.

@@ -8,12 +8,12 @@ Created vector_search_endpoints.my_endpoint
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --keep //vector-search/endpoints
+>>> print_requests.py --keep '//vector-search/endpoints' > out.requests.create.json
 
 === Add budget_policy_id
 
->>> update_file.py databricks.yml endpoint_type: STANDARD endpoint_type: STANDARD
-      budget_policy_id: test-policy-id
+>>> update_file.py databricks.yml "endpoint_type: STANDARD" "endpoint_type: STANDARD
+      budget_policy_id: test-policy-id"
 
 >>> [CLI] bundle plan
 update vector_search_endpoints.my_endpoint
@@ -27,7 +27,7 @@ Updated vector_search_endpoints.my_endpoint
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --keep //vector-search/endpoints
+>>> print_requests.py --keep '//vector-search/endpoints' > out.requests.update.json
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

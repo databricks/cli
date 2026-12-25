@@ -1,5 +1,5 @@
 
->>> [CLI] account workspace-assignment update 1234 5678 --json {"permissions": ["USER"]}
+>>> [CLI] account workspace-assignment update 1234 5678 --json '{"permissions": ["USER"]}'
 {
   "permissions": [
     "USER"
@@ -26,7 +26,7 @@
 
 === --json that sets the path fields
 
->>> [CLI] account workspace-assignment update 1234 5678 --json {"permissions": ["USER"], "workspace_id": 9999, "principal_id": 1, "account_id": "other"}
+>>> [CLI] account workspace-assignment update 1234 5678 --json '{"permissions": ["USER"], "workspace_id": 9999, "principal_id": 1, "account_id": "other"}'
 Warning: unknown field: workspace_id
   in (inline):1:28
 

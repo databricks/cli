@@ -13,17 +13,19 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === update the genie space
 
->>> [CLI] genie update-space [GENIE_SPACE_ID] --serialized-space {"a":"b"}
+>>> [CLI] genie update-space [GENIE_SPACE_ID] --serialized-space '{"a":"b"}'
 {
+  "create_time": "[TIMESTAMP]",
   "etag": "2",
   "parent_path": "/Users/[USERNAME]/.bundle/genie space update inplace/default/resources",
   "serialized_space": "{\"a\":\"b\"}",
   "space_id": "[GENIE_SPACE_ID]",
   "title": "test genie space",
+  "update_time": "[TIMESTAMP]",
   "warehouse_id": "my-warehouse-1234"
 }
 
->>> fault.py GET /api/2.0/bundle/deployments/* 403 0 1 PERMISSION_DENIED
+>>> fault.py "GET /api/2.0/bundle/deployments/*" 403 0 1 PERMISSION_DENIED
 
 === update the genie space file using bundle generate
 

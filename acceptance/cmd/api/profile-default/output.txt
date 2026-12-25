@@ -1,10 +1,10 @@
 
 === default_profile is used when no --profile flag and no DATABRICKS_CONFIG_PROFILE
 
->>> [CLI] api get /api/2.0/clusters/list
+>>> MSYS_NO_PATHCONV=1 [CLI] api get /api/2.0/clusters/list
 {}
 
->>> print_requests.py --get //api/2.0/clusters/list
+>>> print_requests.py --get //api/2.0/clusters/list | contains.py "X-Databricks-Workspace-Id"
 {
   "headers": {
     "Authorization": [

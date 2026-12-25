@@ -1,0 +1,27 @@
+
+>>> [CLI] postgres get-catalog catalogs/app_catalog
+{
+  "catalog_id": "app_catalog",
+  "name": "catalogs/app_catalog",
+  "status": {
+    "branch": "projects/proj-1/branches/production",
+    "postgres_database": "appdb",
+    "project": "projects/proj-1"
+  },
+  "uid": "[UUID][0]"
+}
+
+>>> musterr [CLI] postgres get-catalog catalogs/missing
+Error: catalog id not found [TraceId: [UUID][1]]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/catalogs/app_catalog"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/catalogs/missing"
+}

@@ -1,0 +1,43 @@
+
+>>> [CLI] postgres get-project projects/proj-1
+{
+  "create_time": "[TIMESTAMP]",
+  "name": "projects/proj-1",
+  "project_id": "proj-1",
+  "spec": {
+    "display_name": "Analytics"
+  },
+  "status": {
+    "branch_logical_size_limit_bytes": 8796093022208,
+    "default_branch": "projects/proj-1/branches/production",
+    "default_endpoint_settings": {
+      "autoscaling_limit_max_cu": 1,
+      "autoscaling_limit_min_cu": 1,
+      "suspend_timeout_duration": "86400s"
+    },
+    "display_name": "Analytics",
+    "enable_pg_native_login": false,
+    "history_retention_duration": "604800s",
+    "owner": "[USERNAME]",
+    "pg_version": 17,
+    "project_id": "proj-1",
+    "synthetic_storage_size_bytes": 0
+  },
+  "uid": "[UUID][0]",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] postgres get-project projects/missing
+Error: project id not found [TraceId: [UUID][1]]
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/missing"
+}

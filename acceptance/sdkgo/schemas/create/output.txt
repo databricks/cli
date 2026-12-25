@@ -1,7 +1,7 @@
 
 === create a schema, with flags, that inherits predictive optimization from the metastore
 
->>> [CLI] schemas create myschema mycatalog --comment from flags --custom-max-retention-hours 240 --storage-root s3://bucket/root
+>>> [CLI] schemas create myschema mycatalog --comment "from flags" --custom-max-retention-hours 240 --storage-root s3://bucket/root
 {
   "browse_only": false,
   "catalog_name": "mycatalog",
@@ -52,7 +52,7 @@
 
 === --json
 
->>> [CLI] schemas create --json {"name": "fromjson", "catalog_name": "mycatalog", "comment": "from json", "properties": {"k": "v"}}
+>>> [CLI] schemas create --json '{"name": "fromjson", "catalog_name": "mycatalog", "comment": "from json", "properties": {"k": "v"}}'
 {
   "browse_only": false,
   "catalog_name": "mycatalog",
@@ -80,7 +80,7 @@
 
 === --json sets its keys over the flags
 
->>> [CLI] schemas create --comment from flags --custom-max-retention-hours 240 --json {"name": "both", "catalog_name": "mycatalog", "comment": "from json"}
+>>> [CLI] schemas create --comment "from flags" --custom-max-retention-hours 240 --json '{"name": "both", "catalog_name": "mycatalog", "comment": "from json"}'
 {
   "browse_only": false,
   "catalog_name": "mycatalog",
@@ -106,7 +106,7 @@
 
 === an unknown field in --json warns
 
->>> [CLI] schemas create --json {"name": "unknown", "catalog_name": "mycatalog", "not_a_field": true}
+>>> [CLI] schemas create --json '{"name": "unknown", "catalog_name": "mycatalog", "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:51
 

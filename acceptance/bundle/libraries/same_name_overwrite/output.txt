@@ -1,0 +1,31 @@
+
+>>> [CLI] bundle deploy
+Bundle "same_name_overwrite" path: /Workspace/Users/[USERNAME]/.bundle/same_name_overwrite/default
+Uploading a/code.tgz...
+Uploading a/pkg-1.0-py3-none-any.whl...
+Uploading b/code.tgz...
+Uploading b/pkg-1.0-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/same_name_overwrite/default/files...
+Created jobs.job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Both archives and both wheels are uploaded to one remote file each
+
+>>> print_requests.py --keep //api/2.2/jobs/create | jq '{code_source_paths: [.body.tasks[].ai_runtime_task.code_source_path], dependencies: .body.environments[0].spec.dependencies}'
+{
+  "code_source_paths": [
+    "/Workspace/foo/bar/artifacts/.internal/code.tgz",
+    "/Workspace/foo/bar/artifacts/.internal/code.tgz"
+  ],
+  "dependencies": [
+    "/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl[train]",
+    "/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl[test]"
+  ]
+}
+
+>>> print_requests.py --summary --sort //import-file/Workspace/foo/bar/artifacts
+POST /api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/code.tgz overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/code.tgz overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl overwrite=true

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/calladapt"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,11 +16,39 @@ func BenchmarkInitAll(b *testing.B) {
 	var client *databricks.WorkspaceClient
 	b.ReportAllocs()
 	for b.Loop() {
-		_, err := InitAll(client)
+		_, err := initAll(client)
 		if err != nil {
 			b.Fatal(err)
 		}
 	}
+}
+
+func BenchmarkInitAllOffline(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		_, err := InitAll(nil)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// TestInitAllOfflineIsACopy checks that the offline adapters are built once and that a caller
+// gets its own map, so changing it doesn't reach the next caller.
+func TestInitAllOfflineIsACopy(t *testing.T) {
+	first, err := InitAll(nil)
+	require.NoError(t, err)
+	second, err := InitAll(nil)
+	require.NoError(t, err)
+	require.Len(t, first, len(SupportedResources))
+	for resourceType, adapter := range first {
+		assert.Same(t, adapter, second[resourceType], resourceType)
+	}
+	delete(first, "jobs")
+	assert.Contains(t, second, "jobs")
+	third, err := InitAll(nil)
+	require.NoError(t, err)
+	assert.Contains(t, third, "jobs")
 }
 
 // TestAdapterBindsAllCallers checks that bind rebinds every BoundCaller field: a field missing
@@ -54,27 +83,76 @@ func TestAdapterBindsAllCallers(t *testing.T) {
 	}
 }
 
-// TestAdapterOwnsResourceConfig checks that adapters don't share lifecycle configs through the
-// cached template: callers such as bind tests modify the config of their adapter.
-func TestAdapterOwnsResourceConfig(t *testing.T) {
-	first, err := NewAdapter(SupportedResources["jobs"], "jobs", nil)
+// TestAdaptersShareResourceConfig checks that adapters of a type share the config loaded from
+// configs/ instead of each carrying a copy. It checks the sharing only; that no one writes to the
+// shared config is the documented contract of ResourceConfig.
+func TestAdaptersShareResourceConfig(t *testing.T) {
+	first, err := initAll(nil)
 	require.NoError(t, err)
-	first.ResourceConfig().RequireEtag = true
-	first.GeneratedResourceConfig().RequireEtag = true
+	second, err := initAll(nil)
+	require.NoError(t, err)
+	for resourceType, adapter := range first {
+		other, ok := second[resourceType]
+		require.True(t, ok, resourceType)
+		assert.Same(t, adapter.ResourceConfig(), other.ResourceConfig(), resourceType)
+		assert.Same(t, adapter.GeneratedResourceConfig(), other.GeneratedResourceConfig(), resourceType)
+		assert.Equal(t, GetResourceConfig(resourceType), adapter.ResourceConfig(), resourceType)
+		assert.Equal(t, GetGeneratedResourceConfig(resourceType), adapter.GeneratedResourceConfig(), resourceType)
+	}
+}
 
-	second, err := NewAdapter(SupportedResources["jobs"], "jobs", nil)
+// TestWithResourceConfig checks that the copy is set up for its own config, as NewAdapter sets
+// up an adapter for its type's, and that the shared config stays as it was.
+func TestWithResourceConfig(t *testing.T) {
+	adapter, err := NewAdapter(SupportedResources["dashboards"], "dashboards", nil)
 	require.NoError(t, err)
-	assert.False(t, second.ResourceConfig().RequireEtag)
-	assert.False(t, second.GeneratedResourceConfig().RequireEtag)
+	shared := adapter.ResourceConfig()
+	require.True(t, shared.RequireEtag)
+	require.NotNil(t, adapter.doReadEtag)
+
+	cfg := *shared
+	cfg.RequireEtag = false
+	changed, err := adapter.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	assert.Same(t, &cfg, changed.ResourceConfig())
+	assert.Nil(t, changed.doReadEtag)
+	assert.Equal(t, adapter.prepareState.Receiver.Pointer(), changed.prepareState.Receiver.Pointer())
+	assert.Same(t, shared, adapter.ResourceConfig())
+	assert.True(t, shared.RequireEtag)
+	assert.NotNil(t, adapter.doReadEtag)
+
+	jobs, err := NewAdapter(SupportedResources["jobs"], "jobs", nil)
+	require.NoError(t, err)
+	cfg = *jobs.ResourceConfig()
+	cfg.ImportOnPlan = true
+	_, err = jobs.WithResourceConfig(&cfg)
+	assert.EqualError(t, err, "import_on_plan requires IDFromState")
+
+	volumes, err := NewAdapter(SupportedResources["volumes"], "volumes", nil)
+	require.NoError(t, err)
+	volumeID := structpath.MustParsePath("volume_id")
+	require.True(t, volumes.IsInternalIDField(volumeID))
+	cfg = *volumes.ResourceConfig()
+	cfg.InternalIDField = ""
+	changed, err = volumes.WithResourceConfig(&cfg)
+	require.NoError(t, err)
+	assert.False(t, changed.IsInternalIDField(volumeID))
+	assert.True(t, volumes.IsInternalIDField(volumeID))
+
+	// Volumes have no DoReadEtag, which require_etag makes required.
+	cfg = *volumes.ResourceConfig()
+	cfg.RequireEtag = true
+	_, err = volumes.WithResourceConfig(&cfg)
+	assert.ErrorContains(t, err, "require_etag: ")
 }
 
 // TestInitAllAllocs guards the per-process caching in NewAdapter: before it, InitAll redid the
 // reflection for every resource type, about 95 allocations per type.
 func TestInitAllAllocs(t *testing.T) {
-	_, err := InitAll(nil)
+	_, err := initAll(nil)
 	require.NoError(t, err)
 	allocs := testing.AllocsPerRun(10, func() {
-		_, _ = InitAll(nil)
+		_, _ = initAll(nil)
 	})
 	// Loose enough for new optional methods or toolchain changes; far below the old ~95 per type.
 	assert.Less(t, allocs, 40.0*float64(len(SupportedResources)))
@@ -91,7 +169,7 @@ func TestInitAllConcurrent(t *testing.T) {
 	for range 4 {
 		wg.Go(func() {
 			<-start
-			_, err := InitAll(nil)
+			_, err := initAll(nil)
 			assert.NoError(t, err)
 		})
 	}

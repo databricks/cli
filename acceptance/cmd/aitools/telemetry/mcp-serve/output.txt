@@ -1,7 +1,7 @@
 
 === serve uploads PROXY_STARTED after the binding checks
 
->>> [CLI] aitools mcp serve --profile logfood --service system.ai.genie_one_mcp --agent claude-code
+>>> [CLI] aitools mcp serve --profile logfood --service system.ai.genie_one_mcp --agent claude-code < requests-list.ndjson >> LOG.command
 No install record for system.ai.genie_one_mcp on profile "logfood"; using its current host [DATABRICKS_URL]
 {
   "calling_agent": "CLAUDE_CODE",
@@ -16,7 +16,7 @@ No install record for system.ai.genie_one_mcp on profile "logfood"; using its cu
 
 === A binding that fails logs no PROXY_STARTED, so no upload follows
 
->>> musterr [CLI] aitools mcp serve --profile gone --service system.ai.genie_one_mcp --agent codex
+>>> musterr [CLI] aitools mcp serve --profile gone --service system.ai.genie_one_mcp --agent codex < /dev/null >> LOG.command
 Error: MCP server system.ai.genie_one_mcp needs Databricks profile "gone", which does not exist in [TEST_TMP_DIR]/.databrickscfg. Set it up with: databricks auth login --profile gone
 
 === authenticate opens the sign-in page: PROXY_STARTED, then SIGN_IN_PROMPTED with the sign-in state after the wait

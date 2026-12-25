@@ -1,0 +1,2 @@
+{"method": "GET", "path": "/api/2.0/notification-destinations/old"}
+{"headers": {"Referer": ["[DATABRICKS_URL]/api/2.0/notification-destinations/old?"]}, "method": "GET", "path": "/api/2.0/notification-destinations/new"}

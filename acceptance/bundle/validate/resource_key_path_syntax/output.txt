@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Error: resource key "a.b" must not contain "." or "["
   at resources.jobs['a.b']
   in databricks.yml:23:7
@@ -38,7 +38,7 @@ Workspace:
 
 Found 5 errors
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Error: resource key "a.b" must not contain "." or "["
   at resources.jobs['a.b']
   in databricks.yml:23:7

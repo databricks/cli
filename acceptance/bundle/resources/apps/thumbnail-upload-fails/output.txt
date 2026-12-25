@@ -14,7 +14,7 @@ API message: Fault injected by test.
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
->>> print_requests.py //apps ^//api/2.0/bundle
+>>> print_requests.py //apps '^//api/2.0/bundle'
 {
   "method": "POST",
   "path": "/api/2.0/apps",
@@ -33,7 +33,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
   }
 }
 
->>> jq .state["resources.apps.mykey"].state | {thumbnail, source_code_digest} .databricks/bundle/default/resources.json
+>>> jq '.state["resources.apps.mykey"].state | {thumbnail, source_code_digest}' .databricks/bundle/default/resources.json
 {
   "thumbnail": null,
   "source_code_digest": null
@@ -56,7 +56,7 @@ Updated apps.mykey
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //apps ^//api/2.0/bundle
+>>> print_requests.py //apps '^//api/2.0/bundle'
 {
   "method": "PATCH",
   "path": "/api/2.0/apps/myappname/thumbnail",

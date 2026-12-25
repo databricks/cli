@@ -1,0 +1,42 @@
+
+>>> [CLI] alerts get "[UUID][0]"
+{
+  "condition": {
+    "op": "LESS_THAN",
+    "operand": {
+      "column": {
+        "name": "orders"
+      }
+    },
+    "threshold": {
+      "value": {
+        "double_value": 10
+      }
+    }
+  },
+  "create_time": "[TIMESTAMP]",
+  "display_name": "Low orders",
+  "id": "[UUID][0]",
+  "lifecycle_state": "ACTIVE",
+  "notify_on_ok": false,
+  "owner_user_name": "[USERNAME]",
+  "query_id": "[UUID][1]",
+  "seconds_to_retrigger": 600,
+  "state": "UNKNOWN",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] alerts get missing
+Error: Alert not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/alerts
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/alerts/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/alerts/missing"
+}

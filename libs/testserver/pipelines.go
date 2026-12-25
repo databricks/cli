@@ -134,10 +134,10 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 		}
 	}
 
-	pipelineId := nextUUID()
+	pipelineId := s.nextUUID()
 	r.PipelineId = pipelineId
 	r.CreatorUserName = userForToken(req.Token).UserName
-	r.LastModified = nowMilli()
+	r.LastModified = s.nowMilli()
 	r.Name = r.Spec.Name
 	// run_as is on CreatePipeline, not PipelineSpec, so the spec decode drops it. The backend
 	// echoes it top-level on GetPipelineResponse.RunAs; mirror that so a re-read is faithful.
@@ -200,6 +200,13 @@ func setSpecDefaults(spec *pipelines.PipelineSpec, pipelineId string) {
 			VolumeName:  "__databricks_ingestion_gateway_staging_data-" + pipelineId,
 		}
 	}
+	// The backend stores channel and edition as canonical upper-case enums (CURRENT/PREVIEW,
+	// CORE/PRO/ADVANCED) and catalog as a lower-case UC identifier, normalizing whatever case
+	// the request used. A deploy that sends a different case then reads back the canonical
+	// value; without case-insensitive diffing this drifts on every plan. Mirror that here.
+	spec.Channel = strings.ToUpper(spec.Channel)
+	spec.Edition = strings.ToUpper(spec.Edition)
+	spec.Catalog = strings.ToLower(spec.Catalog)
 }
 
 func (s *FakeWorkspace) PipelineUpdate(req Request, pipelineId string) Response {
@@ -270,7 +277,7 @@ func (s *FakeWorkspace) PipelineStartUpdate(req Request, pipelineId string) Resp
 		}
 	}
 
-	updateId := nextUUID()
+	updateId := s.nextUUID()
 	// GetUpdate echoes selectors; the execution engine resolves paths to tables.
 	s.PipelineUpdates[updateId] = pipelines.UpdateInfo{
 		PipelineId:                 pipelineId,
@@ -290,7 +297,7 @@ func (s *FakeWorkspace) PipelineStartUpdate(req Request, pipelineId string) Resp
 	// The API logs a create_update event for each update it starts. It isn't a progress
 	// event, so the progress output of bundle run and pipelines run leaves it out.
 	s.PipelineEventLog[pipelineId] = append(s.PipelineEventLog[pipelineId], pipelines.PipelineEvent{
-		Id:            nextUUID(),
+		Id:            s.nextUUID(),
 		EventType:     "create_update",
 		Level:         pipelines.EventLevelInfo,
 		MaturityLevel: pipelines.MaturityLevelStable,

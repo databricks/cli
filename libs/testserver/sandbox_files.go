@@ -59,7 +59,7 @@ func (s *FakeWorkspace) sandboxFs(sandboxID string) *fakeSandboxFs {
 	}
 	sfs, ok := s.sandboxFiles[sandboxID]
 	if !ok {
-		now := time.Now()
+		now := s.now()
 		sfs = &fakeSandboxFs{entries: map[string]*sandboxFsEntry{
 			"/":    {isDir: true, mode: 0o755, permissions: "drwxr-xr-x", owner: "root", modTime: now},
 			"/tmp": {isDir: true, mode: 0o1777, permissions: "drwxrwxrwt", owner: "root", modTime: now},
@@ -69,12 +69,12 @@ func (s *FakeWorkspace) sandboxFs(sandboxID string) *fakeSandboxFs {
 	return sfs
 }
 
-func newSandboxFileEntry(data []byte) *sandboxFsEntry {
-	return &sandboxFsEntry{data: data, mode: 0o644, permissions: "-rw-r--r--", owner: sandboxFilesOwner, modTime: time.Now()}
+func newSandboxFileEntry(data []byte, modTime time.Time) *sandboxFsEntry {
+	return &sandboxFsEntry{data: data, mode: 0o644, permissions: "-rw-r--r--", owner: sandboxFilesOwner, modTime: modTime}
 }
 
-func newSandboxDirEntry() *sandboxFsEntry {
-	return &sandboxFsEntry{isDir: true, mode: 0o755, permissions: "drwxr-xr-x", owner: sandboxFilesOwner, modTime: time.Now()}
+func newSandboxDirEntry(modTime time.Time) *sandboxFsEntry {
+	return &sandboxFsEntry{isDir: true, mode: 0o755, permissions: "drwxr-xr-x", owner: sandboxFilesOwner, modTime: modTime}
 }
 
 // sandboxFsError is the generic filesystem error, which carries an ErrorInfo reason.
@@ -131,7 +131,7 @@ func (sfs *fakeSandboxFs) isEmptyDir(p string) bool {
 }
 
 // mkdirAll creates p and its missing parents. It reports false if p or a parent is a file.
-func (sfs *fakeSandboxFs) mkdirAll(p string) bool {
+func (sfs *fakeSandboxFs) mkdirAll(p string, modTime time.Time) bool {
 	var missing []string
 	for dir := p; ; dir = path.Dir(dir) {
 		if e, ok := sfs.entries[dir]; ok {
@@ -147,7 +147,7 @@ func (sfs *fakeSandboxFs) mkdirAll(p string) bool {
 		}
 	}
 	for _, dir := range missing {
-		sfs.entries[dir] = newSandboxDirEntry()
+		sfs.entries[dir] = newSandboxDirEntry(modTime)
 	}
 	return true
 }
@@ -205,10 +205,10 @@ func (s *FakeWorkspace) SandboxFilesUpload(req Request, sandboxID string) Respon
 	if underFile || (existing != nil && existing.isDir) {
 		return apiError(409, "BAD_REQUEST", sandboxFilesWrongState)
 	}
-	if !sfs.mkdirAll(path.Dir(p)) {
+	if !sfs.mkdirAll(path.Dir(p), s.now()) {
 		return apiError(409, "BAD_REQUEST", sandboxFilesWrongState)
 	}
-	sfs.entries[p] = newSandboxFileEntry(req.Body)
+	sfs.entries[p] = newSandboxFileEntry(req.Body, s.now())
 	if existing != nil {
 		return Response{StatusCode: http.StatusNoContent}
 	}
@@ -333,7 +333,7 @@ func (s *FakeWorkspace) SandboxFilesMkdir(req Request, sandboxID string) Respons
 	// An omitted parents defaults to true, per the API docs; the SDK omits false
 	// unless it is in ForceSendFields. With parents, an existing directory is fine.
 	if body.Parents == nil || *body.Parents {
-		if !sfs.mkdirAll(p) {
+		if !sfs.mkdirAll(p, s.now()) {
 			return sandboxFsError(400, "BAD_REQUEST")
 		}
 		return Response{Body: sandbox.CreateDirectoryResponse{}}
@@ -347,7 +347,7 @@ func (s *FakeWorkspace) SandboxFilesMkdir(req Request, sandboxID string) Respons
 	case sfs.entries[path.Dir(p)] == nil:
 		return sandboxFsError(404, "NOT_FOUND")
 	}
-	sfs.entries[p] = newSandboxDirEntry()
+	sfs.entries[p] = newSandboxDirEntry(s.now())
 	return Response{Body: sandbox.CreateDirectoryResponse{}}
 }
 

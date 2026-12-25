@@ -1,0 +1,26 @@
+
+>>> "[CLI] notification-destinations update [UUID]?x=1 --display-name Edited" 9>&2
+{
+  "config": {
+    "email": {
+      "addresses": [
+        "ops@example.test"
+      ]
+    }
+  },
+  "destination_type": "EMAIL",
+  "display_name": "Edited",
+  "id": "[UUID]"
+}
+Error: Notification destination a does not exist.
+Error: Notification destination a does not exist.
+Error: No such endpoint.
+Error: Notification destination a b does not exist.
+Error: failed creating new request: parse "/api/2.0/notification-destinations/a%zz": invalid URL escape "%zz"
+Error: failed creating new request: parse "/api/2.0/notification-destinations/a\tb": net/url: invalid control character in URL
+Error: failed creating new request: parse "/api/2.0/notification-destinations/a\nb": net/url: invalid control character in URL
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/[UUID]", "q": {"x": "1"}, "body": {"display_name": "Edited"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/a", "q": {"b": ""}, "body": {"display_name": "Edited"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/a", "body": {"display_name": "Edited"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/a/b", "body": {"display_name": "Edited"}}
+{"method": "PATCH", "path": "/api/2.0/notification-destinations/a b", "body": {"display_name": "Edited"}}

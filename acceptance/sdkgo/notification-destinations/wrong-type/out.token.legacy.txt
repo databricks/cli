@@ -1,0 +1,7 @@
+
+>>> "[CLI] notification-destinations list --limit 1 -o json" 9>&2
+[
+  {
+    "id": "first"
+  }
+]

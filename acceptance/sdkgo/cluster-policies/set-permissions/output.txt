@@ -1,7 +1,7 @@
 
 === set-permissions
 
->>> [CLI] cluster-policies set-permissions [UUID] --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}
+>>> [CLI] cluster-policies set-permissions [UUID] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}'
 {
   "access_control_list": [
     {
@@ -20,7 +20,7 @@
 
 === set-permissions with the path's fields in --json
 
->>> [CLI] cluster-policies set-permissions [UUID] --json {"request_object_type": "clusters", "request_object_id": "other", "access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}
+>>> [CLI] cluster-policies set-permissions [UUID] --json '{"request_object_type": "clusters", "request_object_id": "other", "access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}'
 Warning: unknown field: request_object_type
   in (inline):1:3
 

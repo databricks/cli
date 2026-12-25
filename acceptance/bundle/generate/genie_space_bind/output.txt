@@ -4,7 +4,7 @@ Writing genie space to src/g.geniespace.json
 Writing configuration to resources/g.genie_space.yml
 Successfully bound genie_space with an id '[GENIE_SPACE_ID]'
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq -r '.resources.genie_spaces.g.id'
 [GENIE_SPACE_ID]
 
 >>> [CLI] workspace delete /Workspace/Users/[USERNAME]/test-[UNIQUE_NAME] --recursive

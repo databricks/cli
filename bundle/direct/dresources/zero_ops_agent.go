@@ -103,11 +103,11 @@ func (r *ResourceZeroOpsAgent) DoCreate(ctx context.Context, config *resources.Z
 			get: func(ctx context.Context) (*zeroops.ZeroOpsAgent, error) {
 				return r.getAgent(ctx, config.ZeroOpsAgentId)
 			},
-			createTime:      func(found *zeroops.ZeroOpsAgent) (time.Time, bool) { return sdkTime(found.CreateTime) },
-			alreadyExists:   isAlreadyExists,
-			createdByCaller: nil,
-			use:             useFound[zeroops.ZeroOpsAgent],
-			create:          repeatCreate(create),
+			createTime:    func(found *zeroops.ZeroOpsAgent) (time.Time, bool) { return sdkTime(found.CreateTime) },
+			alreadyExists: isAlreadyExists,
+			createdBy:     nil,
+			use:           useFound[zeroops.ZeroOpsAgent],
+			create:        repeatCreate(create),
 		}, err)
 	}
 	if err != nil {

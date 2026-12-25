@@ -1,0 +1,21 @@
+$CLI queries create --json '{"query": {
+  "display_name": "Orders", "query_text": "SELECT 1 AS orders",
+  "warehouse_id": "'"$TEST_DEFAULT_WAREHOUSE_ID"'"
+}}' > LOG.query
+QUERY_ID=$(jq -r .id LOG.query)
+ALERT='{"alert": {
+  "display_name": "Low orders",
+  "query_id": "'"$QUERY_ID"'",
+  "condition": {
+    "op": "LESS_THAN",
+    "operand": {"column": {"name": "orders"}},
+    "threshold": {"value": {"double_value": 10}}
+  },
+  "notify_on_ok": false,
+  "seconds_to_retrigger": 600
+}}'
+
+setup_alert() {
+    $CLI alerts create --json "$ALERT" > LOG.alert
+    ID=$(jq -r .id LOG.alert)
+}

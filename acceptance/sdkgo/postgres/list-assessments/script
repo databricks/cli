@@ -1,0 +1,10 @@
+create_pg_migration mig-1
+# Trace the older assessment so its ID must appear on the second page.
+trace $CLI postgres assess-migration migrations/mig-1
+$CLI postgres assess-migration migrations/mig-1 >> LOG.setup
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres list-assessments migrations/mig-1 --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

@@ -23,5 +23,5 @@ Destroy: 1 deleted
 
 === Assert the job is deleted
 
->>> musterr [CLI] jobs get [MY_JOB_ID]
+>>> musterr [CLI] jobs get "[MY_JOB_ID]"
 Error: Job [MY_JOB_ID] does not exist.

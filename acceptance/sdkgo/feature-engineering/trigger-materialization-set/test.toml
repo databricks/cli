@@ -1,3 +1,5 @@
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+
 # The test server models no trigger of a materialization set. The operation of ms-nowait is
 # still running when --no-wait gets it, and the one of ms-wait is done. Its result,
 # TriggerMaterializationSetResponse, has no fields, so the wait prints {}.

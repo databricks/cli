@@ -8,7 +8,7 @@ Created model_serving_endpoints.my_endpoint
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //serving-endpoints
+>>> print_requests.py --get //serving-endpoints | jq -r '.method + " " + .path'
 POST /api/2.0/serving-endpoints
 GET /api/2.0/serving-endpoints/test-endpoint
 GET /api/2.0/serving-endpoints/test-endpoint
@@ -23,7 +23,7 @@ Created model_serving_endpoints.my_endpoint
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //serving-endpoints
+>>> print_requests.py --get //serving-endpoints | jq -r '.method + " " + .path'
 POST /api/2.0/serving-endpoints
 GET /api/2.0/serving-endpoints/test-endpoint
 POST /api/2.0/serving-endpoints

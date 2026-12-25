@@ -63,7 +63,7 @@ func TestPostgresCatalogCreateDoesNotRepeatCreateWhenOnlyUCLookupMisses(t *testi
 
 func TestPostgresCatalogCreateRejectsCatalogCreatedByAnotherUser(t *testing.T) {
 	creates, err := createTestPostgresCatalog(t, time.Now().UnixMilli(), "someone-else@example.com")
-	require.EqualError(t, err, "catalog catalogs/cat exists but was created by another user")
+	require.EqualError(t, err, "catalog catalogs/cat exists but was created by someone-else@example.com, not by the deploying identity deployer@example.com")
 	requireStatus(t, err, 504)
 	assert.Equal(t, 1, creates)
 }

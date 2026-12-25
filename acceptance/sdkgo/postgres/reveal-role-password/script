@@ -1,0 +1,14 @@
+create_pg_project
+create_pg_role reader
+$CLI postgres create-role "$PG_BRANCH" --role-id analyst --json '{
+    "spec": {"identity_type": "USER", "postgres_role": "analyst@example.test"}
+}' >> LOG.setup
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres reveal-role-password "$PG_BRANCH/roles/reader"
+trace $CLI postgres reveal-role-password "$PG_BRANCH/roles/reader"
+trace musterr $CLI postgres reveal-role-password "$PG_BRANCH/roles/analyst"
+trace musterr $CLI postgres reveal-role-password "$PG_BRANCH/roles/missing"
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

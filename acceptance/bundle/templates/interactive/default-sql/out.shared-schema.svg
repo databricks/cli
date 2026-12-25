@@ -18,10 +18,10 @@
 <div style="height:150px;white-space:pre">default_catalog [hive_metastore]:</div>
 <div style="height:150px;white-space:pre">Use a personal schema for each user working on this project</div>
 <div style="height:150px;white-space:pre">(this is recommended, your personal schema will be 'hive_metastore.[USERNAME]'): no, I will customize the schema configurati</div>
+<div style="height:150px;white-space:pre">on later in databricks.yml</div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre">Please provide an initial schema during development.</div>
 <div style="height:150px;white-space:pre">default_schema [default]:</div>
-<div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>
 <div style="height:150px;white-space:pre"></div>

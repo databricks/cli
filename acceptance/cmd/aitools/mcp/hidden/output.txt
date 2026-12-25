@@ -1,7 +1,7 @@
 
 === The mcp group is hidden from aitools help
 
->>> [CLI] aitools --help
+>>> [CLI] aitools --help | tee LOG.aitools-help | contains.py '!mcp' > /dev/null
 aitools help does not list mcp
 
 === The hidden group still answers help for its subcommands

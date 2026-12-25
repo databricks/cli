@@ -1,3 +1,5 @@
+
+>>> musterr [CLI] bundle deployment bind foo [NEW_PIPELINE_ID] &> out.bind-fail.txt
 {
   "method": "POST",
   "path": "/api/2.0/workspace/mkdirs",
@@ -6,7 +8,9 @@
   }
 }
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle deployment bind foo [NEW_PIPELINE_ID] --auto-approve &> out.bind-success.txt
+
+>>> [CLI] bundle summary -o json | nostamp.py > out.summary.json
 
 >>> [CLI] bundle plan -q
 update pipelines.foo
@@ -20,4 +24,4 @@ Updated pipelines.foo
 Files: 6 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --nostamp ^//import-file/ ^//workspace/delete ^//telemetry-ext
+>>> print_requests.py --nostamp '^//import-file/' '^//workspace/delete' '^//telemetry-ext' > out.deploy.requests.json

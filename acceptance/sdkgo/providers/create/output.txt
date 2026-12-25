@@ -1,0 +1,76 @@
+
+>>> [CLI] providers create supplier DATABRICKS --comment "Orders"
+{
+  "authentication_type": "DATABRICKS",
+  "cloud": "aws",
+  "comment": "Orders",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "data_provider_global_metastore_id": "aws:us-west-2:[UUID]",
+  "metastore_id": "[UUID]",
+  "name": "supplier",
+  "owner": "[USERNAME]",
+  "region": "us-west-2",
+  "updated_at": [UNIX_TIME_MILLIS][0],
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] providers create partner TOKEN --recipient-profile-str "{"shareCredentialsVersion":1,"endpoint":"https://sharing.test",
+  "bearerToken":"example"}"
+{
+  "authentication_type": "TOKEN",
+  "created_at": [UNIX_TIME_MILLIS][1],
+  "created_by": "[USERNAME]",
+  "name": "partner",
+  "owner": "[USERNAME]",
+  "recipient_profile": {
+    "endpoint": "https://sharing.test",
+    "share_credentials_version": 1
+  },
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]"
+}
+
+>>> musterr [CLI] providers create supplier DATABRICKS
+Error: Provider 'supplier' already exists.
+
+>>> musterr [CLI] providers create incomplete TOKEN
+Error: A recipient profile with an endpoint is required.
+
+=== Recorded requests
+
+>>> print_requests.py --get //providers
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/providers",
+  "body": {
+    "authentication_type": "DATABRICKS",
+    "comment": "Orders",
+    "name": "supplier"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/providers",
+  "body": {
+    "authentication_type": "TOKEN",
+    "name": "partner",
+    "recipient_profile_str": "{\"shareCredentialsVersion\":1,\"endpoint\":\"https://sharing.test\",\n  \"bearerToken\":\"example\"}"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/providers",
+  "body": {
+    "authentication_type": "DATABRICKS",
+    "name": "supplier"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/providers",
+  "body": {
+    "authentication_type": "TOKEN",
+    "name": "incomplete"
+  }
+}

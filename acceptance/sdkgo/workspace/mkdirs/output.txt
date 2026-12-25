@@ -1,0 +1,33 @@
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace mkdirs "/Shared/SDK tests/child"
+
+>>> [CLI] workspace mkdirs --json '{"path":"/Shared/SDK tests/child"}'
+{
+  "path": "/Shared/SDK tests",
+  "object_type": "DIRECTORY"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //workspace/
+{
+  "method": "POST",
+  "path": "/api/2.0/workspace/mkdirs",
+  "body": {
+    "path": "/Shared/SDK tests/child"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/workspace/mkdirs",
+  "body": {
+    "path": "/Shared/SDK tests/child"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/workspace/get-status",
+  "q": {
+    "path": "/Shared/SDK tests"
+  }
+}

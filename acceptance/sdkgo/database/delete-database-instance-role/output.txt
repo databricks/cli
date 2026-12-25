@@ -1,0 +1,30 @@
+
+>>> [CLI] database delete-database-instance-role orders analysts
+
+=== Delete the same resource again
+
+>>> musterr [CLI] database delete-database-instance-role orders analysts
+Error: Resource database.DatabaseInstanceRole not found: analysts
+
+=== Allow a missing role
+
+>>> [CLI] database delete-database-instance-role orders analysts --allow-missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "DELETE",
+  "path": "/api/2.0/database/instances/orders/roles/analysts"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/database/instances/orders/roles/analysts"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/database/instances/orders/roles/analysts",
+  "q": {
+    "allow_missing": "true"
+  }
+}

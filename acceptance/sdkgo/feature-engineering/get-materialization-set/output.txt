@@ -1,0 +1,22 @@
+
+>>> [CLI] feature-engineering get-materialization-set "[UUID][0]"
+{
+  "materialization_set_id": "[UUID][0]",
+  "materialized_features": [
+    {
+      "external_trigger": {},
+      "feature_name": "main.sales.quantity",
+      "materialization_set_id": "[UUID][0]",
+      "materialized_feature_id": "[UUID][1]",
+      "pipeline_schedule_state": "ACTIVE"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[UUID][0]"
+}

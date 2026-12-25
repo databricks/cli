@@ -1,0 +1,2 @@
+# KD-30. Special characters in the ID change the request path.
+check_paths get &> out.paths.$DATABRICKS_CLI_GO_SDK.txt

@@ -1,0 +1,9 @@
+{
+  "config": {
+    "service_now": {
+      "url_set": true
+    }
+  },
+  "destination_type": "SERVICE_NOW",
+  "id": "[UUID]"
+}

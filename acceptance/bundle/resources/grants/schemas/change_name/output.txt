@@ -43,7 +43,7 @@ schemas schema1.grants id='schema/main.test-schema-[UNIQUE_NAME]'
 
 >>> update_file.py databricks.yml test-schema- test-schema-renamed-
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | jq '.plan["resources.schemas.schema1.grants"].changes'
 {
   "full_name": {
     "action": "update",
@@ -91,7 +91,7 @@ Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] grants get schema main.test-schema-renamed-[UNIQUE_NAME]
+>>> [CLI] grants get schema "main.test-schema-renamed-[UNIQUE_NAME]" | jq '.privilege_assignments[] | select(.principal == "deco-test-user@databricks.com")'
 {
   "principal": "deco-test-user@databricks.com",
   "privileges": [

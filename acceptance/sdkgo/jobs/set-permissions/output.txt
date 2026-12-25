@@ -1,7 +1,7 @@
 
 === --json with a user, a group and a service principal
 
->>> [CLI] jobs set-permissions [JOB_ID] --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, {"group_name": "users", "permission_level": "CAN_VIEW"}, {"service_principal_name": "[UUID]", "permission_level": "CAN_MANAGE_RUN"}]}
+>>> [CLI] jobs set-permissions [JOB_ID] --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}, {"group_name": "users", "permission_level": "CAN_VIEW"}, {"service_principal_name": "[UUID]", "permission_level": "CAN_MANAGE_RUN"}]}'
 {
   "access_control_list": [
     {
@@ -52,7 +52,7 @@
 
 === set replaces the list
 
->>> [CLI] jobs set-permissions [JOB_ID] --json {"access_control_list": [{"service_principal_name": "[UUID]", "permission_level": "IS_OWNER"}]}
+>>> [CLI] jobs set-permissions [JOB_ID] --json '{"access_control_list": [{"service_principal_name": "[UUID]", "permission_level": "IS_OWNER"}]}'
 {
   "access_control_list": [
     {
@@ -84,7 +84,7 @@
 
 === an unknown field in --json warns
 
->>> [CLI] jobs set-permissions [JOB_ID] --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}], "not_a_field": true}
+>>> [CLI] jobs set-permissions [JOB_ID] --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}], "not_a_field": true}'
 Warning: unknown field: not_a_field
   in (inline):1:96
 
@@ -119,7 +119,7 @@ Warning: unknown field: not_a_field
 
 === a job that doesn't exist
 
->>> musterr [CLI] jobs set-permissions 1 --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}
+>>> musterr [CLI] jobs set-permissions 1 --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}'
 Error: job 1 does not exist
 
 === Recorded requests

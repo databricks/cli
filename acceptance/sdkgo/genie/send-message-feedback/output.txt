@@ -1,0 +1,36 @@
+
+>>> [CLI] genie send-message-feedback "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" NEGATIVE \
+    --comment "Count distinct orders"
+
+>>> [CLI] genie send-message-feedback "[SPACE_ID]" "[CONVERSATION_ID]" "[MESSAGE_ID]" \
+    --json '{"rating":"POSITIVE","comment":"Confirmed"}'
+
+>>> musterr [CLI] genie send-message-feedback "[SPACE_ID]" "[CONVERSATION_ID]" missing NONE
+Error: Genie message not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //genie
+{
+  "method": "POST",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/[MESSAGE_ID]/feedback",
+  "body": {
+    "comment": "Count distinct orders",
+    "rating": "NEGATIVE"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/[MESSAGE_ID]/feedback",
+  "body": {
+    "comment": "Confirmed",
+    "rating": "POSITIVE"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/genie/spaces/[SPACE_ID]/conversations/[CONVERSATION_ID]/messages/missing/feedback",
+  "body": {
+    "rating": "NONE"
+  }
+}

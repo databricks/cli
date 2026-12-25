@@ -1,0 +1,9 @@
+$CLI providers create supplier DATABRICKS --comment "Orders" > LOG.provider
+rm -f "$OUT_REQUESTS"
+
+trace $CLI providers update supplier --new-name partner
+trace $CLI providers update partner --json '{"comment":"Updated","owner":"sales"}'
+trace musterr $CLI providers update supplier --comment "Old name"
+
+title "Recorded requests"
+trace print_requests.py --get //providers

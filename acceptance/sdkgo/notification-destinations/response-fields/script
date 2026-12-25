@@ -1,0 +1,15 @@
+title "A non-admin gets no config"
+trace $CLI notification-destinations get non-admin -o json
+
+title "Unknown and missing destination types"
+trace $CLI notification-destinations get future -o json
+trace $CLI notification-destinations get missing -o json
+trace $CLI notification-destinations list -o json
+
+# KD-13. The legacy SDK prints zero values for explicit nulls.
+title "Null destination fields and secret flag"
+trace $CLI notification-destinations get nulls -o json \
+    &> out.nulls.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Recorded requests"
+trace print_requests.py --get --oneline //notification-destinations

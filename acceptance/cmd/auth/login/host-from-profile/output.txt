@@ -12,7 +12,7 @@ Profile existing-profile was successfully saved
 
 === OAuth client ID
 
->>> print_requests.py //oidc/v1/authorize --get
+>>> print_requests.py //oidc/v1/authorize --get | gron.py | grep client_id
 json.q.client_id = "custom-client-id";
 
 === Login with a client ID override
@@ -22,7 +22,7 @@ Profile existing-profile was successfully saved
 
 === Overridden OAuth client ID
 
->>> print_requests.py //oidc/v1/authorize --get
+>>> print_requests.py //oidc/v1/authorize --get | gron.py | grep client_id
 json.q.client_id = "flag-client-id";
 
 === Profile after login

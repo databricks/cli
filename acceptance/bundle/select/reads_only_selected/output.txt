@@ -1,0 +1,57 @@
+
+>>> [CLI] bundle deploy
+Bundle "select-reads-only-selected" path: /Workspace/Users/[USERNAME]/.bundle/select-reads-only-selected/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-reads-only-selected/default/files...
+Created jobs.bar
+Created jobs.baz
+Created jobs.foo
+Created jobs.foo.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan --select jobs.foo
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged, 1 not selected
+
+>>> print_requests.py --get --oneline //jobs/get //permissions | sort_lines.py --repl
+{"method": "GET", "path": "/api/2.0/permissions/jobs/[FOO_ID]"}
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[BAR_ID]"}}
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[FOO_ID]"}}
+
+>>> [CLI] bundle plan --select jobs.baz
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged, 3 not selected
+
+>>> print_requests.py --get --oneline //jobs/get //permissions | sort_lines.py --repl
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[BAZ_ID]"}}
+
+>>> [CLI] bundle plan --select jobs.foo
+update jobs.foo
+  ~ tasks[task_key='run_bar'].run_job_task.job_id: [BAR_ID] → [BAZ_ID]
+
+Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged, 1 not selected
+
+>>> print_requests.py --get --oneline //jobs/get //permissions | sort_lines.py --repl
+{"method": "GET", "path": "/api/2.0/permissions/jobs/[FOO_ID]"}
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[BAZ_ID]"}}
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[FOO_ID]"}}
+
+>>> [CLI] bundle plan --select jobs.bar
+delete jobs.bar
+delete jobs.foo
+
+Plan: 0 to add, 0 to change, 2 to delete, 0 unchanged, 1 not selected
+
+>>> print_requests.py --get --oneline //jobs/get //permissions | sort_lines.py --repl
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[BAR_ID]"}}
+{"method": "GET", "path": "/api/2.2/jobs/get", "q": {"job_id": "[FOO_ID]"}}
+
+=== Destroy
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.bar
+  delete resources.jobs.baz
+  delete resources.jobs.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/select-reads-only-selected/default
+
+Destroy: 3 deleted

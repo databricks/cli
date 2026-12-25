@@ -1,0 +1,45 @@
+bundle:
+  name: same_name_overwrite
+
+workspace:
+  artifact_path: /foo/bar/artifacts
+
+sync:
+  exclude:
+    - "**/*.tgz"
+    - "**/*.whl"
+
+resources:
+  jobs:
+    job:
+      name: job
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+            # Two different wheels with the same name, with different pip extras.
+            dependencies:
+              - "./a/pkg-1.0-py3-none-any.whl[train]"
+              - "./b/pkg-1.0-py3-none-any.whl[test]"
+      tasks:
+        # Two different AI Runtime archives with the same name.
+        - task_key: train_a
+          environment_key: default
+          ai_runtime_task:
+            experiment: my-experiment
+            code_source_path: a/code.tgz
+            deployments:
+              - command_path: command.sh
+                compute:
+                  accelerator_type: GPU_1xA10
+                  accelerator_count: 1
+        - task_key: train_b
+          environment_key: default
+          ai_runtime_task:
+            experiment: my-experiment
+            code_source_path: b/code.tgz
+            deployments:
+              - command_path: command.sh
+                compute:
+                  accelerator_type: GPU_1xA10
+                  accelerator_count: 1

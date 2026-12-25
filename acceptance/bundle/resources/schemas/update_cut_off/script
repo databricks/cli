@@ -1,0 +1,26 @@
+deploy() {
+    envsubst < databricks.yml.tmpl > databricks.yml
+    $CLI bundle deploy
+}
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+export COMMENT=first
+trace deploy
+rm -f "$OUT_REQUESTS"
+
+# The backend applied an update whose response was cut off. Only an update its resource marks
+# safe to repeat (a job's reset) is sent again; a schema update is not.
+title "A schema update whose response is cut off is not repeated"
+export COMMENT=second
+fault.py "PATCH /api/2.1/unity-catalog/schemas/*" truncate 0 1
+trace musterr deploy
+trace print_requests.py --get //unity-catalog/schemas --del-field headers --del-field body --oneline | jq -r 'select(.method == "PATCH") | .method + " " + .path'
+rm -f "$OUT_REQUESTS"
+
+title "The update was applied, so the next deploy has nothing to change"
+trace $CLI bundle plan

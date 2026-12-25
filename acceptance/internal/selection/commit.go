@@ -21,9 +21,48 @@ var commitLineRe = regexp.MustCompile(`^(` + strings.Join(commitClouds, "|") + `
 // which is what pull_request CI checks out: "Merge <head sha> into <base sha>".
 var githubMergeRe = regexp.MustCompile(`^Merge ([0-9a-f]{40}) into [0-9a-f]{40}$`)
 
-// testAcceptName is the go test name of the acceptance suite. Commit message names are full go
-// test names, so they start with it.
-const testAcceptName = "TestAccept"
+// The go tests that run the acceptance dirs. Commit message names are full go test names, so
+// they start with one of these. TestInvariant runs the invariant suites, each by the name of
+// its dir under bundle/invariant; TestAccept runs every other test dir, by its path.
+const (
+	testAcceptName    = "TestAccept"
+	testInvariantName = "TestInvariant"
+)
+
+// TestName returns the go test name that runs the test dir dir.
+func TestName(dir string) string {
+	if suite, ok := strings.CutPrefix(dir, invariantDirPrefix); ok {
+		return testInvariantName + "/" + suite
+	}
+	return testAcceptName + "/" + dir
+}
+
+// namePath returns the path under acceptance/ that a go test name stands for, the inverse of
+// TestName: "" for a bare TestAccept (every test), bundle/invariant for a bare TestInvariant.
+// invariant is set for a name of the invariant suites, which selects only them; any other
+// name selects only TestAccept's dirs, so a bare TestAccept or TestAccept/bundle selects what
+// go test -run TestAccept runs. TestAccept/bundle/invariant/<suite>, the name the suites had
+// when TestAccept ran them, stands for the same suite as TestInvariant/<suite>. ok is false
+// for a name of any other go test.
+func namePath(name string) (path string, invariant, ok bool) {
+	invariantRoot := strings.TrimSuffix(invariantDirPrefix, "/")
+	for _, suite := range []struct{ name, root string }{{testAcceptName, ""}, {testInvariantName, invariantRoot}} {
+		rest, ok := strings.CutPrefix(name, suite.name)
+		if !ok || (rest != "" && !strings.HasPrefix(rest, "/")) {
+			continue
+		}
+		rest = strings.Trim(rest, "/")
+		switch {
+		case suite.root == "":
+			return rest, rest == invariantRoot || strings.HasPrefix(rest, invariantDirPrefix), true
+		case rest == "":
+			return suite.root, true, true
+		default:
+			return suite.root + "/" + rest, true, true
+		}
+	}
+	return "", false, false
+}
 
 // CommitName is one test name from a commit message line, with the cloud it was named for.
 type CommitName struct {
@@ -133,12 +172,15 @@ func (n Named) add(dir string, filters []string, exact bool) {
 
 // ResolveNames maps go test names to the test dirs they select, and returns the names that
 // selected nothing. A name selects:
-//   - "TestAccept": every test;
+//   - "TestAccept": every test TestAccept runs;
 //   - "TestAccept/<path>": every test dir that is <path> or under <path>/, with all variants;
 //   - "TestAccept/<dir>/<KEY=value>[/<KEY=value>...]": the variants of test dir <dir> that
 //     have those values, i.e. a variant subtest name as go test prints it. root is the
 //     acceptance directory, read for the variants each dir runs, so a misspelled key or value
-//     is reported rather than selecting every variant or none.
+//     is reported rather than selecting every variant or none;
+//   - "TestInvariant", "TestInvariant/<suite>" and their variants: the same for the invariant
+//     suites, as TestName names them, and "TestAccept/bundle/invariant[/...]" as an alias. No
+//     other TestAccept name selects a suite.
 func ResolveNames(root string, names []string, testDirs map[string]bool) (Named, []string) {
 	named := Named{}
 	var unmatched []string
@@ -151,14 +193,16 @@ func ResolveNames(root string, names []string, testDirs map[string]bool) (Named,
 }
 
 func resolveName(root, name string, testDirs map[string]bool, named Named) bool {
-	rest, ok := strings.CutPrefix(name, testAcceptName)
-	if !ok || (rest != "" && !strings.HasPrefix(rest, "/")) {
+	rest, invariant, ok := namePath(name)
+	if !ok {
 		return false
 	}
-	rest = strings.Trim(rest, "/")
 
 	found := false
 	for dir := range testDirs {
+		if !runsDir(testDirs, dir, invariant) {
+			continue
+		}
 		if rest == "" || dir == rest || strings.HasPrefix(dir, rest+"/") {
 			named.add(dir, nil, rest != "" && dir == rest)
 			found = true
@@ -171,7 +215,7 @@ func resolveName(root, name string, testDirs map[string]bool, named Named) bool 
 	// The longest test dir the name starts with, followed by the variant.
 	for i := strings.LastIndex(rest, "/"); i > 0; i = strings.LastIndex(rest[:i], "/") {
 		dir := rest[:i]
-		if !testDirs[dir] {
+		if !runsDir(testDirs, dir, invariant) {
 			continue
 		}
 		filters := strings.Split(rest[i+1:], "/")
@@ -182,6 +226,12 @@ func resolveName(root, name string, testDirs map[string]bool, named Named) bool 
 		return true
 	}
 	return false
+}
+
+// runsDir reports whether dir is in testDirs and run by TestInvariant if invariant is set, by
+// TestAccept if not.
+func runsDir(testDirs map[string]bool, dir string, invariant bool) bool {
+	return testDirs[dir] && strings.HasPrefix(dir, invariantDirPrefix) == invariant
 }
 
 // hasAll reports whether every KEY=value filter is literally in envset. Unlike MatchesFilters,
@@ -250,13 +300,17 @@ func (c CommitSelection) Warnings() []string {
 		warnings = append(warnings, fmt.Sprintf("%q in the last commit message matches no acceptance test", name))
 	}
 	for _, line := range c.Rejected {
-		warnings = append(warnings, fmt.Sprintf("ignoring %q in the last commit message: every word after the cloud prefix must be a test name such as TestAccept/<path>", line))
+		warnings = append(warnings, fmt.Sprintf("ignoring %q in the last commit message: every word after the cloud prefix must be a test name such as TestAccept/<path> or TestInvariant/<suite>", line))
 	}
 	return warnings
 }
 
 // FromCommitMessage selects among testDirs the tests the last commit message names for cloud
 // (empty for a local run, see NamesForCloud). root is the acceptance directory.
+//
+// TestAccept and TestInvariant each select among their own dirs. A name that selects none of
+// testDirs is reported as unmatched only if it selects none of the other's dirs either, so
+// each warns about the names that run nowhere.
 func FromCommitMessage(root string, testDirs map[string]bool, cloud string) (CommitSelection, error) {
 	msg, err := LastCommitMessage()
 	if err != nil {
@@ -265,10 +319,35 @@ func FromCommitMessage(root string, testDirs map[string]bool, cloud string) (Com
 	parsed, rejected := ParseCommitMessage(msg)
 	names := NamesForCloud(parsed, cloud)
 	named, unmatched := ResolveNames(root, names, testDirs)
-	matched := slices.DeleteFunc(names, func(name string) bool { return slices.Contains(unmatched, name) })
+	matched := slices.DeleteFunc(slices.Clone(names), func(name string) bool { return slices.Contains(unmatched, name) })
+	if len(unmatched) > 0 {
+		allDirs, err := AllTestDirs(root)
+		if err != nil {
+			return CommitSelection{}, err
+		}
+		_, unmatched = ResolveNames(root, unmatched, allDirs)
+	}
 	where := "local"
 	if cloud != "" {
 		where = cloud
 	}
 	return CommitSelection{Named: named, Matched: matched, Unmatched: unmatched, Rejected: rejected, Where: where}, nil
+}
+
+// AllTestDirs returns the test dirs of both TestAccept and TestInvariant (FindTestDirs and
+// FindInvariantDirs).
+func AllTestDirs(root string) (map[string]bool, error) {
+	acceptDirs, err := FindTestDirs(root)
+	if err != nil {
+		return nil, err
+	}
+	invariantDirs, err := FindInvariantDirs(root)
+	if err != nil {
+		return nil, err
+	}
+	dirs := make(map[string]bool, len(acceptDirs)+len(invariantDirs))
+	for _, dir := range slices.Concat(acceptDirs, invariantDirs) {
+		dirs[dir] = true
+	}
+	return dirs, nil
 }

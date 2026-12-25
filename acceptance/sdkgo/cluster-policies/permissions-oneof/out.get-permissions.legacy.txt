@@ -1,5 +1,5 @@
 
->>> [CLI] cluster-policies get-permissions [UUID]
+>>> "[CLI] cluster-policies get-permissions [UUID]" 9>&2
 {
   "access_control_list": [
     {

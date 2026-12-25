@@ -1,3 +1,6 @@
+create_pg_migration mig-wait
+rm -f "$OUT_REQUESTS"
+
 title "with --no-wait, the command starts the operation and gets it once, still running"
 trace $CLI postgres assess-migration migrations/mig-nowait --no-wait
 

@@ -9,9 +9,10 @@ import (
 )
 
 // commitTestLineRe matches the prefix of a commit message line that names acceptance tests to
-// run on cloud, e.g. "aws: TestAccept/bundle/resources/jobs". It mirrors the parser in
-// acceptance/internal/selection/commit.go, which decides what such a line selects (the tools
-// module cannot import it); testmask only needs to know that the line is there.
+// run on cloud, e.g. "aws: TestAccept/bundle/resources/jobs" or "aws: TestInvariant/no_drift".
+// It mirrors the parser in acceptance/internal/selection/commit.go, which decides what such a
+// line selects (the tools module cannot import it); testmask only needs to know that the line
+// is there.
 var commitTestLineRe = regexp.MustCompile(`^(aws|azure|gcp|cloud):(.*)$`)
 
 // GetCommitMessage returns the message of the commit at ref.
@@ -35,7 +36,18 @@ func NamesTests(message string) bool {
 		if slices.ContainsFunc(words, func(word string) bool { return !strings.HasPrefix(word, "Test") }) {
 			continue
 		}
-		if slices.ContainsFunc(words, func(word string) bool { return word == "TestAccept" || strings.HasPrefix(word, "TestAccept/") }) {
+		if slices.ContainsFunc(words, isAcceptanceTestName) {
+			return true
+		}
+	}
+	return false
+}
+
+// isAcceptanceTestName reports whether name is TestAccept or TestInvariant or one of their
+// subtests, the tests the cloud run selects by name (selection.TestName).
+func isAcceptanceTestName(name string) bool {
+	for _, test := range []string{"TestAccept", "TestInvariant"} {
+		if name == test || strings.HasPrefix(name, test+"/") {
 			return true
 		}
 	}

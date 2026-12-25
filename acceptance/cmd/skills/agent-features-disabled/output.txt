@@ -1,15 +1,15 @@
 
->>> DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 CLAUDECODE=1 [CLI] skills list
+>>> musterr DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 CLAUDECODE=1 [CLI] skills list
 Error: unknown command "skills" for "databricks"
 
->>> DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 CLAUDECODE=1 [CLI] --help
+>>> DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 CLAUDECODE=1 [CLI] --help | contains.py "!databricks skills" > LOG.help
 
->>> DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 CLAUDECODE=1 [CLI] fs --help
+>>> DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 CLAUDECODE=1 [CLI] fs --help | contains.py "!databricks skills" > LOG.fs-help
 
->>> env -u DATABRICKS_CLI_DISABLE_AGENT_FEATURES [CLI] --help
+>>> env -u DATABRICKS_CLI_DISABLE_AGENT_FEATURES [CLI] --help | contains.py "databricks skills" > LOG.help-unset
 
->>> env -u DATABRICKS_CLI_DISABLE_AGENT_FEATURES [CLI] fs --help
+>>> env -u DATABRICKS_CLI_DISABLE_AGENT_FEATURES [CLI] fs --help | contains.py "databricks skills read" > LOG.fs-help-unset
 
->>> DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 CLAUDECODE=1 [CLI] quickstart
+>>> DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 CLAUDECODE=1 [CLI] quickstart | contains.py "# Databricks Quickstart" "!aitools install" "!install the matching skill" "!databricks skills" "look for a matching command" "## When you get stuck" > LOG.quickstart
 
->>> env -u DATABRICKS_CLI_DISABLE_AGENT_FEATURES [CLI] quickstart
+>>> env -u DATABRICKS_CLI_DISABLE_AGENT_FEATURES [CLI] quickstart | contains.py "databricks skills list" "!aitools install" > LOG.quickstart-unset

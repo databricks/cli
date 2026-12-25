@@ -1,7 +1,7 @@
 
 === Base values
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | fields
 {
   "git_branch": "main",
   "job": {
@@ -34,7 +34,7 @@
 
 === Values after the target writes zeros over them
 
->>> [CLI] bundle validate -o json -t zeros
+>>> [CLI] bundle validate -o json -t zeros | fields
 {
   "git_branch": "main",
   "job": {
