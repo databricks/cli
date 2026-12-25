@@ -1,2 +1,1 @@
-Badness = "Completing --target or --environment of any command (they are persistent flags of the root command), and --resource of 'bundle generate dashboard' and 'bundle generate genie-space', panics with 'must call InitContext() first', so the shell offers nothing. Expected: dev for --target and --environment, my_dashboard for dashboard and my_genie_space for genie-space, as 'bundle run' completes its argument. Fix: https://github.com/databricks/cli/pull/9500."
 EnvMatrix.DMS = []
