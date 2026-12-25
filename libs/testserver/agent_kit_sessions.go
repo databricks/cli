@@ -41,7 +41,7 @@ func createSessionStore(req Request) any {
 	if req.Workspace.sessionStores[name] != nil {
 		return agentConflict(name)
 	}
-	now := nowTime()
+	now := nowTime(req.Workspace)
 	info := agentkit.SessionStore{
 		Name:          name,
 		Description:   input.Description,
@@ -105,14 +105,14 @@ func (s *agentSessionStore) delete(req Request) any {
 }
 
 func (s *agentSessionStore) newSession(
-	id string, input agentkit.Session,
+	ws *FakeWorkspace, id string, input agentkit.Session,
 ) (*agentSession, *Response) {
 	if input.ActorId == "" {
 		resp := invalidParameter("An actor_id is required.")
 		return nil, &resp
 	}
 	if id == "" {
-		id = nextUUID()
+		id = ws.nextUUID()
 	}
 	name := s.info.Name + "/sessions/" + id
 	if s.sessions[id] != nil {
@@ -132,7 +132,7 @@ func (s *agentSessionStore) newSession(
 		}
 		root = parent.info.RootSessionId
 	}
-	now := nowTime()
+	now := nowTime(ws)
 	session := &agentSession{info: agentkit.Session{
 		Name:             name,
 		SessionId:        id,
@@ -153,7 +153,7 @@ func (s *agentSessionStore) createSession(req Request) any {
 	if err := json.Unmarshal(req.Body, &input); err != nil {
 		return invalidParameter(err.Error())
 	}
-	session, invalid := s.newSession(req.URL.Query().Get("session_id"), input)
+	session, invalid := s.newSession(req.Workspace, req.URL.Query().Get("session_id"), input)
 	if invalid != nil {
 		return *invalid
 	}
@@ -179,7 +179,7 @@ func (s *agentSessionStore) fork(req Request) any {
 		}
 		items = items[:last+1]
 	}
-	fork, invalid := s.newSession(input.SessionId, agentkit.Session{
+	fork, invalid := s.newSession(req.Workspace, input.SessionId, agentkit.Session{
 		ActorId:  input.ActorId,
 		Metadata: input.Metadata,
 	})
@@ -189,7 +189,7 @@ func (s *agentSessionStore) fork(req Request) any {
 	// A fork preserves commit times but has its own history and item IDs.
 	fork.items = slices.Clone(items)
 	for i := range fork.items {
-		fork.items[i].ItemId = nextUUID()
+		fork.items[i].ItemId = req.Workspace.nextUUID()
 	}
 	info := fork.info
 	return agentkit.ForkSessionResponse{Session: &info}
@@ -265,12 +265,12 @@ func (s *agentSession) appendItems(req Request) any {
 	if len(input.Items) == 0 {
 		return invalidParameter("Items are required.")
 	}
-	now := nowTime()
+	now := nowTime(req.Workspace)
 	for i, item := range input.Items {
 		if len(item.Data) == 0 || string(item.Data) == "null" {
 			return invalidParameter("Each item must have data.")
 		}
-		input.Items[i].ItemId = nextUUID()
+		input.Items[i].ItemId = req.Workspace.nextUUID()
 		input.Items[i].CreateTime = now
 	}
 	s.items = append(s.items, input.Items...)
@@ -301,12 +301,12 @@ func (s *agentSession) popItem(req Request) any {
 	last := len(s.items) - 1
 	item := s.items[last]
 	s.items = s.items[:last]
-	s.info.LastActivityTime = nowTime()
+	s.info.LastActivityTime = nowTime(req.Workspace)
 	return agentkit.PopSessionItemResponse{Item: &item}
 }
 
 func (s *agentSession) clearItems(req Request) any {
 	s.items = nil
-	s.info.LastActivityTime = nowTime()
+	s.info.LastActivityTime = nowTime(req.Workspace)
 	return agentkit.ClearSessionItemsResponse{}
 }

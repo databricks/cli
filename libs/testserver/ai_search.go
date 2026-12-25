@@ -58,7 +58,7 @@ func createSearchEndpoint(req Request) any {
 	}
 	endpoint := aisearch.Endpoint{
 		Name:         name,
-		Id:           nextUUID(),
+		Id:           req.Workspace.nextUUID(),
 		Creator:      s.CurrentUser().UserName,
 		EndpointType: body.EndpointType,
 		EndpointStatus: &aisearch.EndpointStatus{

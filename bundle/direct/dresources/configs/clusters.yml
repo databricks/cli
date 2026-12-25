@@ -70,3 +70,7 @@ backend_defaults:
 # https://github.com/databricks/terraform-provider-databricks/blob/4eba541abe1a9f50993ea7b9dd83874207e224a1/clusters/resource_cluster.go#L109-L118
 # DataSecurityModeDiffSuppressFunc: suppress when old != "" && new == ""
 #- field: data_security_mode
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: cluster_id
+  - field: creator_user_name
