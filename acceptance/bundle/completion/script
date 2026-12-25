@@ -1,0 +1,6 @@
+# The stack trace is cut: its addresses change from run to run.
+trace musterr $CLI __complete bundle deploy --target "" 2>&1 | sed '/^Stack Trace:/,$d'
+trace musterr $CLI __complete bundle deploy --environment "" 2>&1 | sed '/^Stack Trace:/,$d'
+trace musterr $CLI __complete jobs list --target "" 2>&1 | sed '/^Stack Trace:/,$d'
+trace musterr $CLI __complete bundle generate dashboard --resource "" 2>&1 | sed '/^Stack Trace:/,$d'
+trace musterr $CLI __complete bundle generate genie-space --resource "" 2>&1 | sed '/^Stack Trace:/,$d'
