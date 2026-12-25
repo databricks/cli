@@ -1,0 +1,25 @@
+
+>>> [CLI] __complete bundle deploy --target ""
+dev
+:0
+Completion ended with directive: ShellCompDirectiveDefault
+
+>>> [CLI] __complete bundle deploy --environment ""
+dev
+:0
+Completion ended with directive: ShellCompDirectiveDefault
+
+>>> [CLI] __complete jobs list --target ""
+dev
+:0
+Completion ended with directive: ShellCompDirectiveDefault
+
+>>> [CLI] __complete bundle generate dashboard --resource ""
+my_dashboard
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete bundle generate genie-space --resource ""
+my_genie_space
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp

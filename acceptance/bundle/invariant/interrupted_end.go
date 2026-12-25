@@ -207,6 +207,23 @@ func decodeBackend(t require.TestingT, e *end) any {
 	return backend
 }
 
+// sameNodeState reports whether stateFile holds node as the reference's end does. ids are the
+// run's resource ids, to normalize by.
+func sameNodeState(t require.TestingT, reference *end, stateFile []byte, ids map[string]string, node string) bool {
+	var db struct {
+		State map[string]json.RawMessage `json:"state"`
+	}
+	require.NoError(t, json.Unmarshal(stateFile, &db))
+	var referenceState map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal([]byte(reference.state), &referenceState))
+	got, ok := db.State[node]
+	if !ok {
+		return false
+	}
+	want := decodeNormalized(t, string(referenceState[node]), reference.ids)
+	return marshal(want) == marshal(decodeNormalized(t, string(got), ids))
+}
+
 // assertSameEnd checks that got left the same backend and direct engine state as reference.
 func assertSameEnd(t testing.TB, reference, got *end) {
 	assertSameJSON(t, "backend", decodeBackend(t, reference), decodeBackend(t, got))

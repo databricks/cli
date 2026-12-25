@@ -72,11 +72,11 @@ their IDs.`,
 	}
 
 	// In -o json mode an auth failure should be a JSON error envelope, not a bare
-	// error. ErrAlreadyPrinted passes through (already handled upstream).
+	// error; already-printed bundle diagnostics get one of their own.
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		err := root.MustWorkspaceClient(cmd, args)
 		if err == nil || errors.Is(err, root.ErrAlreadyPrinted) {
-			return err
+			return renderBundleDiagnosticsError(cmd, err)
 		}
 		return renderError(cmd.Context(), cmd, "INTERNAL_ERROR", "TRANSIENT", true, err)
 	}

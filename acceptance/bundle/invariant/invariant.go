@@ -295,3 +295,22 @@ func verifyUpdateJSON(t *testing.T, raw string) {
 	slices.Sort(unexpected)
 	require.Emptyf(t, unexpected, "update check failed:\n%s\nplan:\n%s", strings.Join(unexpected, "\n"), raw)
 }
+
+// StripCanRemoveFields drops the lines tagged "# CAN_REMOVE" from databricks.yml (see no_drift).
+func StripCanRemoveFields(v Variant) {
+	configPath := filepath.Join(v.TmpDir(), "databricks.yml")
+	rawConfig, err := os.ReadFile(configPath)
+	require.NoError(v.T(), err)
+	require.NoError(v.T(), os.WriteFile(configPath, []byte(stripCanRemoveLines(string(rawConfig))), 0o600))
+}
+
+func stripCanRemoveLines(s string) string {
+	var out strings.Builder
+	for line := range strings.SplitAfterSeq(s, "\n") {
+		if strings.Contains(line, "# CAN_REMOVE") {
+			continue
+		}
+		out.WriteString(line)
+	}
+	return out.String()
+}

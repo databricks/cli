@@ -32,10 +32,12 @@ type LogDiagData struct {
 	Collect   bool
 	Collected []diag.Diagnostic
 
-	// Summary and ID of the first error diagnostic logged, if any.
-	FirstErrorSummary string
-	FirstErrorID      diag.ID
-	FirstErrorSafe    string
+	// Summary, ID and first location (relative to Root) of the first error
+	// diagnostic logged, if any.
+	FirstErrorSummary  string
+	FirstErrorID       diag.ID
+	FirstErrorLocation diag.Location
+	FirstErrorSafe     string
 }
 
 // IsSetup returns whether InitContext() was already called.
@@ -164,24 +166,6 @@ func LogDiag(ctx context.Context, d diag.Diagnostic) {
 	val.mu.Lock()
 	defer val.mu.Unlock()
 
-	switch d.Severity {
-	case diag.Error:
-		val.Errors += 1
-		if val.FirstErrorSummary == "" {
-			val.FirstErrorSummary = d.Summary
-			val.FirstErrorID = d.ID
-			val.FirstErrorSafe = d.Safe
-		}
-	case diag.Warning:
-		val.Warnings += 1
-	case diag.Recommendation:
-		val.Recommendations += 1
-	}
-
-	if d.Severity > val.TargetSeverity {
-		return
-	}
-
 	// Locations may share a backing array with the config tree; copy so the rewrite below doesn't leak into it.
 	d.Locations = slices.Clone(d.Locations)
 	for i := range d.Locations {
@@ -197,6 +181,27 @@ func LogDiag(ctx context.Context, d diag.Diagnostic) {
 			// - It avoids output different between OSes which makes it easier to write cross-platform tests.
 			d.Locations[i].File = filepath.ToSlash(d.Locations[i].File)
 		}
+	}
+
+	switch d.Severity {
+	case diag.Error:
+		val.Errors += 1
+		if val.FirstErrorSummary == "" {
+			val.FirstErrorSummary = d.Summary
+			val.FirstErrorID = d.ID
+			val.FirstErrorSafe = d.Safe
+			if len(d.Locations) > 0 {
+				val.FirstErrorLocation = d.Locations[0]
+			}
+		}
+	case diag.Warning:
+		val.Warnings += 1
+	case diag.Recommendation:
+		val.Recommendations += 1
+	}
+
+	if d.Severity > val.TargetSeverity {
+		return
 	}
 
 	if val.Collect {
