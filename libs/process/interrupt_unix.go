@@ -11,6 +11,9 @@ import (
 	"time"
 )
 
+// ExitCode returns the shell exit code for the caught signal.
+func (e *InterruptError) ExitCode() int { return 128 + int(e.Signal.(syscall.Signal)) }
+
 // raiseWait bounds how long Raise waits for the signal to end the process.
 const raiseWait = time.Second
 

@@ -34,8 +34,9 @@ const (
 	// throttled or unreachable after retries. After two batches in a row fail with 17,
 	// the command stops. The error reports the failed batch's outcome.
 	ExitUnavailable = 17
-	// ExitInterrupted is a stop signal (Ctrl-C, SIGTERM, SIGHUP), by the shell
-	// convention 128+SIGINT.
+	// ExitInterrupted is the exit code for Ctrl-C (128 + SIGINT) and for a
+	// cancellation with no caught signal. SIGTERM and SIGHUP give 128 plus the
+	// signal number, 143 and 129 (see process.InterruptError.ExitCode).
 	// The failed batch may or may not have been written, unless it was not sent yet.
 	ExitInterrupted = 130
 )

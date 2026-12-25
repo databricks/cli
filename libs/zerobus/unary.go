@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/process"
 	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -139,6 +140,7 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 
 	var failures []BatchFailure
 	writtenBatches, recordOffset, attemptedBatches, previousCode := 0, 0, 0, 0
+	interrupted := false
 	for i, batch := range batches {
 		attempts.startBatch()
 		attemptedBatches = i + 1
@@ -149,6 +151,7 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 		if _, err := unary.IngestRecords(ctx, batch); err != nil {
 			log.Debugf(ctx, "zerobus: batch %d of %d failed: %v", i+1, len(batches), err)
 			f := describeFailure(ctx, err, attempts, endpoint, writtenBatches, firstRecord-1, len(batch))
+			interrupted = f.interrupted
 			if len(batches) == 1 {
 				return 0, failureError(f, err, totalRecords)
 			}
@@ -180,7 +183,7 @@ func writeBatches(ctx context.Context, unary recordsWriter, attempts *attemptTra
 		notSentFirst = failures[len(failures)-1].Last + 1
 		notSentLast = totalRecords
 	}
-	exitCode := batchFailuresExitCode(failures, writtenBatches)
+	exitCode := batchFailuresExitCode(failures, writtenBatches, interrupted)
 	batchErr := &BatchesError{
 		Failures:     failures,
 		Written:      writtenBatches,
@@ -249,9 +252,9 @@ func formatBatchFailure(failure BatchFailure, totalBatches, totalRecords int, f 
 	return message
 }
 
-func batchFailuresExitCode(failures []BatchFailure, written int) int {
-	if failures[len(failures)-1].Code == ExitInterrupted {
-		return ExitInterrupted
+func batchFailuresExitCode(failures []BatchFailure, written int, interrupted bool) int {
+	if interrupted {
+		return failures[len(failures)-1].Code
 	}
 	if written > 0 {
 		return ExitPartiallyWritten
@@ -271,6 +274,9 @@ type batchFailure struct {
 	// code is the exit code when no batch was written before this one.
 	code    int
 	outcome BatchOutcome
+	// interrupted is a stop signal or a cancellation. Its code stays the final
+	// exit code even after a written batch.
+	interrupted bool
 	// cause says what went wrong.
 	cause string
 	// fix is the step before the records are sent again, or empty.
@@ -294,7 +300,11 @@ func describeFailure(ctx context.Context, err error, attempts *attemptTracker, e
 		if !attempts.earlierAttemptSent() {
 			outcome = BatchNotSent
 		}
-		f = batchFailure{code: ExitInterrupted, outcome: outcome, cause: "the command was interrupted"}
+		code := ExitInterrupted
+		if interrupt, ok := errors.AsType[*process.InterruptError](context.Cause(ctx)); ok {
+			code = interrupt.ExitCode()
+		}
+		f = batchFailure{code: code, outcome: outcome, cause: "the command was interrupted", interrupted: true}
 	case isValidation:
 		// The SDK validates the body before it is sent, so the batch never left the CLI.
 		cause, fix := validationMessage(validation, recordOffset, count)

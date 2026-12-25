@@ -271,15 +271,16 @@ Exit codes:
       after retries; after two batches in a row fail with 17, the command stops
       and does not send later batches. The error reports the failed batch's outcome
 
-  130 stopped by Ctrl-C, SIGTERM or the terminal closing (SIGHUP); earlier
-      batches stay written, the batch in flight may or may not have been
-      written, and later batches were not sent. After the report, the command
-      ends by the signal, so a shell shows 128 plus the signal number
-      (130 for Ctrl-C; always 130 on Windows)
+  130 stopped by Ctrl-C (SIGINT)
+  143 stopped by SIGTERM
+  129 stopped by the terminal closing (SIGHUP)
+      Earlier batches stay written, the batch in flight may or may not have
+      been written, and later batches were not sent. On Unix, the command ends
+      by the signal after the report. On Windows, the exit code is always 130.
 
-Exit code 12 means no batch was confirmed written. A stop signal stays 130 in
-the error's exit code, even after a written batch. Run the command with --debug
-to see the underlying error.
+Exit code 12 means no batch was confirmed written. A stop signal keeps its
+exit code even after a written batch. Run the command with --debug to see the
+underlying error.
 
 With --output json, errors that the command reports go to stdout as a JSON
 object. For a failed write, of one batch or many, error.batches lists each
@@ -541,7 +542,7 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 // second signal ends the process at once. caught stops catching and returns the
 // signal that was caught, or nil.
 func catchStop(parent context.Context) (ctx context.Context, caught func() os.Signal) {
-	ctx, cancel := context.WithCancel(parent)
+	ctx, cancel := context.WithCancelCause(parent)
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, process.InterruptSignals()...)
 	got := make(chan os.Signal, 1)
@@ -550,13 +551,13 @@ func catchStop(parent context.Context) (ctx context.Context, caught func() os.Si
 		case sig := <-sigCh:
 			signal.Stop(sigCh)
 			got <- sig
-			cancel()
+			cancel(&process.InterruptError{Signal: sig})
 		case <-ctx.Done():
 			got <- nil
 		}
 	}()
 	return ctx, func() os.Signal {
-		cancel()
+		cancel(nil)
 		signal.Stop(sigCh)
 		if sig := <-got; sig != nil {
 			return sig
