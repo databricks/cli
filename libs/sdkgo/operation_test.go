@@ -89,10 +89,12 @@ func rendered(t *testing.T, render func(context.Context) error) string {
 	return out.String()
 }
 
-// TestRenderOperationPrintsAsClassic checks that RenderOperation prints an sdk-go operation
-// as the legacy --no-wait prints the classic SDK's: its keys and its error's sorted, and its
-// metadata, response and error details in the order of the server's JSON.
-func TestRenderOperationPrintsAsClassic(t *testing.T) {
+// TestRenderPrintsAnOperationAsClassic checks that Render, with the raw fields that cligen
+// finds in postgres' operation, prints an sdk-go operation as the legacy --no-wait prints the
+// classic SDK's: its keys and its error's sorted, and its metadata, response and error
+// details in the order of the server's JSON.
+func TestRenderPrintsAnOperationAsClassic(t *testing.T) {
+	raw := RawFields{"error": {"details": nil}, "metadata": nil, "response": nil}
 	testCases := []struct {
 		name string
 		body string
@@ -127,7 +129,7 @@ func TestRenderOperationPrintsAsClassic(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(tc.body), &modular))
 
 			want := rendered(t, func(ctx context.Context) error { return cmdio.Render(ctx, &classic) })
-			got := rendered(t, func(ctx context.Context) error { return RenderOperation(ctx, &modular) })
+			got := rendered(t, func(ctx context.Context) error { return Render(ctx, &modular, raw) })
 			assert.Equal(t, want, got)
 		})
 	}

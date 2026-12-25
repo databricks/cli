@@ -1,0 +1,1 @@
+* Fix the `agent-kit` session item and `ai-functions` commands sorting the keys and dropping repeated keys of raw JSON in their output when `DATABRICKS_CLI_GO_SDK=modular` is set. ([#9469](https://github.com/databricks/cli/pull/9469))

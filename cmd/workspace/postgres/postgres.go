@@ -301,7 +301,7 @@ Acknowledge assessment warnings.
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		response, err := sdkgo.WaitOperation(ctx, "acknowledge-assessment-warnings", acknowledgeAssessmentWarningsTimeout, wait.Wait)
 		if err != nil {
@@ -497,7 +497,7 @@ Assess a migration.
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		response, err := sdkgo.WaitOperation(ctx, "assess-migration", assessMigrationTimeout, wait.Wait)
 		if err != nil {
@@ -872,7 +872,7 @@ func newCreateCatalogModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		response, err := sdkgo.WaitOperation(ctx, "create-catalog", createCatalogTimeout, wait.Wait)
 		if err != nil {
@@ -1174,7 +1174,7 @@ Create a change data feed configuration.
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		response, err := sdkgo.WaitOperation(ctx, "create-cdf-config", createCdfConfigTimeout, wait.Wait)
 		if err != nil {
@@ -1403,7 +1403,7 @@ func newCreateDataApiModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		response, err := sdkgo.WaitOperation(ctx, "create-data-api", createDataApiTimeout, wait.Wait)
 		if err != nil {
@@ -1640,7 +1640,7 @@ func newCreateDatabaseModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		response, err := sdkgo.WaitOperation(ctx, "create-database", createDatabaseTimeout, wait.Wait)
 		if err != nil {
@@ -1889,7 +1889,7 @@ func newCreateEndpointModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		response, err := sdkgo.WaitOperation(ctx, "create-endpoint", createEndpointTimeout, wait.Wait)
 		if err != nil {
@@ -2188,7 +2188,7 @@ Create a migration.
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		response, err := sdkgo.WaitOperation(ctx, "create-migration", createMigrationTimeout, wait.Wait)
 		if err != nil {
@@ -2431,7 +2431,7 @@ func newCreateProjectModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		response, err := sdkgo.WaitOperation(ctx, "create-project", createProjectTimeout, wait.Wait)
 		if err != nil {
@@ -2803,7 +2803,7 @@ func newCreateSnapshotModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		response, err := sdkgo.WaitOperation(ctx, "create-snapshot", createSnapshotTimeout, wait.Wait)
 		if err != nil {
@@ -3054,7 +3054,7 @@ func newCreateSyncedTableModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		response, err := sdkgo.WaitOperation(ctx, "create-synced-table", createSyncedTableTimeout, wait.Wait)
 		if err != nil {
@@ -3248,7 +3248,7 @@ func newDeleteBranchModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		return sdkgo.WaitOperationDone(ctx, "delete-branch", deleteBranchTimeout, wait.Wait)
 	}
@@ -3441,7 +3441,7 @@ func newDeleteCatalogModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		return sdkgo.WaitOperationDone(ctx, "delete-catalog", deleteCatalogTimeout, wait.Wait)
 	}
@@ -3643,7 +3643,7 @@ Delete a change data feed configuration.
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		return sdkgo.WaitOperationDone(ctx, "delete-cdf-config", deleteCdfConfigTimeout, wait.Wait)
 	}
@@ -3832,7 +3832,7 @@ func newDeleteDataApiModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		return sdkgo.WaitOperationDone(ctx, "delete-data-api", deleteDataApiTimeout, wait.Wait)
 	}
@@ -4019,7 +4019,7 @@ func newDeleteDatabaseModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		return sdkgo.WaitOperationDone(ctx, "delete-database", deleteDatabaseTimeout, wait.Wait)
 	}
@@ -4212,7 +4212,7 @@ func newDeleteEndpointModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		return sdkgo.WaitOperationDone(ctx, "delete-endpoint", deleteEndpointTimeout, wait.Wait)
 	}
@@ -4402,7 +4402,7 @@ Delete a migration.
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		response, err := sdkgo.WaitOperation(ctx, "delete-migration", deleteMigrationTimeout, wait.Wait)
 		if err != nil {
@@ -4600,7 +4600,7 @@ func newDeleteProjectModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		return sdkgo.WaitOperationDone(ctx, "delete-project", deleteProjectTimeout, wait.Wait)
 	}
@@ -4790,7 +4790,7 @@ func newDeleteRoleModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		return sdkgo.WaitOperationDone(ctx, "delete-role", deleteRoleTimeout, wait.Wait)
 	}
@@ -4979,7 +4979,7 @@ func newDeleteSnapshotModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		return sdkgo.WaitOperationDone(ctx, "delete-snapshot", deleteSnapshotTimeout, wait.Wait)
 	}
@@ -5172,7 +5172,7 @@ func newDeleteSyncedTableModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		return sdkgo.WaitOperationDone(ctx, "delete-synced-table", deleteSyncedTableTimeout, wait.Wait)
 	}
@@ -6594,7 +6594,7 @@ func newGetOperationModular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 	}
 
 	// Disable completions since they are not applicable.
@@ -9074,7 +9074,7 @@ Start a migration.
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		response, err := sdkgo.WaitOperation(ctx, "start-migration", startMigrationTimeout, wait.Wait)
 		if err != nil {
@@ -9271,7 +9271,7 @@ func newUndeleteBranchModular() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		return sdkgo.WaitOperationDone(ctx, "undelete-branch", undeleteBranchTimeout, wait.Wait)
 	}
@@ -9461,7 +9461,7 @@ Undelete a migration.
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		response, err := sdkgo.WaitOperation(ctx, "undelete-migration", undeleteMigrationTimeout, wait.Wait)
 		if err != nil {
@@ -9662,7 +9662,7 @@ Undelete a Project.
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"error": {"details": nil}, "metadata": nil, "response": nil})
 		}
 		return sdkgo.WaitOperationDone(ctx, "undelete-project", undeleteProjectTimeout, wait.Wait)
 	}

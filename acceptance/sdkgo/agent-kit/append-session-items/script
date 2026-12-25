@@ -8,7 +8,7 @@ $CLI agent-kit list-session-items "$CHAT" | session_item_fields
 
 title "Object-valued item data"
 # KD-29: The server rejects the nulls the classic SDK sends for objects.
-# KD-51: The modular command prints content before role.
+# KD-51: The modular command sends content before role, as the response shows.
 trace_fails_on_legacy $CLI agent-kit append-session-items "$CHAT" --json "$ITEMS" \
     &> out.items.$DATABRICKS_CLI_GO_SDK.txt
 

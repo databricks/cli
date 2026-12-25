@@ -303,7 +303,7 @@ func TestServiceTemplateRendersALongRunningOperation(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			return sdkgo.RenderOperation(ctx, operation)
+			return sdkgo.Render(ctx, operation, sdkgo.RawFields{"metadata": nil, "response": nil})
 		}
 `
 	testCases := []struct {
@@ -356,6 +356,83 @@ func TestServiceTemplateRendersALongRunningOperation(t *testing.T) {
 			assert.NotContains(t, modular, "compute.")
 		})
 	}
+}
+
+// TestServiceTemplateRendersRawFields checks that the modular constructor of a command
+// whose printed message holds raw JSON prints it through libs/sdkgo, which keeps it as
+// the server sent it.
+func TestServiceTemplateRendersRawFields(t *testing.T) {
+	p := testPlanner()
+	p.climod.Schemas["widgets/v1.Widget"].Fields["spec"] = &sdkgo.Field{
+		Go:   "Spec",
+		Type: sdkgo.JSONTypeAny,
+	}
+	s := testServiceWithLegacyGet(createWidgetWithoutTimestamp(), listWidgets(), getWidget())
+	src := renderService(t, s, p, map[string]bool{"widgets": true})
+
+	create := funcSource(t, src, "func newCreateModular() *cobra.Command")
+	assert.Contains(t, create,
+		"\treturn sdkgo.Render(ctx, response, sdkgo.RawFields{\"spec\": nil})\n")
+	list := funcSource(t, src, "func newListModular() *cobra.Command")
+	assert.Contains(t, list,
+		"\treturn sdkgo.RenderSeq(ctx, items, sdkgo.RawFields{\"spec\": nil})\n")
+}
+
+// TestRawFields checks that rawFields names the raw JSON fields of a message and of the
+// messages and lists of messages that it holds, and follows no map, Struct or message that
+// holds itself.
+func TestRawFields(t *testing.T) {
+	doc := &climodDoc{Schemas: map[string]*sdkgo.Schema{
+		"a/v1.Operation": {Fields: map[string]*sdkgo.Field{
+			"name":     str("Name"),
+			"metadata": {Go: "Metadata", Type: sdkgo.JSONTypeAny},
+			"error": {
+				Go:      "Error",
+				Pointer: true,
+				Type:    sdkgo.JSONTypeObject,
+				Ref:     "a/v1.ApiError",
+			},
+			"items": {
+				Go:    "Items",
+				Type:  sdkgo.JSONTypeArray,
+				Items: sdkgo.JSONTypeObject,
+				Ref:   "a/v1.Item",
+			},
+			"by_key": {
+				Go:    "ByKey",
+				Type:  sdkgo.JSONTypeMap,
+				Items: sdkgo.JSONTypeObject,
+				Ref:   "a/v1.Item",
+			},
+			"labels": {Go: "Labels", Type: sdkgo.JSONTypeObject},
+			"plain":  {Go: "Plain", Pointer: true, Type: sdkgo.JSONTypeObject, Ref: "a/v1.Plain"},
+		}},
+		"a/v1.ApiError": {Fields: map[string]*sdkgo.Field{
+			"message": str("Message"),
+			"details": {Go: "Details", Type: sdkgo.JSONTypeArray, Items: sdkgo.JSONTypeAny},
+		}},
+		"a/v1.Item": {Fields: map[string]*sdkgo.Field{
+			"data":  {Go: "Data", Type: sdkgo.JSONTypeAny},
+			"child": {Go: "Child", Pointer: true, Type: sdkgo.JSONTypeObject, Ref: "a/v1.Item"},
+		}},
+		"a/v1.Plain": {Fields: map[string]*sdkgo.Field{"id": str("Id")}},
+	}}
+	p := newModularPlanner(doc, nil, nil)
+
+	assert.Equal(t, sdkgo.RawFields{
+		"metadata": nil,
+		"error":    {"details": nil},
+		"items":    {"data": nil},
+	}, p.rawFields("a/v1.Operation", nil))
+	assert.Equal(t, sdkgo.RawFields{"data": nil}, p.rawFields("a/v1.Item", nil))
+	assert.Nil(t, p.rawFields("a/v1.Plain", nil))
+	assert.Nil(t, p.rawFields("", nil))
+}
+
+func TestRawFieldsLiteral(t *testing.T) {
+	assert.Empty(t, rawFieldsLiteral(nil))
+	assert.Equal(t, `sdkgo.RawFields{"error": {"details": nil}, "metadata": nil}`,
+		rawFieldsLiteral(sdkgo.RawFields{"metadata": nil, "error": {"details": nil}}))
 }
 
 // TestServiceTemplateParsesATimestampFlag checks that the modular constructor parses a

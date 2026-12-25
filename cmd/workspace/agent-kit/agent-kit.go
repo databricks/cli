@@ -234,7 +234,7 @@ Append items to a session.
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response, sdkgo.RawFields{"session_items": {"data": nil}})
 	}
 
 	// Disable completions since they are not applicable.
@@ -3815,7 +3815,7 @@ List session items.
 			ctx = cmdio.WithLimit(ctx, listSessionItemsLimit)
 		}
 		items := c.ListSessionItemsIter(sdkgo.WithPaginationUserAgent(ctx), listSessionItemsReq)
-		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+		return sdkgo.RenderSeq(ctx, items, sdkgo.RawFields{"data": nil})
 	}
 
 	// Disable completions since they are not applicable.
@@ -4404,7 +4404,7 @@ Pop an item from a session.
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response, sdkgo.RawFields{"item": {"data": nil}})
 	}
 
 	// Disable completions since they are not applicable.

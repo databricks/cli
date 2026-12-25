@@ -4,12 +4,10 @@ MSYS_NO_PATHCONV=1 $CLI api post "/api/2.0/agents/$CHAT/items:append" \
     --json '{"items":[{"data":{"content":"first","content":"last"}}]}' > LOG.repeated
 rm -f "$OUT_REQUESTS"
 
-# KD-51: The modular command sorts keys and keeps the last value of a repeated key.
-{
-    trace $CLI agent-kit pop-session-item "$CHAT"
-    trace $CLI agent-kit pop-session-item "$CHAT"
-    trace $CLI agent-kit pop-session-item "$CHAT"
-} &> out.items.$DATABRICKS_CLI_GO_SDK.txt 9>&2
+# Both commands print each value of the repeated key, in the response's key order.
+trace $CLI agent-kit pop-session-item "$CHAT"
+trace $CLI agent-kit pop-session-item "$CHAT"
+trace $CLI agent-kit pop-session-item "$CHAT"
 
 title "The session is empty"
 trace $CLI agent-kit pop-session-item "$CHAT"

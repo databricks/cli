@@ -17,17 +17,26 @@
 [
   {
     "item_id": "[UUID][1]",
-    "content": "I prefer green tea."
+    "data": {
+      "role": "user",
+      "content": "I prefer green tea."
+    }
   }
 ]
 [
   {
     "item_id": "[UUID][2]",
-    "content": "Got it."
+    "data": {
+      "role": "assistant",
+      "content": "Got it."
+    }
   },
   {
     "item_id": "[UUID][0]",
-    "content": "I prefer green tea."
+    "data": {
+      "role": "user",
+      "content": "I prefer green tea."
+    }
   }
 ]
 

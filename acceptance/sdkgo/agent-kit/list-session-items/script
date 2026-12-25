@@ -1,12 +1,10 @@
 setup_items
 rm -f "$OUT_REQUESTS"
 
-# KD-51: The modular command sorts keys inside raw item data.
-{
-    trace $CLI agent-kit list-session-items "$CHAT"
-    trace $CLI agent-kit list-session-items "$CHAT" \
-        --order-by "create_time asc" --page-size 1
-} &> out.items.$DATABRICKS_CLI_GO_SDK.txt 9>&2
+trace $CLI agent-kit list-session-items "$CHAT"
+trace $CLI agent-kit list-session-items "$CHAT" \
+    --order-by "create_time asc" --page-size 1
+trace $CLI agent-kit list-session-items "$CHAT" --limit 1
 
 title "Recorded requests"
 trace print_requests.py --get //agents

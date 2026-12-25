@@ -136,6 +136,10 @@ type ModularJSON struct {
 
 	// Operation is how a command that starts a long-running operation gets it.
 	Operation *ModularOperationJSON
+
+	// Raw is the sdkgo.RawFields literal of the raw JSON fields of the message that the
+	// command prints, or "" when it has none.
+	Raw string
 }
 
 // ModularOperationJSON is how a modular constructor gets the long-running operation that
@@ -149,6 +153,10 @@ type ModularOperationJSON struct {
 
 	// Result reports whether the operation returns a result once it completes.
 	Result bool
+
+	// Raw is the sdkgo.RawFields literal of the raw JSON fields of the operation that Get
+	// returns, or "" when it has none.
+	Raw string
 }
 
 // ModularWaitJSON is how a modular constructor polls the object of its wait.
@@ -441,9 +449,79 @@ func newModularJSON(
 			Request: imports.qualify(op.Get.Request),
 			Name:    op.Name.Go,
 			Result:  op.Result != "",
+			Raw:     rawFieldsLiteral(p.rawFields(op.Get.Response, nil)),
 		}
 	}
+	mod.Raw = rawFieldsLiteral(p.rawFields(printedMessage(plan), nil))
 	return mod
+}
+
+// printedMessage returns the climod key of the message that the command of plan prints
+// as the service.go.tmpl renders it, or "" for none: the object that a wait polls, the
+// result of an operation, an item of a list or the response.
+func printedMessage(plan *ModularPlan) string {
+	switch {
+	case plan.Wait != nil:
+		return plan.Wait.Object
+	case plan.Operation != nil:
+		return plan.Operation.Result
+	case plan.List != nil:
+		return plan.List.Item
+	}
+	return plan.Method.Response
+}
+
+// rawFields returns the fields of climod schema key that hold raw JSON, and those of the
+// messages and lists of messages that it holds, or nil for none. It doesn't descend into
+// maps, or into a message already on path (the messages above key), because
+// sdkgo.RawFields can't name raw fields there, so sdkgo.Render sorts the keys inside those.
+func (p *modularPlanner) rawFields(key string, path []string) sdkgo.RawFields {
+	s := p.climod.Schemas[key]
+	if s == nil || slices.Contains(path, key) {
+		return nil
+	}
+	path = append(path, key)
+	var raw sdkgo.RawFields
+	for name, f := range s.Fields {
+		var inner sdkgo.RawFields
+		switch {
+		case f.Type == sdkgo.JSONTypeAny ||
+			f.Type == sdkgo.JSONTypeArray && f.Items == sdkgo.JSONTypeAny:
+		case f.Type == sdkgo.JSONTypeObject || f.Type == sdkgo.JSONTypeArray:
+			inner = p.rawFields(f.Ref, path)
+			if inner == nil {
+				continue
+			}
+		default:
+			continue
+		}
+		if raw == nil {
+			raw = sdkgo.RawFields{}
+		}
+		raw[name] = inner
+	}
+	return raw
+}
+
+// rawFieldsLiteral returns the Go literal of raw, or "" for nil.
+func rawFieldsLiteral(raw sdkgo.RawFields) string {
+	if raw == nil {
+		return ""
+	}
+	return "sdkgo.RawFields" + rawFieldsElements(raw)
+}
+
+// rawFieldsElements returns the elements of the literal of raw, with the type of each
+// inner literal elided, or "nil" for nil.
+func rawFieldsElements(raw sdkgo.RawFields) string {
+	if raw == nil {
+		return "nil"
+	}
+	elements := make([]string, 0, len(raw))
+	for _, name := range slices.Sorted(maps.Keys(raw)) {
+		elements = append(elements, strconv.Quote(name)+": "+rawFieldsElements(raw[name]))
+	}
+	return "{" + strings.Join(elements, ", ") + "}"
 }
 
 // waitJSON returns how the modular constructor polls the object of wait plan w, whose
