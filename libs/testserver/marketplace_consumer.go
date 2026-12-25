@@ -220,7 +220,7 @@ func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID st
 	}
 
 	installation := marketplace.InstallationDetail{
-		Id:            nextUUID(),
+		Id:            s.nextUUID(),
 		ListingId:     listing.id,
 		ListingName:   listing.name,
 		CatalogName:   request.CatalogName,
@@ -348,7 +348,7 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 	consumer := s.MeUser(req.Token)
 	now := req.nowMilli()
 	personalizationRequest := marketplace.PersonalizationRequest{
-		Id:               nextUUID(),
+		Id:               s.nextUUID(),
 		ListingId:        listing.id,
 		ListingName:      listing.name,
 		ProviderId:       listing.providerID,

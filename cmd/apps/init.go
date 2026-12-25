@@ -1520,7 +1520,9 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 		cancelInstall()
 		if installCh != nil {
 			// Stop the installer before removing files it may still be writing.
-			<-installCh
+			if err := <-installCh; err != nil {
+				log.Debugf(ctx, "Background install stopped: %v", err)
+			}
 		}
 		if runErr == nil || !projectStarted || projectComplete {
 			return
