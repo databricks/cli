@@ -16,8 +16,9 @@ import (
 const cloudSelectTarget = "cloud-select"
 
 // invariantPrefix holds the invariant suites and the configs, data and code they share. The
-// suites have a test.toml but no script, so testDir does not see them; the selection counts
-// any change under here as a change to one of them, and they run on cloud.
+// suites have a test.toml but no script, so testDir does not see them. The selection counts a
+// change under here as a change to some of them, which may all be local-only; this doesn't
+// tell, so it starts the run.
 const invariantPrefix = "acceptance/bundle/invariant/"
 
 // isInvariantSource reports whether file is under invariantPrefix and not a doc, which runs
