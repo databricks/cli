@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "path": "/api/2.0/access-control/check-policy-v2",
+  "q": {
+    "authz_identity": "",
+    "consistency_token.value": "",
+    "permission": "",
+    "resource": ""
+  }
+}

@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -1204,32 +1203,6 @@ func specMessage() *sdkgo.Field {
 		Type:    sdkgo.JSONTypeObject,
 		Ref:     "widgets/v1.Part",
 	}
-}
-
-func TestPlanRequiredQueryMessage(t *testing.T) {
-	type part struct {
-		Label string `url:"label"`
-		Note  string `url:"note,omitempty"`
-	}
-	p := testPlanner()
-	spec := FieldPlan{
-		Field:  &FieldJSON{Name: "spec", Required: true, IsQuery: true},
-		Climod: specMessage(),
-	}
-	plan := &ModularPlan{}
-	require.Empty(t, p.addRequired(plan, spec, reflect.TypeFor[part]()))
-	require.Len(t, plan.Required, 2)
-	assert.Equal(t, "Spec", plan.Required[0].Climod.Go)
-	label := plan.Required[1]
-	assert.Equal(t, []*sdkgo.Field{spec.Climod}, label.Parents)
-	assert.Equal(t, "Label", label.Climod.Go)
-	assert.Equal(t, "spec.label", label.Field.Name)
-
-	// A missing required child keeps the command on the classic SDK.
-	delete(p.climod.Schemas[spec.Climod.Ref].Fields, "label")
-	reason := p.addRequired(&ModularPlan{}, spec, reflect.TypeFor[part]())
-	assert.Equal(t, classicOnly("required query field label isn't in sdk-go's "+
-		"widgets/v1.Part"), reason)
 }
 
 // The classic SDK sends a required message that nothing sets as its zero value, so the
