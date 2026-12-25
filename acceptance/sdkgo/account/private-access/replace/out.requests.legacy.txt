@@ -25,7 +25,6 @@
   "method": "PUT",
   "path": "/api/2.0/accounts/abc-123/private-access-settings/pas-1",
   "body": {
-    "account_id": "other-account",
     "private_access_settings_id": "pas-2",
     "private_access_settings_name": "pas",
     "region": "us-west-2"

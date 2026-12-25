@@ -136,6 +136,9 @@ type ModularJSON struct {
 	JSONTarget string
 	JSONKey    string
 
+	// JSONAccountID is cleared after decoding so sdk-go uses the configured account.
+	JSONAccountID *ModularValueJSON
+
 	Flags    []ModularFlagJSON
 	Args     []ModularFieldJSON
 	Required []ModularFieldJSON
@@ -365,6 +368,10 @@ func newModularJSON(
 			mod.BodySetup = mod.Body + " = &" + imports.qualify(b.Climod.Ref) + "{}"
 			mod.JSONTarget = mod.Body
 		}
+	}
+	if len(plan.JSONAccountID) > 0 {
+		id := readValue(mod.Body, plan.JSONAccountID)
+		mod.JSONAccountID = &id
 	}
 	field := func(fp FieldPlan) ModularFieldJSON {
 		holder := mod.Req

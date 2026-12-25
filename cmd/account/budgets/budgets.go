@@ -174,6 +174,11 @@ func newCreateModular() *cobra.Command {
 					return err
 				}
 			}
+			// The server takes the account from the path. Drop the body's account ID
+			// so sdk-go cannot use it to redirect the write.
+			if createReq.Budget != nil {
+				createReq.Budget.AccountId = nil
+			}
 		} else {
 			return errors.New("please provide command input in JSON format by specifying the --json flag")
 		}
@@ -1008,6 +1013,11 @@ func newUpdateModular() *cobra.Command {
 				if err != nil {
 					return err
 				}
+			}
+			// The server takes the account from the path. Drop the body's account ID
+			// so sdk-go cannot use it to redirect the write.
+			if updateReq.Budget != nil {
+				updateReq.Budget.AccountId = nil
 			}
 		} else {
 			return errors.New("please provide command input in JSON format by specifying the --json flag")

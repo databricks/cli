@@ -1,0 +1,1 @@
+* Use the configured account for `account budgets create`, `account budgets update` and `account private-access replace` with `DATABRICKS_CLI_GO_SDK=modular`, even when `--json` supplies a different `budget.account_id` or `account_id`. ([#9412](https://github.com/databricks/cli/pull/9412))

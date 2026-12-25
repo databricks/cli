@@ -1,7 +1,5 @@
-# The stub takes any account and budget ID, so the run whose --json names others than the
-# configured account and the argument records which ones the request's path holds.
 [[Server]]
-Pattern = "PUT /api/2.1/accounts/{account_id}/budgets/{budget_id}"
+Pattern = "PUT /api/2.1/accounts/abc-123/budgets/budget-1"
 Response.Body = '{"budget": {"budget_configuration_id": "budget-1", "account_id": "abc-123", "display_name": "renamed", "update_time": 1600000001000}}'
 
 [[Server]]

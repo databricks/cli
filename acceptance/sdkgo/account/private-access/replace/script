@@ -1,19 +1,16 @@
 title "replace with flags"
 trace $CLI account private-access replace pas-1 --private-access-settings-name pas --region us-west-2 --private-access-level ENDPOINT --public-access-enabled
 
-title "replace with --json"
+title "replace with --json and no account_id"
 trace $CLI account private-access replace pas-1 --json '{"private_access_settings_name": "pas", "region": "us-west-2", "private_access_level": "ENDPOINT", "allowed_vpc_endpoint_ids": ["vpce-1", "vpce-2"]}'
 
-# KD-45. The modular command warns about account_id and omits it from the body.
-title "--json names a different account and private access settings ID"
+title "--json names a different private access settings ID"
 trace $CLI account private-access replace pas-1 --json \
     '{
-        "account_id": "other-account",
         "private_access_settings_id": "pas-2",
         "private_access_settings_name": "pas",
         "region": "us-west-2"
-    }' \
-    &> out.account.$DATABRICKS_CLI_GO_SDK.txt
+    }'
 
 title "an unknown field in --json warns"
 trace $CLI account private-access replace pas-1 --json '{"private_access_settings_name": "pas", "region": "us-west-2", "not_a_field": true}'
@@ -24,3 +21,25 @@ trace musterr $CLI account private-access replace missing --private-access-setti
 # KD-35. The modular command also sends the positional settings ID in the body.
 title "Recorded requests"
 trace print_requests.py --get //accounts/ &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+
+# Match the positional settings ID so KD-35 cannot affect these requests.
+title "--json names the configured account"
+trace $CLI account private-access replace pas-1 --json \
+    '{
+        "account_id": "abc-123",
+        "private_access_settings_id": "pas-1",
+        "private_access_settings_name": "pas",
+        "region": "us-west-2"
+    }'
+
+title "--json names a different account"
+trace $CLI account private-access replace pas-1 --json \
+    '{
+        "account_id": "other-account",
+        "private_access_settings_id": "pas-1",
+        "private_access_settings_name": "pas",
+        "region": "us-west-2"
+    }'
+
+# KD-45. Only the legacy SDK includes account_id in the body.
+trace print_requests.py --get //accounts/ &> out.account.$DATABRICKS_CLI_GO_SDK.txt

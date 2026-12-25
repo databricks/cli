@@ -1,10 +1,18 @@
-Warning: unknown field: account_id
-  in (inline):2:10
-
 {
-  "account_id": "abc-123",
-  "private_access_level": "ENDPOINT",
-  "private_access_settings_id": "pas-1",
-  "private_access_settings_name": "pas",
-  "region": "us-west-2"
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/private-access-settings/pas-1",
+  "body": {
+    "private_access_settings_id": "pas-1",
+    "private_access_settings_name": "pas",
+    "region": "us-west-2"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/private-access-settings/pas-1",
+  "body": {
+    "private_access_settings_id": "pas-1",
+    "private_access_settings_name": "pas",
+    "region": "us-west-2"
+  }
 }

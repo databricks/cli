@@ -1435,6 +1435,37 @@ func TestPlanNeedsAFieldForAPathParameterOtherThanAnAccountID(t *testing.T) {
 	}
 }
 
+func TestPlanJSONAccountID(t *testing.T) {
+	p := bodyPlanner()
+	id := str("AccountId")
+	p.climod.Schemas["widgets/v1.Widget"].Fields["account_id"] = id
+	req := p.climod.Schemas["widgets/v1.CreateWidgetRequest"]
+	req.Fields["account_id"] = str("AccountId")
+	p.classic["compute.Widget"].Fields["account_id"] = &clijson.SchemaFieldJSON{}
+
+	m := createWidgetWithBody()
+	m.Path = "/api/2.0/accounts/{account_id}/widgets/{id}"
+	method := p.climod.Methods["widgets/v1.CreateWidget"]
+	method.JoinKey = joinKey(m.Verb, m.Path)
+	p = newModularPlanner(p.climod, p.classic, nil)
+
+	method.PathParams = []string{"widget.account_id", "id"}
+	plan, reason := p.plan(testService(), m)
+	require.Empty(t, reason)
+	assert.Equal(t, FieldPath{id}, plan.JSONAccountID)
+
+	id.Pointer = false
+	_, reason = p.plan(testService(), m)
+	assert.Equal(t, classicOnly("cannot unset widget.account_id in sdk-go"), reason)
+	id.Pointer = true
+
+	// A body field with the same name as a separate path parameter stays intact.
+	method.PathParams = []string{"account_id", "id"}
+	plan, reason = p.plan(testService(), m)
+	require.Empty(t, reason)
+	assert.Empty(t, plan.JSONAccountID)
+}
+
 func TestPlanReasons(t *testing.T) {
 	testCases := []struct {
 		name    string

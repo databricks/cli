@@ -126,6 +126,33 @@ func isAccountID(path string) bool {
 	return path == "account_id" || strings.HasSuffix(path, ".account_id")
 }
 
+// jsonFieldPath returns the climod fields from the decoded body to the request
+// field at path, or nil if --json cannot set it.
+func (p *modularPlanner) jsonFieldPath(plan *ModularPlan, path string) FieldPath {
+	if plan.Body != nil {
+		var ok bool
+		path, ok = strings.CutPrefix(path, plan.Body.Field.Name+".")
+		if !ok {
+			return nil
+		}
+	}
+	view := plan.JSONRoot
+	var fields FieldPath
+	for name := range strings.SplitSeq(path, ".") {
+		v := plan.JSONViews[view]
+		if v == nil || slices.Contains(v.Omits, name) {
+			return nil
+		}
+		f := p.field(view.Climod, name)
+		if f == nil {
+			return nil
+		}
+		fields = append(fields, f)
+		view = v.Refs[name]
+	}
+	return fields
+}
+
 // planPathParam returns the plan of path parameter f, which sets the field of cm's request
 // at the JSON path path. body is the plan of the request body field, or nil.
 //
@@ -187,6 +214,10 @@ type ModularPlan struct {
 	// as an unknown field and drops it, as the classic command does.
 	JSONRoot  jsonView
 	JSONViews map[jsonView]*jsonViewFields
+
+	// JSONAccountID is the path from the decoded body to the account ID used in
+	// the URL, or nil if --json cannot set it.
+	JSONAccountID FieldPath
 
 	// Flags and Args are the request fields that the flags and the positional arguments
 	// set; an Unscannable argument sets nothing. Required is the required scalar and
@@ -605,6 +636,13 @@ func (p *modularPlanner) planCall(
 			return nil, reason
 		}
 		plan.JSONRoot = jsonView{Climod: bodySchema, Classic: classicJSON}
+		if path := pathFields["account_id"]; isAccountID(path) {
+			id := p.jsonFieldPath(plan, path)
+			if len(id) > 0 && !id[len(id)-1].Pointer {
+				return nil, classicOnlyf("cannot unset %s in sdk-go", path)
+			}
+			plan.JSONAccountID = id
+		}
 	}
 
 	// target returns the plan of request field f, which the body's message holds when
