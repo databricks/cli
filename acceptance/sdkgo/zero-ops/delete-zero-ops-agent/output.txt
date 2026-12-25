@@ -1,0 +1,17 @@
+
+>>> [CLI] zero-ops delete-zero-ops-agent agents/daily
+
+>>> musterr [CLI] zero-ops delete-zero-ops-agent agents/daily
+Error: ZeroOps configuration does not exist for the caller
+
+=== Recorded requests
+
+>>> print_requests.py --get //zero-ops
+{
+  "method": "DELETE",
+  "path": "/api/zero-ops/v1/agents/daily"
+}
+{
+  "method": "DELETE",
+  "path": "/api/zero-ops/v1/agents/daily"
+}

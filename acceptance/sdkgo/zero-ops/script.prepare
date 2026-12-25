@@ -1,0 +1,8 @@
+create_agent() {
+    $CLI zero-ops create-zero-ops-agent --zero-ops-agent-id "$1" --json "{
+        \"display_name\": \"$1\",
+        \"automatic_maintenance\": {\"mode\": \"NO_AUTOMATIC_MAINTENANCE\"},
+        \"run_as\": {\"user_name\": \"tester@databricks.com\"}
+    }" > LOG.create
+    rm -f "$OUT_REQUESTS"
+}

@@ -1,0 +1,15 @@
+create_endpoint() {
+    $CLI serving-endpoints create --no-wait --json '{
+        "name": "'"$1"'",
+        "tags": [{"key": "stage", "value": "dev"}],
+        "config": {
+            "served_entities": [{
+                "name": "classifier",
+                "entity_name": "main.ml.classifier",
+                "entity_version": "2",
+                "workload_size": "Small",
+                "scale_to_zero_enabled": true
+            }]
+        }
+    }' > "LOG.$1"
+}

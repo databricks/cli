@@ -1,0 +1,70 @@
+
+>>> MSYS_NO_PATHCONV=1 [CLI] agent-kit create-memory "memory-stores/preferences" alice /drinks/tea \
+    --managed-memory-entry-id tea --description "Favorite tea" --content "Green tea" \
+    --source-type MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT
+{
+  "actor_id": "alice",
+  "content": "Green tea",
+  "create_time": "[TIMESTAMP]",
+  "description": "Favorite tea",
+  "name": "memory-stores/preferences/entries/tea",
+  "path": "/drinks/tea",
+  "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== The path is unique per actor even with a different session ID
+
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] agent-kit create-memory "memory-stores/preferences" alice \
+    /drinks/tea --session-id other
+Error: memory-stores/preferences/entries/tea already exists.
+
+=== The service assigns an ID
+
+>>> [CLI] agent-kit create-memory "memory-stores/preferences" \
+    --json '{"actor_id":"bob","path":"/drinks/tea","content":"Black tea"}'
+{
+  "actor_id": "bob",
+  "content": "Black tea",
+  "create_time": "[TIMESTAMP]",
+  "name": "memory-stores/preferences/entries/[UUID]",
+  "path": "/drinks/tea",
+  "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries",
+  "q": {
+    "managed_memory_entry_id": "tea"
+  },
+  "body": {
+    "actor_id": "alice",
+    "content": "Green tea",
+    "description": "Favorite tea",
+    "path": "/drinks/tea",
+    "source_type": "MANAGED_MEMORY_ENTRY_SOURCE_TYPE_AGENT"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries",
+  "body": {
+    "actor_id": "alice",
+    "path": "/drinks/tea",
+    "session_id": "other"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/memory-stores/preferences/entries",
+  "body": {
+    "actor_id": "bob",
+    "content": "Black tea",
+    "path": "/drinks/tea"
+  }
+}

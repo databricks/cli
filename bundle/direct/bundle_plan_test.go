@@ -1322,7 +1322,7 @@ resources:
 			// Validation rejects these keys first; without it, makePlan must
 			// return an error rather than dereference a nil config.
 			b := &DeploymentBundle{Adapters: adapters}
-			_, err = b.makePlan(t.Context(), configRoot, &dstate.Database{})
+			_, err = b.makePlan(t.Context(), configRoot, &dstate.Database{}, false)
 			assert.ErrorContains(t, err, "cannot plan resources.jobs."+key+": resource configuration not found")
 		})
 	}

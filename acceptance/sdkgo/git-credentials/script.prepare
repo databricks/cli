@@ -1,0 +1,20 @@
+create_credential() {
+    $CLI git-credentials create gitHub --name primary --git-email dev@example.test \
+        --personal-access-token sample "$@" > LOG.create
+    ID=$(jq -r .credential_id LOG.create)
+    rm -f "$OUT_REQUESTS"
+}
+
+create_secondary_credential() {
+    $CLI git-credentials create gitHub --name secondary --git-email ci@example.test \
+        --personal-access-token example "$@" > LOG.secondary
+    rm -f "$OUT_REQUESTS"
+}
+
+credential_default_fields() {
+    jq 'map({name, is_default_for_provider} | with_entries(select(.value != null)))'
+}
+
+credential_fields() {
+    jq '{name, git_username, git_email} | with_entries(select(.value != null))'
+}

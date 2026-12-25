@@ -1,0 +1,12 @@
+setup_assistant
+rm -f "$OUT_REQUESTS"
+
+trace $CLI knowledge-assistants create-example "$ASSISTANT" 'How do I book leave?'
+trace $CLI knowledge-assistants create-example "$ASSISTANT" --json '{
+    "question": "When are the holidays?", "guidelines": ["Ask for the country."]
+}'
+trace musterr $CLI knowledge-assistants create-example \
+    "knowledge-assistants/$MISSING_ID" 'When is payday?'
+
+title "Recorded requests"
+trace print_requests.py --get //knowledge-assistants

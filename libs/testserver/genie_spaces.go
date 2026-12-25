@@ -1,23 +1,38 @@
 package testserver
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 )
 
-// generateGenieSpaceId returns a random 32-character hex string.
-func generateGenieSpaceId() (string, error) {
-	randomBytes := make([]byte, 16)
-	_, err := rand.Read(randomBytes)
-	if err != nil {
-		return "", err
+type fakeGenieSpace struct {
+	dashboards.GenieSpace
+	conversations map[string]*genieConversation
+	runs          map[string]*genieEvalRun
+}
+
+func genieListSpaces(req Request) any {
+	defer req.Workspace.LockUnlock()()
+
+	spaces := slices.Collect(maps.Values(req.Workspace.GenieSpaces))
+	slices.SortFunc(spaces, func(a, b *fakeGenieSpace) int {
+		return b.UpdateTime.AsTime().Compare(a.UpdateTime.AsTime())
+	})
+	var summaries []dashboards.GenieSpace
+	for _, space := range spaces {
+		summary := space.GenieSpace
+		summary.SerializedSpace = ""
+		summary.Etag = ""
+		summaries = append(summaries, summary)
 	}
-	return hex.EncodeToString(randomBytes), nil
+	return geniePage(req, "spaces", summaries)
 }
 
 // canonicalizeGenieSerializedSpace mimics the backend's schema migration: a
@@ -79,7 +94,7 @@ func (s *FakeWorkspace) GenieSpaceCreate(req Request) Response {
 		createReq.ParentPath = "/Users/" + s.CurrentUser().UserName
 	}
 
-	spaceId, err := generateGenieSpaceId()
+	spaceId, err := s.randomHexID()
 	if err != nil {
 		return Response{
 			StatusCode: 500,
@@ -96,7 +111,10 @@ func (s *FakeWorkspace) GenieSpaceCreate(req Request) Response {
 		createReq.ParentPath = strings.TrimPrefix(createReq.ParentPath, "/Workspace")
 	}
 
+	now := sdktime.New(time.UnixMilli(req.nowMilli()))
 	genieSpace := dashboards.GenieSpace{
+		CreateTime:      now,
+		UpdateTime:      now,
 		SpaceId:         spaceId,
 		Title:           createReq.Title,
 		Description:     createReq.Description,
@@ -108,7 +126,11 @@ func (s *FakeWorkspace) GenieSpaceCreate(req Request) Response {
 		Etag: "1",
 	}
 
-	s.GenieSpaces[spaceId] = genieSpace
+	s.GenieSpaces[spaceId] = &fakeGenieSpace{
+		GenieSpace:    genieSpace,
+		conversations: make(map[string]*genieConversation),
+		runs:          make(map[string]*genieEvalRun),
+	}
 
 	// Genie spaces are not exposed as workspace files ("dataRoom is not
 	// user-facing"), so unlike dashboards we do not register a workspace path
@@ -123,7 +145,7 @@ func (s *FakeWorkspace) GenieSpaceGet(req Request) Response {
 	defer s.LockUnlock()()
 
 	spaceId := req.Vars["space_id"]
-	genieSpace, ok := s.GenieSpaces[spaceId]
+	space, ok := s.GenieSpaces[spaceId]
 	if !ok {
 		return Response{
 			StatusCode: 404,
@@ -133,11 +155,12 @@ func (s *FakeWorkspace) GenieSpaceGet(req Request) Response {
 		}
 	}
 
-	// The GET API only returns the etag when serialized_space is requested
-	// (include_serialized_space=true). genieSpace is a copy, so clearing the
-	// field here only affects the response.
+	genieSpace := space.GenieSpace
+	// Only the export includes the configuration and its etag. Clear them
+	// on the response copy so a later export still sees both.
 	if req.URL.Query().Get("include_serialized_space") != "true" {
 		genieSpace.Etag = ""
+		genieSpace.SerializedSpace = ""
 	}
 
 	return Response{
@@ -149,7 +172,7 @@ func (s *FakeWorkspace) GenieSpaceUpdate(req Request) Response {
 	defer s.LockUnlock()()
 
 	spaceId := req.Vars["space_id"]
-	genieSpace, ok := s.GenieSpaces[spaceId]
+	space, ok := s.GenieSpaces[spaceId]
 	if !ok {
 		return Response{
 			StatusCode: 404,
@@ -159,6 +182,7 @@ func (s *FakeWorkspace) GenieSpaceUpdate(req Request) Response {
 		}
 	}
 
+	genieSpace := space.GenieSpace
 	var updateReq dashboards.GenieUpdateSpaceRequest
 	if err := json.Unmarshal(req.Body, &updateReq); err != nil {
 		return Response{
@@ -228,7 +252,8 @@ func (s *FakeWorkspace) GenieSpaceUpdate(req Request) Response {
 		genieSpace.Etag = strconv.Itoa(prevEtag + 1)
 	}
 
-	s.GenieSpaces[spaceId] = genieSpace
+	genieSpace.UpdateTime = sdktime.New(time.UnixMilli(req.nowMilli()))
+	space.GenieSpace = genieSpace
 
 	return Response{
 		Body: genieSpace,

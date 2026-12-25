@@ -1,0 +1,49 @@
+
+>>> [CLI] lakewatch get-builtin-parser-version "builtin-parsers/[UUID]/versions/1"
+{
+  "description": "Parse audit events.",
+  "name": "builtin-parsers/[UUID]/versions/1",
+  "parser_name": "audit",
+  "spec": "fields: [event_time, action]",
+  "tags": [
+    {
+      "key": "log_source",
+      "value": "audit"
+    }
+  ],
+  "version": 1
+}
+
+>>> [CLI] lakewatch get-builtin-parser-version "builtin-parsers/[UUID]/versions/latest"
+{
+  "description": "Include the event principal.",
+  "name": "builtin-parsers/[UUID]/versions/2",
+  "parser_name": "audit",
+  "spec": "fields: [event_time, action, principal]",
+  "tags": [
+    {
+      "key": "log_source",
+      "value": "audit"
+    }
+  ],
+  "version": 2
+}
+
+>>> musterr [CLI] lakewatch get-builtin-parser-version "builtin-parsers/[UUID]/versions/99"
+Error: builtin-parsers/[UUID]/versions/99 does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //lakewatch
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/builtin-parsers/[UUID]/versions/1"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/builtin-parsers/[UUID]/versions/latest"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/lakewatch/builtin-parsers/[UUID]/versions/99"
+}

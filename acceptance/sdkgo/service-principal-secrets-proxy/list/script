@@ -1,0 +1,9 @@
+$CLI service-principal-secrets-proxy create "$SP" > LOG.second
+rm -f "$OUT_REQUESTS"
+
+trace $CLI service-principal-secrets-proxy list "$SP"
+trace $CLI service-principal-secrets-proxy list "$SP" --page-size 1 -o json
+trace musterr $CLI service-principal-secrets-proxy list 1234
+
+title "Recorded requests"
+trace print_requests.py --get //credentials/secrets

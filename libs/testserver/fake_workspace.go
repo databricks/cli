@@ -3,7 +3,7 @@ package testserver
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/binary"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,10 +18,10 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"uuid"
 
 	"github.com/databricks/databricks-sdk-go/service/agentbricks"
 	"github.com/databricks/databricks-sdk-go/service/aifunctions"
+	"github.com/databricks/databricks-sdk-go/service/aisearch"
 	"github.com/databricks/databricks-sdk-go/service/billing"
 	"github.com/databricks/databricks-sdk-go/service/cleanrooms"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -31,6 +31,8 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/dataclassification"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/disasterrecovery"
+	"github.com/databricks/databricks-sdk-go/service/domains"
+	"github.com/databricks/databricks-sdk-go/service/environments"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
 	"github.com/databricks/databricks-sdk-go/service/networking"
 	"github.com/databricks/databricks-sdk-go/service/oauth2"
@@ -52,6 +54,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
 	"github.com/databricks/databricks-sdk-go/service/sharing"
 	"github.com/databricks/databricks-sdk-go/service/sql"
+	"github.com/databricks/databricks-sdk-go/service/tags"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/databricks/databricks-sdk-go/service/zeroops"
@@ -129,12 +132,6 @@ func nextTreenodeID() int64 {
 	return 4_000_000_000_000_000 + workspaceID.Add(1)
 }
 
-// IDs are prefixed with 7 and padded to avoid matching regex 1[78]\d{14}
-func nextID() int64 {
-	// offset enough so that it does not match UNIX_TIME_NANO regex
-	return nowNano() + 7000000000000000000
-}
-
 // nextID returns nanosecond timestamp but offset but strictly incremental
 // (saves last value, protects with mutex and ensures next value is at least last+1)
 func nowNano() int64 {
@@ -167,36 +164,18 @@ func nowMilli() int64 {
 
 // nowMilli is nowMilli for a handler that stamps a resource with the time of this request. A
 // request sent by a hook can shift it, so that a test gets e.g. a resource that was created 30
-// seconds ago without waiting for 30 seconds. Handlers that call the package-level nowMilli
+// seconds ago without waiting for 30 seconds. Handlers that call the workspace's nowMilli
 // ignore the shift.
 func (r Request) nowMilli() int64 {
-	if r.Context == nil {
+	// A test that calls a handler directly may pass a Request with no workspace or context.
+	if r.Workspace == nil {
 		return nowMilli()
 	}
+	if r.Context == nil {
+		return r.Workspace.nowMilli()
+	}
 	offset, _ := r.Context.Value(clockOffsetKey{}).(int64)
-	return nowMilli() + offset
-}
-
-// nextTimestamp returns a strictly-increasing RFC3339 timestamp with nanosecond
-// precision. The sub-second component keeps distinct events ordered even within the
-// same wall-clock second, which the dashboard publish lifecycle relies on to compare
-// a draft's update_time against a published revision's revision_create_time.
-func nextTimestamp() string {
-	return time.Unix(0, nowNano()).UTC().Format(time.RFC3339Nano)
-}
-
-func nextUUID() string {
-	var b [16]byte
-	binary.BigEndian.PutUint64(b[0:8], uint64(nextID()))
-	binary.BigEndian.PutUint64(b[8:16], uint64(nextID()))
-	return uuid.UUID(b).String()
-}
-
-func nextDashboardID() string {
-	var b [16]byte
-	binary.BigEndian.PutUint64(b[0:8], uint64(nextID()))
-	binary.BigEndian.PutUint64(b[8:16], uint64(nextID()))
-	return fmt.Sprintf("%032x", b)
+	return r.Workspace.nowMilli() + offset
 }
 
 type FileEntry struct {
@@ -249,6 +228,11 @@ type FakeWorkspace struct {
 	url                string
 	isServicePrincipal bool
 
+	// ids mints the workspace's ids and timestamps (see idSource).
+	ids idSource
+	// recorder, if set, records the requests the workspace handles (see Server.RecordWorkspaces).
+	recorder *recorder
+
 	// eventualConsistency simulates propagation delays (see EventualConsistencyTokenPrefix).
 	// For synced tables it makes deletion slow: a deleted table stays in DELETING and keeps
 	// being returned by GET, so the direct engine's post-delete poll (WaitAfterDelete) has a
@@ -259,6 +243,10 @@ type FakeWorkspace struct {
 	directories  map[string]workspace.ObjectInfo
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
+
+	// Agent Kit stores use full resource names. Entries and sessions use bare IDs.
+	memoryStores  map[string]*agentMemoryStore
+	sessionStores map[string]*agentSessionStore
 
 	// filesAPI is the Files API state other than files (see filesapi).
 	filesAPI filesapi.State
@@ -278,13 +266,30 @@ type FakeWorkspace struct {
 	sandboxFiles     map[string]*fakeSandboxFs
 	deletedSandboxes map[string]bool
 
+	softwareArtifacts map[string]fakeSoftwareArtifact
+	searchEndpoints   map[string]aisearch.Endpoint
+	searchIndexes     map[string]*fakeSearchIndex
+
 	// snapshots records immutable-snapshot content paths. Breaking the glass on a
 	// recorded path flips it dirty for good, as in the real API.
 	snapshots map[string]*snapshotRecord
 
+	appSpaces          map[string]apps.Space
+	spaceOperations    map[string]longRunningOperation
+	appTemplates       map[string]apps.CustomTemplate
+	deploymentFindings map[string][]apps.AppDeploymentScanFinding
+
+	baseEnvironments      map[string]environments.WorkspaceBaseEnvironment
+	environmentOperations map[string]longRunningOperation
+	environmentRequests   map[string]string
+	defaultEnvironment    environments.DefaultWorkspaceBaseEnvironment
+
 	// appCreateRejectedWhileDeleting names the DELETING apps that have rejected a create
 	// (see AppsUpsert).
 	appCreateRejectedWhileDeleting map[string]bool
+
+	Domains   map[string]domains.Domain
+	lakewatch lakewatchState
 
 	Jobs                  map[int64]jobs.Job
 	JobRuns               map[int64]jobs.Run
@@ -299,6 +304,8 @@ type FakeWorkspace struct {
 	Monitors              map[string]catalog.MonitorInfo
 	MonitorPendingReads   map[string]int
 	DataQualityMonitors   map[string]dataquality.Monitor
+	monitorRefreshes      map[string]map[int64]dataquality.Refresh
+	lastRefreshID         int64
 	Sandboxes             map[string]sandbox.Sandbox
 	Apps                  map[string]apps.App
 	Schemas               map[string]catalog.SchemaInfo
@@ -306,12 +313,19 @@ type FakeWorkspace struct {
 	Volumes               map[string]catalog.VolumeInfo
 	Dashboards            *EventualMap[string, *fakeDashboard]
 	PublishedDashboards   map[string]dashboards.PublishedDashboard
-	GenieSpaces           map[string]dashboards.GenieSpace
+	GenieSpaces           map[string]*fakeGenieSpace
 	GenieAgents           map[string]genieagents.GenieAgent
 	GenieAgentIDsInTrash  map[string]bool
 	ZeroOpsAgents         map[string]zeroops.ZeroOpsAgent
 	ZeroOpsNotifications  map[string]zeroops.ZeroOpsAgentNotificationSubscription
 	SqlWarehouses         map[string]sql.GetWarehouseResponse
+	sqlQueries            map[string]sql.Query
+	sqlAlerts             map[string]sql.Alert
+	queryVisualizations   map[string][]sql.Visualization
+	tagPolicies           map[string]tags.TagPolicy
+	ucMetadata            map[string]*securableMetadata
+	workspaceTags         map[string]tags.TagAssignment
+	principalSecrets      map[string]oauth2.SecretInfo
 	Alerts                map[string]sql.AlertV2
 	PurgedAlertIDs        map[string]bool
 	Experiments           map[string]ml.GetExperimentResponse
@@ -319,11 +333,13 @@ type FakeWorkspace struct {
 	issues                map[string]ml.Issue
 	loggedModels          map[string]*ml.LoggedModel
 	mlflowRuns            map[string]*mlflowRun
-	ModelRegistryModels   map[string]ml.Model
-	ModelRegistryModelIDs map[string]string // model name -> numeric ID
+	ModelRegistryModels   map[string]*registryModel
+	ModelRegistryWebhooks map[string]ml.RegistryWebhook
 	Clusters              map[string]compute.ClusterDetails
 	ClusterLibraries      map[string][]compute.Library // cluster id -> installed libraries
 	InstancePools         map[string]compute.GetInstancePool
+	ComputePolicies       map[string]compute.ComputePolicy
+	ServerlessComputes    []compute.ServerlessCompute
 	ClusterPolicies       map[string]compute.Policy
 	Catalogs              map[string]catalog.CatalogInfo
 	Connections           map[string]catalog.ConnectionInfo
@@ -364,11 +380,21 @@ type FakeWorkspace struct {
 	// MarketplaceAnalyticsDashboard is the provider analytics dashboard, nil until created.
 	MarketplaceAnalyticsDashboard *marketplace.ListProviderAnalyticsDashboardResponse
 
+	// KnowledgePages uses bare page IDs. Links use full resource names.
+	KnowledgePages map[string]*fakeKnowledgePage
+	// KnowledgeAssistants uses bare IDs. Examples and sources use full resource names.
+	KnowledgeAssistants map[string]*fakeKnowledgeAssistant
+	// SupervisorAgents uses bare IDs. Examples and tools use full resource names.
+	SupervisorAgents map[string]*fakeSupervisorAgent
+
 	// CustomLlms holds the custom LLMs of Agent Bricks, keyed by ID.
 	CustomLlms map[string]agentbricks.CustomLlm
 
 	// AiBatches holds the batches of AI Functions, keyed by name.
 	AiBatches map[string]aifunctions.Batch
+
+	CleanRooms     map[string]cleanrooms.CleanRoom
+	CleanRoomRules map[string][]cleanrooms.CleanRoomAutoApprovalRule
 
 	// CleanRoomAssets holds the revisions of each clean room asset, oldest first, keyed by
 	// clean room, asset type and asset name (see cleanRoomAssetKey). The last revision is the
@@ -411,6 +437,10 @@ type FakeWorkspace struct {
 	MaterializationSetCreates map[string]Response
 
 	FeatureSpecs map[string]ml.FeatureSpec
+
+	tokens         map[string]fakeToken
+	gitCredentials map[int64]gitCredentials
+	ipAccessLists  map[string]settings.IpAccessListInfo
 
 	SecretScopes map[string]workspace.SecretScope
 	Secrets      map[string]map[string]string // scope -> key -> value
@@ -466,6 +496,8 @@ type FakeWorkspace struct {
 	Repos map[string]workspace.RepoInfo
 
 	DatabaseInstances    map[string]database.DatabaseInstance
+	databaseRoles        map[string]map[string]database.DatabaseInstanceRole
+	DatabaseTables       map[string]database.DatabaseTable
 	DatabaseCatalogs     map[string]database.DatabaseCatalog
 	SyncedDatabaseTables map[string]database.SyncedDatabaseTable
 
@@ -648,6 +680,30 @@ func apiError(statusCode int, errorCode, message string) Response {
 	}
 }
 
+// namedResourceNotFound returns a 404 with the full resource name.
+func namedResourceNotFound(name string) Response {
+	return apiError(http.StatusNotFound, "NOT_FOUND", name+" does not exist")
+}
+
+// invalidParameter returns a 400 with the API's INVALID_PARAMETER_VALUE code.
+func invalidParameter(message string) Response {
+	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", message)
+}
+
+// getOrDeleteChild returns the named child or removes it on DELETE.
+// A missing child gets a 404. The caller must hold the workspace lock.
+func getOrDeleteChild[T any](req Request, children map[string]T, name string) Response {
+	item, ok := children[name]
+	if !ok {
+		return namedResourceNotFound(name)
+	}
+	if req.Method == http.MethodDelete {
+		delete(children, name)
+		return Response{}
+	}
+	return Response{Body: item}
+}
+
 // listChildren returns the items of a collection keyed by resource name whose name starts
 // with prefix, such as "accounts/abc/endpoints/", in name order.
 func listChildren[T any](collection map[string]T, prefix string) []T {
@@ -670,6 +726,24 @@ func pageByOffset[T any](req Request, items []T, pageSizeParam string) ([]T, str
 		pageSize = 1000
 	}
 	return pageAtOffset(req, items, pageSize)
+}
+
+// pageWithLimits uses defaultSize for a missing or zero page_size and caps it at
+// maxSize. Negative or non-numeric values get a 400 response.
+func pageWithLimits[T any](
+	req Request, items []T, defaultSize, maxSize int,
+) ([]T, string, *Response) {
+	query := req.URL.Query()
+	size, err := strconv.Atoi(query.Get("page_size"))
+	if size < 0 || (err != nil && query.Has("page_size")) {
+		resp := apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"Invalid page_size")
+		return nil, "", &resp
+	}
+	if size == 0 {
+		size = defaultSize
+	}
+	return pageFromToken(items, min(size, maxSize), query.Get("page_token"))
 }
 
 // pageAtOffset is pageByOffset with a page size that the caller picks.
@@ -749,13 +823,14 @@ func ucDoesNotExist(errorCode, securable, name string) Response {
 		fmt.Sprintf("%s '%s' does not exist.", securable, name))
 }
 
-func MapList[K comparable, T any](w *FakeWorkspace, collection map[K]T, responseFieldName string) Response {
+func MapList[K cmp.Ordered, T any](w *FakeWorkspace, collection map[K]T, responseFieldName string) Response {
 	defer w.LockUnlock()()
 
 	items := make([]T, 0, len(collection))
 
-	for _, value := range collection {
-		items = append(items, value)
+	// In key order, so that a replay answers a list exactly as the recording did.
+	for _, key := range slices.Sorted(maps.Keys(collection)) {
+		items = append(items, collection[key])
 	}
 
 	// Create a map with the provided field name containing the items
@@ -782,31 +857,51 @@ func MapDelete[K comparable, V any](w *FakeWorkspace, collection map[K]V, key K)
 }
 
 func NewFakeWorkspace(url, token string) *FakeWorkspace {
+	return newFakeWorkspace(url, token, wallIDs{})
+}
+
+func newFakeWorkspace(url, token string, ids idSource) *FakeWorkspace {
 	eventualConsistency := strings.HasPrefix(token, EventualConsistencyTokenPrefix)
-	return &FakeWorkspace{
+	s := &FakeWorkspace{
 		url:                 url,
+		ids:                 ids,
 		isServicePrincipal:  strings.HasPrefix(token, ServicePrincipalTokenPrefix),
 		eventualConsistency: eventualConsistency,
+		memoryStores:        make(map[string]*agentMemoryStore),
+		sessionStores:       make(map[string]*agentSessionStore),
+
+		appSpaces:          make(map[string]apps.Space),
+		spaceOperations:    make(map[string]longRunningOperation),
+		appTemplates:       make(map[string]apps.CustomTemplate),
+		deploymentFindings: make(map[string][]apps.AppDeploymentScanFinding),
+
+		baseEnvironments:      make(map[string]environments.WorkspaceBaseEnvironment),
+		environmentOperations: make(map[string]longRunningOperation),
+		environmentRequests:   make(map[string]string),
+		defaultEnvironment: environments.DefaultWorkspaceBaseEnvironment{
+			Name: "default-workspace-base-environment",
+		},
+
 		directories: map[string]workspace.ObjectInfo{
 			"/Workspace": {
 				ObjectType: "DIRECTORY",
 				Path:       "/Workspace",
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   ids.nextTreenodeID(),
 			},
 			"/Users": {
 				ObjectType: "DIRECTORY",
 				Path:       "/Users",
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   ids.nextTreenodeID(),
 			},
 			"/Users/" + TestUser.UserName: {
 				ObjectType: "DIRECTORY",
 				Path:       "/Users/" + TestUser.UserName,
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   ids.nextTreenodeID(),
 			},
 			"/Users/" + TestUserSP.UserName: {
 				ObjectType: "DIRECTORY",
 				Path:       "/Users/" + TestUserSP.UserName,
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   ids.nextTreenodeID(),
 			},
 			// The user home also exists under the /Workspace alias on real
 			// workspaces, so model it here too. Imports require the parent
@@ -814,23 +909,27 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 			"/Workspace/Users": {
 				ObjectType: "DIRECTORY",
 				Path:       "/Workspace/Users",
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   ids.nextTreenodeID(),
 			},
 			"/Workspace/Users/" + TestUser.UserName: {
 				ObjectType: "DIRECTORY",
 				Path:       "/Workspace/Users/" + TestUser.UserName,
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   ids.nextTreenodeID(),
 			},
 			"/Workspace/Users/" + TestUserSP.UserName: {
 				ObjectType: "DIRECTORY",
 				Path:       "/Workspace/Users/" + TestUserSP.UserName,
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   ids.nextTreenodeID(),
 			},
 		},
 		files:        make(map[string]FileEntry),
 		repoIdByPath: make(map[string]int64),
 		snapshots:    make(map[string]*snapshotRecord),
 		tableNames:   make(map[string]bool),
+
+		softwareArtifacts: newSoftwareArtifacts(),
+		searchEndpoints:   make(map[string]aisearch.Endpoint),
+		searchIndexes:     make(map[string]*fakeSearchIndex),
 
 		appCreateRejectedWhileDeleting: map[string]bool{},
 
@@ -848,6 +947,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Monitors:            map[string]catalog.MonitorInfo{},
 		MonitorPendingReads: map[string]int{},
 		DataQualityMonitors: map[string]dataquality.Monitor{},
+		monitorRefreshes:    map[string]map[int64]dataquality.Refresh{},
 		Sandboxes:           map[string]sandbox.Sandbox{},
 		Apps:                map[string]apps.App{},
 		Catalogs:            map[string]catalog.CatalogInfo{},
@@ -862,6 +962,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 				Region:      "us-west-2",
 			},
 		},
+		Domains:   map[string]domains.Domain{},
+		lakewatch: newLakewatchState(),
+
 		Tables:                map[string]catalog.TableInfo{},
 		Schemas:               map[string]catalog.SchemaInfo{},
 		RegisteredModels:      map[string]catalog.RegisteredModelInfo{},
@@ -884,9 +987,10 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Volumes:               map[string]catalog.VolumeInfo{},
 		Dashboards:            NewEventualMap[string, *fakeDashboard](eventualConsistency),
 		PublishedDashboards:   map[string]dashboards.PublishedDashboard{},
-		GenieSpaces:           map[string]dashboards.GenieSpace{},
+		GenieSpaces:           map[string]*fakeGenieSpace{},
 		GenieAgents:           map[string]genieagents.GenieAgent{},
 		GenieAgentIDsInTrash:  map[string]bool{},
+		ComputePolicies:       map[string]compute.ComputePolicy{},
 		ZeroOpsAgents:         map[string]zeroops.ZeroOpsAgent{},
 		ZeroOpsNotifications:  map[string]zeroops.ZeroOpsAgentNotificationSubscription{},
 
@@ -902,6 +1006,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		VectorSearchEndpoints:     map[string]vectorsearch.EndpointInfo{},
 		VectorSearchIndexes:       map[string]fakeVectorSearchIndex{},
 		Repos:                     map[string]workspace.RepoInfo{},
+		tokens:                    map[string]fakeToken{},
+		gitCredentials:            map[int64]gitCredentials{},
+		ipAccessLists:             map[string]settings.IpAccessListInfo{},
 		SecretScopes:              map[string]workspace.SecretScope{},
 		Secrets:                   map[string]map[string]string{},
 		Acls:                      map[string][]workspace.AclItem{},
@@ -922,6 +1029,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		RestrictedSharingGroups:   map[string]bool{},
 		CustomAppIntegrations:     map[string]oauth2.GetCustomAppIntegrationOutput{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
+		databaseRoles:             map[string]map[string]database.DatabaseInstanceRole{},
+		DatabaseTables:            map[string]database.DatabaseTable{},
 		DatabaseCatalogs:          map[string]database.DatabaseCatalog{},
 		SyncedDatabaseTables:      map[string]database.SyncedDatabaseTable{},
 		PostgresProjects:          map[string]postgres.Project{},
@@ -945,12 +1054,24 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		DmsDeployments:            map[string]*DmsDeployment{},
 		DmsDeploymentNodes:        map[string]string{},
 		GitWebhookTriggers:        map[string]*fakeWebhookTrigger{},
+		sqlQueries:                map[string]sql.Query{},
+		sqlAlerts:                 map[string]sql.Alert{},
+		queryVisualizations:       map[string][]sql.Visualization{},
+		tagPolicies:               map[string]tags.TagPolicy{},
+		ucMetadata:                map[string]*securableMetadata{},
+		workspaceTags:             map[string]tags.TagAssignment{},
+		principalSecrets:          map[string]oauth2.SecretInfo{},
 		Alerts:                    map[string]sql.AlertV2{},
 		PurgedAlertIDs:            map[string]bool{},
 		DefaultWarehouseOverrides: map[string]sql.DefaultWarehouseOverride{},
 		MarketplaceListings:       map[string]marketplace.Listing{},
+		KnowledgePages:            map[string]*fakeKnowledgePage{},
+		KnowledgeAssistants:       map[string]*fakeKnowledgeAssistant{},
+		SupervisorAgents:          map[string]*fakeSupervisorAgent{},
 		CustomLlms:                map[string]agentbricks.CustomLlm{},
 		AiBatches:                 map[string]aifunctions.Batch{},
+		CleanRooms:                map[string]cleanrooms.CleanRoom{},
+		CleanRoomRules:            map[string][]cleanrooms.CleanRoomAutoApprovalRule{},
 		CleanRoomAssets:           map[string][]cleanrooms.CleanRoomAsset{},
 		ComputeMigrations:         map[string]computemigrations.Migration{},
 		DeletedComputeMigrations:  map[string]computemigrations.Migration{},
@@ -960,8 +1081,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		issues:                    map[string]ml.Issue{},
 		loggedModels:              map[string]*ml.LoggedModel{},
 		mlflowRuns:                map[string]*mlflowRun{},
-		ModelRegistryModels:       map[string]ml.Model{},
-		ModelRegistryModelIDs:     map[string]string{},
+		ModelRegistryModels:       map[string]*registryModel{},
+		ModelRegistryWebhooks:     map[string]ml.RegistryWebhook{},
 		Clusters: map[string]compute.ClusterDetails{
 			// A running dedicated single-user cluster: the shape `ssh connect --cluster`
 			// requires (ValidateClusterAccess rejects anything else), matching the cloud
@@ -994,6 +1115,24 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		RecipientFederationPolicies:        map[string]sharing.FederationPolicy{},
 		clusterPendingEnforcements:         map[string]pendingClusterEnforcement{},
 	}
+	// Interactive computes are provisioned outside the policy API.
+	s.ServerlessComputes = []compute.ServerlessCompute{
+		{
+			ServerlessComputeId: s.nextUUID(),
+			Name:                "Default",
+			IsDefault:           true,
+			CanUse:              true,
+			CreateTime:          nowTime(s),
+		},
+		{
+			ServerlessComputeId: s.nextUUID(),
+			Name:                "Analytics",
+			CanUse:              true,
+			CanManage:           true,
+			CreateTime:          nowTime(s),
+		},
+	}
+	return s
 }
 
 func (s *FakeWorkspace) CurrentUser() iam.User {
@@ -1002,6 +1141,12 @@ func (s *FakeWorkspace) CurrentUser() iam.User {
 	} else {
 		return TestUser
 	}
+}
+
+func (s *FakeWorkspace) currentUserID() int64 {
+	// Both test identities have a decimal ID.
+	id, _ := strconv.ParseInt(s.CurrentUser().Id, 10, 64)
+	return id
 }
 
 // gitInfoBlock is the git_info block get-status adds for return_git_info=true.
@@ -1274,7 +1419,7 @@ func (s *FakeWorkspace) WorkspaceMkdirs(request workspace.Mkdirs) {
 			s.directories[dir] = workspace.ObjectInfo{
 				ObjectType: "DIRECTORY",
 				Path:       dir,
-				ObjectId:   nextTreenodeID(),
+				ObjectId:   s.nextTreenodeID(),
 			}
 		}
 	}
@@ -1817,8 +1962,8 @@ func (s *FakeWorkspace) storeNotebook(requestPath, notebookPath string, body []b
 // first write (kept on overwrite) and modified_at of this one. The caller must hold
 // the lock.
 func (s *FakeWorkspace) writtenObjectInfo(info workspace.ObjectInfo) workspace.ObjectInfo {
-	now := nowMilli()
-	info.ObjectId = nextTreenodeID()
+	now := s.nowMilli()
+	info.ObjectId = s.nextTreenodeID()
 	info.CreatedAt = now
 	if existing, ok := s.files[info.Path]; ok && existing.Info.CreatedAt != 0 {
 		info.CreatedAt = existing.Info.CreatedAt

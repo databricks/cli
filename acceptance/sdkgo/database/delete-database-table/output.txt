@@ -1,0 +1,19 @@
+
+>>> [CLI] database delete-database-table main.public.orders
+
+=== Delete the same resource again
+
+>>> musterr [CLI] database delete-database-table main.public.orders
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "DELETE",
+  "path": "/api/2.0/database/tables/main.public.orders"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/database/tables/main.public.orders"
+}

@@ -1,0 +1,3 @@
+# The test server moves the table to its next state on each read, so a read repeated after
+# the server answered sees a later state than the output pins.
+FaultSkip = ["GET /api/2.0/online-tables/* *-after"]
