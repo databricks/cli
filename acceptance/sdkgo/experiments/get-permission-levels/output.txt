@@ -1,0 +1,11 @@
+
+>>> musterr [CLI] experiments get-permission-levels "[ID]"
+Error: the test server doesn't model the permission levels of experiments
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions/experiments
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/experiments/[ID]/permissionLevels"
+}
