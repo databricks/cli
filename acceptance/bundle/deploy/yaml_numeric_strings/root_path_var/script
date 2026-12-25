@@ -6,7 +6,7 @@ update_file.py databricks.yml 'default: "2.1"' 'default: 2.10'
 
 title "on a fresh checkout the unquoted number would move the deployed bundle"
 rm -rf .databricks
-musterr trace $CLI bundle plan
+trace musterr $CLI bundle plan
 
 title "quoted as earlier versions read it, the bundle stays where it is deployed"
 update_file.py databricks.yml 'default: 2.10' 'default: "2.1"'

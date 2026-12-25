@@ -5,7 +5,7 @@ trace $CLI schemas list main -o json | jq -r '.[].name' | grep 7
 update_file.py databricks.yml 'name: "7"' 'name: 007'
 
 title "the prefix is added after loading, and the unquoted number would still rename the schema"
-musterr trace $CLI bundle plan
+trace musterr $CLI bundle plan
 
 title "quoted as earlier versions read it, the schema stays as it is"
 update_file.py databricks.yml 'name: 007' 'name: "7"'

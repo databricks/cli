@@ -8,12 +8,12 @@ Created jobs.my_job
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | gron.py | grep 'workspace.root_path'
 json.workspace.root_path = "/Workspace/Users/[USERNAME]/.bundle/2024.1/default";
 
 === the unquoted number would move the deployed bundle, so deploy fails
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Error: this bundle is deployed at a workspace path that unquoted numbers no longer lead to
   in databricks.yml:2:9
 
@@ -27,7 +27,7 @@ To keep using the existing deployment, quote each number as earlier versions rea
 
 === bundle sync reads no state and checks the path too
 
->>> [CLI] bundle sync
+>>> musterr [CLI] bundle sync
 Error: this bundle is deployed at a workspace path that unquoted numbers no longer lead to
   in databricks.yml:2:9
 
@@ -41,7 +41,7 @@ To keep using the existing deployment, quote each number as earlier versions rea
 
 === a fresh checkout fails too, instead of deploying a second copy
 
->>> [CLI] bundle plan
+>>> musterr [CLI] bundle plan
 Error: this bundle is deployed at a workspace path that unquoted numbers no longer lead to
   in databricks.yml:2:9
 
@@ -74,6 +74,6 @@ Created jobs.my_job
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list "/Workspace/Users/[USERNAME]/.bundle" -o json | jq -c '.[] | .path'
 "/Workspace/Users/[USERNAME]/.bundle/2024.1"
 "/Workspace/Users/[USERNAME]/.bundle/2025.10"

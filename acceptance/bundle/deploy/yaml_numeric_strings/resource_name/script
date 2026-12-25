@@ -5,8 +5,8 @@ trace $CLI secrets put-secret 7 my-key --string-value my-secret-value
 update_file.py databricks.yml 'name: "7"' 'name: 007'
 
 title "the unquoted number would recreate the deployed scope, so plan and deploy fail"
-musterr trace $CLI bundle plan
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle plan
+trace musterr $CLI bundle deploy
 trace $CLI secrets list-scopes -o json | jq -r '.[].name'
 trace $CLI secrets get-secret 7 my-key | jq -r .value
 
@@ -15,6 +15,6 @@ update_file.py databricks.yml 'name: 007' 'name: "7"'
 trace $CLI bundle plan
 
 title "a new scope named by an unquoted number is created as written"
-update_file.py databricks.yml '#NEW_SCOPE#' ''
+printf '    new_scope:\n      name: 008\n' >> databricks.yml
 trace $CLI bundle deploy
 trace $CLI secrets list-scopes -o json | jq -r '.[].name' | sort
