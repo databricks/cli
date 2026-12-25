@@ -198,7 +198,6 @@ func (r *ResourceJobRun) DoCreate(ctx context.Context, config *JobRunState) (str
 	if err != nil {
 		return "", nil, err
 	}
-	config.ResultState = ""
 	return strconv.FormatInt(wait.RunId, 10), nil, nil
 }
 

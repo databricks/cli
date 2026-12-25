@@ -38,12 +38,6 @@ Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
     "reason": "immutable",
     "old": "[UUID][1]",
     "new": "[UUID][2]"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
@@ -91,14 +85,7 @@ Resources:
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
-{
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
-  }
-}
+null
 
 === bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-bundle-deploy/default/files...

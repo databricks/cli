@@ -391,8 +391,9 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 
 // RecordState saves the resource's state at its ID without a backend call, for a state-only update
 // (see PlanEntry.StateOnly). Two cases, which differ in what they keep:
-//   - An adoption of a resource that already matches the config, or a saved state that lacks an
-//     internal ID or holds a stale one (see staleInternalID). newState, the config-derived state,
+//   - An adoption of a resource that already matches the config, a saved state that lacks an
+//     internal ID or holds a stale one (see staleInternalID), or a backend that already has a
+//     change the saved state lacks (ReasonRemoteAlreadySet). newState, the config-derived state,
 //     is saved and the ID is recorded from the remote state.
 //   - Only the recorded depends_on edges changed. The saved state is kept, since it can hold fields
 //     the config does not, such as a dashboard's etag, and only the edges are saved. A planned
@@ -418,7 +419,7 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 	// An edge-only update must keep the saved ID used to find moved resources.
 	var planRemote any
 	// An adoption has no owned state to keep, only at most a pending observation.
-	if stale || planEntry.Import {
+	if stale || planEntry.Import || planEntry.Changes.HasReason(deployplan.ReasonRemoteAlreadySet) {
 		state = newState
 		planRemote = planEntry.RemoteState
 	}

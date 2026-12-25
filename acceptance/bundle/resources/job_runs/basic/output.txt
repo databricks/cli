@@ -78,10 +78,10 @@ Resources:
   }
 }
 
-=== the triggered run id is stored in state, without result_state
+=== the triggered run id and its result_state are stored in state
 
 >>> read_state.py job_runs my_run id result_state
-job_runs my_run id='[MY_RUN_ID]' result_state=None
+job_runs my_run id='[MY_RUN_ID]' result_state='SUCCESS'
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
