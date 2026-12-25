@@ -337,3 +337,22 @@ func TestRecoverEtagWriteRejectsInvalidRemoteBeforeMatching(t *testing.T) {
 		})
 	}
 }
+
+func TestRecordRemoteEtag(t *testing.T) {
+	remote := &resources.GenieSpaceConfig{Etag: "remote"}
+
+	state := &resources.GenieSpaceConfig{}
+	require.NoError(t, RecordRemoteEtag(state, remote))
+	assert.Equal(t, "remote", state.Etag)
+
+	// A state that already has an etag keeps it: the resource set it from its own write.
+	state = &resources.GenieSpaceConfig{Etag: "own"}
+	require.NoError(t, RecordRemoteEtag(state, remote))
+	assert.Equal(t, "own", state.Etag)
+
+	// No remote, or a state type without an etag field: nothing to record.
+	state = &resources.GenieSpaceConfig{}
+	require.NoError(t, RecordRemoteEtag(state, nil))
+	assert.Empty(t, state.Etag)
+	require.NoError(t, RecordRemoteEtag(&CatalogState{}, remote))
+}

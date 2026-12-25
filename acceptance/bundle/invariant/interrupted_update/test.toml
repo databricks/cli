@@ -7,15 +7,6 @@ FaultInjection = false
 # A rule excludes a subtest when its config is one of the rule's INPUT_CONFIG values and its name,
 # <node>/<step>/<before|after>, matches one of its SUBTEST patterns.
 
-# Engine bug: a genie space keeps the backend's etag in its state. After an update that applied but
-# was not recorded, the next deploy records the state from the config, which has no etag, so the
-# plan after it still sees the remote's etag as a change. These rules go once a state-only update
-# keeps the remote's etag.
-EnvMatrixExclude.bug_etag_lost_after_update_genie_spaces = [
-  "INPUT_CONFIG=genie_space.yml.tmpl",
-  "SUBTEST=genie_spaces.*/genie-spaces/after",
-]
-
 
 # Engine bug: the deploy stopped in the wait after an update (WaitAfterUpdate). The engine saved
 # the state before that wait, so the next deploy plans skip and never waits for the update to

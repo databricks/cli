@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"time"
 
 	"github.com/databricks/cli/libs/httptransport"
@@ -27,6 +28,27 @@ func RemoteEtag(remoteState any) (string, error) {
 		return "", errors.New("remote state etag is missing or empty")
 	}
 	return etag, nil
+}
+
+// RecordRemoteEtag sets the etag of state, a state derived from the config, from remoteState. Such a
+// state has no etag, so without the remote's the next plan would see the resource as changed. It does
+// nothing for a state type without an etag field, or a state that already has one.
+func RecordRemoteEtag(state, remoteState any) error {
+	if remoteState == nil || structaccess.ValidateByString(reflect.TypeOf(state), "etag") != nil {
+		return nil
+	}
+	current, err := structaccess.GetByString(state, "etag")
+	if err != nil {
+		return err
+	}
+	if current != nil && current != "" {
+		return nil
+	}
+	etag, err := RemoteEtag(remoteState)
+	if err != nil {
+		return err
+	}
+	return structaccess.SetByString(state, "etag", etag)
 }
 
 // etagRecoveryTimeout bounds the reads of one recovery as a whole, since the SDK

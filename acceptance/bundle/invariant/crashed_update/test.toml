@@ -7,12 +7,3 @@ EnvMatrix.DMS = [""]
 
 # SUBTEST is <node>/<event>, the event before the crash. Each rule names the configs it fails in, so
 # it skips no cut that passes.
-
-# Engine bug: a genie space keeps the backend's etag in its state. After an update that applied but
-# was not recorded, the next deploy records the state from the config, which has no etag, so the
-# plan after it still sees the remote's etag as a change. These rules go once a state-only update
-# keeps the remote's etag.
-EnvMatrixExclude.bug_etag_lost_after_update_genie_spaces = [
-  "INPUT_CONFIG=genie_space.yml.tmpl",
-  "SUBTEST=genie_spaces.*/write-genie-spaces",
-]

@@ -422,6 +422,9 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 	if stale || planEntry.Import || planEntry.Changes.HasReason(deployplan.ReasonRemoteAlreadySet) {
 		state = newState
 		planRemote = planEntry.RemoteState
+		if err := dresources.RecordRemoteEtag(state, planRemote); err != nil {
+			return fmt.Errorf("recording etag id=%s: %w", id, err)
+		}
 	}
 
 	err = d.saveState(ctx, db, id, state, d.DependsOn, planRemote)
