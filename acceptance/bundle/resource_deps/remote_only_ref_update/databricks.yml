@@ -17,6 +17,21 @@ resources:
       name: changed-ref
       description: schema updated at ${resources.schemas.referent.updated_at}
 
+    # Backend-set fields of a pipeline and a schema that their updates keep.
+    pipeline_creator_ref:
+      name: pipeline-creator-ref
+      description: pipeline created by ${resources.pipelines.in_place.creator_user_name}
+
+    schema_creator_ref:
+      name: schema-creator-ref
+      description: schema ${resources.schemas.referent.schema_id} created by ${resources.schemas.referent.created_by}
+
+    # A number the deploy lowers: a plan file stores it as a JSON number, and the saved plan
+    # must lower it like a fresh one.
+    run_id_ref:
+      name: run-id-ref
+      timeout_seconds: ${resources.job_runs.run_as_ref.run_id}
+
     my_job:
       name: my-job
       tasks:
@@ -25,11 +40,25 @@ resources:
             notebook_path: /Workspace/test
 
   job_runs:
-    # job_parameters recreate the run: the made-up change must not run the job again.
+    # job_parameters recreate the run: an unchanged reference must not run the job again.
     params_ref:
       job_id: ${resources.jobs.my_job.id}
       job_parameters:
         p: ${resources.jobs.other.creator_user_name}
+
+    # run_as_user_name changes when run_as does, so it is unknown at plan time while other
+    # is updated: the plan shows a recreate that the deploy lowers, without running the job.
+    run_as_ref:
+      job_id: ${resources.jobs.my_job.id}
+      job_parameters:
+        p: ${resources.jobs.other.run_as_user_name}
+
+    # Watches run_as_ref's id: the deploy lowers run_as_ref, so this run keeps its id too.
+    chained:
+      job_id: ${resources.jobs.my_job.id}
+      lifecycle:
+        triggers:
+          - on_value_change: ${resources.job_runs.run_as_ref.id}
 
   schemas:
     referent:
@@ -38,8 +67,12 @@ resources:
       comment: first
 
   pipelines:
-    # storage is immutable: the made-up change plans a recreate, and the real name change
-    # left over is an update.
+    # storage is immutable and run_as_user_name unknown at plan time: the plan shows a
+    # recreate, which the deploy lowers to the update the name change needs.
     recreate_to_update:
       name: pipeline-first
-      storage: /tmp/${resources.jobs.other.creator_user_name}
+      storage: /tmp/${resources.jobs.other.run_as_user_name}
+
+    # Renamed in place: its creator_user_name is kept.
+    in_place:
+      name: in-place-first

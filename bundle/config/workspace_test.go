@@ -370,7 +370,6 @@ func TestWorkspaceClientUsesHealthCheckedTransport(t *testing.T) {
 	assert.Same(t, httptransport.HealthChecked(true), unwrapTransport(t, client.Config.HTTPTransport))
 }
 
-// unwrapTransport returns the transport under httptransport.RetryReads.
 // unwrapTransport returns the transport under the CLI's wrappers (httptransport.RetryReads and
 // httptransport.ResourceKeyHeaders).
 func unwrapTransport(t *testing.T, rt http.RoundTripper) http.RoundTripper {
