@@ -20,8 +20,8 @@ $CLI environments create-workspace-base-environment team-cpu \
 $CLI environments create-workspace-base-environment team-gpu \
     --workspace-base-environment-id gpu-env-id --base-environment-type GPU \
     --filepath "$ENV_YAML" > LOG.gpu
-$CLI environments create-workspace-base-environment "AI v6" \
-    --workspace-base-environment-id databricks_ai_v6 --base-environment-type GPU \
+$CLI environments create-workspace-base-environment system-gpu \
+    --workspace-base-environment-id system-gpu-env-id --base-environment-type GPU \
     --filepath "$ENV_YAML" > LOG.system
 # Drop the setup requests so the checks below only see what ssh connect sent.
 print_requests.py //api >/dev/null
@@ -47,7 +47,7 @@ title "An unknown display name"
 trace musterr $CLI ssh connect --name base-env-unknown --base-environment=no-such-env --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true
 
 title "A system resource ID without --accelerator"
-trace musterr $CLI ssh connect --name base-env-system-id --base-environment=workspace-base-environments/databricks_ai_v6 --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true
+trace musterr $CLI ssh connect --name base-env-system-id --base-environment=workspace-base-environments/system-gpu-env-id --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true
 
 title "An unknown resource ID"
 trace musterr $CLI ssh connect --name base-env-unknown-id --base-environment=workspace-base-environments/no-such-id --releases-dir=$CLI_RELEASES_DIR --known-hosts-dir=known-hosts -- true

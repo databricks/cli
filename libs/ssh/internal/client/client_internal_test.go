@@ -299,12 +299,12 @@ func TestResolveBaseEnvironment(t *testing.T) {
 	t.Run("system resource ID found only in listing", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
 		listReturns(m, []environments.WorkspaceBaseEnvironment{
-			{DisplayName: "AI v6", Name: "workspace-base-environments/databricks_ai_v6", BaseEnvironmentType: environments.BaseEnvironmentTypeGpu},
+			{DisplayName: "system-gpu", Name: "workspace-base-environments/dbe_system_gpu", BaseEnvironmentType: environments.BaseEnvironmentTypeGpu},
 		})
 
-		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/databricks_ai_v6", "GPU_1xA10")
+		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_system_gpu", "GPU_1xA10")
 		require.NoError(t, err)
-		assert.Equal(t, "workspace-base-environments/databricks_ai_v6", got)
+		assert.Equal(t, "workspace-base-environments/dbe_system_gpu", got)
 	})
 
 	t.Run("resource ID not found", func(t *testing.T) {
