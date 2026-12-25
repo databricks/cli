@@ -21,7 +21,16 @@ EnvMatrixExclude.bug_stale_state_after_update_genie_spaces = [
 ]
 EnvMatrixExclude.bug_stale_state_after_update_jobs = [
   "INPUT_CONFIG=job.yml.tmpl",
+  "INPUT_CONFIG=job_extra_permission.yml.tmpl",
   "SUBTEST=jobs.*/write-jobs-reset",
+]
+EnvMatrixExclude.bug_stale_state_after_update_job_permissions = [
+  "INPUT_CONFIG=job_extra_permission.yml.tmpl",
+  "SUBTEST=jobs.*.permissions/write-permissions-jobs",
+]
+EnvMatrixExclude.bug_stale_state_after_update_model_serving_endpoints = [
+  "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
+  "SUBTEST=model_serving_endpoints.*/write-serving-endpoints-tags",
 ]
 EnvMatrixExclude.bug_stale_state_after_update_pipelines = [
   "INPUT_CONFIG=pipeline.yml.tmpl",
