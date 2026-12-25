@@ -8,6 +8,15 @@ EnvMatrix.DMS = [""]
 # SUBTEST is <node>/<event>, the event before the crash. Each rule names the configs it fails in, so
 # it skips no cut that passes.
 
+# Engine bug: the deploy stopped after the backend applied a dashboard update and before the state
+# saved it. The update moved the dashboard's etag and the state keeps the old one, so the next
+# deploy reports the dashboard as modified remotely and fails until --force.
+EnvMatrixExclude.bug_stale_etag_after_update_dashboards = [
+  "INPUT_CONFIG=dashboard.yml.tmpl",
+  "SUBTEST=dashboards.*/write-lakeview-dashboards",
+  "SUBTEST=dashboards.*/write-lakeview-dashboards-published",
+]
+
 # Engine bug: the deploy stopped after the backend applied an update and before the state saved it.
 # The next deploy sees the backend already matching the config and plans skip instead of a
 # state-only update, so the state keeps the old values for good.

@@ -8,6 +8,7 @@ resources:
       # CANNOT_REMOVE: display_name is required; removing it fails validation ("dashboard display_name is required").
       display_name: test-dashboard-$UNIQUE_NAME
       file_path: ./dashboard.lvdash.json
+      embed_credentials: true # CAN_REMOVE
       permissions:
         - level: CAN_READ
           group_name: users
