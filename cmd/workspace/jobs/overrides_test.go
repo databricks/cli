@@ -61,9 +61,63 @@ func TestExpandJob(t *testing.T) {
 	assert.Equal(t, []jobsv2.JobEnvironment{
 		{EnvironmentKey: new("first")}, {EnvironmentKey: new("second")},
 	}, job.Settings.Environments)
+	assert.Equal(t, new(false), job.HasMore)
 
 	job.JobId = new(int64(2))
+	job.HasMore = new(true)
 	assert.ErrorContains(t, expandJob(t.Context(), client, job), "without settings")
 	job.Settings = nil
 	assert.ErrorContains(t, expandJob(t.Context(), client, job), "job_id and settings")
+}
+
+// The default test server does not paginate runs/get.
+func TestExpandRun(t *testing.T) {
+	server := testserver.New(t)
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(req testserver.Request) any {
+		query := req.URL.Query()
+		assert.Equal(t, "42", query.Get("run_id"))
+		key := "first"
+		id := int64(1)
+		var next *string
+		if token := query.Get("page_token"); token == "" {
+			next = new("second")
+		} else {
+			assert.Equal(t, "second", token)
+			key = token
+			id = 2
+		}
+		return jobsv2.GetRunResponse{
+			NextPageToken: next,
+			Tasks:         []jobsv2.RunTask{{TaskKey: &key}},
+			JobClusters:   []jobsv2.JobCluster{{JobClusterKey: &key}},
+			JobParameters: []jobsv2.Run_JobLevelParameters{{Name: &key}},
+			RepairHistory: []jobsv2.Repair{{Id: &id}},
+		}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:  server.URL,
+		Token: "test-token",
+	})
+	require.NoError(t, err)
+	client, err := sdkgo.NewClient(t.Context(), w.Config, jobsv2.NewClient)
+	require.NoError(t, err)
+
+	run := &jobsv2.BaseRun{RunId: new(int64(42)), HasMore: new(true)}
+	require.NoError(t, expandRun(t.Context(), client, run))
+	assert.Equal(t, []jobsv2.RunTask{
+		{TaskKey: new("first")}, {TaskKey: new("second")},
+	}, run.Tasks)
+	assert.Equal(t, []jobsv2.JobCluster{
+		{JobClusterKey: new("first")}, {JobClusterKey: new("second")},
+	}, run.JobClusters)
+	assert.Equal(t, []jobsv2.Run_JobLevelParameters{
+		{Name: new("first")}, {Name: new("second")},
+	}, run.JobParameters)
+	assert.Equal(t, []jobsv2.Repair{
+		{Id: new(int64(1))}, {Id: new(int64(2))},
+	}, run.RepairHistory)
+	assert.Equal(t, new(false), run.HasMore)
+
+	run = &jobsv2.BaseRun{HasMore: new(true)}
+	assert.ErrorContains(t, expandRun(t.Context(), client, run), "without run_id")
 }

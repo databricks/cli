@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 
-	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	jobsv2 "github.com/databricks/sdk-go/jobs/v2"
 	"github.com/spf13/cobra"
@@ -19,56 +18,45 @@ func listOverride(listCmd *cobra.Command, listReq *jobs.ListJobsRequest) {
 	{{end}}`)
 }
 
-func listModularOverride(listCmd *cobra.Command, req *jobsv2.ListJobsRequest) {
+func listModularOverride(listCmd *cobra.Command, _ *jobsv2.ListJobsRequest) {
 	listCmd.Annotations["template"] = cmdio.Heredoc(`
 	{{range .}}{{green "%d" (value .JobId)}}	{{value .Settings.Name}}
 	{{end}}`)
+}
 
-	// ListJobsIter pages through jobs, but only the classic SDK also pages
-	// through each expanded job's settings.
-	run := listCmd.RunE
-	listCmd.RunE = func(cmd *cobra.Command, args []string) error {
-		if req.ExpandTasks == nil || !*req.ExpandTasks {
-			return run(cmd, args)
-		}
-		limit, err := cmd.Flags().GetInt("limit")
-		if err != nil {
-			return err
-		}
-		if limit < 0 {
-			return fmt.Errorf("--limit must be a non-negative integer, got %d", limit)
-		}
-		ctx := cmd.Context()
-		w := cmdctx.WorkspaceClient(ctx)
-		client, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
-		if err != nil {
-			return err
-		}
-
-		items := client.ListJobsIter(sdkgo.WithPaginationUserAgent(ctx), *req)
-		expanded := func(yield func(*jobsv2.BaseJob, error) bool) {
-			count := 0
-			for job, err := range items {
-				// RenderSeq looks ahead one item. Avoid fetching its settings.
-				if limit > 0 && count == limit {
-					return
-				}
-				if err == nil && job.HasMore != nil && *job.HasMore {
-					err = expandJob(ctx, client, job)
-				}
-				if !yield(job, err) || err != nil {
-					return
-				}
-				count++
+// The SDK iterators page through jobs or runs but leave each item's arrays
+// on the first page. Expand after filtering and before rendering the item.
+func withExpandedTasks[T any](
+	ctx context.Context,
+	client *jobsv2.Client,
+	items iter.Seq2[*T, error],
+	limit int,
+	expand func(context.Context, *jobsv2.Client, *T) error,
+) iter.Seq2[*T, error] {
+	return func(yield func(*T, error) bool) {
+		count := 0
+		for item, err := range items {
+			// RenderSeq looks ahead one item. Avoid fetching its details.
+			if limit > 0 && count == limit {
+				return
 			}
+			if err == nil {
+				err = expand(ctx, client, item)
+			}
+			if !yield(item, err) || err != nil {
+				return
+			}
+			count++
 		}
-		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), expanded)
 	}
 }
 
 // Like the classic Jobs.List, keep the list metadata but replace the four
 // paged arrays with the complete ones from jobs/get, starting at page one.
 func expandJob(ctx context.Context, client *jobsv2.Client, job *jobsv2.BaseJob) error {
+	if job.HasMore == nil || !*job.HasMore {
+		return nil
+	}
 	if job.JobId == nil || job.Settings == nil {
 		return errors.New("cannot expand a job without job_id and settings")
 	}
@@ -97,6 +85,39 @@ func expandJob(ctx context.Context, client *jobsv2.Client, job *jobsv2.BaseJob) 
 	job.Settings.Parameters = all.Parameters
 	job.Settings.Environments = all.Environments
 	job.HasMore = new(false)
+	return nil
+}
+
+// Like the classic Jobs.ListRuns, replace only the four arrays from runs/get.
+// Its first page overlaps the list response, so start with empty arrays.
+func expandRun(ctx context.Context, client *jobsv2.Client, run *jobsv2.BaseRun) error {
+	if run.HasMore == nil || !*run.HasMore {
+		return nil
+	}
+	if run.RunId == nil {
+		return errors.New("cannot expand a run without run_id")
+	}
+	req := jobsv2.GetRunRequest{RunId: run.RunId}
+	var all jobsv2.BaseRun
+	for {
+		page, err := client.GetRun(ctx, req)
+		if err != nil {
+			return err
+		}
+		all.Tasks = append(all.Tasks, page.Tasks...)
+		all.JobClusters = append(all.JobClusters, page.JobClusters...)
+		all.JobParameters = append(all.JobParameters, page.JobParameters...)
+		all.RepairHistory = append(all.RepairHistory, page.RepairHistory...)
+		req.PageToken = page.NextPageToken
+		if req.PageToken == nil || *req.PageToken == "" {
+			break
+		}
+	}
+	run.Tasks = all.Tasks
+	run.JobClusters = all.JobClusters
+	run.JobParameters = all.JobParameters
+	run.RepairHistory = all.RepairHistory
+	run.HasMore = new(false)
 	return nil
 }
 
