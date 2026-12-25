@@ -1,5 +1,5 @@
 
->>> [CLI] __complete bundle deploy --target "" 2>&1 | sed '/^Stack Trace:/,$d' || true
+>>> musterr [CLI] __complete bundle deploy --target "" 2>&1 | sed '/^Stack Trace:/,$d'
 The Databricks CLI unexpectedly had a fatal error.
 Please report this issue to Databricks in the form of a GitHub issue at:
 https://github.com/databricks/cli
@@ -9,7 +9,7 @@ CLI Version: [CLI_VERSION]
 Panic Payload: internal error: must call InitContext() first
 
 
->>> [CLI] __complete bundle generate dashboard --resource "" 2>&1 | sed '/^Stack Trace:/,$d' || true
+>>> musterr [CLI] __complete bundle deploy --environment "" 2>&1 | sed '/^Stack Trace:/,$d'
 The Databricks CLI unexpectedly had a fatal error.
 Please report this issue to Databricks in the form of a GitHub issue at:
 https://github.com/databricks/cli
@@ -19,7 +19,27 @@ CLI Version: [CLI_VERSION]
 Panic Payload: internal error: must call InitContext() first
 
 
->>> [CLI] __complete bundle generate genie-space --resource "" 2>&1 | sed '/^Stack Trace:/,$d' || true
+>>> musterr [CLI] __complete jobs list --target "" 2>&1 | sed '/^Stack Trace:/,$d'
+The Databricks CLI unexpectedly had a fatal error.
+Please report this issue to Databricks in the form of a GitHub issue at:
+https://github.com/databricks/cli
+
+CLI Version: [CLI_VERSION]
+
+Panic Payload: internal error: must call InitContext() first
+
+
+>>> musterr [CLI] __complete bundle generate dashboard --resource "" 2>&1 | sed '/^Stack Trace:/,$d'
+The Databricks CLI unexpectedly had a fatal error.
+Please report this issue to Databricks in the form of a GitHub issue at:
+https://github.com/databricks/cli
+
+CLI Version: [CLI_VERSION]
+
+Panic Payload: internal error: must call InitContext() first
+
+
+>>> musterr [CLI] __complete bundle generate genie-space --resource "" 2>&1 | sed '/^Stack Trace:/,$d'
 The Databricks CLI unexpectedly had a fatal error.
 Please report this issue to Databricks in the form of a GitHub issue at:
 https://github.com/databricks/cli
