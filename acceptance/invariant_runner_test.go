@@ -922,7 +922,8 @@ func copyDir(src, dst string) error {
 		}
 		switch {
 		case d.IsDir():
-			return os.MkdirAll(target, info.Mode().Perm())
+			// Not the source's mode: a read-only dir couldn't take its files.
+			return os.MkdirAll(target, 0o755)
 		case d.Type()&fs.ModeSymlink != 0:
 			link, err := os.Readlink(path)
 			if err != nil {
@@ -986,12 +987,16 @@ type walPathMapper struct {
 	from, to string
 }
 
+// path maps by prefix, keeping the separators of path: the CLI may name the WAL with slashes
+// (filepath.ToSlash) on Windows, and the recorded WAL is keyed as it named it.
 func (m walPathMapper) path(path string) string {
-	rel, err := filepath.Rel(m.from, path)
-	if err != nil || !filepath.IsLocal(rel) {
-		return path
+	for _, p := range [][2]string{{m.from, m.to}, {filepath.ToSlash(m.from), filepath.ToSlash(m.to)}} {
+		rest, ok := strings.CutPrefix(path, p[0])
+		if ok && (rest == "" || rest[0] == '/' || rest[0] == filepath.Separator) {
+			return p[1] + rest
+		}
 	}
-	return filepath.Join(m.to, rel)
+	return path
 }
 
 func (m walPathMapper) Exists(path string) (bool, error) { return m.WALStore.Exists(m.path(path)) }
@@ -1062,4 +1067,15 @@ func TestRunCLIPlansBeforeDeploy(t *testing.T) {
 			assert.Equal(t, tc.wantCalls, string(calls))
 		})
 	}
+}
+
+func TestWALPathMapper(t *testing.T) {
+	from := filepath.Join("tmp", "copy", "bundle")
+	to := filepath.Join("tmp", "origin", "bundle")
+	m := walPathMapper{from: from, to: to}
+	assert.Equal(t, filepath.Join(to, ".databricks", "wal"), m.path(filepath.Join(from, ".databricks", "wal")))
+	assert.Equal(t, filepath.ToSlash(to)+"/.databricks/wal", m.path(filepath.ToSlash(from)+"/.databricks/wal"))
+	assert.Equal(t, to, m.path(from))
+	// A sibling that only shares the prefix is not inside the copy.
+	assert.Equal(t, from+"-other/wal", m.path(from+"-other/wal"))
 }
