@@ -477,6 +477,12 @@ func (r *invariantRunner) runVariantOnce(
 			// that records requests. The proxy authenticates upstream, so the CLI's token is unused.
 			proxy = testproxy.New(t, &sdkconfig.Config{})
 			sdkCfg = &sdkconfig.Config{Host: proxy.URL, Token: "dapi-testproxy", ConfigFile: sdkCfg.ConfigFile}
+			// The workspace's own credentials in the environment would be a second auth method.
+			for _, attr := range sdkconfig.ConfigAttributes {
+				for _, name := range attr.EnvVars {
+					delete(variantEnv, name)
+				}
+			}
 		}
 		maps.Copy(variantEnv, auth.Env(sdkCfg))
 		if sdkCfg.ConfigFile != "" {
