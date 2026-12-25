@@ -126,6 +126,31 @@ func TestCreateFailsOnIDOtherThanProgressID(t *testing.T) {
 	assert.Equal(t, "reported-id", db.GetResourceID(d.ResourceKey))
 }
 
+// emptyProgressIDResource is a fake resource whose create reports progress without an id.
+type emptyProgressIDResource struct{ progressIDResource }
+
+func (*emptyProgressIDResource) New(client *databricks.WorkspaceClient) any {
+	return &emptyProgressIDResource{}
+}
+
+func (*emptyProgressIDResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
+	dresources.Progress(ctx, "", newState, "finishing it")
+	return "new-id", nil, nil
+}
+
+func TestCreateFailsOnProgressWithoutID(t *testing.T) {
+	adapter, err := dresources.NewAdapter((*emptyProgressIDResource)(nil), "fake", nil)
+	require.NoError(t, err)
+	db := newEmptyIDDeploymentState(t)
+	defer finalizeEmptyIDState(t, db)
+	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter}
+
+	err = d.Create(t.Context(), db, &emptyIDState{Name: "foo"})
+	require.EqualError(t, err, `internal error: progress of "finishing it" reported without an id`)
+	// The create itself succeeded, so the resource is still recorded before the deploy fails.
+	assert.Equal(t, "new-id", db.GetResourceID(d.ResourceKey))
+}
+
 // slowWaitResource is a fake resource whose WaitAfterCreate completes at once without a
 // deadline and otherwise outlasts it, standing in for a wait longer than the max wait.
 type slowWaitResource struct{}
