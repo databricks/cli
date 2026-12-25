@@ -1,0 +1,1 @@
+* With `DATABRICKS_CLI_GO_SDK=modular`, send empty required query fields when loading names for functions, volumes, and provider exchange filters and when running `access-control check-policy`, as the classic SDK does. ([#9374](https://github.com/databricks/cli/pull/9374))

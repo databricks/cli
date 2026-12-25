@@ -9,12 +9,14 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/internal/clijson"
 	"github.com/databricks/cli/libs/sdkgo"
+	"github.com/databricks/databricks-sdk-go"
 )
 
 // This file joins each cli_v1 method to the method of the modular Go SDK
@@ -190,8 +192,8 @@ type ModularPlan struct {
 
 	// Flags and Args are the request fields that the flags and the positional arguments
 	// set; an Unscannable argument sets nothing. Required is the required scalar and
-	// message fields that the request sends as their zero value or an empty message when
-	// nothing sets them, as the classic SDK sends them.
+	// message fields that the classic SDK sends even when nothing sets them. A required
+	// query message precedes its required children.
 	Flags    []FlagPlan
 	Args     []FieldPlan
 	Required []FieldPlan
@@ -200,9 +202,6 @@ type ModularPlan struct {
 	// prompt lists names; each is nil for a command without one.
 	List   *ListPlan
 	Prompt *PromptPlan
-
-	// The classic SDK sends this field even when zero to request server-sized pages.
-	MaxResults *FieldPlan
 
 	// Wait is how a command that waits for a state polls its object, or nil.
 	Wait *WaitPlan
@@ -266,8 +265,7 @@ type FieldPlan struct {
 	// the request.
 	InBody bool
 
-	// Parents are the message fields, from the request or the body down, that lead to
-	// the field of a path parameter that sdk-go nests in a message.
+	// Parents lead from the request or its body to a nested path or query field.
 	Parents []*sdkgo.Field
 
 	// Climod is the field in climod's schema of the message that holds it.
@@ -359,8 +357,8 @@ type PromptPlan struct {
 	Method *climodMethod
 	List   ListPlan
 
-	// Defaults are the query fields a prompt sends for lists with pagination.max_results.
-	Defaults []FieldPlan
+	// Required is the list method's Required plan. A prompt has no list arguments.
+	Required []FieldPlan
 
 	// Name is the string field of an item that the prompt shows, and ID the string or
 	// int64 field whose text it returns.
@@ -645,9 +643,6 @@ func (p *modularPlanner) planCall(
 			return nil, reason
 		}
 		plan.Flags = append(plan.Flags, flag)
-		if pg := m.Pagination; pg != nil && pg.MaxResults == f.Field && flag.Climod.Pointer {
-			plan.MaxResults = &flag.FieldPlan
-		}
 	}
 
 	// The classic command skips an argument of the request body with --json, also behind
@@ -679,7 +674,7 @@ func (p *modularPlanner) planCall(
 	}
 
 	for _, f := range m.AllFields {
-		if !f.Required || f.IsPath || f.IsQuery {
+		if !f.Required || f.IsPath {
 			continue
 		}
 		// AllFields lists the request body field itself, which Body holds.
@@ -690,16 +685,15 @@ func (p *modularPlanner) planCall(
 		if reason != "" {
 			return nil, reason
 		}
-		if !fp.Climod.Pointer || fp.Climod.OneofVariant != "" {
-			continue
+		var message reflect.Type
+		if f.IsQuery && isMessage(fp.Climod) {
+			message = classicQueryMessage(s, m, f)
+			if message == nil {
+				return nil, classicOnlyf("cannot read the classic query tags of %s", f.Name)
+			}
 		}
-		switch {
-		case isScalar(fp.Climod):
-			fp.GoType = goType(fp.Climod)
-			plan.Required = append(plan.Required, fp)
-		case isMessage(fp.Climod):
-			fp.GoType = fp.Climod.Ref
-			plan.Required = append(plan.Required, fp)
+		if reason := p.addRequired(plan, fp, message); reason != "" {
+			return nil, reason
 		}
 	}
 
@@ -743,6 +737,81 @@ func (p *modularPlanner) planCall(
 	}
 	plan.Wait = wait
 	return plan, ""
+}
+
+// cli.json records which top-level fields are required, but only the classic SDK's
+// url tags distinguish required children of a query message from optional ones.
+// Read them at generation time from the request the legacy constructor passes.
+func classicQueryMessage(s *ServiceJSON, m *MethodJSON, f *FieldJSON) reflect.Type {
+	client := reflect.TypeFor[databricks.WorkspaceClient]()
+	if s.IsAccounts {
+		client = reflect.TypeFor[databricks.AccountClient]()
+	}
+	service, ok := client.FieldByName(s.TrimPrefix("account").PascalName)
+	if !ok {
+		return nil
+	}
+	method, ok := service.Type.MethodByName(m.PascalName())
+	if !ok || method.Type.NumIn() != 2 || method.Type.In(1).Kind() != reflect.Struct {
+		return nil
+	}
+	field, ok := method.Type.In(1).FieldByName(f.PascalName())
+	if !ok || field.Type.Kind() != reflect.Struct {
+		return nil
+	}
+	return field.Type
+}
+
+// addRequired plans a query message before its required children so their parent
+// exists. Body messages keep their own fields unset (KD-14).
+func (p *modularPlanner) addRequired(
+	plan *ModularPlan, fp FieldPlan, message reflect.Type,
+) classicOnly {
+	f := fp.Climod
+	if f.OneofVariant != "" {
+		return ""
+	}
+	switch {
+	case fp.Field.IsQuery && f.Type == sdkgo.JSONTypeString && f.Enum != "":
+		// sdk-go omits empty value enums. The transport supplies them instead.
+		fp.GoType = f.Enum
+	case !f.Pointer:
+		return ""
+	case isScalar(f):
+		fp.GoType = goType(f)
+	case isMessage(f):
+		fp.GoType = f.Ref
+	default:
+		return ""
+	}
+	plan.Required = append(plan.Required, fp)
+	if message == nil || message.Kind() != reflect.Struct {
+		return ""
+	}
+	for child := range message.Fields() {
+		name, options, _ := strings.Cut(child.Tag.Get("url"), ",")
+		if name == "" || name == "-" ||
+			slices.Contains(strings.Split(options, ","), "omitempty") {
+			continue
+		}
+		mf := p.field(f.Ref, name)
+		if mf == nil {
+			return classicOnlyf("required query field %s isn't in sdk-go's %s", name, f.Ref)
+		}
+		nested := FieldPlan{
+			Field: &FieldJSON{
+				Name:     fp.Field.Name + "." + name,
+				Required: true,
+				IsQuery:  true,
+			},
+			Parents: append(slices.Clip(fp.Parents), f),
+			Climod:  mf,
+		}
+		if reason := p.addRequired(plan, nested, child.Type); reason != "" {
+			return reason
+		}
+	}
+	return ""
 }
 
 // planWait returns how command m of the classic package pkg polls the object of its wait
@@ -1189,7 +1258,7 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	if i < 0 {
 		return nil, classicOnlyf("the %s prompt's list method isn't in cli.json", mapName)
 	}
-	// The prompt calls the list method without the list command's arguments or flags.
+	// The prompt starts with no list arguments, so it needs the same required fields.
 	call, reason := p.planCall(s, s.Methods[i])
 	if reason != "" {
 		return nil, classicOnlyf("the %s prompt's list method: %s", mapName, reason)
@@ -1213,19 +1282,13 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	if stop != "" {
 		return nil, classicOnlyf("the %s prompt's id %s", mapName, stop)
 	}
-	prompt := &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}
-	// Match the full classic query for lists with pagination.max_results, including
-	// empty required arguments such as catalog_name and schema_name. Other prompts
-	// keep omitting unset query fields (KD-41).
-	if call.MaxResults != nil {
-		prompt.Defaults = append(prompt.Defaults, *call.MaxResults)
-		for _, arg := range call.Args {
-			if arg.Field.IsQuery && arg.Climod.Pointer {
-				prompt.Defaults = append(prompt.Defaults, arg)
-			}
-		}
-	}
-	return prompt, ""
+	return &PromptPlan{
+		Method:   call.Method,
+		List:     *list,
+		Required: call.Required,
+		Name:     name,
+		ID:       id,
+	}, ""
 }
 
 // promptPath returns the fields that the JSON names of path name from a message of

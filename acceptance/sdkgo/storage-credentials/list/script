@@ -1,6 +1,0 @@
-trace $CLI storage-credentials list -o json
-trace $CLI storage-credentials list --max-results 0 > LOG.zero
-trace $CLI storage-credentials list --max-results 5 > LOG.five
-
-title "Recorded requests"
-trace print_requests.py --get //unity-catalog/storage-credentials

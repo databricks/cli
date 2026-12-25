@@ -444,7 +444,10 @@ func newDeleteModular() *cobra.Command {
 			sp.Update("No NAME argument specified. Loading names for Volumes drop-down.")
 			list := func(ctx context.Context) iter.Seq2[*volumes.VolumeInfo, error] {
 				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListVolumesIter(ctx, volumes.ListVolumesRequest{})
+				var listReq volumes.ListVolumesRequest
+				listReq.CatalogName = new(string)
+				listReq.SchemaName = new(string)
+				return c.ListVolumesIter(ctx, listReq)
 			}
 			name := func(item *volumes.VolumeInfo) *string { return item.Name }
 			id := func(item *volumes.VolumeInfo) *string { return item.VolumeId }
@@ -795,7 +798,10 @@ func newReadModular() *cobra.Command {
 			sp.Update("No NAME argument specified. Loading names for Volumes drop-down.")
 			list := func(ctx context.Context) iter.Seq2[*volumes.VolumeInfo, error] {
 				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListVolumesIter(ctx, volumes.ListVolumesRequest{})
+				var listReq volumes.ListVolumesRequest
+				listReq.CatalogName = new(string)
+				listReq.SchemaName = new(string)
+				return c.ListVolumesIter(ctx, listReq)
 			}
 			name := func(item *volumes.VolumeInfo) *string { return item.Name }
 			id := func(item *volumes.VolumeInfo) *string { return item.VolumeId }
@@ -999,7 +1005,10 @@ func newUpdateModular() *cobra.Command {
 			sp.Update("No NAME argument specified. Loading names for Volumes drop-down.")
 			list := func(ctx context.Context) iter.Seq2[*volumes.VolumeInfo, error] {
 				ctx = sdkgo.WithPaginationUserAgent(ctx)
-				return c.ListVolumesIter(ctx, volumes.ListVolumesRequest{})
+				var listReq volumes.ListVolumesRequest
+				listReq.CatalogName = new(string)
+				listReq.SchemaName = new(string)
+				return c.ListVolumesIter(ctx, listReq)
 			}
 			name := func(item *volumes.VolumeInfo) *string { return item.Name }
 			id := func(item *volumes.VolumeInfo) *string { return item.VolumeId }

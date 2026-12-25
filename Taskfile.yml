@@ -933,6 +933,8 @@ tasks:
       - .codegen/cli.json
       - .codegen/climod/.codegen/cli.json
       - .gitattributes.manual
+      # The pinned classic SDK supplies URL tags for nested query fields.
+      - go.mod
       # The coverage file reads the override hooks that hand-written files next to
       # the generated ones register.
       - cmd/workspace/**/*.go

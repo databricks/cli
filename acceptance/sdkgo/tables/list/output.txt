@@ -9,7 +9,7 @@ Full Name           Table Type
 main.default.trips  EXTERNAL
 main.default.zones  EXTERNAL
 
->>> [CLI] tables list main default --max-results 0 -o json
+>>> [CLI] tables list main default -o json
 [
   {
     "catalog_name": "main",
@@ -44,8 +44,6 @@ main.default.zones  EXTERNAL
     "updated_by": "[USERNAME]"
   }
 ]
-
->>> [CLI] tables list main default --max-results 5
 
 === Recorded requests
 
@@ -86,15 +84,6 @@ main.default.zones  EXTERNAL
   "q": {
     "catalog_name": "main",
     "max_results": "0",
-    "schema_name": "default"
-  }
-}
-{
-  "method": "GET",
-  "path": "/api/2.1/unity-catalog/tables",
-  "q": {
-    "catalog_name": "main",
-    "max_results": "5",
     "schema_name": "default"
   }
 }

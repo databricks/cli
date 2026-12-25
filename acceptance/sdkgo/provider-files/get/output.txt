@@ -24,3 +24,21 @@
   "method": "GET",
   "path": "/api/2.0/marketplace-provider/files/[UUID][0]"
 }
+
+=== Without an ID, get and delete list files with an empty file parent
+
+>>> musterr [CLI] provider-files get
+Error: failed to load names for Provider Files drop-down. Please manually specify required arguments. Original error: file_parent is required
+
+>>> musterr [CLI] provider-files delete
+Error: failed to load names for Provider Files drop-down. Please manually specify required arguments. Original error: file_parent is required
+
+>>> print_requests.py --get //marketplace-provider/files
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/files"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/files"
+}

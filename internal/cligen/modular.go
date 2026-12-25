@@ -206,8 +206,8 @@ type ModularFieldJSON struct {
 	// sets gets empty.
 	Message bool
 
-	// Parents are the messages that hold the field of a nested path parameter through a
-	// pointer, outermost first, which the command allocates when they are nil.
+	// Parents are the pointer messages that hold a nested path or query field,
+	// outermost first.
 	Parents []ModularParentJSON
 }
 
@@ -263,6 +263,9 @@ type ModularPromptJSON struct {
 	// an item that the prompt shows, such as "Settings.Name".
 	Request string
 	Name    string
+
+	// Required sets the fields of the prompt's otherwise empty list request.
+	Required []ModularFieldJSON
 
 	// NameValue and IDValue read the name and the id of an item named item, and IDType
 	// is the id's Go type, "string" or "int64".
@@ -351,8 +354,7 @@ func newModularJSON(
 			mod.JSONTarget = mod.Body
 		}
 	}
-	field := func(fp FieldPlan) ModularFieldJSON {
-		holder := mod.Req
+	field := func(fp FieldPlan, holder string) ModularFieldJSON {
 		if fp.InBody {
 			holder = mod.Body
 		}
@@ -389,7 +391,7 @@ func newModularJSON(
 	}
 	for _, f := range plan.Flags {
 		flag := ModularFlagJSON{
-			ModularFieldJSON: field(f.FieldPlan),
+			ModularFieldJSON: field(f.FieldPlan, mod.Req),
 			Name:             f.Name,
 			EnumType:         f.EnumType,
 			EnumValues:       f.EnumValues,
@@ -413,10 +415,15 @@ func newModularJSON(
 		mod.Flags = append(mod.Flags, flag)
 	}
 	for _, a := range plan.Args {
-		mod.Args = append(mod.Args, field(a))
+		mod.Args = append(mod.Args, field(a, mod.Req))
 	}
 	for _, r := range plan.Required {
-		mod.Required = append(mod.Required, field(r))
+		// Query arguments always set their fields, even with --json. The name
+		// prompt has no arguments, so it still needs the full list below.
+		if r.Field.IsQuery && slices.ContainsFunc(plan.Args, r.sameField) {
+			continue
+		}
+		mod.Required = append(mod.Required, field(r, mod.Req))
 	}
 	if plan.List != nil {
 		mod.List = listJSON(cm, *plan.List, imports)
@@ -429,6 +436,9 @@ func newModularJSON(
 			NameValue:       readValue("item", pr.Name),
 			IDValue:         readValue("item", pr.ID),
 			IDType:          goType(pr.ID[len(pr.ID)-1]),
+		}
+		for _, r := range pr.Required {
+			mod.Prompt.Required = append(mod.Prompt.Required, field(r, "listReq"))
 		}
 	}
 	if w := plan.Wait; w != nil {
