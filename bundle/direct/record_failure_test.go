@@ -218,7 +218,7 @@ func TestRecordFailureAdoptionProvenance(test *testing.T) {
 			db := &dstate.DeploymentState{}
 			path := filepath.Join(test.TempDir(), "resources.json")
 			db.OpenWithData(path, data)
-			require.NoError(test, db.UpgradeToWrite())
+			require.NoError(test, db.UpgradeToWrite(ctx))
 			db.InitializeOperationBuffer(ctx, "deployment", 2, 1)
 			var recorded bundledeployments.UpdateOperationRequest
 			var recordErr error
