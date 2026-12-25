@@ -27,19 +27,21 @@ import (
 //
 // One reference deploy runs in a recorded workspace with the WAL in memory. With
 // DATABRICKS_BUNDLE_ENGINE_PARALLELISM=1 it does things in the same order in every run, except for
-// concurrent file uploads. Its timeline is its writes (requests other than GET and HEAD) and its
-// WAL changes (the WAL's creation, each appended line, and its removal in Finalize), in order.
+// concurrent file uploads. Its timeline is its writes (requests other than GET and HEAD), its WAL
+// changes (the WAL's creation, each appended line, its removal in Finalize) and the changes of
+// .databricks between them, such as Finalize saving the new state before it removes the WAL.
 //
 // For each cut between two events, a subtest rebuilds what the dead process left, on a new fake
 // server: the recording replayed up to the cut, reads included; the WAL lines written so far; and
-// .databricks as it was at the cut. Finalize saves the new state before it removes the WAL, so the
-// last cut before the removal has both. The subtest deploys with --force-lock (the dead process
-// still holds the lock) and compares the end with the reference (assertSameEnd).
+// .databricks as it was right after the event before the cut. So the cut after the last WAL line
+// recovers the whole WAL into the old state, and the cut after the state save finds a stale WAL.
+// The subtest deploys with --force-lock (the dead process still holds the lock) and compares the
+// end with the reference (assertSameEnd).
 //
 // A subtest is named <node>/<event> after the event before its cut: jobs.foo/write-jobs-create
 // (stepName of the request) or jobs.foo/wal-1 (the node's first WAL line). Events of no node (the
-// lock, file sync, state uploads, the WAL's creation, header and removal) are deploy/<event>, and
-// the first cut is deploy/start. EnvMatrixExclude names subtests as SUBTEST=<pattern>.
+// lock, file sync, state uploads, the WAL's creation, header and removal, the changes of
+// .databricks as local-files-N) are deploy/<event>, and the first cut is deploy/start. EnvMatrixExclude names subtests as SUBTEST=<pattern>.
 func CrashedCreate(v Variant) {
 	t := v.T()
 	if !v.InProcess() {
@@ -96,17 +98,20 @@ func runAfterCrash(v Variant, rec testserver.Recording, c crashCut, reference *e
 type timeline struct {
 	recording testserver.Recording
 	events    []timelineEvent
-	// endFiles are the local files after the deploy.
-	endFiles map[string][]byte
+	// startFiles and endFiles are the local files before and after the deploy.
+	startFiles map[string][]byte
+	endFiles   map[string][]byte
 }
 
 type timelineEvent struct {
 	name string
 	// requests is how many requests the workspace had handled when the event happened.
 	requests int
-	// wal is the WAL change of a WAL event, nil for a write.
+	// wal is the WAL change of a WAL event, nil for the others.
 	wal *walChange
-	// files are the local files just before the event.
+	// localFiles marks a change of the local files.
+	localFiles bool
+	// files are the local files right after the event. Only a localFiles event changes them.
 	files map[string][]byte
 }
 
@@ -131,10 +136,10 @@ type crashCut struct {
 // cuts returns a cut before every event and one after the last.
 func (tl *timeline) cuts() []crashCut {
 	wal := map[string][]byte{}
-	name := "deploy/start"
+	name, files := "deploy/start", tl.startFiles
 	var cuts []crashCut
 	for _, e := range tl.events {
-		cuts = append(cuts, crashCut{name: name, requests: e.requests, wal: maps.Clone(wal), files: e.files})
+		cuts = append(cuts, crashCut{name: name, requests: e.requests, wal: maps.Clone(wal), files: files})
 		switch {
 		case e.wal == nil:
 		case e.wal.remove:
@@ -142,9 +147,9 @@ func (tl *timeline) cuts() []crashCut {
 		default:
 			wal[e.wal.path] = append(wal[e.wal.path], e.wal.data...)
 		}
-		name = e.name
+		name, files = e.name, e.files
 	}
-	return append(cuts, crashCut{name: name, requests: len(tl.recording.Requests), wal: wal, files: tl.endFiles})
+	return append(cuts, crashCut{name: name, requests: len(tl.recording.Requests), wal: wal, files: files})
 }
 
 // recordTimeline runs the reference deploy in ws and returns its timeline.
@@ -156,11 +161,12 @@ func recordTimeline(v Variant, ws *testserver.FakeWorkspace) *timeline {
 	faults := v.RequestFaults()
 	faults.SetInterceptor(r)
 	start := len(ws.Recording().Requests)
+	startFiles := snapshotLocalFiles(v)
 	v.MustCLI("bundle", "deploy", "--auto-approve")
 	faults.SetInterceptor(nil)
 	v.SetWALStore(store)
 
-	tl := &timeline{recording: ws.Recording(), endFiles: snapshotLocalFiles(v)}
+	tl := &timeline{recording: ws.Recording(), startFiles: startFiles, endFiles: snapshotLocalFiles(v)}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var writes []timelineEvent
@@ -178,23 +184,46 @@ func recordTimeline(v Variant, ws *testserver.FakeWorkspace) *timeline {
 	}
 	// A WAL change made when the workspace had handled n requests comes before the write that
 	// was the workspace's request n.
-	tl.events = append(r.walEvents, writes...)
-	slices.SortStableFunc(tl.events, func(a, b timelineEvent) int { return a.requests - b.requests })
+	events := append(r.walEvents, writes...)
+	slices.SortStableFunc(events, func(a, b timelineEvent) int { return a.requests - b.requests })
+	// Each event's snapshot is taken just before it and the event changes no local files, so two
+	// snapshots that differ mark a change of the local files between their events.
+	files := startFiles
+	for _, e := range events {
+		if !sameFiles(files, e.files) {
+			tl.events = append(tl.events, timelineEvent{requests: e.requests, localFiles: true, files: e.files})
+		}
+		tl.events = append(tl.events, e)
+		files = e.files
+	}
+	if !sameFiles(files, tl.endFiles) {
+		tl.events = append(tl.events, timelineEvent{requests: len(tl.recording.Requests), localFiles: true, files: tl.endFiles})
+	}
 	tl.nameEvents(pathNormalizer(v.UniqueName()))
 	return tl
+}
+
+func sameFiles(a, b map[string][]byte) bool {
+	return maps.EqualFunc(a, b, bytes.Equal)
 }
 
 func (tl *timeline) nameEvents(normalize func(string) string) {
 	names := map[string]map[string]bool{}
 	walLines := map[string]int{}
+	localChanges := 0
 	for i := range tl.events {
 		e := &tl.events[i]
 		var node, event string
+		method := "wal"
 		switch {
+		case e.localFiles:
+			localChanges++
+			node, event, method = "deploy", fmt.Sprintf("local-files-%d", localChanges), "files"
 		case e.wal == nil:
 			req := tl.recording.Requests[e.requests]
 			node = nodeName(req.Resource)
 			event = writeName(req.Path, normalize)
+			method = req.Method
 		case e.wal.remove:
 			node, event = "deploy", "wal-remove"
 		case len(e.wal.data) == 0:
@@ -212,10 +241,6 @@ func (tl *timeline) nameEvents(normalize func(string) string) {
 		}
 		if names[node] == nil {
 			names[node] = map[string]bool{}
-		}
-		method := "wal"
-		if e.wal == nil {
-			method = tl.recording.Requests[e.requests].Method
 		}
 		e.name = node + "/" + uniqueStepName(names[node], event, method)
 	}

@@ -92,7 +92,7 @@ type Variant interface {
 	// server: not on cloud, no -clipath or -useversion.
 	InProcess() bool
 	// RecordNewWorkspace points the commands that follow at a new deterministic, recorded
-	// workspace on a new in-memory fake server (testserver.Server.RecordWorkspaces).
+	// workspace on a new in-memory fake server (testserver.Server.Replay of nothing).
 	RecordNewWorkspace() *testserver.FakeWorkspace
 	// UseReplayedWorkspace points the commands that follow at a new in-memory fake server with the
 	// first k requests of rec replayed (testserver.Server.Replay).
