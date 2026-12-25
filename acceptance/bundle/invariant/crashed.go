@@ -43,6 +43,25 @@ import (
 // lock, file sync, state uploads, the WAL's creation, header and removal, the changes of
 // .databricks as local-files-N) are deploy/<event>, and the first cut is deploy/start. EnvMatrixExclude names subtests as SUBTEST=<pattern>.
 func CrashedCreate(v Variant) {
+	runCrashed(v, nil)
+}
+
+// CrashedUpdate is CrashedCreate for a second deploy that drops the fields tagged "# CAN_REMOVE"
+// (StripCanRemoveFields). Configs that tag none skip. The second deploy must plan an update: a plan
+// of only skips would leave no update to crash, and a recreate isn't one.
+func CrashedUpdate(v Variant) {
+	if !strings.Contains(readConfig(v), "# CAN_REMOVE") {
+		v.T().Skip("the config tags no field # CAN_REMOVE")
+	}
+	runCrashed(v, func(v Variant) {
+		StripCanRemoveFields(v)
+		VerifyUpdate(v)
+	})
+}
+
+// runCrashed crashes the first deploy, or with second set, deploys the config, calls second to change
+// it and crashes the deploy of the changed config, whose cuts all replay the whole first deploy.
+func runCrashed(v Variant, second func(v Variant)) {
 	t := v.T()
 	if !v.InProcess() {
 		t.Skip("the crashed suites need the in-process CLI: its WAL and fake servers are in memory")
@@ -53,9 +72,13 @@ func CrashedCreate(v Variant) {
 	ws := v.RecordNewWorkspace()
 	clearBundleDir(v)
 	v.RenderConfig()
+	reference := newEnd()
+	if second != nil {
+		deployAndNote(v, reference)
+		second(v)
+	}
 	timeline := recordTimeline(v, ws)
 
-	reference := newEnd()
 	reference.noteIDs(v)
 	VerifyNoDrift(v)
 	reference.capture(v)
@@ -337,9 +360,9 @@ func (s *recordingWALStore) Remove(path string) error {
 	return s.WALStore.Remove(path)
 }
 
-// WriteFile is how WAL recovery replaces a corrupted WAL; a deploy from nothing has none to recover.
+// WriteFile is how WAL recovery replaces a corrupted WAL; the recorded deploy starts with no WAL.
 func (s *recordingWALStore) WriteFile(path string, _ []byte) error {
-	return fmt.Errorf("the crashed_create suite does not expect the deploy to replace %s", path)
+	return fmt.Errorf("the crashed suites don't expect the deploy to replace %s", path)
 }
 
 type recordingWALWriter struct {
@@ -351,6 +374,16 @@ type recordingWALWriter struct {
 func (w *recordingWALWriter) Write(p []byte) (int, error) {
 	w.recorder.noteWAL(walChange{path: w.path, data: slices.Clone(p)})
 	return w.WriteCloser.Write(p)
+}
+
+func configPath(v Variant) string {
+	return filepath.Join(v.TmpDir(), "databricks.yml")
+}
+
+func readConfig(v Variant) string {
+	raw, err := os.ReadFile(configPath(v))
+	require.NoError(v.T(), err)
+	return string(raw)
 }
 
 func localFilesDir(v Variant) string {
