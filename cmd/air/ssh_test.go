@@ -190,7 +190,7 @@ func TestRunEndedError(t *testing.T) {
 }
 
 func TestSubmitRunSendsInteractive(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 	server.Handle("POST", "/api/2.2/jobs/runs/submit", func(req testserver.Request) any {
 		var body map[string]any
@@ -217,7 +217,7 @@ func TestSubmitRunSendsInteractive(t *testing.T) {
 }
 
 func TestCancelSessionRun(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 	var canceled int64
 	server.Handle("POST", "/api/2.2/jobs/runs/cancel", func(req testserver.Request) any {
@@ -484,7 +484,7 @@ func TestRunAliveCheckEndsTheWaitOnAnErrorThatWontFixItself(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := testserver.New(t)
+			server := newAirTestServer(t)
 			t.Cleanup(server.Close)
 			server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
 				return testserver.Response{StatusCode: tc.status, Body: map[string]string{"error_code": tc.code, "message": "no"}}
@@ -500,7 +500,7 @@ func TestRunAliveCheckEndsTheWaitOnAnErrorThatWontFixItself(t *testing.T) {
 
 func TestRunAliveCheckKeepsWaitingOnAnErrorThatMayPass(t *testing.T) {
 	// A failed status read during a long wait for compute says nothing about the run.
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
 		return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
@@ -517,7 +517,7 @@ func TestRunAliveCheckKeepsWaitingOnAnErrorThatMayPass(t *testing.T) {
 func TestRunAliveCheckEndsTheWaitWithTheBackendMessageWhenTheRunEnds(t *testing.T) {
 	// A run that ends before a session connects fails the wait with the backend's termination
 	// message. The client wraps that error as not connected, since no session started.
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
 		return jobs.Run{
@@ -1023,7 +1023,7 @@ func TestRunStillUp(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := testserver.New(t)
+			server := newAirTestServer(t)
 			t.Cleanup(server.Close)
 			server.Handle("GET", "/api/2.2/jobs/runs/get", func(req testserver.Request) any {
 				if tc.fail {
@@ -1055,7 +1055,7 @@ func sessionFixture(t *testing.T, calls *sessionCalls, connectErr error, notConn
 
 // sessionFixtureInState is sessionFixture with run 42 in state.
 func sessionFixtureInState(t *testing.T, calls *sessionCalls, connectErr error, notConnected bool, state jobs.RunLifeCycleState) (*databricks.WorkspaceClient, SSHTunnel) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 	server.Handle("POST", "/api/2.2/jobs/runs/cancel", func(req testserver.Request) any {
 		var body jobs.CancelRun
@@ -1286,7 +1286,7 @@ func TestRunSSHSessionInterrupted(t *testing.T) {
 	})
 	t.Run("after submit, and the cancel fails", func(t *testing.T) {
 		// The run stays up, so it keeps its scope, and the scope records the run for the cleanup.
-		server := testserver.New(t)
+		server := newAirTestServer(t)
 		t.Cleanup(server.Close)
 		server.Handle("POST", "/api/2.2/jobs/runs/cancel", func(testserver.Request) any {
 			return testserver.Response{StatusCode: 403, Body: map[string]string{"error_code": "PERMISSION_DENIED", "message": "denied"}}
@@ -1459,11 +1459,11 @@ const stagedRunDir = "/Workspace/Users/me@example.com/.air/cli_launch/exp/run_1"
 // reconnectServer serves run 42 (nil answers 404) and the staged env_vars.json (nil stages none),
 // for the current user me@example.com. Cancel calls are recorded in canceled, when it is not nil.
 func reconnectServer(t *testing.T, run *jobs.Run, staged []byte, canceled *[]int64) *databricks.WorkspaceClient {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 	// The first handler for a route wins, so the run's answers come before the defaults.
-	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(testserver.Request) any {
-		return map[string]any{"userName": "me@example.com"}
+	server.Handle("GET", "/api/2.0/identity/me", func(testserver.Request) any {
+		return map[string]any{"user": map[string]any{"user_id": "1", "username": "me@example.com", "account_user_status": "ACTIVE"}}
 	})
 	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
 		if run == nil {

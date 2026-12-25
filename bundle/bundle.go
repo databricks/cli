@@ -77,8 +77,7 @@ type Metrics struct {
 	TargetCount            int64
 	DeploymentId           uuid.UUID
 	// BoolValues holds bool keys that are not fields of Telemetry: the dynamic
-	// has_<task_type> keys, the local.cache.* keys written by libs/cache, and
-	// the identity_me.* keys written by the current-user shadow call.
+	// has_<task_type> keys and the local.cache.* keys written by libs/cache.
 	BoolValues               []protos.BoolMapEntry
 	ExecutionTimes           []protos.IntMapEntry
 	LocalCacheMeasurementsMs []protos.IntMapEntry // Local cache measurements stored as milliseconds
@@ -283,10 +282,10 @@ type Bundle struct {
 	// By default, caching is enabled. Set DATABRICKS_CACHE_ENABLED=false to disable caching.
 	Cache *cache.Cache
 
-	// CurrentUserReadFromSCIM records that the current-user read went to the
-	// service rather than the cache. Deploy measures the identity/me shadow
-	// call against it: a cache hit is nothing to measure.
-	CurrentUserReadFromSCIM bool
+	// CurrentUserGroupsUnknown is set when PopulateCurrentUser could not read the groups of
+	// the current user, so a grant through a group cannot be ruled out. It lives here rather
+	// than on the config because config is converted to and from its dynamic form between mutators.
+	CurrentUserGroupsUnknown bool
 
 	Metrics Metrics
 

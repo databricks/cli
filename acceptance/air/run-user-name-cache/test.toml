@@ -1,5 +1,5 @@
 # Two launches with the same credential look up the user name once: the second
-# is served from the air-user-name cache, so only one SCIM Me request is sent.
+# is served from the air-user-name cache, so only one identity/me request is sent.
 RecordRequests = true
 
 [[Server]]

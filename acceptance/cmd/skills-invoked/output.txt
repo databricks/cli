@@ -15,7 +15,7 @@
 
 >>> DATABRICKS_SKILLS_INVOKED=databricks-dabs [CLI] bundle validate > /dev/null
 
->>> print_requests.py --get //scim/v2/Me > LOG.bundle
+>>> print_requests.py --get //identity/me > LOG.bundle
 
 === Invalid entries are dropped and the rest is normalized
 

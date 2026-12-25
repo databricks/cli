@@ -1,0 +1,1 @@
+* `psql`, `apps import`, `apps run-local`, and `sync` to a missing `/Repos/` path fail with an error asking to authenticate as a user or service principal when the caller is an assumed group. ([#7714](https://github.com/databricks/cli/pull/7714))

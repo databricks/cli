@@ -72,10 +72,21 @@ const (
 	// (not yet visible), and a deleted synced table stays in DELETING instead of
 	// disappearing (so the direct engine's post-delete poll has a teardown to wait out).
 	EventualConsistencyTokenPrefix = "dbapi3"
-	UserID                         = "1000012345"
-	TestDefaultClusterId           = "0123-456789-cluster0"
-	TestDefaultWarehouseId         = "8ec9edc1-db0c-40df-af8d-7580020fe61e"
-	TestDefaultInstancePoolId      = "0123-456789-pool0"
+	// AssumedGroupTokenPrefix marks a caller authorized by an assumed group: identity/me
+	// returns that group as the principal.
+	AssumedGroupTokenPrefix = "dbapi4"
+	// IdentityMeNotEnabledTokenPrefix marks a caller of a workspace that does not serve
+	// identity/me or its parent-groups endpoint yet: both answer 501 NOT_IMPLEMENTED, as the
+	// service does for an account without identity/me, and SCIM /Me still answers.
+	IdentityMeNotEnabledTokenPrefix = "dbapi5"
+	// AssumedGroupIdentityMeNotEnabledTokenPrefix marks a caller authorized by an assumed group
+	// in a workspace that does not serve identity/me, the two cases above combined: the only
+	// current-user read left, SCIM /Me, rejects that caller.
+	AssumedGroupIdentityMeNotEnabledTokenPrefix = "dbapi6"
+	UserID                                      = "1000012345"
+	TestDefaultClusterId                        = "0123-456789-cluster0"
+	TestDefaultWarehouseId                      = "8ec9edc1-db0c-40df-af8d-7580020fe61e"
+	TestDefaultInstancePoolId                   = "0123-456789-pool0"
 )
 
 var TestUser = iam.User{
@@ -92,16 +103,34 @@ var TestUserSP = iam.User{
 // matching the named SP used on cloud.
 const guestServicePrincipalDisplayName = "deco-test-spn"
 
+// isAssumedGroupToken reports whether a token authenticates an assumed group, alone or in a
+// workspace without identity/me.
+func isAssumedGroupToken(token string) bool {
+	return strings.HasPrefix(token, AssumedGroupTokenPrefix) || strings.HasPrefix(token, AssumedGroupIdentityMeNotEnabledTokenPrefix)
+}
+
+// isIdentityMeNotEnabledToken reports whether a token belongs to a workspace that does not serve
+// identity/me, alone or under an assumed-group caller.
+func isIdentityMeNotEnabledToken(token string) bool {
+	return strings.HasPrefix(token, IdentityMeNotEnabledTokenPrefix) || strings.HasPrefix(token, AssumedGroupIdentityMeNotEnabledTokenPrefix)
+}
+
 // isGuestToken reports whether a token is an as-test-sp guest. Job permission
 // checks apply only to guests; the primary identity is treated as an admin.
 func isGuestToken(token string) bool {
 	return strings.HasPrefix(token, GuestServicePrincipalTokenPrefix)
 }
 
+// isServicePrincipalToken reports whether a token authenticates a service principal
+// (primary or guest).
+func isServicePrincipalToken(token string) bool {
+	return strings.HasPrefix(token, ServicePrincipalTokenPrefix) || isGuestToken(token)
+}
+
 // userForToken returns the identity behind a token: any service-principal token
 // (primary or guest) is the SP, otherwise the user.
 func userForToken(token string) iam.User {
-	if strings.HasPrefix(token, ServicePrincipalTokenPrefix) || isGuestToken(token) {
+	if isServicePrincipalToken(token) {
 		return TestUserSP
 	}
 	return TestUser
@@ -115,6 +144,34 @@ func (s *FakeWorkspace) MeUser(token string) iam.User {
 		user.DisplayName = guestServicePrincipalDisplayName
 	}
 	return user
+}
+
+// AssumedGroupId and AssumedGroupName identify the group an AssumedGroupTokenPrefix token acts as.
+const (
+	AssumedGroupId   = "42"
+	AssumedGroupName = "data-engineers"
+)
+
+// IdentityMe returns the GET /api/2.0/identity/me body for a token. It describes the
+// same identity as MeUser, as a user, a service principal or an assumed group.
+func (s *FakeWorkspace) IdentityMe(token string) any {
+	if strings.HasPrefix(token, AssumedGroupTokenPrefix) {
+		return map[string]any{"group": map[string]any{"group_id": AssumedGroupId, "group_name": AssumedGroupName}}
+	}
+	me := s.MeUser(token)
+	if isServicePrincipalToken(token) {
+		return map[string]any{"service_principal": map[string]any{
+			"service_principal_id": me.Id,
+			"application_id":       me.UserName,
+			"display_name":         me.DisplayName,
+			"account_sp_status":    "ACTIVE",
+		}}
+	}
+	return map[string]any{"user": map[string]any{
+		"user_id":             me.Id,
+		"username":            me.UserName,
+		"account_user_status": "ACTIVE",
+	}}
 }
 
 var (
@@ -481,6 +538,10 @@ type FakeWorkspace struct {
 
 	// Generic permissions storage: key is "{object_type}:{object_id}"
 	Permissions map[string]iam.ObjectPermissions
+
+	// groupMembers holds, per principal (see principalOf), the IDs of the groups that principal
+	// belongs to; the parent-groups endpoint lists exactly these for the caller's principal.
+	groupMembers map[string]map[string]bool
 
 	// scim holds the Users, Groups and ServicePrincipals of the SCIM API, keyed by
 	// resource type, then by ID.
@@ -1025,6 +1086,7 @@ func newFakeWorkspace(url, token string, ids idSource) *FakeWorkspace {
 		Recipients:                map[string]sharing.RecipientInfo{},
 		RecipientActivationTokens: map[string]string{},
 		Permissions:               map[string]iam.ObjectPermissions{},
+		groupMembers:              map[string]map[string]bool{},
 		scim:                      newSCIMStore(),
 		RestrictedSharingGroups:   map[string]bool{},
 		CustomAppIntegrations:     map[string]oauth2.GetCustomAppIntegrationOutput{},

@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/databrickscfg"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -112,11 +114,12 @@ func TestProfilesDefaultMarker(t *testing.T) {
 
 // newSPOGServer creates a mock SPOG server that returns account-scoped OIDC.
 // It serves both validation endpoints since SPOG workspace profiles (with a
-// real workspace_id) need CurrentUser.Me, while account profiles need
+// real workspace_id) need identity/me, while account profiles need
 // Workspaces.List. The workspace-only newWorkspaceServer omits the account
 // endpoint to prove routing correctness for non-SPOG hosts.
 func newSPOGServer(t *testing.T, accountID string) *httptest.Server {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -127,9 +130,9 @@ func newSPOGServer(t *testing.T, accountID string) *httptest.Server {
 			})
 		case "/api/2.0/accounts/" + accountID + "/workspaces":
 			_ = json.NewEncoder(w).Encode([]map[string]any{})
-		case "/api/2.0/preview/scim/v2/Me":
-			// SPOG workspace profiles also need CurrentUser.Me to succeed.
-			_ = json.NewEncoder(w).Encode(map[string]any{"userName": "test-user"})
+		case "/api/2.0/identity/me":
+			// SPOG workspace profiles also need the current user to resolve.
+			_ = json.NewEncoder(w).Encode(map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user"}})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -143,6 +146,7 @@ func newSPOGServer(t *testing.T, accountID string) *httptest.Server {
 // endpoint returns 404 to prove the workspace path was taken.
 func newWorkspaceServer(t *testing.T, accountID string) *httptest.Server {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -151,8 +155,8 @@ func newWorkspaceServer(t *testing.T, accountID string) *httptest.Server {
 				"account_id":    accountID,
 				"oidc_endpoint": r.Host + "/oidc",
 			})
-		case "/api/2.0/preview/scim/v2/Me":
-			_ = json.NewEncoder(w).Encode(map[string]any{"userName": "test-user"})
+		case "/api/2.0/identity/me":
+			_ = json.NewEncoder(w).Encode(map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user"}})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -202,6 +206,7 @@ func TestProfileLoadSPOGConfigType(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			iamutiltest.IsolateSCIMFallbackMemo(t)
 			dir := t.TempDir()
 			configFile := filepath.Join(dir, ".databrickscfg")
 			t.Setenv("HOME", dir)
@@ -248,16 +253,17 @@ func TestClassicAccountsHostConfigType(t *testing.T) {
 }
 
 func TestProfileLoadNoDiscoveryStaysWorkspace(t *testing.T) {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	// When .well-known returns 404 and the unified-host fallback is false,
 	// the SPOG override should NOT trigger even if account_id is set. The
-	// profile should stay WorkspaceConfig and validate via CurrentUser.Me.
+	// profile should stay WorkspaceConfig and validate via identity/me.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/.well-known/databricks-config":
 			w.WriteHeader(http.StatusNotFound)
-		case "/api/2.0/preview/scim/v2/Me":
-			_ = json.NewEncoder(w).Encode(map[string]any{"userName": "test-user"})
+		case "/api/2.0/identity/me":
+			_ = json.NewEncoder(w).Encode(map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user"}})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -297,6 +303,7 @@ func TestProfileLoadNoDiscoveryStaysWorkspace(t *testing.T) {
 // integer-second budgets from it, and a sub-second value would floor to 0
 // (which the SDK reads as "use the default", defeating the test).
 func TestProfileLoadTimesOutOnUnresponsiveHost(t *testing.T) {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	// A server that hangs every request until the client gives up. Waiting on
 	// the request context (rather than a private channel) means the handler
 	// returns as soon as our timeout cancels the call, so server.Close doesn't
@@ -326,6 +333,23 @@ func TestProfileLoadTimesOutOnUnresponsiveHost(t *testing.T) {
 	// A regression that drops the bound would blow past this and the whole
 	// package would then hit the go test -timeout instead.
 	assert.Less(t, elapsed, 60*time.Second, "Load must be bounded by profileValidationTimeout, not the SDK default")
+}
+
+func TestProfileLoadAssumedGroupFallback(t *testing.T) {
+	iamutiltest.IsolateSCIMFallbackMemo(t)
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	testserver.AddDefaultHandlers(server)
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	if runtime.GOOS == "windows" {
+		t.Setenv("USERPROFILE", dir)
+	}
+	configFile := filepath.Join(dir, ".databrickscfg")
+	require.NoError(t, os.WriteFile(configFile, []byte("[group]\nhost = "+server.URL+"\ntoken = "+testserver.AssumedGroupIdentityMeNotEnabledTokenPrefix+"-test\n"), 0o600))
+	p := &profileMetadata{Name: "group"}
+	p.Load(t.Context(), configFile, false, profileValidationTimeout)
+	assert.True(t, p.Valid)
 }
 
 func TestAuthTypeFromConfig(t *testing.T) {

@@ -1,0 +1,2 @@
+title "Describe reports an assumed group in a workspace without identity/me"
+trace $CLI auth describe

@@ -1,0 +1,8 @@
+# The fallback is logged at debug level. This first command makes the read, so it is the one that logs.
+trace $CLI bundle validate -o json --log-level debug 2>LOG.debug | jq -r '.workspace.current_user.userName'
+contains.py 'reading the current user from SCIM /Me' < LOG.debug > /dev/null
+
+# Both identity/me calls answer not enabled, then SCIM /Me serves the user. The user agent names
+# the API each request went to, so the request log must carry the matching tag.
+trace print_requests.py --get --keep //identity/me | contains.py 'current-user-api/identity-me' > /dev/null
+trace print_requests.py --get //scim/v2/Me | contains.py 'current-user-api/scim-me-fallback' > /dev/null

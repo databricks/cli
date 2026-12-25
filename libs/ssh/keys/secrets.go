@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
@@ -225,7 +225,7 @@ const scopeCreateTimeout = time.Minute
 // sessionKeysScope returns the session's scope name and the current user's name, which the scope
 // is named after. All keys-scope functions get the name here, so they can't drift apart.
 func sessionKeysScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, string, error) {
-	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
+	me, err := iamutil.GetUserPrincipal(ctx, client)
 	if err != nil {
 		return "", "", fmt.Errorf("failed to get current user: %w", err)
 	}

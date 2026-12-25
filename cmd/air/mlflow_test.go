@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
@@ -16,6 +17,7 @@ import (
 // so the SDK calls these tests exercise are served locally.
 func newTestWorkspaceClient(t *testing.T, host string) *databricks.WorkspaceClient {
 	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: host, Token: "token"})
 	require.NoError(t, err)
 	return w

@@ -16,6 +16,7 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/cli/libs/usagepolicy"
 	"github.com/databricks/databricks-sdk-go"
@@ -23,6 +24,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func newAirTestServer(t *testing.T) *testserver.Server {
+	t.Helper()
+	iamutiltest.IsolateSCIMFallbackMemo(t)
+	return testserver.New(t)
+}
 
 // stubValidateConfig registers an OK ValidateConfig response so submitWorkload's
 // pre-flight passes. Register before AddDefaultHandlers (the router is first-wins).
@@ -241,7 +248,7 @@ func TestSubmitRun(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := testserver.New(t)
+			server := newAirTestServer(t)
 			t.Cleanup(server.Close)
 			server.Handle("POST", "/api/2.2/jobs/runs/submit", func(req testserver.Request) any {
 				assert.Equal(t, "123", req.Headers.Get("X-Databricks-Workspace-Id"))
@@ -454,7 +461,7 @@ func TestStageRunArtifactsOverlapsLaunchAndSnapshot(t *testing.T) {
 func TestSubmitWorkload(t *testing.T) {
 	// A workspace ID in the developer's environment would replace the test server's in the run link.
 	t.Setenv("DATABRICKS_WORKSPACE_ID", "")
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 
 	// Register before AddDefaultHandlers: the router is first-wins, so this must claim the route ahead of the default handler.
@@ -528,7 +535,7 @@ func TestSubmitWorkloadValidationOutcome(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			server := testserver.New(t)
+			server := newAirTestServer(t)
 			t.Cleanup(server.Close)
 			var uploads, submissions atomic.Int32
 			server.Handle("POST", validateConfigPath, func(req testserver.Request) any { return tt.response })
@@ -572,7 +579,7 @@ func TestSubmitWorkloadValidationOutcome(t *testing.T) {
 // only answers once an upload has arrived, which can't happen if staging waits
 // for validation.
 func TestSubmitWorkloadValidatesWhileStaging(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 
 	uploadStarted := make(chan struct{})
@@ -609,7 +616,7 @@ func TestSubmitWorkloadValidatesWhileStaging(t *testing.T) {
 // error, not the cancellation. The upload handler stalls until cleanup, so
 // without the cancellation submitWorkload would hit the test deadline instead.
 func TestSubmitWorkloadValidationFailureCancelsStaging(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 
 	release := make(chan struct{})
@@ -643,7 +650,7 @@ func TestSubmitWorkloadValidationFailureCancelsStaging(t *testing.T) {
 }
 
 func TestSubmitWorkloadStagingErrorPreventsSubmit(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 
 	var submitCalls atomic.Int32
@@ -674,7 +681,7 @@ func TestSubmitWorkloadStagingErrorPreventsSubmit(t *testing.T) {
 // pins num_accelerators=1, the override bumps it to 4, and the recorded request
 // body must carry 4.
 func TestSubmitWorkloadHonorsOverride(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 
 	// Register before AddDefaultHandlers: the router is first-wins, so this must
@@ -704,7 +711,7 @@ func TestSubmitWorkloadHonorsOverride(t *testing.T) {
 }
 
 func TestSubmitWorkloadSendsUnityCatalogImagePath(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 
 	var got map[string]any
@@ -768,7 +775,7 @@ func TestInjectContainers(t *testing.T) {
 }
 
 func TestSubmitWorkloadSendsContainerCommandsWithoutDeploymentCommand(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 
 	var got map[string]any
@@ -817,7 +824,7 @@ containers:
 
 // An unresolved workspace ID yields a link without ?o=, looked up before the run is created.
 func TestSubmitWorkloadWithoutWorkspaceID(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 
 	// Register before AddDefaultHandlers: the router is first-wins, so these must claim the routes ahead of the default handlers.
@@ -857,7 +864,7 @@ func TestSubmitWorkloadWithoutWorkspaceID(t *testing.T) {
 // A working-tree code_source is packaged into a tarball, uploaded via libs/filer,
 // and its remote code_source_path attached to the submitted task.
 func TestSubmitWorkloadWithCodeSource(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 
 	// Register before AddDefaultHandlers: the router is first-wins, so this must claim the route ahead of the default handler.
@@ -867,9 +874,9 @@ func TestSubmitWorkloadWithCodeSource(t *testing.T) {
 		return jobs.SubmitRunResponse{RunId: 555}
 	})
 	var meCalls atomic.Int32
-	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(req testserver.Request) any {
+	server.Handle("GET", "/api/2.0/identity/me", func(req testserver.Request) any {
 		meCalls.Add(1)
-		return req.Workspace.MeUser(req.Token)
+		return req.Workspace.IdentityMe(req.Token)
 	})
 	stubValidateConfig(server)
 	testserver.AddDefaultHandlers(server)
@@ -906,7 +913,7 @@ code_source:
 // A git-pinned code_source is git-archived at the commit, uploaded via libs/filer,
 // and its remote code_source_path attached to the submitted task.
 func TestSubmitWorkloadWithGitPinnedCodeSource(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 
 	var got jobs.SubmitRun
@@ -961,7 +968,7 @@ const testSnapshotArtifactPath = "/Workspace/Users/tester@databricks.com/.air/re
 // (working-tree metadata): submitting the same unchanged tree twice reuses the already-uploaded
 // tarball and skips the second upload, resolving to the identical remote path.
 func TestSubmitWorkloadPlainTarContentAddressed(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 
 	server.Handle("POST", "/api/2.2/jobs/runs/submit", func(req testserver.Request) any {
@@ -1034,7 +1041,7 @@ code_source:
 // the same commit twice reuses the already-uploaded tarball and skips the second
 // upload (cache hit), while resolving to the identical remote path.
 func TestSubmitWorkloadGitArchiveCaching(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 
 	server.Handle("POST", "/api/2.2/jobs/runs/submit", func(req testserver.Request) any {
@@ -1100,7 +1107,7 @@ code_source:
 // git_diff.patch when the tree is dirty) next to the run's launch directory.
 // This path is paused to avoid dirty-state query and WSFS write latency.
 func TestSubmitWorkloadSkipsProvenanceSidecars(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 
 	server.Handle("POST", "/api/2.2/jobs/runs/submit", func(req testserver.Request) any {
@@ -1146,7 +1153,7 @@ code_source:
 // remote_volume uploads the snapshot to a UC Volume: snapshotUploadFiler routes
 // /Volumes destinations to a Files API filer, so code_source_path lands under the Volume path.
 func TestSubmitWorkloadWithRemoteVolumeCodeSource(t *testing.T) {
-	server := testserver.New(t)
+	server := newAirTestServer(t)
 	t.Cleanup(server.Close)
 
 	var got jobs.SubmitRun
@@ -1195,7 +1202,7 @@ func TestSubmitWorkloadGuards(t *testing.T) {
 
 	t.Run("unresolvable usage_policy_name blocks submission", func(t *testing.T) {
 		// An empty policy list makes the name unresolvable.
-		server := testserver.New(t)
+		server := newAirTestServer(t)
 		t.Cleanup(server.Close)
 		var submissions atomic.Int32
 		server.Handle("GET", "/api/2.0/serverless-policies", func(req testserver.Request) any {
@@ -1218,7 +1225,7 @@ func TestSubmitWorkloadGuards(t *testing.T) {
 	})
 
 	t.Run("validation field errors take precedence over usage policy errors", func(t *testing.T) {
-		server := testserver.New(t)
+		server := newAirTestServer(t)
 		t.Cleanup(server.Close)
 		var policyLookups atomic.Int32
 		server.Handle("GET", "/api/2.0/serverless-policies", func(req testserver.Request) any {
@@ -1245,7 +1252,7 @@ func TestSubmitWorkloadSendsUsagePolicy(t *testing.T) {
 	const policyID = "12345678-90ab-cdef-1234-567890abcdef"
 
 	setup := func(t *testing.T) (*databricks.WorkspaceClient, *jobs.SubmitRun) {
-		server := testserver.New(t)
+		server := newAirTestServer(t)
 		t.Cleanup(server.Close)
 
 		got := &jobs.SubmitRun{}

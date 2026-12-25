@@ -283,6 +283,11 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(req Request) any {
+		// SCIM /Me answers an assumed-group caller with a 400, as the server does: a group does
+		// not fit the user-only response schema. Other SCIM endpoints still serve that caller.
+		if isAssumedGroupToken(req.Token) {
+			return SCIMGroupCallerResponse()
+		}
 		return Response{
 			Headers: map[string][]string{"X-Databricks-Org-Id": {strconv.Itoa(TestWorkspaceID)}},
 			Body:    req.Workspace.MeUser(req.Token),
@@ -290,7 +295,17 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/identity/me", func(req Request) any {
-		return req.Workspace.MeUser(req.Token)
+		if isIdentityMeNotEnabledToken(req.Token) {
+			return identityMeNotEnabledResponse()
+		}
+		return req.Workspace.IdentityMe(req.Token)
+	})
+
+	server.Handle("GET", "/api/2.0/identity/me/transitive-parent-groups", func(req Request) any {
+		if isIdentityMeNotEnabledToken(req.Token) {
+			return identityMeNotEnabledResponse()
+		}
+		return req.Workspace.IdentityMeTransitiveParentGroups(req.Token)
 	})
 
 	server.Handle("GET", "/api/2.0/workspace/get-status", func(req Request) any {
@@ -3129,4 +3144,25 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/postgres/{name}", func(req Request) any {
 		return apiError(404, "NOT_FOUND", "resource not found")
 	})
+}
+
+// identityMeNotEnabledResponse is the answer of a workspace whose account does not enable
+// identity/me: HTTP 501 with NOT_IMPLEMENTED, as the service returns it.
+func identityMeNotEnabledResponse() Response {
+	return Response{StatusCode: http.StatusNotImplemented, Body: map[string]any{"error_code": "NOT_IMPLEMENTED", "message": "Me API is not enabled."}}
+}
+
+// SCIMGroupCallerResponse is SCIM /Me rejecting an assumed-group caller. The message rides in
+// scimType and the detail is the schema-generic bad-request text, as the server's SCIM error
+// encoder writes them; the SDK joins both into the error message.
+func SCIMGroupCallerResponse() Response {
+	return Response{
+		StatusCode: http.StatusBadRequest,
+		Body: map[string]string{
+			"schemas":  "urn:ietf:params:scim:api:messages:2.0:Error",
+			"scimType": "scim/Me is not supported when the caller is a group identity",
+			"detail":   "Request is unparsable, syntactically incorrect, or violates schema.",
+			"status":   "400",
+		},
+	}
 }

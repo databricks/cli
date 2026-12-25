@@ -1,0 +1,6 @@
+trace $CLI bundle deploy
+
+# The flags are bitmap bits, not bool_values: decode the deploy's bitmap and show the
+# telemetry bits. All three are recorded: the two value bits are true on the SCIM fallback,
+# and the identity-me failure bit is set because the fallback was caused by a failure.
+print_requests.py //telemetry-ext | jq -r '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.bundle_bitmap' | $CLI bundle bitmap decode | grep 'telemetry.current_user'
