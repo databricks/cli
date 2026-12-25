@@ -8,12 +8,12 @@ Created schemas.my_schema
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] schemas list main -o json
+>>> [CLI] schemas list main -o json | jq -r '.[].name' | grep 7
 dev_[USERNAME]_7
 
 === the prefix is added after loading, and the unquoted number would still rename the schema
 
->>> [CLI] bundle plan
+>>> musterr [CLI] bundle plan
 Error: resources.schemas.my_schema: an unquoted number would rename the deployed resource
   in databricks.yml:13:13
 

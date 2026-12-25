@@ -5,4 +5,4 @@ update_file.py databricks.yml 'name: "2024.1"' 'name: 2024.10'
 
 title "the state under the old default root is found on a fresh checkout"
 rm -rf .databricks
-musterr trace $CLI bundle plan
+trace musterr $CLI bundle plan

@@ -5,14 +5,14 @@ trace $CLI bundle summary -o json | gron.py | grep 'workspace.root_path'
 update_file.py databricks.yml 'name: "2024.1"' 'name: 2024.10'
 
 title "the unquoted number would move the deployed bundle, so deploy fails"
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 
 title "bundle sync reads no state and checks the path too"
-musterr trace $CLI bundle sync
+trace musterr $CLI bundle sync
 
 title "a fresh checkout fails too, instead of deploying a second copy"
 rm -rf .databricks
-musterr trace $CLI bundle plan
+trace musterr $CLI bundle plan
 
 title "quoted as earlier versions read it, the bundle stays where it is deployed"
 update_file.py databricks.yml 'name: 2024.10' 'name: "2024.1"'

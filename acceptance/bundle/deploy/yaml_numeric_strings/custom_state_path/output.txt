@@ -10,7 +10,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === the state under the old default root is found on a fresh checkout
 
->>> [CLI] bundle plan
+>>> musterr [CLI] bundle plan
 Error: this bundle is deployed at a workspace path that unquoted numbers no longer lead to
   in databricks.yml:2:9
 
