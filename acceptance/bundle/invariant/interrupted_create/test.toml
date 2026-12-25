@@ -80,6 +80,7 @@ EnvMatrixExclude.create_not_recorded_genie_agents = [
 ]
 EnvMatrixExclude.create_not_recorded_genie_spaces = [
   "INPUT_CONFIG=genie_space.yml.tmpl",
+  "INPUT_CONFIG=genie_space_v2.yml.tmpl",
   "SUBTEST=genie_spaces.*/genie-spaces/after",
 ]
 EnvMatrixExclude.create_not_recorded_instance_pools = [
@@ -288,6 +289,7 @@ EnvMatrixExclude.permissions_set_again_genie_agents_permissions = [
 ]
 EnvMatrixExclude.permissions_set_again_genie_spaces_permissions = [
   "INPUT_CONFIG=genie_space.yml.tmpl",
+  "INPUT_CONFIG=genie_space_v2.yml.tmpl",
   "SUBTEST=genie_spaces.*.permissions/permissions-genie/after",
 ]
 EnvMatrixExclude.permissions_set_again_instance_pools_permissions = [

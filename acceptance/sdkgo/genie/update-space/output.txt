@@ -13,8 +13,9 @@
   "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
 }
 
->>> musterr [CLI] genie update-space "[SPACE_ID]" --title Stale --etag "1"
-Error: Etag mismatch: expected 2, got 1
+>>> musterr [CLI] genie update-space "[SPACE_ID]" --title Stale --etag "1" \
+    --serialized-space '{"version":2,"config":{}}'
+Error: Space configuration has been modified since this export was taken. Re-export the space and merge your changes, or omit the etag to skip conflict detection.
 
 === Recorded requests
 
@@ -33,6 +34,7 @@ Error: Etag mismatch: expected 2, got 1
   "path": "/api/2.0/genie/spaces/[SPACE_ID]",
   "body": {
     "etag": "1",
+    "serialized_space": "{\"version\":2,\"config\":{}}",
     "title": "Stale"
   }
 }
