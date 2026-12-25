@@ -171,11 +171,8 @@ func collectLocalLibraries(b *bundle.Bundle) (map[string][]LocationToUpdate, err
 			return nil
 		}
 
-		// Split off any pip extras suffix so the upload targets the real
-		// file; the suffix is re-appended to the remote path afterwards.
-		source, extras := patchwheel.SplitWheelExtras(source)
-
-		source = filepath.Join(b.SyncRootPath, source)
+		// The extras suffix is re-appended to the remote path afterwards.
+		source, extras := localLibraryFile(b, source)
 		libs[source] = append(libs[source], LocationToUpdate{
 			configPath: p,
 			location:   b.Config.GetLocationOfExact(p),
