@@ -235,6 +235,13 @@ func TestInvariant(t *testing.T) {
 
 	runner := newInvariantRunner(t, cwd, buildDir, cloudEnv, dataFiles, rootCfg, inMemServer)
 	runner.cliPath = cliPath
+	if InvariantCoverage != "" {
+		runner.coverage = invariant.NewCoverage()
+		t.Cleanup(func() {
+			require.NoError(t, runner.coverage.Write(InvariantCoverage))
+			t.Logf("field-op coverage written to %s", InvariantCoverage)
+		})
+	}
 	runner.wheelPath = wheelPath
 	if isCloud {
 		runner.bundleNamePrefix = newBundleNamePrefix()

@@ -95,6 +95,9 @@ type invariantRunner struct {
 	rootCfg          internal.TestConfig
 	inMemServer      *testserver.Server
 
+	// coverage collects the field ops of the variants' plans, nil without -invariantcoverage.
+	coverage *invariant.Coverage
+
 	// cliPath is the CLI binary to run, "" to run the CLI in-process (see invariantCLIPath).
 	cliPath string
 	// wheelPath is the databricks-bundles wheel the pydabs configs and the bitmap check use,
@@ -653,6 +656,22 @@ func (s *syncBuffer) String() string {
 // runCLI executes a CLI command in-process, or the -clipath binary in the bundle dir,
 // returning stdout, stderr, and error.
 func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, error) {
+	if vr.runner.coverage == nil || vr.inHook {
+		return vr.runCLIOnce(stdin, args...)
+	}
+	// Plan each deploy that doesn't apply a saved plan, whose plan was recorded when it was written.
+	if len(args) >= 2 && args[0] == "bundle" && args[1] == "deploy" && !slices.Contains(args, "--plan") {
+		_, _, _ = vr.runCLI(nil, "bundle", "plan", "-o", "json")
+	}
+	stdout, stderr, err := vr.runCLIOnce(stdin, args...)
+	if err == nil && slices.Equal(args, []string{"bundle", "plan", "-o", "json"}) {
+		source := vr.suiteName + ":" + strings.TrimSuffix(vr.inputConfig, ".yml.tmpl")
+		assert.NoError(vr.t, vr.runner.coverage.AddPlan(source, stdout))
+	}
+	return stdout, stderr, err
+}
+
+func (vr *variantRun) runCLIOnce(stdin io.Reader, args ...string) (string, string, error) {
 	ctx := vr.ctx
 	if vr.inHook && vr.faultRun != nil {
 		// In fault mode a config hook's commands run in-process, also with -clipath, with requests
