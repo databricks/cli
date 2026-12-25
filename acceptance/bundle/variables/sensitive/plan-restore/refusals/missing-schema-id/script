@@ -1,0 +1,7 @@
+title "the id of a schema is removed after planning: refused before any upload or create"
+trace $CLI bundle deploy | contains.py '!escaped-'
+$CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-id-schema.json
+grep -v REMOVE_SCHEMA databricks.yml > .databricks/tmp.yml && mv .databricks/tmp.yml databricks.yml
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr $CLI bundle deploy --plan .databricks/plan-id-schema.json
+print_requests.py ^//telemetry-ext --dms --summary

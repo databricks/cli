@@ -1,13 +1,19 @@
 package dresources
 
 import (
+	"encoding/json"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"path"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -45,6 +51,50 @@ func TestGetResourceConfig(t *testing.T) {
 	assert.True(t, GetResourceConfig("genie_agents").RequireEtag)
 	assert.False(t, GetResourceConfig("genie_spaces").RequireEtag)
 	assert.False(t, GetResourceConfig("dashboards.permissions").RequireEtag)
+}
+
+func TestSecretFilledOnRead(t *testing.T) {
+	const payload = `{"effective_value":"secret","effective_owner":"owner"}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/2.1/unity-catalog/secrets/") {
+			assert.Equal(t, "true", r.URL.Query().Get("include_value"))
+		}
+		_, err := w.Write([]byte(payload))
+		assert.NoError(t, err)
+	}))
+	defer server.Close()
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+	resource := (&ResourceSecret{}).New(client)
+	remote, err := resource.DoRead(t.Context(), "main.default.secret")
+	require.NoError(t, err)
+	assert.Equal(t, "secret", remote.Value)
+	assert.Equal(t, "owner", remote.Owner)
+
+	data, err := json.Marshal(remote)
+	require.NoError(t, err)
+	var fields map[string]any
+	require.NoError(t, json.Unmarshal(data, &fields))
+	var before catalog.Secret
+	require.NoError(t, json.Unmarshal([]byte(payload), &before))
+	beforeJSON, err := json.Marshal(before)
+	require.NoError(t, err)
+	var beforeFields map[string]any
+	require.NoError(t, json.Unmarshal(beforeJSON, &beforeFields))
+	for field, value := range fields {
+		if reflect.DeepEqual(beforeFields[field], value) {
+			delete(fields, field)
+		}
+	}
+	declared := map[string]bool{}
+	for _, rule := range GetResourceConfig("secrets").FilledOnRead {
+		declared[rule.Field.String()] = true
+	}
+	actual := map[string]bool{}
+	for field := range fields {
+		actual[field] = true
+	}
+	assert.Equal(t, declared, actual)
 }
 
 func TestImportOnPlanOptIn(t *testing.T) {
@@ -105,6 +155,7 @@ func categoryRules(c ResourceLifecycleConfig) []struct {
 		{"provided_id_fields", c.ProvidedIDFields},
 		{"updatable_id_fields", c.UpdatableIDFields},
 		{"backend_defaults", backendAsFieldRules},
+		{"filled_on_read", c.FilledOnRead},
 	}
 }
 

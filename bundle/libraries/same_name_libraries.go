@@ -6,29 +6,13 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type checkForSameNameLibraries struct{}
-
-type libraryPattern struct {
-	pattern dyn.Pattern
-	isLocal func(string) bool
-}
-
-var patterns = []libraryPattern{
-	{taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-	{taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-	{forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-	{forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-	{clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-	{clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-	{envDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
-	{pipelineEnvDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
-	{pipelineTestingEnvDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
-}
 
 type libData struct {
 	fullPath   string
@@ -43,15 +27,15 @@ func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) 
 
 	err := b.Config.Mutate(func(rootConfig dyn.Value) (dyn.Value, error) {
 		var err error
-		for _, p := range patterns {
-			rootConfig, err = dyn.MapByPattern(rootConfig, p.pattern, func(dp dyn.Path, libraryValue dyn.Value) (dyn.Value, error) {
+		for _, p := range config.LibraryFieldPatterns {
+			rootConfig, err = dyn.MapByPattern(rootConfig, p.Pattern, func(dp dyn.Path, libraryValue dyn.Value) (dyn.Value, error) {
 				libPath, ok := libraryValue.AsString()
 				if !ok {
 					return libraryValue, nil
 				}
 
 				// If not local library, skip the check
-				if !p.isLocal(libPath) {
+				if !p.IsLocal(libPath) {
 					return libraryValue, nil
 				}
 

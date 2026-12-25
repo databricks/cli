@@ -1,0 +1,14 @@
+title "a reference to the value of an unchanged secret: the saved plan sends the value a plain deploy sends"
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy | contains.py '!escaped-' '!u-value'
+update_file.py databricks.yml '#ADD_D#' ''
+env BUNDLE_VAR_u_value=u-value $CLI bundle plan -o json | contains.py '!escaped-' '!u-value' > .databricks/plan-sec-value.json
+trace jq '[.plan["resources.secrets.u"].action, .plan["resources.secrets.d"].action, .plan["resources.secrets.u"].remote_state]' .databricks/plan-sec-value.json
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy --plan .databricks/plan-sec-value.json | contains.py '!escaped-' '!u-value'
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS 'select(.body.name == "d") | .body' | sort > .databricks/value-saved.json
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle destroy --auto-approve | contains.py '!escaped-' '!u-value'
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy | contains.py '!escaped-' '!u-value'
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS 'select(.body.name == "d") | .body' | sort > .databricks/value-plain.json
+diff .databricks/value-plain.json .databricks/value-saved.json
+jq -c '{name, value}' .databricks/value-saved.json

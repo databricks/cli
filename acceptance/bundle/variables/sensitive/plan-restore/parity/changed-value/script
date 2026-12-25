@@ -1,0 +1,52 @@
+SECRETS=('!escaped-')
+
+title "plain deploy"
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/plain.json
+
+title "bundle destroy, then a saved plan"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan.json
+trace jq -S '.plan | map_values(.new_state)' .databricks/plan.json
+
+title "deploy from the saved plan"
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace $CLI bundle deploy --plan .databricks/plan.json | contains.py "${SECRETS[@]}"
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/saved.json
+
+title "create requests of the plain deploy and the saved plan match"
+jq -c '{name, value}' .databricks/plain.json
+diff .databricks/plain.json .databricks/saved.json
+
+title "a reference that becomes a literal after planning: the literal is sent"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+update_file.py databricks.yml '${resources.catalogs.source_catalog.name}' '${resources.catalogs.source_catalog.id}'
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-ref.json
+trace jq -S '.plan["resources.secrets.ref_secret"].new_state' .databricks/plan-ref.json
+update_file.py databricks.yml '${resources.catalogs.source_catalog.id}' '${var.api_header}'
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace $CLI bundle deploy --plan .databricks/plan-ref.json | contains.py "${SECRETS[@]}"
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/ref-to-literal-plan.json
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/ref-to-literal-plain.json
+diff .databricks/ref-to-literal-plain.json .databricks/ref-to-literal-plan.json
+jq -c '{name, value}' .databricks/ref-to-literal-plan.json
+
+title "a literal that becomes a reference after planning: the saved plan is refused"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-literal.json
+update_file.py databricks.yml 'name: ref_secret
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}' 'name: ref_secret
+      catalog_name: main
+      schema_name: default
+      value: ${resources.catalogs.source_catalog.name}'
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr $CLI bundle deploy --plan .databricks/plan-literal.json
+print_requests.py ^//telemetry-ext --dms --summary
+
+title "a sensitive value with an unresolved reference: the plan shows neither the template nor its reference"
+trace env BUNDLE_VAR_api_header='dummy-credential-${resources.catalogs.source_catalog.id}' $CLI bundle plan -o json | contains.py '!dummy-credential' | jq -S '.plan["resources.secrets.escaped_secret"].new_state'

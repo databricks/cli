@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -36,7 +37,7 @@ func isEnvsWithLocalLibraries(envs []jobs.JobEnvironment) bool {
 			continue
 		}
 
-		if slices.ContainsFunc(e.Spec.Dependencies, IsEnvironmentDependencyLocal) {
+		if slices.ContainsFunc(e.Spec.Dependencies, config.IsEnvironmentDependencyLocal) {
 			return true
 		}
 	}
@@ -82,7 +83,7 @@ func IsTaskWithLocalLibraries(task jobs.Task) bool {
 		if err != nil {
 			continue
 		}
-		if IsLibraryLocal(p) {
+		if config.IsLibraryLocal(p) {
 			return true
 		}
 	}

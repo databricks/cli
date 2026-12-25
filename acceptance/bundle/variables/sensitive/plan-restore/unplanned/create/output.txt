@@ -1,0 +1,17 @@
+
+=== a reference added after planning to a target the plan only orders through lifecycle.depends_on: refused before any upload or create
+
+>>> jq '[.plan["resources.secrets.d"].depends_on, .plan["resources.secrets.d"].action]' .databricks/plan-depd.json
+[
+  [
+    {
+      "node": "resources.secrets.c",
+      "label": "depends_on"
+    }
+  ],
+  "create"
+]
+
+>>> musterr env BUNDLE_VAR_c_value=c-value [CLI] bundle deploy --plan .databricks/plan-depd.json | contains.py '!escaped-' '!c-value'
+Error: resource resources.secrets.d: sensitive field value now references resources.secrets.c, which the saved plan does not depend on; run 'bundle plan' again
+

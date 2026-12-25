@@ -1,0 +1,22 @@
+
+=== a reference to an input-only field of an unchanged app that holds a build output: refused before any upload or create
+
+>>> [CLI] bundle deploy | contains.py "!escaped-"
+Building test_artifact...
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading databricks.yml...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created apps.env_app
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+Building test_artifact...
+
+>>> jq '[.plan["resources.apps.env_app"].action, .plan["resources.secrets.sec_env"].action]' .databricks/plan-app.json
+[
+  "skip",
+  "create"
+]
+
+>>> musterr [CLI] bundle deploy --plan .databricks/plan-app.json | contains.py "!escaped-"
+Error: resource resources.secrets.sec_env: field value references resources.apps.env_app.config.env[0].value, which the API does not return for the unchanged resources.apps.env_app; deploy --plan cannot resolve it, so run 'bundle deploy' without --plan
+

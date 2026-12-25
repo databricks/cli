@@ -295,7 +295,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 // lifecycle.depends_on.
 func hasReferringDependents(g *dagrun.Graph, key string) bool {
 	for _, edge := range g.Adj[key] {
-		if edge.Label != lifecycleDependsOnLabel {
+		if isReferenceEdge(edge.Label) {
 			return true
 		}
 	}

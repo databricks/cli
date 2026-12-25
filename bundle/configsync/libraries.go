@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/dyn"
 )
@@ -27,11 +28,11 @@ func LocalLibraryFields(b *bundle.Bundle) []dyn.Path {
 func holdsLocalLibrary(v dyn.Value) bool {
 	isLocal := func(v dyn.Value) bool {
 		s, ok := v.AsString()
-		return ok && libraries.IsLibraryLocal(s)
+		return ok && config.IsLibraryLocal(s)
 	}
 	isDepLocal := func(v dyn.Value) bool {
 		s, ok := v.AsString()
-		return ok && libraries.IsEnvironmentDependencyLocal(s)
+		return ok && config.IsEnvironmentDependencyLocal(s)
 	}
 	seq, _ := v.AsSequence()
 	return isLocal(v) || slices.ContainsFunc(seq, func(lib dyn.Value) bool {

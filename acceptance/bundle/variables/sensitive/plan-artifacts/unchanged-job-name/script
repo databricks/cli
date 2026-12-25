@@ -1,0 +1,15 @@
+# The secret refers to an unchanged job whose name holds a build output.
+title "a secret that refers to the name of an unchanged job whose name holds a build output"
+trace $CLI bundle deploy
+update_file.py databricks.yml '#ADD_SECRET#' ''
+trace $CLI bundle plan -o json > .databricks/plan-name.json
+trace jq -S '.plan | map_values(.action)' .databricks/plan-name.json
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy --plan .databricks/plan-name.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/name-saved.json
+trace $CLI bundle destroy --auto-approve
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/name-plain.json
+diff .databricks/name-plain.json .databricks/name-saved.json
+jq -c '{name, value}' .databricks/name-saved.json

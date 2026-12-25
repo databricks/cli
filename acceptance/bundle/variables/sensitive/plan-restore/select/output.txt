@@ -1,0 +1,43 @@
+
+=== a --select that leaves the sensitive secret out: its missing value does not block the deploy
+
+>>> env BUNDLE_VAR_u_value=select-secret-value [CLI] bundle plan -o json | contains.py "!escaped-" '!select-secret-value' > .databricks/plan-select.json
+
+>>> musterr env BUNDLE_VAR_u_value= [CLI] bundle deploy --plan .databricks/plan-select.json
+Error: resource resources.secrets.u: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>
+
+
+>>> env BUNDLE_VAR_u_value= [CLI] bundle deploy --plan .databricks/plan-select.json --select schemas.s
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 not selected
+
+=== a selected plan restores a sensitive reference and its unchanged dependency
+
+>>> env BUNDLE_VAR_u_value=unused [CLI] bundle deploy --select schemas.other
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.other
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 not selected
+
+>>> env BUNDLE_VAR_u_value=unused [CLI] bundle plan --select secrets.u -o json > .databricks/selected-secret-plan.json
+
+>>> print_requests.py --get --summary //unity-catalog/schemas | contains.py 'myselectschema' '!myotherschema'
+GET /api/2.1/unity-catalog/schemas/main.myselectschema
+
+>>> jq '[.plan["resources.schemas.s"].action, .plan["resources.secrets.u"].action, .plan["resources.secrets.u"].new_state.value.value, (.plan | has("resources.schemas.other"))]' .databricks/selected-secret-plan.json
+[
+  "skip",
+  "create",
+  "[redacted]",
+  false
+]
+
+>>> env BUNDLE_VAR_u_value=unused [CLI] bundle deploy --plan .databricks/selected-secret-plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.u
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged, 1 not selected
+{"name":"u","value":"MySelectSchema"}

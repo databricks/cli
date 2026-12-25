@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/libraries"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -53,7 +53,7 @@ func (m *expandPipelineGlobPaths) expandLibrary(ctx context.Context, b *bundle.B
 	}
 
 	// If the path is not a local path, return the original value.
-	if !libraries.IsLocalPath(path) {
+	if !config.IsLocalPath(path) {
 		return []pipelines.PipelineLibrary{lib}, nil, nil
 	}
 

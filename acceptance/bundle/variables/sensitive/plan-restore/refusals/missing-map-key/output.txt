@@ -1,0 +1,20 @@
+
+=== a map key that is missing after planning: deploy --plan fails before any upload or create, as bundle plan does
+
+>>> [CLI] bundle deploy | contains.py '!escaped-'
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Created secrets.sec_other
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.secrets.sec_d: cannot resolve "${resources.schemas.s.properties.missing}": properties.missing: key "missing" not found in map
+
+Error: planning failed
+
+
+>>> musterr [CLI] bundle deploy --plan .databricks/plan-props.json
+Error: resource resources.secrets.sec_d: cannot resolve "${resources.schemas.s.properties.missing}": properties.missing: key "missing" not found in map
+

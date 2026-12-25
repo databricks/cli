@@ -1,0 +1,8 @@
+title "a reference added to an unchanged secret after planning: refused before any upload"
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy | contains.py '!escaped-'
+update_file.py databricks.yml '#ADD_CD#' ''
+env BUNDLE_VAR_u_value=u-value $CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-dep.json
+update_file.py databricks.yml '${var.u_value}' '${resources.secrets.c.value}'
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr env BUNDLE_VAR_u_value=u-value $CLI bundle deploy --plan .databricks/plan-dep.json | contains.py '!escaped-'
+print_requests.py ^//telemetry-ext --dms --summary

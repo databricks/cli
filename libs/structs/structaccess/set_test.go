@@ -31,6 +31,7 @@ type NestedItem struct {
 type TestStruct struct {
 	Name        string            `json:"name"`
 	Age         int               `json:"age"`
+	BigCount    int64             `json:"big_count"`
 	Score       float64           `json:"score"`
 	Active      bool              `json:"active"`
 	Priority    uint8             `json:"priority"`
@@ -266,7 +267,13 @@ func TestSet(t *testing.T) {
 			name:     "error on string to int field",
 			path:     "age",
 			value:    "not a number",
-			errorMsg: "cannot parse \"not a number\" as int: strconv.ParseInt: parsing \"not a number\": invalid syntax",
+			errorMsg: "cannot parse value as int: invalid syntax",
+		},
+		{
+			name:     "error on string to int64 field",
+			path:     "big_count",
+			value:    "secret",
+			errorMsg: "cannot parse value as int64: invalid syntax",
 		},
 		{
 			name:  "set numeric string to int field",
@@ -302,7 +309,7 @@ func TestSet(t *testing.T) {
 			name:     "error on invalid string to bool field",
 			path:     "active",
 			value:    "bla",
-			errorMsg: "cannot parse \"bla\" as bool: strconv.ParseBool: parsing \"bla\": invalid syntax",
+			errorMsg: "cannot parse value as bool: invalid syntax",
 		},
 		{
 			name:  "set numeric string to float field",
@@ -332,7 +339,7 @@ func TestSet(t *testing.T) {
 			name:     "error on invalid string to float field",
 			path:     "score",
 			value:    "bla",
-			errorMsg: "cannot parse \"bla\" as float64: strconv.ParseFloat: parsing \"bla\": invalid syntax",
+			errorMsg: "cannot parse value as float64: invalid syntax",
 		},
 		{
 			name:  "set valid numeric string to uint8 field",
@@ -350,13 +357,13 @@ func TestSet(t *testing.T) {
 			name:     "error on overflow string to uint8 field",
 			path:     "priority",
 			value:    "256",
-			errorMsg: "value 256 overflows uint8",
+			errorMsg: "value overflows uint8",
 		},
 		{
 			name:     "error on negative string to uint8 field",
 			path:     "priority",
 			value:    "-1",
-			errorMsg: "cannot parse \"-1\" as uint8: strconv.ParseUint: parsing \"-1\": invalid syntax",
+			errorMsg: "cannot parse value as uint8: invalid syntax",
 		},
 		{
 			name:  "set int value to string field",

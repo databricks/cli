@@ -1,0 +1,14 @@
+
+=== a reference added to an unchanged secret after planning: refused before any upload
+
+>>> env BUNDLE_VAR_u_value=u-value [CLI] bundle deploy | contains.py '!escaped-'
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Created secrets.u
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> musterr env BUNDLE_VAR_u_value=u-value [CLI] bundle deploy --plan .databricks/plan-dep.json | contains.py '!escaped-'
+Error: resource resources.secrets.u: sensitive field value now references resources.secrets.c, which the saved plan does not depend on; run 'bundle plan' again
+

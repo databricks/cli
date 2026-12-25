@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -139,4 +140,101 @@ func TestSensitiveVariableReferencesIgnoresUndeclaredVariable(t *testing.T) {
 	})
 
 	assert.Empty(t, SensitiveVariableReferences().Apply(t.Context(), b))
+}
+
+func TestSensitiveResourceFieldReferences(t *testing.T) {
+	tests := []struct {
+		name  string
+		path  string
+		value string
+		// Path of the expected diagnostic; empty when the reference is allowed.
+		wantPath string
+		// Reference named in the expected diagnostic; the field of secrets.t by default.
+		wantTarget string
+	}{
+		{
+			name:  "secret value from secret value",
+			path:  "resources.secrets.s.value",
+			value: "${resources.secrets.t.value}",
+		},
+		{
+			name:  "sensitive variable default from secret value",
+			path:  "variables.other_secret.default",
+			value: "${resources.secrets.t.value}",
+		},
+		{
+			name:  "non-sensitive field of secret",
+			path:  "resources.secrets.s.comment",
+			value: "${resources.secrets.t.name}",
+		},
+		{
+			name:     "secret comment from secret value",
+			path:     "resources.secrets.s.comment",
+			value:    "${resources.secrets.t.value}",
+			wantPath: "resources.secrets.s.comment",
+		},
+		{
+			name:     "job name from secret value",
+			path:     "resources.jobs.j.name",
+			value:    "job ${resources.secrets.t.value}",
+			wantPath: "resources.jobs.j.name",
+		},
+		{
+			name:     "nested job field from secret value",
+			path:     "resources.jobs.j.tasks[0].notebook_task.base_parameters.token",
+			value:    "${resources.secrets.t.value}",
+			wantPath: "resources.jobs.j.tasks[0].notebook_task.base_parameters.token",
+		},
+		{
+			name:     "non-sensitive variable default from secret value",
+			path:     "variables.plain.default",
+			value:    "${resources.secrets.t.value}",
+			wantPath: "variables.plain.default",
+		},
+		// The whole resource holds its sensitive field, so referring to it would copy the value too.
+		{
+			name:       "whole secret from job name",
+			path:       "resources.jobs.j.name",
+			value:      "${resources.secrets.t}",
+			wantPath:   "resources.jobs.j.name",
+			wantTarget: "resources.secrets.t",
+		},
+		// A field of a resource type that has no sensitive fields.
+		{
+			name:  "field of a resource type without sensitive fields",
+			path:  "resources.jobs.j.name",
+			value: "${resources.serving_endpoints.e.config}",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			b := sensitiveVariablesBundle()
+			bundletest.Mutate(t, b, func(v dyn.Value) (dyn.Value, error) {
+				v, err := dyn.Set(v, "resources.secrets.t", dyn.V(map[string]dyn.Value{
+					"name":  dyn.V("t"),
+					"value": dyn.V("placeholder"),
+				}))
+				if err != nil {
+					return v, err
+				}
+				return dyn.Set(v, tc.path, dyn.V(tc.value))
+			})
+
+			diags := SensitiveVariableReferences().Apply(t.Context(), b)
+			if tc.wantPath == "" {
+				assert.Empty(t, diags)
+				return
+			}
+			require.Len(t, diags, 1)
+			assert.Equal(t, diag.Error, diags[0].Severity)
+			wantTarget := tc.wantTarget
+			if wantTarget == "" {
+				wantTarget = "resources.secrets.t.value"
+			}
+			assert.Equal(t, fmt.Sprintf("Sensitive resource field %q is used in a non-sensitive field", wantTarget), diags[0].Summary)
+			require.Len(t, diags[0].Paths, 1)
+			assert.Equal(t, tc.wantPath, diags[0].Paths[0].String())
+		})
+	}
 }

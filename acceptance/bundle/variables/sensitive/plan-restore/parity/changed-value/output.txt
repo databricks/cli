@@ -1,0 +1,143 @@
+
+=== plain deploy
+
+>>> [CLI] bundle deploy | contains.py "!escaped-"
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created catalogs.source_catalog
+Created secrets.escaped_secret
+Created secrets.ref_secret
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== bundle destroy, then a saved plan
+
+>>> [CLI] bundle destroy --auto-approve | contains.py "!escaped-"
+The following resources will be deleted:
+  delete resources.catalogs.source_catalog
+  delete resources.secrets.escaped_secret
+  delete resources.secrets.ref_secret
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 3 deleted
+
+>>> jq -S '.plan | map_values(.new_state)' .databricks/plan.json
+{
+  "resources.catalogs.source_catalog": {
+    "value": {
+      "name": "dummy-catalog-name"
+    }
+  },
+  "resources.secrets.escaped_secret": {
+    "value": {
+      "catalog_name": "main",
+      "name": "escaped_secret",
+      "schema_name": "default",
+      "value": "[redacted]"
+    }
+  },
+  "resources.secrets.ref_secret": {
+    "value": {
+      "catalog_name": "main",
+      "name": "ref_secret",
+      "schema_name": "default",
+      "value": "[redacted]"
+    }
+  }
+}
+
+=== deploy from the saved plan
+
+>>> [CLI] bundle deploy --plan .databricks/plan.json | contains.py "!escaped-"
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created catalogs.source_catalog
+Created secrets.escaped_secret
+Created secrets.ref_secret
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== create requests of the plain deploy and the saved plan match
+{"name":"escaped_secret","value":"escaped-${x}"}
+{"name":"ref_secret","value":"dummy-catalog-name"}
+
+=== a reference that becomes a literal after planning: the literal is sent
+
+>>> [CLI] bundle destroy --auto-approve | contains.py "!escaped-"
+The following resources will be deleted:
+  delete resources.catalogs.source_catalog
+  delete resources.secrets.escaped_secret
+  delete resources.secrets.ref_secret
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 3 deleted
+
+>>> jq -S '.plan["resources.secrets.ref_secret"].new_state' .databricks/plan-ref.json
+{
+  "value": {
+    "catalog_name": "main",
+    "name": "ref_secret",
+    "schema_name": "default",
+    "value": "[redacted]"
+  }
+}
+
+>>> [CLI] bundle deploy --plan .databricks/plan-ref.json | contains.py "!escaped-"
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created catalogs.source_catalog
+Created secrets.escaped_secret
+Created secrets.ref_secret
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle destroy --auto-approve | contains.py "!escaped-"
+The following resources will be deleted:
+  delete resources.catalogs.source_catalog
+  delete resources.secrets.escaped_secret
+  delete resources.secrets.ref_secret
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 3 deleted
+
+>>> [CLI] bundle deploy | contains.py "!escaped-"
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created catalogs.source_catalog
+Created secrets.escaped_secret
+Created secrets.ref_secret
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+{"name":"escaped_secret","value":"escaped-${x}"}
+{"name":"ref_secret","value":"escaped-${x}"}
+
+=== a literal that becomes a reference after planning: the saved plan is refused
+
+>>> [CLI] bundle destroy --auto-approve | contains.py "!escaped-"
+The following resources will be deleted:
+  delete resources.catalogs.source_catalog
+  delete resources.secrets.escaped_secret
+  delete resources.secrets.ref_secret
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 3 deleted
+
+>>> musterr [CLI] bundle deploy --plan .databricks/plan-literal.json
+Error: resource resources.secrets.ref_secret: sensitive field value now references resources.catalogs.source_catalog, which the saved plan does not depend on; run 'bundle plan' again
+
+
+=== a sensitive value with an unresolved reference: the plan shows neither the template nor its reference
+
+>>> env BUNDLE_VAR_api_header='dummy-credential-${resources.catalogs.source_catalog.id}' [CLI] bundle plan -o json | contains.py '!dummy-credential' | jq -S '.plan["resources.secrets.escaped_secret"].new_state'
+{
+  "value": {
+    "catalog_name": "main",
+    "name": "escaped_secret",
+    "schema_name": "default",
+    "value": "[redacted]"
+  }
+}

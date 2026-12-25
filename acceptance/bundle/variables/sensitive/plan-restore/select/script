@@ -1,0 +1,20 @@
+SECRETS=('!escaped-')
+title "a --select that leaves the sensitive secret out: its missing value does not block the deploy"
+mkdir -p .databricks
+trace env BUNDLE_VAR_u_value=select-secret-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!select-secret-value' > .databricks/plan-select.json
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr env BUNDLE_VAR_u_value= $CLI bundle deploy --plan .databricks/plan-select.json
+print_requests.py ^//telemetry-ext --dms --summary
+trace env BUNDLE_VAR_u_value= $CLI bundle deploy --plan .databricks/plan-select.json --select schemas.s
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}'
+
+title "a selected plan restores a sensitive reference and its unchanged dependency"
+update_file.py databricks.yml '#ADD_OTHER#' ''
+trace env BUNDLE_VAR_u_value=unused $CLI bundle deploy --select schemas.other
+update_file.py databricks.yml '${var.u_value}' '${resources.schemas.s.name}'
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace env BUNDLE_VAR_u_value=unused $CLI bundle plan --select secrets.u -o json > .databricks/selected-secret-plan.json
+trace print_requests.py --get --summary //unity-catalog/schemas | contains.py 'myselectschema' '!myotherschema'
+trace jq '[.plan["resources.schemas.s"].action, .plan["resources.secrets.u"].action, .plan["resources.secrets.u"].new_state.value.value, (.plan | has("resources.schemas.other"))]' .databricks/selected-secret-plan.json
+trace env BUNDLE_VAR_u_value=unused $CLI bundle deploy --plan .databricks/selected-secret-plan.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}'

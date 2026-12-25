@@ -1,0 +1,13 @@
+title "a chained reference to an unchanged schema: a saved plan sends the name a plain deploy sends"
+trace $CLI bundle deploy | contains.py '!escaped-'
+update_file.py databricks.yml '#ADD_SECRET#' ''
+$CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-chain.json
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy --plan .databricks/plan-chain.json | contains.py '!escaped-'
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/chain-saved.json
+trace $CLI bundle destroy --auto-approve | contains.py '!escaped-'
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy | contains.py '!escaped-'
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/chain-plain.json
+diff .databricks/chain-plain.json .databricks/chain-saved.json
+jq -c '{name, value}' .databricks/chain-saved.json

@@ -1,0 +1,48 @@
+
+=== a reference to the env value of an unchanged app that holds the id of an unchanged job: the saved plan sends the id a plain deploy sends
+
+>>> [CLI] bundle deploy | contains.py "!escaped-"
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created apps.id_app
+Created jobs.id_job
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy | contains.py "!escaped-"
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.sec_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve | contains.py "!escaped-"
+The following resources will be deleted:
+  delete resources.apps.id_app
+  delete resources.jobs.id_job
+  delete resources.secrets.sec_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 3 deleted
+
+>>> [CLI] bundle deploy | contains.py "!escaped-"
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created apps.id_app_two
+Created jobs.id_job_two
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> jq '[.plan["resources.jobs.id_job_two"].action, .plan["resources.apps.id_app_two"].action, .plan["resources.secrets.sec_job"].action]' .databricks/plan-app-job.json
+[
+  "skip",
+  "skip",
+  "create"
+]
+
+>>> [CLI] bundle deploy --plan .databricks/plan-app-job.json | contains.py "!escaped-"
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.sec_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+{"name":"sec_job","value":"JOB_ID"}

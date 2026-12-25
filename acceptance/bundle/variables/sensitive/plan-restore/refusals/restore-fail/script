@@ -1,0 +1,6 @@
+title "a dependent of a secret whose restore fails: only the failure of the secret is reported"
+mkdir -p .databricks
+trace env BUNDLE_VAR_a=val-a $CLI bundle plan -o json | contains.py '!escaped-' '!val-a' > .databricks/plan-restore-fail.json
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr env BUNDLE_VAR_a= $CLI bundle deploy --plan .databricks/plan-restore-fail.json
+print_requests.py ^//telemetry-ext --dms --summary

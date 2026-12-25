@@ -1,0 +1,25 @@
+SECRETS=('!escaped-')
+title "a reference to the env value of an unchanged app that holds the id of an unchanged job: the saved plan sends the id a plain deploy sends"
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+update_file.py databricks.yml '#ADD_SECRET#' ''
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/jobid-plain.json
+jq -e --arg id "$(read_id.py id_job)" '.value == $id' .databricks/jobid-plain.json > .databricks/LOG.plain-id
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+update_file.py databricks.yml 'id_job' 'id_job_two'
+update_file.py databricks.yml 'id_app' 'id_app_two'
+update_file.py databricks.yml 'id-app' 'id-app-two'
+grep -v REMOVE_SECRET databricks.yml > .databricks/tmp.yml && mv .databricks/tmp.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+update_file.py databricks.yml '#ADD_SECRET_AGAIN#' ''
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app-job.json
+trace jq '[.plan["resources.jobs.id_job_two"].action, .plan["resources.apps.id_app_two"].action, .plan["resources.secrets.sec_job"].action]' .databricks/plan-app-job.json
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy --plan .databricks/plan-app-job.json | contains.py "${SECRETS[@]}"
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/jobid-saved.json
+jq -e --arg id "$(read_id.py id_job_two)" '.value == $id' .databricks/jobid-saved.json > .databricks/LOG.saved-id
+sed -E 's/"value":"[0-9]+"/"value":"JOB_ID"/' .databricks/jobid-plain.json > .databricks/jobid-plain-masked.json
+sed -E 's/"value":"[0-9]+"/"value":"JOB_ID"/' .databricks/jobid-saved.json > .databricks/jobid-saved-masked.json
+diff .databricks/jobid-plain-masked.json .databricks/jobid-saved-masked.json
+jq -c '{name, value}' .databricks/jobid-saved-masked.json

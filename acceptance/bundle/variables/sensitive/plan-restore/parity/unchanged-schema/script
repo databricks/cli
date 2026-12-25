@@ -1,0 +1,13 @@
+title "an unchanged schema: a reference to its name sends the name a plain deploy sends"
+trace $CLI bundle deploy --select schemas.s | contains.py '!escaped-'
+$CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-schema.json
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy --plan .databricks/plan-schema.json | contains.py '!escaped-'
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/schema-plan.json
+trace $CLI bundle destroy --auto-approve | contains.py '!escaped-'
+trace $CLI bundle deploy --select schemas.s | contains.py '!escaped-'
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy | contains.py '!escaped-'
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/schema-plain.json
+diff .databricks/schema-plain.json .databricks/schema-plan.json
+jq -c '{name, value}' .databricks/schema-plan.json

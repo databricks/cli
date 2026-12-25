@@ -92,7 +92,7 @@ func (sv *StructVar) ResolveRef(reference string, value any) error {
 			// Pure reference - use original typed value
 			err = structaccess.Set(sv.Value, pathNode, value)
 			if err != nil {
-				return fmt.Errorf("cannot set (%T).%s to %T (%#v): %w", sv.Value, pathNode.String(), value, value, err)
+				return fmt.Errorf("cannot set (%T).%s to %T: %w", sv.Value, pathNode.String(), value, err)
 			}
 			// Remove the fully resolved reference
 			delete(sv.Refs, pathKey)
@@ -100,7 +100,7 @@ func (sv *StructVar) ResolveRef(reference string, value any) error {
 			// Partial reference or multiple references - do string replacement
 			valueStr, err := structaccess.ConvertToString(value)
 			if err != nil {
-				return fmt.Errorf("cannot set %s to %T (%#v): %w", pathNode.String(), value, value, err)
+				return fmt.Errorf("cannot set %s to %T: %w", pathNode.String(), value, err)
 			}
 
 			newValue := dynvar.ReplaceRef(refValue, reference, valueStr)

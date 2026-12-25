@@ -1,0 +1,25 @@
+
+=== a reference added after planning to an unchanged target the plan only orders through lifecycle.depends_on: refused before any upload or create
+
+>>> env BUNDLE_VAR_c_value=c-value [CLI] bundle deploy | contains.py '!escaped-' '!c-value'
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.c
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> jq '[.plan["resources.secrets.d"].depends_on, .plan["resources.secrets.d"].action, .plan["resources.secrets.c"].action]' .databricks/plan-depd2.json
+[
+  [
+    {
+      "node": "resources.secrets.c",
+      "label": "depends_on"
+    }
+  ],
+  "create",
+  "skip"
+]
+
+>>> musterr env BUNDLE_VAR_c_value=c-value [CLI] bundle deploy --plan .databricks/plan-depd2.json | contains.py '!escaped-' '!c-value'
+Error: resource resources.secrets.d: sensitive field value now references resources.secrets.c, which the saved plan does not depend on; run 'bundle plan' again
+

@@ -1,0 +1,30 @@
+bundle:
+  name: sensitive-variables
+
+resources:
+  #ADD_WHEEL#secrets: # REMOVE_WHEEL
+  #ADD_WHEEL#  wheel_secret: # REMOVE_WHEEL
+  #ADD_WHEEL#    name: wheel_secret # REMOVE_WHEEL
+  #ADD_WHEEL#    catalog_name: main # REMOVE_WHEEL
+  #ADD_WHEEL#    schema_name: default # REMOVE_WHEEL
+  #ADD_WHEEL#    value: ${resources.jobs.wheel_job.tasks[0].libraries[0].whl} # REMOVE_WHEEL
+  #ADD_ALIAS#secrets:
+  #ADD_ALIAS#  alias_secret:
+  #ADD_ALIAS#    name: alias_secret
+  #ADD_ALIAS#    catalog_name: main
+  #ADD_ALIAS#    schema_name: default
+  #ADD_ALIAS#    value: ${resources.jobs.wheel_job.task[0].library[0].whl}
+  jobs:
+    wheel_job:
+      name: wheel-job
+      tasks:
+        - task_key: main
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: Standard_DS3_v2
+            num_workers: 1
+          python_wheel_task:
+            package_name: my_test_code
+            entry_point: run
+          libraries:
+            - whl: ./dist/*.whl

@@ -1,0 +1,27 @@
+trap "rm -fr dist" EXIT
+mkdir dist
+cp "$TESTDIR/../../../../../artifacts/whl_prebuilt_multiple/dist/my_test_code-0.0.1-py3-none-any.whl" dist/
+
+title "a reference to a library path of an unchanged job: deploy --plan is refused before any upload or create"
+trace $CLI bundle deploy | contains.py '!escaped-'
+update_file.py databricks.yml '#ADD_WHEEL#' ''
+$CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-wheel.json
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr $CLI bundle deploy --plan .databricks/plan-wheel.json
+print_requests.py ^//telemetry-ext --dms --summary
+
+title "a plain deploy sends the uploaded path"
+trace $CLI bundle destroy --auto-approve | contains.py '!escaped-'
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy | contains.py '!escaped-'
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}'
+
+title "a reference to a library path spelled with Terraform field names: deploy --plan is refused before any upload or create"
+trace $CLI bundle destroy --auto-approve | contains.py '!escaped-'
+grep -v REMOVE_WHEEL databricks.yml > .databricks/tmp.yml && mv .databricks/tmp.yml databricks.yml
+trace $CLI bundle deploy | contains.py '!escaped-'
+update_file.py databricks.yml '#ADD_ALIAS#' ''
+$CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-alias.json
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr $CLI bundle deploy --plan .databricks/plan-alias.json
+print_requests.py ^//telemetry-ext --dms --summary

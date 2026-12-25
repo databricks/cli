@@ -712,6 +712,16 @@ func (a *Adapter) GetSensitiveFields() []string {
 	return fields
 }
 
+// FieldFilledOnRead reports whether a remote read populates an input-only field.
+func (a *Adapter) FieldFilledOnRead(path *structpath.PathNode) bool {
+	for _, rule := range a.resourceConfig.FilledOnRead {
+		if path.HasPatternPrefix(rule.Field) {
+			return true
+		}
+	}
+	return false
+}
+
 // FieldTriggersRecreate reports whether a local change to the field forces a
 // delete + create. Both recreate_on_changes and provided_id_fields do this, so a
 // caller that knows the ID is preserved can conclude the field is unchanged.

@@ -18,7 +18,14 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-const currentPlanVersion = 3
+// currentPlanVersion is the version of plans this CLI writes. Version 4 plans have every sensitive value
+// redacted, and only a CLI that restores them from the config can apply them, so older CLIs refuse them.
+const currentPlanVersion = 4
+
+// oldestReadablePlanVersion is the oldest plan version still loaded. A version 3 plan may hold a sensitive
+// value in plain text or as the redaction marker; apply replaces either with the value from the config.
+// Version 2 plans may hold the removed resize action.
+const oldestReadablePlanVersion = 3
 
 type Plan struct {
 	PlanVersion int    `json:"plan_version,omitempty"`
@@ -201,7 +208,7 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 	}
 
 	// Validate plan version
-	if plan.PlanVersion != currentPlanVersion {
+	if plan.PlanVersion < oldestReadablePlanVersion || plan.PlanVersion > currentPlanVersion {
 		return nil, fmt.Errorf("plan version mismatch: plan has version %d (generated with CLI %q), but current version is %d", plan.PlanVersion, plan.CLIVersion, currentPlanVersion)
 	}
 

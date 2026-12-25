@@ -1,0 +1,19 @@
+
+=== a reference to an input-only field of an app the plan creates: the saved plan sends the planned value
+Building test_artifact...
+
+>>> jq '[.plan["resources.apps.created_app"].action, .plan["resources.secrets.sec_created"].action]' .databricks/plan-app-create.json
+[
+  "create",
+  "create"
+]
+
+>>> [CLI] bundle deploy --plan .databricks/plan-app-create.json | contains.py "!escaped-"
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading databricks.yml...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created apps.created_app
+Created secrets.sec_created
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+{"name":"sec_created","value":"echo 'Building...'"}

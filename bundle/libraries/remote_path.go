@@ -139,23 +139,15 @@ func ReplaceWithRemotePath(ctx context.Context, b *bundle.Bundle) (map[string][]
 func collectLocalLibraries(b *bundle.Bundle) (map[string][]LocationToUpdate, error) {
 	libs := make(map[string]([]LocationToUpdate))
 
-	uploadPatterns := append(slices.Clone(patterns),
-		// The AI Runtime task's code_source_path is a local archive (typically an
-		// artifact-built .tar.gz) that must be uploaded and referenced by its remote
-		// path, exactly like a wheel or jar library.
-		libraryPattern{aiRuntimeCodeSourcePattern, IsLibraryLocal},
-		libraryPattern{forEachAiRuntimeCodeSourcePattern, IsLibraryLocal},
-	)
-
-	for _, lp := range uploadPatterns {
+	for _, lp := range config.LibraryUploadPatterns {
 		err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
-			return dyn.MapByPattern(v, lp.pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			return dyn.MapByPattern(v, lp.Pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 				source, ok := v.AsString()
 				if !ok {
 					return v, fmt.Errorf("expected string, got %s", v.Kind())
 				}
 
-				if !lp.isLocal(source) {
+				if !lp.IsLocal(source) {
 					return v, nil
 				}
 

@@ -1,0 +1,54 @@
+
+=== a reference to the value of an unchanged secret: the saved plan sends the value a plain deploy sends
+
+>>> env BUNDLE_VAR_u_value=u-value [CLI] bundle deploy | contains.py '!escaped-' '!u-value'
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.u
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> jq '[.plan["resources.secrets.u"].action, .plan["resources.secrets.d"].action, .plan["resources.secrets.u"].remote_state]' .databricks/plan-sec-value.json
+[
+  "skip",
+  "create",
+  {
+    "catalog_name": "main",
+    "create_time": "[TIMESTAMP]",
+    "created_by": "[USERNAME]",
+    "effective_owner": "[USERNAME]",
+    "effective_value": "[redacted]",
+    "full_name": "main.default.u",
+    "metastore_id": "[UUID]",
+    "name": "u",
+    "owner": "[USERNAME]",
+    "schema_name": "default",
+    "update_time": "[TIMESTAMP]",
+    "updated_by": "[USERNAME]",
+    "value": "[redacted]"
+  }
+]
+
+>>> env BUNDLE_VAR_u_value=u-value [CLI] bundle deploy --plan .databricks/plan-sec-value.json | contains.py '!escaped-' '!u-value'
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.d
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> env BUNDLE_VAR_u_value=u-value [CLI] bundle destroy --auto-approve | contains.py '!escaped-' '!u-value'
+The following resources will be deleted:
+  delete resources.secrets.d
+  delete resources.secrets.u
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 2 deleted
+
+>>> env BUNDLE_VAR_u_value=u-value [CLI] bundle deploy | contains.py '!escaped-' '!u-value'
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.d
+Created secrets.u
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+{"name":"d","value":"u-value"}

@@ -1,0 +1,9 @@
+SECRETS=('!escaped-')
+title "a reference to an input-only field of an unchanged app whose value the config holds: the saved plan sends it"
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+update_file.py databricks.yml '#ADD_SECRET#' ''
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-app-literal.json
+trace jq '[.plan["resources.apps.literal_app"].action, .plan["resources.secrets.sec_literal"].action]' .databricks/plan-app-literal.json
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy --plan .databricks/plan-app-literal.json | contains.py "${SECRETS[@]}"
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '{name: .body.name, value: .body.value}' | sort

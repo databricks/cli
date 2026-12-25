@@ -1,0 +1,13 @@
+title "a reference to the effective value of an unchanged secret: the saved plan sends the value a plain deploy sends"
+trace $CLI bundle deploy | contains.py '!escaped-'
+update_file.py databricks.yml '#ADD_SECRET#' ''
+$CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-eff.json
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy --plan .databricks/plan-eff.json | contains.py '!escaped-'
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS 'select(.body.name == "sec_b") | .body' | sort > .databricks/eff-saved.json
+trace $CLI bundle destroy --auto-approve | contains.py '!escaped-'
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy | contains.py '!escaped-'
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS 'select(.body.name == "sec_b") | .body' | sort > .databricks/eff-plain.json
+diff .databricks/eff-plain.json .databricks/eff-saved.json
+jq -c '{name, value}' .databricks/eff-saved.json

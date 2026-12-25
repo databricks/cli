@@ -1,0 +1,7 @@
+title "a reference that changes to a missing field after planning: refused before any upload or create"
+mkdir -p .databricks
+$CLI bundle plan -o json | contains.py '!escaped-' > .databricks/plan-bad.json
+update_file.py databricks.yml '${resources.catalogs.source_catalog.name}' '${resources.catalogs.source_catalog.nonexistent}'
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr $CLI bundle deploy --plan .databricks/plan-bad.json
+print_requests.py ^//telemetry-ext --dms --summary

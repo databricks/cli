@@ -22,6 +22,30 @@ type FieldRule struct {
 	Reason string                  `yaml:"reason"`
 }
 
+// MatchesFieldRuleBidirectional reports whether path is the field a rule names, a field
+// inside it, or a parent of it: the last is how a whole-resource or whole-block path
+// matches a per-field rule.
+func MatchesFieldRuleBidirectional(path *structpath.PathNode, pattern *structpath.PatternNode) bool {
+	if path.HasPatternPrefix(pattern) {
+		return true
+	}
+	if path.Len() < pattern.Len() {
+		return path.HasPatternPrefix(pattern.Prefix(path.Len()))
+	}
+	return false
+}
+
+// TouchesSensitiveField reports whether path is a field the sensitive rules name, a field
+// inside one, or holds one: a path that is a parent of a named field matches too.
+func TouchesSensitiveField(rules []FieldRule, path *structpath.PathNode) bool {
+	for _, rule := range rules {
+		if MatchesFieldRuleBidirectional(path, rule.Field) {
+			return true
+		}
+	}
+	return false
+}
+
 // BackendDefaultRule represents a field that may be set by the backend as a default.
 // When old and new are nil but remote is set, and the field matches, the change is skipped.
 // If Values is non-empty, the remote value must match one of the allowed values.
@@ -211,6 +235,9 @@ type ResourceLifecycleConfig struct {
 
 	// SensitiveFields: fields that are sensitive and should not be logged.
 	SensitiveFields []FieldRule `yaml:"sensitive_fields,omitempty"`
+
+	// FilledOnRead: input-only fields populated by the resource's remote read from other fields.
+	FilledOnRead []FieldRule `yaml:"filled_on_read,omitempty"`
 }
 
 // Config is the root configuration structure for resource lifecycle behavior.
@@ -253,6 +280,7 @@ var empty = ResourceLifecycleConfig{
 	StableOutputFields:    nil,
 	HashedFields:          nil,
 	SensitiveFields:       nil,
+	FilledOnRead:          nil,
 }
 
 // loadConfigs parses every embedded YAML file into the hand-written or the generated

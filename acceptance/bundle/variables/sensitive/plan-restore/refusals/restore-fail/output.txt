@@ -1,0 +1,8 @@
+
+=== a dependent of a secret whose restore fails: only the failure of the secret is reported
+
+>>> env BUNDLE_VAR_a=val-a [CLI] bundle plan -o json | contains.py '!escaped-' '!val-a' > .databricks/plan-restore-fail.json
+
+>>> musterr env BUNDLE_VAR_a= [CLI] bundle deploy --plan .databricks/plan-restore-fail.json
+Error: resource resources.secrets.sec_a: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>
+

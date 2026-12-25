@@ -1,0 +1,14 @@
+bundle:
+  name: sensitive-variables
+
+resources:
+  schemas: # REMOVE_SCHEMA
+    s: # REMOVE_SCHEMA
+      name: MySchema # REMOVE_SCHEMA
+      catalog_name: main # REMOVE_SCHEMA
+  secrets:
+    sec_e:
+      name: sec_e
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s.name}

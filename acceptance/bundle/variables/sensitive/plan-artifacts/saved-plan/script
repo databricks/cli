@@ -1,0 +1,44 @@
+# The unchanged job holds a build output but does not need rebuilding on apply.
+title "deploy the job"
+trace $CLI bundle deploy
+
+title "the job is unchanged in the plan"
+$CLI bundle plan -o json > .databricks/plan.json
+trace jq -S '.plan | map_values(.action)' .databricks/plan.json
+
+title "deploy --plan applies the unchanged job"
+trace $CLI bundle deploy --plan .databricks/plan.json
+
+title "a secret that references the unchanged job"
+update_file.py databricks.yml '#ADD_SECRET#' ''
+$CLI bundle plan -o json > .databricks/plan-secret.json
+trace jq -S '.plan | map_values(.action)' .databricks/plan-secret.json
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy --plan .databricks/plan-secret.json
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/saved.json
+jq -e --arg id "$(read_id.py test-job)" '.value == $id' .databricks/saved.json > .databricks/LOG.saved-id
+
+title "a plain deploy creates the same secret"
+trace $CLI bundle destroy --auto-approve
+print_requests.py //unity-catalog/secrets > .databricks/LOG.requests-before
+trace $CLI bundle deploy
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -cS '.body' | sort > .databricks/plain.json
+jq -e --arg id "$(read_id.py test-job)" '.value == $id' .databricks/plain.json > .databricks/LOG.plain-id
+
+# A recreated job gets a new ID, so compare the shape of its reference.
+sed -E 's/"value":"[0-9]+"/"value":"ID"/' .databricks/saved.json > .databricks/saved-masked.json
+sed -E 's/"value":"[0-9]+"/"value":"ID"/' .databricks/plain.json > .databricks/plain-masked.json
+diff .databricks/plain-masked.json .databricks/saved-masked.json
+jq -c '{name, value}' .databricks/saved-masked.json
+
+update_file.py databricks.yml '#ADD_BUILD#' ''
+title "a secret whose value is a build output: deploy --plan is refused before any upload"
+trace $CLI bundle plan -o json > .databricks/plan-build.json
+trace jq -S '.plan | map_values(.action)' .databricks/plan-build.json
+print_requests.py ^//telemetry-ext --dms --oneline > .databricks/LOG.requests-before
+trace musterr $CLI bundle deploy --plan .databricks/plan-build.json
+print_requests.py ^//telemetry-ext --dms --summary
+
+title "a plain deploy creates the secret"
+trace $CLI bundle deploy
+print_requests.py //unity-catalog/secrets --method POST --oneline | jq -c '.body.name'
