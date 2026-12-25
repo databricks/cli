@@ -284,8 +284,10 @@ func isAlreadyExists(err error) bool {
 	if errors.Is(err, apierr.ErrAlreadyExists) || errors.Is(err, apierr.ErrResourceAlreadyExists) {
 		return true
 	}
+	// Unity Catalog names the code after the object type: CATALOG_ALREADY_EXISTS,
+	// SCHEMA_ALREADY_EXISTS, EXTERNAL_LOCATION_ALREADY_EXISTS.
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
-	return ok && (apiErr.ErrorCode == "CATALOG_ALREADY_EXISTS" || apiErr.ErrorCode == "SCHEMA_ALREADY_EXISTS")
+	return ok && strings.HasSuffix(apiErr.ErrorCode, "_ALREADY_EXISTS")
 }
 
 // isAlreadyExistsOrBadRequest is isAlreadyExists for APIs that also answer a create of an existing
