@@ -47,7 +47,9 @@ EnvMatrixExclude.bug_stale_state_after_update_zero_ops_agents = [
 
 # Engine bug: the deploy stopped in the wait after an update (WaitAfterUpdate). The engine saved
 # the state before that wait, so the next deploy plans skip and never waits for the update to
-# finish. These rules go once that bug is fixed.
+# finish. These rules go once that bug is fixed. The check tells this case by the deploy error
+# "waiting after updating" (bundle/direct/apply.go). If that text changes, these subtests expect
+# skip and pass, and nothing flags it.
 EnvMatrixExclude.bug_wait_lost_after_update_model_serving_endpoints = [
   "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
   "SUBTEST=model_serving_endpoints.*/serving-endpoints/before",
