@@ -107,13 +107,15 @@ func (e *workspaceClientError) Error() string { return e.err.Error() }
 func (e *workspaceClientError) Unwrap() error { return e.err }
 
 // renderBundleDiagnosticsError renders the bundle diagnostics that
-// root.MustWorkspaceClient printed before returning root.ErrAlreadyPrinted: in
-// -o json mode as an INVALID_ARGS envelope with the first error's summary, which
-// the text diagnostic already showed, so JSON consumers get an error on stdout.
+// root.MustWorkspaceClient printed before returning root.ErrAlreadyPrinted. In
+// -o json mode it is an INVALID_ARGS envelope, so JSON consumers get an error
+// on stdout. Its message comes from bundleDiagnosticsMessage.
 // It reads cmd.Context() because MustWorkspaceClient puts the diagnostics there.
-// The diagnostics also include a failure to resolve the bundle's auth
+// PERMANENT assumes that loading the bundle and selecting its target do no
+// network I/O (bundle/phases/load.go), so a retry can't change the outcome. The
+// diagnostics also include a failure to resolve the bundle's auth
 // configuration (an unknown profile, several matching profiles). Its one network
-// call, the host metadata fetch, logs a warning instead of failing, so those are
+// call, the host metadata fetch, does not fail the command on error, so those are
 // also permanent config errors, as an unknown --profile is in
 // renderWorkspaceClientError.
 // Other errors and text mode return err unchanged.
@@ -122,7 +124,25 @@ func renderBundleDiagnosticsError(cmd *cobra.Command, err error) error {
 		return err
 	}
 	ctx := cmd.Context()
-	return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New(logdiag.GetFirstErrorSummary(ctx)))
+	return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New(bundleDiagnosticsMessage(logdiag.Copy(ctx))))
+}
+
+// bundleDiagnosticsMessage is the first error's summary and first location,
+// and how many more errors there were. The text diagnostics on stderr show all
+// of that too. The details stay out: they can be long, and the text output has
+// them.
+func bundleDiagnosticsMessage(data logdiag.LogDiagData) string {
+	msg := data.FirstErrorSummary
+	if data.FirstErrorLocation.File != "" {
+		msg += " (in " + data.FirstErrorLocation.String() + ")"
+	}
+	switch more := data.Errors - 1; {
+	case more == 1:
+		msg += "; 1 more error"
+	case more > 1:
+		msg += fmt.Sprintf("; %d more errors", more)
+	}
+	return msg
 }
 
 // mustWorkspaceClient is root.MustWorkspaceClient with bundle diagnostics

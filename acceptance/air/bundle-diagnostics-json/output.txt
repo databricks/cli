@@ -180,3 +180,27 @@ Error: cannot resolve bundle auth configuration: resolve: profiles.databrickscfg
     "retryable": false
   }
 }
+
+=== several errors with a location and detail (json)
+
+>>> musterr withdir non-yaml-include [CLI] air get 123 -o json
+Error: Files in the 'include' configuration section must be YAML or JSON files.
+  in databricks.yml:6:5
+
+The file a.txt in the 'include' configuration section is not a YAML or JSON file, and only such files are supported. To include files to sync, specify them in the 'sync.include' configuration section instead.
+
+Error: Files in the 'include' configuration section must be YAML or JSON files.
+  in databricks.yml:6:5
+
+The file b.txt in the 'include' configuration section is not a YAML or JSON file, and only such files are supported. To include files to sync, specify them in the 'sync.include' configuration section instead.
+
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "Files in the 'include' configuration section must be YAML or JSON files. (in databricks.yml:6:5); 1 more error",
+    "retryable": false
+  }
+}
