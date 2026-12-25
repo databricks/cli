@@ -282,6 +282,11 @@ func (s *ProxyServer) writeRequestFault(w http.ResponseWriter, request *testserv
 		s.resetConnection(w)
 	case testserver.FaultTruncatedLate:
 		s.notifyNoResponse(request)
+		// The client would read no body to find cut, so cut the connection instead, as the fake does.
+		if request.Method == http.MethodHead || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusNotModified {
+			s.resetConnection(w)
+			return
+		}
 		if err := testserver.WriteTruncated(w, resp.StatusCode, http.Header{"Content-Type": {"application/json"}}, resp.Body); err != nil {
 			s.t.Errorf("testproxy: %s", err)
 		}
