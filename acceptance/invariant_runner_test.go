@@ -548,6 +548,7 @@ func (r *invariantRunner) runVariantOnce(
 	// The stub replaces the processes the in-process CLI starts; a CLI binary starts its own.
 	if strings.Contains(inputConfig, "pydabs") && r.cliPath == "" {
 		vr.installPydabsStub()
+		vr.pydabsStub = true
 	}
 
 	run := invariant.Lookup(suiteName)
@@ -559,7 +560,11 @@ func (r *invariantRunner) runVariantOnce(
 }
 
 type variantRun struct {
-	t           *testing.T
+	t *testing.T
+	// bundleOrigin is the bundle dir that tmpDir is a copy of (UseBundleCopy), "" if none.
+	bundleOrigin string
+	// pydabsStub is set when the CLI's Python processes go to the pydabs workers.
+	pydabsStub  bool
 	runner      *invariantRunner
 	ctx         context.Context
 	tmpDir      string
@@ -882,6 +887,60 @@ func (vr *variantRun) WorkspaceSnapshot() []byte {
 	return snapshot
 }
 
+func (vr *variantRun) UseBundleCopy() {
+	vr.t.Helper()
+	dir := filepath.Join(vr.t.TempDir(), "bundle")
+	require.NoError(vr.t, copyDir(vr.tmpDir, dir))
+	if vr.bundleOrigin == "" {
+		vr.bundleOrigin = vr.tmpDir
+	}
+	vr.tmpDir = dir
+	vr.SetEnv("TEST_TMP_DIR", dir)
+	vr.SetEnv("DATABRICKS_BUNDLE_ROOT", dir)
+	// The stub keeps the calls it serves, and its cache key and output name the bundle dir: the
+	// copy needs a stub of its own.
+	if vr.pydabsStub {
+		vr.installPydabsStub()
+	}
+}
+
+// copyDir copies the tree at src to dst, keeping symlinks (a config's .venv) and modification
+// times: the sync snapshot under .databricks compares the times of the files it uploaded.
+func copyDir(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		switch {
+		case d.IsDir():
+			return os.MkdirAll(target, info.Mode().Perm())
+		case d.Type()&fs.ModeSymlink != 0:
+			link, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(link, target)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(target, data, info.Mode().Perm()); err != nil {
+			return err
+		}
+		return os.Chtimes(target, info.ModTime(), info.ModTime())
+	})
+}
+
 func (vr *variantRun) UseNewWorkspace() {
 	vr.t.Helper()
 	require.NotNil(vr.t, vr.server, "a new workspace needs the fake server")
@@ -914,8 +973,38 @@ func (vr *variantRun) UseReplayedWorkspace(rec testserver.Recording, k int) {
 
 func (vr *variantRun) SetWALStore(store dstate.WALStore) {
 	require.Empty(vr.t, vr.runner.cliPath, "the WAL store is only used by the in-process CLI")
+	if vr.bundleOrigin != "" {
+		store = walPathMapper{WALStore: store, from: vr.tmpDir, to: vr.bundleOrigin}
+	}
 	vr.ctx = dstate.WithWALStore(vr.ctx, store)
 }
+
+// walPathMapper keeps the WAL of a bundle copy under the paths of the bundle dir it copies, so a
+// WAL recorded there is found by the CLI running in the copy.
+type walPathMapper struct {
+	dstate.WALStore
+	from, to string
+}
+
+func (m walPathMapper) path(path string) string {
+	rel, err := filepath.Rel(m.from, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return path
+	}
+	return filepath.Join(m.to, rel)
+}
+
+func (m walPathMapper) Exists(path string) (bool, error) { return m.WALStore.Exists(m.path(path)) }
+func (m walPathMapper) Create(path string) (io.WriteCloser, error) {
+	return m.WALStore.Create(m.path(path))
+}
+
+func (m walPathMapper) Open(path string) (io.ReadCloser, error) { return m.WALStore.Open(m.path(path)) }
+
+func (m walPathMapper) WriteFile(path string, data []byte) error {
+	return m.WALStore.WriteFile(m.path(path), data)
+}
+func (m walPathMapper) Remove(path string) error { return m.WALStore.Remove(m.path(path)) }
 
 // newPrivateServer returns an in-memory fake server set up like the shared one, so a replay on it
 // answers as the recording server did.

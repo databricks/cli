@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -87,14 +88,24 @@ func runCrashed(v Variant, second func(v Variant)) {
 	VerifyNoDrift(v)
 	reference.capture(v)
 
+	// The cuts are independent: each has its own server, WAL store and copy of the bundle dir.
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, runtime.GOMAXPROCS(0))
 	for _, c := range timeline.cuts() {
-		t.Run(c.name, func(t *testing.T) {
-			if rule := v.ExcludedBy("SUBTEST=" + c.name); rule != "" {
-				t.Skipf("excluded by EnvMatrixExclude.%s", rule)
-			}
-			runAfterCrash(v.WithT(t), timeline.recording, c, reference)
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			t.Run(c.name, func(t *testing.T) {
+				if rule := v.ExcludedBy("SUBTEST=" + c.name); rule != "" {
+					t.Skipf("excluded by EnvMatrixExclude.%s", rule)
+				}
+				v := v.WithT(t)
+				v.UseBundleCopy()
+				runAfterCrash(v, timeline.recording, c, reference)
+			})
 		})
 	}
+	wg.Wait()
 
 	// The harness destroys the bundle at the end, in the reference workspace: give it the
 	// reference's local files back.

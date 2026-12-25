@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/databricks/cli/bundle/direct/dstate"
@@ -99,6 +100,10 @@ type Variant interface {
 	UseReplayedWorkspace(rec testserver.Recording, k int)
 	// SetWALStore makes the commands that follow keep their WAL in store.
 	SetWALStore(store dstate.WALStore)
+	// UseBundleCopy points the commands that follow at a copy of the bundle dir, with the files'
+	// modification times and symlinks kept, so that subtests can run at once. A WAL store set
+	// after it keeps the WAL under the copied dir's paths, where a recorded WAL is.
+	UseBundleCopy()
 
 	// CLI293 returns the path to the downloaded CLI v0.293.0 binary.
 	CLI293() (string, error)
@@ -160,9 +165,9 @@ func Lookup(name string) Suite {
 func RunSuite(v Variant, run Suite) error {
 	v.RenderConfig()
 	tracked := &trackedVariant{Variant: v, tracking: &tracking{}}
-	defer func() { v.Cleanup(tracked.deployed) }()
+	defer func() { v.Cleanup(tracked.deployed.Load()) }()
 	run(tracked)
-	if v.ReadPlan() && !tracked.readPlan {
+	if v.ReadPlan() && !tracked.readPlan.Load() {
 		return errors.New("the variant has READPLAN=1 but the suite never called ReadPlan: drop READPLAN from its matrix or deploy from the plan")
 	}
 	return nil
@@ -175,10 +180,16 @@ type trackedVariant struct {
 }
 
 // tracking is shared by a trackedVariant and the copies WithT makes, so that a deploy or a
-// ReadPlan in a subtest counts for the variant.
+// ReadPlan in a subtest counts for the variant. Subtests may run at once.
 type tracking struct {
-	readPlan bool
-	deployed bool
+	readPlan atomic.Bool
+	deployed atomic.Bool
+}
+
+func (t *tracking) noteCommand(args []string) {
+	if isDeploy(args) {
+		t.deployed.Store(true)
+	}
 }
 
 func (v *trackedVariant) WithT(t *testing.T) Variant {
@@ -186,33 +197,33 @@ func (v *trackedVariant) WithT(t *testing.T) Variant {
 }
 
 func (v *trackedVariant) ReadPlan() bool {
-	v.readPlan = true
+	v.readPlan.Store(true)
 	return v.Variant.ReadPlan()
 }
 
 func (v *trackedVariant) MustCLI(args ...string) string {
-	v.deployed = v.deployed || isDeploy(args)
+	v.noteCommand(args)
 	return v.Variant.MustCLI(args...)
 }
 
 func (v *trackedVariant) MustCLIWithStdin(stdin string, args ...string) string {
-	v.deployed = v.deployed || isDeploy(args)
+	v.noteCommand(args)
 	return v.Variant.MustCLIWithStdin(stdin, args...)
 }
 
 func (v *trackedVariant) RunCLI(args ...string) (string, string, error) {
-	v.deployed = v.deployed || isDeploy(args)
+	v.noteCommand(args)
 	return v.Variant.RunCLI(args...)
 }
 
 func (v *trackedVariant) ExecCLI(binary string, env []string, args ...string) (string, error) {
-	v.deployed = v.deployed || isDeploy(args)
+	v.noteCommand(args)
 	return v.Variant.ExecCLI(binary, env, args...)
 }
 
 // ReplayTFState creates the resources of the recorded deployment on the server.
 func (v *trackedVariant) ReplayTFState(requestsFile, tfstateFile string) {
-	v.deployed = true
+	v.deployed.Store(true)
 	v.Variant.ReplayTFState(requestsFile, tfstateFile)
 }
 
