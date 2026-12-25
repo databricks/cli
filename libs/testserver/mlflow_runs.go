@@ -53,7 +53,7 @@ func createMLflowRun(req Request, body ml.CreateRun) Response {
 	if exp == nil {
 		return mlflowNotFound("Active experiment", body.ExperimentId)
 	}
-	id := nextDashboardID()
+	id := req.Workspace.nextDashboardID()
 	now := req.nowMilli()
 	info := &ml.RunInfo{
 		RunId:          id,
@@ -125,10 +125,10 @@ func updateMLflowRun(req Request, body ml.UpdateRun) Response {
 	return Response{Body: ml.UpdateRunResponse{RunInfo: info}}
 }
 
-func (r *mlflowRun) setStage(stage string) {
+func (r *mlflowRun) setStage(stage string, now int64) {
 	r.Info.LifecycleStage = stage
 	if stage == "deleted" {
-		r.deletedAt = nowMilli()
+		r.deletedAt = now
 	} else {
 		r.deletedAt = 0
 	}
@@ -147,7 +147,7 @@ func (s *FakeWorkspace) setRunStage(id, stage string) Response {
 	if run == nil {
 		return mlflowNotFound("Run", id)
 	}
-	run.setStage(stage)
+	run.setStage(stage, s.nowMilli())
 	return Response{}
 }
 
@@ -181,7 +181,7 @@ func (s *FakeWorkspace) changeRunStages(
 			stage == "active" && run.deletedAt < cutoff {
 			continue
 		}
-		run.setStage(stage)
+		run.setStage(stage, s.nowMilli())
 		count++
 		if count == limit {
 			break

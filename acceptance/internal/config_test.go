@@ -334,3 +334,64 @@ func TestFilteredEnvMatrix(t *testing.T) {
 		"EMPTY":        {},
 	}, filteredEnvMatrix(matrix, exclude))
 }
+
+func TestExclusionRuleSubtests(t *testing.T) {
+	exclude := map[string][]string{
+		"jobs":       {"INPUT_CONFIG=job.yml", "INPUT_CONFIG=job_with_task.yml", "SUBTEST=jobs.*/jobs-create/after"},
+		"all_grants": {"SUBTEST=*.grants/*/before"},
+		"clouds":     {"CONFIG_Cloud=true"},
+	}
+	tests := []struct {
+		envSet []string
+		want   string
+	}{
+		// INPUT_CONFIG values and a SUBTEST pattern exclude the matching subtests of those configs.
+		{
+			envSet: []string{"INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/jobs-create/after"},
+			want:   "jobs",
+		},
+		{
+			envSet: []string{"INPUT_CONFIG=job_with_task.yml", "SUBTEST=jobs.bar/jobs-create/after"},
+			want:   "jobs",
+		},
+		{
+			envSet: []string{"INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/jobs-create/before"},
+		},
+		{
+			envSet: []string{"INPUT_CONFIG=pipeline.yml", "SUBTEST=jobs.foo/jobs-create/after"},
+		},
+		// "*" doesn't match "/".
+		{
+			envSet: []string{"INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/x/jobs-create/after"},
+		},
+		// A SUBTEST-only rule applies in every config.
+		{
+			envSet: []string{"INPUT_CONFIG=schema.yml", "SUBTEST=schemas.foo.grants/unity-catalog-permissions-schema/before"},
+			want:   "all_grants",
+		},
+		{
+			envSet: []string{"INPUT_CONFIG=volume.yml", "SUBTEST=volumes.foo.grants/unity-catalog-permissions-volume/before"},
+			want:   "all_grants",
+		},
+		// Without a SUBTEST pair, as for the variant itself, a SUBTEST rule excludes nothing.
+		{
+			envSet: []string{"INPUT_CONFIG=job.yml"},
+		},
+		{
+			envSet: []string{"CONFIG_Cloud=true", "INPUT_CONFIG=job.yml", "SUBTEST=jobs.foo/jobs-create/after"},
+			want:   "clouds",
+		},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, ExclusionRule(tt.envSet, exclude), "%v", tt.envSet)
+	}
+}
+
+func TestSubtestRulesKeepVariants(t *testing.T) {
+	matrix := map[string][]string{"INPUT_CONFIG": {"job.yml", "schema.yml"}, "DMS": {"", "true"}}
+	exclude := map[string][]string{
+		"jobs":       {"INPUT_CONFIG=job.yml", "SUBTEST=jobs.*/jobs-create/after"},
+		"all_grants": {"SUBTEST=*"},
+	}
+	assert.Equal(t, ExpandEnvMatrix(matrix, nil, nil), ExpandEnvMatrix(matrix, exclude, nil))
+}

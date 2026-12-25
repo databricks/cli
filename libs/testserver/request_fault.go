@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/databricks/cli/libs/httptransport"
 )
 
 // Request fault kinds, each a backend failure we have seen from a real workspace. Status kinds
@@ -109,6 +111,11 @@ type RequestFaults struct {
 	pattern *regexp.Regexp
 	matched int
 	fired   *FiredRequestFault
+	// recording keeps requests, their bodies and responses (see SetRecording).
+	recording bool
+	requests  []RecordedRequest
+	// interceptor fails requests by its own rule instead of planned (see SetInterceptor).
+	interceptor RequestInterceptor
 	// selfFaulted is set once the test calls one of selfFaultEndpoints, to kill, fail or interleave
 	// requests itself.
 	selfFaulted bool
@@ -164,10 +171,11 @@ func requestFaultScope(token string) string {
 // itself (kill_after.py, fault.py, hook.py). An extra fault would shift or mask its own.
 var selfFaultEndpoints = []string{"/__testserver/kill", "/__testserver/fault", "/__testserver/hook"}
 
-// next records a request and returns the fault kind to inject into it, or "" for none.
-func (f *RequestFaults) next(method string, u *url.URL, headers http.Header) string {
+// next records a request and returns the fault kind to inject into it, or "" for none, and the
+// index of its record for responded, or -1 if it is not recorded.
+func (f *RequestFaults) next(method string, u *url.URL, headers http.Header, body []byte) (string, int) {
 	if f == nil {
-		return ""
+		return "", -1
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -175,16 +183,37 @@ func (f *RequestFaults) next(method string, u *url.URL, headers http.Header) str
 	// Scripts set up kill and fault rules through these; they are not CLI traffic.
 	if strings.HasPrefix(path, "/__testserver/") {
 		f.noteSelfFault(path)
-		return ""
+		return "", -1
 	}
 	if headers.Get(NoFaultHeader) != "" {
-		return ""
+		return "", -1
 	}
 	key := method + " " + path
 	if f.key != nil {
 		key = f.key(method, path, u.Query())
 	}
 	f.keys = append(f.keys, key)
+	index := -1
+	// An interceptor needs the record of the request.
+	if f.recording || f.interceptor != nil {
+		f.requests = append(f.requests, RecordedRequest{
+			Key:      key,
+			Method:   method,
+			Path:     path,
+			Query:    u.Query(),
+			Body:     slices.Clone(body),
+			Resource: headers.Get(httptransport.ResourceKeyHeader),
+		})
+		index = len(f.requests) - 1
+	}
+	if f.interceptor != nil {
+		return f.interceptor.FaultKind(f.requests[index]), index
+	}
+	return f.match(key, method, path), index
+}
+
+// match returns the kind of the fault planned with Set if the request is the one it selects.
+func (f *RequestFaults) match(key, method, path string) string {
 	if f.planned == nil || f.fired != nil || !f.pattern.MatchString(key) {
 		return ""
 	}
@@ -194,6 +223,81 @@ func (f *RequestFaults) next(method string, u *url.URL, headers http.Header) str
 	}
 	f.fired = &FiredRequestFault{RequestFault: *f.planned, Key: key, Method: method, Path: path}
 	return f.planned.Kind
+}
+
+// responded records the handler's response to the request next recorded at index, and tells the
+// interceptor.
+func (f *RequestFaults) responded(index int, resp EncodedResponse) {
+	if f == nil || index < 0 {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.requests[index].Status = resp.StatusCode
+	f.requests[index].Response = slices.Clone(resp.Body)
+	if f.interceptor != nil {
+		f.interceptor.Responded(f.requests[index])
+	}
+}
+
+// RecordedRequest is a request of the test, as SetRecording keeps it, or one a recorded workspace
+// handled, as its Recording keeps it.
+type RecordedRequest struct {
+	Key    string
+	Method string
+	Path   string
+	Query  url.Values
+	Body   []byte
+	// Resource is the request's httptransport.ResourceKeyHeader, the key of the bundle node it
+	// belongs to. Only the direct engine's debug mode sets it; otherwise it is "".
+	Resource string
+	// Status and Response are the handler's, also when a fault replaced what the client got. They
+	// are zero when the handler didn't run, as for a fault answered instead of it.
+	Status   int
+	Response []byte
+
+	// Only a workspace's Recording sets the fields below, which Server.Replay needs to send the
+	// request again: Seq numbers the requests from 1, Host is WorkspaceHost or the name AddHost
+	// gave the host the request went to, Headers are all of them, and ClockOffsetMs is the shift of
+	// a request a hook sent (see Request.nowMilli).
+	Seq           int
+	Host          string
+	Headers       http.Header
+	ClockOffsetMs int64
+}
+
+// RequestInterceptor lets a test decide which requests fail, for example all requests of one
+// bundle node. Its methods are called for one request at a time.
+type RequestInterceptor interface {
+	// FaultKind returns the kind of fault to inject into r (one of RequestFaultKinds), or "" for
+	// none.
+	FaultKind(r RecordedRequest) string
+	// Responded is called with r and the handler's response once the handler ran.
+	Responded(r RecordedRequest)
+}
+
+// SetRecording makes the faults keep the requests that follow, with their bodies and responses,
+// for Requests.
+func (f *RequestFaults) SetRecording(on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.recording = on
+}
+
+// Requests returns every request recorded so far: while recording was on, or an interceptor set.
+func (f *RequestFaults) Requests() []RecordedRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.requests)
+}
+
+// SetInterceptor makes interceptor decide the faults of the requests that follow, instead of the
+// fault set with Set. Passing nil goes back to Set's fault. The requests the interceptor sees are
+// recorded.
+func (f *RequestFaults) SetInterceptor(interceptor RequestInterceptor) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.interceptor = interceptor
 }
 
 // SetKey sets how requests are named in Keys and matched against RequestFault.Request. The
@@ -263,8 +367,8 @@ func (f *RequestFaults) Fired() *FiredRequestFault {
 	return f.fired
 }
 
-// faultRunsHandler reports whether the handler applies the request before the fault is injected.
-func faultRunsHandler(kind string) bool {
+// FaultRunsHandler reports whether the handler applies the request before the fault is injected.
+func FaultRunsHandler(kind string) bool {
 	return strings.HasSuffix(kind, "-after")
 }
 

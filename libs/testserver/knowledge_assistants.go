@@ -65,13 +65,13 @@ func createKnowledgeAssistant(req Request) any {
 		}
 	}
 
-	id := nextUUID()
+	id := req.Workspace.nextUUID()
 	assistant := knowledgeassistants.KnowledgeAssistant{
 		Name:         "knowledge-assistants/" + id,
 		DisplayName:  input.DisplayName,
 		Description:  input.Description,
 		Instructions: input.Instructions,
-		CreateTime:   nowTime(),
+		CreateTime:   nowTime(req.Workspace),
 		Creator:      userForToken(req.Token).UserName,
 		State:        knowledgeassistants.KnowledgeAssistantStateActive,
 	}
@@ -112,9 +112,9 @@ func createAssistantExample(a *fakeKnowledgeAssistant, req Request) Response {
 	if example.Question == "" {
 		return invalidParameter("question is required")
 	}
-	example.ExampleId = nextUUID()
+	example.ExampleId = req.Workspace.nextUUID()
 	example.Name = a.assistant.Name + "/examples/" + example.ExampleId
-	example.CreateTime = nowTime()
+	example.CreateTime = nowTime(req.Workspace)
 	example.UpdateTime = example.CreateTime
 	a.examples[example.Name] = example
 	return Response{Body: example}
@@ -139,9 +139,9 @@ func createKnowledgeSource(a *fakeKnowledgeAssistant, req Request) Response {
 	if !validSourceSpec(source) {
 		return invalidParameter("provide the specification matching source_type")
 	}
-	source.Id = nextUUID()
+	source.Id = req.Workspace.nextUUID()
 	source.Name = a.assistant.Name + "/knowledge-sources/" + source.Id
-	source.CreateTime = nowTime()
+	source.CreateTime = nowTime(req.Workspace)
 	source.State = knowledgeassistants.KnowledgeSourceStateUpdated
 	source.KnowledgeCutoffTime = nil
 	a.sources[source.Name] = source
@@ -173,9 +173,9 @@ func listKnowledgeSources(a *fakeKnowledgeAssistant, req Request) Response {
 	return agentList(req, "knowledge_sources", listChildren(a.sources, ""))
 }
 
-func syncKnowledgeSources(a *fakeKnowledgeAssistant, _ Request) Response {
+func syncKnowledgeSources(a *fakeKnowledgeAssistant, req Request) Response {
 	// The fake completes file ingestion immediately. Index sources never need a sync.
-	cutoff := nowTime()
+	cutoff := nowTime(req.Workspace)
 	for name, source := range a.sources {
 		if source.SourceType != "index" {
 			source.KnowledgeCutoffTime = cutoff

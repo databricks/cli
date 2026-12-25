@@ -210,7 +210,12 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, selected []string) (*deployplan.Plan, error) {
 	b.StateDB.AssertOpenedForRead()
 
-	err := b.init(client)
+	workers, err := Parallelism(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	err = b.init(client)
 	if err != nil {
 		return nil, err
 	}
@@ -260,9 +265,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	policies := newClusterPolicies(b.ClusterPolicies, !b.SkipClusterPolicyWarnings, clusterPolicyKeys(b.StateDB.Data.State))
 
 	// We're processing resources in DAG order because we're resolving references (that can be resolved at plan stage).
-	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
+	g.Run(workers, func(resourceKey string, failedDependency *string) bool {
 		errorPrefix := "cannot plan " + resourceKey
-		ctx := log.WithPrefix(ctx, "planning "+resourceKey)
+		ctx := nodeContext(log.WithPrefix(ctx, "planning "+resourceKey), resourceKey)
 
 		entry, err := plan.WriteLockEntry(resourceKey)
 		if err != nil {
@@ -1351,7 +1356,7 @@ func ReadMissingInternalIDs(ctx context.Context, client *databricks.WorkspaceCli
 		if internalID, err := adapter.InternalID(state); err != nil || (internalID != "" && findsMoved(adapter)) {
 			continue
 		}
-		remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+		remote, err := retry.With(nodeContext(ctx, resourceKey), retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return adapter.DoRead(ctx, record.ID)
 		})
 		if apierr.IsMissing(err) {

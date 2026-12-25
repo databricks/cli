@@ -1,0 +1,56 @@
+
+>>> [CLI] agent-kit get-session-store-permission "session-stores/support"
+{
+  "permission": "WRITE",
+  "principal": {
+    "name": "[USERNAME]",
+    "principal_type": "USER"
+  }
+}
+
+>>> as-test-sp [CLI] agent-kit get-session-store-permission "session-stores/support"
+{
+  "permission": "PERMISSION_LEVEL_UNSPECIFIED",
+  "principal": {
+    "name": "[UUID]",
+    "principal_type": "SERVICE_PRINCIPAL"
+  }
+}
+
+=== After granting read access to the service principal
+
+>>> as-test-sp [CLI] agent-kit get-session-store-permission "session-stores/support"
+{
+  "permission": "READ",
+  "principal": {
+    "name": "[UUID]",
+    "principal_type": "SERVICE_PRINCIPAL"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/permissions/self"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/permissions/self"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/permissions:grant",
+  "body": {
+    "permission": "READ",
+    "principal": {
+      "name": "[UUID]",
+      "principal_type": "SERVICE_PRINCIPAL"
+    }
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/permissions/self"
+}
