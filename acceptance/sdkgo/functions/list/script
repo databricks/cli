@@ -5,5 +5,9 @@ rm -f "$OUT_REQUESTS"
 trace $CLI functions list main default --include-browse
 trace $CLI functions list main default --max-results 1
 
+# KD-50. Only the classic iterator sends max_results=0 for an omitted or zero flag.
+trace $CLI functions list main default --max-results 0 > LOG.zero
+
 title "Recorded requests"
-trace print_requests.py --get //unity-catalog/functions
+trace print_requests.py --get //unity-catalog/functions \
+    &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

@@ -29,6 +29,7 @@ require (
 	github.com/databricks/sdk-go/computemigrations v0.9.0 // Apache-2.0
 	github.com/databricks/sdk-go/core v0.6.0 // Apache-2.0
 	github.com/databricks/sdk-go/customllms v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/experiments v0.17.0 // Apache-2.0
 	github.com/databricks/sdk-go/files v0.18.0 // Apache-2.0
 	github.com/databricks/sdk-go/jobs v0.28.0 // Apache-2.0
 	github.com/databricks/sdk-go/keyconfigurations v0.11.0 // Apache-2.0
@@ -48,9 +49,21 @@ require (
 	github.com/databricks/sdk-go/statementexecution v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/storageconfigurations v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/catalogs v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/connections v0.16.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/credentials v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/externallocations v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/functions v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/grants v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/metastores v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/onlinetables v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/registeredmodels v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/resourcequotas v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/schemas v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/systemschemas v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/tables v0.17.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/volumes v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/workspacebindings v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/usagedashboards v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/workspaces v0.12.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.4 // MIT

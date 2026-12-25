@@ -1,0 +1,25 @@
+
+>>> [CLI] database delete-synced-database-table main.public.items --purge-data
+
+=== Delete the same resource again
+
+>>> musterr [CLI] database delete-synced-database-table main.public.items --purge-data
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "DELETE",
+  "path": "/api/2.0/database/synced_tables/main.public.items",
+  "q": {
+    "purge_data": "true"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/database/synced_tables/main.public.items",
+  "q": {
+    "purge_data": "true"
+  }
+}

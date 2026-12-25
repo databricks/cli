@@ -15,11 +15,13 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] genie update-space [GENIE_SPACE_ID] --serialized-space '{"a":"b"}'
 {
+  "create_time": "[TIMESTAMP]",
   "etag": "2",
   "parent_path": "/Users/[USERNAME]/.bundle/genie space update inplace/default/resources",
   "serialized_space": "{\"a\":\"b\"}",
   "space_id": "[GENIE_SPACE_ID]",
   "title": "test genie space",
+  "update_time": "[TIMESTAMP]",
   "warehouse_id": "my-warehouse-1234"
 }
 

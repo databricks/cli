@@ -8,9 +8,10 @@ import (
 	"strings"
 )
 
-// filteredEnvMatrix returns a copy of matrix with values removed by single-condition
-// exclude rules applied directly. Multi-condition rules (pruning specific combinations)
-// are left for runtime and do not affect the per-key value lists.
+// filteredEnvMatrix returns a copy of matrix with values removed by exclude rules whose
+// conditions all name one key: such a rule drops each value of that key it matches.
+// Rules naming several keys (pruning specific combinations) are left for runtime and
+// do not affect the per-key value lists.
 // Keys with an empty value list are preserved as-is: an empty list signals
 // an intentional override that clears an inherited matrix variable.
 func filteredEnvMatrix(matrix, exclude map[string][]string) map[string][]string {
@@ -19,18 +20,30 @@ func filteredEnvMatrix(matrix, exclude map[string][]string) map[string][]string 
 	}
 	result := maps.Clone(matrix)
 	for _, conditions := range exclude {
-		if len(conditions) != 1 {
-			continue
-		}
-		k, v, ok := strings.Cut(conditions[0], "=")
+		k, ok := singleKey(conditions)
 		if !ok {
 			continue
 		}
 		if vals, exists := result[k]; exists && len(vals) > 0 {
-			result[k] = slices.DeleteFunc(slices.Clone(vals), func(x string) bool { return x == v })
+			result[k] = slices.DeleteFunc(slices.Clone(vals), func(v string) bool {
+				return matchesExclusionRule([]string{k + "=" + v}, conditions)
+			})
 		}
 	}
 	return result
+}
+
+// singleKey returns the key all conditions name, if they name exactly one.
+func singleKey(conditions []string) (string, bool) {
+	key := ""
+	for _, c := range conditions {
+		k, _, ok := strings.Cut(c, "=")
+		if !ok || (key != "" && k != key) {
+			return "", false
+		}
+		key = k
+	}
+	return key, key != ""
 }
 
 const MaterializedConfigFile = "out.test.toml"

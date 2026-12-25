@@ -1,0 +1,41 @@
+
+>>> [CLI] model-registry test-registry-webhook "[UUID]"
+{
+  "body": "MODEL_VERSION_CREATED",
+  "status_code": 200
+}
+
+>>> [CLI] model-registry test-registry-webhook "[UUID]" --event COMMENT_CREATED
+{
+  "body": "COMMENT_CREATED",
+  "status_code": 200
+}
+
+>>> musterr [CLI] model-registry test-registry-webhook "[MISSING_ID]"
+Error: Webhook not found: [MISSING_ID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registry-webhooks/test",
+  "body": {
+    "id": "[UUID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registry-webhooks/test",
+  "body": {
+    "event": "COMMENT_CREATED",
+    "id": "[UUID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registry-webhooks/test",
+  "body": {
+    "id": "[MISSING_ID]"
+  }
+}

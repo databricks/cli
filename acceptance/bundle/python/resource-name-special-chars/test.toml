@@ -1,0 +1,1 @@
+Badness = "Python resource names with a [ fail bundle validate with 'failed to load locations: ... invalid path'. A key with [ is rejected by design (#8109), but the error should be the one YAML keys get: resource key ... must not contain \".\" or \"[\", naming the key."

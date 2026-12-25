@@ -1,0 +1,11 @@
+rm -f "$OUT_REQUESTS"
+
+trace $CLI alerts create --json "$ALERT"
+trace musterr $CLI alerts create --json "$ALERT"
+trace $CLI alerts create --auto-resolve-display-name --json "$ALERT"
+
+title "a missing query"
+trace musterr $CLI alerts create --json "${ALERT/$QUERY_ID/missing}"
+
+title "Recorded requests"
+trace print_requests.py --get //sql/alerts

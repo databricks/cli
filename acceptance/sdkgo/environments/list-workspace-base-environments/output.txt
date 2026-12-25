@@ -1,0 +1,69 @@
+
+>>> [CLI] environments list-workspace-base-environments
+[
+  {
+    "base_environment_type": "CPU",
+    "display_name": "team-cpu",
+    "filepath": "/Workspace/team-cpu.yml",
+    "name": "workspace-base-environments/team-cpu",
+    "status": "CREATED"
+  },
+  {
+    "base_environment_type": "GPU",
+    "display_name": "team-gpu",
+    "filepath": "/Workspace/team-gpu.yml",
+    "name": "workspace-base-environments/team-gpu",
+    "status": "CREATED"
+  }
+]
+
+>>> [CLI] environments list-workspace-base-environments --page-size 1 -o json
+[
+  {
+    "base_environment_type": "CPU",
+    "display_name": "team-cpu",
+    "filepath": "/Workspace/team-cpu.yml",
+    "name": "workspace-base-environments/team-cpu",
+    "status": "CREATED"
+  },
+  {
+    "base_environment_type": "GPU",
+    "display_name": "team-gpu",
+    "filepath": "/Workspace/team-gpu.yml",
+    "name": "workspace-base-environments/team-gpu",
+    "status": "CREATED"
+  }
+]
+
+>>> musterr [CLI] environments list-workspace-base-environments --page-token bad
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //environments
+{
+  "method": "GET",
+  "path": "/api/environments/v1/workspace-base-environments"
+}
+{
+  "method": "GET",
+  "path": "/api/environments/v1/workspace-base-environments",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/environments/v1/workspace-base-environments",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/environments/v1/workspace-base-environments",
+  "q": {
+    "page_token": "bad"
+  }
+}

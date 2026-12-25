@@ -58,7 +58,7 @@ func (s *FakeWorkspace) StreamsCreate(req Request) Response {
 		return apiError(http.StatusConflict, "ALREADY_EXISTS",
 			"Stream "+stream.Name+" already exists.")
 	}
-	stream.CreateTime = nowTime()
+	stream.CreateTime = nowTime(s)
 	stream.CreatedBy = s.CurrentUser().UserName
 	s.Streams[stream.Name] = stream
 	return Response{Body: stream}
