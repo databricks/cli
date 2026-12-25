@@ -1,11 +1,30 @@
 package paths
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
+
+// isEmptyOrResourceReference reports values of a library field that are left unchanged:
+// an empty value, or one built on a resource reference such as
+// "${resources.volumes.v.volume_path}/lib.jar", which resolves to a remote path.
+// Other references, such as ${artifacts...}, resolve only in the build and can
+// still name a local file.
+func isEmptyOrResourceReference(s string) bool {
+	if s == "" {
+		return true
+	}
+	ref, ok := structvar.NewRef(s)
+	return ok && slices.ContainsFunc(ref.References(), func(r string) bool {
+		return strings.HasPrefix(r, "resources.")
+	})
+}
 
 // taskRule visits one kind of path value of a job task.
 type taskRule struct {

@@ -10,7 +10,11 @@ import (
 func libraryRule(key string, field func(*jobs.Task, int) *string) taskRule {
 	return taskRule{TranslateModeLocalRelative, func(t *jobs.Task, c *taskCursor) error {
 		for i := range t.Libraries {
-			if err := c.yield(&t.Libraries[i], key, field(t, i), "libraries", i, key); err != nil {
+			s := field(t, i)
+			if isEmptyOrResourceReference(*s) {
+				continue
+			}
+			if err := c.yield(&t.Libraries[i], key, s, "libraries", i, key); err != nil {
 				return err
 			}
 		}
