@@ -138,6 +138,12 @@ func TestResolveFieldRefNotDeployed(t *testing.T) {
 			notDeployed: true,
 		},
 		{
+			name:        "source key missing, referenced field null in terraform",
+			field:       "description",
+			template:    "team ${resources.jobs.src.description}",
+			notDeployed: true,
+		},
+		{
 			name:     "source field in a new task, reference through a scalar",
 			field:    "tasks[0].description",
 			template: "${resources.jobs.src.max_concurrent_runs.x}",
@@ -153,6 +159,19 @@ func TestResolveFieldRefNotDeployed(t *testing.T) {
 			assert.Equal(t, tc.notDeployed, errors.Is(err, migrate.ErrFieldNotDeployed), err.Error())
 		})
 	}
+}
+
+// A reference to a value that is null in terraform is newer than the last deploy, so the deployed
+// value of the field is kept, not the template formatted with "<nil>".
+func TestResolveFieldRefNullReferenceKeepsDeployedValue(t *testing.T) {
+	fieldPath, err := structpath.ParsePath("max_concurrent_runs")
+	require.NoError(t, err)
+
+	value, warned, err := migrate.ResolveFieldRef(t.Context(), testState(), "jobs", "dst", fieldPath,
+		"${resources.jobs.src.description}", "")
+	require.NoError(t, err)
+	assert.False(t, warned)
+	assert.Equal(t, json.Number("4"), value)
 }
 
 // A field of a new task that refers to a deployed, non-null value still resolves through method B.
@@ -256,6 +275,37 @@ func TestResolveFieldRefPureMapOrListReference(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, value)
 			assert.Equal(t, tc.warning, warned)
+		})
+	}
+}
+
+// A reference to a value that is null in the terraform state was not deployed by terraform. When the
+// source field cannot be read from the deployed resource either (terraform has no such field, or
+// stores it under another name), the field is recorded as unset, so the first plan sets it.
+func TestResolveFieldRefNullReferenceFieldNotInTerraform(t *testing.T) {
+	tests := []struct {
+		name     string
+		field    string
+		template string
+	}{
+		{name: "map", field: "tags", template: "${resources.jobs.src.tags}"},
+		{name: "list", field: "email_notifications.on_failure", template: "${resources.jobs.src.email_notifications.on_failure}"},
+		{name: "string", field: "description", template: "${resources.jobs.src.description}"},
+		{name: "string in a template", field: "description", template: "team ${resources.jobs.src.description}"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			state := migrate.TFStateAttrs{
+				"databricks_job": {
+					"src": json.RawMessage(`{"id": "111", "tags": null, "description": null, "email_notifications": [{"on_failure": null}]}`),
+					"dst": json.RawMessage(`{"id": "222"}`),
+				},
+			}
+			fieldPath, err := structpath.ParsePath(tc.field)
+			require.NoError(t, err)
+
+			value, _, err := migrate.ResolveFieldRef(t.Context(), state, "jobs", "dst", fieldPath, tc.template, "")
+			assert.ErrorIs(t, err, migrate.ErrFieldNotDeployed, "value %#v", value)
 		})
 	}
 }
