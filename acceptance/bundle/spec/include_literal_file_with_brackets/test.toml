@@ -1,1 +1,0 @@
-Badness = "An include entry and a pipeline library path with [ ] are read as glob patterns: res[1].yml is not loaded, and nb[1].py resolves to nb1.py. Expected both to be taken as the literal file names written."
