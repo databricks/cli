@@ -43,6 +43,12 @@ import (
 // (stepName of the request) or jobs.foo/wal-1 (the node's first WAL line). Events of no node (the
 // lock, file sync, state uploads, the WAL's creation, header and removal, the changes of
 // .databricks as local-files-N) are deploy/<event>, and the first cut is deploy/start. EnvMatrixExclude names subtests as SUBTEST=<pattern>.
+//
+// <cut>/lost-<k> is the cut with the WAL's last k entry lines dropped: the backend kept the writes
+// but the state lost their entries, as when a state service (DMS) loses its in-flight writes. Every
+// cut runs with k=2 and with all entry lines lost; a config whose WAL has at most smallWALLines
+// entries runs every k from 2 up. k=1 is the cut between a write and its WAL line, which the plain
+// cuts already have.
 func CrashedCreate(v Variant) {
 	runCrashed(v, nil)
 }
@@ -87,13 +93,27 @@ func runCrashed(v Variant, second func(v Variant)) {
 	VerifyNoDrift(v)
 	reference.capture(v)
 
-	for _, c := range timeline.cuts() {
-		t.Run(c.name, func(t *testing.T) {
-			if rule := v.ExcludedBy("SUBTEST=" + c.name); rule != "" {
-				t.Skipf("excluded by EnvMatrixExclude.%s", rule)
-			}
-			runAfterCrash(v.WithT(t), timeline.recording, c, reference)
-		})
+	cuts := timeline.cuts()
+	// Intermediate k only where the WAL is short: they add a subtest per k at every cut.
+	allK := maxWALLines(cuts) <= smallWALLines
+	for _, c := range cuts {
+		baseRule := v.ExcludedBy("SUBTEST=" + c.name)
+		for _, lc := range append([]crashCut{c}, c.lostTails(allK)...) {
+			t.Run(lc.name, func(t *testing.T) {
+				// A cut's bug also fails it with fewer WAL lines, and losing an entry line is what
+				// the cut before the line already has: their rules cover the lost-<k> cut too.
+				rule := baseRule
+				for _, name := range append(slices.Clone(lc.lostCuts), lc.name) {
+					if rule == "" {
+						rule = v.ExcludedBy("SUBTEST=" + name)
+					}
+				}
+				if rule != "" {
+					t.Skipf("excluded by EnvMatrixExclude.%s", rule)
+				}
+				runAfterCrash(v.WithT(t), timeline.recording, lc, reference)
+			})
+		}
 	}
 
 	// The harness destroys the bundle at the end, in the reference workspace: give it the
@@ -158,6 +178,10 @@ type crashCut struct {
 	// wal holds the WALs by path.
 	wal   map[string][]byte
 	files map[string][]byte
+	// entryCuts names, for each entry line of the WAL, the cut just before the line was written.
+	entryCuts []string
+	// lostCuts names the cuts before the entry lines a lost-<k> cut dropped.
+	lostCuts []string
 }
 
 // cuts returns a cut before every event and one after the last.
@@ -165,18 +189,71 @@ func (tl *timeline) cuts() []crashCut {
 	wal := map[string][]byte{}
 	name, files := "deploy/start", tl.startFiles
 	var cuts []crashCut
+	var entryCuts []string
 	for _, e := range tl.events {
-		cuts = append(cuts, crashCut{name: name, requests: e.requests, wal: maps.Clone(wal), files: files})
+		cuts = append(cuts, crashCut{name: name, requests: e.requests, wal: maps.Clone(wal), files: files, entryCuts: entryCuts})
 		switch {
 		case e.wal == nil:
 		case e.wal.remove:
 			delete(wal, e.wal.path)
+			entryCuts = nil
 		default:
+			// Each write after the header is one entry line.
+			if len(wal[e.wal.path]) > 0 {
+				entryCuts = append(slices.Clip(entryCuts), name)
+			}
 			wal[e.wal.path] = append(wal[e.wal.path], e.wal.data...)
 		}
 		name, files = e.name, e.files
 	}
-	return append(cuts, crashCut{name: name, requests: len(tl.recording.Requests), wal: wal, files: files})
+	return append(cuts, crashCut{name: name, requests: len(tl.recording.Requests), wal: wal, files: files, entryCuts: entryCuts})
+}
+
+// smallWALLines is the longest WAL, in entry lines, whose cuts run every lost-<k>.
+const smallWALLines = 4
+
+// lostTails returns the cut with the WAL's last k entry lines dropped, for k=2 and k=all, or every
+// k from 2 up with allK. The header line stays: a lost header is a corrupted WAL, another case.
+func (c crashCut) lostTails(allK bool) []crashCut {
+	var out []crashCut
+	for path, data := range c.wal {
+		header, entries := splitWAL(data)
+		for k := 2; k <= len(entries); k++ {
+			if !allK && k != 2 && k != len(entries) {
+				continue
+			}
+			wal := maps.Clone(c.wal)
+			wal[path] = slices.Concat(header, bytes.Join(entries[:len(entries)-k], nil))
+			out = append(out, crashCut{
+				name: fmt.Sprintf("%s/lost-%d", c.name, k), requests: c.requests, wal: wal, files: c.files,
+				lostCuts: c.entryCuts[len(c.entryCuts)-k:],
+			})
+		}
+	}
+	return out
+}
+
+// splitWAL splits a WAL into its header line and its entry lines, each with its newline.
+func splitWAL(data []byte) ([]byte, [][]byte) {
+	lines := bytes.SplitAfter(data, []byte("\n"))
+	if len(lines) > 0 && len(lines[len(lines)-1]) == 0 {
+		lines = lines[:len(lines)-1]
+	}
+	if len(lines) == 0 {
+		return nil, nil
+	}
+	return lines[0], lines[1:]
+}
+
+func maxWALLines(cuts []crashCut) int {
+	n := 0
+	for _, c := range cuts {
+		for _, data := range c.wal {
+			_, entries := splitWAL(data)
+			n = max(n, len(entries))
+		}
+	}
+	return n
 }
 
 // recordTimeline runs the reference deploy in ws and returns its timeline.
