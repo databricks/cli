@@ -1,0 +1,3 @@
+
+>>> musterr "[CLI] secrets-uc create-secret one-digit-hour main default value --expire-time 3030-01-02T3:04:05Z" 9>&2
+Error: invalid EXPIRE_TIME: 3030-01-02T3:04:05Z

@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	externallineage "github.com/databricks/sdk-go/uc/externallineage/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -45,9 +47,9 @@ External Lineage APIs enable defining and managing lineage relationships
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateExternalLineageRelationship())
-	cmd.AddCommand(newDeleteExternalLineageRelationship())
-	cmd.AddCommand(newListExternalLineageRelationships())
+	cmd.AddCommand(newCreateExternalLineageRelationship(ctx))
+	cmd.AddCommand(newDeleteExternalLineageRelationship(ctx))
+	cmd.AddCommand(newListExternalLineageRelationships(ctx))
 	cmd.AddCommand(newUpdateExternalLineageRelationship())
 
 	// Apply optional overrides to this command.
@@ -65,7 +67,19 @@ var createExternalLineageRelationshipOverrides []func(
 	*catalog.CreateExternalLineageRelationshipRequest,
 )
 
-func newCreateExternalLineageRelationship() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createExternalLineageRelationshipModularOverrides []func(
+	*cobra.Command,
+	*externallineage.CreateExternalLineageRelationshipRequest,
+)
+
+func newCreateExternalLineageRelationship(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "external-lineage", newCreateExternalLineageRelationshipLegacy, newCreateExternalLineageRelationshipModular)
+}
+
+func newCreateExternalLineageRelationshipLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createExternalLineageRelationshipReq catalog.CreateExternalLineageRelationshipRequest
@@ -158,6 +172,102 @@ Create an external lineage relationship.
 	return cmd
 }
 
+func newCreateExternalLineageRelationshipModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createExternalLineageRelationshipReq externallineage.CreateExternalLineageRelationshipRequest
+	createExternalLineageRelationshipReq.ExternalLineageRelationship = &externallineage.CreateRequestExternalLineage{}
+	var createExternalLineageRelationshipJson flags.JsonFlag
+
+	cmd.Flags().Var(&createExternalLineageRelationshipJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "create-external-lineage-relationship SOURCE TARGET"
+	cmd.Short = `*Public Preview* Create an external lineage relationship.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Create an external lineage relationship.
+
+  Creates an external lineage relationship between a Databricks or external
+  metadata object and another external metadata object.
+
+  Arguments:
+    SOURCE: Source object of the external lineage relationship.
+    TARGET: Target object of the external lineage relationship.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'source', 'target' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, externallineage.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createExternalLineageRelationshipJson, createExternalLineageRelationshipReq.ExternalLineageRelationship, &climodMapping, "uc/externallineage/v1.CreateRequestExternalLineage")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			// The legacy command's fmt.Sscan fails on a message or a list.
+			return fmt.Errorf("invalid SOURCE: %s", args[0])
+		}
+		if !cmd.Flags().Changed("json") {
+			// The legacy command's fmt.Sscan fails on a message or a list.
+			return fmt.Errorf("invalid TARGET: %s", args[1])
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if createExternalLineageRelationshipReq.ExternalLineageRelationship.Source == nil {
+			createExternalLineageRelationshipReq.ExternalLineageRelationship.Source = new(externallineage.ExternalLineageRelationshipObject)
+		}
+		// A required message gets an empty one, whose own fields stay unset.
+		if createExternalLineageRelationshipReq.ExternalLineageRelationship.Target == nil {
+			createExternalLineageRelationshipReq.ExternalLineageRelationship.Target = new(externallineage.ExternalLineageRelationshipObject)
+		}
+
+		response, err := c.CreateExternalLineageRelationship(ctx, createExternalLineageRelationshipReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createExternalLineageRelationshipModularOverrides {
+		fn(cmd, &createExternalLineageRelationshipReq)
+	}
+
+	return cmd
+}
+
 // start delete-external-lineage-relationship command
 
 // Slice with functions to override default command behavior.
@@ -167,7 +277,19 @@ var deleteExternalLineageRelationshipOverrides []func(
 	*catalog.DeleteExternalLineageRelationshipRequest,
 )
 
-func newDeleteExternalLineageRelationship() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteExternalLineageRelationshipModularOverrides []func(
+	*cobra.Command,
+	*externallineage.DeleteExternalLineageRelationshipRequest,
+)
+
+func newDeleteExternalLineageRelationship(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "external-lineage", newDeleteExternalLineageRelationshipLegacy, newDeleteExternalLineageRelationshipModular)
+}
+
+func newDeleteExternalLineageRelationshipLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteExternalLineageRelationshipReq catalog.DeleteExternalLineageRelationshipRequest
@@ -227,6 +349,75 @@ Delete an external lineage relationship.
 	return cmd
 }
 
+func newDeleteExternalLineageRelationshipModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteExternalLineageRelationshipReq externallineage.DeleteExternalLineageRelationshipRequest
+	var deleteExternalLineageRelationshipJson flags.JsonFlag
+
+	cmd.Flags().Var(&deleteExternalLineageRelationshipJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "delete-external-lineage-relationship"
+	cmd.Short = `*Public Preview* Delete an external lineage relationship.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Delete an external lineage relationship.
+
+  Deletes an external lineage relationship between a Databricks or external
+  metadata object and another external metadata object.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, externallineage.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&deleteExternalLineageRelationshipJson, &deleteExternalLineageRelationshipReq, &climodMapping, "uc/externallineage/v1.DeleteExternalLineageRelationshipRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if deleteExternalLineageRelationshipReq.ExternalLineageRelationship == nil {
+			deleteExternalLineageRelationshipReq.ExternalLineageRelationship = new(externallineage.DeleteRequestExternalLineage)
+		}
+
+		err = c.DeleteExternalLineageRelationship(ctx, deleteExternalLineageRelationshipReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteExternalLineageRelationshipModularOverrides {
+		fn(cmd, &deleteExternalLineageRelationshipReq)
+	}
+
+	return cmd
+}
+
 // start list-external-lineage-relationships command
 
 // Slice with functions to override default command behavior.
@@ -236,7 +427,19 @@ var listExternalLineageRelationshipsOverrides []func(
 	*catalog.ListExternalLineageRelationshipsRequest,
 )
 
-func newListExternalLineageRelationships() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listExternalLineageRelationshipsModularOverrides []func(
+	*cobra.Command,
+	*externallineage.ListExternalLineageRelationshipsRequest,
+)
+
+func newListExternalLineageRelationships(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "external-lineage", newListExternalLineageRelationshipsLegacy, newListExternalLineageRelationshipsModular)
+}
+
+func newListExternalLineageRelationshipsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listExternalLineageRelationshipsReq catalog.ListExternalLineageRelationshipsRequest
@@ -313,6 +516,85 @@ List external lineage relationships.
 	return cmd
 }
 
+func newListExternalLineageRelationshipsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listExternalLineageRelationshipsReq externallineage.ListExternalLineageRelationshipsRequest
+	var listExternalLineageRelationshipsJson flags.JsonFlag
+	var listExternalLineageRelationshipsLimit int
+
+	cmd.Flags().Var(&listExternalLineageRelationshipsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &listExternalLineageRelationshipsReq.PageSize, "page-size", `Specifies the maximum number of external lineage relationships to return in a single response.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listExternalLineageRelationshipsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listExternalLineageRelationshipsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-external-lineage-relationships"
+	cmd.Short = `*Public Preview* List external lineage relationships.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+List external lineage relationships.
+
+  Lists external lineage relationships of a Databricks object or external
+  metadata given a supplied direction.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, externallineage.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&listExternalLineageRelationshipsJson, &listExternalLineageRelationshipsReq, &climodMapping, "uc/externallineage/v1.ListExternalLineageRelationshipsRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		// A required message gets an empty one, whose own fields stay unset.
+		if listExternalLineageRelationshipsReq.ObjectInfo == nil {
+			listExternalLineageRelationshipsReq.ObjectInfo = new(externallineage.ExternalLineageRelationshipObject)
+		}
+
+		if listExternalLineageRelationshipsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listExternalLineageRelationshipsLimit)
+		}
+		if listExternalLineageRelationshipsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listExternalLineageRelationshipsLimit)
+		}
+		items := c.ListExternalLineageRelationshipsIter(sdkgo.WithPaginationUserAgent(ctx), listExternalLineageRelationshipsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listExternalLineageRelationshipsModularOverrides {
+		fn(cmd, &listExternalLineageRelationshipsReq)
+	}
+
+	return cmd
+}
+
 // start update-external-lineage-relationship command
 
 // Slice with functions to override default command behavior.
@@ -320,6 +602,14 @@ List external lineage relationships.
 var updateExternalLineageRelationshipOverrides []func(
 	*cobra.Command,
 	*catalog.UpdateExternalLineageRelationshipRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateExternalLineageRelationshipModularOverrides []func(
+	*cobra.Command,
+	*externallineage.UpdateExternalLineageRelationshipRequest,
 )
 
 func newUpdateExternalLineageRelationship() *cobra.Command {

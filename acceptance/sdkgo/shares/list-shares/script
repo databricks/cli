@@ -5,5 +5,9 @@ rm -f "$OUT_REQUESTS"
 trace $CLI shares list-shares --max-results 1 -o json
 trace $CLI shares list-shares --limit 1
 
+# KD-50. Only the classic iterator sends max_results=0 for an omitted or zero flag.
+trace $CLI shares list-shares --max-results 0 > LOG.zero
+
 title "Recorded requests"
-trace print_requests.py --get //shares
+trace print_requests.py --get //shares \
+  &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

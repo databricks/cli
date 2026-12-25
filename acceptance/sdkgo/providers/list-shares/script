@@ -10,5 +10,9 @@ $CLI shares update-permissions sales \
 trace $CLI providers list-shares supplier
 trace musterr $CLI providers list-shares missing
 
+# KD-50. Only the classic iterator sends max_results=0 for an omitted or zero flag.
+trace $CLI providers list-shares supplier --max-results 0 > LOG.zero
+
 title "Recorded requests"
-trace print_requests.py --get //providers
+trace print_requests.py --get //providers \
+  &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

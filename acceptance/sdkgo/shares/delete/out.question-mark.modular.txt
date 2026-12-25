@@ -1,0 +1,15 @@
+
+>>> musterr "[CLI] shares delete sales?x=1" 9>&2
+Error: Share 'sales?x=1' does not exist.
+
+>>> "[CLI] shares delete sales" 9>&2
+
+>>> print_requests.py --get //shares
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/shares/sales?x=1"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/shares/sales"
+}

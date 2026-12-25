@@ -6,3 +6,13 @@ trace musterr $CLI recipients delete buyer
 
 title "Recorded requests"
 trace print_requests.py --get //unity-catalog/recipients
+
+# KD-30. Only the classic SDK treats the suffix as a query and deletes buyer.
+title "Delete a name containing a question mark"
+$CLI recipients create buyer TOKEN > LOG.recreate
+rm -f "$OUT_REQUESTS"
+{
+  trace_fails_on_modular $CLI recipients delete 'buyer?x=1'
+  trace_fails_on_legacy $CLI recipients delete buyer
+  trace print_requests.py --get //unity-catalog/recipients
+} &> out.question-mark.$DATABRICKS_CLI_GO_SDK.txt 9>&2

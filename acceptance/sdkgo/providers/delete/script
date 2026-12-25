@@ -6,3 +6,13 @@ trace musterr $CLI providers delete supplier
 
 title "Recorded requests"
 trace print_requests.py --get //providers
+
+# KD-30. Only the classic SDK treats the suffix as a query and deletes supplier.
+title "Delete a name containing a question mark"
+$CLI providers create supplier DATABRICKS > LOG.recreate
+rm -f "$OUT_REQUESTS"
+{
+  trace_fails_on_modular $CLI providers delete 'supplier?x=1'
+  trace_fails_on_legacy $CLI providers delete supplier
+  trace print_requests.py --get //providers
+} &> out.question-mark.$DATABRICKS_CLI_GO_SDK.txt 9>&2

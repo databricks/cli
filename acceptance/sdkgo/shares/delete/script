@@ -6,3 +6,13 @@ trace musterr $CLI shares delete sales
 
 title "Recorded requests"
 trace print_requests.py --get //shares
+
+# KD-30. Only the classic SDK treats the suffix as a query and deletes sales.
+title "Delete a name containing a question mark"
+$CLI shares create sales > LOG.recreate
+rm -f "$OUT_REQUESTS"
+{
+  trace_fails_on_modular $CLI shares delete 'sales?x=1'
+  trace_fails_on_legacy $CLI shares delete sales
+  trace print_requests.py --get //shares
+} &> out.question-mark.$DATABRICKS_CLI_GO_SDK.txt 9>&2

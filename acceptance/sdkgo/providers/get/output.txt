@@ -29,3 +29,20 @@ Error: Provider 'missing' does not exist.
   "method": "GET",
   "path": "/api/2.1/unity-catalog/providers/missing"
 }
+
+=== List providers before prompting for a missing name
+
+>>> musterr [CLI] providers get
+Error: expected to have Name of the provider
+
+>>> musterr [CLI] providers delete
+Error: expected to have Name of the provider
+
+>>> musterr [CLI] providers list-shares
+Error: expected to have Name of the provider in which to list shares
+
+>>> musterr [CLI] providers update
+Error: expected to have Name of the provider
+
+>>> print_requests.py --get //providers \
+  &> out.prompts.[SDK].txt

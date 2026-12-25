@@ -127,8 +127,12 @@ github.com/databricks/sdk-go/uc/connections v0.16.0 h1:OfD4qDdljFFw6gZATiK1jOdv+
 github.com/databricks/sdk-go/uc/connections v0.16.0/go.mod h1:j7QUhgRvW/jHBVBESKON0RdeQDH5G+Z7V2zXp3mLHwc=
 github.com/databricks/sdk-go/uc/credentials v0.14.0 h1:g/xr1W5AfcweFNOLrKOCKb1bYt81DJhT1uhWaHldXek=
 github.com/databricks/sdk-go/uc/credentials v0.14.0/go.mod h1:Tme7LLPyz2JyVKzRRZLs5gdW3lvWXFM0T8lyNLwbyGM=
+github.com/databricks/sdk-go/uc/externallineage v0.12.0 h1:iuulptRk4MBw2BRVqdmaShEE8rsBuTJx/Rzq9IcScx8=
+github.com/databricks/sdk-go/uc/externallineage v0.12.0/go.mod h1:r9kPsDl2R9GRWuiqTPL5zVtSOGC/j70kF09EokNP8wc=
 github.com/databricks/sdk-go/uc/externallocations v0.12.0 h1:gWGzakoRcCEFNTQhZWVST3kBKAIV0d/xshf4ETqTNrI=
 github.com/databricks/sdk-go/uc/externallocations v0.12.0/go.mod h1:jMvNHwcgYljD5gD1WheW3orz9JPP1oyjWNyccSnceN4=
+github.com/databricks/sdk-go/uc/externalmetadata v0.12.0 h1:y/QwR03w4VS95uaXY8RYhSIYgeV2KZwiePf2jHq3PyI=
+github.com/databricks/sdk-go/uc/externalmetadata v0.12.0/go.mod h1:T6fsSeSVVCLXKT+8/IzSpKvPMqOCL7KBFLs+ph3YuP4=
 github.com/databricks/sdk-go/uc/functions v0.13.0 h1:DOj4Mt1ovomE0UfEbp68R9UpzUsgJax4FukypSakqZQ=
 github.com/databricks/sdk-go/uc/functions v0.13.0/go.mod h1:FqRIzvCFCVfOObLuWeTp4g1tiaCddXiPmKSM6BGBF4Y=
 github.com/databricks/sdk-go/uc/grants v0.12.0 h1:4cVkU254EUeCMP/LHFiTBV+7+sARfX9Y3vCObPG/Mpk=
@@ -143,6 +147,8 @@ github.com/databricks/sdk-go/uc/resourcequotas v0.12.0 h1:q7xs1QIhDqENcdmhUQ4nQO
 github.com/databricks/sdk-go/uc/resourcequotas v0.12.0/go.mod h1:zsXIN4sgdGLGd1A7wPmc2tQ+40+ZbzNsbNDaeXuPiCI=
 github.com/databricks/sdk-go/uc/schemas v0.13.0 h1:F2Lcgx7ZSowHyMKkS4fKui3gzJY1Eo69/HIhEacIADg=
 github.com/databricks/sdk-go/uc/schemas v0.13.0/go.mod h1:CWxSXU1R8yKlYGc4Z4GeP00hC4er7QSpM1fe6A5xBeU=
+github.com/databricks/sdk-go/uc/secrets v0.12.0 h1:+LVGsNMSVZ1b50ajkABLSspS56ywtuV21Tp+AqpE8/0=
+github.com/databricks/sdk-go/uc/secrets v0.12.0/go.mod h1:T1c+gA6waognz8kB9w34DkU49C5erHfIF1qMWT8rE24=
 github.com/databricks/sdk-go/uc/systemschemas v0.12.0 h1:HCM2jqQoY2jukwLwJvsR1THmAsPj8swh2Ff8wUT3hHg=
 github.com/databricks/sdk-go/uc/systemschemas v0.12.0/go.mod h1:fwTgRqGfVPdbth6O7i1mwnJYrIZ1fkKimUrRQQLktac=
 github.com/databricks/sdk-go/uc/tables v0.17.0 h1:t3wj0NP5drIxjX4F+Zmtm/6uSZvkUEOmLow711VrH/o=

@@ -14,7 +14,7 @@ Error: lineage_direction must be UPSTREAM or DOWNSTREAM.
 
 >>> MSYS_NO_PATHCONV=1 [CLI] api get \
   "/api/2.0/lineage-tracking/external-lineage?object_info.table.name=main.sales.orders&lineage_direction=UPSTREAM" |
-  jq '.external_lineage_relationships[].external_metadata_info | {name, system_type}'
+  lineage_metadata_fields
 {
   "name": "orders",
   "system_type": "POSTGRESQL"
@@ -22,7 +22,7 @@ Error: lineage_direction must be UPSTREAM or DOWNSTREAM.
 
 >>> MSYS_NO_PATHCONV=1 [CLI] api get \
   "/api/2.0/lineage-tracking/external-lineage?object_info.external_metadata.name=orders&lineage_direction=DOWNSTREAM" |
-  jq '.external_lineage_relationships[].table_info | {catalog_name, schema_name, name}'
+  lineage_table_fields
 {
   "catalog_name": "main",
   "schema_name": "sales",
@@ -31,28 +31,5 @@ Error: lineage_direction must be UPSTREAM or DOWNSTREAM.
 
 === Recorded requests
 
->>> print_requests.py --get //external-lineage
-{
-  "method": "GET",
-  "path": "/api/2.0/lineage-tracking/external-lineage",
-  "q": {
-    "lineage_direction": "",
-    "page_size": "1"
-  }
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/lineage-tracking/external-lineage",
-  "q": {
-    "lineage_direction": "UPSTREAM",
-    "object_info.table.name": "main.sales.orders"
-  }
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/lineage-tracking/external-lineage",
-  "q": {
-    "lineage_direction": "DOWNSTREAM",
-    "object_info.external_metadata.name": "orders"
-  }
-}
+>>> print_requests.py --get //external-lineage \
+  &> out.requests.[SDK].txt

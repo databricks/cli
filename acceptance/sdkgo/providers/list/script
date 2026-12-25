@@ -6,5 +6,9 @@ rm -f "$OUT_REQUESTS"
 trace $CLI providers list --max-results 1 -o json
 trace $CLI providers list --data-provider-global-metastore-id "$METASTORE_ID"
 
+# KD-50. Only the classic iterator sends max_results=0 for an omitted or zero flag.
+trace $CLI providers list --max-results 0 > LOG.zero
+
 title "Recorded requests"
-trace print_requests.py --get //providers
+trace print_requests.py --get //providers \
+  &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
