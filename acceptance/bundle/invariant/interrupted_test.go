@@ -35,26 +35,26 @@ var retriedCreate = []testserver.RecordedRequest{
 	{Key: "GET /api/2.2/jobs/get", Method: "GET", Path: "/api/2.2/jobs/get", Resource: job, Status: 200},
 }
 
-func TestCreateSteps(t *testing.T) {
-	assert.Equal(t, []createStep{
+func TestChangeSteps(t *testing.T) {
+	assert.Equal(t, []changeStep{
 		{name: "jobs-create", key: "POST /api/2.2/jobs/create", occurrence: 1, first: true},
 		{name: "jobs-get", key: "GET /api/2.2/jobs/get", occurrence: 1, read: true},
-	}, createSteps(job, jobCreate, normalize))
+	}, changeSteps(job, jobCreate, normalize))
 
 	// The same path with another method gets the method as a suffix.
-	assert.Equal(t, []createStep{
+	assert.Equal(t, []changeStep{
 		{name: "permissions-jobs", key: "PUT /api/2.0/permissions/jobs/[ID]", occurrence: 1, first: true},
 		{name: "permissions-jobs-get", key: "GET /api/2.0/permissions/jobs/[ID]", occurrence: 1, read: true},
-	}, createSteps(job+".permissions", jobCreate, normalize))
+	}, changeSteps(job+".permissions", jobCreate, normalize))
 
 	// The steps start at the create the backend accepted, the second one.
-	assert.Equal(t, []createStep{
+	assert.Equal(t, []changeStep{
 		{name: "jobs-create", key: "POST /api/2.2/jobs/create", occurrence: 2, first: true},
 		{name: "jobs-get", key: "GET /api/2.2/jobs/get", occurrence: 1, read: true},
-	}, createSteps(job, retriedCreate, normalize))
+	}, changeSteps(job, retriedCreate, normalize))
 
 	// A node with only reads has no create.
-	assert.Nil(t, createSteps(job, jobCreate[:1], normalize))
+	assert.Nil(t, changeSteps(job, jobCreate[:1], normalize))
 }
 
 func TestPathNormalizer(t *testing.T) {
@@ -66,10 +66,10 @@ func TestPathNormalizer(t *testing.T) {
 }
 
 func TestResourceFault(t *testing.T) {
-	steps := createSteps(job, jobCreate, normalize)
+	steps := changeSteps(job, jobCreate, normalize)
 	tests := []struct {
 		name string
-		step createStep
+		step changeStep
 		kind string
 		// wantFailed maps the index of each request the fault fails to its fault kind.
 		wantFailed map[int]string
@@ -104,7 +104,7 @@ func TestResourceFault(t *testing.T) {
 	}
 
 	t.Run("a retried create starts at the occurrence the backend accepted", func(t *testing.T) {
-		fault := &resourceFault{target: job, step: createSteps(job, retriedCreate, normalize)[0], kind: before, normalize: normalize}
+		fault := &resourceFault{target: job, step: changeSteps(job, retriedCreate, normalize)[0], kind: before, normalize: normalize}
 		var got []string
 		for _, r := range retriedCreate {
 			got = append(got, fault.FaultKind(r))
@@ -113,13 +113,60 @@ func TestResourceFault(t *testing.T) {
 	})
 }
 
-func TestWantAction(t *testing.T) {
-	create := createStep{first: true}
-	later := createStep{}
-	assert.Equal(t, "create", (&resourceFault{step: create, kind: before}).wantAction())
-	assert.Equal(t, "update", (&resourceFault{step: create, kind: after}).wantAction())
-	assert.Equal(t, "update", (&resourceFault{step: later, kind: before}).wantAction())
-	assert.Equal(t, "update", (&resourceFault{step: later, kind: after}).wantAction())
+func TestWant(t *testing.T) {
+	first := changeStep{first: true}
+	later := changeStep{}
+	tests := []struct {
+		name          string
+		fault         *resourceFault
+		stateRecorded bool
+		waitFailed    bool
+		want          string
+	}{
+		{
+			name:  "create failed before it applied",
+			fault: &resourceFault{action: "create", step: first, kind: before},
+			want:  "create",
+		},
+		{
+			name:  "create applied",
+			fault: &resourceFault{action: "create", step: first, kind: after},
+			want:  "update",
+		},
+		{
+			name:  "create interrupted later",
+			fault: &resourceFault{action: "create", step: later, kind: before},
+			want:  "update",
+		},
+		{
+			name:  "update failed before it applied",
+			fault: &resourceFault{action: "update", step: first, kind: before},
+			want:  "update",
+		},
+		{
+			name:  "update applied, state not recorded",
+			fault: &resourceFault{action: "update", step: first, kind: after},
+			want:  "update",
+		},
+		{
+			name:          "update recorded, a later read failed",
+			fault:         &resourceFault{action: "update", step: later, kind: before},
+			stateRecorded: true,
+			want:          "skip",
+		},
+		{
+			name:          "update recorded, the wait after it failed",
+			fault:         &resourceFault{action: "update", step: later, kind: before},
+			stateRecorded: true,
+			waitFailed:    true,
+			want:          "update",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.fault.want(tt.stateRecorded, tt.waitFailed))
+		})
+	}
 }
 
 func TestDependents(t *testing.T) {
