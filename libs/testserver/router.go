@@ -52,11 +52,13 @@ type Router struct {
 	wildcard map[string]wildcardRoute
 	fallback map[string]map[string]HandlerFunc
 
-	// mux matches the wildcard patterns. It is shared by every router with the same patterns and
-	// is built on the first request after a pattern is added: a ServeMux registration checks the
-	// pattern against all the others, and each test server registers hundreds of them.
-	muxMu sync.Mutex
-	mux   *http.ServeMux
+	// wildcardMu guards wildcard and served. served is what requests use: the wildcard routes as
+	// they were on the first request after a change, and the mux matching their patterns. The mux
+	// is shared by every router with the same patterns, since a ServeMux registration checks the
+	// pattern against all the others and each test server registers hundreds of them. So patterns
+	// that conflict panic on the first request that reaches the mux, not when they are registered.
+	wildcardMu sync.Mutex
+	served     *servedRoutes
 
 	// Dispatch is invoked when a route matches. vars holds the path values for
 	// wildcard routes and is nil for exact routes.
@@ -95,13 +97,13 @@ func (r *Router) Handle(method, path string, handler HandlerFunc) {
 }
 
 func (r *Router) addWildcard(pattern string, route wildcardRoute) {
+	r.wildcardMu.Lock()
+	defer r.wildcardMu.Unlock()
 	if _, ok := r.wildcard[pattern]; ok {
 		return
 	}
 	r.wildcard[pattern] = route
-	r.muxMu.Lock()
-	r.mux = nil
-	r.muxMu.Unlock()
+	r.served = nil
 }
 
 // HandleFallback registers a handler for an exact method+path that serves
@@ -137,30 +139,46 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 	}
-	r.wildcardMux().ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), routerKey{}, r)))
+	served := r.servedRoutes()
+	served.mux.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), servedKey{}, served)))
 }
 
-func (r *Router) wildcardMux() *http.ServeMux {
-	r.muxMu.Lock()
-	defer r.muxMu.Unlock()
-	if r.mux == nil {
-		r.mux = sharedMux(slices.Sorted(maps.Keys(r.wildcard)))
+// servedRoutes are a router's wildcard routes at one point, with the mux that matches them.
+type servedRoutes struct {
+	router *Router
+	routes map[string]wildcardRoute
+	mux    *http.ServeMux
+}
+
+func (r *Router) servedRoutes() *servedRoutes {
+	r.wildcardMu.Lock()
+	defer r.wildcardMu.Unlock()
+	if r.served == nil {
+		r.served = &servedRoutes{
+			router: r,
+			routes: maps.Clone(r.wildcard),
+			mux:    sharedMux(slices.Sorted(maps.Keys(r.wildcard))),
+		}
 	}
-	return r.mux
+	return r.served
 }
 
-// routerKey holds the Router serving a request, for the handlers of a shared mux.
-type routerKey struct{}
+// servedKey holds the servedRoutes of the request, for the handlers of a shared mux.
+type servedKey struct{}
+
+// maxSharedMuxes bounds the cache: TestAccept servers with their own stubs each have another set of
+// patterns, while the default set is the one most servers have.
+const maxSharedMuxes = 32
 
 var (
 	sharedMuxesMu sync.Mutex
 	sharedMuxes   = map[string]*http.ServeMux{}
 )
 
-// sharedMux returns the mux for the sorted patterns. Its handlers serve the request with the routes
-// of the Router in the request's context, so routers with the same patterns match the same way.
+// sharedMux returns the mux for the sorted patterns. Its handlers serve a request with the
+// servedRoutes in its context, so routers with the same patterns match the same way.
 func sharedMux(patterns []string) *http.ServeMux {
-	key := strings.Join(patterns, "\n")
+	key := strings.Join(patterns, "\x00")
 	sharedMuxesMu.Lock()
 	defer sharedMuxesMu.Unlock()
 	if mux, ok := sharedMuxes[key]; ok {
@@ -168,21 +186,25 @@ func sharedMux(patterns []string) *http.ServeMux {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, req *http.Request) {
-		req.Context().Value(routerKey{}).(*Router).serveFallback(w, req)
+		req.Context().Value(servedKey{}).(*servedRoutes).router.serveFallback(w, req)
 	})
 	for _, pattern := range patterns {
 		_, path, _ := strings.Cut(pattern, " ")
 		names := wildcardNames(path)
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, req *http.Request) {
-			req.Context().Value(routerKey{}).(*Router).serveWildcard(pattern, names, w, req)
+			req.Context().Value(servedKey{}).(*servedRoutes).serveWildcard(pattern, names, w, req)
 		})
+	}
+	if len(sharedMuxes) >= maxSharedMuxes {
+		clear(sharedMuxes)
 	}
 	sharedMuxes[key] = mux
 	return mux
 }
 
-func (r *Router) serveWildcard(pattern string, names []string, w http.ResponseWriter, req *http.Request) {
-	route := r.wildcard[pattern]
+func (s *servedRoutes) serveWildcard(pattern string, names []string, w http.ResponseWriter, req *http.Request) {
+	r := s.router
+	route := s.routes[pattern]
 	if route.raw != nil {
 		route.raw(w, req)
 		return

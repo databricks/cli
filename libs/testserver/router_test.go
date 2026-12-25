@@ -1,8 +1,10 @@
 package testserver_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/databricks/cli/libs/testserver"
@@ -197,6 +199,36 @@ func TestRouterHandleAfterServe(t *testing.T) {
 	r.Handle("GET", "/later/{id}", handlerNamed("later"))
 	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/later/1", nil))
 	assert.Equal(t, "later", c.handler)
+}
+
+// TestRouterHandleRaw checks that a raw wildcard handler gets the request with its path values.
+func TestRouterHandleRaw(t *testing.T) {
+	r, _ := newRouter(t)
+	var got string
+	r.HandleRaw("GET", "/raw/{id}", func(w http.ResponseWriter, req *http.Request) {
+		got = req.PathValue("id")
+	})
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/raw/7", nil))
+	assert.Equal(t, "7", got)
+}
+
+// TestRouterHandleWhileServing registers wildcards while requests are served, for -race.
+func TestRouterHandleWhileServing(t *testing.T) {
+	r := testserver.NewRouter()
+	r.Dispatch = func(w http.ResponseWriter, req *http.Request, h testserver.HandlerFunc, vars map[string]string) {}
+	r.Handle("GET", "/items/{id}", handlerNamed("item"))
+	var wg sync.WaitGroup
+	for i := range 4 {
+		wg.Go(func() {
+			for j := range 50 {
+				r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/items/1", nil))
+				if i == 0 {
+					r.Handle("GET", fmt.Sprintf("/more/%d/{id}", j), handlerNamed("more"))
+				}
+			}
+		})
+	}
+	wg.Wait()
 }
 
 // BenchmarkNewDefaultServer measures what each fake server costs before it answers its first
