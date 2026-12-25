@@ -208,6 +208,6 @@ func BenchmarkNewDefaultServer(b *testing.B) {
 		testserver.AddDefaultHandlers(s)
 		req := httptest.NewRequest(http.MethodPost, "/api/2.0/workspace-files/import-file/x", nil)
 		req.Header.Set("Authorization", "Bearer "+testserver.UserNameTokenPrefix+"bench")
-		s.Router.ServeHTTP(httptest.NewRecorder(), req)
+		s.ServeHTTP(httptest.NewRecorder(), req)
 	}
 }
