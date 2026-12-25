@@ -229,6 +229,12 @@ func destroy(v Variant) {
 // RenderConfig rewrites it.
 func useNewBundle(v Variant) {
 	v.UseNewWorkspace()
+	clearBundleDir(v)
+	v.RenderConfig()
+}
+
+// clearBundleDir removes everything from the bundle dir but databricks.yml.
+func clearBundleDir(v Variant) {
 	entries, err := os.ReadDir(v.TmpDir())
 	require.NoError(v.T(), err)
 	for _, entry := range entries {
@@ -236,7 +242,6 @@ func useNewBundle(v Variant) {
 			require.NoError(v.T(), os.RemoveAll(filepath.Join(v.TmpDir(), entry.Name())))
 		}
 	}
-	v.RenderConfig()
 }
 
 type interruptedPlan struct {

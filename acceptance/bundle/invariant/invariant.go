@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -87,6 +88,17 @@ type Variant interface {
 	// UseNewWorkspace points the commands that follow at a new, empty workspace of the fake
 	// server. Only on the fake server.
 	UseNewWorkspace()
+	// InProcess reports whether the CLI runs in the test process against the in-memory fake
+	// server: not on cloud, no -clipath or -useversion.
+	InProcess() bool
+	// RecordNewWorkspace points the commands that follow at a new deterministic, recorded
+	// workspace on a new in-memory fake server (testserver.Server.Replay of nothing).
+	RecordNewWorkspace() *testserver.FakeWorkspace
+	// UseReplayedWorkspace points the commands that follow at a new in-memory fake server with the
+	// first k requests of rec replayed (testserver.Server.Replay).
+	UseReplayedWorkspace(rec testserver.Recording, k int)
+	// SetWALStore makes the commands that follow keep their WAL in store.
+	SetWALStore(store dstate.WALStore)
 
 	// CLI293 returns the path to the downloaded CLI v0.293.0 binary.
 	CLI293() (string, error)

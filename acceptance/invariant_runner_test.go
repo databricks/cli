@@ -836,11 +836,12 @@ func (vr *variantRun) RequestFaults() *testserver.RequestFaults {
 		return nil
 	}
 	token := vr.token
-	faults := vr.server.RequestFaults(token)
+	server := vr.server
+	faults := server.RequestFaults(token)
 	if !vr.faultTokens[token] {
 		vr.faultTokens[token] = true
 		// The server outlives the variant and the faults keep every request key.
-		vr.t.Cleanup(func() { vr.server.RemoveRequestFaults(token) })
+		vr.t.Cleanup(func() { server.RemoveRequestFaults(token) })
 	}
 	return faults
 }
@@ -858,4 +859,48 @@ func (vr *variantRun) UseNewWorkspace() {
 	require.NotNil(vr.t, vr.server, "a new workspace needs the fake server")
 	vr.token = testserver.UserNameTokenPrefix + strings.ReplaceAll(uuid.New().String(), "-", "")
 	vr.SetEnv("DATABRICKS_TOKEN", vr.token)
+}
+
+func (vr *variantRun) InProcess() bool {
+	return vr.server != nil && vr.runner.cliPath == ""
+}
+
+func (vr *variantRun) RecordNewWorkspace() *testserver.FakeWorkspace {
+	vr.t.Helper()
+	server := vr.newPrivateServer()
+	token := testserver.UserNameTokenPrefix + strings.ReplaceAll(uuid.New().String(), "-", "")
+	// Replaying nothing creates the workspace, recorded, on the empty server.
+	ws, err := server.Replay(vr.ctx, testserver.Recording{Token: token, Seed: time.Now().UnixNano()}, 0)
+	require.NoError(vr.t, err)
+	vr.useServer(server, token)
+	return ws
+}
+
+func (vr *variantRun) UseReplayedWorkspace(rec testserver.Recording, k int) {
+	vr.t.Helper()
+	server := vr.newPrivateServer()
+	_, err := server.Replay(vr.ctx, rec, k)
+	require.NoError(vr.t, err)
+	vr.useServer(server, rec.Token)
+}
+
+func (vr *variantRun) SetWALStore(store dstate.WALStore) {
+	require.Empty(vr.t, vr.runner.cliPath, "the WAL store is only used by the in-process CLI")
+	vr.ctx = dstate.WithWALStore(vr.ctx, store)
+}
+
+// newPrivateServer returns an in-memory fake server set up like the shared one, so a replay on it
+// answers as the recording server did.
+func (vr *variantRun) newPrivateServer() *testserver.Server {
+	vr.t.Helper()
+	require.NotNil(vr.t, vr.server, "a private server needs the fake server")
+	require.Empty(vr.t, vr.runner.cliPath, "a private in-memory server is only reachable by the in-process CLI")
+	return internal.NewDefaultInMemoryServer(vr.t, vr.runner.rootCfg.Server, LogRequests)
+}
+
+func (vr *variantRun) useServer(server *testserver.Server, token string) {
+	vr.server = server
+	vr.ctx = httptransport.WithTransport(vr.ctx, server.RoundTripper())
+	vr.token = token
+	vr.SetEnv("DATABRICKS_TOKEN", token)
 }
