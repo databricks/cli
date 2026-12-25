@@ -63,6 +63,10 @@ EnvMatrixExclude.create_not_recorded_experiments = [
   "INPUT_CONFIG=experiment.yml.tmpl",
   "SUBTEST=experiments.*/write-mlflow-experiments-create",
 ]
+EnvMatrixExclude.create_not_recorded_external_locations = [
+  "INPUT_CONFIG=external_location.yml.tmpl",
+  "SUBTEST=external_locations.*/write-unity-catalog-external-locations",
+]
 EnvMatrixExclude.create_not_recorded_feature_specs = [
   "INPUT_CONFIG=feature_spec.yml.tmpl",
   "SUBTEST=feature_specs.*/write-feature-engineering-feature-specs",
@@ -227,6 +231,14 @@ EnvMatrixExclude.create_not_recorded_vector_search_endpoints = [
 EnvMatrixExclude.create_not_recorded_vector_search_indexes = [
   "INPUT_CONFIG=vector_search_index.yml.tmpl",
   "SUBTEST=vector_search_indexes.*/write-vector-search-indexes",
+]
+EnvMatrixExclude.create_not_recorded_volumes = [
+  "INPUT_CONFIG=uc_trailing_slash.yml.tmpl",
+  "INPUT_CONFIG=volume.yml.tmpl",
+  "INPUT_CONFIG=volume_external.yml.tmpl",
+  "INPUT_CONFIG=volume_path_job_ref.yml.tmpl",
+  "INPUT_CONFIG=volume_uppercase_name.yml.tmpl",
+  "SUBTEST=volumes.*/write-unity-catalog-volumes",
 ]
 EnvMatrixExclude.create_not_recorded_zero_ops_agents = [
   "INPUT_CONFIG=zero_ops_agent.yml.tmpl",
