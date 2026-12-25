@@ -87,8 +87,9 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		// Many commands reach the deployment engine (deploy, generate --bind, apps import, the state
 		// migration that summary and run also do) only after they've written files or changed state,
 		// so an invalid value is rejected here, before the command starts. Only the command groups
-		// that can reach the engine check it, so help, version or auth keep working.
-		if reachesDeploymentEngine(cmd) {
+		// that can reach the engine check it, so help, version or auth keep working, and a
+		// --generate-skeleton run, which never reaches it, skips it too.
+		if reachesDeploymentEngine(cmd) && !cmd.Flags().Changed(flagGenerateSkeleton) {
 			if _, err := direct.Parallelism(ctx); err != nil {
 				return err
 			}

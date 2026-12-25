@@ -8,5 +8,8 @@ trace $CLI --skills-invoked=databricks-core,unknown vector-search-endpoints crea
 title "The deprecated progress-format flag remains compatible"
 trace $CLI --progress-format json vector-search-endpoints create-endpoint --generate-skeleton=required
 
+title "A malformed deployment-engine setting does not prevent offline generation"
+trace DATABRICKS_BUNDLE_ENGINE_PARALLELISM=abc $CLI apps rollback --generate-skeleton=required
+
 title "No requests were made"
 trace test ! -s "$OUT_REQUESTS"

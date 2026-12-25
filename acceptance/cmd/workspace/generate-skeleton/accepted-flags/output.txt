@@ -26,6 +26,13 @@ Flag --progress-format has been deprecated, this flag is no longer functional
   "name": ""
 }
 
+=== A malformed deployment-engine setting does not prevent offline generation
+
+>>> DATABRICKS_BUNDLE_ENGINE_PARALLELISM=abc [CLI] apps rollback --generate-skeleton=required
+{
+  "deployment_id": ""
+}
+
 === No requests were made
 
 >>> test ! -s "[OUTPUT_DIR]/out.requests.txt"
