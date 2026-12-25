@@ -28,6 +28,11 @@ const invariantImportPath = "github.com/databricks/cli/acceptance/bundle/invaria
 //     config hooks in configs/), the names of the suite packages it imports, and the files of
 //     package invariant with an init function or a var _ = initializer.
 //
+// A named package-level var initializer is assumed to do nothing at init that a suite which
+// never names the var depends on: a panic there fails every local run of TestInvariant in CI
+// anyway, and counting every initializer with a call would tie the sync.OnceValue tables of
+// the local-only code to every suite.
+//
 // It reads the files as they are now, so a change that removes the only thing that tied a
 // file to a suite (an init, a use) selects the suites that still reach the file.
 //
@@ -86,6 +91,27 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 		uses[name] = []string{}
 		for _, ident := range file.Unresolved {
 			uses[name] = append(uses[name], ident.Name)
+		}
+		// The resolver leaves out a composite literal's bare keys, which may be field names
+		// (go.dev/issue/45160); a key that names another file's constant is a use.
+		ast.Inspect(file, func(node ast.Node) bool {
+			if kv, ok := node.(*ast.KeyValueExpr); ok {
+				if ident, ok := kv.Key.(*ast.Ident); ok && ident.Obj == nil {
+					uses[name] = append(uses[name], ident.Name)
+				}
+			}
+			return true
+		})
+		// A type this file declares resolves here, so its methods in other files are reached
+		// through it.
+		for _, decl := range file.Decls {
+			if gen, ok := decl.(*ast.GenDecl); ok {
+				for _, spec := range gen.Specs {
+					if ts, ok := spec.(*ast.TypeSpec); ok {
+						uses[name] = append(uses[name], ts.Name.Name)
+					}
+				}
+			}
 		}
 	}
 
