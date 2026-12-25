@@ -11,4 +11,4 @@ title "without a KEY, the bundle's only pipeline is used"
 trace $CLI experimental pipelines graph --update-id update-1 | contains.py "in update update-1:" > /dev/null
 
 title "a lone argument that is not a pipeline KEY"
-musterr trace $CLI experimental pipelines graph clean
+trace musterr $CLI experimental pipelines graph clean

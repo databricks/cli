@@ -37,16 +37,16 @@ trace $CLI experimental pipelines graph $PIPELINE_ID far_target --update-id upda
 trace print_requests.py //api/2.0/pipelines --get
 
 title "invalid flags fail before any request"
-musterr trace $CLI experimental pipelines graph $PIPELINE_ID --update-id=
-musterr trace $CLI experimental pipelines graph $PIPELINE_ID --last-run --update-id update-1
-musterr trace $CLI experimental pipelines graph $PIPELINE_ID --list
-musterr trace $CLI experimental pipelines graph $PIPELINE_ID orders_clean --list --output json
-musterr trace $CLI experimental pipelines graph $PIPELINE_ID --var foo=bar
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID --update-id=
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID --last-run --update-id update-1
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID --list
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID orders_clean --list --output json
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID --var foo=bar
 test ! -e "$OUT_REQUESTS"
 
 title "a disabled API fails at once instead of trying older updates"
 DISABLED_ID=0d15ab1e-0000-4000-8000-000000000000
 add_repl $DISABLED_ID DISABLED_PIPELINE_ID
-musterr trace $CLI experimental pipelines graph $DISABLED_ID
+trace musterr $CLI experimental pipelines graph $DISABLED_ID
 trace print_requests.py //api/2.0/pipelines --get
 rm -f "$OUT_REQUESTS"

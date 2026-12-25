@@ -102,9 +102,9 @@ main.sales.returns          unknown            no       -
 orders_enriched             view               yes      main.sales.customers, main.sales.orders_clean
 orders_events               kafka sink         -        main.sales.orders_clean
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] --last-run
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --last-run | contains.py "in update update-3:" > /dev/null
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id update-4 orders_clean
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id update-4 orders_clean | contains.py "in update update-4 (dry run):" > /dev/null
 
 === without SELECTOR, every dataset and sink with what it reads
 
@@ -262,7 +262,7 @@ Downstream:
 └── y (materialized view)
     └── z (materialized view)
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] 1+x+1 --update-id update-cases --output json
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] 1+x+1 --update-id update-cases --output json | gron.py | grep -E '^json.nodes\[[0-9]+\]\.(name|depth)'
 json.nodes[0].name = "x";
 json.nodes[0].depth = 0;
 json.nodes[1].name = "s";
@@ -286,7 +286,7 @@ Downstream:
 └── c2 (view)
     └── c1 (view) (cycle)
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] c1 --update-id update-cases --output json
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] c1 --update-id update-cases --output json | gron.py | grep '^json.edges'
 json.edges[0].source = "c2";
 json.edges[0].target = "c1";
 json.edges[0].target_kind = "dataset";
@@ -319,7 +319,7 @@ b     materialized view  no       a
 
 === names that need backticks
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] `my-table` --update-id update-cases
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] '`my-table`' --update-id update-cases
 Graph of pipeline [PIPELINE_ID] in update update-cases:
 
 Selected: main.s.my-table (materialized view)
@@ -330,7 +330,7 @@ Upstream:
 Downstream:
 └── main.s.a`b (view)
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] +`a``b` --update-id update-cases
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] '+`a``b`' --update-id update-cases
 Graph of pipeline [PIPELINE_ID] in update update-cases:
 
 Selected: main.s.a`b (view)
@@ -339,7 +339,7 @@ Upstream:
 └── main.s.my-table (materialized view)
     └── main.s.+orders (streaming table)
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] `+orders` --update-id update-cases
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] '`+orders`' --update-id update-cases
 Graph of pipeline [PIPELINE_ID] in update update-cases:
 
 Selected: main.s.+orders (streaming table)
@@ -351,12 +351,12 @@ Downstream:
 └── main.s.my-table (materialized view)
     └── main.s.a`b (view)
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] +orders --update-id update-cases
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] +orders --update-id update-cases
 Error: dataset "orders" not found in update update-cases; omit SELECTOR to list the datasets. If `+` is part of a name, quote that part in backticks
 
 === same-name dataset and sink retain distinct JSON targets
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] collision_source+ --update-id update-cases --output json
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] collision_source+ --update-id update-cases --output json | gron.py | grep -E '^json\.(nodes\[[0-9]+\]\.(name|kind)|edges)'
 json.nodes[0].name = "collision_source";
 json.nodes[0].kind = "dataset";
 json.nodes[1].name = "main.s.shared";
@@ -372,7 +372,7 @@ json.edges[1].target = "main.s.shared";
 json.edges[1].target_kind = "sink";
 json.edges[1].flow = "to_sink";
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] main.s.shared --update-id update-cases
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] main.s.shared --update-id update-cases
 Error: dataset "main.s.shared" is ambiguous, it matches: main.s.shared (dataset), main.s.shared (sink); omit SELECTOR to show the whole graph
 
 === an empty graph
@@ -546,26 +546,26 @@ upstream   3      main.sales.orders_raw      streaming table
 
 === errors
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] daily_revenue
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] daily_revenue
 Error: dataset "daily_revenue" is ambiguous, it matches: main.finance.daily_revenue (dataset), main.sales.daily_revenue (dataset); omit SELECTOR to show the whole graph
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] no_such_table
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] no_such_table
 Error: dataset "no_such_table" not found in update update-4; omit SELECTOR to list the datasets
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] @orders_clean
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] '@orders_clean'
 Error: invalid SELECTOR "@orders_clean": "@" is reserved for a future operator
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] *
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] '*'
 Error: invalid SELECTOR "*": "*" is reserved; omit SELECTOR to show the whole pipeline
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] orders_clean,customers
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] 'orders_clean,customers'
 Error: invalid SELECTOR "orders_clean,customers": "," is reserved; name one dataset
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] 0+orders_clean
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] 0+orders_clean
 Error: invalid SELECTOR "0+orders_clean": the depth 0 must be a positive integer
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] orders-clean
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] orders-clean
 Error: invalid SELECTOR "orders-clean": "-" is reserved; quote the name part in backticks: '`orders-clean`'
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID]  --update-id update-1
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] "" --update-id update-1
 Error: SELECTOR must not be empty

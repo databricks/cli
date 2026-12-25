@@ -40,7 +40,7 @@ orders_events               kafka sink         -        main.sales.orders_clean
 
 === json output names the chosen and skipped updates; warnings stay on stderr
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] --output json
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --output json > LOG.fallback.json 2> LOG.fallback.stderr
 Warning: skipping update update-4: GRAPH_NOT_READY: The graph of update update-4 is not available.
 
 Warning: skipping update update-3: GRAPH_NOT_READY: The graph of update update-3 is not available.
@@ -71,7 +71,7 @@ json.skipped_updates[1].reason = "GRAPH_NOT_READY";
 
 === --last-run skips dry runs
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] --last-run
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --last-run | contains.py "in update update-2:" > LOG.last-run
 Warning: skipping update update-3: GRAPH_NOT_READY: The graph of update update-3 is not available.
 
 
@@ -91,7 +91,7 @@ Warning: skipping update update-3: GRAPH_NOT_READY: The graph of update update-3
 
 === the graph of a given update; only text output reads the update for the dry run mark
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id update-1
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id update-1 | contains.py "in update update-1:" > LOG.explicit-update
 
 >>> print_requests.py //api/2.0/pipelines --get
 {
@@ -103,7 +103,7 @@ Warning: skipping update update-3: GRAPH_NOT_READY: The graph of update update-3
   "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-1"
 }
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id update-1 --output json
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id update-1 --output json | gron.py | grep '^json.update_id'
 json.update_id = "update-1";
 
 >>> print_requests.py //api/2.0/pipelines --get
@@ -114,7 +114,7 @@ json.update_id = "update-1";
 
 === elements are read from every page; the flow between two datasets is on the second
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] far_target --update-id update-paged --output json
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] far_target --update-id update-paged --output json | jq -c '{nodes: [.nodes[] | {name, depth}], edges}'
 {"nodes":[{"name":"far_target","depth":0},{"name":"far_source","depth":-1}],"edges":[{"source":"far_source","target":"far_target","target_kind":"dataset","flow":"far_target"}]}
 
 >>> print_requests.py //api/2.0/pipelines --get
@@ -132,24 +132,24 @@ json.update_id = "update-1";
 
 === invalid flags fail before any request
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id=
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] --update-id=
 Error: --update-id must not be empty
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] --last-run --update-id update-1
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] --last-run --update-id update-1
 Error: if any flags in the group [last-run update-id] are set none of the others can be; [last-run update-id] were all set
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] --list
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] --list
 Error: --list needs a SELECTOR; without one, the pipeline is shown as a table
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] orders_clean --list --output json
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] orders_clean --list --output json
 Error: --list only applies to text output
 
->>> [CLI] experimental pipelines graph [PIPELINE_ID] --var foo=bar
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] --var foo=bar
 Error: --var needs a pipeline of the project; pass its KEY instead of a PIPELINE_ID
 
 === a disabled API fails at once instead of trying older updates
 
->>> [CLI] experimental pipelines graph [DISABLED_PIPELINE_ID]
+>>> musterr [CLI] experimental pipelines graph [DISABLED_PIPELINE_ID]
 Error: the pipeline graph API is not enabled for this workspace (Private Preview): API is disabled
 
 >>> print_requests.py //api/2.0/pipelines --get

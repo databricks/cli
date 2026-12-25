@@ -24,9 +24,9 @@ Downstream:
 
 === without a KEY, the bundle's only pipeline is used
 
->>> [CLI] experimental pipelines graph --update-id update-1
+>>> [CLI] experimental pipelines graph --update-id update-1 | contains.py "in update update-1:" > /dev/null
 
 === a lone argument that is not a pipeline KEY
 
->>> [CLI] experimental pipelines graph clean
+>>> musterr [CLI] experimental pipelines graph clean
 Error: resource with key "clean" not found
