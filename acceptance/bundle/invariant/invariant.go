@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -87,6 +88,17 @@ type Variant interface {
 	// UseNewWorkspace points the commands that follow at a new, empty workspace of the fake
 	// server. Only on the fake server.
 	UseNewWorkspace()
+	// InProcess reports whether the CLI runs in the test process against the in-memory fake
+	// server: not on cloud, no -clipath or -useversion.
+	InProcess() bool
+	// RecordNewWorkspace points the commands that follow at a new deterministic, recorded
+	// workspace on a new in-memory fake server (testserver.Server.Replay of nothing).
+	RecordNewWorkspace() *testserver.FakeWorkspace
+	// UseReplayedWorkspace points the commands that follow at a new in-memory fake server with the
+	// first k requests of rec replayed (testserver.Server.Replay).
+	UseReplayedWorkspace(rec testserver.Recording, k int)
+	// SetWALStore makes the commands that follow keep their WAL in store.
+	SetWALStore(store dstate.WALStore)
 
 	// CLI293 returns the path to the downloaded CLI v0.293.0 binary.
 	CLI293() (string, error)
@@ -294,4 +306,23 @@ func verifyUpdateJSON(t *testing.T, raw string) {
 	}
 	slices.Sort(unexpected)
 	require.Emptyf(t, unexpected, "update check failed:\n%s\nplan:\n%s", strings.Join(unexpected, "\n"), raw)
+}
+
+// StripCanRemoveFields drops the lines tagged "# CAN_REMOVE" from databricks.yml (see no_drift).
+func StripCanRemoveFields(v Variant) {
+	configPath := filepath.Join(v.TmpDir(), "databricks.yml")
+	rawConfig, err := os.ReadFile(configPath)
+	require.NoError(v.T(), err)
+	require.NoError(v.T(), os.WriteFile(configPath, []byte(stripCanRemoveLines(string(rawConfig))), 0o600))
+}
+
+func stripCanRemoveLines(s string) string {
+	var out strings.Builder
+	for line := range strings.SplitAfterSeq(s, "\n") {
+		if strings.Contains(line, "# CAN_REMOVE") {
+			continue
+		}
+		out.WriteString(line)
+	}
+	return out.String()
 }

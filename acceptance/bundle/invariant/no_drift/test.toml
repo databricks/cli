@@ -1,3 +1,6 @@
+# Empty means the engine's default, to cover parallel apply (the parent test.toml sets 1).
+Env.DATABRICKS_BUNDLE_ENGINE_PARALLELISM = ""
+
 EnvMatrix.READPLAN = ["", "1"]
 
 # Secrets have sensitive fields (json:"-") that are stripped when a plan is serialized to JSON,

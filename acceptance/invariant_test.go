@@ -25,9 +25,11 @@ import (
 	// Each config with hooks registers them in its file's init.
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/configs"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/continue_293"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/crashed_create"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/delete_idempotent"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/destroy_idempotent"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_create"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_update"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/migrate"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/no_drift"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/validate_bitmap"
@@ -351,8 +353,8 @@ func TestInvariant(t *testing.T) {
 	if slices.ContainsFunc(queue, func(v queuedVariant) bool { return getsFaultRuns(v.cfg, v.faultCount) }) && !flagSet("test.parallel") {
 		// A fault run spends most of its time asleep in the SDK's retry backoff (a second or more),
 		// not on the CPU. Only when some variant gets fault runs: -faultcountchanged alone gives the
-		// unchanged ones none, and continue_293 and interrupted_create opt out. An explicit
-		// -parallel is taken as is, e.g. -parallel 1 to run serially.
+		// unchanged ones none, and continue_293, the interrupted suites and crashed_create opt out. An
+		// explicit -parallel is taken as is, e.g. -parallel 1 to run serially.
 		workers *= 4
 	}
 	workers = min(workers, max(len(queue), 1))

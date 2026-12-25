@@ -92,6 +92,7 @@ EnvMatrixExclude.create_not_recorded_job_runs = [
 ]
 EnvMatrixExclude.create_not_recorded_jobs = [
   "INPUT_CONFIG=job.yml.tmpl",
+  "INPUT_CONFIG=job_extra_permission.yml.tmpl",
   "INPUT_CONFIG=job_apply_policy_default_values_for_each_task.yml.tmpl",
   "INPUT_CONFIG=job_apply_policy_default_values_job_cluster.yml.tmpl",
   "INPUT_CONFIG=job_apply_policy_default_values_task_cluster.yml.tmpl",
@@ -126,6 +127,7 @@ EnvMatrixExclude.create_not_recorded_model_services = [
 ]
 EnvMatrixExclude.create_not_recorded_model_serving_endpoints = [
   "INPUT_CONFIG=model_serving_endpoint.yml.tmpl",
+  "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
   "INPUT_CONFIG=model_serving_endpoint_telemetry.yml.tmpl",
   "SUBTEST=model_serving_endpoints.*/serving-endpoints/after",
 ]
@@ -296,12 +298,14 @@ EnvMatrixExclude.permissions_set_again_instance_pools_permissions = [
 ]
 EnvMatrixExclude.permissions_set_again_jobs_permissions = [
   "INPUT_CONFIG=job.yml.tmpl",
+  "INPUT_CONFIG=job_extra_permission.yml.tmpl",
   "INPUT_CONFIG=job_cross_resource_ref.yml.tmpl",
   "INPUT_CONFIG=job_permission_ref.yml.tmpl",
   "SUBTEST=jobs.*.permissions/permissions-jobs/after",
 ]
 EnvMatrixExclude.permissions_set_again_model_serving_endpoints_permissions = [
   "INPUT_CONFIG=model_serving_endpoint.yml.tmpl",
+  "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
   "SUBTEST=model_serving_endpoints.*.permissions/permissions-serving-endpoints/after",
 ]
 EnvMatrixExclude.permissions_set_again_models_permissions = [
@@ -416,6 +420,7 @@ EnvMatrixExclude.wait_plans_skip_job_runs = [
 ]
 EnvMatrixExclude.wait_plans_skip_model_serving_endpoints = [
   "INPUT_CONFIG=model_serving_endpoint.yml.tmpl",
+  "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
   "INPUT_CONFIG=model_serving_endpoint_telemetry.yml.tmpl",
   "SUBTEST=model_serving_endpoints.*/serving-endpoints-get/before",
 ]
@@ -524,6 +529,7 @@ EnvMatrixExclude.remote_state_read_instance_pools = [
 ]
 EnvMatrixExclude.remote_state_read_jobs = [
   "INPUT_CONFIG=job.yml.tmpl",
+  "INPUT_CONFIG=job_extra_permission.yml.tmpl",
   "INPUT_CONFIG=job_cross_resource_ref.yml.tmpl",
   "INPUT_CONFIG=job_permission_ref.yml.tmpl",
   "INPUT_CONFIG=job_run.yml.tmpl",

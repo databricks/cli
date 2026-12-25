@@ -1,0 +1,22 @@
+# The fake server doesn't list updates, so every pipeline has these.
+[[Server]]
+Pattern = "GET /api/2.0/pipelines/{pipeline_id}/updates"
+Response.Body = '''
+{
+  "updates": [
+    {"update_id": "update-4", "state": "COMPLETED", "creation_time": 1640995200000, "validate_only": true},
+    {"update_id": "update-3", "state": "COMPLETED", "creation_time": 1640908800000},
+    {"update_id": "update-2", "state": "FAILED", "creation_time": 1640822400000},
+    {"update_id": "update-1", "state": "COMPLETED", "creation_time": 1640736000000}
+  ]
+}
+'''
+
+# --update-id reads the update to tell whether it is a dry run.
+[[Server]]
+Pattern = "GET /api/2.0/pipelines/{pipeline_id}/updates/{update_id}"
+Response.Body = '{"update": {"state": "COMPLETED"}}'
+
+[[Server]]
+Pattern = "GET /api/2.0/pipelines/{pipeline_id}/updates/update-4"
+Response.Body = '{"update": {"update_id": "update-4", "state": "COMPLETED", "validate_only": true}}'

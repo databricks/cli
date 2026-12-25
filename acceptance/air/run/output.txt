@@ -215,10 +215,30 @@ Tip: use the --debug flag to see more details and a trace of this error:
 >>> musterr withdir broken-bundle [CLI] air run -f ../valid.yaml --dry-run -o json
 Error: multiple targets are marked as default ([TARGETS])
 
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "multiple targets are marked as default ([TARGETS])",
+    "retryable": false
+  }
+}
 
 >>> musterr withdir broken-bundle [CLI] air run -f ../valid.yaml -o json
 Error: multiple targets are marked as default ([TARGETS])
 
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "multiple targets are marked as default ([TARGETS])",
+    "retryable": false
+  }
+}
 
 === bundle diagnostics come before the idempotency key error
 

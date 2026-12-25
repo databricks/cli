@@ -574,7 +574,9 @@ func jobDeletePermissionDenied(principal string, jobId int64) Response {
 func (s *FakeWorkspace) JobsList(req Request) Response {
 	defer s.LockUnlock()()
 
-	name := req.URL.Query().Get("name")
+	query := req.URL.Query()
+	name := query.Get("name")
+	expandTasks := query.Get("expand_tasks") == "true"
 	list := make([]jobs.BaseJob, 0, len(s.Jobs))
 	for _, job := range s.Jobs {
 		if name != "" && (job.Settings == nil || !strings.EqualFold(job.Settings.Name, name)) {
@@ -587,6 +589,12 @@ func (s *FakeWorkspace) JobsList(req Request) Response {
 				StatusCode: 400,
 				Body:       fmt.Sprintf("failed to convert job to base job: %s", err),
 			}
+		}
+		// Expanded jobs with more than 100 tasks need jobs/get for the rest.
+		if expandTasks && baseJob.Settings != nil &&
+			len(baseJob.Settings.Tasks) > jobsGetTasksPageSize {
+			baseJob.Settings.Tasks = baseJob.Settings.Tasks[:jobsGetTasksPageSize]
+			baseJob.HasMore = true
 		}
 		list = append(list, baseJob)
 	}
