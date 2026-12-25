@@ -855,11 +855,6 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- end }}
 		{{- if $mod.List.Iterator }}
 		items := c.{{$mod.List.Iterator}}(sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}})
-		{{- if $mod.List.ExpandTasks }}
-		if {{$mod.Req}}.ExpandTasks != nil && *{{$mod.Req}}.ExpandTasks {
-			items = withExpandedTasks(ctx, c, items, {{.CamelName}}Limit, {{$mod.List.ExpandTasks}})
-		}
-		{{- end }}
 		{{- else }}
 		// Fetch on the first pull so the pager can show its spinner during the request.
 		items := func(

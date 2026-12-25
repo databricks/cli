@@ -254,9 +254,6 @@ type ModularListJSON struct {
 	Response string
 	Item     string
 
-	// ExpandTasks names the jobs helper that fetches an item's remaining arrays.
-	ExpandTasks string
-
 	// StartIndex and Count are ListPlan's.
 	StartIndex string
 	Count      string
@@ -529,7 +526,7 @@ func stringsLiteral(values []string) string {
 }
 
 func listJSON(cm *climodMethod, list ListPlan, imports *serviceImports) *ModularListJSON {
-	result := &ModularListJSON{
+	return &ModularListJSON{
 		Method:     cm.Method,
 		Iterator:   list.Iterator,
 		Items:      list.ItemsField,
@@ -538,14 +535,6 @@ func listJSON(cm *climodMethod, list ListPlan, imports *serviceImports) *Modular
 		StartIndex: list.StartIndex,
 		Count:      list.Count,
 	}
-	// The classic SDK also pages through the arrays within each expanded item.
-	switch cm.JoinKey {
-	case "GET /api/2.2/jobs/list":
-		result.ExpandTasks = "expandJob"
-	case "GET /api/2.2/jobs/runs/list":
-		result.ExpandTasks = "expandRun"
-	}
-	return result
 }
 
 // flagMethods are the FlagSet methods that define a flag of a Go type.

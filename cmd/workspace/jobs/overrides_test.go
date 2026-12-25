@@ -1,8 +1,11 @@
 package jobs
 
 import (
+	"io"
 	"testing"
 
+	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -120,4 +123,34 @@ func TestExpandRun(t *testing.T) {
 
 	run = &jobsv2.BaseRun{HasMore: new(true)}
 	assert.ErrorContains(t, expandRun(t.Context(), client, run), "without run_id")
+}
+
+// Expansion bypasses the generated RunE that normally binds the state filters.
+func TestExpandedListRunsFilters(t *testing.T) {
+	server := testserver.New(t)
+	var queries []string
+	server.Handle("GET", "/api/2.2/jobs/runs/list", func(req testserver.Request) any {
+		queries = append(queries, req.URL.Query().Encode())
+		return jobsv2.ListRunsResponse{}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:          server.URL,
+		Token:         "test-token",
+		HTTPTransport: server.RoundTripper(),
+	})
+	require.NoError(t, err)
+	ctx := cmdctx.SetWorkspaceClient(t.Context(), w)
+	testIO := cmdio.NewTestIOWith(nil, io.Discard, io.Discard, cmdio.TestOptions{})
+	cmd := newListRunsModular()
+	cmd.SetContext(cmdio.InContext(ctx, testIO))
+	require.NoError(t, cmd.ParseFlags([]string{
+		"--expand-tasks", "--active-only", "--completed-only=false", "--page-size", "5",
+	}))
+	require.NoError(t, cmd.RunE(cmd, nil))
+	assert.Equal(t, []string{"active_only=true&expand_tasks=true&limit=5"}, queries)
+
+	require.NoError(t, cmd.Flags().Set("completed-only", "true"))
+	assert.EqualError(t, cmd.RunE(cmd, nil),
+		"--active-only and --completed-only cannot both be true")
+	assert.Len(t, queries, 1)
 }

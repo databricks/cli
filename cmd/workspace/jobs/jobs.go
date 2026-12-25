@@ -1687,9 +1687,6 @@ func newListModular() *cobra.Command {
 			ctx = cmdio.WithLimit(ctx, listLimit)
 		}
 		items := c.ListJobsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)
-		if listReq.ExpandTasks != nil && *listReq.ExpandTasks {
-			items = withExpandedTasks(ctx, c, items, listLimit, expandJob)
-		}
 		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
 	}
 
@@ -1857,9 +1854,6 @@ func newListRunsModular() *cobra.Command {
 			ctx = cmdio.WithLimit(ctx, listRunsLimit)
 		}
 		items := c.ListRunsIter(sdkgo.WithPaginationUserAgent(ctx), listRunsReq)
-		if listRunsReq.ExpandTasks != nil && *listRunsReq.ExpandTasks {
-			items = withExpandedTasks(ctx, c, items, listRunsLimit, expandRun)
-		}
 		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
 	}
 

@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"iter"
 
+	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	jobsv2 "github.com/databricks/sdk-go/jobs/v2"
+	"github.com/databricks/sdk-go/options/call"
 	"github.com/spf13/cobra"
 )
 
@@ -18,10 +21,46 @@ func listOverride(listCmd *cobra.Command, listReq *jobs.ListJobsRequest) {
 	{{end}}`)
 }
 
-func listModularOverride(listCmd *cobra.Command, _ *jobsv2.ListJobsRequest) {
+func listModularOverride(listCmd *cobra.Command, req *jobsv2.ListJobsRequest) {
 	listCmd.Annotations["template"] = cmdio.Heredoc(`
 	{{range .}}{{green "%d" (value .JobId)}}	{{value .Settings.Name}}
 	{{end}}`)
+
+	run := listCmd.RunE
+	listCmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if req.ExpandTasks == nil || !*req.ExpandTasks {
+			return run(cmd, args)
+		}
+		return renderExpandedList(cmd, *req, (*jobsv2.Client).ListJobsIter, expandJob)
+	}
+}
+
+// The generated --limit caps the total results, while req.Limit is the page size.
+func renderExpandedList[R, T any](
+	cmd *cobra.Command,
+	req R,
+	list func(*jobsv2.Client, context.Context, R, ...call.Option) iter.Seq2[*T, error],
+	expand func(context.Context, *jobsv2.Client, *T) error,
+) error {
+	ctx := cmd.Context()
+	w := cmdctx.WorkspaceClient(ctx)
+	client, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+	if err != nil {
+		return err
+	}
+	limit, err := cmd.Flags().GetInt("limit")
+	if err != nil {
+		return err
+	}
+	if limit < 0 {
+		return fmt.Errorf("--limit must be a non-negative integer, got %d", limit)
+	}
+	if limit > 0 {
+		ctx = cmdio.WithLimit(ctx, limit)
+	}
+	items := list(client, sdkgo.WithPaginationUserAgent(ctx), req)
+	expanded := withExpandedTasks(ctx, client, items, limit, expand)
+	return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), expanded)
 }
 
 // The SDK iterators page through jobs or runs but leave each item's arrays
@@ -129,7 +168,7 @@ func listRunsOverride(listRunsCmd *cobra.Command, listRunsReq *jobs.ListRunsRequ
 	{{end}}`)
 }
 
-func listRunsModularOverride(cmd *cobra.Command, _ *jobsv2.ListRunsRequest) {
+func listRunsModularOverride(cmd *cobra.Command, req *jobsv2.ListRunsRequest) {
 	// Reuse the header. Only the modular rows read a missing state as an empty result.
 	listRunsOverride(cmd, nil)
 	cmd.Annotations["template"] = cmdio.Heredoc(`
@@ -138,6 +177,38 @@ func listRunsModularOverride(cmd *cobra.Command, _ *jobsv2.ListRunsRequest) {
 	{{green "%d" (value .JobId)}}	{{cyan "%d" (value .RunId)}}	{{if eq $result "SUCCESS" -}}
 	{{green "SUCCESS"}}{{else}}{{red "%s" $result}}{{end}}	{{value .RunPageUrl}}
 	{{end}}`)
+
+	run := cmd.RunE
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if req.ExpandTasks == nil || !*req.ExpandTasks {
+			return run(cmd, args)
+		}
+
+		// The generated RunE binds the oneof after parsing the flags. The
+		// expanded path bypasses RunE, so it must bind the two filters here.
+		active, err := cmd.Flags().GetBool("active-only")
+		if err != nil {
+			return err
+		}
+		completed, err := cmd.Flags().GetBool("completed-only")
+		if err != nil {
+			return err
+		}
+		request := *req
+		switch {
+		case active && completed:
+			return errors.New("--active-only and --completed-only cannot both be true")
+		case active:
+			request.StateConstraint = &jobsv2.ListRunsRequest_StateConstraint_ActiveOnly{
+				ActiveOnly: true,
+			}
+		case completed:
+			request.StateConstraint = &jobsv2.ListRunsRequest_StateConstraint_CompletedOnly{
+				CompletedOnly: true,
+			}
+		}
+		return renderExpandedList(cmd, request, (*jobsv2.Client).ListRunsIter, expandRun)
+	}
 }
 
 func init() {
