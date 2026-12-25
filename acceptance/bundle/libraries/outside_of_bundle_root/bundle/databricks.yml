@@ -18,15 +18,6 @@ variables:
         ResourceClass: SingleNode
 
 resources:
-  # Uploaded like job libraries, although the wheel is outside the sync root.
-  clusters:
-    cluster:
-      cluster_name: cluster
-      spark_version: 15.4.x-scala2.12
-      node_type_id: i3.xlarge
-      num_workers: 1
-      libraries:
-        - whl: ../lib/test.whl
   jobs:
     test:
       name: "test"

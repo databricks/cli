@@ -1,1 +1,2 @@
+Badness = "ai_runtime_task.code_source_path and the libraries of a cluster resource are resolved against the bundle root instead of the file that declares them, as other paths are: deploy uploads the unreferenced code.tgz and pkg-1.0-py3-none-any.whl of the bundle root, or fails when the root has no such file. It should upload resources/code.tgz and resources/pkg-1.0-py3-none-any.whl."
 RecordRequests = true

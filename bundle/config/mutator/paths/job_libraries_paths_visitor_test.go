@@ -51,21 +51,6 @@ func TestVisitJobLibrariesPaths(t *testing.T) {
 		},
 	}
 
-	task7 := jobs.Task{
-		AiRuntimeTask: &jobs.AiRuntimeTask{
-			CodeSourcePath: "code.tgz",
-		},
-	}
-	task8 := jobs.Task{
-		ForEachTask: &jobs.ForEachTask{
-			Task: jobs.Task{
-				AiRuntimeTask: &jobs.AiRuntimeTask{
-					CodeSourcePath: "code.tgz",
-				},
-			},
-		},
-	}
-
 	job0 := &resources.Job{
 		Tasks: []jobs.Task{
 			task0,
@@ -75,8 +60,6 @@ func TestVisitJobLibrariesPaths(t *testing.T) {
 			task4,
 			task5,
 			task6,
-			task7,
-			task8,
 		},
 	}
 
@@ -92,8 +75,6 @@ func TestVisitJobLibrariesPaths(t *testing.T) {
 	expected := []dyn.Path{
 		dyn.MustPathFromString("resources.jobs.job0.tasks[4].libraries[0].whl"),
 		dyn.MustPathFromString("resources.jobs.job0.tasks[5].libraries[0].jar"),
-		dyn.MustPathFromString("resources.jobs.job0.tasks[7].ai_runtime_task.code_source_path"),
-		dyn.MustPathFromString("resources.jobs.job0.tasks[8].for_each_task.task.ai_runtime_task.code_source_path"),
 	}
 
 	assert.ElementsMatch(t, expected, actual)
@@ -138,12 +119,10 @@ func TestVisitJobLibrariesPathsSkipsValuesThatAreNotLocalPaths(t *testing.T) {
 			"jobs": dyn.V(map[string]dyn.Value{
 				"job0": dyn.V(map[string]dyn.Value{
 					"tasks": dyn.V([]dyn.Value{
-						task(map[string]dyn.Value{"ai_runtime_task": dyn.V(map[string]dyn.Value{"code_source_path": dyn.V("code.tgz")})}),
-						task(map[string]dyn.Value{"ai_runtime_task": dyn.V(map[string]dyn.Value{"code_source_path": dyn.V("")})}),
-						task(map[string]dyn.Value{"ai_runtime_task": dyn.V(map[string]dyn.Value{"code_source_path": dyn.V("${resources.volumes.v.volume_path}/code.tgz")})}),
 						task(map[string]dyn.Value{"libraries": dyn.V([]dyn.Value{
 							dyn.V(map[string]dyn.Value{"jar": dyn.V("${resources.volumes.v.volume_path}/lib.jar")}),
 							dyn.V(map[string]dyn.Value{"jar": dyn.V("dist/lib.jar")}),
+							dyn.V(map[string]dyn.Value{"jar": dyn.V("")}),
 							// Resolved in the build, and can name a local file.
 							dyn.V(map[string]dyn.Value{"whl": dyn.V("${artifacts.whl.path}/dist/pkg.whl")}),
 						})}),
@@ -161,9 +140,8 @@ func TestVisitJobLibrariesPathsSkipsValuesThatAreNotLocalPaths(t *testing.T) {
 	require.NoError(t, err)
 
 	expected := []dyn.Path{
-		dyn.MustPathFromString("resources.jobs.job0.tasks[0].ai_runtime_task.code_source_path"),
-		dyn.MustPathFromString("resources.jobs.job0.tasks[3].libraries[1].jar"),
-		dyn.MustPathFromString("resources.jobs.job0.tasks[3].libraries[2].whl"),
+		dyn.MustPathFromString("resources.jobs.job0.tasks[0].libraries[1].jar"),
+		dyn.MustPathFromString("resources.jobs.job0.tasks[0].libraries[3].whl"),
 	}
 	assert.ElementsMatch(t, expected, actual)
 }

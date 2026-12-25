@@ -20,7 +20,7 @@ func noSkipRewrite(string) bool {
 
 // isNotLocalLibraryPath reports values of a library field that are not a local path:
 // an empty value, or one built on a resource reference such as
-// "${resources.volumes.v.volume_path}/code.tgz", which resolves to a remote path.
+// "${resources.volumes.v.volume_path}/lib.jar", which resolves to a remote path.
 // Other references, such as ${artifacts...}, which resolve only in the build, can
 // still name a local file.
 func isNotLocalLibraryPath(s string) bool {

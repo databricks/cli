@@ -29,11 +29,10 @@ Validation OK!
 Bundle "outside_of_bundle_root" path: /Workspace/Users/[USERNAME]/.bundle/outside_of_bundle_root/default
 Uploading ../lib/test.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/outside_of_bundle_root/default/files...
-Created clusters.cluster
 Created jobs.test
 Created pipelines.pipeline
 Files: 2 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Check that the job libraries are uploaded and the path is correct in the job
 
@@ -62,6 +61,3 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     "overwrite": "true"
   }
 }
-
->>> print_requests.py --keep //libraries/install | gron.py | grep whl
-json.body.libraries[0].whl = "/Workspace/Users/[USERNAME]/.bundle/outside_of_bundle_root/default/artifacts/.internal/test.whl";

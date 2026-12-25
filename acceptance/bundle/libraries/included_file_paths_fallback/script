@@ -1,7 +1,0 @@
-trace $CLI bundle validate
-trace $CLI bundle deploy
-
-title "The archive and the wheel are uploaded from prebuilt/"
-trace print_requests.py --keep //api/2.2/jobs/create | gron.py | grep code_source_path
-trace print_requests.py --keep //libraries/install | gron.py | grep whl
-trace print_requests.py --sort //import-file/Workspace/foo/bar/artifacts | gron.py | grep -E "\.(path|raw_body) ="

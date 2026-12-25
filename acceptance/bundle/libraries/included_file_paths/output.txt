@@ -1,48 +1,25 @@
 
 >>> [CLI] bundle deploy
-Warning: code.tgz now resolves relative to the file where it is defined
-  at resources.jobs.job.tasks[0].ai_runtime_task.code_source_path
-  in resources/resources.yml:15:31
-
-It now names resources/code.tgz; before, it named code.tgz, relative to the bundle root.
-
-Warning: pkg-1.0-py3-none-any.whl now resolves relative to the file where it is defined
-  at resources.clusters.cluster.libraries[0].whl
-  in resources/resources.yml:28:16
-
-It now names resources/pkg-1.0-py3-none-any.whl; before, it named pkg-1.0-py3-none-any.whl, relative to the bundle root.
-
 Bundle "included_file_paths" path: /Workspace/Users/[USERNAME]/.bundle/included_file_paths/default
-Uploading lib1.JAR...
-Uploading resources/code.tgz...
-Uploading resources/pkg-1.0-py3-none-any.whl...
-Uploading snapshot...
+Uploading code.tgz...
+Uploading pkg-1.0-py3-none-any.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/included_file_paths/default/files...
 Created clusters.cluster
-Created clusters.root_cluster
 Created jobs.job
-Created jobs.root_job
 Files: 4 uploaded, 0 deleted
-Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Remote paths of the archive and the wheel, and the uploaded contents
 
->>> print_requests.py --keep --sort //api/2.2/jobs/create | gron.py | grep -E 'code_source_path|command_path'
-json[0].body.tasks[0].ai_runtime_task.code_source_path = "/Workspace/foo/bar/artifacts/.internal/code.tgz";
-json[0].body.tasks[0].ai_runtime_task.deployments[0].command_path = "/Workspace/Users/[USERNAME]/.bundle/included_file_paths/default/files/resources/command.sh";
-json[1].body.tasks[0].ai_runtime_task.code_source_path = "/Workspace/foo/bar/artifacts/.internal/snapshot";
-json[1].body.tasks[0].ai_runtime_task.deployments[0].command_path = "/Workspace/Users/[USERNAME]/.bundle/included_file_paths/default/files/resources/command.sh";
+>>> print_requests.py --keep //api/2.2/jobs/create | gron.py | grep -E 'code_source_path|command_path'
+json.body.tasks[0].ai_runtime_task.code_source_path = "/Workspace/foo/bar/artifacts/.internal/code.tgz";
+json.body.tasks[0].ai_runtime_task.deployments[0].command_path = "/Workspace/Users/[USERNAME]/.bundle/included_file_paths/default/files/resources/command.sh";
 
->>> print_requests.py --keep //libraries/install | jq -c ".body.libraries[]" | sort
-{"jar":"/Workspace/foo/bar/artifacts/.internal/lib1.JAR"}
-{"whl":"/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl"}
+>>> print_requests.py --keep //libraries/install | gron.py | grep whl
+json.body.libraries[0].whl = "/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl";
 
 >>> print_requests.py --sort //import-file/Workspace/foo/bar/artifacts | gron.py | grep -E "\.(path|raw_body) ="
 json[0].path = "/api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/code.tgz";
-json[0].raw_body = "code\n";
-json[1].path = "/api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/lib1.JAR";
-json[1].raw_body = "jar\n";
-json[2].path = "/api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl";
-json[2].raw_body = "wheel\n";
-json[3].path = "/api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/snapshot";
-json[3].raw_body = "snapshot\n";
+json[0].raw_body = "decoy in the bundle root\n";
+json[1].path = "/api/2.0/workspace-files/import-file/Workspace/foo/bar/artifacts/.internal/pkg-1.0-py3-none-any.whl";
+json[1].raw_body = "decoy in the bundle root\n";

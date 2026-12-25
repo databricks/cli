@@ -37,12 +37,6 @@ func (t *translateContext) applyJobTranslations(visitor visitFunc, allowOutsideS
 				AllowPathOutsideSyncRoot: allowOutsideSyncRoot,
 			}
 
-			// code_source_path was resolved against the sync root before; see
-			// [translateContext.rewriteLibraryPathWithFallback].
-			if p[len(p)-1].Key() == "code_source_path" {
-				return t.rewriteLibraryPathWithFallback(ctx, p, v, opts, false)
-			}
-
 			// Handle path as if it's relative to the bundle root
 			nv, err := t.rewriteValue(ctx, p, v, t.b.BundleRootPath, opts)
 			if err == nil {

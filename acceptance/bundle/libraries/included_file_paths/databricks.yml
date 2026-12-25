@@ -8,38 +8,6 @@ sync:
   exclude:
     - "**/*.tgz"
     - "**/*.whl"
-    - snapshot
-    - "*.JAR"
 
 include:
   - resources/*.yml
-
-resources:
-  # A glob in a root-level cluster library is still a local path.
-  clusters:
-    root_cluster:
-      cluster_name: root_cluster
-      spark_version: 15.4.x-scala2.12
-      node_type_id: i3.xlarge
-      num_workers: 1
-      libraries:
-        - jar: ./lib[0-9]*.[jJ][aA][rR]
-  jobs:
-    root_job:
-      name: root_job
-      environments:
-        - environment_key: default
-          spec:
-            environment_version: "4"
-      tasks:
-        # An archive name with no extension is still a local file, not a PyPI package.
-        - task_key: train
-          environment_key: default
-          ai_runtime_task:
-            experiment: my-experiment
-            code_source_path: ./snapshot
-            deployments:
-              - command_path: ./resources/command.sh
-                compute:
-                  accelerator_type: GPU_1xA10
-                  accelerator_count: 1

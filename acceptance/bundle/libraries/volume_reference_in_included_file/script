@@ -1,2 +1,1 @@
-trace $CLI bundle validate -o json | jq -c '[.resources.jobs.job.tasks[] | ((.libraries // [])[] | .jar // .whl), .ai_runtime_task.code_source_path | select(. != null)]'
-trace $CLI bundle validate -o json | jq -c '[.resources.clusters.cluster.libraries[].whl]'
+trace $CLI bundle validate -o json | jq -c '[.resources.jobs.job.tasks[].libraries[] | .jar // .whl]'

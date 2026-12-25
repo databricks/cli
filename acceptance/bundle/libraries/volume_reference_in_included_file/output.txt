@@ -1,6 +1,3 @@
 
->>> [CLI] bundle validate -o json | jq -c '[.resources.jobs.job.tasks[] | ((.libraries // [])[] | .jar // .whl), .ai_runtime_task.code_source_path | select(. != null)]'
-["/Volumes/main/s/vol/lib.jar","/Volumes/main/s/vol/pkg.whl","/Volumes/main/s/vol/code.tgz"]
-
->>> [CLI] bundle validate -o json | jq -c '[.resources.clusters.cluster.libraries[].whl]'
-["/Volumes/main/s/vol/pkg.whl"]
+>>> [CLI] bundle validate -o json | jq -c '[.resources.jobs.job.tasks[].libraries[] | .jar // .whl]'
+["/Volumes/main/s/vol/lib.jar","/Volumes/main/s/vol/pkg.whl"]

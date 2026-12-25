@@ -12,7 +12,6 @@ func VisitPaths(root dyn.Value, fn VisitFunc) (dyn.Value, error) {
 		VisitJobPaths,
 		VisitJobRunPaths,
 		VisitJobLibrariesPaths,
-		VisitClusterLibrariesPaths,
 		VisitAppPaths,
 		VisitArtifactPaths,
 		VisitAlertPaths,
