@@ -172,9 +172,9 @@ Exit code: 10
 === the profile workspace_id is not read, though it differs from the endpoint: the token request runs
 
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile OTHER_WORKSPACE
-Error: the Zerobus endpoint https://1234.zerobus.us-west-2.cloud.databricks.test is for workspace 1234, but the profile OTHER_WORKSPACE is for workspace 5678. Set zerobus_endpoint in the profile OTHER_WORKSPACE to the endpoint for its workspace
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile OTHER_WORKSPACE were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile OTHER_WORKSPACE
 
-Exit code: 10
+Exit code: 12
 
 === a record that is not a JSON object
 
@@ -285,9 +285,9 @@ Exit code: 12
 === a profile with an account_id and workspace_id = none is not refused: the token request runs
 
 >>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile ACCOUNT
-Error: profile ACCOUNT has no workspace_id set (account-only); this command requires a workspace. Edit the profile to set workspace_id to a real ID, or pass --profile with a workspace-scoped profile
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile ACCOUNT were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile ACCOUNT
 
-Exit code: 10
+Exit code: 12
 
 === an account console host is refused, with or without workspace_id
 

@@ -10,3 +10,9 @@ printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "the only request to the workspace host is the table token request"
 trace print_requests.py --get
+
+title "a second run uses the cached table token: no request to the workspace host"
+trace musterr $CLI zerobus ingest main.default.events --records '{"id": 1}' --profile SERVICE_PRINCIPAL
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+# The harness creates $OUT_REQUESTS at the first request it records.
+if [ -e "$OUT_REQUESTS" ]; then print_requests.py --get; else echo "no requests recorded"; fi
