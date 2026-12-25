@@ -1,0 +1,54 @@
+
+>>> [CLI] agent-kit list-memory-store-permissions "memory-stores/preferences" --page-size 1
+[
+  {
+    "permission": "READ",
+    "principal": {
+      "name": "reader@example.test",
+      "principal_type": "USER"
+    }
+  },
+  {
+    "permission": "WRITE",
+    "principal": {
+      "name": "writer@example.test",
+      "principal_type": "USER"
+    }
+  }
+]
+
+=== Only the owner or an admin can list grants
+
+>>> musterr as-test-sp [CLI] agent-kit list-memory-store-permissions "memory-stores/preferences"
+Error: Only the owner or a workspace admin can manage store permissions.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== Recorded requests
+
+>>> print_requests.py --get //agents
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/permissions",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/permissions",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/memory-stores/preferences/permissions"
+}

@@ -9,12 +9,10 @@ import (
 )
 
 func init() {
-	for _, name := range []string{"job_pydabs_10_tasks.yml.tmpl", "job_pydabs_1000_tasks.yml.tmpl"} {
-		invariant.RegisterConfigHooks(name, invariant.ConfigHooks{Init: jobPydabsInit})
-	}
+	invariant.RegisterConfigHooks("job_pydabs_10_tasks.yml.tmpl", invariant.ConfigHooks{Init: jobPydabsInit})
 }
 
-// The configs load their resources with databricks-bundles from the .venv beside them
+// The config loads its resources with databricks-bundles from the .venv beside it
 // (python.venv_path). One venv shared by all variants saves creating one per variant; a
 // variant gets a venv of its own only where the symlink fails (Windows without the privilege).
 func jobPydabsInit(v invariant.Variant) {

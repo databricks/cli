@@ -240,7 +240,8 @@ func (f *RequestFaults) responded(index int, resp EncodedResponse) {
 	}
 }
 
-// RecordedRequest is a request of the test, as SetRecording keeps it.
+// RecordedRequest is a request of the test, as SetRecording keeps it, or one a recorded workspace
+// handled, as its Recording keeps it.
 type RecordedRequest struct {
 	Key    string
 	Method string
@@ -254,6 +255,15 @@ type RecordedRequest struct {
 	// are zero when the handler didn't run, as for a fault answered instead of it.
 	Status   int
 	Response []byte
+
+	// Only a workspace's Recording sets the fields below, which Server.Replay needs to send the
+	// request again: Seq numbers the requests from 1, Host is WorkspaceHost or the name AddHost
+	// gave the host the request went to, Headers are all of them, and ClockOffsetMs is the shift of
+	// a request a hook sent (see Request.nowMilli).
+	Seq           int
+	Host          string
+	Headers       http.Header
+	ClockOffsetMs int64
 }
 
 // RequestInterceptor lets a test decide which requests fail, for example all requests of one

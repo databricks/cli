@@ -3,7 +3,6 @@ package testserver
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/pem"
 	"fmt"
 	"io"
@@ -90,7 +89,7 @@ func (s *FakeWorkspace) ensureSSHTunnelHostKey() ([]byte, error) {
 	if s.sshTunnelHostKeyPEM != nil {
 		return s.sshTunnelHostKeyPEM, nil
 	}
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	pub, priv, err := ed25519.GenerateKey(s.ids)
 	if err != nil {
 		return nil, err
 	}

@@ -1,0 +1,17 @@
+setup_items
+FIRST=$(jq -r '.session_items[0].item_id' LOG.items)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-kit fork-session "$SESSIONS" chat bob --session-id copy \
+    --up-to-item-id "$FIRST"
+
+title "Only the first item was copied to the independent session"
+$CLI agent-kit list-session-items "$SESSIONS/sessions/copy" | session_item_fields
+$CLI agent-kit list-session-items "$CHAT" | session_item_fields
+
+title "Deleting the source keeps the fork"
+$CLI agent-kit delete-session "$CHAT"
+$CLI agent-kit get-session "$SESSIONS/sessions/copy" | session_fields
+
+title "Recorded requests"
+trace print_requests.py --get //agents

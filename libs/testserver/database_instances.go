@@ -40,14 +40,14 @@ func (s *FakeWorkspace) DatabaseInstanceCreate(req Request) Response {
 	}
 
 	// set default fields:
-	databaseInstance.Uid = nextUUID()
+	databaseInstance.Uid = s.nextUUID()
 	databaseInstance.State = database.DatabaseInstanceStateAvailable
 	databaseInstance.PgVersion = "PG_VERSION_16"
 	databaseInstance.EffectiveNodeCount = 1
 	databaseInstance.EffectiveRetentionWindowInDays = 7
 	databaseInstance.EffectiveCapacity = databaseInstance.Capacity //nolint:staticcheck // SA1019: effective_capacity is deprecated in the SDK but the API still returns it
 	databaseInstance.Creator = req.Workspace.CurrentUser().UserName
-	databaseInstance.CreationTime = time.Now().UTC().Format(time.RFC3339)
+	databaseInstance.CreationTime = s.now().UTC().Format(time.RFC3339)
 	databaseInstance.EffectiveEnableReadableSecondaries = false
 	databaseInstance.EffectiveStopped = false
 	databaseInstance.EffectiveEnablePgNativeLogin = false
@@ -208,7 +208,7 @@ func (s *FakeWorkspace) generateDatabaseCredential(req Request) Response {
 		}
 	}
 	return Response{Body: database.DatabaseCredential{
-		Token:          "fake-" + nextUUID(),
-		ExpirationTime: time.Now().UTC().Add(time.Hour).Format(time.RFC3339),
+		Token:          "fake-" + s.nextUUID(),
+		ExpirationTime: s.now().UTC().Add(time.Hour).Format(time.RFC3339),
 	}}
 }

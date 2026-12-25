@@ -17,7 +17,7 @@ func (s *FakeWorkspace) MaterializedFeaturesCreate(req Request) Response {
 
 	defer s.LockUnlock()()
 
-	feature = populateMaterializationSetMember(feature, "")
+	feature = populateMaterializationSetMember(s, feature, "")
 	s.MaterializedFeatures[feature.MaterializedFeatureId] = feature
 	return Response{Body: feature}
 }
