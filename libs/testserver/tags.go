@@ -37,8 +37,8 @@ func createTagPolicy(req Request) any {
 		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
 			"Tag policy already exists: "+policy.TagKey)
 	}
-	policy.Id = nextUUID()
-	policy.CreateTime = nextTimestamp()
+	policy.Id = req.Workspace.nextUUID()
+	policy.CreateTime = req.Workspace.nextTimestamp()
 	policy.UpdateTime = policy.CreateTime
 	s.tagPolicies[policy.TagKey] = policy
 	return policy
