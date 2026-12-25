@@ -1,14 +1,20 @@
 
-=== Replay a prior terraform deployment of two jobs; dst copies src's tags and failure emails
+=== Replay a prior terraform deployment of two jobs; dst has the same tags and failure emails as src
 
 >>> replay_tfstate.py terraform-requests.json terraform.tfstate
 
-=== Plan migrates the terraform state in memory; nothing changed since the deploy
+=== Plan with dst's tags referring to src's whole tags map
 
->>> [CLI] bundle plan
-Error: migrating Terraform state to the direct engine: converting terraform state to the direct engine: resources.jobs.dst: cannot set resolved value for field "email_notifications.on_failure": cannot convert []interface {} to []string
+>>> musterr [CLI] bundle plan
+Error: migrating Terraform state to the direct engine: converting terraform state to the direct engine: resources.jobs.dst: cannot set resolved value for field "tags": cannot convert map[string]interface {} to map[string]string
 
 The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
 
 
-Exit code: 1
+=== Plan with dst's failure emails referring to src's whole list
+
+>>> musterr [CLI] bundle plan
+Error: migrating Terraform state to the direct engine: converting terraform state to the direct engine: resources.jobs.dst: cannot set resolved value for field "email_notifications.on_failure": cannot convert []interface {} to []string
+
+The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
+

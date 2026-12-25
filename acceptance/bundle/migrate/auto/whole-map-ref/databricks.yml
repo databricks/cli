@@ -12,7 +12,10 @@ resources:
           - oncall@example.com
     dst:
       name: "Destination"
-      # References to a whole map and to a whole list, deployed as is by terraform.
+      # The script moves the whole-value reference from tags to on_failure, so each plan has
+      # one; the terraform state holds the same values either way.
       tags: ${resources.jobs.src.tags}
       email_notifications:
-        on_failure: ${resources.jobs.src.email_notifications.on_failure}
+        #ADD_DST_ON_FAILURE#on_failure: ${resources.jobs.src.email_notifications.on_failure}
+        on_failure: # REMOVE_ON_FAILURE
+          - oncall@example.com # REMOVE_ON_FAILURE
