@@ -111,9 +111,11 @@ func (e *workspaceClientError) Unwrap() error { return e.err }
 // -o json mode it is an INVALID_ARGS envelope, so JSON consumers get an error
 // on stdout. Its message comes from bundleDiagnosticsMessage.
 // It reads cmd.Context() because MustWorkspaceClient puts the diagnostics there.
-// PERMANENT assumes that loading the bundle and selecting its target do no
-// network I/O (bundle/phases/load.go), so a retry can't change the outcome. The
-// diagnostics also include a failure to resolve the bundle's auth
+// PERMANENT fits config errors, which a retry can't fix. The one step of loading
+// the bundle that can fail transiently is the user's pre_init script
+// (bundle/config/mutator/mutator.go). Its failure is reported the same way,
+// because the diagnostics don't say which step failed; its message names the
+// script. The diagnostics also include a failure to resolve the bundle's auth
 // configuration (an unknown profile, several matching profiles). Its one network
 // call, the host metadata fetch, does not fail the command on error, so those are
 // also permanent config errors, as an unknown --profile is in
