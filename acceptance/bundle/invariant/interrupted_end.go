@@ -45,7 +45,8 @@ func readState(v Variant) []byte {
 }
 
 // noteIDs adds the ids of the resources in the state. A resource that a later deploy deletes keeps
-// its id here: what the server keeps of it after the delete is named by it.
+// its id here: what the server keeps of it after the delete is named by it. Call it before capture,
+// which normalizes by the ids noted so far.
 func (e *end) noteIDs(v Variant) {
 	// A create interrupted before anything was created leaves no state.
 	if _, err := os.Stat(statePath(v)); errors.Is(err, fs.ErrNotExist) {
@@ -75,7 +76,8 @@ func (e *end) capture(v Variant) {
 }
 
 // placeholders return the patterns of what differs between two workspaces that did the same:
-// generated ids, and times.
+// generated ids, and times. normalizer.text skips strings with no digit, '-' or '"', so each pattern
+// must need one of them.
 var placeholders = sync.OnceValue(func() []placeholder {
 	return []placeholder{
 		{regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`), "[UUID]"},
