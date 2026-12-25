@@ -151,7 +151,7 @@ func (t *translateContext) rewritePath(
 		return "", err
 	}
 	if !opts.AllowPathOutsideSyncRoot && !filepath.IsLocal(localRelPath) {
-		return "", fmt.Errorf("path %s is not contained in sync root path", localPath)
+		return "", fmt.Errorf("path %s is not contained in sync root path", filepath.ToSlash(localPath))
 	}
 
 	// Normalize paths to separated by forward slashes.
@@ -248,7 +248,7 @@ func (t *translateContext) translateFilePath(ctx context.Context, literal, local
 		return "", exitcode.WithCause(fmt.Sprintf("file %s not found", literal), err)
 	}
 	if err != nil {
-		return "", fmt.Errorf("unable to determine if %s is not a notebook: %w", filepath.FromSlash(localFullPath), err)
+		return "", fmt.Errorf("unable to determine if %s is not a notebook: %w", localFullPath, err)
 	}
 	if nb {
 		return "", ErrIsNotebook{localFullPath}
@@ -280,7 +280,7 @@ func (t *translateContext) translateDirectoryPath(ctx context.Context, literal, 
 		return "", err
 	}
 	if !info.IsDir() {
-		return "", fmt.Errorf("%s is not a directory", filepath.FromSlash(localFullPath))
+		return "", fmt.Errorf("%s is not a directory", localFullPath)
 	}
 	return path.Join(t.remoteRoot, localRelPath), nil
 }
@@ -299,7 +299,7 @@ func (t *translateContext) translateLocalAbsoluteDirectoryPath(ctx context.Conte
 		return "", exitcode.WithCause(fmt.Sprintf("directory %s not found", literal), err)
 	}
 	if err != nil {
-		return "", fmt.Errorf("unable to determine if %s is a directory: %w", filepath.FromSlash(localFullPath), err)
+		return "", fmt.Errorf("unable to determine if %s is a directory: %w", localFullPath, err)
 	}
 	if !info.IsDir() {
 		return "", fmt.Errorf("expected %s to be a directory but found a file", literal)

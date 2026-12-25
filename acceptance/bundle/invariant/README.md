@@ -1,6 +1,8 @@
 Invariant tests check properties that must hold for every config in `configs/`, rather than comparing
 output with a recorded golden. For example, `no_drift` checks that a deploy leaves nothing to plan,
-and `destroy_idempotent` that a second destroy succeeds. When an invariant fails, the test prints the
+`destroy_idempotent` that a second destroy succeeds, and `interrupted_create` that a
+create interrupted by a lasting backend error is finished by the next deploy with the same end
+state (`interrupted_update` does the same for an update). When an invariant fails, the test prints the
 plan or command output that shows why.
 
 They run as `TestInvariant` in `acceptance/invariant_test.go` (and the `acceptance/invariant_*_test.go` files next to it; see DESIGN.md): the CLI runs in the test process,
@@ -11,6 +13,7 @@ suite and holds its `test.toml` and its code, a Go package whose `init` register
     go test ./acceptance -run TestInvariant                     # all suites
     go test ./acceptance -run TestInvariant/no_drift             # one suite
     go test ./acceptance -run TestInvariant -clipath=<databricks> # a CLI binary instead
+    go test ./acceptance -run TestInvariant -faultcount 1        # each variant again with one request failed
 
 To add a test, add a config to `configs/` and list it in `test.toml`. A config that needs setup
 before its deploy or cleanup after it (a table, an env var) gets a file in `configs/` named after

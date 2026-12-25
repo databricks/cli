@@ -11,7 +11,7 @@
   "full_name": "main.project_name_[UNIQUE_NAME]"
 }
 
->>> [CLI] bundle init mlops-stacks" --config-file config.json
+>>> [CLI] bundle init mlops-stacks --config-file config.json
 Welcome to MLOps Stacks. For detailed information on project generation, see the README at https://github.com/databricks/mlops-stacks/blob/main/README.md.
 
 *** Your MLOps Stack has been created in the 'test_repo_mlops_stacks/project_name_[UNIQUE_NAME]' directory! ***

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -69,6 +70,23 @@ type Variant interface {
 	Cleanup(deployed bool)
 	// ReplayTFState replays recorded Terraform requests and state into the workspace.
 	ReplayTFState(requestsFile, tfstateFile string)
+
+	// WithT returns a copy of the variant for the subtest t. It uses the same bundle dir and
+	// workspace, and its failures fail t.
+	WithT(t *testing.T) Variant
+	// ExcludedBy returns the name of the EnvMatrixExclude rule that excludes the subtest named by
+	// the extra pair SUBTEST=<name> in this variant, or "" if none does. A suite skips the subtests
+	// excluded this way. A full TestInvariant run fails for a SUBTEST rule that excluded nothing.
+	ExcludedBy(pairs ...string) string
+	// RequestFaults returns the request faults of the variant's workspace on the fake server, or
+	// nil on cloud.
+	RequestFaults() *testserver.RequestFaults
+	// WorkspaceSnapshot returns the fake server's state of the variant's workspace as JSON (see
+	// testserver.Server.WorkspaceSnapshot). Only on the fake server.
+	WorkspaceSnapshot() []byte
+	// UseNewWorkspace points the commands that follow at a new, empty workspace of the fake
+	// server. Only on the fake server.
+	UseNewWorkspace()
 
 	// CLI293 returns the path to the downloaded CLI v0.293.0 binary.
 	CLI293() (string, error)
@@ -129,7 +147,7 @@ func Lookup(name string) Suite {
 // READPLAN=1 and the suite never called ReadPlan.
 func RunSuite(v Variant, run Suite) error {
 	v.RenderConfig()
-	tracked := &trackedVariant{Variant: v}
+	tracked := &trackedVariant{Variant: v, tracking: &tracking{}}
 	defer func() { v.Cleanup(tracked.deployed) }()
 	run(tracked)
 	if v.ReadPlan() && !tracked.readPlan {
@@ -141,8 +159,18 @@ func RunSuite(v Variant, run Suite) error {
 // trackedVariant records what the suite did that RunSuite checks or cleans up after.
 type trackedVariant struct {
 	Variant
+	*tracking
+}
+
+// tracking is shared by a trackedVariant and the copies WithT makes, so that a deploy or a
+// ReadPlan in a subtest counts for the variant.
+type tracking struct {
 	readPlan bool
 	deployed bool
+}
+
+func (v *trackedVariant) WithT(t *testing.T) Variant {
+	return &trackedVariant{Variant: v.Variant.WithT(t), tracking: v.tracking}
 }
 
 func (v *trackedVariant) ReadPlan() bool {
@@ -266,4 +294,23 @@ func verifyUpdateJSON(t *testing.T, raw string) {
 	}
 	slices.Sort(unexpected)
 	require.Emptyf(t, unexpected, "update check failed:\n%s\nplan:\n%s", strings.Join(unexpected, "\n"), raw)
+}
+
+// StripCanRemoveFields drops the lines tagged "# CAN_REMOVE" from databricks.yml (see no_drift).
+func StripCanRemoveFields(v Variant) {
+	configPath := filepath.Join(v.TmpDir(), "databricks.yml")
+	rawConfig, err := os.ReadFile(configPath)
+	require.NoError(v.T(), err)
+	require.NoError(v.T(), os.WriteFile(configPath, []byte(stripCanRemoveLines(string(rawConfig))), 0o600))
+}
+
+func stripCanRemoveLines(s string) string {
+	var out strings.Builder
+	for line := range strings.SplitAfterSeq(s, "\n") {
+		if strings.Contains(line, "# CAN_REMOVE") {
+			continue
+		}
+		out.WriteString(line)
+	}
+	return out.String()
 }

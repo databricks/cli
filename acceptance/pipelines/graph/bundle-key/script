@@ -1,0 +1,14 @@
+$CLI pipelines deploy > LOG.deploy 2>&1
+BUNDLE_PIPELINE_ID=$(read_id.py my_pipeline)
+add_repl $BUNDLE_PIPELINE_ID BUNDLE_PIPELINE_ID
+record_graph update-1 "@$TESTDIR/../selector/small.json" $BUNDLE_PIPELINE_ID
+
+title "a bundle KEY selects the pipeline"
+trace $CLI experimental pipelines graph my_pipeline --update-id update-1
+trace $CLI experimental pipelines graph my_pipeline clean --update-id update-1
+
+title "without a KEY, the bundle's only pipeline is used"
+trace $CLI experimental pipelines graph --update-id update-1 | contains.py "in update update-1:" > /dev/null
+
+title "a lone argument that is not a pipeline KEY"
+trace musterr $CLI experimental pipelines graph clean

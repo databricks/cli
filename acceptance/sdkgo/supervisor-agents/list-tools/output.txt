@@ -1,0 +1,47 @@
+
+>>> [CLI] supervisor-agents list-tools "supervisor-agents/[UUID]" --page-size 1
+[
+  {
+    "app": {
+      "name": "invoice-viewer"
+    },
+    "name": "supervisor-agents/[UUID]/tools/invoicing",
+    "tool_id": "invoicing",
+    "tool_type": "app"
+  },
+  {
+    "description": "Look up orders.",
+    "name": "supervisor-agents/[UUID]/tools/orders",
+    "tool_id": "orders",
+    "tool_type": "uc_function",
+    "uc_function": {
+      "name": "main.sales.orders"
+    }
+  }
+]
+
+>>> musterr [CLI] supervisor-agents list-tools "supervisor-agents/[MISSING_ID]"
+Error: supervisor-agents/[MISSING_ID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //supervisor-agents
+{
+  "method": "GET",
+  "path": "/api/2.1/supervisor-agents/[UUID]/tools",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/supervisor-agents/[UUID]/tools",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/supervisor-agents/[MISSING_ID]/tools"
+}

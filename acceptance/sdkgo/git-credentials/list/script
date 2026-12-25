@@ -1,0 +1,9 @@
+create_credential
+create_secondary_credential --is-default-for-provider --principal-id 1000012345
+
+trace $CLI git-credentials list
+trace $CLI git-credentials list --limit 1 -o json
+trace $CLI git-credentials list --principal-id 1000012345
+
+title "Recorded requests"
+trace print_requests.py --get //git-credentials

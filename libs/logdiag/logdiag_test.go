@@ -2,8 +2,10 @@ package logdiag_test
 
 import (
 	"errors"
+	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/stretchr/testify/assert"
 )
@@ -26,4 +28,20 @@ func TestIsolatedContext(t *testing.T) {
 func TestMarkConfigurationErrorsWithoutState(t *testing.T) {
 	// A command can load a bundle without diagnostics state; it found none and logged nothing.
 	assert.NotPanics(t, func() { logdiag.MarkConfigurationErrors(t.Context()) })
+}
+
+func TestLogDiagRecordsFirstErrorLocation(t *testing.T) {
+	ctx := logdiag.InitContext(t.Context())
+	logdiag.SetCollect(ctx, true)
+	root := t.TempDir()
+	logdiag.SetRoot(ctx, root)
+	logdiag.LogDiag(ctx, diag.Diagnostic{Severity: diag.Warning, Summary: "warning", Locations: []diag.Location{{File: filepath.Join(root, "w.yml"), Line: 9}}})
+	logdiag.LogDiag(ctx, diag.Diagnostic{Severity: diag.Error, Summary: "first", Locations: []diag.Location{{File: filepath.Join(root, "sub", "a.yml"), Line: 1, Column: 2}}})
+	logdiag.LogDiag(ctx, diag.Diagnostic{Severity: diag.Error, Summary: "second", Locations: []diag.Location{{File: filepath.Join(root, "b.yml"), Line: 3}}})
+
+	data := logdiag.Copy(ctx)
+	assert.Equal(t, 2, data.Errors)
+	assert.Equal(t, "first", data.FirstErrorSummary)
+	// Relative to the root with forward slashes, as the text diagnostics print it.
+	assert.Equal(t, diag.Location{File: "sub/a.yml", Line: 1, Column: 2}, data.FirstErrorLocation)
 }

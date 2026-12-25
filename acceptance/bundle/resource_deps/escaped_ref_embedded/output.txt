@@ -1,0 +1,77 @@
+
+=== Plan: b and e still have a reference to resolve
+
+>>> plan_filter.py resources.jobs.b < plan.json
+{
+  "depends_on": [
+    {
+      "node": "resources.jobs.a",
+      "label": "${resources.jobs.a.description}"
+    }
+  ],
+  "action": "create",
+  "new_state": {
+    "value": {
+      "deployment": {
+        "kind": "BUNDLE",
+        "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json"
+      },
+      "description": "like a: run with ${param}",
+      "edit_mode": "UI_LOCKED",
+      "format": "MULTI_TASK",
+      "max_concurrent_runs": 1,
+      "name": "job b",
+      "queue": {
+        "enabled": true
+      }
+    },
+    "vars": {
+      "description": "like a: run with ${param}"
+    }
+  }
+}
+
+>>> plan_filter.py resources.jobs.e < plan.json
+{
+  "depends_on": [
+    {
+      "node": "resources.jobs.d",
+      "label": "${resources.jobs.d.description}"
+    }
+  ],
+  "action": "create",
+  "new_state": {
+    "value": {
+      "deployment": {
+        "kind": "BUNDLE",
+        "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json"
+      },
+      "description": "like d: run with ${resources.jobs.d.id}",
+      "edit_mode": "UI_LOCKED",
+      "format": "MULTI_TASK",
+      "max_concurrent_runs": 1,
+      "name": "job e",
+      "queue": {
+        "enabled": true
+      }
+    },
+    "vars": {
+      "description": "like d: run with ${resources.jobs.d.id}"
+    }
+  }
+}
+
+=== Deploy fails for b
+Created jobs.a
+Created jobs.c
+Created jobs.d
+Created jobs.e
+Error: cannot create resources.jobs.b: cannot resolve "${param}": internal error: param: missing entry in the plan
+
+=== Jobs created: e gets d's ID instead of the literal
+
+>>> print_requests.py //jobs/create --nostamp | jq -s -c 'map({name: .body.name, description: .body.description}) | sort_by(.name)[]'
+{"name":"job a","description":"run with ${param}"}
+{"name":"job c","description":"run with ${param}"}
+{"name":"job d","description":"run with ${resources.jobs.d.id}"}
+{"name":"job e","description":"like d: run with [D_ID]"}

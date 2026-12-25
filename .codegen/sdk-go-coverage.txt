@@ -753,7 +753,7 @@ jobs get-run-output: classic-only: response field metadata.iterations isn't in s
 jobs get-run: classic-only: response field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs get: classic-only: the classic SDK's Jobs.Get merges every page of the job's tasks, job_clusters, parameters and environments, and sdk-go's GetJob returns one
 jobs list-runs: classic-only: the override hook in overrides.go has no modular counterpart
-jobs list: classic-only: the override hook in overrides.go has no modular counterpart
+jobs list: modular
 jobs repair-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs reset: modular
 jobs run-now: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse

@@ -259,6 +259,9 @@ func (w *Workspace) Client(ctx context.Context) (*databricks.WorkspaceClient, er
 	if cfg.HTTPTransport == nil {
 		cfg.HTTPTransport = httptransport.HealthChecked(cfg.InsecureSkipVerify)
 	}
+	// Sets the header with the node key of a request. Only the direct engine's debug mode puts a key in
+	// the context.
+	cfg.HTTPTransport = httptransport.ResourceKeyHeaders(cfg.HTTPTransport)
 	httptransport.RetryReads(cfg)
 
 	return databricks.NewWorkspaceClient((*databricks.Config)(cfg))

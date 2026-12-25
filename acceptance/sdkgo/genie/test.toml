@@ -1,0 +1,8 @@
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+
+# Preserve which generated IDs recur in the output and the requests.
+[[Repls]]
+Old = '\b[0-9a-f]{32}\b'
+New = '[GENIE_ID]'
+Distinct = true

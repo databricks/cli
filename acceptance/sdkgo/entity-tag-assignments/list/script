@@ -1,0 +1,12 @@
+setup_tag
+$CLI entity-tag-assignments create sales audited catalogs > LOG.audited
+$CLI catalogs create inventory > LOG.inventory
+$CLI entity-tag-assignments create inventory region catalogs --tag-value east > LOG.east
+rm -f "$OUT_REQUESTS"
+
+trace $CLI entity-tag-assignments list catalogs sales
+trace $CLI entity-tag-assignments list catalogs sales --max-results 1 -o json
+trace musterr $CLI entity-tag-assignments list catalogs sales --page-token invalid
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/entity-tag-assignments

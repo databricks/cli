@@ -158,7 +158,7 @@ Filters:
     --filter user=person@example.com`,
 	}
 
-	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.PreRunE = mustWorkspaceClient
 
 	cmd.Flags().IntVar(&limit, "limit", 20, "Maximum number of runs to show; a run with several AI Runtime tasks shows one row per task")
 	cmd.Flags().BoolVar(&allStatus, "all-status", false, "Show runs in all states (default: active only)")

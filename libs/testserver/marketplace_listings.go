@@ -73,7 +73,7 @@ func (s *FakeWorkspace) MarketplaceProviderListingCreate(req Request) Response {
 	// The server sets the ID and who made the listing when.
 	now := req.nowMilli()
 	user := userForToken(req.Token).UserName
-	listing.Id = nextUUID()
+	listing.Id = s.nextUUID()
 	listing.Summary.CreatedAt, listing.Summary.CreatedBy = now, user
 	listing.Summary.UpdatedAt, listing.Summary.UpdatedBy = now, user
 

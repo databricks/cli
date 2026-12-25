@@ -55,11 +55,11 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 	cmd.Flags().MarkHidden("review")
 
 	// In -o json mode an auth failure should be a JSON error envelope, not a bare
-	// error. ErrAlreadyPrinted passes through.
+	// error; already-printed bundle diagnostics get one of their own.
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		err := root.MustWorkspaceClient(cmd, args)
 		if err == nil || errors.Is(err, root.ErrAlreadyPrinted) {
-			return err
+			return renderBundleDiagnosticsError(cmd, err)
 		}
 		return authError(cmd.Context(), cmd, err)
 	}

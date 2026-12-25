@@ -12,10 +12,13 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -26,12 +29,14 @@ import (
 	"github.com/databricks/cli/acceptance/fixtures/oldcli"
 
 	"github.com/databricks/cli/acceptance/internal"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/cmd"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/testdiff"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
@@ -108,6 +113,8 @@ type invariantRunner struct {
 
 	pyCacheMu sync.Mutex
 	pyCache   map[string]*pydabsCacheSlot
+
+	subtestRules subtestRules
 }
 
 func newInvariantRunner(
@@ -381,14 +388,36 @@ func (r *invariantRunner) readConfigTemplate(t *testing.T, name string) string {
 	return s
 }
 
+// runVariant runs a variant, then, in fault mode and if it passed, faultCount fault runs of it
+// (-1 for all), each a fresh variant with one request failed (see runFaultRuns).
 func (r *invariantRunner) runVariant(
 	t *testing.T,
 	suiteName, dir string,
 	cfg internal.TestConfig,
 	envset, testEnv []string,
+	faultCount int,
 ) {
 	t.Helper()
-	_ = envset
+	r.subtestRules.add(suiteName, cfg.EnvMatrixExclude)
+	clean := r.runVariantOnce(t, suiteName, dir, cfg, envset, testEnv, nil)
+	if !internal.FaultMode() || t.Failed() {
+		return
+	}
+	runFaultRuns(t, cfg, clean, faultCount, false, func(t *testing.T, fault *testserver.RequestFault) *internal.FaultRun {
+		return r.runVariantOnce(t, suiteName, dir, cfg, envset, testEnv, fault)
+	})
+}
+
+// runVariantOnce runs a variant once. In fault mode it returns the request faults of the run,
+// with planned injected if not nil.
+func (r *invariantRunner) runVariantOnce(
+	t *testing.T,
+	suiteName, dir string,
+	cfg internal.TestConfig,
+	envset, testEnv []string,
+	planned *testserver.RequestFault,
+) *internal.FaultRun {
+	t.Helper()
 
 	timeout := cfg.Timeout
 	if runtime.GOOS == "windows" {
@@ -456,6 +485,20 @@ func (r *invariantRunner) runVariant(
 	}
 	variantEnv["CURRENT_USER_NAME"] = user.UserName
 
+	var faultRun *internal.FaultRun
+	var suppressLines []*regexp.Regexp
+	if internal.FaultMode() {
+		suppressLines = compileSuppressLines(t, cfg)
+		faultRun = &internal.FaultRun{Planned: planned}
+		faultRun.AttachShared(t, server, token)
+		// The ids the testserver's counters assign are generalized by RequestKey; these differ per
+		// run too and would make each run's requests new ones.
+		repls := testdiff.ReplacementsContext{}
+		repls.Set(uniqueName, "[UNIQUE_NAME]")
+		testdiff.PrepareReplacementsUUID(t, &repls)
+		faultRun.Arm(repls.Replace)
+	}
+
 	// Apply Config.Env + EnvMatrix (with $VAR expansion in alphabetical key order).
 	for _, kv := range testEnv {
 		key, value, _ := strings.Cut(kv, "=")
@@ -470,23 +513,34 @@ func (r *invariantRunner) runVariant(
 	if server != nil && r.cliPath == "" {
 		ctx = httptransport.WithTransport(ctx, server.RoundTripper())
 	}
+	// The in-process CLI keeps the WAL in memory, one store per variant so a WAL a command leaves
+	// behind reaches the next one. A CLI binary, the one under test or v0.293.0, writes the file.
+	if r.cliPath == "" && suiteName != "continue_293" {
+		ctx = dstate.WithWALStore(ctx, dstate.NewMemoryWALStore())
+	}
 
 	inputConfig := variantEnv["INPUT_CONFIG"]
 	require.NotEmpty(t, inputConfig, "INPUT_CONFIG must be set in %s", dir)
 
 	vr := &variantRun{
-		t:           t,
-		runner:      r,
-		ctx:         ctx,
-		tmpDir:      tmpDir,
-		uniqueName:  uniqueName,
-		currentUser: user.UserName,
-		inputConfig: inputConfig,
-		readPlan:    variantEnv["READPLAN"] != "",
-		server:      server,
-		host:        variantEnv["DATABRICKS_HOST"],
-		token:       token,
-		variantEnv:  variantEnv,
+		t:             t,
+		runner:        r,
+		ctx:           ctx,
+		tmpDir:        tmpDir,
+		uniqueName:    uniqueName,
+		currentUser:   user.UserName,
+		inputConfig:   inputConfig,
+		readPlan:      variantEnv["READPLAN"] != "",
+		server:        server,
+		host:          variantEnv["DATABRICKS_HOST"],
+		token:         token,
+		variantEnv:    variantEnv,
+		faultRun:      faultRun,
+		suppressLines: suppressLines,
+		suiteName:     suiteName,
+		envset:        envset,
+		exclude:       cfg.EnvMatrixExclude,
+		faultTokens:   map[string]bool{},
 	}
 	// The stub replaces the processes the in-process CLI starts; a CLI binary starts its own.
 	if strings.Contains(inputConfig, "pydabs") && r.cliPath == "" {
@@ -498,6 +552,7 @@ func (r *invariantRunner) runVariant(
 		t.Fatalf("unknown invariant suite %q", suiteName)
 	}
 	assert.NoError(t, invariant.RunSuite(vr, run))
+	return faultRun
 }
 
 type variantRun struct {
@@ -513,6 +568,18 @@ type variantRun struct {
 	host        string
 	token       string
 	variantEnv  map[string]string
+	// faultRun is the run's request faults in fault mode, nil otherwise.
+	faultRun *internal.FaultRun
+	// inHook is set while a config hook runs (see runCLI).
+	inHook bool
+	// suppressLines are the SuppressLines patterns in fault mode (see checkOutput), nil otherwise.
+	suppressLines []*regexp.Regexp
+	suiteName     string
+	// envset is the variant's EnvMatrix combination and exclude the suite's EnvMatrixExclude.
+	envset  []string
+	exclude map[string][]string
+	// faultTokens are the tokens RequestFaults registered faults for, to remove them on cleanup.
+	faultTokens map[string]bool
 }
 
 func (vr *variantRun) T() *testing.T            { return vr.t }
@@ -536,6 +603,27 @@ func (vr *variantRun) DecodeBitmapWithPython(encoded string) (string, string, er
 		return "", "", err
 	}
 	return worker.decode(encoded)
+}
+
+// WithT returns a copy of the variant that fails t, for a subtest, with an environment of its own.
+func (vr *variantRun) WithT(t *testing.T) invariant.Variant {
+	c := *vr
+	c.t = t
+	c.variantEnv = maps.Clone(vr.variantEnv)
+	c.faultTokens = map[string]bool{}
+	return &c
+}
+
+func (vr *variantRun) ExcludedBy(pairs ...string) string {
+	envSet := append(slices.Clone(vr.envset), pairs...)
+	if vr.runner.isCloud {
+		envSet = append(envSet, "CONFIG_Cloud=true")
+	}
+	rule := internal.ExclusionRule(envSet, vr.exclude)
+	if rule != "" {
+		vr.runner.subtestRules.matched(vr.suiteName, rule)
+	}
+	return rule
 }
 
 func (vr *variantRun) SetEnv(key, value string) {
@@ -565,11 +653,16 @@ func (s *syncBuffer) String() string {
 // runCLI executes a CLI command in-process, or the -clipath binary in the bundle dir,
 // returning stdout, stderr, and error.
 func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, error) {
-	if vr.runner.cliPath != "" {
+	ctx := vr.ctx
+	if vr.inHook && vr.faultRun != nil {
+		// In fault mode a config hook's commands run in-process, also with -clipath, with requests
+		// the testserver never fails: they set up the workspace and are not the CLI under test.
+		ctx = httptransport.WithTransport(ctx, noFaultTransport{next: vr.server.RoundTripper()})
+	} else if vr.runner.cliPath != "" {
 		return vr.execCLI(stdin, args...)
 	}
 	var stdout, stderr syncBuffer
-	cli := cmd.New(vr.ctx)
+	cli := cmd.New(ctx)
 	if stdin != nil {
 		cli.SetIn(stdin)
 	} else {
@@ -577,7 +670,7 @@ func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, e
 	}
 	cli.SetOut(&stdout)
 	cli.SetErr(&stderr)
-	err := cli.Execute(vr.ctx, args)
+	err := cli.Execute(ctx, args)
 	clearCobraFlagCompletions()
 	return stdout.String(), stderr.String(), err
 }
@@ -596,10 +689,19 @@ func (vr *variantRun) execCLI(stdin io.Reader, args ...string) (string, string, 
 	return stdout.String(), stderr.String(), err
 }
 
+// checkOutput fails the test if a command panicked or reported an internal error. In fault mode
+// it first drops the lines SuppressLines drops from TestAccept's outputs: a retry warning quotes
+// the injected error, such as "Injected fault: internal error.".
+func (vr *variantRun) checkOutput(output string, err error) {
+	vr.t.Helper()
+	output, _ = replaceAndSuppress(testdiff.ReplacementsContext{}, output, vr.suppressLines)
+	invariant.AssertNoPanicOrInternalError(vr.t, output, err)
+}
+
 func (vr *variantRun) MustCLI(args ...string) string {
 	vr.t.Helper()
 	stdout, stderr, err := vr.runCLI(nil, args...)
-	invariant.AssertNoPanicOrInternalError(vr.t, stdout+stderr, err)
+	vr.checkOutput(stdout+stderr, err)
 	require.NoErrorf(vr.t, err, "databricks %s failed:\nstdout:\n%s\nstderr:\n%s", strings.Join(args, " "), stdout, stderr)
 	return stdout
 }
@@ -607,7 +709,7 @@ func (vr *variantRun) MustCLI(args ...string) string {
 func (vr *variantRun) MustCLIWithStdin(stdin string, args ...string) string {
 	vr.t.Helper()
 	stdout, stderr, err := vr.runCLI(strings.NewReader(stdin), args...)
-	invariant.AssertNoPanicOrInternalError(vr.t, stdout+stderr, err)
+	vr.checkOutput(stdout+stderr, err)
 	require.NoErrorf(vr.t, err, "databricks %s failed:\nstdout:\n%s\nstderr:\n%s", strings.Join(args, " "), stdout, stderr)
 	return stdout
 }
@@ -640,7 +742,7 @@ func (vr *variantRun) RenderConfig() {
 func (vr *variantRun) Cleanup(deployed bool) {
 	if deployed {
 		stdout, stderr, err := vr.runCLI(nil, "bundle", "destroy", "--auto-approve")
-		invariant.AssertNoPanicOrInternalError(vr.t, stdout+stderr, err)
+		vr.checkOutput(stdout+stderr, err)
 		assert.NoErrorf(vr.t, err, "bundle destroy cleanup failed for %s:\nstdout:\n%s\nstderr:\n%s", vr.inputConfig, stdout, stderr)
 	}
 	vr.runConfigCleanupHook()
@@ -657,15 +759,32 @@ func (vr *variantRun) ExecCLI(binary string, env []string, args ...string) (stri
 func (vr *variantRun) runConfigInitHook() {
 	vr.t.Helper()
 	if hook := invariant.LookupConfigHooks(vr.inputConfig).Init; hook != nil {
-		hook(vr)
+		vr.runHook(hook)
 	}
+}
+
+func (vr *variantRun) runHook(hook func(v invariant.Variant)) {
+	vr.inHook = true
+	defer func() { vr.inHook = false }()
+	hook(vr)
+}
+
+// noFaultTransport marks every request with testserver.NoFaultHeader.
+type noFaultTransport struct {
+	next http.RoundTripper
+}
+
+func (t noFaultTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Header.Set(testserver.NoFaultHeader, "1")
+	return t.next.RoundTrip(req)
 }
 
 // runConfigCleanupHook undoes runConfigInitHook. Cleanup hooks ignore errors, as the bash hooks
 // did with "|| true": what the init hook created may not exist if it failed partway.
 func (vr *variantRun) runConfigCleanupHook() {
 	if hook := invariant.LookupConfigHooks(vr.inputConfig).Cleanup; hook != nil {
-		hook(vr)
+		vr.runHook(hook)
 	}
 }
 
@@ -709,4 +828,34 @@ func (vr *variantRun) RunSQLStatements(statements []string, waitTimeout string) 
 		}
 		require.Equal(vr.t, "SUCCEEDED", resp.Status.State, "SQL statement %q ended in %s", stmt, resp.Status.State)
 	}
+}
+
+// RequestFaults returns the request faults of the variant's workspace, or nil on cloud.
+func (vr *variantRun) RequestFaults() *testserver.RequestFaults {
+	if vr.server == nil {
+		return nil
+	}
+	token := vr.token
+	faults := vr.server.RequestFaults(token)
+	if !vr.faultTokens[token] {
+		vr.faultTokens[token] = true
+		// The server outlives the variant and the faults keep every request key.
+		vr.t.Cleanup(func() { vr.server.RemoveRequestFaults(token) })
+	}
+	return faults
+}
+
+func (vr *variantRun) WorkspaceSnapshot() []byte {
+	vr.t.Helper()
+	require.NotNil(vr.t, vr.server, "a workspace snapshot needs the fake server")
+	snapshot, err := vr.server.WorkspaceSnapshot(vr.token)
+	require.NoError(vr.t, err)
+	return snapshot
+}
+
+func (vr *variantRun) UseNewWorkspace() {
+	vr.t.Helper()
+	require.NotNil(vr.t, vr.server, "a new workspace needs the fake server")
+	vr.token = testserver.UserNameTokenPrefix + strings.ReplaceAll(uuid.New().String(), "-", "")
+	vr.SetEnv("DATABRICKS_TOKEN", vr.token)
 }

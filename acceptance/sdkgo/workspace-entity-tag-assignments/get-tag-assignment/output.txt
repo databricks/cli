@@ -1,0 +1,23 @@
+
+>>> [CLI] workspace-entity-tag-assignments get-tag-assignment apps reports team
+{
+  "entity_id": "reports",
+  "entity_type": "apps",
+  "tag_key": "team",
+  "tag_value": "sales"
+}
+
+>>> musterr [CLI] workspace-entity-tag-assignments get-tag-assignment apps reports Team
+Error: Tag not assigned: Team
+
+=== Recorded requests
+
+>>> print_requests.py --get //entity-tag-assignments
+{
+  "method": "GET",
+  "path": "/api/2.0/entity-tag-assignments/apps/reports/tags/team"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/entity-tag-assignments/apps/reports/tags/Team"
+}

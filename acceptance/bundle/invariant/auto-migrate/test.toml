@@ -77,10 +77,6 @@ EnvMatrixExclude.no_grant_ref = ["INPUT_CONFIG=schema_grant_ref.yml.tmpl"]
 # SQL warehouses currently failing with migration with permanent drift. TODO: fix this.
 EnvMatrixExclude.no_sql_warehouse = ["INPUT_CONFIG=sql_warehouse.yml.tmpl"]
 
-# The 1000-task scale case is covered by no_drift. Running it here adds ~1.5 min
-# per variant (deploy + migrate + plan at 1000 tasks) without incremental coverage.
-EnvMatrixExclude.no_pydabs_1000_tasks = ["INPUT_CONFIG=job_pydabs_1000_tasks.yml.tmpl"]
-
 # migrate deploys via Terraform first, and the TF provider rejects an uppercase
 # volume schema_name ("inconsistent final plan"). Covered by no_drift on direct.
 EnvMatrixExclude.no_volume_uppercase = ["INPUT_CONFIG=volume_uppercase_name.yml.tmpl"]
@@ -96,3 +92,8 @@ EnvMatrixExclude.no_model_serving_endpoint_telemetry = ["INPUT_CONFIG=model_serv
 # whether terraform uploaded it), so the first plan after migrate uploads it: that is drift by design.
 # app.yml.tmpl keeps migrate coverage for apps.
 EnvMatrixExclude.no_app_thumbnail = ["INPUT_CONFIG=app_thumbnail.yml.tmpl"]
+
+# Configs added after the Terraform engine was removed have no recorded Terraform deployment to
+# migrate from.
+EnvMatrixExclude.no_fixture_job_extra_permission = ["INPUT_CONFIG=job_extra_permission.yml.tmpl"]
+EnvMatrixExclude.no_fixture_model_serving_endpoint_tags = ["INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl"]

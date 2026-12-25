@@ -1,0 +1,69 @@
+
+>>> [CLI] ip-access-lists replace "[UUID]" remote BLOCK false
+{
+  "label": "remote",
+  "list_type": "BLOCK",
+  "enabled": false,
+  "address_count": 0
+}
+
+>>> [CLI] ip-access-lists replace "[UUID]" --json '{
+    "label":"campus",
+    "list_type":"ALLOW",
+    "enabled":true,
+    "ip_addresses":["203.0.113.1"]
+}'
+{
+  "label": "campus",
+  "list_type": "ALLOW",
+  "enabled": true,
+  "address_count": 1,
+  "ip_addresses": [
+    "203.0.113.1"
+  ]
+}
+
+>>> musterr [CLI] ip-access-lists replace "[MISSING_ID]" office ALLOW true
+Error: IP access list [MISSING_ID] does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //ip-access-lists
+{
+  "method": "PUT",
+  "path": "/api/2.0/ip-access-lists/[UUID]",
+  "body": {
+    "enabled": false,
+    "label": "remote",
+    "list_type": "BLOCK"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/ip-access-lists/[UUID]"
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/ip-access-lists/[UUID]",
+  "body": {
+    "enabled": true,
+    "ip_addresses": [
+      "203.0.113.1"
+    ],
+    "label": "campus",
+    "list_type": "ALLOW"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/ip-access-lists/[UUID]"
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/ip-access-lists/[MISSING_ID]",
+  "body": {
+    "enabled": true,
+    "label": "office",
+    "list_type": "ALLOW"
+  }
+}

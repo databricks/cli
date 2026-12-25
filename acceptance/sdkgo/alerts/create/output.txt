@@ -1,0 +1,197 @@
+
+>>> [CLI] alerts create --json "{"alert": {
+  "display_name": "Low orders",
+  "query_id": "[UUID][0]",
+  "condition": {
+    "op": "LESS_THAN",
+    "operand": {"column": {"name": "orders"}},
+    "threshold": {"value": {"double_value": 10}}
+  },
+  "notify_on_ok": false,
+  "seconds_to_retrigger": 600
+}}"
+{
+  "condition": {
+    "op": "LESS_THAN",
+    "operand": {
+      "column": {
+        "name": "orders"
+      }
+    },
+    "threshold": {
+      "value": {
+        "double_value": 10
+      }
+    }
+  },
+  "create_time": "[TIMESTAMP]",
+  "display_name": "Low orders",
+  "id": "[UUID][1]",
+  "lifecycle_state": "ACTIVE",
+  "notify_on_ok": false,
+  "owner_user_name": "[USERNAME]",
+  "query_id": "[UUID][0]",
+  "seconds_to_retrigger": 600,
+  "state": "UNKNOWN",
+  "update_time": "[TIMESTAMP]"
+}
+
+>>> musterr [CLI] alerts create --json "{"alert": {
+  "display_name": "Low orders",
+  "query_id": "[UUID][0]",
+  "condition": {
+    "op": "LESS_THAN",
+    "operand": {"column": {"name": "orders"}},
+    "threshold": {"value": {"double_value": 10}}
+  },
+  "notify_on_ok": false,
+  "seconds_to_retrigger": 600
+}}"
+Error: Display name "Low orders" already exists.
+
+>>> [CLI] alerts create --auto-resolve-display-name --json "{"alert": {
+  "display_name": "Low orders",
+  "query_id": "[UUID][0]",
+  "condition": {
+    "op": "LESS_THAN",
+    "operand": {"column": {"name": "orders"}},
+    "threshold": {"value": {"double_value": 10}}
+  },
+  "notify_on_ok": false,
+  "seconds_to_retrigger": 600
+}}"
+{
+  "condition": {
+    "op": "LESS_THAN",
+    "operand": {
+      "column": {
+        "name": "orders"
+      }
+    },
+    "threshold": {
+      "value": {
+        "double_value": 10
+      }
+    }
+  },
+  "create_time": "[TIMESTAMP]",
+  "display_name": "Low orders (1)",
+  "id": "[UUID][2]",
+  "lifecycle_state": "ACTIVE",
+  "notify_on_ok": false,
+  "owner_user_name": "[USERNAME]",
+  "query_id": "[UUID][0]",
+  "seconds_to_retrigger": 600,
+  "state": "UNKNOWN",
+  "update_time": "[TIMESTAMP]"
+}
+
+=== a missing query
+
+>>> musterr [CLI] alerts create --json "${ALERT/$QUERY_ID/missing}"
+Error: Query not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/alerts
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/alerts",
+  "body": {
+    "alert": {
+      "condition": {
+        "op": "LESS_THAN",
+        "operand": {
+          "column": {
+            "name": "orders"
+          }
+        },
+        "threshold": {
+          "value": {
+            "double_value": 10
+          }
+        }
+      },
+      "display_name": "Low orders",
+      "notify_on_ok": false,
+      "query_id": "[UUID][0]",
+      "seconds_to_retrigger": 600
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/alerts",
+  "body": {
+    "alert": {
+      "condition": {
+        "op": "LESS_THAN",
+        "operand": {
+          "column": {
+            "name": "orders"
+          }
+        },
+        "threshold": {
+          "value": {
+            "double_value": 10
+          }
+        }
+      },
+      "display_name": "Low orders",
+      "notify_on_ok": false,
+      "query_id": "[UUID][0]",
+      "seconds_to_retrigger": 600
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/alerts",
+  "body": {
+    "alert": {
+      "condition": {
+        "op": "LESS_THAN",
+        "operand": {
+          "column": {
+            "name": "orders"
+          }
+        },
+        "threshold": {
+          "value": {
+            "double_value": 10
+          }
+        }
+      },
+      "display_name": "Low orders",
+      "notify_on_ok": false,
+      "query_id": "[UUID][0]",
+      "seconds_to_retrigger": 600
+    },
+    "auto_resolve_display_name": true
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/alerts",
+  "body": {
+    "alert": {
+      "condition": {
+        "op": "LESS_THAN",
+        "operand": {
+          "column": {
+            "name": "orders"
+          }
+        },
+        "threshold": {
+          "value": {
+            "double_value": 10
+          }
+        }
+      },
+      "display_name": "Low orders",
+      "notify_on_ok": false,
+      "query_id": "missing",
+      "seconds_to_retrigger": 600
+    }
+  }
+}

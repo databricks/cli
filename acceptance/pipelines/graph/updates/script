@@ -1,0 +1,52 @@
+# update-2 failed after its graph was built, so it has one.
+record_graph update-2 "@$TESTDIR/../graph.json"
+record_graph update-1 "@$TESTDIR/../graph.json"
+rm -f "$OUT_REQUESTS"
+
+title "the most recent update with a graph is used, after updates without one"
+trace $CLI experimental pipelines graph $PIPELINE_ID
+trace print_requests.py //api/2.0/pipelines --get
+
+title "json output names the chosen and skipped updates; warnings stay on stderr"
+trace $CLI experimental pipelines graph $PIPELINE_ID --output json > LOG.fallback.json 2> LOG.fallback.stderr
+cat LOG.fallback.stderr
+gron.py LOG.fallback.json | grep -E '^json\.(update_id|skipped_updates)'
+trace print_requests.py //api/2.0/pipelines --get
+
+title "--last-run skips dry runs"
+trace $CLI experimental pipelines graph $PIPELINE_ID --last-run | contains.py "in update update-2:" > LOG.last-run
+trace print_requests.py //api/2.0/pipelines --get
+
+title "the graph of a given update; only text output reads the update for the dry run mark"
+trace $CLI experimental pipelines graph $PIPELINE_ID --update-id update-1 | contains.py "in update update-1:" > LOG.explicit-update
+trace print_requests.py //api/2.0/pipelines --get
+trace $CLI experimental pipelines graph $PIPELINE_ID --update-id update-1 --output json | gron.py | grep '^json.update_id'
+trace print_requests.py //api/2.0/pipelines --get
+
+title "elements are read from every page; the flow between two datasets is on the second"
+# The fake server returns 1000 elements a page. The graph goes through a file:
+# as an argument it is too long for a Windows command line.
+jq -nc '{graph_elements: (
+  [{identifier: "far_source", dataset: {dataset_type: "STREAMING_TABLE"}},
+   {identifier: "far_target", dataset: {dataset_type: "MATERIALIZED_VIEW"}}]
+  + [range(998) | {identifier: "filler_\(.)", dataset: {dataset_type: "VIEW"}}]
+  + [{identifier: "far_target", flow: {input_datasets: ["far_source"], output_dataset: "far_target"}}])}' > paged.json
+record_graph update-paged @paged.json
+rm paged.json
+trace $CLI experimental pipelines graph $PIPELINE_ID far_target --update-id update-paged --output json | jq -c '{nodes: [.nodes[] | {name, depth}], edges}'
+trace print_requests.py //api/2.0/pipelines --get
+
+title "invalid flags fail before any request"
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID --update-id=
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID --last-run --update-id update-1
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID --list
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID orders_clean --list --output json
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID --var foo=bar
+test ! -e "$OUT_REQUESTS"
+
+title "a disabled API fails at once instead of trying older updates"
+DISABLED_ID=0d15ab1e-0000-4000-8000-000000000000
+add_repl $DISABLED_ID DISABLED_PIPELINE_ID
+trace musterr $CLI experimental pipelines graph $DISABLED_ID
+trace print_requests.py //api/2.0/pipelines --get
+rm -f "$OUT_REQUESTS"

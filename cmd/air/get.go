@@ -218,12 +218,12 @@ may yet be retried.`,
 
 	// Resolve and authenticate the workspace client up front so an auth failure
 	// fails fast here, before any run status or config is fetched or printed.
-	// ErrAlreadyPrinted passes through (it was handled upstream); other failures
+	// Bundle diagnostics, already printed, get an envelope of their own; other failures
 	// become an actionable auth error (JSON envelope in -o json mode).
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		err := root.MustWorkspaceClient(cmd, args)
 		if err == nil || errors.Is(err, root.ErrAlreadyPrinted) {
-			return err
+			return renderBundleDiagnosticsError(cmd, err)
 		}
 		return authError(cmd.Context(), cmd, err)
 	}

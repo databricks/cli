@@ -250,7 +250,7 @@ func TryConfigureBundle(cmd *cobra.Command) *bundle.Bundle {
 
 // targetCompletion executes to autocomplete the argument to the target flag.
 func targetCompletion(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-	ctx := cmd.Context()
+	ctx := logdiag.InitContext(cmd.Context())
 	b := bundle.MustLoad(ctx)
 	if b == nil || logdiag.HasError(ctx) {
 		return nil, cobra.ShellCompDirectiveError

@@ -1,0 +1,11 @@
+$CLI lakewatch create-rule --json "$(rule_body login)" > LOG.login
+$CLI lakewatch create-rule --json "$(rule_body export)" > LOG.export
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakewatch list-rules main --schema-name security --page-size 1 \
+  --view RULE_VIEW_BASIC -o json
+trace $CLI lakewatch list-rules main --filter 'rule_name = "login"'
+trace musterr $CLI lakewatch list-rules main --filter 'category = "other"'
+
+title "Recorded requests"
+trace print_requests.py --get //lakewatch

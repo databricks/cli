@@ -215,6 +215,9 @@ Open a specific folder in the IDE and the shell:
 			UsagePolicyID:         usagePolicyID,
 			KeepDetachedProcesses: keepDetachedProcesses,
 			StartupDeadline:       startupDeadline,
+			MaxClientsSet:         cmd.Flags().Changed("max-clients"),
+			ShutdownDelaySet:      cmd.Flags().Changed("shutdown-delay"),
+			ServerTimeoutSet:      cmd.Flags().Changed("server-timeout"),
 		}
 		if err := opts.Validate(); err != nil {
 			return exitcode.AsUsage(err)

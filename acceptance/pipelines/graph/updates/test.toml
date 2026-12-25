@@ -1,0 +1,19 @@
+RecordRequests = true
+
+# update-4, a dry run, and update-3 have no graph yet.
+[[Server]]
+Pattern = "GET /api/2.0/pipelines/{pipeline_id}/updates/update-4/graph/elements"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "NOT_FOUND", "message": "GRAPH_NOT_READY: The graph of update update-4 is not available."}'
+
+[[Server]]
+Pattern = "GET /api/2.0/pipelines/{pipeline_id}/updates/update-3/graph/elements"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "NOT_FOUND", "message": "GRAPH_NOT_READY: The graph of update update-3 is not available."}'
+
+# The API is not enabled for every workspace while it is in Private Preview;
+# update-4 is the first update the command tries.
+[[Server]]
+Pattern = "GET /api/2.0/pipelines/0d15ab1e-0000-4000-8000-000000000000/updates/update-4/graph/elements"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "ENDPOINT_NOT_FOUND", "message": "API is disabled"}'

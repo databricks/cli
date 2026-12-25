@@ -1,0 +1,11 @@
+create_endpoint
+$CLI ai-search create-endpoint "$PARENT" STORAGE_OPTIMIZED \
+    --endpoint-id archive > LOG.archive
+rm -f "$OUT_REQUESTS"
+
+trace $CLI ai-search list-endpoints "$PARENT" --page-size 1 -o json
+trace $CLI ai-search list-endpoints "$PARENT" --limit 1
+trace musterr $CLI ai-search list-endpoints "$PARENT" --page-token invalid
+
+title "Recorded requests"
+trace print_requests.py --get //ai-search
