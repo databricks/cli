@@ -1,4 +1,5 @@
-# Recording, replay and the in-memory WAL need the fake server and the in-process CLI.
+# Recording and replay need the fake server, so CI cloud runs skip the suite; run it on cloud by hand,
+# with a deploy per cut, through a proxy with INVARIANT_CLOUD_SUITES (acceptance/invariant_test.go).
 Cloud = false
 # A fault would fail the reference deploy.
 FaultInjection = false

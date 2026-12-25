@@ -541,7 +541,7 @@ func TestCanFault(t *testing.T) {
 const invariantCloudSuitesEnv = "INVARIANT_CLOUD_SUITES"
 
 // cloudCapableSuites are the suites that can use a proxy's request faults on cloud.
-var cloudCapableSuites = []string{"interrupted_create", "interrupted_update"}
+var cloudCapableSuites = []string{"crashed_create", "crashed_update", "interrupted_create", "interrupted_update"}
 
 func cloudOptInSuites(t *testing.T) map[string]bool {
 	suites := map[string]bool{}
