@@ -16,4 +16,3 @@ EnvMatrixExclude.bug_etag_lost_after_update_genie_spaces = [
   "INPUT_CONFIG=genie_space.yml.tmpl",
   "SUBTEST=genie_spaces.*/write-genie-spaces",
 ]
-
