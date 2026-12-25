@@ -41,6 +41,10 @@ targets:
     default: true
   prod:
     resources:
+      # Both targets deploy to one workspace, where a volume name is unique.
+      volumes:
+        test_volume:
+          name: myvol_prod
       schemas:
         test_schema:
           catalog_name: mycat

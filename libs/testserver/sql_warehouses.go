@@ -46,6 +46,13 @@ func (s *FakeWorkspace) SqlWarehousesUpsert(req Request, warehouseId string) Res
 			}
 		}
 	} else {
+		// Observed on AWS, 2026-12.
+		for _, existing := range s.SqlWarehouses {
+			if warehouse.Name != "" && existing.Name == warehouse.Name {
+				return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+					fmt.Sprintf("SQL warehouse with name `%s` already exists", warehouse.Name))
+			}
+		}
 		warehouseId = s.nextUUID()
 	}
 	warehouse.Id = warehouseId
