@@ -368,11 +368,17 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      something.
    - Lift each new or changed entry that skips a case or hides output
      (`FaultSkip`, `EnvMatrixExclude`, `SuppressLines`, `Repls`, a harness
-     `t.Skip`) in a scratch copy and rerun. A pass means the entry is dead;
-     a failure unlike its stated reason means the note is wrong.
-   - Check its width: with the entry lifted, run a case it matches but its
-     reason does not cover, such as a sibling key or the same key with the
-     mode off. A pass means the entry is too wide and hides coverage.
+     `t.Skip`) in a scratch copy and rerun in the mode the entry applies
+     in: `-fault '<METHOD /path> #n <kind>'` or `-faultcount all` for
+     `FaultSkip` and fault-only `SuppressLines`, a cloud run for
+     `CONFIG_Cloud` exclusions. A pass means the entry is dead; a failure
+     unlike its stated reason means the note is wrong. Check that the log
+     shows the fault fired or the variant ran, not a "Disabled via ..."
+     skip.
+   - Check its width: with the entry lifted, run in the same mode a case it
+     matches but its reason does not cover, such as a sibling key or the
+     same key with the mode off. A pass means the entry is too wide and
+     hides coverage.
    - When an entry keys on less than what decides the failure (a request
      path when the variant or config decides), run each item once per
      variant and config. An item that passes in one hides coverage there.
