@@ -30,11 +30,14 @@ for record in Path(f"LOG.sdk-{status}.json").read_text().splitlines():
 # At version 2 the update sends the planned etag: after a 504 a read shows the
 # write landed, and the SDK's retry after a 503 conflicts with that write. At
 # version 1 it sends none: the SDK retries a 503, and the engine retries a 504.
+# The proxy injects the fault even when the workspace failed the write (for
+# example with a 429), and then the retry with the planned etag succeeds.
 if version >= 2:
-    expected = [(504, planned_etag)] if status == 504 else [(503, planned_etag), (409, planned_etag)]
+    landed = [(504, planned_etag)] if status == 504 else [(503, planned_etag), (409, planned_etag)]
+    expected = [landed, [(status, planned_etag), (200, planned_etag)]]
 else:
-    expected = [(status, ""), (200, "")]
-assert attempts == expected, attempts
+    expected = [[(status, ""), (200, "")]]
+assert attempts in expected, attempts
 
 remote = json.loads(Path(f"LOG.remote-{status}.json").read_text())
 assert content in remote["serialized_space"], "the remote does not have the update"
