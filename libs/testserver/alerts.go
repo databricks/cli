@@ -202,6 +202,8 @@ func (s *FakeWorkspace) AlertsUpsert(req Request, alertId string) Response {
 			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
 				fmt.Sprintf("Cannot move node '%s' (ID: %s) because it is in trash folder", path.Base(alertFilePath(existing)), alertId))
 		}
+		// A rename moves the alert's file, so its old name is free for another alert.
+		delete(s.files, alertFilePath(existing))
 	} else {
 		// The alert's file names it in its folder, and a create doesn't rename it on a conflict
 		// (observed on AWS, 2026-12).

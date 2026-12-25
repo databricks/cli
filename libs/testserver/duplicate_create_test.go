@@ -3,6 +3,8 @@ package testserver
 import (
 	"testing"
 
+	"github.com/databricks/databricks-sdk-go/service/sql"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -85,4 +87,18 @@ func TestCreateRejectsExistingName(t *testing.T) {
 			assert.Equal(t, map[string]string{"error_code": tt.errorCode, "message": tt.message}, response.Body)
 		})
 	}
+}
+
+func TestAlertRenameFreesOldName(t *testing.T) {
+	w := NewFakeWorkspace("http://test", "dbapi123")
+	upsert := func(name, id string) Response {
+		body := `{"display_name":"` + name + `","parent_path":"/Users/u","warehouse_id":"w","query_text":"select 1"}`
+		return w.AlertsUpsert(Request{Body: []byte(body)}, id)
+	}
+	created := upsert("a", "")
+	require.Equal(t, 200, created.StatusCode)
+	require.Equal(t, 200, upsert("b", created.Body.(sql.AlertV2).Id).StatusCode)
+
+	again := upsert("a", "")
+	assert.Equal(t, 200, again.StatusCode, "%v", again.Body)
 }
