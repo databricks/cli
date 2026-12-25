@@ -248,7 +248,7 @@ func TestInvariant(t *testing.T) {
 	runner.wheelPath = wheelPath
 	if isCloud {
 		runner.bundleNamePrefix = newBundleNamePrefix()
-		runner.proxiedSuites = cloudOptInSuites()
+		runner.proxiedSuites = cloudOptInSuites(t)
 	}
 
 	var extraVars []string
@@ -540,12 +540,19 @@ func TestCanFault(t *testing.T) {
 //	INVARIANT_CLOUD_SUITES=interrupted_create deco env run -i -n aws-prod-ucws -- go test ./acceptance -run TestInvariant/interrupted_create
 const invariantCloudSuitesEnv = "INVARIANT_CLOUD_SUITES"
 
-func cloudOptInSuites() map[string]bool {
+// cloudCapableSuites are the suites that can use a proxy's request faults on cloud.
+var cloudCapableSuites = []string{"interrupted_create", "interrupted_update"}
+
+func cloudOptInSuites(t *testing.T) map[string]bool {
 	suites := map[string]bool{}
 	for name := range strings.SplitSeq(os.Getenv(invariantCloudSuitesEnv), ",") {
-		if name = strings.TrimSpace(name); name != "" {
-			suites[name] = true
+		if name = strings.TrimSpace(name); name == "" {
+			continue
 		}
+		if !slices.Contains(cloudCapableSuites, name) {
+			t.Fatalf("%s names %q; it accepts only %s", invariantCloudSuitesEnv, name, strings.Join(cloudCapableSuites, ", "))
+		}
+		suites[name] = true
 	}
 	return suites
 }

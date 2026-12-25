@@ -84,13 +84,20 @@ func cloudSweepable(plan interruptedPlan) (bool, string) {
 	return true, ""
 }
 
-// sweepCloud deletes what the subtest may have left behind of the resources in reference, whose
-// names it takes with v's unique name in place of the reference's.
-func sweepCloud(v Variant, reference *end) {
+// sweepCloud deletes what the subtest may have left behind of the resources in reference. It
+// takes their names from the reference's state, with the subtest's unique name and the ids got
+// noted in place of the reference's: a name can hold another resource's id.
+func sweepCloud(v Variant, reference, got *end) {
 	var db map[string]struct {
 		State map[string]any `json:"state"`
 	}
-	raw := strings.ReplaceAll(reference.state, reference.uniqueName, v.UniqueName())
+	pairs := []string{reference.uniqueName, v.UniqueName()}
+	for key, id := range reference.ids {
+		if gotID := got.ids[key]; gotID != "" && len(id) >= 8 {
+			pairs = append(pairs, id, gotID)
+		}
+	}
+	raw := strings.NewReplacer(pairs...).Replace(reference.state)
 	if err := json.Unmarshal([]byte(raw), &db); err != nil {
 		v.T().Errorf("sweep: invalid reference state: %s", err)
 		return

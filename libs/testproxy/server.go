@@ -207,15 +207,16 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 	// The upstream connection failed before a response, or the response body failed mid-read.
 	// Fail the client's connection or cut its body short the same way.
 	if encodedResponse == nil && err != nil {
-		s.requestFaults.Responded(recorded, testserver.EncodedResponse{})
 		if _, ok := errors.AsType[*upstreamConnError](err); ok {
 			s.t.Logf("testproxy: upstream connection failed, resetting the client connection: %s", err)
+			s.requestFaults.Responded(recorded, testserver.EncodedResponse{})
 			s.notifyNoResponse(&request)
 			s.resetConnection(w)
 			return
 		}
 		if bodyErr, ok := errors.AsType[*upstreamBodyError](err); ok {
 			s.t.Logf("testproxy: upstream response body cut short, truncating the client response: %s", err)
+			s.requestFaults.Responded(recorded, testserver.EncodedResponse{})
 			s.notifyNoResponse(&request)
 			s.truncateResponse(w, bodyErr.status)
 			return
@@ -283,7 +284,8 @@ func (s *ProxyServer) writeRequestFault(w http.ResponseWriter, request *testserv
 	case testserver.FaultTruncatedLate:
 		s.notifyNoResponse(request)
 		// The client would read no body to find cut, so cut the connection instead, as the fake does.
-		if request.Method == http.MethodHead || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusNotModified {
+		// A successful upstream response reaches here as a 200, so only HEAD has no body.
+		if request.Method == http.MethodHead {
 			s.resetConnection(w)
 			return
 		}

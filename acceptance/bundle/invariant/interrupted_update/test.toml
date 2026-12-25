@@ -1,4 +1,5 @@
-# The fault and the workspace snapshot need the fake server, so this suite runs locally only.
+# The suite fails requests itself, which CI cloud runs can't; run it on cloud by hand through a
+# proxy with INVARIANT_CLOUD_SUITES (acceptance/invariant_test.go).
 Cloud = false
 # Fault mode: the suite fails requests itself, and its steps come from the reference deploy's
 # requests, which a retried fault would change.

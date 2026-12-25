@@ -44,6 +44,11 @@ const lastingFault = testserver.FaultBadGateway
 //
 // Every later request of the node fails without applying (lastingFault). Requests of other nodes
 // are not faulted. Each subtest uses a new workspace, so the subtests don't affect each other.
+//
+// The suite runs locally; on cloud only by hand (INVARIANT_CLOUD_SUITES in
+// acceptance/invariant_test.go), through a proxy that fails the requests. There a subtest gets a new
+// unique name instead of a new workspace, only the node's first step runs, the end is compared on
+// the engine state only, and what a subtest may leave behind is deleted by name (cloudSweepers).
 // After the interrupted deploy, the subtest checks the plan:
 //   - If the interrupted request was the node's create and it failed before applying, nothing
 //     exists, so the plan must create the node. Otherwise the plan must update the node, not
@@ -121,13 +126,17 @@ func runInterruptedSuite(v Variant, change configChange) {
 	// One resource at a time, so every run sends the reference deploy's requests in the same order.
 	v.SetEnv(bundleenv.EngineParallelismVariable, "1")
 
+	if v.Cloud() {
+		// v1's plan names every node, and is known before anything is deployed.
+		v1PlanJSON := v.MustCLI("bundle", "plan", "-o", "json")
+		if ok, key := cloudSweepable(decodeInterruptedPlan(t, v1PlanJSON)); !ok {
+			t.Skipf("on cloud, %s could be left behind: its type has no entry in cloudSweepers", key)
+		}
+	}
 	reference := newEnd(v)
 	change.prepare(v, reference)
 	referencePlanJSON := v.MustCLI("bundle", "plan", "-o", "json")
 	referencePlan := decodeInterruptedPlan(t, referencePlanJSON)
-	if ok, key := cloudSweepable(referencePlan); v.Cloud() && !ok {
-		t.Skipf("on cloud, %s could be left behind: its type has no entry in cloudSweepers", key)
-	}
 	nodes := changedNodes(t, referencePlan, referencePlanJSON, change.actions)
 	faults.SetRecording(true)
 	deployAndNote(v, reference)
@@ -183,12 +192,19 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 	t := v.T()
 	target := fault.target
 	useNewBundle(v)
+	got := newEnd(v)
 	if v.Cloud() {
-		t.Cleanup(func() { sweepCloud(v, reference) })
+		t.Cleanup(func() {
+			// A failure skips the destroy below, which also removes the bundle's files and state.
+			if t.Failed() {
+				_, _, _ = v.RunCLI("bundle", "destroy", "--auto-approve")
+				v.Cleanup(false)
+			}
+			sweepCloud(v, reference, got)
+		})
 	}
 	// On cloud the new bundle has a new unique name, which the step's key names as [NAME].
 	fault.normalize = pathNormalizer(v.UniqueName())
-	got := newEnd(v)
 	change.prepare(v, got)
 	faults := v.RequestFaults()
 	faults.SetInterceptor(fault)

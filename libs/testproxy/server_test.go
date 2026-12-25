@@ -428,43 +428,76 @@ func (i *resourceInterceptor) Responded(r testserver.RecordedRequest) {
 // same interceptor as on the fake server. A "-after" fault reaches upstream; the other kinds don't.
 func TestProxyRequestFaultsInterceptByResource(t *testing.T) {
 	for _, tc := range []struct {
-		kind  string
-		calls int32
+		kind string
+		// status is what the client gets, 0 for a failed connection or body.
+		status int
+		// upstream reports whether the request reached upstream.
+		upstream bool
 	}{
-		{kind: testserver.FaultBadGateway, calls: 0},
-		{kind: testserver.FaultBadGatewayLate, calls: 1},
+		{
+			kind:   testserver.FaultBadGateway,
+			status: http.StatusBadGateway,
+		},
+		{
+			kind:     testserver.FaultBadGatewayLate,
+			status:   http.StatusBadGateway,
+			upstream: true,
+		},
+		{
+			kind: testserver.FaultReset,
+		},
+		{
+			kind:     testserver.FaultTruncatedLate,
+			upstream: true,
+		},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			upstream, calls := newCountingUpstream(t, func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(`{}`))
+				_, _ = w.Write([]byte(`{"a": "long enough to cut in half"}`))
 			})
 			proxy := New(t, upstream)
 			interceptor := &resourceInterceptor{resource: "resources.jobs.foo", kind: tc.kind}
 			proxy.RequestFaults().SetInterceptor(interceptor)
 
-			post := func(resource string) int {
+			// A new connection per request, so a reset fails only its own request.
+			client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+			post := func(resource string) (int, error) {
 				req, err := http.NewRequest(http.MethodPost, proxy.URL+"/api/2.0/x", strings.NewReader("{}"))
 				require.NoError(t, err)
 				req.Header.Set(httptransport.ResourceKeyHeader, resource)
-				resp, err := http.DefaultClient.Do(req)
-				require.NoError(t, err)
+				resp, err := client.Do(req)
+				if err != nil {
+					return 0, err
+				}
 				defer resp.Body.Close()
-				return resp.StatusCode
+				_, err = io.ReadAll(resp.Body)
+				return resp.StatusCode, err
 			}
-			assert.Equal(t, http.StatusOK, post("resources.jobs.bar"))
-			assert.Equal(t, http.StatusBadGateway, post("resources.jobs.foo"))
-			assert.Equal(t, tc.calls+1, calls.Load())
+			status, err := post("resources.jobs.bar")
+			require.NoError(t, err)
+			assert.Equal(t, http.StatusOK, status)
 
+			status, err = post("resources.jobs.foo")
+			if tc.status == 0 {
+				assert.Error(t, err)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, tc.status, status)
+			}
+
+			want := int32(1)
+			// Responded sees the upstream answer once per request that reached it.
+			responded := []int{200}
+			if tc.upstream {
+				want++
+				responded = append(responded, 200)
+			}
+			assert.Equal(t, want, calls.Load())
 			requests := proxy.RequestFaults().Requests()
 			require.Len(t, requests, 2)
 			assert.Equal(t, "resources.jobs.foo", requests[1].Resource)
-			// The upstream answered the forwarded request with 200, and Responded saw it.
-			want := []int{200}
-			if tc.calls == 1 {
-				want = append(want, 200)
-			}
-			assert.Equal(t, want, interceptor.responded)
+			assert.Equal(t, responded, interceptor.responded)
 		})
 	}
 }

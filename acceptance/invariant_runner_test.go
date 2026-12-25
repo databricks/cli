@@ -475,12 +475,15 @@ func (r *invariantRunner) runVariantOnce(
 		if r.proxiedSuites[suiteName] {
 			// An empty config resolves the real workspace from the environment, as for a cloud test
 			// that records requests. The proxy authenticates upstream, so the CLI's token is unused.
-			proxy = testproxy.New(t, &sdkconfig.Config{})
+			proxy = internal.StartWorkspaceProxy(t, LogRequests)
 			sdkCfg = &sdkconfig.Config{Host: proxy.URL, Token: "dapi-testproxy", ConfigFile: sdkCfg.ConfigFile}
 			// The workspace's own credentials in the environment would be a second auth method.
+			// Settings such as DATABRICKS_RATE_LIMIT stay.
 			for _, attr := range sdkconfig.ConfigAttributes {
-				for _, name := range attr.EnvVars {
-					delete(variantEnv, name)
+				if attr.Auth != "" || attr.Name == "host" || attr.Name == "profile" || attr.Name == "workspace_id" {
+					for _, name := range attr.EnvVars {
+						delete(variantEnv, name)
+					}
 				}
 			}
 		}
