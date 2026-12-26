@@ -8,7 +8,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/require"
@@ -25,7 +24,6 @@ func runCrashedCloud(v Variant, second func(v Variant)) {
 	t := v.T()
 	faults := v.RequestFaults()
 	require.NotNil(t, faults, "the crashed suites on cloud need a proxy")
-	v.SetEnv(direct.ResourceHeaderEnv, "1")
 	if ok, key := cloudSweepable(decodeInterruptedPlan(t, v.MustCLI("bundle", "plan", "-o", "json"))); !ok {
 		t.Skipf("on cloud, %s could be left behind: its type has no entry in cloudSweepers", key)
 	}
