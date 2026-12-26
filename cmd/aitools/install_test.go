@@ -28,6 +28,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/cmdio/teainput"
+	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
@@ -60,6 +61,14 @@ func newTestInstallCmd() *cobra.Command {
 	cmd.PersistentFlags().VarP(&output, "output", "o", "output type: text or json")
 	cmd.SilenceErrors = true
 	cmd.SilenceUsage = true
+	// root.Execute detects the runtime; a test that runs on one mocks it.
+	runE := cmd.RunE
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if !dbr.HasDetection(cmd.Context()) {
+			cmd.SetContext(dbr.MockRuntime(cmd.Context(), dbr.Environment{}))
+		}
+		return runE(cmd, args)
+	}
 	return cmd
 }
 
@@ -2672,52 +2681,144 @@ func TestTopLevelFailureKeepsErrorsOutsideAgents(t *testing.T) {
 }
 
 // A global install that set an agent up is the user's consent to keeping the
-// tools up to date, unless the user answered before.
+// tools up to date, unless the user answered before or the run set no agent
+// up. A run that failed other agents stores it too. The run that stores the
+// consent says so, except in JSON mode or where auto-install never runs.
 func TestInstallStoresTheConsent(t *testing.T) {
 	tests := []struct {
 		name    string
 		consent autoinstall.Consent
 		args    []string
+		// env is set on top of a release version of the CLI.
+		env map[string]string
 		// failSkills makes the skills install fail, so no agent is set up.
 		failSkills bool
-		want       autoinstall.Consent
+		// failAgent names an agent that gets no skills while the others
+		// get them, so the run fails after setting an agent up.
+		failAgent string
+		// brokenState makes the auto-install state unreadable, so the
+		// consent cannot be stored.
+		brokenState bool
+		// onRuntime runs the install on Databricks Runtime.
+		onRuntime bool
+		want      autoinstall.Consent
 		// wantEvent is set when the run logs the consent event: only a run
 		// that stores the consent does.
 		wantEvent bool
+		// wantNotice is set when the run prints skillsAutoUpdateNotice.
+		wantNotice bool
 	}{
-		{name: "global install", args: []string{"--scope=global"}, want: autoinstall.ConsentGiven, wantEvent: true},
+		{name: "global install", args: []string{"--scope=global"}, want: autoinstall.ConsentGiven, wantEvent: true, wantNotice: true},
+		{name: "global install with auto-install on in the environment", args: []string{"--scope=global"}, env: map[string]string{autoinstall.EnvVar: "true"}, want: autoinstall.ConsentGiven, wantEvent: true, wantNotice: true},
+		{name: "global install with auto-install off in the environment", args: []string{"--scope=global"}, env: map[string]string{autoinstall.EnvVar: "false"}, want: autoinstall.ConsentGiven, wantEvent: true},
+		{name: "global install on Databricks Runtime", args: []string{"--scope=global"}, onRuntime: true, want: autoinstall.ConsentGiven, wantEvent: true},
+		{name: "global install in CI", args: []string{"--scope=global"}, env: map[string]string{"CI": "true"}, want: autoinstall.ConsentGiven, wantEvent: true},
+		{name: "global install with a development build", args: []string{"--scope=global"}, env: map[string]string{"DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION": "1.31.0-dev+abcdef123456"}, want: autoinstall.ConsentGiven, wantEvent: true},
+		{name: "global install with JSON output", args: []string{"--scope=global", "--agents=cursor", "--output", "json"}, want: autoinstall.ConsentGiven, wantEvent: true},
 		{name: "an opt-out stays", consent: autoinstall.ConsentOptedOut, args: []string{"--scope=global"}, want: autoinstall.ConsentOptedOut},
 		{name: "a consent stays", consent: autoinstall.ConsentGiven, args: []string{"--scope=global"}, want: autoinstall.ConsentGiven},
 		{name: "project install", args: []string{"--scope=project"}, want: autoinstall.ConsentUnknown},
 		{name: "a global install that set no agent up", args: []string{"--scope=global"}, failSkills: true, want: autoinstall.ConsentUnknown},
+		{name: "a global install that set one named agent up and failed another", args: []string{"--scope=global", "--agents=cursor,opencode"}, failAgent: agents.NameCursor, want: autoinstall.ConsentGiven, wantEvent: true, wantNotice: true},
+		{name: "a global install that cannot store the consent", args: []string{"--scope=global"}, brokenState: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			isolateAgents(t, "CURSOR_AGENT", "1")
-			setupTestAgents(t)
+			home := setupTestAgents(t)
 			t.Chdir(t.TempDir())
 			setupInstallMock(t)
+			t.Setenv("DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.31.0")
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
 			if tc.failSkills {
 				installSkillsForAgentsFn = func(context.Context, installer.ManifestSource, []*agents.Agent, installer.InstallOptions) error {
 					return errors.New("download failed")
 				}
 			}
-			ctx := cmdio.MockDiscard(t.Context())
+			if tc.failAgent != "" {
+				_ = stubSkillsAgentFailures(t, 0, tc.failAgent)
+			}
+			ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+			ctx = dbr.MockRuntime(ctx, dbr.Environment{IsDbr: tc.onRuntime})
 			if tc.consent != autoinstall.ConsentUnknown {
 				_, err := autoinstall.SetConsent(ctx, tc.consent)
 				require.NoError(t, err)
 			}
+			stateFile := filepath.Join(home, ".databricks", "aitools", "auto-install.json")
+			if tc.brokenState {
+				require.NoError(t, os.MkdirAll(filepath.Dir(stateFile), 0o755))
+				require.NoError(t, os.WriteFile(stateFile, []byte("not json"), 0o600))
+			}
 
 			ctx, err := runInstall(t, ctx, append(tc.args, "--skills-only")...)
-			assert.Equal(t, tc.failSkills, err != nil, "install fails: %v", err)
-			state, err := autoinstall.Load(ctx)
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, state.Consent())
+			assert.Equal(t, tc.failSkills || tc.failAgent != "", err != nil, "install fails: %v", err)
+			if tc.brokenState {
+				data, err := os.ReadFile(stateFile)
+				require.NoError(t, err)
+				assert.Equal(t, "not json", string(data))
+			} else {
+				state, err := autoinstall.Load(ctx)
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, state.Consent())
+			}
 			var want []protos.DatabricksCliLog
 			if tc.wantEvent {
 				want = append(want, consentEvent(protos.AitoolsConsentOccasionInstall, protos.AitoolsConsentAnswerConsented, protos.AitoolsStoredConsentUnknown))
 			}
 			assert.Equal(t, want, consentEvents(ctx))
+			if tc.wantNotice {
+				assert.True(t, strings.HasSuffix(stderr.String(), skillsAutoUpdateNotice+"\n"), "stderr:\n%s", stderr.String())
+			} else {
+				assert.NotContains(t, stderr.String(), skillsAutoUpdateNotice)
+			}
+		})
+	}
+}
+
+// Only the first global install says that skill updates are on: a second one
+// finds the consent stored.
+func TestInstallSaysOnceThatSkillUpdatesAreOn(t *testing.T) {
+	isolateAgents(t, "CURSOR_AGENT", "1")
+	setupTestAgents(t)
+	t.Chdir(t.TempDir())
+	setupInstallMock(t)
+	t.Setenv("DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.31.0")
+
+	ctx, first := cmdio.NewTestContextWithStderr(t.Context())
+	_, err := runInstall(t, ctx, "--scope=global", "--skills-only")
+	require.NoError(t, err)
+	assert.Contains(t, first.String(), skillsAutoUpdateNotice)
+
+	ctx, second := cmdio.NewTestContextWithStderr(t.Context())
+	_, err = runInstall(t, ctx, "--scope=global", "--skills-only")
+	require.NoError(t, err)
+	assert.NotContains(t, second.String(), skillsAutoUpdateNotice)
+}
+
+// Auto-install updates skills only, so the notice names what the run
+// installed: skills get the setting, plugins how to update them.
+func TestInstallConsentNoticeFollowsWhatWasInstalled(t *testing.T) {
+	skillsInstalled := agentOutcome{delivery: deliverySkills, status: outcomeInstalled}
+	pluginInstalled := agentOutcome{delivery: deliveryPlugin, status: outcomeInstalled}
+	pluginKept := agentOutcome{delivery: deliveryPlugin, status: outcomeKept}
+	skipped := agentOutcome{delivery: deliverySkip, status: outcomeSkipped}
+	tests := []struct {
+		name     string
+		outcomes []agentOutcome
+		want     []string
+	}{
+		{name: "skills", outcomes: []agentOutcome{skillsInstalled, skipped}, want: []string{skillsAutoUpdateNotice}},
+		{name: "plugins", outcomes: []agentOutcome{pluginInstalled}, want: []string{pluginsUpdateNotice}},
+		{name: "skills and plugins", outcomes: []agentOutcome{pluginInstalled, skillsInstalled}, want: []string{skillsAutoUpdateNotice, pluginsUpdateNotice}},
+		{name: "a kept plugin", outcomes: []agentOutcome{pluginKept, skillsInstalled}, want: []string{skillsAutoUpdateNotice}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateAgents(t, "DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.31.0")
+			ctx := dbr.MockRuntime(t.Context(), dbr.Environment{})
+			assert.Equal(t, tc.want, installConsentNotice(ctx, tc.outcomes))
 		})
 	}
 }

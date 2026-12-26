@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
@@ -409,9 +410,15 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 			}()
 
 			outcomes, runErr = executePlan(ctx, src, plan, opts, rerun, jsonMode, nil)
-			// Auto-install keeps only the global scope up to date.
+			// Auto-install keeps only the global scope up to date. A run that
+			// set some agents up and failed others stores the consent too, and
+			// says so before its error: the next command would store it anyway.
 			if scope == installer.ScopeGlobal && anyInstalled(outcomes) {
-				storeInstallConsent(ctx)
+				if storeInstallConsent(ctx) && !jsonMode {
+					for _, line := range installConsentNotice(ctx, outcomes) {
+						cmdio.LogString(ctx, line)
+					}
+				}
 			}
 			for _, s := range deliverySteps(outcomes) {
 				funnel.step(ctx, s)
@@ -1437,12 +1444,65 @@ func pathCommand(goos string, rerun installInvocation) string {
 
 // storeInstallConsent records a global install as the user's consent to
 // installing the tools and keeping them up to date, unless the user answered
-// before: an earlier opt-out stays.
-func storeInstallConsent(ctx context.Context) {
+// before: an earlier opt-out stays. It returns true only when this call
+// stored the consent, so the run can say what it turned on.
+func storeInstallConsent(ctx context.Context) bool {
 	previous, err := autoinstall.GiveConsentIfUnknown(ctx)
 	if err != nil {
 		log.Debugf(ctx, "Could not save the consent to install Databricks AI tools automatically: %v", err)
-		return
+		return false
 	}
 	autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionInstall, autoinstall.ConsentGiven, previous)
+	return previous == autoinstall.ConsentUnknown
 }
+
+// installConsentNotice returns the lines that end the global install that
+// stored the consent. Installed skills get skillsAutoUpdateNotice when the
+// machine auto-installs at all (see autoUpdatesSkills). Installed plugins get
+// pluginsUpdateNotice: auto-install does not update them.
+func installConsentNotice(ctx context.Context, outcomes []agentOutcome) []string {
+	var hasSkills, hasPlugins bool
+	for _, o := range outcomes {
+		if o.status != outcomeInstalled {
+			continue
+		}
+		switch o.delivery {
+		case deliverySkills:
+			hasSkills = true
+		case deliveryPlugin:
+			hasPlugins = true
+		case deliverySkip:
+		}
+	}
+	var lines []string
+	if hasSkills && autoUpdatesSkills(ctx) {
+		lines = append(lines, skillsAutoUpdateNotice)
+	}
+	if hasPlugins {
+		lines = append(lines, pluginsUpdateNotice)
+	}
+	return lines
+}
+
+// autoUpdatesSkills reports whether the commands after this one may
+// auto-install: neither the environment (DATABRICKS_CLI_DISABLE_AGENT_FEATURES,
+// DATABRICKS_NOT_AN_AGENT) nor the machine (see autoinstall.Eligible) rules it
+// out. The gate and the holdout can change from one release to the next, so
+// skillsAutoUpdateNotice states the setting rather than promising updates.
+func autoUpdatesSkills(ctx context.Context) bool {
+	if skills.AgentFeaturesDisabled(ctx) || agent.NotAnAgent(ctx) {
+		return false
+	}
+	// The aitools commands skip auto-install, but the commands after this
+	// one are what auto-installs.
+	return autoinstall.Eligible(autoInstallInputs(ctx, false))
+}
+
+const (
+	// skillsAutoUpdateNotice says what the stored consent turned on and how
+	// to turn it off.
+	skillsAutoUpdateNotice = "Automatic skill updates are on for this machine. Turn off: databricks aitools auto-install disable"
+	// pluginsUpdateNotice says how to update the plugins, which auto-install
+	// leaves as they are.
+	pluginsUpdateNotice = "To update plugins, run: databricks aitools update"
+)
