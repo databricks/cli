@@ -27,13 +27,19 @@ func (r *Good) DoCreate(ctx context.Context, config *State) (string, *State, err
 	databricks.Create(r.w)
 	Progress(ctx, "id", config, "waiting")
 	databricks.WaitReady()
+	r.recoverCreate()
 	_, _ = retries.Poll[State](ctx, time.Minute, func() (*State, *retries.Err) {
 		_, _ = r.c.Create()
 		return nil, retries.Continues("retrying")
 	})
-	r.recoverCreate()
 	Pending(ctx)
 	return "id", nil, nil
+}
+
+func (r *Good) DoUpdate(ctx context.Context, id string, config *State) (*State, error) {
+	_, _ = r.c.Create()
+	r.recoverCreate()
+	return nil, nil
 }
 
 func (r *Good) recoverCreate() { _ = r.c.Get() }
@@ -64,6 +70,17 @@ func (r *EndsWithWait) DoUpdate(ctx context.Context, id string, config *State) (
 		databricks.Create(r.w)
 	}
 	return nil, nil
+}
+
+func (r *EndsWithWait) DoUpdateWithID(ctx context.Context, id string, config *State) (string, *State, error) {
+	databricks.Create(r.w)
+	switch config.Name {
+	case "":
+		databricks.Create(r.w)
+	default:
+		databricks.WaitReady()
+	}
+	return id, nil, nil
 }
 
 // EndsWithRead reads the resource back to return it, and waits before reporting progress.

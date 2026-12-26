@@ -54,8 +54,8 @@ var allowed = map[string]string{
 	"ResourcePostgresDataApi.DoUpdate: ends with a wait":               "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresDatabase.DoCreate: ends with a wait":              "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresDatabase.DoUpdate: ends with a wait":              "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
-	"ResourcePostgresEndpoint.DoCreate: ends with a read":              "reads the endpoint after its operation, whose result lacks fields the state needs",
-	"ResourcePostgresEndpoint.DoUpdate: ends with a read":              "reads the endpoint after its operation, whose result lacks fields the state needs",
+	"ResourcePostgresEndpoint.DoCreate: ends with a read":              "a wait, not a read: polls GetEndpoint until its pending state clears; moving it to Pending needs a Status that follows the pending state",
+	"ResourcePostgresEndpoint.DoUpdate: ends with a read":              "a wait, not a read: polls GetEndpoint until its pending state clears; moving it to Pending needs a Status that follows the pending state",
 	"ResourcePostgresProject.DoCreate: ends with a wait":               "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresProject.DoUpdate: ends with a wait":               "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresRole.DoCreate: ends with a wait":                  "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
@@ -103,10 +103,6 @@ const (
 	read
 	progress
 )
-
-func (k kind) String() string {
-	return [...]string{"none", "write", "wait", "read", "progress"}[k]
-}
 
 // op is a wait, read or write a method makes: call names what was called, at the method's own call
 // that leads to it.

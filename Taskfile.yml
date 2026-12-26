@@ -336,7 +336,7 @@ tasks:
       - "! git grep -lF databricks.com -- '*uv.lock' '*.py.lock'"
 
   checks:
-    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, libs/dyn allowlist, Progress state types, lockfiles)
+    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, libs/dyn allowlist, Progress state types, waits in resources, lockfiles)
     # Sequential: `tidy` rewrites go.mod/go.sum and any future tidy work
     # touching more paths should not race with the whitespace scanner.
     cmds:
