@@ -85,6 +85,29 @@ func TestRunSkipsOtherWorkspaceGuardWithoutWorkspaceID(t *testing.T) {
 	assert.ErrorContains(t, err, "no records to ingest")
 }
 
+// TestRunRejectsPathFolder checks that a folder gets the folder error, not the
+// format error (no --format) or a read error (--format json).
+func TestRunRejectsPathFolder(t *testing.T) {
+	dir := t.TempDir()
+	for name, format := range map[string]string{
+		"format from extension": "",
+		"format json":           "json",
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmd := newRunCommand(t, "[]")
+			require.NoError(t, cmd.Flags().Set("path", dir))
+			if format != "" {
+				require.NoError(t, cmd.Flags().Set("format", format))
+			}
+			err := run(cmd, []string{"main.default.events"}, dir, "", format)
+			exitErr, ok := errors.AsType[*zb.ExitError](err)
+			require.True(t, ok, "%v", err)
+			assert.Equal(t, zb.ExitInvalidInput, exitErr.Code)
+			assert.ErrorContains(t, err, "the --path value "+filepath.ToSlash(dir)+" is a folder. Folders are not supported yet")
+		})
+	}
+}
+
 type failingOutput struct{ err error }
 
 func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
@@ -110,7 +133,6 @@ func TestRunIngestResult(t *testing.T) {
 	for name, tc := range map[string]struct {
 		writeErr           error
 		exitCode           int
-		hint               bool
 		json               bool
 		printErr           bool
 		renderErr          bool
@@ -122,10 +144,9 @@ func TestRunIngestResult(t *testing.T) {
 			writeErr: zb.WithExit(14, status.Error(codes.NotFound, "missing table")),
 			exitCode: 14,
 		},
-		"unavailable endpoint gets a hint": {
+		"unavailable endpoint preserves its message": {
 			writeErr: zb.WithExit(17, status.Error(codes.Unavailable, "unavailable")),
 			exitCode: 17,
-			hint:     true,
 		},
 		"multi-batch unavailable endpoint gets no hint after a written batch": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
@@ -134,17 +155,6 @@ func TestRunIngestResult(t *testing.T) {
 				Total:    2,
 			}),
 			exitCode: 16,
-		},
-		"multi-batch unavailable endpoint gets a hint when no batch was written": {
-			writeErr: zb.WithExit(17, &zb.BatchesError{
-				Failures: []zb.BatchFailure{
-					{Batch: 1, First: 1, Last: 1, Code: 17, Outcome: zb.BatchUnknown, Err: status.Error(codes.Unavailable, "unavailable")},
-					{Batch: 2, First: 2, Last: 2, Code: 17, Outcome: zb.BatchUnknown, Err: status.Error(codes.Unavailable, "unavailable")},
-				},
-				Total: 2,
-			}),
-			exitCode: 17,
-			hint:     true,
 		},
 		"throttling gets no endpoint hint": {
 			writeErr: zb.WithExit(17, status.Error(codes.ResourceExhausted, "throttled")),
@@ -239,8 +249,6 @@ func TestRunIngestResult(t *testing.T) {
 				if tc.renderErr {
 					assert.ErrorIs(t, err, partialWriteCause)
 					assert.ErrorIs(t, err, printErr)
-				} else if tc.hint {
-					assert.ErrorContains(t, err, "Check zerobus_endpoint in the profile P. "+zb.EndpointFormatHint())
 				} else {
 					assert.EqualError(t, err, tc.writeErr.Error())
 				}
@@ -292,8 +300,6 @@ func TestRunIngestJSONErrors(t *testing.T) {
 		storage string
 		// writeErr is the error the write returns, shaped as the write path builds it.
 		writeErr error
-		// hint says the run appends the endpoint hint, as for an unreachable endpoint.
-		hint     bool
 		exitCode int
 		// records is the parsed "records" object of the JSON error; nil means the key is absent.
 		records map[string]any
@@ -358,12 +364,11 @@ func TestRunIngestJSONErrors(t *testing.T) {
 			records:  map[string]any{"written": [][]int{{1, 2}, {5, 5}}, "failed": [][]int{{3, 4}}},
 			batches:  `[{"batch":2,"records":[3,4],"exit_code":17,"outcome":"unknown","message":"batch 2 unknown"}]`,
 		},
-		"a single-batch unknown outcome gets an endpoint hint": {
+		"a single-batch unknown outcome keeps its message": {
 			writeErr: &zb.WriteError{
 				Progress: zb.WriteProgress{Failed: 2, Total: 2, Outcome: zb.BatchUnknown},
 				Err:      zb.WithExit(17, status.Error(codes.Unavailable, "down")),
 			},
-			hint:     true,
 			exitCode: 17,
 			records:  map[string]any{"failed": [][]int{{1, 2}}},
 			batches:  `[{"batch":1,"records":[1,2],"exit_code":17,"outcome":"unknown","message":$message}]`,
@@ -450,11 +455,7 @@ func TestRunIngestJSONErrors(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(out), &got))
 			assert.Equal(t, tc.exitCode, got.Error.ExitCode)
 			if tc.writeErr != nil {
-				want := tc.writeErr.Error()
-				if tc.hint {
-					want += ". Check zerobus_endpoint in the profile P. " + zb.EndpointFormatHint()
-				}
-				assert.Equal(t, want, got.Error.Message)
+				assert.Equal(t, tc.writeErr.Error(), got.Error.Message)
 			}
 			if tc.batches == "" {
 				assert.Nil(t, got.Error.Batches)

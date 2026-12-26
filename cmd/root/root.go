@@ -129,12 +129,7 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		// Install or update Databricks AI tools when a daily or new-version check is due.
 		// Cobra runs post-run hooks only when the command succeeded.
 		if autoinstall.Run != nil {
-			sig := autoinstall.Run(cmd)
-			// Commands run without execute have no slot, and then the CLI does
-			// not end by the signal.
-			if caught, ok := cmd.Context().Value(caughtSignalKey{}).(*os.Signal); ok {
-				*caught = sig
-			}
+			SetCaughtSignal(cmd.Context(), autoinstall.Run(cmd))
 		}
 		return nil
 	}
@@ -174,8 +169,21 @@ func globalPluginRecorded(ctx context.Context, agentName string) bool {
 }
 
 // caughtSignalKey is the context key of the *os.Signal that execute puts in
-// the context. It holds the signal that stopped auto-install, if one did.
+// the context. It holds the signal that the command or auto-install caught
+// (see SetCaughtSignal).
 type caughtSignalKey struct{}
+
+// SetCaughtSignal records sig, a signal that the command caught to finish its
+// work, so that the CLI ends by it after the error output, the telemetry upload
+// and the log file: the shell then stops the script, loop or command list that
+// ran the command, as it would have had the signal not been caught. Commands run
+// without execute have no slot, and then the CLI does not end by the signal. A
+// nil sig keeps a signal recorded before.
+func SetCaughtSignal(ctx context.Context, sig os.Signal) {
+	if caught, ok := ctx.Value(caughtSignalKey{}).(*os.Signal); ok && sig != nil {
+		*caught = sig
+	}
+}
 
 // deferredHintKey is the context key of the *func(failed bool) that execute puts
 // in the context. It holds an install hint withheld until the command ends
@@ -289,10 +297,10 @@ Stack Trace:
 			stdlog.SetOutput(prevLogWriter)
 			stdlog.SetFlags(prevLogFlags)
 		}
-		// Auto-install caught a signal after the command succeeded. Now that
-		// the telemetry is uploaded and the log file is closed, the CLI ends by
-		// it, so that the shell stops the script, loop or command list that ran
-		// the command, as it would have without auto-install.
+		// The command or auto-install caught a signal (see SetCaughtSignal). Now
+		// that the telemetry is uploaded and the log file is closed, the CLI ends
+		// by it, so that the shell stops the script, loop or command list that
+		// ran the command, as it would have had the signal not been caught.
 		if caught != nil {
 			raise(caught)
 		}

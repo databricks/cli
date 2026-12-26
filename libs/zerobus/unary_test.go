@@ -37,6 +37,8 @@ func TestSplitBatchesFillUpToLimit(t *testing.T) {
 
 // failingWriter captures sent batches and can fail selected calls.
 type failingWriter struct {
+	attempts *attemptTracker
+	retries  int
 	failAt   int
 	err      error
 	errors   map[int]error
@@ -52,20 +54,38 @@ func (w *failingWriter) IngestRecords(ctx context.Context, records [][]byte) (*s
 	}
 	w.calls = append(w.calls, batch)
 	index := len(w.calls) - 1
-	if err := ctx.Err(); err != nil {
+	var err error
+	if w.cancel != nil && ctx.Err() != nil {
+		err = ctx.Err()
+	} else if selected, ok := w.errors[index]; ok {
+		err = selected
+	} else if index == w.failAt {
+		err = w.err
+	}
+	if err != nil {
+		w.attempts.sent.Add(int32(w.retries))
+		if _, token := errors.AsType[*TokenError](err); !token {
+			w.attempts.sent.Add(1)
+		}
+		if code := status.Code(err); code == codes.Unauthenticated || code == codes.PermissionDenied {
+			w.attempts.rejected.Add(1)
+		}
 		return nil, err
 	}
-	if err, ok := w.errors[index]; ok {
-		return nil, err
-	}
-	if index == w.failAt {
-		return nil, w.err
-	}
+	w.attempts.sent.Add(1)
 	if index == w.cancelAt && w.cancel != nil {
 		w.cancel()
 	}
 	return &sdk.UnaryIngestResult{}, nil
 }
+
+func newTestTracker(connected bool) *attemptTracker {
+	a := &attemptTracker{TokenSource: &TokenSource{Source: "profile SERVICE_PRINCIPAL", Host: "https://ws.test", Table: "c.s.t"}}
+	a.connected.Store(connected)
+	return a
+}
+
+const testEndpoint = "https://1.zerobus.test"
 
 func TestWriteBatchesCollectsFailures(t *testing.T) {
 	batches := [][][]byte{{[]byte("1"), []byte("2")}, {[]byte("3"), []byte("4")}, {[]byte("5")}, {[]byte("6"), []byte("7")}, {[]byte("8")}}
@@ -96,7 +116,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantFailures: []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Outcome: BatchRejected}, {Batch: 4, First: 6, Last: 7, Code: ExitUnavailable, Outcome: BatchUnknown}},
 			wantLineParts: [][]string{
 				{"batch 2 of 5", "records 3-4", "bad record", "rejected", "Fix the input"},
-				{"batch 4 of 5", "records 6-7", "service down", "may or may not have been written", "Check the table"},
+				{"batch 4 of 5", "records 6-7", "Zerobus service stayed unavailable", "may or may not have been written", "Check the table"},
 			},
 			wantErrorContains: []string{"3 of 5 batches written", "failed: batch 2 (15), batch 4 (17)"},
 		},
@@ -163,7 +183,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantNotSentLast:   8,
 			wantErrorContains: []string{"2 of 5 batches written", "failed: batch 3 (13)", "not sent: batches 4-5 (records 6-8)"},
 			wantLineParts: [][]string{
-				{"batch 3 of 5 (record 5) failed (exit 13): rpc error: code = PermissionDenied desc = no grant; rejected, so that record was not written. Fix the table grants, then send only records 5-8 again."},
+				{"batch 3 of 5 (record 5) failed (exit 13): Zerobus denied the service principal in profile SERVICE_PRINCIPAL access to c.s.t (server message: \"no grant\"); rejected, so that record was not written. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY, then send only records 5-8 again."},
 			},
 		},
 		{
@@ -240,17 +260,32 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			name:          "stop on canceled context after one successful batch",
 			cancelContext: true,
 			wantWritten:   1,
-			wantCode:      ExitPartiallyWritten,
+			wantCode:      ExitInterrupted,
 			wantCalls:     2,
 			wantFailures: []BatchFailure{
-				{Batch: 2, First: 3, Last: 4, Code: 1, Outcome: BatchUnknown},
+				{Batch: 2, First: 3, Last: 4, Code: ExitInterrupted, Outcome: BatchUnknown},
 			},
 			wantNotSent:       3,
 			wantNotSentFirst:  5,
 			wantNotSentLast:   8,
-			wantErrorContains: []string{"1 of 5 batches written", "failed: batch 2 (1)", "not sent: batches 3-5 (records 5-8)"},
+			wantErrorContains: []string{"1 of 5 batches written", "failed: batch 2 (130)", "not sent: batches 3-5 (records 5-8)"},
+		},
+		{
+			name: "SDK validation error after a failed batch",
+			batches: [][][]byte{
+				{[]byte("1"), []byte("2")},
+				{[]byte("3"), []byte("4")},
+			},
+			errors: map[int]error{
+				0: status.Error(codes.Unavailable, "down"),
+				1: fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationNotJSONObject, RecordIndex: 1}),
+			},
+			wantCode:     ExitPartiallyWritten,
+			wantCalls:    2,
+			wantFailures: []BatchFailure{{Batch: 1, First: 1, Last: 2, Code: ExitUnavailable, Outcome: BatchUnknown}, {Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Outcome: BatchNotSent}},
 			wantLineParts: [][]string{
-				{"batch 2 of 5 (records 3-4) failed (exit 1): context canceled; outcome unknown, so those records may or may not have been written. Check the table for records 3-4, then send only records 3-8, or records 5-8 if records 3-4 were written."},
+				{"batch 1 of 2"},
+				{"batch 2 of 2", "record 4 is not a single JSON object", "Fix record 4"},
 			},
 		},
 		{
@@ -277,7 +312,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantCalls:    5,
 			wantFailures: []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Outcome: BatchNotSent}},
 			wantLineParts: [][]string{
-				{"batch 2 of 5 (records 3-4) failed (exit 15): batch exceeds the Zerobus payload size limit of 10420224 bytes; not sent, so those records were not written. Report this CLI error, then send only records 3-4 again."},
+				{"batch 2 of 5 (records 3-4) failed (exit 15): the batch exceeds the Zerobus payload size limit of 10420224 bytes; not sent, so those records were not written. Report this CLI error, then send only records 3-4 again."},
 			},
 			wantErrorContains: []string{"4 of 5 batches written", "failed: batch 2 (15)"},
 		},
@@ -290,13 +325,14 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 				input = tc.batches
 			}
 			ctx := t.Context()
-			writer := &failingWriter{failAt: -1, errors: tc.errors, cancelAt: -1}
+			attempts := newTestTracker(true)
+			writer := &failingWriter{attempts: attempts, failAt: -1, errors: tc.errors, cancelAt: -1}
 			if tc.cancelContext {
 				ctx, writer.cancel = context.WithCancel(ctx)
 				writer.cancelAt = 0
 			}
 			var lines []string
-			written, err := writeBatches(ctx, writer, input, func(line string) {
+			written, err := writeBatches(ctx, writer, attempts, testEndpoint, input, func(line string) {
 				lines = append(lines, line)
 			})
 			assert.Equal(t, tc.wantWritten, written)
@@ -322,7 +358,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 				assert.Equal(t, want.Code, got.Code)
 				assert.Equal(t, want.Outcome, got.Outcome)
 				cause, _ := tc.errors[want.Batch-1]
-				if want.Code == 1 && cause == nil {
+				if want.Code == ExitInterrupted && cause == nil {
 					cause = context.Canceled
 				}
 				require.Error(t, cause)
@@ -344,32 +380,87 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 	}
 }
 
+func TestWriteBatchesUnavailableEndpointHint(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		errors   map[int]error
+		wantHint []bool
+	}{
+		{
+			name: "both batches unavailable",
+			errors: map[int]error{
+				0: status.Error(codes.Unavailable, "down"),
+				1: status.Error(codes.Unavailable, "down"),
+			},
+			wantHint: []bool{true, true},
+		},
+		{
+			name: "unavailable after a written batch",
+			errors: map[int]error{
+				1: status.Error(codes.Unavailable, "down"),
+			},
+			wantHint: []bool{false},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			attempts := newTestTracker(true)
+			writer := &failingWriter{attempts: attempts, failAt: -1, errors: tc.errors}
+			batches := [][][]byte{{[]byte("1"), []byte("2")}, {[]byte("3")}}
+			var lines []string
+			_, err := writeBatches(t.Context(), writer, attempts, testEndpoint, batches, func(line string) {
+				lines = append(lines, line)
+			})
+			require.Error(t, err)
+			require.Len(t, lines, len(tc.wantHint))
+			for i, want := range tc.wantHint {
+				if want {
+					assert.Contains(t, lines[i], "If it persists, check zerobus_endpoint in profile SERVICE_PRINCIPAL")
+				} else {
+					assert.NotContains(t, lines[i], "If it persists, check zerobus_endpoint")
+				}
+			}
+		})
+	}
+}
+
 func TestWriteBatchesSingleBatchErrorUnchanged(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		err  error
+		rows [][]byte
 		want string
 	}{
 		{
 			name: "rejected batch",
 			err:  status.Error(codes.NotFound, "no table"),
-			want: "no records written: rpc error: code = NotFound desc = no table. Check the table name and run again",
+			want: `no records written: Zerobus reports that the table c.s.t doesn't exist (server message: "no table"). Check the table name, then run the command again`,
 		},
 		{
 			name: "unknown outcome",
 			err:  status.Error(codes.Unavailable, "down"),
-			want: "the request failed, so the records may or may not have been written: rpc error: code = Unavailable desc = down. Check the table before you run the command again: a new run can write the records twice",
+			want: "record 1 failed, so it may or may not have been written: the Zerobus service stayed unavailable. Wait a few minutes. Check the table for record 1 before you run the command again: a new run can write it twice. If it persists, check zerobus_endpoint in profile SERVICE_PRINCIPAL",
+		},
+		{
+			name: "unknown outcome for multiple records",
+			err:  status.Error(codes.Unavailable, "down"),
+			rows: [][]byte{[]byte("1"), []byte("2")},
+			want: "records 1-2 failed, so they may or may not have been written: the Zerobus service stayed unavailable. Wait a few minutes. Check the table for records 1-2 before you run the command again: a new run can write them twice. If it persists, check zerobus_endpoint in profile SERVICE_PRINCIPAL",
 		},
 		{
 			name: "SDK validation error",
 			err:  fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationNotJSONObject}),
-			want: "no records written: record 1 is not a single JSON object. Fix the input and run again",
+			want: "no records written: record 1 is not a single JSON object. Fix record 1, then run the command again",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			writer := &failingWriter{failAt: 0, err: tc.err}
+			attempts := newTestTracker(true)
+			writer := &failingWriter{attempts: attempts, failAt: 0, err: tc.err}
+			rows := tc.rows
+			if rows == nil {
+				rows = [][]byte{[]byte("1")}
+			}
 			var lines []string
-			written, err := writeBatches(t.Context(), writer, [][][]byte{{[]byte("1")}}, func(line string) {
+			written, err := writeBatches(t.Context(), writer, attempts, testEndpoint, [][][]byte{rows}, func(line string) {
 				lines = append(lines, line)
 			})
 			assert.Zero(t, written)
@@ -378,6 +469,120 @@ func TestWriteBatchesSingleBatchErrorUnchanged(t *testing.T) {
 			assert.Len(t, writer.calls, 1)
 		})
 	}
+}
+
+func TestWriteBatchesInterrupted(t *testing.T) {
+	batches := [][][]byte{{[]byte("1"), []byte("2")}, {[]byte("3"), []byte("4")}, {[]byte("5")}}
+	for _, tc := range []struct {
+		name         string
+		failAt       int
+		notConnected bool
+		// err is the error of the interrupted batch; nil is a canceled gRPC call.
+		err     error
+		outcome BatchOutcome
+		want    string
+	}{
+		{
+			name:    "an interrupted second batch may have been written",
+			failAt:  1,
+			outcome: BatchUnknown,
+			want:    "batch 2 of 3 (records 3-4) failed (exit 130): the command was interrupted; outcome unknown, so those records may or may not have been written. Check the table for records 3-4, then send only records 3-5, or record 5 if records 3-4 were written.",
+		},
+		{
+			name:         "an interrupt before a connection sent nothing",
+			notConnected: true,
+			outcome:      BatchNotSent,
+			want:         "batch 1 of 3 (records 1-2) failed (exit 130): the command was interrupted; not sent, so those records were not written. Send only records 1-5 again.",
+		},
+		{
+			name:    "an interrupt after an auth rejection sent nothing",
+			err:     status.Error(codes.Unauthenticated, "token expired"),
+			outcome: BatchNotSent,
+			want:    "batch 1 of 3 (records 1-2) failed (exit 130): the command was interrupted; not sent, so those records were not written. Send only records 1-5 again.",
+		},
+		{
+			name:    "an interrupt while the second batch waits for its token sent nothing",
+			failAt:  1,
+			err:     &TokenError{Source: "profile SERVICE_PRINCIPAL", Host: "https://ws.test", Err: context.Canceled},
+			outcome: BatchNotSent,
+			want:    "batch 2 of 3 (records 3-4) failed (exit 130): the command was interrupted; not sent, so those records were not written. Send only records 3-5 again.",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			attempts := newTestTracker(!tc.notConnected)
+			err := tc.err
+			if err == nil {
+				err = status.Error(codes.Canceled, "context canceled")
+			}
+			w := &failingWriter{attempts: attempts, failAt: tc.failAt, err: err}
+			var lines []string
+			_, err = writeBatches(ctx, w, attempts, testEndpoint, batches, func(line string) { lines = append(lines, line) })
+			require.Equal(t, []string{tc.want}, lines)
+			exitErr, ok := errors.AsType[*ExitError](err)
+			require.True(t, ok)
+			// An interrupt keeps its exit code, even after a written batch.
+			assert.Equal(t, ExitInterrupted, exitErr.Code)
+			batchErr, ok := errors.AsType[*BatchesError](err)
+			require.True(t, ok)
+			require.Len(t, batchErr.Failures, 1)
+			assert.Equal(t, tc.outcome, batchErr.Failures[0].Outcome)
+			assert.Equal(t, tc.want, batchErr.Failures[0].Message)
+			assert.Equal(t, len(batches)-tc.failAt-1, batchErr.NotSent)
+		})
+	}
+}
+
+func TestAttemptTrackerEarlierAttemptSent(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		sent     int32
+		rejected int32
+		want     bool
+	}{
+		{
+			name: "no attempt got headers",
+		},
+		{
+			name: "an earlier attempt got headers",
+			sent: 1,
+			want: true,
+		},
+		{
+			name:     "the only attempt with headers was rejected on auth",
+			sent:     1,
+			rejected: 1,
+		},
+		{
+			name:     "a retry after an auth rejection got headers",
+			sent:     2,
+			rejected: 1,
+			want:     true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newTestTracker(true)
+			a.sent.Store(tc.sent)
+			a.rejected.Store(tc.rejected)
+			assert.Equal(t, tc.want, a.earlierAttemptSent())
+		})
+	}
+}
+
+func TestAttemptTrackerCountsHeadersAndRejections(t *testing.T) {
+	a := newTestTracker(true)
+	a.token = "tok"
+	headers, err := a.GetHeaders(t.Context(), "c.s.t")
+	require.NoError(t, err)
+	assert.Equal(t, "Bearer tok", headers["authorization"])
+	assert.Equal(t, int32(1), a.sent.Load())
+	a.Invalidate(t.Context(), "c.s.t")
+	assert.Equal(t, int32(1), a.rejected.Load())
+	assert.Empty(t, a.token)
+	a.startBatch()
+	assert.Zero(t, a.sent.Load())
+	assert.Zero(t, a.rejected.Load())
 }
 
 func TestWriteBatchesValidatesAllRecordsBeforeWriting(t *testing.T) {
@@ -390,23 +595,28 @@ func TestWriteBatchesValidatesAllRecordsBeforeWriting(t *testing.T) {
 		{
 			name: "oversize in a later batch",
 			row:  large,
-			want: fmt.Sprintf("no records written: record 3 is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", len(large)+2, maxBatchBytes),
+			want: fmt.Sprintf("no records written: record 3 is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix record 3, then run the command again", len(large)+2, maxBatchBytes),
 		},
 		{
 			name: "invalid UTF-8 in a later batch",
 			row:  []byte{0xff},
-			want: "no records written: record 3 is not valid UTF-8. Fix the input and run again",
+			want: "no records written: record 3 is not valid UTF-8. Fix record 3, then run the command again",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			w := &failingWriter{failAt: -1}
+			attempts := newTestTracker(false)
+			w := &failingWriter{attempts: attempts, failAt: -1}
 			batches := [][][]byte{{[]byte("{}"), []byte("{}")}, {tc.row}}
-			count, err := writeBatches(t.Context(), w, batches, func(string) {})
+			count, err := writeBatches(t.Context(), w, attempts, testEndpoint, batches, func(string) {})
 			assert.Zero(t, count)
 			assert.EqualError(t, err, tc.want)
 			exit, ok := errors.AsType[*ExitError](err)
 			require.True(t, ok)
 			assert.Equal(t, ExitInvalidInput, exit.Code)
+			// No batch was sent, so all records are not sent.
+			writeErr, ok := errors.AsType[*WriteError](err)
+			require.True(t, ok)
+			assert.Equal(t, WriteProgress{Total: 3}, writeErr.Progress)
 			assert.Empty(t, w.calls)
 		})
 	}
@@ -488,8 +698,9 @@ func TestWriteBatchesReportsProgress(t *testing.T) {
 			if tc.batches != nil {
 				input = tc.batches
 			}
-			w := &failingWriter{failAt: tc.failAt, err: tc.err}
-			_, err := writeBatches(t.Context(), w, input, func(string) {})
+			attempts := newTestTracker(true)
+			w := &failingWriter{attempts: attempts, failAt: tc.failAt, err: tc.err}
+			_, err := writeBatches(t.Context(), w, attempts, testEndpoint, input, func(string) {})
 			require.Error(t, err)
 			if len(input) == 1 || tc.err == nil {
 				writeErr, ok := errors.AsType[*WriteError](err)
@@ -514,7 +725,7 @@ func TestWriteBatchesReportsProgress(t *testing.T) {
 }
 
 // TestIngestUnarySetupErrorsReportProgress checks that a client setup failure
-// reports every record as not sent, so the JSON error names them all.
+// reports all records as not sent, without the SDK's message.
 func TestIngestUnarySetupErrorsReportProgress(t *testing.T) {
 	rows := []json.RawMessage{json.RawMessage(`{"id":1}`), json.RawMessage(`{"id":2}`)}
 	for _, tc := range []struct {
@@ -540,13 +751,9 @@ func TestIngestUnarySetupErrorsReportProgress(t *testing.T) {
 			writeErr, ok := errors.AsType[*WriteError](err)
 			require.True(t, ok)
 			assert.Equal(t, WriteProgress{Total: len(rows)}, writeErr.Progress)
+			assert.EqualError(t, err, "no records written: the Zerobus client could not start. Run the command with --debug to see the error, and report it")
 		})
 	}
-}
-
-func TestSDKOptions(t *testing.T) {
-	assert.Empty(t, sdkOptions(false))
-	assert.Len(t, sdkOptions(true), 1)
 }
 
 func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
@@ -575,7 +782,7 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 	var exit *ExitError
 	require.ErrorAs(t, err, &exit)
 	assert.Equal(t, ExitInvalidInput, exit.Code)
-	assert.EqualError(t, err, fmt.Sprintf("no records written: record 1 is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", len(large)+2, maxBatchBytes))
+	assert.EqualError(t, err, fmt.Sprintf("no records written: record 1 is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix record 1, then run the command again", len(large)+2, maxBatchBytes))
 	assert.Equal(t, 1, requests)
 
 	atLimit := json.RawMessage(`{"x":"` + strings.Repeat("a", maxBatchBytes-10) + `"}`)

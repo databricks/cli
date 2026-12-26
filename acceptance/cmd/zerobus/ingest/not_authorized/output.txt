@@ -2,7 +2,7 @@
 === a table that the service principal may not use exits 13
 
 >>> musterr [CLI] zerobus ingest main.default.events --records '{"id": 1}' --profile SERVICE_PRINCIPAL
-Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal in profile SERVICE_PRINCIPAL may not write to main.default.events, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY
+Error: no records written: the service principal in profile SERVICE_PRINCIPAL may not write to main.default.events, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY, then run the command again
 
 Exit code: 13
 
@@ -12,7 +12,7 @@ Exit code: 13
 {
   "error": {
     "exit_code": 13,
-    "message": "no records written: zerobus: IngestRecords: transport: open \"main.default.events\": headers provider: the service principal in profile SERVICE_PRINCIPAL may not write to main.default.events, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY",
+    "message": "no records written: the service principal in profile SERVICE_PRINCIPAL may not write to main.default.events, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY, then run the command again",
     "records": {
       "failed": [
         [
@@ -30,7 +30,7 @@ Exit code: 13
         ],
         "exit_code": 13,
         "outcome": "not_sent",
-        "message": "no records written: zerobus: IngestRecords: transport: open \"main.default.events\": headers provider: the service principal in profile SERVICE_PRINCIPAL may not write to main.default.events, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY"
+        "message": "no records written: the service principal in profile SERVICE_PRINCIPAL may not write to main.default.events, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY, then run the command again"
       }
     ]
   }
