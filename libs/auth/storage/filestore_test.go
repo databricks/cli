@@ -3,6 +3,7 @@ package storage
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -108,4 +109,76 @@ func TestLoadWrongVersion(t *testing.T) {
 
 	_, err = NewFileStore(t.Context(), WithFileLocation(f))
 	assert.EqualError(t, err, "load: needs version 1, got version 823")
+}
+
+func TestPutRotated(t *testing.T) {
+	path := setup(t)
+	c, err := NewFileStore(t.Context(), WithFileLocation(path))
+	require.NoError(t, err)
+	login := &oauth2.Token{AccessToken: "a1", RefreshToken: "r1"}
+	other := &oauth2.Token{AccessToken: "b1", RefreshToken: "other"}
+	pending := &PendingLogin{DeviceCode: "dc", UserCode: "uc", Host: "https://host"}
+	require.NoError(t, c.Put("profile", Entry{Token: login}))
+	require.NoError(t, c.Put("https://host", Entry{Token: login}))
+	require.NoError(t, c.Put("other-profile", Entry{Token: other}))
+	require.NoError(t, c.Put("profile#device-code", Entry{PendingLogin: pending}))
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"tokens": {`)
+	raw = []byte(strings.Replace(string(raw), `"tokens": {`, `"tokens": {"null-entry": null,`, 1))
+	require.NoError(t, os.WriteFile(path, raw, 0o600))
+
+	rotated := &oauth2.Token{AccessToken: "a2", RefreshToken: "r2"}
+	require.NoError(t, PutRotated(OAuthTokenStore(t.Context(), c, StorageModePlaintext), "profile", Entry{Token: rotated}, "r1"))
+
+	want := map[string]Entry{
+		"profile":             {Token: rotated},
+		"https://host":        {Token: rotated},
+		"other-profile":       {Token: other},
+		"profile#device-code": {PendingLogin: pending},
+	}
+	for key, e := range want {
+		got, err := c.Lookup(key)
+		require.NoError(t, err)
+		assert.Equal(t, e, got, key)
+	}
+}
+
+func TestPutRotatedEmptyOldTokenOnlyWritesKey(t *testing.T) {
+	c, err := NewFileStore(t.Context(), WithFileLocation(setup(t)))
+	require.NoError(t, err)
+	noRefresh := &oauth2.Token{AccessToken: "b1"}
+	require.NoError(t, c.Put("other-profile", Entry{Token: noRefresh}))
+
+	rotated := &oauth2.Token{AccessToken: "a2", RefreshToken: "r2"}
+	require.NoError(t, PutRotated(c, "profile", Entry{Token: rotated}, ""))
+
+	got, err := c.Lookup("profile")
+	require.NoError(t, err)
+	assert.Equal(t, rotated, got.Token)
+	got, err = c.Lookup("other-profile")
+	require.NoError(t, err)
+	assert.Equal(t, noRefresh, got.Token)
+}
+
+// Two profiles on the same host are separate logins. A refresh of one must not
+// touch the other, even though both logins wrote the shared host entry.
+func TestPutRotatedLeavesOtherLoginsOnTheSameHost(t *testing.T) {
+	const host = "https://workspace.cloud.databricks.test"
+	c, err := NewFileStore(t.Context(), WithFileLocation(setup(t)))
+	require.NoError(t, err)
+	// Logins write through the dual-writing store, as `auth login` does.
+	require.NoError(t, NewDualWritingStore(c, hostArg{key: "alice", hostKey: host}).Put("alice", Entry{Token: &oauth2.Token{RefreshToken: "a1"}}))
+	require.NoError(t, NewDualWritingStore(c, hostArg{key: "bob", hostKey: host}).Put("bob", Entry{Token: &oauth2.Token{RefreshToken: "b1"}}))
+	refresh := OAuthTokenStore(t.Context(), c, StorageModePlaintext)
+
+	require.NoError(t, PutRotated(refresh, "bob", Entry{Token: &oauth2.Token{RefreshToken: "b2"}}, "b1"))
+	require.NoError(t, PutRotated(refresh, "alice", Entry{Token: &oauth2.Token{RefreshToken: "a2"}}, "a1"))
+
+	want := map[string]string{"alice": "a2", "bob": "b2", host: "b2"}
+	for key, rt := range want {
+		got, err := c.Lookup(key)
+		require.NoError(t, err)
+		assert.Equal(t, rt, got.Token.RefreshToken, key)
+	}
 }

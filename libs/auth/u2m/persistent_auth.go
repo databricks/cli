@@ -381,10 +381,11 @@ func (a *PersistentAuth) Token() (*oauth2.Token, error) {
 }
 
 // ForceRefreshToken loads the OAuth2 token from the cache by GetCacheKey(),
-// refreshes it unconditionally, and stores the refreshed token back under the
-// same key. Unlike Token(), if the refresh fails the error is always returned
-// -- the caller explicitly asked for a fresh token, so silently falling back
-// to a stale one would be incorrect.
+// refreshes it unconditionally, and stores the refreshed token under
+// GetCacheKey() and under every other key that still holds the old refresh
+// token (see storage.PutRotated). Unlike Token(), if the refresh fails the
+// error is always returned -- the caller explicitly asked for a fresh token,
+// so silently falling back to a stale one would be incorrect.
 func (a *PersistentAuth) ForceRefreshToken() (*oauth2.Token, error) {
 	t, err := a.loadToken()
 	if err != nil {
@@ -447,8 +448,9 @@ func (a *PersistentAuth) recoverStoreUpdate(old, candidate *oauth2.Token) *oauth
 	return nil
 }
 
-// refresh refreshes the token for the given OAuthArgument, storing the new
-// token in the cache.
+// refresh refreshes the token for the given OAuthArgument and stores the new
+// token under GetCacheKey(), and under every other key that still holds the
+// old refresh token (see storage.PutRotated).
 //
 // This read-refresh-write sequence is not coordinated across processes.
 // Because the CLI is stateless, two separate CLI invocations can load the same
@@ -483,7 +485,7 @@ func (a *PersistentAuth) refresh(oldToken *oauth2.Token) (*oauth2.Token, error) 
 		}
 		return nil, oauthError(err)
 	}
-	err = a.store.Put(a.oAuthArgument.GetCacheKey(), storage.Entry{Token: t})
+	err = storage.PutRotated(a.store, a.oAuthArgument.GetCacheKey(), storage.Entry{Token: t}, oldToken.RefreshToken)
 	if errors.Is(err, storage.ErrAccessTokenNotStored) {
 		// The new refresh token is stored, which is what the next command
 		// needs. Without the access token, it refreshes again.
