@@ -16,8 +16,10 @@ import (
 const (
 	kindDefault = "default"
 	kindRewrite = "rewrite"
+	kindSet     = "set"
 	kindCheck   = "check"
 	kindLet     = "let"
+	kindEffect  = "effect"
 	kindOutput  = "output"
 )
 
@@ -48,6 +50,8 @@ type rule struct {
 	args map[string]string
 	// second is the type of the second result: "", "bool" or "diag.Diagnostics".
 	second string
+	// sync: an effect that runs on the goroutine of the rules.
+	sync bool
 }
 
 func parseRules(dir string) ([]*rule, error) {
@@ -103,7 +107,7 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, group string) (*rule, erro
 			r.args[name] = strings.TrimSpace(p)
 			continue
 		}
-		if !slices.Contains([]string{kindDefault, kindRewrite, kindCheck, kindLet, kindOutput}, kind) {
+		if !slices.Contains([]string{kindDefault, kindRewrite, kindSet, kindCheck, kindLet, kindEffect, kindOutput}, kind) {
 			return nil, r.errorf("unknown directive //spec:%s", kind)
 		}
 		if r.kind != "" {
@@ -111,15 +115,27 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl, group string) (*rule, erro
 		}
 		r.kind = kind
 		switch kind {
-		case kindDefault, kindRewrite, kindCheck:
+		case kindCheck:
+			// A check without a path reports its diagnostics as they are.
+			if rest == "" {
+				break
+			}
 			targets, err := expandAlternatives(rest)
 			if err != nil {
 				return nil, r.errorf("%v", err)
 			}
 			r.targets = targets
-		case kindLet:
-			if rest != "" {
-				return nil, r.errorf("//spec:let takes no path: the let is named by its function")
+		case kindDefault, kindRewrite, kindSet:
+			targets, err := expandAlternatives(rest)
+			if err != nil {
+				return nil, r.errorf("%v", err)
+			}
+			r.targets = targets
+		case kindLet, kindEffect:
+			if kind == kindEffect && rest == "sync" {
+				r.sync = true
+			} else if rest != "" {
+				return nil, r.errorf("//spec:%s takes no path: it is named by its function", kind)
 			}
 		case kindOutput:
 			r.output = rest
@@ -162,10 +178,12 @@ func (r *rule) parseResults(results *ast.FieldList) error {
 		r.second = types.ExprString(results.List[len(results.List)-1].Type)
 	}
 	allowed := map[string][]string{
-		kindDefault: {"", "diag.Diagnostics"},
+		kindDefault: {"", "bool", "diag.Diagnostics"},
 		kindRewrite: {"", "bool", "diag.Diagnostics"},
+		kindSet:     {"", "bool", "diag.Diagnostics"},
 		kindLet:     {"", "diag.Diagnostics"},
-		kindOutput:  {""},
+		kindEffect:  {"error"},
+		kindOutput:  {"", "bool"},
 	}[r.kind]
 	if !slices.Contains(allowed, r.second) {
 		return r.errorf("a %s rule cannot return %s as its second result", r.kind, r.second)
@@ -188,7 +206,7 @@ func expandAlternatives(s string) ([]string, error) {
 	}
 	open := strings.Index(s, "{")
 	if open < 0 {
-		if strings.ContainsAny(s, "}[] ") {
+		if strings.ContainsAny(strings.ReplaceAll(s, "[*]", ""), "}[] ") {
 			return nil, fmt.Errorf("unsupported path %q", s)
 		}
 		return []string{s}, nil
