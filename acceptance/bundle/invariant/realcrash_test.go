@@ -48,8 +48,8 @@ func TestNearestEvent(t *testing.T) {
 			want:  jobWrite,
 		},
 		{
-			name:  "after Finalize removed the WAL",
-			c:     crashCase{kind: KillRandomTime},
+			name: "after Finalize removed the WAL",
+			c:    crashCase{kind: KillRandomTime},
 			// The state upload after Finalize: the WAL is gone by the time that write is applied.
 			steps: []string{"wal", "sent create", "applied create", "wal-remove", "sent upload", "applied upload", "kill"},
 			want:  "deploy/finalized",
