@@ -1,0 +1,9 @@
+# The genie stand-in is a shell script, which Windows does not find on PATH,
+# and the PATH filter assumes a ':'-separated PATH.
+GOOS.windows = false
+RecordRequests = true
+
+Ignore = [
+    "bin",
+    "home",
+]

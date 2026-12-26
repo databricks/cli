@@ -77,6 +77,106 @@
         text-decoration: none;
         color: #ffffff !important;
       }
+
+      code {
+        font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+        font-size: 13px;
+      }
+
+      .content code {
+        background: #f5f6f6;
+        border-radius: 4px;
+        padding: 1px 4px;
+      }
+
+      .genie-code {
+        width: 300px;
+        padding-top: 24px;
+        border-top: 1px solid #ebebeb;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .subtitle {
+        font-weight: 600;
+        font-size: 16px;
+        line-height: 20px;
+      }
+
+      .genie-code a {
+        color: #2272B4;
+      }
+
+      .genie-code a:hover {
+        color: #0E538B;
+      }
+
+      .tabs {
+        display: flex;
+        gap: 16px;
+        width: 300px;
+        border-bottom: 1px solid #ebebeb;
+      }
+
+      .tabs button {
+        font-family: "DM Sans";
+        font-size: 13px;
+        padding: 0 0 6px;
+        margin-bottom: -1px;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: none;
+        color: #5F7281;
+        cursor: pointer;
+      }
+
+      .tabs button[aria-selected="true"] {
+        font-weight: 600;
+        color: #1B3139;
+        border-bottom-color: #2272B4;
+      }
+
+      .command {
+        position: relative;
+        box-sizing: border-box;
+        width: 300px;
+        padding: 10px 64px 10px 12px;
+        border-radius: 4px;
+        background: #1B3139;
+        color: #ffffff;
+        text-align: left;
+      }
+
+      .command[hidden] {
+        display: none;
+      }
+
+      .command code {
+        font-size: 12px;
+        line-height: 18px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .command button {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        font-family: "DM Sans";
+        font-size: 12px;
+        padding: 4px 10px;
+        border: 1px solid rgba(255, 255, 255, 0.4);
+        border-radius: 4px;
+        background: transparent;
+        color: #ffffff;
+        cursor: pointer;
+      }
+
+      .command button:hover {
+        background: rgba(255, 255, 255, 0.1);
+      }
     </style>
   </head>
 
@@ -98,6 +198,43 @@
         <div class="content">
           You can close this tab. Or go to <a href="https://docs.databricks.com/dev-tools/index-cli.html">documentation</a>
         </div>
+        {{- with .GenieCode }}
+        <div class="genie-code">
+          {{- if .Installed }}
+          <div class="content">Genie Code CLI is ready. Run <code>{{ .Binary }}</code> in your project folder to start.</div>
+          {{- else }}
+          <div class="subtitle">Try Genie Code CLI</div>
+          <div class="content">A terminal-based coding agent specialized for data and AI work across local projects and Databricks.</div>
+          <div class="content">Paste the following command into your terminal to install it:</div>
+          <div class="tabs" role="tablist">
+            {{- range .InstallTabs }}
+            <button type="button" role="tab" id="genie-code-tab-{{ .ID }}" aria-controls="genie-code-install-{{ .ID }}" aria-selected="{{ .Selected }}" onclick="selectGenieCodeTab(this)">{{ .Label }}</button>
+            {{- end }}
+          </div>
+          {{- range .InstallTabs }}
+          <div class="command" role="tabpanel" id="genie-code-install-{{ .ID }}" aria-labelledby="genie-code-tab-{{ .ID }}"{{ if not .Selected }} hidden{{ end }}>
+            <code>{{ .Command }}</code>
+            <button type="button" onclick="copyGenieCodeCommand(this)">Copy</button>
+          </div>
+          {{- end }}
+          <div class="content">Then run <code>{{ .Binary }}</code> in your project folder to get started.</div>
+          <div class="content"><a href="{{ .DocsURL }}">Learn more</a></div>
+          <script>
+            function selectGenieCodeTab(tab) {
+              for (const t of tab.parentElement.children) {
+                t.setAttribute("aria-selected", t === tab);
+                document.getElementById(t.getAttribute("aria-controls")).hidden = t !== tab;
+              }
+            }
+
+            function copyGenieCodeCommand(button) {
+              const command = button.parentElement.querySelector("code").textContent;
+              navigator.clipboard.writeText(command).then(() => { button.textContent = "Copied"; });
+            }
+          </script>
+          {{- end }}
+        </div>
+        {{- end }}
       </div>
     </div>
   </body>
