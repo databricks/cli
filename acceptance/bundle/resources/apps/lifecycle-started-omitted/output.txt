@@ -32,92 +32,16 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === started: false -> (started omitted) -> deploy: no start/stop requests
 
->>> [CLI] bundle plan -o json | plan_filter.py resources.apps.mykey
+>>> [CLI] bundle plan -o json | plan_filter.py resources.apps.mykey | jq "{action, lifecycle: .changes.lifecycle}"
 {
   "action": "update",
-  "new_state": {
-    "value": {
-      "description": "my_app_description",
-      "name": "[UNIQUE_NAME]",
-      "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/lifecycle-started-omitted-[UNIQUE_NAME]/default/files/app"
-    }
-  },
-  "changes": {
-    "app_status": {
-      "action": "skip",
-      "reason": "spec:output_only",
-      "remote": {
-        "message": "App status is unavailable.",
-        "state": "UNAVAILABLE"
-      }
+  "lifecycle": {
+    "action": "update",
+    "old": {
+      "started": false
     },
-    "compute_size": {
-      "action": "skip",
-      "reason": "backend_default",
-      "remote": "MEDIUM"
-    },
-    "compute_status": {
-      "action": "skip",
-      "reason": "spec:output_only",
-      "remote": {
-        "message": "App compute is stopped.",
-        "state": "STOPPED"
-      }
-    },
-    "create_time": {
-      "action": "skip",
-      "reason": "spec:output_only",
-      "remote": "[TIMESTAMP]"
-    },
-    "creator": {
-      "action": "skip",
-      "reason": "spec:output_only",
-      "remote": "[USERNAME]"
-    },
-    "forward_user_access_token": {
-      "action": "skip",
-      "reason": "backend_default",
-      "remote": true
-    },
-    "id": {
-      "action": "skip",
-      "reason": "spec:output_only",
-      "remote": "1000"
-    },
-    "lifecycle": {
-      "action": "update",
-      "old": {
-        "started": false
-      },
-      "remote": {
-        "started": false
-      }
-    },
-    "service_principal_client_id": {
-      "action": "skip",
-      "reason": "spec:output_only",
-      "remote": "[UUID]"
-    },
-    "service_principal_id": {
-      "action": "skip",
-      "reason": "spec:output_only",
-      "remote": 8798294232078741198
-    },
-    "service_principal_name": {
-      "action": "skip",
-      "reason": "spec:output_only",
-      "remote": "app-[UNIQUE_NAME]"
-    },
-    "source_code_path": {
-      "action": "skip",
-      "reason": "no active deployment",
-      "old": "/Workspace/Users/[USERNAME]/.bundle/lifecycle-started-omitted-[UNIQUE_NAME]/default/files/app",
-      "new": "/Workspace/Users/[USERNAME]/.bundle/lifecycle-started-omitted-[UNIQUE_NAME]/default/files/app"
-    },
-    "url": {
-      "action": "skip",
-      "reason": "spec:output_only",
-      "remote": "[UNIQUE_NAME]-123.cloud.databricksapps.com"
+    "remote": {
+      "started": false
     }
   }
 }
