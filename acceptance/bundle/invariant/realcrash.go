@@ -294,7 +294,7 @@ func runRealCrashCase(v Variant, opts RealCrashOptions, c crashCase, ref *realCr
 	}
 	rec.Event = nearestEvent(c, ic)
 	// Other rules skip cuts for speed: a failure there is not a known bug.
-	if rule := v.ExcludedBy("SUBTEST=" + rec.Event); rec.Event != "" && (strings.HasPrefix(rule, "create_not_recorded_") || strings.HasPrefix(rule, "bug_")) {
+	if rule := v.ExcludedBy("SUBTEST=" + rec.Event); rec.Event != "" && slices.ContainsFunc(bugRulePrefixes, func(p string) bool { return strings.HasPrefix(rule, p) }) {
 		rec.Known = rule
 	}
 
@@ -686,6 +686,9 @@ func (ic *crashInterceptor) Responded(r testserver.RecordedRequest) {
 		ic.kill()
 	}
 }
+
+// bugRulePrefixes name the crashed_create and crashed_update rule families that exclude a bug.
+var bugRulePrefixes = []string{"create_not_recorded_", "follow_up_lost_", "bug_"}
 
 // RealCrashRecord is the summary of a real-crash case. With Variant and Seed, the test reruns it
 // (see README.md).
