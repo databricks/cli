@@ -1,0 +1,12 @@
+create_experiment
+$CLI experiments set-permissions "$EXP" --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}, {"group_name": "users", "permission_level": "CAN_READ"}, {"service_principal_name": "11111111-2222-4333-8444-555555555555", "permission_level": "CAN_EDIT"}]}' > LOG.set
+rm -f "$OUT_REQUESTS"
+
+title "without the argument"
+trace musterr $CLI experiments get-permissions
+
+title "an entry for a user, a group and a service principal"
+trace $CLI experiments get-permissions "$EXP"
+
+title "Recorded requests"
+trace print_requests.py --get //permissions/experiments

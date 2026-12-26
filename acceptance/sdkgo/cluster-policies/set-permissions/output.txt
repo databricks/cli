@@ -18,9 +18,46 @@
   "object_type": "cluster-policy"
 }
 
+=== set-permissions with the path's fields in --json
+
+>>> [CLI] cluster-policies set-permissions [UUID] --json '{"request_object_type": "clusters", "request_object_id": "other", "access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}'
+Warning: unknown field: request_object_type
+  in (inline):1:3
+
+Warning: unknown field: request_object_id
+  in (inline):1:38
+
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "group_name": "users"
+    }
+  ],
+  "object_id": "/cluster-policies/[UUID]",
+  "object_type": "cluster-policy"
+}
+
 === Recorded requests
 
 >>> print_requests.py //permissions/cluster-policies
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/cluster-policies/[UUID]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_USE"
+      }
+    ]
+  }
+}
 {
   "method": "PUT",
   "path": "/api/2.0/permissions/cluster-policies/[UUID]",

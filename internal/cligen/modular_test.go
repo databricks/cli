@@ -269,6 +269,36 @@ func TestServiceTemplateRendersModularConstructors(t *testing.T) {
 		"\t*cobra.Command,\n\t*widgets.GetWidgetRequest,\n)\n")
 }
 
+// TestServiceTemplateRendersAGenericPermissionsMethod checks that a permission command
+// sets the object type of sdk-go's generic method, and lists the names for its prompt
+// through a client of the list method's own package.
+func TestServiceTemplateRendersAGenericPermissionsMethod(t *testing.T) {
+	permissions := getWidgetPermissions()
+	s := testService(listWidgets(), getWidget(), permissions)
+	src := renderService(t, s, permissionsPlanner(), map[string]bool{"widgets": true})
+
+	assert.Equal(t, "access.GetObjectPermissionsRequest", permissions.ModularRequest)
+	got := funcSource(t, src, "func newGetPermissionsModular() *cobra.Command")
+	for _, line := range []string{
+		"var getPermissionsReq access.GetObjectPermissionsRequest",
+		"c, err := sdkgo.NewClient(ctx, w.Config, access.NewClient)",
+		"promptClient, err := sdkgo.NewClient(ctx, w.Config, widgets.NewClient)",
+		"response, err := promptClient.ListWidgets(ctx, widgets.ListWidgetsRequest{})",
+		"getPermissionsReq.RequestObjectId = &args[0]",
+		`getPermissionsReq.RequestObjectType = new("widgets")`,
+		"response, err := c.GetObjectPermissions(ctx, getPermissionsReq)",
+	} {
+		assert.Contains(t, got, "\t"+line+"\n")
+	}
+
+	// The get command's prompt lists names through the command's own client.
+	get := funcSource(t, src, "func newGetModular() *cobra.Command")
+	assert.Contains(t, get,
+		"\tresponse, err := c.ListWidgets(ctx, widgets.ListWidgetsRequest{})\n")
+	assert.NotContains(t, get, "promptClient")
+	assert.NotContains(t, get, "RequestObjectType")
+}
+
 // TestServiceTemplateKeepsTheLegacyConstructor checks that a command of a modular group
 // has the legacy constructor that it has in a group that isn't modular.
 func TestServiceTemplateKeepsTheLegacyConstructor(t *testing.T) {

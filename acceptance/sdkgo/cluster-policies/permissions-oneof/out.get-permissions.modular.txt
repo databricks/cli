@@ -1,0 +1,3 @@
+
+>>> musterr "[CLI] cluster-policies get-permissions [UUID]" 9>&2
+Error: PermissionsResponse.AccessControlList: element 0: AccessControlResponse.PrincipalName: multiple oneof members set

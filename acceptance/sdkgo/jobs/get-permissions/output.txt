@@ -1,0 +1,77 @@
+
+=== without the argument, the name prompt lists the jobs but can't ask outside a terminal
+
+>>> musterr [CLI] jobs get-permissions
+Error: expected to have The job for which to get or manage permissions
+
+=== an entry for a user, a group and a service principal
+
+>>> [CLI] jobs get-permissions [JOB_ID]
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "IS_OWNER"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_VIEW"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE_RUN"
+        }
+      ],
+      "display_name": "[UUID]",
+      "service_principal_name": "[UUID]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/jobs/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
+    }
+  ],
+  "object_id": "/jobs/[JOB_ID]",
+  "object_type": "job"
+}
+
+=== a job that doesn't exist
+
+>>> musterr [CLI] jobs get-permissions 1
+Error: job 1 does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //jobs/list //permissions/jobs
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/jobs/[JOB_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/jobs/1"
+}

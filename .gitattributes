@@ -175,6 +175,7 @@ cmd/workspace/permission-migration/climod.go linguist-generated=true
 cmd/workspace/permission-migration/permission-migration.go linguist-generated=true
 cmd/workspace/permissions/climod.go linguist-generated=true
 cmd/workspace/permissions/permissions.go linguist-generated=true
+cmd/workspace/pipelines/climod.go linguist-generated=true
 cmd/workspace/pipelines/pipelines.go linguist-generated=true
 cmd/workspace/policies/policies.go linguist-generated=true
 cmd/workspace/policy-compliance-for-clusters/climod.go linguist-generated=true

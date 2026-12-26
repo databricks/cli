@@ -670,15 +670,23 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- end }}
 		{{- if $hasIdPrompt }}
 		{{- $p := $mod.Prompt }}
+		{{- $pc := "c" }}
 			if len(args) == 0 {
+				{{- if $p.New }}
+				{{- $pc = "promptClient" }}
+				promptClient, err := sdkgo.NewClient(ctx, {{template "client-var" $service}}.Config, {{$p.New}})
+				if err != nil {
+					return err
+				}
+				{{- end }}
 				sp := cmdio.NewSpinner(ctx)
 				sp.Update("{{template "prompt-spinner" (dict "Service" $service "Request" $request)}}")
 				list := func(ctx context.Context) iter.Seq2[*{{$p.Item}}, error] {
 					ctx = sdkgo.WithPaginationUserAgent(ctx)
 					{{- if $p.Iterator }}
-					return c.{{$p.Iterator}}(ctx, {{$p.Request}}{})
+					return {{$pc}}.{{$p.Iterator}}(ctx, {{$p.Request}}{})
 					{{- else }}
-					response, err := c.{{$p.Method}}(ctx, {{$p.Request}}{})
+					response, err := {{$pc}}.{{$p.Method}}(ctx, {{$p.Request}}{})
 					return sdkgo.Page(response, err, func(r *{{$p.Response}}) []{{$p.Item}} { return r.{{$p.Items}} })
 					{{- end }}
 				}
@@ -744,6 +752,11 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- if and $mod.JSONRoot.Climod $withPrompt }}
 		}
 		{{- end }}
+		{{- end }}
+		{{- with $mod.ObjectType }}
+
+		// sdk-go's generic permissions method takes the object type that this path fixes.
+		{{.Target}} = {{if .Pointer}}new({{.Value}}){{else}}{{.Value}}{{end}}
 		{{- end }}
 		{{- if $mod.Required }}
 
