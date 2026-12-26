@@ -719,6 +719,10 @@ func getMaxAction(m map[string]*deployplan.ChangeDesc) deployplan.ActionType {
 }
 
 func prepareChanges(ctx context.Context, adapter *dresources.Adapter, localDiff, remoteDiff []structdiff.Change, oldState, remoteState any) (deployplan.Changes, error) {
+	remoteDiff, err := expandPostgresRepairChanges(localDiff, remoteDiff)
+	if err != nil {
+		return nil, err
+	}
 	m := make(deployplan.Changes)
 
 	for _, ch := range localDiff {
@@ -763,6 +767,7 @@ func prepareChanges(ctx context.Context, adapter *dresources.Adapter, localDiff,
 func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, policies *clusterPolicies, changes deployplan.Changes, newState, remoteState any, parentRenames map[string]*deployplan.ChangeDesc) error {
 	cfg := adapter.ResourceConfig()
 	generatedCfg := adapter.GeneratedResourceConfig()
+	postgresSpec := isPostgresSpec(newState)
 
 	var toDrop []string
 
@@ -783,6 +788,9 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 			!structdiff.IsEqual(ch.Old, ch.New) &&
 			!cfg.IsBackendDefault(path, ch.New) &&
 			!generatedCfg.IsBackendDefault(path, ch.New)
+		// Missing Postgres spec fields are unowned even when their effective value is false.
+		restoreFalse := postgresSpec && ch.New == false && ch.Remote == nil &&
+			!ignoreRemoteChanges(cfg, generatedCfg, path) && !isFieldMissingInRemote(adapter, path)
 
 		// Config never sets the internal ID; the framework records it from the remote state.
 		if adapter.IsInternalIDField(path) {
@@ -800,7 +808,7 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 		if structdiff.IsEqual(ch.Remote, ch.New) && !ignoreRemoteChanges(cfg, generatedCfg, path) && !isFieldMissingInRemote(adapter, path) {
 			ch.Action = deployplan.Skip
 			ch.Reason = deployplan.ReasonRemoteAlreadySet
-		} else if allEmptyChange(ch) && !recreateEmptyStructChange {
+		} else if allEmptyChange(ch) && !recreateEmptyStructChange && !restoreFalse {
 			ch.Action = deployplan.Skip
 			ch.Reason = deployplan.ReasonEmpty
 		} else if reason, ok := shouldSkip(cfg, path, ch); ok {
