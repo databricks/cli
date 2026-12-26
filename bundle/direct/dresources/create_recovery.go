@@ -279,15 +279,21 @@ func (e *recoveryError) Unwrap() error { return e.err }
 // not observed on a workspace); serving endpoints,
 // Unity Catalog volumes and registered models with 400 RESOURCE_ALREADY_EXISTS; database catalogs
 // and Unity Catalog catalogs with 400 CATALOG_ALREADY_EXISTS; Unity Catalog schemas with 400
-// SCHEMA_ALREADY_EXISTS (observed on AWS, 2026-11).
+// SCHEMA_ALREADY_EXISTS (observed on AWS, 2026-11); Unity Catalog external locations with 400
+// EXTERNAL_LOCATION_ALREADY_EXISTS (per the backend's handler, not observed on a workspace).
 func isAlreadyExists(err error) bool {
 	if errors.Is(err, apierr.ErrAlreadyExists) || errors.Is(err, apierr.ErrResourceAlreadyExists) {
 		return true
 	}
-	// Unity Catalog names the code after the object type: CATALOG_ALREADY_EXISTS,
-	// SCHEMA_ALREADY_EXISTS, EXTERNAL_LOCATION_ALREADY_EXISTS.
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
-	return ok && strings.HasSuffix(apiErr.ErrorCode, "_ALREADY_EXISTS")
+	if !ok {
+		return false
+	}
+	switch apiErr.ErrorCode {
+	case "CATALOG_ALREADY_EXISTS", "SCHEMA_ALREADY_EXISTS", "EXTERNAL_LOCATION_ALREADY_EXISTS":
+		return true
+	}
+	return false
 }
 
 // isAlreadyExistsOrBadRequest is isAlreadyExists for APIs that also answer a create of an existing
