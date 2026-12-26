@@ -30,6 +30,7 @@ import (
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/crashed_update"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/delete_idempotent"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/destroy_idempotent"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/drift"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/field_ops"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_create"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_recreate"
