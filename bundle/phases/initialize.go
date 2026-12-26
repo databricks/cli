@@ -35,7 +35,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Checks that none of resources.<type>.<key> is nil. Raises error otherwise.
 		validate.AllResourcesHaveValues(),
 		// No ${...} in the fields that configure authentication and in the bundle name.
-		rulesStep{"rules.Interpolation", rules.Interpolation},
+		bundle.RulesStep("rules.Interpolation", rules.Interpolation),
 		validate.ValidateEngine(),
 		validate.Scripts(),
 		mutator.ValidateSecretValueIsVariable(),
@@ -61,16 +61,9 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Initialize cache before any mutator that might need it
 		mutator.InitializeCache(),
 
-		// Reads (typed): b.Config.Workspace.CurrentUser (checks if it's already set)
-		// Reads (typed): b.Cache (uses cache for current user API call)
-		// Updates (typed): b.Config.Workspace.CurrentUser (sets user information from API)
-		// Updates (typed): b.Tagging (configures tagging object based on current cloud)
-		mutator.PopulateCurrentUser(),
-
-		// Updates (typed): b.WorktreeRoot (sets to SyncRoot if no git repo found, otherwise to git worktree root)
-		// Updates (typed): b.Config.Bundle.Git.{ActualBranch,Branch,Commit,OriginURL,BundleRootPath} (sets values based on git repository details)
-		// Loads git repository information and updates bundle configuration with git details
-		mutator.LoadGitDetails(),
+		// The rules of bundle/config/rules/git.go: bundle.git.* from the bundle's Git repository,
+		// b.InGitRepo and b.WorktreeRoot (the sync root outside a repository).
+		bundle.RulesStep("rules.Git", rules.Git),
 
 		// Reads (typed): b.Config.Workspace.SyncMode, b.Config.Presets.SourceLinkedDeployment, b.Config.Experimental.ImmutableFolder (warns about the deprecated settings)
 		// Updates (typed): b.Config.Workspace.SyncMode (in-place for development deployments in the Databricks Workspace, overwrite where in-place is unavailable)
@@ -80,10 +73,11 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 
 		// Reads (typed): b.Config.Bundle.{Name,Target}, b.Config.Workspace.CurrentUser, b.Config.Workspace.SyncMode and the deprecated sync mode settings
 		// Updates (typed): b.Config.Workspace.{SyncMode,RootPath,FilePath,ResourcePath,ArtifactPath,StatePath}, b.RootPathIsNameTargetScoped
-		// The rules of bundle/config/rules: the workspace root and the paths below it, with "~" expanded
-		// and the /Workspace prefix. They run before variable interpolation: references in the paths
+		// The rules of bundle/config/rules/workspace.go: the current user (read from the workspace
+		// unless set), b.Tagging, the workspace root and the paths below it, with "~" expanded and
+		// the /Workspace prefix. They run before variable interpolation: references in the paths
 		// are resolved later.
-		rulesStep{"rules.Workspace", rules.Workspace},
+		bundle.RulesStep("rules.Workspace", rules.Workspace),
 
 		// Reads (dynamic): * (strings) (searches for strings with workspace path variables prefixed with "/Workspace")
 		// Updates (dynamic): * (strings) (removes "/Workspace" prefix from workspace path variables)
@@ -209,7 +203,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 
 		// Reject the fields the CLI sets itself: dashboard and genie space etags, the deployment ids
 		// of jobs and pipelines, and job_runs.idempotency_token.
-		rulesStep{"rules.ManagedFields", rules.ManagedFields},
+		bundle.RulesStep("rules.ManagedFields", rules.ManagedFields),
 
 		// Reads (dynamic): resources.*.*
 		// Rejects resource keys containing "*"; they can't be referenced and --select treats "*" as a pattern.

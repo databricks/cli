@@ -78,12 +78,7 @@ func TestGenerateErrors(t *testing.T) {
 		{
 			name: "raw below a map",
 			src:  "//spec:check resources.jobs.*.name\n//spec:arg raw value@raw\nfunc f(raw string) diag.Diagnostics { return nil }\n",
-			err:  "@raw of resources.jobs.*.name: not supported below a map yet",
-		},
-		{
-			name: "default on a field that is not a string",
-			src:  "//spec:default bundle.deployment.fail_on_active_runs\nfunc f() bool { return true }\n",
-			err:  "cannot write bundle.deployment.fail_on_active_runs: a field that is not a string is not supported yet",
+			err:  "@raw of resources.jobs.*.name: not supported below a map or a list yet",
 		},
 		{
 			name: "cycle",

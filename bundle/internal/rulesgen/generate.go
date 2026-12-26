@@ -15,11 +15,17 @@ import (
 
 // binding is where the value of a parameter comes from.
 type binding struct {
-	ctx, key, path bool
-	let            string
-	field          *configField
-	stage          string
-	present        bool
+	ctx, key, path, location bool
+	// bundle is the *bundle.Bundle itself, for an effect; bundleField a field of it.
+	bundle      bool
+	bundleField string
+	let         string
+	// effect is the effect the parameter waits for; lazy passes its getter instead.
+	effect  string
+	lazy    bool
+	field   *configField
+	stage   string
+	present bool
 	// refText: @raw of a field that is not a string, read as text: the reference written there.
 	refText bool
 }
@@ -33,7 +39,7 @@ type node struct {
 	args   []binding
 }
 
-// group is the rules of one file, and the lets they use; it is one generated function.
+// group is the rules of one file, and the lets and effects they use; it is one generated function.
 type group struct {
 	name  string
 	nodes map[string]*node
@@ -43,10 +49,11 @@ type group struct {
 type generator struct {
 	schema  *schema
 	imports map[string]string
-	// lets are shared by the groups: each computes those its rules use.
-	lets     map[string]*rule
-	letOrder map[string]int
-	usedLets map[string]bool
+	// named holds the lets and effects by name; they are shared by the groups, and each computes
+	// those its rules use.
+	named      map[string]*rule
+	namedOrder map[string]int
+	used       map[string]bool
 }
 
 func generate(dir string) ([]byte, error) {
@@ -54,13 +61,13 @@ func generate(dir string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &generator{schema: newSchema(), imports: map[string]string{}, lets: map[string]*rule{}, letOrder: map[string]int{}, usedLets: map[string]bool{}}
+	g := &generator{schema: newSchema(), imports: map[string]string{}, named: map[string]*rule{}, namedOrder: map[string]int{}, used: map[string]bool{}}
 	var groups []*group
 	byName := map[string]*group{}
 	for i, r := range rules {
-		if r.kind == kindLet {
-			g.lets[r.fn] = r
-			g.letOrder[r.fn] = i * 1000
+		if r.kind == kindLet || r.kind == kindEffect {
+			g.named[r.fn] = r
+			g.namedOrder[r.fn] = i * 1000
 			continue
 		}
 		if byName[r.group] == nil {
@@ -72,7 +79,7 @@ func generate(dir string) ([]byte, error) {
 		if err := g.addNodes(gr, rules); err != nil {
 			return nil, err
 		}
-		// Binding a parameter to a let adds the let to the group, to be bound in turn.
+		// Binding a parameter to a let or an effect adds it to the group, to be bound in turn.
 		pending := slices.Collect(maps.Values(gr.nodes))
 		for len(pending) > 0 {
 			n := pending[len(pending)-1]
@@ -84,9 +91,9 @@ func generate(dir string) ([]byte, error) {
 			pending = append(pending, added...)
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(g.lets)) {
-		if !g.usedLets[name] {
-			return nil, g.lets[name].errorf("the let is not used by any rule")
+	for _, name := range slices.Sorted(maps.Keys(g.named)) {
+		if !g.used[name] {
+			return nil, g.named[name].errorf("no rule uses it")
 		}
 	}
 	if err := checkAcrossGroups(groups); err != nil {
@@ -127,7 +134,13 @@ func (g *generator) addNodes(gr *group, rules []*rule) error {
 			continue
 		}
 		switch r.kind {
-		case kindDefault, kindRewrite, kindCheck:
+		case kindCheck, kindDefault, kindRewrite, kindSet:
+			if len(r.targets) == 0 {
+				if err := gr.addNode(r, "check "+r.fn, nil, i*1000); err != nil {
+					return err
+				}
+				continue
+			}
 			for j, t := range r.targets {
 				f, ok := g.schema.byPath[t]
 				if !ok {
@@ -138,13 +151,12 @@ func (g *generator) addNodes(gr *group, rules []*rule) error {
 					id += " " + r.fn
 				} else if mapValueAbove(f) {
 					return r.errorf("cannot write %s: a map above it holds values, not pointers", t)
-				} else if f.typ.Kind() != reflect.String {
-					// The typed config keeps a reference written in such a field apart and holds
-					// zero, which a default would take for "not set".
-					return r.errorf("cannot write %s: a field that is not a string is not supported yet", t)
 				}
 				if err := gr.addNode(r, id, f, i*1000+j); err != nil {
 					return err
+				}
+				if r.kind == kindSet && (gr.nodes["default "+t] != nil || gr.nodes["rewrite "+t] != nil) {
+					return r.errorf("%s is set by the CLI: it has no default or rewrite", t)
 				}
 			}
 		case kindOutput:
@@ -163,7 +175,7 @@ func (g *generator) addNodes(gr *group, rules []*rule) error {
 // would change a copy.
 func mapValueAbove(f *configField) bool {
 	for _, st := range f.steps[:len(f.steps)-1] {
-		if st.field == "" && !st.ptr {
+		if st.field == "" && !st.list && !st.ptr {
 			return true
 		}
 	}
@@ -178,8 +190,12 @@ func (gr *group) addNode(r *rule, id string, target *configField, order int) err
 	return nil
 }
 
+func namedID(r *rule) string {
+	return r.kind + " " + r.fn
+}
+
 // bind finds the value of each parameter and records what the node waits for. It returns the
-// lets it added to the group.
+// lets and effects it added to the group.
 func (g *generator) bind(gr *group, n *node) ([]*node, error) {
 	r := n.rule
 	if r.kind == kindRewrite {
@@ -192,15 +208,19 @@ func (g *generator) bind(gr *group, n *node) ([]*node, error) {
 			return nil, r.errorf("%v", err)
 		}
 		n.args = append(n.args, b)
-		if b.let != "" {
-			id := "let " + b.let
+		if name := b.let + b.effect; name != "" {
+			nr := g.named[name]
+			if r.kind == kindLet && nr.kind == kindEffect {
+				return nil, r.errorf("a let cannot read the effect %s: make it an effect", name)
+			}
+			id := namedID(nr)
 			if gr.nodes[id] == nil {
-				if err := gr.addNode(g.lets[b.let], id, nil, g.letOrder[b.let]); err != nil {
+				if err := gr.addNode(nr, id, nil, g.namedOrder[name]); err != nil {
 					return nil, err
 				}
 				added = append(added, gr.nodes[id])
 			}
-			g.usedLets[b.let] = true
+			g.used[name] = true
 			gr.wait(n, id)
 		}
 		if b.field == nil {
@@ -211,7 +231,7 @@ func (g *generator) bind(gr *group, n *node) ([]*node, error) {
 		}
 		if b.stage == stageRaw {
 			if hasWildcard(b.field) {
-				return nil, r.errorf("@raw of %s: not supported below a map yet", b.field.path)
+				return nil, r.errorf("@raw of %s: not supported below a map or a list yet", b.field.path)
 			}
 			gr.raw[rawName(b)] = b
 		}
@@ -227,17 +247,22 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 	switch {
 	case p.name == "ctx":
 		return binding{ctx: true}, nil
+	case p.name == "b":
+		if r.kind != kindEffect {
+			return binding{}, errors.New("the bundle is only passed to an effect")
+		}
+		return binding{bundle: true}, nil
 	case p.name == "key":
 		if n.target == nil || !hasWildcard(n.target) {
-			return binding{}, errors.New("key is only defined below a map")
+			return binding{}, errors.New("key is only defined below a map or a list")
 		}
 		return binding{key: true}, nil
-	case p.name == "path":
+	case p.name == "path" || p.name == "location":
 		if n.target == nil {
-			return binding{}, errors.New("path is only defined for a rule on a field")
+			return binding{}, fmt.Errorf("%s is only defined for a rule on a field", p.name)
 		}
 		g.imports["github.com/databricks/cli/libs/structs/structpath"] = "structpath"
-		return binding{path: true}, nil
+		return binding{path: p.name == "path", location: p.name == "location"}, nil
 	case p.name == "value" || p.name == "valuePresent":
 		if r.kind != kindRewrite && r.kind != kindCheck {
 			return binding{}, fmt.Errorf("%s is only defined for a rewrite and a check", p.name)
@@ -247,11 +272,16 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 			b.stage = stageDefaulted
 		}
 		return b, nil
-	case g.lets[p.name] != nil:
+	case g.named[p.name] != nil && g.named[p.name].kind == kindLet:
 		return binding{let: p.name}, nil
+	case g.named[p.name] != nil:
+		return binding{effect: p.name, lazy: strings.HasPrefix(p.typ, "func(")}, nil
 	case r.args[p.name] != "":
 		target, stage, _ := strings.Cut(r.args[p.name], "@")
-		if rest, ok := strings.CutPrefix(target, "value"); ok && (rest == "" || rest[0] == '.') {
+		if field, ok := strings.CutPrefix(target, "b."); ok {
+			return binding{bundleField: field}, nil
+		}
+		if rest, ok := strings.CutPrefix(target, "value"); ok && (rest == "" || rest[0] == '.' || rest[0] == '[') {
 			if n.target == nil {
 				return binding{}, errors.New("value is only defined for a rule on a field")
 			}
@@ -286,14 +316,13 @@ func (g *generator) bindParam(n *node, p param) (binding, error) {
 }
 
 func hasWildcard(f *configField) bool {
-	return slices.Contains(f.segs, "*")
+	return slices.ContainsFunc(f.segs, isWildcard)
 }
 
-// sameElement reports whether every map key of f is one of target's: the rule reads f of the
-// element it runs on.
+// sameElement reports whether every map key and list index of f is one of target's: the rule
+// reads f of the element it runs on.
 func sameElement(f, target *configField) bool {
-	n := slices.Index(reverse(f.segs), "*")
-	n = len(f.segs) - n
+	n := len(f.segs) - slices.IndexFunc(reverse(f.segs), isWildcard)
 	return target != nil && len(target.segs) >= n && slices.Equal(f.segs[:n], target.segs[:n])
 }
 
@@ -320,17 +349,33 @@ func (gr *group) order(n *node, f *configField, stage string) error {
 			rw.deps[n.id] = true
 		}
 	case stageFinal:
-		for _, id := range []string{"rewrite " + f.path, "default " + f.path} {
+		for _, id := range []string{"rewrite " + f.path, "default " + f.path, "set " + f.path} {
 			if gr.nodes[id] == n {
 				return fmt.Errorf("reads its own field %s; use value", f.path)
 			}
-			if gr.nodes[id] != nil {
+		}
+		// The final value waits for every rule that writes the field, a field above it (a block
+		// written whole) or a field below it.
+		for id, w := range gr.nodes {
+			if w != n && writes(w) && overlaps(w.target.path, f.path) {
 				gr.wait(n, id)
-				break
 			}
 		}
 	}
 	return nil
+}
+
+func writes(n *node) bool {
+	return n.target != nil && (n.rule.kind == kindDefault || n.rule.kind == kindRewrite || n.rule.kind == kindSet)
+}
+
+// overlaps reports whether one path is the other or below it.
+func overlaps(a, b string) bool {
+	return atOrBelow(a, b) || atOrBelow(b, a)
+}
+
+func atOrBelow(x, y string) bool {
+	return strings.HasPrefix(x, y) && (len(x) == len(y) || x[len(y)] == '.' || x[len(y)] == '[')
 }
 
 func (gr *group) wait(n *node, id string) {
@@ -342,19 +387,18 @@ func (gr *group) wait(n *node, id string) {
 // checkAcrossGroups rejects a rule that reads a field a rule of another group writes: the
 // order of the groups is the order of initialize, which the generator does not know.
 func checkAcrossGroups(groups []*group) error {
-	writer := map[string]string{}
-	for _, gr := range groups {
-		for _, n := range gr.nodes {
-			if n.rule.kind == kindDefault || n.rule.kind == kindRewrite {
-				writer[n.target.path] = gr.name
-			}
-		}
-	}
 	for _, gr := range groups {
 		for _, n := range gr.nodes {
 			for _, b := range n.args {
-				if b.field != nil && writer[b.field.path] != "" && writer[b.field.path] != gr.name && b.stage != stageRaw {
-					return n.rule.errorf("reads %s, which the rules of %s.go write", b.field.path, writer[b.field.path])
+				if b.field == nil || b.stage == stageRaw {
+					continue
+				}
+				for _, other := range groups {
+					for _, w := range other.nodes {
+						if other != gr && writes(w) && overlaps(w.target.path, b.field.path) {
+							return n.rule.errorf("reads %s, which the rules of %s.go write", b.field.path, other.name)
+						}
+					}
 				}
 			}
 		}
@@ -396,9 +440,9 @@ func (gr *group) sort() ([]*node, error) {
 	return out, nil
 }
 
-// loop is a loop over the entries of a map on the way to a rule's field.
+// loop is a loop over the entries of a map or a list on the way to a rule's field.
 type loop struct {
-	segs int // segments of the path up to and including the "*" of this map
+	segs int // segments of the path up to and including the wildcard of this loop
 	key  string
 	elem string
 }
@@ -410,9 +454,8 @@ func groupFunc(name string) string {
 func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 	fn := groupFunc(gr.name)
 	var body bytes.Buffer
-	usesRoot := false
+	usesRoot, usesEffects := len(gr.raw) > 0, false
 	for _, name := range slices.Sorted(maps.Keys(gr.raw)) {
-		usesRoot = true
 		g.emitRaw(&body, gr.raw[name])
 	}
 	for i, n := range order {
@@ -422,13 +465,17 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 		} else {
 			line(&body, "// %s", n.id)
 		}
-		if n.rule.kind == kindLet {
+		usesRoot = usesRoot || n.target != nil || slices.ContainsFunc(n.args, func(b binding) bool { return b.field != nil })
+		switch n.rule.kind {
+		case kindLet:
 			g.emitLet(&body, n)
-			usesRoot = usesRoot || len(n.args) > 0
 			continue
-		}
-		if n.target != nil || len(n.args) > 0 {
-			usesRoot = true
+		case kindEffect:
+			usesEffects = true
+			if err := g.emitEffect(&body, gr, n); err != nil {
+				return err
+			}
+			continue
 		}
 		// An error of a check ends the run after the last of its fields, as an error of a
 		// mutator ends the run after all it reports. After the last rule the run ends anyway.
@@ -440,6 +487,9 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 	line(w, "\n// %s applies the rules of %s.go, each after the values it reads.\nfunc %s(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {\nvar diags diag.Diagnostics", fn, gr.name, fn)
 	if usesRoot {
 		line(w, "r := &b.Config")
+	}
+	if usesEffects {
+		line(w, "var effs effects\ndefer effs.wait()")
 	}
 	w.Write(body.Bytes())
 	line(w, "return diags\n}")
@@ -462,10 +512,10 @@ func (g *generator) emitRaw(w *bytes.Buffer, b binding) {
 }
 
 func (g *generator) emitLet(w *bytes.Buffer, n *node) {
-	args, prelude := g.args(n, nil)
-	w.WriteString(prelude)
-	name := letVar(n.rule.fn)
-	call := fmt.Sprintf("%s(%s)", n.rule.fn, strings.Join(args, ", "))
+	a := g.args(n, nil)
+	w.WriteString(a.prelude)
+	name := namedVar(n.rule)
+	call := fmt.Sprintf("%s(%s)", n.rule.fn, strings.Join(a.exprs, ", "))
 	if n.rule.second == "diag.Diagnostics" {
 		line(w, "%s, d := %s\ndiags = diags.Extend(d)\nif d.HasError() {\nreturn diags\n}", name, call)
 	} else {
@@ -473,12 +523,80 @@ func (g *generator) emitLet(w *bytes.Buffer, n *node) {
 	}
 }
 
-func letVar(fn string) string {
-	return "let" + strings.ToUpper(fn[:1]) + fn[1:]
+func namedVar(r *rule) string {
+	prefix := "let"
+	if r.kind == kindEffect {
+		prefix = "eff"
+	}
+	return prefix + strings.ToUpper(r.fn[:1]) + r.fn[1:]
 }
 
-// emitNode writes a rule on a field: a loop over every map entry on the way, and the call where
-// the field's parents exist.
+// emitEffect declares an effect where its arguments are final. Nothing runs yet: a rule that
+// needs it starts it. It starts here already when a rule that is sure to run needs it, so that
+// the I/O overlaps with the rules in between.
+func (g *generator) emitEffect(w *bytes.Buffer, gr *group, n *node) error {
+	r := n.rule
+	if len(n.args) == 0 || len(n.args) > 3 {
+		return r.errorf("an effect takes one to three arguments")
+	}
+	a := g.args(n, nil)
+	w.WriteString(a.prelude)
+	sources := make([]string, len(n.args))
+	for i, b := range n.args {
+		if b.effect != "" {
+			sources[i] = namedVar(g.named[b.effect])
+		} else {
+			sources[i] = "val(" + a.exprs[i] + ")"
+		}
+	}
+	name := namedVar(r)
+	line(w, "%s := effect%d(&effs, %t, %s, %s)", name, len(n.args), r.sync, r.fn, strings.Join(sources, ", "))
+	var conds []string
+	for _, c := range slices.Sorted(maps.Keys(gr.nodes)) {
+		if cond, ok := g.sureToRun(gr.nodes[c], r.fn); ok {
+			conds = append(conds, cond)
+		}
+	}
+	switch {
+	case slices.Contains(conds, "true"):
+		line(w, "%s.start()", name)
+	case len(conds) > 0:
+		line(w, "if %s {\n%s.start()\n}", strings.Join(conds, " || "), name)
+	}
+	return nil
+}
+
+// sureToRun returns the condition under which rule node c, which waits for the effect, will run,
+// when the condition can be known where the effect is declared: c is not below a map or a list,
+// and nothing before it changes what its guard reads.
+func (g *generator) sureToRun(c *node, effect string) (string, bool) {
+	eager := slices.ContainsFunc(c.args, func(b binding) bool { return b.effect == effect && !b.lazy })
+	if !eager || (c.target != nil && hasWildcard(c.target)) {
+		return "", false
+	}
+	var conds []string
+	if c.target != nil {
+		expr, nils := g.access(c.target, nil)
+		conds = append(conds, nils...)
+		switch {
+		case c.rule.kind == kindDefault:
+			conds = append(conds, expr+" == "+g.zero(c.target.typ))
+		case c.rule.kind == kindRewrite && !c.rule.has("valuePresent"):
+			return "", false
+		case c.rule.kind == kindCheck, c.rule.kind == kindSet, c.rule.kind == kindRewrite:
+		}
+	}
+	if c.rule.kind == kindEffect {
+		return "", false
+	}
+	if len(conds) == 0 {
+		return "true", true
+	}
+	return "(" + strings.Join(conds, " && ") + ")", true
+}
+
+// emitNode writes a rule on a field: a loop over every entry of a map or a list on the way, and
+// the call where the field's parents exist.
 func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 	r := n.rule
 	// The loops and the tests of the parents go to head; a block of its own is only needed to
@@ -504,9 +622,16 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 			}
 			k := len(loops)
 			key, elem := "k"+strconv.Itoa(k), "e"+strconv.Itoa(k)
-			g.imports["slices"] = "slices"
-			g.imports["maps"] = "maps"
-			line(&head, "for _, %s := range slices.Sorted(maps.Keys(%s)) {\n%s := %s[%s]", key, cur, elem, cur, key)
+			switch {
+			case st.list && st.ptr:
+				line(&head, "for %s := range %s {\n%s := %s[%s]", key, cur, elem, cur, key)
+			case st.list:
+				line(&head, "for %s := range %s {\n%s := &%s[%s]", key, cur, elem, cur, key)
+			default:
+				g.imports["slices"] = "slices"
+				g.imports["maps"] = "maps"
+				line(&head, "for _, %s := range slices.Sorted(maps.Keys(%s)) {\n%s := %s[%s]", key, cur, elem, cur, key)
+			}
 			closing++
 			if st.ptr {
 				line(&head, "if %s == nil {\ncontinue\n}", elem)
@@ -519,15 +644,17 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 			closing++
 		}
 	}
-	args, prelude := g.args(n, loops)
-	unguardedDiags := r.kind == kindRewrite && r.has("valuePresent") && r.second == "diag.Diagnostics"
-	if closing == 0 && (prelude != "" || unguardedDiags) {
+	a := g.args(n, loops)
+	unguardedDiags := (r.kind == kindSet || r.kind == kindRewrite && r.has("valuePresent")) && r.second == "diag.Diagnostics"
+	// A default and a guarded rewrite wait for their effects inside their own if.
+	effectsInIf := r.kind == kindDefault || r.kind == kindRewrite && !r.has("valuePresent")
+	if closing == 0 && (a.prelude != "" || a.effects != "" && !effectsInIf || unguardedDiags) {
 		line(w, "{")
 		closing++
 	}
 	w.Write(head.Bytes())
-	w.WriteString(prelude)
-	call := fmt.Sprintf("%s(%s)", r.fn, strings.Join(args, ", "))
+	w.WriteString(a.prelude)
+	call := fmt.Sprintf("%s(%s)", r.fn, strings.Join(a.exprs, ", "))
 	var target string
 	if n.target != nil {
 		target, _ = g.access(n.target, loops)
@@ -535,21 +662,37 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 	switch r.kind {
 	case kindDefault:
 		line(w, "if %s == %s {", target, g.zero(n.target.typ))
+		w.WriteString(a.effects)
 		g.assign(w, target, call, r.second, n.target.typ)
 		line(w, "}")
+	case kindSet:
+		w.WriteString(a.effects)
+		g.assign(w, target, call, r.second, n.target.typ)
 	case kindRewrite:
 		if r.has("valuePresent") {
+			w.WriteString(a.effects)
 			g.assign(w, target, call, r.second, n.target.typ)
 		} else {
 			line(w, "if %s != %s {", target, g.zero(n.target.typ))
+			w.WriteString(a.effects)
 			g.assign(w, target, call, r.second, n.target.typ)
 			line(w, "}")
 		}
 	case kindCheck:
-		g.imports["github.com/databricks/cli/libs/structs/structpath"] = "structpath"
-		line(w, "if d := %s; len(d) > 0 {\ndiags = diags.Extend(placeAt(r, %s, d))\n}", call, g.pathExpr(n.target, loops))
+		w.WriteString(a.effects)
+		if n.target == nil {
+			line(w, "diags = diags.Extend(%s)", call)
+		} else {
+			g.imports["github.com/databricks/cli/libs/structs/structpath"] = "structpath"
+			line(w, "if d := %s; len(d) > 0 {\ndiags = diags.Extend(placeAt(r, %s, d))\n}", call, g.pathExpr(n.target, loops))
+		}
 	case kindOutput:
-		line(w, "b.%s = %s", r.output, call)
+		w.WriteString(a.effects)
+		if r.second == "bool" {
+			line(w, "if v, ok := %s; ok {\nb.%s = v\n}", call, r.output)
+		} else {
+			line(w, "b.%s = %s", r.output, call)
+		}
 	}
 	w.WriteString(strings.Repeat("}\n", closing))
 	if r.kind == kindCheck && lastOfRule {
@@ -558,34 +701,55 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 	return nil
 }
 
-// args returns the argument expressions of n's call in the loops, and the statements that
-// compute those that are below a pointer.
-func (g *generator) args(n *node, loops []loop) ([]string, string) {
-	// A let's temporaries are named after the let: the lets share one scope.
+// callArgs are the argument expressions of a call, the statements that compute those below a
+// pointer, and the statements that start and wait for its effects: those go inside the rule's
+// guard, so that an effect runs only for a rule that runs.
+type callArgs struct {
+	exprs   []string
+	prelude string
+	effects string
+}
+
+func (g *generator) args(n *node, loops []loop) callArgs {
+	// A let's and an effect's temporaries are named after it: they share one scope.
 	prefix := "arg"
-	if n.rule.kind == kindLet {
+	if n.rule.kind == kindLet || n.rule.kind == kindEffect {
 		prefix = n.rule.fn
 	}
-	var prelude bytes.Buffer
+	var prelude, starts, gets bytes.Buffer
 	out := make([]string, len(n.args))
 	for i, b := range n.args {
+		name := n.rule.params[i].name
+		temp := prefix + strings.ToUpper(name[:1]) + name[1:]
 		switch {
 		case b.ctx:
 			out[i] = "ctx"
+		case b.bundle:
+			out[i] = "b"
+		case b.bundleField != "":
+			out[i] = "b." + b.bundleField
 		case b.key:
 			out[i] = loops[len(loops)-1].key
 		case b.path:
 			out[i] = g.pathExpr(n.target, loops)
+		case b.location:
+			out[i] = "r.GetLocationOf(" + g.pathExpr(n.target, loops) + ")"
 		case b.let != "":
-			out[i] = letVar(b.let)
+			out[i] = namedVar(g.named[b.let])
+		case b.effect != "" && (b.lazy || n.rule.kind == kindEffect):
+			out[i] = namedVar(g.named[b.effect]) + ".get"
+		case b.effect != "":
+			eff := namedVar(g.named[b.effect])
+			line(&starts, "%s.start()", eff)
+			line(&gets, "%s, err := %s.get()\nif err != nil {\ndiags = diags.Extend(diag.FromErr(err))\nreturn diags\n}", temp, eff)
+			out[i] = temp
 		case b.stage == stageRaw:
 			out[i] = rawName(b)
 		default:
 			expr, nils := g.access(b.field, loops)
 			if len(nils) > 0 {
-				v := prefix + strings.ToUpper(n.rule.params[i].name[:1]) + n.rule.params[i].name[1:]
-				line(&prelude, "var %s %s\nif %s {\n%s = %s\n}", v, g.typeSrc(b.field.typ), strings.Join(nils, " && "), v, expr)
-				expr = v
+				line(&prelude, "var %s %s\nif %s {\n%s = %s\n}", temp, g.typeSrc(b.field.typ), strings.Join(nils, " && "), temp, expr)
+				expr = temp
 			}
 			out[i] = expr
 		}
@@ -593,7 +757,8 @@ func (g *generator) args(n *node, loops []loop) ([]string, string) {
 			out[i] += " != " + g.zero(b.field.typ)
 		}
 	}
-	return out, prelude.String()
+	// All effects of the call start before the first wait, so that they run at the same time.
+	return callArgs{exprs: out, prelude: prelude.String(), effects: starts.String() + gets.String()}
 }
 
 // access is the expression of f from the innermost loop that holds it, and the pointers on the
@@ -617,13 +782,13 @@ func (g *generator) access(f *configField, loops []loop) (string, []string) {
 	return cur, nils
 }
 
-// pathExpr builds the path of f at the current map keys.
+// pathExpr builds the path of f at the current map keys and list indexes.
 func (g *generator) pathExpr(f *configField, loops []loop) string {
 	g.imports["github.com/databricks/cli/libs/structs/structpath"] = "structpath"
 	var parts []string
 	k := 0
 	for _, s := range f.segs {
-		if s == "*" {
+		if isWildcard(s) {
 			parts = append(parts, loops[k].key)
 			k++
 		} else {

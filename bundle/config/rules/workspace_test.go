@@ -123,8 +123,9 @@ func TestDefaultPathsUnderWorkspaceFolder(t *testing.T) {
 }
 
 func TestWorkspaceRootWithoutCurrentUser(t *testing.T) {
+	// A current user written without a name is not read again, and has no home folder.
 	b := newBundle(config.Workspace{RootPath: "~/foo"})
-	b.Config.Workspace.CurrentUser = nil
+	b.Config.Workspace.CurrentUser = &config.User{User: &iam.User{}}
 	diags := rules.Workspace(t.Context(), b)
 	require.ErrorContains(t, diags.Error(), "unable to expand workspace root: current user not set")
 }

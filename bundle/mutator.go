@@ -104,6 +104,24 @@ func (m funcMutator) Apply(ctx context.Context, b *Bundle) diag.Diagnostics {
 	return nil
 }
 
+// RulesStep puts a generated function of bundle/config/rules in a sequence of mutators.
+func RulesStep(name string, apply func(context.Context, *Bundle) diag.Diagnostics) Mutator {
+	return rulesStep{name: name, apply: apply}
+}
+
+type rulesStep struct {
+	name  string
+	apply func(context.Context, *Bundle) diag.Diagnostics
+}
+
+func (s rulesStep) Name() string {
+	return s.name
+}
+
+func (s rulesStep) Apply(ctx context.Context, b *Bundle) diag.Diagnostics {
+	return s.apply(ctx, b)
+}
+
 // ApplyFuncContext applies an inline-specified function mutator.
 func ApplyFuncContext(ctx context.Context, b *Bundle, fn func(context.Context, *Bundle)) {
 	ApplyContext(ctx, b, funcMutator{fn})
