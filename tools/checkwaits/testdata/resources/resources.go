@@ -3,8 +3,11 @@ package resources
 
 import (
 	"context"
+	"time"
 
 	databricks "github.com/databricks/cli/tools/checkwaits/testdata/databricks-sdk-go"
+	"github.com/databricks/cli/tools/checkwaits/testdata/databricks-sdk-go/retries"
+	"github.com/databricks/cli/tools/checkwaits/testdata/databricks-sdk-go/service/compute"
 )
 
 func Progress(ctx context.Context, id string, state any, step string) {}
@@ -13,17 +16,27 @@ func Pending(ctx context.Context) {}
 
 type State struct{ Name string }
 
-// Good waits after Progress, does more work after the wait, and reports the rest as pending.
-type Good struct{ w *databricks.WorkspaceClient }
+// Good waits after Progress, does more work after the wait, and reports the rest as pending. A poll
+// that writes is a retried write, and a recovery read counts as the write it recovers.
+type Good struct {
+	w *databricks.WorkspaceClient
+	c *compute.ClustersAPI
+}
 
 func (r *Good) DoCreate(ctx context.Context, config *State) (string, *State, error) {
 	databricks.Create(r.w)
 	Progress(ctx, "id", config, "waiting")
 	databricks.WaitReady()
-	databricks.Create(r.w)
+	_, _ = retries.Poll[State](ctx, time.Minute, func() (*State, *retries.Err) {
+		_, _ = r.c.Create()
+		return nil, retries.Continues("retrying")
+	})
+	r.recoverCreate()
 	Pending(ctx)
 	return "id", nil, nil
 }
+
+func (r *Good) recoverCreate() { _ = r.c.Get() }
 
 func (r *Good) DoRead(ctx context.Context, id string) (*State, error) { return nil, nil }
 
@@ -41,7 +54,6 @@ func (r *EndsWithWait) DoCreate(ctx context.Context, config *State) (string, *St
 
 func (r *EndsWithWait) waitHelper(ctx context.Context) {
 	func() { databricks.WaitReady() }()
-	databricks.WaitReady()
 }
 
 func (r *EndsWithWait) DoUpdate(ctx context.Context, id string, config *State) (*State, error) {
@@ -81,4 +93,39 @@ type Allowed struct{}
 func (r *Allowed) DoCreate(ctx context.Context, config *State) (string, *State, error) {
 	databricks.WaitReady()
 	return "id", nil, nil
+}
+
+// SDKWaits waits through SDK waiters and polls.
+type SDKWaits struct {
+	c *compute.ClustersAPI
+	l *compute.LibrariesAPI
+}
+
+// DoCreate passes the waiter's method to a helper, which waits before any Progress call.
+func (r *SDKWaits) DoCreate(ctx context.Context, config *State) (string, *State, error) {
+	waiter, _ := r.c.Create()
+	r.run(waiter.GetWithTimeout)
+	return "id", nil, nil
+}
+
+func (r *SDKWaits) run(wait func(time.Duration) error) { _ = wait(time.Minute) }
+
+// DoUpdate ends with a poll of a status read.
+func (r *SDKWaits) DoUpdate(ctx context.Context, id string, config *State) (*State, error) {
+	_ = r.c.WaitGetClusterRunning()
+	_, err := retries.Poll[State](ctx, time.Minute, func() (*State, *retries.Err) {
+		_ = r.l.ClusterStatusByClusterId()
+		return nil, retries.Continues("installing")
+	})
+	return nil, err
+}
+
+// SDKRead ends with an SDK read.
+type SDKRead struct{ c *compute.ClustersAPI }
+
+func (r *SDKRead) DoCreate(ctx context.Context, config *State) (string, *State, error) {
+	_, _ = r.c.Create()
+	Progress(ctx, "id", config, "waiting")
+	_ = r.c.WaitGetClusterRunning()
+	return "id", nil, r.c.Get()
 }

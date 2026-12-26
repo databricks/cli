@@ -11,9 +11,9 @@
 //
 // Waits are SDK waiters (WaitGet*, *AndWait, a waiter's Get and GetWithTimeout), retries.Poll and
 // Retrier.Run with a poll that continues without writing, and functions named Wait*. Reads are SDK
-// Get*, List* and Read* calls and DoRead. A call to a function of the package counts as what that
-// function does, and the reads in create and etag recovery (recover*) decide whether a failed write
-// landed, so they count as the write. Only the last statement of each branch counts as the end: a
+// Get*, List*, Read* and ClusterStatus* calls and DoRead. A call to a function of the package counts
+// as what that function and the functions passed to it do, and the reads in create and etag recovery
+// (recover*) decide whether a failed write landed, so they count as the write. Only the last statement of each branch counts as the end: a
 // wait that ends the method on some paths only is not found.
 //
 // Usage, from the repository root: go run -modfile=tools/go.mod ./tools/checkwaits [package]
@@ -32,6 +32,9 @@ import (
 
 const defaultPackage = "./bundle/direct/dresources"
 
+// sdkModule ends the SDK's import paths. Matching the end lets the tests use a stand-in SDK.
+const sdkModule = "/databricks-sdk-go"
+
 // allowed lists the findings in defaultPackage that are known and not fixed yet, as
 // "<type>.<method>: <rule>", with why. An entry that no longer matches a finding is reported too,
 // so the list only shrinks.
@@ -47,6 +50,7 @@ var allowed = map[string]string{
 	"ResourcePostgresBranch.DoUpdate: ends with a wait":                "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresCatalog.DoCreate: ends with a wait":               "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresDataApi.DoCreate: ends with a wait":               "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
+	"ResourcePostgresDataApi.DoCreate: waits before Progress":          "a deploy killed during the create operation leaves the Data API enabled but untracked, so the next create gets ALREADY_EXISTS; needs a Progress call before the wait",
 	"ResourcePostgresDataApi.DoUpdate: ends with a wait":               "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresDatabase.DoCreate: ends with a wait":              "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
 	"ResourcePostgresDatabase.DoUpdate: ends with a wait":              "waits for the Lakebase operation; moving it to Pending needs a Status that can follow the operation",
@@ -147,8 +151,13 @@ func check(dir, pattern string, allow map[string]string) ([]string, error) {
 		seqMemo:  map[*ast.FuncDecl][]op{},
 		visiting: map[*ast.FuncDecl]bool{},
 	}
-	c.progress, _ = pkg.Types.Scope().Lookup("Progress").(*types.Func)
-	c.pending, _ = pkg.Types.Scope().Lookup("Pending").(*types.Func)
+	for name, dst := range map[string]**types.Func{"Progress": &c.progress, "Pending": &c.pending} {
+		fn, ok := pkg.Types.Scope().Lookup(name).(*types.Func)
+		if !ok {
+			return nil, fmt.Errorf("%s: no %s function", pattern, name)
+		}
+		*dst = fn
+	}
 	for _, file := range pkg.Syntax {
 		for _, decl := range file.Decls {
 			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Body != nil {
@@ -208,9 +217,6 @@ func check(dir, pattern string, allow map[string]string) ([]string, error) {
 
 // checkPending reports a Pending call in a method of a type without a Status method.
 func (c *checker) checkPending(fn *ast.FuncDecl, report func(ast.Node, string, string, ...any)) {
-	if c.pending == nil {
-		return
-	}
 	ast.Inspect(fn.Body, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
 		if !ok || calledFunc(c.pkg.TypesInfo, call) != c.pending {
@@ -326,6 +332,9 @@ func (c *checker) callLast(call *ast.CallExpr) []op {
 	if k != none {
 		return []op{{kind: k, name: name}}
 	}
+	if lit, ok := call.Fun.(*ast.FuncLit); ok {
+		return c.lastOps(lit.Body.List)
+	}
 	if decl := c.localDecl(call); decl != nil {
 		if ops := c.declLast(decl); len(ops) > 0 {
 			return ops
@@ -376,18 +385,20 @@ func (c *checker) seq(decl *ast.FuncDecl) []op {
 	var ops []op
 	for _, call := range callsInOrder(decl.Body, true) {
 		k, name := c.classify(call)
-		switch {
-		case k != none:
+		if k != none {
 			ops = append(ops, op{kind: k, name: name, at: call})
-		case c.localDecl(call) != nil:
-			ops = append(ops, at(c.seq(c.localDecl(call)), call)...)
-		default:
-			for _, arg := range call.Args {
-				if d := c.funcValueDecl(arg); d != nil {
-					ops = append(ops, at(c.seq(d), call)...)
-				} else if k, name := c.classifyFunc(c.funcValue(arg), nil); k != none {
-					ops = append(ops, op{kind: k, name: name, at: call})
-				}
+			continue
+		}
+		if d := c.localDecl(call); d != nil {
+			ops = append(ops, at(c.seq(d), call)...)
+		}
+		// The function values a call is passed run during it, as with retry.With, WaitCapped and the
+		// package's own helpers.
+		for _, arg := range call.Args {
+			if d := c.funcValueDecl(arg); d != nil {
+				ops = append(ops, at(c.seq(d), call)...)
+			} else if k, name := c.classifyFunc(c.funcValue(arg), nil); k != none {
+				ops = append(ops, op{kind: k, name: name, at: call})
 			}
 		}
 	}
@@ -431,7 +442,7 @@ func (c *checker) classifyFunc(fn *types.Func, call *ast.CallExpr) (kind, string
 	path := fn.Pkg().Path()
 	recv := recvName(fn)
 	switch {
-	case path == "github.com/databricks/databricks-sdk-go/retries" && (fn.Name() == "Poll" || fn.Name() == "Run"):
+	case strings.HasSuffix(path, sdkModule+"/retries") && (fn.Name() == "Poll" || fn.Name() == "Run"):
 		if call == nil {
 			return none, ""
 		}
@@ -439,13 +450,13 @@ func (c *checker) classifyFunc(fn *types.Func, call *ast.CallExpr) (kind, string
 			return wait, name
 		}
 		return none, ""
-	case strings.HasPrefix(path, "github.com/databricks/databricks-sdk-go/service/"):
+	case strings.Contains(path, sdkModule+"/service/"):
 		switch {
 		case strings.HasPrefix(recv, "Wait") && (fn.Name() == "Get" || fn.Name() == "GetWithTimeout"):
 			return wait, name
 		case fn.Name() == "Wait" || strings.HasPrefix(fn.Name(), "WaitGet") || strings.HasSuffix(fn.Name(), "AndWait"):
 			return wait, name
-		case strings.HasPrefix(fn.Name(), "Get") || strings.HasPrefix(fn.Name(), "List") || strings.HasPrefix(fn.Name(), "Read"):
+		case strings.HasPrefix(fn.Name(), "Get") || strings.HasPrefix(fn.Name(), "List") || strings.HasPrefix(fn.Name(), "Read") || strings.HasPrefix(fn.Name(), "ClusterStatus"):
 			return read, name
 		case recv != "":
 			return write, name
@@ -464,7 +475,7 @@ func (c *checker) polls(lit *ast.FuncLit) bool {
 	continues := false
 	for _, call := range callsInOrder(lit.Body, true) {
 		fn := calledFunc(c.pkg.TypesInfo, call)
-		if fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "github.com/databricks/databricks-sdk-go/retries" && fn.Name() == "Continues" {
+		if fn != nil && fn.Pkg() != nil && strings.HasSuffix(fn.Pkg().Path(), sdkModule+"/retries") && fn.Name() == "Continues" {
 			continues = true
 		}
 		if k, _ := c.classify(call); k == write {
@@ -546,7 +557,7 @@ func lastFuncLit(call *ast.CallExpr) *ast.FuncLit {
 
 func takesWorkspaceClient(fn *types.Func) bool {
 	for param := range fn.Signature().Params().Variables() {
-		if strings.HasSuffix(param.Type().String(), "databricks-sdk-go.WorkspaceClient") {
+		if strings.HasSuffix(param.Type().String(), sdkModule+".WorkspaceClient") {
 			return true
 		}
 	}
