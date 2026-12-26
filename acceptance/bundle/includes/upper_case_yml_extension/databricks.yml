@@ -3,6 +3,7 @@ bundle:
 
 include:
   - resources.YML
+  - pair.Job.YML
 
 resources:
   jobs:

@@ -20,7 +20,7 @@ func validateFileFormat(configRoot dyn.Value, filePath string) diag.Diagnostics 
 
 		for _, yamlExt := range []string{"yml", "yaml"} {
 			ext := fmt.Sprintf(".%s.%s", singularName, yamlExt)
-			if strings.HasSuffix(filePath, ext) {
+			if strings.HasSuffix(strings.ToLower(filePath), ext) {
 				return validateSingleResourceDefined(configRoot, ext, singularName)
 			}
 		}
