@@ -574,7 +574,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// The opt-out settles the version, as it does on any run.
 			name:        "no",
 			input:       "n\n",
-			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, OptedOut: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   autoinstall.State{LastVersion: "1.30.0", OptedOut: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeSkippedOptOut},
 		},
 		{

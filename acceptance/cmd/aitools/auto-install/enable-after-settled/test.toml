@@ -1,0 +1,7 @@
+Ignore = [
+    "ci-home",
+    "env-home",
+    "disable-home",
+    "ci-between-home",
+    "env-between-home",
+]

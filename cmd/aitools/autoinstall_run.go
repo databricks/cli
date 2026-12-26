@@ -689,10 +689,18 @@ type autoInstallRun struct {
 	fromRelease, toRelease, latestRelease string
 }
 
-// settle records the version as done and reports outcome.
+// settle records the version as done and reports outcome. A skip for CI or an
+// opt-out starts no cooldown (see autoinstall.RecordSkipped).
 func (r autoInstallRun) settle(ctx context.Context, outcome protos.AitoolsAutoInstallOutcome) {
 	log.Debugf(ctx, "auto-install: %s", strings.ToLower(string(outcome)))
-	if err := autoinstall.Record(ctx, r.version, 0, r.id, r.now); err != nil {
+	var err error
+	switch outcome {
+	case protos.AitoolsAutoInstallOutcomeSkippedCI, protos.AitoolsAutoInstallOutcomeSkippedOptOut:
+		err = autoinstall.RecordSkipped(ctx, r.version, r.id)
+	default:
+		err = autoinstall.Record(ctx, r.version, 0, r.id, r.now)
+	}
+	if err != nil {
 		log.Debugf(ctx, "auto-install: could not save the state: %v", err)
 	}
 	r.report(ctx, outcome, protos.AitoolsErrorCategoryUnspecified)

@@ -159,16 +159,18 @@ func TestConsent(t *testing.T) {
 
 func TestSetConsentKeepsOtherFields(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
-	require.NoError(t, save(ctx, State{LastVersion: "1.2.3", Attempts: 2}))
+	require.NoError(t, save(ctx, State{ID: "machine", LastVersion: "1.2.3", Attempts: 2}))
 
 	for _, step := range []struct {
 		consent      Consent
 		wantPrevious Consent
 		want         State
 	}{
-		{ConsentOptedOut, ConsentUnknown, State{LastVersion: "1.2.3", Attempts: 2, OptedOut: true}},
-		{ConsentGiven, ConsentOptedOut, State{LastVersion: "1.2.3", Attempts: 2, Consented: true}},
-		{ConsentOptedOut, ConsentGiven, State{LastVersion: "1.2.3", Attempts: 2, OptedOut: true}},
+		{ConsentOptedOut, ConsentUnknown, State{ID: "machine", LastVersion: "1.2.3", Attempts: 2, OptedOut: true}},
+		// A new consent also forgets the last run (see
+		// TestSetConsentGivenStartsANewCycle).
+		{ConsentGiven, ConsentOptedOut, State{ID: "machine", Consented: true}},
+		{ConsentOptedOut, ConsentGiven, State{ID: "machine", OptedOut: true}},
 	} {
 		previous, err := SetConsent(ctx, step.consent)
 		require.NoError(t, err)
@@ -176,6 +178,68 @@ func TestSetConsentKeepsOtherFields(t *testing.T) {
 		s, err := Load(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, step.want, s)
+	}
+}
+
+// TestSetConsentGivenStartsANewCycle checks that a consent stored after a run
+// settled the version (in CI, under an opt-out, or before anyone answered)
+// lets the next run of that version install, and that an enable that changes
+// nothing keeps the cycle.
+func TestSetConsentGivenStartsANewCycle(t *testing.T) {
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	kept := State{ID: "machine", ConsentAsked: true, Installing: true, PluginAgents: []string{"claude-code"}, InstallStateDigest: "digest"}
+	with := func(change func(*State)) State {
+		s := kept
+		change(&s)
+		return s
+	}
+	for _, tc := range []struct {
+		name       string
+		state      State
+		want       State
+		wantReason Reason
+	}{
+		{
+			name:       "settled before anyone answered",
+			state:      with(func(s *State) { s.LastVersion = "1.30.0"; s.LastRun = now }),
+			want:       with(func(s *State) { s.Consented = true }),
+			wantReason: ReasonRun,
+		},
+		{
+			name:       "settled under an opt-out",
+			state:      with(func(s *State) { s.LastVersion = "1.30.0"; s.LastRun = now; s.OptedOut = true }),
+			want:       with(func(s *State) { s.Consented = true }),
+			wantReason: ReasonRun,
+		},
+		{
+			name: "retries exhausted before the opt-out",
+			state: with(func(s *State) {
+				s.LastVersion = "1.30.0"
+				s.Attempts = MaxAttempts
+				s.LastAttempt = now
+				s.OptedOut = true
+			}),
+			want:       with(func(s *State) { s.Consented = true }),
+			wantReason: ReasonRun,
+		},
+		{
+			name:       "already consented",
+			state:      with(func(s *State) { s.LastVersion = "1.30.0"; s.LastRun = now; s.Consented = true }),
+			want:       with(func(s *State) { s.LastVersion = "1.30.0"; s.LastRun = now; s.Consented = true }),
+			wantReason: ReasonAlreadyRan,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+			require.NoError(t, save(ctx, tc.state))
+			_, err := SetConsent(ctx, ConsentGiven)
+			require.NoError(t, err)
+			s, err := Load(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, s)
+			in := Inputs{State: s, Version: "1.30.0", Now: now.Add(time.Minute), GateOn: true, Bucket: HoldoutPercent}
+			assert.Equal(t, tc.wantReason, Decide(in))
+		})
 	}
 }
 
