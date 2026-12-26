@@ -361,6 +361,10 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      tells the two versions apart (two batch elements, an error on the
      second item), or the missing assertion. Skip guards whose removal no
      user could see.
+   - Mutate what a deleted or ported test pinned; its replacement must fail.
+   - Flip each call site of a swapped helper alone; a green site is unpinned.
+   - Flip each term and arm of a compound condition; a green flip is untested.
+   - A green branch may be redundant; check the code after it before asking.
    - When a script or helper changes only to keep goldens equal across
      `EnvMatrix` variants (a `nostamp` pipe, a new scrub pattern), restore it
      from `BASE` and run the variant it targets; a change that passes without
