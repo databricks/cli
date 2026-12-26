@@ -225,10 +225,14 @@ func TestInvariant(t *testing.T) {
 
 	var inMemServer *testserver.Server
 	if cliPath == "" {
-		// The default GOGC spends a third of the run in GC. With GC off until the heap reaches 2 GiB
-		// it collects a few times per run; GOGC=400 spent 6% of the CPU in GC for a 0.9 GB peak.
+		// GC only as the heap nears the memory limit: GOGC=400 still spent 6% of the CPU in GC, for a
+		// 0.85 GB peak. The live heap stays near 0.2 GB, so the limit is reached by garbage, not by
+		// what the run keeps. A GOMEMLIMIT in the environment is kept.
 		prevGC := debug.SetGCPercent(-1)
-		prevLimit := debug.SetMemoryLimit(2 << 30)
+		prevLimit := debug.SetMemoryLimit(-1)
+		if os.Getenv("GOMEMLIMIT") == "" {
+			debug.SetMemoryLimit(2 << 30)
+		}
 		t.Cleanup(func() {
 			debug.SetGCPercent(prevGC)
 			debug.SetMemoryLimit(prevLimit)
