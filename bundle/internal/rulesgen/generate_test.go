@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -15,7 +16,8 @@ func TestGeneratedRulesAreUpToDate(t *testing.T) {
 	require.NoError(t, err)
 	got, err := os.ReadFile(filepath.Join(dir, "rules_generated.go"))
 	require.NoError(t, err)
-	assert.Equal(t, string(want), string(got), "run ./task generate-rules")
+	// A Windows checkout may have CRLF line endings.
+	assert.Equal(t, string(want), strings.ReplaceAll(string(got), "\r\n", "\n"), "run ./task generate-rules")
 }
 
 func writeRules(t *testing.T, dir, name, src string) {
