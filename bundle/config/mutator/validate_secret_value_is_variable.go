@@ -118,8 +118,8 @@ Remove the default value and pass the secret value at deployment time using "--v
 	}}
 }
 
-// referencedVariableName returns the variable whose value refPath reads: ${var.<name>},
-// or the same value spelled ${variables.<name>.value} or ${variables.<name>.default}, each
+// referencedVariableName returns the variable that refPath reads: ${var.<name>} or
+// ${variables.<name>.value} (its value), or ${variables.<name>.default} (its default), each
 // optionally followed by a field of a complex variable.
 func referencedVariableName(refPath dyn.Path) (string, bool) {
 	switch {
