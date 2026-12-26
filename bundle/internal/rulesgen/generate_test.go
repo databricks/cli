@@ -18,11 +18,23 @@ func TestGeneratedRulesAreUpToDate(t *testing.T) {
 	assert.Equal(t, string(want), string(got), "run ./task generate-rules")
 }
 
+func writeRules(t *testing.T, dir, name, src string) {
+	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("package rules\n\n"+src), 0o644))
+}
+
 func generateFrom(t *testing.T, src string) error {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "rules.go"), []byte("package rules\n\n"+src), 0o644))
+	writeRules(t, dir, "rules.go", src)
 	_, err := generate(dir)
 	return err
+}
+
+func TestReadingAFieldOfAnotherGroup(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "a.go", "//spec:default workspace.file_path\nfunc f() string { return \"\" }\n")
+	writeRules(t, dir, "b.go", "//spec:check bundle.name\nfunc g(workspaceFilePath string) diag.Diagnostics { return nil }\n")
+	_, err := generate(dir)
+	assert.ErrorContains(t, err, "reads workspace.file_path, which the rules of a.go write")
 }
 
 func TestGenerateErrors(t *testing.T) {
@@ -45,6 +57,26 @@ func TestGenerateErrors(t *testing.T) {
 			name: "own field read by path",
 			src:  "//spec:rewrite workspace.root_path\nfunc f(workspaceRootPath string) string { return \"\" }\n",
 			err:  "reads its own field workspace.root_path; use value",
+		},
+		{
+			name: "let with a path",
+			src:  "//spec:let workspace.root_path\nfunc f() string { return \"\" }\n",
+			err:  "//spec:let takes no path",
+		},
+		{
+			name: "two args for one parameter",
+			src:  "//spec:default workspace.file_path\n//spec:arg p bundle.name\n//spec:arg p bundle.target\nfunc f(p string) string { return p }\n",
+			err:  "two //spec:arg for p",
+		},
+		{
+			name: "another map entry",
+			src:  "//spec:check resources.jobs.*\n//spec:arg n resources.pipelines.*.name\nfunc f(n string) diag.Diagnostics { return nil }\n",
+			err:  "n reads resources.pipelines.*.name of another element: not supported yet",
+		},
+		{
+			name: "raw below a map",
+			src:  "//spec:check resources.jobs.*.name\n//spec:arg raw value@raw\nfunc f(raw string) diag.Diagnostics { return nil }\n",
+			err:  "@raw of resources.jobs.*.name: not supported below a map yet",
 		},
 		{
 			name: "cycle",

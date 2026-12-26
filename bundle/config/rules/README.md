@@ -1,9 +1,9 @@
 # Configuration rules
 
 A rule is a Go function in this package with `//spec:` directives in its doc comment. The
-directives say what the function computes and where its arguments come from. There is no rule
-order: `./task generate-rules` (`bundle/internal/rulesgen`) orders the calls by what each rule
-reads and writes `rules_generated.go`. The generator fails on a path that is not in the
+directives say what the function computes or checks and where its arguments come from. There is
+no rule order: `./task generate-rules` (`bundle/internal/rulesgen`) orders the calls by what each
+rule reads and writes `rules_generated.go`. The generator fails on a path that is not in the
 configuration, on an argument it cannot bind, and on a cycle.
 
 ```go
@@ -11,35 +11,48 @@ configuration, on an argument it cannot bind, and on a cycle.
 func defaultRootPath(bundleName, bundleTarget string) (string, diag.Diagnostics)
 ```
 
+The rules of one file run together as one mutator, named after the file (`workspace.go` is
+`rules.Workspace()`); initialize calls it where the mutators it replaces ran. A rule cannot read a
+field that the rules of another file write.
+
 ## Kinds
 
 | directive | called | returns |
 |---|---|---|
 | `//spec:default <path>` | when the field is not set | `T`, or `T, diag.Diagnostics` |
 | `//spec:rewrite <path>` | when the field is set (always, with a `valuePresent` parameter) | `T`, or `T, bool` (false: not set), or `T, diag.Diagnostics` |
+| `//spec:check <path>` | for the field, set or not | `diag.Diagnostics` |
 | `//spec:let` | once; its value is named by the function | `T`, or `T, diag.Diagnostics` |
 | `//spec:output <Bundle field>` | once; the value goes to that field of `bundle.Bundle` | `T` |
 
-A rule that reports an error ends the run, as an error of a mutator does.
+A rule on a field runs where the field's parents exist: below a map, once for every entry, in the
+order of the keys. A diagnostic of a check without a path is at the rule's field; one without
+locations gets those of its first path. An error ends the run after the rule that reported it, as
+an error of a mutator does.
 
-`<path>` is a configuration path (`workspace.root_path`). `{a, b}` stands for each of its
-alternatives: `workspace.{file_path, state_path}` gives the rule to both fields.
+`<path>` is a configuration path (`workspace.root_path`, `resources.jobs.*.deployment`). `{a, b}`
+stands for each of its alternatives: `workspace.{file_path, state_path}` gives the rule to both
+fields.
 
 ## Arguments
 
 | parameter | value |
 |---|---|
-| `value` | the rule's own field, after its default |
+| `value` | the rule's own field: after its default for a rewrite, final for a check |
 | `valuePresent`, `<arg>Present` | whether that value is set |
+| `key` | the key of the innermost map entry the rule runs on |
+| `path` | the `*structpath.PathNode` of the rule's field |
 | the name of a let | the let's value |
 | `ctx` | the `context.Context` of the run |
-| named by `//spec:arg <param> <path>` | the value at that path |
+| named by `//spec:arg <param> <path>` | the value at that path; `value.x` is field `x` below the rule's own |
 | any other name | the path whose Go field names it spells: `bundleName` is `bundle.name` |
 
-A path read as an argument is its final value: after its default and its rewrite. A suffix asks
-for another stage:
+A path below a map is read on the entry the rule runs on; reading another entry is not supported
+yet. A path read as an argument is its final value: after its default and its rewrite. A suffix
+asks for another stage:
 
 - `<path>@defaulted`: after the default, before the rewrite.
-- `<path>@raw`: as it was when the rules started, before any rule wrote it.
+- `<path>@raw`: as it was when the rules of the file started, before any of them wrote it. Read
+  into a `string`, a field of another type gives the reference written there (`${var.x}`).
 
 A field is "set" when it is not the zero value of its type.

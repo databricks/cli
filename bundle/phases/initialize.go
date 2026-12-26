@@ -34,8 +34,8 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reads (dynamic): resource.*.*
 		// Checks that none of resources.<type>.<key> is nil. Raises error otherwise.
 		validate.AllResourcesHaveValues(),
-		validate.NoInterpolationInAuthConfig(),
-		validate.NoInterpolationInBundleName(),
+		// No ${...} in the fields that configure authentication and in the bundle name.
+		rules.Interpolation(),
 		validate.ValidateEngine(),
 		validate.Scripts(),
 		mutator.ValidateSecretValueIsVariable(),
@@ -81,9 +81,9 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reads (typed): b.Config.Bundle.{Name,Target}, b.Config.Workspace.CurrentUser, b.Config.Workspace.SyncMode and the deprecated sync mode settings
 		// Updates (typed): b.Config.Workspace.{SyncMode,RootPath,FilePath,ResourcePath,ArtifactPath,StatePath}, b.RootPathIsNameTargetScoped
 		// The rules of bundle/config/rules: the workspace root and the paths below it, with "~" expanded
-		// and the /Workspace prefix. They run before variable interpolation, which they leave to the
-		// references in the paths.
-		rules.Apply(),
+		// and the /Workspace prefix. They run before variable interpolation: references in the paths
+		// are resolved later.
+		rules.Workspace(),
 
 		// Reads (dynamic): * (strings) (searches for strings with workspace path variables prefixed with "/Workspace")
 		// Updates (dynamic): * (strings) (removes "/Workspace" prefix from workspace path variables)
@@ -207,18 +207,9 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Validate that all fields with enum values specified are set to a valid value.
 		validate.Enum(),
 
-		// Validate that no dashboard etags are set. They are purely internal state and should not be set by the user.
-		validate.ValidateDashboardEtags(),
-
-		// Validate that no genie space etags are set. They are purely internal state and should not be set by the user.
-		validate.ValidateGenieSpaceEtags(),
-
-		// Validate that deployment_id / version_id are not set on jobs or pipelines.
-		// They are set by the CLI to track the bundle deployment and must not be set by the user.
-		validate.ValidateDeploymentFields(),
-
-		// Reject configured job_runs.idempotency_token; the CLI sets it on run-now.
-		validate.ValidateJobRunIdempotencyToken(),
+		// Reject the fields the CLI sets itself: dashboard and genie space etags, the deployment ids
+		// of jobs and pipelines, and job_runs.idempotency_token.
+		rules.ManagedFields(),
 
 		// Reads (dynamic): resources.*.*
 		// Rejects resource keys containing "*"; they can't be referenced and --select treats "*" as a pattern.
