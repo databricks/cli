@@ -21,6 +21,7 @@ import (
 	"charm.land/huh/v2"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/clicompat"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -288,6 +289,8 @@ func TestClassifyManifestBodyTransportFailure(t *testing.T) {
 }
 
 func TestClassifyRealManifestFetchErrors(t *testing.T) {
+	// The fetch client retries a 5xx; shorten its pauses.
+	t.Setenv(retry.IntervalMsVariable, "1")
 	tests := []struct {
 		name   string
 		status int

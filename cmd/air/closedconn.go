@@ -1,9 +1,6 @@
 package aircmd
 
 import (
-	"errors"
-	"io"
-	"net"
 	"strings"
 
 	"github.com/databricks/cli/libs/httptransport"
@@ -11,15 +8,9 @@ import (
 
 // isClosedConnection reports whether the connection closed or was reset, or its
 // HTTP/2 stream was reset or aborted, before the whole response arrived.
-//
-// TODO: share one function with libs/hostmetadata, whose isClosedConnection this
-// copies and extends with the two HTTP/2 closes below.
+// It extends httptransport.IsClosedConnection with the two HTTP/2 closes below.
 func isClosedConnection(err error) bool {
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || httptransport.IsStreamError(err) || isHTTP2ConnectionClosed(err) {
-		return true
-	}
-	opErr, ok := errors.AsType[*net.OpError](err)
-	return ok && opErr.Op == "read"
+	return httptransport.IsClosedConnection(err) || isHTTP2ConnectionClosed(err)
 }
 
 // isHTTP2ConnectionClosed reports whether net/http's HTTP/2 transport aborted a

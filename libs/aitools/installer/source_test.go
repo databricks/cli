@@ -11,6 +11,7 @@ import (
 
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -277,4 +278,23 @@ func TestInstallSkipsUnportableSkill(t *testing.T) {
 	skillErr, ok := errors.AsType[*SkillError](err)
 	require.True(t, ok, "got %v", err)
 	assert.Equal(t, ReasonUnportableSkill, skillErr.Reason)
+}
+
+func TestFetchManifestRetriesA503(t *testing.T) {
+	t.Setenv(retry.IntervalMsVariable, "1")
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if requests == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte(`{"version": "1", "skills": {}}`))
+	}))
+	defer server.Close()
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+
+	_, err := (&GitHubManifestSource{}).FetchManifest(t.Context(), "v1.0.0")
+	require.NoError(t, err)
+	assert.Equal(t, 2, requests)
 }
