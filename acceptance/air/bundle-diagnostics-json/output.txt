@@ -4,6 +4,7 @@
 >>> musterr [CLI] air get 123
 Error: multiple targets are marked as default ([TARGETS])
 
+Exit code: 2
 
 === get (json)
 
@@ -20,6 +21,7 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+Exit code: 2
 
 === logs (json)
 
@@ -36,6 +38,7 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+Exit code: 2
 
 === cancel (json)
 
@@ -52,6 +55,7 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+Exit code: 2
 
 === list (json)
 
@@ -68,6 +72,7 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+Exit code: 2
 
 === pools list (json)
 
@@ -84,6 +89,7 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+Exit code: 2
 
 === pools get (json)
 
@@ -100,6 +106,7 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+Exit code: 2
 
 === images push (json)
 
@@ -116,6 +123,7 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+Exit code: 2
 
 === recap2026 (json)
 
@@ -132,6 +140,7 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+Exit code: 2
 
 === serve (json)
 
@@ -148,6 +157,7 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+Exit code: 2
 
 === models register (json)
 
@@ -164,6 +174,7 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+Exit code: 2
 
 === bundle auth configuration error (json)
 
@@ -180,6 +191,7 @@ Error: cannot resolve bundle auth configuration: resolve: profiles.databrickscfg
     "retryable": false
   }
 }
+Exit code: 1
 
 === several errors with a location and detail (json)
 
@@ -204,3 +216,4 @@ The file b.txt in the 'include' configuration section is not a YAML or JSON file
     "retryable": false
   }
 }
+Exit code: 2
