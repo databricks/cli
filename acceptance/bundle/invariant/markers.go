@@ -14,6 +14,7 @@ import (
 // after the first deploy:
 //
 //	description: v1 # CHANGE_TO: v2       replaces the line's value (after "key:" or "- ")
+//	storage: s3://a # RECREATE_TO: s3://b  the same, for a change that must plan a recreate
 //	name: foo # ADD: comment: hi          inserts "comment: hi" after the line, at its indent
 //	a: 1 # CHANGE_TO[g]: 2                markers of one group ([g]) apply together
 //	b: 1 # CHANGE_TO[g]: 3
@@ -25,7 +26,7 @@ import (
 type Marker struct {
 	// Line is the 1-based line number in the config.
 	Line int
-	// Kind is CHANGE_TO or ADD.
+	// Kind is CHANGE_TO, RECREATE_TO or ADD.
 	Kind string
 	// Group is the group id, "" for a marker of its own.
 	Group string
@@ -37,13 +38,13 @@ type Marker struct {
 
 var (
 	markerRe = sync.OnceValue(func() *regexp.Regexp {
-		return regexp.MustCompile(`\s#\s*(?:\(([^)]+)\))?(CHANGE_TO|ADD)(?:\[([\w-]+)\])?:\s?(.*)$`)
+		return regexp.MustCompile(`\s#\s*(?:\(([^)]+)\))?(CHANGE_TO|RECREATE_TO|ADD)(?:\[([\w-]+)\])?:\s?(.*)$`)
 	})
 	// markerTokenRe finds what looks like a marker, to reject one markerRe can't parse.
 	// It also matches a marker after other comment text (`# CAN_REMOVE CHANGE_TO: v2`), which
 	// markerRe can't parse because the marker doesn't follow a "#".
 	markerTokenRe = sync.OnceValue(func() *regexp.Regexp {
-		return regexp.MustCompile(`#\s*(\([^)]*\))?\s*(CHANGE_TO|ADD)\b|#.*\b(CHANGE_TO|ADD)(\[[^\]]*\])?:`)
+		return regexp.MustCompile(`#\s*(\([^)]*\))?\s*(CHANGE_TO|RECREATE_TO|ADD)\b|#.*\b(CHANGE_TO|RECREATE_TO|ADD)(\[[^\]]*\])?:`)
 	})
 )
 
@@ -111,10 +112,10 @@ func ApplyMarkers(config string, markers []Marker) (string, error) {
 		}
 		base := strings.TrimRight(line[:loc[0]], " ")
 		switch m.Kind {
-		case "CHANGE_TO":
+		case "CHANGE_TO", "RECREATE_TO":
 			prefix := valueRe().FindString(base)
 			if prefix == "" {
-				return "", fmt.Errorf("line %d: CHANGE_TO needs a \"key: value\" or \"- value\" line: %s", i+1, line)
+				return "", fmt.Errorf("line %d: %s needs a \"key: value\" or \"- value\" line: %s", i+1, m.Kind, line)
 			}
 			out = append(out, strings.TrimRight(prefix, " ")+" "+m.Value)
 		case "ADD":
@@ -127,6 +128,17 @@ func ApplyMarkers(config string, markers []Marker) (string, error) {
 		}
 	}
 	return strings.Join(out, "\n"), nil
+}
+
+// RecreateMarkers returns the enabled RECREATE_TO markers.
+func RecreateMarkers(markers []Marker) []Marker {
+	var out []Marker
+	for _, m := range markers {
+		if m.Kind == "RECREATE_TO" && m.Disabled == "" {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // WriteMarkers writes markers.tsv under dir: every marker of the configs in configDir, enabled or

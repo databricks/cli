@@ -1,0 +1,42 @@
+# Recording, replay and the in-memory WAL need the fake server and the in-process CLI.
+Cloud = false
+# A fault would fail the reference deploy.
+FaultInjection = false
+# Deployment history (DMS) is out of scope for crash tests for now.
+EnvMatrix.DMS = [""]
+
+# SUBTEST is <node>/<event>, the event before the crash. Each rule names the configs it fails in, so
+# it skips no cut that passes.
+
+# Engine bug (the crashed_create/interrupted_create create_not_recorded_* bug, in a recreate): the
+# deploy stopped after the backend applied the recreate's create and before the state recorded it.
+# The next deploy creates it again and gets "already exists". The delete half recovers in every
+# config.
+EnvMatrixExclude.create_not_recorded_feature_specs = [
+  "INPUT_CONFIG=feature_spec.yml.tmpl",
+  "SUBTEST=feature_specs.*/write-feature-engineering-feature-specs-post",
+]
+EnvMatrixExclude.create_not_recorded_postgres_branches = [
+  "INPUT_CONFIG=postgres_role.yml.tmpl",
+  "SUBTEST=postgres_branches.*/write-postgres-projects-branches-post",
+]
+EnvMatrixExclude.create_not_recorded_postgres_endpoints = [
+  "INPUT_CONFIG=postgres_endpoint.yml.tmpl",
+  "SUBTEST=postgres_endpoints.*/write-postgres-projects-branches-endpoints-post",
+]
+EnvMatrixExclude.create_not_recorded_postgres_roles = [
+  "INPUT_CONFIG=postgres_role.yml.tmpl",
+  "SUBTEST=postgres_roles.*/write-postgres-projects-branches-roles-post",
+]
+EnvMatrixExclude.create_not_recorded_secrets = [
+  "INPUT_CONFIG=secret.yml.tmpl",
+  "SUBTEST=secrets.*/write-unity-catalog-secrets-post",
+]
+EnvMatrixExclude.create_not_recorded_vector_search_endpoints = [
+  "INPUT_CONFIG=vector_search_endpoint.yml.tmpl",
+  "SUBTEST=vector_search_endpoints.*/write-vector-search-endpoints-post",
+]
+EnvMatrixExclude.create_not_recorded_volumes = [
+  "INPUT_CONFIG=volume_external.yml.tmpl",
+  "SUBTEST=volumes.*/write-unity-catalog-volumes-post",
+]

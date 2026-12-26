@@ -60,6 +60,21 @@ func CrashedUpdate(v Variant) {
 	})
 }
 
+// CrashedRecreate is CrashedCreate for a second deploy that applies the config's enabled
+// "# RECREATE_TO:" markers, which must plan a recreate: its cuts fall between the delete and the
+// create too. Configs without such a marker skip.
+func CrashedRecreate(v Variant) {
+	markers, err := ParseMarkers(readConfig(v))
+	require.NoError(v.T(), err)
+	if len(RecreateMarkers(markers)) == 0 {
+		v.T().Skip("the config has no enabled \"# RECREATE_TO:\" marker")
+	}
+	runCrashed(v, func(v Variant) {
+		ApplyRecreateMarkers(v)
+		VerifyRecreate(v, "after the RECREATE_TO markers")
+	})
+}
+
 // runCrashed crashes the first deploy, or with second set, deploys the config, calls second to change
 // it and crashes the deploy of the changed config, whose cuts all replay the whole first deploy.
 func runCrashed(v Variant, second func(v Variant)) {

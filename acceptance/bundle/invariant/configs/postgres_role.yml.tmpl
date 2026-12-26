@@ -10,7 +10,7 @@ resources:
   postgres_branches:
     branch:
       parent: ${resources.postgres_projects.project.name}
-      branch_id: test-branch-$UNIQUE_NAME
+      branch_id: test-branch-$UNIQUE_NAME # RECREATE_TO: test-branch2-$UNIQUE_NAME
       no_expiry: true
 
   postgres_roles:

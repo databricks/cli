@@ -80,7 +80,7 @@ func InterruptedCreate(v Variant) {
 //   - otherwise update: the backend has v2 and the state doesn't. A state-only update and a resent
 //     update both converge; a skip leaves the state stale for good.
 //
-// Not covered yet: updates that change a value, and recreates. Each needs its own config marker.
+// Updates that change a value are in field_ops, recreates in InterruptedRecreate.
 func InterruptedUpdate(v Variant) {
 	raw, err := os.ReadFile(filepath.Join(v.TmpDir(), "databricks.yml"))
 	require.NoError(v.T(), err)
@@ -88,6 +88,19 @@ func InterruptedUpdate(v Variant) {
 		v.T().Skip("the config tags no field \"# CAN_REMOVE\", so it has no update to interrupt")
 	}
 	runInterruptedSuite(v, configChange{deployFirst: true, v2: StripCanRemoveFields, actions: []string{"update"}})
+}
+
+// InterruptedRecreate is interrupted_update for a recreate: v2 applies the config's enabled
+// "# RECREATE_TO:" markers. Steps cover the delete and the create. Which of recreate, create,
+// update or skip the plan shows after the interruption depends on how far the deploy got, so only
+// the end is compared: a duplicate or a lost resource shows there.
+func InterruptedRecreate(v Variant) {
+	markers, err := ParseMarkers(readConfig(v))
+	require.NoError(v.T(), err)
+	if len(RecreateMarkers(markers)) == 0 {
+		v.T().Skip("the config has no enabled \"# RECREATE_TO:\" marker, so it has no recreate to interrupt")
+	}
+	runInterruptedSuite(v, configChange{deployFirst: true, v2: func(v Variant) { ApplyRecreateMarkers(v) }, actions: []string{"recreate"}})
 }
 
 // configChange is the change the interrupted deploy makes: from v1, the config as RenderConfig
@@ -196,8 +209,9 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 		// The engine saves the state of an update before its wait (WaitAfterUpdate), so the state
 		// doesn't tell a failed wait from a failed read after it; the error does.
 		waitFailed := strings.Contains(stdout+stderr, "waiting after updating")
-		want := fault.want(stateRecorded, waitFailed)
-		assert.Equalf(t, want, plan.Plan[target].Action, "after the deploy interrupted by %s, the plan must %s %s:\n%s", fault, want, target, planJSON)
+		if want := fault.want(stateRecorded, waitFailed); want != "" {
+			assert.Equalf(t, want, plan.Plan[target].Action, "after the deploy interrupted by %s, the plan must %s %s:\n%s", fault, want, target, planJSON)
+		}
 		for _, dependent := range dependents(plan, target) {
 			// A dependent that the change leaves alone is rightly skipped.
 			if referencePlan.Plan[dependent].Action == "skip" {
@@ -446,6 +460,10 @@ func (f *resourceFault) want(stateRecorded, waitFailed bool) string {
 		return "update"
 	case f.action == "update" && !f.appliedNothing() && stateRecorded && !waitFailed:
 		return "skip"
+	case f.action == "recreate":
+		// See InterruptedRecreate. Even a fault before anything applied can leave a create: a
+		// parent's recreate already removed the target with it.
+		return ""
 	default:
 		return f.action
 	}

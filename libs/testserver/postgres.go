@@ -289,15 +289,7 @@ func (s *FakeWorkspace) PostgresProjectDelete(name string) Response {
 	branchPrefix := name + "/branches/"
 	for brName := range s.PostgresBranches {
 		if strings.HasPrefix(brName, branchPrefix) {
-			delete(s.PostgresBranches, brName)
-			delete(s.postgresImplicitBranches, brName)
-			endpointPrefix := brName + "/endpoints/"
-			for epName := range s.PostgresEndpoints {
-				if strings.HasPrefix(epName, endpointPrefix) {
-					delete(s.PostgresEndpoints, epName)
-					delete(s.postgresImplicitEndpoints, epName)
-				}
-			}
+			s.deletePostgresBranchLocked(brName)
 		}
 	}
 
@@ -502,6 +494,40 @@ func (s *FakeWorkspace) PostgresBranchUpdate(req Request, name string) Response 
 // is ignored: acceptance tests assert on the recorded HTTP request rather than
 // on retention semantics, so a single "remove from map" action serves both
 // hard- and soft-delete paths.
+// deletePostgresBranchLocked deletes the branch and everything in it: its endpoints (including the
+// implicit primary), roles and databases with their Data APIs and CDF configs, as the backend does.
+func (s *FakeWorkspace) deletePostgresBranchLocked(name string) {
+	prefix := name + "/"
+	for epName := range s.PostgresEndpoints {
+		if strings.HasPrefix(epName, prefix) {
+			delete(s.PostgresEndpoints, epName)
+			delete(s.postgresImplicitEndpoints, epName)
+		}
+	}
+	for roleName := range s.PostgresRoles {
+		if strings.HasPrefix(roleName, prefix) {
+			delete(s.PostgresRoles, roleName)
+		}
+	}
+	for dbName := range s.PostgresDatabases {
+		if strings.HasPrefix(dbName, prefix) {
+			delete(s.PostgresDatabases, dbName)
+		}
+	}
+	for key := range s.PostgresDataApis {
+		if strings.HasPrefix(key, prefix) {
+			delete(s.PostgresDataApis, key)
+		}
+	}
+	for key := range s.PostgresCdfConfigs {
+		if strings.HasPrefix(key, prefix) {
+			delete(s.PostgresCdfConfigs, key)
+		}
+	}
+	delete(s.PostgresBranches, name)
+	delete(s.postgresImplicitBranches, name)
+}
+
 func (s *FakeWorkspace) PostgresBranchDelete(name string) Response {
 	defer s.LockUnlock()()
 
@@ -522,18 +548,7 @@ func (s *FakeWorkspace) PostgresBranchDelete(name string) Response {
 		return postgresManagedByParentErrorResponse(s, fmt.Sprintf("Cannot delete root branch '%s'. Root branches cannot be deleted independently.", name))
 	}
 
-	// Deleting a branch cascade-deletes its endpoints (including the implicit
-	// primary).
-	endpointPrefix := name + "/endpoints/"
-	for epName := range s.PostgresEndpoints {
-		if strings.HasPrefix(epName, endpointPrefix) {
-			delete(s.PostgresEndpoints, epName)
-			delete(s.postgresImplicitEndpoints, epName)
-		}
-	}
-
-	delete(s.PostgresBranches, name)
-	delete(s.postgresImplicitBranches, name)
+	s.deletePostgresBranchLocked(name)
 
 	return Response{
 		Body: s.createOperationLocked(name, nil),
