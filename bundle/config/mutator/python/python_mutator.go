@@ -566,6 +566,9 @@ func loadOutput(rootPath string, outputFile io.Reader, locations *pythonLocation
 		}
 		strictDiags = strictDiags.Append(d)
 	}
+	// json.dump writes float("inf") and float("nan") as Infinity and NaN, which decode to
+	// non-finite numbers in numeric fields.
+	strictDiags = strictDiags.Extend(config.NonFiniteFloatErrors(root.View(), nil))
 
 	return root, strictDiags.Extend(dupDiags)
 }
