@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -51,6 +52,9 @@ type Variant interface {
 	MustCLIWithStdin(stdin string, args ...string) string
 	// RunCLI runs the CLI as MustCLI does and returns its result instead of failing the test.
 	RunCLI(args ...string) (stdout, stderr string, err error)
+	// CLICommand returns the command that runs the -clipath binary as RunCLI does, not started, or
+	// nil for the in-process CLI.
+	CLICommand(args ...string) *exec.Cmd
 	// RunSQLStatements runs SQL statements on the default warehouse, each waiting up to
 	// waitTimeout (as the Statement Execution API takes it, e.g. "45s").
 	RunSQLStatements(statements []string, waitTimeout string)

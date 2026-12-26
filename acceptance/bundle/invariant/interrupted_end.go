@@ -242,6 +242,12 @@ func assertSameEnd(t testing.TB, reference, got *end) {
 	testdiff.AssertEqualTexts(t, "direct engine state without interruption", "direct engine state after the interrupted deploy", reference.stateText, got.stateText)
 }
 
+// endDiff returns the unified diff of the ends assertSameEnd compares, or "" if they are the same.
+func endDiff(reference, got *end) string {
+	return testdiff.UnifiedDiff("backend without interruption", "backend after the interrupted deploy", reference.backendText, got.backendText) +
+		testdiff.UnifiedDiff("direct engine state without interruption", "direct engine state after the interrupted deploy", reference.stateText, got.stateText)
+}
+
 // indentJSON prints v as indented JSON with sorted keys, so that a difference shows as a unified
 // diff of the lines around it.
 func indentJSON(t require.TestingT, v any) string {

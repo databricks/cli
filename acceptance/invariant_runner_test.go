@@ -101,6 +101,9 @@ type invariantRunner struct {
 	// "" for the package in python/ (-wheelpath).
 	wheelPath string
 
+	// lookupSuite returns the suite of a name, invariant.Lookup unless a test runs suites of its own.
+	lookupSuite func(name string) invariant.Suite
+
 	// Lazy resources so filtered runs (e.g. -run TestInvariant/no_drift) avoid unused setup.
 	getLoopbackServer func() *testserver.Server
 	getCLI293         func() (string, error)
@@ -139,6 +142,7 @@ func newInvariantRunner(
 		inMemServer: inMemServer,
 		configCache: map[string]string{},
 		pyCache:     map[string]*pydabsCacheSlot{},
+		lookupSuite: invariant.Lookup,
 	}
 
 	r.getLoopbackServer = sync.OnceValue(func() *testserver.Server {
@@ -547,7 +551,7 @@ func (r *invariantRunner) runVariantOnce(
 		vr.installPydabsStub()
 	}
 
-	run := invariant.Lookup(suiteName)
+	run := r.lookupSuite(suiteName)
 	if run == nil {
 		t.Fatalf("unknown invariant suite %q", suiteName)
 	}
@@ -679,14 +683,22 @@ func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, e
 // same environment from vr.ctx, which SetEnv keeps in step with vr.variantEnv.
 func (vr *variantRun) execCLI(stdin io.Reader, args ...string) (string, string, error) {
 	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(vr.ctx, vr.runner.cliPath, args...)
-	cmd.Dir = vr.tmpDir
-	cmd.Env = mapToEnvSlice(vr.variantEnv)
+	cmd := vr.CLICommand(args...)
 	cmd.Stdin = stdin
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	return stdout.String(), stderr.String(), err
+}
+
+func (vr *variantRun) CLICommand(args ...string) *exec.Cmd {
+	if vr.runner.cliPath == "" {
+		return nil
+	}
+	cmd := exec.CommandContext(vr.ctx, vr.runner.cliPath, args...)
+	cmd.Dir = vr.tmpDir
+	cmd.Env = mapToEnvSlice(vr.variantEnv)
+	return cmd
 }
 
 // checkOutput fails the test if a command panicked or reported an internal error. In fault mode
