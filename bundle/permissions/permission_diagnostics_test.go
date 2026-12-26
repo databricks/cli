@@ -1,6 +1,7 @@
 package permissions_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -8,6 +9,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/require"
@@ -49,6 +51,81 @@ func TestPermissionDiagnosticsApplyFail(t *testing.T) {
 	require.Contains(t, diags[0].Summary, expectedMsg)
 }
 
+func TestPermissionDiagnosticsReferencedDeployer(t *testing.T) {
+	const deployer = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
+	const reference = "${resources.service_principals.sp.application_id}"
+	for _, tc := range []struct {
+		name        string
+		principalID string
+		noPrincipal bool
+		level       iam.PermissionLevel
+		value       string
+		wantAdvice  bool
+	}{
+		{
+			name:        "matching application ID",
+			principalID: deployer,
+			level:       "CAN_MANAGE",
+			value:       reference,
+		},
+		{
+			name:        "different application ID",
+			principalID: "bbbbbbbb-bbbb-4ccc-dddd-eeeeeeeeeeee",
+			level:       "CAN_MANAGE",
+			value:       reference,
+			wantAdvice:  true,
+		},
+		{
+			name:  "application ID not set",
+			level: "CAN_MANAGE",
+			value: reference,
+		},
+		{
+			name:        "application ID is a reference",
+			principalID: "${var.application_id}",
+			level:       "CAN_MANAGE",
+			value:       reference,
+		},
+		{
+			name:        "application ID is partially interpolated",
+			principalID: "prefix-${var.application_id}",
+			level:       "CAN_MANAGE",
+			value:       reference,
+			wantAdvice:  true,
+		},
+		{
+			name:        "principal missing",
+			noPrincipal: true,
+			level:       "CAN_MANAGE",
+			value:       reference,
+			wantAdvice:  true,
+		},
+		{
+			name:       "insufficient level",
+			level:      "CAN_VIEW",
+			value:      reference,
+			wantAdvice: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := mockBundle([]resources.Permission{{Level: tc.level, ServicePrincipalName: tc.value}})
+			b.Config.Workspace.CurrentUser.UserName = deployer
+			if !tc.noPrincipal {
+				principal := &resources.ServicePrincipal{}
+				principal.ApplicationId = tc.principalID
+				b.Config.Resources.ServicePrincipals = map[string]*resources.ServicePrincipal{"sp": principal}
+			}
+			diags := bundle.Apply(t.Context(), b, permissions.PermissionDiagnostics())
+			if tc.wantAdvice {
+				require.Len(t, diags, 1)
+				require.Equal(t, diag.Recommendation, diags[0].Severity)
+			} else {
+				require.Empty(t, diags)
+			}
+		})
+	}
+}
+
 func TestPermissionDiagnosticsRunAsAccess(t *testing.T) {
 	deployerPermission := resources.Permission{Level: "CAN_MANAGE", UserName: "testuser@databricks.com"}
 	servicePrincipalName := "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
@@ -69,6 +146,17 @@ func TestPermissionDiagnosticsRunAsAccess(t *testing.T) {
 			runAs:          servicePrincipal,
 			wantSummary:    "is not in bundle top-level permissions",
 			wantSuggestion: "service_principal_name: " + servicePrincipalName + "\n      level: CAN_VIEW",
+		},
+		{
+			name:           "bundle-created service principal without permissions",
+			runAs:          jobs.JobRunAs{ServicePrincipalName: "${resources.service_principals.sp1.application_id}"},
+			wantSummary:    "is not in bundle top-level permissions",
+			wantSuggestion: "service_principal_name: ${resources.service_principals.sp1.application_id}",
+		},
+		{
+			name:        "bundle-created service principal in permissions",
+			runAs:       jobs.JobRunAs{ServicePrincipalName: "${resources.service_principals.sp1.application_id}"},
+			permissions: []resources.Permission{deployerPermission, {Level: "CAN_VIEW", ServicePrincipalName: "${resources.service_principals.sp1.application_id}"}},
 		},
 		{
 			name:           "user without permissions",
@@ -93,6 +181,11 @@ func TestPermissionDiagnosticsRunAsAccess(t *testing.T) {
 			name:        "service principal with view permission",
 			runAs:       servicePrincipal,
 			permissions: []resources.Permission{deployerPermission, {Level: "CAN_VIEW", ServicePrincipalName: servicePrincipalName}},
+		},
+		{
+			name:        "service principal declared as user",
+			runAs:       servicePrincipal,
+			permissions: []resources.Permission{deployerPermission, {Level: "CAN_VIEW", UserName: servicePrincipalName}},
 		},
 		{
 			name:        "service principal with run permission",
@@ -224,5 +317,180 @@ func mockBundle(permissions []resources.Permission) *bundle.Bundle {
 			},
 			Permissions: permissions,
 		},
+	}
+}
+
+func mockBundleFromYAML(t *testing.T, source string) *bundle.Bundle {
+	t.Helper()
+	root, diags := config.LoadFromBytes("bundle.yml", []byte(source))
+	require.NoError(t, diags.Error())
+	deployment := mockBundle(nil)
+	require.NoError(t, root.MarkMutatorEntry(t.Context()))
+	root.Workspace.CurrentUser = deployment.Config.Workspace.CurrentUser
+	require.NoError(t, root.MarkMutatorExit(t.Context()))
+	deployment.Config = *root
+	return deployment
+}
+
+func TestImmutablePrincipalPermissionError(t *testing.T) {
+	deployment := mockBundleFromYAML(t, `permissions:
+  - user_name: testuser@databricks.com
+    level: CAN_MANAGE
+  - service_principal_name: ${resources.service_principals.sp1.application_id}
+    level: CAN_VIEW
+workspace:
+  sync_mode: immutable
+`)
+	diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
+	require.Len(t, diags, 1)
+	require.Equal(t, diag.Error, diags[0].Severity)
+	require.Equal(t, "top-level permissions cannot reference a service principal defined in this bundle when immutable sync is enabled", diags[0].Summary)
+	require.Equal(t, "Use an existing service principal's application ID, or grant folder access outside the bundle.", diags[0].Detail)
+	require.Equal(t, []diag.Location{{File: "bundle.yml", Line: 4, Column: 5}}, diags[0].Locations)
+}
+
+func TestServicePrincipalPermissionFieldDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		field   string
+		value   string
+		wantErr bool
+	}{
+		{
+			name:    "user reference",
+			field:   "user_name",
+			value:   "${resources.service_principals.sp1.application_id}",
+			wantErr: true,
+		},
+		{
+			name:    "group reference",
+			field:   "group_name",
+			value:   "${resources.service_principals.sp1.application_id}",
+			wantErr: true,
+		},
+		{
+			name:  "service principal reference",
+			field: "service_principal_name",
+			value: "${resources.service_principals.sp1.application_id}",
+		},
+		{
+			name:  "literal user",
+			field: "user_name",
+			value: "user@example.test",
+		},
+		{
+			name:  "interpolated user",
+			field: "user_name",
+			value: "prefix-${resources.service_principals.sp1.application_id}",
+		},
+		{
+			name:  "other resource reference",
+			field: "user_name",
+			value: "${resources.jobs.job1.name}",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deployment := mockBundleFromYAML(t, fmt.Sprintf(`permissions:
+  - user_name: testuser@databricks.com
+    level: CAN_MANAGE
+  - %s: %s
+    level: CAN_VIEW
+`, tc.field, tc.value))
+			diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
+			if tc.wantErr {
+				require.Len(t, diags, 1)
+				require.Equal(t, diag.Error, diags[0].Severity)
+				require.Contains(t, diags[0].Summary, tc.field)
+				require.Contains(t, diags[0].Detail, "Use service_principal_name")
+				require.Equal(t, []diag.Location{{File: "bundle.yml", Line: 4, Column: 5}}, diags[0].Locations)
+				require.Equal(t, structpath.NewPathSlice("permissions", 1), diags[0].Paths)
+			} else {
+				require.Empty(t, diags)
+			}
+		})
+	}
+}
+
+func TestServicePrincipalPermissionDiagnosticsResourcePaths(t *testing.T) {
+	deployment := mockBundleFromYAML(t, `permissions:
+  - user_name: testuser@databricks.com
+    level: CAN_MANAGE
+resources:
+  jobs:
+    job.key:
+      permissions:
+        - user_name: ${resources.service_principals.sp.application_id}
+          level: CAN_VIEW
+  service_principals:
+    sp:
+      permissions:
+        - group_name: ${resources.service_principals.sp.application_id}
+          level: CAN_USE
+`)
+	diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
+	require.Len(t, diags, 2)
+	require.Equal(t, structpath.NewPathSlice("resources", "jobs", "job.key", "permissions", 0), diags[0].Paths)
+	require.Equal(t, []diag.Location{{File: "bundle.yml", Line: 8, Column: 11}}, diags[0].Locations)
+	require.Equal(t, structpath.NewPathSlice("resources", "service_principals", "sp", "permissions", 0), diags[1].Paths)
+	require.Equal(t, []diag.Location{{File: "bundle.yml", Line: 13, Column: 11}}, diags[1].Locations)
+}
+
+func TestServicePrincipalPermissionDiagnosticsBundleCopies(t *testing.T) {
+	const reference = "${resources.service_principals.sp1.application_id}"
+	for _, tc := range []struct {
+		name       string
+		top        resources.Permission
+		resource   resources.JobPermission
+		wantErrors int
+	}{
+		{
+			name:       "copied user",
+			top:        resources.Permission{Level: "CAN_VIEW", UserName: reference},
+			resource:   resources.JobPermission{Level: "CAN_VIEW", UserName: reference},
+			wantErrors: 1,
+		},
+		{
+			name:       "copied group with converted level",
+			top:        resources.Permission{Level: "CAN_RUN", GroupName: reference},
+			resource:   resources.JobPermission{Level: "CAN_MANAGE_RUN", GroupName: reference},
+			wantErrors: 1,
+		},
+		{
+			// A repeat of a top-level entry is recognized as its copy by principal alone,
+			// whatever level the resource gives it, so the repeat is not reported here;
+			// the report stays at the top-level entry.
+			name:       "different level without a location",
+			top:        resources.Permission{Level: "CAN_VIEW", UserName: reference},
+			resource:   resources.JobPermission{Level: "CAN_MANAGE", UserName: reference},
+			wantErrors: 1,
+		},
+		{
+			name:       "different principal without a location",
+			top:        resources.Permission{Level: "CAN_VIEW", UserName: reference},
+			resource:   resources.JobPermission{Level: "CAN_VIEW", UserName: "${resources.service_principals.sp2.application_id}"},
+			wantErrors: 2,
+		},
+		{
+			name:       "different field without a location",
+			top:        resources.Permission{Level: "CAN_VIEW", UserName: reference},
+			resource:   resources.JobPermission{Level: "CAN_VIEW", GroupName: reference},
+			wantErrors: 2,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deployment := mockBundle([]resources.Permission{
+				{Level: "CAN_MANAGE", UserName: "testuser@databricks.com"},
+				tc.top,
+			})
+			deployment.Config.Resources.Jobs = map[string]*resources.Job{
+				"job1": {Permissions: []resources.JobPermission{tc.resource}},
+			}
+			diags := bundle.Apply(t.Context(), deployment, permissions.PermissionDiagnostics())
+			require.Len(t, diags, tc.wantErrors)
+			for _, diagnostic := range diags {
+				require.Equal(t, diag.Error, diagnostic.Severity)
+				require.Empty(t, diagnostic.Locations)
+			}
+		})
 	}
 }

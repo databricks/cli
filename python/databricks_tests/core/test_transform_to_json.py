@@ -12,6 +12,7 @@ from databricks.bundles.core._transform_to_json import _transform_to_json_value
 from databricks.bundles.jobs import Job, JobRunAs
 from databricks.bundles.materialization_sets import MaterializedFeature, StreamingMode
 from databricks.bundles.model_serving_endpoints import ModelServingEndpoint
+from databricks.bundles.service_principals import ServicePrincipal
 
 
 class Color(Enum):
@@ -116,6 +117,11 @@ def test_transform_to_json_value(input, expected):
         ),
         (App.from_dict(cast(AppDict, asdict(App(name="app")))), {"name": "app"}),
         (Cluster(libraries=[]), {"libraries": []}),
+        (ServicePrincipal(display_name="sp"), {"display_name": "sp"}),
+        (
+            ServicePrincipal(display_name="sp", entitlements=[]),
+            {"display_name": "sp", "entitlements": []},
+        ),
         (
             ModelServingEndpoint(name="endpoint", tags=[]),
             {"name": "endpoint"},

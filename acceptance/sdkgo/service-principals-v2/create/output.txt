@@ -6,6 +6,11 @@
   "active": true,
   "applicationId": "[UUID][0]",
   "displayName": "flags",
+  "entitlements": [
+    {
+      "value": "workspace-access"
+    }
+  ],
   "externalId": "ext-1",
   "id": "[FLAGS_ID]",
   "schemas": [
@@ -17,6 +22,7 @@
 
 >>> [CLI] service-principals-v2 create --json '{"displayName": "json", "entitlements": [{"value": "allow-cluster-create"}], "roles": [{"value": "arn:aws:iam::123456789012:instance-profile/a", "primary": true}]}' | tee LOG.json
 {
+  "active": true,
   "applicationId": "[UUID][1]",
   "displayName": "json",
   "entitlements": [
@@ -40,8 +46,14 @@
 
 >>> [CLI] service-principals-v2 create --display-name inactive --active=false | tee LOG.inactive
 {
+  "active": true,
   "applicationId": "[UUID][2]",
   "displayName": "inactive",
+  "entitlements": [
+    {
+      "value": "workspace-access"
+    }
+  ],
   "id": "[INACTIVE_ID]",
   "schemas": [
     "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
@@ -55,6 +67,11 @@
   "active": false,
   "applicationId": "[UUID][3]",
   "displayName": "from-json",
+  "entitlements": [
+    {
+      "value": "workspace-access"
+    }
+  ],
   "id": "[FROM_JSON_ID]",
   "schemas": [
     "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"

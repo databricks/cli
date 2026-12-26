@@ -1310,7 +1310,7 @@ resources:
 	})
 
 	changes := make(Changes)
-	err = addUndeployedPermissionsChanges(changes, b, "resources.jobs.my_job", []dresources.StatePermission{
+	_, err = addUndeployedPermissionsChanges(t.Context(), changes, b, "resources.jobs.my_job", []dresources.StatePermission{
 		{Level: iam.PermissionLevelCanManage, UserName: "me@example.com"},
 		{Level: iam.PermissionLevelCanView, UserName: "viewer@example.com"},
 		{Level: iam.PermissionLevelCanView, GroupName: "users"},

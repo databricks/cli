@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,9 +12,11 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
@@ -28,19 +31,24 @@ const permissionsReadLimit = 10
 // addPermissionsChanges adds remote permission changes to the permissions field of their
 // resource: per principal where the config declares permissions, and as a whole for deployed
 // resources that declare none. remote holds the ACLs read by readRemotePermissions.
-func addPermissionsChanges(changes Changes, b *bundle.Bundle, plan *deployplan.Plan, remote map[string][]dresources.StatePermission) error {
+func addPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundle, plan *deployplan.Plan, remote map[string][]dresources.StatePermission) ([]SkippedChange, error) {
+	var skipped []SkippedChange
 	for resourceKey, entry := range plan.Plan {
-		if err := addDeclaredPermissionsChanges(changes, b, resourceKey, entry, true); err != nil {
-			return err
+		unapplied, err := addDeclaredPermissionsChanges(ctx, changes, b, resourceKey, entry, true)
+		if err != nil {
+			return nil, err
 		}
+		skipped = append(skipped, unapplied...)
 	}
 
 	currentUser := currentUserName(b)
 	for resourceKey, permissions := range remote {
 		if entry := plan.Plan[resourceKey+".permissions"]; entry != nil && entry.Action == deployplan.Create {
-			if err := addUndeployedPermissionsChanges(changes, b, resourceKey, permissions); err != nil {
-				return err
+			unapplied, err := addUndeployedPermissionsChanges(ctx, changes, b, resourceKey, permissions)
+			if err != nil {
+				return nil, err
 			}
+			skipped = append(skipped, unapplied...)
 			continue
 		}
 
@@ -50,14 +58,14 @@ func addPermissionsChanges(changes Changes, b *bundle.Bundle, plan *deployplan.P
 		}
 		value, err := normalizeValue(permissions)
 		if err != nil {
-			return fmt.Errorf("failed to compute config change for %s: %w", resourceKey, err)
+			return nil, fmt.Errorf("failed to compute config change for %s: %w", resourceKey, err)
 		}
 		changes.set(resourceKey, "permissions", &ConfigChangeDesc{
 			Operation: OperationAdd,
 			Value:     value,
 		})
 	}
-	return nil
+	return skipped, nil
 }
 
 // addDeclaredPermissionsChanges turns the plan's changes to a resource's permissions into
@@ -65,57 +73,85 @@ func addPermissionsChanges(changes Changes, b *bundle.Bundle, plan *deployplan.P
 // "permissions[user_name='a'].level". Only entries written in the resource's config are changed:
 // the ones FixPermissions or bundle-level permissions add have no YAML node to write to.
 // deployed reports whether the plan's Old is the deployed state; permissions never deployed have none.
-func addDeclaredPermissionsChanges(changes Changes, b *bundle.Bundle, resourceKey string, entry *deployplan.PlanEntry, deployed bool) error {
+func addDeclaredPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundle, resourceKey string, entry *deployplan.PlanEntry, deployed bool) ([]SkippedChange, error) {
 	if _, ok := entry.RemoteState.(*dresources.PermissionsState); !ok {
-		return nil
+		return nil, nil
 	}
-	declared := declaredPrincipals(b, resourceKey)
+	declared := declaredPrincipals(ctx, b, resourceKey)
 	if len(declared) == 0 {
-		return nil
+		return nil, nil
 	}
 	parentKey := strings.TrimSuffix(resourceKey, ".permissions")
+	ambiguous := make(map[string][]string)
 
 	for path, changeDesc := range entry.Changes {
 		node, err := structpath.ParsePath(path)
 		if err != nil {
-			return fmt.Errorf("failed to parse path %s: %w", path, err)
+			return nil, fmt.Errorf("failed to parse path %s: %w", path, err)
 		}
 		nodes := node.AsSlice()
 		if len(nodes) == 0 {
 			// The remote ACL has no direct entries left, so the change covers the whole list.
 			if changeDesc.Action != deployplan.Skip {
-				for selector := range declared {
-					changes.set(parentKey, "permissions"+selector, &ConfigChangeDesc{Operation: OperationRemove})
+				for key, selectors := range declared {
+					if len(selectors) > 1 {
+						if !deployed || !structdiff.IsEqual(changeDesc.Old, changeDesc.Remote) {
+							ambiguous[key] = selectors
+						}
+						continue
+					}
+					changes.set(parentKey, "permissions"+selectors[0], &ConfigChangeDesc{Operation: OperationRemove})
 				}
 			}
 			continue
 		}
-		if _, _, ok := nodes[0].KeyValue(); !ok || (changeDesc.New != nil && !declared[nodes[0].String()]) {
+		if _, _, ok := nodes[0].KeyValue(); !ok {
 			continue
+		}
+		selectors, isDeclared := declared[nodes[0].String()]
+		if changeDesc.New != nil && !isDeclared {
+			continue
+		}
+		if isDeclared && len(selectors) == 1 {
+			path = selectors[0] + strings.TrimPrefix(path, nodes[0].String())
 		}
 
 		fieldPath := "permissions" + path
 		change, err := convertPlanChange(parentKey, fieldPath, changeDesc, "", b.Config.Presets.NamePrefix, false)
 		if err != nil {
-			return fmt.Errorf("failed to compute config change for path %s: %w", resourceKey+"."+path, err)
+			return nil, fmt.Errorf("failed to compute config change for path %s: %w", resourceKey+"."+path, err)
 		}
-		if change != nil {
-			change.remoteUnchanged = deployed && structdiff.IsEqual(changeDesc.Old, changeDesc.Remote)
-			changes.set(parentKey, fieldPath, change)
+		if change == nil {
+			continue
 		}
+		change.remoteUnchanged = deployed && structdiff.IsEqual(changeDesc.Old, changeDesc.Remote)
+		if len(selectors) > 1 {
+			if !change.remoteUnchanged {
+				ambiguous[nodes[0].String()] = selectors
+			}
+			continue
+		}
+		changes.set(parentKey, fieldPath, change)
 	}
-	return nil
+
+	var skipped []SkippedChange
+	for _, key := range slices.Sorted(maps.Keys(ambiguous)) {
+		selectors := slices.Clone(ambiguous[key])
+		slices.Sort(selectors)
+		skipped = append(skipped, SkippedChange{ResourceKey: parentKey, Reason: SkipReasonAmbiguousPermissions, Entries: selectors})
+	}
+	return skipped, nil
 }
 
 // addUndeployedPermissionsChanges compares the remote ACL of a deployed resource with the
 // permissions its config declares but that were never deployed, e.g. after an import was saved.
 // The plan creates those without reading the ACL, and creating them replaces it, so a grant made
 // since would be dropped by the next deploy.
-func addUndeployedPermissionsChanges(changes Changes, b *bundle.Bundle, resourceKey string, remote []dresources.StatePermission) error {
+func addUndeployedPermissionsChanges(ctx context.Context, changes Changes, b *bundle.Bundle, resourceKey string, remote []dresources.StatePermission) ([]SkippedChange, error) {
 	permissionsKey := resourceKey + ".permissions"
 	sv, ok := b.DeploymentBundle.StateCache.Load(permissionsKey)
 	if !ok {
-		return fmt.Errorf("no config state for %s", permissionsKey)
+		return nil, fmt.Errorf("no config state for %s", permissionsKey)
 	}
 	local := sv.Value.(*dresources.PermissionsState)
 	// Without an entry for the current user, their default grants would be imported as new principals.
@@ -127,33 +163,55 @@ func addUndeployedPermissionsChanges(changes Changes, b *bundle.Bundle, resource
 	adapter := b.DeploymentBundle.Adapters[config.GetResourceTypeFromKey(permissionsKey)]
 	diff, err := structdiff.GetStructDiff(remoteState, local, adapter.KeyedSlices())
 	if err != nil {
-		return fmt.Errorf("failed to compare permissions of %s: %w", resourceKey, err)
+		return nil, fmt.Errorf("failed to compare permissions of %s: %w", resourceKey, err)
 	}
 
 	entry := &deployplan.PlanEntry{RemoteState: remoteState, Changes: make(deployplan.Changes)}
 	for _, ch := range diff {
 		entry.Changes[ch.Path.String()] = &deployplan.ChangeDesc{Action: deployplan.Update, New: ch.New, Remote: ch.Old}
 	}
-	return addDeclaredPermissionsChanges(changes, b, permissionsKey, entry, false)
+	return addDeclaredPermissionsChanges(ctx, changes, b, permissionsKey, entry, false)
 }
 
-// declaredPrincipals returns the permissions written in the resource's config as the plan's
-// selectors, e.g. "[user_name='a']". Entries added by mutators have no location.
-func declaredPrincipals(b *bundle.Bundle, resourceKey string) map[string]bool {
+// declaredPrincipals maps plan selectors to selectors in the resource's config.
+// Entries added by mutators have no location.
+func declaredPrincipals(ctx context.Context, b *bundle.Bundle, resourceKey string) map[string][]string {
 	path, err := dyn.NewPathFromString(resourceKey)
 	if err != nil {
 		return nil
 	}
 	permissions, _ := dyn.GetByPath(b.Config.Value(), path)
 	sequence, _ := permissions.AsSequence()
-	result := make(map[string]bool)
+	result := make(map[string][]string)
 	for _, permission := range sequence {
 		if permission.Location().File == "" {
 			continue
 		}
 		for _, key := range []string{"user_name", "service_principal_name", "group_name"} {
 			if value, ok := permission.Get(key).AsString(); ok && value != "" {
-				result[structpath.NewKeyValue(nil, key, value).String()] = true
+				selector := structpath.NewKeyValue(nil, key, value).String()
+				if ref, ok := resources.ServicePrincipalApplicationIDReference(value); ok {
+					resource := ref[:3].String()
+					entry := b.DeploymentBundle.Plan.Plan[resource]
+					var resolved any
+					var err error
+					if entry != nil && entry.Action == deployplan.Skip {
+						// The plan drops the new state of unchanged resources after resolving references.
+						resolved, err = lookupDeployedField(b, resource, "application_id")
+					} else if path, parseErr := structpath.ParsePath(ref.String()); parseErr == nil {
+						resolved, err = b.DeploymentBundle.LookupReferencePreDeploy(ctx, path)
+					}
+					if name, ok := resolved.(string); err == nil && ok && name != "" {
+						value = name
+					}
+				}
+				planKey := key
+				// The plan keys a UUID user name under service_principal_name.
+				if key == "user_name" && iamutil.IsServicePrincipalName(value) {
+					planKey = "service_principal_name"
+				}
+				planSelector := structpath.NewKeyValue(nil, planKey, value).String()
+				result[planSelector] = append(result[planSelector], selector)
 			}
 		}
 	}

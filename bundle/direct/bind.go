@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -174,6 +175,14 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 				if etagStr, ok := etag.(string); ok && etagStr != "" {
 					_ = structaccess.Set(sv.Value, structpath.NewStringKey(nil, "etag"), etagStr)
 				}
+			}
+		}
+
+		// Preserve the generated application ID for references after binding.
+		if strings.Contains(resourceKey, ".service_principals.") && entry != nil && entry.RemoteState != nil {
+			applicationID, err := structaccess.Get(entry.RemoteState, structpath.NewStringKey(nil, "application_id"))
+			if err == nil && applicationID != nil {
+				_ = structaccess.Set(sv.Value, structpath.NewStringKey(nil, "application_id"), applicationID)
 			}
 		}
 

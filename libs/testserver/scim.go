@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/databricks/cli/libs/iamutil"
 )
 
 // scimResourceTypes describes each SCIM resource type that a workspace serves, by the
@@ -109,7 +111,9 @@ func newSCIMResource(resourceType, id string, body []byte) (scimResource, *Respo
 }
 
 // SCIMCreate creates a resource with an ID of the server's, which replaces an ID in the
-// request. A service principal created without an application ID gets one.
+// request. A service principal created without an application ID gets one, and one
+// created without an active flag or entitlements is answered with the defaults a create
+// response returns.
 func (s *FakeWorkspace) SCIMCreate(resourceType string, req Request) Response {
 	defer s.LockUnlock()()
 
@@ -117,11 +121,40 @@ func (s *FakeWorkspace) SCIMCreate(resourceType string, req Request) Response {
 	if errResponse != nil {
 		return *errResponse
 	}
-	if _, ok := resource["applicationId"]; resourceType == "ServicePrincipals" && !ok {
-		resource["applicationId"] = s.nextUUID()
+	if resourceType == "ServicePrincipals" {
+		// A create response returns the principal as a read would, with its active flag
+		// set. The workspace's default entitlements vary; workspace-access is this fake's
+		// stand-in for them, and an explicit empty list suppresses them.
+		if _, ok := resource["active"]; !ok {
+			resource["active"] = true
+		}
+		if _, ok := resource["entitlements"]; !ok {
+			resource["entitlements"] = []any{map[string]any{"value": "workspace-access"}}
+		}
+		if _, ok := resource["applicationId"]; !ok {
+			resource["applicationId"] = s.nextUUID()
+		}
 	}
 	s.scimResources(resourceType)[resource["id"].(string)] = resource
+	if resourceType == "ServicePrincipals" {
+		s.servicePrincipalCreated(resource["applicationId"].(string), req)
+	}
 	return Response{StatusCode: http.StatusCreated, Body: resource}
+}
+
+// servicePrincipalCreated records the creator of a new service principal, whose account
+// rule set follows it, and starts its grants over: a recreated principal holds neither
+// the grants of the principal it replaces nor the rule set of one it revives. See
+// account_rule_sets.go.
+func (s *FakeWorkspace) servicePrincipalCreated(applicationId string, req Request) {
+	user, principal := iamutil.NormalizePrincipal(userForToken(req.Token).UserName, "")
+	if principal != "" {
+		s.spCreators[applicationId] = "servicePrincipals/" + principal
+	} else {
+		s.spCreators[applicationId] = "users/" + user
+	}
+	delete(s.ruleSets, applicationId)
+	delete(s.deletedPrincipalApps, applicationId)
 }
 
 // SCIMGet returns a resource with the attributes that the request selects.
@@ -321,6 +354,13 @@ func (s *FakeWorkspace) SCIMPatch(resourceType string, req Request) Response {
 
 	patched := maps.Clone(resource)
 	for _, operation := range request.Operations {
+		// Identity-federated workspaces accept a service principal rename through the
+		// workspace SCIM endpoint without applying it, since display names are managed
+		// at the account level. The bundle verifies the rename after the update and
+		// fails the deploy when the workspace ignored it.
+		if resourceType == "ServicePrincipals" && strings.EqualFold(operation.Path, "displayName") {
+			continue
+		}
 		if errResponse := applySCIMPatchOperation(patched, operation); errResponse != nil {
 			return *errResponse
 		}
@@ -416,9 +456,14 @@ func (s *FakeWorkspace) SCIMDelete(resourceType string, req Request) Response {
 
 	id := req.Vars["id"]
 	resources := s.scimResources(resourceType)
-	if _, ok := resources[id]; !ok {
+	resource, ok := resources[id]
+	if !ok {
 		return scimResourceNotFound(resourceType, id)
 	}
 	delete(resources, id)
+	// A deleted service principal can no longer be granted permissions.
+	if applicationId, ok := resource["applicationId"].(string); resourceType == "ServicePrincipals" && ok {
+		s.deletedPrincipalApps[applicationId] = true
+	}
 	return Response{StatusCode: http.StatusNoContent}
 }

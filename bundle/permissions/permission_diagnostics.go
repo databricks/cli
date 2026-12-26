@@ -3,6 +3,7 @@ package permissions
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -12,6 +13,9 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/set"
+	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structwalk"
 )
 
 type permissionDiagnostics struct{}
@@ -31,14 +35,14 @@ func (m *permissionDiagnostics) Name() string {
 }
 
 func (m *permissionDiagnostics) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	diags := runAsAccessDiagnostics(b)
-	// Without top-level permissions, only run_as access diagnostics apply.
+	diags := servicePrincipalPermissionFieldDiagnostics(b).Extend(runAsAccessDiagnostics(b)).Extend(immutablePrincipalPermissionDiagnostics(b))
+	// Top-level access recommendations require a permissions block.
 	if len(b.Config.Permissions) == 0 {
 		return diags
 	}
 
 	canManageBundle, _ := analyzeBundlePermissions(b)
-	if canManageBundle {
+	if canManageBundle || bundlePrincipalMayBeDeployer(b) {
 		return diags
 	}
 
@@ -64,6 +68,28 @@ func (m *permissionDiagnostics) Apply(ctx context.Context, b *bundle.Bundle) dia
 		Locations: []diag.Location{b.Config.GetLocation("permissions")},
 		ID:        diag.PermissionNotIncluded,
 	})
+}
+
+// An unresolved bundle principal may be the deployer; the state is not open here.
+func bundlePrincipalMayBeDeployer(b *bundle.Bundle) bool {
+	for _, permission := range b.Config.Permissions {
+		if permission.Level != CAN_MANAGE {
+			continue
+		}
+		path, ok := resources.ServicePrincipalApplicationIDReference(permission.ServicePrincipalName)
+		if !ok {
+			continue
+		}
+		principal, ok := b.Config.Resources.ServicePrincipals[path[2].Key()]
+		if !ok || principal == nil {
+			continue
+		}
+		id := principal.ApplicationId
+		if id == "" || structpath.IsPureReference(id) || id == b.Config.Workspace.CurrentUser.UserName {
+			return true
+		}
+	}
+	return false
 }
 
 func runAsAccessDiagnostics(b *bundle.Bundle) diag.Diagnostics {
@@ -120,6 +146,96 @@ func runAsAccessDiagnostics(b *bundle.Bundle) diag.Diagnostics {
 			"      level: CAN_VIEW", identityType, identity),
 		Locations: []diag.Location{b.Config.GetLocation("run_as")},
 	}}
+}
+
+func servicePrincipalPermissionFieldDiagnostics(b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	check := func(field, identity string, path *structpath.PathNode) {
+		if _, ok := resources.ServicePrincipalApplicationIDReference(identity); ok {
+			diags = append(diags, diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   field + " cannot reference a service principal defined in this bundle",
+				Detail:    "Use service_principal_name to reference a service principal defined in this bundle.",
+				Locations: b.Config.GetLocationsOf(path),
+				Paths:     []*structpath.PathNode{path},
+			})
+		}
+	}
+	for i, permission := range b.Config.Permissions {
+		path := structpath.NewPath(nil, "permissions", i)
+		check("user_name", permission.UserName, path)
+		check("group_name", permission.GroupName, path)
+	}
+
+	err := structwalk.Walk(&b.Config.Resources, func(path *structpath.PathNode, value any, _ *reflect.StructField) {
+		parts := path.AsSlice()
+		if len(parts) != 5 {
+			return
+		}
+		resourceType, isResourceType := parts[0].StringKey()
+		resourceKey, isResourceKey := parts[1].StringKey()
+		permissionField, _ := parts[2].StringKey()
+		index, isIndex := parts[3].Index()
+		field, _ := parts[4].StringKey()
+		if !isResourceType || !isResourceKey || !isIndex || permissionField != "permissions" || (field != "user_name" && field != "group_name") {
+			return
+		}
+		identity, ok := value.(string)
+		if !ok {
+			return
+		}
+		if _, ok := resources.ServicePrincipalApplicationIDReference(identity); !ok {
+			return
+		}
+		entry, err := structaccess.Get(&b.Config.Resources, path.Parent())
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return
+		}
+		user, _ := structaccess.GetByString(entry, "user_name")
+		group, _ := structaccess.GetByString(entry, "group_name")
+		principal, _ := structaccess.GetByString(entry, "service_principal_name")
+		permission := resources.Permission{}
+		permission.UserName, _ = user.(string)
+		permission.GroupName, _ = group.(string)
+		permission.ServicePrincipalName, _ = principal.(string)
+		if isBundlePermissionCopy(b.Config.Permissions, permission) {
+			return
+		}
+		check(field, identity, structpath.NewPath(nil, "resources", resourceType, resourceKey, "permissions", index))
+	})
+	return diags.Extend(diag.FromErr(err))
+}
+
+// ApplyBundlePermissions copies top-level grants before permission diagnostics run. The
+// copy is recognized by its principal alone: a resource entry that names the same
+// principal as a top-level grant is its copy, at whatever level the resource converts the
+// grant to.
+func isBundlePermissionCopy(topLevel []resources.Permission, value resources.Permission) bool {
+	for _, permission := range topLevel {
+		if permission.UserName == value.UserName && permission.GroupName == value.GroupName && permission.ServicePrincipalName == value.ServicePrincipalName {
+			return true
+		}
+	}
+	return false
+}
+
+func immutablePrincipalPermissionDiagnostics(b *bundle.Bundle) diag.Diagnostics {
+	if !b.IsImmutableFolder() {
+		return nil
+	}
+	var diags diag.Diagnostics
+	for i, permission := range b.Config.Permissions {
+		if _, ok := resources.ServicePrincipalApplicationIDReference(permission.ServicePrincipalName); ok {
+			diags = diags.Append(diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   "top-level permissions cannot reference a service principal defined in this bundle when immutable sync is enabled",
+				Detail:    "Use an existing service principal's application ID, or grant folder access outside the bundle.",
+				Locations: []diag.Location{b.Config.GetLocation(fmt.Sprintf("permissions[%d]", i))},
+			})
+		}
+	}
+	return diags
 }
 
 // analyzeBundlePermissions analyzes the top-level permissions of the bundle.

@@ -1,7 +1,11 @@
 package direct
 
 import (
+	"slices"
+
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/dynvar"
@@ -59,6 +63,10 @@ func (b *DeploymentBundle) lookupStateField(path dyn.Path) (dyn.Value, bool) {
 	if !ok || len(entry.State) == 0 {
 		return dyn.InvalidValue, false
 	}
+	return lookupStateEntryField(entry, resourceKey, path)
+}
+
+func lookupStateEntryField(entry dstate.ResourceEntry, resourceKey string, path dyn.Path) (dyn.Value, bool) {
 	stateVal, err := jsonloader.LoadJSON(entry.State, resourceKey)
 	if err != nil {
 		return dyn.InvalidValue, false
@@ -68,4 +76,64 @@ func (b *DeploymentBundle) lookupStateField(path dyn.Path) (dyn.Value, bool) {
 		return dyn.InvalidValue, false
 	}
 	return fieldVal, true
+}
+
+// ResolveServicePrincipalPermissions partitions folder permissions by availability in state.
+func (b *DeploymentBundle) ResolveServicePrincipalPermissions(perms []resources.Permission) (ready, deferred []resources.Permission) {
+	return resolveServicePrincipalPermissions(perms, func(path dyn.Path) (dyn.Value, bool) {
+		if !b.StateDB.IsOpen() {
+			return dyn.InvalidValue, false
+		}
+		return b.lookupStateField(path)
+	})
+}
+
+// ResolveServicePrincipalPermissionsFromData resolves against finalized deployment state.
+func ResolveServicePrincipalPermissionsFromData(data dstate.Database, perms []resources.Permission) (ready, deferred []resources.Permission) {
+	return resolveServicePrincipalPermissions(perms, func(path dyn.Path) (dyn.Value, bool) {
+		key := "resources." + path[1].Key() + "." + path[2].Key()
+		entry, ok := data.State[key]
+		if !ok || len(entry.State) == 0 {
+			return dyn.InvalidValue, false
+		}
+		return lookupStateEntryField(entry, key, path)
+	})
+}
+
+// WithoutMissingPrincipals drops the folder-grant entries of the principals that the
+// pre-apply grant found missing while the deployment state still holds the ID of the
+// principal that was gone: a deploy that leaves such a principal out of the plan cannot
+// grant it, and granting it again would fail the deploy. A recreate gives the resource a
+// new ID, so its grant stays.
+func WithoutMissingPrincipals(perms []resources.Permission, missing map[string]string, data dstate.Database) []resources.Permission {
+	if len(missing) == 0 {
+		return perms
+	}
+	return slices.DeleteFunc(slices.Clone(perms), func(p resources.Permission) bool {
+		path, ok := resources.ServicePrincipalApplicationIDReference(p.ServicePrincipalName)
+		if !ok {
+			return false
+		}
+		key := path[:3].String()
+		deletedID, found := missing[key]
+		entry, ok := data.State[key]
+		return found && ok && entry.ID == deletedID
+	})
+}
+
+func resolveServicePrincipalPermissions(perms []resources.Permission, lookup func(dyn.Path) (dyn.Value, bool)) (ready, deferred []resources.Permission) {
+	for _, p := range perms {
+		path, ok := resources.ServicePrincipalApplicationIDReference(p.ServicePrincipalName)
+		if ok {
+			value, found := lookup(path)
+			name, isString := value.AsString()
+			if !found || !isString || name == "" {
+				deferred = append(deferred, p)
+				continue
+			}
+			p.ServicePrincipalName = name
+		}
+		ready = append(ready, p)
+	}
+	return ready, deferred
 }

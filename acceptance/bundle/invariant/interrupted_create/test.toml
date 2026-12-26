@@ -221,6 +221,11 @@ EnvMatrixExclude.create_not_recorded_secrets = [
   "INPUT_CONFIG=secret.yml.tmpl",
   "SUBTEST=secrets.*/unity-catalog-secrets/after",
 ]
+EnvMatrixExclude.create_not_recorded_service_principals = [
+  "INPUT_CONFIG=service_principal.yml.tmpl",
+  "INPUT_CONFIG=service_principal_permissions.yml.tmpl",
+  "SUBTEST=service_principals.*/preview-scim-ServicePrincipals/after",
+]
 EnvMatrixExclude.create_not_recorded_sql_warehouses = [
   "INPUT_CONFIG=sql_warehouse.yml.tmpl",
   "SUBTEST=sql_warehouses.*/sql-warehouses/after",
@@ -323,6 +328,10 @@ EnvMatrixExclude.permissions_set_again_postgres_projects_permissions = [
 EnvMatrixExclude.permissions_set_again_secret_scopes_permissions = [
   "INPUT_CONFIG=secret_scope.yml.tmpl",
   "SUBTEST=secret_scopes.*.permissions/secrets-acls-put/after",
+]
+EnvMatrixExclude.permissions_set_again_service_principals_permissions = [
+  "INPUT_CONFIG=service_principal_permissions.yml.tmpl",
+  "SUBTEST=service_principals.*.permissions/preview-accounts-access-control-rule-sets/after",
 ]
 EnvMatrixExclude.permissions_set_again_sql_warehouses_permissions = [
   "INPUT_CONFIG=sql_warehouse.yml.tmpl",

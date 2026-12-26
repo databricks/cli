@@ -1,0 +1,38 @@
+bundle:
+  name: test-bound-deployer-permissions
+
+#ADD_TOP#permissions:
+#ADD_TOP#  - level: CAN_MANAGE
+#ADD_TOP#    service_principal_name: ${resources.service_principals.sp1.application_id}
+workspace:
+  account_id: '1234567890123456'
+
+resources:
+  jobs:
+    #ADD_TOP#job2:
+    #ADD_TOP#  name: top-level-deployer-job
+    #ADD_TOP#  tasks:
+    #ADD_TOP#    - task_key: t1
+    #ADD_TOP#      notebook_task:
+    #ADD_TOP#        notebook_path: /Shared/notebook
+    job1:
+      name: bound-deployer-job
+      permissions:
+        #ADD_SP2#- level: CAN_VIEW
+        #ADD_SP2#  service_principal_name: ${resources.service_principals.sp2.application_id}
+        - level: CAN_MANAGE
+          service_principal_name: ${resources.service_principals.sp1.application_id}
+      tasks:
+        - task_key: t1
+          notebook_task:
+            notebook_path: /Shared/notebook
+  service_principals:
+    #ADD_SP2#sp2:
+    #ADD_SP2#  display_name: another-principal
+    sp1:
+      display_name: bound-deployer
+      permissions:
+        #ADD_SP2#- level: CAN_USE
+        #ADD_SP2#  service_principal_name: ${resources.service_principals.sp2.application_id}
+        - level: CAN_USE
+          service_principal_name: ${resources.service_principals.sp1.application_id}

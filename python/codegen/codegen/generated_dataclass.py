@@ -24,6 +24,7 @@ KEEP_WHEN_EMPTY = {
 KEEP_EMPTY_LIST = {
     "resources.App.user_api_scopes",
     "resources.Cluster.libraries",
+    "resources.ServicePrincipal.entitlements",
 }
 
 

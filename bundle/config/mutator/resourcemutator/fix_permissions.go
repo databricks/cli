@@ -129,6 +129,13 @@ func readPrincipal(v dyn.Value) (principal, field string, ignored []string) {
 	if field == "" {
 		return "", "", nil
 	}
+	user, sp := iamutil.NormalizePrincipal(value("user_name"), value("service_principal_name"))
+	if user != "" {
+		return "user_name:" + user, field, ignored
+	}
+	if sp != "" {
+		return "service_principal_name:" + sp, field, ignored
+	}
 	return field + ":" + value(field), field, ignored
 }
 
@@ -232,9 +239,14 @@ func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, diag.Diag
 	var newPermissions []dyn.Value
 
 	for _, principal := range principals {
-		permission := createPermissionFromPrincipal(principal, levelPerPrincipal[principal])
-		// Keep the entry that sets the level as is: its source location lets config-remote-sync write it back.
-		if original := maxPermission[principal]; reflect.DeepEqual(original.AsAny(), permission.AsAny()) {
+		original := maxPermission[principal]
+		level := levelPerPrincipal[principal]
+		// Emit the winning declaration under its original field to retain its source location.
+		if user, _ := dyn.GetValue(original, "user_name").AsString(); iamutil.IsServicePrincipalName(user) {
+			principal = "user_name:" + user
+		}
+		permission := createPermissionFromPrincipal(principal, level)
+		if reflect.DeepEqual(original.AsAny(), permission.AsAny()) {
 			permission = original
 		}
 		newPermissions = append(newPermissions, permission)

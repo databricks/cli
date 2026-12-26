@@ -1,0 +1,10 @@
+bundle:
+  name: test-sync-sp-user-name
+
+resources:
+  experiments:
+    exp:
+      name: /Users/${workspace.current_user.userName}/test-sync-sp-user-name
+      permissions:
+        - user_name: ${workspace.current_user.userName}
+          level: CAN_MANAGE

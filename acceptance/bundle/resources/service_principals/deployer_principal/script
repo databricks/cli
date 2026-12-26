@@ -1,0 +1,17 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+JOB_ID=$(read_id.py job1)
+trace print_requests.py //permissions/jobs | contains.py 'IS_OWNER' '!CAN_MANAGE'
+
+title "Plan shows no changes after the deploy"
+trace $CLI bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
+
+title "Remove the application ID pin"
+grep -v REMOVE_PIN databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle deploy
+trace $CLI bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'

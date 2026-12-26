@@ -1,0 +1,4 @@
+[[Server]]
+Pattern = "POST /api/2.2/jobs/create"
+Response.StatusCode = 400
+Response.Body = '{"error_code":"INVALID_PARAMETER_VALUE","message":"job rejected"}'

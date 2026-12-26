@@ -12,14 +12,25 @@
     "active": true,
     "applicationId": "[UUID][1]",
     "displayName": "alpha",
+    "entitlements": [
+      {
+        "value": "workspace-access"
+      }
+    ],
     "id": "[ALPHA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
     ]
   },
   {
+    "active": true,
     "applicationId": "[UUID][2]",
     "displayName": "beta",
+    "entitlements": [
+      {
+        "value": "workspace-access"
+      }
+    ],
     "id": "[BETA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
@@ -45,8 +56,14 @@
 >>> [CLI] service-principals-v2 list --filter 'applicationId eq "[UUID][2]"'
 [
   {
+    "active": true,
     "applicationId": "[UUID][2]",
     "displayName": "beta",
+    "entitlements": [
+      {
+        "value": "workspace-access"
+      }
+    ],
     "id": "[BETA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
@@ -60,6 +77,11 @@
     "active": true,
     "applicationId": "[UUID][1]",
     "displayName": "alpha",
+    "entitlements": [
+      {
+        "value": "workspace-access"
+      }
+    ],
     "id": "[ALPHA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
@@ -70,8 +92,14 @@
 >>> [CLI] service-principals-v2 list --sort-by displayName --sort-order descending --excluded-attributes schemas --limit 1
 [
   {
+    "active": true,
     "applicationId": "[UUID][2]",
     "displayName": "beta",
+    "entitlements": [
+      {
+        "value": "workspace-access"
+      }
+    ],
     "id": "[BETA_ID]"
   }
 ]

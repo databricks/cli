@@ -1,0 +1,12 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  service_principals:
+    foo:
+      display_name: test-sp-$UNIQUE_NAME
+      active: true
+      # Not tagged for removal: removing the entitlements leaves them as they are in the
+      # workspace, so the plan has no update to verify. See the unset_fields acceptance test.
+      entitlements:
+        - value: workspace-access

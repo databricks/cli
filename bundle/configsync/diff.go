@@ -165,11 +165,18 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 		log.Debugf(ctx, "Resource %s has %d changes", resourceKey, len(resourceChanges))
 	}
 
-	if err := addPermissionsChanges(changes, b, plan, remote); err != nil {
+	permissionSkipped, err := addPermissionsChanges(ctx, changes, b, plan, remote)
+	if err != nil {
 		return nil, nil, err
 	}
+	skipped = append(skipped, permissionSkipped...)
 
-	slices.SortStableFunc(skipped, func(a, b SkippedChange) int { return strings.Compare(a.ResourceKey, b.ResourceKey) })
+	slices.SortStableFunc(skipped, func(a, b SkippedChange) int {
+		if c := strings.Compare(a.ResourceKey, b.ResourceKey); c != 0 {
+			return c
+		}
+		return strings.Compare(strings.Join(a.Entries, "\x00"), strings.Join(b.Entries, "\x00"))
+	})
 	return changes, skipped, nil
 }
 

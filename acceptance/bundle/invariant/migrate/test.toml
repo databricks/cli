@@ -38,6 +38,9 @@ EnvMatrixExclude.no_zero_ops_agent = ["INPUT_CONFIG=zero_ops_agent.yml.tmpl"]
 EnvMatrixExclude.no_zero_ops_agent_notifications = ["INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl"]
 # Instance pools are direct-only; the terraform deploy that seeds the migration fails for them.
 EnvMatrixExclude.no_instance_pool = ["INPUT_CONFIG=instance_pool.yml.tmpl"]
+# Service principals are direct-only; the terraform deploy that seeds the migration fails for them.
+EnvMatrixExclude.no_service_principal = ["INPUT_CONFIG=service_principal.yml.tmpl"]
+EnvMatrixExclude.no_service_principal_permissions = ["INPUT_CONFIG=service_principal_permissions.yml.tmpl"]
 # Cluster policies are direct-only; the terraform deploy that seeds the migration fails for them.
 EnvMatrixExclude.no_cluster_policy = ["INPUT_CONFIG=cluster_policy.yml.tmpl"]
 # Cluster libraries are direct-only; the terraform deploy that seeds the migration fails for them.

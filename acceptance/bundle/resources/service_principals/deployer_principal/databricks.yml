@@ -1,0 +1,26 @@
+bundle:
+  name: test-sp-deployer-permissions
+
+workspace:
+  account_id: '1234567890123456'
+
+resources:
+  jobs:
+    job1:
+      name: test-sp-deployer-job
+      permissions:
+        - level: CAN_MANAGE
+          service_principal_name: ${resources.service_principals.sp1.application_id}
+      tasks:
+        - task_key: t1
+          notebook_task:
+            notebook_path: /Shared/notebook
+  service_principals:
+    # The deployer itself: the token's service principal, so the config's grant and
+    # FixPermissions' deployer grant name the same principal.
+    sp1:
+      display_name: test-sp-deployer
+      application_id: aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee # REMOVE_PIN
+      permissions:
+        - level: CAN_MANAGE
+          service_principal_name: ${resources.service_principals.sp1.application_id}

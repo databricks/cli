@@ -1269,6 +1269,104 @@ func TestAddParentMoves(t *testing.T) {
 	}
 }
 
+func TestServicePrincipalPermissionsDependencies(t *testing.T) {
+	root, err := yamlloader.LoadYAML("test", bytes.NewBufferString(`
+resources:
+  service_principals:
+    sp1:
+      display_name: sp1
+      permissions:
+        - level: CAN_USE
+          user_name: user@example.test
+    sp2:
+      display_name: ${resources.service_principals.sp1.application_id}
+      permissions:
+        - level: CAN_USE
+          service_principal_name: ${resources.service_principals.sp1.application_id}
+    sp3:
+      display_name: sp3
+  jobs:
+    job1:
+      name: job1
+      run_as:
+        service_principal_name: ${resources.service_principals.sp1.application_id}
+    job2:
+      name: job2
+      tags:
+        principal: ${resources.service_principals.sp3.application_id}
+    # A job keyed "permissions" is a resource, not a permissions subnode.
+    permissions:
+      name: job-keyed-permissions
+      run_as:
+        service_principal_name: ${resources.service_principals.sp1.application_id}
+  alerts:
+    # Alerts' deprecated run_as_user_name also names the principal.
+    alert1:
+      display_name: alert1
+      run_as_user_name: ${resources.service_principals.sp1.application_id}
+`))
+	require.NoError(t, err)
+	var cfg config.Root
+	require.NoError(t, cfg.Mutate(func(dyn.Value) (dyn.Value, error) { return root, nil }))
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	b := &DeploymentBundle{Adapters: adapters}
+	plan, err := b.makePlan(t.Context(), &cfg, &dstate.Database{}, false)
+	require.NoError(t, err)
+	grant := deployplan.DependsOnEntry{Node: "resources.service_principals.sp1.permissions", Label: servicePrincipalPermissionsDependencyLabel}
+	assert.Contains(t, plan.Plan["resources.jobs.job1"].DependsOn, grant)
+	assert.Contains(t, plan.Plan["resources.jobs.permissions"].DependsOn, grant)
+	assert.Contains(t, plan.Plan["resources.alerts.alert1"].DependsOn, grant)
+	assert.NotContains(t, plan.Plan["resources.service_principals.sp2"].DependsOn, grant)
+	assert.NotContains(t, plan.Plan["resources.service_principals.sp2.permissions"].DependsOn, grant)
+	assert.NotContains(t, plan.Plan["resources.jobs.job2"].DependsOn, deployplan.DependsOnEntry{Node: "resources.service_principals.sp3.permissions", Label: servicePrincipalPermissionsDependencyLabel})
+	graph, err := makeGraph(plan)
+	require.NoError(t, err)
+	require.NoError(t, graph.DetectCycle())
+	for _, entry := range plan.Plan {
+		entry.Action = deployplan.Create
+	}
+	require.NoError(t, plan.FilterToSelected(t.Context(), []string{"jobs.job1"}))
+	assert.Contains(t, plan.Plan, "resources.service_principals.sp1")
+	assert.Contains(t, plan.Plan, "resources.service_principals.sp1.permissions")
+	assert.NotContains(t, plan.Plan, "resources.service_principals.sp2")
+}
+
+func TestServicePrincipalPermissionsDependenciesNoCycle(t *testing.T) {
+	// The principal's permissions grant the app's client id, and the app's config
+	// references the principal's application ID. The edge from a resource to the
+	// permissions node orders a resource that runs as the principal; it does not
+	// apply to the app's reference, so the two references do not make a cycle.
+	root, err := yamlloader.LoadYAML("test", bytes.NewBufferString(`
+resources:
+  service_principals:
+    sp1:
+      display_name: sp1
+      permissions:
+        - level: CAN_USE
+          service_principal_name: ${resources.apps.app1.service_principal_client_id}
+  apps:
+    app1:
+      name: app1
+      config:
+        env:
+          - name: SP
+            value: ${resources.service_principals.sp1.application_id}
+`))
+	require.NoError(t, err)
+	var cfg config.Root
+	require.NoError(t, cfg.Mutate(func(dyn.Value) (dyn.Value, error) { return root, nil }))
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	b := &DeploymentBundle{Adapters: adapters}
+	plan, err := b.makePlan(t.Context(), &cfg, &dstate.Database{}, false)
+	require.NoError(t, err)
+	assert.NotContains(t, plan.Plan["resources.apps.app1"].DependsOn, deployplan.DependsOnEntry{Node: "resources.service_principals.sp1.permissions", Label: servicePrincipalPermissionsDependencyLabel})
+	graph, err := makeGraph(plan)
+	require.NoError(t, err)
+	require.NoError(t, graph.DetectCycle())
+}
+
 func TestStampDeploymentIdForFirstVersion(t *testing.T) {
 	tests := []struct {
 		name     string

@@ -5,8 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go"
@@ -66,6 +71,48 @@ type PermissionsState struct {
 	ObjectID string `json:"object_id"`
 	// By convention, EmbedSlice fields should have __embed__ json tag, see permissions.go for details
 	EmbeddedSlice []StatePermission `json:"__embed__,omitempty"`
+}
+
+// NormalizeResolvedState merges grants after bundle principal references resolve.
+func (*ResourcePermissions) NormalizeResolvedState(s *PermissionsState, dependencies []deployplan.DependsOnEntry) *PermissionsState {
+	// Limit this pass to bundle principal references to preserve other permissions' behavior.
+	for _, dependency := range dependencies {
+		if _, ok := resources.ServicePrincipalApplicationIDReference(dependency.Label); ok {
+			result := *s
+			result.EmbeddedSlice = slices.Clone(s.EmbeddedSlice)
+			for i := range result.EmbeddedSlice {
+				p := &result.EmbeddedSlice[i]
+				p.UserName, p.ServicePrincipalName = iamutil.NormalizePrincipal(p.UserName, p.ServicePrincipalName)
+			}
+			result.EmbeddedSlice = mergeGrantsByPrincipal(result.EmbeddedSlice, permissionKey, mergeStatePermission)
+			return &result
+		}
+	}
+	return s
+}
+
+func mergeStatePermission(a, b StatePermission) StatePermission {
+	a.Level = iam.PermissionLevel(resources.GetMaxLevel(string(a.Level), string(b.Level)))
+	return a
+}
+
+func mergeGrantsByPrincipal[T any](grants []T, key func(T) (string, string), merge func(T, T) T) []T {
+	if len(grants) == 0 {
+		return grants
+	}
+	indexes := make(map[[2]string]int, len(grants))
+	merged := make([]T, 0, len(grants))
+	for _, grant := range grants {
+		kind, principal := key(grant)
+		identity := [2]string{kind, principal}
+		if i, ok := indexes[identity]; ok && kind != "" && principal != "" && !dynvar.ContainsVariableReference(principal) {
+			merged[i] = merge(merged[i], grant)
+		} else {
+			indexes[identity] = len(merged)
+			merged = append(merged, grant)
+		}
+	}
+	return merged
 }
 
 // permissionIDFields maps resource types that use a non-standard ID field for
@@ -147,6 +194,9 @@ func toStatePermissions(ps any) ([]StatePermission, error) {
 			ServicePrincipalName: elem.FieldByName("ServicePrincipalName").String(),
 			GroupName:            elem.FieldByName("GroupName").String(),
 		}
+		// The API returns service principal grants under service_principal_name, so
+		// the desired key must match to avoid repeated updates.
+		result[i].UserName, result[i].ServicePrincipalName = iamutil.NormalizePrincipal(result[i].UserName, result[i].ServicePrincipalName)
 	}
 	return result, nil
 }

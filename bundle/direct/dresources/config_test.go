@@ -61,6 +61,8 @@ func TestSubResourceConfig(t *testing.T) {
 		switch {
 		case resourceType == "secret_scopes.permissions":
 			field = "scope_name" // secret_scopes.permissions.yml
+		case resourceType == "service_principals.permissions":
+			field = "application_id" // service_principals.permissions.yml
 		case strings.HasSuffix(resourceType, ".grants"):
 			field = "full_name" // grants.yml
 		case strings.HasSuffix(resourceType, ".permissions"):

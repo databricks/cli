@@ -107,6 +107,10 @@ from databricks.bundles.core._generated.secret_scopes import (
     secret_scope_mutator,
 )
 from databricks.bundles.core._generated.secrets import _SecretResources, secret_mutator
+from databricks.bundles.core._generated.service_principals import (
+    _ServicePrincipalResources,
+    service_principal_mutator,
+)
 from databricks.bundles.core._generated.sql_warehouses import (
     _SqlWarehouseResources,
     sql_warehouse_mutator,
@@ -161,6 +165,7 @@ __all__ = [
     "schema_mutator",
     "secret_mutator",
     "secret_scope_mutator",
+    "service_principal_mutator",
     "sql_warehouse_mutator",
     "synced_database_table_mutator",
     "vector_search_endpoint_mutator",
@@ -200,6 +205,7 @@ class _GeneratedResources(
     _SchemaResources,
     _SecretScopeResources,
     _SecretResources,
+    _ServicePrincipalResources,
     _SqlWarehouseResources,
     _SyncedDatabaseTableResources,
     _VectorSearchEndpointResources,
@@ -241,6 +247,7 @@ def _all_resource_types() -> "tuple[_ResourceType, ...]":
         schemas,
         secret_scopes,
         secrets,
+        service_principals,
         sql_warehouses,
         synced_database_tables,
         vector_search_endpoints,
@@ -279,6 +286,7 @@ def _all_resource_types() -> "tuple[_ResourceType, ...]":
         schemas._resource_type(),
         secret_scopes._resource_type(),
         secrets._resource_type(),
+        service_principals._resource_type(),
         sql_warehouses._resource_type(),
         synced_database_tables._resource_type(),
         vector_search_endpoints._resource_type(),

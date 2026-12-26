@@ -1,0 +1,114 @@
+
+=== Deploy a job with a referenced service principal
+
+>>> [CLI] bundle deploy
+Bundle "test-sync-principal-reference" path: /Workspace/Users/[USERNAME]/.bundle/test-sync-principal-reference/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sync-principal-reference/default/files...
+Created jobs.job
+Created jobs.job.permissions
+Created service_principals.sp
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Change the principal's permission remotely
+
+=== Sync the remote permission while keeping the reference
+
+>>> [CLI] bundle config-remote-sync --save
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.job
+  permissions[service_principal_name='${resources.service_principals.sp.application_id}'].level: replace
+
+
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -17,5 +17,5 @@
+         #ADD_GRANT#  level: CAN_MANAGE
+         - service_principal_name: ${resources.service_principals.sp.application_id}
+-          level: CAN_VIEW
++          level: CAN_MANAGE_RUN
+       tasks:
+         - task_key: task
+
+=== Redeploy the synchronized permission
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sync-principal-reference/default/files...
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
+
+>>> [CLI] bundle plan | contains.py 'Plan: 0 to add, 0 to change, 0 to delete'
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== Sync a permission while the principal has a local update
+
+>>> [CLI] bundle config-remote-sync --save
+Detected changes in 2 resource(s):
+
+Resource: resources.jobs.job
+  permissions[service_principal_name='${resources.service_principals.sp.application_id}'].level: replace
+
+Resource: resources.service_principals.sp
+  display_name: replace
+
+
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -7,5 +7,5 @@
+     #ADD_ALIAS#  display_name: renamed-principal
+     sp:
+-      display_name: renamed-principal
++      display_name: test-sync-principal
+   jobs:
+     job:
+@@ -17,5 +17,5 @@
+         #ADD_GRANT#  level: CAN_MANAGE
+         - service_principal_name: ${resources.service_principals.sp.application_id}
+-          level: CAN_MANAGE_RUN
++          level: CAN_VIEW
+       tasks:
+         - task_key: task
+
+=== Two references to the same principal
+
+>>> [CLI] bundle deployment bind alias "[SP_ID]" --auto-approve
+Successfully bound service_principal with an id '[SP_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sync-principal-reference/default/files...
+Updated jobs.job.permissions
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
+
+>>> [CLI] bundle config-remote-sync -o json | jq -c '{status, skippedChanges}' | contains.py '"status":"success"'
+{"status":"success","skippedChanges":null}
+
+>>> [CLI] bundle config-remote-sync --save | contains.py 'Sync is incomplete' 'service_principals.alias.application_id' 'service_principals.sp.application_id' 'Edit these entries by hand'
+Sync is incomplete: some remote changes were skipped.
+Left entries of resources.jobs.job unchanged: multiple entries name the same principal: [service_principal_name='${resources.service_principals.alias.application_id}'], [service_principal_name='${resources.service_principals.sp.application_id}']. Edit these entries by hand.
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.job
+  permissions[group_name='test-group'].level: replace
+
+
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -15,5 +15,5 @@
+           level: CAN_MANAGE
+         - group_name: test-group
+-          level: CAN_MANAGE
++          level: CAN_VIEW
+         - service_principal_name: ${resources.service_principals.sp.application_id}
+           level: CAN_VIEW
+
+>>> [CLI] bundle config-remote-sync -o json | jq -c '{status, skippedChanges}' | contains.py '"status":"partial"' '"reason":"ambiguous_permissions"'
+{"status":"partial","skippedChanges":[{"resourceKey":"resources.jobs.job","reason":"ambiguous_permissions","entries":["[service_principal_name='${resources.service_principals.alias.application_id}']","[service_principal_name='${resources.service_principals.sp.application_id}']"]}]}

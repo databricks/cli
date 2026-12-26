@@ -83,6 +83,31 @@ func TestAdapterBindsAllCallers(t *testing.T) {
 	}
 }
 
+// TestAdapterCachedNormalizeResolvedState checks that the optional NormalizeResolvedState caller
+// survives the per-process caching: the resources that implement it still report and run it from
+// an adapter whose template an earlier NewAdapter call built.
+func TestAdapterCachedNormalizeResolvedState(t *testing.T) {
+	// Warm the cache for both types.
+	_, err := InitAll(nil)
+	require.NoError(t, err)
+
+	adapter, err := NewAdapter(SupportedResources["jobs.permissions"], "jobs.permissions", nil)
+	require.NoError(t, err)
+	assert.True(t, adapter.HasNormalizeResolvedState())
+	grants := []StatePermission{{Level: "CAN_MANAGE", ServicePrincipalName: "app-a"}}
+	out, err := adapter.NormalizeResolvedState(&PermissionsState{EmbeddedSlice: grants}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, grants, out.(*PermissionsState).EmbeddedSlice)
+
+	adapter, err = NewAdapter(SupportedResources["service_principals.permissions"], "service_principals.permissions", nil)
+	require.NoError(t, err)
+	assert.True(t, adapter.HasNormalizeResolvedState())
+	spg := []ServicePrincipalGrant{{Principal: "servicePrincipals/app-a", CanUse: true}}
+	out, err = adapter.NormalizeResolvedState(&ServicePrincipalPermissionsState{EmbeddedSlice: spg}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, spg, out.(*ServicePrincipalPermissionsState).EmbeddedSlice)
+}
+
 // TestAdaptersShareResourceConfig checks that adapters of a type share the config loaded from
 // configs/ instead of each carrying a copy. It checks the sharing only; that no one writes to the
 // shared config is the documented contract of ResourceConfig.

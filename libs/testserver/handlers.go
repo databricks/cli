@@ -2496,6 +2496,14 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.CustomAppIntegrationsList(req)
 	})
 
+	// Account access-control proxy:
+	server.Handle("GET", "/api/2.0/preview/accounts/access-control/rule-sets", func(req Request) any {
+		return req.Workspace.GetAccountRuleSet(req)
+	})
+	server.Handle("PUT", "/api/2.0/preview/accounts/access-control/rule-sets", func(req Request) any {
+		return req.Workspace.UpdateAccountRuleSet(req)
+	})
+
 	// Database Instances:
 
 	server.Handle("POST", "/api/2.0/database/instances", func(req Request) any {
