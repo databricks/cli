@@ -15,13 +15,51 @@ API message: Fault injected by test.
 
 Error: cannot create resources.jobs.downstream_job: dependency failed: resources.job_runs.my_run
 
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
 
 === other changes too, so the plan shows a recreate of the run that the deploy lowers
 
->>> jq -c '.plan["resources.job_runs.my_run"] | {action, wait_pending}' tmp.plan.json
-{"action":"recreate","wait_pending":null}
+>>> plan_filter.py resources.job_runs.my_run < tmp.plan.json
+{
+  "depends_on": [
+    {
+      "node": "resources.jobs.my_job",
+      "label": "${resources.jobs.my_job.id}"
+    },
+    {
+      "node": "resources.jobs.other",
+      "label": "${resources.jobs.other.run_as_user_name}"
+    }
+  ],
+  "action": "recreate",
+  "new_state": {
+    "value": {
+      "job_id": [MY_JOB_ID],
+      "job_parameters": {
+        "p": "${resources.jobs.other.run_as_user_name}"
+      },
+      "result_state": "SUCCESS"
+    },
+    "vars": {
+      "job_parameters.p": "${resources.jobs.other.run_as_user_name}"
+    }
+  },
+  "changes": {
+    "job_parameters['p']": {
+      "action": "recreate",
+      "reason": "immutable",
+      "old": "[USERNAME]",
+      "new": "${resources.jobs.other.run_as_user_name}",
+      "remote": "[USERNAME]"
+    },
+    "result_state": {
+      "action": "skip",
+      "reason": "run in progress",
+      "new": "SUCCESS"
+    }
+  }
+}
 
 === the lowered deploy still waits for that run before it creates downstream_job
 

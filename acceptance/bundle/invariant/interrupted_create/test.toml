@@ -387,9 +387,9 @@ EnvMatrixExclude.grants_adopted_volumes_grants = [
   "SUBTEST=volumes.*.grants/unity-catalog-permissions-volume/before",
 ]
 
-# CLI gap. The create applied, and the wait after it (the GET until the resource is ready, or the
-# poll of its operation) failed. The engine saves the state before the wait, so the plan treats the
-# resource as done and skips it.
+# CLI gap. The create applied, and the poll of its operation failed. These resources wait inside
+# DoCreate rather than in WaitAfterCreate, so no wait_pending mark is recorded and the plan treats the
+# resource as done and skips it. Resuming them needs the operation id recorded, a follow-up.
 EnvMatrixExclude.wait_plans_skip_postgres_branches = [
   "INPUT_CONFIG=postgres_branch.yml.tmpl",
   "INPUT_CONFIG=postgres_data_api.yml.tmpl",

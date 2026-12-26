@@ -8,8 +8,42 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 
 Exit code: [KILLED]
 
->>> [CLI] bundle plan -o json | jq -c '.plan["resources.sql_warehouses.my_warehouse"] | {action, wait_pending}'
-{"action":"update","wait_pending":true}
+>>> [CLI] bundle plan -o json | plan_filter.py resources.sql_warehouses.my_warehouse
+{
+  "action": "update",
+  "state_only": true,
+  "wait_pending": true,
+  "new_state": {
+    "value": {
+      "auto_stop_mins": 10,
+      "cluster_size": "2X-Small",
+      "enable_photon": true,
+      "lifecycle": {
+        "started": false
+      },
+      "max_num_clusters": 1,
+      "name": "test-warehouse",
+      "spot_instance_policy": "COST_OPTIMIZED"
+    }
+  },
+  "changes": {
+    "creator_name": {
+      "action": "skip",
+      "reason": "output_only",
+      "remote": "[USERNAME]"
+    },
+    "min_num_clusters": {
+      "action": "skip",
+      "reason": "managed",
+      "remote": 1
+    },
+    "warehouse_type": {
+      "action": "skip",
+      "reason": "managed",
+      "remote": "CLASSIC"
+    }
+  }
+}
 
 >>> [CLI] warehouses get $(read_id.py my_warehouse) -o json | jq -c '{state}'
 {"state":"STOPPED"}

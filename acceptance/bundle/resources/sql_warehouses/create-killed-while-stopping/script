@@ -13,7 +13,7 @@ title "The deploy is killed after it stops the new warehouse"
 trace musterr $CLI bundle deploy
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 # The plan reads the killed deploy's state, so read_id.py finds the warehouse.
-trace $CLI bundle plan -o json | jq -c '.plan["resources.sql_warehouses.my_warehouse"] | {action, wait_pending}'
+trace $CLI bundle plan -o json | plan_filter.py resources.sql_warehouses.my_warehouse
 read_id.py my_warehouse > /dev/null
 trace $CLI warehouses get $(read_id.py my_warehouse) -o json | jq -c '{state}'
 

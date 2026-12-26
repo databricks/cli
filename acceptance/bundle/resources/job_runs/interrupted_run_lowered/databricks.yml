@@ -5,7 +5,7 @@ resources:
   jobs:
     other:
       name: other-job
-      description: $OTHER_DESCRIPTION
+      description: first
 
     my_job:
       name: my-job

@@ -8,15 +8,55 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 
 Exit code: [KILLED]
 
->>> [CLI] bundle plan -o json | jq -c '.plan["resources.clusters.my_cluster"] | {action, wait_pending}'
-{"action":"update","wait_pending":true}
+>>> [CLI] bundle plan -o json | plan_filter.py resources.clusters.my_cluster
+{
+  "action": "update",
+  "state_only": true,
+  "wait_pending": true,
+  "new_state": {
+    "value": {
+      "autotermination_minutes": 60,
+      "cluster_name": "test-cluster",
+      "node_type_id": "[NODE_TYPE_ID]",
+      "num_workers": 1,
+      "spark_version": "13.3.x-scala2.12"
+    }
+  },
+  "changes": {
+    "aws_attributes": {
+      "action": "skip",
+      "reason": "managed",
+      "remote": {
+        "availability": "SPOT_WITH_FALLBACK",
+        "zone_id": "us-east-1c"
+      }
+    },
+    "driver_node_type_id": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "[NODE_TYPE_ID]"
+    },
+    "enable_elastic_disk": {
+      "action": "skip",
+      "reason": "empty",
+      "remote": false
+    },
+    "lifecycle": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": {
+        "started": true
+      }
+    }
+  }
+}
 
 === The cluster terminates before the next deploy, as auto-termination would
 
 >>> [CLI] clusters get $(read_id.py my_cluster) -o json | jq -c '{state, termination_reason}'
 {"state":"TERMINATED","termination_reason":{"code":"USER_REQUEST","type":"SUCCESS"}}
 
-=== The next deploy resumes the wait and starts the cluster, as its create meant to
+=== The next deploy resumes the wait, finds the cluster came up and terminated, and leaves it so
 
 >>> [CLI] bundle deploy --force-lock
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
@@ -24,16 +64,9 @@ Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //clusters
-{
-  "method": "POST",
-  "path": "/api/2.1/clusters/start",
-  "body": {
-    "cluster_id": "[MY_CLUSTER_ID]"
-  }
-}
 
 >>> [CLI] clusters get $(read_id.py my_cluster) -o json | jq -c '{state}'
-{"state":"RUNNING"}
+{"state":"TERMINATED"}
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

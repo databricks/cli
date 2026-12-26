@@ -13,7 +13,7 @@ title "The deploy is killed after it terminates the new cluster"
 trace musterr $CLI bundle deploy
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 # The plan reads the killed deploy's state, so read_id.py finds the cluster.
-trace $CLI bundle plan -o json | jq -c '.plan["resources.clusters.my_cluster"] | {action, wait_pending}'
+trace $CLI bundle plan -o json | plan_filter.py resources.clusters.my_cluster
 read_id.py my_cluster > /dev/null
 trace $CLI clusters get $(read_id.py my_cluster) -o json | jq -c '{state, termination_reason}'
 

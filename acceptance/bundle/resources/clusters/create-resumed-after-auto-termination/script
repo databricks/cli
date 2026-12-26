@@ -11,14 +11,14 @@ title "The deploy is killed while it waits for the cluster to start"
 trace musterr $CLI bundle deploy
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 # The plan reads the killed deploy's state, so read_id.py finds the cluster.
-trace $CLI bundle plan -o json | jq -c '.plan["resources.clusters.my_cluster"] | {action, wait_pending}'
+trace $CLI bundle plan -o json | plan_filter.py resources.clusters.my_cluster
 read_id.py my_cluster > /dev/null
 
 title "The cluster terminates before the next deploy, as auto-termination would"
 $CLI clusters delete $(read_id.py my_cluster) > /dev/null
 trace $CLI clusters get $(read_id.py my_cluster) -o json | jq -c '{state, termination_reason}'
 
-title "The next deploy resumes the wait and starts the cluster, as its create meant to"
+title "The next deploy resumes the wait, finds the cluster came up and terminated, and leaves it so"
 rm -f "$OUT_REQUESTS"
 # --force-lock: the killed deploy never released its lock.
 trace $CLI bundle deploy --force-lock

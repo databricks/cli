@@ -211,9 +211,10 @@ func (r *ResourceSqlWarehouse) WaitAfterUpdate(ctx context.Context, id string, c
 
 // WaitAfterCreate waits for the warehouse to be ready, then stops it if lifecycle.started=false.
 // Warehouses are created in a starting state; WaitGetWarehouseRunning waits for them to be RUNNING.
-// A deploy that resumes this wait (see PlanEntry.WaitPending) can find the warehouse stopped, by the
-// earlier deploy for started=false or by auto_stop_mins: it is then left stopped for started=false,
-// and started again otherwise.
+// A deploy that resumes this wait (see PlanEntry.WaitPending) can find the warehouse stopped without
+// a failure, by the earlier deploy for started=false, by auto_stop_mins or by a user: it came up, so
+// the wait is done and the warehouse is left stopped. For started=true the plan sees it stopped and
+// starts it. A warehouse whose startup failed is stopped too, with a FAILED health status.
 func (r *ResourceSqlWarehouse) WaitAfterCreate(ctx context.Context, id string, config *SqlWarehouseState) (*SqlWarehouseRemote, error) {
 	if config.Lifecycle == nil || config.Lifecycle.Started == nil {
 		return nil, nil
@@ -222,18 +223,10 @@ func (r *ResourceSqlWarehouse) WaitAfterCreate(ctx context.Context, id string, c
 	var last *sql.GetWarehouseResponse
 	_, err := r.client.Warehouses.WaitGetWarehouseRunning(ctx, id, 20*time.Minute, func(w *sql.GetWarehouseResponse) { last = w })
 	if err != nil {
-		if last == nil || last.State != sql.StateStopped {
+		if last == nil || last.State != sql.StateStopped || (last.Health != nil && last.Health.Status == sql.StatusFailed) {
 			return nil, err
 		}
-		if !*config.Lifecycle.Started {
-			return nil, nil
-		}
-		startWaiter, err := r.client.Warehouses.Start(ctx, sql.StartRequest{Id: id})
-		if err != nil {
-			return nil, err
-		}
-		_, err = startWaiter.Get()
-		return nil, err
+		return nil, nil
 	}
 
 	if !*config.Lifecycle.Started {

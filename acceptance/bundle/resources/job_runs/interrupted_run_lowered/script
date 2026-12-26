@@ -4,8 +4,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-OTHER_DESCRIPTION=first envsubst < databricks.yml.tmpl > databricks.yml
-
 # Ends the deploy's wait while leaving the run going (see ../interrupted_run).
 fault.py "GET /api/2.2/jobs/runs/get" 403 0 1
 
@@ -15,9 +13,9 @@ read_id.py my_job > /dev/null
 read_id.py my_run > /dev/null
 
 title "other changes too, so the plan shows a recreate of the run that the deploy lowers"
-OTHER_DESCRIPTION=second envsubst < databricks.yml.tmpl > databricks.yml
+update_file.py databricks.yml "description: first" "description: second"
 $CLI bundle plan -o json > tmp.plan.json
-trace jq -c '.plan["resources.job_runs.my_run"] | {action, wait_pending}' tmp.plan.json
+trace plan_filter.py resources.job_runs.my_run < tmp.plan.json
 
 title "the lowered deploy still waits for that run before it creates downstream_job"
 trace $CLI bundle deploy --plan tmp.plan.json
