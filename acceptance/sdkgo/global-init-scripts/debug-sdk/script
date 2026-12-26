@@ -1,0 +1,5 @@
+# KD-17 records which SDK the command selected.
+title "the SDK that --debug logs"
+$CLI global-init-scripts list --debug 2>&1 |
+    grep -o 'Using the .* Go SDK for global-init-scripts commands' \
+        > out.log.$DATABRICKS_CLI_GO_SDK.txt

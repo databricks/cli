@@ -12,7 +12,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	clusters "github.com/databricks/sdk-go/clusters/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -63,7 +65,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newChangeOwner())
+	cmd.AddCommand(newChangeOwner(ctx))
 	cmd.AddCommand(newCreate())
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newEdit())
@@ -73,7 +75,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newList())
 	cmd.AddCommand(newListNodeTypes())
-	cmd.AddCommand(newListZones())
+	cmd.AddCommand(newListZones(ctx))
 	cmd.AddCommand(newPermanentDelete())
 	cmd.AddCommand(newPin())
 	cmd.AddCommand(newResize())
@@ -100,7 +102,19 @@ var changeOwnerOverrides []func(
 	*compute.ChangeClusterOwner,
 )
 
-func newChangeOwner() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var changeOwnerModularOverrides []func(
+	*cobra.Command,
+	*clusters.ChangeClusterOwnerRequest,
+)
+
+func newChangeOwner(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "clusters", newChangeOwnerLegacy, newChangeOwnerModular)
+}
+
+func newChangeOwnerLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var changeOwnerReq compute.ChangeClusterOwner
@@ -179,6 +193,96 @@ func newChangeOwner() *cobra.Command {
 	return cmd
 }
 
+func newChangeOwnerModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var changeOwnerReq clusters.ChangeClusterOwnerRequest
+	var changeOwnerJson flags.JsonFlag
+
+	cmd.Flags().Var(&changeOwnerJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "change-owner CLUSTER_ID OWNER_USERNAME"
+	cmd.Short = `Change cluster owner.`
+	cmd.Long = `Change cluster owner.
+
+  Change the owner of the cluster. You must be an admin and the cluster must be
+  terminated to perform this operation. The service principal application ID can
+  be supplied as an argument to owner_username.
+
+  Arguments:
+    CLUSTER_ID: The ID of the cluster whose owner is changed.
+    OWNER_USERNAME: New owner of the cluster_id after this RPC.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'cluster_id', 'owner_username' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, clusters.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&changeOwnerJson, &changeOwnerReq, &climodMapping, "clusters/v2.ChangeClusterOwnerRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			changeOwnerReq.ClusterId = &args[0]
+		}
+		if !cmd.Flags().Changed("json") {
+			changeOwnerReq.OwnerUsername = &args[1]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if changeOwnerReq.ClusterId == nil {
+			changeOwnerReq.ClusterId = new(string)
+		}
+		if changeOwnerReq.OwnerUsername == nil {
+			changeOwnerReq.OwnerUsername = new(string)
+		}
+
+		_, err = c.ChangeClusterOwner(ctx, changeOwnerReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range changeOwnerModularOverrides {
+		fn(cmd, &changeOwnerReq)
+	}
+
+	return cmd
+}
+
 // start create command
 
 // Slice with functions to override default command behavior.
@@ -186,6 +290,14 @@ func newChangeOwner() *cobra.Command {
 var createOverrides []func(
 	*cobra.Command,
 	*compute.CreateCluster,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*clusters.CreateClusterRequest,
 )
 
 func newCreate() *cobra.Command {
@@ -355,6 +467,14 @@ var deleteOverrides []func(
 	*compute.DeleteCluster,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*clusters.DeleteClusterRequest,
+)
+
 func newDelete() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -471,6 +591,14 @@ func newDelete() *cobra.Command {
 var editOverrides []func(
 	*cobra.Command,
 	*compute.EditCluster,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var editModularOverrides []func(
+	*cobra.Command,
+	*clusters.EditClusterRequest,
 )
 
 func newEdit() *cobra.Command {
@@ -638,6 +766,14 @@ var eventsOverrides []func(
 	*compute.GetEvents,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var eventsModularOverrides []func(
+	*cobra.Command,
+	*clusters.ListEventsRequest,
+)
+
 func newEvents() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -758,6 +894,14 @@ func newEvents() *cobra.Command {
 var getOverrides []func(
 	*cobra.Command,
 	*compute.GetClusterRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*clusters.GetClusterRequest,
 )
 
 func newGet() *cobra.Command {
@@ -976,6 +1120,14 @@ var listOverrides []func(
 	*compute.ListClustersRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*clusters.ListClustersRequest,
+)
+
 func newList() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1049,6 +1201,14 @@ var listNodeTypesOverrides []func(
 	*cobra.Command,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listNodeTypesModularOverrides []func(
+	*cobra.Command,
+	*clusters.ListNodeTypesRequest,
+)
+
 func newListNodeTypes() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1095,7 +1255,19 @@ var listZonesOverrides []func(
 	*cobra.Command,
 )
 
-func newListZones() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listZonesModularOverrides []func(
+	*cobra.Command,
+	*clusters.ListAvailableZonesRequest,
+)
+
+func newListZones(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "clusters", newListZonesLegacy, newListZonesModular)
+}
+
+func newListZonesLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	cmd.Use = "list-zones"
@@ -1133,6 +1305,50 @@ func newListZones() *cobra.Command {
 	return cmd
 }
 
+func newListZonesModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listZonesReq clusters.ListAvailableZonesRequest
+
+	cmd.Use = "list-zones"
+	cmd.Short = `List availability zones.`
+	cmd.Long = `List availability zones.
+
+  Returns a list of availability zones where clusters can be created in (For
+  example, us-west-2a). These zones can be used to launch a cluster.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, clusters.NewClient)
+		if err != nil {
+			return err
+		}
+
+		response, err := c.ListAvailableZones(ctx, listZonesReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listZonesModularOverrides {
+		fn(cmd, &listZonesReq)
+	}
+
+	return cmd
+}
+
 // start permanent-delete command
 
 // Slice with functions to override default command behavior.
@@ -1140,6 +1356,14 @@ func newListZones() *cobra.Command {
 var permanentDeleteOverrides []func(
 	*cobra.Command,
 	*compute.PermanentDeleteCluster,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var permanentDeleteModularOverrides []func(
+	*cobra.Command,
+	*clusters.PermanentDeleteClusterRequest,
 )
 
 func newPermanentDelete() *cobra.Command {
@@ -1244,6 +1468,14 @@ var pinOverrides []func(
 	*compute.PinCluster,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var pinModularOverrides []func(
+	*cobra.Command,
+	*clusters.PinClusterRequest,
+)
+
 func newPin() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1338,6 +1570,14 @@ func newPin() *cobra.Command {
 var resizeOverrides []func(
 	*cobra.Command,
 	*compute.ResizeCluster,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var resizeModularOverrides []func(
+	*cobra.Command,
+	*clusters.ResizeClusterRequest,
 )
 
 func newResize() *cobra.Command {
@@ -1458,6 +1698,14 @@ func newResize() *cobra.Command {
 var restartOverrides []func(
 	*cobra.Command,
 	*compute.RestartCluster,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var restartModularOverrides []func(
+	*cobra.Command,
+	*clusters.RestartClusterRequest,
 )
 
 func newRestart() *cobra.Command {
@@ -1668,6 +1916,14 @@ var sparkVersionsOverrides []func(
 	*cobra.Command,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var sparkVersionsModularOverrides []func(
+	*cobra.Command,
+	*clusters.GetSparkVersionsRequest,
+)
+
 func newSparkVersions() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1713,6 +1969,14 @@ func newSparkVersions() *cobra.Command {
 var startOverrides []func(
 	*cobra.Command,
 	*compute.StartCluster,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var startModularOverrides []func(
+	*cobra.Command,
+	*clusters.StartClusterRequest,
 )
 
 func newStart() *cobra.Command {
@@ -1836,6 +2100,14 @@ var unpinOverrides []func(
 	*compute.UnpinCluster,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var unpinModularOverrides []func(
+	*cobra.Command,
+	*clusters.UnpinClusterRequest,
+)
+
 func newUnpin() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1930,6 +2202,14 @@ func newUnpin() *cobra.Command {
 var updateOverrides []func(
 	*cobra.Command,
 	*compute.UpdateCluster,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*clusters.UpdateClusterRequest,
 )
 
 func newUpdate() *cobra.Command {

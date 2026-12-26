@@ -77,6 +77,8 @@ github.com/databricks/sdk-go/authentication v0.12.0 h1:x8HValvmSZ8T7OJGKO1D1ukeT
 github.com/databricks/sdk-go/authentication v0.12.0/go.mod h1:Pg/gxUWAs1OYsFiF8QvBZHwya4titI920+pre++K07w=
 github.com/databricks/sdk-go/cleanrooms v0.15.0 h1:pLnrC9P+n93wOvYoqeJlC9uz69fUeY3KOq6yv6V5gSQ=
 github.com/databricks/sdk-go/cleanrooms v0.15.0/go.mod h1:Rzj8XF6vsrjxf3DFcV7v6NmQSBN86Hx+h3ESaibBBIY=
+github.com/databricks/sdk-go/clusterlibraries v0.12.0 h1:B1zcZoFu1nZZOF76xnR4fY+kj93NVrMXGsLUSSuHY/0=
+github.com/databricks/sdk-go/clusterlibraries v0.12.0/go.mod h1:M2jkRwX4Ddzw8AtnE17N1qLQETlckQRza96JdJr1W1M=
 github.com/databricks/sdk-go/clusterpolicies v0.17.0 h1:qVcFZmyeCDBlQgdYz/ie8VXogGDdSQxsBXH8mkrK1i0=
 github.com/databricks/sdk-go/clusterpolicies v0.17.0/go.mod h1:oZ8yY4iHFt0IQhjsrlWKTCTgWdRZIo9VlDYY9Cysi4w=
 github.com/databricks/sdk-go/clusters v0.16.0 h1:LdGq+9UTxOR752nFe+U7y1cVzrTerxpCB4j+h+dmkww=
@@ -91,6 +93,12 @@ github.com/databricks/sdk-go/experiments v0.17.0 h1:LdZ9GwHXkgUhwmBCWmyFr6Aww55m
 github.com/databricks/sdk-go/experiments v0.17.0/go.mod h1:tAq2Lw9rA5esUlNEyNJxL9EImO/YWN8ADNJKcSQ442g=
 github.com/databricks/sdk-go/files v0.18.0 h1:S1FLq8Ayi+PFjN0KGbCNPuyKqJI+0O1BmIAmaGcqI3A=
 github.com/databricks/sdk-go/files v0.18.0/go.mod h1:qZwjI6t+FYaLtM84Orlnhb1mbQYwed/8IR5q5EY0ZxQ=
+github.com/databricks/sdk-go/globalinitscripts v0.12.0 h1:dcZgcT/APimlprG1SQ9DqW+QpX9flRJ68nLr5Zmy6MA=
+github.com/databricks/sdk-go/globalinitscripts v0.12.0/go.mod h1:bD1TBIi3xXnNBZ7SHnuyh/zHPxLNPdf4fLQwUKM6148=
+github.com/databricks/sdk-go/instancepools v0.15.0 h1:Pz/GxjeysFl2wja7uOK1OxNA9LHmeq0Ov7lfIxbd/7I=
+github.com/databricks/sdk-go/instancepools v0.15.0/go.mod h1:T3UZ9u24+/5X0u48FmMlk7pSarxVbvv3vZqaL/OSM4g=
+github.com/databricks/sdk-go/instanceprofiles v0.11.0 h1:RszBXNSD9g6sVZbqykZkKSdtDl2S49leH4otorfOles=
+github.com/databricks/sdk-go/instanceprofiles v0.11.0/go.mod h1:J4U2fhmJM8JEH/QnElm2q/tbVVwZH7JZ9x5ZumJJchA=
 github.com/databricks/sdk-go/jobs v0.28.0 h1:OXLef2LStehs+Dv5q3PC9jdhUOEPjiS1EMQnbBvmpFo=
 github.com/databricks/sdk-go/jobs v0.28.0/go.mod h1:jQkopS8ADIazmR9cX4om+/38QREZUzX2YumUoH6Tbco=
 github.com/databricks/sdk-go/lakeview v0.14.0 h1:u6F5LG3qt0k0xlY3H5cCtX23LNJUaTGaBo2Fijwv2hA=
@@ -153,6 +161,8 @@ github.com/databricks/sdk-go/uc/workspacebindings v0.12.0 h1:oASXegyOQVDMumcMHbp
 github.com/databricks/sdk-go/uc/workspacebindings v0.12.0/go.mod h1:8wvpc5JTm7l80ej7vB+xaW06y22JgoAhvvKimkCucaI=
 github.com/databricks/sdk-go/usagedashboards v0.12.0 h1:QcfM8K2qcX8YlyIohnWM4D0sw7ugsGs0PG5iC6S0+30=
 github.com/databricks/sdk-go/usagedashboards v0.12.0/go.mod h1:XFq4ua+HT6bIZQ5WQpXRuwMiN5icJ4pSsM8NQAIbep8=
+github.com/databricks/sdk-go/warehouses v0.18.0 h1:kOkrCHL/7dzTQCqhjHtHCpCfcNVtU4t5IHjLpNUtu1U=
+github.com/databricks/sdk-go/warehouses v0.18.0/go.mod h1:H7E3DjzzwIZ2DKabV8PsHKPtMrC5VVWgbU1f/4CYPXU=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=

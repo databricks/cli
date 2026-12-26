@@ -1,0 +1,1 @@
+* Support the modular Go SDK for 22 commands in `clusters`, `global-init-scripts`, `instance-pools`, `instance-profiles`, `libraries` and `warehouses` with `DATABRICKS_CLI_GO_SDK=modular` (experimental). The classic Go SDK remains the default. ([#9368](https://github.com/databricks/cli/pull/9368))

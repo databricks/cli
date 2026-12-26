@@ -1,0 +1,1 @@
+* Add `github.com/databricks/sdk-go/clusterlibraries` v0.12.0, `globalinitscripts` v0.12.0, `instancepools` v0.15.0, `instanceprofiles` v0.11.0 and `warehouses` v0.18.0 for `DATABRICKS_CLI_GO_SDK=modular`. ([#9368](https://github.com/databricks/cli/pull/9368))
