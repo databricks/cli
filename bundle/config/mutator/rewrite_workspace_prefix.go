@@ -25,7 +25,7 @@ func (m *rewriteWorkspacePrefix) Name() string {
 
 func (m *rewriteWorkspacePrefix) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	diags := diag.Diagnostics{}
-	// The patterns must cover every path that PrependWorkspacePrefix prefixes,
+	// The patterns must cover every path that the rules (bundle/config/rules) prefix,
 	// otherwise interpolation produces a doubled "/Workspace/Workspace/..." path.
 	// A slice (not a map) keeps the rewrite and warning order deterministic when
 	// multiple patterns occur in the same string.

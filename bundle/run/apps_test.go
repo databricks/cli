@@ -52,6 +52,7 @@ func setupBundle(t *testing.T) (context.Context, *bundle.Bundle, *mocks.MockWork
 		Config: config.Root{
 			Workspace: config.Workspace{
 				RootPath: "/Workspace/Users/foo@bar.test/",
+				FilePath: "/Workspace/Users/foo@bar.test/files",
 			},
 			Resources: config.Resources{
 				Apps: map[string]*resources.App{
@@ -73,7 +74,6 @@ func setupBundle(t *testing.T) (context.Context, *bundle.Bundle, *mocks.MockWork
 	ctx := cmdio.MockDiscard(t.Context())
 
 	diags := bundle.ApplySeq(ctx, b,
-		mutator.DefineDefaultWorkspacePaths(),
 		mutator.NormalizePaths(),
 		mutator.TranslatePaths(),
 	)

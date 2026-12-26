@@ -247,7 +247,7 @@ func undeclaredWriterTypes(undeclared []resources.Permission, deployer string) (
 // for a path under /Workspace/Users/<owner>. ok is false when path is not under a user
 // home folder.
 //
-// Paths are always /Workspace-prefixed here: PrependWorkspacePrefix runs in the
+// Paths are always /Workspace-prefixed here: the rules of bundle/config/rules run in the
 // initialize phase (before this deploy-phase mutator) and rewrites a bare /Users/...
 // to /Workspace/Users/..., so the /Workspace/Users/ check below is sufficient.
 func userHomeOwner(path string) (owner string, ok bool) {
