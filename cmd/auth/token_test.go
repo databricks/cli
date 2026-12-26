@@ -235,6 +235,17 @@ func TestToken_loadToken(t *testing.T) {
 				RefreshToken: "custom-refresh-token",
 			},
 		},
+		// Profile-keyed entries record the host of their profile, as a login does.
+		Hosts: map[string]string{
+			"expired":       "https://accounts.cloud.databricks.com/oidc/accounts/expired",
+			"active":        "https://accounts.cloud.databricks.com/oidc/accounts/active",
+			"workspace-a":   "https://workspace-a.cloud.databricks.com",
+			"default.dev":   "https://dev.cloud.databricks.com",
+			"unique-ws":     "https://unique-ws.cloud.databricks.com",
+			"dup1":          "https://shared.cloud.databricks.com",
+			"valid-token":   "https://valid-token.cloud.databricks.com",
+			"custom-client": "https://accounts.cloud.databricks.com/oidc/accounts/custom-client",
+		},
 	}
 	validateToken := func(got *oauth2.Token) {
 		assert.Equal(t, "new-access-token", got.AccessToken)

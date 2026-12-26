@@ -52,6 +52,7 @@ const (
 type fileEntry struct {
 	*oauth2.Token
 	PendingLogin *PendingLogin `json:"pending_login,omitempty"`
+	Host         string        `json:"host,omitempty"`
 }
 
 // tokenStoreFile is the format of the token store file.
@@ -108,7 +109,7 @@ func (c *fileStore) Put(key string, e Entry) error {
 	if f.Tokens == nil {
 		f.Tokens = map[string]*fileEntry{}
 	}
-	f.Tokens[key] = &fileEntry{Token: e.Token, PendingLogin: e.PendingLogin}
+	f.Tokens[key] = &fileEntry{Token: e.Token, PendingLogin: e.PendingLogin, Host: e.Host}
 	return c.write(f)
 }
 
@@ -124,7 +125,7 @@ func (c *fileStore) Lookup(key string) (Entry, error) {
 	if !ok {
 		return Entry{}, ErrNotFound
 	}
-	return Entry{Token: fe.Token, PendingLogin: fe.PendingLogin}, nil
+	return Entry{Token: fe.Token, PendingLogin: fe.PendingLogin, Host: fe.Host}, nil
 }
 
 // Delete implements the Store interface. Removing a missing key is a no-op.

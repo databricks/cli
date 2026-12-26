@@ -22,6 +22,9 @@ import (
 type tokenStoreMock struct {
 	store  func(key string, t *oauth2.Token) error
 	lookup func(key string) (*oauth2.Token, error)
+	// host is the host every entry Lookup returns records; "" for an entry
+	// written by a CLI version that recorded none.
+	host string
 }
 
 func (m *tokenStoreMock) Put(key string, e storage.Entry) error {
@@ -30,7 +33,7 @@ func (m *tokenStoreMock) Put(key string, e storage.Entry) error {
 
 func (m *tokenStoreMock) Lookup(key string) (storage.Entry, error) {
 	t, err := m.lookup(key)
-	return storage.Entry{Token: t}, err
+	return storage.Entry{Token: t, Host: m.host}, err
 }
 
 func (m *tokenStoreMock) Delete(string) error { return nil }
@@ -98,6 +101,7 @@ func TestToken_EntryWithoutToken(t *testing.T) {
 func TestToken_WithProfile(t *testing.T) {
 	profileKey := "my-profile"
 	cache := &tokenStoreMock{
+		host: "https://accounts.cloud.databricks.test/oidc/accounts/xyz",
 		lookup: func(key string) (*oauth2.Token, error) {
 			if key != profileKey {
 				t.Fatalf("lookup(): want key %q, got %q", profileKey, key)

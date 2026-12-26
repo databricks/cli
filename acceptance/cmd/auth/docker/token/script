@@ -48,7 +48,7 @@ ENDCFG
 trace musterr $CLI auth docker token <<< "$registry_host"
 
 title "Recorded profile for the workspace"
-cp token-cache.json "$HOME/.databricks/token-cache.json"
+install_token_cache token-cache.json
 cat >> "$HOME/.databrickscfg" <<ENDCFG
 
 [__settings__]

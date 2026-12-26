@@ -11,6 +11,33 @@ import (
 	"golang.org/x/oauth2"
 )
 
+// TokenHostMismatchError is returned from PersistentAuth's Token() when the
+// cached token under the cache key cannot be shown to be issued for the host
+// the OAuthArgument names. The key is a profile name, and the same name can
+// point at different hosts in different config files, or be re-pointed after
+// the login; the token must then not be sent to the host the profile names now.
+type TokenHostMismatchError struct {
+	// Key is the cache key, normally the profile name.
+	Key string
+	// StoredHost is the host key the entry records, or "" for an entry written
+	// by a CLI version that recorded none.
+	StoredHost string
+	// Issuer is the host the token is known to be issued for: StoredHost, or
+	// the issuer claim of the access token when the entry records no host.
+	// "" when neither is known.
+	Issuer string
+	// Host is the host key the token was requested for.
+	Host string
+}
+
+func (e *TokenHostMismatchError) Error() string {
+	login := fmt.Sprintf("run `databricks auth login --profile %s` to log in to the host the profile names now", e.Key)
+	if e.Issuer == "" {
+		return fmt.Sprintf("cached token for %q records no host and cannot be verified for %s; %s", e.Key, e.Host, login)
+	}
+	return fmt.Sprintf("cached token for %q was issued for %s, not %s; %s", e.Key, e.Issuer, e.Host, login)
+}
+
 // ErrMissingRefreshToken is returned when a token refresh is requested but the
 // cached OAuth token does not include a refresh token.
 var ErrMissingRefreshToken = errors.New("cached token has no refresh token")

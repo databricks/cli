@@ -23,7 +23,8 @@ setup_test_token_cache() {
       "access_token": "cached-access-token",
       "token_type": "Bearer",
       "refresh_token": "test-refresh-token",
-      "expiry": "2099-01-01T00:00:00Z"
+      "expiry": "2099-01-01T00:00:00Z",
+      "host": "$DATABRICKS_HOST_ORIG"
     }
   }
 }
