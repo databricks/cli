@@ -1,5 +1,3 @@
-Badness = "A saved plan that recreates a dashboard is applied after the dashboard was edited remotely: the trash request has no etag parameter and nothing reads the etag before it, so the edited dashboard is moved to trash without --force. An update from the same plan fails with ABORTED."
-
 Ignore = [
     "databricks.yml",
     "plan.json",

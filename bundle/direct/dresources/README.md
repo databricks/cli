@@ -52,6 +52,13 @@ or recreate in a saved plan. It also rejects missing snapshot etags, even with
 replace its etag with a fresh GET. A fresh deploy checks its computed snapshot too,
 to detect edits made between predeploy validation and planning.
 
+A recreate deletes the resource, and a delete carries no precondition: the dashboard
+API has none, and Genie Agents send none so that destroy works after a remote edit.
+Before a recreate's delete the engine therefore reads the etag once more
+(`DoReadEtag`) and fails if it is not the one the plan read, with or without
+`--force`. This narrows the window for an edit made after planning to the time
+between that read and the delete; it does not close it.
+
 When onboarding another compatible resource:
 
 1. Return a nonempty top-level `etag` from `DoRead` and implement `DoReadEtag` for

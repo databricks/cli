@@ -53,7 +53,7 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 	}
 	switch actionType {
 	case deployplan.Recreate:
-		return d.Recreate(ctx, db, oldID, newState)
+		return d.Recreate(ctx, db, oldID, newState, planEntry)
 	case deployplan.Update:
 		switch {
 		case planEntry.ChangesID && planEntry.StateOnly:
@@ -160,7 +160,12 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	return nil
 }
 
-func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentState, oldID string, newState any) error {
+func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentState, oldID string, newState any, planEntry *deployplan.PlanEntry) error {
+	err := d.checkPlannedEtag(ctx, oldID, planEntry)
+	if err != nil {
+		return err
+	}
+
 	oldState, err := d.loadPersistedState(db)
 	if err != nil {
 		return err
@@ -214,6 +219,35 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	d.recreateDeleted = deleted
 
 	return d.Create(ctx, db, newState)
+}
+
+// checkPlannedEtag fails a recreate of a require_etag resource that changed after the plan read it.
+// An update sends the planned etag as an API precondition, but a delete has none to send
+// (dashboards) or sends none (Genie Agents, so that destroy works after a remote edit), so without
+// this read a recreate would move an edit made after planning to trash. It narrows that window
+// from the age of the plan to the time between this read and the delete; it does not close it.
+// A resource that is already gone, or that the plan did not read, is left to the delete.
+func (d *DeploymentUnit) checkPlannedEtag(ctx context.Context, id string, planEntry *deployplan.PlanEntry) error {
+	if !d.Adapter.ResourceConfig().RequireEtag || planEntry.RemoteState == nil {
+		return nil
+	}
+	planned, err := dresources.RemoteEtag(planEntry.RemoteState)
+	if err != nil {
+		return fmt.Errorf("cannot recreate without a planned etag: %w", err)
+	}
+	current, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (string, error) {
+		return d.Adapter.DoReadEtag(ctx, id)
+	})
+	if apierr.IsMissing(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("reading etag of id=%s: %w", id, err)
+	}
+	if current != planned {
+		return fmt.Errorf("id=%s was modified remotely after it was planned; inspect the remote resource and run 'bundle plan' to create a fresh plan before deploying again", id)
+	}
+	return nil
 }
 
 func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState, id string, newState any, planEntry *deployplan.PlanEntry) error {

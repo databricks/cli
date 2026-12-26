@@ -707,7 +707,7 @@ func TestRecreateDeleteOutcome(t *testing.T) {
 			defer finalizeEmptyIDState(t, db)
 			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
 			require.NoError(t, db.SaveState(ctx, d.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
-			err = d.Recreate(ctx, db, "old-id", &emptyIDState{Name: "bar"})
+			err = d.Recreate(ctx, db, "old-id", &emptyIDState{Name: "bar"}, &deployplan.PlanEntry{})
 			if test.wantError != nil {
 				require.ErrorIs(t, err, test.wantError)
 			} else {
