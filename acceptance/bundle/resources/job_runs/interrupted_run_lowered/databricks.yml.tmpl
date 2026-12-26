@@ -1,0 +1,35 @@
+bundle:
+  name: job-runs-interrupted-run-lowered
+
+resources:
+  jobs:
+    other:
+      name: other-job
+      description: $OTHER_DESCRIPTION
+
+    my_job:
+      name: my-job
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/test
+
+    # Reads the run's outcome, so its tag says what the deploy took that outcome to be.
+    downstream_job:
+      name: downstream-job
+      tags:
+        run_result: ${resources.job_runs.my_run.state.result_state}
+      tasks:
+        - task_key: main
+          condition_task:
+            op: EQUAL_TO
+            left: "1"
+            right: "1"
+
+  job_runs:
+    # job_parameters recreate the run. While other is updated its run_as_user_name is unknown
+    # at plan time, so the plan shows a recreate that the deploy lowers.
+    my_run:
+      job_id: ${resources.jobs.my_job.id}
+      job_parameters:
+        p: ${resources.jobs.other.run_as_user_name}

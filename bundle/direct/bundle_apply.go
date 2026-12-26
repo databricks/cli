@@ -204,6 +204,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 					// and that completes the staged operation.
 					downgraded = deployplan.Update
 					entry.StateOnly = true
+					// The plan could not see that this skip resumes a wait: it planned an update
+					// or recreate.
+					if dbentry, ok := b.StateDB.GetResourceEntry(resourceKey); ok && dbentry.WaitPending {
+						entry.WaitPending = true
+					}
 				}
 				action = downgraded
 				entry.Action = action

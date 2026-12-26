@@ -584,6 +584,13 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				entry.StateOnly = true
 			}
 		}
+		if action == deployplan.Skip && dbentry.WaitPending {
+			// The create is recorded, but a deploy that failed or was killed during the wait after it
+			// did not finish that wait (see dstate.ResourceEntry.WaitPending).
+			action = deployplan.Update
+			entry.StateOnly = true
+			entry.WaitPending = true
+		}
 		if action == deployplan.Skip && !slices.Equal(dbentry.DependsOn, entry.DependsOn) {
 			// The edges changed without a change to the resource, e.g. another resource now refers to
 			// it. Applying a state-only update records them, so a later destroy follows the current edges.
@@ -1842,10 +1849,11 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	// ${resources.X.name} resolve during an in-place update instead of delaying,
 	// which would otherwise recreate dependents that reference it as their parent.
 	// A state-only update changes nothing remotely either (unlike a state-only
-	// update that changes the ID, whose remote state predates its parent's rename).
-	canReadRemoteCache := targetAction == deployplan.Skip ||
+	// update that changes the ID, whose remote state predates its parent's rename,
+	// or one that waits again, whose remote state predates the wait).
+	canReadRemoteCache := !targetEntry.WaitPending && (targetAction == deployplan.Skip ||
 		(targetAction == deployplan.Update && targetEntry.StateOnly && !targetEntry.ChangesID) ||
-		(targetEntry.KeepsID() && (adapter.FieldTriggersRecreate(fieldPath) || adapter.FieldIsStableOutput(fieldPath)))
+		(targetEntry.KeepsID() && (adapter.FieldTriggersRecreate(fieldPath) || adapter.FieldIsStableOutput(fieldPath))))
 
 	if configValidErr != nil && remoteValidErr == nil {
 		// The field is only present in remote state schema.

@@ -21,10 +21,11 @@ Exit code: [KILLED]
   }
 }
 
-=== The cluster is recorded, so the next deploy keeps it and does not create another; Badness: it does not wait for it either
+=== The cluster is recorded, so the next deploy keeps it, does not create another, and waits for it to start
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+{"action":"update","wait_pending":true}
 
 >>> read_id.py my_cluster
 [MY_CLUSTER_ID]
@@ -34,7 +35,9 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py //clusters/create
+>>> print_requests.py --get --oneline //clusters/create //clusters/get
+{"method": "GET", "path": "/api/2.1/clusters/get", "q": {"cluster_id": "[MY_CLUSTER_ID]"}}
+{"method": "GET", "path": "/api/2.1/clusters/get", "q": {"cluster_id": "[MY_CLUSTER_ID]"}}
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

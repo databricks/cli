@@ -236,6 +236,7 @@ func (s *FakeWorkspace) ClustersDelete(req Request) any {
 	}
 
 	cluster.State = compute.StateTerminated
+	cluster.TerminationReason = &compute.TerminationReason{Code: compute.TerminationReasonCodeUserRequest, Type: compute.TerminationReasonTypeSuccess}
 	s.Clusters[request.ClusterId] = cluster
 	s.applyPendingEnforcement(request.ClusterId)
 
@@ -265,6 +266,7 @@ func (s *FakeWorkspace) ClustersStart(req Request) any {
 	}
 
 	cluster.State = compute.StateRunning
+	cluster.TerminationReason = nil
 	s.Clusters[request.ClusterId] = cluster
 
 	return Response{}

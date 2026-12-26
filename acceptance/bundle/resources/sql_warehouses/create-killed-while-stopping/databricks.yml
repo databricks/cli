@@ -1,0 +1,14 @@
+bundle:
+  name: test-bundle
+
+sync:
+  paths: []
+
+resources:
+  sql_warehouses:
+    my_warehouse:
+      name: test-warehouse
+      cluster_size: "2X-Small"
+      auto_stop_mins: 10
+      lifecycle:
+        started: false

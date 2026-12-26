@@ -182,6 +182,9 @@ type ResourceEntry struct {
 	State           json.RawMessage             `json:"state"`
 	DependsOn       []deployplan.DependsOnEntry `json:"depends_on,omitempty"`
 	AdoptionPending bool                        `json:"adoption_pending,omitempty"`
+	// WaitPending marks a resource recorded after its create and before the wait for it, which a
+	// deploy that failed or was killed during the wait did not finish. The next deploy waits again.
+	WaitPending bool `json:"wait_pending,omitempty"`
 }
 
 type WALEntry struct {
@@ -313,7 +316,7 @@ func (db *DeploymentState) RecordFailure(resourceKey, resourceID string, adopted
 	var recorded json.RawMessage
 	if resourceID != "" && hasEntry && len(entry.State) > 0 {
 		var err error
-		recorded, err = json.Marshal(RecordedState{State: entry.State, DependsOn: entry.DependsOn, AdoptionPending: entry.AdoptionPending})
+		recorded, err = json.Marshal(RecordedState{State: entry.State, DependsOn: entry.DependsOn, AdoptionPending: entry.AdoptionPending, WaitPending: entry.WaitPending})
 		if err != nil {
 			// Nothing the caller can act on, so record the failure without the state.
 			recorded = nil
@@ -343,6 +346,12 @@ func NewDatabase(lineage string, serial int) Database {
 
 // SaveState records the resource's state after an operation was applied to it.
 func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, state any, dependsOn []deployplan.DependsOnEntry) error {
+	return db.SaveStateWaitPending(ctx, key, newID, state, dependsOn, false)
+}
+
+// SaveStateWaitPending is SaveState that records whether the wait after the resource's create is
+// still to be done (see ResourceEntry.WaitPending).
+func (db *DeploymentState) SaveStateWaitPending(ctx context.Context, key, newID string, state any, dependsOn []deployplan.DependsOnEntry, waitPending bool) error {
 	db.AssertOpenedForWrite()
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -356,9 +365,10 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 		return err
 	}
 	entry := ResourceEntry{
-		ID:        newID,
-		State:     json.RawMessage(jsonMessage),
-		DependsOn: dependsOn,
+		ID:          newID,
+		State:       json.RawMessage(jsonMessage),
+		DependsOn:   dependsOn,
+		WaitPending: waitPending,
 	}
 
 	switch db.mode {
@@ -372,7 +382,7 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 		db.Data.State[key] = entry
 		db.stateIDs[key] = newID
 		if buf := db.operationBuffer; buf != nil {
-			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn})
+			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn, WaitPending: waitPending})
 			if err != nil {
 				return err
 			}
@@ -387,7 +397,7 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 		}
 		db.stateIDs[key] = newID
 		if buf := db.operationBuffer; buf != nil {
-			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn})
+			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn, WaitPending: waitPending})
 			if err != nil {
 				return err
 			}

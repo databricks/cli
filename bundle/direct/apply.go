@@ -56,6 +56,8 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 		return d.Recreate(ctx, db, oldID, newState)
 	case deployplan.Update:
 		switch {
+		case planEntry.WaitPending:
+			return d.ResumeWait(ctx, db, oldID, newState)
 		case planEntry.ChangesID && planEntry.StateOnly:
 			return d.Rekey(ctx, db, oldID, newState, planEntry)
 		case planEntry.ChangesID:
@@ -120,7 +122,10 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	if err != nil {
 		return err
 	}
-	err = d.saveState(ctx, db, newID, stateBeforeWait, d.DependsOn, nil)
+	// Marked as waiting when there is a wait, so a deploy that fails or is killed during it leaves
+	// the next deploy to wait again (see ResumeWait).
+	resumes := d.Adapter.HasWaitAfterCreate()
+	err = d.saveStateWaitPending(ctx, db, newID, stateBeforeWait, d.DependsOn, nil, resumes)
 	if err != nil {
 		return fmt.Errorf("saving state after creating id=%s: %w", newID, err)
 	}
@@ -129,34 +134,62 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		return p.err
 	}
 
-	// waitCapped returns no error for a wait it skipped or cut short, so this records whether
-	// WaitAfterCreate itself succeeded.
-	waited := false
-	waitRemoteState, err := waitCapped(ctx, d.MaxWait, "creation of "+d.ResourceKey, func(ctx context.Context) (any, error) {
-		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-			return d.Adapter.WaitAfterCreate(ctx, newID, newState)
-		})
-		waited = err == nil
-		return remoteState, err
-	})
-	if err != nil {
-		return fmt.Errorf("waiting after creating id=%s: %w", newID, err)
-	}
-	d.createNotWaited = !waited
-
-	err = d.SetRemoteState(waitRemoteState)
+	waited, err := d.waitAfterCreate(ctx, newID, newState)
 	if err != nil {
 		return err
 	}
 
-	// State types are pointers, so this is false when StateBeforeWait returned newState itself.
-	if waited && stateBeforeWait != newState {
-		err = d.saveState(ctx, db, newID, newState, d.DependsOn, nil)
+	// The wait returned: saved again without the wait mark, and with what only the wait does when
+	// it waited. State types are pointers, so stateBeforeWait == newState when StateBeforeWait
+	// returned newState itself, which needs saving again only to clear the wait mark.
+	if resumes || (waited && stateBeforeWait != newState) {
+		final := stateBeforeWait
+		if waited {
+			final = newState
+		}
+		err = d.saveState(ctx, db, newID, final, d.DependsOn, nil)
 		if err != nil {
 			return fmt.Errorf("saving state after waiting for id=%s: %w", newID, err)
 		}
 	}
 
+	return nil
+}
+
+// waitAfterCreate runs WaitAfterCreate within the max wait and records its remote state. It
+// reports whether the wait itself succeeded: waitCapped returns no error for a wait it skipped or
+// cut short, which also marks the create as not waited for.
+func (d *DeploymentUnit) waitAfterCreate(ctx context.Context, id string, newState any) (bool, error) {
+	waited := false
+	remoteState, err := waitCapped(ctx, d.MaxWait, "creation of "+d.ResourceKey, func(ctx context.Context) (any, error) {
+		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+			return d.Adapter.WaitAfterCreate(ctx, id, newState)
+		})
+		waited = err == nil
+		return remoteState, err
+	})
+	if err != nil {
+		return false, fmt.Errorf("waiting after creating id=%s: %w", id, err)
+	}
+	d.createNotWaited = !waited
+	return waited, d.SetRemoteState(remoteState)
+}
+
+// ResumeWait waits for a resource whose create was recorded before the wait after it, which a
+// deploy that failed or was killed during that wait did not finish (see PlanEntry.WaitPending),
+// then saves the state without the wait mark.
+func (d *DeploymentUnit) ResumeWait(ctx context.Context, db *dstate.DeploymentState, id string, newState any) error {
+	persisted, err := d.loadPersistedState(db)
+	if err != nil {
+		return err
+	}
+	if _, err := d.waitAfterCreate(ctx, id, newState); err != nil {
+		return err
+	}
+	err = d.saveState(ctx, db, id, persisted, d.DependsOn, nil)
+	if err != nil {
+		return fmt.Errorf("saving state after waiting for id=%s: %w", id, err)
+	}
 	return nil
 }
 
@@ -567,11 +600,17 @@ func (d *DeploymentUnit) deleteConfirmedGone(ctx context.Context, id string) boo
 // remote state the operation returned or else from planRemote, the object as the plan read it (nil
 // for a new object).
 func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentState, newID string, state any, dependsOn []deployplan.DependsOnEntry, planRemote any) error {
+	return d.saveStateWaitPending(ctx, db, newID, state, dependsOn, planRemote, false)
+}
+
+// saveStateWaitPending is saveState that records whether the wait after the create is still to be
+// done (see dstate.ResourceEntry.WaitPending).
+func (d *DeploymentUnit) saveStateWaitPending(ctx context.Context, db *dstate.DeploymentState, newID string, state any, dependsOn []deployplan.DependsOnEntry, planRemote any, waitPending bool) error {
 	compacted, err := d.prepareState(state, planRemote)
 	if err != nil {
 		return err
 	}
-	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn)
+	return db.SaveStateWaitPending(ctx, d.ResourceKey, newID, compacted, dependsOn, waitPending)
 }
 
 func (d *DeploymentUnit) prepareState(state, planRemote any) (any, error) {

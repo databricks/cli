@@ -52,7 +52,11 @@
         "node_type_id": "[NODE_TYPE_ID]",
         "num_workers": 2,
         "spark_version": "13.3.x-snapshot-scala2.12",
-        "state": "TERMINATED"
+        "state": "TERMINATED",
+        "termination_reason": {
+          "code": "USER_REQUEST",
+          "type": "SUCCESS"
+        }
       },
       "changes": {
         "autoscale": {
