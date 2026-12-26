@@ -8,10 +8,12 @@ import (
 	"github.com/databricks/cli/bundle/config"
 )
 
-// step is one step from config.Root to a field: a struct field, or the value of a map entry.
+// step is one step from config.Root to a field: a struct field, or an entry of a map or a list.
 type step struct {
-	// field is the Go field name, or "" for a map entry.
+	// field is the Go field name, or "" for an entry.
 	field string
+	// list is set for a list element.
+	list bool
 	// ptr is set when the field or the map value is a pointer.
 	ptr bool
 	// segs is the number of path segments up to and including this step; an embedded struct
@@ -20,7 +22,7 @@ type step struct {
 }
 
 // configField is a field of config.Root that a rule can read or write. Its path has "*" for a
-// map key.
+// map key and "[*]" for a list index.
 type configField struct {
 	path  string
 	segs  []string
@@ -44,8 +46,7 @@ func newSchema() *schema {
 	return s
 }
 
-// walk records the fields of struct t. Lists are not entered: rules on their elements are not
-// supported yet.
+// walk records the fields of struct t.
 func (s *schema) walk(t reflect.Type, segs []string, steps []step, onStack map[reflect.Type]bool) {
 	onStack[t] = true
 	defer delete(onStack, t)
@@ -77,7 +78,7 @@ func (s *schema) walk(t reflect.Type, segs []string, steps []step, onStack map[r
 }
 
 func (s *schema) add(segs []string, steps []step, t reflect.Type, onStack map[reflect.Type]bool) {
-	p := strings.Join(segs, ".")
+	p := pathString(segs)
 	s.byPath[p] = &configField{path: p, segs: segs, steps: steps, typ: t}
 	ft := deref(t)
 	switch {
@@ -87,7 +88,20 @@ func (s *schema) add(segs []string, steps []step, t reflect.Type, onStack map[re
 		elem := ft.Elem()
 		elemSteps := append(append([]step{}, steps...), step{ptr: elem.Kind() == reflect.Pointer, segs: len(segs) + 1})
 		s.add(append(append([]string{}, segs...), "*"), elemSteps, elem, onStack)
+	case ft.Kind() == reflect.Slice && ft.Elem().Kind() != reflect.Uint8:
+		elem := ft.Elem()
+		elemSteps := append(append([]step{}, steps...), step{list: true, ptr: elem.Kind() == reflect.Pointer, segs: len(segs) + 1})
+		s.add(append(append([]string{}, segs...), "[*]"), elemSteps, elem, onStack)
 	}
+}
+
+// pathString joins segments as a path is written: a list index follows its list without a dot.
+func pathString(segs []string) string {
+	return strings.ReplaceAll(strings.Join(segs, "."), ".[*]", "[*]")
+}
+
+func isWildcard(seg string) bool {
+	return seg == "*" || seg == "[*]"
 }
 
 func deref(t reflect.Type) reflect.Type {
@@ -100,7 +114,7 @@ func deref(t reflect.Type) reflect.Type {
 // goName spells a path with the Go names of its keys: workspace.root_path is WorkspaceRootPath.
 func goName(p string) string {
 	var sb strings.Builder
-	for key := range strings.SplitSeq(p, ".") {
+	for key := range strings.SplitSeq(strings.ReplaceAll(p, "[*]", ""), ".") {
 		for part := range strings.SplitSeq(key, "_") {
 			if part != "" && part != "*" {
 				sb.WriteString(strings.ToUpper(part[:1]) + part[1:])
@@ -110,8 +124,16 @@ func goName(p string) string {
 	return sb.String()
 }
 
-// hasBundleField reports whether bundle.Bundle has an exported field of that name.
+// hasBundleField reports whether bundle.Bundle has the exported field: a name, or names joined
+// by dots for a field of a struct field (Telemetry.PresetsNamePrefixIsSet).
 func hasBundleField(name string) bool {
-	f, ok := reflect.TypeFor[bundle.Bundle]().FieldByName(name)
-	return ok && f.IsExported()
+	t := reflect.TypeFor[bundle.Bundle]()
+	for part := range strings.SplitSeq(name, ".") {
+		f, ok := deref(t).FieldByName(part)
+		if !ok || !f.IsExported() {
+			return false
+		}
+		t = f.Type
+	}
+	return true
 }

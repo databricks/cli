@@ -12,6 +12,124 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
+// Git applies the rules of git.go, each after the values it reads.
+func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+	var effs effects
+	defer effs.wait()
+
+	// effect workspaceClient
+	effWorkspaceClient := effect2(&effs, true, workspaceClient, val(ctx), val(b))
+
+	// effect gitDetails
+	effGitDetails := effect3(&effs, false, gitDetails, val(ctx), val(b), effWorkspaceClient)
+	effGitDetails.start()
+
+	// effect worktreeRoot
+	effWorktreeRoot := effect2(&effs, false, worktreeRoot, effGitDetails, val(b.SyncRoot))
+	effWorktreeRoot.start()
+
+	// check gitWarning
+	{
+		effGitDetails.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		diags = diags.Extend(gitWarning(argGitDetails))
+	}
+	if diags.HasError() {
+		return diags
+	}
+
+	// output InGitRepo
+	{
+		effGitDetails.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		if v, ok := inGitRepo(argGitDetails); ok {
+			b.InGitRepo = v
+		}
+	}
+
+	// output WorktreeRoot
+	{
+		effWorktreeRoot.start()
+		argWorktreeRoot, err := effWorktreeRoot.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		b.WorktreeRoot = worktree(argWorktreeRoot)
+	}
+
+	// set bundle.git.actual_branch: actualBranch
+	{
+		effGitDetails.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		r.Bundle.Git.ActualBranch = actualBranch(argGitDetails)
+	}
+
+	// default bundle.git.branch: defaultBranch
+	if r.Bundle.Git.Branch == "" {
+		effGitDetails.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		r.Bundle.Git.Branch = defaultBranch(argGitDetails)
+	}
+
+	// default bundle.git.commit: defaultCommit
+	if r.Bundle.Git.Commit == "" {
+		effGitDetails.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		r.Bundle.Git.Commit = defaultCommit(argGitDetails)
+	}
+
+	// default bundle.git.origin_url: defaultOriginURL
+	if r.Bundle.Git.OriginURL == "" {
+		effGitDetails.start()
+		argGitDetails, err := effGitDetails.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		r.Bundle.Git.OriginURL = defaultOriginURL(argGitDetails)
+	}
+
+	// set bundle.git.bundle_root_path: bundleRootPath
+	{
+		effWorktreeRoot.start()
+		argWorktreeRoot, err := effWorktreeRoot.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		v, d := bundleRootPath(argWorktreeRoot, b.BundleRoot)
+		diags = diags.Extend(d)
+		if d.HasError() {
+			return diags
+		}
+		r.Bundle.Git.BundleRootPath = v
+	}
+	return diags
+}
+
 // Interpolation applies the rules of interpolation.go, each after the values it reads.
 func Interpolation(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
@@ -196,7 +314,19 @@ func ManagedFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 func Workspace(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
+	var effs effects
+	defer effs.wait()
+	rawWorkspaceCurrentUser := r.Workspace.CurrentUser
 	rawWorkspaceRootPath := r.Workspace.RootPath
+
+	// effect workspaceClient
+	effWorkspaceClient := effect2(&effs, true, workspaceClient, val(ctx), val(b))
+
+	// effect currentUser
+	effCurrentUser := effect3(&effs, false, currentUser, val(ctx), val(b), effWorkspaceClient)
+	if r.Workspace.CurrentUser == nil {
+		effCurrentUser.start()
+	}
 
 	// rewrite workspace.sync_mode: syncModeForTests
 	if v, ok := syncModeForTests(ctx, r.Workspace.SyncMode, r.Workspace.SyncMode != ""); ok {
@@ -211,6 +341,22 @@ func Workspace(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		immutableFolderExperimentalImmutableFolder = r.Experimental.ImmutableFolder
 	}
 	letImmutableFolder := immutableFolder(r.Workspace.SyncMode, immutableFolderExperimentalImmutableFolder, r.Presets.SourceLinkedDeployment)
+
+	// default workspace.current_user: defaultCurrentUser
+	if r.Workspace.CurrentUser == nil {
+		effCurrentUser.start()
+		argCurrentUser, err := effCurrentUser.get()
+		if err != nil {
+			diags = diags.Extend(diag.FromErr(err))
+			return diags
+		}
+		r.Workspace.CurrentUser = defaultCurrentUser(argCurrentUser)
+	}
+
+	// output Tagging
+	if v, ok := tagging(rawWorkspaceCurrentUser, effWorkspaceClient.get); ok {
+		b.Tagging = v
+	}
 
 	// default workspace.root_path: defaultRootPath
 	if r.Workspace.RootPath == "" {
