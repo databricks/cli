@@ -1358,7 +1358,8 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	require.Error(t, err)
 	// TODO: if errors.Is(err, databricks.ErrResourceDoesNotExist) {... }
 
-	createdID, remoteStateFromCreate, err := adapter.DoCreate(ctx, newState)
+	createPending := false
+	createdID, remoteStateFromCreate, err := adapter.DoCreate(WithPending(ctx, &createPending), newState)
 	require.NoError(t, err, "DoCreate failed state=%v", newState)
 	require.NotEmpty(t, createdID, "ID returned from DoCreate was empty")
 
@@ -1384,14 +1385,15 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			"unexpected differences between remappedState and remappedRemoteStateFromCreate")
 	}
 
-	if adapter.Settles() {
+	if createPending {
 		remote = settleForTest(t, ctx, adapter, createdID)
 		remappedState, err = adapter.RemapState(remote)
 		require.NoError(t, err)
 	}
 
 	if adapter.HasDoUpdate() {
-		remoteStateFromUpdate, err := adapter.DoUpdate(ctx, createdID, newState, &deployplan.PlanEntry{RemoteState: remote})
+		updatePending := false
+		remoteStateFromUpdate, err := adapter.DoUpdate(WithPending(ctx, &updatePending), createdID, newState, &deployplan.PlanEntry{RemoteState: remote})
 		require.NoError(t, err, "DoUpdate failed")
 		if remoteStateFromUpdate != nil {
 			remappedStateFromUpdate, err := adapter.RemapState(remoteStateFromUpdate)
@@ -1410,7 +1412,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			remappedState = remappedStateFromUpdate
 		}
 
-		if adapter.Settles() {
+		if updatePending {
 			settleForTest(t, ctx, adapter, createdID)
 		}
 	}

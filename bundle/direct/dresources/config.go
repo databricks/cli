@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -118,10 +117,6 @@ type ResourceLifecycleConfig struct {
 	// ImportOnPlan adopts existing update-only resources on the first deployment using
 	// IDFromState. Requires DoUpdate and forbids DoDelete and InternalIDField.
 	ImportOnPlan bool `yaml:"import_on_plan,omitempty"`
-
-	// SettleTimeout makes the framework read the resource after its create or update until its
-	// Status leaves StatusPending, for at most this long. Requires Status.
-	SettleTimeout time.Duration `yaml:"settle_timeout,omitempty"`
 
 	// IgnoreRemoteChanges: field patterns where remote changes are ignored (output-only, policy-set).
 	IgnoreRemoteChanges []FieldRule `yaml:"ignore_remote_changes,omitempty"`
@@ -244,7 +239,6 @@ const (
 var empty = ResourceLifecycleConfig{
 	RequireEtag:           false,
 	ImportOnPlan:          false,
-	SettleTimeout:         0,
 	IgnoreRemoteChanges:   nil,
 	IgnoreLocalChanges:    nil,
 	InternalIDField:       "",

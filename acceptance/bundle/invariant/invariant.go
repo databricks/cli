@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 
+	bundleenv "github.com/databricks/cli/bundle/env"
+
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/assert"
@@ -230,27 +232,33 @@ func isDeploy(args []string) bool {
 
 // VerifyNoDrift checks that every action of the JSON plan is "skip", a strict superset of the
 // text plan's "Plan: 0 to add, 0 to change, 0 to delete".
+//
+// A config that caps the deploy's wait (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT) can leave a resource
+// still settling, so the next plan only waits for it: a state-only update that changes nothing
+// (see deployplan.PlanEntry.Settling). That is accepted too.
 func VerifyNoDrift(v Variant) {
 	v.T().Helper()
 	planJSON := v.MustCLI("bundle", "plan", "-o", "json")
-	verifyNoDriftJSON(v.T(), planJSON, "detected")
+	verifyNoDriftJSON(v.T(), planJSON, "detected", capsWait(v))
 }
 
-// VerifyNoDriftAfterReplay is VerifyNoDrift after ReplayTFState, which also accepts a state-only
-// update that only waits for a resource to settle (see deployplan.PlanEntry.Settling). The replay
-// sends Terraform's writes but not the reads Terraform waited with, so the fake still holds a
-// resource it creates in a transitional state there.
+// VerifyNoDriftAfterReplay is VerifyNoDrift after ReplayTFState, which always accepts a resource
+// still settling. The replay sends Terraform's writes but not the reads Terraform waited with, so
+// the fake still holds a resource it creates in a transitional state there.
 func VerifyNoDriftAfterReplay(v Variant) {
 	v.T().Helper()
-	p := decodePlan(v.T(), v.MustCLI("bundle", "plan", "-o", "json"))
-	var changes []string
-	for key, entry := range p.Plan {
-		if entry.Action != "skip" && (entry.Action != "update" || !entry.StateOnly || !entry.Settling || entry.hasChange()) {
-			changes = append(changes, fmt.Sprintf("Unexpected action=%q for %s", entry.Action, key))
+	planJSON := v.MustCLI("bundle", "plan", "-o", "json")
+	verifyNoDriftJSON(v.T(), planJSON, "detected", true)
+}
+
+// capsWait reports whether the variant caps the deploy's waits.
+func capsWait(v Variant) bool {
+	for _, kv := range v.Environ() {
+		if strings.HasPrefix(kv, bundleenv.ResourceMaxWaitVariable+"=") {
+			return true
 		}
 	}
-	slices.Sort(changes)
-	require.Emptyf(v.T(), changes, "drift detected:\n%s", strings.Join(changes, "\n"))
+	return false
 }
 
 // VerifyUpdate checks that the plan updates at least one resource in place and does nothing more
@@ -291,7 +299,7 @@ func VerifyChange(v Variant, where string) {
 // VerifyNoDriftAfter is VerifyNoDrift with where, the step before it, in the failure.
 func VerifyNoDriftAfter(v Variant, where string) {
 	v.T().Helper()
-	verifyNoDriftJSON(v.T(), v.MustCLI("bundle", "plan", "-o", "json"), "after "+where)
+	verifyNoDriftJSON(v.T(), v.MustCLI("bundle", "plan", "-o", "json"), "after "+where, capsWait(v))
 }
 
 func WritePlanFile(v Variant, filename string) string {
@@ -345,12 +353,15 @@ func decodePlan(t *testing.T, raw string) planFile {
 	return p
 }
 
-func verifyNoDriftJSON(t *testing.T, raw, where string) {
+// verifyNoDriftJSON fails unless the plan skips every resource. With allowSettling, a resource
+// still settling, which the plan only waits for, also passes.
+func verifyNoDriftJSON(t *testing.T, raw, where string, allowSettling bool) {
 	t.Helper()
 	p := decodePlan(t, raw)
 	var changes []string
 	for key, entry := range p.Plan {
-		if entry.Action != "skip" {
+		onlyWaits := entry.Action == "update" && entry.StateOnly && entry.Settling && !entry.hasChange()
+		if entry.Action != "skip" && (!allowSettling || !onlyWaits) {
 			changes = append(changes, fmt.Sprintf("Unexpected action=%q for %s", entry.Action, key))
 		}
 	}

@@ -2,6 +2,7 @@ package dresources
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
@@ -56,6 +57,7 @@ func (d *ResourceDatabaseInstance) DoCreate(ctx context.Context, config *databas
 		return "", nil, err
 	}
 	// The remote state is read back by the framework once Status finds the instance available.
+	Pending(ctx)
 	return instance.Name, nil, nil
 }
 
@@ -70,13 +72,17 @@ func (d *ResourceDatabaseInstance) DoUpdate(ctx context.Context, id string, conf
 	return nil, err
 }
 
-// Status reports an instance that is not available yet as pending, as the SDK's waiter for its
-// create does.
+// Status reports an instance that is starting or changing as pending. A stopped instance is
+// settled: the config can ask for it (stopped: true).
 func (*ResourceDatabaseInstance) Status(_ context.Context, remote *database.DatabaseInstance) (ResourceStatus, error) {
-	if remote.State != database.DatabaseInstanceStateAvailable {
+	switch remote.State {
+	case database.DatabaseInstanceStateStarting, database.DatabaseInstanceStateUpdating, database.DatabaseInstanceStateFailingOver:
 		return StatusPending, nil
+	case database.DatabaseInstanceStateDeleting:
+		return StatusFailed, fmt.Errorf("database instance %s is being deleted", remote.Name)
+	default:
+		return StatusReady, nil
 	}
-	return StatusReady, nil
 }
 
 func (d *ResourceDatabaseInstance) DoDelete(ctx context.Context, name string, _ *database.DatabaseInstance) error {

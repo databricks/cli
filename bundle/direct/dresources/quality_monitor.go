@@ -90,6 +90,8 @@ func (r *ResourceQualityMonitor) DoCreate(ctx context.Context, config *QualityMo
 	if err != nil || response == nil {
 		return "", nil, err
 	}
+	// The backend then sets the monitor up.
+	Pending(ctx)
 	return response.TableName, response, nil
 }
 
@@ -145,9 +147,8 @@ func (*ResourceQualityMonitor) Status(_ context.Context, info *catalog.MonitorIn
 		return StatusReady, nil
 	case catalog.MonitorInfoStatusMonitorStatusPending:
 		return StatusPending, nil
-	case catalog.MonitorInfoStatusMonitorStatusDeletePending:
-		return StatusDeleting, nil
 	default:
+		// Also a monitor pending deletion: a create for its table would fail until it is gone.
 		return StatusFailed, qualityMonitorStatusError(info.TableName, info)
 	}
 }

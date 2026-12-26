@@ -198,7 +198,8 @@ func (r *ResourceJobRun) DoCreate(ctx context.Context, config *JobRunState) (str
 	}
 	config.ResultState = ""
 	// RunNow returns only the new run id, so we return a nil remote and let the
-	// framework read it back via DoRead.
+	// framework read it back via DoRead until the run ends.
+	Pending(ctx)
 	return strconv.FormatInt(wait.RunId, 10), nil, nil
 }
 

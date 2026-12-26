@@ -1,5 +1,3 @@
-settle_timeout: 60m
-
 provided_id_fields:
   # The endpoint API has no rename; the endpoint is fetched by name.
   - field: name

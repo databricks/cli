@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/databricks/cli/libs/retry"
+
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/utils"
@@ -133,7 +135,9 @@ func (r *ResourceSqlWarehouse) DoCreate(ctx context.Context, config *SqlWarehous
 
 	Progress(ctx, waiter.Id, config, "waiting for it to start")
 	_, _, err = WaitCapped(ctx, "creation of resources."+ResourceKey(ctx), func(ctx context.Context) (struct{}, error) {
-		_, err := r.client.Warehouses.WaitGetWarehouseRunning(ctx, waiter.Id, sqlWarehouseWaitTimeout, nil)
+		_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*sql.GetWarehouseResponse, error) {
+			return r.client.Warehouses.WaitGetWarehouseRunning(ctx, waiter.Id, sqlWarehouseWaitTimeout, nil)
+		})
 		if err != nil || *config.Lifecycle.Started {
 			return struct{}{}, err
 		}
@@ -212,11 +216,14 @@ func (r *ResourceSqlWarehouse) DoUpdate(ctx context.Context, id string, config *
 	}
 
 	// Waits even when no Start or Stop was sent: the warehouse may still be starting or stopping.
-	if desiredStarted {
-		_, err = r.client.Warehouses.WaitGetWarehouseRunning(ctx, id, sqlWarehouseWaitTimeout, nil)
-	} else {
-		_, err = r.client.Warehouses.WaitGetWarehouseStopped(ctx, id, sqlWarehouseWaitTimeout, nil)
-	}
+	// The update is applied: a failed wait must not send it again.
+	Progress(ctx, id, config, "waiting for it to reach its lifecycle state")
+	_, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*sql.GetWarehouseResponse, error) {
+		if desiredStarted {
+			return r.client.Warehouses.WaitGetWarehouseRunning(ctx, id, sqlWarehouseWaitTimeout, nil)
+		}
+		return r.client.Warehouses.WaitGetWarehouseStopped(ctx, id, sqlWarehouseWaitTimeout, nil)
+	})
 	return nil, err
 }
 

@@ -206,7 +206,7 @@ func readBranch(ctx context.Context, client *databricks.WorkspaceClient, name st
 // useRecoveredBranch returns the branch recoverFailedCreate found, once it is READY.
 //
 // The wait is inline, like the wait for the create operation on the success path, rather than a
-// settle_timeout, which would read every created branch once more. Once the branch is
+// Status, which would make the framework read every created branch once more. Once the branch is
 // known to be ours, it is returned even when the wait ends early, so that state records it and the
 // next deploy does not fail with ALREADY_EXISTS.
 func (r *ResourcePostgresBranch) useRecoveredBranch(ctx context.Context, branch *postgres.Branch, createErr error) (*PostgresBranchRemote, error) {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -732,6 +733,61 @@ func TestRecreateDeleteOutcome(t *testing.T) {
 			assert.Equal(t, len(test.deleteErrors), resource.deleteCalls)
 			assert.Equal(t, test.wantWaitCalls, resource.waitCalls)
 			assert.Equal(t, test.wantID, db.GetResourceID(d.ResourceKey))
+		})
+	}
+}
+
+// pendingResource is a fake resource whose create reports it pending when pending is set, and
+// whose reads count and report it ready.
+type pendingResource struct {
+	pending bool
+	reads   int
+}
+
+func (r *pendingResource) New(client *databricks.WorkspaceClient) any {
+	return r
+}
+
+func (*pendingResource) PrepareState(input *emptyIDState) *emptyIDState {
+	return input
+}
+
+func (r *pendingResource) DoRead(ctx context.Context, id string) (*emptyIDState, error) {
+	r.reads++
+	return &emptyIDState{}, nil
+}
+
+func (r *pendingResource) DoCreate(ctx context.Context, newState *emptyIDState) (string, *emptyIDState, error) {
+	if r.pending {
+		dresources.Pending(ctx)
+	}
+	return "new-id", nil, nil
+}
+
+func (*pendingResource) DoUpdate(ctx context.Context, id string, newState *emptyIDState, entry *dresources.PlanEntry) (*emptyIDState, error) {
+	return nil, nil
+}
+
+func (*pendingResource) Status(ctx context.Context, remote *emptyIDState) (dresources.ResourceStatus, error) {
+	return dresources.StatusReady, nil
+}
+
+func TestCreateReadsOnlyWhenPending(t *testing.T) {
+	for _, pending := range []bool{false, true} {
+		t.Run(fmt.Sprintf("pending=%v", pending), func(t *testing.T) {
+			r := &pendingResource{pending: pending}
+			adapter, err := dresources.NewAdapter(r, "fake", nil)
+			require.NoError(t, err)
+			db := newEmptyIDDeploymentState(t)
+			defer finalizeEmptyIDState(t, db)
+			d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+
+			require.NoError(t, d.Create(t.Context(), db, &emptyIDState{Name: "foo"}))
+			want := 0
+			if pending {
+				want = 1
+			}
+			assert.Equal(t, want, r.reads)
 		})
 	}
 }

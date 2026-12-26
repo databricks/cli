@@ -202,6 +202,7 @@ func (r *ResourceModelServingEndpoint) DoCreate(ctx context.Context, config *ser
 		}
 	}
 
+	Pending(ctx)
 	return endpoint.Name, nil, nil
 }
 
@@ -423,6 +424,9 @@ func (r *ResourceModelServingEndpoint) DoUpdate(ctx context.Context, id string, 
 		}
 	}
 
+	// Some changes (config, AI gateway) start an update of the endpoint, which the next change
+	// would have to wait for.
+	Pending(ctx)
 	return nil, nil
 }
 

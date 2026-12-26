@@ -602,15 +602,19 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			action = deployplan.Update
 			entry.StateOnly = true
 		}
-		if action != deployplan.Create && action != deployplan.Recreate {
-			// Also for an update, which a lowered skip turns state-only at apply.
+		if action != deployplan.Create {
+			// Also for an update or a recreate, which the deploy can lower to a skip that runs as
+			// a state-only update.
 			switch status {
 			case dresources.StatusReady, dresources.StatusDeleting:
 			case dresources.StatusPending:
 				entry.Settling = true
 			case dresources.StatusFailed:
-				// Applying the entry fails it, and its dependents with it.
-				logdiag.LogDiag(ctx, diag.Warningf("%s: %s", resourceKey, statusErr)[0])
+				// Applying the entry fails it, and its dependents with it, unless a recreate
+				// replaces it.
+				if action != deployplan.Recreate {
+					logdiag.LogDiag(ctx, diag.Warningf("%s: %s", resourceKey, statusErr)[0])
+				}
 				entry.Settling = true
 			}
 		}

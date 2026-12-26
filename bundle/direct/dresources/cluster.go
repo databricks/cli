@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/databricks/cli/libs/retry"
+
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/log"
@@ -237,7 +239,9 @@ func (r *ResourceCluster) DoCreate(ctx context.Context, config *ClusterState) (s
 	// did not install show as remote drift, which the next deploy installs.
 	Progress(ctx, id, config, "waiting for it to start")
 	_, _, err = WaitCapped(ctx, "creation of resources."+ResourceKey(ctx), func(ctx context.Context) (struct{}, error) {
-		_, err := r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil)
+		_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*compute.ClusterDetails, error) {
+			return r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil)
+		})
 		if err != nil {
 			return struct{}{}, err
 		}
@@ -395,11 +399,14 @@ func (r *ResourceCluster) DoUpdate(ctx context.Context, id string, config *Clust
 	if isResize(entry) {
 		return nil, nil
 	}
-	if desiredStarted {
-		_, err = r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil)
-	} else {
-		_, err = r.client.Clusters.WaitGetClusterTerminated(ctx, id, clusterWaitTimeout, nil)
-	}
+	// The update is applied: a failed wait must not send it again.
+	Progress(ctx, id, config, "waiting for it to reach its lifecycle state")
+	_, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*compute.ClusterDetails, error) {
+		if desiredStarted {
+			return r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil)
+		}
+		return r.client.Clusters.WaitGetClusterTerminated(ctx, id, clusterWaitTimeout, nil)
+	})
 	return nil, err
 }
 

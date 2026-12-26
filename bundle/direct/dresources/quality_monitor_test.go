@@ -55,10 +55,21 @@ func TestQualityMonitorStatus(t *testing.T) {
 		want    ResourceStatus
 		wantErr string
 	}{
-		{status: catalog.MonitorInfoStatusMonitorStatusActive, want: StatusReady},
-		{status: catalog.MonitorInfoStatusMonitorStatusPending, want: StatusPending},
-		// A monitor deleted outside the bundle never becomes active, so the wait must not run out its timeout.
-		{status: catalog.MonitorInfoStatusMonitorStatusDeletePending, want: StatusDeleting},
+		{
+			status: catalog.MonitorInfoStatusMonitorStatusActive,
+			want:   StatusReady,
+		},
+		{
+			status: catalog.MonitorInfoStatusMonitorStatusPending,
+			want:   StatusPending,
+		},
+		// A monitor deleted outside the bundle never becomes active, so the wait must not run out
+		// its timeout, and a create for its table would fail until it is gone.
+		{
+			status:  catalog.MonitorInfoStatusMonitorStatusDeletePending,
+			want:    StatusFailed,
+			wantErr: "quality monitor main.schema.table is MONITOR_STATUS_DELETE_PENDING",
+		},
 		{
 			status:  catalog.MonitorInfoStatusMonitorStatusError,
 			message: "output schema does not exist",

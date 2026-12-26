@@ -114,6 +114,7 @@ func (r *ResourceVectorSearchEndpoint) DoCreate(ctx context.Context, config *vec
 			return "", nil, err
 		}
 	}
+	Pending(ctx)
 	return config.Name, newVectorSearchEndpointRemote(info), nil
 }
 

@@ -81,6 +81,8 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	var p progress
 	// Set when DoCreate skipped or cut short a wait under MaxWait.
 	notWaited := false
+	// Set when DoCreate left the resource pending (see dresources.Pending).
+	pending := false
 	// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper. A create that reported
 	// progress is not repeated: the resource exists, and an update finishes it.
 	_, err := retry.With(ctx, func(ctx context.Context, err error) bool {
@@ -89,7 +91,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		var e error
 		// Tracked per attempt, so that DoCreate's create recovery knows of the attempts the SDK
 		// repeated on its own (see httptransport.WriteMayHaveApplied).
-		newID, remoteState, e = d.Adapter.DoCreate(d.withProgress(httptransport.WithWriteTracking(dresources.WithNotWaited(dresources.WithResourceMaxWait(ctx, d.MaxWait), &notWaited)), db, nil, &p), newState)
+		newID, remoteState, e = d.Adapter.DoCreate(d.withProgress(httptransport.WithWriteTracking(dresources.WithPending(dresources.WithNotWaited(dresources.WithResourceMaxWait(ctx, d.MaxWait), &notWaited), &pending)), db, nil, &p), newState)
 		return struct{}{}, e
 	})
 	err = dresources.UnwrapRetrySafe(err)
@@ -142,7 +144,10 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		d.createNotWaited = true
 		return nil
 	}
-	waitRemoteState, waited, err := d.settle(ctx, newID, "creation of "+d.ResourceKey)
+	if !pending {
+		return nil
+	}
+	waitRemoteState, waited, err := d.settle(ctx, newID, remoteState, "creation of "+d.ResourceKey)
 	if err != nil {
 		return fmt.Errorf("waiting after creating id=%s: %w", newID, err)
 	}
@@ -222,10 +227,11 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 	// finishes it. DoUpdate also gets the resolved RESOURCE_MAX_WAIT, so a resource that waits
 	// before its update can bound that wait by it.
 	updateCtx := dresources.WithResourceMaxWait(ctx, d.MaxWait)
+	pending := false
 	remoteState, err := retry.With(updateCtx, func(ctx context.Context, err error) bool {
 		return p.id == "" && isTransientOrRetrySafe(ctx, err)
 	}, func(context.Context) (any, error) {
-		return d.Adapter.DoUpdate(d.withProgress(retry.WithWritesRetried(updateCtx), db, planEntry.RemoteState, &p), id, newState, planEntry)
+		return d.Adapter.DoUpdate(d.withProgress(dresources.WithPending(retry.WithWritesRetried(updateCtx), &pending), db, planEntry.RemoteState, &p), id, newState, planEntry)
 	})
 	if err != nil {
 		if p.id != "" {
@@ -266,27 +272,25 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		return p.err
 	}
 
-	err = d.waitAfterUpdate(ctx, id)
-	if err != nil {
-		return err
+	if !pending {
+		return nil
 	}
-
-	return nil
+	return d.waitAfterUpdate(ctx, id, remoteState)
 }
 
 // waitSettled waits for a resource the plan found settling (see PlanEntry.Settling).
 func (d *DeploymentUnit) waitSettled(ctx context.Context, id string) error {
-	remoteState, _, err := d.settle(ctx, id, d.ResourceKey)
+	remoteState, _, err := d.settle(ctx, id, nil, d.ResourceKey)
 	if err != nil {
 		return fmt.Errorf("waiting for id=%s: %w", id, err)
 	}
 	return d.SetRemoteState(remoteState)
 }
 
-// waitAfterUpdate waits for the resource to settle after its update, and keeps the remote state
-// that wait read.
-func (d *DeploymentUnit) waitAfterUpdate(ctx context.Context, id string) error {
-	remoteState, _, err := d.settle(ctx, id, "update of "+d.ResourceKey)
+// waitAfterUpdate waits for the resource to settle after an update that left it pending, starting
+// from known, the remote state the update returned, and keeps the remote state that wait read.
+func (d *DeploymentUnit) waitAfterUpdate(ctx context.Context, id string, known any) error {
+	remoteState, _, err := d.settle(ctx, id, known, "update of "+d.ResourceKey)
 	if err != nil {
 		return fmt.Errorf("waiting after updating id=%s: %w", id, err)
 	}
@@ -301,10 +305,11 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 
 	var newID string
 	var remoteState any
+	pending := false
 	// See Update for the context.
 	_, err = retry.With(ctx, isTransientOrRetrySafe, func(context.Context) (struct{}, error) {
 		var e error
-		newID, remoteState, e = d.Adapter.DoUpdateWithID(retry.WithWritesRetried(ctx), oldID, newState, planEntry)
+		newID, remoteState, e = d.Adapter.DoUpdateWithID(dresources.WithPending(retry.WithWritesRetried(ctx), &pending), oldID, newState, planEntry)
 		return struct{}{}, e
 	})
 	if err != nil {
@@ -331,12 +336,10 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 		return fmt.Errorf("saving state id=%s: %w", oldID, err)
 	}
 
-	err = d.waitAfterUpdate(ctx, newID)
-	if err != nil {
-		return err
+	if !pending {
+		return nil
 	}
-
-	return nil
+	return d.waitAfterUpdate(ctx, newID, remoteState)
 }
 
 // followParentRename records a resource with no internal ID (a model, a secret) at the ID its

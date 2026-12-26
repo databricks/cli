@@ -120,8 +120,8 @@ type IResource interface {
 
 	// [Optional] Status classifies the remote state DoRead returned (see ResourceStatus). The plan
 	// calls it, so it must not write. The error is non-nil exactly for StatusFailed and says why.
-	// A resource that has transitional states (StatusPending) also sets settle_timeout: after its
-	// create or update, the framework reads it until it leaves them.
+	// After a create or update, the framework reads the resource until it is no longer
+	// StatusPending.
 	// Example: func (r *ResourceJobRun) Status(ctx context.Context, remote *JobRunRemote) (ResourceStatus, error)
 	Status(ctx context.Context, remoteState any) (ResourceStatus, error)
 
@@ -534,9 +534,6 @@ func (a *Adapter) validate() error {
 	if a.idFromState != nil {
 		validations = append(validations, "IDFromState state", a.idFromState.InTypes[0], stateType)
 	}
-	if a.resourceConfig.SettleTimeout > 0 && a.status == nil {
-		return errors.New("settle_timeout requires Status")
-	}
 	if a.resourceConfig.ImportOnPlan {
 		if a.idFromState == nil {
 			return errors.New("import_on_plan requires IDFromState")
@@ -833,10 +830,9 @@ func (a *Adapter) DoUpdateWithID(ctx context.Context, oldID string, newState any
 	return id, remoteState, nil
 }
 
-// Settles reports whether the framework waits for the resource to settle after its create or
-// update (settle_timeout).
-func (a *Adapter) Settles() bool {
-	return a.resourceConfig.SettleTimeout > 0
+// HasStatus reports whether the resource implements Status.
+func (a *Adapter) HasStatus() bool {
+	return a.status != nil
 }
 
 // Status calls the resource's Status; StatusReady if it doesn't implement it. A status method
