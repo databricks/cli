@@ -24,6 +24,11 @@ is removed from the catalog, but the underlying files are not deleted:`
 This action will result in the deletion or recreation of the following dashboards.
 This will result in changed IDs and permanent URLs of the dashboards that will be recreated:`
 
+	deleteOrRecreateAppMessage = `
+This action will result in the deletion or recreation of the following apps.
+A recreated app gets a new service principal, so permissions granted to the old one outside
+the bundle are lost, and its deployment history is lost:`
+
 	deleteOrRecreateDatabaseInstanceMessage = `
 This action will result in the deletion or recreation of the following Lakebase database instances.
 All data stored in them will be permanently lost:`

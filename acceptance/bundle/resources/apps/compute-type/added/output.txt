@@ -35,43 +35,26 @@ recreate apps.mykey
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
-=== Deploy deletes the app and creates it again
+=== Deploy asks for approval before it deletes the app
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/compute-type-added-[UNIQUE_NAME]/default/files...
-Recreated apps.mykey
-Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
->>> print_requests.py //apps --unique
-{
-  "method": "DELETE",
-  "path": "/api/2.0/apps/[UNIQUE_NAME]"
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/apps",
-  "q": {
-    "no_compute": "true"
-  },
-  "body": {
-    "compute_type": "PROVISIONED",
-    "description": "my app",
-    "name": "[UNIQUE_NAME]"
-  }
-}
+This action will result in the deletion or recreation of the following apps.
+A recreated app gets a new service principal, so permissions granted to the old one outside
+the bundle are lost, and its deployment history is lost:
+  recreate resources.apps.mykey
+Error: the deployment requires destructive actions, but the current console does not support prompting.
+Deleting data assets such as schemas, pipelines, or volumes may cause permanent data loss and should be carefully reviewed.
+To proceed, use --auto-approve after reviewing the plan above.
+
+Files: 1 uploaded, 0 deleted
+
+>>> print_requests.py //apps
 {
   "name": "[UNIQUE_NAME]",
   "compute_status": "STOPPED"
 }
-
-=== Plan again with no change
-
->>> [CLI] bundle plan
-recreate apps.mykey
-  + compute_type: "PROVISIONED" (remote: not set, forces recreate)
-
-Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
