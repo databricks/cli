@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/databricks/cli/libs/diag"
@@ -107,9 +108,17 @@ func isConnectionLost(err error) bool {
 //     POST /workspace-files/import-file.
 var transientReadMessages = []string{"REFUSED_STREAM", "unexpected EOF"}
 
+// windowsConnectionReset is WSAECONNRESET ("An existing connection was forcibly closed by the
+// remote host"). The SDK retries a reset by matching the Unix text "connection reset by peer",
+// which Windows does not use. No Unix errno has this value, so the check only matches on Windows.
+const windowsConnectionReset = syscall.Errno(10054)
+
 // IsTransientRead returns true for errors worth retrying on an idempotent call (a read or an
 // overwriting write): the transient server errors IsTransient covers, plus the transport errors
-// in transientReadMessages. The SDK already retries the transport errors it recognizes
+// in transientReadMessages, a bare EOF and a connection reset on Windows. A bare EOF means the
+// server closed the connection during the TLS handshake (seen on GET /preview/scim/v2/Me), or,
+// over HTTP/1.1, before responding; HTTP/2 reports a cut mid-request as "unexpected EOF". The SDK
+// already retries the transport errors it recognizes
 // (connection reset/refused, i/o timeout, TLS handshake) for its full RetryTimeout, so retrying
 // every *url.Error would restart that multi-minute loop; these are the gaps it leaves. net/http
 // bundles unexported http2 types, so we match the message, as the SDK does for its own transient
@@ -122,9 +131,19 @@ func IsTransientRead(ctx context.Context, err error) bool {
 	if _, ok := errors.AsType[*url.Error](err); !ok {
 		return false
 	}
+	if errors.Is(err, io.EOF) || errors.Is(err, windowsConnectionReset) {
+		return true
+	}
 	return slices.ContainsFunc(transientReadMessages, func(m string) bool {
 		return strings.Contains(err.Error(), m)
 	})
+}
+
+// IsConnectionLost reports whether the HTTP/2 health check closed the connection, before the
+// response arrived (isConnectionLost) or while its body was read (isCutBody). The check takes
+// about 45s to notice a dead connection, which callers with a time budget may need to allow for.
+func IsConnectionLost(err error) bool {
+	return isConnectionLost(err) || (isCutBody(err) && strings.HasSuffix(err.Error(), connectionLostMessage))
 }
 
 // isCutBody reports whether err is a response body cut off mid-read: the connection closed early
@@ -163,8 +182,10 @@ func isCutBody(err error) bool {
 // libs/httptransport.RetryReads to leave the retries to With, so a read that keeps failing is sent
 // MaxRetries+1 times, not that many times per attempt, and keeps With's longer schedule. A write's
 // fn ignores it and uses the caller's context, so that the reads the write makes along the way,
-// such as waiting for the resource, keep the transport's retries. A write that With repeats marks
-// that context with [WithWritesRetried], so that the transport does not also repeat its writes.
+// such as waiting for the resource, keep the transport's retries. So may a read that wants the
+// transport's short retries of a 500 on every attempt, such as iamutil.GetCurrentUser. A write that
+// With repeats marks that context with [WithWritesRetried], so that the transport does not also
+// repeat its writes.
 func With[T any](ctx context.Context, check func(context.Context, error) bool, fn func(context.Context) (T, error)) (T, error) {
 	return WithPause(ctx, DefaultInterval, check, fn)
 }

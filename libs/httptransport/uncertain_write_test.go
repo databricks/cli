@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
+	"os"
+	"syscall"
 	"testing"
 
 	"github.com/databricks/cli/libs/env"
@@ -61,6 +64,18 @@ func TestIsUncertainWrite(t *testing.T) {
 		{
 			name: "stream reset before any response",
 			err:  &url.Error{Op: "Post", URL: "https://example.test/api/2.0/x", Err: errors.New("stream error: stream ID 5; INTERNAL_ERROR; received from peer")},
+			want: true,
+		},
+		{
+			// Over HTTP/2 the TLS handshake failed and the request was never sent; over HTTP/1.1
+			// the server may have applied it. Recovery looks the resource up before repeating.
+			name: "connection closed before any response",
+			err:  &url.Error{Op: "Post", URL: "https://example.test/api/2.2/jobs/create", Err: io.EOF},
+			want: true,
+		},
+		{
+			name: "Windows connection reset",
+			err:  &url.Error{Op: "Post", URL: "https://example.test/api/2.2/jobs/create", Err: &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("wsarecv", syscall.Errno(10054))}},
 			want: true,
 		},
 		{"499 with mapped code", &apierr.APIError{StatusCode: 499, ErrorCode: "UNKNOWN"}, true},
