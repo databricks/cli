@@ -27,14 +27,6 @@
 >>> musterr [CLI] data-classification create-catalog-config catalogs/main
 Error: Data classification is already enabled for catalog main.
 
-=== incompatible schema filters
-
->>> musterr [CLI] data-classification create-catalog-config catalogs/main --json '{
-  "included_schemas": {"names": ["sales"]},
-  "excluded_schemas": {"names": ["scratch"]}
-}'
-Error: included_schemas and excluded_schemas are mutually exclusive.
-
 === Recorded requests
 
 >>> print_requests.py --get //data-classification
@@ -61,19 +53,13 @@ Error: included_schemas and excluded_schemas are mutually exclusive.
   "path": "/api/data-classification/v1/catalogs/main/config",
   "body": {}
 }
-{
-  "method": "POST",
-  "path": "/api/data-classification/v1/catalogs/main/config",
-  "body": {
-    "excluded_schemas": {
-      "names": [
-        "scratch"
-      ]
-    },
-    "included_schemas": {
-      "names": [
-        "sales"
-      ]
-    }
-  }
-}
+
+=== incompatible schema filters
+
+>>> musterr [CLI] data-classification create-catalog-config catalogs/main --json '{
+  "included_schemas": {"names": ["sales"]},
+  "excluded_schemas": {"names": ["scratch"]}
+}' &> out.filters.[SDK].txt
+
+>>> print_requests.py --get //data-classification \
+    &> out.requests.[SDK].txt

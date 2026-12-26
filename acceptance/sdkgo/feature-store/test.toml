@@ -1,5 +1,5 @@
-# These cases record the classic SDK baseline. Once the matrix includes modular,
-# both variants will share output.txt to compare their requests and command output.
+# Both SDKs share output.txt except for differences in libs/sdkgo/KNOWN_DIFFERENCES.md.
 # These temporary tests will be deleted after the migration.
 RecordRequests = true
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"

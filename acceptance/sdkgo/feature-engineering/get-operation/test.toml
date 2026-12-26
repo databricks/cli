@@ -1,0 +1,14 @@
+# The test server returns these keys in sorted order, hiding recursive sorting.
+[[Server]]
+Pattern = "GET /api/2.0/feature-engineering/operations/unsorted"
+Response.Body = '''
+{
+  "name": "operations/unsorted",
+  "done": true,
+  "metadata": {"state": "SUCCEEDED", "materialization_set_id": "ms-1"},
+  "response": {
+    "materialized_features": [{"feature_name": "main.sales.quantity"}],
+    "materialization_set_id": "ms-1"
+  }
+}
+'''

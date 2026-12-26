@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/api/data-classification/v1/catalogs/main/config",
+  "body": {
+    "excluded_schemas": {
+      "names": [
+        "scratch"
+      ]
+    },
+    "included_schemas": {
+      "names": [
+        "sales"
+      ]
+    }
+  }
+}
