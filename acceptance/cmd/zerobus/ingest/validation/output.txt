@@ -47,13 +47,19 @@ Exit codes:
   1   unexpected error or flag error
   10  configuration error: the profile has no zerobus_endpoint, or it is not
       valid (not https, no numeric workspace ID first, or for another workspace
-      than the profile's workspace_id)
+      than the profile's workspace_id); the profile can't be loaded, is an
+      account profile, or is a service principal profile with no host (and
+      DATABRICKS_HOST is not set); --target or --environment is set, or the
+      command runs in a bundle directory without --profile
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
-  13  Zerobus reports that the service principal may not write to the table;
-      the command stops and does not send later batches
-  14  the table does not exist (after the token was issued); the command stops
-      and does not send later batches
+  12  the service principal's client ID or secret was rejected; the command
+      stops and does not send later batches
+  13  the token request was denied (no grant on the table, or no such table),
+      or Zerobus rejected the request for the table; the command stops and
+      does not send later batches
+  14  Zerobus reports that the table does not exist (rare: after a token was
+      issued); the command stops and does not send later batches
   15  invalid input found before sending (parse error, unknown extension or
       --format, size or UTF-8 pre-check) stops the command with no records
       written; a batch rejected by the server for its records was not written,
@@ -63,6 +69,8 @@ Exit codes:
   17  the service or token endpoint stayed unavailable, throttled or unreachable
       after retries; the command tries later batches, but a service failure may
       or may not have written that batch, while a token failure was not sent
+
+Exit code 12 means no batch was confirmed written.
 
 Examples:
 
@@ -101,10 +109,47 @@ See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machin
 
 Exit code: 11
 
+=== a profile with only a client ID is refused
+
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile CLIENT_ID_ONLY
+Error: databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and profile CLIENT_ID_ONLY uses an unknown auth type. User logins (databricks auth login) are not supported yet. Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, and pass it with --profile SERVICE_PRINCIPAL:
+
+  [SERVICE_PRINCIPAL]
+  host             = [DATABRICKS_URL]
+  workspace_id     = [WORKSPACE_ID]
+  client_id        = <client-id>
+  client_secret    = <client-secret>
+  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
+
+See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
+
+Exit code: 11
+
+=== a missing profile has a next step
+
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile DOES_NOT_EXIST
+Error: resolve: [TEST_TMP_DIR]/home/.databrickscfg has no DOES_NOT_EXIST profile configured. Config: profile=DOES_NOT_EXIST, databricks_cli_path=[CLI]. Env: DATABRICKS_CLI_PATH. Check the profile with `databricks auth profiles`, fix it in ~/.databrickscfg, or unset conflicting DATABRICKS_* variables
+
+Exit code: 10
+
+=== a workspace profile can explicitly omit workspace_id
+
+>>> musterr [CLI] zerobus ingest main.default.events --records '[]' --profile WORKSPACE_NONE
+Error: no records to ingest
+
+Exit code: 15
+
+=== a service principal profile without a host is refused
+
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile NO_HOST
+Error: profile NO_HOST has a client ID and secret, but no host. Add host = https://<workspace-url> to NO_HOST
+
+Exit code: 10
+
 === an endpoint is required; DATABRICKS_ZEROBUS_ENDPOINT is not read
 
->>> musterr DATABRICKS_ZEROBUS_ENDPOINT="https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test" [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
-Error: the profile SERVICE_PRINCIPAL has no zerobus_endpoint. Add `zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/README.md#1-connection-urls-and-workspace-id
+>>> musterr DATABRICKS_ZEROBUS_ENDPOINT="https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test" [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile MISSING_ENDPOINT
+Error: the profile MISSING_ENDPOINT has no zerobus_endpoint. Add `zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>` to it. Find the workspace ID and region at https://github.com/databricks/zerobus-sdk/blob/purego/v0.2.0/README.md#1-connection-urls-and-workspace-id
 
 Exit code: 10
 
@@ -164,6 +209,43 @@ Error: --path is given more than once. Pass one file with --path, or join the re
 
 Exit code: 15
 
+=== DATABRICKS_CONFIG_PROFILE selects the profile
+
+>>> musterr DATABRICKS_CONFIG_PROFILE=OTHER_SERVICE_PRINCIPAL [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile OTHER_SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile OTHER_SERVICE_PRINCIPAL
+
+Exit code: 12
+
+=== the default profile in [__settings__] is used
+
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+
+Exit code: 12
+
+=== --profile beats DATABRICKS_CONFIG_PROFILE
+
+>>> musterr DATABRICKS_CONFIG_PROFILE=SERVICE_PRINCIPAL [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile NO_HOST
+Error: profile NO_HOST has a client ID and secret, but no host. Add host = https://<workspace-url> to NO_HOST
+
+Exit code: 10
+
+=== a profile that uses a user login is refused, not a login error
+
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile U2M
+Error: databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and profile U2M uses databricks-cli. User logins (databricks auth login) are not supported yet. Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, and pass it with --profile SERVICE_PRINCIPAL:
+
+  [SERVICE_PRINCIPAL]
+  host             = [DATABRICKS_URL]
+  workspace_id     = [WORKSPACE_ID]
+  client_id        = <client-id>
+  client_secret    = <client-secret>
+  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
+
+See https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication
+
+Exit code: 11
+
 === credentials from the environment are refused
 
 >>> musterr DATABRICKS_HOST="[DATABRICKS_URL]" DATABRICKS_CLIENT_ID=env-client DATABRICKS_CLIENT_SECRET=env-secret [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
@@ -184,6 +266,81 @@ Exit code: 11
 Error: no records to ingest
 
 Exit code: 15
+
+=== --profile M2M beats credentials from the environment
+
+>>> musterr DATABRICKS_CLIENT_ID=env-client [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+
+Exit code: 12
+
+=== an account-level profile needs a workspace profile
+
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile ACCOUNT
+Error: profile ACCOUNT has no workspace_id set (account-only); this command requires a workspace. Edit the profile to set workspace_id to a real ID, or pass --profile with a workspace-scoped profile
+
+Exit code: 10
+
+=== an account console host is refused, with or without workspace_id
+
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile ACCOUNT_CONSOLE
+Warn: [hostmetadata] failed to fetch host metadata for https://accounts.cloud.databricks.test, will skip for 1m0s
+Error: profile ACCOUNT_CONSOLE is for the account console, not a workspace. Pass --profile with a workspace profile
+
+Note: profile "ACCOUNT_CONSOLE" points to a Databricks account console host (https://accounts.cloud.databricks.test), which serves only account-level APIs.
+Workspace commands need a workspace host: run `databricks auth login --host https://<workspace-url>`, or use `databricks account ...` commands with this profile
+
+Exit code: 10
+
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile ACCOUNT_CONSOLE_WITH_WORKSPACE
+Error: profile ACCOUNT_CONSOLE_WITH_WORKSPACE is for the account console, not a workspace. Pass --profile with a workspace profile
+
+Note: profile "ACCOUNT_CONSOLE_WITH_WORKSPACE" points to a Databricks account console host (https://accounts.cloud.databricks.test), which serves only account-level APIs.
+Workspace commands need a workspace host: run `databricks auth login --host https://<workspace-url>`, or use `databricks account ...` commands with this profile
+
+Exit code: 10
+
+=== a bundle directory without --profile is refused
+
+>>> withdir bundle musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
+Error: databricks zerobus ingest doesn't use a bundle's workspace. Pass the profile with --profile, even if DATABRICKS_CONFIG_PROFILE is set, or run it outside the bundle directory
+
+Exit code: 10
+
+=== a bundle directory with DATABRICKS_CONFIG_PROFILE still needs --profile
+
+>>> withdir bundle musterr DATABRICKS_CONFIG_PROFILE=SERVICE_PRINCIPAL [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
+Error: databricks zerobus ingest doesn't use a bundle's workspace. Pass the profile with --profile, even if DATABRICKS_CONFIG_PROFILE is set, or run it outside the bundle directory
+
+Exit code: 10
+
+=== an invalid DATABRICKS_BUNDLE_ROOT names the variable, without --profile
+
+>>> musterr DATABRICKS_BUNDLE_ROOT="[TEST_TMP_DIR]/no_bundle" [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}"
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="[TEST_TMP_DIR]/no_bundle": databricks.yml not found. Fix DATABRICKS_BUNDLE_ROOT to point to a bundle directory, or unset it
+
+Exit code: 10
+
+=== an explicit profile ignores an invalid bundle
+
+>>> withdir invalid_bundle musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+
+Exit code: 12
+
+=== a bundle directory with --profile rejects the secret without loading the bundle
+
+>>> withdir bundle musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL
+Error: no records written: zerobus: IngestRecords: transport: open "main.default.events": headers provider: the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL
+
+Exit code: 12
+
+=== a bundle target is refused
+
+>>> musterr [CLI] zerobus ingest main.default.events --records "{"id": 1, "name": "alice"}" --profile SERVICE_PRINCIPAL --target dev
+Error: --target is not supported: databricks zerobus ingest doesn't use bundle targets. Remove the flag
+
+Exit code: 10
 
 === a table that is not catalog.schema.table is refused before the input is read
 

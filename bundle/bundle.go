@@ -340,7 +340,7 @@ func MustLoad(ctx context.Context) *Bundle {
 // The errors are recorded by logdiag, check with logdiag.HasError().
 // It returns a `nil` bundle if a bundle was not found.
 func TryLoad(ctx context.Context) *Bundle {
-	root, diags := tryGetRoot(ctx)
+	root, diags := TryGetRoot(ctx)
 	if diags.HasError() {
 		for _, d := range diags {
 			logdiag.LogDiag(ctx, d)

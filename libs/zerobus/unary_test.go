@@ -180,6 +180,35 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantErrorContains: []string{"0 of 5 batches written", "failed: batch 1 (14)", "not sent: batches 2-5 (records 3-8)"},
 		},
 		{
+			name: "stop on unauthorized token at batch 2",
+			errors: map[int]error{
+				1: &TokenError{Source: "profile P", StatusCode: http.StatusUnauthorized, Body: "bad credentials"},
+			},
+			wantWritten:       1,
+			wantCode:          ExitPartiallyWritten,
+			wantCalls:         2,
+			wantFailures:      []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitCredentialsRejected, Rejected: true}},
+			wantNotSent:       3,
+			wantNotSentFirst:  5,
+			wantNotSentLast:   8,
+			wantErrorContains: []string{"1 of 5 batches written", "failed: batch 2 (12)", "not sent: batches 3-5 (records 5-8)"},
+			wantLineParts:     [][]string{{"batch 2 of 5", "records 3-4", "exit 12", "credentials", "rejected"}},
+		},
+		{
+			name: "stop on forbidden token at batch 1",
+			errors: map[int]error{
+				0: &TokenError{Source: "profile P", Table: "main.default.events", StatusCode: http.StatusForbidden, Body: "no grant"},
+			},
+			wantCode:          ExitNotAuthorized,
+			wantCalls:         1,
+			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 2, Code: ExitNotAuthorized, Rejected: true}},
+			wantNotSent:       4,
+			wantNotSentFirst:  3,
+			wantNotSentLast:   8,
+			wantErrorContains: []string{"0 of 5 batches written", "failed: batch 1 (13)", "not sent: batches 2-5 (records 3-8)"},
+			wantLineParts:     [][]string{{"batch 1 of 5", "records 1-2", "exit 13", "may not write", "rejected"}},
+		},
+		{
 			name: "stop on non-retryable token error",
 			errors: map[int]error{
 				0: &TokenError{Source: "profile P", StatusCode: http.StatusBadRequest, Body: "bad credentials"},

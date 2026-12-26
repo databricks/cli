@@ -27,6 +27,10 @@ const (
 	fakeGroupCodePrefix    = "assumed-group:"
 	fakeGroupRefreshPrefix = "assumed-group-refresh:"
 	fakeGroupTokenPrefix   = "oauth-assumed-group:"
+
+	// The client secret that the fake rejects with invalid_client, as the real
+	// server rejects a wrong secret. Tests use it as a known-wrong secret.
+	fakeRejectedClientSecret = "rejected-client-secret"
 )
 
 // FakeOidc holds OAuth state for acceptance tests.
@@ -180,6 +184,16 @@ func (s *FakeOidc) OidcAuthorize(req Request) Response {
 }
 
 func (s *FakeOidc) OidcToken(req Request) Response {
+	// The Zerobus token request sends the client secret in the Basic auth header.
+	if _, secret, ok := (&http.Request{Header: req.Headers}).BasicAuth(); ok && secret == fakeRejectedClientSecret {
+		return Response{
+			StatusCode: http.StatusUnauthorized,
+			Body: map[string]string{
+				"error":             "invalid_client",
+				"error_description": "Client authentication failed",
+			},
+		}
+	}
 	form, err := url.ParseQuery(string(req.Body))
 	if err == nil && form.Get("grant_type") == deviceCodeGrantType {
 		return s.deviceCodeToken(form)
