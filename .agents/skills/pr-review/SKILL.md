@@ -130,6 +130,22 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    the same way with a window at least as wide, and the change does not
    claim to close the race, the finding is a design question, not a bug.
    Table: `line | input or state | what happens | is that right?`
+   For a cache, memo or other speed-up, write down the key and every input
+   the cached result depends on. Check that the key covers each of them, so
+   two calls that differ only in an input the key leaves out cannot share a
+   result. Run such a pair through the change to see whether they share one.
+   Count hits and misses in the real caller at the default GOMAXPROCS, where
+   concurrent first calls can all miss, and how often one CLI process calls
+   the cached function at BASE and at TARGET. A per-op benchmark drop can be
+   a gain that no single CLI run sees.
+   Ask for a before and after on a realistic input, with the cold first call
+   timed apart from warm calls, instead of a claim. Ask for a benchmark case
+   on an input that takes the expensive path, not only the shipped input,
+   which can hide an allocation cliff.
+   For a speed claim in the description with no measurement behind it, ask
+   for the numbers in the review body, with the nits.
+   Table: `cache (line) | key | inputs the result depends on | covered? |
+   hits and misses | calls per CLI process at BASE / TARGET`
 2. **One mechanism per job.** Does the change add a second way to do
    something the codebase already does, or copy logic that now has to be kept
    in sync ("same logic as X")? Point at the existing one and ask how they
