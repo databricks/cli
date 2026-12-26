@@ -93,3 +93,21 @@ func TestGenerateErrors(t *testing.T) {
 		})
 	}
 }
+
+// An effect that reads a field of a map entry is created for each entry, inside the guard of the
+// rule that needs it: a dashboard whose serialized_dashboard is written reads no file.
+func TestPerEntryEffectIsCreatedInsideTheGuard(t *testing.T) {
+	dir := t.TempDir()
+	writeRules(t, dir, "dashboards.go", `//spec:effect
+//spec:arg filePath resources.dashboards.*.file_path
+func readFile(filePath string) (string, error) { return "", nil }
+
+//spec:default resources.dashboards.*.serialized_dashboard
+func f(readFile string) any { return readFile }
+`)
+	src, err := generate(dir)
+	require.NoError(t, err)
+	assert.Contains(t, string(src), `		if e0.DashboardConfig.SerializedDashboard == nil {
+			effReadFile := effect1(&effs, false, readFile, val(e0.FilePath))
+			effReadFile.start()`)
+}
