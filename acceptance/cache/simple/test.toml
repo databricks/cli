@@ -7,5 +7,5 @@ Old = ' pid=[0-9]+'
 New = ''
 
 [[Repls]]
-Old = ' mutator=[A-Za-z]+'
+Old = ' mutator=[A-Za-z.]+'
 New = ''

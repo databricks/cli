@@ -11,10 +11,14 @@ configuration, on an argument it cannot bind, and on a cycle.
 func defaultRootPath(bundleName, bundleTarget string) (string, diag.Diagnostics)
 ```
 
-The rules of one file run together, as one generated function named after the file
-(`workspace.go` gives `rules.Workspace(ctx, b)`); initialize calls it where the mutators it replaces
-ran. A rule cannot read a field that the rules of another file write. Lets are shared: `lets.go`
-holds them, and each file's function computes the ones its rules use.
+Rules run in groups, one generated function each. `//spec:group Workspace: current_user, git,
+workspace` (in `groups.go`) makes the rules of those files one function, `rules.Workspace(ctx, b)`,
+that keeps the order of the files where dependencies allow: an error of an earlier file's rule
+leaves the later fields as the files wrote them, as an error of an earlier step did. A file can be
+in several groups. A file that no `//spec:group` names is a group of its own, named after the file.
+Initialize calls each group where the steps it replaces ran. A rule cannot read a field that the
+rules of another group write. Lets and effects are shared: each group computes the ones its rules
+use.
 
 ## Kinds
 
@@ -74,6 +78,7 @@ run (a check, a set, a default whose field nothing before it writes), the effect
 as its arguments are final, to overlap with the rules in between. An effect's error ends the run
 at the rule that waited for it. The function waits for every effect it started before it returns.
 
-An effect runs in the background, so it must not read configuration that the rules write: it
-takes what it reads as arguments. `//spec:effect sync` runs it on the goroutine of the rules
+An effect whose arguments are fields below a map or a list is created for each entry, inside the
+guard of the rule that needs it (a file read per dashboard). An effect runs in the background, so
+it must not read configuration that the rules write: it takes what it reads as arguments. `//spec:effect sync` runs it on the goroutine of the rules
 instead, where it first starts (the workspace client, which reads the whole workspace section).
