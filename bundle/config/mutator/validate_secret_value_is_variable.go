@@ -67,27 +67,33 @@ Use bundle variables to pass secret values at deployment time.`, key),
 			continue
 		}
 
-		// The value is a variable reference. If it reads a variable's value, check that
-		// the variable does not have a default value set. A default value would be stored
-		// in plain text in the config file, defeating the purpose of using a variable reference.
-		diags = append(diags, v.checkVariableDefault(b, key, valueStr, p, val)...)
+		// Only a bundle variable passes a value at deployment time. Any other reference,
+		// such as ${bundle.name} or ${variables.<name>.description}, reads text from the
+		// configuration.
+		refPath, _ := dynvar.PureReferenceToPath(valueStr)
+		varName, ok := referencedVariableName(refPath)
+		if !ok {
+			diags = append(diags, diag.Diagnostic{
+				Severity: diag.Error,
+				Summary:  "Secret value must reference a variable as ${var.<name>}",
+				Detail: fmt.Sprintf(`The secret value for "%s" is %s, which does not read a bundle variable as ${var.<name>}.
+Only a bundle variable passes a secret value at deployment time; any other reference reads text from the configuration.`, key, valueStr),
+				Locations: val.Locations(),
+				Paths:     dyn.ToStructPaths(p),
+			})
+			continue
+		}
+
+		// A default value would be stored in plain text in the config file, defeating
+		// the purpose of using a variable reference.
+		diags = append(diags, v.checkVariableDefault(b, key, varName, p, val)...)
 	}
 
 	return diags
 }
 
-// checkVariableDefault emits an error if valueStr is a pure reference to the value of
-// a variable that has a default value set.
-func (v *validateSecretValueIsVariable) checkVariableDefault(b *bundle.Bundle, secretKey, valueStr string, p dyn.Path, val dyn.Value) diag.Diagnostics {
-	refPath, ok := dynvar.PureReferenceToPath(valueStr)
-	if !ok {
-		return nil
-	}
-	varName, ok := referencedVariableName(refPath)
-	if !ok {
-		return nil
-	}
-
+// checkVariableDefault emits an error if the variable a secret reads has a default value set.
+func (v *validateSecretValueIsVariable) checkVariableDefault(b *bundle.Bundle, secretKey, varName string, p dyn.Path, val dyn.Value) diag.Diagnostics {
 	variable, exists := b.Config.Variables[varName]
 	if !exists || variable == nil || !variable.HasDefault() {
 		return nil
@@ -104,11 +110,6 @@ func (v *validateSecretValueIsVariable) checkVariableDefault(b *bundle.Bundle, s
 	detail := fmt.Sprintf(`The variable "%s" used for the secret "%s" must not have a default value.
 A default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.
 Remove the default value and pass the secret value at deployment time using "--var", the BUNDLE_VAR_%s environment variable, or a variable overrides file.`, varName, secretKey, varName)
-	// A value passed that way never reaches ${variables.<name>.default}.
-	if refPath[0].Key() == "variables" && refPath[2].Key() == "default" {
-		detail += fmt.Sprintf("\nReference the value as ${var.%s}: ${variables.%s.default} reads only the default.", varName, varName)
-	}
-
 	return diag.Diagnostics{{
 		Severity:  diag.Error,
 		Summary:   "Variable used for secret value must not have a default value",
@@ -118,15 +119,11 @@ Remove the default value and pass the secret value at deployment time using "--v
 	}}
 }
 
-// referencedVariableName returns the variable that refPath reads: ${var.<name>} or
-// ${variables.<name>.value} (its value), or ${variables.<name>.default} (its default), each
+// referencedVariableName returns the variable that refPath reads as ${var.<name>},
 // optionally followed by a field of a complex variable.
 func referencedVariableName(refPath dyn.Path) (string, bool) {
-	switch {
-	case len(refPath) >= 2 && refPath[0].Key() == "var":
-		return refPath[1].Key(), true
-	case len(refPath) >= 3 && refPath[0].Key() == "variables" && (refPath[2].Key() == "value" || refPath[2].Key() == "default"):
-		return refPath[1].Key(), true
+	if len(refPath) < 2 || refPath[0].Key() != "var" {
+		return "", false
 	}
-	return "", false
+	return refPath[1].Key(), true
 }
