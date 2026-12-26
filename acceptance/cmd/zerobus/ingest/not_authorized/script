@@ -1,0 +1,11 @@
+sethome "./home"
+envsubst < "./home/.databrickscfg.tmpl" > "./home/.databrickscfg"
+unset DATABRICKS_HOST DATABRICKS_TOKEN
+
+title "a table that the service principal may not use exits 13"
+trace musterr $CLI zerobus ingest main.default.events --records '{"id": 1}' --profile SERVICE_PRINCIPAL
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "with --output json, the records were not sent"
+trace musterr $CLI zerobus ingest main.default.events --records '[{"id": 1}, {"id": 2}]' --profile SERVICE_PRINCIPAL -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

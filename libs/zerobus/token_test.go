@@ -1,12 +1,16 @@
 package zerobus
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -88,10 +92,16 @@ func TestTokenSourceMintResponses(t *testing.T) {
 			body:     `{"error":"invalid_grant"}`,
 			exitCode: 12,
 		},
-		"401 is credentials rejected whatever the OAuth error": {
+		"401 without an OAuth error is credentials rejected": {
 			status:   http.StatusUnauthorized,
-			body:     `{"error":"access_denied"}`,
 			exitCode: 12,
+		},
+		// The token endpoint answers a table that the service principal may not
+		// use with 401 and invalid_authorization_details.
+		"401 with invalid_authorization_details is not authorized": {
+			status:   http.StatusUnauthorized,
+			body:     `{"error":"invalid_authorization_details","error_description":"User is not authorized to the requested authorizations"}`,
+			exitCode: 13,
 		},
 		"403 is not authorized": {
 			status:   http.StatusForbidden,
@@ -140,93 +150,183 @@ func TestTokenSourceMintResponses(t *testing.T) {
 			tokenErr, ok := errors.AsType[*TokenError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, tc.retryable, tokenErr.IsRetryable())
-			assert.Equal(t, tc.exitCode, ingestExitCode(fmt.Errorf("headers provider: %w", err)))
-			// An absent OAuth description must not add empty parentheses.
-			assert.NotContains(t, tokenErr.Error(), "()")
+			assert.Equal(t, tc.exitCode, tokenErr.exitCode())
+			// The response body goes to the debug log, not to the message.
+			assert.NotContains(t, tokenErr.Error(), "User is not authorized")
 		})
 	}
 }
 
 func TestTokenErrorMessages(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		status      int
-		body        string
-		description string
-		want        string
+		name   string
+		status int
+		oauth  string
+		want   string
 	}{
 		{
 			name:   "credentials rejected",
 			status: http.StatusUnauthorized,
-			want:   "the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired; fix client_id and client_secret in profile SERVICE_PRINCIPAL",
-		},
-		{
-			name:        "credentials rejected with description",
-			status:      http.StatusUnauthorized,
-			description: "Client authentication failed",
-			want:        "the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (Client authentication failed); fix client_id and client_secret in profile SERVICE_PRINCIPAL",
-		},
-		{
-			name:   "credentials rejected with proxy body",
-			status: http.StatusUnauthorized,
-			body:   "proxy denied access",
-			want:   "the service principal credentials from profile SERVICE_PRINCIPAL were rejected: the client ID or secret is wrong, or the secret expired (proxy denied access); fix client_id and client_secret in profile SERVICE_PRINCIPAL",
+			oauth:  "invalid_client",
+			want:   "the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired",
 		},
 		{
 			name:   "table denied",
-			status: http.StatusForbidden,
-			want:   "the service principal (credentials from profile SERVICE_PRINCIPAL) may not write to c.s.t, or the table doesn't exist: check the table name, and ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY",
+			status: http.StatusUnauthorized,
+			oauth:  "invalid_authorization_details",
+			want:   "the service principal in profile SERVICE_PRINCIPAL may not write to c.s.t, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY",
 		},
 		{
-			name:        "table denied with description",
-			status:      http.StatusForbidden,
-			description: "grant missing",
-			body:        "ignored body",
-			want:        "the service principal (credentials from profile SERVICE_PRINCIPAL) may not write to c.s.t, or the table doesn't exist (grant missing): check the table name, and ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY",
+			name:   "credentials rejected without an OAuth error",
+			status: http.StatusUnauthorized,
+			want:   "the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired. A proxy or an IP access list can also send this. Run the command with --debug to see the response",
 		},
 		{
-			name:   "table denied with proxy body",
+			name:   "denied without an OAuth error",
 			status: http.StatusForbidden,
-			body:   "IP access denied",
-			want:   "the service principal (credentials from profile SERVICE_PRINCIPAL) may not write to c.s.t, or the table doesn't exist (IP access denied): check the table name, and ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY",
+			want:   "the service principal in profile SERVICE_PRINCIPAL may not write to c.s.t, or the table doesn't exist. Check the table name, or ask the table owner to grant the service principal USE CATALOG, USE SCHEMA, SELECT and MODIFY. A proxy or an IP access list can also send this. Run the command with --debug to see the response",
+		},
+		{
+			name:   "credentials rejected with an unknown OAuth error",
+			status: http.StatusUnauthorized,
+			oauth:  "invalid_request",
+			want:   "the workspace rejected the client ID or secret in profile SERVICE_PRINCIPAL. Fix client_id and client_secret, or create a new secret if it expired. A proxy or an IP access list can also send this. Run the command with --debug to see the response",
 		},
 		{
 			name:   "throttled",
 			status: http.StatusTooManyRequests,
-			body:   "busy",
-			want:   "minting Zerobus token: HTTP 429: busy. The token endpoint is throttled or failing; wait and run again",
+			want:   "the workspace token endpoint is throttling requests (HTTP 429). Wait a few minutes",
 		},
 		{
 			name:   "server error",
 			status: http.StatusInternalServerError,
-			body:   "down",
-			want:   "minting Zerobus token: HTTP 500: down. The token endpoint is throttled or failing; wait and run again",
+			want:   "the workspace token endpoint failed (HTTP 500). Wait a few minutes",
 		},
 		{
 			name:   "missing access token",
 			status: http.StatusOK,
-			want:   "minting Zerobus token: response has no access_token. Check the host and the credentials in profile SERVICE_PRINCIPAL and run again",
+			want:   "the workspace token endpoint returned no access token. Check the host in profile SERVICE_PRINCIPAL",
 		},
 		{
 			name:   "unexpected error",
 			status: http.StatusBadRequest,
-			body:   "bad request",
-			want:   "minting Zerobus token: HTTP 400: bad request. Check the host and the credentials in profile SERVICE_PRINCIPAL and run again",
+			oauth:  "unsupported_grant_type",
+			want:   "the workspace token endpoint refused the Zerobus token request (HTTP 400, OAuth error unsupported_grant_type). Check the host and the service principal in profile SERVICE_PRINCIPAL. Run the command with --debug to see the response",
+		},
+		{
+			name:   "unexpected error without an OAuth error",
+			status: http.StatusBadRequest,
+			want:   "the workspace token endpoint refused the Zerobus token request (HTTP 400). Check the host and the service principal in profile SERVICE_PRINCIPAL. Run the command with --debug to see the response",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := &TokenError{Source: "profile SERVICE_PRINCIPAL", Table: "c.s.t", StatusCode: tc.status, Body: tc.body}
-			err.oauth.Description = tc.description
+			err := &TokenError{Source: "profile SERVICE_PRINCIPAL", Host: "https://ws.test", Table: "c.s.t", StatusCode: tc.status}
+			err.oauth.Code = tc.oauth
 			assert.EqualError(t, err, tc.want)
 		})
 	}
 }
 
-func TestTokenErrorTruncatesProxyBody(t *testing.T) {
-	body := strings.Repeat("a", 511) + "é" + strings.Repeat("b", 100)
-	err := &TokenError{StatusCode: http.StatusForbidden, Body: body}
-	assert.Contains(t, err.Error(), strings.Repeat("a", 511)+"...")
-	assert.NotContains(t, err.Error(), strings.Repeat("b", 100))
+func TestTokenErrorTruncatesOAuthCode(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		code string
+		want string
+	}{
+		{
+			name: "a short code is kept",
+			code: "unsupported_grant_type",
+			want: "unsupported_grant_type",
+		},
+		{
+			name: "64 bytes are kept",
+			code: strings.Repeat("a", 64),
+			want: strings.Repeat("a", 64),
+		},
+		{
+			name: "a longer code is cut to 64 bytes",
+			code: strings.Repeat("a", 64) + strings.Repeat("b", 10),
+			want: strings.Repeat("a", 64) + "...",
+		},
+		{
+			// The 2-byte character takes bytes 64 and 65, so its first byte is dropped too.
+			name: "a multibyte character at the cut is dropped",
+			code: strings.Repeat("a", 63) + "\u00e9b",
+			want: strings.Repeat("a", 63) + "...",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := &TokenError{Source: "profile P", StatusCode: http.StatusBadRequest}
+			err.oauth.Code = tc.code
+			assert.Equal(t, "the workspace token endpoint refused the Zerobus token request (HTTP 400, OAuth error "+tc.want+"). Check the host and the service principal in profile P. Run the command with --debug to see the response", err.Error())
+		})
+	}
+}
+
+// timeoutError is a net.Error that timed out.
+type timeoutError struct{}
+
+func (timeoutError) Error() string   { return "i/o timeout" }
+func (timeoutError) Timeout() bool   { return true }
+func (timeoutError) Temporary() bool { return true }
+
+func TestTokenErrorNetworkErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		status    int
+		err       error
+		exitCode  int
+		retryable bool
+		want      string
+	}{
+		{
+			name:     "a host that doesn't exist is a config error",
+			err:      &url.Error{Op: "Post", URL: "https://h.test/oidc/v1/token", Err: &net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host", Name: "h.test", IsNotFound: true}}},
+			exitCode: ExitConfig,
+			want:     "the workspace host https://h.test was not found. Check the host in profile P and your network connection. Run the command with --debug to see the error",
+		},
+		{
+			name:     "a certificate that is not valid is a config error",
+			err:      &url.Error{Op: "Post", URL: "https://h.test/oidc/v1/token", Err: &tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}},
+			exitCode: ExitConfig,
+			want:     "the TLS certificate of the workspace host https://h.test is not valid. Check the host in profile P and your network connection. A proxy that inspects TLS, or a CA certificate that this computer doesn't trust, can also cause this. Run the command with --debug to see the error",
+		},
+		{
+			name:      "a temporary DNS failure is retried",
+			err:       &net.DNSError{Err: "server misbehaving", Name: "h.test", IsTemporary: true},
+			exitCode:  ExitUnavailable,
+			retryable: true,
+			want:      "the Zerobus token request to the workspace host https://h.test failed. Check the host in profile P and your network connection. Run the command with --debug to see the error",
+		},
+		{
+			name:      "a timeout is retried",
+			err:       &url.Error{Op: "Post", URL: "https://h.test/oidc/v1/token", Err: timeoutError{}},
+			exitCode:  ExitUnavailable,
+			retryable: true,
+			want:      "the Zerobus token request to the workspace host https://h.test timed out. Check the host in profile P and your network connection. Run the command with --debug to see the error",
+		},
+		{
+			name:      "a refused connection is retried",
+			err:       &net.OpError{Op: "dial", Err: errors.New("connection refused")},
+			exitCode:  ExitUnavailable,
+			retryable: true,
+			want:      "the Zerobus token request to the workspace host https://h.test failed. Check the host in profile P and your network connection. Run the command with --debug to see the error",
+		},
+		{
+			name:     "a 401 whose body could not be read points to the error",
+			status:   http.StatusUnauthorized,
+			err:      errors.New("unexpected EOF"),
+			exitCode: ExitCredentialsRejected,
+			want:     "the workspace rejected the client ID or secret in profile P. Fix client_id and client_secret, or create a new secret if it expired. Run the command with --debug to see the error",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := &TokenError{Source: "profile P", Host: "https://h.test", Table: "c.s.t", StatusCode: tc.status, Err: tc.err}
+			assert.Equal(t, tc.exitCode, e.exitCode())
+			assert.Equal(t, tc.retryable, e.IsRetryable())
+			assert.EqualError(t, e, tc.want)
+		})
+	}
 }
 
 func TestTokenSourceTransportErrorIsRetried(t *testing.T) {
@@ -241,7 +341,8 @@ func TestTokenSourceTransportErrorIsRetried(t *testing.T) {
 	require.True(t, ok, "%v", err)
 	assert.ErrorIs(t, err, transportErr)
 	assert.True(t, tokenErr.IsRetryable())
-	assert.Equal(t, 17, ingestExitCode(fmt.Errorf("headers provider: %w", err)))
+	assert.Equal(t, 17, tokenErr.exitCode())
+	assert.NotContains(t, err.Error(), "connection failed")
 }
 
 func TestTokenSourceBodyReadError(t *testing.T) {
@@ -276,9 +377,9 @@ func TestTokenSourceBodyReadError(t *testing.T) {
 			tokenErr, ok := errors.AsType[*TokenError](err)
 			require.True(t, ok, "%v", err)
 			assert.ErrorIs(t, err, readErr)
-			assert.ErrorContains(t, err, "connection reset")
+			assert.NotContains(t, err.Error(), "connection reset")
 			assert.Equal(t, tc.retryable, tokenErr.IsRetryable())
-			assert.Equal(t, tc.exitCode, ingestExitCode(fmt.Errorf("headers provider: %w", err)))
+			assert.Equal(t, tc.exitCode, tokenErr.exitCode())
 		})
 	}
 }
@@ -299,7 +400,7 @@ func TestTokenSourceKeepsDecodeErrorOutOfMessage(t *testing.T) {
 	assert.NotContains(t, err.Error(), syntaxErr.Error())
 	assert.NotContains(t, err.Error(), "leaked-token")
 	assert.False(t, tokenErr.IsRetryable())
-	assert.Equal(t, 1, ingestExitCode(fmt.Errorf("headers provider: %w", err)))
+	assert.Equal(t, 1, tokenErr.exitCode())
 }
 
 func TestValidateTable(t *testing.T) {

@@ -176,7 +176,7 @@ func ingestExitCode(err error) int {
 func serverHint(code int) string {
 	switch code {
 	case ExitNotAuthorized:
-		return "Check the table name, and " + tableGrantsHint
+		return "Check the table name, or " + tableGrantsHint
 	case ExitTableNotFound:
 		return "Check the table name and run again"
 	case ExitInvalidInput:

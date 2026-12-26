@@ -259,6 +259,7 @@ Exit codes:
       or for another workspace than the profile's workspace_id); the config
       file or the profile can't be loaded, or the profile is an account
       profile, has no valid host, or (with DATABRICKS_HOST unset) no host;
+      the workspace host is not found or its TLS certificate is not valid;
       --target or --environment is set; the command runs in a bundle
       directory without --profile; or the token storage setting
       (DATABRICKS_AUTH_STORAGE, or auth_storage in [__settings__]) is invalid
