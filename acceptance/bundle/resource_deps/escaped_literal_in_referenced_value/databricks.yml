@@ -1,0 +1,14 @@
+bundle:
+  name: escaped-literal-in-referenced-value
+
+resources:
+  jobs:
+    a:
+      name: a
+      # "$${param}" is the escape for a literal "${param}", which is what the job gets.
+      description: run with $${param}
+
+    # A reference to that description inside a longer string.
+    b:
+      name: b
+      description: "like a: ${resources.jobs.a.description}"
