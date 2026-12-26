@@ -1,0 +1,51 @@
+
+=== Grants after loading
+Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+  in databricks.yml:28:9
+
+Warning: resources.mcp_services.indexed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+  in databricks.yml:44:9
+
+Warning: resources.schemas.myschema.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+  in databricks.yml:13:9
+
+{"schema":[{"principal":"editors","privileges":["USE_SCHEMA"]},{"principal":"editors","privileges":["SELECT"]},{"principal":"viewers","privileges":["USE_SCHEMA"]}],"copied":"${resources.schemas.myschema.grants}","mixed":[{"principal":"editors","privileges":["USE_SCHEMA"]},{"principal":"editors","privileges":"${resources.schemas.myschema.grants[1].privileges}"},{"principal":"viewers","privileges":["SELECT","USE_SCHEMA"]}],"indexed":[{"principal":"editors","privileges":["USE_SCHEMA"]},{"principal":"editors","privileges":["SELECT"]},{"principal":"viewers","privileges":["SELECT"]}]}
+
+=== Plan
+
+>>> [CLI] bundle plan
+Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+  in databricks.yml:28:9
+
+Warning: resources.mcp_services.indexed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+  in databricks.yml:44:9
+
+Warning: resources.schemas.myschema.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+  in databricks.yml:13:9
+
+create jobs.myjob
+create mcp_services.indexed
+create mcp_services.indexed.grants
+create model_services.copied
+create model_services.mixed
+create model_services.mixed.grants
+create schemas.myschema
+create schemas.myschema.grants
+
+Plan: 8 to add, 0 to change, 0 to delete, 0 unchanged
+
+=== Destroy
+
+>>> [CLI] bundle destroy --auto-approve
+Warning: resources.model_services.mixed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+  in databricks.yml:28:9
+
+Warning: resources.mcp_services.indexed.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+  in databricks.yml:44:9
+
+Warning: resources.schemas.myschema.grants: the entries for editors cannot be merged, so each is sent as its own change; write one entry per principal
+  in databricks.yml:13:9
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/grants-references/default
+
+Destroy: 0 deleted
