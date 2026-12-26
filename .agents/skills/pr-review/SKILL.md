@@ -446,6 +446,14 @@ in the Evidence section.
 **Each comment must:**
 - Point at the single line where a reader would trip (the error return, the
   vague comment, the presence check, the copied block).
+- Sit on an added or context line of the diff, since GitHub rejects an inline
+  comment outside the diff, and the output has no side for removed lines.
+  When the line where a reader would trip is not an added or context line (a
+  removed line, a line outside the hunks, a file the PR doesn't touch), use
+  the added or context line nearest the change that causes the finding, and
+  name the real location. When the diff has no such line (a deleted file, a
+  missing test), the finding goes in the review body. Never drop it for lack
+  of an anchor.
 - Say what is wrong in terms of behavior, with a concrete input and outcome:
   "With a plan saved while the snapshot was clean, `deploy --plan --force`
   stays on the modified snapshot, while `bundle deploy --force` moves to a
@@ -489,7 +497,7 @@ short list if there are several.
    only at BASE is context, not an ask of its own. Don't hold one back for
    a later round. The review body doesn't repeat inline comments; use it
    for cross-cutting asks (missing tests, a design question that spans
-   files).
+   files) and for findings with no added or context line to sit on.
 5. If the PR already has review threads, yours or another reviewer's, read
    them now. Drop a comment that repeats a point already raised there or
    that the author already answered (verification evidence often lives in a
@@ -525,7 +533,8 @@ Print, do not post:
 <follow-up from section 4, step 5>
 
 ## Review body
-<cross-cutting asks and grouped nits, or nothing>
+<cross-cutting asks, findings with no line in the diff, and grouped nits,
+or nothing>
 
 ## Evidence (not for posting)
 - path/to/file.go:LINE: <what in the code backs each comment>
