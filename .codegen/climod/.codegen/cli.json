@@ -22662,6 +22662,11 @@
           "type": "array",
           "items": "string"
         },
+        "execution_mode": {
+          "go": "ExecutionMode",
+          "type": "string",
+          "enum": "genie/v1.GenieEvalExecutionMode"
+        },
         "space_id": {
           "go": "SpaceId",
           "pointer": true,
@@ -22839,16 +22844,31 @@
           "pointer": true,
           "type": "string"
         },
+        "conversation_id": {
+          "go": "ConversationId",
+          "pointer": true,
+          "type": "string"
+        },
         "eval_run_status": {
           "go": "EvalRunStatus",
           "type": "string",
           "enum": "genie/v1.EvaluationStatusType"
+        },
+        "evaluation_note": {
+          "go": "EvaluationNote",
+          "pointer": true,
+          "type": "string"
         },
         "expected_response": {
           "go": "ExpectedResponse",
           "type": "array",
           "items": "object",
           "ref": "genie/v1.GenieEvalResponse"
+        },
+        "llm_judge_reasoning": {
+          "go": "LlmJudgeReasoning",
+          "pointer": true,
+          "type": "string"
         },
         "manual_assessment": {
           "go": "ManualAssessment",
@@ -22884,6 +22904,11 @@
           "go": "EvalRunStatus",
           "type": "string",
           "enum": "genie/v1.EvaluationStatusType"
+        },
+        "execution_mode": {
+          "go": "ExecutionMode",
+          "type": "string",
+          "enum": "genie/v1.GenieEvalExecutionMode"
         },
         "last_updated_timestamp": {
           "go": "LastUpdatedTimestamp",
@@ -27604,6 +27629,11 @@
     },
     "jobs/v2.Compute": {
       "fields": {
+        "accelerator_pool_id": {
+          "go": "AcceleratorPoolId",
+          "pointer": true,
+          "type": "string"
+        },
         "hardware_accelerator": {
           "go": "HardwareAccelerator",
           "type": "string",
@@ -85039,6 +85069,23 @@
         {
           "wire": "NEEDS_REVIEW",
           "go": "GenieEvalAssessment_NeedsReview"
+        }
+      ]
+    },
+    "genie/v1.GenieEvalExecutionMode": {
+      "go": "GenieEvalExecutionMode",
+      "values": [
+        {
+          "wire": "GENIE_EVAL_EXECUTION_MODE_CHAT",
+          "go": "GenieEvalExecutionMode_GenieEvalExecutionModeChat"
+        },
+        {
+          "wire": "GENIE_EVAL_EXECUTION_MODE_AGENT",
+          "go": "GenieEvalExecutionMode_GenieEvalExecutionModeAgent"
+        },
+        {
+          "wire": "GENIE_EVAL_EXECUTION_MODE_FLASH",
+          "go": "GenieEvalExecutionMode_GenieEvalExecutionModeFlash"
         }
       ]
     },

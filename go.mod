@@ -16,7 +16,7 @@ require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 // MIT
 	github.com/charmbracelet/x/ansi v0.12.0 // MIT
 	github.com/charmbracelet/x/vt v0.1.1 // MIT
-	github.com/databricks/databricks-sdk-go v0.215.0 // Apache-2.0
+	github.com/databricks/databricks-sdk-go v0.216.0 // Apache-2.0
 	github.com/databricks/sdk-go/accessmanagement v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/aifunctions v0.19.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.7.0 // Apache-2.0
@@ -29,14 +29,14 @@ require (
 	github.com/databricks/sdk-go/customllms v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/experiments v0.17.0 // Apache-2.0
 	github.com/databricks/sdk-go/files v0.18.0 // Apache-2.0
-	github.com/databricks/sdk-go/jobs v0.28.0 // Apache-2.0
+	github.com/databricks/sdk-go/jobs v0.29.0 // Apache-2.0
 	github.com/databricks/sdk-go/lakeview v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/marketplaces v0.13.0 // Apache-2.0
-	github.com/databricks/sdk-go/networking v0.18.0 // Apache-2.0
+	github.com/databricks/sdk-go/networking v0.19.0 // Apache-2.0
 	github.com/databricks/sdk-go/notificationdestinations v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/oauth v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/options v0.8.0 // Apache-2.0
-	github.com/databricks/sdk-go/pipelines v0.24.0 // Apache-2.0
+	github.com/databricks/sdk-go/pipelines v0.25.0 // Apache-2.0
 	github.com/databricks/sdk-go/policyfamilies v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/postgres v0.23.0 // Apache-2.0
 	github.com/databricks/sdk-go/scim v0.12.0 // Apache-2.0

@@ -867,6 +867,7 @@ func newGenieCreateEvalRun() *cobra.Command {
 	cmd.Flags().Var(&genieCreateEvalRunJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	// TODO: array: benchmark_question_ids
+	cmd.Flags().Var(&genieCreateEvalRunReq.ExecutionMode, "execution-mode", `The mode Genie uses to answer the benchmark questions. Supported values: [GENIE_EVAL_EXECUTION_MODE_AGENT, GENIE_EVAL_EXECUTION_MODE_CHAT, GENIE_EVAL_EXECUTION_MODE_FLASH]`)
 
 	cmd.Use = "genie-create-eval-run SPACE_ID"
 	cmd.Short = `*Beta* Start a benchmark evaluation run.`
@@ -874,11 +875,10 @@ func newGenieCreateEvalRun() *cobra.Command {
 
 Start a benchmark evaluation run.
 
-  Starts a benchmark evaluation run that asks Genie each selected benchmark
-  question in a Genie space and compares every response with the benchmark SQL.
-  The run executes asynchronously: the response is the new run with its current
-  status. If it is still running, poll with the get method until the status is
-  terminal.
+  Starts a benchmark evaluation run: Genie answers each selected benchmark
+  question, and each response is assessed against the benchmark's expected
+  answer. The run executes asynchronously; poll it with [Get a benchmark
+  evaluation run](:method:genie/geniegetevalrun) until its status is terminal.
 
   Arguments:
     SPACE_ID: The ID associated with the Genie space where the evaluations will be
@@ -952,10 +952,9 @@ func newGenieGetEvalResultDetails() *cobra.Command {
 
 Get benchmark evaluation result details.
 
-  Gets the full result for one benchmark question in an evaluation run: its
-  assessment and the reasons for it, Genie's response with the SQL execution
-  result, and the expected response from the benchmark. The result must belong
-  to the given run.
+  Gets the full result for one benchmark question in an evaluation run: the
+  assessment and its reasons, Genie's response, and the expected response. The
+  result must belong to the given run.
 
   Arguments:
     SPACE_ID: The ID associated with the Genie space where the evaluation run is
@@ -1081,7 +1080,7 @@ func newGenieListEvalResults() *cobra.Command {
 
 	var genieListEvalResultsReq dashboards.GenieListEvalResultsRequest
 
-	cmd.Flags().IntVar(&genieListEvalResultsReq.PageSize, "page-size", genieListEvalResultsReq.PageSize, `Maximum number of eval results to return per page.`)
+	cmd.Flags().IntVar(&genieListEvalResultsReq.PageSize, "page-size", genieListEvalResultsReq.PageSize, `Maximum number of results to return per page.`)
 	cmd.Flags().StringVar(&genieListEvalResultsReq.PageToken, "page-token", genieListEvalResultsReq.PageToken, `Opaque token to retrieve the next page of results.`)
 
 	cmd.Use = "genie-list-eval-results SPACE_ID EVAL_RUN_ID"

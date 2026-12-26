@@ -5,7 +5,7 @@
 Uploading target/app-1.1.jar...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skip-artifact-cleanup/default/files...
 Updated jobs.my_job
-Files: 5 uploaded, 1 deleted
+Files: 4 uploaded, 1 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === The upload directory is not emptied, and the job keeps the planned jar

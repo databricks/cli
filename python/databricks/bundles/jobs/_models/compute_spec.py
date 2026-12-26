@@ -39,9 +39,7 @@ class ComputeSpec:
 
     accelerator_pool_id: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] ID of the GPU Pool to use for this deployment. The pool must be accessible
+    [Public Preview] ID of the GPU Pool to use for this deployment. The pool must be accessible
     in the workspace and support the requested accelerator type. An invalid or
     inaccessible pool is rejected and the workload will not fall back to on-demand
     capacity.
@@ -84,9 +82,7 @@ class ComputeSpecDict(TypedDict, total=False):
 
     accelerator_pool_id: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] ID of the GPU Pool to use for this deployment. The pool must be accessible
+    [Public Preview] ID of the GPU Pool to use for this deployment. The pool must be accessible
     in the workspace and support the requested accelerator type. An invalid or
     inaccessible pool is rejected and the workload will not fall back to on-demand
     capacity.
