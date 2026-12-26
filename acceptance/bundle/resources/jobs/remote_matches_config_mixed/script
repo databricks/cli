@@ -1,0 +1,17 @@
+$CLI bundle deploy
+job_id="$(read_id.py my_job)"
+
+title "max_concurrent_runs is changed in the config and already on the job; the tag is changed only in the config"
+update_file.py databricks.yml "max_concurrent_runs: 1" "max_concurrent_runs: 2"
+update_file.py databricks.yml "environment: dev" "environment: prod"
+edit_resource.py jobs $job_id <<EOF2
+r["max_concurrent_runs"] = 2
+EOF2
+
+$CLI bundle plan -o json > tmp.plan.json
+trace jq -c '.plan["resources.jobs.my_job"] | {action, max_concurrent_runs: .changes.max_concurrent_runs, tag: .changes["tags['"'"'environment'"'"']"]}' tmp.plan.json
+
+title "the update records both fields"
+trace $CLI bundle deploy
+trace read_state.py jobs my_job max_concurrent_runs tags
+trace $CLI bundle plan
