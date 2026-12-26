@@ -1,0 +1,15 @@
+
+=== Provisioned instance name
+
+>>> musterr [CLI] experimental postgres query --target my-instance "SELECT 1"
+Error: database instance "my-instance" is not ready for accepting connections (state: STOPPED)
+
+=== Autoscaling resource path
+
+>>> musterr [CLI] experimental postgres query --target projects/missing "SELECT 1"
+Error: failed to get project: project id not found [TraceId: [UUID][0]]
+
+=== Granular flags are not affected
+
+>>> musterr [CLI] experimental postgres query --project missing "SELECT 1"
+Error: failed to get project: project id not found [TraceId: [UUID][1]]

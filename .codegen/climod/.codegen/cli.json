@@ -3832,6 +3832,12 @@
           "type": "string",
           "enum": "aisearch/v1.EndpointType"
         },
+        "guidance": {
+          "go": "Guidance",
+          "pointer": true,
+          "type": "object",
+          "ref": "aisearch/v1.EndpointGuidance"
+        },
         "id": {
           "go": "Id",
           "pointer": true,
@@ -3883,6 +3889,103 @@
           "go": "UsagePolicyId",
           "pointer": true,
           "type": "string"
+        },
+        "warnings": {
+          "go": "Warnings",
+          "type": "array",
+          "items": "object",
+          "ref": "aisearch/v1.EndpointWarning"
+        }
+      }
+    },
+    "aisearch/v1.EndpointGuidance": {
+      "fields": {
+        "applicable_types": {
+          "go": "ApplicableTypes",
+          "type": "array",
+          "items": "string",
+          "enum": "aisearch/v1.GuidanceType"
+        },
+        "target_qps_increase": {
+          "go": "TargetQpsIncrease",
+          "pointer": true,
+          "type": "object",
+          "ref": "aisearch/v1.TargetQpsIncreaseRecommendation"
+        },
+        "target_qps_recommendation": {
+          "go": "TargetQpsRecommendation",
+          "pointer": true,
+          "type": "object",
+          "ref": "aisearch/v1.TargetQpsRecommendation"
+        },
+        "target_qps_update_time": {
+          "go": "TargetQpsUpdateTime",
+          "pointer": true,
+          "type": "timestamp"
+        }
+      }
+    },
+    "aisearch/v1.EndpointMetric": {
+      "fields": {
+        "labels": {
+          "go": "Labels",
+          "type": "array",
+          "items": "object",
+          "ref": "aisearch/v1.EndpointMetricLabel"
+        },
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        },
+        "percentile": {
+          "go": "Percentile",
+          "pointer": true,
+          "type": "number"
+        }
+      }
+    },
+    "aisearch/v1.EndpointMetricLabel": {
+      "fields": {
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        },
+        "value": {
+          "go": "Value",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "aisearch/v1.EndpointMetricPoint": {
+      "fields": {
+        "sample_time": {
+          "go": "SampleTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
+        "value": {
+          "go": "Value",
+          "pointer": true,
+          "type": "number"
+        }
+      }
+    },
+    "aisearch/v1.EndpointMetricSeries": {
+      "fields": {
+        "metric": {
+          "go": "Metric",
+          "pointer": true,
+          "type": "object",
+          "ref": "aisearch/v1.EndpointMetric"
+        },
+        "points": {
+          "go": "Points",
+          "type": "array",
+          "items": "object",
+          "ref": "aisearch/v1.EndpointMetricPoint"
         }
       }
     },
@@ -3989,6 +4092,25 @@
         }
       }
     },
+    "aisearch/v1.EndpointWarning": {
+      "fields": {
+        "index_names": {
+          "go": "IndexNames",
+          "type": "array",
+          "items": "string"
+        },
+        "message": {
+          "go": "Message",
+          "pointer": true,
+          "type": "string"
+        },
+        "status_code": {
+          "go": "StatusCode",
+          "type": "string",
+          "enum": "aisearch/v1.WarningStatusCode"
+        }
+      }
+    },
     "aisearch/v1.FacetResultData": {
       "fields": {
         "facet_array": {
@@ -4005,6 +4127,16 @@
     },
     "aisearch/v1.GetEndpointRequest": {
       "fields": {
+        "include_target_qps_recommendation": {
+          "go": "IncludeTargetQpsRecommendation",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "include_warnings": {
+          "go": "IncludeWarnings",
+          "pointer": true,
+          "type": "boolean"
+        },
         "name": {
           "go": "Name",
           "pointer": true,
@@ -4168,6 +4300,61 @@
           "go": "NextPageToken",
           "pointer": true,
           "type": "string"
+        }
+      }
+    },
+    "aisearch/v1.MetricsEndpointRequest": {
+      "fields": {
+        "end_time": {
+          "go": "EndTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
+        "granularity": {
+          "go": "Granularity",
+          "pointer": true,
+          "type": "duration"
+        },
+        "metrics": {
+          "go": "Metrics",
+          "type": "array",
+          "items": "object",
+          "ref": "aisearch/v1.EndpointMetric"
+        },
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        },
+        "page_size": {
+          "go": "PageSize",
+          "pointer": true,
+          "type": "integer"
+        },
+        "page_token": {
+          "go": "PageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "start_time": {
+          "go": "StartTime",
+          "pointer": true,
+          "type": "timestamp"
+        }
+      }
+    },
+    "aisearch/v1.MetricsEndpointResponse": {
+      "fields": {
+        "next_page_token": {
+          "go": "NextPageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "series": {
+          "go": "Series",
+          "type": "array",
+          "items": "object",
+          "ref": "aisearch/v1.EndpointMetricSeries"
         }
       }
     },
@@ -4406,6 +4593,67 @@
       }
     },
     "aisearch/v1.SyncIndexResponse": {},
+    "aisearch/v1.TargetQpsIncreaseRecommendation": {
+      "fields": {
+        "guidance_type": {
+          "go": "GuidanceType",
+          "type": "string",
+          "enum": "aisearch/v1.GuidanceType"
+        },
+        "limit": {
+          "go": "Limit",
+          "type": "string",
+          "enum": "aisearch/v1.TargetQpsIncreaseRecommendation_Limit"
+        },
+        "peak_demand_qps": {
+          "go": "PeakDemandQps",
+          "pointer": true,
+          "type": "number"
+        },
+        "peak_utilization_percent": {
+          "go": "PeakUtilizationPercent",
+          "pointer": true,
+          "type": "number"
+        },
+        "rejected_query_count": {
+          "go": "RejectedQueryCount",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        },
+        "suggested_target_qps": {
+          "go": "SuggestedTargetQps",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        }
+      }
+    },
+    "aisearch/v1.TargetQpsRecommendation": {
+      "fields": {
+        "level": {
+          "go": "Level",
+          "type": "string",
+          "enum": "aisearch/v1.TargetQpsRecommendation_RecommendationLevel"
+        },
+        "peak_qps": {
+          "go": "PeakQps",
+          "pointer": true,
+          "type": "number"
+        },
+        "peak_utilization_percent": {
+          "go": "PeakUtilizationPercent",
+          "pointer": true,
+          "type": "number"
+        },
+        "suggested_target_qps": {
+          "go": "SuggestedTargetQps",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        }
+      }
+    },
     "aisearch/v1.UpdateEndpointRequest": {
       "fields": {
         "endpoint": {
@@ -5276,6 +5524,11 @@
           "type": "object",
           "ref": "apps/v1.ComputeStatus"
         },
+        "compute_type": {
+          "go": "ComputeType",
+          "type": "string",
+          "enum": "apps/v1.App_ComputeType"
+        },
         "create_time": {
           "go": "CreateTime",
           "pointer": true,
@@ -5306,6 +5559,11 @@
           "go": "EffectiveBudgetPolicyId",
           "pointer": true,
           "type": "string"
+        },
+        "effective_compute_type": {
+          "go": "EffectiveComputeType",
+          "type": "string",
+          "enum": "apps/v1.App_ComputeType"
         },
         "effective_resources": {
           "go": "EffectiveResources",
@@ -5487,6 +5745,11 @@
           "type": "string",
           "enum": "apps/v1.AppDeployment_Mode"
         },
+        "scan_integrity_protected": {
+          "go": "ScanIntegrityProtected",
+          "pointer": true,
+          "type": "boolean"
+        },
         "scan_omitted_count_is_lower_bound": {
           "go": "ScanOmittedCountIsLowerBound",
           "pointer": true,
@@ -5501,6 +5764,16 @@
           "go": "ScanStatus",
           "type": "string",
           "enum": "apps/v1.AppDeploymentScanStatus"
+        },
+        "scan_suppressed_findings_count": {
+          "go": "ScanSuppressedFindingsCount",
+          "pointer": true,
+          "type": "integer"
+        },
+        "scan_vulnerability_db_update_time": {
+          "go": "ScanVulnerabilityDbUpdateTime",
+          "pointer": true,
+          "type": "timestamp"
         },
         "source_code_path": {
           "go": "SourceCodePath",
@@ -5531,6 +5804,26 @@
     },
     "apps/v1.AppDeploymentScanFinding": {
       "fields": {
+        "aliases": {
+          "go": "Aliases",
+          "type": "array",
+          "items": "string"
+        },
+        "category": {
+          "go": "Category",
+          "type": "string",
+          "enum": "apps/v1.ScanFindingCategory"
+        },
+        "cvss_score": {
+          "go": "CvssScore",
+          "pointer": true,
+          "type": "number"
+        },
+        "cvss_vector": {
+          "go": "CvssVector",
+          "pointer": true,
+          "type": "string"
+        },
         "file_path": {
           "go": "FilePath",
           "pointer": true,
@@ -5538,6 +5831,16 @@
         },
         "finding_id": {
           "go": "FindingId",
+          "pointer": true,
+          "type": "string"
+        },
+        "fixed_version": {
+          "go": "FixedVersion",
+          "pointer": true,
+          "type": "string"
+        },
+        "installed_version": {
+          "go": "InstalledVersion",
           "pointer": true,
           "type": "string"
         },
@@ -5553,6 +5856,11 @@
         },
         "name": {
           "go": "Name",
+          "pointer": true,
+          "type": "string"
+        },
+        "purl": {
+          "go": "Purl",
           "pointer": true,
           "type": "string"
         },
@@ -5575,6 +5883,11 @@
           "go": "Status",
           "type": "string",
           "enum": "apps/v1.ScanFindingStatus"
+        },
+        "suppressed_in_source": {
+          "go": "SuppressedInSource",
+          "pointer": true,
+          "type": "boolean"
         }
       }
     },
@@ -6591,6 +6904,20 @@
           "go": "Result.Response",
           "oneof_variant": "Operation_Result_Response",
           "type": "any"
+        }
+      }
+    },
+    "apps/v1.RollbackAppDeploymentRequest": {
+      "fields": {
+        "deployment_id": {
+          "go": "DeploymentId",
+          "pointer": true,
+          "type": "string"
+        },
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
         }
       }
     },
@@ -15891,6 +16218,30 @@
         }
       }
     },
+    "disasterrecovery/v1.RefreshAssetReplicationConfigRequest": {
+      "fields": {
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        },
+        "validate_only": {
+          "go": "ValidateOnly",
+          "pointer": true,
+          "type": "boolean"
+        }
+      }
+    },
+    "disasterrecovery/v1.RefreshAssetReplicationConfigResponse": {
+      "fields": {
+        "failover_group": {
+          "go": "FailoverGroup",
+          "pointer": true,
+          "type": "object",
+          "ref": "disasterrecovery/v1.FailoverGroup"
+        }
+      }
+    },
     "disasterrecovery/v1.StableUrl": {
       "fields": {
         "effective_workspace_id": {
@@ -18486,6 +18837,26 @@
         }
       }
     },
+    "features/v1.BackfillDateRangeStatus": {
+      "fields": {
+        "date_range": {
+          "go": "DateRange",
+          "pointer": true,
+          "type": "object",
+          "ref": "features/v1.BackfillRange"
+        },
+        "phase": {
+          "go": "Phase",
+          "type": "string",
+          "enum": "features/v1.BackfillOperationMetadata_Phase"
+        },
+        "state": {
+          "go": "State",
+          "type": "string",
+          "enum": "features/v1.BackfillOperationMetadata_State"
+        }
+      }
+    },
     "features/v1.BackfillFeaturesRequest": {
       "fields": {
         "backfill_ranges": {
@@ -18525,10 +18896,42 @@
           "items": "object",
           "ref": "features/v1.BackfillRange"
         },
+        "estimated_end_time": {
+          "go": "EstimatedEndTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
         "feature_full_names": {
           "go": "FeatureFullNames",
           "type": "array",
           "items": "string"
+        },
+        "feature_statuses": {
+          "go": "FeatureStatuses",
+          "type": "array",
+          "items": "object",
+          "ref": "features/v1.FeatureBackfillStatus"
+        },
+        "last_progress_time": {
+          "go": "LastProgressTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
+        "offline_rows_written": {
+          "go": "OfflineRowsWritten",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        },
+        "percent_complete": {
+          "go": "PercentComplete",
+          "pointer": true,
+          "type": "number"
+        },
+        "phase": {
+          "go": "Phase",
+          "type": "string",
+          "enum": "features/v1.BackfillOperationMetadata_Phase"
         },
         "state": {
           "go": "State",
@@ -19076,6 +19479,21 @@
           "pointer": true,
           "type": "object",
           "ref": "features/v1.TimeseriesColumn"
+        }
+      }
+    },
+    "features/v1.FeatureBackfillStatus": {
+      "fields": {
+        "date_statuses": {
+          "go": "DateStatuses",
+          "type": "array",
+          "items": "object",
+          "ref": "features/v1.BackfillDateRangeStatus"
+        },
+        "feature_full_name": {
+          "go": "FeatureFullName",
+          "pointer": true,
+          "type": "string"
         }
       }
     },
@@ -20594,6 +21012,26 @@
           "pointer": true,
           "type": "duration"
         },
+        "effective_step_duration": {
+          "go": "EffectiveStepDuration",
+          "pointer": true,
+          "type": "duration"
+        },
+        "refresh_cutoff_offset": {
+          "go": "RefreshCutoffOffset",
+          "pointer": true,
+          "type": "duration"
+        },
+        "step_duration": {
+          "go": "StepDuration",
+          "pointer": true,
+          "type": "duration"
+        },
+        "step_policy": {
+          "go": "StepPolicy",
+          "type": "string",
+          "enum": "features/v1.SawtoothWindow_StepPolicy"
+        },
         "window_duration": {
           "go": "WindowDuration",
           "pointer": true,
@@ -20977,6 +21415,11 @@
           "go": "FreshnessTarget",
           "pointer": true,
           "type": "string"
+        },
+        "max_rows_per_second": {
+          "go": "MaxRowsPerSecond",
+          "pointer": true,
+          "type": "integer"
         },
         "mode": {
           "go": "Mode",
@@ -28655,6 +29098,45 @@
         }
       }
     },
+    "jobs/v2.IncrementalRefreshConfig": {
+      "fields": {
+        "archive_window_granularity": {
+          "go": "ArchiveWindowGranularity",
+          "type": "string",
+          "enum": "jobs/v2.RefreshGranularity"
+        },
+        "archive_window_periods": {
+          "go": "ArchiveWindowPeriods",
+          "pointer": true,
+          "type": "integer"
+        },
+        "detect_data_changes": {
+          "go": "DetectDataChanges",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "mode": {
+          "go": "Mode",
+          "type": "string",
+          "enum": "jobs/v2.RefreshPolicyMode"
+        },
+        "only_refresh_complete_periods": {
+          "go": "OnlyRefreshCompletePeriods",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "refresh_window_granularity": {
+          "go": "RefreshWindowGranularity",
+          "type": "string",
+          "enum": "jobs/v2.RefreshGranularity"
+        },
+        "refresh_window_periods": {
+          "go": "RefreshWindowPeriods",
+          "pointer": true,
+          "type": "integer"
+        }
+      }
+    },
     "jobs/v2.InitScriptInfo": {
       "fields": {
         "abfss": {
@@ -29814,6 +30296,16 @@
           "pointer": true,
           "type": "string"
         },
+        "detect_data_changes_column": {
+          "go": "DetectDataChangesColumn",
+          "pointer": true,
+          "type": "string"
+        },
+        "incremental_refresh_datetime_column": {
+          "go": "IncrementalRefreshDatetimeColumn",
+          "pointer": true,
+          "type": "string"
+        },
         "name": {
           "go": "Name",
           "pointer": true,
@@ -29837,6 +30329,12 @@
           "go": "ConnectionResourceName",
           "pointer": true,
           "type": "string"
+        },
+        "incremental_refresh_config": {
+          "go": "IncrementalRefreshConfig",
+          "pointer": true,
+          "type": "object",
+          "ref": "jobs/v2.IncrementalRefreshConfig"
         },
         "power_bi_model": {
           "go": "PowerBiModel",
@@ -32555,6 +33053,12 @@
           "type": "object",
           "ref": "jobs/v2.ModelTriggerConfiguration"
         },
+        "overrides": {
+          "go": "Overrides",
+          "pointer": true,
+          "type": "object",
+          "ref": "jobs/v2.TriggerConfiguration_Overrides"
+        },
         "pause_status": {
           "go": "PauseStatus",
           "type": "string",
@@ -32583,6 +33087,15 @@
           "pointer": true,
           "type": "object",
           "ref": "jobs/v2.TableTriggerConfiguration"
+        }
+      }
+    },
+    "jobs/v2.TriggerConfiguration_Overrides": {
+      "fields": {
+        "job_parameters": {
+          "go": "JobParameters",
+          "type": "map",
+          "items": "string"
         }
       }
     },
@@ -34097,6 +34610,11 @@
           "go": "ExternalViewerId",
           "pointer": true,
           "type": "string"
+        },
+        "serving_endpoint_ids": {
+          "go": "ServingEndpointIds",
+          "type": "array",
+          "items": "string"
         }
       }
     },
@@ -34358,6 +34876,12 @@
     },
     "lakeview/v1.Schedule": {
       "fields": {
+        "attachment": {
+          "go": "Attachment",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakeview/v1.Schedule_Attachment"
+        },
         "create_time": {
           "go": "CreateTime",
           "pointer": true,
@@ -34368,6 +34892,11 @@
           "pointer": true,
           "type": "object",
           "ref": "lakeview/v1.CronSchedule"
+        },
+        "custom_subject": {
+          "go": "CustomSubject",
+          "pointer": true,
+          "type": "string"
         },
         "dashboard_id": {
           "go": "DashboardId",
@@ -34383,6 +34912,12 @@
           "go": "Etag",
           "pointer": true,
           "type": "string"
+        },
+        "filters": {
+          "go": "Filters",
+          "type": "array",
+          "items": "object",
+          "ref": "lakeview/v1.Schedule_Filter"
         },
         "pause_status": {
           "go": "PauseStatus",
@@ -34408,6 +34943,12 @@
     },
     "lakeview/v1.ScheduleCreate": {
       "fields": {
+        "attachment": {
+          "go": "Attachment",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakeview/v1.Schedule_Attachment"
+        },
         "create_time": {
           "go": "CreateTime",
           "pointer": true,
@@ -34419,6 +34960,11 @@
           "type": "object",
           "ref": "lakeview/v1.CronSchedule"
         },
+        "custom_subject": {
+          "go": "CustomSubject",
+          "pointer": true,
+          "type": "string"
+        },
         "dashboard_id": {
           "go": "DashboardId",
           "pointer": true,
@@ -34428,6 +34974,12 @@
           "go": "DisplayName",
           "pointer": true,
           "type": "string"
+        },
+        "filters": {
+          "go": "Filters",
+          "type": "array",
+          "items": "object",
+          "ref": "lakeview/v1.Schedule_Filter"
         },
         "pause_status": {
           "go": "PauseStatus",
@@ -34446,6 +34998,94 @@
         },
         "warehouse_id": {
           "go": "WarehouseId",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "lakeview/v1.Schedule_Attachment": {
+      "fields": {
+        "data_attachment": {
+          "go": "DataAttachment",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakeview/v1.Schedule_Attachment_DataAttachment"
+        },
+        "page_attachment": {
+          "go": "PageAttachment",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakeview/v1.Schedule_Attachment_PageAttachment"
+        }
+      }
+    },
+    "lakeview/v1.Schedule_Attachment_DataAttachment": {
+      "fields": {
+        "file_format": {
+          "go": "FileFormat",
+          "type": "string",
+          "enum": "lakeview/v1.Schedule_Attachment_DataAttachment_FileFormat"
+        },
+        "include_applied_filters": {
+          "go": "IncludeAppliedFilters",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "widgets": {
+          "go": "Widgets",
+          "type": "array",
+          "items": "object",
+          "ref": "lakeview/v1.Schedule_Attachment_DataAttachment_Widget"
+        }
+      }
+    },
+    "lakeview/v1.Schedule_Attachment_DataAttachment_Widget": {
+      "fields": {
+        "page_id": {
+          "go": "PageId",
+          "pointer": true,
+          "type": "string"
+        },
+        "widget_id": {
+          "go": "WidgetId",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "lakeview/v1.Schedule_Attachment_PageAttachment": {
+      "fields": {
+        "page_ids": {
+          "go": "PageIds",
+          "type": "array",
+          "items": "string"
+        },
+        "page_selection": {
+          "go": "PageSelection",
+          "type": "string",
+          "enum": "lakeview/v1.Schedule_Attachment_PageAttachment_PageSelection"
+        }
+      }
+    },
+    "lakeview/v1.Schedule_Filter": {
+      "fields": {
+        "is_exclude": {
+          "go": "IsExclude",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "page_id": {
+          "go": "PageId",
+          "pointer": true,
+          "type": "string"
+        },
+        "value": {
+          "go": "Value",
+          "pointer": true,
+          "type": "string"
+        },
+        "widget_id": {
+          "go": "WidgetId",
           "pointer": true,
           "type": "string"
         }
@@ -34875,6 +35515,186 @@
         }
       }
     },
+    "lakewatch/v1.ContentLibraryRule": {
+      "fields": {
+        "content_resource_id": {
+          "go": "ContentResourceId",
+          "pointer": true,
+          "type": "string"
+        },
+        "display_name": {
+          "go": "DisplayName",
+          "pointer": true,
+          "type": "string"
+        },
+        "mitre_tactics": {
+          "go": "MitreTactics",
+          "type": "array",
+          "items": "string"
+        },
+        "mitre_technique_ids": {
+          "go": "MitreTechniqueIds",
+          "type": "array",
+          "items": "string"
+        },
+        "mitre_techniques": {
+          "go": "MitreTechniques",
+          "type": "array",
+          "items": "string"
+        },
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        },
+        "parser_ids": {
+          "go": "ParserIds",
+          "type": "array",
+          "items": "string"
+        },
+        "resource": {
+          "go": "Resource",
+          "pointer": true,
+          "type": "string"
+        },
+        "rule_type": {
+          "go": "RuleType",
+          "type": "string",
+          "enum": "lakewatch/v1.ContentLibraryRule_RuleType"
+        },
+        "severity": {
+          "go": "Severity",
+          "pointer": true,
+          "type": "string"
+        },
+        "template": {
+          "go": "Template",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.ContentLibraryRuleTemplate"
+        }
+      }
+    },
+    "lakewatch/v1.ContentLibraryRuleTemplate": {
+      "fields": {
+        "annotations": {
+          "go": "Annotations",
+          "type": "map",
+          "items": "string"
+        },
+        "batch": {
+          "go": "Source.Batch",
+          "oneof_variant": "ContentLibraryRuleTemplate_Source_Batch",
+          "type": "object",
+          "ref": "lakewatch/v1.RuleInputBatch"
+        },
+        "catalog_name": {
+          "go": "CatalogName",
+          "pointer": true,
+          "type": "string"
+        },
+        "category": {
+          "go": "Category",
+          "pointer": true,
+          "type": "string"
+        },
+        "deduplication": {
+          "go": "Deduplication",
+          "type": "string",
+          "enum": "lakewatch/v1.RuleDeduplication"
+        },
+        "deduplication_time_window": {
+          "go": "DeduplicationTimeWindow",
+          "pointer": true,
+          "type": "string"
+        },
+        "description": {
+          "go": "Description",
+          "pointer": true,
+          "type": "string"
+        },
+        "fidelity": {
+          "go": "Fidelity",
+          "type": "string",
+          "enum": "lakewatch/v1.RuleFidelity"
+        },
+        "mitre": {
+          "go": "Mitre",
+          "type": "array",
+          "items": "object",
+          "ref": "lakewatch/v1.RuleMitreMapping"
+        },
+        "objective": {
+          "go": "Objective",
+          "pointer": true,
+          "type": "string"
+        },
+        "output": {
+          "go": "Output",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.RuleOutput"
+        },
+        "references": {
+          "go": "References",
+          "type": "array",
+          "items": "string"
+        },
+        "runbook": {
+          "go": "Runbook",
+          "pointer": true,
+          "type": "string"
+        },
+        "schedule": {
+          "go": "Schedule",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.RuleSchedule"
+        },
+        "schema_name": {
+          "go": "SchemaName",
+          "pointer": true,
+          "type": "string"
+        },
+        "streaming": {
+          "go": "Source.Streaming",
+          "oneof_variant": "ContentLibraryRuleTemplate_Source_Streaming",
+          "type": "object",
+          "ref": "lakewatch/v1.RuleInputStreaming"
+        },
+        "suppress_until_time": {
+          "go": "SuppressUntilTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
+        "table_parameters": {
+          "go": "TableParameters",
+          "type": "map",
+          "items": "object",
+          "ref": "lakewatch/v1.ContentLibraryTableParameter"
+        },
+        "timerange": {
+          "go": "Timerange",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.RuleTimeRange"
+        }
+      }
+    },
+    "lakewatch/v1.ContentLibraryTableParameter": {
+      "fields": {
+        "display_name": {
+          "go": "DisplayName",
+          "pointer": true,
+          "type": "string"
+        },
+        "parser_ids": {
+          "go": "ParserIds",
+          "type": "array",
+          "items": "string"
+        }
+      }
+    },
     "lakewatch/v1.ContentPackReference": {
       "fields": {
         "uuid": {
@@ -34931,6 +35751,69 @@
           "pointer": true,
           "type": "object",
           "ref": "lakewatch/v1.Rule"
+        }
+      }
+    },
+    "lakewatch/v1.CriblEnvelope": {
+      "fields": {
+        "header_retention": {
+          "go": "HeaderRetention",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "input_format": {
+          "go": "InputFormat",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.CriblEnvelope_InputFormat"
+        }
+      }
+    },
+    "lakewatch/v1.CriblEnvelope_InputFormat": {
+      "fields": {
+        "csv": {
+          "go": "Kind.Csv",
+          "oneof_variant": "CriblEnvelope_InputFormat_Kind_Csv",
+          "type": "object",
+          "ref": "lakewatch/v1.CriblEnvelope_InputFormat_Csv"
+        },
+        "json_object": {
+          "go": "Kind.JsonObject",
+          "oneof_variant": "CriblEnvelope_InputFormat_Kind_JsonObject",
+          "type": "object",
+          "ref": "lakewatch/v1.CriblEnvelope_InputFormat_JsonObject"
+        },
+        "json_string": {
+          "go": "Kind.JsonString",
+          "oneof_variant": "CriblEnvelope_InputFormat_Kind_JsonString",
+          "type": "object",
+          "ref": "lakewatch/v1.CriblEnvelope_InputFormat_JsonString"
+        },
+        "xml": {
+          "go": "Kind.Xml",
+          "oneof_variant": "CriblEnvelope_InputFormat_Kind_Xml",
+          "type": "object",
+          "ref": "lakewatch/v1.CriblEnvelope_InputFormat_Xml"
+        }
+      }
+    },
+    "lakewatch/v1.CriblEnvelope_InputFormat_Csv": {
+      "fields": {
+        "options": {
+          "go": "Options",
+          "type": "map",
+          "items": "string"
+        }
+      }
+    },
+    "lakewatch/v1.CriblEnvelope_InputFormat_JsonObject": {},
+    "lakewatch/v1.CriblEnvelope_InputFormat_JsonString": {},
+    "lakewatch/v1.CriblEnvelope_InputFormat_Xml": {
+      "fields": {
+        "options": {
+          "go": "Options",
+          "type": "map",
+          "items": "string"
         }
       }
     },
@@ -34998,6 +35881,18 @@
           "pointer": true,
           "type": "string"
         },
+        "effective_event_recovery_queue": {
+          "go": "EffectiveEventRecoveryQueue",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.EffectiveEventRecoveryQueue"
+        },
+        "effective_health_checks": {
+          "go": "EffectiveHealthChecks",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.DatasourceEffectiveHealthChecks"
+        },
         "effective_run_as_principal": {
           "go": "EffectiveRunAsPrincipal",
           "pointer": true,
@@ -35013,11 +35908,23 @@
           "pointer": true,
           "type": "string"
         },
+        "event_recovery_queue": {
+          "go": "EventRecoveryQueue",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.EventRecoveryQueue"
+        },
         "existing_table": {
           "go": "IngestionMethod.ExistingTable",
           "oneof_variant": "Datasource_IngestionMethod_ExistingTable",
           "type": "object",
           "ref": "lakewatch/v1.ExistingTable"
+        },
+        "health_checks": {
+          "go": "HealthChecks",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.DatasourceHealth"
         },
         "name": {
           "go": "Name",
@@ -35134,6 +36041,54 @@
         }
       }
     },
+    "lakewatch/v1.DatasourceEffectiveHealthChecks": {
+      "fields": {
+        "no_data_check": {
+          "go": "NoDataCheck",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.DatasourceEffectiveNoDataCheck"
+        }
+      }
+    },
+    "lakewatch/v1.DatasourceEffectiveNoDataCheck": {
+      "fields": {
+        "enabled": {
+          "go": "Enabled",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "threshold": {
+          "go": "Threshold",
+          "pointer": true,
+          "type": "duration"
+        }
+      }
+    },
+    "lakewatch/v1.DatasourceHealth": {
+      "fields": {
+        "no_data_check": {
+          "go": "NoDataCheck",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.DatasourceHealthNoDataCheck"
+        }
+      }
+    },
+    "lakewatch/v1.DatasourceHealthNoDataCheck": {
+      "fields": {
+        "enabled": {
+          "go": "Enabled",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "threshold": {
+          "go": "Threshold",
+          "pointer": true,
+          "type": "duration"
+        }
+      }
+    },
     "lakewatch/v1.DatasourceStatus": {
       "fields": {
         "ingestion_job": {
@@ -35186,6 +36141,21 @@
         }
       }
     },
+    "lakewatch/v1.EffectiveEventRecoveryQueue": {
+      "fields": {
+        "enabled": {
+          "go": "Enabled",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "table": {
+          "go": "Table",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.TableName"
+        }
+      }
+    },
     "lakewatch/v1.Envelope": {
       "fields": {
         "cloud_watch_logs": {
@@ -35194,11 +36164,26 @@
           "type": "object",
           "ref": "lakewatch/v1.CloudWatchLogsEnvelope"
         },
+        "cribl": {
+          "go": "Kind.Cribl",
+          "oneof_variant": "Envelope_Kind_Cribl",
+          "type": "object",
+          "ref": "lakewatch/v1.CriblEnvelope"
+        },
         "json_array": {
           "go": "Kind.JsonArray",
           "oneof_variant": "Envelope_Kind_JsonArray",
           "type": "object",
           "ref": "lakewatch/v1.JsonArrayEnvelope"
+        }
+      }
+    },
+    "lakewatch/v1.EventRecoveryQueue": {
+      "fields": {
+        "enabled": {
+          "go": "Enabled",
+          "pointer": true,
+          "type": "boolean"
         }
       }
     },
@@ -35260,12 +36245,6 @@
           "type": "object",
           "ref": "lakewatch/v1.ServiceNowExportConfig"
         },
-        "slack": {
-          "go": "Destination.Slack",
-          "oneof_variant": "ExportConfig_Destination_Slack",
-          "type": "object",
-          "ref": "lakewatch/v1.SlackExportConfig"
-        },
         "tines": {
           "go": "Destination.Tines",
           "oneof_variant": "ExportConfig_Destination_Tines",
@@ -35280,6 +36259,20 @@
         },
         "workspace_id": {
           "go": "WorkspaceId",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "lakewatch/v1.FileArrivalSchedule": {
+      "fields": {
+        "min_time_between_triggers": {
+          "go": "MinTimeBetweenTriggers",
+          "pointer": true,
+          "type": "string"
+        },
+        "wait_after_last_change": {
+          "go": "WaitAfterLastChange",
           "pointer": true,
           "type": "string"
         }
@@ -35313,6 +36306,15 @@
       }
     },
     "lakewatch/v1.GetCommonConfigRequest": {
+      "fields": {
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "lakewatch/v1.GetContentLibraryRuleRequest": {
       "fields": {
         "name": {
           "go": "Name",
@@ -35473,6 +36475,35 @@
           "type": "array",
           "items": "object",
           "ref": "lakewatch/v1.BuiltinParser"
+        },
+        "next_page_token": {
+          "go": "NextPageToken",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "lakewatch/v1.ListContentLibraryRulesRequest": {
+      "fields": {
+        "page_size": {
+          "go": "PageSize",
+          "pointer": true,
+          "type": "integer"
+        },
+        "page_token": {
+          "go": "PageToken",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "lakewatch/v1.ListContentLibraryRulesResponse": {
+      "fields": {
+        "content_library_rules": {
+          "go": "ContentLibraryRules",
+          "type": "array",
+          "items": "object",
+          "ref": "lakewatch/v1.ContentLibraryRule"
         },
         "next_page_token": {
           "go": "NextPageToken",
@@ -36333,6 +37364,12 @@
           "go": "Enabled",
           "pointer": true,
           "type": "boolean"
+        },
+        "file_arrival": {
+          "go": "Timing.FileArrival",
+          "oneof_variant": "Schedule_Timing_FileArrival",
+          "type": "object",
+          "ref": "lakewatch/v1.FileArrivalSchedule"
         }
       }
     },
@@ -36350,20 +37387,6 @@
         },
         "instance_id": {
           "go": "InstanceId",
-          "pointer": true,
-          "type": "string"
-        }
-      }
-    },
-    "lakewatch/v1.SlackExportConfig": {
-      "fields": {
-        "bot_token_uc_secret": {
-          "go": "BotTokenUcSecret",
-          "pointer": true,
-          "type": "string"
-        },
-        "channel": {
-          "go": "Channel",
           "pointer": true,
           "type": "string"
         }
@@ -36446,6 +37469,11 @@
           "go": "EffectiveStartTime",
           "pointer": true,
           "type": "timestamp"
+        },
+        "ingest_historical_data": {
+          "go": "IngestHistoricalData",
+          "pointer": true,
+          "type": "boolean"
         },
         "start_time": {
           "go": "StartTime",
@@ -42590,6 +43618,12 @@
           "pointer": true,
           "type": "string"
         },
+        "cross_workspace_policy": {
+          "go": "CrossWorkspacePolicy",
+          "pointer": true,
+          "type": "object",
+          "ref": "networking/v1.CrossWorkspacePolicy"
+        },
         "egress": {
           "go": "Egress",
           "pointer": true,
@@ -43072,6 +44106,110 @@
           "go": "VpcEndpointName",
           "pointer": true,
           "type": "string"
+        }
+      }
+    },
+    "networking/v1.CrossWorkspacePolicy": {
+      "fields": {
+        "allow_rules": {
+          "go": "AllowRules",
+          "type": "array",
+          "items": "object",
+          "ref": "networking/v1.CrossWorkspacePolicy_CrossWorkspaceRule"
+        },
+        "deny_rules": {
+          "go": "DenyRules",
+          "type": "array",
+          "items": "object",
+          "ref": "networking/v1.CrossWorkspacePolicy_CrossWorkspaceRule"
+        },
+        "restriction_mode": {
+          "go": "RestrictionMode",
+          "type": "string",
+          "enum": "networking/v1.CrossWorkspacePolicy_RestrictionMode"
+        }
+      }
+    },
+    "networking/v1.CrossWorkspacePolicy_CrossWorkspaceRule": {
+      "fields": {
+        "authentication": {
+          "go": "Authentication",
+          "pointer": true,
+          "type": "object",
+          "ref": "networking/v1.IngressNetworkPolicy_Authentication"
+        },
+        "destination_scope": {
+          "go": "DestinationScope",
+          "pointer": true,
+          "type": "object",
+          "ref": "networking/v1.IngressNetworkPolicy_RequestDestination"
+        },
+        "destination_workspaces": {
+          "go": "DestinationWorkspaces",
+          "pointer": true,
+          "type": "object",
+          "ref": "networking/v1.CrossWorkspacePolicy_DestinationWorkspaces"
+        },
+        "label": {
+          "go": "Label",
+          "pointer": true,
+          "type": "string"
+        },
+        "source_workspaces": {
+          "go": "SourceWorkspaces",
+          "pointer": true,
+          "type": "object",
+          "ref": "networking/v1.CrossWorkspacePolicy_SourceWorkspaces"
+        }
+      }
+    },
+    "networking/v1.CrossWorkspacePolicy_DestinationWorkspaces": {
+      "fields": {
+        "all_workspaces": {
+          "go": "Destination.AllWorkspaces",
+          "oneof_variant": "CrossWorkspacePolicy_DestinationWorkspaces_Destination_AllWorkspaces",
+          "type": "boolean"
+        },
+        "attached_workspaces": {
+          "go": "Destination.AttachedWorkspaces",
+          "oneof_variant": "CrossWorkspacePolicy_DestinationWorkspaces_Destination_AttachedWorkspaces",
+          "type": "boolean"
+        },
+        "selected_workspaces": {
+          "go": "Destination.SelectedWorkspaces",
+          "oneof_variant": "CrossWorkspacePolicy_DestinationWorkspaces_Destination_SelectedWorkspaces",
+          "type": "object",
+          "ref": "networking/v1.CrossWorkspacePolicy_WorkspaceIdList"
+        }
+      }
+    },
+    "networking/v1.CrossWorkspacePolicy_SourceWorkspaces": {
+      "fields": {
+        "all_workspaces": {
+          "go": "Source.AllWorkspaces",
+          "oneof_variant": "CrossWorkspacePolicy_SourceWorkspaces_Source_AllWorkspaces",
+          "type": "boolean"
+        },
+        "attached_workspaces": {
+          "go": "Source.AttachedWorkspaces",
+          "oneof_variant": "CrossWorkspacePolicy_SourceWorkspaces_Source_AttachedWorkspaces",
+          "type": "boolean"
+        },
+        "selected_workspaces": {
+          "go": "Source.SelectedWorkspaces",
+          "oneof_variant": "CrossWorkspacePolicy_SourceWorkspaces_Source_SelectedWorkspaces",
+          "type": "object",
+          "ref": "networking/v1.CrossWorkspacePolicy_WorkspaceIdList"
+        }
+      }
+    },
+    "networking/v1.CrossWorkspacePolicy_WorkspaceIdList": {
+      "fields": {
+        "workspace_ids": {
+          "go": "WorkspaceIds",
+          "type": "array",
+          "items": "integer",
+          "int64": true
         }
       }
     },
@@ -43902,6 +45040,20 @@
         }
       }
     },
+    "networking/v1.IngressNetworkPolicy_ManagedClientApplication": {
+      "fields": {
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        },
+        "regions": {
+          "go": "Regions",
+          "type": "array",
+          "items": "string"
+        }
+      }
+    },
     "networking/v1.IngressNetworkPolicy_PrivateAccess": {
       "fields": {
         "allow_rules": {
@@ -44041,6 +45193,12 @@
           "oneof_variant": "IngressNetworkPolicy_PublicRequestOrigin_Source_IncludedIpRanges",
           "type": "object",
           "ref": "networking/v1.IngressNetworkPolicy_IpRanges"
+        },
+        "managed_client_application": {
+          "go": "Source.ManagedClientApplication",
+          "oneof_variant": "IngressNetworkPolicy_PublicRequestOrigin_Source_ManagedClientApplication",
+          "type": "object",
+          "ref": "networking/v1.IngressNetworkPolicy_ManagedClientApplication"
         }
       }
     },
@@ -46644,6 +47802,60 @@
       }
     },
     "oauth/v1.UpdatePublishedOAuthAppIntegrationResponse": {},
+    "pipelines/v2.AdobeAnalyticsOptions": {
+      "fields": {
+        "aggregation_window": {
+          "go": "AggregationWindow",
+          "type": "string",
+          "enum": "pipelines/v2.AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow"
+        },
+        "custom_report_options": {
+          "go": "CustomReportOptions",
+          "pointer": true,
+          "type": "object",
+          "ref": "pipelines/v2.AdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptions"
+        },
+        "sync_start_date": {
+          "go": "SyncStartDate",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "pipelines/v2.AdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptions": {
+      "fields": {
+        "calculated_metrics": {
+          "go": "CalculatedMetrics",
+          "type": "array",
+          "items": "string"
+        },
+        "dimensions": {
+          "go": "Dimensions",
+          "type": "array",
+          "items": "string"
+        },
+        "include_all_report_suites": {
+          "go": "IncludeAllReportSuites",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "include_specific_report_suites": {
+          "go": "IncludeSpecificReportSuites",
+          "type": "array",
+          "items": "string"
+        },
+        "metrics": {
+          "go": "Metrics",
+          "type": "array",
+          "items": "string"
+        },
+        "segments": {
+          "go": "Segments",
+          "type": "array",
+          "items": "string"
+        }
+      }
+    },
     "pipelines/v2.ApiSourceConnectorConfig": {
       "fields": {
         "configs": {
@@ -46941,6 +48153,12 @@
     },
     "pipelines/v2.ConnectorOptions": {
       "fields": {
+        "adobe_analytics_options": {
+          "go": "ConnectorOptions.AdobeAnalyticsOptions",
+          "oneof_variant": "ConnectorOptions_ConnectorOptions_AdobeAnalyticsOptions",
+          "type": "object",
+          "ref": "pipelines/v2.AdobeAnalyticsOptions"
+        },
         "api_source_connector_options": {
           "go": "ConnectorOptions.ApiSourceConnectorOptions",
           "oneof_variant": "ConnectorOptions_ConnectorOptions_ApiSourceConnectorOptions",
@@ -47300,6 +48518,26 @@
         }
       }
     },
+    "pipelines/v2.Dataset": {
+      "fields": {
+        "dataset_type": {
+          "go": "DatasetType",
+          "type": "string",
+          "enum": "pipelines/v2.DatasetType_DatasetType"
+        },
+        "input_flows": {
+          "go": "InputFlows",
+          "type": "array",
+          "items": "string"
+        },
+        "is_private": {
+          "go": "IsPrivate",
+          "pointer": true,
+          "type": "boolean"
+        }
+      }
+    },
+    "pipelines/v2.DatasetType": {},
     "pipelines/v2.DeletePipelineRequest": {
       "fields": {
         "cascade": {
@@ -47646,6 +48884,30 @@
         }
       }
     },
+    "pipelines/v2.Flow": {
+      "fields": {
+        "flow_type": {
+          "go": "FlowType",
+          "type": "string",
+          "enum": "pipelines/v2.FlowType"
+        },
+        "input_datasets": {
+          "go": "InputDatasets",
+          "type": "array",
+          "items": "string"
+        },
+        "output_dataset": {
+          "go": "OutputDataset",
+          "pointer": true,
+          "type": "string"
+        },
+        "output_sink": {
+          "go": "OutputSink",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
     "pipelines/v2.GetPipelineRequest": {
       "fields": {
         "pipeline_id": {
@@ -47842,6 +49104,33 @@
           "go": "Url",
           "pointer": true,
           "type": "string"
+        }
+      }
+    },
+    "pipelines/v2.GraphElement": {
+      "fields": {
+        "dataset": {
+          "go": "Kind.Dataset",
+          "oneof_variant": "GraphElement_Kind_Dataset",
+          "type": "object",
+          "ref": "pipelines/v2.Dataset"
+        },
+        "flow": {
+          "go": "Kind.Flow",
+          "oneof_variant": "GraphElement_Kind_Flow",
+          "type": "object",
+          "ref": "pipelines/v2.Flow"
+        },
+        "identifier": {
+          "go": "Identifier",
+          "pointer": true,
+          "type": "string"
+        },
+        "sink": {
+          "go": "Kind.Sink",
+          "oneof_variant": "GraphElement_Kind_Sink",
+          "type": "object",
+          "ref": "pipelines/v2.Sink"
         }
       }
     },
@@ -48352,6 +49641,45 @@
           "go": "TimeGranularity",
           "type": "string",
           "enum": "pipelines/v2.LinkedInAdsOptions_LinkedInAdsCustomReportOptions_LinkedInAdsTimeGranularity"
+        }
+      }
+    },
+    "pipelines/v2.ListGraphElementsRequest": {
+      "fields": {
+        "page_size": {
+          "go": "PageSize",
+          "pointer": true,
+          "type": "integer"
+        },
+        "page_token": {
+          "go": "PageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "pipeline_id": {
+          "go": "PipelineId",
+          "pointer": true,
+          "type": "string"
+        },
+        "update_id": {
+          "go": "UpdateId",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "pipelines/v2.ListGraphElementsResponse": {
+      "fields": {
+        "graph_elements": {
+          "go": "GraphElements",
+          "type": "array",
+          "items": "object",
+          "ref": "pipelines/v2.GraphElement"
+        },
+        "next_page_token": {
+          "go": "NextPageToken",
+          "pointer": true,
+          "type": "string"
         }
       }
     },
@@ -49674,6 +51002,26 @@
         }
       }
     },
+    "pipelines/v2.RepairRequest": {
+      "fields": {
+        "action": {
+          "go": "Action",
+          "type": "string",
+          "enum": "pipelines/v2.RepairAction"
+        },
+        "reposition_cursor_params": {
+          "go": "ActionSpecificParams.RepositionCursorParams",
+          "oneof_variant": "RepairRequest_ActionSpecificParams_RepositionCursorParams",
+          "type": "object",
+          "ref": "pipelines/v2.RepositionCursorParams"
+        },
+        "tables_to_repair": {
+          "go": "TablesToRepair",
+          "type": "array",
+          "items": "string"
+        }
+      }
+    },
     "pipelines/v2.ReplaceWhereOverride": {
       "fields": {
         "flow_name": {
@@ -49685,6 +51033,15 @@
           "go": "PredicateOverride",
           "pointer": true,
           "type": "string"
+        }
+      }
+    },
+    "pipelines/v2.RepositionCursorParams": {
+      "fields": {
+        "strategy": {
+          "go": "Strategy",
+          "type": "string",
+          "enum": "pipelines/v2.RepositionCursorParams_RepositionCursorStrategy"
         }
       }
     },
@@ -49824,6 +51181,20 @@
         }
       }
     },
+    "pipelines/v2.Sink": {
+      "fields": {
+        "format": {
+          "go": "Format",
+          "pointer": true,
+          "type": "string"
+        },
+        "input_flows": {
+          "go": "InputFlows",
+          "type": "array",
+          "items": "string"
+        }
+      }
+    },
     "pipelines/v2.SmartsheetOptions": {
       "fields": {
         "enforce_schema": {
@@ -49940,6 +51311,12 @@
           "go": "RefreshSelectionByPath",
           "type": "array",
           "items": "string"
+        },
+        "repair_requests": {
+          "go": "RepairRequests",
+          "type": "array",
+          "items": "object",
+          "ref": "pipelines/v2.RepairRequest"
         },
         "replace_where_overrides": {
           "go": "ReplaceWhereOverrides",
@@ -53318,6 +54695,21 @@
         }
       }
     },
+    "postgres/v1.UpdateSyncedTableRequest": {
+      "fields": {
+        "synced_table": {
+          "go": "SyncedTable",
+          "pointer": true,
+          "type": "object",
+          "ref": "postgres/v1.SyncedTable"
+        },
+        "update_mask": {
+          "go": "UpdateMask",
+          "pointer": true,
+          "type": "field_mask"
+        }
+      }
+    },
     "postgres/v1.WeeklySchedule": {
       "fields": {
         "day_of_week": {
@@ -55045,6 +56437,15 @@
         }
       }
     },
+    "sandbox/v1.IdentitySpec": {
+      "fields": {
+        "api_scopes": {
+          "go": "ApiScopes",
+          "type": "array",
+          "items": "string"
+        }
+      }
+    },
     "sandbox/v1.ListCommandsRequest": {
       "fields": {
         "page_size": {
@@ -55147,15 +56548,7 @@
         }
       }
     },
-    "sandbox/v1.NetworkSpec": {
-      "fields": {
-        "internet_access": {
-          "go": "InternetAccess",
-          "pointer": true,
-          "type": "boolean"
-        }
-      }
-    },
+    "sandbox/v1.NetworkSpec": {},
     "sandbox/v1.RenamePathRequest": {
       "fields": {
         "destination": {
@@ -55295,6 +56688,12 @@
           "pointer": true,
           "type": "object",
           "ref": "sandbox/v1.EnvironmentSpec"
+        },
+        "identity": {
+          "go": "Identity",
+          "pointer": true,
+          "type": "object",
+          "ref": "sandbox/v1.IdentitySpec"
         },
         "network": {
           "go": "Network",
@@ -58404,6 +59803,11 @@
     },
     "settings/v2.RestrictWorkspaceAdminsMessage": {
       "fields": {
+        "disable_domain_creation": {
+          "go": "DisableDomainCreation",
+          "pointer": true,
+          "type": "boolean"
+        },
         "disable_gov_tag_creation": {
           "go": "DisableGovTagCreation",
           "pointer": true,
@@ -58688,6 +60092,36 @@
         }
       }
     },
+    "sharing/v1.AssetGlobalDistributionStatus": {
+      "fields": {
+        "data_object_type": {
+          "go": "DataObjectType",
+          "pointer": true,
+          "type": "string"
+        },
+        "last_replicated_time": {
+          "go": "LastReplicatedTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
+        "replica_table_version": {
+          "go": "ReplicaTableVersion",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        },
+        "shared_as": {
+          "go": "SharedAs",
+          "pointer": true,
+          "type": "string"
+        },
+        "state": {
+          "go": "State",
+          "type": "string",
+          "enum": "sharing/v1.AssetGlobalDistributionStatus_State"
+        }
+      }
+    },
     "sharing/v1.CreateFederationPolicyRequest": {
       "fields": {
         "policy": {
@@ -58792,6 +60226,17 @@
           "pointer": true,
           "type": "string"
         },
+        "allowed_acceptance_types": {
+          "go": "AllowedAcceptanceTypes",
+          "type": "array",
+          "items": "string",
+          "enum": "sharing/v1.DeltaSharingAuthenticationType"
+        },
+        "allowed_data_recipient_global_metastore_ids": {
+          "go": "AllowedDataRecipientGlobalMetastoreIds",
+          "type": "array",
+          "items": "string"
+        },
         "authentication_type": {
           "go": "AuthenticationType",
           "type": "string",
@@ -58820,6 +60265,11 @@
         },
         "data_recipient_global_metastore_id": {
           "go": "DataRecipientGlobalMetastoreId",
+          "pointer": true,
+          "type": "string"
+        },
+        "email": {
+          "go": "Email",
           "pointer": true,
           "type": "string"
         },
@@ -58865,6 +60315,11 @@
           "go": "Region",
           "pointer": true,
           "type": "string"
+        },
+        "secure_connect_enablement": {
+          "go": "SecureConnectEnablement",
+          "type": "string",
+          "enum": "sharing/v1.SecureConnectEnablement_Enum"
         },
         "sharing_code": {
           "go": "SharingCode",
@@ -59017,6 +60472,7 @@
         }
       }
     },
+    "sharing/v1.EffectiveSecureConnectEnablement": {},
     "sharing/v1.FederationPolicy": {
       "fields": {
         "comment": {
@@ -59323,6 +60779,50 @@
         }
       }
     },
+    "sharing/v1.ListAssetGlobalDistributionStatusesRequest": {
+      "fields": {
+        "cloud": {
+          "go": "Cloud",
+          "pointer": true,
+          "type": "string"
+        },
+        "page_size": {
+          "go": "PageSize",
+          "pointer": true,
+          "type": "integer"
+        },
+        "page_token": {
+          "go": "PageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "region": {
+          "go": "Region",
+          "pointer": true,
+          "type": "string"
+        },
+        "share_name": {
+          "go": "ShareName",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "sharing/v1.ListAssetGlobalDistributionStatusesResponse": {
+      "fields": {
+        "asset_global_distribution_statuses": {
+          "go": "AssetGlobalDistributionStatuses",
+          "type": "array",
+          "items": "object",
+          "ref": "sharing/v1.AssetGlobalDistributionStatus"
+        },
+        "next_page_token": {
+          "go": "NextPageToken",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
     "sharing/v1.ListFederationPoliciesRequest": {
       "fields": {
         "max_results": {
@@ -59354,6 +60854,50 @@
           "type": "array",
           "items": "object",
           "ref": "sharing/v1.FederationPolicy"
+        }
+      }
+    },
+    "sharing/v1.ListProviderShareAssetGlobalDistributionStatusesRequest": {
+      "fields": {
+        "page_size": {
+          "go": "PageSize",
+          "pointer": true,
+          "type": "integer"
+        },
+        "page_token": {
+          "go": "PageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "provider_name": {
+          "go": "ProviderName",
+          "pointer": true,
+          "type": "string"
+        },
+        "share_name": {
+          "go": "ShareName",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "sharing/v1.ListProviderShareAssetGlobalDistributionStatusesResponse": {
+      "fields": {
+        "asset_global_distribution_statuses": {
+          "go": "AssetGlobalDistributionStatuses",
+          "type": "array",
+          "items": "object",
+          "ref": "sharing/v1.ProviderShareAssetGlobalDistributionStatus"
+        },
+        "global_distribution_enabled": {
+          "go": "GlobalDistributionEnabled",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "next_page_token": {
+          "go": "NextPageToken",
+          "pointer": true,
+          "type": "string"
         }
       }
     },
@@ -59539,6 +61083,11 @@
           "go": "PageToken",
           "pointer": true,
           "type": "string"
+        },
+        "parent_recipient_name": {
+          "go": "ParentRecipientName",
+          "pointer": true,
+          "type": "string"
         }
       }
     },
@@ -59554,6 +61103,40 @@
           "type": "array",
           "items": "object",
           "ref": "sharing/v1.RecipientInfo"
+        }
+      }
+    },
+    "sharing/v1.ListShareGlobalDistributionRegionsRequest": {
+      "fields": {
+        "page_size": {
+          "go": "PageSize",
+          "pointer": true,
+          "type": "integer"
+        },
+        "page_token": {
+          "go": "PageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "share_name": {
+          "go": "ShareName",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "sharing/v1.ListShareGlobalDistributionRegionsResponse": {
+      "fields": {
+        "next_page_token": {
+          "go": "NextPageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "share_global_distribution_regions": {
+          "go": "ShareGlobalDistributionRegions",
+          "type": "array",
+          "items": "object",
+          "ref": "sharing/v1.ShareGlobalDistributionRegion"
         }
       }
     },
@@ -59774,6 +61357,11 @@
           "pointer": true,
           "type": "string"
         },
+        "effective_secure_connect_enablement": {
+          "go": "EffectiveSecureConnectEnablement",
+          "type": "string",
+          "enum": "sharing/v1.EffectiveSecureConnectEnablement_Enum"
+        },
         "metastore_id": {
           "go": "MetastoreId",
           "pointer": true,
@@ -59827,6 +61415,30 @@
         }
       }
     },
+    "sharing/v1.ProviderShareAssetGlobalDistributionStatus": {
+      "fields": {
+        "data_object_type": {
+          "go": "DataObjectType",
+          "pointer": true,
+          "type": "string"
+        },
+        "last_replicated_time": {
+          "go": "LastReplicatedTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
+        "shared_as": {
+          "go": "SharedAs",
+          "pointer": true,
+          "type": "string"
+        },
+        "state": {
+          "go": "State",
+          "type": "string",
+          "enum": "sharing/v1.AssetGlobalDistributionStatus_State"
+        }
+      }
+    },
     "sharing/v1.RecipientInfo": {
       "fields": {
         "activated": {
@@ -59838,6 +61450,17 @@
           "go": "ActivationUrl",
           "pointer": true,
           "type": "string"
+        },
+        "allowed_acceptance_types": {
+          "go": "AllowedAcceptanceTypes",
+          "type": "array",
+          "items": "string",
+          "enum": "sharing/v1.DeltaSharingAuthenticationType"
+        },
+        "allowed_data_recipient_global_metastore_ids": {
+          "go": "AllowedDataRecipientGlobalMetastoreIds",
+          "type": "array",
+          "items": "string"
         },
         "authentication_type": {
           "go": "AuthenticationType",
@@ -59867,6 +61490,11 @@
         },
         "data_recipient_global_metastore_id": {
           "go": "DataRecipientGlobalMetastoreId",
+          "pointer": true,
+          "type": "string"
+        },
+        "email": {
+          "go": "Email",
           "pointer": true,
           "type": "string"
         },
@@ -59912,6 +61540,11 @@
           "go": "Region",
           "pointer": true,
           "type": "string"
+        },
+        "secure_connect_enablement": {
+          "go": "SecureConnectEnablement",
+          "type": "string",
+          "enum": "sharing/v1.SecureConnectEnablement_Enum"
         },
         "sharing_code": {
           "go": "SharingCode",
@@ -59998,6 +61631,24 @@
         }
       }
     },
+    "sharing/v1.RefreshShareGlobalDistributionRequest": {
+      "fields": {
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "sharing/v1.RefreshShareGlobalDistributionResponse": {
+      "fields": {
+        "accepted": {
+          "go": "Accepted",
+          "pointer": true,
+          "type": "boolean"
+        }
+      }
+    },
     "sharing/v1.RegisteredModelAlias": {
       "fields": {
         "alias_name": {
@@ -60061,6 +61712,7 @@
         }
       }
     },
+    "sharing/v1.SecureConnectEnablement": {},
     "sharing/v1.Share": {
       "fields": {
         "id": {
@@ -60070,6 +61722,20 @@
         },
         "name": {
           "go": "Name",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "sharing/v1.ShareGlobalDistributionRegion": {
+      "fields": {
+        "cloud": {
+          "go": "Cloud",
+          "pointer": true,
+          "type": "string"
+        },
+        "region": {
+          "go": "Region",
           "pointer": true,
           "type": "string"
         }
@@ -60442,6 +62108,17 @@
           "pointer": true,
           "type": "string"
         },
+        "allowed_acceptance_types": {
+          "go": "AllowedAcceptanceTypes",
+          "type": "array",
+          "items": "string",
+          "enum": "sharing/v1.DeltaSharingAuthenticationType"
+        },
+        "allowed_data_recipient_global_metastore_ids": {
+          "go": "AllowedDataRecipientGlobalMetastoreIds",
+          "type": "array",
+          "items": "string"
+        },
         "authentication_type": {
           "go": "AuthenticationType",
           "type": "string",
@@ -60470,6 +62147,11 @@
         },
         "data_recipient_global_metastore_id": {
           "go": "DataRecipientGlobalMetastoreId",
+          "pointer": true,
+          "type": "string"
+        },
+        "email": {
+          "go": "Email",
           "pointer": true,
           "type": "string"
         },
@@ -60525,6 +62207,11 @@
           "go": "Region",
           "pointer": true,
           "type": "string"
+        },
+        "secure_connect_enablement": {
+          "go": "SecureConnectEnablement",
+          "type": "string",
+          "enum": "sharing/v1.SecureConnectEnablement_Enum"
         },
         "sharing_code": {
           "go": "SharingCode",
@@ -69032,6 +70719,7 @@
         }
       }
     },
+    "uc/metastores/v1.CleanRoomSecureConnectEnablement": {},
     "uc/metastores/v1.CreateAccountsMetastore": {
       "fields": {
         "cloud": {
@@ -69289,6 +70977,7 @@
     },
     "uc/metastores/v1.DeleteMetastoreResponse": {},
     "uc/metastores/v1.DeltaSharingScope": {},
+    "uc/metastores/v1.DeltaSharingSecureConnectEnablement": {},
     "uc/metastores/v1.GetCurrentMetastoreAssignmentRequest": {},
     "uc/metastores/v1.GetMetastoreRequest": {
       "fields": {
@@ -69302,6 +70991,11 @@
     "uc/metastores/v1.GetMetastoreSummaryRequest": {},
     "uc/metastores/v1.GetMetastoreSummaryResponse": {
       "fields": {
+        "clean_room_secure_connect_enablement": {
+          "go": "CleanRoomSecureConnectEnablement",
+          "type": "string",
+          "enum": "uc/metastores/v1.CleanRoomSecureConnectEnablement_Enum"
+        },
         "cloud": {
           "go": "Cloud",
           "pointer": true,
@@ -69338,6 +71032,11 @@
           "go": "DeltaSharingScope",
           "type": "string",
           "enum": "uc/metastores/v1.DeltaSharingScope_Enum"
+        },
+        "delta_sharing_secure_connect_enablement": {
+          "go": "DeltaSharingSecureConnectEnablement",
+          "type": "string",
+          "enum": "uc/metastores/v1.DeltaSharingSecureConnectEnablement_Enum"
         },
         "external_access_enabled": {
           "go": "ExternalAccessEnabled",
@@ -69453,6 +71152,11 @@
     },
     "uc/metastores/v1.MetastoreInfo": {
       "fields": {
+        "clean_room_secure_connect_enablement": {
+          "go": "CleanRoomSecureConnectEnablement",
+          "type": "string",
+          "enum": "uc/metastores/v1.CleanRoomSecureConnectEnablement_Enum"
+        },
         "cloud": {
           "go": "Cloud",
           "pointer": true,
@@ -69489,6 +71193,11 @@
           "go": "DeltaSharingScope",
           "type": "string",
           "enum": "uc/metastores/v1.DeltaSharingScope_Enum"
+        },
+        "delta_sharing_secure_connect_enablement": {
+          "go": "DeltaSharingSecureConnectEnablement",
+          "type": "string",
+          "enum": "uc/metastores/v1.DeltaSharingSecureConnectEnablement_Enum"
         },
         "external_access_enabled": {
           "go": "ExternalAccessEnabled",
@@ -69564,6 +71273,11 @@
     },
     "uc/metastores/v1.UpdateAccountsMetastore": {
       "fields": {
+        "clean_room_secure_connect_enablement": {
+          "go": "CleanRoomSecureConnectEnablement",
+          "type": "string",
+          "enum": "uc/metastores/v1.CleanRoomSecureConnectEnablement_Enum"
+        },
         "cloud": {
           "go": "Cloud",
           "pointer": true,
@@ -69600,6 +71314,11 @@
           "go": "DeltaSharingScope",
           "type": "string",
           "enum": "uc/metastores/v1.DeltaSharingScope_Enum"
+        },
+        "delta_sharing_secure_connect_enablement": {
+          "go": "DeltaSharingSecureConnectEnablement",
+          "type": "string",
+          "enum": "uc/metastores/v1.DeltaSharingSecureConnectEnablement_Enum"
         },
         "external_access_enabled": {
           "go": "ExternalAccessEnabled",
@@ -69687,6 +71406,11 @@
     "uc/metastores/v1.UpdateMetastoreAssignmentResponse": {},
     "uc/metastores/v1.UpdateMetastoreRequest": {
       "fields": {
+        "clean_room_secure_connect_enablement": {
+          "go": "CleanRoomSecureConnectEnablement",
+          "type": "string",
+          "enum": "uc/metastores/v1.CleanRoomSecureConnectEnablement_Enum"
+        },
         "cloud": {
           "go": "Cloud",
           "pointer": true,
@@ -69723,6 +71447,11 @@
           "go": "DeltaSharingScope",
           "type": "string",
           "enum": "uc/metastores/v1.DeltaSharingScope_Enum"
+        },
+        "delta_sharing_secure_connect_enablement": {
+          "go": "DeltaSharingSecureConnectEnablement",
+          "type": "string",
+          "enum": "uc/metastores/v1.DeltaSharingSecureConnectEnablement_Enum"
         },
         "external_access_enabled": {
           "go": "ExternalAccessEnabled",
@@ -75933,6 +77662,85 @@
         }
       }
     },
+    "workspacefiles/v2.ListObjectsRequest": {
+      "fields": {
+        "page_size": {
+          "go": "PageSize",
+          "pointer": true,
+          "type": "integer"
+        },
+        "page_token": {
+          "go": "PageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "parent": {
+          "go": "Parent",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "workspacefiles/v2.ListObjectsResponse": {
+      "fields": {
+        "next_page_token": {
+          "go": "NextPageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "objects": {
+          "go": "Objects",
+          "type": "array",
+          "items": "object",
+          "ref": "workspacefiles/v2.ObjectInfo"
+        }
+      }
+    },
+    "workspacefiles/v2.ObjectInfo": {
+      "fields": {
+        "create_time": {
+          "go": "CreateTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
+        "directory_info": {
+          "go": "DirectoryInfo",
+          "pointer": true,
+          "type": "object",
+          "ref": "workspacefiles/v2.ObjectInfo_DirectoryInfo"
+        },
+        "object_id": {
+          "go": "ObjectId",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        },
+        "object_type": {
+          "go": "ObjectType",
+          "type": "string",
+          "enum": "workspacefiles/v2.ObjectType"
+        },
+        "path": {
+          "go": "Path",
+          "pointer": true,
+          "type": "string"
+        },
+        "update_time": {
+          "go": "UpdateTime",
+          "pointer": true,
+          "type": "timestamp"
+        }
+      }
+    },
+    "workspacefiles/v2.ObjectInfo_DirectoryInfo": {
+      "fields": {
+        "is_git_folder": {
+          "go": "IsGitFolder",
+          "pointer": true,
+          "type": "boolean"
+        }
+      }
+    },
     "workspaces/v1.AzureWorkspaceInfo": {
       "fields": {
         "resource_group": {
@@ -76345,6 +78153,359 @@
           "type": "string"
         }
       }
+    },
+    "zeroops/v1.AllAccessibleSelector": {
+      "fields": {
+        "resource_types": {
+          "go": "ResourceTypes",
+          "type": "array",
+          "items": "string",
+          "enum": "zeroops/v1.AllAccessibleSelector_ResourceType"
+        }
+      }
+    },
+    "zeroops/v1.CreateZeroOpsAgentRequest": {
+      "fields": {
+        "zero_ops_agent": {
+          "go": "ZeroOpsAgent",
+          "pointer": true,
+          "type": "object",
+          "ref": "zeroops/v1.ZeroOpsAgent"
+        },
+        "zero_ops_agent_id": {
+          "go": "ZeroOpsAgentId",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "zeroops/v1.DeleteZeroOpsAgentRequest": {
+      "fields": {
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "zeroops/v1.EventSubscription": {
+      "fields": {
+        "event_type": {
+          "go": "EventType",
+          "type": "string",
+          "enum": "zeroops/v1.NotificationEventType"
+        },
+        "receivers": {
+          "go": "Receivers",
+          "type": "array",
+          "items": "object",
+          "ref": "zeroops/v1.Receiver"
+        }
+      }
+    },
+    "zeroops/v1.ExcludeAssetSelector": {
+      "fields": {
+        "job_id": {
+          "go": "Selector.JobId",
+          "oneof_variant": "ExcludeAssetSelector_Selector_JobId",
+          "type": "string"
+        }
+      }
+    },
+    "zeroops/v1.ExecutionIdentity": {
+      "fields": {
+        "service_principal_name": {
+          "go": "Identity.ServicePrincipalName",
+          "oneof_variant": "ExecutionIdentity_Identity_ServicePrincipalName",
+          "type": "string"
+        },
+        "user_name": {
+          "go": "Identity.UserName",
+          "oneof_variant": "ExecutionIdentity_Identity_UserName",
+          "type": "string"
+        }
+      }
+    },
+    "zeroops/v1.GetZeroOpsAgentNotificationSubscriptionRequest": {
+      "fields": {
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "zeroops/v1.GetZeroOpsAgentRequest": {
+      "fields": {
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "zeroops/v1.IncludeAssetSelector": {
+      "fields": {
+        "all_accessible": {
+          "go": "Selector.AllAccessible",
+          "oneof_variant": "IncludeAssetSelector_Selector_AllAccessible",
+          "type": "object",
+          "ref": "zeroops/v1.AllAccessibleSelector"
+        },
+        "job_id": {
+          "go": "Selector.JobId",
+          "oneof_variant": "IncludeAssetSelector_Selector_JobId",
+          "type": "string"
+        },
+        "owner": {
+          "go": "Selector.Owner",
+          "oneof_variant": "IncludeAssetSelector_Selector_Owner",
+          "type": "object",
+          "ref": "zeroops/v1.OwnerSelector"
+        },
+        "run_as": {
+          "go": "Selector.RunAs",
+          "oneof_variant": "IncludeAssetSelector_Selector_RunAs",
+          "type": "object",
+          "ref": "zeroops/v1.RunAsSelector"
+        },
+        "schema": {
+          "go": "Selector.Schema",
+          "oneof_variant": "IncludeAssetSelector_Selector_Schema",
+          "type": "string"
+        },
+        "tag": {
+          "go": "Selector.Tag",
+          "oneof_variant": "IncludeAssetSelector_Selector_Tag",
+          "type": "object",
+          "ref": "zeroops/v1.TagSelector"
+        }
+      }
+    },
+    "zeroops/v1.ListZeroOpsAgentsRequest": {
+      "fields": {
+        "page_size": {
+          "go": "PageSize",
+          "pointer": true,
+          "type": "integer"
+        },
+        "page_token": {
+          "go": "PageToken",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "zeroops/v1.ListZeroOpsAgentsResponse": {
+      "fields": {
+        "next_page_token": {
+          "go": "NextPageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "zero_ops_agents": {
+          "go": "ZeroOpsAgents",
+          "type": "array",
+          "items": "object",
+          "ref": "zeroops/v1.ZeroOpsAgent"
+        }
+      }
+    },
+    "zeroops/v1.OwnerSelector": {
+      "fields": {
+        "resource_types": {
+          "go": "ResourceTypes",
+          "type": "array",
+          "items": "string",
+          "enum": "zeroops/v1.OwnerSelector_ResourceType"
+        },
+        "service_principal_name": {
+          "go": "Identity.ServicePrincipalName",
+          "oneof_variant": "OwnerSelector_Identity_ServicePrincipalName",
+          "type": "string"
+        },
+        "user_name": {
+          "go": "Identity.UserName",
+          "oneof_variant": "OwnerSelector_Identity_UserName",
+          "type": "string"
+        }
+      }
+    },
+    "zeroops/v1.Receiver": {
+      "fields": {
+        "destination_id": {
+          "go": "Receiver.DestinationId",
+          "oneof_variant": "Receiver_Receiver_DestinationId",
+          "type": "string"
+        }
+      }
+    },
+    "zeroops/v1.RunAsSelector": {
+      "fields": {
+        "resource_types": {
+          "go": "ResourceTypes",
+          "type": "array",
+          "items": "string",
+          "enum": "zeroops/v1.RunAsSelector_ResourceType"
+        },
+        "service_principal_name": {
+          "go": "Identity.ServicePrincipalName",
+          "oneof_variant": "RunAsSelector_Identity_ServicePrincipalName",
+          "type": "string"
+        },
+        "user_name": {
+          "go": "Identity.UserName",
+          "oneof_variant": "RunAsSelector_Identity_UserName",
+          "type": "string"
+        }
+      }
+    },
+    "zeroops/v1.TagSelector": {
+      "fields": {
+        "key": {
+          "go": "Key",
+          "pointer": true,
+          "type": "string"
+        },
+        "resource_types": {
+          "go": "ResourceTypes",
+          "type": "array",
+          "items": "string",
+          "enum": "zeroops/v1.TagSelector_ResourceType"
+        },
+        "value": {
+          "go": "Value",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "zeroops/v1.UpdateZeroOpsAgentNotificationSubscriptionRequest": {
+      "fields": {
+        "update_mask": {
+          "go": "UpdateMask",
+          "pointer": true,
+          "type": "field_mask"
+        },
+        "zero_ops_agent_notification_subscription": {
+          "go": "ZeroOpsAgentNotificationSubscription",
+          "pointer": true,
+          "type": "object",
+          "ref": "zeroops/v1.ZeroOpsAgentNotificationSubscription"
+        }
+      }
+    },
+    "zeroops/v1.UpdateZeroOpsAgentRequest": {
+      "fields": {
+        "update_mask": {
+          "go": "UpdateMask",
+          "pointer": true,
+          "type": "field_mask"
+        },
+        "zero_ops_agent": {
+          "go": "ZeroOpsAgent",
+          "pointer": true,
+          "type": "object",
+          "ref": "zeroops/v1.ZeroOpsAgent"
+        }
+      }
+    },
+    "zeroops/v1.ZeroOpsAgent": {
+      "fields": {
+        "automatic_maintenance": {
+          "go": "AutomaticMaintenance",
+          "pointer": true,
+          "type": "object",
+          "ref": "zeroops/v1.ZeroOpsAgent_AutomaticMaintenance"
+        },
+        "create_time": {
+          "go": "CreateTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
+        "custom_instructions_path": {
+          "go": "CustomInstructionsPath",
+          "pointer": true,
+          "type": "string"
+        },
+        "description": {
+          "go": "Description",
+          "pointer": true,
+          "type": "string"
+        },
+        "display_name": {
+          "go": "DisplayName",
+          "pointer": true,
+          "type": "string"
+        },
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        },
+        "pause_status": {
+          "go": "PauseStatus",
+          "type": "string",
+          "enum": "zeroops/v1.ZeroOpsAgent_PauseStatus"
+        },
+        "run_as": {
+          "go": "RunAs",
+          "pointer": true,
+          "type": "object",
+          "ref": "zeroops/v1.ExecutionIdentity"
+        },
+        "scope": {
+          "go": "Scope",
+          "pointer": true,
+          "type": "object",
+          "ref": "zeroops/v1.ZeroOpsAgentScope"
+        },
+        "update_time": {
+          "go": "UpdateTime",
+          "pointer": true,
+          "type": "timestamp"
+        }
+      }
+    },
+    "zeroops/v1.ZeroOpsAgentNotificationSubscription": {
+      "fields": {
+        "event_subscriptions": {
+          "go": "EventSubscriptions",
+          "type": "array",
+          "items": "object",
+          "ref": "zeroops/v1.EventSubscription"
+        },
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "zeroops/v1.ZeroOpsAgentScope": {
+      "fields": {
+        "exclude": {
+          "go": "Exclude",
+          "type": "array",
+          "items": "object",
+          "ref": "zeroops/v1.ExcludeAssetSelector"
+        },
+        "include": {
+          "go": "Include",
+          "type": "array",
+          "items": "object",
+          "ref": "zeroops/v1.IncludeAssetSelector"
+        }
+      }
+    },
+    "zeroops/v1.ZeroOpsAgent_AutomaticMaintenance": {
+      "fields": {
+        "mode": {
+          "go": "Mode",
+          "type": "string",
+          "enum": "zeroops/v1.ZeroOpsAgent_AutomaticMaintenance_Mode"
+        }
+      }
     }
   },
   "enums": {
@@ -76526,10 +78687,6 @@
         {
           "wire": "IN_PROGRESS",
           "go": "BatchStatus_InProgress"
-        },
-        {
-          "wire": "FINALIZING",
-          "go": "BatchStatus_Finalizing"
         },
         {
           "wire": "COMPLETED",
@@ -76810,6 +78967,47 @@
         }
       ]
     },
+    "aisearch/v1.GuidanceType": {
+      "go": "GuidanceType",
+      "values": [
+        {
+          "wire": "EDUCATION",
+          "go": "GuidanceType_Education"
+        },
+        {
+          "wire": "WORKSPACE_ROUTE_LIMIT",
+          "go": "GuidanceType_WorkspaceRouteLimit"
+        },
+        {
+          "wire": "PAT_AUTH",
+          "go": "GuidanceType_PatAuth"
+        },
+        {
+          "wire": "EXPENSIVE_QUERY_SHAPE",
+          "go": "GuidanceType_ExpensiveQueryShape"
+        },
+        {
+          "wire": "EMBEDDING_BOTTLENECK",
+          "go": "GuidanceType_EmbeddingBottleneck"
+        },
+        {
+          "wire": "TARGET_QPS_NOT_SET",
+          "go": "GuidanceType_TargetQpsNotSet"
+        },
+        {
+          "wire": "RAISE_TARGET_QPS",
+          "go": "GuidanceType_RaiseTargetQps"
+        },
+        {
+          "wire": "REDUCE_TARGET_QPS",
+          "go": "GuidanceType_ReduceTargetQps"
+        },
+        {
+          "wire": "NEAR_TARGET_QPS",
+          "go": "GuidanceType_NearTargetQps"
+        }
+      ]
+    },
     "aisearch/v1.IndexStatus_State": {
       "go": "IndexStatus_State",
       "values": [
@@ -76932,6 +79130,40 @@
         }
       ]
     },
+    "aisearch/v1.TargetQpsIncreaseRecommendation_Limit": {
+      "go": "TargetQpsIncreaseRecommendation_Limit",
+      "values": [
+        {
+          "wire": "MAX_TARGET_QPS",
+          "go": "TargetQpsIncreaseRecommendation_Limit_MaxTargetQps"
+        },
+        {
+          "wire": "AT_MAX_TARGET_QPS",
+          "go": "TargetQpsIncreaseRecommendation_Limit_AtMaxTargetQps"
+        },
+        {
+          "wire": "CAPACITY_LIMIT",
+          "go": "TargetQpsIncreaseRecommendation_Limit_CapacityLimit"
+        },
+        {
+          "wire": "STEP_LIMIT",
+          "go": "TargetQpsIncreaseRecommendation_Limit_StepLimit"
+        }
+      ]
+    },
+    "aisearch/v1.TargetQpsRecommendation_RecommendationLevel": {
+      "go": "TargetQpsRecommendation_RecommendationLevel",
+      "values": [
+        {
+          "wire": "INFO",
+          "go": "TargetQpsRecommendation_RecommendationLevel_Info"
+        },
+        {
+          "wire": "WARNING",
+          "go": "TargetQpsRecommendation_RecommendationLevel_Warning"
+        }
+      ]
+    },
     "aisearch/v1.ThroughputChangeRequestState": {
       "go": "ThroughputChangeRequestState",
       "values": [
@@ -76954,6 +79186,19 @@
         {
           "wire": "CHANGE_ADJUSTED",
           "go": "ThroughputChangeRequestState_ChangeAdjusted"
+        }
+      ]
+    },
+    "aisearch/v1.WarningStatusCode": {
+      "go": "WarningStatusCode",
+      "values": [
+        {
+          "wire": "ENDPOINT_HAS_MANAGED_INDEX",
+          "go": "WarningStatusCode_EndpointHasManagedIndex"
+        },
+        {
+          "wire": "ENDPOINT_HAS_INDEX_WITHOUT_OPTIMIZED_ROUTE",
+          "go": "WarningStatusCode_EndpointHasIndexWithoutOptimizedRoute"
         }
       ]
     },
@@ -77568,6 +79813,19 @@
         }
       ]
     },
+    "apps/v1.App_ComputeType": {
+      "go": "App_ComputeType",
+      "values": [
+        {
+          "wire": "LIQUID",
+          "go": "App_ComputeType_Liquid"
+        },
+        {
+          "wire": "PROVISIONED",
+          "go": "App_ComputeType_Provisioned"
+        }
+      ]
+    },
     "apps/v1.ApplicationStatus_ApplicationState": {
       "go": "ApplicationStatus_ApplicationState",
       "values": [
@@ -77961,6 +80219,23 @@
         {
           "wire": "PROVIDER_SHARE_NOT_ACCESSIBLE",
           "go": "ErrorCode_ProviderShareNotAccessible"
+        }
+      ]
+    },
+    "apps/v1.ScanFindingCategory": {
+      "go": "ScanFindingCategory",
+      "values": [
+        {
+          "wire": "SCAN_FINDING_CATEGORY_CODE_ANALYSIS",
+          "go": "ScanFindingCategory_ScanFindingCategoryCodeAnalysis"
+        },
+        {
+          "wire": "SCAN_FINDING_CATEGORY_SECRETS",
+          "go": "ScanFindingCategory_ScanFindingCategorySecrets"
+        },
+        {
+          "wire": "SCAN_FINDING_CATEGORY_DEPENDENCIES",
+          "go": "ScanFindingCategory_ScanFindingCategoryDependencies"
         }
       ]
     },
@@ -81518,6 +83793,23 @@
         }
       ]
     },
+    "features/v1.BackfillOperationMetadata_Phase": {
+      "go": "BackfillOperationMetadata_Phase",
+      "values": [
+        {
+          "wire": "REFRESHING_UPSTREAM",
+          "go": "BackfillOperationMetadata_Phase_RefreshingUpstream"
+        },
+        {
+          "wire": "WRITING_OFFLINE",
+          "go": "BackfillOperationMetadata_Phase_WritingOffline"
+        },
+        {
+          "wire": "PUBLISHING_ONLINE",
+          "go": "BackfillOperationMetadata_Phase_PublishingOnline"
+        }
+      ]
+    },
     "features/v1.BackfillOperationMetadata_State": {
       "go": "BackfillOperationMetadata_State",
       "values": [
@@ -82060,6 +84352,15 @@
         {
           "wire": "NOT_APPLICABLE",
           "go": "PurgeFeatureEntitiesResult_State_NotApplicable"
+        }
+      ]
+    },
+    "features/v1.SawtoothWindow_StepPolicy": {
+      "go": "SawtoothWindow_StepPolicy",
+      "values": [
+        {
+          "wire": "AUTO",
+          "go": "SawtoothWindow_StepPolicy_Auto"
         }
       ]
     },
@@ -83860,6 +86161,10 @@
         {
           "wire": "CAN_MANAGE",
           "go": "AccessControlRequest_JobPermission_CanManage"
+        },
+        {
+          "wire": "CAN_EDIT",
+          "go": "AccessControlRequest_JobPermission_CanEdit"
         }
       ]
     },
@@ -84435,6 +86740,10 @@
           "go": "PerformanceTarget_PerformanceTarget_PerformanceOptimized"
         },
         {
+          "wire": "COST_OPTIMIZED",
+          "go": "PerformanceTarget_PerformanceTarget_CostOptimized"
+        },
+        {
           "wire": "STANDARD",
           "go": "PerformanceTarget_PerformanceTarget_Standard"
         }
@@ -84475,6 +86784,40 @@
         {
           "wire": "ACTIVE_RUN_JOB_TASKS_LIMIT_REACHED",
           "go": "QueueDetailsCode_Code_ActiveRunJobTasksLimitReached"
+        }
+      ]
+    },
+    "jobs/v2.RefreshGranularity": {
+      "go": "RefreshGranularity",
+      "values": [
+        {
+          "wire": "REFRESH_GRANULARITY_DAY",
+          "go": "RefreshGranularity_RefreshGranularityDay"
+        },
+        {
+          "wire": "REFRESH_GRANULARITY_MONTH",
+          "go": "RefreshGranularity_RefreshGranularityMonth"
+        },
+        {
+          "wire": "REFRESH_GRANULARITY_QUARTER",
+          "go": "RefreshGranularity_RefreshGranularityQuarter"
+        },
+        {
+          "wire": "REFRESH_GRANULARITY_YEAR",
+          "go": "RefreshGranularity_RefreshGranularityYear"
+        }
+      ]
+    },
+    "jobs/v2.RefreshPolicyMode": {
+      "go": "RefreshPolicyMode",
+      "values": [
+        {
+          "wire": "REFRESH_POLICY_MODE_HYBRID",
+          "go": "RefreshPolicyMode_RefreshPolicyModeHybrid"
+        },
+        {
+          "wire": "REFRESH_POLICY_MODE_IMPORT_ONLY",
+          "go": "RefreshPolicyMode_RefreshPolicyModeImportOnly"
         }
       ]
     },
@@ -85148,6 +87491,36 @@
         }
       ]
     },
+    "lakeview/v1.Schedule_Attachment_DataAttachment_FileFormat": {
+      "go": "Schedule_Attachment_DataAttachment_FileFormat",
+      "values": [
+        {
+          "wire": "FILE_FORMAT_CSV",
+          "go": "Schedule_Attachment_DataAttachment_FileFormat_FileFormatCsv"
+        },
+        {
+          "wire": "FILE_FORMAT_TSV",
+          "go": "Schedule_Attachment_DataAttachment_FileFormat_FileFormatTsv"
+        },
+        {
+          "wire": "FILE_FORMAT_EXCEL",
+          "go": "Schedule_Attachment_DataAttachment_FileFormat_FileFormatExcel"
+        }
+      ]
+    },
+    "lakeview/v1.Schedule_Attachment_PageAttachment_PageSelection": {
+      "go": "Schedule_Attachment_PageAttachment_PageSelection",
+      "values": [
+        {
+          "wire": "PAGE_SELECTION_ALL",
+          "go": "Schedule_Attachment_PageAttachment_PageSelection_PageSelectionAll"
+        },
+        {
+          "wire": "PAGE_SELECTION_SUBSET",
+          "go": "Schedule_Attachment_PageAttachment_PageSelection_PageSelectionSubset"
+        }
+      ]
+    },
     "lakewatch/v1.AutoLoader_Format": {
       "go": "AutoLoader_Format",
       "values": [
@@ -85170,6 +87543,19 @@
         {
           "wire": "AUTOLOADER_FORMAT_XML",
           "go": "AutoLoader_Format_AutoloaderFormatXml"
+        }
+      ]
+    },
+    "lakewatch/v1.ContentLibraryRule_RuleType": {
+      "go": "ContentLibraryRule_RuleType",
+      "values": [
+        {
+          "wire": "SCHEDULED",
+          "go": "ContentLibraryRule_RuleType_Scheduled"
+        },
+        {
+          "wire": "STREAMING",
+          "go": "ContentLibraryRule_RuleType_Streaming"
         }
       ]
     },
@@ -86172,6 +88558,23 @@
         }
       ]
     },
+    "networking/v1.CrossWorkspacePolicy_RestrictionMode": {
+      "go": "CrossWorkspacePolicy_RestrictionMode",
+      "values": [
+        {
+          "wire": "FULL_ACCESS",
+          "go": "CrossWorkspacePolicy_RestrictionMode_FullAccess"
+        },
+        {
+          "wire": "RESTRICTED_ACCESS",
+          "go": "CrossWorkspacePolicy_RestrictionMode_RestrictedAccess"
+        },
+        {
+          "wire": "COMPATIBILITY_MODE",
+          "go": "CrossWorkspacePolicy_RestrictionMode_CompatibilityMode"
+        }
+      ]
+    },
     "networking/v1.EgressNetworkPolicy_NetworkAccessPolicy_InternetDestination_InternetDestinationType": {
       "go": "EgressNetworkPolicy_NetworkAccessPolicy_InternetDestination_InternetDestinationType",
       "values": [
@@ -86998,6 +89401,35 @@
         }
       ]
     },
+    "pipelines/v2.AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow": {
+      "go": "AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow",
+      "values": [
+        {
+          "wire": "HOUR",
+          "go": "AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow_Hour"
+        },
+        {
+          "wire": "DAY",
+          "go": "AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow_Day"
+        },
+        {
+          "wire": "WEEK",
+          "go": "AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow_Week"
+        },
+        {
+          "wire": "MONTH",
+          "go": "AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow_Month"
+        },
+        {
+          "wire": "QUARTER",
+          "go": "AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow_Quarter"
+        },
+        {
+          "wire": "YEAR",
+          "go": "AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow_Year"
+        }
+      ]
+    },
     "pipelines/v2.CloneMode": {
       "go": "CloneMode",
       "values": [
@@ -87017,6 +89449,35 @@
         {
           "wire": "QUERY_BASED",
           "go": "ConnectorType_QueryBased"
+        }
+      ]
+    },
+    "pipelines/v2.DatasetType_DatasetType": {
+      "go": "DatasetType_DatasetType",
+      "values": [
+        {
+          "wire": "VIEW",
+          "go": "DatasetType_DatasetType_View"
+        },
+        {
+          "wire": "TABLE",
+          "go": "DatasetType_DatasetType_Table"
+        },
+        {
+          "wire": "MATERIALIZED_VIEW",
+          "go": "DatasetType_DatasetType_MaterializedView"
+        },
+        {
+          "wire": "STREAMING_TABLE",
+          "go": "DatasetType_DatasetType_StreamingTable"
+        },
+        {
+          "wire": "DATASET_TYPE_UNKNOWN",
+          "go": "DatasetType_DatasetType_DatasetTypeUnknown"
+        },
+        {
+          "wire": "MANAGED_TABLE",
+          "go": "DatasetType_DatasetType_ManagedTable"
         }
       ]
     },
@@ -87145,6 +89606,51 @@
         }
       ]
     },
+    "pipelines/v2.FlowType": {
+      "go": "FlowType",
+      "values": [
+        {
+          "wire": "INCREMENTAL",
+          "go": "FlowType_Incremental"
+        },
+        {
+          "wire": "COMPLETE",
+          "go": "FlowType_Complete"
+        },
+        {
+          "wire": "CHANGE",
+          "go": "FlowType_Change"
+        },
+        {
+          "wire": "SNAPSHOT_CHANGE",
+          "go": "FlowType_SnapshotChange"
+        },
+        {
+          "wire": "APPEND",
+          "go": "FlowType_Append"
+        },
+        {
+          "wire": "UPDATE",
+          "go": "FlowType_Update"
+        },
+        {
+          "wire": "MATERIALIZED_VIEW",
+          "go": "FlowType_MaterializedView"
+        },
+        {
+          "wire": "VIEW",
+          "go": "FlowType_View"
+        },
+        {
+          "wire": "UNKNOWN",
+          "go": "FlowType_Unknown"
+        },
+        {
+          "wire": "REPLACE_WHERE",
+          "go": "FlowType_ReplaceWhere"
+        }
+      ]
+    },
     "pipelines/v2.GoogleDriveOptions_GoogleDriveEntityType": {
       "go": "GoogleDriveOptions_GoogleDriveEntityType",
       "values": [
@@ -87264,6 +89770,10 @@
         {
           "wire": "ONEDRIVE",
           "go": "IngestionSourceType_Onedrive"
+        },
+        {
+          "wire": "ADOBE_ANALYTICS",
+          "go": "IngestionSourceType_AdobeAnalytics"
         },
         {
           "wire": "FOREIGN_CATALOG",
@@ -87527,6 +90037,32 @@
         {
           "wire": "DEFAULT_PUBLISHING_MODE",
           "go": "PublishingMode_DefaultPublishingMode"
+        }
+      ]
+    },
+    "pipelines/v2.RepairAction": {
+      "go": "RepairAction",
+      "values": [
+        {
+          "wire": "REPOSITION_CURSOR",
+          "go": "RepairAction_RepositionCursor"
+        },
+        {
+          "wire": "RECONCILE_COMPLETE_SNAPSHOT",
+          "go": "RepairAction_ReconcileCompleteSnapshot"
+        },
+        {
+          "wire": "RECONCILE_COMPLETE_SNAPSHOT_AND_REPOSITION_CURSOR",
+          "go": "RepairAction_ReconcileCompleteSnapshotAndRepositionCursor"
+        }
+      ]
+    },
+    "pipelines/v2.RepositionCursorParams_RepositionCursorStrategy": {
+      "go": "RepositionCursorParams_RepositionCursorStrategy",
+      "values": [
+        {
+          "wire": "LATEST_AVAILABLE",
+          "go": "RepositionCursorParams_RepositionCursorStrategy_LatestAvailable"
         }
       ]
     },
@@ -89288,6 +91824,23 @@
         }
       ]
     },
+    "sharing/v1.AssetGlobalDistributionStatus_State": {
+      "go": "AssetGlobalDistributionStatus_State",
+      "values": [
+        {
+          "wire": "REPLICATED",
+          "go": "AssetGlobalDistributionStatus_State_Replicated"
+        },
+        {
+          "wire": "NOTHING_TO_REPLICATE",
+          "go": "AssetGlobalDistributionStatus_State_NothingToReplicate"
+        },
+        {
+          "wire": "PENDING",
+          "go": "AssetGlobalDistributionStatus_State_Pending"
+        }
+      ]
+    },
     "sharing/v1.ColumnTypeName": {
       "go": "ColumnTypeName",
       "values": [
@@ -89399,6 +91952,23 @@
         {
           "wire": "OAUTH_CLIENT_CREDENTIALS",
           "go": "DeltaSharingAuthenticationType_OauthClientCredentials"
+        },
+        {
+          "wire": "EMAIL",
+          "go": "DeltaSharingAuthenticationType_Email"
+        }
+      ]
+    },
+    "sharing/v1.EffectiveSecureConnectEnablement_Enum": {
+      "go": "EffectiveSecureConnectEnablement_Enum",
+      "values": [
+        {
+          "wire": "DISABLED",
+          "go": "EffectiveSecureConnectEnablement_Enum_Disabled"
+        },
+        {
+          "wire": "ENABLED",
+          "go": "EffectiveSecureConnectEnablement_Enum_Enabled"
         }
       ]
     },
@@ -89438,6 +92008,19 @@
         {
           "wire": "LIKE",
           "go": "PartitionSpecification_Partition_PartitionValue_PartitionValueOp_Like"
+        }
+      ]
+    },
+    "sharing/v1.SecureConnectEnablement_Enum": {
+      "go": "SecureConnectEnablement_Enum",
+      "values": [
+        {
+          "wire": "DISABLED",
+          "go": "SecureConnectEnablement_Enum_Disabled"
+        },
+        {
+          "wire": "ENABLED",
+          "go": "SecureConnectEnablement_Enum_Enabled"
         }
       ]
     },
@@ -91245,6 +93828,19 @@
         }
       ]
     },
+    "uc/metastores/v1.CleanRoomSecureConnectEnablement_Enum": {
+      "go": "CleanRoomSecureConnectEnablement_Enum",
+      "values": [
+        {
+          "wire": "DISABLED",
+          "go": "CleanRoomSecureConnectEnablement_Enum_Disabled"
+        },
+        {
+          "wire": "ENABLED",
+          "go": "CleanRoomSecureConnectEnablement_Enum_Enabled"
+        }
+      ]
+    },
     "uc/metastores/v1.DeltaSharingScope_Enum": {
       "go": "DeltaSharingScope_Enum",
       "values": [
@@ -91255,6 +93851,19 @@
         {
           "wire": "INTERNAL_AND_EXTERNAL",
           "go": "DeltaSharingScope_Enum_InternalAndExternal"
+        }
+      ]
+    },
+    "uc/metastores/v1.DeltaSharingSecureConnectEnablement_Enum": {
+      "go": "DeltaSharingSecureConnectEnablement_Enum",
+      "values": [
+        {
+          "wire": "PER_RECIPIENT_ENABLEMENT",
+          "go": "DeltaSharingSecureConnectEnablement_Enum_PerRecipientEnablement"
+        },
+        {
+          "wire": "NEW_RECIPIENTS_ENABLED",
+          "go": "DeltaSharingSecureConnectEnablement_Enum_NewRecipientsEnabled"
         }
       ]
     },
@@ -93627,6 +96236,59 @@
         }
       ]
     },
+    "workspacefiles/v2.ObjectType": {
+      "go": "ObjectType",
+      "values": [
+        {
+          "wire": "NOTEBOOK",
+          "go": "ObjectType_Notebook"
+        },
+        {
+          "wire": "DIRECTORY",
+          "go": "ObjectType_Directory"
+        },
+        {
+          "wire": "LIBRARY",
+          "go": "ObjectType_Library"
+        },
+        {
+          "wire": "FILE",
+          "go": "ObjectType_File"
+        },
+        {
+          "wire": "MLFLOW_EXPERIMENT",
+          "go": "ObjectType_MlflowExperiment"
+        },
+        {
+          "wire": "DASHBOARD",
+          "go": "ObjectType_Dashboard"
+        },
+        {
+          "wire": "SYMLINK",
+          "go": "ObjectType_Symlink"
+        },
+        {
+          "wire": "ALERT",
+          "go": "ObjectType_Alert"
+        },
+        {
+          "wire": "DESIGNER_FILE",
+          "go": "ObjectType_DesignerFile"
+        },
+        {
+          "wire": "COMMUNITY_CONNECTOR",
+          "go": "ObjectType_CommunityConnector"
+        },
+        {
+          "wire": "BUNDLE_DEPLOYMENT",
+          "go": "ObjectType_BundleDeployment"
+        },
+        {
+          "wire": "CDP_PROFILE_AGENTS",
+          "go": "ObjectType_CdpProfileAgents"
+        }
+      ]
+    },
     "workspaces/v1.ComputeMode": {
       "go": "ComputeMode",
       "values": [
@@ -93713,6 +96375,77 @@
         {
           "wire": "CANCELLING",
           "go": "WorkspaceStatus_Cancelling"
+        }
+      ]
+    },
+    "zeroops/v1.AllAccessibleSelector_ResourceType": {
+      "go": "AllAccessibleSelector_ResourceType",
+      "values": [
+        {
+          "wire": "JOB",
+          "go": "AllAccessibleSelector_ResourceType_Job"
+        }
+      ]
+    },
+    "zeroops/v1.NotificationEventType": {
+      "go": "NotificationEventType",
+      "values": [
+        {
+          "wire": "ZERO_OPS_NEW_INSIGHT",
+          "go": "NotificationEventType_ZeroOpsNewInsight"
+        }
+      ]
+    },
+    "zeroops/v1.OwnerSelector_ResourceType": {
+      "go": "OwnerSelector_ResourceType",
+      "values": [
+        {
+          "wire": "JOB",
+          "go": "OwnerSelector_ResourceType_Job"
+        }
+      ]
+    },
+    "zeroops/v1.RunAsSelector_ResourceType": {
+      "go": "RunAsSelector_ResourceType",
+      "values": [
+        {
+          "wire": "JOB",
+          "go": "RunAsSelector_ResourceType_Job"
+        }
+      ]
+    },
+    "zeroops/v1.TagSelector_ResourceType": {
+      "go": "TagSelector_ResourceType",
+      "values": [
+        {
+          "wire": "JOB",
+          "go": "TagSelector_ResourceType_Job"
+        }
+      ]
+    },
+    "zeroops/v1.ZeroOpsAgent_AutomaticMaintenance_Mode": {
+      "go": "ZeroOpsAgent_AutomaticMaintenance_Mode",
+      "values": [
+        {
+          "wire": "BASIC_RETRY_ONLY",
+          "go": "ZeroOpsAgent_AutomaticMaintenance_Mode_BasicRetryOnly"
+        },
+        {
+          "wire": "NO_AUTOMATIC_MAINTENANCE",
+          "go": "ZeroOpsAgent_AutomaticMaintenance_Mode_NoAutomaticMaintenance"
+        }
+      ]
+    },
+    "zeroops/v1.ZeroOpsAgent_PauseStatus": {
+      "go": "ZeroOpsAgent_PauseStatus",
+      "values": [
+        {
+          "wire": "UNPAUSED",
+          "go": "ZeroOpsAgent_PauseStatus_Unpaused"
+        },
+        {
+          "wire": "PAUSED",
+          "go": "ZeroOpsAgent_PauseStatus_Paused"
         }
       ]
     }
@@ -95482,6 +98215,10 @@
       "path_params": [
         "name"
       ],
+      "query_params": [
+        "include_warnings",
+        "include_target_qps_recommendation"
+      ],
       "module": "github.com/databricks/sdk-go/aisearch",
       "package": "github.com/databricks/sdk-go/aisearch/v1",
       "client": "Client",
@@ -95559,6 +98296,30 @@
       "pagination": {
         "iterator": "ListIndexesIter",
         "item": "aisearch/v1.Index",
+        "request_token": "page_token",
+        "response_token": "next_page_token"
+      }
+    },
+    "aisearch/v1.MetricsEndpoint": {
+      "verb": "POST",
+      "path": "/api/2.0/ai-search/{name=workspaces/*/endpoints/*}/metrics",
+      "join_key": "POST /api/2.0/ai-search/{=workspaces/*/endpoints/*}/metrics",
+      "path_params": [
+        "name"
+      ],
+      "body": "*",
+      "module": "github.com/databricks/sdk-go/aisearch",
+      "package": "github.com/databricks/sdk-go/aisearch/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "MetricsEndpoint",
+      "request": "aisearch/v1.MetricsEndpointRequest",
+      "response": "aisearch/v1.MetricsEndpointResponse",
+      "request_json": true,
+      "response_json": true,
+      "pagination": {
+        "iterator": "MetricsEndpointIter",
+        "item": "aisearch/v1.EndpointMetricSeries",
         "request_token": "page_token",
         "response_token": "next_page_token"
       }
@@ -96136,6 +98897,23 @@
       "request_json": true,
       "response_json": true
     },
+    "apps/v1.GetSpaceOperation": {
+      "verb": "GET",
+      "path": "/api/2.0/app-spaces/{name}/operation",
+      "join_key": "GET /api/2.0/app-spaces/{}/operation",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/apps",
+      "package": "github.com/databricks/sdk-go/apps/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetSpaceOperation",
+      "request": "apps/v1.GetOperationRequest",
+      "response": "apps/v1.Operation",
+      "request_json": true,
+      "response_json": true
+    },
     "apps/v1.ListAppDeploymentScanFindings": {
       "verb": "GET",
       "path": "/api/2.0/{parent=apps/*/deployments/*}/scanFindings",
@@ -96261,6 +99039,28 @@
         "item": "apps/v1.Space",
         "request_token": "page_token",
         "response_token": "next_page_token"
+      }
+    },
+    "apps/v1.RollbackAppDeployment": {
+      "verb": "POST",
+      "path": "/api/2.0/apps/{name}/rollback",
+      "join_key": "POST /api/2.0/apps/{}/rollback",
+      "path_params": [
+        "name"
+      ],
+      "body": "*",
+      "module": "github.com/databricks/sdk-go/apps",
+      "package": "github.com/databricks/sdk-go/apps/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "RollbackAppDeployment",
+      "request": "apps/v1.RollbackAppDeploymentRequest",
+      "response": "apps/v1.AppDeployment",
+      "request_json": true,
+      "response_json": true,
+      "wait": {
+        "type": "RollbackAppDeploymentWaiter",
+        "result": "apps/v1.AppDeployment"
       }
     },
     "apps/v1.StartApp": {
@@ -96407,23 +99207,6 @@
         "result": "apps/v1.Space",
         "metadata": "apps/v1.SpaceUpdate"
       }
-    },
-    "apps/v1.getSpaceOperation": {
-      "verb": "GET",
-      "path": "/api/2.0/app-spaces/{name}/operation",
-      "join_key": "GET /api/2.0/app-spaces/{}/operation",
-      "path_params": [
-        "name"
-      ],
-      "module": "github.com/databricks/sdk-go/apps",
-      "package": "github.com/databricks/sdk-go/apps/v1",
-      "client": "Client",
-      "constructor": "NewClient",
-      "method": "getSpaceOperation",
-      "request": "apps/v1.GetOperationRequest",
-      "response": "apps/v1.Operation",
-      "request_json": true,
-      "response_json": true
     },
     "authentication/v1.CreateAccountFederationPolicy": {
       "verb": "POST",
@@ -99414,6 +102197,24 @@
         "response_token": "next_page_token"
       }
     },
+    "disasterrecovery/v1.RefreshAssetReplicationConfig": {
+      "verb": "POST",
+      "path": "/api/disaster-recovery/v1/{name=accounts/*/failover-groups/*}/refreshAssetReplicationConfig",
+      "join_key": "POST /api/disaster-recovery/v1/{=accounts/*/failover-groups/*}/refreshAssetReplicationConfig",
+      "path_params": [
+        "name"
+      ],
+      "body": "*",
+      "module": "github.com/databricks/sdk-go/disasterrecovery",
+      "package": "github.com/databricks/sdk-go/disasterrecovery/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "RefreshAssetReplicationConfig",
+      "request": "disasterrecovery/v1.RefreshAssetReplicationConfigRequest",
+      "response": "disasterrecovery/v1.RefreshAssetReplicationConfigResponse",
+      "request_json": true,
+      "response_json": true
+    },
     "disasterrecovery/v1.UpdateFailoverGroup": {
       "verb": "PATCH",
       "path": "/api/disaster-recovery/v1/{failover_group.name=accounts/*/failover-groups/*}",
@@ -99591,6 +102392,23 @@
       "request_json": true,
       "response_json": true
     },
+    "environments/v1.GetOperation": {
+      "verb": "GET",
+      "path": "/api/environments/v1/{name=operations/*}",
+      "join_key": "GET /api/environments/v1/{=operations/*}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/environments",
+      "package": "github.com/databricks/sdk-go/environments/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetOperation",
+      "request": "environments/v1.GetOperationRequest",
+      "response": "environments/v1.Operation",
+      "request_json": true,
+      "response_json": true
+    },
     "environments/v1.GetWorkspaceBaseEnvironment": {
       "verb": "GET",
       "path": "/api/environments/v1/{name=workspace-base-environments/*}",
@@ -99698,23 +102516,6 @@
         "result": "environments/v1.WorkspaceBaseEnvironment",
         "metadata": "environments/v1.WorkspaceBaseEnvironmentOperationMetadata"
       }
-    },
-    "environments/v1.getOperation": {
-      "verb": "GET",
-      "path": "/api/environments/v1/{name=operations/*}",
-      "join_key": "GET /api/environments/v1/{=operations/*}",
-      "path_params": [
-        "name"
-      ],
-      "module": "github.com/databricks/sdk-go/environments",
-      "package": "github.com/databricks/sdk-go/environments/v1",
-      "client": "Client",
-      "constructor": "NewClient",
-      "method": "getOperation",
-      "request": "environments/v1.GetOperationRequest",
-      "response": "environments/v1.Operation",
-      "request_json": true,
-      "response_json": true
     },
     "experiments/v1.CancelIssueDetectionRun": {
       "verb": "POST",
@@ -100782,6 +103583,23 @@
       "request_json": true,
       "response_json": true
     },
+    "features/v1.GetOperation": {
+      "verb": "GET",
+      "path": "/api/2.0/feature-engineering/{name=operations/*}",
+      "join_key": "GET /api/2.0/feature-engineering/{=operations/*}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/features",
+      "package": "github.com/databricks/sdk-go/features/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetOperation",
+      "request": "features/v1.GetOperationRequest",
+      "response": "features/v1.Operation",
+      "request_json": true,
+      "response_json": true
+    },
     "features/v1.GetStream": {
       "verb": "GET",
       "path": "/api/2.0/feature-engineering/streams/{name}",
@@ -101068,23 +103886,6 @@
       "method": "cancelOperation",
       "request": "features/v1.CancelOperationRequest",
       "request_json": true
-    },
-    "features/v1.getOperation": {
-      "verb": "GET",
-      "path": "/api/2.0/feature-engineering/{name=operations/*}",
-      "join_key": "GET /api/2.0/feature-engineering/{=operations/*}",
-      "path_params": [
-        "name"
-      ],
-      "module": "github.com/databricks/sdk-go/features",
-      "package": "github.com/databricks/sdk-go/features/v1",
-      "client": "Client",
-      "constructor": "NewClient",
-      "method": "getOperation",
-      "request": "features/v1.GetOperationRequest",
-      "response": "features/v1.Operation",
-      "request_json": true,
-      "response_json": true
     },
     "featurestore/v1.CreateOnlineStore": {
       "verb": "POST",
@@ -102310,6 +105111,23 @@
       "request": "geniemigrate/v1.DeleteProjectRequest",
       "request_json": true
     },
+    "geniemigrate/v1.GetOperation": {
+      "verb": "GET",
+      "path": "/api/2.0/migrations/{name=projects/*/operations/*}",
+      "join_key": "GET /api/2.0/migrations/{=projects/*/operations/*}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/geniemigrate",
+      "package": "github.com/databricks/sdk-go/geniemigrate/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetOperation",
+      "request": "geniemigrate/v1.GetOperationRequest",
+      "response": "geniemigrate/v1.Operation",
+      "request_json": true,
+      "response_json": true
+    },
     "geniemigrate/v1.GetProject": {
       "verb": "GET",
       "path": "/api/2.0/migrations/{name=projects/*}",
@@ -102486,23 +105304,6 @@
       "method": "cancelOperation",
       "request": "geniemigrate/v1.CancelOperationRequest",
       "request_json": true
-    },
-    "geniemigrate/v1.getOperation": {
-      "verb": "GET",
-      "path": "/api/2.0/migrations/{name=projects/*/operations/*}",
-      "join_key": "GET /api/2.0/migrations/{=projects/*/operations/*}",
-      "path_params": [
-        "name"
-      ],
-      "module": "github.com/databricks/sdk-go/geniemigrate",
-      "package": "github.com/databricks/sdk-go/geniemigrate/v1",
-      "client": "Client",
-      "constructor": "NewClient",
-      "method": "getOperation",
-      "request": "geniemigrate/v1.GetOperationRequest",
-      "response": "geniemigrate/v1.Operation",
-      "request_json": true,
-      "response_json": true
     },
     "gitcredentials/v1.CreateCredentials": {
       "verb": "POST",
@@ -103825,7 +106626,8 @@
       ],
       "query_params": [
         "external_value",
-        "external_viewer_id"
+        "external_viewer_id",
+        "serving_endpoint_ids"
       ],
       "module": "github.com/databricks/sdk-go/lakeview",
       "package": "github.com/databricks/sdk-go/lakeview/v1",
@@ -104272,6 +107074,23 @@
       "request_json": true,
       "response_json": true
     },
+    "lakewatch/v1.GetContentLibraryRule": {
+      "verb": "GET",
+      "path": "/api/2.0/lakewatch/{name=content-library/rules/*}",
+      "join_key": "GET /api/2.0/lakewatch/{=content-library/rules/*}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/lakewatch",
+      "package": "github.com/databricks/sdk-go/lakewatch/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetContentLibraryRule",
+      "request": "lakewatch/v1.GetContentLibraryRuleRequest",
+      "response": "lakewatch/v1.ContentLibraryRule",
+      "request_json": true,
+      "response_json": true
+    },
     "lakewatch/v1.GetDatasource": {
       "verb": "GET",
       "path": "/api/2.0/lakewatch/{name=datasources/*}",
@@ -104422,6 +107241,30 @@
       "pagination": {
         "iterator": "ListBuiltinParsersIter",
         "item": "lakewatch/v1.BuiltinParser",
+        "request_token": "page_token",
+        "response_token": "next_page_token"
+      }
+    },
+    "lakewatch/v1.ListContentLibraryRules": {
+      "verb": "GET",
+      "path": "/api/2.0/lakewatch/content-library/rules",
+      "join_key": "GET /api/2.0/lakewatch/content-library/rules",
+      "query_params": [
+        "page_size",
+        "page_token"
+      ],
+      "module": "github.com/databricks/sdk-go/lakewatch",
+      "package": "github.com/databricks/sdk-go/lakewatch/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "ListContentLibraryRules",
+      "request": "lakewatch/v1.ListContentLibraryRulesRequest",
+      "response": "lakewatch/v1.ListContentLibraryRulesResponse",
+      "request_json": true,
+      "response_json": true,
+      "pagination": {
+        "iterator": "ListContentLibraryRulesIter",
+        "item": "lakewatch/v1.ContentLibraryRule",
         "request_token": "page_token",
         "response_token": "next_page_token"
       }
@@ -107123,6 +109966,23 @@
       "request_json": true,
       "response_json": true
     },
+    "networking/v1.GetPrivateNetworkGatewayOperation": {
+      "verb": "GET",
+      "path": "/api/networking/v1/{name=accounts/*/network-connectivity-configs/*/private-network-gateways/*/operations/*}",
+      "join_key": "GET /api/networking/v1/{=accounts/*/network-connectivity-configs/*/private-network-gateways/*/operations/*}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/networking",
+      "package": "github.com/databricks/sdk-go/networking/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetPrivateNetworkGatewayOperation",
+      "request": "networking/v1.GetOperationRequest",
+      "response": "networking/v1.Operation",
+      "request_json": true,
+      "response_json": true
+    },
     "networking/v1.GetVpcEndpointPublic": {
       "verb": "GET",
       "path": "/api/2.0/accounts/{account_id}/vpc-endpoints/{vpc_endpoint_id}",
@@ -107567,23 +110427,6 @@
       "method": "UpdateWorkspaceNetworkOptionRpc",
       "request": "networking/v1.UpdateWorkspaceNetworkOptionRequest",
       "response": "networking/v1.WorkspaceNetworkOption",
-      "request_json": true,
-      "response_json": true
-    },
-    "networking/v1.getPrivateNetworkGatewayOperation": {
-      "verb": "GET",
-      "path": "/api/networking/v1/{name=accounts/*/network-connectivity-configs/*/private-network-gateways/*/operations/*}",
-      "join_key": "GET /api/networking/v1/{=accounts/*/network-connectivity-configs/*/private-network-gateways/*/operations/*}",
-      "path_params": [
-        "name"
-      ],
-      "module": "github.com/databricks/sdk-go/networking",
-      "package": "github.com/databricks/sdk-go/networking/v1",
-      "client": "Client",
-      "constructor": "NewClient",
-      "method": "getPrivateNetworkGatewayOperation",
-      "request": "networking/v1.GetOperationRequest",
-      "response": "networking/v1.Operation",
       "request_json": true,
       "response_json": true
     },
@@ -108097,6 +110940,34 @@
       "pagination": {
         "iterator": "ListIter",
         "item": "pipelines/v2.PipelineStateInfo",
+        "request_token": "page_token",
+        "response_token": "next_page_token"
+      }
+    },
+    "pipelines/v2.ListGraphElements": {
+      "verb": "GET",
+      "path": "/api/2.0/pipelines/{pipeline_id}/updates/{update_id}/graph/elements",
+      "join_key": "GET /api/2.0/pipelines/{}/updates/{}/graph/elements",
+      "path_params": [
+        "pipeline_id",
+        "update_id"
+      ],
+      "query_params": [
+        "page_size",
+        "page_token"
+      ],
+      "module": "github.com/databricks/sdk-go/pipelines",
+      "package": "github.com/databricks/sdk-go/pipelines/v2",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "ListGraphElements",
+      "request": "pipelines/v2.ListGraphElementsRequest",
+      "response": "pipelines/v2.ListGraphElementsResponse",
+      "request_json": true,
+      "response_json": true,
+      "pagination": {
+        "iterator": "ListGraphElementsIter",
+        "item": "pipelines/v2.GraphElement",
         "request_token": "page_token",
         "response_token": "next_page_token"
       }
@@ -108940,6 +111811,23 @@
       "request_json": true,
       "response_json": true
     },
+    "postgres/v1.GetOperation": {
+      "verb": "GET",
+      "path": "/api/2.0/postgres/{name=projects/*/operations/*}",
+      "join_key": "GET /api/2.0/postgres/{=projects/*/operations/*}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/postgres",
+      "package": "github.com/databricks/sdk-go/postgres/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetOperation",
+      "request": "postgres/v1.GetOperationRequest",
+      "response": "postgres/v1.Operation",
+      "request_json": true,
+      "response_json": true
+    },
     "postgres/v1.GetProject": {
       "verb": "GET",
       "path": "/api/2.0/postgres/{name=projects/*}",
@@ -109608,22 +112496,31 @@
         "metadata": "postgres/v1.SnapshotScheduleOperationMetadata"
       }
     },
-    "postgres/v1.getOperation": {
-      "verb": "GET",
-      "path": "/api/2.0/postgres/{name=projects/*/operations/*}",
-      "join_key": "GET /api/2.0/postgres/{=projects/*/operations/*}",
+    "postgres/v1.UpdateSyncedTable": {
+      "verb": "PATCH",
+      "path": "/api/2.0/postgres/{synced_table.name=synced_tables/*}",
+      "join_key": "PATCH /api/2.0/postgres/{=synced_tables/*}",
       "path_params": [
-        "name"
+        "synced_table.name"
       ],
+      "query_params": [
+        "update_mask"
+      ],
+      "body": "synced_table",
       "module": "github.com/databricks/sdk-go/postgres",
       "package": "github.com/databricks/sdk-go/postgres/v1",
       "client": "Client",
       "constructor": "NewClient",
-      "method": "getOperation",
-      "request": "postgres/v1.GetOperationRequest",
+      "method": "UpdateSyncedTable",
+      "request": "postgres/v1.UpdateSyncedTableRequest",
       "response": "postgres/v1.Operation",
       "request_json": true,
-      "response_json": true
+      "response_json": true,
+      "long_running_operation": {
+        "type": "UpdateSyncedTableOperation",
+        "result": "postgres/v1.SyncedTable",
+        "metadata": "postgres/v1.SyncedTableOperationMetadata"
+      }
     },
     "queries/v1.CreateQuery": {
       "verb": "POST",
@@ -111521,6 +114418,29 @@
       "request_json": true,
       "response_json": true
     },
+    "sharing/v1.ListAssetGlobalDistributionStatuses": {
+      "verb": "GET",
+      "path": "/api/2.1/data-sharing/shares/{share_name}/asset-global-distribution-statuses",
+      "join_key": "GET /api/2.1/data-sharing/shares/{}/asset-global-distribution-statuses",
+      "path_params": [
+        "share_name"
+      ],
+      "query_params": [
+        "cloud",
+        "region",
+        "page_size",
+        "page_token"
+      ],
+      "module": "github.com/databricks/sdk-go/sharing",
+      "package": "github.com/databricks/sdk-go/sharing/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "ListAssetGlobalDistributionStatuses",
+      "request": "sharing/v1.ListAssetGlobalDistributionStatusesRequest",
+      "response": "sharing/v1.ListAssetGlobalDistributionStatusesResponse",
+      "request_json": true,
+      "response_json": true
+    },
     "sharing/v1.ListFederationPolicies": {
       "verb": "GET",
       "path": "/api/2.0/data-sharing/recipients/{recipient_name}/federation-policies",
@@ -111547,6 +114467,28 @@
         "request_token": "page_token",
         "response_token": "next_page_token"
       }
+    },
+    "sharing/v1.ListProviderShareAssetGlobalDistributionStatuses": {
+      "verb": "GET",
+      "path": "/api/2.1/data-sharing/providers/{provider_name}/shares/{share_name}/asset-global-distribution-statuses",
+      "join_key": "GET /api/2.1/data-sharing/providers/{}/shares/{}/asset-global-distribution-statuses",
+      "path_params": [
+        "provider_name",
+        "share_name"
+      ],
+      "query_params": [
+        "page_size",
+        "page_token"
+      ],
+      "module": "github.com/databricks/sdk-go/sharing",
+      "package": "github.com/databricks/sdk-go/sharing/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "ListProviderShareAssetGlobalDistributionStatuses",
+      "request": "sharing/v1.ListProviderShareAssetGlobalDistributionStatusesRequest",
+      "response": "sharing/v1.ListProviderShareAssetGlobalDistributionStatusesResponse",
+      "request_json": true,
+      "response_json": true
     },
     "sharing/v1.ListProviderShareAssets": {
       "verb": "GET",
@@ -111653,7 +114595,8 @@
       "query_params": [
         "data_recipient_global_metastore_id",
         "max_results",
-        "page_token"
+        "page_token",
+        "parent_recipient_name"
       ],
       "module": "github.com/databricks/sdk-go/sharing",
       "package": "github.com/databricks/sdk-go/sharing/v1",
@@ -111670,6 +114613,27 @@
         "request_token": "page_token",
         "response_token": "next_page_token"
       }
+    },
+    "sharing/v1.ListShareGlobalDistributionRegions": {
+      "verb": "GET",
+      "path": "/api/2.1/data-sharing/shares/{share_name}/global-distribution-regions",
+      "join_key": "GET /api/2.1/data-sharing/shares/{}/global-distribution-regions",
+      "path_params": [
+        "share_name"
+      ],
+      "query_params": [
+        "page_size",
+        "page_token"
+      ],
+      "module": "github.com/databricks/sdk-go/sharing",
+      "package": "github.com/databricks/sdk-go/sharing/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "ListShareGlobalDistributionRegions",
+      "request": "sharing/v1.ListShareGlobalDistributionRegionsRequest",
+      "response": "sharing/v1.ListShareGlobalDistributionRegionsResponse",
+      "request_json": true,
+      "response_json": true
     },
     "sharing/v1.ListSharePermissions": {
       "verb": "GET",
@@ -111715,6 +114679,24 @@
         "request_token": "page_token",
         "response_token": "next_page_token"
       }
+    },
+    "sharing/v1.RefreshShareGlobalDistribution": {
+      "verb": "POST",
+      "path": "/api/2.1/unity-catalog/{name=shares/*}/refresh-global-distribution",
+      "join_key": "POST /api/2.1/unity-catalog/{=shares/*}/refresh-global-distribution",
+      "path_params": [
+        "name"
+      ],
+      "body": "*",
+      "module": "github.com/databricks/sdk-go/sharing",
+      "package": "github.com/databricks/sdk-go/sharing/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "RefreshShareGlobalDistribution",
+      "request": "sharing/v1.RefreshShareGlobalDistributionRequest",
+      "response": "sharing/v1.RefreshShareGlobalDistributionResponse",
+      "request_json": true,
+      "response_json": true
     },
     "sharing/v1.RetrieveAccessToken": {
       "verb": "GET",
@@ -116371,6 +119353,31 @@
       "request_json": true,
       "response_json": true
     },
+    "workspacefiles/v2.ListObjects": {
+      "verb": "GET",
+      "path": "/api/3.0/workspace/list",
+      "join_key": "GET /api/3.0/workspace/list",
+      "query_params": [
+        "parent",
+        "page_size",
+        "page_token"
+      ],
+      "module": "github.com/databricks/sdk-go/workspacefiles",
+      "package": "github.com/databricks/sdk-go/workspacefiles/v2",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "ListObjects",
+      "request": "workspacefiles/v2.ListObjectsRequest",
+      "response": "workspacefiles/v2.ListObjectsResponse",
+      "request_json": true,
+      "response_json": true,
+      "pagination": {
+        "iterator": "ListObjectsIter",
+        "item": "workspacefiles/v2.ObjectInfo",
+        "request_token": "page_token",
+        "response_token": "next_page_token"
+      }
+    },
     "workspaces/v1.CreateWorkspacePublic": {
       "verb": "POST",
       "path": "/api/2.0/accounts/{account_id}/workspaces",
@@ -116471,6 +119478,139 @@
         "type": "UpdateWorkspacePublicWaiter",
         "result": "workspaces/v1.Workspace"
       }
+    },
+    "zeroops/v1.CreateZeroOpsAgent": {
+      "verb": "POST",
+      "path": "/api/zero-ops/v1/agents",
+      "join_key": "POST /api/zero-ops/v1/agents",
+      "query_params": [
+        "zero_ops_agent_id"
+      ],
+      "body": "zero_ops_agent",
+      "module": "github.com/databricks/sdk-go/zeroops",
+      "package": "github.com/databricks/sdk-go/zeroops/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "CreateZeroOpsAgent",
+      "request": "zeroops/v1.CreateZeroOpsAgentRequest",
+      "response": "zeroops/v1.ZeroOpsAgent",
+      "request_json": true,
+      "response_json": true
+    },
+    "zeroops/v1.DeleteZeroOpsAgent": {
+      "verb": "DELETE",
+      "path": "/api/zero-ops/v1/{name=agents/*}",
+      "join_key": "DELETE /api/zero-ops/v1/{=agents/*}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/zeroops",
+      "package": "github.com/databricks/sdk-go/zeroops/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "DeleteZeroOpsAgent",
+      "request": "zeroops/v1.DeleteZeroOpsAgentRequest",
+      "request_json": true
+    },
+    "zeroops/v1.GetZeroOpsAgent": {
+      "verb": "GET",
+      "path": "/api/zero-ops/v1/{name=agents/*}",
+      "join_key": "GET /api/zero-ops/v1/{=agents/*}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/zeroops",
+      "package": "github.com/databricks/sdk-go/zeroops/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetZeroOpsAgent",
+      "request": "zeroops/v1.GetZeroOpsAgentRequest",
+      "response": "zeroops/v1.ZeroOpsAgent",
+      "request_json": true,
+      "response_json": true
+    },
+    "zeroops/v1.GetZeroOpsAgentNotificationSubscription": {
+      "verb": "GET",
+      "path": "/api/zero-ops/v1/{name=agents/*/notificationSubscription}",
+      "join_key": "GET /api/zero-ops/v1/{=agents/*/notificationSubscription}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/zeroops",
+      "package": "github.com/databricks/sdk-go/zeroops/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetZeroOpsAgentNotificationSubscription",
+      "request": "zeroops/v1.GetZeroOpsAgentNotificationSubscriptionRequest",
+      "response": "zeroops/v1.ZeroOpsAgentNotificationSubscription",
+      "request_json": true,
+      "response_json": true
+    },
+    "zeroops/v1.ListZeroOpsAgents": {
+      "verb": "GET",
+      "path": "/api/zero-ops/v1/agents",
+      "join_key": "GET /api/zero-ops/v1/agents",
+      "query_params": [
+        "page_size",
+        "page_token"
+      ],
+      "module": "github.com/databricks/sdk-go/zeroops",
+      "package": "github.com/databricks/sdk-go/zeroops/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "ListZeroOpsAgents",
+      "request": "zeroops/v1.ListZeroOpsAgentsRequest",
+      "response": "zeroops/v1.ListZeroOpsAgentsResponse",
+      "request_json": true,
+      "response_json": true,
+      "pagination": {
+        "iterator": "ListZeroOpsAgentsIter",
+        "item": "zeroops/v1.ZeroOpsAgent",
+        "request_token": "page_token",
+        "response_token": "next_page_token"
+      }
+    },
+    "zeroops/v1.UpdateZeroOpsAgent": {
+      "verb": "PATCH",
+      "path": "/api/zero-ops/v1/{zero_ops_agent.name=agents/*}",
+      "join_key": "PATCH /api/zero-ops/v1/{=agents/*}",
+      "path_params": [
+        "zero_ops_agent.name"
+      ],
+      "query_params": [
+        "update_mask"
+      ],
+      "body": "zero_ops_agent",
+      "module": "github.com/databricks/sdk-go/zeroops",
+      "package": "github.com/databricks/sdk-go/zeroops/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "UpdateZeroOpsAgent",
+      "request": "zeroops/v1.UpdateZeroOpsAgentRequest",
+      "response": "zeroops/v1.ZeroOpsAgent",
+      "request_json": true,
+      "response_json": true
+    },
+    "zeroops/v1.UpdateZeroOpsAgentNotificationSubscription": {
+      "verb": "PATCH",
+      "path": "/api/zero-ops/v1/{zero_ops_agent_notification_subscription.name=agents/*/notificationSubscription}",
+      "join_key": "PATCH /api/zero-ops/v1/{=agents/*/notificationSubscription}",
+      "path_params": [
+        "zero_ops_agent_notification_subscription.name"
+      ],
+      "query_params": [
+        "update_mask"
+      ],
+      "body": "zero_ops_agent_notification_subscription",
+      "module": "github.com/databricks/sdk-go/zeroops",
+      "package": "github.com/databricks/sdk-go/zeroops/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "UpdateZeroOpsAgentNotificationSubscription",
+      "request": "zeroops/v1.UpdateZeroOpsAgentNotificationSubscriptionRequest",
+      "response": "zeroops/v1.ZeroOpsAgentNotificationSubscription",
+      "request_json": true,
+      "response_json": true
     }
   }
 }

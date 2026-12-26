@@ -8,8 +8,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Someone edits the job in the workspace; the config is as deployed
 
->>> ptytest --svg --size 80x13 -- [CLI] bundle plan
---- snapshot: workspace (80x13) ---
+>>> ptytest --svg -- [CLI] bundle plan <<'TAPE'
+--- snapshot: workspace (120x40) ---
 update jobs.etl
   ~ description:
       = "… deduplicates them by order_id, joins them with …"
@@ -27,8 +27,8 @@ exit code: 0
 
 === The config changes fields that also changed in the workspace
 
->>> ptytest --svg --size 120x14 -- [CLI] bundle plan
---- snapshot: config_and_workspace (120x14) ---
+>>> ptytest --svg -- [CLI] bundle plan <<'TAPE'
+--- snapshot: config_and_workspace (120x40) ---
 update jobs.etl
   ~ description:
       - "… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …"

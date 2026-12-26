@@ -1,0 +1,12 @@
+trace $CLI provider-exchanges create --json '{"exchange": {"name": "partners", "comment": "Listings for our partners"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-exchange
+
+title "A create whose --json leaves out the required exchange"
+trace $CLI provider-exchanges create --json '{}'
+
+# KD-14: the legacy command sends name as "" in the exchange, and the modular command
+# sends an empty exchange.
+title "Its request"
+trace print_requests.py --get //marketplace-exchange &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

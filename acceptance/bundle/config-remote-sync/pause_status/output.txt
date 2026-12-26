@@ -96,7 +96,7 @@ Resource: resources.jobs.var_job
 
 === Resolved pause_status per target
 
->>> [CLI] bundle validate -t dev -o json
+>>> [CLI] bundle validate -t dev -o json | jq -r '.resources.jobs | to_entries[] | .key as $job | .value | to_entries[] | select(.key == "schedule" or .key == "trigger" or .key == "continuous") | "\($job): \(.key) \(.value.pause_status)"'
 anchor_job: schedule PAUSED
 merge_key_job: schedule PAUSED
 override_job: schedule PAUSED
@@ -104,7 +104,7 @@ ui_schedule_job: schedule PAUSED
 unset_job: trigger PAUSED
 var_job: schedule PAUSED
 
->>> [CLI] bundle validate -t prod -o json
+>>> [CLI] bundle validate -t prod -o json | jq -r '.resources.jobs | to_entries[] | .key as $job | .value | to_entries[] | select(.key == "schedule" or .key == "trigger" or .key == "continuous") | "\($job): \(.key) \(.value.pause_status)"'
 anchor_job: schedule PAUSED
 merge_key_job: schedule UNPAUSED
 override_job: schedule UNPAUSED

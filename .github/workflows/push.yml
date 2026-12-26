@@ -79,6 +79,20 @@ jobs:
     if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test') }}
     name: "task test (${{matrix.os.name}}, ${{matrix.deployment.name}})"
     runs-on: ${{ matrix.os.runner }}
+    # In the merge queue, each cell that succeeds sets the output for its index to the
+    # number of cells, so test-result can tell that every cell succeeded without relying
+    # on how GitHub rolls cell results up into the job result. Empty outputs are not set,
+    # and the merge queue runs at most three cells per matrix.
+    outputs:
+      cell_0: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 0
+        && job.status == 'success' && strategy.job-total || '' }}
+      cell_1: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 1
+        && job.status == 'success' && strategy.job-total || '' }}
+      cell_2: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 2
+        && job.status == 'success' && strategy.job-total || '' }}
 
     defaults:
       run:
@@ -90,9 +104,19 @@ jobs:
 
     env:
       TASK_CONCURRENCY: ${{ matrix.os.name == 'windows' && '1' || '' }}
+      # Each Windows test runs ~6x slower than on Linux, and the same suite takes up to
+      # 1.4x longer on some runners than on others, so a full Windows run of the
+      # acceptance package (52-60m in December 2026) no longer fits in test-acc's 60m.
+      # Per-test timeouts still catch a hung test.
+      ACCEPTANCE_TIMEOUT: ${{ matrix.os.name == 'windows' && '90m' || '' }}
 
     strategy:
-      fail-fast: false
+      # In the merge queue, a failed cell already fails the group, so cancel the other
+      # cells of this matrix. A cell fails under its existing retry policy: gotestsum
+      # reruns failed unit and acceptance tests, but not when more than 10 fail, and
+      # doctests and setup steps are not retried. Pull requests, main and the nightly
+      # run finish every cell to report all failures.
+      fail-fast: ${{ github.event_name == 'merge_group' }}
       matrix:
         # Use separate fields for the OS name and runner configuration.
         # When combined in a single object, "runs-on" errors with "Unexpected value 'name'".
@@ -262,6 +286,17 @@ jobs:
     if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test-exp-aitools') }}
     name: "task test-exp-aitools (${{matrix.os.name}})"
     runs-on: ${{ matrix.os.runner }}
+    # As in the test job.
+    outputs:
+      cell_0: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 0
+        && job.status == 'success' && strategy.job-total || '' }}
+      cell_1: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 1
+        && job.status == 'success' && strategy.job-total || '' }}
+      cell_2: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 2
+        && job.status == 'success' && strategy.job-total || '' }}
 
     defaults:
       run:
@@ -272,7 +307,8 @@ jobs:
       contents: read
 
     strategy:
-      fail-fast: false
+      # As in the test job, but this task does not rerun failed tests.
+      fail-fast: ${{ github.event_name == 'merge_group' }}
       matrix:
         os:
           - name: linux
@@ -312,6 +348,17 @@ jobs:
     if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test-exp-ssh') }}
     name: "task test-exp-ssh (${{matrix.os.name}})"
     runs-on: ${{ matrix.os.runner }}
+    # As in the test job.
+    outputs:
+      cell_0: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 0
+        && job.status == 'success' && strategy.job-total || '' }}
+      cell_1: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 1
+        && job.status == 'success' && strategy.job-total || '' }}
+      cell_2: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 2
+        && job.status == 'success' && strategy.job-total || '' }}
 
     defaults:
       run:
@@ -325,7 +372,8 @@ jobs:
       TASK_CONCURRENCY: ${{ matrix.os.name == 'windows' && '1' || '' }}
 
     strategy:
-      fail-fast: false
+      # As in the test job, but this task does not rerun failed tests.
+      fail-fast: ${{ github.event_name == 'merge_group' }}
       matrix:
         os:
           - name: linux
@@ -371,6 +419,17 @@ jobs:
     if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test-pipelines') }}
     name: "task test-pipelines (${{matrix.os.name}})"
     runs-on: ${{ matrix.os.runner }}
+    # As in the test job.
+    outputs:
+      cell_0: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 0
+        && job.status == 'success' && strategy.job-total || '' }}
+      cell_1: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 1
+        && job.status == 'success' && strategy.job-total || '' }}
+      cell_2: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 2
+        && job.status == 'success' && strategy.job-total || '' }}
 
     defaults:
       run:
@@ -384,7 +443,8 @@ jobs:
       TASK_CONCURRENCY: ${{ matrix.os.name == 'windows' && '1' || '' }}
 
     strategy:
-      fail-fast: false
+      # As in the test job, but this task does not rerun failed tests.
+      fail-fast: ${{ github.event_name == 'merge_group' }}
       matrix:
         os:
           - name: linux
@@ -423,6 +483,17 @@ jobs:
     if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test-sandbox') }}
     name: "task test-sandbox (${{matrix.os.name}})"
     runs-on: ${{ matrix.os.runner }}
+    # As in the test job.
+    outputs:
+      cell_0: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 0
+        && job.status == 'success' && strategy.job-total || '' }}
+      cell_1: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 1
+        && job.status == 'success' && strategy.job-total || '' }}
+      cell_2: >-
+        ${{ github.event_name == 'merge_group' && strategy.job-index == 2
+        && job.status == 'success' && strategy.job-total || '' }}
 
     defaults:
       run:
@@ -436,7 +507,8 @@ jobs:
       TASK_CONCURRENCY: ${{ matrix.os.name == 'windows' && '1' || '' }}
 
     strategy:
-      fail-fast: false
+      # As in the test job, but this task does not rerun failed tests.
+      fail-fast: ${{ github.event_name == 'merge_group' }}
       matrix:
         os:
           - name: linux
@@ -473,10 +545,16 @@ jobs:
   # Without it, GitHub Actions skips jobs whose dependencies are skipped, which would
   # incorrectly block the merge queue when optional test jobs don't run.
   #
-  # The step checks `contains(needs.*.result, 'failure')` to fail if any dependency failed.
+  # In the merge queue, the first step fails if this job sees the run as canceled. The
+  # second fails unless cleanups, testmask and every test job testmask selected
+  # succeeded with an output from each of its cells, or if any test job was canceled.
+  #
+  # The last step fails if any test job failed.
   # Reference: https://github.com/orgs/community/discussions/25970
   test-result:
     needs:
+      - cleanups
+      - testmask
       - test
       - test-exp-aitools
       - test-exp-ssh
@@ -488,9 +566,64 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - run: |
-          if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" ]]; then
+      # Status functions such as cancelled() are only allowed in if, so this check is its
+      # own step.
+      - name: Fail if the run was canceled
+        if: ${{ github.event_name == 'merge_group' && cancelled() }}
+        run: |
+          echo "The run was canceled ❌"
+          exit 1
+
+      # A test job that testmask did not select is skipped on purpose and does not count,
+      # but a canceled test job fails the group. always() runs this step even if the one
+      # above failed.
+      - name: Check that every selected test job succeeded
+        if: ${{ always() && github.event_name == 'merge_group' }}
+        env:
+          CLEANUPS_RESULT: ${{ needs.cleanups.result }}
+          TESTMASK_RESULT: ${{ needs.testmask.result }}
+          TARGETS: ${{ needs.testmask.outputs.targets }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          if [[ "$CLEANUPS_RESULT" != "success" ||
+            "$TESTMASK_RESULT" != "success" ]]; then
+            echo "cleanups is $CLEANUPS_RESULT and testmask is $TESTMASK_RESULT ❌"
+            exit 1
+          fi
+          # jq fails on targets that are not a JSON list, and so does this step. Every
+          # merge queue target is a test job; any other target reports "null". A selected
+          # job passes only if its cell outputs are N for each of its N cells.
+          incomplete=$(jq -nr --argjson targets "$TARGETS" --argjson needs "$NEEDS" '
+            if ($targets | type) != "array" then error("targets is not a list") else . end
+            | ($needs | del(.cleanups, .testmask)) as $tests
+            | [($targets[] | select($tests[.].result != "success")),
+              ($tests | to_entries[] | select(.value.result == "cancelled") | .key),
+              ($targets[] | select(
+                [range(3) as $i | $tests[.].outputs["cell_\($i)"] // ""] as $cells
+                | ($cells[0] | IN("1", "2", "3") | not)
+                  or $cells != [range(3) | if . < ($cells[0] | tonumber)
+                    then $cells[0] else "" end]))]
+            | unique[]
+            | "\(.): \($tests[.].result), cells " +
+              "\([range(3) as $i | $tests[.].outputs["cell_\($i)"] // ""])"')
+          if [[ -n "$incomplete" ]]; then
+            echo "Selected test jobs did not succeed ❌"
+            echo "$incomplete"
+            exit 1
+          fi
+          echo "All selected test jobs succeeded ✅"
+
+      # Every needed job except cleanups and testmask is a test job. If jq fails, so
+      # does this step.
+      - name: Check that no test job failed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          failed=$(jq -r 'del(.cleanups, .testmask) | to_entries[]
+            | select(.value.result == "failure") | .key' <<< "$NEEDS")
+          if [[ -n "$failed" ]]; then
             echo "One or more required jobs failed ❌"
+            echo "$failed"
             exit 1
           fi
           echo "All tests passed ✅"

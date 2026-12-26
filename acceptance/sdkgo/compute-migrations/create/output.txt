@@ -1,0 +1,102 @@
+
+>>> [CLI] compute-migrations create JOB jobs/123 --run-validation
+{
+  "asset_type": "JOB",
+  "asset_uri": "jobs/123",
+  "create_time": "[TIMESTAMP]",
+  "etag": "1",
+  "initiator": {
+    "role": "WORKSPACE_ADMIN",
+    "user_id": [USERID]
+  },
+  "migration_id": "[UUID][0]",
+  "run_validation": true,
+  "state": "PLANNING_PENDING",
+  "state_history": [
+    {
+      "state": "PLANNING_PENDING",
+      "transition_time": "[TIMESTAMP]"
+    }
+  ]
+}
+
+>>> [CLI] compute-migrations create --json '{"asset_type": "INTERACTIVE", "asset_uri": "clusters/0123-456789-abcdef01", "auto_approve": true, "baking_config": {"run_count": 3, "time_window_hours": 24}}'
+{
+  "asset_type": "INTERACTIVE",
+  "asset_uri": "clusters/0123-456789-abcdef01",
+  "auto_approve": true,
+  "baking_config": {
+    "run_count": 3,
+    "time_window_hours": 24
+  },
+  "create_time": "[TIMESTAMP]",
+  "etag": "1",
+  "initiator": {
+    "role": "WORKSPACE_ADMIN",
+    "user_id": [USERID]
+  },
+  "migration_id": "[UUID][1]",
+  "state": "PLANNING_PENDING",
+  "state_history": [
+    {
+      "state": "PLANNING_PENDING",
+      "transition_time": "[TIMESTAMP]"
+    }
+  ]
+}
+
+=== A request ID that an earlier create sent returns the migration that it created
+
+>>> [CLI] compute-migrations create FILE files/etl.py --request-id [UUID][2]
+{
+  "asset_type": "FILE",
+  "asset_uri": "files/etl.py",
+  "create_time": "[TIMESTAMP]",
+  "etag": "1",
+  "initiator": {
+    "role": "WORKSPACE_ADMIN",
+    "user_id": [USERID]
+  },
+  "migration_id": "[UUID][3]",
+  "state": "PLANNING_PENDING",
+  "state_history": [
+    {
+      "state": "PLANNING_PENDING",
+      "transition_time": "[TIMESTAMP]"
+    }
+  ]
+}
+
+>>> [CLI] compute-migrations create FILE files/etl.py --request-id [UUID][2]
+{
+  "asset_type": "FILE",
+  "asset_uri": "files/etl.py",
+  "create_time": "[TIMESTAMP]",
+  "etag": "1",
+  "initiator": {
+    "role": "WORKSPACE_ADMIN",
+    "user_id": [USERID]
+  },
+  "migration_id": "[UUID][3]",
+  "state": "PLANNING_PENDING",
+  "state_history": [
+    {
+      "state": "PLANNING_PENDING",
+      "transition_time": "[TIMESTAMP]"
+    }
+  ]
+}
+
+=== An asset that a migration holds
+
+>>> musterr [CLI] compute-migrations create JOB jobs/123
+Error: Asset jobs/123 has migration [UUID][0]
+
+=== --json without asset_type
+
+>>> musterr [CLI] compute-migrations create --json '{"asset_uri": "jobs/1"}'
+Error: asset_type and asset_uri are required
+
+=== Recorded requests
+
+>>> print_requests.py //compute-migrations &> out.requests.[SDK].txt

@@ -1,0 +1,82 @@
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/reset",
+  "body": {
+    "job_id": [JOB_ID],
+    "new_settings": {
+      "git_source": {
+        "git_branch": "main",
+        "git_provider": "gitHub",
+        "git_url": "https://github.com/databricks/cli"
+      },
+      "name": "listed",
+      "tasks": [
+        {
+          "notebook_task": {
+            "notebook_path": "notebooks/main"
+          },
+          "task_key": "main"
+        }
+      ]
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/reset",
+  "body": {
+    "job_id": [JOB_ID],
+    "new_settings": {
+      "git_source": {
+        "git_branch": "main",
+        "git_provider": "github",
+        "git_url": "https://github.com/databricks/cli"
+      },
+      "name": "unlisted",
+      "tasks": [
+        {
+          "notebook_task": {
+            "notebook_path": "notebooks/main"
+          },
+          "task_key": "main"
+        }
+      ]
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/reset",
+  "body": {
+    "job_id": [JOB_ID],
+    "new_settings": {
+      "git_source": {
+        "git_provider": "gitHub",
+        "git_url": "https://github.com/databricks/cli"
+      },
+      "name": "unknown"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/reset",
+  "body": {
+    "job_id": [JOB_ID],
+    "new_settings": {
+      "git_source": {
+        "git_branch": "main",
+        "git_url": "https://github.com/databricks/cli"
+      },
+      "name": "no-provider"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/reset",
+  "body": {
+    "job_id": [JOB_ID],
+    "new_settings": {}
+  }
+}

@@ -28,7 +28,7 @@ Updated jobs.foo
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get [JOB_ID] | jq '.settings.tasks[0].spark_python_task.python_file'
 "/Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][1]/snapshot/files/hello_world.py"
 
 === Bind the schema now that the state holds a snapshot the config does not declare:

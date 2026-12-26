@@ -1,7 +1,9 @@
 # A cluster policy supplies cluster settings server-side: "fixed" elements always,
 # "defaultValue" elements when the request sets apply_policy_default_values. The bundle
 # is not the source for those, so the remote spec is legitimately a superset of what the
-# config declares and an added field is not drift. Measured backend behavior is pinned by
+# config declares and an added field is not drift. The planner checks such a field against
+# the policy, so a value no element supplies any more is drift (see RemoteAdditionRule in
+# dresources/config.go). Measured backend behavior is pinned by
 # acceptance/bundle/resources/jobs/cluster_policy (fixed_addition, default_flag).
 # https://github.com/databricks/cli/issues/5179
 # https://github.com/databricks/cli/issues/6512
@@ -68,3 +70,7 @@ backend_defaults:
 # https://github.com/databricks/terraform-provider-databricks/blob/4eba541abe1a9f50993ea7b9dd83874207e224a1/clusters/resource_cluster.go#L109-L118
 # DataSecurityModeDiffSuppressFunc: suppress when old != "" && new == ""
 #- field: data_security_mode
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: cluster_id
+  - field: creator_user_name

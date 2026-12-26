@@ -60,11 +60,11 @@ Created pipelines.my_default_python_etl
 Files: 20 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan -t dev
+>>> [CLI] bundle plan -t dev  # check if if there is drift
 Building python_artifact...
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> [CLI] bundle plan -t dev -o json
+>>> [CLI] bundle plan -t dev -o json | nostamp > ../../out.plan_after_deploy_dev.json
 Building python_artifact...
 
 >>> [CLI] bundle deploy -t prod
@@ -79,9 +79,9 @@ Created pipelines.my_default_python_etl.permissions
 Files: 20 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan -t prod
+>>> [CLI] bundle plan -t prod  # check if there is drift
 Building python_artifact...
 Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
->>> [CLI] bundle plan -t prod -o json
+>>> [CLI] bundle plan -t prod -o json | nostamp > ../../out.plan_after_deploy_prod.json
 Building python_artifact...

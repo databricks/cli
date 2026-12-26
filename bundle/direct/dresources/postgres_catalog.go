@@ -111,9 +111,9 @@ func (r *ResourcePostgresCatalog) DoCreate(ctx context.Context, config *Postgres
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateCatalog(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -121,41 +121,59 @@ func (r *ResourcePostgresCatalog) DoCreate(ctx context.Context, config *Postgres
 }
 
 // waitCreated waits for the create operation of a catalog that a create request returned.
-func (r *ResourcePostgresCatalog) waitCreated(ctx context.Context, waiter postgres.CreateCatalogOperationInterface) (*PostgresCatalogRemote, error) {
+func (r *ResourcePostgresCatalog) waitCreated(ctx context.Context, req postgres.CreateCatalogRequest, config *PostgresCatalogState, waiter postgres.CreateCatalogOperationInterface) (*PostgresCatalogRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, err
+		return nil, acceptedCreateFailed(req.CatalogId, "catalogs/"+req.CatalogId, config, err)
 	}
 	return makePostgresCatalogRemote(result), nil
 }
 
+// foundPostgresCatalog is a postgres catalog with the create time and creator of the Unity Catalog
+// catalog it registers, which the Postgres API does not return (observed on AWS, 2026-12).
+type foundPostgresCatalog struct {
+	catalog   *postgres.Catalog
+	createdAt int64
+	createdBy string
+}
+
 // recoverFailedCreate handles a create request that failed; see recoverCreate. Catalog
-// creates are answered with 500 INTERNAL_ERROR now and then (observed on AWS and GCP, 2026-11),
-// and the request may have created the catalog anyway, so look for it before repeating the request.
-func (r *ResourcePostgresCatalog) recoverFailedCreate(ctx context.Context, req postgres.CreateCatalogRequest, start time.Time, createErr error) (string, *PostgresCatalogRemote, error) {
+// creates are answered with 500 INTERNAL_ERROR (observed on AWS and GCP, 2026-11) and 504
+// DEADLINE_EXCEEDED (observed on Azure, 2026-12) now and then, and the request may have created the
+// catalog anyway, so look for it before repeating the request. The catalog id is the Unity Catalog
+// catalog name, unique in the metastore.
+func (r *ResourcePostgresCatalog) recoverFailedCreate(ctx context.Context, req postgres.CreateCatalogRequest, config *PostgresCatalogState, start time.Time, createErr error) (string, *PostgresCatalogRemote, error) {
 	if req.CatalogId == "" {
 		return "", nil, createErr
 	}
 
 	name := "catalogs/" + req.CatalogId
-	remote, err := recoverCreate(ctx, createRecovery[postgres.Catalog, *PostgresCatalogRemote]{
+	remote, err := recoverCreate(ctx, createRecovery[foundPostgresCatalog, *PostgresCatalogRemote]{
 		name:  "catalog " + name,
 		start: start,
-		get: func(ctx context.Context) (*postgres.Catalog, error) {
-			return r.client.Postgres.GetCatalog(ctx, postgres.GetCatalogRequest{Name: name})
+		get: func(ctx context.Context) (*foundPostgresCatalog, error) {
+			pgCatalog, err := r.client.Postgres.GetCatalog(ctx, postgres.GetCatalogRequest{Name: name})
+			if err != nil {
+				return nil, err
+			}
+			createdAt, createdBy, err := onlineCatalogCreation(ctx, r.client, req.CatalogId)
+			if err != nil {
+				return nil, err
+			}
+			return &foundPostgresCatalog{catalog: pgCatalog, createdAt: createdAt, createdBy: createdBy}, nil
 		},
-		createTime:      func(found *postgres.Catalog) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isPostgresAlreadyExists,
-		createdByCaller: nil,
-		use: func(_ context.Context, found *postgres.Catalog) (*PostgresCatalogRemote, error) {
-			return makePostgresCatalogRemote(found), nil
+		createTime:    func(found *foundPostgresCatalog) (time.Time, bool) { return unixMilliTime(found.createdAt) },
+		alreadyExists: isAlreadyExistsOrBadRequest,
+		createdBy:     func(found *foundPostgresCatalog) string { return found.createdBy },
+		use: func(_ context.Context, found *foundPostgresCatalog) (*PostgresCatalogRemote, error) {
+			return makePostgresCatalogRemote(found.catalog), nil
 		},
 		create: func(ctx context.Context) (func() (*PostgresCatalogRemote, error), error) {
 			waiter, err := r.client.Postgres.CreateCatalog(ctx, req)
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresCatalogRemote, error) { return r.waitCreated(ctx, waiter) }, nil
+			return func() (*PostgresCatalogRemote, error) { return r.waitCreated(ctx, req, config, waiter) }, nil
 		},
 	}, createErr)
 	if err != nil {

@@ -1,0 +1,20 @@
+bundle:
+  name: value-in-warning
+
+variables:
+  cluster:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+      num_workers: would-be-secret-number
+
+resources:
+  clusters:
+    c: ${var.cluster}
+
+targets:
+  dev:
+    resources:
+      clusters:
+        c:
+          autotermination_minutes: 30

@@ -1,0 +1,118 @@
+
+=== create with flags
+
+>>> [CLI] users-v2 create --user-name flags@example.com --display-name Flags --external-id ext-1 --active | tee LOG.flags
+{
+  "active": true,
+  "displayName": "Flags",
+  "externalId": "ext-1",
+  "id": "[FLAGS_ID]",
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:User"
+  ],
+  "userName": "flags@example.com"
+}
+
+=== create with --json
+
+>>> [CLI] users-v2 create --json '{"userName": "json@example.com", "name": {"givenName": "Json", "familyName": "User"}, "emails": [{"value": "json@example.com", "type": "work", "primary": true}], "entitlements": [{"value": "allow-cluster-create"}]}' | tee LOG.json
+{
+  "emails": [
+    {
+      "primary": true,
+      "type": "work",
+      "value": "json@example.com"
+    }
+  ],
+  "entitlements": [
+    {
+      "value": "allow-cluster-create"
+    }
+  ],
+  "id": "[JSON_ID]",
+  "name": {
+    "familyName": "User",
+    "givenName": "Json"
+  },
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:User"
+  ],
+  "userName": "json@example.com"
+}
+
+=== --active=false
+
+>>> [CLI] users-v2 create --user-name inactive@example.com --active=false | tee LOG.inactive
+{
+  "id": "[INACTIVE_ID]",
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:User"
+  ],
+  "userName": "inactive@example.com"
+}
+
+=== --json sets its keys over the flags, a false value included
+
+>>> [CLI] users-v2 create --user-name from-flag@example.com --display-name from-flag --active --json '{"userName": "from-json@example.com", "active": false}' | tee LOG.from-json
+{
+  "active": false,
+  "displayName": "from-flag",
+  "id": "[FROM_JSON_ID]",
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:User"
+  ],
+  "userName": "from-json@example.com"
+}
+
+=== Recorded requests
+
+>>> print_requests.py //scim/v2/Users
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/Users",
+  "body": {
+    "active": true,
+    "displayName": "Flags",
+    "externalId": "ext-1",
+    "userName": "flags@example.com"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/Users",
+  "body": {
+    "emails": [
+      {
+        "primary": true,
+        "type": "work",
+        "value": "json@example.com"
+      }
+    ],
+    "entitlements": [
+      {
+        "value": "allow-cluster-create"
+      }
+    ],
+    "name": {
+      "familyName": "User",
+      "givenName": "Json"
+    },
+    "userName": "json@example.com"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/Users",
+  "body": {
+    "userName": "inactive@example.com"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/Users",
+  "body": {
+    "active": false,
+    "displayName": "from-flag",
+    "userName": "from-json@example.com"
+  }
+}

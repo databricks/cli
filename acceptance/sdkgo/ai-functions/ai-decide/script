@@ -1,0 +1,14 @@
+# KD-29: --json that sets questions and state, which the classic SDK holds as raw JSON.
+title "--json with questions and state"
+trace_fails_on_legacy $CLI ai-functions ai-decide --json '{"state": [{"type": "text", "text": "The mug arrived damaged."}], "questions": {"refund": {"type": "noul", "instructions": "Should we issue a refund?"}}}' &> out.decide.$DATABRICKS_CLI_GO_SDK.txt
+
+title "--json without questions and state"
+trace musterr $CLI ai-functions ai-decide --json '{"options": {"version": "2.0"}}'
+
+title "ai-decide takes its input only from --json"
+trace musterr $CLI ai-functions ai-decide
+
+# KD-29: the modular command sends questions and state, and leaves them out when --json
+# does, where the legacy command sends them as null.
+title "Recorded requests"
+trace print_requests.py //ai-functions &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

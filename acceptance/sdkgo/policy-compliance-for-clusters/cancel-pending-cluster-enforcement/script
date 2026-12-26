@@ -1,4 +1,17 @@
-trace $CLI policy-compliance-for-clusters cancel-pending-cluster-enforcement 0123-456789-abcdef01 --allow-missing
+create_pinned_policy
+CLUSTER_ID=$(create_pinned_cluster PENDING_CLUSTER_ID)
+repin_policy
+$CLI policy-compliance-for-clusters enforce-compliance $CLUSTER_ID --enforce-mode WAIT_FOR_TERMINATION > LOG.enforce
+rm -f "$OUT_REQUESTS"
+
+trace $CLI policy-compliance-for-clusters cancel-pending-cluster-enforcement $CLUSTER_ID
+
+title "a cluster without a pending enforcement"
+trace musterr $CLI policy-compliance-for-clusters cancel-pending-cluster-enforcement $CLUSTER_ID
+trace $CLI policy-compliance-for-clusters cancel-pending-cluster-enforcement $CLUSTER_ID --allow-missing
+
+title "a cluster that doesn't exist"
+trace musterr $CLI policy-compliance-for-clusters cancel-pending-cluster-enforcement 0123-456789-missing0 --allow-missing
 
 title "Recorded requests"
 trace print_requests.py --get //policies/clusters

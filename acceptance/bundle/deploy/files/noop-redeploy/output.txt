@@ -1,0 +1,25 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 4 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The first deploy uploads every file
+
+>>> print_file_writes
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/a.py
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/b.py
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/databricks.yml
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/sub/c.py
+POST /api/2.0/workspace/mkdirs /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files
+POST /api/2.0/workspace/mkdirs /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/sub
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A redeploy with no local change writes nothing under files/
+
+>>> print_file_writes

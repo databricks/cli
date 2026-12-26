@@ -1,0 +1,18 @@
+$CLI provider-providers create --json '{"provider": {"name": "acme", "description": "Weather data", "business_contact_email": "business@acme.test", "privacy_policy_link": "https://acme.test/privacy", "term_of_service_link": "https://acme.test/terms"}}' > LOG.provider
+ID=$(jq -r .id LOG.provider)
+rm -f "$OUT_REQUESTS"
+
+# Update replaces the whole profile, so the description that it leaves out is gone.
+trace $CLI provider-providers update $ID --json '{"provider": {"name": "acme-renamed", "business_contact_email": "business@acme.test", "support_contact_email": "support@acme.test", "privacy_policy_link": "https://acme.test/privacy", "term_of_service_link": "https://acme.test/terms"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-provider
+
+title "An update whose --json leaves out the required provider"
+trace $CLI provider-providers update $ID --json '{}'
+
+# KD-14: the legacy command sends business_contact_email, name, privacy_policy_link and
+# term_of_service_link as "" in the provider, and the modular command sends an empty
+# provider.
+title "Its request"
+trace print_requests.py --get //marketplace-provider &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

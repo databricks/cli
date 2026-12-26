@@ -1,0 +1,10 @@
+$CLI volumes create main default files MANAGED > LOG.files
+$CLI volumes create main default landing EXTERNAL --storage-location s3://bucket/landing > LOG.landing
+rm -f "$OUT_REQUESTS"
+
+trace $CLI volumes list main default --include-browse --max-results 10
+trace $CLI volumes list main default
+trace $CLI volumes list main default --max-results 1
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/volumes

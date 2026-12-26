@@ -32,7 +32,7 @@ func newLogsCommand() *cobra.Command {
 		Use:   "logs JOB_RUN_ID",
 		Args:  root.ExactArgs(1),
 		Short: "Print or follow a run's logs",
-		Long: `Print a run's logs and exit, or follow an active run with --follow.
+		Long: `Print a run's logs and exit, or follow an active run with --follow. Shows logs from node 0 by default.
 
 JOB_RUN_ID is the job run ID returned by "databricks air run". By default this
 prints the logs available now: the last 10000 lines, or --tail N lines. With
@@ -49,16 +49,16 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 	cmd.Flags().IntVar(&minutes, "minutes", 0, "Fetch only logs from the last N minutes")
 	cmd.Flags().IntVar(&retry, "retry", -1, "View logs from a specific attempt; numbers include preemptions, -1 means latest")
 	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "Stream new lines until the run completes")
-	cmd.Flags().StringVar(&downloadTo, "download-to", "", "Download all logs to `DIR`/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow")
+	cmd.Flags().StringVar(&downloadTo, "download-to", "", "Download all node logs to `DIR`/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow")
 	cmd.Flags().BoolVar(&review, "review", false, "Download logs from all nodes and filter for error signatures")
 	cmd.Flags().MarkHidden("review")
 
 	// In -o json mode an auth failure should be a JSON error envelope, not a bare
-	// error. ErrAlreadyPrinted passes through.
+	// error; already-printed bundle diagnostics get one of their own.
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		err := root.MustWorkspaceClient(cmd, args)
 		if err == nil || errors.Is(err, root.ErrAlreadyPrinted) {
-			return err
+			return renderBundleDiagnosticsError(cmd, err)
 		}
 		return authError(cmd.Context(), cmd, err)
 	}

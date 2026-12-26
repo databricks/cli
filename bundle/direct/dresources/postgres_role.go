@@ -145,9 +145,9 @@ func (r *ResourcePostgresRole) DoCreate(ctx context.Context, config *PostgresRol
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateRole(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -155,10 +155,10 @@ func (r *ResourcePostgresRole) DoCreate(ctx context.Context, config *PostgresRol
 }
 
 // waitCreated waits for the create operation of a role that a create request returned.
-func (r *ResourcePostgresRole) waitCreated(ctx context.Context, waiter postgres.CreateRoleOperationInterface) (*PostgresRoleRemote, error) {
+func (r *ResourcePostgresRole) waitCreated(ctx context.Context, req postgres.CreateRoleRequest, config *PostgresRoleState, waiter postgres.CreateRoleOperationInterface) (*PostgresRoleRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, err
+		return nil, acceptedCreateFailed(req.RoleId, req.Parent+"/roles/"+req.RoleId, config, err)
 	}
 	return makePostgresRoleRemote(result), nil
 }
@@ -166,7 +166,7 @@ func (r *ResourcePostgresRole) waitCreated(ctx context.Context, waiter postgres.
 // recoverFailedCreate handles a create request that failed; see recoverCreate. Role
 // creates on a just-created branch are answered with 500 INTERNAL_ERROR now and then, and the
 // request may have created the role anyway, so look for it before repeating the request.
-func (r *ResourcePostgresRole) recoverFailedCreate(ctx context.Context, req postgres.CreateRoleRequest, start time.Time, createErr error) (string, *PostgresRoleRemote, error) {
+func (r *ResourcePostgresRole) recoverFailedCreate(ctx context.Context, req postgres.CreateRoleRequest, config *PostgresRoleState, start time.Time, createErr error) (string, *PostgresRoleRemote, error) {
 	if req.RoleId == "" {
 		return "", nil, createErr
 	}
@@ -182,9 +182,9 @@ func (r *ResourcePostgresRole) recoverFailedCreate(ctx context.Context, req post
 		get: func(ctx context.Context) (*postgres.Role, error) {
 			return r.client.Postgres.GetRole(ctx, postgres.GetRoleRequest{Name: name})
 		},
-		createTime:      func(found *postgres.Role) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isPostgresAlreadyExists,
-		createdByCaller: nil,
+		createTime:    func(found *postgres.Role) (time.Time, bool) { return sdkTime(found.CreateTime) },
+		alreadyExists: isAlreadyExistsOrBadRequest,
+		createdBy:     nil,
 		use: func(_ context.Context, found *postgres.Role) (*PostgresRoleRemote, error) {
 			return makePostgresRoleRemote(found), nil
 		},
@@ -193,7 +193,7 @@ func (r *ResourcePostgresRole) recoverFailedCreate(ctx context.Context, req post
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresRoleRemote, error) { return r.waitCreated(ctx, waiter) }, nil
+			return func() (*PostgresRoleRemote, error) { return r.waitCreated(ctx, req, config, waiter) }, nil
 		},
 	}, createErr)
 	if err != nil {

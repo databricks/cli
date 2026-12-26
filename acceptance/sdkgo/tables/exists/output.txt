@@ -1,0 +1,13 @@
+
+>>> [CLI] tables exists main.default.mytable
+{
+  "table_exists": true
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/tables
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/tables/main.default.mytable/exists"
+}

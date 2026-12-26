@@ -1,3 +1,0 @@
-
->>> musterr [CLI] cluster-policies get a-policy
-Error: <html><body><h1>Bad Request</h1></body></html>

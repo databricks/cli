@@ -30,8 +30,6 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentInstructions:
     """
-    :meta private: [EXPERIMENTAL]
-
     Instructions and SQL that guide how a Genie Agent answers questions.
     """
 
@@ -39,30 +37,22 @@ class GenieAgentInstructions:
         default_factory=list
     )
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Example questions paired with the SQL that answers them.
+    Example questions paired with the SQL that answers them.
     """
 
     join_specs: VariableOrList[GenieAgentJoinSpec] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Predefined joins between tables or metric views.
+    Predefined joins between tables or metric views.
     """
 
     sql_snippets: VariableOrOptional[GenieAgentSqlSnippets] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Reusable SQL filters, expressions, and measures.
+    Reusable SQL filters, expressions, and measures.
     """
 
     text_instruction: VariableOrOptional[GenieAgentTextInstruction] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The general text instruction.
+    The general text instruction.
     """
 
     @classmethod
@@ -78,30 +68,22 @@ class GenieAgentInstructionsDict(TypedDict, total=False):
 
     example_question_sqls: VariableOrList[GenieAgentExampleQuestionSqlParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Example questions paired with the SQL that answers them.
+    Example questions paired with the SQL that answers them.
     """
 
     join_specs: VariableOrList[GenieAgentJoinSpecParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Predefined joins between tables or metric views.
+    Predefined joins between tables or metric views.
     """
 
     sql_snippets: VariableOrOptional[GenieAgentSqlSnippetsParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Reusable SQL filters, expressions, and measures.
+    Reusable SQL filters, expressions, and measures.
     """
 
     text_instruction: VariableOrOptional[GenieAgentTextInstructionParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The general text instruction.
+    The general text instruction.
     """
 
 

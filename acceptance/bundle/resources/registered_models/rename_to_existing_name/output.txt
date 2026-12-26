@@ -12,11 +12,11 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Rename the first model to the second one's name: UC rejects the rename
 
->>> update_file.py databricks.yml name: model_a name: model_b
+>>> update_file.py databricks.yml "name: model_a" "name: model_b"
 
 >>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Error: cannot update_id resources.registered_models.model1: updating id=main.test-schema-[UNIQUE_NAME].model_a: Routine or Model 'model_b' already exists (400 RESOURCE_ALREADY_EXISTS)
+Error: cannot update resources.registered_models.model1: updating id=main.test-schema-[UNIQUE_NAME].model_a: Routine or Model 'model_b' already exists (400 RESOURCE_ALREADY_EXISTS)
 
 Endpoint: PATCH [DATABRICKS_URL]/api/2.1/unity-catalog/models/main.test-schema-[UNIQUE_NAME].model_a
 HTTP Status: 400 Bad Request
@@ -24,6 +24,7 @@ API error_code: RESOURCE_ALREADY_EXISTS
 API message: Routine or Model 'model_b' already exists
 
 Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 failed
 
 >>> print_requests.py //unity-catalog
 {
@@ -39,12 +40,12 @@ Files: 2 uploaded, 0 deleted
 
 === Both models are still there under their names
 
->>> [CLI] registered-models get main.test-schema-[UNIQUE_NAME].model_a
+>>> [CLI] registered-models get "main.test-schema-[UNIQUE_NAME].model_a" | jq '{full_name}'
 {
   "full_name": "main.test-schema-[UNIQUE_NAME].model_a"
 }
 
->>> [CLI] registered-models get main.test-schema-[UNIQUE_NAME].model_b
+>>> [CLI] registered-models get "main.test-schema-[UNIQUE_NAME].model_b" | jq '{full_name}'
 {
   "full_name": "main.test-schema-[UNIQUE_NAME].model_b"
 }

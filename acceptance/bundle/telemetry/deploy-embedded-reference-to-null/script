@@ -1,0 +1,20 @@
+# The embedded_reference_to_null bit is set only when a reference inside a longer string resolves to null.
+bitmap() {
+    print_requests.py //telemetry-ext | jq -r '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.bundle_bitmap' > LOG.bitmap
+    $CLI bundle bitmap decode < LOG.bitmap | contains.py "$@" > LOG.decode
+    rm LOG.bitmap LOG.decode
+}
+
+for target in no_null whole_null; do
+    title "$target: bit not set"
+    trace $CLI bundle deploy -t $target
+    bitmap '!telemetry.embedded_reference_to_null'
+done
+
+for target in embedded_null indirect_null; do
+    title "$target: bit set"
+    trace $CLI bundle deploy -t $target
+    bitmap telemetry.embedded_reference_to_null
+done
+
+rm -f "$OUT_REQUESTS"

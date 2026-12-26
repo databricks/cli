@@ -1,0 +1,17 @@
+bundle:
+  name: secret-scope-app-reference-$UNIQUE_NAME
+
+resources:
+  secret_scopes:
+    appsecrets:
+      name: appsecrets-$UNIQUE_NAME
+      permissions:
+        - service_principal_name: ${resources.apps.myapp.service_principal_client_id}
+          level: READ
+
+  # No secret resource on the app: the Apps API rejects one whose key doesn't exist yet, and
+  # without it the service principal's READ can only come from the scope's permissions above.
+  apps:
+    myapp:
+      name: $UNIQUE_NAME
+      source_code_path: ./app

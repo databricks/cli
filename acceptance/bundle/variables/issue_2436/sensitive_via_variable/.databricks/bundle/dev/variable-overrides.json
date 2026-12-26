@@ -1,0 +1,1 @@
+{"creds": {"spark_version": "15.4.x-scala2.12", "spark_env_vars": {"TOKEN": "yaml-only-secret-value"}}}

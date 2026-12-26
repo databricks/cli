@@ -192,10 +192,10 @@ func (r *ResourceModelServingEndpoint) DoCreate(ctx context.Context, config *ser
 			createTime: func(found *serving.ServingEndpointDetailed) (time.Time, bool) {
 				return unixMilliTime(found.CreationTimestamp)
 			},
-			alreadyExists:   isAlreadyExists,
-			createdByCaller: nil,
-			use:             useFound[serving.ServingEndpointDetailed],
-			create:          repeatCreate(create),
+			alreadyExists: isAlreadyExists,
+			createdBy:     nil,
+			use:           useFound[serving.ServingEndpointDetailed],
+			create:        repeatCreate(create),
 		}, err)
 		if err != nil {
 			return "", nil, err
@@ -218,7 +218,7 @@ func (r *ResourceModelServingEndpoint) WaitAfterCreate(ctx context.Context, id s
 	return r.waitForEndpointReady(ctx, config.Name)
 }
 
-func (r *ResourceModelServingEndpoint) WaitAfterUpdate(ctx context.Context, id string, config *serving.CreateServingEndpoint) (*ModelServingEndpointRemote, error) {
+func (r *ResourceModelServingEndpoint) WaitAfterUpdate(ctx context.Context, id string, config *serving.CreateServingEndpoint, _ *PlanEntry) (*ModelServingEndpointRemote, error) {
 	return r.waitForEndpointReady(ctx, config.Name)
 }
 

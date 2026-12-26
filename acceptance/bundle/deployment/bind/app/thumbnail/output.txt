@@ -1,7 +1,7 @@
 
 === An app created outside the bundle has no thumbnail
 
->>> [CLI] apps create app-[UNIQUE_NAME] --no-compute --no-wait
+>>> [CLI] apps create app-[UNIQUE_NAME] --no-compute --no-wait | jq '.thumbnail_url // "" | length > 0'
 false
 
 === Bind it to a bundle app that sets thumbnail_path
@@ -10,24 +10,30 @@ false
 Successfully bound app with an id 'app-[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
 
->>> jq .state["resources.apps.mykey"].state.thumbnail .databricks/bundle/default/resources.json
-"sha256:[HASH]"
+>>> jq '.state["resources.apps.mykey"].state.thumbnail' .databricks/bundle/default/resources.json
+null
 
 === Deploy after bind
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+update apps.mykey
+  + thumbnail:
+      + "sha256:[HASH]"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated apps.mykey
 Files: 4 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py --oneline //apps/app-[UNIQUE_NAME]/thumbnail
+{"method": "PATCH", "path": "/api/2.0/apps/app-[UNIQUE_NAME]/thumbnail", "body": {"app_thumbnail": {"thumbnail": "iVBORw0KGgoAAAANSUhEUgAAACAAAAASCAIAAAC1qksFAAAAHklEQVR42mNgYPhPYzRqwagFoxaMWjBqwagFdLAAAM9QPd+sTeHpAAAAAElFTkSuQmCC"}}}
 
->>> [CLI] apps get app-[UNIQUE_NAME]
-false
+>>> [CLI] apps get app-[UNIQUE_NAME] | jq '.thumbnail_url // "" | length > 0'
+true
 
 === Remove thumbnail_path
 

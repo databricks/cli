@@ -1,0 +1,38 @@
+
+=== with --no-wait, the command starts the operation and gets it once
+
+>>> [CLI] postgres delete-endpoint projects/proj-1/branches/production/endpoints/ep-nowait --no-wait
+{
+  "done": true,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.postgres.v1.EndpointOperationMetadata"
+  },
+  "name": "projects/proj-1/branches/production/endpoints/ep-nowait/operations/[UUID][0]",
+  "response": {
+    "@type": "type.googleapis.com/google.protobuf.Empty"
+  }
+}
+
+=== without --no-wait, the command waits for the operation
+
+>>> [CLI] postgres delete-endpoint projects/proj-1/branches/production/endpoints/ep-wait
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "DELETE",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/endpoints/ep-nowait"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/endpoints/ep-nowait/operations/[UUID][0]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/endpoints/ep-wait"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/endpoints/ep-wait/operations/[UUID][1]"
+}

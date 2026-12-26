@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | nostamp > out.plan.json
 
 >>> [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default

@@ -1,0 +1,64 @@
+
+>>> [CLI] grants update catalog main --json '{"changes": [{"principal": "someone@example.com", "add": ["USE_CATALOG", "BROWSE"]}]}'
+{
+  "privilege_assignments": [
+    {
+      "principal": "someone@example.com",
+      "privileges": [
+        "BROWSE",
+        "USE_CATALOG"
+      ]
+    }
+  ]
+}
+
+>>> [CLI] grants update catalog main --json '{"changes": [{"principal": "someone@example.com", "remove": ["BROWSE"]}]}' --omit-permissions-in-response
+{}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/permissions
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/permissions/catalog/main",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "USE_CATALOG",
+          "BROWSE"
+        ],
+        "principal": "someone@example.com"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/permissions/catalog/main",
+  "body": {
+    "changes": [
+      {
+        "principal": "someone@example.com",
+        "remove": [
+          "BROWSE"
+        ]
+      }
+    ],
+    "omit_permissions_in_response": true
+  }
+}
+
+=== The grants after the updates
+
+>>> [CLI] grants get catalog main | grants_fields
+{
+  "privilege_assignments": [
+    {
+      "principal": "someone@example.com",
+      "privileges": [
+        "USE_CATALOG"
+      ]
+    }
+  ]
+}

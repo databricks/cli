@@ -1,0 +1,85 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created sql_warehouses.mywarehouse
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The edit succeeds, the stop after it fails
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: cannot update resources.sql_warehouses.mywarehouse: updating id=[MYWAREHOUSE_ID]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/sql/warehouses/[MYWAREHOUSE_ID]/stop
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //sql/warehouses
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/warehouses/[MYWAREHOUSE_ID]/edit",
+  "body": {
+    "auto_stop_mins": 20,
+    "cluster_size": "2X-Small",
+    "enable_photon": true,
+    "enable_serverless_compute": true,
+    "max_num_clusters": 1,
+    "name": "mywarehouse",
+    "spot_instance_policy": "COST_OPTIMIZED"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/warehouses/[MYWAREHOUSE_ID]/stop",
+  "body": {}
+}
+
+>>> [CLI] warehouses get "[MYWAREHOUSE_ID]" | warehouse_fields
+{
+  "auto_stop_mins": 20,
+  "state": "RUNNING"
+}
+
+=== The next deploy
+
+>>> [CLI] bundle plan
+update sql_warehouses.mywarehouse
+  ~ lifecycle.started: false (remote: true)
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated sql_warehouses.mywarehouse
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //sql/warehouses
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/warehouses/[MYWAREHOUSE_ID]/stop",
+  "body": {}
+}
+
+>>> [CLI] warehouses get "[MYWAREHOUSE_ID]" | warehouse_fields
+{
+  "auto_stop_mins": 20,
+  "state": "STOPPED"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.sql_warehouses.mywarehouse
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

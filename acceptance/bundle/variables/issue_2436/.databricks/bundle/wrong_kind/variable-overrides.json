@@ -1,0 +1,3 @@
+{
+  "cluster": [{"spark_version": "16.4.x-scala2.12"}]
+}

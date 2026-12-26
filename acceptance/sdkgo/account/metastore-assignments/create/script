@@ -1,0 +1,4 @@
+trace $CLI account metastore-assignments create 1234 metastore-1 --json '{"metastore_assignment": {"default_catalog_name": "main"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

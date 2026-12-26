@@ -118,13 +118,20 @@ func collapsePermissions(scope *resources.SecretScope) error {
 }
 
 func (m *secretScopeFixups) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	// Secret scopes by default have the current user as a MANAGE ACL. We need to add it to the client ACL list
-	// to prevent a phantom persistent diff.
-
-	// Secret scopes assigns the create MANAGE ACL on it by default. So we always add it to
-	// the client ACL list as a default.
+	// Permissions in the config are authoritative, so the deployer's MANAGE is added to them:
+	// without it, deploy would revoke the deployer's own access (a new scope gets a MANAGE
+	// ACL for its creator).
+	//
+	// A scope without permissions in the config is left alone: no MANAGE is added, so it has no
+	// permissions node and deploy leaves its ACLs as they are, as it does for other resources.
 	for key, scope := range b.Config.Resources.SecretScopes {
 		if scope == nil {
+			continue
+		}
+		if len(scope.Permissions) == 0 {
+			// An empty list (`permissions: []` in YAML) would otherwise still plan a
+			// permissions node, and an empty ACL list revokes every ACL, the deployer's MANAGE too.
+			scope.Permissions = nil
 			continue
 		}
 

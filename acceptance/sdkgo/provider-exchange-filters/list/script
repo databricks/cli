@@ -1,0 +1,15 @@
+$CLI provider-exchanges create --json '{"exchange": {"name": "partners"}}' > LOG.exchange
+EXCHANGE_ID=$(jq -r .exchange_id LOG.exchange)
+$CLI provider-exchange-filters create --json '{"filter": {"exchange_id": "'$EXCHANGE_ID'", "name": "first", "filter_type": "GLOBAL_METASTORE_ID", "filter_value": "aws:us-west-2:11111111-2222-3333-4444-555555555555"}}' > LOG.first
+$CLI provider-exchange-filters create --json '{"filter": {"exchange_id": "'$EXCHANGE_ID'", "filter_type": "GLOBAL_METASTORE_ID", "filter_value": "azure:westus:66666666-7777-8888-9999-000000000000"}}' > LOG.second
+# A filter of another exchange, which the list leaves out.
+$CLI provider-exchanges create --json '{"exchange": {"name": "resellers"}}' > LOG.other
+$CLI provider-exchange-filters create --json '{"filter": {"exchange_id": "'$(jq -r .exchange_id LOG.other)'", "filter_type": "GLOBAL_METASTORE_ID", "filter_value": "gcp:us-central1:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}}' > LOG.other-filter
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-exchange-filters list $EXCHANGE_ID
+# One filter per page, so the second request carries the page token.
+trace $CLI provider-exchange-filters list $EXCHANGE_ID --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-exchange

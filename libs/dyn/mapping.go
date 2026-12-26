@@ -22,19 +22,21 @@ type Mapping struct { //nolint:recvcheck // value receivers for read-only access
 	index map[string]int
 }
 
+const smallMappingLimit = 8
+
 // NewMapping creates a new empty Mapping.
 func NewMapping() Mapping {
-	return Mapping{
-		pairs: make([]Pair, 0),
-		index: make(map[string]int),
-	}
+	return Mapping{pairs: []Pair{}}
 }
 
 // NewMappingFromPairs computes a [Mapping] from a list of [Pair]s. The index
 // map does not need to be provided since that will be computed from the
 // key-value pairs provided.
 func NewMappingFromPairs(pairs []Pair) Mapping {
-	index := make(map[string]int)
+	if len(pairs) <= smallMappingLimit {
+		return Mapping{pairs: pairs}
+	}
+	index := make(map[string]int, len(pairs))
 	for i, p := range pairs {
 		index[p.Key.MustString()] = i
 	}
@@ -46,11 +48,10 @@ func NewMappingFromPairs(pairs []Pair) Mapping {
 }
 
 // newMappingWithSize creates a new Mapping preallocated to the specified size.
+// The index is built once the mapping grows past smallMappingLimit, as with [NewMapping], so
+// equal mappings compare equal however they were built.
 func newMappingWithSize(size int) Mapping {
-	return Mapping{
-		pairs: make([]Pair, 0, size),
-		index: make(map[string]int, size),
-	}
+	return Mapping{pairs: make([]Pair, 0, size)}
 }
 
 // newMappingFromGoMap creates a new Mapping from a Go map of string keys and dynamic values.
@@ -86,6 +87,15 @@ func (m Mapping) GetPair(key Value) (Pair, bool) {
 // GetPairByString returns the key-value pair with the specified string key.
 // It also returns a boolean indicating whether the pair was found.
 func (m Mapping) GetPairByString(skey string) (Pair, bool) {
+	if m.index == nil {
+		// Backwards, so a duplicate key resolves to its last pair, as with the index.
+		for _, v := range slices.Backward(m.pairs) {
+			if v.Key.MustString() == skey {
+				return v, true
+			}
+		}
+		return Pair{}, false
+	}
 	if i, ok := m.index[skey]; ok {
 		return m.pairs[i], true
 	}
@@ -106,10 +116,31 @@ func (m *Mapping) GetByString(skey string) (Value, bool) {
 	return p.Value, ok
 }
 
+func (m *Mapping) buildIndex() {
+	m.index = make(map[string]int, max(len(m.pairs), smallMappingLimit+1))
+	for i, p := range m.pairs {
+		m.index[p.Key.MustString()] = i
+	}
+}
+
 // Set sets the value for the given key in the mapping.
 // If the key already exists, the value is updated. The location loc is ignored.
 // If the key does not exist, a new key-value pair is added.
 func (m *Mapping) SetLoc(skey string, loc []diag.Location, value Value) {
+	if m.index == nil {
+		for i := len(m.pairs) - 1; i >= 0; i-- {
+			if m.pairs[i].Key.MustString() == skey {
+				m.pairs[i].Value = value
+				return
+			}
+		}
+		m.pairs = append(m.pairs, Pair{NewValue(skey, loc), value})
+		if len(m.pairs) > smallMappingLimit {
+			m.buildIndex()
+		}
+		return
+	}
+
 	// If the key already exists, update the value.
 	if i, ok := m.index[skey]; ok {
 		m.pairs[i].Value = value
@@ -118,9 +149,6 @@ func (m *Mapping) SetLoc(skey string, loc []diag.Location, value Value) {
 
 	// Otherwise, add a new pair.
 	m.pairs = append(m.pairs, Pair{NewValue(skey, loc), value})
-	if m.index == nil {
-		m.index = make(map[string]int)
-	}
 	m.index[skey] = len(m.pairs) - 1
 }
 

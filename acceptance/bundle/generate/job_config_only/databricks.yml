@@ -1,0 +1,5 @@
+bundle:
+  name: job_config_only
+
+include:
+  - resources/*.yml

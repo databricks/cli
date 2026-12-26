@@ -48,6 +48,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newGetStableUrl())
 	cmd.AddCommand(newListFailoverGroups())
 	cmd.AddCommand(newListStableUrls())
+	cmd.AddCommand(newRefreshAssetReplicationConfig())
 	cmd.AddCommand(newUpdateFailoverGroup())
 
 	// Apply optional overrides to this command.
@@ -771,6 +772,86 @@ func newListStableUrls() *cobra.Command {
 	// Apply optional overrides to this command.
 	for _, fn := range listStableUrlsOverrides {
 		fn(cmd, &listStableUrlsReq)
+	}
+
+	return cmd
+}
+
+// start refresh-asset-replication-config command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var refreshAssetReplicationConfigOverrides []func(
+	*cobra.Command,
+	*disasterrecovery.RefreshAssetReplicationConfigRequest,
+)
+
+func newRefreshAssetReplicationConfig() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var refreshAssetReplicationConfigReq disasterrecovery.RefreshAssetReplicationConfigRequest
+	var refreshAssetReplicationConfigJson flags.JsonFlag
+
+	cmd.Flags().Var(&refreshAssetReplicationConfigJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Flags().BoolVar(&refreshAssetReplicationConfigReq.ValidateOnly, "validate-only", refreshAssetReplicationConfigReq.ValidateOnly, `When true, checks the request without applying the change.`)
+
+	cmd.Use = "refresh-asset-replication-config NAME"
+	cmd.Short = `Add newly supported asset types to a Failover Group.`
+	cmd.Long = `Add newly supported asset types to a Failover Group.
+
+  Adds the asset types that new failover groups get by default and this one
+  doesn't have yet. Types it already has are kept, and opt-in types such as
+  pipelines are not added. New types are copied to the secondary before the
+  group can fail over again. The group must be ACTIVE.
+
+  Arguments:
+    NAME: The fully qualified resource name of the failover group to refresh.
+      Format: accounts/{account_id}/failover-groups/{failover_group_id}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+
+		if cmd.Flags().Changed("json") {
+			diags := refreshAssetReplicationConfigJson.Unmarshal(&refreshAssetReplicationConfigReq)
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		refreshAssetReplicationConfigReq.Name = args[0]
+
+		response, err := a.DisasterRecovery.RefreshAssetReplicationConfig(ctx, refreshAssetReplicationConfigReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range refreshAssetReplicationConfigOverrides {
+		fn(cmd, &refreshAssetReplicationConfigReq)
 	}
 
 	return cmd

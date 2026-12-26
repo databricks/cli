@@ -1,0 +1,21 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+title "The cluster edit succeeds, installing the added library fails"
+update_file.py databricks.yml "num_workers: 1" "num_workers: 2"
+update_file.py databricks.yml "#ADD_SIX#" ""
+fault.py "POST /api/2.0/libraries/install" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy
+trace print_requests.py //clusters/edit //libraries/install
+
+title "The next deploy"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //clusters/edit //libraries/install
+trace $CLI bundle plan

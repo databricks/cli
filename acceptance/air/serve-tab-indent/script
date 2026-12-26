@@ -1,0 +1,3 @@
+title "a tab that indents the line the parser stops on is named"
+printf 'uc_model: main.models.qwen\nendpoint_name: qwen-chat\ncompute:\n\tgpu:\n\t\taccelerator_type: GPU_1xA10\n' > tab-indented.yaml
+trace musterr $CLI air serve -f tab-indented.yaml --dry-run

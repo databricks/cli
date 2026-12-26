@@ -1,0 +1,2 @@
+# Git Bash on Windows makes ln -s copy instead of link.
+GOOS.windows = false

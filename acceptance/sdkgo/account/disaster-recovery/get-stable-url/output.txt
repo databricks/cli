@@ -1,0 +1,16 @@
+
+>>> [CLI] account disaster-recovery get-stable-url accounts/abc-123/stable-urls/url-1
+{
+  "effective_workspace_id": "1234",
+  "initial_workspace_id": "1234",
+  "name": "accounts/abc-123/stable-urls/url-1",
+  "url": "https://url-1.example.test"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/disaster-recovery/v1/accounts/abc-123/stable-urls/url-1"
+}

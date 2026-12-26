@@ -1,0 +1,23 @@
+$CLI provider-providers create --json '{"provider": {"name": "acme", "business_contact_email": "business@acme.test", "privacy_policy_link": "https://acme.test/privacy", "term_of_service_link": "https://acme.test/terms"}}' > LOG.provider
+PROVIDER_ID=$(jq -r .id LOG.provider)
+$CLI provider-files create --json '{"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "'$PROVIDER_ID'"}, "marketplace_file_type": "PROVIDER_ICON", "mime_type": "image/png"}' > LOG.file
+# A file of another provider, which a list of the first provider's files leaves out.
+$CLI provider-providers create --json '{"provider": {"name": "other", "business_contact_email": "business@other.test", "privacy_policy_link": "https://other.test/privacy", "term_of_service_link": "https://other.test/terms"}}' > LOG.other
+$CLI provider-files create --json '{"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "'$(jq -r .id LOG.other)'"}, "marketplace_file_type": "PROVIDER_ICON", "mime_type": "image/png"}' > LOG.other-file
+add_repl "$(jq -r .file_info.id LOG.file)" FILE_ID
+add_repl "$(jq -r .file_info.id LOG.other-file)" OTHER_FILE_ID
+rm -f "$OUT_REQUESTS"
+
+# The request sends the file parent in the query, so --json can't set it, and the API
+# refuses a list without one.
+trace musterr $CLI provider-files list --page-size 1 --json '{"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "'$PROVIDER_ID'"}}'
+
+# The classic SDK writes a nested query field as file_parent.file_parent_type
+# (makeQueryString in httpclient/request.go), so a raw request that sets
+# file_parent.file_parent_type and file_parent.parent_id in the query lists the parent's
+# files.
+title "a list that names the parent in the query"
+trace MSYS_NO_PATHCONV=1 $CLI api get "/api/2.0/marketplace-provider/files?file_parent.file_parent_type=PROVIDER&file_parent.parent_id=$PROVIDER_ID" | file_info_ids
+
+title "Recorded requests"
+print_requests.py --get //marketplace-provider

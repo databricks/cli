@@ -1,0 +1,61 @@
+
+>>> [CLI] provider-listings get [UUID][0]
+{
+  "listing": {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "FREE",
+      "description": "Daily observations."
+    },
+    "id": "[UUID][0]",
+    "summary": {
+      "categories": [
+        "CLIMATE_AND_ENVIRONMENT"
+      ],
+      "created_at": [UNIX_TIME_MILLIS],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Daily Weather",
+      "provider_id": "[UUID][1]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "daily_weather",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "subtitle": "Observations from 500 stations",
+      "updated_at": [UNIX_TIME_MILLIS],
+      "updated_by": "[USERNAME]"
+    }
+  }
+}
+
+=== a listing that doesn't exist
+
+>>> musterr [CLI] provider-listings get missing-listing
+Error: Listing id missing-listing is not found
+
+=== without an ID, the command loads the names for a prompt, which needs a terminal
+
+>>> musterr [CLI] provider-listings get
+Error: expected to have 
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/listings/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/listings/missing-listing"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/listings"
+}

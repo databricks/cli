@@ -1,0 +1,1 @@
+* `databricks labs show NAME` now fails with `not found: NAME` when no installed project matches, and `labs show .` outside a project checkout fails with `not inside a labs project checkout`, instead of printing nothing and exiting 0. ([#9327](https://github.com/databricks/cli/pull/9327))

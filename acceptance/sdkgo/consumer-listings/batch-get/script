@@ -1,0 +1,11 @@
+# The command has no flag for the ids to get, so it sends none and gets no listing.
+trace $CLI consumer-listings batch-get
+
+title "A raw request with ids gets the listings they name that reach a consumer, in their order"
+trace MSYS_NO_PATHCONV=1 $CLI api get "/api/2.1/marketplace-consumer/listings:batchGet?ids=$PRICES_ID&ids=$DRAFT_ID&ids=missing&ids=$TAXI_LISTING_ID" | batch_listing_ids
+
+title "the command takes no argument"
+trace musterr $CLI consumer-listings batch-get $TAXI_LISTING_ID
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer

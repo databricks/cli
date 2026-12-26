@@ -2,12 +2,14 @@ package sync
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/testfile"
 	"github.com/databricks/cli/libs/vfs"
@@ -410,6 +412,120 @@ func TestUnreadableNotebookRepairedAsScript(t *testing.T) {
 	assert.Equal(t, []string{"foo.py"}, change.put)
 }
 
+func newEmptySnapshot() Snapshot {
+	return Snapshot{
+		SnapshotState: &SnapshotState{
+			LastModifiedTimes:  make(map[string]time.Time),
+			LocalToRemoteNames: make(map[string]string),
+			RemoteToLocalNames: make(map[string]string),
+		},
+	}
+}
+
+func writeFileWithMtime(t *testing.T, path, content string, mtime time.Time) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+	require.NoError(t, os.Chtimes(path, mtime, mtime))
+}
+
+func diffFileSet(t *testing.T, state *Snapshot, fileSet *git.FileSet) diff {
+	t.Helper()
+	files, err := fileSet.Files()
+	require.NoError(t, err)
+	change, err := state.diff(t.Context(), files, nil)
+	require.NoError(t, err)
+	return change
+}
+
+// A file that turns from a notebook into a plain script without a newer mtime,
+// as a tool that keeps mtimes leaves it, is replaced in the same sync: the
+// notebook must not be deleted without the script being uploaded.
+func TestTypeChangeWithoutNewerMtimeReplacesRemoteCopy(t *testing.T) {
+	projectDir := t.TempDir()
+	fileSet, err := git.NewFileSetAtRoot(t.Context(), vfs.MustNew(projectDir))
+	require.NoError(t, err)
+	state := newEmptySnapshot()
+	path := filepath.Join(projectDir, "foo.py")
+	mtime := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	writeFileWithMtime(t, path, "# Databricks notebook source\nprint(1)", mtime)
+	assert.Equal(t, []string{"foo.py"}, diffFileSet(t, &state, fileSet).put)
+
+	writeFileWithMtime(t, path, "print(1)", mtime)
+	change := diffFileSet(t, &state, fileSet)
+	assert.Equal(t, []string{"foo"}, change.delete)
+	assert.Equal(t, []string{"foo.py"}, change.put)
+	assert.True(t, diffFileSet(t, &state, fileSet).IsEmpty())
+}
+
+// staleEntry is a directory entry whose Info was taken before the file was
+// replaced, as a Windows directory listing returns it.
+type staleEntry struct {
+	fs.DirEntry
+	info fs.FileInfo
+}
+
+func (e staleEntry) Info() (fs.FileInfo, error) { return e.info, nil }
+
+// A poll can list a file just before it is replaced and read the replacement
+// after. The type change is then synced at once, with the replacement's mtime,
+// so the next poll does not upload the same content again.
+func TestTypeChangeSeenAfterStaleListingIsSyncedOnce(t *testing.T) {
+	projectDir := t.TempDir()
+	root := vfs.MustNew(projectDir)
+	fileSet, err := git.NewFileSetAtRoot(t.Context(), root)
+	require.NoError(t, err)
+	state := newEmptySnapshot()
+	path := filepath.Join(projectDir, "foo.py")
+	before := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	writeFileWithMtime(t, path, "# Databricks notebook source\nprint(1)", before)
+	assert.Equal(t, []string{"foo.py"}, diffFileSet(t, &state, fileSet).put)
+	entries, err := fs.ReadDir(root, ".")
+	require.NoError(t, err)
+	listed, err := entries[0].Info()
+	require.NoError(t, err)
+
+	writeFileWithMtime(t, path, "print(1)", before.Add(time.Minute))
+	stale := fileset.NewFile(root, staleEntry{entries[0], listed}, "foo.py")
+	change, err := state.diff(t.Context(), []fileset.File{stale}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"foo"}, change.delete)
+	assert.Equal(t, []string{"foo.py"}, change.put)
+	assert.True(t, diffFileSet(t, &state, fileSet).IsEmpty())
+}
+
+// The listing can also be newer than the replacement, when the replacement keeps
+// an older mtime. Recording the listed mtime would make a later edit dated
+// between the two look old, so it would never be uploaded.
+func TestTypeChangeSeenAfterNewerListingKeepsLaterEdits(t *testing.T) {
+	projectDir := t.TempDir()
+	root := vfs.MustNew(projectDir)
+	fileSet, err := git.NewFileSetAtRoot(t.Context(), root)
+	require.NoError(t, err)
+	state := newEmptySnapshot()
+	path := filepath.Join(projectDir, "foo.py")
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	writeFileWithMtime(t, path, "# Databricks notebook source\nprint(1)", start)
+	assert.Equal(t, []string{"foo.py"}, diffFileSet(t, &state, fileSet).put)
+
+	writeFileWithMtime(t, path, "# Databricks notebook source\nprint(2)", start.Add(2*time.Minute))
+	entries, err := fs.ReadDir(root, ".")
+	require.NoError(t, err)
+	listed, err := entries[0].Info()
+	require.NoError(t, err)
+
+	writeFileWithMtime(t, path, "print(3)", start.Add(time.Minute))
+	stale := fileset.NewFile(root, staleEntry{entries[0], listed}, "foo.py")
+	change, err := state.diff(t.Context(), []fileset.File{stale}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"foo.py"}, change.put)
+
+	writeFileWithMtime(t, path, "print(4)", start.Add(90*time.Second))
+	assert.Equal(t, []string{"foo.py"}, diffFileSet(t, &state, fileSet).put)
+}
+
 func TestErrorWhenIdenticalRemoteName(t *testing.T) {
 	ctx := t.Context()
 
@@ -493,6 +609,7 @@ func defaultOptions(t *testing.T) *SyncOptions {
 		Host:             "www.foobar.test",
 		RemotePath:       "/Repos/foo/bar",
 		SnapshotBasePath: t.TempDir(),
+		LocalRoot:        vfs.MustNew(t.TempDir()),
 	}
 }
 
@@ -635,4 +752,136 @@ func TestDiffDoesNotUploadUnreadableNotebookToProtectedPath(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, change.put)
 	assert.Empty(t, change.delete)
+}
+
+func TestSaveRecreatesDeletedStateDir(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		basePath string
+		deleted  string
+	}{
+		{
+			name:     "sync",
+			basePath: ".databricks",
+			deleted:  ".databricks",
+		},
+		{
+			name:     "sync, only the snapshot directory",
+			basePath: ".databricks",
+			deleted:  ".databricks/sync-snapshots",
+		},
+		{
+			name:     "bundle",
+			basePath: ".databricks/bundle/dev",
+			deleted:  ".databricks",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			opts := defaultOptions(t)
+			opts.LocalRoot = vfs.MustNew(root)
+			opts.SnapshotBasePath = filepath.Join(root, tc.basePath)
+			snapshot, err := newSnapshot(t.Context(), opts)
+			require.NoError(t, err)
+
+			require.NoError(t, os.RemoveAll(filepath.Join(root, tc.deleted)))
+			require.NoError(t, snapshot.Save(t.Context()))
+			assert.FileExists(t, snapshot.snapshotPath)
+			assert.FileExists(t, filepath.Join(root, ".databricks", ".gitignore"))
+		})
+	}
+}
+
+func TestSaveDoesNotRecreateDeletedSyncRoot(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "src")
+	opts := defaultOptions(t)
+	opts.LocalRoot = vfs.MustNew(root)
+	opts.SnapshotBasePath = filepath.Join(root, ".databricks")
+	snapshot, err := newSnapshot(t.Context(), opts)
+	require.NoError(t, err)
+
+	require.NoError(t, os.RemoveAll(root))
+	err = snapshot.Save(t.Context())
+	assert.ErrorContains(t, err, "failed to write sync snapshot to disk")
+	assert.NoDirExists(t, root)
+}
+
+func TestSaveDoesNotRecreateStateDirOutsideSyncRoot(t *testing.T) {
+	tmp := t.TempDir()
+	opts := defaultOptions(t)
+	opts.LocalRoot = vfs.MustNew(filepath.Join(tmp, "src"))
+	opts.SnapshotBasePath = filepath.Join(tmp, ".databricks", "tmp")
+	snapshot, err := newSnapshot(t.Context(), opts)
+	require.NoError(t, err)
+
+	require.NoError(t, os.RemoveAll(filepath.Join(tmp, ".databricks")))
+	err = snapshot.Save(t.Context())
+	assert.ErrorContains(t, err, "failed to write sync snapshot to disk")
+	assert.NoDirExists(t, filepath.Join(tmp, ".databricks"))
+}
+
+func TestMkdirExistingDoesNotRecreateDeletedRoot(t *testing.T) {
+	// The state Save sees when "rm -rf src" removes src after .databricks was
+	// found to exist: creating the levels below it must fail, not bring src back.
+	root := filepath.Join(t.TempDir(), "src")
+	err := mkdirExisting(filepath.Join(root, ".databricks", "sync-snapshots"), 0o755)
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+	assert.NoDirExists(t, root)
+}
+
+func TestSaveRecreatesDirsWithFreshModes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix file modes")
+	}
+	for _, tc := range []struct {
+		name     string
+		basePath string
+		want     map[string]os.FileMode
+	}{
+		{
+			name:     "sync",
+			basePath: ".databricks",
+			want: map[string]os.FileMode{
+				".databricks":                0o755,
+				".databricks/sync-snapshots": 0o755,
+			},
+		},
+		{
+			name:     "bundle",
+			basePath: ".databricks/bundle/dev",
+			want: map[string]os.FileMode{
+				".databricks":                           0o700,
+				".databricks/bundle":                    0o700,
+				".databricks/bundle/dev":                0o700,
+				".databricks/bundle/dev/sync-snapshots": 0o755,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			opts := defaultOptions(t)
+			opts.LocalRoot = vfs.MustNew(root)
+			opts.SnapshotBasePath = filepath.Join(root, tc.basePath)
+			snapshot, err := newSnapshot(t.Context(), opts)
+			require.NoError(t, err)
+
+			require.NoError(t, os.RemoveAll(filepath.Join(root, ".databricks")))
+			require.NoError(t, snapshot.Save(t.Context()))
+			for dir, want := range tc.want {
+				info, err := os.Stat(filepath.Join(root, dir))
+				require.NoError(t, err)
+				assert.Equal(t, want&^umask(t), info.Mode().Perm(), dir)
+			}
+		})
+	}
+}
+
+// umask returns the bits the process umask clears, so mode checks hold under
+// any umask.
+func umask(t *testing.T) os.FileMode {
+	dir := filepath.Join(t.TempDir(), "probe")
+	require.NoError(t, os.Mkdir(dir, 0o777))
+	info, err := os.Stat(dir)
+	require.NoError(t, err)
+	return 0o777 &^ info.Mode().Perm()
 }

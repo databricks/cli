@@ -1,0 +1,4 @@
+trace $CLI account published-app-integration create --app-id power-bi --json '{"token_access_policy": {"access_token_ttl_in_minutes": 60}}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

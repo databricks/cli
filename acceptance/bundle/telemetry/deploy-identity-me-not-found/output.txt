@@ -1,0 +1,102 @@
+
+>>> [CLI] bundle deploy
+Bundle "identity-me-shadow-404" path: /Workspace/Users/[USERNAME]/.bundle/identity-me-shadow-404/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/identity-me-shadow-404/default/files...
+Created jobs.job_one
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_telemetry_bool_values
+dms_compat_auto true
+dms_undeclared_deploying_user false
+dms_undeclared_group false
+dms_undeclared_other_user false
+dms_undeclared_service_principal false
+experimental.use_legacy_run_as false
+has_classic_interactive_compute false
+has_classic_job_compute false
+has_serverless_compute false
+identity_me.status_404 true
+immutable_snapshot_used false
+local.cache.attempt true
+local.cache.miss true
+permissions_section_set false
+presets_name_prefix_is_set false
+python_wheel_wrapper_is_set false
+run_as_set false
+skip_artifact_cleanup false
+state_path_in_deployer_home true
+state_path_in_other_user_home false
+state_path_is_shared false
+state_path_other false
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/identity-me-shadow-404/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_telemetry_bool_values
+dms_compat_auto true
+dms_compat_auto true
+dms_undeclared_deploying_user false
+dms_undeclared_deploying_user false
+dms_undeclared_group false
+dms_undeclared_group false
+dms_undeclared_other_user false
+dms_undeclared_other_user false
+dms_undeclared_service_principal false
+dms_undeclared_service_principal false
+experimental.use_legacy_run_as false
+experimental.use_legacy_run_as false
+has_classic_interactive_compute false
+has_classic_interactive_compute false
+has_classic_job_compute false
+has_classic_job_compute false
+has_serverless_compute false
+has_serverless_compute false
+identity_me.status_404 true
+identity_me.status_500 true
+immutable_snapshot_used false
+immutable_snapshot_used false
+local.cache.attempt true
+local.cache.attempt true
+local.cache.hit true
+local.cache.miss true
+permissions_section_set false
+permissions_section_set false
+presets_name_prefix_is_set false
+presets_name_prefix_is_set false
+python_wheel_wrapper_is_set false
+python_wheel_wrapper_is_set false
+run_as_set false
+run_as_set false
+skip_artifact_cleanup false
+skip_artifact_cleanup false
+state_path_in_deployer_home true
+state_path_in_deployer_home true
+state_path_in_other_user_home false
+state_path_in_other_user_home false
+state_path_is_shared false
+state_path_is_shared false
+state_path_other false
+state_path_other false
+
+>>> print_requests.py --get //identity/me --keep
+{
+  "headers": {
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/bundle_deploy cmd-exec-id/[UUID][0] interactive/none auth/pat"
+    ]
+  },
+  "method": "GET",
+  "path": "/api/2.0/identity/me"
+}
+{
+  "headers": {
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/bundle_deploy cmd-exec-id/[UUID][1] interactive/none lineage/[HASH] auth/pat"
+    ]
+  },
+  "method": "GET",
+  "path": "/api/2.0/identity/me"
+}

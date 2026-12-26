@@ -1,0 +1,13 @@
+$CLI provider-exchanges create --json '{"exchange": {"name": "partners"}}' > LOG.exchange
+EXCHANGE_ID=$(jq -r .exchange_id LOG.exchange)
+$CLI provider-exchange-filters create --json '{"filter": {"exchange_id": "'$EXCHANGE_ID'", "filter_type": "GLOBAL_METASTORE_ID", "filter_value": "aws:us-west-2:11111111-2222-3333-4444-555555555555"}}' > LOG.filter
+ID=$(jq -r .filter_id LOG.filter)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-exchange-filters delete $ID
+
+title "the exchange has no filters left"
+trace $CLI provider-exchange-filters list $EXCHANGE_ID -o json | marketplace_ids
+
+title "Recorded requests"
+trace print_requests.py //marketplace-exchange

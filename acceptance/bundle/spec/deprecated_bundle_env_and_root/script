@@ -1,0 +1,6 @@
+# Pins that the deprecated DATABRICKS_BUNDLE_ENV and BUNDLE_ROOT variables are still read, with no deprecation warning.
+title "DATABRICKS_BUNDLE_ENV selects the target"
+trace DATABRICKS_BUNDLE_ENV=dev $CLI bundle validate -o json | jq '{bundle: .bundle.name, target: .bundle.target}'
+
+title "BUNDLE_ROOT selects the bundle root"
+trace BUNDLE_ROOT=other $CLI bundle validate -o json | jq '{bundle: .bundle.name, target: .bundle.target}'

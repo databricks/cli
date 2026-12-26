@@ -1,0 +1,7 @@
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-exchange/filters/[UUID]",
+  "body": {
+    "filter": {}
+  }
+}

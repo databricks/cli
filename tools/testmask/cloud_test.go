@@ -112,6 +112,11 @@ func TestNeedsCloudRun(t *testing.T) {
 			name: "cleanup after the cloud run",
 			file: "acceptance/cleanup/main.go",
 		},
+		{
+			// Which tests a fixture selects is up to their test.toml files, which this doesn't read.
+			name: "fixture of the harness",
+			file: "acceptance/fixtures/ptytest/ptytest.go",
+		},
 	}
 
 	for _, tt := range tests {
@@ -119,6 +124,9 @@ func TestNeedsCloudRun(t *testing.T) {
 			assert.True(t, NeedsCloudRun(".", []string{tt.file}))
 		})
 	}
+
+	// The selection doesn't count a fixture's docs as its source (TestSourcesAreGo).
+	assert.False(t, NeedsCloudRun(".", []string{"acceptance/fixtures/ptytest/README.md"}))
 }
 
 func TestNeedsCloudRunWithUnusualFileTypes(t *testing.T) {

@@ -1,0 +1,9 @@
+trace $CLI bundle deploy
+rm "$OUT_REQUESTS"
+
+title "Delete b.py locally, keeping the sync snapshot, and redeploy"
+trace rm b.py
+trace $CLI bundle deploy
+
+title "b.py is deleted in the workspace and nothing is uploaded"
+trace print_file_writes

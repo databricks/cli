@@ -1,0 +1,2 @@
+# Pins that a job_runs on_file_change pattern matching no synced file gives a warning and does not fail validation.
+trace $CLI bundle validate -o json | jq '.resources.job_runs.my_run.lifecycle.triggers_state'

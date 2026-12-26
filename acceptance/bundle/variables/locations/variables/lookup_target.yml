@@ -1,0 +1,7 @@
+# Only a target lookup, so __locations lists this file only for __variable_origins.
+targets:
+  dev:
+    variables:
+      lookup_in_target_file:
+        lookup:
+          cluster: some-test-cluster

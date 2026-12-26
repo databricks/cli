@@ -1,0 +1,64 @@
+
+>>> [CLI] service-principals-v2 patch [SP_ID] --json '{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "active", "value": false}, {"op": "add", "path": "entitlements", "value": [{"value": "workspace-access"}]}, {"op": "remove", "path": "entitlements[value eq \"allow-cluster-create\"]"}]}'
+
+>>> [CLI] service-principals-v2 patch [SP_ID]
+
+=== a service principal that doesn't exist
+
+>>> musterr [CLI] service-principals-v2 patch 1234 --json '{"Operations": []}'
+Error: ServicePrincipal with id 1234 not found.
+
+=== the service principal after the patches
+{
+  "displayName": "setup",
+  "applicationId": "[UUID]",
+  "active": false,
+  "entitlements": [
+    {
+      "value": "workspace-access"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py //scim/v2/ServicePrincipals
+{
+  "method": "PATCH",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP_ID]",
+  "body": {
+    "Operations": [
+      {
+        "op": "replace",
+        "path": "active",
+        "value": false
+      },
+      {
+        "op": "add",
+        "path": "entitlements",
+        "value": [
+          {
+            "value": "workspace-access"
+          }
+        ]
+      },
+      {
+        "op": "remove",
+        "path": "entitlements[value eq \"allow-cluster-create\"]"
+      }
+    ],
+    "schemas": [
+      "urn:ietf:params:scim:api:messages:2.0:PatchOp"
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP_ID]",
+  "body": {}
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/1234",
+  "body": {}
+}

@@ -1,0 +1,4 @@
+trace $CLI account metastores update metastore-1 --json '{"metastore_info": {"owner": "admins", "delta_sharing_scope": "INTERNAL_AND_EXTERNAL", "delta_sharing_recipient_token_lifetime_in_seconds": "86400"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

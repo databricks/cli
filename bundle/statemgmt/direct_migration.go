@@ -70,7 +70,7 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 		// below and never renamed into place, so these are the only on-disk copies to clean up.
 		defer func() {
 			_ = os.Remove(tempStatePath)
-			_ = os.Remove(tempStatePath + ".wal")
+			dstate.RemoveWAL(ctx, tempStatePath)
 		}()
 	}
 	if hasWarnings {
@@ -116,7 +116,7 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 	b.DeploymentBundle.StateDB.OpenWithData(localDirectPath, data)
 
 	// Announce the migration only once the conversion and plan check succeeded.
-	cmdio.LogString(ctx, "Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).")
+	cmdio.LogString(ctx, "Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).")
 	return nil
 }
 
@@ -204,7 +204,7 @@ func checkPlanOnTempState(ctx context.Context, b *bundle.Bundle, tempStatePath s
 		return nil, fmt.Errorf("opening migrated state for plan check: %w", err)
 	}
 
-	return planBundle.CalculatePlan(planCtx, b.WorkspaceClient(ctx), cfg)
+	return planBundle.CalculatePlan(planCtx, b.WorkspaceClient(ctx), cfg, nil)
 }
 
 // recreatedResources returns the sorted keys of resources the plan would recreate
@@ -231,14 +231,14 @@ func recreatedResources(plan *deployplan.Plan) []string {
 func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migrate.TFState) (string, bool, *config.Root, error) {
 	// Write the converted state to a deterministic sibling of the final resources.json path. The
 	// caller (Migrate) reads it into memory with OpenWithData and then removes it; nothing renames
-	// it into place. The state DB creates the file and its .wal itself, and UpgradeToWrite creates
+	// it into place. The state DB creates the file and its .wal itself, and saving the state creates
 	// the parent directory, so no CreateTemp or MkdirAll is needed here.
 	_, localDirectPath := b.StateFilenameDirect(ctx)
 	tempStatePath := filepath.Join(filepath.Dir(localDirectPath), "resources.migrating.json")
 	// Clean up any leftovers from a crashed previous run so UpgradeToWrite
 	// (which opens the .wal with O_EXCL) succeeds.
 	_ = os.Remove(tempStatePath)
-	_ = os.Remove(tempStatePath + ".wal")
+	dstate.RemoveWAL(ctx, tempStatePath)
 
 	// SecretScopeFixups and the direct-engine state builder report failures via
 	// logdiag. Run them in an isolated + collecting context so their diagnostics
@@ -264,12 +264,13 @@ func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migr
 	stateDB.OpenWithData(tempStatePath, dstate.NewDatabase(tfState.Lineage, tfState.Serial+1))
 
 	// Apply SecretScopeFixups so the config matches what the direct engine expects.
-	// This adds MANAGE ACL for the current user to all secret scopes, ensuring
+	// This adds MANAGE ACL for the current user to secret scopes with permissions, ensuring
 	// the migrated state and config agree on .permissions entries.
 	bundle.ApplyContext(ctx, b, resourcemutator.SecretScopeFixups())
 	if logdiag.HasError(ctx) {
 		return tempStatePath, false, nil, errors.New("failed to apply secret scope fixups")
 	}
+	migrate.DropSecretScopeAclsNotInConfig(&b.Config, tfState.IDs)
 
 	// The config may use terraform-style references (${databricks_pipeline.x.id}).
 	// BuildStateFromTF expects ${resources.*} references, so rewrite them first.
@@ -291,7 +292,7 @@ func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migr
 		return tempStatePath, false, nil, err
 	}
 
-	if err := stateDB.UpgradeToWrite(); err != nil {
+	if err := stateDB.UpgradeToWrite(ctx); err != nil {
 		return tempStatePath, false, nil, fmt.Errorf("upgrading state for apply: %w", err)
 	}
 

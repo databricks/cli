@@ -1,0 +1,5 @@
+trace $CLI ai-gateway create-mcp-service schemas/main.default support \
+    --json "$MCP_SERVICE"
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/mcp-services

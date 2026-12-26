@@ -94,7 +94,7 @@ Create a directory.
   Creates a directory, including missing parent directories by default.
 
   Arguments:
-    PARENT:
+    PARENT: Sandbox resource name, for example sandboxes/my-sandbox.
     PATH: Absolute UTF-8 path of the directory.`
 
 	cmd.Annotations = make(map[string]string)
@@ -275,7 +275,7 @@ Delete a file or directory.
   Succeeds if the file or directory does not exist.
 
   Arguments:
-    PARENT:
+    PARENT: Sandbox resource name, for example sandboxes/my-sandbox.
     PATH: Absolute UTF-8 path of the entry to delete.`
 
 	cmd.Annotations = make(map[string]string)
@@ -493,7 +493,7 @@ func newExecuteCommandSync() *cobra.Command {
 	// TODO: array: args
 	// TODO: map via StringToStringVar: envs
 	var executionTimeoutParam string
-	cmd.Flags().StringVar(&executionTimeoutParam, "execution-timeout", executionTimeoutParam, `Maximum time to wait for the command to finish; expiration returns TIMED_OUT.`)
+	cmd.Flags().StringVar(&executionTimeoutParam, "execution-timeout", executionTimeoutParam, `Maximum execution duration.`)
 
 	cmd.Use = "execute-command-sync NAME CMD"
 	cmd.Short = `*Beta* Run a command in a sandbox and wait for its result.`
@@ -506,12 +506,15 @@ Run a command in a sandbox and wait for its result.
 
   Captures the first 512 KiB of stdout and stderr independently, measured as raw
   bytes before UTF-8 conversion. Excess output is discarded and truncated is set
-  without stopping the command. See execution_timeout for time limits.
+  without stopping the command.
+
+  Requests are limited to 55 seconds. Use streaming command execution for
+  longer-running commands.
 
   Arguments:
     NAME: Resource name of the sandbox to run the command in, in the form
       sandboxes/{sandbox_id}. Bound from the URL path.
-    CMD: Executable or command to run (e.g. /bin/echo, python3).`
+    CMD: Program to execute (e.g. /bin/echo).`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -605,7 +608,7 @@ Get file or directory metadata.
   metadata.
 
   Arguments:
-    PARENT:
+    PARENT: Sandbox resource name, for example sandboxes/my-sandbox.
     PATH: Absolute UTF-8 path of the entry to inspect.`
 
 	cmd.Annotations = make(map[string]string)
@@ -809,7 +812,7 @@ List directory contents.
   reflect concurrent changes.
 
   Arguments:
-    PARENT:
+    PARENT: Sandbox resource name, for example sandboxes/my-sandbox.
     PATH: Absolute UTF-8 path of the directory.`
 
 	cmd.Annotations = make(map[string]string)

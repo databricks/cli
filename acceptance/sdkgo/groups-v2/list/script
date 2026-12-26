@@ -1,0 +1,24 @@
+$CLI groups-v2 create --display-name alpha --external-id ext-alpha > LOG.alpha
+$CLI groups-v2 create --display-name beta > LOG.beta
+$CLI groups-v2 create --display-name gamma > LOG.gamma
+add_repl "$(jq -r .id LOG.alpha)" ALPHA_ID
+add_repl "$(jq -r .id LOG.beta)" BETA_ID
+add_repl "$(jq -r .id LOG.gamma)" GAMMA_ID
+rm -f "$OUT_REQUESTS"
+
+# The SDK asks for the next page until a page has no groups.
+trace $CLI groups-v2 list
+trace $CLI groups-v2 list --count 2
+trace $CLI groups-v2 list --filter 'displayName eq "beta"'
+trace $CLI groups-v2 list --attributes displayName --excluded-attributes schemas --limit 2
+trace $CLI groups-v2 list --sort-by displayName --sort-order descending --attributes displayName
+
+# The SDK starts each list at the first group, whatever --start-index says.
+trace $CLI groups-v2 list --start-index 3
+
+title "an invalid filter"
+trace musterr $CLI groups-v2 list --filter 'displayName'
+
+# The SDK sends count=10000 unless --count sets it, and startIndex=1 on the first page.
+title "Recorded requests"
+trace print_requests.py --get //scim/v2/Groups

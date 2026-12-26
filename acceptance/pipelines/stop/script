@@ -9,3 +9,8 @@ print_requests.py //pipelines
 title "Stopping pipeline with KEY, expect same output as without KEY"
 trace $CLI pipelines stop my_pipeline
 print_requests.py //pipelines
+
+title "describe with KEY and without KEY"
+trace $CLI pipelines describe my_pipeline
+trace $CLI pipelines describe
+rm "$OUT_REQUESTS"

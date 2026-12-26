@@ -224,3 +224,11 @@
 5465 resources.features.*.source.stream_source.date_partition
 5466 resources.features.*.source.stream_source.date_partition.column
 5467 resources.features.*.source.stream_source.date_partition.spark_datetime_format
+5516 resources.features.*.function.aggregation_function.time_window.sawtooth.effective_step_duration
+5517 resources.features.*.function.aggregation_function.time_window.sawtooth.step_duration
+5518 resources.features.*.function.aggregation_function.time_window.sawtooth.step_policy
+5519 resources.features.*.time_window.sawtooth.effective_step_duration
+5520 resources.features.*.time_window.sawtooth.step_duration
+5521 resources.features.*.time_window.sawtooth.step_policy
+5526 resources.features.*.function.aggregation_function.time_window.sawtooth.refresh_cutoff_offset
+5527 resources.features.*.time_window.sawtooth.refresh_cutoff_offset

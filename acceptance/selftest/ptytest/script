@@ -5,7 +5,7 @@
 # run sh -c programs with fixed output. Together they run every tape command and every ptytest flag, and the OSC 11 reply
 # that --background sets.
 repl='stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done'
-# --env adds a variable to the child's environment after the canonical one, so the reader can echo it.
+# --env adds a variable to the child's environment after the inherited one, so the reader can echo it.
 trace ptytest --svg --env 'ANSWER=42' -- sh -c "$repl" <<'TAPE'
 wait "ready"
 type "echo out-$((6*7))"

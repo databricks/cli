@@ -1,0 +1,14 @@
+# KD-30. Only the legacy SDK treats the suffix as a query on an existing ID.
+check_paths() {
+    local action=$1 id
+    shift
+    id=$($CLI notification-destinations create \
+        --json '{"config":{"email":{"addresses":["ops@example.test"]}}}' | jq -er .id)
+    rm -f "$OUT_REQUESTS"
+
+    trace_fails_on_modular $CLI notification-destinations "$action" "$id?x=1" "$@"
+    for id in 'a?b' 'a#b' 'a%2Fb' 'a%20b' 'a%zz' $'a\tb' $'a\nb'; do
+        trace musterr $CLI notification-destinations "$action" "$id" "$@"
+    done
+    print_requests.py --get --oneline //notification-destinations
+}

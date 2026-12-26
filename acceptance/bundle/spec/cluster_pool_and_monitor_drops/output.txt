@@ -1,0 +1,13 @@
+
+>>> [CLI] bundle validate -o json | jq '{
+  cluster: .resources.clusters.my_cluster | {instance_pool_id, node_type_id, driver_node_type_id},
+  monitor_schedule: .resources.quality_monitors.my_monitor.schedule
+}'
+{
+  "cluster": {
+    "instance_pool_id": "pool-1",
+    "node_type_id": null,
+    "driver_node_type_id": null
+  },
+  "monitor_schedule": null
+}

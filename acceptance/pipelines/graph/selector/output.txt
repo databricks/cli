@@ -1,0 +1,571 @@
+
+=== help
+
+>>> [CLI] experimental pipelines --help
+Experimental commands for Lakeflow Spark Declarative Pipelines.
+
+These commands are still under development and may change without notice.
+
+Usage:
+  databricks experimental pipelines [command]
+
+Available Commands:
+  graph       *Private Preview* Show the datasets of a pipeline and the dependencies between them
+
+Flags:
+  -h, --help[=true|false]   help for pipelines
+      --var strings         set values for variables defined in project config. Example: --var="foo=bar"
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+Use "databricks experimental pipelines [command] --help" for more information about a command.
+
+>>> [CLI] experimental pipelines graph --help
+This command is in Private Preview and may change without notice.
+
+Show the data flow graph inside a single pipeline: its datasets and sinks, and
+the flows between them. This is not end-to-end lineage; it stops at the
+pipeline's boundary.
+
+The pipeline is identified by KEY, the unique name of the pipeline as defined
+in its YAML file, or by PIPELINE_ID, the unique identifier of the pipeline.
+
+Without SELECTOR, list every dataset and sink of the pipeline with its type,
+whether it is private, and the datasets of the pipeline it reads from.
+
+With SELECTOR, show what is upstream and downstream of one dataset or sink.
+SELECTOR is a full or partial name with graph operators:
+
+  +NAME       NAME and everything upstream
+  NAME+       NAME and everything downstream
+  N+NAME      NAME and N levels upstream
+  NAME+M      NAME and M levels downstream
+  N+NAME+M    NAME, N levels upstream and M levels downstream
+  NAME        NAME, all levels upstream and downstream
+
+Quote a name part in backticks when it has characters other than letters,
+digits and underscores, or is all digits. A small result is drawn as a tree
+and a larger one as a list; --list always lists it.
+
+The graph comes from the most recent update, including a dry run; if it has
+no graph yet, fall back to older updates, trying at most 5 candidates. Up to 100 updates
+are scanned; --last-run skips dry runs and test runs. Use --update-id to choose
+an update explicitly.
+
+Usage:
+  databricks experimental pipelines graph [flags] [KEY|PIPELINE_ID] [SELECTOR]
+
+Examples:
+  # List the datasets of the pipeline my_pipeline
+  databricks experimental pipelines graph my_pipeline
+
+  # Show main.sales.orders and 2 levels upstream of it
+  databricks experimental pipelines graph my_pipeline 2+main.sales.orders
+
+  # Quote a name in backticks, and in single quotes in a shell
+  databricks experimental pipelines graph my_pipeline '`my-table`+'
+
+  # As JSON, from the most recent update that is not a dry run
+  databricks experimental pipelines graph my_pipeline --last-run --output json
+
+Flags:
+  -h, --help[=true|false]       help for graph
+      --last-run[=true|false]   Use the most recent update that is not a dry run or a test run.
+      --list[=true|false]       With SELECTOR, show a list even when the result is small enough for a tree.
+      --update-id string        Read the graph of this update.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+      --var strings          set values for variables defined in project config. Example: --var="foo=bar"
+
+=== the default is the most recent update, marked as a dry run
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID]
+Graph of pipeline [PIPELINE_ID] in update update-4 (dry run):
+Name                        Type               Private  Reads from
+main.finance.daily_revenue  table              no       main.sales.daily_revenue
+main.sales.customer_ltv     materialized view  no       main.sales.customers, orders_enriched
+main.sales.customers        streaming table    no       main.sales.customers_raw
+main.sales.customers_raw    streaming table    no       -
+main.sales.daily_revenue    materialized view  no       orders_enriched
+main.sales.orders_archive   materialized view  no       -
+main.sales.orders_clean     streaming table    no       main.sales.orders_archive, main.sales.orders_raw
+main.sales.orders_raw       streaming table    no       -
+main.sales.returns          unknown            no       -
+orders_enriched             view               yes      main.sales.customers, main.sales.orders_clean
+orders_events               kafka sink         -        main.sales.orders_clean
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --last-run | contains.py "in update update-3:" > /dev/null
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id update-4 orders_clean | contains.py "in update update-4 (dry run):" > /dev/null
+
+=== without SELECTOR, every dataset and sink with what it reads
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id update-1
+Graph of pipeline [PIPELINE_ID] in update update-1:
+Name           Type               Private  Reads from
+alerts         kafka sink         -        main.s.clean
+main.s.clean   streaming table    no       main.s.raw
+main.s.raw     streaming table    no       -
+main.s.report  materialized view  no       main.s.clean, main.s.stats
+main.s.stats   materialized view  no       main.s.raw
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id update-1 --output json
+{
+  "pipeline_id": "[PIPELINE_ID]",
+  "update_id": "update-1",
+  "nodes": [
+    {
+      "name": "alerts",
+      "kind": "sink",
+      "type": "kafka sink"
+    },
+    {
+      "name": "main.s.clean",
+      "kind": "dataset",
+      "type": "streaming table",
+      "private": false
+    },
+    {
+      "name": "main.s.raw",
+      "kind": "dataset",
+      "type": "streaming table",
+      "private": false
+    },
+    {
+      "name": "main.s.report",
+      "kind": "dataset",
+      "type": "materialized view",
+      "private": false
+    },
+    {
+      "name": "main.s.stats",
+      "kind": "dataset",
+      "type": "materialized view",
+      "private": false
+    }
+  ],
+  "edges": [
+    {
+      "source": "main.s.clean",
+      "target": "alerts",
+      "target_kind": "sink",
+      "flow": "to_alerts"
+    },
+    {
+      "source": "main.s.raw",
+      "target": "main.s.clean",
+      "target_kind": "dataset",
+      "flow": "main.s.clean"
+    },
+    {
+      "source": "main.s.clean",
+      "target": "main.s.report",
+      "target_kind": "dataset",
+      "flow": "main.s.report"
+    },
+    {
+      "source": "main.s.stats",
+      "target": "main.s.report",
+      "target_kind": "dataset",
+      "flow": "main.s.report"
+    },
+    {
+      "source": "main.s.raw",
+      "target": "main.s.stats",
+      "target_kind": "dataset",
+      "flow": "main.s.stats"
+    }
+  ],
+  "skipped_updates": []
+}
+
+=== a small selection is drawn as a tree
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] clean --update-id update-1
+Graph of pipeline [PIPELINE_ID] in update update-1:
+
+Selected: main.s.clean (streaming table)
+
+Upstream:
+└── main.s.raw (streaming table)
+
+Downstream:
+├── alerts (kafka sink)
+└── main.s.report (materialized view)
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] 1+customers+1
+Graph of pipeline [PIPELINE_ID] in update update-4 (dry run):
+
+Selected: main.sales.customers (streaming table)
+
+Upstream:
+└── main.sales.customers_raw (streaming table)
+
+Downstream:
+├── main.sales.customer_ltv (materialized view)
+└── orders_enriched (view)
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] +orders_clean
+Graph of pipeline [PIPELINE_ID] in update update-4 (dry run):
+
+Selected: main.sales.orders_clean (streaming table)
+
+Upstream:
+├── main.sales.orders_archive (materialized view)
+└── main.sales.orders_raw (streaming table)
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] clean --update-id update-1 --list
+Graph of pipeline [PIPELINE_ID] in update update-1:
+
+Selected: main.s.clean (streaming table)
+
+Direction   Depth  Name           Type
+upstream    1      main.s.raw     streaming table
+downstream  1      alerts         kafka sink
+downstream  1      main.s.report  materialized view
+
+=== a larger selection is listed; a flow reads two inputs
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] orders_enriched
+Graph of pipeline [PIPELINE_ID] in update update-4 (dry run):
+
+Selected: orders_enriched (view)
+
+Direction   Depth  Name                        Type
+upstream    1      main.sales.customers        streaming table
+upstream    1      main.sales.orders_clean     streaming table
+upstream    2      main.sales.customers_raw    streaming table
+upstream    2      main.sales.orders_archive   materialized view
+upstream    2      main.sales.orders_raw       streaming table
+downstream  1      main.sales.customer_ltv     materialized view
+downstream  1      main.sales.daily_revenue    materialized view
+downstream  2      main.finance.daily_revenue  table
+
+=== a dataset reached along two paths appears under each, within the depth
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] s+2 --update-id update-cases
+Graph of pipeline [PIPELINE_ID] in update update-cases:
+
+Selected: s (streaming table)
+
+Downstream:
+├── x (materialized view)
+│   └── y (materialized view)
+└── y (materialized view)
+    └── z (materialized view)
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] 1+x+1 --update-id update-cases --output json | gron.py | grep -E '^json.nodes\[[0-9]+\]\.(name|depth)'
+json.nodes[0].name = "x";
+json.nodes[0].depth = 0;
+json.nodes[1].name = "s";
+json.nodes[1].depth = -1;
+json.nodes[2].name = "y";
+json.nodes[2].depth = 1;
+
+=== a cycle is marked, and its edges are listed once
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] c1 --update-id update-cases
+Graph of pipeline [PIPELINE_ID] in update update-cases:
+
+Selected: c1 (view)
+
+Upstream:
+├── c2 (view)
+│   └── c1 (view) (cycle)
+└── r (streaming table)
+
+Downstream:
+└── c2 (view)
+    └── c1 (view) (cycle)
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] c1 --update-id update-cases --output json | gron.py | grep '^json.edges'
+json.edges[0].source = "c2";
+json.edges[0].target = "c1";
+json.edges[0].target_kind = "dataset";
+json.edges[0].flow = "c1";
+json.edges[1].source = "r";
+json.edges[1].target = "c1";
+json.edges[1].target_kind = "dataset";
+json.edges[1].flow = "c1";
+json.edges[2].source = "c1";
+json.edges[2].target = "c2";
+json.edges[2].target_kind = "dataset";
+json.edges[2].flow = "c2";
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] loop --update-id update-cases --list
+Graph of pipeline [PIPELINE_ID] in update update-cases:
+
+Selected: loop (view)
+
+Only a cycle: loop reads itself.
+
+=== flows that name datasets missing from the graph
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id update-truncated
+Warning: some flows read or write datasets that are not in the graph (3 unresolved), for example because a name was truncated; the graph may be incomplete
+
+Graph of pipeline [PIPELINE_ID] in update update-truncated:
+Name  Type               Private  Reads from
+a     streaming table    no       -
+b     materialized view  no       a
+
+=== names that need backticks
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] '`my-table`' --update-id update-cases
+Graph of pipeline [PIPELINE_ID] in update update-cases:
+
+Selected: main.s.my-table (materialized view)
+
+Upstream:
+└── main.s.+orders (streaming table)
+
+Downstream:
+└── main.s.a`b (view)
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] '+`a``b`' --update-id update-cases
+Graph of pipeline [PIPELINE_ID] in update update-cases:
+
+Selected: main.s.a`b (view)
+
+Upstream:
+└── main.s.my-table (materialized view)
+    └── main.s.+orders (streaming table)
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] '`+orders`' --update-id update-cases
+Graph of pipeline [PIPELINE_ID] in update update-cases:
+
+Selected: main.s.+orders (streaming table)
+
+Upstream:
+(none)
+
+Downstream:
+└── main.s.my-table (materialized view)
+    └── main.s.a`b (view)
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] +orders --update-id update-cases
+Error: dataset "orders" not found in update update-cases; omit SELECTOR to list the datasets. If `+` is part of a name, quote that part in backticks
+
+=== same-name dataset and sink retain distinct JSON targets
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] collision_source+ --update-id update-cases --output json | gron.py | grep -E '^json\.(nodes\[[0-9]+\]\.(name|kind)|edges)'
+json.nodes[0].name = "collision_source";
+json.nodes[0].kind = "dataset";
+json.nodes[1].name = "main.s.shared";
+json.nodes[1].kind = "dataset";
+json.nodes[2].name = "main.s.shared";
+json.nodes[2].kind = "sink";
+json.edges[0].source = "collision_source";
+json.edges[0].target = "main.s.shared";
+json.edges[0].target_kind = "dataset";
+json.edges[0].flow = "to_dataset";
+json.edges[1].source = "collision_source";
+json.edges[1].target = "main.s.shared";
+json.edges[1].target_kind = "sink";
+json.edges[1].flow = "to_sink";
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] main.s.shared --update-id update-cases
+Error: dataset "main.s.shared" is ambiguous, it matches: main.s.shared (dataset), main.s.shared (sink); omit SELECTOR to show the whole graph
+
+=== an empty graph
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id update-empty
+Graph of pipeline [PIPELINE_ID] in update update-empty:
+No datasets found.
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] --update-id update-empty --output json
+{
+  "pipeline_id": "[PIPELINE_ID]",
+  "update_id": "update-empty",
+  "nodes": [],
+  "edges": [],
+  "skipped_updates": []
+}
+
+=== a dataset without upstream datasets, as a list
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] +main.s.raw --update-id update-1 --list
+Graph of pipeline [PIPELINE_ID] in update update-1:
+
+Selected: main.s.raw (streaming table)
+
+No upstream datasets.
+
+=== short names resolve against fully qualified names
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] +sales.daily_revenue
+Graph of pipeline [PIPELINE_ID] in update update-4 (dry run):
+
+Selected: main.sales.daily_revenue (materialized view)
+
+Direction  Depth  Name                       Type
+upstream   1      orders_enriched            view
+upstream   2      main.sales.customers       streaming table
+upstream   2      main.sales.orders_clean    streaming table
+upstream   3      main.sales.customers_raw   streaming table
+upstream   3      main.sales.orders_archive  materialized view
+upstream   3      main.sales.orders_raw      streaming table
+
+=== json output of a selection
+
+>>> [CLI] experimental pipelines graph [PIPELINE_ID] 2+orders_enriched+2 --output json
+{
+  "pipeline_id": "[PIPELINE_ID]",
+  "update_id": "update-4",
+  "nodes": [
+    {
+      "name": "orders_enriched",
+      "kind": "dataset",
+      "type": "view",
+      "private": true,
+      "depth": 0
+    },
+    {
+      "name": "main.sales.customers",
+      "kind": "dataset",
+      "type": "streaming table",
+      "private": false,
+      "depth": -1
+    },
+    {
+      "name": "main.sales.orders_clean",
+      "kind": "dataset",
+      "type": "streaming table",
+      "private": false,
+      "depth": -1
+    },
+    {
+      "name": "main.sales.customers_raw",
+      "kind": "dataset",
+      "type": "streaming table",
+      "private": false,
+      "depth": -2
+    },
+    {
+      "name": "main.sales.orders_archive",
+      "kind": "dataset",
+      "type": "materialized view",
+      "private": false,
+      "depth": -2
+    },
+    {
+      "name": "main.sales.orders_raw",
+      "kind": "dataset",
+      "type": "streaming table",
+      "private": false,
+      "depth": -2
+    },
+    {
+      "name": "main.sales.customer_ltv",
+      "kind": "dataset",
+      "type": "materialized view",
+      "private": false,
+      "depth": 1
+    },
+    {
+      "name": "main.sales.daily_revenue",
+      "kind": "dataset",
+      "type": "materialized view",
+      "private": false,
+      "depth": 1
+    },
+    {
+      "name": "main.finance.daily_revenue",
+      "kind": "dataset",
+      "type": "table",
+      "private": false,
+      "depth": 2
+    }
+  ],
+  "edges": [
+    {
+      "source": "main.sales.customers",
+      "target": "orders_enriched",
+      "target_kind": "dataset",
+      "flow": "orders_enriched"
+    },
+    {
+      "source": "main.sales.orders_clean",
+      "target": "orders_enriched",
+      "target_kind": "dataset",
+      "flow": "orders_enriched"
+    },
+    {
+      "source": "main.sales.customers_raw",
+      "target": "main.sales.customers",
+      "target_kind": "dataset",
+      "flow": "main.sales.customers"
+    },
+    {
+      "source": "main.sales.orders_archive",
+      "target": "main.sales.orders_clean",
+      "target_kind": "dataset",
+      "flow": "main.sales.orders_backfill"
+    },
+    {
+      "source": "main.sales.orders_raw",
+      "target": "main.sales.orders_clean",
+      "target_kind": "dataset",
+      "flow": "main.sales.orders_clean"
+    },
+    {
+      "source": "main.sales.customers",
+      "target": "main.sales.customer_ltv",
+      "target_kind": "dataset",
+      "flow": "main.sales.customer_ltv"
+    },
+    {
+      "source": "orders_enriched",
+      "target": "main.sales.customer_ltv",
+      "target_kind": "dataset",
+      "flow": "main.sales.customer_ltv"
+    },
+    {
+      "source": "orders_enriched",
+      "target": "main.sales.daily_revenue",
+      "target_kind": "dataset",
+      "flow": "main.sales.daily_revenue"
+    },
+    {
+      "source": "main.sales.daily_revenue",
+      "target": "main.finance.daily_revenue",
+      "target_kind": "dataset",
+      "flow": "main.finance.daily_revenue"
+    }
+  ],
+  "skipped_updates": []
+}
+
+=== errors
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] daily_revenue
+Error: dataset "daily_revenue" is ambiguous, it matches: main.finance.daily_revenue (dataset), main.sales.daily_revenue (dataset); omit SELECTOR to show the whole graph
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] no_such_table
+Error: dataset "no_such_table" not found in update update-4; omit SELECTOR to list the datasets
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] '@orders_clean'
+Error: invalid SELECTOR "@orders_clean": "@" is reserved for a future operator
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] '*'
+Error: invalid SELECTOR "*": "*" is reserved; omit SELECTOR to show the whole pipeline
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] 'orders_clean,customers'
+Error: invalid SELECTOR "orders_clean,customers": "," is reserved; name one dataset
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] 0+orders_clean
+Error: invalid SELECTOR "0+orders_clean": the depth 0 must be a positive integer
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] orders-clean
+Error: invalid SELECTOR "orders-clean": "-" is reserved; quote the name part in backticks: '`orders-clean`'
+
+>>> musterr [CLI] experimental pipelines graph [PIPELINE_ID] "" --update-id update-1
+Error: SELECTOR must not be empty

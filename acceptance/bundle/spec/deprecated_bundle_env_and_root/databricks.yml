@@ -1,0 +1,8 @@
+bundle:
+  name: root-bundle
+
+targets:
+  dev:
+    mode: development
+  prod:
+    default: false

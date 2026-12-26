@@ -1,0 +1,13 @@
+$CLI users-v2 create --json '{"userName": "setup@example.com", "displayName": "Setup", "entitlements": [{"value": "workspace-access"}]}' > LOG.user
+ID=$(jq -r .id LOG.user)
+add_repl "$ID" SETUP_USER_ID
+rm -f "$OUT_REQUESTS"
+
+trace $CLI users-v2 update $ID --user-name renamed@example.com --display-name Renamed --active
+trace $CLI users-v2 update $ID --json '{"userName": "json@example.com", "active": false, "name": {"familyName": "Json"}}'
+
+title "the user after the updates"
+$CLI users-v2 get $ID | user_fields
+
+title "Recorded requests"
+trace print_requests.py //scim/v2/Users

@@ -10,7 +10,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	scim "github.com/databricks/sdk-go/scim/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -48,16 +50,16 @@ User identities recognized by Databricks and represented by email addresses.
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newGet())
-	cmd.AddCommand(newGetPermissionLevels())
-	cmd.AddCommand(newGetPermissions())
-	cmd.AddCommand(newList())
-	cmd.AddCommand(newPatch())
-	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newUpdate())
-	cmd.AddCommand(newUpdatePermissions())
+	cmd.AddCommand(newCreate(ctx))
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newGet(ctx))
+	cmd.AddCommand(newGetPermissionLevels(ctx))
+	cmd.AddCommand(newGetPermissions(ctx))
+	cmd.AddCommand(newList(ctx))
+	cmd.AddCommand(newPatch(ctx))
+	cmd.AddCommand(newSetPermissions(ctx))
+	cmd.AddCommand(newUpdate(ctx))
+	cmd.AddCommand(newUpdatePermissions(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -74,7 +76,19 @@ var createOverrides []func(
 	*iam.CreateUserRequest,
 )
 
-func newCreate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*scim.CreateUserRequest,
+)
+
+func newCreate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "users-v2", newCreateLegacy, newCreateModular)
+}
+
+func newCreateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createReq iam.CreateUserRequest
@@ -150,6 +164,77 @@ Create a new user.
 	return cmd
 }
 
+func newCreateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createReq scim.CreateUserRequest
+	var createJson flags.JsonFlag
+
+	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createReq.Active, "active", `If this user is active.`)
+	flags.PtrVar(cmd.Flags(), &createReq.DisplayName, "display-name", `String that represents a concatenation of given and family names.`)
+	flags.PtrVar(cmd.Flags(), &createReq.ExternalId, "external-id", `External ID is not currently supported.`)
+	flags.PtrVar(cmd.Flags(), &createReq.Id, "id", `Databricks user ID.`)
+	flags.PtrVar(cmd.Flags(), &createReq.UserName, "user-name", `Email address of the Databricks user.`)
+
+	cmd.Use = "create"
+	cmd.Short = `*Public Preview* Create a new user.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Create a new user.
+
+  Creates a new user in the Databricks workspace. This new user will also be
+  added to the Databricks account.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "scim/v1.CreateUserRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		response, err := c.CreateUser(ctx, createReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createModularOverrides {
+		fn(cmd, &createReq)
+	}
+
+	return cmd
+}
+
 // start delete command
 
 // Slice with functions to override default command behavior.
@@ -159,7 +244,19 @@ var deleteOverrides []func(
 	*iam.DeleteUserRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*scim.DeleteUserRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "users-v2", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq iam.DeleteUserRequest
@@ -211,6 +308,61 @@ Delete a user.
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq scim.DeleteUserRequest
+
+	cmd.Use = "delete ID"
+	cmd.Short = `*Public Preview* Delete a user.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Delete a user.
+
+  Deletes a user. Deleting a user from a Databricks workspace also removes
+  objects associated with the user.
+
+  Arguments:
+    ID: Unique ID for a user in the Databricks workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteReq.Id = &args[0]
+
+		err = c.DeleteUser(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -220,7 +372,19 @@ var getOverrides []func(
 	*iam.GetUserRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*scim.GetUserRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "users-v2", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq iam.GetUserRequest
@@ -280,6 +444,67 @@ Get user details.
 	return cmd
 }
 
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq scim.GetUserRequest
+	flags.PtrVar(cmd.Flags(), &getReq.Attributes, "attributes", `Comma-separated list of attributes to return in response.`)
+	flags.PtrVar(cmd.Flags(), &getReq.Count, "count", `Desired number of results per page.`)
+	flags.PtrVar(cmd.Flags(), &getReq.ExcludedAttributes, "excluded-attributes", `Comma-separated list of attributes to exclude in response.`)
+	flags.PtrVar(cmd.Flags(), &getReq.Filter, "filter", `Query by which the results have to be filtered.`)
+	flags.PtrVar(cmd.Flags(), &getReq.SortBy, "sort-by", `Attribute to sort the results.`)
+	flags.EnumVar(cmd.Flags(), &getReq.SortOrder, "sort-order", "GetSortOrder", `The order to sort the results. Supported values: [ascending, descending]`, "ascending", "descending")
+	flags.PtrVar(cmd.Flags(), &getReq.StartIndex, "start-index", `Specifies the index of the first result.`)
+
+	cmd.Use = "get ID"
+	cmd.Short = `*Public Preview* Get user details.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Get user details.
+
+  Gets information for a specific user in Databricks workspace.
+
+  Arguments:
+    ID: Unique ID for a user in the Databricks workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		getReq.Id = &args[0]
+
+		response, err := c.GetUser(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
 // start get-permission-levels command
 
 // Slice with functions to override default command behavior.
@@ -289,7 +514,19 @@ var getPermissionLevelsOverrides []func(
 	*iam.GetPasswordPermissionLevelsRequest,
 )
 
-func newGetPermissionLevels() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getPermissionLevelsModularOverrides []func(
+	*cobra.Command,
+	*scim.GetPasswordPermissionLevelsRequest,
+)
+
+func newGetPermissionLevels(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "users-v2", newGetPermissionLevelsLegacy, newGetPermissionLevelsModular)
+}
+
+func newGetPermissionLevelsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getPermissionLevelsReq iam.GetPasswordPermissionLevelsRequest
@@ -331,6 +568,51 @@ Get password permission levels.
 	return cmd
 }
 
+func newGetPermissionLevelsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getPermissionLevelsReq scim.GetPasswordPermissionLevelsRequest
+
+	cmd.Use = "get-permission-levels"
+	cmd.Short = `*Public Preview* Get password permission levels.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Get password permission levels.
+
+  Gets the permission levels that a user can have on an object.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+
+		response, err := c.GetPermissionLevels(ctx, getPermissionLevelsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getPermissionLevelsModularOverrides {
+		fn(cmd, &getPermissionLevelsReq)
+	}
+
+	return cmd
+}
+
 // start get-permissions command
 
 // Slice with functions to override default command behavior.
@@ -340,7 +622,19 @@ var getPermissionsOverrides []func(
 	*iam.GetPasswordPermissionsRequest,
 )
 
-func newGetPermissions() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getPermissionsModularOverrides []func(
+	*cobra.Command,
+	*scim.GetPasswordPermissionsRequest,
+)
+
+func newGetPermissions(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "users-v2", newGetPermissionsLegacy, newGetPermissionsModular)
+}
+
+func newGetPermissionsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getPermissionsReq iam.GetPasswordPermissionsRequest
@@ -383,6 +677,52 @@ Get password permissions.
 	return cmd
 }
 
+func newGetPermissionsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getPermissionsReq scim.GetPasswordPermissionsRequest
+
+	cmd.Use = "get-permissions"
+	cmd.Short = `*Public Preview* Get password permissions.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Get password permissions.
+
+  Gets the permissions of all passwords. Passwords can inherit permissions from
+  their root object.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+
+		response, err := c.GetPermissions(ctx, getPermissionsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getPermissionsModularOverrides {
+		fn(cmd, &getPermissionsReq)
+	}
+
+	return cmd
+}
+
 // start list command
 
 // Slice with functions to override default command behavior.
@@ -392,7 +732,19 @@ var listOverrides []func(
 	*iam.ListUsersRequest,
 )
 
-func newList() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*scim.ListUsersRequest,
+)
+
+func newList(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "users-v2", newListLegacy, newListModular)
+}
+
+func newListLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listReq iam.ListUsersRequest
@@ -461,6 +813,73 @@ List users.
 	return cmd
 }
 
+func newListModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listReq scim.ListUsersRequest
+	var listLimit int
+	flags.PtrVar(cmd.Flags(), &listReq.Attributes, "attributes", `Comma-separated list of attributes to return in response.`)
+	flags.PtrVar(cmd.Flags(), &listReq.ExcludedAttributes, "excluded-attributes", `Comma-separated list of attributes to exclude in response.`)
+	flags.PtrVar(cmd.Flags(), &listReq.Filter, "filter", `Query by which the results have to be filtered.`)
+	flags.PtrVar(cmd.Flags(), &listReq.SortBy, "sort-by", `Attribute to sort the results.`)
+	flags.EnumVar(cmd.Flags(), &listReq.SortOrder, "sort-order", "ListSortOrder", `The order to sort the results. Supported values: [ascending, descending]`, "ascending", "descending")
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listReq.StartIndex, "start-index", `Specifies the index of the first result.`)
+	cmd.Flags().Lookup("start-index").Hidden = true
+	flags.PtrVar(cmd.Flags(), &listReq.Count, "count", `Number of results per API page.`)
+	cmd.Flags().Lookup("count").Hidden = true
+
+	cmd.Use = "list"
+	cmd.Short = `*Public Preview* List users.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+List users.
+
+  Gets details for all the users associated with a Databricks workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listLimit)
+		}
+		if listLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listLimit)
+		}
+		sdkgo.SCIMFirstPage(&listReq.StartIndex, &listReq.Count)
+		items := c.ListUsersIter(sdkgo.WithPaginationUserAgent(ctx), listReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listModularOverrides {
+		fn(cmd, &listReq)
+	}
+
+	return cmd
+}
+
 // start patch command
 
 // Slice with functions to override default command behavior.
@@ -470,7 +889,19 @@ var patchOverrides []func(
 	*iam.PatchUserRequest,
 )
 
-func newPatch() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var patchModularOverrides []func(
+	*cobra.Command,
+	*scim.PatchUserRequest,
+)
+
+func newPatch(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "users-v2", newPatchLegacy, newPatchModular)
+}
+
+func newPatchLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var patchReq iam.PatchUserRequest
@@ -541,6 +972,77 @@ Update user details.
 	return cmd
 }
 
+func newPatchModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var patchReq scim.PatchUserRequest
+	var patchJson flags.JsonFlag
+
+	cmd.Flags().Var(&patchJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "patch ID"
+	cmd.Short = `*Public Preview* Update user details.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Update user details.
+
+  Partially updates a user resource by applying the supplied operations on
+  specific user attributes. The userName and emails attributes cannot be
+  updated through this API; any supplied changes to them are ignored (no-op).
+
+  Arguments:
+    ID: Unique ID in the Databricks workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&patchJson, &patchReq, &climodMapping, "scim/v1.PatchUserRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		patchReq.Id = &args[0]
+
+		err = c.PatchUser(ctx, patchReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range patchModularOverrides {
+		fn(cmd, &patchReq)
+	}
+
+	return cmd
+}
+
 // start set-permissions command
 
 // Slice with functions to override default command behavior.
@@ -550,7 +1052,19 @@ var setPermissionsOverrides []func(
 	*iam.PasswordPermissionsRequest,
 )
 
-func newSetPermissions() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var setPermissionsModularOverrides []func(
+	*cobra.Command,
+	*scim.PasswordPermissionsRequest,
+)
+
+func newSetPermissions(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "users-v2", newSetPermissionsLegacy, newSetPermissionsModular)
+}
+
+func newSetPermissionsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var setPermissionsReq iam.PasswordPermissionsRequest
@@ -617,6 +1131,73 @@ Set password permissions.
 	return cmd
 }
 
+func newSetPermissionsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var setPermissionsReq scim.PasswordPermissionsRequest
+	var setPermissionsJson flags.JsonFlag
+
+	cmd.Flags().Var(&setPermissionsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "set-permissions"
+	cmd.Short = `*Public Preview* Set password permissions.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Set password permissions.
+
+  Sets permissions on an object, replacing existing permissions if they exist.
+  Deletes all direct permissions if none are specified. Objects can inherit
+  permissions from their root object.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&setPermissionsJson, &setPermissionsReq, &climodMapping, "scim/v1.PasswordPermissionsRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		response, err := c.SetPermissions(ctx, setPermissionsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range setPermissionsModularOverrides {
+		fn(cmd, &setPermissionsReq)
+	}
+
+	return cmd
+}
+
 // start update command
 
 // Slice with functions to override default command behavior.
@@ -626,7 +1207,19 @@ var updateOverrides []func(
 	*iam.UpdateUserRequest,
 )
 
-func newUpdate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*scim.UpdateUserRequest,
+)
+
+func newUpdate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "users-v2", newUpdateLegacy, newUpdateModular)
+}
+
+func newUpdateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateReq iam.UpdateUserRequest
@@ -705,6 +1298,81 @@ Replace a user.
 	return cmd
 }
 
+func newUpdateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateReq scim.UpdateUserRequest
+	var updateJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &updateReq.Active, "active", `If this user is active.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.DisplayName, "display-name", `String that represents a concatenation of given and family names.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.ExternalId, "external-id", `External ID is not currently supported.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.UserName, "user-name", `Email address of the Databricks user.`)
+
+	cmd.Use = "update ID"
+	cmd.Short = `*Public Preview* Replace a user.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Replace a user.
+
+  Replaces a user's information with the data supplied in request. The
+  userName and emails attributes cannot be updated through this API; any
+  supplied changes to them are ignored (no-op).
+
+  Arguments:
+    ID: Databricks user ID.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "scim/v1.UpdateUserRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		updateReq.Id = &args[0]
+
+		err = c.UpdateUser(ctx, updateReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateModularOverrides {
+		fn(cmd, &updateReq)
+	}
+
+	return cmd
+}
+
 // start update-permissions command
 
 // Slice with functions to override default command behavior.
@@ -714,7 +1382,19 @@ var updatePermissionsOverrides []func(
 	*iam.PasswordPermissionsRequest,
 )
 
-func newUpdatePermissions() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updatePermissionsModularOverrides []func(
+	*cobra.Command,
+	*scim.PasswordPermissionsRequest,
+)
+
+func newUpdatePermissions(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "users-v2", newUpdatePermissionsLegacy, newUpdatePermissionsModular)
+}
+
+func newUpdatePermissionsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updatePermissionsReq iam.PasswordPermissionsRequest
@@ -774,6 +1454,72 @@ Update password permissions.
 
 	// Apply optional overrides to this command.
 	for _, fn := range updatePermissionsOverrides {
+		fn(cmd, &updatePermissionsReq)
+	}
+
+	return cmd
+}
+
+func newUpdatePermissionsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updatePermissionsReq scim.PasswordPermissionsRequest
+	var updatePermissionsJson flags.JsonFlag
+
+	cmd.Flags().Var(&updatePermissionsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "update-permissions"
+	cmd.Short = `*Public Preview* Update password permissions.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Update password permissions.
+
+  Updates the permissions on all passwords. Passwords can inherit permissions
+  from their root object.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updatePermissionsJson, &updatePermissionsReq, &climodMapping, "scim/v1.PasswordPermissionsRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		response, err := c.UpdatePermissions(ctx, updatePermissionsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updatePermissionsModularOverrides {
 		fn(cmd, &updatePermissionsReq)
 	}
 

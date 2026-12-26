@@ -1,0 +1,31 @@
+
+>>> [CLI] statement-execution-v2 get-result-data [TEST_DEFAULT_WAREHOUSE_ID] statement-1 0
+{
+  "data_array": [
+    [
+      "1"
+    ]
+  ]
+}
+
+=== a chunk that the result doesn't have
+
+>>> musterr [CLI] statement-execution-v2 get-result-data [TEST_DEFAULT_WAREHOUSE_ID] statement-1 1
+Error: Not Found
+
+=== a chunk index that isn't an integer
+
+>>> musterr [CLI] statement-execution-v2 get-result-data [TEST_DEFAULT_WAREHOUSE_ID] statement-1 first
+Error: invalid CHUNK_INDEX: first
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/warehouses
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/warehouses/[TEST_DEFAULT_WAREHOUSE_ID]/statements/statement-1/result/chunks/0"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/warehouses/[TEST_DEFAULT_WAREHOUSE_ID]/statements/statement-1/result/chunks/1"
+}

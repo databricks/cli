@@ -1,0 +1,6 @@
+Badness = "Updating jobs.other plans recreates of pipelines.recreate_to_update, job_runs.run_as_ref and job_runs.chained and an update of jobs.run_id_ref, although the update leaves run_as unchanged: ${resources.jobs.other.run_as_user_name} is unknown at plan time while other is updated. The deploy lowers all four, but first prints the warning that the pipeline and its tables will be recreated. Since run_as is unchanged, the plan should show only the update of recreate_to_update that its name change needs, and no action for the others; lowering at deploy is still needed when an update does change run_as."
+Cloud = false
+EnvMatrix.READPLAN = ["", "1"]
+
+# A job run prints its run ID and URL, in any order among the deploy lines; they go to the log.
+SuppressLines.run_output = '^Output from '

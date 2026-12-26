@@ -17,3 +17,18 @@ fault.py --body-contains "\"job_id\":$foo_id}" "POST /api/2.2/jobs/delete" 400 0
 trace musterr $CLI bundle destroy --auto-approve
 trace $CLI jobs get $foo_id | gron.py | grep settings.name
 trace print_state.py | gron.py | grep __id__
+
+title "destroy: permission denial removes foo from state without deleting it"
+trace fault.py "POST /api/2.2/jobs/delete" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle destroy --auto-approve
+trace print_state.py | contains.py '!__id__'
+trace $CLI jobs get "$foo_id" | gron.py | grep settings.name
+
+title "destroy: unexpected errors without history retain foo and its state"
+export DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false
+trace $CLI bundle deploy
+foo_id=$(read_id.py foo)
+trace fault.py "POST /api/2.2/jobs/delete" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle destroy --auto-approve
+trace print_state.py | gron.py | grep __id__
+trace $CLI jobs get "$foo_id" | gron.py | grep settings.name

@@ -1,0 +1,15 @@
+{
+  "method": "PATCH",
+  "path": "/api/2.0/lakeview/dashboards/[DASHBOARD_A_ID]",
+  "body": {
+    "dashboard_id": "[DASHBOARD_B_ID]",
+    "display_name": "renamed"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/lakeview/dashboards/[DASHBOARD_A_ID]",
+  "body": {
+    "display_name": "flags-only"
+  }
+}

@@ -1,0 +1,9 @@
+$CLI metastores create mymetastore --region us-west-2 --storage-root s3://bucket/root --external-access-enabled > LOG.metastore
+METASTORE_ID=$(jq -r .metastore_id LOG.metastore)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI metastores update $METASTORE_ID --new-name renamed --delta-sharing-scope INTERNAL_AND_EXTERNAL --delta-sharing-recipient-token-lifetime-in-seconds 3600
+trace $CLI metastores update $METASTORE_ID --json '{"owner": "other@example.com", "external_access_enabled": false}'
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/metastores

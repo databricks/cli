@@ -2,5 +2,13 @@
 # so recording refuses it. TODO(DMS): drop this once existing state can be
 # handed over to the service (see the TODO in dstate.Open).
 EnvMatrix.DMS = [""]
+EnvMatrix.READPLAN = ["", "1"]
 
 Ignore = [".databricks"]
+
+# Answers an empty ACL for job 123 only so that the saved plan keeps the root
+# permissions change that READPLAN checks (#8439). No real workspace answers this: it
+# answers 404 for a job that doesn't exist.
+[[Server]]
+Pattern = "GET /api/2.0/permissions/jobs/123"
+Response.Body = '{"object_id": "/jobs/123", "access_control_list": []}'

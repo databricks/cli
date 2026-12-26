@@ -1,0 +1,10 @@
+$CLI account disaster-recovery create-stable-url accounts/abc-123 url-1 1234 > LOG.url-1
+$CLI account disaster-recovery create-stable-url accounts/abc-123 url-2 5678 > LOG.url-2
+$CLI account disaster-recovery create-stable-url accounts/abc-123 url-3 9012 > LOG.url-3
+rm -f "$OUT_REQUESTS"
+
+# A page size below the stable URL count makes the command request the second page.
+trace $CLI account disaster-recovery list-stable-urls accounts/abc-123 --page-size 2
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

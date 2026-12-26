@@ -111,6 +111,59 @@ linters:
               desc: "aitools hooks belong in cmd/root/root.go only"
             - pkg: "github.com/databricks/cli/libs/aitools/"
               desc: "aitools hooks belong in cmd/root/root.go only"
+        # libs/dyn is deprecated (.agents/rules/libs-dyn.md). Only the packages
+        # that imported it when the rule was added may import it, so this list
+        # only shrinks: remove an entry with the package's last import, and
+        # never add one, except to follow a listed package that moves or is
+        # renamed. "/*_test.go" entries are packages whose tests alone import
+        # it. `./task check-dyn-allowlist` fails when the list and the
+        # importers differ.
+        no-libs-dyn:
+          files:
+            - "**"
+            - "!${config-path}/libs/dyn/**"
+            - "!${config-path}/acceptance/*_test.go"
+            - "!${config-path}/bundle/*.go"
+            - "!${config-path}/bundle/apps/*.go"
+            - "!${config-path}/bundle/artifacts/*.go"
+            - "!${config-path}/bundle/bitmap/*.go"
+            - "!${config-path}/bundle/config/*.go"
+            - "!${config-path}/bundle/config/loader/*.go"
+            - "!${config-path}/bundle/config/mutator/*.go"
+            - "!${config-path}/bundle/config/mutator/paths/*.go"
+            - "!${config-path}/bundle/config/mutator/python/*.go"
+            - "!${config-path}/bundle/config/mutator/resourcemutator/*.go"
+            - "!${config-path}/bundle/config/resources/*.go"
+            - "!${config-path}/bundle/config/validate/*.go"
+            - "!${config-path}/bundle/config/variable/*.go"
+            - "!${config-path}/bundle/configsync/*.go"
+            - "!${config-path}/bundle/direct/*.go"
+            - "!${config-path}/bundle/direct/dresources/*.go"
+            - "!${config-path}/bundle/generate/*.go"
+            - "!${config-path}/bundle/internal/bundletest/*.go"
+            - "!${config-path}/bundle/internal/schema/*.go"
+            - "!${config-path}/bundle/libraries/*.go"
+            - "!${config-path}/bundle/migrate/*.go"
+            - "!${config-path}/bundle/phases/*.go"
+            - "!${config-path}/bundle/run/*.go"
+            - "!${config-path}/bundle/statemgmt/*.go"
+            - "!${config-path}/bundle/trampoline/*.go"
+            - "!${config-path}/cmd/air/*.go"
+            - "!${config-path}/cmd/apps/*.go"
+            - "!${config-path}/cmd/bundle/*.go"
+            - "!${config-path}/cmd/bundle/deployment/autodeploy/*.go"
+            - "!${config-path}/cmd/bundle/generate/*.go"
+            - "!${config-path}/cmd/bundle/utils/*.go"
+            - "!${config-path}/cmd/pipelines/*.go"
+            - "!${config-path}/libs/flags/*.go"
+            - "!${config-path}/libs/sdkgo/*_test.go"
+            - "!${config-path}/libs/structs/structpath/*_test.go"
+            - "!${config-path}/libs/structs/structvar/*.go"
+          deny:
+            - pkg: "github.com/databricks/cli/libs/dyn$"
+              desc: "libs/dyn is deprecated: use typed structs and libs/structs instead (.agents/rules/libs-dyn.md)"
+            - pkg: "github.com/databricks/cli/libs/dyn/"
+              desc: "libs/dyn is deprecated: use typed structs and libs/structs instead (.agents/rules/libs-dyn.md)"
         no-legacy-rand:
           deny:
             - pkg: "math/rand$"
@@ -193,6 +246,14 @@ linters:
         - name: errorf
         - name: unconditional-recursion
         - name: use-waitgroup-go
+        - name: deep-exit
+          # Standalone binaries (a generator and test helpers) where exiting
+          # from a helper is intended; tests exit from re-exec'd child processes.
+          exclude:
+            - TEST
+            - "**/bundle/internal/schema/**"
+            - "**/acceptance/internal/fakeagent/**"
+            - "**/acceptance/internal/selection/cmd/**"
     gocritic:
       disable-all: true
       enabled-checks:
@@ -238,6 +299,11 @@ linters:
       - path: bundle/direct/dresources/.*_test.go
         linters:
           - exhaustruct_v5
+      # Each import of a deprecated package is a finding. For libs/dyn, the
+      # depguard rule no-libs-dyn decides which packages may still import it.
+      - linters:
+          - staticcheck
+        text: "SA1019: github.com/databricks/cli/libs/dyn"
       - text: "Use env\\.Get"
         path: "_test\\.go$"
         linters:

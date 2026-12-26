@@ -1,0 +1,27 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/ai-decide",
+  "body": {
+    "questions": {
+      "refund": {
+        "instructions": "Should we issue a refund?",
+        "type": "noul"
+      }
+    },
+    "state": [
+      {
+        "text": "The mug arrived damaged.",
+        "type": "text"
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/ai-decide",
+  "body": {
+    "options": {
+      "version": "2.0"
+    }
+  }
+}

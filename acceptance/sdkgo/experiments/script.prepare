@@ -1,0 +1,76 @@
+create_experiment() {
+    $CLI experiments create-experiment --json '{"name":"/Shared/training"}' > LOG.exp
+    EXP=$(jq -er .experiment_id LOG.exp)
+}
+
+create_run() {
+    create_experiment
+    $CLI experiments create-run --experiment-id "$EXP" --run-name baseline \
+        --start-time 1600000000000 > LOG.run
+    RUN=$(jq -er .run.info.run_id LOG.run)
+}
+
+create_model() {
+    create_run
+    $CLI experiments create-logged-model "$EXP" --name classifier \
+        --source-run-id "$RUN" > LOG.model
+    MODEL=$(jq -er .model.info.model_id LOG.model)
+}
+
+create_issue() {
+    create_experiment
+    $CLI experiments create-issue "experiments/$EXP" "Slow response" HIGH \
+        --description "Timeout on the first call" > LOG.issue
+    ISSUE=$(jq -er .name LOG.issue)
+}
+
+start_detection() {
+    create_experiment
+    $CLI experiments detect-issues "experiments/$EXP" > LOG.detect
+    DETECTION=$(jq -er .issue_detection_run.name LOG.detect)
+}
+
+experiment_fields() {
+    jq '.[] | {experiment_id, lifecycle_stage} | with_entries(select(.value != null))'
+}
+
+experiment_tag_fields() {
+    jq '.experiment.tags[] | select(.key == "team") | {key, value}
+        | with_entries(select(.value != null))'
+}
+
+run_stage() {
+    gron.py | grep -F 'json.run.info.lifecycle_stage ='
+}
+
+run_data_fields() {
+    jq --arg field "${1:-}" '
+        def present: with_entries(select(.value != null));
+        .run.data | {metrics, params, tags} | present
+        | .metrics[]? |= (
+            {dataset_digest, dataset_name, key, run_id, step, timestamp, value} | present
+        )
+        | (.params[]?, .tags[]?) |= ({key, value} | present)
+        | if $field == "" then . else .[$field] end
+    '
+}
+
+dataset_input_fields() {
+    jq '.run.inputs.dataset_inputs | map({
+        dataset: (.dataset | {digest, name, source, source_type}
+            | with_entries(select(.value != null)))
+    })'
+}
+
+model_output_fields() {
+    jq '.run.outputs.model_outputs | map({model_id, step}
+        | with_entries(select(.value != null)))'
+}
+
+logged_model_tag_fields() {
+    jq '.model.info.tags | map({key, value} | with_entries(select(.value != null)))'
+}
+
+logged_model_param_fields() {
+    jq '.model.data.params | map({key, value} | with_entries(select(.value != null)))'
+}

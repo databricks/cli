@@ -1,0 +1,9 @@
+# sync.paths names a symlink to a directory; the exclude applies to the files under it.
+ln -s shared link
+
+cleanup() {
+  rm -f link
+}
+trap cleanup EXIT
+
+trace $CLI bundle sync --dry-run --output text | sort

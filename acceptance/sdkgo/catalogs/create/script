@@ -1,0 +1,20 @@
+# A new catalog inherits predictive optimization from the metastore, a type that the
+# classic enum of inherited_from_type, which lists CATALOG and SCHEMA, doesn't list.
+# inherited-from-catalog runs the command with a type that the enum lists.
+title "create a catalog, with flags"
+trace $CLI catalogs create mycatalog --comment "from flags" --custom-max-retention-hours 240 --storage-root s3://bucket/root
+
+title "--json"
+trace $CLI catalogs create --json '{"name": "fromjson", "comment": "from json", "options": {"o": "1"}, "properties": {"k": "v"}}'
+
+title "--json sets its keys over the flags"
+trace $CLI catalogs create --comment "from flags" --storage-root s3://bucket/root --json '{"name": "both", "comment": "from json"}'
+
+title "an unknown field in --json warns"
+trace $CLI catalogs create --json '{"name": "unknown", "not_a_field": true}'
+
+title "a catalog that already exists"
+trace musterr $CLI catalogs create mycatalog
+
+title "Recorded requests"
+trace print_requests.py //unity-catalog/catalogs

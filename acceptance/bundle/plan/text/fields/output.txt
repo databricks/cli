@@ -11,8 +11,8 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Change, add and remove fields at every depth; add a job and remove one
 
->>> ptytest --svg --size 120x29 -- [CLI] bundle plan
---- snapshot: fields (120x29) ---
+>>> ptytest --svg -- [CLI] bundle plan <<'TAPE'
+--- snapshot: fields (120x40) ---
 update jobs.etl
   ~ description:
       - "… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …"

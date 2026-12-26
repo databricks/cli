@@ -1,0 +1,70 @@
+
+=== permissions that were never set
+
+>>> [CLI] warehouses get-permissions [UUID][0]
+{
+  "object_id": "/sql/warehouses/[UUID][0]",
+  "object_type": "warehouses"
+}
+
+>>> print_requests.py --get //permissions/warehouses
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/warehouses/[UUID][0]"
+}
+
+=== an entry for a user, a group and a service principal
+
+>>> [CLI] warehouses get-permissions [UUID][0]
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MONITOR"
+        }
+      ],
+      "display_name": "[UUID][1]",
+      "service_principal_name": "[UUID][1]"
+    }
+  ],
+  "object_id": "/sql/warehouses/[UUID][0]",
+  "object_type": "warehouses"
+}
+
+=== a warehouse that doesn't exist
+
+>>> musterr [CLI] warehouses get-permissions 0123456789abcdef
+Error: endpoints 0123456789abcdef does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions/warehouses
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/warehouses/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/warehouses/0123456789abcdef"
+}

@@ -1,0 +1,5 @@
+RecordRequests = true
+
+[[Server]]
+Pattern = "POST /test-project/_apis/distributedtask/hubs/build/plans/test-plan/jobs/test-job/oidctoken"
+Response.Body = '{"oidcToken": "test-ado-id-token"}'

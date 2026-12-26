@@ -1,0 +1,65 @@
+
+>>> [CLI] consumer-installations list
+[
+  {
+    "catalog_name": "nyc_taxi",
+    "id": "[UUID][0]",
+    "installed_on": [UNIX_TIME_MILLIS][0],
+    "listing_id": "[UUID][1]",
+    "listing_name": "NYC Taxi Trips",
+    "share_name": "nyc_taxi_trips",
+    "status": "INSTALLED"
+  },
+  {
+    "catalog_name": "daily_weather",
+    "id": "[UUID][2]",
+    "installed_on": [UNIX_TIME_MILLIS][1],
+    "listing_id": "[UUID][3]",
+    "listing_name": "Daily Weather",
+    "status": "INSTALLED"
+  }
+]
+
+>>> [CLI] consumer-installations list --page-size 1
+[
+  {
+    "catalog_name": "nyc_taxi",
+    "id": "[UUID][0]",
+    "installed_on": [UNIX_TIME_MILLIS][0],
+    "listing_id": "[UUID][1]",
+    "listing_name": "NYC Taxi Trips",
+    "share_name": "nyc_taxi_trips",
+    "status": "INSTALLED"
+  },
+  {
+    "catalog_name": "daily_weather",
+    "id": "[UUID][2]",
+    "installed_on": [UNIX_TIME_MILLIS][1],
+    "listing_id": "[UUID][3]",
+    "listing_name": "Daily Weather",
+    "status": "INSTALLED"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/installations"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/installations",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/installations",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

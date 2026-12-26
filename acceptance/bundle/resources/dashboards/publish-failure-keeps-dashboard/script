@@ -1,0 +1,23 @@
+export DASHBOARD_DISPLAY_NAME="test bundle-deploy-dashboard $UNIQUE_NAME)"
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# Deploy the dashboard. The dashboard will be created but publish will fail because the warehouse does not exist.
+$CLI bundle plan -o json > tmp.plan.json
+musterr $CLI bundle deploy $(readplanarg tmp.plan.json) &> out.deploy.txt
+
+trace $CLI bundle summary
+
+# The draft dashboard is kept: there is no DELETE, and the state records it as unpublished.
+unset MSYS_NO_PATHCONV
+print_requests.py //lakeview/dashboards //workspace/mkdirs > out.dashboardrequests.txt
+
+# The next plan publishes the dashboard instead of creating it again. The first read of a new
+# dashboard can return 404 (INJECT_STALE_ON_DIRECT), so wait until it is visible.
+retry $CLI lakeview get "$(read_id.py dashboard1)" > LOG.lakeview_get
+trace $CLI bundle plan

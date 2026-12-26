@@ -1,0 +1,33 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/network-connectivity-configs/ncc-1"
+Response.Body = '''
+{
+  "network_connectivity_config_id": "ncc-1",
+  "account_id": "abc-123",
+  "name": "ncc-name",
+  "region": "westeurope",
+  "creation_time": 1600000000000,
+  "updated_time": 1600000000001,
+  "egress_config": {
+    "default_rules": {
+      "azure_service_endpoint_rule": {
+        "subnets": ["subnet-1", "subnet-2"],
+        "target_region": "westeurope",
+        "target_services": ["ADLS"]
+      }
+    },
+    "target_rules": {
+      "azure_private_endpoint_rules": [
+        {
+          "rule_id": "rule-1",
+          "network_connectivity_config_id": "ncc-1",
+          "resource_id": "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa",
+          "group_id": "blob",
+          "connection_state": "ESTABLISHED",
+          "creation_time": 1600000000000
+        }
+      ]
+    }
+  }
+}
+'''

@@ -114,7 +114,7 @@ func TestBuildResourceURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := BuildResourceURL(tt.host, tt.resourceType, tt.id, tt.workspaceID)
+			got, err := NewResolver(nil).BuildResourceURL(t.Context(), tt.host, tt.resourceType, tt.id, tt.workspaceID)
 			require.NoError(t, err)
 			assert.Equal(t, tt.expected, got)
 		})
@@ -122,7 +122,7 @@ func TestBuildResourceURL(t *testing.T) {
 }
 
 func TestBuildResourceURLUnknownType(t *testing.T) {
-	_, err := BuildResourceURL("https://host.com", "unknown", "123", "")
+	_, err := NewResolver(nil).BuildResourceURL(t.Context(), "https://host.com", "unknown", "123", "")
 	assert.ErrorContains(t, err, "unknown resource type")
 }
 

@@ -19,6 +19,9 @@ resources:
   #ADD_SCOPE#secret_scopes:
   #ADD_SCOPE#  03_scope:
   #ADD_SCOPE#    name: leading-digits
+  #ADD_SCOPE#    permissions:
+  #ADD_SCOPE#      - level: READ
+  #ADD_SCOPE#        group_name: users
   schemas:
     02_schema:
       #ADD_OTHER_PERMS#grants: # OTHER_PERMS

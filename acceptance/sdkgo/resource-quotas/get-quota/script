@@ -1,0 +1,13 @@
+setup_catalogs
+METASTORE_ID=$($CLI metastores current | jq -r .metastore_id)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI resource-quotas get-quota CATALOG quotas_a schema-quota
+
+trace $CLI resource-quotas get-quota METASTORE $METASTORE_ID catalog-quota
+
+title "a quota that the parent doesn't have"
+trace musterr $CLI resource-quotas get-quota CATALOG quotas_a table-quota
+
+title "Recorded requests"
+trace print_requests.py --get //resource-quotas

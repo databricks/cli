@@ -8,6 +8,10 @@ import (
 func SubstituteEnv(value string, env []string) (actual, placeholder string) {
 	actual = value
 	placeholder = value
+	// Every pattern below starts with $, and almost no value has one.
+	if !strings.Contains(value, "$") {
+		return actual, placeholder
+	}
 
 	for _, e := range env {
 		parts := strings.SplitN(e, "=", 2)

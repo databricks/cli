@@ -10,13 +10,3 @@
 Error: The specified pipeline [UUID][1] was not found.
 
 === Recorded requests
-
->>> print_requests.py //pipelines
-{
-  "method": "POST",
-  "path": "/api/2.0/pipelines/[UUID][0]/environment/apply"
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/pipelines/[UUID][1]/environment/apply"
-}

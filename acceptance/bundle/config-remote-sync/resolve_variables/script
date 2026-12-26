@@ -11,6 +11,7 @@ trap cleanup EXIT
 
 $CLI bundle deploy
 job_id="$(read_id.py my_job)"
+upstream_id="$(read_id.py upstream)"
 pipeline_id="$(read_id.py my_pipeline)"
 
 title "Modify pipeline environment dependencies"
@@ -87,6 +88,21 @@ for p in r["parameters"]:
     if p["name"] == "env":
         p["default"] = "main"
 
+# Compound interpolation with a number variable: change only the literal
+# suffix. Expected: \${var.my_catalog} and \${var.retention_days} preserved.
+for p in r["parameters"]:
+    if p["name"] == "retention_path":
+        p["default"] = "/data/main/30d/v2"
+# Expected: "\${var.my_catalog}-\${var.tier}-v2"; "cat" also appears in the
+# restored \${var.my_catalog}, which must not be rewritten.
+for p in r["parameters"]:
+    if p["name"] == "tiered":
+        p["default"] = "main-cat-v2"
+# Expected: "upstream_job=\${resources.jobs.upstream.id}".
+for p in r["parameters"]:
+    if p["name"] == "upstream":
+        p["default"] = "upstream_job=$upstream_id"
+
 # --- Non-sequence Add (false-positive prevention) ---
 # Add tags to the job. Tags is a map (not a sequence), so Add restoration is
 # skipped entirely: "main" stays hardcoded even though it matches \${var.my_catalog}.
@@ -133,4 +149,6 @@ title "Telemetry"
 # every other counter is engine-agnostic. This run exercises refs_retargeted
 # (the env param re-targeted to a different variable) and refs_from_siblings
 # (added params/tasks restored from sibling references).
-trace cat "$OUT_REQUESTS" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | del(.engine)'
+# The two job ids are sorted by value, which differs per workspace, so only their
+# number is printed.
+trace print_requests.py //telemetry-ext | jq '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | del(.engine) | .state_resource_ids.resource_job_ids |= length'

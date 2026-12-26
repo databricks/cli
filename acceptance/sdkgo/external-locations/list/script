@@ -1,0 +1,10 @@
+$CLI external-locations create landing s3://bucket/landing mycred --read-only > LOG.landing
+$CLI external-locations create archive s3://bucket/archive mycred > LOG.archive
+rm -f "$OUT_REQUESTS"
+
+trace $CLI external-locations list --include-browse
+trace $CLI external-locations list --max-results 1
+trace $CLI external-locations list -o json
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/external-locations

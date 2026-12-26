@@ -1,0 +1,89 @@
+invoice.txt -> dbfs:/Volumes/main/default/docs/invoice.txt
+
+=== A file of a volume
+
+>>> MSYS_NO_PATHCONV=1 [CLI] ai-functions ai-parse-document /Volumes/main/default/docs/invoice.txt
+{
+  "document": {
+    "elements": [
+      {
+        "content": "Invoice INV-42 from Acme Analytics: $2,400.\n",
+        "id": 0,
+        "type": "text"
+      }
+    ],
+    "pages": [
+      {
+        "id": 0
+      }
+    ]
+  },
+  "metadata": {
+    "file_metadata": {
+      "file_modification_time": "Thu, 01 Jan 2026 00:00:01 GMT",
+      "file_name": "invoice.txt",
+      "file_path": "/Volumes/main/default/docs/invoice.txt",
+      "file_size": 44
+    },
+    "id": "[UUID][0]",
+    "version": "2.0"
+  }
+}
+
+=== A base64 data URL, with options in --json
+
+>>> [CLI] ai-functions ai-parse-document --json '{"content": "data:text/plain;base64,UGFpZCBpbiBmdWxsLg==", "options": {"version": "2.0", "page_range": "1-3"}}'
+{
+  "document": {
+    "elements": [
+      {
+        "content": "Paid in full.",
+        "id": 0,
+        "type": "text"
+      }
+    ],
+    "pages": [
+      {
+        "id": 0
+      }
+    ]
+  },
+  "metadata": {
+    "id": "[UUID][1]",
+    "version": "2.0"
+  }
+}
+
+=== A file that doesn't exist
+
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] ai-functions ai-parse-document /Volumes/main/default/docs/missing.pdf
+Error: File /Volumes/main/default/docs/missing.pdf does not exist
+
+=== Recorded requests
+
+>>> print_requests.py //ai-functions
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/ai-parse-document",
+  "body": {
+    "content": "/Volumes/main/default/docs/invoice.txt"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/ai-parse-document",
+  "body": {
+    "content": "data:text/plain;base64,UGFpZCBpbiBmdWxsLg==",
+    "options": {
+      "page_range": "1-3",
+      "version": "2.0"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/ai-parse-document",
+  "body": {
+    "content": "/Volumes/main/default/docs/missing.pdf"
+  }
+}

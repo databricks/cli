@@ -1,0 +1,179 @@
+
+>>> [CLI] clean-room-task-runs list-clean-room-task-runs-handler cr
+[
+  {
+    "analysis_details": {
+      "etag": "etag-revenue"
+    },
+    "collaborator_job_run_info": {
+      "collaborator_job_run_id": [RUN_ID_revenue],
+      "collaborator_task_run_id": [TASK_RUN_ID_revenue],
+      "collaborator_workspace_id": [WORKSPACE_ID]
+    },
+    "name": "revenue",
+    "task_run_state": {
+      "life_cycle_state": "TERMINATED",
+      "result_state": "SUCCESS"
+    },
+    "task_type": "NOTEBOOK"
+  },
+  {
+    "analysis_details": {
+      "etag": "etag-churn"
+    },
+    "collaborator_job_run_info": {
+      "collaborator_job_run_id": [RUN_ID_churn],
+      "collaborator_task_run_id": [TASK_RUN_ID_churn],
+      "collaborator_workspace_id": [WORKSPACE_ID]
+    },
+    "name": "churn",
+    "task_run_state": {
+      "life_cycle_state": "TERMINATED",
+      "result_state": "SUCCESS"
+    },
+    "task_type": "NOTEBOOK"
+  }
+]
+
+>>> [CLI] clean-room-task-runs list-clean-room-task-runs-handler cr --name churn
+[
+  {
+    "analysis_details": {
+      "etag": "etag-churn"
+    },
+    "collaborator_job_run_info": {
+      "collaborator_job_run_id": [RUN_ID_churn],
+      "collaborator_task_run_id": [TASK_RUN_ID_churn],
+      "collaborator_workspace_id": [WORKSPACE_ID]
+    },
+    "name": "churn",
+    "task_run_state": {
+      "life_cycle_state": "TERMINATED",
+      "result_state": "SUCCESS"
+    },
+    "task_type": "NOTEBOOK"
+  }
+]
+
+>>> [CLI] clean-room-task-runs list-clean-room-task-runs-handler cr --page-size 1
+[
+  {
+    "analysis_details": {
+      "etag": "etag-revenue"
+    },
+    "collaborator_job_run_info": {
+      "collaborator_job_run_id": [RUN_ID_revenue],
+      "collaborator_task_run_id": [TASK_RUN_ID_revenue],
+      "collaborator_workspace_id": [WORKSPACE_ID]
+    },
+    "name": "revenue",
+    "task_run_state": {
+      "life_cycle_state": "TERMINATED",
+      "result_state": "SUCCESS"
+    },
+    "task_type": "NOTEBOOK"
+  },
+  {
+    "analysis_details": {
+      "etag": "etag-churn"
+    },
+    "collaborator_job_run_info": {
+      "collaborator_job_run_id": [RUN_ID_churn],
+      "collaborator_task_run_id": [TASK_RUN_ID_churn],
+      "collaborator_workspace_id": [WORKSPACE_ID]
+    },
+    "name": "churn",
+    "task_run_state": {
+      "life_cycle_state": "TERMINATED",
+      "result_state": "SUCCESS"
+    },
+    "task_type": "NOTEBOOK"
+  }
+]
+
+>>> [CLI] clean-room-task-runs list-clean-room-task-runs-handler cr --task-type NOTEBOOK
+[
+  {
+    "analysis_details": {
+      "etag": "etag-revenue"
+    },
+    "collaborator_job_run_info": {
+      "collaborator_job_run_id": [RUN_ID_revenue],
+      "collaborator_task_run_id": [TASK_RUN_ID_revenue],
+      "collaborator_workspace_id": [WORKSPACE_ID]
+    },
+    "name": "revenue",
+    "task_run_state": {
+      "life_cycle_state": "TERMINATED",
+      "result_state": "SUCCESS"
+    },
+    "task_type": "NOTEBOOK"
+  },
+  {
+    "analysis_details": {
+      "etag": "etag-churn"
+    },
+    "collaborator_job_run_info": {
+      "collaborator_job_run_id": [RUN_ID_churn],
+      "collaborator_task_run_id": [TASK_RUN_ID_churn],
+      "collaborator_workspace_id": [WORKSPACE_ID]
+    },
+    "name": "churn",
+    "task_run_state": {
+      "life_cycle_state": "TERMINATED",
+      "result_state": "SUCCESS"
+    },
+    "task_type": "NOTEBOOK"
+  }
+]
+
+=== The test server runs no JAR analysis
+
+>>> [CLI] clean-room-task-runs list-clean-room-task-runs-handler cr --task-type JAR
+[
+  
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/task-runs"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/task-runs",
+  "q": {
+    "name": "churn"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/task-runs",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/task-runs",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/task-runs",
+  "q": {
+    "task_type": "NOTEBOOK"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/task-runs",
+  "q": {
+    "task_type": "JAR"
+  }
+}

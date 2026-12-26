@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,13 +15,15 @@ import (
 	"strings"
 	"testing"
 
+	_ "github.com/databricks/cli/acceptance/fixtures"
+	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
 )
 
-// Regression mode runs the acceptance tests this branch changed against other CLI
-// builds, to tell tests that pin new behavior (fail on main) from tests that cover
+// Regression mode runs the acceptance tests this branch changed, in TestAccept and
+// TestInvariant, against other CLI builds, to tell tests that pin new behavior (fail on main) from tests that cover
 // existing behavior (pass everywhere). The tests and the test harness always come from
 // this branch; only the CLI binary and the databricks-bundles wheel under test are swapped
 // (see -clipath, -useversion, -wheelpath).
@@ -64,12 +67,15 @@ const (
 	// catCoverage passes everywhere.
 	catCoverage = "coverage"
 
+	// catSkipped skips on this branch, so the other columns say nothing about it either.
+	catSkipped = "skipped"
+
 	// catFailing fails on this branch.
 	catFailing = "failing"
 )
 
 // regrCategories lists the categories in the order reports show them.
-var regrCategories = []string{catRegression, catUnreleased, catCoverage, catFailing}
+var regrCategories = []string{catRegression, catUnreleased, catCoverage, catSkipped, catFailing}
 
 // testResult is the outcome of one test in a child run, with the log lines it produced.
 type testResult struct {
@@ -104,7 +110,7 @@ var (
 	resultLineRE = regexp.MustCompile(`^\s*--- (PASS|FAIL|SKIP): (\S+) `)
 
 	// The temp dir of a test, e.g. "/tmp/TestAcceptfoo123456"; the random suffix differs on every run.
-	tmpDirRE = regexp.MustCompile(`/TestAccept[^/\s]*`)
+	tmpDirRE = regexp.MustCompile(`/Test(?:Accept|Invariant)[^/\s]*`)
 )
 
 // parseTestOutput parses the output of a test binary run with -test.v into results by test name.
@@ -152,7 +158,7 @@ func leafTests(results map[string]*testResult) []string {
 
 	var leaves []string
 	for name, r := range results {
-		if parents[name] || name == "TestAccept" || name == prerequisitesTest || r.Status == "" {
+		if parents[name] || name == "TestAccept" || name == "TestInvariant" || name == prerequisitesTest || r.Status == "" {
 			continue
 		}
 		leaves = append(leaves, name)
@@ -170,6 +176,9 @@ func isOK(status string) bool {
 func classifyRegression(branch string, refs, refCategories []string) string {
 	if !isOK(branch) {
 		return catFailing
+	}
+	if branch == statusSkip {
+		return catSkipped
 	}
 	for i, status := range refs {
 		if !isOK(status) {
@@ -288,7 +297,7 @@ func renderDetails(b *strings.Builder, test string, columns []regrColumn) {
 	firstWith := map[string]string{}
 	for _, c := range failed {
 		output := strings.TrimSpace(strings.Join(c.Results[test].Output, "\n"))
-		key := tmpDirRE.ReplaceAllString(output, "/TestAccept")
+		key := tmpDirRE.ReplaceAllString(output, "/TestTmpDir")
 		if first, ok := firstWith[key]; ok {
 			fmt.Fprintf(b, "**%s:** same output as %s\n\n", c.Title, first)
 			continue
@@ -307,7 +316,7 @@ func printRegressionSummary(columns []regrColumn, reportPath string) {
 	tests := leafTests(branch.Results)
 
 	fmt.Printf("\nRegression summary (%d tests): %s\n", len(tests), formatCounts(countByCategory(tests, branch, refs)))
-	for _, cat := range []string{catRegression, catFailing} {
+	for _, cat := range []string{catRegression, catSkipped, catFailing} {
 		for _, test := range tests {
 			if categorize(test, branch, refs) == cat {
 				fmt.Printf("  %s: %s\n", cat, test)
@@ -323,25 +332,26 @@ func printRegressionSummary(columns []regrColumn, reportPath string) {
 //
 // Each run is a child process of this test binary, because the harness builds the CLI and
 // starts the servers once per process. The children select the changed tests themselves
-// (selection.EnvVar), so all of them run the same tests.
+// (selection.EnvVar), so all of them run the same tests. They select as TestAccept and
+// TestInvariant do: up to the limit of TestAccept's dirs, and every changed invariant suite.
 func runRegression(t *testing.T) {
-	testDirs, err := selection.FindTestDirs(".")
-	require.NoError(t, err)
-	testDirsSet := make(map[string]bool, len(testDirs))
-	for _, dir := range testDirs {
-		testDirsSet[dir] = true
-	}
-
 	limit, err := selection.ParseLimit(os.Getenv(selection.EnvVar))
 	require.NoError(t, err)
 	if limit == 0 {
 		limit = regrDefaultLimit
 	}
 
-	result, err := selection.FromGit(".", testDirsSet, limit)
+	acceptDirs, err := selection.FindTestDirs(".")
 	require.NoError(t, err)
-	fmt.Println(result.Counts())
-	if len(result.Selected) == 0 {
+	invariantDirs, err := selection.FindInvariantDirs(".")
+	require.NoError(t, err)
+	accept, err := selection.FromGit(".", dirSet(acceptDirs), internal.RegisteredFixtures(), limit)
+	require.NoError(t, err)
+	suites, err := selection.FromGit(".", dirSet(invariantDirs), internal.RegisteredFixtures(), math.MaxInt)
+	require.NoError(t, err)
+	selected := fmt.Sprintf("TestAccept: %s. TestInvariant: %d changed suites.", accept.Counts(), len(suites.Selected))
+	fmt.Println(selected)
+	if len(accept.Selected) == 0 && len(suites.Selected) == 0 {
 		fmt.Println("No acceptance tests were changed on this branch, nothing to compare")
 		return
 	}
@@ -416,16 +426,25 @@ func runRegression(t *testing.T) {
 		})
 	}
 
-	report := renderRegressionReport(result.Counts(), columns)
+	report := renderRegressionReport(selected, columns)
 	require.NoError(t, os.WriteFile(RegrOutput, []byte(report), 0o644))
 	printRegressionSummary(columns, filepath.ToSlash(RegrOutput))
 }
 
-// runAcceptanceChild runs TestAccept in a child process of this test binary and returns what it
-// reports. Failing tests are expected and are not an error, a run without results is.
+func dirSet(dirs []string) map[string]bool {
+	set := make(map[string]bool, len(dirs))
+	for _, dir := range dirs {
+		set[dir] = true
+	}
+	return set
+}
+
+// runAcceptanceChild runs TestAccept and TestInvariant in a child process of this test binary
+// and returns what they report. Failing tests are expected and are not an error, a run without
+// results is.
 func runAcceptanceChild(t *testing.T, limit int, args ...string) map[string]*testResult {
 	args = append([]string{
-		"-test.run=^TestAccept$",
+		"-test.run=^(TestAccept|TestInvariant)$",
 		"-test.v",
 		"-test.count=1",
 		"-test.timeout=" + flag.Lookup("test.timeout").Value.String(),
@@ -480,7 +499,7 @@ func exportTree(src, ref string, paths ...string) error {
 // buildCLIAtRef builds the CLI from the source tree of ref that exportTree put in src, and
 // returns the path of the binary.
 func buildCLIAtRef(src, ref, gofips140 string) (string, error) {
-	cli := filepath.Join(src, "databricks"+exeSuffix)
+	cli := filepath.Join(src, "databricks"+internal.ExeSuffix)
 	// The exported tree has no .git, so VCS stamping would fail.
 	build := exec.Command("go", "build", "-buildvcs=false", "-o", cli, ".")
 	build.Dir = src
@@ -494,10 +513,9 @@ func buildCLIAtRef(src, ref, gofips140 string) (string, error) {
 // buildWheelAtRef builds the databricks-bundles wheel from the source tree of ref that
 // exportTree put in src, and returns the path of the wheel. src must hold python/ and
 // vendoredPyPackagesDir: the wheel is built with the build backend vendored at ref, which is
-// the one its pyproject.toml pins, as buildDatabricksBundlesWheel does for this branch.
+// the one its pyproject.toml pins, as the wheel fixture does for this branch.
 func buildWheelAtRef(src, ref string) (string, error) {
-	// Not next to the sources, and not in the build directory of the harness, where
-	// prepareWheelBuildDirectory keeps a single wheel.
+	// Not next to the sources, and not in the cache directory of the wheel fixture.
 	outDir := filepath.Join(src, "wheel")
 	build := exec.Command("uv", "build", "-q", "--wheel", "--no-index", "--out-dir", outDir)
 	build.Dir = filepath.Join(src, "python")

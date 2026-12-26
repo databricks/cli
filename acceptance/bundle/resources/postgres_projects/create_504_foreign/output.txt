@@ -1,7 +1,7 @@
 
 === Outside the bundle, create a project with the project_id the bundle uses
 
->>> [CLI] postgres create-project test-pg-proj --json {"spec": {"display_name": "Test Postgres Project", "pg_version": 16}}
+>>> [CLI] postgres create-project test-pg-proj --json '{"spec": {"display_name": "Test Postgres Project", "pg_version": 16}}' | jq '{name}'
 {
   "name": "projects/test-pg-proj"
 }
@@ -19,6 +19,7 @@ API error_code: BAD_REQUEST
 API message: A project with this resource name already exists in the workspace.
 
 Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 === The same deploy, but its create request fails with a 504 that the backend did not apply: deploy takes the project
 

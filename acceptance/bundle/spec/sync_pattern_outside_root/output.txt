@@ -1,0 +1,38 @@
+
+>>> withdir bundle [CLI] bundle validate
+Warning: Pattern ../sibling/skip.txt does not match any files
+  at sync.exclude[0]
+  in databricks.yml:8:7
+
+Warning: Pattern ../sibling/*.txt does not match any files
+  at sync.include[0]
+  in databricks.yml:6:7
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 2 warnings
+
+>>> withdir bundle [CLI] bundle validate -o json | jq .sync
+Warning: Pattern ../sibling/skip.txt does not match any files
+  at sync.exclude[0]
+  in databricks.yml:8:7
+
+Warning: Pattern ../sibling/*.txt does not match any files
+  at sync.include[0]
+  in databricks.yml:6:7
+
+{
+  "exclude": [
+    "../sibling/skip.txt"
+  ],
+  "include": [
+    "../sibling/*.txt"
+  ],
+  "paths": [
+    "."
+  ]
+}

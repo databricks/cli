@@ -1,0 +1,138 @@
+
+=== Group login combines resources and scopes
+
+>>> [CLI] auth login --host "[DATABRICKS_URL]" --profile group-a --group-id ' 42 ' --resource https://resource.test/mcp --scopes ai-gateway,identity
+Profile group-a was successfully saved
+
+>>> [CLI] auth login --profile group-a
+Profile group-a was successfully saved
+
+>>> authorization_requests
+{"path":"/oidc/v1/authorize","q":{"assume_group":"42","scope":"offline_access ai-gateway identity","resource":"https://resource.test/mcp","client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":"42","scope":"offline_access ai-gateway identity","resource":"https://resource.test/mcp","client_id":"databricks-cli"}}
+
+=== Separate profiles on one host retain their own principals
+
+>>> [CLI] auth login --host "[DATABRICKS_URL]" --profile user
+Profile user was successfully saved
+
+>>> [CLI] auth login --host "[DATABRICKS_URL]" --profile group-b --group-id 84
+Profile group-b was successfully saved
+
+>>> [CLI] auth token --profile group-a -o text
+oauth-assumed-group:42
+
+>>> [CLI] auth token --profile group-b -o text
+oauth-assumed-group:84
+
+>>> [CLI] auth token --profile user -o text
+oauth-token
+
+>>> authorization_requests
+{"path":"/oidc/v1/authorize","q":{"assume_group":null,"scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":"84","scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+
+=== Refresh preserves the assumed principal
+
+>>> [CLI] auth token --profile group-a --force-refresh -o text
+oauth-assumed-group:42
+
+>>> [CLI] auth token --profile group-b --force-refresh -o text
+oauth-assumed-group:84
+
+>>> print_requests.py --summary //v1/token
+POST /oidc/v1/token
+POST /oidc/v1/token
+
+>>> [CLI] auth token --profile group-a -o text
+oauth-assumed-group:42
+
+=== A rejected nonempty group leaves the saved profile and token usable
+
+>>> musterr [CLI] auth login --profile group-a --group-id denied-group
+Error: authorize: access_denied: Cannot assume group denied-group
+
+>>> cmp home/before.databrickscfg home/.databrickscfg
+
+>>> cmp home/before-token-cache.json home/.databricks/token-cache.json
+
+>>> [CLI] auth token --profile group-a -o text
+oauth-assumed-group:42
+
+>>> print_requests.py --get //v1/authorize //v1/token | jq -c '{method, path, assume_group: .q.assume_group}'
+{"method":"GET","path":"/oidc/v1/authorize","assume_group":"denied-group"}
+
+=== Switch the group in one profile, then clear it
+
+>>> [CLI] auth login --profile group-a --group-id 84
+Profile group-a was successfully saved
+
+>>> [CLI] auth token --profile group-a -o text
+oauth-assumed-group:84
+
+>>> [CLI] auth login --profile group-a --clear-group-id
+Profile group-a was successfully saved
+
+>>> [CLI] auth login --profile group-a
+Profile group-a was successfully saved
+
+>>> [CLI] auth token --profile group-a -o text
+oauth-token
+
+>>> [CLI] auth token --profile group-b -o text
+oauth-assumed-group:84
+
+>>> authorization_requests
+{"path":"/oidc/v1/authorize","q":{"assume_group":"84","scope":"offline_access ai-gateway identity","resource":"https://resource.test/mcp","client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":null,"scope":"offline_access ai-gateway identity","resource":"https://resource.test/mcp","client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":null,"scope":"offline_access ai-gateway identity","resource":"https://resource.test/mcp","client_id":"databricks-cli"}}
+
+=== PAT conversion does not restore a group on browser login
+
+>>> [CLI] auth login --host "[DATABRICKS_URL]" --profile converted --group-id 42
+Profile converted was successfully saved
+
+>>> [CLI] configure --token --host https://workspace.test --profile converted <<< "pat-token"
+
+>>> [CLI] auth describe --profile converted -o json | jq -c '{status, auth_type: .details.auth_type}' | contains.py '"auth_type":"pat"'
+{"status":"success","auth_type":"pat"}
+
+>>> [CLI] auth login --profile converted
+Profile converted was successfully saved
+
+>>> [CLI] auth token --profile converted -o text
+oauth-token
+
+>>> authorization_requests
+{"path":"/oidc/v1/authorize","q":{"assume_group":"42","scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":null,"scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+
+=== PAT conversion also permits device code login without clearing a group
+
+>>> [CLI] auth login --profile converted --group-id 42
+Profile converted was successfully saved
+
+>>> [CLI] configure --token --host https://workspace.test --profile converted <<< "pat-token"
+
+>>> [CLI] auth describe --profile converted -o json | jq -c '{status, auth_type: .details.auth_type}' | contains.py '"auth_type":"pat"'
+{"status":"success","auth_type":"pat"}
+
+>>> [CLI] auth login --profile converted --use-device-code
+Using a browser on another device, visit:
+[DATABRICKS_URL]/device/verification
+
+And enter the code:
+WDJB-0001
+
+Once finished, complete the login by running the same command with
+--user-code WDJB-0001 and --confirmation-code set to the confirmation code
+provided in your browser.
+
+>>> [CLI] auth login --profile converted --use-device-code --user-code WDJB-0001 --confirmation-code FTFA-QQKY
+Profile converted was successfully saved
+
+>>> [CLI] auth token --profile converted -o text
+oauth-token
+
+>>> authorization_requests
+{"path":"/oidc/v1/authorize","q":{"assume_group":"42","scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}

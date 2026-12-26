@@ -93,7 +93,7 @@ func RewriteAuthError(ctx context.Context, host, accountId, profile string, err 
 // of the classic SDK and of the modular one (github.com/databricks/sdk-go).
 // For non-API errors or other status codes, the original error is returned unchanged.
 func EnrichAuthError(ctx context.Context, cfg *config.Config, err error) error {
-	statusCode := apiErrorStatusCode(err)
+	statusCode := APIErrorStatusCode(err)
 	if statusCode != http.StatusUnauthorized && statusCode != http.StatusForbidden {
 		return err
 	}
@@ -130,9 +130,9 @@ func EnrichAuthError(ctx context.Context, cfg *config.Config, err error) error {
 	return fmt.Errorf("%w\n%s", err, b.String())
 }
 
-// apiErrorStatusCode returns the HTTP status code of the API error that err is or wraps, of
+// APIErrorStatusCode returns the HTTP status code of the API error that err is or wraps, of
 // either SDK, or -1 when err has none.
-func apiErrorStatusCode(err error) int {
+func APIErrorStatusCode(err error) int {
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
 		return apiErr.StatusCode
 	}

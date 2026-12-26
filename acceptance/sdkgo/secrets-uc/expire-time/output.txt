@@ -1,0 +1,131 @@
+
+=== create with an expire time in UTC
+
+>>> [CLI] secrets-uc create-secret utc main default value --expire-time 3030-01-02T03:04:05Z
+{
+  "catalog_name": "main",
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "effective_value": "value",
+  "expire_time": "3030-01-02T03:04:05Z",
+  "full_name": "main.default.utc",
+  "metastore_id": "[UUID]",
+  "name": "utc",
+  "owner": "[USERNAME]",
+  "schema_name": "default",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]",
+  "value": "value"
+}
+
+=== create with an expire time with an offset, which is sent in UTC
+
+>>> [CLI] secrets-uc create-secret offset main default value --expire-time 3030-01-02T03:04:05.25+05:45
+{
+  "catalog_name": "main",
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "effective_value": "value",
+  "expire_time": "3030-01-01T21:19:05.250Z",
+  "full_name": "main.default.offset",
+  "metastore_id": "[UUID]",
+  "name": "offset",
+  "owner": "[USERNAME]",
+  "schema_name": "default",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]",
+  "value": "value"
+}
+
+=== create with expire times whose fractional seconds are sent with 0, 3, 6 or 9 digits
+
+>>> [CLI] secrets-uc create-secret seven-digits main default value --expire-time 3030-01-02T03:04:05.1234567Z
+{
+  "catalog_name": "main",
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "effective_value": "value",
+  "expire_time": "3030-01-02T03:04:05.123456700Z",
+  "full_name": "main.default.seven-digits",
+  "metastore_id": "[UUID]",
+  "name": "seven-digits",
+  "owner": "[USERNAME]",
+  "schema_name": "default",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]",
+  "value": "value"
+}
+
+>>> [CLI] secrets-uc create-secret zero-fraction main default value --expire-time 3030-01-02T03:04:05.0Z
+{
+  "catalog_name": "main",
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "effective_value": "value",
+  "expire_time": "3030-01-02T03:04:05Z",
+  "full_name": "main.default.zero-fraction",
+  "metastore_id": "[UUID]",
+  "name": "zero-fraction",
+  "owner": "[USERNAME]",
+  "schema_name": "default",
+  "update_time": "[TIMESTAMP]",
+  "updated_by": "[USERNAME]",
+  "value": "value"
+}
+
+=== create with an expire time that isn't a timestamp
+
+>>> musterr [CLI] secrets-uc create-secret date main default value --expire-time 3030-01-02
+Error: invalid EXPIRE_TIME: 3030-01-02
+
+=== Recorded requests
+
+>>> print_requests.py //unity-catalog/secrets
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/secrets",
+  "body": {
+    "catalog_name": "main",
+    "expire_time": "3030-01-02T03:04:05Z",
+    "name": "utc",
+    "schema_name": "default",
+    "value": "value"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/secrets",
+  "body": {
+    "catalog_name": "main",
+    "expire_time": "3030-01-01T21:19:05.250Z",
+    "name": "offset",
+    "schema_name": "default",
+    "value": "value"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/secrets",
+  "body": {
+    "catalog_name": "main",
+    "expire_time": "3030-01-02T03:04:05.123456700Z",
+    "name": "seven-digits",
+    "schema_name": "default",
+    "value": "value"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/secrets",
+  "body": {
+    "catalog_name": "main",
+    "expire_time": "3030-01-02T03:04:05Z",
+    "name": "zero-fraction",
+    "schema_name": "default",
+    "value": "value"
+  }
+}

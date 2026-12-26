@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.resources.jobs | map_values(.permissions)'
 Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
 If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
 

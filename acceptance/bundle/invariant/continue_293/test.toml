@@ -1,3 +1,7 @@
+Fixtures.cli_293 = true
+# Fault mode: a fault on a request of a pinned released CLI fails the test whatever this CLI does.
+FaultInjection = false
+
 # The seed deploy runs an old CLI unaware of DMS, so resources aren't recorded.
 # Reading state from the service finds nothing; adopting pre-DMS resources is a separate story.
 EnvMatrix.DMS = [""]
@@ -20,6 +24,10 @@ EnvMatrixExclude.no_genie_space = ["INPUT_CONFIG=genie_space.yml.tmpl"]
 # genie_agents resource is not supported on v0.293.0
 EnvMatrixExclude.no_genie_agent = ["INPUT_CONFIG=genie_agent.yml.tmpl"]
 
+# zero_ops_agents resource is not supported on v0.293.0
+EnvMatrixExclude.no_zero_ops_agent = ["INPUT_CONFIG=zero_ops_agent.yml.tmpl"]
+EnvMatrixExclude.no_zero_ops_agent_notifications = ["INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl"]
+
 # instance_pools resource is not supported on v0.293.0
 EnvMatrixExclude.no_instance_pool = ["INPUT_CONFIG=instance_pool.yml.tmpl"]
 
@@ -39,15 +47,18 @@ EnvMatrixExclude.no_pipeline_config_dots = ["INPUT_CONFIG=pipeline_config_dots.y
 # resolve ${resources.volumes.*.volume_path}. Covered by no_drift on direct.
 EnvMatrixExclude.no_volume_path_job_ref = ["INPUT_CONFIG=volume_path_job_ref.yml.tmpl"]
 
-# The 1000-task scale case is covered by no_drift. Running it here adds ~1.5 min
-# per variant (two full deploys at 1000 tasks) without incremental coverage.
-EnvMatrixExclude.no_pydabs_1000_tasks = ["INPUT_CONFIG=job_pydabs_1000_tasks.yml.tmpl"]
-
 # secret resource is not supported on v0.293.0
 EnvMatrixExclude.no_secret = ["INPUT_CONFIG=secret.yml.tmpl"]
 
 # postgres_data_apis resource is not supported on v0.293.0
 EnvMatrixExclude.no_postgres_data_api = ["INPUT_CONFIG=postgres_data_api.yml.tmpl"]
+
+# materialization_sets, mcp_services, model_provider_services and postgres_snapshot_schedules
+# resources are not supported on v0.293.0
+EnvMatrixExclude.no_materialization_set = ["INPUT_CONFIG=materialization_set.yml.tmpl"]
+EnvMatrixExclude.no_mcp_service = ["INPUT_CONFIG=mcp_service.yml.tmpl"]
+EnvMatrixExclude.no_model_provider_service = ["INPUT_CONFIG=model_provider_service.yml.tmpl"]
+EnvMatrixExclude.no_postgres_snapshot_schedule = ["INPUT_CONFIG=postgres_snapshot_schedule.yml.tmpl"]
 
 # $${...} escaping is not supported on v0.293.0: the seed deploy fails with
 # 'invalid dependency "${batch_id}", no such node ""' (issue #6480).

@@ -26,7 +26,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === editing one matched file re-fires
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
 {
   "lifecycle.triggers_state.on_file_change['migrations/*']": {
     "action": "recreate",
@@ -48,7 +48,7 @@ Output from job_runs.my_run: id=[MY_RUN_ID_2]: Run URL: [DATABRICKS_URL]/jobs/[M
 Output from job_runs.my_run: id=[MY_RUN_ID_2]: SUCCESS
 Recreated job_runs.my_run
 Files: 2 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py --keep //jobs/runs/delete
 
@@ -64,7 +64,7 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 
 === editing a file in a subdirectory re-fires
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
 {
   "lifecycle.triggers_state.on_file_change['mysubdir/*.txt']": {
     "action": "recreate",
@@ -82,7 +82,7 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 
 === a new matching file re-fires
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
 {
   "lifecycle.triggers_state.on_file_change['migrations/*']": {
     "action": "recreate",
@@ -100,7 +100,7 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 
 === removing a matched file re-fires
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
 {
   "lifecycle.triggers_state.on_file_change['migrations/*']": {
     "action": "recreate",
@@ -118,7 +118,7 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 
 === editing a file below the glob does not re-fire
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
 {
   "result_state": {
     "action": "skip",

@@ -9,14 +9,17 @@ import (
 	"sync"
 )
 
-// baseVarDef matches a path segment of a ${...} reference. It is the grammar of
-// dynvar.BaseVarDef, which structpath cannot import; TestPureReferenceMatchesDynvar
-// keeps them in agreement.
-const baseVarDef = `_*\p{L}+([-_]*[\p{L}\p{N}]+)*`
+// rootVarDef and baseVarDef match the first and the later path segments of a ${...}
+// reference. They are the grammar of dynvar, which structpath cannot import;
+// TestPureReferenceMatchesDynvar keeps them in agreement.
+const (
+	rootVarDef = `_*\p{L}+([-_]*[\p{L}\p{N}]+)*`
+	baseVarDef = `_*[\p{L}\p{N}]+([-_]*[\p{L}\p{N}]+)*`
+)
 
 // pureReference matches a string that is a single ${...} reference.
 var pureReference = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^\$\{(` + baseVarDef + `(\.` + baseVarDef + `(\[[0-9]+\])*)*(\[[0-9]+\])*)\}$`)
+	return regexp.MustCompile(`^\$\{(` + rootVarDef + `(\.` + baseVarDef + `(\[[0-9]+\])*)*(\[[0-9]+\])*)\}$`)
 })
 
 const (
@@ -712,6 +715,13 @@ func isValidField(s string) bool {
 		}
 	}
 	return len(s) > 0
+}
+
+// IsPureReference reports whether s is a single ${...} reference. Unlike
+// [PureReferenceToPath] it doesn't parse the path, so it also accepts a reference
+// whose index doesn't fit an int, as dynvar.IsPureVariableReference does.
+func IsPureReference(s string) bool {
+	return pureReference().MatchString(s)
 }
 
 // PureReferenceToPath returns a PathNode if s is a pure variable reference, otherwise false.

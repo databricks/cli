@@ -1,0 +1,8 @@
+# The OIDC claims that the policies of these cases accept.
+OIDC_POLICY='{"oidc_policy": {"issuer": "https://idp.example.test", "subject_claim": "sub", "subject": "client-1", "audiences": ["delta-sharing"]}}'
+
+# Creates the OIDC_FEDERATION recipient named oidc and a policy of it named $1.
+setup_federation_policy() {
+  $CLI recipients create oidc OIDC_FEDERATION > LOG.recipient
+  $CLI recipient-federation-policies create oidc --name $1 --json "$OIDC_POLICY" > LOG.policy
+}

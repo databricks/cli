@@ -205,6 +205,7 @@ def run_ssh_server():
         raise RuntimeError("Version is required. Please provide it using the 'version' widget.")
 
     shutdown_delay = dbutils.widgets.get("shutdownDelay")
+    server_timeout = dbutils.widgets.get("serverTimeout")
     max_clients = dbutils.widgets.get("maxClients")
     session_id = dbutils.widgets.get("sessionId")
     if not session_id:
@@ -215,6 +216,8 @@ def run_ssh_server():
     base_environment = dbutils.widgets.get("baseEnvironment")
     environment_version = dbutils.widgets.get("environmentVersion")
     accelerator = dbutils.widgets.get("accelerator")
+    accelerator_pool_id = dbutils.widgets.get("acceleratorPoolId")
+    job_run_id = dbutils.widgets.get("jobRunId")
 
     # Mark this process's WSFS command origin so workspace-file activity from the
     # remote SSH session is attributable
@@ -261,6 +264,11 @@ def run_ssh_server():
         "--log-file=stdout",
     ]
 
+    # Recorded in the server's metadata.json so reconnects can say the running server keeps its
+    # own lifetime. The Jobs run timeout enforces it.
+    if server_timeout:
+        server_args.append(f"--server-timeout={server_timeout}")
+
     # Recorded in the server's metadata.json so reconnects can match the usage policy.
     if usage_policy_id:
         server_args.append(f"--usage-policy-id={usage_policy_id}")
@@ -272,6 +280,10 @@ def run_ssh_server():
         server_args.append(f"--environment-version={environment_version}")
     if accelerator:
         server_args.append(f"--accelerator={accelerator}")
+    if accelerator_pool_id:
+        server_args.append(f"--accelerator-pool-id={accelerator_pool_id}")
+    if job_run_id:
+        server_args.append(f"--job-run-id={job_run_id}")
 
     # The server uses this to defer idle shutdown while detached work is running.
     if keep_detached_processes:
@@ -334,6 +346,7 @@ if __name__ == "__main__":
     dbutils.widgets.text("authorizedKeySecretName", "")
     dbutils.widgets.text("maxClients", "10")
     dbutils.widgets.text("shutdownDelay", "10m")
+    dbutils.widgets.text("serverTimeout", "")
     dbutils.widgets.text("sessionId", "")
     dbutils.widgets.text("serverless", "false")
     dbutils.widgets.text("usagePolicyId", "")
@@ -341,6 +354,8 @@ if __name__ == "__main__":
     dbutils.widgets.text("baseEnvironment", "")
     dbutils.widgets.text("environmentVersion", "")
     dbutils.widgets.text("accelerator", "")
+    dbutils.widgets.text("acceleratorPoolId", "")
+    dbutils.widgets.text("jobRunId", "")
 
     cleanup()
     setup_subreaper()

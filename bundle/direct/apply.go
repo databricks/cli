@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
@@ -23,7 +24,7 @@ func (d *DeploymentUnit) withResourceKey(ctx context.Context) context.Context {
 	return dresources.WithResourceKey(ctx, strings.TrimPrefix(d.ResourceKey, "resources."))
 }
 
-func (d *DeploymentUnit) Destroy(ctx context.Context, db *dstate.DeploymentState) error {
+func (d *DeploymentUnit) Destroy(ctx context.Context, db *dstate.DeploymentState, entry *deployplan.PlanEntry) error {
 	ctx = log.WithPrefix(ctx, "destroying "+d.ResourceKey)
 	ctx = d.withResourceKey(ctx)
 	id := db.GetResourceID(d.ResourceKey)
@@ -32,7 +33,7 @@ func (d *DeploymentUnit) Destroy(ctx context.Context, db *dstate.DeploymentState
 		return nil
 	}
 
-	return d.Delete(ctx, db, id)
+	return d.Delete(ctx, db, id, entry)
 }
 
 func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState, newState any, actionType deployplan.ActionType, planEntry *deployplan.PlanEntry) error {
@@ -43,29 +44,27 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 	}
 
 	oldID := db.GetResourceID(d.ResourceKey)
+	if planEntry.ID != "" {
+		// The plan found the resource through adoption or at its renamed ID.
+		oldID = planEntry.ID
+	}
 	if oldID == "" {
 		return errors.New("state entry not found")
 	}
-	if planEntry.ID != "" {
-		// The plan found the resource at the ID its config gives it: a rename moved it.
-		oldID = planEntry.ID
-	}
-
 	switch actionType {
 	case deployplan.Recreate:
 		return d.Recreate(ctx, db, oldID, newState)
 	case deployplan.Update:
-		if planEntry.StateOnly {
-			return d.RecordState(ctx, db, oldID, newState, planEntry)
-		}
-		return d.Update(ctx, db, oldID, newState, planEntry)
-	case deployplan.UpdateWithID:
-		if planEntry.StateOnly {
+		switch {
+		case planEntry.ChangesID && planEntry.StateOnly:
 			return d.Rekey(ctx, db, oldID, newState, planEntry)
+		case planEntry.ChangesID:
+			return d.UpdateWithID(ctx, db, oldID, newState, planEntry)
+		case planEntry.StateOnly:
+			return d.RecordState(ctx, db, oldID, newState, planEntry)
+		default:
+			return d.Update(ctx, db, oldID, newState, planEntry)
 		}
-		return d.UpdateWithID(ctx, db, oldID, newState, planEntry)
-	case deployplan.Resize:
-		return d.Resize(ctx, db, oldID, newState, planEntry)
 	default:
 		return fmt.Errorf("internal error: unexpected actionType: %#v", actionType)
 	}
@@ -78,13 +77,15 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper
 	_, err := retry.With(ctx, dresources.IsRetrySafe, func(context.Context) (struct{}, error) {
 		var e error
-		newID, remoteState, e = d.Adapter.DoCreate(ctx, newState)
+		// Tracked per attempt, so that DoCreate's create recovery knows of the attempts the SDK
+		// repeated on its own (see httptransport.WriteMayHaveApplied).
+		newID, remoteState, e = d.Adapter.DoCreate(httptransport.WithWriteTracking(ctx), newState)
 		return struct{}{}, e
 	})
 	err = dresources.UnwrapRetrySafe(err)
 	if err != nil {
 		// No need to prefix error, there is no ambiguity (only one operation - DoCreate) and no additional context (like id)
-		return err
+		return d.savePartialState(ctx, db, "", err, nil)
 	}
 	// An empty id would be saved as-is, and the next plan would treat the resource as missing and create it again.
 	if newID == "" {
@@ -150,14 +151,24 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	// MANAGED_BY_PARENT is still disregarded — the subsequent Create with
 	// replace_existing=true will reconfigure the parent-managed resource in
 	// place, matching the Terraform provider's recreate behavior.
-	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
-		return struct{}{}, d.Adapter.DoDelete(ctx, oldID, oldState)
+	// See Update for the context.
+	deleteAttempts := 0
+	err = retry.Delete(ctx, apierr.IsMissing, func(context.Context) error {
+		deleteAttempts++
+		return d.Adapter.DoDelete(retry.WithWritesRetried(ctx), oldID, oldState)
 	})
-	if err != nil && !apierr.IsMissing(err) && !isManagedByParent(err) {
+	// Neither an adapter without DoDelete nor a first-attempt typed-missing result
+	// establishes a deletion.
+	deleted := d.Adapter.HasDoDelete() && err == nil
+	managedByParent := isManagedByParent(err)
+	if err != nil && !apierr.IsMissing(err) && !managedByParent {
 		if !d.deleteConfirmedGone(ctx, oldID) {
 			return fmt.Errorf("deleting old id=%s: %w", oldID, err)
 		}
 		logDeletedDespiteError(ctx, d.ResourceKey, oldID, err)
+		// After accepted teardown, multiple engine-visible attempts permit counting
+		// a delete, not proving causation. SDK-internal retries can be undercounted.
+		deleted = deleteAttempts > 1
 	}
 
 	// Drop the state entry so a subsequent failure of Create or WaitAfterDelete
@@ -181,6 +192,7 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	if err != nil && !apierr.IsMissing(err) {
 		return fmt.Errorf("waiting after deleting id=%s: %w", oldID, err)
 	}
+	d.recreateDeleted = deleted
 
 	return d.Create(ctx, db, newState)
 }
@@ -190,10 +202,22 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		return fmt.Errorf("internal error: DoUpdate not implemented for resource %s", d.ResourceKey)
 	}
 
-	remoteState, err := retry.With(ctx, retry.IsTransient, func(context.Context) (any, error) {
-		return d.Adapter.DoUpdate(ctx, id, newState, planEntry)
+	// With repeats the update, so the transport leaves its writes to With; its reads, such as
+	// polling the operation it starts, keep the transport's retries. After a cut-off response the
+	// backend applied the update, and some updates (an app deployment, a cluster start, a volume
+	// rename) are not safe to apply twice, so only an update its resource marks retrySafe is
+	// repeated then. DoUpdate also gets the resolved RESOURCE_MAX_WAIT, so a resource that waits
+	// before its update can bound that wait by it.
+	updateCtx := dresources.WithResourceMaxWait(ctx, d.MaxWait)
+	remoteState, err := retry.With(updateCtx, isTransientNotPartial, func(context.Context) (any, error) {
+		return d.Adapter.DoUpdate(retry.WithWritesRetried(updateCtx), id, newState, planEntry)
 	})
 	if err != nil {
+		err = d.savePartialState(ctx, db, id, err, planEntry.RemoteState)
+		if _, partial := errors.AsType[*dresources.PartialStateError](err); partial {
+			// Reported as "updated <resource>, but ..." (see applyError), so not as a failed update.
+			return err
+		}
 		return fmt.Errorf("updating id=%s: %w", id, err)
 	}
 
@@ -223,7 +247,7 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 	}
 
 	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-		return d.Adapter.WaitAfterUpdate(ctx, id, newState)
+		return d.Adapter.WaitAfterUpdate(ctx, id, newState, planEntry)
 	})
 	if err != nil {
 		return fmt.Errorf("waiting after updating id=%s: %w", id, err)
@@ -246,9 +270,10 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 
 	var newID string
 	var remoteState any
-	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
+	// See Update for the context.
+	_, err = retry.With(ctx, isTransientOrRetrySafe, func(context.Context) (struct{}, error) {
 		var e error
-		newID, remoteState, e = d.Adapter.DoUpdateWithID(ctx, oldID, newState, planEntry)
+		newID, remoteState, e = d.Adapter.DoUpdateWithID(retry.WithWritesRetried(ctx), oldID, newState, planEntry)
 		return struct{}{}, e
 	})
 	if err != nil {
@@ -276,7 +301,7 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 	}
 
 	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-		return d.Adapter.WaitAfterUpdate(ctx, newID, newState)
+		return d.Adapter.WaitAfterUpdate(ctx, newID, newState, planEntry)
 	})
 	if err != nil {
 		return fmt.Errorf("waiting after updating id=%s: %w", newID, err)
@@ -364,18 +389,48 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 	return nil
 }
 
-// RecordState saves the state at its ID without a backend call. A state-only update does this to
-// record the internal ID the state lacks or holds stale (see staleInternalID), from the plan's remote
-// state.
+// RecordState saves the resource's state at its ID without a backend call, for a state-only update
+// (see PlanEntry.StateOnly). Two cases, which differ in what they keep:
+//   - An adoption of a resource that already matches the config, or a saved state that lacks an
+//     internal ID or holds a stale one (see staleInternalID). newState, the config-derived state,
+//     is saved and the ID is recorded from the remote state.
+//   - Only the recorded depends_on edges changed. The saved state is kept, since it can hold fields
+//     the config does not, such as a dashboard's etag, and only the edges are saved. A planned
+//     action the deploy lowered to a skip once delayed references resolved is saved this way too.
 func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentState, id string, newState any, planEntry *deployplan.PlanEntry) error {
-	err := d.saveState(ctx, db, id, newState, d.DependsOn, planEntry.RemoteState)
+	persisted, err := d.loadPersistedState(db)
+	if err != nil {
+		return err
+	}
+
+	state := persisted
+	stale := false
+	if d.Adapter.HasInternalID() && planEntry.RemoteState != nil {
+		remote, err := d.Adapter.RemapState(planEntry.RemoteState)
+		if err != nil {
+			return fmt.Errorf("remapping remote state id=%s: %w", id, err)
+		}
+		stale, err = staleInternalID(d.Adapter, persisted, remote)
+		if err != nil {
+			return fmt.Errorf("checking internal id id=%s: %w", id, err)
+		}
+	}
+	// An edge-only update must keep the saved ID used to find moved resources.
+	var planRemote any
+	// An adoption has no owned state to keep, only at most a pending observation.
+	if stale || planEntry.Import {
+		state = newState
+		planRemote = planEntry.RemoteState
+	}
+
+	err = d.saveState(ctx, db, id, state, d.DependsOn, planRemote)
 	if err != nil {
 		return fmt.Errorf("saving state id=%s: %w", id, err)
 	}
 	return nil
 }
 
-func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState, oldID string) error {
+func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState, oldID string, entry *deployplan.PlanEntry) error {
 	oldState, err := d.loadPersistedState(db)
 	if err != nil {
 		return err
@@ -383,21 +438,31 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 
 	// A failed attempt may have deleted the resource. The retry then usually gets a NotFound,
 	// otherwise the read in deleteConfirmedGone settles it.
-	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
-		return struct{}{}, d.Adapter.DoDelete(ctx, oldID, oldState)
+	// See Update for the context.
+	deleteAttempts := 0
+	err = retry.Delete(ctx, apierr.IsMissing, func(context.Context) error {
+		deleteAttempts++
+		return d.Adapter.DoDelete(retry.WithWritesRetried(ctx), oldID, oldState)
 	})
+	deleted := d.Adapter.HasDoDelete() && err == nil
+	waitAfterDelete := deleted
+	deleteErr := err
+	// A parent-managed resource may remain if its parent is kept or fails to delete.
+	unbound := isManagedByParent(err)
 	if err != nil && !apierr.IsMissing(err) && !isManagedByParent(err) {
 		// Rather than failing delete and requiring user to unbind, we perform unbind automatically there.
 		// Some services, e.g. jobs, return 403 for missing resources if caller did not have permissions to it when job existed.
 		// In those cases 403 hides 404. In other cases, user not having permissions to resource but having in the bundle might
 		// mean configuration error that user is trying to fix by removing resource from their bundle.
 		if errors.Is(err, apierr.ErrPermissionDenied) {
-			log.Warnf(ctx, "Ignoring permission error when deleting %s id=%s: %s", d.ResourceKey, oldID, err)
+			unbound = true
 		} else if d.deleteConfirmedGone(ctx, oldID) {
 			logDeletedDespiteError(ctx, d.ResourceKey, oldID, err)
+			deleted = deleteAttempts > 1
+			waitAfterDelete = true
 		} else {
 			err = fmt.Errorf("deleting id=%s: %w", oldID, err)
-			db.RecordFailure(d.ResourceKey, oldID, err)
+			db.RecordFailure(d.ResourceKey, oldID, nil, err)
 			return err
 		}
 	}
@@ -406,12 +471,22 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 	if err != nil {
 		return fmt.Errorf("deleting state id=%s: %w", oldID, err)
 	}
+	entry.Unbound = unbound
+	if unbound {
+		entry.UnboundByParent = isManagedByParent(deleteErr)
+		if errors.Is(deleteErr, apierr.ErrPermissionDenied) {
+			log.Warnf(ctx, "%s (id=%s); delete permission denied, remote deletion not confirmed: %s", deployplan.RemovedFromStateLine(d.ResourceKey), oldID, deleteErr)
+		}
+		return nil
+	}
+	if !waitAfterDelete {
+		return nil
+	}
 
-	// Wait for asynchronous teardown after dropping state. Mirrors Recreate so
-	// the contract is the same regardless of whether the user triggered
-	// `bundle destroy` or a recreate.
-	// The two diverge once MaxWait is set: this wait is capped, Recreate's is not,
-	// because only Recreate needs the name released for the create that follows.
+	// Successful deletes and accepted non-missing-error recovery can need teardown waiting,
+	// even when a rejected first attempt cannot be counted. First missing and known unbinding
+	// skip the wait. Unlike Recreate's general wait, this one is capped: only Recreate needs
+	// the name released for the create that follows.
 	_, err = waitCapped(ctx, d.MaxWait, "deletion of "+d.ResourceKey, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, d.Adapter.WaitAfterDelete(ctx, oldID)
 	})
@@ -419,6 +494,7 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 	if err != nil && !apierr.IsMissing(err) {
 		return fmt.Errorf("waiting after deleting id=%s: %w", oldID, err)
 	}
+	entry.Deleted = deleted
 
 	return nil
 }
@@ -452,22 +528,6 @@ func (d *DeploymentUnit) deleteConfirmedGone(ctx context.Context, id string) boo
 	return d.Adapter.IsGone(remote)
 }
 
-func (d *DeploymentUnit) Resize(ctx context.Context, db *dstate.DeploymentState, id string, newState any, entry *deployplan.PlanEntry) error {
-	_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
-		return struct{}{}, d.Adapter.DoResize(ctx, id, newState, entry)
-	})
-	if err != nil {
-		return fmt.Errorf("resizing id=%s: %w", id, err)
-	}
-
-	err = d.saveState(ctx, db, id, newState, d.DependsOn, entry.RemoteState)
-	if err != nil {
-		return fmt.Errorf("saving state id=%s: %w", id, err)
-	}
-
-	return nil
-}
-
 // saveState compacts the state (replacing fields declared in hashed_fields
 // with content hashes, see dresources.CompactState) before persisting it. Fields already
 // smaller than a hash placeholder are persisted as is. Sensitive fields are replaced by a
@@ -485,14 +545,104 @@ func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentSta
 	if err != nil {
 		return fmt.Errorf("recording internal id: %w", err)
 	}
-	compacted, err := dresources.CompactState(d.Adapter.ResourceConfig(), state)
+	compacted, err := d.stateForRecording(state)
 	if err != nil {
-		return fmt.Errorf("compacting state: %w", err)
-	}
-	if err := zeroSensitiveFields(d.Adapter, compacted); err != nil {
-		return fmt.Errorf("redacting state: %w", err)
+		return err
 	}
 	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn)
+}
+
+func (d *DeploymentUnit) stateForRecording(state any) (any, error) {
+	compacted, err := dresources.CompactState(d.Adapter.ResourceConfig(), state)
+	if err != nil {
+		return nil, fmt.Errorf("compacting state: %w", err)
+	}
+	if err := zeroSensitiveFields(d.Adapter, compacted); err != nil {
+		return nil, fmt.Errorf("redacting state: %w", err)
+	}
+	return compacted, nil
+}
+
+// recordFailure records the failed apply in deployment history. For an adoption
+// without owned state, use the plan's pre-update remote snapshot, never desired
+// state. If preparing the snapshot fails, record only the failure status and cause.
+// A failed adoption remains pending: observing assignments does not take ownership of them.
+func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deployplan.PlanEntry, cause error) error {
+	var adoptedState *dstate.ResourceEntry
+	defer func() {
+		// Empty for a create that never got an ID, and for a recreate whose delete step already dropped it.
+		resourceID := db.GetResourceID(d.ResourceKey)
+		db.RecordFailure(d.ResourceKey, resourceID, adoptedState, cause)
+	}()
+	if entry.Import && db.RecordsHistory() {
+		state, err := d.Adapter.RemapState(entry.RemoteState)
+		if err != nil {
+			return err
+		}
+		state, err = d.stateForRecording(state)
+		if err != nil {
+			return err
+		}
+		raw, err := json.Marshal(state)
+		if err != nil {
+			return err
+		}
+		adoptedState = &dstate.ResourceEntry{
+			ID:              entry.ID,
+			State:           raw,
+			DependsOn:       entry.DependsOn,
+			AdoptionPending: true,
+		}
+	}
+	return nil
+}
+
+// isTransientNotPartial is isTransientOrRetrySafe, except for an update that was partly applied:
+// its partial state is recorded instead, since a repeated attempt that fails earlier would lose it.
+func isTransientNotPartial(ctx context.Context, err error) bool {
+	if _, ok := errors.AsType[*dresources.PartialStateError](err); ok {
+		return false
+	}
+	return isTransientOrRetrySafe(ctx, err)
+}
+
+// isTransientOrRetrySafe is retry.IsTransient for an update, which also repeats an update its
+// resource marked retrySafe after a cut-off response.
+func isTransientOrRetrySafe(ctx context.Context, err error) bool {
+	return retry.IsTransient(ctx, err) || dresources.IsRetrySafe(ctx, err)
+}
+
+// savePartialState records the state that a failed DoCreate or DoUpdate reports with
+// PartialStateError, so the next plan applies only what the call left undone. id is the resource's
+// id for an update and empty for a create, which takes it from the error. It returns err, and also
+// any error from saving the state.
+func (d *DeploymentUnit) savePartialState(ctx context.Context, db *dstate.DeploymentState, id string, err error, planRemote any) error {
+	partial, checkErr := d.Adapter.AsPartialState(err)
+	if checkErr != nil {
+		return fmt.Errorf("%w (%w)", err, checkErr)
+	}
+	if partial == nil {
+		return err
+	}
+	state := partial.State
+	if id == "" {
+		id = partial.ID
+		if id == "" {
+			return fmt.Errorf("%w (create returned an empty resource id)", err)
+		}
+		// A partial create skips WaitAfterCreate, so leave out what only it makes true.
+		var stateErr error
+		state, stateErr = d.Adapter.StateBeforeWait(state)
+		if stateErr != nil {
+			return fmt.Errorf("%w (%w)", err, stateErr)
+		}
+	}
+	log.Infof(ctx, "Saving the partial state of %s id=%#v", d.ResourceKey, id)
+	saveErr := d.saveState(ctx, db, id, state, d.DependsOn, planRemote)
+	if saveErr != nil {
+		return fmt.Errorf("%w (saving the partial state of id=%s also failed: %w)", err, id, saveErr)
+	}
+	return err
 }
 
 func parseState(destType reflect.Type, raw json.RawMessage) (any, error) {

@@ -1,0 +1,45 @@
+
+>>> [CLI] bundle validate -o json | jq '{
+  jobs: .resources.jobs.my_job.permissions,
+  pipelines: .resources.pipelines.my_pipeline.permissions,
+  experiments: .resources.experiments.my_experiment.permissions,
+  dashboards: .resources.dashboards.my_dashboard.permissions,
+  cluster_policies: .resources.cluster_policies.my_policy.permissions
+}'
+Recommendation: permissions section should explicitly include the current deployment identity '[USERNAME]' or one of its groups
+If it is not included, CAN_MANAGE permissions are only applied if the present identity is used to deploy.
+
+Consider using a adding a top-level permissions section such as the following:
+
+  permissions:
+    - user_name: [USERNAME]
+      level: CAN_MANAGE
+
+See https://docs.databricks.com/dev-tools/bundles/permissions.html to learn more about permission configuration.
+  in databricks.yml:5:3
+
+{
+  "jobs": [
+    {
+      "group_name": "my-group",
+      "level": "CAN_MANAGE_RUN"
+    },
+    {
+      "level": "IS_OWNER",
+      "user_name": "[USERNAME]"
+    }
+  ],
+  "pipelines": [
+    {
+      "group_name": "my-group",
+      "level": "CAN_RUN"
+    },
+    {
+      "level": "IS_OWNER",
+      "user_name": "[USERNAME]"
+    }
+  ],
+  "experiments": null,
+  "dashboards": null,
+  "cluster_policies": null
+}

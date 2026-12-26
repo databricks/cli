@@ -1,5 +1,16 @@
+# The case is about the request and the error, so the lines that the CLI root and the SDK
+# log around them with --debug go to the test log. The host-metadata cache key hashes the
+# test server's URL.
+SuppressLines.debug_cli_lifecycle = '^HH:MM:SS Info: (start|failed execution) '
+SuppressLines.debug_local_cache = '^HH:MM:SS Debug: \[Local Cache\] '
+SuppressLines.debug_resolved_config = '^HH:MM:SS Debug: Resolved \w+ from '
+
+# With --debug the CLI logs every attempt, so a retried list adds lines to the output.
+FaultSkip = ["GET /api/2.0/policies/clusters/list"]
+
 # A proxy or a login page can answer with a 2xx that isn't JSON, which the test server never
 # does, so these are stubs.
+
 [[Server]]
 Pattern = "GET /api/2.0/policies/clusters/get"
 Response.Body = '<html><body>Sign in</body></html>'
@@ -10,7 +21,12 @@ Pattern = "GET /api/2.0/policies/clusters/list"
 Response.Body = '{"policies": oops}'
 Response.Headers = { "Content-Type" = ["application/json"] }
 
-# The legacy error holds the request log, whose headers change with each run and the OS.
+[[Server]]
+Pattern = "POST /api/2.0/policies/clusters/delete"
+Response.Body = 'oops'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+# The error holds the request log, whose headers change with each run and the OS.
 [[Repls]]
 Old = "Date: .*"
 New = "Date: (redacted)"
@@ -22,3 +38,12 @@ New = "Traceparent: (redacted)"
 [[Repls]]
 Old = "User-Agent: .*"
 New = "User-Agent: (redacted)"
+
+# --debug output holds the process ID and wall-clock times.
+[[Repls]]
+Old = "pid=[0-9]+"
+New = "pid=PID"
+
+[[Repls]]
+Old = "(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"
+New = "HH:MM:SS"

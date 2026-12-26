@@ -13,12 +13,12 @@ Bundle "basic" path: /Workspace/Users/[USERNAME]/.bundle/app-with-job-[UNIQUE_NA
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-with-job-[UNIQUE_NAME]/files...
 Created apps.test_app
 Created jobs.foo
-Files: 5 uploaded, 0 deleted
+Files: 6 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === App should exist after bundle deployment
 
->>> [CLI] apps get app-[UNIQUE_NAME]
+>>> [CLI] apps get "app-[UNIQUE_NAME]" | app_status_fields
 {
   "app_status": {
     "message": "App status is unavailable.",
@@ -28,7 +28,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Check app config
 
->>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/app-with-job-[UNIQUE_NAME]/files/app/app.yml
+>>> [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/app-with-job-[UNIQUE_NAME]/files/app/app.yml"
 command:
   - flask
   - --app
@@ -40,11 +40,11 @@ env:
 
 === Try to run the app
 
->>> cat LOG.run.txt
+>>> cat LOG.run.txt | grep -q "app-[UNIQUE_NAME]-123.cloud.databricksapps.com"
 
 === App should be in the running state
 
->>> [CLI] apps get app-[UNIQUE_NAME]
+>>> [CLI] apps get "app-[UNIQUE_NAME]" | app_status_fields
 {
   "app_status": {
     "message": "App has status: App is running",
@@ -54,7 +54,7 @@ env:
 
 === Stop the app
 
->>> [CLI] apps stop app-[UNIQUE_NAME]
+>>> [CLI] apps stop "app-[UNIQUE_NAME]" | compute_status_fields
 {
   "compute_status": {
     "message": "Start the app compute to deploy the app.",
@@ -62,7 +62,7 @@ env:
   }
 }
 
->>> [CLI] apps get app-[UNIQUE_NAME]
+>>> [CLI] apps get "app-[UNIQUE_NAME]" | app_compute_status_fields
 {
   "app_status": {
     "message": "App status is unavailable.",
@@ -76,11 +76,11 @@ env:
 
 === Try to run the app again
 
->>> cat LOG.run.txt
+>>> cat LOG.run.txt | grep -q "app-[UNIQUE_NAME]-123.cloud.databricksapps.com"
 
 === App should be in the running state
 
->>> [CLI] apps get app-[UNIQUE_NAME]
+>>> [CLI] apps get "app-[UNIQUE_NAME]" | app_status_fields
 {
   "app_status": {
     "message": "App has status: App is running",

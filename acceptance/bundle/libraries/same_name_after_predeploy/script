@@ -1,0 +1,21 @@
+ln -s a link
+trace musterr $CLI bundle deploy
+
+title "Nothing is uploaded and no job is created"
+trace print_requests.py --keep //api/2.2/jobs/create //import-file/Workspace/foo/bar/artifacts
+
+title "The artifacts directory is not cleaned up"
+trace print_requests.py //api/2.0/workspace/delete | jq 'select(.body.path | contains("/foo/bar/artifacts"))'
+
+title "A saved plan is checked again too"
+rm link
+ln -s a link
+$CLI bundle plan -o json > tmp.plan.json
+trace musterr $CLI bundle deploy --plan tmp.plan.json
+
+title "Nothing is uploaded and no job is created"
+trace print_requests.py --keep //api/2.2/jobs/create //import-file/Workspace/foo/bar/artifacts
+
+title "The artifacts directory is not cleaned up"
+trace print_requests.py //api/2.0/workspace/delete | jq 'select(.body.path | contains("/foo/bar/artifacts"))'
+rm link tmp.plan.json

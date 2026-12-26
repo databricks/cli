@@ -1,0 +1,3 @@
+[[Server]]
+Pattern = "POST /api/2.1/unity-catalog/constraints"
+Response.Body = '{"primary_key_constraint": {"name": "trips_pk", "child_columns": ["id"]}}'

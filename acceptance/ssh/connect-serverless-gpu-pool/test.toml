@@ -1,0 +1,20 @@
+Cloud = false
+
+# Record requests so we can assert the pool on the bootstrap job and that reuse starts no new server.
+RecordRequests = true
+
+# Local runs stage stand-in release archives here and the CLI pins the server's host key under
+# known-hosts; neither is golden output.
+Ignore = [
+  "releases",
+  "known-hosts",
+]
+
+# Linux-only: the local run drives a real sshd, reliable only there (and where
+# task test-exp-ssh provisions it).
+GOOS.linux = true
+GOOS.darwin = false
+GOOS.windows = false
+
+# Serverless GPU is not available in GCP yet
+CloudEnvs.gcp = false

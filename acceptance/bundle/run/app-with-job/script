@@ -9,7 +9,7 @@ trace $CLI bundle validate
 trace $CLI bundle deploy --force-lock --auto-approve
 
 title "App should exist after bundle deployment"
-trace $CLI apps get "app-${UNIQUE_NAME}" | jq '{app_status}'
+trace $CLI apps get "app-${UNIQUE_NAME}" | app_status_fields
 APP_URL=$($CLI apps get "app-${UNIQUE_NAME}" | jq -r '.url')
 
 title "Check app config"
@@ -20,18 +20,18 @@ $CLI bundle run test_app &> LOG.run.txt
 trace cat LOG.run.txt | grep -q "${APP_URL}"
 
 title "App should be in the running state"
-trace $CLI apps get "app-${UNIQUE_NAME}" | jq '{app_status}'
+trace $CLI apps get "app-${UNIQUE_NAME}" | app_status_fields
 
 title "Stop the app"
-trace $CLI apps stop "app-${UNIQUE_NAME}" | jq '{compute_status}'
-trace $CLI apps get "app-${UNIQUE_NAME}" | jq '{app_status,compute_status}'
+trace $CLI apps stop "app-${UNIQUE_NAME}" | compute_status_fields
+trace $CLI apps get "app-${UNIQUE_NAME}" | app_compute_status_fields
 
 title "Try to run the app again"
 $CLI bundle run test_app &> LOG.run.txt
 trace cat LOG.run.txt | grep -q "${APP_URL}"
 
 title "App should be in the running state"
-trace $CLI apps get "app-${UNIQUE_NAME}" | jq '{app_status}'
+trace $CLI apps get "app-${UNIQUE_NAME}" | app_status_fields
 
 title "Redeploy it again just to check that it can be redeployed"
 trace $CLI bundle deploy --force-lock --auto-approve

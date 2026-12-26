@@ -26,6 +26,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
@@ -38,6 +39,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -95,6 +97,10 @@ var testConfig map[string]any = map[string]any{
 		SchemaName:  "myschema",
 		Name:        "myvolume",
 		Comment:     "Test volume",
+	},
+
+	"cluster_policies": &resources.ClusterPolicy{
+		Name: "my-cluster-policy",
 	},
 
 	"database_instances": &resources.DatabaseInstance{
@@ -385,6 +391,33 @@ var testConfig map[string]any = map[string]any{
 		},
 	},
 
+	"zero_ops_agents": &resources.ZeroOpsAgent{
+		ZeroOpsAgentId: "my-zero-ops-agent",
+		DisplayName:    "my-zero-ops-agent",
+		Description:    "Test ZeroOps agent",
+		AutomaticMaintenance: &zeroops.ZeroOpsAgentAutomaticMaintenance{
+			Mode: zeroops.ZeroOpsAgentAutomaticMaintenanceModeNoAutomaticMaintenance,
+		},
+		RunAs:       &zeroops.ExecutionIdentity{UserName: testserver.TestUser.UserName},
+		PauseStatus: zeroops.ZeroOpsAgentPauseStatusPaused,
+		Scope: &zeroops.ZeroOpsAgentScope{
+			Include: []zeroops.IncludeAssetSelector{
+				{JobId: "123"},
+				{Tag: &zeroops.TagSelector{Key: "team", Value: "data"}},
+				{Owner: &zeroops.OwnerSelector{UserName: "owner@example.com"}},
+				{RunAs: &zeroops.RunAsSelector{UserName: "runner@example.com"}},
+				{AllAccessible: &zeroops.AllAccessibleSelector{ResourceTypes: []zeroops.AllAccessibleSelectorResourceType{zeroops.AllAccessibleSelectorResourceTypeJob}}},
+				{Schema: "main.default"},
+			},
+			Exclude: []zeroops.ExcludeAssetSelector{{JobId: "456"}},
+		},
+		CustomInstructionsPath: "/Workspace/Users/user@example.com/instructions.md",
+		Notifications: []zeroops.EventSubscription{{
+			EventType: zeroops.NotificationEventTypeZeroOpsNewInsight,
+			Receivers: []zeroops.Receiver{{DestinationId: "11111111-1111-4111-8111-111111111111"}},
+		}},
+	},
+
 	"vector_search_endpoints": &resources.VectorSearchEndpoint{
 		Name:         "my-endpoint",
 		EndpointType: vectorsearch.EndpointTypeStandard,
@@ -562,8 +595,16 @@ var testDeps = map[string]prepareWorkspace{
 	},
 
 	"instance_pools.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		pool, err := client.InstancePools.Create(ctx, compute.CreateInstancePool{
+			InstancePoolName: "pool-permissions",
+			NodeTypeId:       "i3.xlarge",
+		})
+		if err != nil {
+			return nil, err
+		}
+
 		return &PermissionsState{
-			ObjectID: "/instance-pools/pool-permissions",
+			ObjectID: "/instance-pools/" + pool.InstancePoolId,
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
 				UserName: "user@example.com",
@@ -591,8 +632,15 @@ var testDeps = map[string]prepareWorkspace{
 	},
 
 	"sql_warehouses.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		waiter, err := client.Warehouses.Create(ctx, sql.CreateWarehouseRequest{
+			Name: "warehouse-permissions",
+		})
+		if err != nil {
+			return nil, err
+		}
+
 		return &PermissionsState{
-			ObjectID: "/sql/warehouses/warehouse-permissions",
+			ObjectID: "/sql/warehouses/" + waiter.Id,
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
 				UserName: "user@example.com",
@@ -710,6 +758,27 @@ var testDeps = map[string]prepareWorkspace{
 			ObjectID: "/genie/" + strings.TrimPrefix(resp.Name, "agents/"),
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
+				UserName: "user@example.com",
+			}},
+		}, nil
+	},
+
+	"zero_ops_agents.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		resp, err := client.ZeroOps.CreateZeroOpsAgent(ctx, zeroops.CreateZeroOpsAgentRequest{
+			ZeroOpsAgent: zeroops.ZeroOpsAgent{
+				DisplayName:          "zero-ops-agent-permissions",
+				AutomaticMaintenance: &zeroops.ZeroOpsAgentAutomaticMaintenance{Mode: zeroops.ZeroOpsAgentAutomaticMaintenanceModeNoAutomaticMaintenance},
+				RunAs:                &zeroops.ExecutionIdentity{UserName: testserver.TestUser.UserName},
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		return &PermissionsState{
+			ObjectID: "/zero-ops-agents/" + strings.TrimPrefix(resp.Name, resources.ZeroOpsAgentNamePrefix),
+			EmbeddedSlice: []StatePermission{{
+				Level:    "CAN_MANAGE_INSIGHTS",
 				UserName: "user@example.com",
 			}},
 		}, nil
@@ -1135,6 +1204,11 @@ func TestAll(t *testing.T) {
 	require.Len(t, m, len(SupportedResources))
 }
 
+func TestRequireEtagRequiresEtagReader(t *testing.T) {
+	_, err := NewAdapter((*ResourceJob)(nil), "dashboards", nil)
+	assert.EqualError(t, err, "require_etag: DoReadEtag method not found")
+}
+
 // testIgnoreFilter encapsulates the logic for filtering fields based on ignore_remote_changes config.
 type testIgnoreFilter struct {
 	ignoreFields   map[string]bool
@@ -1324,7 +1398,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	}
 
 	if adapter.HasDoUpdate() {
-		remoteStateFromUpdate, err := adapter.DoUpdate(ctx, createdID, newState, &deployplan.PlanEntry{})
+		remoteStateFromUpdate, err := adapter.DoUpdate(ctx, createdID, newState, &deployplan.PlanEntry{RemoteState: remote})
 		require.NoError(t, err, "DoUpdate failed")
 		if remoteStateFromUpdate != nil {
 			remappedStateFromUpdate, err := adapter.RemapState(remoteStateFromUpdate)
@@ -1343,7 +1417,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			remappedState = remappedStateFromUpdate
 		}
 
-		remoteStateFromWaitUpdate, err := adapter.WaitAfterUpdate(ctx, createdID, newState)
+		remoteStateFromWaitUpdate, err := adapter.WaitAfterUpdate(ctx, createdID, newState, &deployplan.PlanEntry{})
 		require.NoError(t, err)
 		if remoteStateFromWaitUpdate != nil {
 			remappedStateFromWaitUpdate, err := adapter.RemapState(remoteStateFromWaitUpdate)
@@ -1396,13 +1470,12 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 		require.NoError(t, err)
 	}
 
-	// A resource that implements no DoDelete (permissions, grants, job_runs)
+	// A resource that implements no DoDelete (permissions, grants, job_runs, snapshots)
 	// leaves the resource in place, so DoRead still succeeds afterwards.
 	// postgres_snapshot_schedules does implement DoDelete but has no delete
 	// endpoint: it disables the schedule by setting an empty cadence set, and the
 	// schedule remains readable (it is intrinsic to the branch).
 	deleteIsNoop := !adapter.HasDoDelete() || group == "postgres_snapshot_schedules"
-	isImmutable := strings.HasSuffix(group, "internal_immutable_snapshots")
 	// Apps DoDelete is fire-and-forget: the API returns success while the app
 	// sits in DELETING state for up to ~20 minutes before the record is removed.
 	// A GET on the DELETING app returns the app, not 404 -- the testserver
@@ -1413,9 +1486,6 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 
 	remoteAfterDelete, err := adapter.DoRead(ctx, createdID)
 	switch {
-	case isImmutable:
-		require.NoError(t, err)
-		assert.True(t, adapter.IsGone(remoteAfterDelete))
 	case deleteIsNoop:
 		require.NoError(t, err)
 		// The resource genuinely still exists, so it must not report as gone.
@@ -1488,12 +1558,19 @@ func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cf
 	for _, p := range cfg.BackendDefaults {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "BackendDefaults: %s", p.Field)
 	}
+	for _, p := range cfg.NormalizeSlash {
+		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "NormalizeSlash: %s", p.Field)
+	}
+	for _, p := range cfg.NormalizeCase {
+		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "NormalizeCase: %s", p.Field)
+	}
 	// stable_output_fields must be valid paths in RemoteType: the reference
 	// resolver reads their value from the remote cache. The backend owns the
 	// value, but the field may or may not also appear in StateType, so we only
 	// require presence in RemoteType.
 	for _, p := range cfg.StableOutputFields {
 		assert.NoError(t, structaccess.ValidatePattern(remoteType, p.Field), "StableOutputFields %s: must be a valid RemoteType path", p.Field)
+		assert.NotEqual(t, cfg.InternalIDField, p.Field.String(), "StableOutputFields %s: the internal_id_field is stable already", p.Field)
 	}
 }
 
@@ -1713,5 +1790,79 @@ func TestPermissionIDFieldsStable(t *testing.T) {
 			assert.True(t, adapter.FieldIsStableOutput(idPath),
 				"%s is not in the config; declare it under stable_output_fields in configs/%s.yml", idField, parentType)
 		})
+	}
+}
+
+// TestNoAnonymousPointerEmbedsInStateAndRemote is bundle/config's TestNoAnonymousPointerEmbeds
+// for the state and remote types, which structaccess reads too.
+func TestNoAnonymousPointerEmbedsInStateAndRemote(t *testing.T) {
+	var offenders []string
+	for resourceType, resource := range SupportedResources {
+		adapter, err := NewAdapter(resource, resourceType, nil)
+		require.NoError(t, err)
+		for _, typ := range []reflect.Type{adapter.StateType(), adapter.RemoteType()} {
+			found, err := structwalk.PointerEmbeds(typ)
+			require.NoError(t, err)
+			for _, f := range found {
+				offenders = append(offenders, resourceType+": "+typ.String()+": "+f)
+			}
+		}
+	}
+	slices.Sort(offenders)
+	assert.Empty(t, offenders, "embed by value instead")
+}
+
+// creationFieldNames are the names the APIs give fields they set once at creation.
+var creationFieldNames = []string{
+	"create_time",
+	"created_at",
+	"created_at_timestamp",
+	"created_by",
+	"created_time",
+	"creation_time",
+	"creation_timestamp",
+	"creator",
+	"creator_name",
+	"creator_user_name",
+	"uid",
+}
+
+// ownIDFields are remote-only fields holding the resource's own ID. Other
+// fields with these names (a pipeline's cluster_id) can change on update.
+var ownIDFields = map[string]string{
+	"cluster_policies": "policy_id",
+	"clusters":         "cluster_id",
+	"experiments":      "experiment_id",
+	"instance_pools":   "instance_pool_id",
+	"jobs":             "job_id",
+	"pipelines":        "pipeline_id",
+}
+
+// A reference to a backend-set creation field of a resource updated in place
+// must resolve at plan time; delayed, it plans a no-op update or a recreate of
+// every dependent that the deploy only lowers once the value is known. Only
+// top-level fields are checked: a nested object can be a sub-entity the update
+// replaces (an app's active_deployment), so nested fields of the resource's own
+// details (model_serving_endpoints.endpoint_details) are declared by hand.
+func TestCreationFieldsStable(t *testing.T) {
+	for resourceType, resource := range SupportedResources {
+		adapter, err := NewAdapter(resource, resourceType, nil)
+		require.NoError(t, err)
+		if !adapter.HasDoUpdate() {
+			continue
+		}
+
+		names := creationFieldNames
+		if idField, ok := ownIDFields[resourceType]; ok {
+			names = append(slices.Clone(names), idField)
+		}
+		for _, name := range names {
+			path := structpath.MustParsePath(name)
+			if structaccess.ValidatePath(adapter.RemoteType(), path) != nil {
+				continue
+			}
+			assert.True(t, adapter.FieldIsStableOutput(path),
+				"%s.%s is set by the backend at creation; declare it under stable_output_fields in configs/%s.yml", resourceType, name, resourceType)
+		}
 	}
 }

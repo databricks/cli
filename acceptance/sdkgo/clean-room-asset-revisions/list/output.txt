@@ -1,0 +1,95 @@
+
+>>> [CLI] clean-room-asset-revisions list cr NOTEBOOK_FILE analysis
+[
+  {
+    "added_at": [UNIX_TIME_MILLIS],
+    "asset_type": "NOTEBOOK_FILE",
+    "clean_room_name": "cr",
+    "name": "analysis",
+    "notebook": {
+      "description": "Second version",
+      "etag": "[UUID][0]",
+      "notebook_content": "PGh0bWw+djI8L2h0bWw+"
+    },
+    "status": "ACTIVE"
+  },
+  {
+    "added_at": [UNIX_TIME_MILLIS],
+    "asset_type": "NOTEBOOK_FILE",
+    "clean_room_name": "cr",
+    "name": "analysis",
+    "notebook": {
+      "etag": "[UUID][1]",
+      "notebook_content": "PGh0bWw+djE8L2h0bWw+"
+    },
+    "status": "ACTIVE"
+  }
+]
+
+>>> [CLI] clean-room-asset-revisions list cr NOTEBOOK_FILE analysis --page-size 1
+[
+  {
+    "added_at": [UNIX_TIME_MILLIS],
+    "asset_type": "NOTEBOOK_FILE",
+    "clean_room_name": "cr",
+    "name": "analysis",
+    "notebook": {
+      "description": "Second version",
+      "etag": "[UUID][0]",
+      "notebook_content": "PGh0bWw+djI8L2h0bWw+"
+    },
+    "status": "ACTIVE"
+  },
+  {
+    "added_at": [UNIX_TIME_MILLIS],
+    "asset_type": "NOTEBOOK_FILE",
+    "clean_room_name": "cr",
+    "name": "analysis",
+    "notebook": {
+      "etag": "[UUID][1]",
+      "notebook_content": "PGh0bWw+djE8L2h0bWw+"
+    },
+    "status": "ACTIVE"
+  }
+]
+
+=== An asset that doesn't exist
+
+>>> musterr [CLI] clean-room-asset-revisions list cr NOTEBOOK_FILE missing
+Error: Asset missing does not exist in clean room cr
+
+=== An asset type that the API doesn't define goes out as is
+
+>>> musterr [CLI] clean-room-asset-revisions list cr NOTEBOOK analysis
+Error: Asset analysis does not exist in clean room cr
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis/revisions"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis/revisions",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis/revisions",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/missing/revisions"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK/analysis/revisions"
+}

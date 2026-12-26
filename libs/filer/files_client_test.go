@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -158,28 +159,51 @@ func TestFilesClientMkdirWhenFileExists(t *testing.T) {
 // non-seekable stream (e.g. a remote download body).
 type onlyReader struct{ io.Reader }
 
-func TestIsSeekable(t *testing.T) {
+func TestUseUploadEngine(t *testing.T) {
+	ctx := env.Set(t.Context(), multipartUploadEnvVar, "true")
 	in := []byte("hello, files API")
 
-	if !isSeekable(bytes.NewReader(in)) {
-		t.Fatal("bytes.Reader should be seekable")
-	}
-
-	// The position must be left at the start so a subsequent read covers every byte.
+	// A reader at its start goes to the engine, still at its start.
 	r := bytes.NewReader(in)
-	if !isSeekable(r) {
-		t.Fatal("bytes.Reader should be seekable")
-	}
+	require.True(t, useUploadEngine(ctx, r))
 	b, err := io.ReadAll(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(b, in) {
-		t.Errorf("read %q after isSeekable, want %q (position not left at start)", b, in)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, in, b)
 
-	if isSeekable(onlyReader{bytes.NewReader(in)}) {
-		t.Error("a non-seekable reader should report false")
+	// A non-seekable stream, and multipart upload turned off, take the single-shot
+	// path.
+	assert.False(t, useUploadEngine(ctx, onlyReader{bytes.NewReader(in)}))
+	assert.False(t, useUploadEngine(env.Set(ctx, multipartUploadEnvVar, "false"), bytes.NewReader(in)))
+
+	// A reader past its start takes the single-shot path and keeps its offset,
+	// with or without random access, and past its end too.
+	for _, tc := range []struct {
+		name   string
+		reader io.ReadSeeker
+		offset int64
+	}{
+		{
+			name:   "with random access",
+			reader: bytes.NewReader(in),
+			offset: 6,
+		},
+		{
+			name:   "without random access",
+			reader: seekerOnly{bytes.NewReader(in)},
+			offset: 6,
+		},
+		{
+			name:   "past its end",
+			reader: bytes.NewReader(in),
+			offset: 100,
+		},
+	} {
+		_, err := tc.reader.Seek(tc.offset, io.SeekStart)
+		require.NoError(t, err)
+		assert.False(t, useUploadEngine(ctx, tc.reader), tc.name)
+		pos, err := tc.reader.Seek(0, io.SeekCurrent)
+		require.NoError(t, err)
+		assert.Equal(t, tc.offset, pos, tc.name)
 	}
 }
 
@@ -274,22 +298,34 @@ func newFilesClientWithFastRetries(t *testing.T, server *testserver.Server) *Fil
 
 func ok(testserver.Request) any { return testserver.Response{} }
 
+// countDirHeads counts the directory HEADs handler answers.
+func countDirHeads(handler func(req testserver.Request) any) (func(req testserver.Request) any, *atomic.Int32) {
+	var n atomic.Int32
+	return func(req testserver.Request) any {
+		n.Add(1)
+		return handler(req)
+	}, &n
+}
+
+// Throttled control-plane calls are retried: the HEAD with which Write checks
+// the parent directory, the GET of a file the workspace serves, and the
+// DELETE. How a write is sent depends on the upload engine, so the test
+// writes a non-seekable reader, which takes the single-shot path whatever the
+// default, and asserts nothing about the upload itself.
 func TestFilesClientRetriesThrottledCalls(t *testing.T) {
 	ctx := t.Context()
 	server := testserver.New(t)
-	var uploads []string
-	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", throttled(2, ok))
-	server.Handle("PUT", "/api/2.0/fs/files/{path...}", func(req testserver.Request) any {
-		uploads = append(uploads, string(req.Body))
-		return testserver.Response{}
-	})
+	dirHead, dirHeads := countDirHeads(throttled(2, ok))
+	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", dirHead)
+	server.Handle("PUT", "/api/2.0/fs/files/{path...}", ok)
 	server.Handle("GET", "/api/2.0/fs/files/{path...}", throttled(2, func(testserver.Request) any {
 		return testserver.Response{Body: []byte("abc")}
 	}))
 	server.Handle("DELETE", "/api/2.0/fs/files/{path...}", throttled(2, ok))
 	f := newFilesClientWithFastRetries(t, server)
 
-	require.NoError(t, f.Write(ctx, "hello", strings.NewReader("abc")))
+	require.NoError(t, f.Write(ctx, "hello", onlyReader{strings.NewReader("abc")}))
+	assert.Equal(t, int32(3), dirHeads.Load(), "the parent directory HEAD was retried")
 
 	r, err := f.Read(ctx, "hello")
 	require.NoError(t, err)
@@ -299,7 +335,6 @@ func TestFilesClientRetriesThrottledCalls(t *testing.T) {
 	require.NoError(t, r.Close())
 
 	require.NoError(t, f.deleteFile(ctx, "hello"))
-	assert.Equal(t, []string{"abc"}, uploads)
 }
 
 func TestFilesClientRetriesThrottledUploadFromStartOffset(t *testing.T) {
@@ -430,10 +465,15 @@ func failing(n, status int, handler func(req testserver.Request) any) func(req t
 	return failFirst(n, testserver.Response{StatusCode: status, Body: []byte{}}, handler)
 }
 
+// Read-only calls that fail with a 500 are retried: the HEAD with which Write
+// checks the parent directory, the file HEAD and the GET of a file the
+// workspace serves. The non-seekable reader keeps the write single-shot
+// whatever the upload engine's default; nothing is asserted about the upload.
 func TestFilesClientRetriesReadOnlyCallsOn500(t *testing.T) {
 	ctx := t.Context()
 	server := testserver.New(t)
-	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", failing(2, 500, ok))
+	dirHead, dirHeads := countDirHeads(failing(2, 500, ok))
+	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", dirHead)
 	server.Handle("HEAD", "/api/2.0/fs/files/{path...}", failing(2, 500, ok))
 	server.Handle("PUT", "/api/2.0/fs/files/{path...}", ok)
 	server.Handle("GET", "/api/2.0/fs/files/{path...}", failing(2, 500, func(testserver.Request) any {
@@ -441,8 +481,8 @@ func TestFilesClientRetriesReadOnlyCallsOn500(t *testing.T) {
 	}))
 	f := newFilesClientWithFastRetries(t, server)
 
-	// Write checks that the parent directory exists with a HEAD.
-	require.NoError(t, f.Write(ctx, "hello", strings.NewReader("abc")))
+	require.NoError(t, f.Write(ctx, "hello", onlyReader{strings.NewReader("abc")}))
+	assert.Equal(t, int32(3), dirHeads.Load(), "the parent directory HEAD was retried")
 
 	_, err := f.statFile(ctx, "hello")
 	require.NoError(t, err)
@@ -483,11 +523,11 @@ func TestFilesClientDescribesErrorWithoutMessage(t *testing.T) {
 }
 
 func TestDescribeFilesErrorLeavesOtherErrors(t *testing.T) {
-	withMessage := apierr.FromHTTPError(500, nil, []byte(`{"error_code":"INTERNAL_ERROR","message":"boom"}`))
+	withMessage := apierr.FromHTTP(apierr.HTTPInput{StatusCode: 500, Body: []byte(`{"error_code":"INTERNAL_ERROR","message":"boom"}`)})
 	assert.Equal(t, "databricks-api error: boom", describeFilesError(withMessage, "stat", "/p").Error())
 
 	// A wrapped error already has context from its wrapper.
-	wrapped := fmt.Errorf("context: %w", apierr.FromHTTPError(500, nil, nil))
+	wrapped := fmt.Errorf("context: %w", apierr.FromHTTP(apierr.HTTPInput{StatusCode: 500}))
 	assert.Equal(t, wrapped, describeFilesError(wrapped, "stat", "/p"))
 
 	assert.NoError(t, describeFilesError(nil, "stat", "/p"))
@@ -510,16 +550,16 @@ func TestFilesClientStopsRetrying500(t *testing.T) {
 }
 
 func TestFilesAPIErrorText(t *testing.T) {
-	errorCodeOnly := apierr.FromHTTPError(403, nil, []byte(`{"error_code":"PERMISSION_DENIED"}`))
+	errorCodeOnly := apierr.FromHTTP(apierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code":"PERMISSION_DENIED"}`)})
 	assert.EqualError(t, describeFilesError(errorCodeOnly, "read", "/p"), "read /p: Files API returned HTTP 403 Forbidden (PERMISSION_DENIED)")
 
-	nonStandard := apierr.FromHTTPError(520, nil, []byte("<html>oops</html>"))
+	nonStandard := apierr.FromHTTP(apierr.HTTPInput{StatusCode: 520, Body: []byte("<html>oops</html>")})
 	assert.EqualError(t, describeFilesError(nonStandard, "read", "/p"), "read /p: Files API returned HTTP 520")
 
-	legacyCode := apierr.FromHTTPError(400, nil, []byte(`{"error_code": 400}`))
+	legacyCode := apierr.FromHTTP(apierr.HTTPInput{StatusCode: 400, Body: []byte(`{"error_code": 400}`)})
 	assert.EqualError(t, describeFilesError(legacyCode, "read", "/p"), "read /p: Files API returned HTTP 400 Bad Request (400)")
 
-	whitespaceMessage := apierr.FromHTTPError(500, nil, []byte(`{"message": "\n"}`))
+	whitespaceMessage := apierr.FromHTTP(apierr.HTTPInput{StatusCode: 500, Body: []byte(`{"message": "\n"}`)})
 	assert.EqualError(t, describeFilesError(whitespaceMessage, "read", "/p"), "read /p: Files API returned HTTP 500 Internal Server Error")
 }
 
@@ -573,9 +613,9 @@ func TestDescribeAndEnrichFilesError(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			original := apierr.FromHTTPError(tc.status, nil, tc.body)
+			original := apierr.FromHTTP(apierr.HTTPInput{StatusCode: tc.status, Body: tc.body})
 			err := describeFilesError(original, tc.op, tc.path)
-			err = sdkgo.DescribeAPIError(err)
+			err = sdkgo.DescribeAPIError(t.Context(), err)
 			err = cliauth.EnrichAuthError(t.Context(), cfg, err)
 			assert.EqualError(t, err, tc.want)
 			assert.ErrorIs(t, err, original)
@@ -626,5 +666,34 @@ func TestFilesClientDeleteNotFoundAfterRetry(t *testing.T) {
 				assert.ErrorIs(t, dirErr, fs.ErrNotExist)
 			}
 		})
+	}
+}
+
+// seekerOnly hides a reader's io.ReaderAt.
+type seekerOnly struct{ io.ReadSeeker }
+
+func TestFilesClientUploadEngineSendsFromStartOffset(t *testing.T) {
+	ctx := env.Set(t.Context(), multipartUploadEnvVar, "true")
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	f := newFilesClientWithFastRetries(t, server)
+	require.NoError(t, f.Mkdir(ctx, ""))
+
+	// A reader past its start takes the single-shot path, with or without random
+	// access, and sends only what follows the offset.
+	for name, reader := range map[string]io.ReadSeeker{
+		"readerat": strings.NewReader("skip:abc"),
+		"seeker":   seekerOnly{strings.NewReader("skip:abc")},
+	} {
+		_, err := reader.Seek(5, io.SeekStart)
+		require.NoError(t, err)
+		require.NoError(t, f.Write(ctx, name, reader, CreateParentDirectories))
+
+		r, err := f.Read(ctx, name)
+		require.NoError(t, err)
+		data, err := io.ReadAll(r)
+		require.NoError(t, err)
+		require.NoError(t, r.Close())
+		assert.Equal(t, "abc", string(data), name)
 	}
 }

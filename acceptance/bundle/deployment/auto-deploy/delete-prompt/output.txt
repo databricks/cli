@@ -1,7 +1,7 @@
 
 === Answering no deletes nothing
 
->>> ptytest -- [CLI] bundle deployment auto-deploy delete
+>>> ptytest -- [CLI] bundle deployment auto-deploy delete <<'TAPE'
 --- snapshot: canceled (120x40) ---
 Delete the auto-deploy trigger of target dev and the job that runs its deploys? [y/N]: n
 Delete canceled.
@@ -14,7 +14,7 @@ dev     main    you or a user (not shown)  [UUID]
 
 === Answering yes deletes the trigger
 
->>> ptytest -- [CLI] bundle deployment auto-deploy delete
+>>> ptytest -- [CLI] bundle deployment auto-deploy delete <<'TAPE'
 --- snapshot: deleted (120x40) ---
 Delete the auto-deploy trigger of target dev and the job that runs its deploys? [y/N]: y
 Deleted the auto-deploy trigger of target dev.

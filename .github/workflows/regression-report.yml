@@ -82,6 +82,14 @@ jobs:
       pull-requests: write
 
     steps:
+      # Some runners in this group have a 72 GB disk with only 4 GB free once the build environment
+      # is set up, less than the builds of this branch and of main write. The image ships toolchains
+      # this job never uses; deleting them frees about 25 GB. That takes about 3 minutes, so it runs
+      # while the build environment is set up. Its output goes to a file, as the step would otherwise
+      # wait for it.
+      - name: Free disk space
+        run: nohup bash -c 'sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup /usr/share/swift; touch "$RUNNER_TEMP/disk-freed"' > "$RUNNER_TEMP/free-disk.log" 2>&1 &
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -99,6 +107,18 @@ jobs:
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
             git fetch --no-tags --unshallow origin
+          fi
+
+      - name: Wait for the disk space to be freed
+        timeout-minutes: 10
+        run: |
+          until [ -e "$RUNNER_TEMP/disk-freed" ]; do sleep 5; done
+          cat "$RUNNER_TEMP/free-disk.log"
+          df -h /
+          # Fail here rather than in the middle of a build when the delete did not free enough.
+          if [ "$(df --output=avail -k / | tail -1)" -lt $((10 * 1024 * 1024)) ]; then
+            echo "::error::Less than 10G free on /; the builds of this job need more."
+            exit 1
           fi
 
       - name: Run regression tests
@@ -156,7 +176,27 @@ jobs:
             let report = fs.readFileSync(path, 'utf8');
             if (report.length > MAX_REPORT) {
               // The first <details> block is the table, which is always kept.
-              const [head, table, ...blocks] = report.split('<details>\n');
+              let [head, table, ...blocks] = report.split('<details>\n');
+              if (head.length + table.length > MAX_REPORT) {
+                // A change that selects many tests lists thousands of rows: keep the ones with a
+                // failure, as many as fit. The note goes after the blank line that ends the table,
+                // or it would be read as one more row.
+                const lines = table.split('\n');
+                const isRow = (line) => line.startsWith('| ') && !line.startsWith('| test |');
+                const rows = lines.filter(isRow);
+                const header = lines.filter((line) => !isRow(line));
+                let budget = MAX_REPORT - head.length - header.join('\n').length;
+                const failing = [];
+                for (const row of rows.filter((line) => line.includes('❌'))) {
+                  if (row.length + 1 > budget) break;
+                  budget -= row.length + 1;
+                  failing.push(row);
+                }
+                const omitted = rows.length - failing.length;
+                // The rows go back right after the |---| separator line.
+                header.splice(header.findIndex((line) => line.startsWith('|---')) + 1, 0, ...failing);
+                table = header.join('\n').replace('\n</details>\n', `\n_${omitted} rows omitted (only rows with a failure are shown), see the full report in the [run](${runUrl})._\n\n</details>\n`);
+              }
               let kept = head + '<details>\n' + table;
               let shown = 0;
               for (const block of blocks) {
@@ -164,7 +204,10 @@ jobs:
                 kept += '<details>\n' + block;
                 shown++;
               }
-              report = kept + `_${blocks.length - shown} more failure details omitted, see the full report in the [run](${runUrl})._\n`;
+              report = kept;
+              if (shown < blocks.length) {
+                report += `_${blocks.length - shown} more failure details omitted, see the full report in the [run](${runUrl})._\n`;
+              }
             }
 
             // The links go below the heading, at the first blank line: a notification shows only

@@ -1,0 +1,96 @@
+
+>>> [CLI] consumer-listings get [UUID][0]
+{
+  "listing": {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][0]",
+    "summary": {
+      "listingType": "STANDARD",
+      "name": "NYC Taxi Trips",
+      "provider_id": "[UUID][1]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "nyc_taxi_trips",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED"
+    }
+  }
+}
+
+=== a listing of the caller's provider profile, once published
+
+>>> [CLI] consumer-listings get [UUID][2]
+{
+  "listing": {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "FREE"
+    },
+    "id": "[UUID][2]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Ocean Temperatures",
+      "provider_id": "[UUID][3]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS],
+      "updated_by": "[USERNAME]"
+    }
+  }
+}
+
+=== a draft
+
+>>> musterr [CLI] consumer-listings get [UUID][4]
+Error: Listing [UUID][4] has been removed by the provider. This operation cannot be performed.
+
+=== a listing that doesn't exist
+
+>>> musterr [CLI] consumer-listings get missing-listing
+Error: Listing missing-listing has been removed by the provider. This operation cannot be performed.
+
+=== without an ID, the command loads the names for a prompt, which needs a terminal
+
+>>> musterr [CLI] consumer-listings get
+Error: expected to have 
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][2]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][4]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/missing-listing"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings"
+}

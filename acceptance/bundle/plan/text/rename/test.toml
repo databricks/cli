@@ -1,2 +1,5 @@
 # ptytest gives the CLI a terminal, which it does not support on Windows yet (no ConPTY).
 GOOS.windows = false
+# The -v plan shows a volume's storage location, a machine-specific value that
+# the harness can replace only when it stays on one row.
+Env.PTYTEST_SIZE = "200x40"

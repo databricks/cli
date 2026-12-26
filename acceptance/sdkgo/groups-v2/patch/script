@@ -1,0 +1,17 @@
+$CLI groups-v2 create --json '{"displayName": "setup", "members": [{"value": "100"}, {"value": "200"}]}' > LOG.group
+ID=$(jq -r .id LOG.group)
+add_repl "$ID" GROUP_ID
+rm -f "$OUT_REQUESTS"
+
+trace $CLI groups-v2 patch $ID --json '{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "displayName", "value": "patched"}, {"op": "add", "path": "members", "value": [{"value": "300"}]}, {"op": "remove", "path": "members[value eq \"100\"]"}]}'
+trace $CLI groups-v2 patch $ID --json '{"Operations": [{"op": "add", "value": {"externalId": "ext-1"}}]}'
+trace $CLI groups-v2 patch $ID
+
+title "an unknown operation"
+trace musterr $CLI groups-v2 patch $ID --json '{"Operations": [{"op": "move", "path": "displayName"}]}'
+
+title "the group after the patches"
+$CLI groups-v2 get $ID | group_fields
+
+title "Recorded requests"
+trace print_requests.py //scim/v2/Groups

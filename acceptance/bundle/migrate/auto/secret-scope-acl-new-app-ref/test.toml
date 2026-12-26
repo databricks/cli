@@ -1,0 +1,9 @@
+# Local-only: the replay fixtures are captured against the fake server, so they reproduce a
+# terraform state only there.
+Cloud = false
+RecordRequests = true
+
+Ignore = [
+    ".databricks",
+    "databricks.yml",
+]

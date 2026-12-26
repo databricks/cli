@@ -1,0 +1,13 @@
+experiment_name: python-quickstart
+
+environment:
+  version: databricks_ai_v6
+
+compute:
+  num_accelerators: 1
+  accelerator_type: GPU_1xA10
+
+code_source:
+  root_path: .
+
+command: python "$CODE_SOURCE_PATH/main.py"

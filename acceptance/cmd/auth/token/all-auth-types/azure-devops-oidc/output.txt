@@ -1,0 +1,22 @@
+
+>>> [CLI] auth token --experimental-all-auth-types
+{
+  "access_token": "oauth-token",
+  "token_type": "Bearer",
+  "expiry": "[EXPIRY]"
+}
+=== The Azure DevOps ID token is exchanged for a Databricks token
+
+>>> print_requests.py //test-project //oidc/v1/token
+{
+  "method": "POST",
+  "path": "/test-project/_apis/distributedtask/hubs/build/plans/test-plan/jobs/test-job/oidctoken",
+  "q": {
+    "api-version": "7.2-preview.1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/oidc/v1/token",
+  "raw_body": "client_id=test-client-id&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&scope=all-apis&subject_token=test-ado-id-token&subject_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Ajwt"
+}

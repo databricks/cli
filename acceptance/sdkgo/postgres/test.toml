@@ -1,0 +1,15 @@
+# Both SDKs share output.txt unless a case records a known difference.
+# These tests are temporary and will be deleted after the migration.
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"
+
+[[Repls]]
+# The test server derives each endpoint's host from a new UUID.
+Old = 'ep-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]+'
+New = '[ENDPOINT_UID]'
+
+[[Repls]]
+# The branch UID contains a truncated UUID.
+Old = 'br-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]+'
+New = '[BRANCH_UID]'

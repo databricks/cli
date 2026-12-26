@@ -1,0 +1,40 @@
+
+=== bundle root bundle[1]
+
+>>> withdir "bundle[1]" musterr [CLI] bundle validate
+Error: Bundle root path contains glob pattern characters
+
+The path to the bundle root [TEST_TMP_DIR]/bundle[1] contains glob pattern character "[". Please remove the character from this path to use bundle commands.
+
+Name: test-bundle
+
+Found 1 error
+
+=== bundle root bundle^1
+
+>>> withdir "bundle^1" musterr [CLI] bundle validate
+Error: Bundle root path contains glob pattern characters
+
+The path to the bundle root [TEST_TMP_DIR]/bundle^1 contains glob pattern character "^". Please remove the character from this path to use bundle commands.
+
+Name: test-bundle
+
+Found 1 error
+
+=== bundle root bundle]1
+
+>>> withdir "bundle]1" musterr [CLI] bundle validate
+Error: Bundle root path contains glob pattern characters
+
+The path to the bundle root [TEST_TMP_DIR]/bundle]1 contains glob pattern character "]". Please remove the character from this path to use bundle commands.
+
+Name: test-bundle
+
+Found 1 error
+
+=== include glob does not reach a folder named inc[1]
+
+>>> [CLI] bundle validate -o json | jq '.resources.jobs | keys'
+[
+  "root_job"
+]

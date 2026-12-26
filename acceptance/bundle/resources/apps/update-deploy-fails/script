@@ -1,0 +1,22 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+title "The app update succeeds, deploying the changed source fails"
+update_file.py databricks.yml "description: first" "description: second"
+update_file.py app/app.py "version one" "version two"
+# Deploy repeats a failed deployment request once, so fail both.
+fault.py "POST /api/2.0/apps/myapp/deployments" 403 0 2 PERMISSION_DENIED
+trace musterr $CLI bundle deploy
+trace print_requests.py //apps '^//api/2.0/bundle'
+
+title "The next deploy"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //apps '^//api/2.0/bundle'
+trace $CLI bundle plan

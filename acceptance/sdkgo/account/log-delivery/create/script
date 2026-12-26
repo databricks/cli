@@ -1,0 +1,14 @@
+title "create with --json"
+trace $CLI account log-delivery create --json '{"log_delivery_configuration": {"config_name": "audit", "credentials_id": "creds-1", "storage_configuration_id": "storage-1", "log_type": "AUDIT_LOGS", "output_format": "JSON", "delivery_path_prefix": "logs", "workspace_ids_filter": [1234, 5678]}}'
+
+title "--json names another account_id than the configured account"
+trace $CLI account log-delivery create --json '{"log_delivery_configuration": {"account_id": "other-account", "credentials_id": "creds-1", "storage_configuration_id": "storage-1", "log_type": "AUDIT_LOGS", "output_format": "JSON"}}'
+
+title "an unknown field in --json warns"
+trace $CLI account log-delivery create --json '{"log_delivery_configuration": {"credentials_id": "creds-1", "storage_configuration_id": "storage-1", "log_type": "AUDIT_LOGS", "output_format": "JSON"}, "not_a_field": true}'
+
+title "create without --json"
+trace musterr $CLI account log-delivery create
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

@@ -1,0 +1,115 @@
+
+=== update with a flag
+
+>>> [CLI] account storage-credentials update metastore-1 cred --skip-validation
+{
+  "credential_info": {
+    "comment": "rotated",
+    "id": "cred-1",
+    "metastore_id": "metastore-1",
+    "name": "cred",
+    "owner": "admins"
+  }
+}
+
+=== update with --json
+
+>>> [CLI] account storage-credentials update metastore-1 cred --json '{"credential_info": {"comment": "rotated", "owner": "admins", "aws_iam_role": {"role_arn": "arn:aws:iam::123456789012:role/uc-2"}}}'
+{
+  "credential_info": {
+    "comment": "rotated",
+    "id": "cred-1",
+    "metastore_id": "metastore-1",
+    "name": "cred",
+    "owner": "admins"
+  }
+}
+
+=== --json names another metastore_id and name_arg than the arguments
+
+>>> [CLI] account storage-credentials update metastore-1 cred --json '{"metastore_id": "metastore-2", "name_arg": "cred-2", "credential_info": {"comment": "rotated"}}'
+Warning: unknown field: metastore_id
+  in (inline):1:3
+
+Warning: unknown field: name_arg
+  in (inline):1:34
+
+{
+  "credential_info": {
+    "comment": "rotated",
+    "id": "cred-1",
+    "metastore_id": "metastore-1",
+    "name": "cred",
+    "owner": "admins"
+  }
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] account storage-credentials update metastore-1 cred --json '{"credential_info": {"comment": "rotated"}, "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:46
+
+{
+  "credential_info": {
+    "comment": "rotated",
+    "id": "cred-1",
+    "metastore_id": "metastore-1",
+    "name": "cred",
+    "owner": "admins"
+  }
+}
+
+=== a missing credential
+
+>>> musterr [CLI] account storage-credentials update metastore-1 missing --skip-validation
+Error: Storage Credential missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials/cred",
+  "body": {
+    "skip_validation": true
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials/cred",
+  "body": {
+    "credential_info": {
+      "aws_iam_role": {
+        "role_arn": "arn:aws:iam::123456789012:role/uc-2"
+      },
+      "comment": "rotated",
+      "owner": "admins"
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials/cred",
+  "body": {
+    "credential_info": {
+      "comment": "rotated"
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials/cred",
+  "body": {
+    "credential_info": {
+      "comment": "rotated"
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials/missing",
+  "body": {
+    "skip_validation": true
+  }
+}

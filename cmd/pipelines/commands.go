@@ -22,5 +22,7 @@ func Commands() []*cobra.Command {
 		logsCommand(),
 		openCommand(),
 		showCommand(),
+		describeCommand(),
+		queryCommand(),
 	}
 }

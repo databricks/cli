@@ -14,8 +14,24 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 )
 
-func nowTime() *sdktime.Time {
-	return sdktime.New(time.Now().UTC())
+const postgresPrefix = "/api/2.0/postgres/"
+
+func postgresName(req Request) string {
+	return strings.TrimPrefix(req.URL.Path, postgresPrefix)
+}
+
+func postgresGet[T any](req Request, items map[string]T, kind string) Response {
+	defer req.Workspace.LockUnlock()()
+
+	item, ok := items[postgresName(req)]
+	if !ok {
+		return postgresNotFoundResponse(req.Workspace, kind)
+	}
+	return Response{Body: item}
+}
+
+func nowTime(s *FakeWorkspace) *sdktime.Time {
+	return sdktime.New(s.now().UTC())
 }
 
 // Backend defaults applied to a project's status when the spec omits them.
@@ -27,23 +43,12 @@ const (
 	defaultAutoscalingLimitMaxCu = 1
 )
 
-// postgresErrorResponse creates an error response with error code for postgres API.
-func postgresErrorResponse(statusCode int, errorCode, message string) Response {
-	return Response{
-		StatusCode: statusCode,
-		Body: map[string]string{
-			"error_code": errorCode,
-			"message":    message,
-		},
-	}
-}
-
 // postgresManagedByParentErrorResponse creates a 400 BAD_REQUEST response that
 // mirrors the real backend's "managed by parent" payload — including the
 // details[].ErrorInfo.metadata.declarative_context=MANAGED_BY_PARENT marker
 // that declarative clients (TF provider, direct engine) use to disregard the
 // delete and rely on the parent to cascade.
-func postgresManagedByParentErrorResponse(message string) Response {
+func postgresManagedByParentErrorResponse(s *FakeWorkspace, message string) Response {
 	return Response{
 		StatusCode: 400,
 		Body: map[string]any{
@@ -60,7 +65,7 @@ func postgresManagedByParentErrorResponse(message string) Response {
 				},
 				map[string]any{
 					"@type":        "type.googleapis.com/google.rpc.RequestInfo",
-					"request_id":   nextUUID(),
+					"request_id":   s.nextUUID(),
 					"serving_data": "",
 				},
 			},
@@ -69,16 +74,10 @@ func postgresManagedByParentErrorResponse(message string) Response {
 }
 
 // postgresNotFoundResponse creates a NOT_FOUND error response for a resource type.
-func postgresNotFoundResponse(resourceType string) Response {
+func postgresNotFoundResponse(s *FakeWorkspace, resourceType string) Response {
 	// Include trace ID to match real API behavior for not found errors
-	message := resourceType + " id not found [TraceId: " + nextUUID() + "]"
-	return Response{
-		StatusCode: 404,
-		Body: map[string]string{
-			"error_code": "NOT_FOUND",
-			"message":    message,
-		},
-	}
+	message := resourceType + " id not found [TraceId: " + s.nextUUID() + "]"
+	return apiError(404, "NOT_FOUND", message)
 }
 
 // PostgresProjectCreate creates a new postgres project.
@@ -87,7 +86,7 @@ func (s *FakeWorkspace) PostgresProjectCreate(req Request, projectID string) Res
 
 	// Validate that project_id is provided
 	if projectID == "" {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'project_id' is required, expected non-default value (not "")!`)
+		return apiError(400, "INVALID_PARAMETER_VALUE", `Field 'project_id' is required, expected non-default value (not "")!`)
 	}
 
 	var project postgres.Project
@@ -104,13 +103,13 @@ func (s *FakeWorkspace) PostgresProjectCreate(req Request, projectID string) Res
 
 	// Check for duplicate
 	if _, exists := s.PostgresProjects[name]; exists {
-		return postgresErrorResponse(400, "BAD_REQUEST", "A project with this resource name already exists in the workspace.")
+		return apiError(400, "BAD_REQUEST", "A project with this resource name already exists in the workspace.")
 	}
 
-	now := nowTime()
+	now := nowTime(s)
 	project.Name = name
 	project.ProjectId = projectID
-	project.Uid = nextUUID()
+	project.Uid = s.nextUUID()
 	project.CreateTime = now
 	project.UpdateTime = now
 
@@ -173,7 +172,7 @@ func (s *FakeWorkspace) PostgresProjectGet(name string) Response {
 
 	project, exists := s.PostgresProjects[name]
 	if !exists {
-		return postgresNotFoundResponse("project")
+		return postgresNotFoundResponse(s, "project")
 	}
 
 	return Response{
@@ -182,19 +181,18 @@ func (s *FakeWorkspace) PostgresProjectGet(name string) Response {
 }
 
 // PostgresProjectList lists all postgres projects.
-func (s *FakeWorkspace) PostgresProjectList() Response {
+func (s *FakeWorkspace) PostgresProjectList(req Request) Response {
 	defer s.LockUnlock()()
 
-	projects := make([]postgres.Project, 0, len(s.PostgresProjects))
-	for _, p := range s.PostgresProjects {
-		projects = append(projects, p)
+	items := listChildren(s.PostgresProjects, "projects/")
+	page, token, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
 	}
-
-	return Response{
-		Body: postgres.ListProjectsResponse{
-			Projects: projects,
-		},
-	}
+	return Response{Body: postgres.ListProjectsResponse{
+		Projects:      page,
+		NextPageToken: token,
+	}}
 }
 
 // PostgresProjectUpdate updates a postgres project.
@@ -207,7 +205,7 @@ func (s *FakeWorkspace) PostgresProjectUpdate(req Request, name string) Response
 
 	project, exists := s.PostgresProjects[name]
 	if !exists {
-		return postgresNotFoundResponse("project")
+		return postgresNotFoundResponse(s, "project")
 	}
 
 	var updateProject postgres.Project
@@ -266,7 +264,7 @@ func (s *FakeWorkspace) PostgresProjectUpdate(req Request, name string) Response
 	}
 
 	project.Spec = echoedSpec(project.Spec, req.Body, req.URL.Query().Get("update_mask"), projectOneofGroups, projectInputOnlySpecFields...)
-	project.UpdateTime = nowTime()
+	project.UpdateTime = nowTime(s)
 	s.PostgresProjects[name] = project
 
 	// Whole-spec mask + a body that omits default_endpoint_settings keeps the stored
@@ -284,7 +282,7 @@ func (s *FakeWorkspace) PostgresProjectDelete(name string) Response {
 	defer s.LockUnlock()()
 
 	if _, exists := s.PostgresProjects[name]; !exists {
-		return postgresNotFoundResponse("project")
+		return postgresNotFoundResponse(s, "project")
 	}
 
 	// Deleting a project cascade-deletes all its branches and endpoints.
@@ -303,6 +301,11 @@ func (s *FakeWorkspace) PostgresProjectDelete(name string) Response {
 		}
 	}
 
+	for key := range s.PostgresSnapshots {
+		if strings.HasPrefix(key, name+"/snapshots/") {
+			delete(s.PostgresSnapshots, key)
+		}
+	}
 	delete(s.PostgresProjects, name)
 
 	return Response{
@@ -320,12 +323,12 @@ func (s *FakeWorkspace) PostgresBranchCreate(req Request, parent, branchID strin
 
 	// Validate that branch_id is provided
 	if branchID == "" {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'branch_id' is required, expected non-default value (not "")!`)
+		return apiError(400, "INVALID_PARAMETER_VALUE", `Field 'branch_id' is required, expected non-default value (not "")!`)
 	}
 
 	// Check if parent project exists
 	if _, exists := s.PostgresProjects[parent]; !exists {
-		return postgresNotFoundResponse("project")
+		return postgresNotFoundResponse(s, "project")
 	}
 
 	var branch postgres.Branch
@@ -342,10 +345,10 @@ func (s *FakeWorkspace) PostgresBranchCreate(req Request, parent, branchID strin
 
 	existing, exists := s.PostgresBranches[name]
 	if exists && !replaceExisting {
-		return postgresErrorResponse(409, "ALREADY_EXISTS", "branch with such id already exists")
+		return apiError(409, "ALREADY_EXISTS", "branch with such id already exists")
 	}
 
-	now := nowTime()
+	now := nowTime(s)
 	branch.BranchId = branchID
 	if exists {
 		// Preserve identifying / output-only fields; apply incoming spec to status.
@@ -358,7 +361,7 @@ func (s *FakeWorkspace) PostgresBranchCreate(req Request, parent, branchID strin
 	} else {
 		branch.Name = name
 		branch.Parent = parent
-		branch.Uid = "br-" + nextUUID()[:20]
+		branch.Uid = "br-" + s.nextUUID()[:20]
 		branch.CreateTime = now
 		branch.UpdateTime = now
 		branch.Status = &postgres.BranchStatus{
@@ -377,7 +380,7 @@ func (s *FakeWorkspace) PostgresBranchCreate(req Request, parent, branchID strin
 			if strings.HasPrefix(brName, prefix) && br.Status != nil && br.Status.Default {
 				branch.Status.SourceBranch = br.Name
 				branch.Status.SourceBranchLsn = "0/0"
-				branch.Status.SourceBranchTime = nowTime()
+				branch.Status.SourceBranchTime = nowTime(s)
 				break
 			}
 		}
@@ -413,13 +416,13 @@ func (s *FakeWorkspace) PostgresBranchGet(name string) Response {
 	if len(parts) == 2 {
 		projectName := parts[0]
 		if _, exists := s.PostgresProjects[projectName]; !exists {
-			return postgresNotFoundResponse("project")
+			return postgresNotFoundResponse(s, "project")
 		}
 	}
 
 	branch, exists := s.PostgresBranches[name]
 	if !exists {
-		return postgresNotFoundResponse("branch")
+		return postgresNotFoundResponse(s, "branch")
 	}
 
 	return Response{
@@ -428,27 +431,23 @@ func (s *FakeWorkspace) PostgresBranchGet(name string) Response {
 }
 
 // PostgresBranchList lists all postgres branches for a project.
-func (s *FakeWorkspace) PostgresBranchList(parent string) Response {
+func (s *FakeWorkspace) PostgresBranchList(req Request, parent string) Response {
 	defer s.LockUnlock()()
 
 	// Check if parent project exists
 	if _, exists := s.PostgresProjects[parent]; !exists {
-		return postgresNotFoundResponse("project")
+		return postgresNotFoundResponse(s, "project")
 	}
 
-	var branches []postgres.Branch
-	prefix := parent + "/branches/"
-	for name, b := range s.PostgresBranches {
-		if strings.HasPrefix(name, prefix) {
-			branches = append(branches, b)
-		}
+	items := listChildren(s.PostgresBranches, parent+"/branches/")
+	page, token, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
 	}
-
-	return Response{
-		Body: postgres.ListBranchesResponse{
-			Branches: branches,
-		},
-	}
+	return Response{Body: postgres.ListBranchesResponse{
+		Branches:      page,
+		NextPageToken: token,
+	}}
 }
 
 // PostgresBranchUpdate updates a postgres branch.
@@ -461,7 +460,7 @@ func (s *FakeWorkspace) PostgresBranchUpdate(req Request, name string) Response 
 
 	branch, exists := s.PostgresBranches[name]
 	if !exists {
-		return postgresNotFoundResponse("branch")
+		return postgresNotFoundResponse(s, "branch")
 	}
 
 	var updateBranch postgres.Branch
@@ -491,7 +490,7 @@ func (s *FakeWorkspace) PostgresBranchUpdate(req Request, name string) Response 
 	}
 
 	branch.Spec = echoedSpec(branch.Spec, req.Body, req.URL.Query().Get("update_mask"), branchOneofGroups, branchInputOnlySpecFields...)
-	branch.UpdateTime = nowTime()
+	branch.UpdateTime = nowTime(s)
 	s.PostgresBranches[name] = branch
 
 	return Response{
@@ -508,11 +507,11 @@ func (s *FakeWorkspace) PostgresBranchDelete(name string) Response {
 
 	branch, exists := s.PostgresBranches[name]
 	if !exists {
-		return postgresNotFoundResponse("branch")
+		return postgresNotFoundResponse(s, "branch")
 	}
 
 	if branch.Status != nil && branch.Status.IsProtected {
-		return postgresErrorResponse(400, "BAD_REQUEST", "cannot delete protected branch")
+		return apiError(400, "BAD_REQUEST", "cannot delete protected branch")
 	}
 
 	// Branches the server provisioned implicitly (the project's root branch)
@@ -520,7 +519,7 @@ func (s *FakeWorkspace) PostgresBranchDelete(name string) Response {
 	// deleted. Matches the real backend's error payload including the
 	// declarative_context=MANAGED_BY_PARENT marker.
 	if s.postgresImplicitBranches[name] {
-		return postgresManagedByParentErrorResponse(fmt.Sprintf("Cannot delete root branch '%s'. Root branches cannot be deleted independently.", name))
+		return postgresManagedByParentErrorResponse(s, fmt.Sprintf("Cannot delete root branch '%s'. Root branches cannot be deleted independently.", name))
 	}
 
 	// Deleting a branch cascade-deletes its endpoints (including the implicit
@@ -551,7 +550,7 @@ func (s *FakeWorkspace) PostgresSnapshotScheduleGet(name string) Response {
 
 	branchName := strings.TrimSuffix(name, "/snapshot-schedule")
 	if _, exists := s.PostgresBranches[branchName]; !exists {
-		return postgresNotFoundResponse("branch")
+		return postgresNotFoundResponse(s, "branch")
 	}
 
 	schedule, exists := s.PostgresSnapshotSchedules[name]
@@ -577,13 +576,13 @@ func (s *FakeWorkspace) PostgresSnapshotScheduleUpdate(req Request, name string)
 	branchName := strings.TrimSuffix(name, "/snapshot-schedule")
 	branch, exists := s.PostgresBranches[branchName]
 	if !exists {
-		return postgresNotFoundResponse("branch")
+		return postgresNotFoundResponse(s, "branch")
 	}
 
 	// Snapshots are only allowed on the root (default) branch; the backend
 	// rejects a schedule on any branch created off another.
 	if branch.Status == nil || !branch.Status.Default {
-		return postgresErrorResponse(400, "BAD_REQUEST", "not allowed to snapshot non-root branch")
+		return apiError(400, "BAD_REQUEST", "not allowed to snapshot non-root branch")
 	}
 
 	var updateSchedule postgres.SnapshotSchedule
@@ -618,13 +617,13 @@ func (s *FakeWorkspace) PostgresEndpointCreate(req Request, parent, endpointID s
 
 	// Validate that endpoint_id is provided
 	if endpointID == "" {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'endpoint_id' is required, expected non-default value (not "")!`)
+		return apiError(400, "INVALID_PARAMETER_VALUE", `Field 'endpoint_id' is required, expected non-default value (not "")!`)
 	}
 
 	// Check if parent branch exists
 	branch, exists := s.PostgresBranches[parent]
 	if !exists {
-		return postgresNotFoundResponse("branch")
+		return postgresNotFoundResponse(s, "branch")
 	}
 
 	var endpoint postgres.Endpoint
@@ -641,10 +640,10 @@ func (s *FakeWorkspace) PostgresEndpointCreate(req Request, parent, endpointID s
 
 	existing, exists := s.PostgresEndpoints[name]
 	if exists && !replaceExisting {
-		return postgresErrorResponse(409, "ALREADY_EXISTS", "endpoint with such id already exists")
+		return apiError(409, "ALREADY_EXISTS", "endpoint with such id already exists")
 	}
 
-	now := nowTime()
+	now := nowTime(s)
 	endpoint.EndpointId = endpointID
 	if exists {
 		endpoint.Name = existing.Name
@@ -656,7 +655,7 @@ func (s *FakeWorkspace) PostgresEndpointCreate(req Request, parent, endpointID s
 	} else {
 		endpoint.Name = name
 		endpoint.Parent = parent
-		endpoint.Uid = "ep-" + nextUUID()[:20]
+		endpoint.Uid = "ep-" + s.nextUUID()[:20]
 		endpoint.CreateTime = now
 		endpoint.UpdateTime = now
 
@@ -722,21 +721,21 @@ func (s *FakeWorkspace) PostgresEndpointGet(name string) Response {
 	if len(parts) == 2 {
 		projectName := parts[0]
 		if _, exists := s.PostgresProjects[projectName]; !exists {
-			return postgresNotFoundResponse("project")
+			return postgresNotFoundResponse(s, "project")
 		}
 		// Check if branch exists
 		branchParts := strings.Split(parts[1], "/endpoints/")
 		if len(branchParts) == 2 {
 			branchName := projectName + "/branches/" + branchParts[0]
 			if _, exists := s.PostgresBranches[branchName]; !exists {
-				return postgresNotFoundResponse("branch")
+				return postgresNotFoundResponse(s, "branch")
 			}
 		}
 	}
 
 	endpoint, exists := s.PostgresEndpoints[name]
 	if !exists {
-		return postgresNotFoundResponse("endpoint")
+		return postgresNotFoundResponse(s, "endpoint")
 	}
 
 	return Response{
@@ -745,27 +744,23 @@ func (s *FakeWorkspace) PostgresEndpointGet(name string) Response {
 }
 
 // PostgresEndpointList lists all postgres endpoints for a branch.
-func (s *FakeWorkspace) PostgresEndpointList(parent string) Response {
+func (s *FakeWorkspace) PostgresEndpointList(req Request, parent string) Response {
 	defer s.LockUnlock()()
 
 	// Check if parent branch exists
 	if _, exists := s.PostgresBranches[parent]; !exists {
-		return postgresNotFoundResponse("branch")
+		return postgresNotFoundResponse(s, "branch")
 	}
 
-	var endpoints []postgres.Endpoint
-	prefix := parent + "/endpoints/"
-	for name, e := range s.PostgresEndpoints {
-		if strings.HasPrefix(name, prefix) {
-			endpoints = append(endpoints, e)
-		}
+	items := listChildren(s.PostgresEndpoints, parent+"/endpoints/")
+	page, token, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
 	}
-
-	return Response{
-		Body: postgres.ListEndpointsResponse{
-			Endpoints: endpoints,
-		},
-	}
+	return Response{Body: postgres.ListEndpointsResponse{
+		Endpoints:     page,
+		NextPageToken: token,
+	}}
 }
 
 // PostgresEndpointUpdate updates a postgres endpoint.
@@ -1056,7 +1051,7 @@ func bodyHasPath(body map[string]any, parts []string) bool {
 }
 
 func missingMaskedFieldResponse(path string) Response {
-	return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Field '%s' is in update_mask but not provided in request", path))
+	return apiError(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Field '%s' is in update_mask but not provided in request", path))
 }
 
 // validateUpdateMask mirrors the API's rejection of unknown update_mask paths.
@@ -1078,7 +1073,7 @@ func validateUpdateMask(req Request, allowed []string, oneofGroups map[string][]
 		if path == "" || slices.Contains(allowed, path) {
 			continue
 		}
-		resp := postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Unknown field path in update_mask: '%s'", path))
+		resp := apiError(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Unknown field path in update_mask: '%s'", path))
 		return &resp
 	}
 	var body map[string]any
@@ -1157,7 +1152,7 @@ func (s *FakeWorkspace) PostgresEndpointUpdate(req Request, name string) Respons
 
 	endpoint, exists := s.PostgresEndpoints[name]
 	if !exists {
-		return postgresNotFoundResponse("endpoint")
+		return postgresNotFoundResponse(s, "endpoint")
 	}
 
 	var updateEndpoint postgres.Endpoint
@@ -1197,7 +1192,7 @@ func (s *FakeWorkspace) PostgresEndpointUpdate(req Request, name string) Respons
 	}
 
 	endpoint.Spec = echoedSpec(endpoint.Spec, req.Body, req.URL.Query().Get("update_mask"), endpointOneofGroups)
-	endpoint.UpdateTime = nowTime()
+	endpoint.UpdateTime = nowTime(s)
 	s.PostgresEndpoints[name] = endpoint
 
 	return Response{
@@ -1210,7 +1205,7 @@ func (s *FakeWorkspace) PostgresEndpointDelete(name string) Response {
 	defer s.LockUnlock()()
 
 	if _, exists := s.PostgresEndpoints[name]; !exists {
-		return postgresNotFoundResponse("endpoint")
+		return postgresNotFoundResponse(s, "endpoint")
 	}
 
 	// Endpoints the server provisioned implicitly (the primary read-write
@@ -1218,7 +1213,7 @@ func (s *FakeWorkspace) PostgresEndpointDelete(name string) Response {
 	// removed when the parent branch is deleted. Matches the real backend's
 	// error payload including the declarative_context=MANAGED_BY_PARENT marker.
 	if s.postgresImplicitEndpoints[name] {
-		return postgresManagedByParentErrorResponse(fmt.Sprintf("Cannot delete read-write endpoint '%s'. Read-write endpoints cannot be deleted.", name))
+		return postgresManagedByParentErrorResponse(s, fmt.Sprintf("Cannot delete read-write endpoint '%s'. Read-write endpoints cannot be deleted.", name))
 	}
 
 	delete(s.PostgresEndpoints, name)
@@ -1238,12 +1233,12 @@ func (s *FakeWorkspace) PostgresDatabaseCreate(req Request, parent, databaseID s
 	defer s.LockUnlock()()
 
 	if databaseID == "" {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'database_id' is required, expected non-default value (not "")!`)
+		return apiError(400, "INVALID_PARAMETER_VALUE", `Field 'database_id' is required, expected non-default value (not "")!`)
 	}
 
 	// Check if parent branch exists
 	if _, exists := s.PostgresBranches[parent]; !exists {
-		return postgresNotFoundResponse("branch")
+		return postgresNotFoundResponse(s, "branch")
 	}
 
 	var database postgres.Database
@@ -1260,7 +1255,7 @@ func (s *FakeWorkspace) PostgresDatabaseCreate(req Request, parent, databaseID s
 	// one with this exact error (verified on aws-ucws 2026-07-13). The fake does
 	// not synthesize a default, matching that behavior.
 	if database.Spec == nil || database.Spec.Role == "" {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'database.spec.role' is required, expected non-default value (not "")!`)
+		return apiError(400, "INVALID_PARAMETER_VALUE", `Field 'database.spec.role' is required, expected non-default value (not "")!`)
 	}
 
 	name := fmt.Sprintf("%s/databases/%s", parent, databaseID)
@@ -1270,10 +1265,10 @@ func (s *FakeWorkspace) PostgresDatabaseCreate(req Request, parent, databaseID s
 		// The real Lakebase API returns 400 BAD_REQUEST (not 409) for a duplicate
 		// create, the same as postgres_roles. Match it so the conflict a bundle hits
 		// on a pre-existing database looks the same.
-		return postgresErrorResponse(400, "BAD_REQUEST", "database with that name already exists")
+		return apiError(400, "BAD_REQUEST", "database with that name already exists")
 	}
 
-	now := nowTime()
+	now := nowTime(s)
 	if exists {
 		// Preserve identifying / output-only fields; apply incoming spec to status.
 		status := &postgres.DatabaseDatabaseStatus{
@@ -1323,20 +1318,20 @@ func (s *FakeWorkspace) PostgresDatabaseGet(name string) Response {
 	if len(parts) == 2 {
 		projectName := parts[0]
 		if _, exists := s.PostgresProjects[projectName]; !exists {
-			return postgresNotFoundResponse("project")
+			return postgresNotFoundResponse(s, "project")
 		}
 		branchParts := strings.Split(parts[1], "/databases/")
 		if len(branchParts) == 2 {
 			branchName := projectName + "/branches/" + branchParts[0]
 			if _, exists := s.PostgresBranches[branchName]; !exists {
-				return postgresNotFoundResponse("branch")
+				return postgresNotFoundResponse(s, "branch")
 			}
 		}
 	}
 
 	database, exists := s.PostgresDatabases[name]
 	if !exists {
-		return postgresNotFoundResponse("database")
+		return postgresNotFoundResponse(s, "database")
 	}
 
 	return Response{
@@ -1345,26 +1340,22 @@ func (s *FakeWorkspace) PostgresDatabaseGet(name string) Response {
 }
 
 // PostgresDatabaseList lists all postgres databases for a branch.
-func (s *FakeWorkspace) PostgresDatabaseList(parent string) Response {
+func (s *FakeWorkspace) PostgresDatabaseList(req Request, parent string) Response {
 	defer s.LockUnlock()()
 
 	if _, exists := s.PostgresBranches[parent]; !exists {
-		return postgresNotFoundResponse("branch")
+		return postgresNotFoundResponse(s, "branch")
 	}
 
-	var databases []postgres.Database
-	prefix := parent + "/databases/"
-	for name, d := range s.PostgresDatabases {
-		if strings.HasPrefix(name, prefix) {
-			databases = append(databases, d)
-		}
+	items := listChildren(s.PostgresDatabases, parent+"/databases/")
+	page, token, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
 	}
-
-	return Response{
-		Body: postgres.ListDatabasesResponse{
-			Databases: databases,
-		},
-	}
+	return Response{Body: postgres.ListDatabasesResponse{
+		Databases:     page,
+		NextPageToken: token,
+	}}
 }
 
 // PostgresDatabaseUpdate updates a postgres database.
@@ -1377,7 +1368,7 @@ func (s *FakeWorkspace) PostgresDatabaseUpdate(req Request, name string) Respons
 
 	database, exists := s.PostgresDatabases[name]
 	if !exists {
-		return postgresNotFoundResponse("database")
+		return postgresNotFoundResponse(s, "database")
 	}
 
 	var updateDatabase postgres.Database
@@ -1402,7 +1393,7 @@ func (s *FakeWorkspace) PostgresDatabaseUpdate(req Request, name string) Respons
 	}
 
 	database.Spec = echoedSpec(database.Spec, req.Body, req.URL.Query().Get("update_mask"), nil)
-	database.UpdateTime = nowTime()
+	database.UpdateTime = nowTime(s)
 	s.PostgresDatabases[name] = database
 
 	return Response{
@@ -1438,7 +1429,7 @@ func validateDatabaseUpdate(req Request) *Response {
 		return false
 	}
 	if role, _ := specMapGet(body, []string{"spec", "role"}); covers("spec.role", true) && (role == nil || role == "") {
-		resp := postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'spec.role' is required, expected non-default value (not "")!`)
+		resp := apiError(400, "INVALID_PARAMETER_VALUE", `Field 'spec.role' is required, expected non-default value (not "")!`)
 		return &resp
 	}
 	if covers("spec.postgres_database", false) && !bodyHasPath(body, []string{"spec", "postgres_database"}) {
@@ -1490,9 +1481,14 @@ func (s *FakeWorkspace) PostgresDatabaseDelete(name string) Response {
 	defer s.LockUnlock()()
 
 	if _, exists := s.PostgresDatabases[name]; !exists {
-		return postgresNotFoundResponse("database")
+		return postgresNotFoundResponse(s, "database")
 	}
 
+	for key := range s.PostgresCdfConfigs {
+		if strings.HasPrefix(key, name+"/cdf-configs/") {
+			delete(s.PostgresCdfConfigs, key)
+		}
+	}
 	delete(s.PostgresDatabases, name)
 	// The Data API is a sub-resource of the database and goes away with it.
 	delete(s.PostgresDataApis, name+dataApiSuffix)
@@ -1519,7 +1515,7 @@ const dataApiNotEnabledMessage = "Data API is not enabled for this database"
 // dataApiNotEnabledResponse is the 404 the real API returns for a Data API that
 // is not enabled.
 func dataApiNotEnabledResponse() Response {
-	return postgresErrorResponse(404, "NOT_FOUND", dataApiNotEnabledMessage)
+	return apiError(404, "NOT_FOUND", dataApiNotEnabledMessage)
 }
 
 // readWriteEndpointLocked returns the read-write endpoint of a branch (caller
@@ -1560,19 +1556,19 @@ func (s *FakeWorkspace) dataApiPreconditionLocked(databaseName string) *Response
 	branchName, _, _ := strings.Cut(databaseName, "/databases/")
 	projectName, _, _ := strings.Cut(branchName, "/branches/")
 	if _, exists := s.PostgresProjects[projectName]; !exists {
-		resp := postgresNotFoundResponse("project")
+		resp := postgresNotFoundResponse(s, "project")
 		return &resp
 	}
 	if _, exists := s.PostgresBranches[branchName]; !exists {
-		resp := postgresNotFoundResponse("branch")
+		resp := postgresNotFoundResponse(s, "branch")
 		return &resp
 	}
 	if _, exists := s.PostgresDatabases[databaseName]; !exists {
-		resp := postgresNotFoundResponse("database")
+		resp := postgresNotFoundResponse(s, "database")
 		return &resp
 	}
 	if _, ok := s.readWriteEndpointLocked(branchName); !ok {
-		resp := postgresErrorResponse(400, "BAD_REQUEST", "Data API requires a read-write endpoint on branch "+branchName)
+		resp := apiError(400, "BAD_REQUEST", "Data API requires a read-write endpoint on branch "+branchName)
 		return &resp
 	}
 	return nil
@@ -1652,7 +1648,7 @@ func (s *FakeWorkspace) PostgresDataApiCreate(req Request, parent string) Respon
 
 	name := parent + dataApiSuffix
 	if _, exists := s.PostgresDataApis[name]; exists {
-		return postgresErrorResponse(409, "ALREADY_EXISTS", "Data API is already enabled for this database")
+		return apiError(409, "ALREADY_EXISTS", "Data API is already enabled for this database")
 	}
 
 	var dataApi postgres.DataApi
@@ -1668,10 +1664,10 @@ func (s *FakeWorkspace) PostgresDataApiCreate(req Request, parent string) Respon
 	// The real API rejects enabling the Data API with an empty spec. A field sent
 	// explicitly with its zero value is recorded in ForceSendFields, so it counts.
 	if dataApi.Spec == nil || reflect.ValueOf(*dataApi.Spec).IsZero() {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", "Field 'data_api' is required and must contain at least one subfield with a non-default value!")
+		return apiError(400, "INVALID_PARAMETER_VALUE", "Field 'data_api' is required and must contain at least one subfield with a non-default value!")
 	}
 
-	now := nowTime()
+	now := nowTime(s)
 	dataApi.Name = name
 	dataApi.Parent = parent
 	dataApi.CreateTime = now
@@ -1734,7 +1730,7 @@ func (s *FakeWorkspace) PostgresDataApiUpdate(req Request, name string) Response
 
 	// The "spec" mask keeps the current value of a field the request omits.
 	dataApi.Status = applyDataApiSpec(dataApi.Status, updateDataApi.Spec)
-	dataApi.UpdateTime = nowTime()
+	dataApi.UpdateTime = nowTime(s)
 	s.PostgresDataApis[name] = dataApi
 
 	return Response{
@@ -1763,7 +1759,7 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 	defer s.LockUnlock()()
 
 	if catalogID == "" {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'catalog_id' is required, expected non-default value (not "")!`)
+		return apiError(400, "INVALID_PARAMETER_VALUE", `Field 'catalog_id' is required, expected non-default value (not "")!`)
 	}
 
 	// The SDK sends request.Catalog (the inner struct) as the body — NOT a
@@ -1780,16 +1776,19 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 
 	name := "catalogs/" + catalogID
 
-	if _, exists := s.PostgresCatalogs[name]; exists {
-		return postgresErrorResponse(400, "CATALOG_ALREADY_EXISTS", fmt.Sprintf("Catalog '%s' already exists", catalogID))
+	// The catalog id is the Unity Catalog catalog name, unique in the metastore.
+	_, pgExists := s.PostgresCatalogs[name]
+	_, ucExists := s.Catalogs[catalogID]
+	if pgExists || ucExists {
+		return apiError(400, "CATALOG_ALREADY_EXISTS", fmt.Sprintf("Catalog '%s' already exists", catalogID))
 	}
 
-	now := nowTime()
+	// The real API returns neither create_time nor update_time for a catalog.
+	catalog.CreateTime = nil
+	catalog.UpdateTime = nil
 	catalog.Name = name
 	catalog.CatalogId = catalogID
-	catalog.Uid = nextUUID()
-	catalog.CreateTime = now
-	catalog.UpdateTime = now
+	catalog.Uid = s.nextUUID()
 
 	status := &postgres.CatalogCatalogStatus{}
 	if catalog.Spec != nil {
@@ -1809,6 +1808,8 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 
 	s.PostgresCatalogs[name] = catalog
 
+	s.registerOnlineCatalogLocked(catalogID)
+
 	return Response{Body: s.createOperationLocked(name, catalog)}
 }
 
@@ -1818,7 +1819,7 @@ func (s *FakeWorkspace) PostgresCatalogGet(name string) Response {
 
 	catalog, exists := s.PostgresCatalogs[name]
 	if !exists {
-		return postgresNotFoundResponse("catalog")
+		return postgresNotFoundResponse(s, "catalog")
 	}
 	return Response{Body: catalog}
 }
@@ -1828,9 +1829,10 @@ func (s *FakeWorkspace) PostgresCatalogDelete(name string) Response {
 	defer s.LockUnlock()()
 
 	if _, exists := s.PostgresCatalogs[name]; !exists {
-		return postgresNotFoundResponse("catalog")
+		return postgresNotFoundResponse(s, "catalog")
 	}
 	delete(s.PostgresCatalogs, name)
+	delete(s.Catalogs, strings.TrimPrefix(name, "catalogs/"))
 	return Response{Body: s.createOperationLocked(name, nil)}
 }
 
@@ -1888,16 +1890,16 @@ func (s *FakeWorkspace) PostgresRoleCreate(req Request, parent, roleID string, r
 
 	// Check if parent branch exists
 	if _, exists := s.PostgresBranches[parent]; !exists {
-		return postgresNotFoundResponse("branch")
+		return postgresNotFoundResponse(s, "branch")
 	}
 
 	// When role_id is empty the real API generates one; mirror that here so the
 	// CLI's "let the server pick" path is exercised by tests.
 	if roleID == "" {
-		roleID = "role-" + nextUUID()[:8]
+		roleID = "role-" + s.nextUUID()[:8]
 	}
 	if !roleIDPattern.MatchString(roleID) {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE",
+		return apiError(400, "INVALID_PARAMETER_VALUE",
 			`Field 'role_id' must be 4-63 characters, start with a lowercase letter, and contain only lowercase letters, numbers and hyphens (RFC 1123).`)
 	}
 
@@ -1918,10 +1920,10 @@ func (s *FakeWorkspace) PostgresRoleCreate(req Request, parent, roleID string, r
 		// The real Lakebase API returns 400 BAD_REQUEST (not 409) for a duplicate
 		// role, with this message (verified on dogfood 2026-06-10). Match it so the
 		// conflict a bundle hits on an inherited/pre-existing role looks the same.
-		return postgresErrorResponse(400, "BAD_REQUEST", "role with that name already exists")
+		return apiError(400, "BAD_REQUEST", "role with that name already exists")
 	}
 
-	now := nowTime()
+	now := nowTime(s)
 	if exists {
 		// Preserve identifying / output-only fields; apply incoming spec to status.
 		existing.UpdateTime = now
@@ -1962,20 +1964,20 @@ func (s *FakeWorkspace) PostgresRoleGet(name string) Response {
 	if len(parts) == 2 {
 		projectName := parts[0]
 		if _, exists := s.PostgresProjects[projectName]; !exists {
-			return postgresNotFoundResponse("project")
+			return postgresNotFoundResponse(s, "project")
 		}
 		branchParts := strings.Split(parts[1], "/roles/")
 		if len(branchParts) == 2 {
 			branchName := projectName + "/branches/" + branchParts[0]
 			if _, exists := s.PostgresBranches[branchName]; !exists {
-				return postgresNotFoundResponse("branch")
+				return postgresNotFoundResponse(s, "branch")
 			}
 		}
 	}
 
 	role, exists := s.PostgresRoles[name]
 	if !exists {
-		return postgresNotFoundResponse("role")
+		return postgresNotFoundResponse(s, "role")
 	}
 
 	return Response{
@@ -1984,26 +1986,22 @@ func (s *FakeWorkspace) PostgresRoleGet(name string) Response {
 }
 
 // PostgresRoleList lists all postgres roles for a branch.
-func (s *FakeWorkspace) PostgresRoleList(parent string) Response {
+func (s *FakeWorkspace) PostgresRoleList(req Request, parent string) Response {
 	defer s.LockUnlock()()
 
 	if _, exists := s.PostgresBranches[parent]; !exists {
-		return postgresNotFoundResponse("branch")
+		return postgresNotFoundResponse(s, "branch")
 	}
 
-	var roles []postgres.Role
-	prefix := parent + "/roles/"
-	for name, r := range s.PostgresRoles {
-		if strings.HasPrefix(name, prefix) {
-			roles = append(roles, r)
-		}
+	items := listChildren(s.PostgresRoles, parent+"/roles/")
+	page, token, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
 	}
-
-	return Response{
-		Body: postgres.ListRolesResponse{
-			Roles: roles,
-		},
-	}
+	return Response{Body: postgres.ListRolesResponse{
+		Roles:         page,
+		NextPageToken: token,
+	}}
 }
 
 // PostgresRoleUpdate updates a postgres role. The update_mask query parameter
@@ -2021,7 +2019,7 @@ func (s *FakeWorkspace) PostgresRoleUpdate(req Request, name string) Response {
 
 	role, exists := s.PostgresRoles[name]
 	if !exists {
-		return postgresNotFoundResponse("role")
+		return postgresNotFoundResponse(s, "role")
 	}
 
 	var updateRole postgres.Role
@@ -2046,7 +2044,7 @@ func (s *FakeWorkspace) PostgresRoleUpdate(req Request, name string) Response {
 	}
 
 	role.Spec = echoedSpec(role.Spec, req.Body, req.URL.Query().Get("update_mask"), nil, roleInputOnlySpecFields...)
-	role.UpdateTime = nowTime()
+	role.UpdateTime = nowTime(s)
 	s.PostgresRoles[name] = role
 
 	return Response{
@@ -2116,14 +2114,33 @@ func (s *FakeWorkspace) PostgresRoleDelete(name string) Response {
 	defer s.LockUnlock()()
 
 	if _, exists := s.PostgresRoles[name]; !exists {
-		return postgresNotFoundResponse("role")
+		return postgresNotFoundResponse(s, "role")
 	}
 
 	delete(s.PostgresRoles, name)
+	delete(s.postgresRolePasswords, name)
 
 	return Response{
 		Body: s.createOperationLocked(name, nil),
 	}
+}
+
+func revealPostgresRolePassword(req Request) any {
+	s := req.Workspace
+	defer s.LockUnlock()()
+
+	name := strings.TrimSuffix(postgresName(req), "/password")
+	role, ok := s.PostgresRoles[name]
+	if !ok {
+		return postgresNotFoundResponse(req.Workspace, "role")
+	}
+	if role.Status.AuthMethod != postgres.RoleAuthMethodPgPasswordScramSha256 {
+		return apiError(400, "BAD_REQUEST", "Role does not use password authentication")
+	}
+	if s.postgresRolePasswords[name] == "" {
+		s.postgresRolePasswords[name] = req.Workspace.nextUUID()
+	}
+	return postgres.RevealRolePasswordResponse{Password: s.postgresRolePasswords[name]}
 }
 
 // PostgresOperationGet retrieves a postgres operation by name.
@@ -2132,7 +2149,7 @@ func (s *FakeWorkspace) PostgresOperationGet(name string) Response {
 
 	operation, exists := s.PostgresOperations[name]
 	if !exists {
-		return postgresNotFoundResponse("operation")
+		return postgresNotFoundResponse(s, "operation")
 	}
 
 	return Response{
@@ -2142,14 +2159,13 @@ func (s *FakeWorkspace) PostgresOperationGet(name string) Response {
 
 // createOperationLocked creates and stores an operation (caller must hold lock).
 func (s *FakeWorkspace) createOperationLocked(resourceName string, response any) postgres.Operation {
-	operationID := nextUUID()
-	operationName := resourceName + "/operations/" + operationID
-
 	// Determine resource type from name for metadata @type.
 	// Check the more specific suffixes first since database/role/endpoint names
 	// also contain "/branches/".
 	resourceType := "Project"
 	switch {
+	case strings.HasPrefix(resourceName, "migrations/"):
+		resourceType = "Migration"
 	case strings.HasPrefix(resourceName, "catalogs/"):
 		resourceType = "Catalog"
 	case strings.HasPrefix(resourceName, "synced_tables/"):
@@ -2168,6 +2184,15 @@ func (s *FakeWorkspace) createOperationLocked(resourceName string, response any)
 		resourceType = "Branch"
 	}
 
+	return s.createTypedOperationLocked(resourceName, resourceType, response)
+}
+
+// Snapshot and CDF operations live under their parent, so its name alone
+// cannot identify the operation's metadata type.
+func (s *FakeWorkspace) createTypedOperationLocked(
+	parent, resourceType string, response any,
+) postgres.Operation {
+	operationName := parent + "/operations/" + s.nextUUID()
 	op := postgres.Operation{
 		Name:     operationName,
 		Done:     true,
@@ -2190,7 +2215,7 @@ func (s *FakeWorkspace) PostgresSyncedTableCreate(req Request, syncedTableID str
 	defer s.LockUnlock()()
 
 	if syncedTableID == "" {
-		return postgresErrorResponse(400, "INVALID_PARAMETER_VALUE", `Field 'synced_table_id' is required, expected non-default value (not "")!`)
+		return apiError(400, "INVALID_PARAMETER_VALUE", `Field 'synced_table_id' is required, expected non-default value (not "")!`)
 	}
 
 	var table postgres.SyncedTable
@@ -2206,11 +2231,11 @@ func (s *FakeWorkspace) PostgresSyncedTableCreate(req Request, syncedTableID str
 	name := "synced_tables/" + syncedTableID
 
 	if _, exists := s.PostgresSyncedTables[name]; exists {
-		return postgresErrorResponse(409, "ALREADY_EXISTS", "synced table with such id already exists")
+		return apiError(409, "ALREADY_EXISTS", "synced table with such id already exists")
 	}
 	table.Name = name
-	table.Uid = nextUUID()
-	table.CreateTime = nowTime()
+	table.Uid = s.nextUUID()
+	table.CreateTime = nowTime(s)
 
 	// GET on the real API returns only status; clear spec to match.
 	table.Spec = nil
@@ -2230,7 +2255,7 @@ func (s *FakeWorkspace) PostgresSyncedTableGet(name string) Response {
 
 	table, exists := s.PostgresSyncedTables[name]
 	if !exists {
-		return postgresNotFoundResponse("synced table")
+		return postgresNotFoundResponse(s, "synced table")
 	}
 	return Response{Body: table}
 }
@@ -2246,7 +2271,7 @@ func (s *FakeWorkspace) PostgresSyncedTableDelete(name string) Response {
 
 	table, exists := s.PostgresSyncedTables[name]
 	if !exists {
-		return postgresNotFoundResponse("synced table")
+		return postgresNotFoundResponse(s, "synced table")
 	}
 
 	if !s.eventualConsistency {
@@ -2267,8 +2292,8 @@ func (s *FakeWorkspace) PostgresSyncedTableDelete(name string) Response {
 // createDefaultBranchLocked creates a default branch for a project (caller must hold lock).
 // The default branch is named "production" to match cloud API behavior.
 func (s *FakeWorkspace) createDefaultBranchLocked(projectName string) {
-	now := nowTime()
-	branchUID := "br-" + nextUUID()[:20]
+	now := nowTime(s)
+	branchUID := "br-" + s.nextUUID()[:20]
 	branchName := projectName + "/branches/production"
 
 	defaultBranch := postgres.Branch{
@@ -2300,7 +2325,7 @@ func (s *FakeWorkspace) createDefaultBranchLocked(projectName string) {
 // a branch (caller must hold lock). The endpoint is named "primary" to match cloud
 // API behavior.
 func (s *FakeWorkspace) createDefaultEndpointLocked(branchName string) {
-	now := nowTime()
+	now := nowTime(s)
 	endpointName := branchName + "/endpoints/primary"
 
 	// Inherit default endpoint settings from the project where available.
@@ -2317,7 +2342,7 @@ func (s *FakeWorkspace) createDefaultEndpointLocked(branchName string) {
 		}
 	}
 
-	endpointUID := "ep-" + nextUUID()[:20]
+	endpointUID := "ep-" + s.nextUUID()[:20]
 	host := endpointUID + ".database.us-east-1.cloud.databricks.com"
 
 	s.PostgresEndpoints[endpointName] = postgres.Endpoint{

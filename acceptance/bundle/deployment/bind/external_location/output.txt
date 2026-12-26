@@ -1,12 +1,12 @@
 
->>> [CLI] external-locations create test-location-[UNIQUE_NAME] s3://test-bucket/path test_storage_credential
+>>> [CLI] external-locations create "test-location-[UNIQUE_NAME]" "s3://test-bucket/path" "test_storage_credential" | jq '{name, url, credential_name}'
 {
   "name": "test-location-[UNIQUE_NAME]",
   "url": "s3://test-bucket/path",
   "credential_name": "test_storage_credential"
 }
 
->>> [CLI] bundle deployment bind test_location test-location-[UNIQUE_NAME] --auto-approve
+>>> [CLI] bundle deployment bind test_location "test-location-[UNIQUE_NAME]" --auto-approve
 Successfully bound external_location with an id 'test-location-[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
 
@@ -19,7 +19,7 @@ Updated external_locations.test_location
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> [CLI] external-locations get test-location-[UNIQUE_NAME]
+>>> [CLI] external-locations get "test-location-[UNIQUE_NAME]" | jq '{name, url, credential_name}'
 {
   "name": "test-location-[UNIQUE_NAME]",
   "url": "s3://test-bucket/path-dabs",
@@ -39,7 +39,7 @@ Destroy: 0 deleted
 
 === Read the pre-defined external location again (expecting it still exists): 
 
->>> [CLI] external-locations get test-location-[UNIQUE_NAME]
+>>> [CLI] external-locations get "test-location-[UNIQUE_NAME]" | jq '{name, url, credential_name}'
 {
   "name": "test-location-[UNIQUE_NAME]",
   "url": "s3://test-bucket/path-dabs",
@@ -48,5 +48,5 @@ Destroy: 0 deleted
 
 === Test cleanup
 
->>> [CLI] external-locations delete test-location-[UNIQUE_NAME]
+>>> [CLI] external-locations delete "test-location-[UNIQUE_NAME]"
 0

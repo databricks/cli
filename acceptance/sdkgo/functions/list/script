@@ -1,0 +1,13 @@
+$CLI functions create --json '{"function_info": {"name": "add_one", "catalog_name": "main", "schema_name": "default", "data_type": "INT", "full_data_type": "INT", "routine_body": "SQL", "routine_definition": "x + 1", "parameter_style": "S", "is_deterministic": true, "sql_data_access": "CONTAINS_SQL", "is_null_call": false, "security_type": "DEFINER", "specific_name": "add_one", "input_params": {"parameters": [{"name": "x", "type_name": "INT", "type_text": "int", "position": 0}]}}}' > LOG.add_one
+$CLI functions create --json '{"function_info": {"name": "double", "catalog_name": "main", "schema_name": "default", "data_type": "INT", "full_data_type": "INT", "routine_body": "SQL", "routine_definition": "2 * y", "parameter_style": "S", "is_deterministic": true, "sql_data_access": "CONTAINS_SQL", "is_null_call": false, "security_type": "DEFINER", "specific_name": "double", "input_params": {"parameters": [{"name": "y", "type_name": "INT", "type_text": "int", "position": 0}]}}}' > LOG.double
+rm -f "$OUT_REQUESTS"
+
+trace $CLI functions list main default --include-browse
+trace $CLI functions list main default --max-results 1
+
+# KD-50. Only the classic iterator sends max_results=0 for an omitted or zero flag.
+trace $CLI functions list main default --max-results 0 > LOG.zero
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/functions \
+    &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

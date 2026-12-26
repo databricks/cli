@@ -1,0 +1,140 @@
+
+=== the effective privileges of a principal, with flags, one inherited from a catalog, a type that the classic enum lists
+
+>>> [CLI] grants list-effective schema mycatalog.myschema --principal someone@example.com --page-size 150
+[
+  {
+    "principal": "someone@example.com",
+    "privileges": [
+      {
+        "privilege": "USE_SCHEMA"
+      },
+      {
+        "inherited_from_name": "mycatalog",
+        "inherited_from_type": "CATALOG",
+        "privilege": "USE_CATALOG"
+      }
+    ]
+  }
+]
+
+=== the effective privileges of every principal
+
+>>> [CLI] grants list-effective schema mycatalog.myschema
+[
+  {
+    "principal": "other@example.com",
+    "privileges": [
+      {
+        "privilege": "SELECT"
+      }
+    ]
+  },
+  {
+    "principal": "someone@example.com",
+    "privileges": [
+      {
+        "privilege": "USE_SCHEMA"
+      },
+      {
+        "inherited_from_name": "mycatalog",
+        "inherited_from_type": "CATALOG",
+        "privilege": "USE_CATALOG"
+      }
+    ]
+  }
+]
+
+=== --limit caps the privilege assignments
+
+>>> [CLI] grants list-effective schema mycatalog.myschema --limit 1
+[
+  {
+    "principal": "other@example.com",
+    "privileges": [
+      {
+        "privilege": "SELECT"
+      }
+    ]
+  }
+]
+
+=== a privilege inherited from a type that the classic enum doesn't list
+
+>>> [CLI] grants list-effective table mycatalog.myschema.mytable
+[
+  {
+    "principal": "someone@example.com",
+    "privileges": [
+      {
+        "inherited_from_name": "mycatalog.myschema.mygroup",
+        "inherited_from_type": "FUTURE_SECURABLE_TYPE",
+        "privilege": "SELECT"
+      },
+      {
+        "inherited_from_name": "mycatalog.myschema",
+        "inherited_from_type": "SCHEMA",
+        "privilege": "USE_SCHEMA"
+      }
+    ]
+  }
+]
+
+=== a schema that doesn't exist
+
+>>> musterr [CLI] grants list-effective schema mycatalog.missing
+Error: Schema 'mycatalog.missing' does not exist.
+
+=== a page too short to hold a whole assignment
+
+>>> musterr [CLI] grants list-effective schema mycatalog.myschema --page-size 10
+Error: page_size must be 0 or at least 150
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/effective-privilege-assignments
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/effective-privilege-assignments/schema/mycatalog.myschema",
+  "q": {
+    "page_size": "150",
+    "principal": "someone@example.com"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/effective-privilege-assignments/schema/mycatalog.myschema"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/effective-privilege-assignments/schema/mycatalog.myschema",
+  "q": {
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/effective-privilege-assignments/schema/mycatalog.myschema"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/effective-privilege-assignments/schema/mycatalog.myschema",
+  "q": {
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/effective-privilege-assignments/table/mycatalog.myschema.mytable"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/effective-privilege-assignments/schema/mycatalog.missing"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/effective-privilege-assignments/schema/mycatalog.myschema",
+  "q": {
+    "page_size": "10"
+  }
+}

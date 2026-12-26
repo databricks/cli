@@ -10,18 +10,18 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Out of band, delete the project and create another one with the same project_id
 
->>> [CLI] postgres delete-project --purge projects/test-pg-proj-[UNIQUE_NAME]
+>>> retry [CLI] postgres delete-project --purge "projects/test-pg-proj-[UNIQUE_NAME]"
 
 === The plan records the new project's uid without an API call, so the summary links to the new project
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > out.plan.json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-postgres-project-out-of-band-[UNIQUE_NAME]/default/files...
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> print_state.py
+>>> print_state.py | jq -r '.state["resources.postgres_projects.my_project"].state.uid'
 [NEW_UID]
 
 >>> [CLI] bundle summary

@@ -111,10 +111,7 @@ func (s *FakeWorkspace) CreateDeployment(req Request) Response {
 		return Response{StatusCode: 400, Body: map[string]string{"message": err.Error()}}
 	}
 	if dep.InitialParentPath == "" {
-		return Response{
-			StatusCode: 400,
-			Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": "initial_parent_path is required"},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", "initial_parent_path is required")
 	}
 
 	defer s.LockUnlock()()
@@ -132,13 +129,11 @@ func (s *FakeWorkspace) CreateDeployment(req Request) Response {
 	if existing, ok := s.files[nodePath]; ok {
 		objectID = existing.Info.ObjectId
 		if _, ok := s.DmsDeployments[strconv.FormatInt(objectID, 10)]; ok {
-			return Response{
-				StatusCode: 409,
-				Body:       map[string]string{"error_code": "ALREADY_EXISTS", "message": "a deployment already exists under " + dep.InitialParentPath},
-			}
+			return apiError(409, "ALREADY_EXISTS",
+				"a deployment already exists under "+dep.InitialParentPath)
 		}
 	} else {
-		objectID = nextTreenodeID()
+		objectID = s.nextTreenodeID()
 		s.files[nodePath] = FileEntry{
 			Info: workspace.ObjectInfo{
 				// The service registers its own node type, which get-status reports back;
@@ -382,13 +377,8 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 
 	// A version records its whole operation set up front; there is no API to add one later.
 	if len(staged.Operations) > maxOperationsPerVersion {
-		return Response{
-			StatusCode: 429,
-			Body: map[string]string{
-				"error_code": "RESOURCE_EXHAUSTED",
-				"message":    fmt.Sprintf("a version may stage at most %d operations, got %d", maxOperationsPerVersion, len(staged.Operations)),
-			},
-		}
+		return apiError(429, "RESOURCE_EXHAUSTED",
+			fmt.Sprintf("a version may stage at most %d operations, got %d", maxOperationsPerVersion, len(staged.Operations)))
 	}
 	seen := make(map[string]bool, len(staged.Operations))
 	for _, staged := range staged.Operations {
@@ -410,7 +400,7 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 	version.Name = "deployments/" + deploymentID + "/versions/" + versionID
 	version.VersionId = versionID
 	version.Status = bundledeployments.VersionStatusVersionStatusInProgress
-	version.CreateTime = sdktime.New(time.Unix(0, nowNano()).UTC())
+	version.CreateTime = sdktime.New(time.Unix(0, s.nowNano()).UTC())
 	d.Versions[versionID] = &version
 
 	// The deployment's git provenance is derived from the version that carried it; the rest of
@@ -586,9 +576,7 @@ func checkOperationUpdate(existing *bundledeployments.Operation, u dmsOperationU
 		return dmsInvalidArgument("error_message is only allowed when status is OPERATION_STATUS_FAILED"), false
 	}
 
-	// A failure may leave no state only where nothing is left to describe: a create that never
-	// landed, or a recreate whose delete already went through.
-	if failed && after.State == "" && leavesLiveResource(after.ActionType) {
+	if u.update["state"] && failed && after.State == "" && leavesLiveResource(after.ActionType) {
 		return dmsInvalidArgument("state is required for a " + string(after.ActionType) +
 			" operation, because it acts on a resource that already exists and cannot destroy it, even when it fails"), false
 	}
@@ -860,32 +848,17 @@ func dmsCheckEnrollments(features []string) Response {
 // dmsNotFound returns the RESOURCE_DOES_NOT_EXIST error shape the DMS API uses,
 // which the SDK maps to apierr.ErrNotFound.
 func dmsNotFound(what string) Response {
-	return Response{
-		StatusCode: 404,
-		// Content-Type is required for the SDK to parse the body into a typed error,
-		// which is what callers match against apierr.ErrResourceDoesNotExist.
-		Headers: map[string][]string{"Content-Type": {"application/json"}},
-		Body: map[string]string{
-			"error_code": "RESOURCE_DOES_NOT_EXIST",
-			"message":    what + " does not exist",
-		},
-	}
+	return apiError(404, "RESOURCE_DOES_NOT_EXIST", what+" does not exist")
+}
+
+// dmsInvalidArgument returns the 400 INVALID_PARAMETER_VALUE error the server uses for a
+// request that fails validation.
+func dmsInvalidArgument(message string) Response {
+	return apiError(400, "INVALID_PARAMETER_VALUE", message)
 }
 
 // dmsAborted returns the 409 ABORTED error the server uses for the version
 // optimistic-concurrency check.
-func dmsInvalidArgument(message string) Response {
-	return Response{
-		StatusCode: 400,
-		Headers:    map[string][]string{"Content-Type": {"application/json"}},
-		Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": message},
-	}
-}
-
 func dmsAborted(message string) Response {
-	return Response{
-		StatusCode: 409,
-		Headers:    map[string][]string{"Content-Type": {"application/json"}},
-		Body:       map[string]string{"error_code": "ABORTED", "message": message},
-	}
+	return apiError(409, "ABORTED", message)
 }

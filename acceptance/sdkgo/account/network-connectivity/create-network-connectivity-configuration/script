@@ -1,0 +1,4 @@
+trace $CLI account network-connectivity create-network-connectivity-configuration ncc-name westeurope
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

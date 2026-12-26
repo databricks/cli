@@ -53,10 +53,11 @@ registered_models model1.grants id='function/main.test-schema-[UNIQUE_NAME].mymo
 
 >>> update_file.py databricks.yml mymodel mymodel_renamed
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | jq '.plan["resources.registered_models.model1.grants"].changes'
 {
   "full_name": {
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "reason": "id_changes",
     "old": "main.test-schema-[UNIQUE_NAME].mymodel",
     "new": "",
@@ -102,7 +103,7 @@ Resources: 0 created, 2 changed, 0 deleted, 1 unchanged
   }
 }
 
->>> [CLI] grants get function main.test-schema-[UNIQUE_NAME].mymodel_renamed
+>>> [CLI] grants get function "main.test-schema-[UNIQUE_NAME].mymodel_renamed" | jq '.privilege_assignments[] | select(.principal == "deco-test-user@databricks.com")'
 {
   "principal": "deco-test-user@databricks.com",
   "privileges": [

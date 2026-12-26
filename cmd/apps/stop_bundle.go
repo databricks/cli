@@ -63,7 +63,9 @@ func BundleStopOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command, 
 						return nil
 					}
 
-					return originalRunE(cmd, []string{appName})
+					// Other output formats go through the generated command, with the same
+					// already-in-state handling as an explicit NAME below.
+					args = []string{appName}
 				}
 			}
 

@@ -92,7 +92,7 @@ func constructOutputFiler(ctx context.Context, outputDir string) (filer.Filer, e
 	// Therefore this is the only way we can initialize templates that contain notebooks
 	// when running the CLI on DBR and initializing a template to the workspace.
 	//
-	if strings.HasPrefix(outputDir, "/Workspace/") && dbr.RunsOnRuntime(ctx) {
+	if cmdctx.HasWorkspaceClient(ctx) && strings.HasPrefix(outputDir, "/Workspace/") && dbr.RunsOnRuntime(ctx) {
 		return filer.NewWorkspaceFilesExtensionsClient(cmdctx.WorkspaceClient(ctx), outputDir)
 	}
 
@@ -131,14 +131,19 @@ func (tmpl *defaultWriter) promptForInput(ctx context.Context, reader Reader) er
 		}
 	}
 
-	helpers := loadHelpers(ctx)
+	var helpers map[string]any
+	if cmdctx.HasWorkspaceClient(ctx) {
+		helpers = loadHelpers(ctx)
+	}
 	tmpl.renderer, err = newRenderer(ctx, tmpl.config.values, helpers, readerFs, templateDirName, libraryDirName)
 	if err != nil {
 		return err
 	}
-	tmpl.renderer.workspace, err = loadWorkspaceContext(ctx, tmpl.config.schema)
-	if err != nil {
-		return err
+	if cmdctx.HasWorkspaceClient(ctx) {
+		tmpl.renderer.workspace, err = loadWorkspaceContext(ctx, tmpl.config.schema)
+		if err != nil {
+			return err
+		}
 	}
 
 	// Print welcome message

@@ -1,0 +1,129 @@
+
+>>> [CLI] recipient-federation-policies create oidc --name m2m --comment "Nightly job" --json "{"oidc_policy": {"issuer": "https://idp.example.test", "subject_claim": "sub", "subject": "client-1", "audiences": ["delta-sharing"]}}"
+{
+  "comment": "Nightly job",
+  "create_time": "[TIMESTAMP]",
+  "id": "[UUID][0]",
+  "name": "m2m",
+  "oidc_policy": {
+    "audiences": [
+      "delta-sharing"
+    ],
+    "issuer": "https://idp.example.test",
+    "subject": "client-1",
+    "subject_claim": "sub"
+  },
+  "update_time": "[TIMESTAMP]"
+}
+
+=== a policy without a name
+
+>>> [CLI] recipient-federation-policies create oidc --json "{"oidc_policy": {"issuer": "https://idp.example.test", "subject_claim": "sub", "subject": "client-1", "audiences": ["delta-sharing"]}}"
+{
+  "create_time": "[TIMESTAMP]",
+  "id": "[UUID][1]",
+  "name": "[UUID][1]",
+  "oidc_policy": {
+    "audiences": [
+      "delta-sharing"
+    ],
+    "issuer": "https://idp.example.test",
+    "subject": "client-1",
+    "subject_claim": "sub"
+  },
+  "update_time": "[TIMESTAMP]"
+}
+
+=== a name the recipient already has
+
+>>> musterr [CLI] recipient-federation-policies create oidc --name m2m --json "{"oidc_policy": {"issuer": "https://idp.example.test", "subject_claim": "sub", "subject": "client-1", "audiences": ["delta-sharing"]}}"
+Error: Federation policy 'm2m' already exists.
+
+=== a recipient that authenticates with a token
+
+>>> musterr [CLI] recipient-federation-policies create shared --name m2m --json "{"oidc_policy": {"issuer": "https://idp.example.test", "subject_claim": "sub", "subject": "client-1", "audiences": ["delta-sharing"]}}"
+Error: Recipient 'shared' does not use OIDC_FEDERATION authentication.
+
+=== a recipient that doesn't exist
+
+>>> musterr [CLI] recipient-federation-policies create missing --name m2m --json "{"oidc_policy": {"issuer": "https://idp.example.test", "subject_claim": "sub", "subject": "client-1", "audiences": ["delta-sharing"]}}"
+Error: Recipient 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-sharing
+{
+  "method": "POST",
+  "path": "/api/2.0/data-sharing/recipients/oidc/federation-policies",
+  "body": {
+    "comment": "Nightly job",
+    "name": "m2m",
+    "oidc_policy": {
+      "audiences": [
+        "delta-sharing"
+      ],
+      "issuer": "https://idp.example.test",
+      "subject": "client-1",
+      "subject_claim": "sub"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/data-sharing/recipients/oidc/federation-policies",
+  "body": {
+    "oidc_policy": {
+      "audiences": [
+        "delta-sharing"
+      ],
+      "issuer": "https://idp.example.test",
+      "subject": "client-1",
+      "subject_claim": "sub"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/data-sharing/recipients/oidc/federation-policies",
+  "body": {
+    "name": "m2m",
+    "oidc_policy": {
+      "audiences": [
+        "delta-sharing"
+      ],
+      "issuer": "https://idp.example.test",
+      "subject": "client-1",
+      "subject_claim": "sub"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/data-sharing/recipients/shared/federation-policies",
+  "body": {
+    "name": "m2m",
+    "oidc_policy": {
+      "audiences": [
+        "delta-sharing"
+      ],
+      "issuer": "https://idp.example.test",
+      "subject": "client-1",
+      "subject_claim": "sub"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/data-sharing/recipients/missing/federation-policies",
+  "body": {
+    "name": "m2m",
+    "oidc_policy": {
+      "audiences": [
+        "delta-sharing"
+      ],
+      "issuer": "https://idp.example.test",
+      "subject": "client-1",
+      "subject_claim": "sub"
+    }
+  }
+}

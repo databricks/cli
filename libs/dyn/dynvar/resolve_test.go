@@ -428,3 +428,57 @@ func TestResolveSequenceVariable(t *testing.T) {
 	assert.Equal(t, "value1", seq[0].MustString())
 	assert.Equal(t, "value2", seq[1].MustString())
 }
+
+func TestResolveWithNilHook(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		ref    string
+		called bool
+	}{
+		{
+			name:   "embedded null",
+			ref:    "x=${null}",
+			called: true,
+		},
+		{
+			name:   "embedded null through a reference",
+			ref:    "x=${alias}",
+			called: true,
+		},
+		{
+			name:   "whole-value null",
+			ref:    "${null}",
+			called: false,
+		},
+		{
+			name:   "embedded string",
+			ref:    "x=${str}",
+			called: false,
+		},
+		{
+			name:   "embedded integer",
+			ref:    "x=${int}",
+			called: false,
+		},
+		{
+			name:   "embedded bool",
+			ref:    "x=${bool}",
+			called: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := dyn.V(map[string]dyn.Value{
+				"null":  dyn.NilValue,
+				"alias": dyn.V("${null}"),
+				"str":   dyn.V("s"),
+				"int":   dyn.V(1),
+				"bool":  dyn.V(true),
+				"out":   dyn.V(tc.ref),
+			})
+			called := false
+			_, err := dynvar.ResolveWithNilHook(in, dynvar.DefaultLookup(in), func() { called = true })
+			require.NoError(t, err)
+			assert.Equal(t, tc.called, called)
+		})
+	}
+}

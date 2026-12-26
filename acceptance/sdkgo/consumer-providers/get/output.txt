@@ -1,0 +1,31 @@
+
+>>> [CLI] consumer-providers get [UUID]
+{
+  "provider": {
+    "business_contact_email": "marketplace@databricks.test",
+    "company_website_link": "https://databricks.test",
+    "description": "Sample datasets for getting started.",
+    "id": "[UUID]",
+    "is_featured": true,
+    "name": "Databricks",
+    "privacy_policy_link": "https://databricks.test/privacy",
+    "term_of_service_link": "https://databricks.test/terms"
+  }
+}
+
+=== A missing provider
+
+>>> musterr [CLI] consumer-providers get [MISSING_ID]
+Error: Provider id [MISSING_ID] is not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/providers/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/providers/[MISSING_ID]"
+}

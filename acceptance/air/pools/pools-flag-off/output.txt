@@ -1,0 +1,58 @@
+
+=== list pools (text)
+
+>>> [CLI] air pools list
+ID                                       ACCELERATOR    RESERVED
+pool-8xh100-alpha                        GPU_8xH100     64
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities", "q": {"page_size": "100"}}
+
+=== get pool (text)
+
+>>> [CLI] air pools get pool-8xh100-alpha
+Pool ID:                 pool-8xh100-alpha
+Accelerator Type:        GPU_8xH100
+Reserved Accelerators:   64
+Used Accelerators:       40
+Idle Accelerators:       24
+Workload view is not enabled for this workspace yet.
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
+{"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities/pool-8xh100-alpha"}
+
+=== get pool (json)
+
+>>> [CLI] air pools get pool-8xh100-alpha -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "pool_id": "pool-8xh100-alpha",
+    "accelerator_type": "GPU_8xH100",
+    "reserved_accelerators": 64,
+    "used_accelerators": 40,
+    "idle_accelerators": 24
+  }
+}
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
+{"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities/pool-8xh100-alpha"}
+
+=== get with no pool id and one pool
+
+>>> [CLI] air pools get
+POOL               TYPE        RESERVED  USED  IDLE  QUEUED
+pool-8xh100-alpha  GPU_8xH100  64        40    24    -
+Workload view is not enabled for this workspace yet.
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities/pool-8xh100-alpha"}

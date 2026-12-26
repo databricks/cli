@@ -1,0 +1,88 @@
+
+>>> [CLI] account network-policies create-network-policy-rpc --network-policy-id policy-1 --json '{"egress": {"network_access": {"restriction_mode": "RESTRICTED_ACCESS", "allowed_internet_destinations": [{"destination": "example.test", "internet_destination_type": "DNS_NAME"}], "allowed_storage_destinations": [{"bucket_name": "bucket", "region": "us-west-2", "storage_destination_type": "AWS_S3"}], "policy_enforcement": {"enforcement_mode": "DRY_RUN", "dry_run_mode_product_filter": ["DBSQL"]}}}}'
+{
+  "account_id": "abc-123",
+  "egress": {
+    "network_access": {
+      "allowed_internet_destinations": [
+        {
+          "destination": "example.test",
+          "internet_destination_type": "DNS_NAME"
+        }
+      ],
+      "policy_enforcement": {
+        "dry_run_mode_product_filter": [
+          "DBSQL"
+        ],
+        "enforcement_mode": "DRY_RUN"
+      },
+      "restriction_mode": "RESTRICTED_ACCESS"
+    }
+  },
+  "network_policy_id": "policy-1"
+}
+
+>>> [CLI] account network-policies create-network-policy-rpc --network-policy-id policy-2
+{
+  "account_id": "abc-123",
+  "egress": {
+    "network_access": {
+      "allowed_internet_destinations": [
+        {
+          "destination": "example.test",
+          "internet_destination_type": "DNS_NAME"
+        }
+      ],
+      "policy_enforcement": {
+        "dry_run_mode_product_filter": [
+          "DBSQL"
+        ],
+        "enforcement_mode": "DRY_RUN"
+      },
+      "restriction_mode": "RESTRICTED_ACCESS"
+    }
+  },
+  "network_policy_id": "policy-1"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/network-policies",
+  "body": {
+    "egress": {
+      "network_access": {
+        "allowed_internet_destinations": [
+          {
+            "destination": "example.test",
+            "internet_destination_type": "DNS_NAME"
+          }
+        ],
+        "allowed_storage_destinations": [
+          {
+            "bucket_name": "bucket",
+            "region": "us-west-2",
+            "storage_destination_type": "AWS_S3"
+          }
+        ],
+        "policy_enforcement": {
+          "dry_run_mode_product_filter": [
+            "DBSQL"
+          ],
+          "enforcement_mode": "DRY_RUN"
+        },
+        "restriction_mode": "RESTRICTED_ACCESS"
+      }
+    },
+    "network_policy_id": "policy-1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/network-policies",
+  "body": {
+    "network_policy_id": "policy-2"
+  }
+}

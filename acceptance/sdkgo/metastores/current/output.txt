@@ -1,0 +1,15 @@
+
+>>> [CLI] metastores current
+{
+  "default_catalog_name": "hive_metastore",
+  "metastore_id": "[UUID]",
+  "workspace_id": [WORKSPACE_ID]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/current-metastore-assignment
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/current-metastore-assignment"
+}

@@ -28,23 +28,17 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 	// UC rejects an empty name; the fake would otherwise store a catalog under a key
 	// nothing can look up. Message is UC's canned error, which names more than we check.
 	if createRequest.Name == "" {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    `Invalid input: RPC CreateCatalog Field managedcatalog.CatalogInfo.name: name "" is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.`,
-			},
-		}
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			`Invalid input: RPC CreateCatalog Field managedcatalog.CatalogInfo.name: name "" is not a valid name. Valid names cannot contain spaces, periods, forward slashes, or control characters.`)
+	}
+
+	if errResponse := validateCustomMaxRetentionHours(createRequest.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
 	}
 
 	if _, exists := s.Catalogs[createRequest.Name]; exists {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "CATALOG_ALREADY_EXISTS",
-				"message":    fmt.Sprintf("Catalog '%s' already exists", createRequest.Name),
-			},
-		}
+		return apiError(http.StatusBadRequest, "CATALOG_ALREADY_EXISTS",
+			fmt.Sprintf("Catalog '%s' already exists", createRequest.Name))
 	}
 
 	// Echo back every field create accepts: a dropped one makes the next plan see a
@@ -62,16 +56,17 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 		Options:      createRequest.Options,
 		Properties:   createRequest.Properties,
 		FullName:     createRequest.Name,
-		CreatedAt:    nowMilli(),
+		CreatedAt:    s.nowMilli(),
 		CreatedBy:    s.CurrentUser().UserName,
 		UpdatedBy:    s.CurrentUser().UserName,
-		MetastoreId:  nextUUID(),
+		MetastoreId:  TestMetastore.MetastoreId,
 		Owner:        s.CurrentUser().UserName,
 		CatalogType:  catalog.CatalogTypeManagedCatalog,
 		// UC defaults a new catalog to OPEN; isolation_mode is only settable on update.
 		IsolationMode: catalog.CatalogIsolationModeOpen,
 	}
 	catalogInfo.UpdatedAt = catalogInfo.CreatedAt
+	catalogInfo.EffectivePredictiveOptimizationFlag = catalogPredictiveOptimization(catalogInfo)
 	if catalogInfo.Properties == nil && createRequest.Name == catalogNameManagedDefaults {
 		// Mirror UC: managed system defaults are populated when the user sets none.
 		catalogInfo.Properties = map[string]string{
@@ -89,6 +84,25 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 	return Response{
 		Body: catalogInfo,
 	}
+}
+
+// catalogPredictiveOptimization is the flag of c: its own setting when it sets one, which
+// UC reports without inherited_from fields, and the metastore's otherwise.
+func catalogPredictiveOptimization(c catalog.CatalogInfo) *catalog.EffectivePredictiveOptimizationFlag {
+	if setsPredictiveOptimization(c.EnablePredictiveOptimization) {
+		return &catalog.EffectivePredictiveOptimizationFlag{Value: c.EnablePredictiveOptimization}
+	}
+	return metastorePredictiveOptimization()
+}
+
+func (s *FakeWorkspace) CatalogsList(req Request) Response {
+	defer s.LockUnlock()()
+
+	page, nextPageToken, invalid := pageUC(req, s.Catalogs, nil)
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: catalog.ListCatalogsResponse{Catalogs: page, NextPageToken: nextPageToken}}
 }
 
 func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
@@ -115,6 +129,10 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 		}
 	}
 
+	if errResponse := validateCustomMaxRetentionHours(updateRequest.CustomMaxRetentionHours); errResponse != nil {
+		return *errResponse
+	}
+
 	applyUpdatedFields(&existing, updateRequest, fields)
 	if updateRequest.NewName != "" {
 		existing.Name = updateRequest.NewName
@@ -122,12 +140,24 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 
 		// Delete the old entry and create with new name
 		delete(s.Catalogs, name)
+		s.moveGrants("catalog", name, updateRequest.NewName)
+		s.changeMetadata("catalog", name, updateRequest.NewName, true)
 		s.moveCatalogChildren(name, updateRequest.NewName)
 		name = updateRequest.NewName
 	}
 
-	existing.UpdatedAt = nowMilli()
+	existing.UpdatedAt = s.nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
+	existing.EffectivePredictiveOptimizationFlag = catalogPredictiveOptimization(existing)
+
+	// A schema that inherits predictive optimization follows its catalog's setting and name.
+	for key, schema := range s.Schemas {
+		if schema.CatalogName != name {
+			continue
+		}
+		schema.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(schema, existing)
+		s.Schemas[key] = schema
+	}
 
 	s.Catalogs[name] = existing
 	return Response{
@@ -135,10 +165,18 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	}
 }
 
-// moveCatalogChildren mirrors UC, where the schemas, volumes, registered models and secrets of a renamed catalog move with it.
+// moveCatalogChildren moves a renamed catalog's classification config, schemas,
+// tables, volumes, functions, connections, registered models and secrets with it.
 func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName string) {
+	if config, ok := s.CatalogConfigs[oldCatalogName]; ok {
+		delete(s.CatalogConfigs, oldCatalogName)
+		config.Name = "catalogs/" + newCatalogName + "/config"
+		s.CatalogConfigs[newCatalogName] = config
+	}
+	s.moveConnections(oldCatalogName+".", newCatalogName+".")
+	s.moveGrantsUnder(oldCatalogName+".", newCatalogName+".")
 	for key, schema := range s.Schemas {
-		if schema.CatalogName != oldCatalogName {
+		if !strings.EqualFold(schema.CatalogName, oldCatalogName) {
 			continue
 		}
 		delete(s.Schemas, key)
@@ -147,7 +185,7 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 		s.Schemas[schema.FullName] = schema
 	}
 	for key, volume := range s.Volumes {
-		if volume.CatalogName != oldCatalogName {
+		if !strings.EqualFold(volume.CatalogName, oldCatalogName) {
 			continue
 		}
 		delete(s.Volumes, key)
@@ -157,15 +195,33 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 		s.Volumes[volumeKey(volume.FullName)] = volume
 		s.moveVolumePaths(oldRoot, volumeRootPath(volume))
 	}
+	for key, table := range s.Tables {
+		if !strings.EqualFold(table.CatalogName, oldCatalogName) {
+			continue
+		}
+		delete(s.Tables, key)
+		table.CatalogName = newCatalogName
+		table.FullName = newCatalogName + "." + table.SchemaName + "." + table.Name
+		s.putTable(table)
+	}
+	for key, function := range s.Functions {
+		if !strings.EqualFold(function.CatalogName, oldCatalogName) {
+			continue
+		}
+		delete(s.Functions, key)
+		function.CatalogName = newCatalogName
+		function.FullName = newCatalogName + "." + function.SchemaName + "." + function.Name
+		s.Functions[strings.ToLower(function.FullName)] = function
+	}
 	for key, model := range s.RegisteredModels {
-		if model.CatalogName != oldCatalogName {
+		if !strings.EqualFold(model.CatalogName, oldCatalogName) {
 			continue
 		}
 		model.CatalogName = newCatalogName
 		s.moveRegisteredModel(key, model)
 	}
 	for key, secret := range s.UCSecrets {
-		if secret.CatalogName != oldCatalogName {
+		if !strings.EqualFold(secret.CatalogName, oldCatalogName) {
 			continue
 		}
 		delete(s.UCSecrets, key)
@@ -175,7 +231,9 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 	}
 }
 
-// CatalogsDelete mirrors UC, where deleting a catalog with force deletes its schemas, volumes, registered models and secrets too.
+// CatalogsDelete always removes the catalog's classification config. With force it
+// also removes schemas, tables, volumes, functions, connections, registered models
+// and secrets.
 func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 	defer s.LockUnlock()()
 
@@ -183,25 +241,41 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 		return Response{StatusCode: http.StatusNotFound}
 	}
 	delete(s.Catalogs, name)
-	if req.URL.Query().Get("force") == "true" {
+	delete(s.CatalogConfigs, name)
+	delete(s.Grants, grantsKey("catalog", name))
+	force := req.URL.Query().Get("force") == "true"
+	s.changeMetadata("catalog", name, "", force)
+	if force {
 		for key, schema := range s.Schemas {
-			if schema.CatalogName == name {
+			if strings.EqualFold(schema.CatalogName, name) {
 				delete(s.Schemas, key)
 			}
 		}
 		for key, volume := range s.Volumes {
-			if volume.CatalogName == name {
+			if strings.EqualFold(volume.CatalogName, name) {
 				s.removeVolume(key)
 			}
 		}
+		for key, table := range s.Tables {
+			if strings.EqualFold(table.CatalogName, name) {
+				delete(s.Tables, key)
+			}
+		}
+		for key, function := range s.Functions {
+			if strings.EqualFold(function.CatalogName, name) {
+				delete(s.Functions, key)
+			}
+		}
+		s.deleteConnections(name + ".")
+		s.deleteGrantsUnder(name + ".")
 		for key, model := range s.RegisteredModels {
-			if model.CatalogName == name {
+			if strings.EqualFold(model.CatalogName, name) {
 				delete(s.RegisteredModels, key)
 				delete(s.RegisteredModelVersions, key)
 			}
 		}
 		for key, secret := range s.UCSecrets {
-			if secret.CatalogName == name {
+			if strings.EqualFold(secret.CatalogName, name) {
 				delete(s.UCSecrets, key)
 			}
 		}

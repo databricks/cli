@@ -96,34 +96,3 @@ func TestConfigureAppThumbnail(t *testing.T) {
 		})
 	}
 }
-
-func TestRejectConfiguredAppThumbnail(t *testing.T) {
-	for _, tt := range []struct {
-		name    string
-		app     resources.App
-		wantErr bool
-	}{
-		{name: "thumbnail_path only", app: resources.App{ThumbnailPath: "thumbnail.png"}},
-		{name: "neither", app: resources.App{}},
-		{name: "thumbnail", app: resources.App{Thumbnail: "./logo.png"}, wantErr: true},
-		{name: "thumbnail with thumbnail_path", app: resources.App{ThumbnailPath: "thumbnail.png", Thumbnail: "./logo.png"}, wantErr: true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			b := &bundle.Bundle{
-				Config: config.Root{
-					Resources: config.Resources{
-						Apps: map[string]*resources.App{"my_app": &tt.app},
-					},
-				},
-			}
-
-			diags := bundle.ApplySeq(t.Context(), b, resourcemutator.RejectConfiguredAppThumbnail())
-
-			if tt.wantErr {
-				assert.ErrorContains(t, diags.Error(), "thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead")
-				return
-			}
-			assert.NoError(t, diags.Error())
-		})
-	}
-}

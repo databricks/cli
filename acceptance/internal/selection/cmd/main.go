@@ -1,7 +1,7 @@
-// Command cmd prints the acceptance tests that DATABRICKS_TEST_SELECT_CHANGED would run,
-// either for the current branch or for the paths given as arguments, together with the
-// score each test was picked by. It is a way to see what a change selects without running
-// the suite. Run it from the repo root:
+// Command cmd prints the acceptance tests (of TestAccept and TestInvariant) that
+// DATABRICKS_TEST_SELECT_CHANGED would run, either for the current branch or for the paths
+// given as arguments, together with the score each test was picked by. It is a way to see
+// what a change selects without running the suite. Run it from the repo root:
 //
 //	go run ./acceptance/internal/selection/cmd
 //	go run ./acceptance/internal/selection/cmd -limit 5
@@ -14,9 +14,12 @@
 // changed file instead, and counts as modified unless it carries a status ("A:path" for an
 // added file, "R100:old:new" for a rename); the commit message is not read then.
 //
+// On cloud the test runner cuts to the limit only after dropping the tests that run skips;
+// this prints the local cut, which can list local-only tests the cloud run doesn't count.
+//
 // Each line is a `go test -run` pattern, so a selected test can be run as printed:
 //
-//	go test ./acceptance -run 'TestAccept/^bundle$/^invariant$/^no_drift$/^INPUT_CONFIG=job.yml.tmpl$'
+//	go test ./acceptance -run '^TestInvariant$/^no_drift$/^DMS=$/^INPUT_CONFIG=job\.yml\.tmpl$'
 //
 // Every element is anchored, because a -run element is a regexp matched against one level of
 // the test name: unanchored, `no_drift` would also run no_drift_extra, and `DMS=` would also
@@ -24,7 +27,8 @@
 //
 // The variants come from each test's materialized config (out.test.toml), which already has
 // the excluded matrix values removed. Excludes that name a combination of variables are not
-// recorded there, so a listed variant can still turn out to be one the harness skips.
+// recorded there, so a listed variant can still turn out to be one the harness skips. The
+// invariant suites have no materialized config; theirs come from their test.toml files.
 package main
 
 import (
@@ -37,6 +41,8 @@ import (
 	"slices"
 	"strings"
 
+	_ "github.com/databricks/cli/acceptance/fixtures"
+	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 )
 
@@ -53,22 +59,18 @@ func main() {
 		fatalf("-cloud must be aws, azure, gcp or empty, got %q", *cloud)
 	}
 
-	dirs, err := selection.FindTestDirs(*root)
+	testDirs, err := selection.AllTestDirs(*root)
 	if err != nil {
 		fatalf("cannot list test dirs in %s: %s", *root, err)
-	}
-	testDirs := make(map[string]bool, len(dirs))
-	for _, dir := range dirs {
-		testDirs[dir] = true
 	}
 
 	var result selection.Result
 	var commit selection.CommitSelection
 	fromGit := len(flag.Args()) == 0
 	if !fromGit {
-		result = selection.FromDiff(*root, diffFromArgs(flag.Args()), testDirs, *limit)
+		result = selection.FromDiff(*root, diffFromArgs(flag.Args()), testDirs, internal.RegisteredFixtures(), *limit)
 	} else {
-		result, err = selection.FromGit(*root, testDirs, *limit)
+		result, err = selection.FromGit(*root, testDirs, internal.RegisteredFixtures(), *limit)
 		if err != nil {
 			fatalf("%s", err)
 		}
@@ -103,7 +105,7 @@ func printNamed(commit selection.CommitSelection) {
 	}
 	fmt.Printf("Selected %d test dirs named in the last commit message (%s)\n", len(commit.Named), commit.Where)
 	for _, dir := range slices.Sorted(maps.Keys(commit.Named)) {
-		elements := strings.Split(dir, "/")
+		elements := strings.Split(selection.TestName(dir), "/")
 		var names []string
 		for _, filters := range commit.Named[dir].Filters {
 			if filters == nil {
@@ -128,8 +130,9 @@ func printNamed(commit selection.CommitSelection) {
 // prefix, so a name is only as long as it needs to be: the dir alone when every variant of
 // it runs, and otherwise up to the variant the selection names.
 func variantNames(root string, test selection.Test) []string {
+	elements := strings.Split(selection.TestName(test.Dir), "/")
 	if test.Filter == "" {
-		return []string{runPattern(strings.Split(test.Dir, "/"))}
+		return []string{runPattern(elements)}
 	}
 	key, _, _ := strings.Cut(test.Filter, "=")
 
@@ -145,7 +148,7 @@ func variantNames(root string, test selection.Test) []string {
 				break
 			}
 		}
-		if name := runPattern(append(strings.Split(test.Dir, "/"), envset...)); !slices.Contains(names, name) {
+		if name := runPattern(append(slices.Clone(elements), envset...)); !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 	}

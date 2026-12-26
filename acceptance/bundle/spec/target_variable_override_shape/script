@@ -1,0 +1,3 @@
+# A target override that is a map but not a variable definition becomes the variable's default, without a diagnostic.
+trace $CLI bundle validate -t dev
+trace $CLI bundle validate -o json -t dev | jq .variables

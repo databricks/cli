@@ -1,0 +1,10 @@
+$CLI consumer-personalization-requests create $FORECAST_LISTING_ID --first-name Ada --last-name Lovelace --json '{"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}' > LOG.request
+rm -f "$OUT_REQUESTS"
+
+trace $CLI consumer-personalization-requests get $FORECAST_LISTING_ID
+
+title "A missing listing"
+trace musterr $CLI consumer-personalization-requests get $MISSING_ID
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer

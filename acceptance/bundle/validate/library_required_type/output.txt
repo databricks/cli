@@ -1,0 +1,35 @@
+
+>>> musterr [CLI] bundle validate
+Warning: unknown field: jar_file
+  at resources.cluster_policies.mypolicy.libraries[0]
+  in databricks.yml:33:11
+
+Warning: unknown field: pypi_package
+  at resources.jobs.myjob.tasks[0].libraries[0]
+  in databricks.yml:8:7
+
+Error: library type is required
+  at resources.cluster_policies.mypolicy.libraries[0]
+  in databricks.yml:33:11
+
+Set one of whl, jar, pypi, maven, cran or requirements
+
+Error: library type is required
+  at resources.jobs.myjob.tasks[0].libraries[0]
+  in databricks.yml:46:15
+
+Set one of whl, jar, pypi, maven, cran or requirements
+
+Error: library type is required
+  at resources.jobs.myjob.tasks[1].for_each_task.task.libraries[0]
+  in databricks.yml:59:19
+
+Set one of whl, jar, pypi, maven, cran or requirements
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 3 errors and 2 warnings

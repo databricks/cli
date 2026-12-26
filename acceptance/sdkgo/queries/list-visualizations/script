@@ -1,0 +1,15 @@
+setup_query
+for name in Daily Monthly; do
+    $CLI query-visualizations create --json '{"visualization": {
+      "query_id": "'"$ID"'", "display_name": "'"$name"'",
+      "type": "table", "serialized_options": "{}"
+    }}' > LOG.visualization
+done
+rm -f "$OUT_REQUESTS"
+
+trace $CLI queries list-visualizations "$ID"
+trace $CLI queries list-visualizations "$ID" --page-size 1 -o json
+trace musterr $CLI queries list-visualizations missing
+
+title "Recorded requests"
+trace print_requests.py --get //sql/queries

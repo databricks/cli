@@ -1,0 +1,3 @@
+
+>>> [CLI] auth token --experimental-all-auth-types --output text
+oauth-token

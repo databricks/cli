@@ -1,0 +1,3 @@
+uc_model: main.models.qwen
+endpoint_name: qwen-chat
+engine:

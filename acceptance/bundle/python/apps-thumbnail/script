@@ -13,8 +13,8 @@ trace print_requests.py --oneline --sort //thumbnail '^//workspace-files' | jq -
 
 trace uv run $UV_ARGS -q $CLI bundle destroy --auto-approve
 
-title "thumbnail written in the config fails before Python sees it"
+title "thumbnail written in the config is dropped with a warning before Python sees it"
 update_file.py databricks.yml '      thumbnail_path: ./thumbnail.png' '      thumbnail: ./thumbnail.png'
-trace musterr uv run $UV_ARGS -q $CLI bundle validate
+trace uv run $UV_ARGS -q $CLI bundle validate
 
 rm -fr .databricks __pycache__

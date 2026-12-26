@@ -10,7 +10,7 @@ Created volumes.volume1
 Files: 2 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get "[JOB_ID]" | jq .settings.parameters
 [
   {
     "default": "main.test-schema-[UNIQUE_NAME].myvolume",
@@ -53,12 +53,11 @@ Resources: 0 created, 2 changed, 0 deleted, 1 unchanged
   "path": "/api/2.1/unity-catalog/schemas/main.test-schema-[UNIQUE_NAME]",
   "body": {
     "comment": "",
-    "custom_max_retention_hours": 0,
     "new_name": "test-schema-renamed-[UNIQUE_NAME]"
   }
 }
 
->>> [CLI] jobs get [JOB_ID]
+>>> [CLI] jobs get "[JOB_ID]" | jq .settings.parameters
 [
   {
     "default": "main.test-schema-renamed-[UNIQUE_NAME].myvolume",

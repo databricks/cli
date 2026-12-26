@@ -1,0 +1,6 @@
+bundle:
+  name: app-deleted-out-of-band
+
+sync:
+  exclude:
+    - databricks-empty.yml

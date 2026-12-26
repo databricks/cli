@@ -1,0 +1,25 @@
+# Dry runs of air serve need no workspace. Serving applies some name rules only when it
+# creates an endpoint, so a dry run notes them, in text and in JSON, and doesn't refuse the
+# name: an endpoint that already exists can have such a name. A character the endpoint's
+# URL path can't carry is refused, as the real run refuses it before any request. A model
+# name with ':' is refused, since it is reserved; a version is pinned with --model-version.
+
+NAME64="air-caj-$(printf 'x%.0s' {1..56})"
+
+title "a 64-character endpoint name: the text dry run notes the length rule"
+trace $CLI air serve --uc-model main.models.qwen --endpoint-name "$NAME64" --dry-run
+
+title "a 64-character endpoint name: the JSON plan lists the note as a warning"
+trace $CLI air serve --uc-model main.models.qwen --endpoint-name "$NAME64" --dry-run -o json
+
+title "a databricks- name: the text dry run notes the prefix rule"
+trace $CLI air serve --uc-model main.models.qwen --endpoint-name databricks-qwen --dry-run
+
+title "a databricks- name: the JSON plan lists the note as a warning"
+trace $CLI air serve --uc-model main.models.qwen --endpoint-name databricks-qwen --dry-run -o json
+
+title "an endpoint name with a space is refused in the dry run too"
+trace musterr $CLI air serve --uc-model main.models.qwen --endpoint-name 'a b' --dry-run
+
+title "a model name with ':' is refused, and the error says to pin the version"
+trace musterr $CLI air serve --uc-model main.models.qwen:3 --endpoint-name qwen-chat --dry-run

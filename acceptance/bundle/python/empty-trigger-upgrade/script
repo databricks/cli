@@ -9,8 +9,8 @@ uv run $UV_ARGS -q $CLI bundle deploy 2>&1 | grep '^Resources:'
 print_requests.py //feature-engineering | jq -c '.body.materialized_features[0] | {feature_name, external_trigger, table_trigger, streaming_mode}' | sort
 
 title "The same sets with the triggers: plan"
-# An empty trigger counts as unset in the plan, as it does for YAML {}, except that
-# StreamingMode() changes the member key.
+# Selecting an external trigger and StreamingMode() recreate their sets. A table trigger still
+# matches the backend default.
 WITH_TRIGGERS=true uv run $UV_ARGS -q $CLI bundle plan -o json | plan_filter.py
 
 title "The same sets with the triggers: deploy"

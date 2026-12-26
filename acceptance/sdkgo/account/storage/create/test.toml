@@ -1,0 +1,11 @@
+[[Server]]
+Pattern = "POST /api/2.0/accounts/abc-123/storage-configurations"
+Response.Body = '''
+{
+  "storage_configuration_id": "storage-1",
+  "storage_configuration_name": "storage",
+  "account_id": "abc-123",
+  "creation_time": 1600000000000,
+  "root_bucket_info": {"bucket_name": "bucket"}
+}
+'''

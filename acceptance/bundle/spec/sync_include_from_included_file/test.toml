@@ -1,0 +1,1 @@
+Badness = "Sync patterns from an included file are joined to that file's folder: *.py becomes resources/*.py, which matches only one level, and sub/ loses its trailing slash. Expected them to keep the meaning they have in the root file, as in syncroot/dotdot-unanchored-patterns (https://github.com/databricks/cli/issues/8498)."

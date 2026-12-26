@@ -1,0 +1,32 @@
+# The workload view is on and the workspace has one pool. Without a pool id the
+# answer is still a list of pools, as it is where the view is off.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools"
+Response.Body = '''
+{
+  "accelerator_pools": [
+    {"name": "accelerator-pools/pool-8xh100-alpha", "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 8}}
+  ]
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"
+Response.Body = '''
+{
+  "name": "accelerator-pools/pool-8xh100-alpha",
+  "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 8},
+  "status": {"usage": {"used_accelerator_count": 8, "idle_accelerator_count": 0}}
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"
+Response.Body = '''
+{
+  "accelerator_pool_workloads": [
+    {"job_run_id":"8850","task_run_id":"9850","metadata":{"creator_name":"alice@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_PENDING"}},
+    {"job_run_id":"8841","task_run_id":"9841","metadata":{"creator_name":"bob@team.test"},"spec":{"compute":{"hardware_accelerator_type":"GPU_8xH100","accelerator_count":8},"priority_class":"NORMAL"},"status":{"state":"TRAINING_WORKFLOW_STATE_RUNNING"}}
+  ]
+}
+'''

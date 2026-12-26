@@ -6,13 +6,14 @@ Created vector_search_endpoints.my_endpoint
 Error: cannot create resources.vector_search_indexes.my_index: waiting after creating id=main.default.vs_index_sync_failed: vector search index main.default.vs_index_sync_failed is OFFLINE_FAILED: Column 'vector' has dimension 3, expected 768.
 
 Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-index-create-failed/default/files...
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
->>> [CLI] vector-search-indexes get-index main.default.vs_index_sync_failed
+>>> [CLI] vector-search-indexes get-index main.default.vs_index_sync_failed | jq '{name, detailed_state: .status.detailed_state, ready: (.status.ready // false)}'
 {
   "name": "main.default.vs_index_sync_failed",
   "detailed_state": "OFFLINE_FAILED",

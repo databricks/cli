@@ -1,0 +1,8 @@
+bundle:
+  name: test-bundle
+
+sync:
+  include:
+    - "../sibling/*.txt"
+  exclude:
+    - "../sibling/skip.txt"

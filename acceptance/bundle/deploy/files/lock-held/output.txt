@@ -1,0 +1,25 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 3 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Another deployer takes the lock and a.py changes locally
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace import "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock" --file other.lock --format AUTO
+
+>>> setmtime.py "[TIMESTAMP]" a.py
+
+=== The deploy fails on the lock and writes nothing under files/
+
+>>> musterr [CLI] bundle deploy
+Error: Failed to acquire deployment lock: deploy lock acquired by someone-else at [TIMESTAMP] +0000 UTC.
+Another deployment may be in progress. Use --force-lock to override, but this may
+conflict with the other deployment if it is still active
+Error: deploy lock acquired by someone-else at [TIMESTAMP] +0000 UTC.
+Another deployment may be in progress. Use --force-lock to override, but this may
+conflict with the other deployment if it is still active
+
+
+>>> print_file_writes

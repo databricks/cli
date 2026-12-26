@@ -1,0 +1,3 @@
+[[Server]]
+Pattern = "PUT /api/2.1/unity-catalog/metastores/{metastore_id}/systemschemas/{schema_name}"
+Response.Body = '{}'

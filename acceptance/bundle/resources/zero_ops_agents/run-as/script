@@ -1,0 +1,36 @@
+title "Reject a missing run_as when there is no identity to inherit"
+trace musterr $CLI bundle validate
+
+title "Inherit the bundle identity unless the agent specifies its own"
+update_file.py databricks.yml '#BUNDLE#' ''
+trace $CLI bundle deploy
+DEPLOYER_AGENT=$(read_id.py deployer)
+trace get_agent "$DEPLOYER_AGENT" | jq .run_as
+
+title "The target can override the bundle identity"
+trace $CLI bundle validate -t bundle_sp -o json | jq '.resources.zero_ops_agents | map_values(.run_as)'
+
+title "Validate an explicit user other than the deployer"
+trace $CLI bundle validate -t other_user -o json | jq '.resources.zero_ops_agents | map_values(.run_as)'
+
+title "Changing the execution identity updates the agent in place"
+AGENT=$(read_id.py service_principal)
+trace update_file.py databricks.yml 6f7e1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+trace $CLI bundle deploy --select service_principal
+trace get_agent "$AGENT" | jq .run_as
+trace $CLI bundle plan --select service_principal
+
+title "Reference another agent's execution identity"
+update_file.py databricks.yml '#REFERENCE#' ''
+trace $CLI bundle deploy
+trace get_agent "$DEPLOYER_AGENT" | jq .run_as
+trace $CLI bundle plan
+
+trace $CLI bundle destroy --auto-approve
+
+update_file.py databricks.yml 'run_as: ${resources.zero_ops_agents.service_principal.run_as}' '#REFERENCE#'
+title "Reject an empty identity or a group on the selected target"
+trace musterr $CLI bundle validate -t invalid
+update_file.py databricks.yml 'service_principal_name: ${var.identity}' 'group_name: team'
+trace $CLI bundle validate -t default
+trace musterr $CLI bundle validate -t invalid

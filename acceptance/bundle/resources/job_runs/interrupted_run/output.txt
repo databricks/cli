@@ -12,7 +12,10 @@ HTTP Status: 403 Forbidden
 API error_code: INJECTED
 API message: Fault injected by test.
 
+Error: cannot create resources.jobs.downstream_job: dependency failed: resources.job_runs.my_run
+
 Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 failed
 
 === the abandoned run is still tracked
 
@@ -34,7 +37,7 @@ Files: 1 uploaded, 0 deleted
 
 === a run that is still going is skipped
 
->>> jq .plan["resources.job_runs.my_run"] tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"]' tmp.plan.json
 {
   "depends_on": [
     {
@@ -62,24 +65,35 @@ Files: 1 uploaded, 0 deleted
   }
 }
 
-=== Badness: the next deploy does not wait for that run
+>>> jq '.plan["resources.jobs.downstream_job"].new_state.value.tags' tmp.plan.json
+{
+  "run_result": ""
+}
+
+=== Badness: the next deploy does not wait for that run, and passes on an outcome it never saw
 
 >>> [CLI] bundle deploy --plan tmp.plan.json
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-interrupted-run/default/files...
+Created jobs.downstream_job
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
 
-=== the same run is still tracked, and nothing was canceled, deleted or triggered
+>>> [CLI] jobs get [DOWNSTREAM_JOB_ID] -o json | jq -c ".settings.tags"
+{"run_result":""}
+
+=== the same run is still tracked, and nothing was canceled, deleted or triggered: the one write is downstream_job's create
 
 >>> read_state.py job_runs my_run id result_state
 job_runs my_run id='[MY_RUN_ID]' result_state=None
 
->>> print_requests.py //jobs
+>>> print_requests.py --summary //jobs
+POST /api/2.2/jobs/create
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
+  delete resources.jobs.downstream_job
   delete resources.jobs.my_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/job-runs-interrupted-run/default
 
-Destroy: 1 deleted
+Destroy: 2 deleted

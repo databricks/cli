@@ -7,6 +7,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -37,4 +38,20 @@ func TestApplyPresetsSkipsNilQualityMonitors(t *testing.T) {
 	diags := bundle.Apply(t.Context(), b, ApplyPresets())
 	require.NoError(t, diags.Error())
 	assert.Nil(t, b.Config.Resources.QualityMonitors["monitor"].Schedule)
+}
+
+func TestApplyPresetsZeroOpsAgentsUnpaused(t *testing.T) {
+	b := &bundle.Bundle{Config: config.Root{
+		Presets: config.Presets{TriggerPauseStatus: config.Unpaused},
+		Resources: config.Resources{
+			ZeroOpsAgents: map[string]*resources.ZeroOpsAgent{
+				"nil_agent": nil,
+				"agent":     {DisplayName: "agent"},
+			},
+		},
+	}}
+
+	diags := bundle.Apply(t.Context(), b, ApplyPresets())
+	require.NoError(t, diags.Error())
+	assert.Equal(t, zeroops.ZeroOpsAgentPauseStatusUnpaused, b.Config.Resources.ZeroOpsAgents["agent"].PauseStatus)
 }

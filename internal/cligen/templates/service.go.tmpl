@@ -188,12 +188,10 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 
 	{{- if .LongRunningOperation }}
 
-	cmd.Flags().BoolVar(&{{.CamelName}}SkipWait, "no-wait", {{.CamelName}}SkipWait, `do not wait to reach DONE state`)
-	cmd.Flags().DurationVar(&{{.CamelName}}Timeout, "timeout", 0, `maximum amount of time to reach DONE state`)
+	{{template "operation-flags" .}}
 	{{- else if .Wait }}
 
-	cmd.Flags().BoolVar(&{{.CamelName}}SkipWait, "no-wait", {{.CamelName}}SkipWait, `do not wait to reach {{range $i, $e := .Wait.Success}}{{if $i}} or {{end}}{{.Content}}{{end}} state`)
-	cmd.Flags().DurationVar(&{{.CamelName}}Timeout, "timeout", {{.Wait.Timeout}}*time.Minute, `maximum amount of time to reach {{range $i, $e := .Wait.Success}}{{if $i}} or {{end}}{{.Content}}{{end}} state`)
+	{{template "wait-flags" .}}
 	{{- end }}
 	{{- $request := .Request -}}
 	{{- if .RequestBodyField -}}
@@ -519,6 +517,20 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	cmd.Flags().IntVar(&{{.CamelName}}Limit, "limit", 0, `Maximum number of results to return.`)
 {{- end -}}
 
+{{- /* wait-flags declares the --no-wait and --timeout flags of method ., which waits for a
+       state. */ -}}
+{{- define "wait-flags" -}}
+	cmd.Flags().BoolVar(&{{.CamelName}}SkipWait, "no-wait", {{.CamelName}}SkipWait, `do not wait to reach {{range $i, $e := .Wait.Success}}{{if $i}} or {{end}}{{.Content}}{{end}} state`)
+	cmd.Flags().DurationVar(&{{.CamelName}}Timeout, "timeout", {{.Wait.Timeout}}*time.Minute, `maximum amount of time to reach {{range $i, $e := .Wait.Success}}{{if $i}} or {{end}}{{.Content}}{{end}} state`)
+{{- end -}}
+
+{{- /* operation-flags declares the --no-wait and --timeout flags of method ., which waits
+       for the long-running operation that it starts. */ -}}
+{{- define "operation-flags" -}}
+	cmd.Flags().BoolVar(&{{.CamelName}}SkipWait, "no-wait", {{.CamelName}}SkipWait, `do not wait to reach DONE state`)
+	cmd.Flags().DurationVar(&{{.CamelName}}Timeout, "timeout", 0, `maximum amount of time to reach DONE state`)
+{{- end -}}
+
 {{- /* flag-usage is the help of the flag of request field .Field, which names the field's
        wire name when .HasFieldMask, and enum-flag-usage is the help of an enum flag. */ -}}
 {{- define "flag-usage" -}}
@@ -601,13 +613,20 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	{{- with $mod.BodySetup }}
 	{{.}}
 	{{- end }}
-	{{- if $mod.JSONSchema }}
+	{{- if $mod.JSONRoot.Climod }}
 	var {{.CamelName}}Json flags.JsonFlag
 	{{- end }}
 	{{- if .Pagination }}
 	var {{.CamelName}}Limit int
 	{{- end }}
-	{{- if $mod.JSONSchema }}
+	{{- if or $mod.Wait $mod.Operation }}
+
+	var {{.CamelName}}SkipWait bool
+	var {{.CamelName}}Timeout time.Duration
+
+	{{if $mod.Wait}}{{template "wait-flags" .}}{{else}}{{template "operation-flags" .}}{{end}}
+	{{- end }}
+	{{- if $mod.JSONRoot.Climod }}
 
 	{{template "json-flag" .}}
 	{{- end }}
@@ -636,9 +655,9 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		{{- if $mod.JSONSchema }}
+		{{- if $mod.JSONRoot.Climod }}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&{{.CamelName}}Json, {{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONSchema}}")
+			diags := sdkgo.UnmarshalJSONFlag(&{{.CamelName}}Json, {{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONKey}}")
 			{{template "json-diagnostics"}}
 		}
 		{{- if .MustUseJson }} else {
@@ -647,7 +666,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- end }}
 		{{- end }}
 		{{- if $hasPosArgs }}
-		{{- if and $mod.JSONSchema $withPrompt }} else {
+		{{- if and $mod.JSONRoot.Climod $withPrompt }} else {
 		{{- end }}
 		{{- if $hasIdPrompt }}
 		{{- $p := $mod.Prompt }}
@@ -663,8 +682,8 @@ func new{{.PascalName}}Modular() *cobra.Command {
 					return sdkgo.Page(response, err, func(r *{{$p.Response}}) []{{$p.Item}} { return r.{{$p.Items}} })
 					{{- end }}
 				}
-				name := func(item *{{$p.Item}}) *string { return {{$p.NameValue}} }
-				id := func(item *{{$p.Item}}) *string { return {{$p.IDValue}} }
+				name := func(item *{{$p.Item}}) *string {{template "modular-value" $p.NameValue}}
+				id := func(item *{{$p.Item}}) *{{$p.IDType}} {{template "modular-value" $p.IDValue}}
 				names, err := sdkgo.NameToIDMap(ctx, list, name, id, "{{$p.Name}}")
 				sp.Close()
 				if err != nil {
@@ -681,11 +700,19 @@ func new{{.PascalName}}Modular() *cobra.Command {
 			}
 		{{- end }}
 		{{- range $i, $a := $mod.Args }}
-		{{- $optionalIfJsonIsUsed := and (not $hasIdPrompt) $a.Field.IsRequestBodyField $mod.JSONSchema }}
+		{{- $optionalIfJsonIsUsed := and (not $hasIdPrompt) $a.Field.IsRequestBodyField $mod.JSONRoot.Climod }}
 		{{- if $optionalIfJsonIsUsed }}
 			if !cmd.Flags().Changed("json") {
 		{{- end }}
-		{{- if eq $a.GoType "string" }}
+		{{- range $a.Parents }}
+			if {{.Target}} == nil {
+				{{.Target}} = &{{.Type}}{}
+			}
+		{{- end }}
+		{{- if $a.Unscannable }}
+				// The legacy command's fmt.Sscan fails on a message or a list.
+				return fmt.Errorf("invalid {{$a.Field.ConstantName}}: %s", args[{{$i}}])
+		{{- else if eq $a.GoType "string" }}
 			{{$a.Target}} = {{if $a.Pointer}}&{{end}}args[{{$i}}]
 		{{- else if $a.Pointer }}
 			var {{$a.Field.CamelName}}Arg {{$a.GoType}}
@@ -704,7 +731,17 @@ func new{{.PascalName}}Modular() *cobra.Command {
 			}
 		{{- end }}
 		{{- end }}
-		{{- if and $mod.JSONSchema $withPrompt }}
+		{{- /* The timestamp flags are parsed where the legacy constructor parses them:
+		       after the positional arguments, and only in a command that has some. */ -}}
+		{{- range $mod.Flags }}
+		{{- if eq .Kind "timestamp" }}
+			if {{.Field.CamelName}}Param != "" {
+				{{template "parse-timestamp" (dict "Field" .Field "SourceValue" (printf "%sParam" .Field.CamelName) "Type" .GoType)}}
+				{{.Target}} = {{if .Pointer}}&{{end}}{{.Field.CamelName}}Field
+			}
+		{{- end }}
+		{{- end }}
+		{{- if and $mod.JSONRoot.Climod $withPrompt }}
 		}
 		{{- end }}
 		{{- end }}
@@ -712,20 +749,113 @@ func new{{.PascalName}}Modular() *cobra.Command {
 
 		// The classic SDK sends a required field that nothing sets as its zero value.
 		{{- range $mod.Required }}
+		{{- if .Message }}
+		// A required message gets an empty one, whose own fields stay unset.
+		{{- end }}
 		if {{.Target}} == nil {
 			{{.Target}} = new({{.GoType}})
 		}
 		{{- end }}
 		{{- end }}
 
-		{{- if $mod.List }}
+		{{- if $mod.Wait }}
+		{{- $w := $mod.Wait }}
+
+		_, err = c.{{$mod.Method.Method}}(ctx, {{$mod.Req}})
+		if err != nil {
+			return err
+		}
+		if {{.CamelName}}SkipWait {
+			return nil
+		}
+		info, err := sdkgo.Wait(ctx, {{.CamelName}}Timeout, sdkgo.WaitFor[{{$w.Object}}]{
+			Poll: func(ctx context.Context) (*{{$w.Object}}, error) {
+				return c.{{$w.Poll}}(ctx, {{$w.Request}}{
+					{{- range $w.Bindings }}
+					{{.Field}}: {{.Value}},
+					{{- end }}
+				})
+			},
+			Success: {{$w.Success}},
+			{{- with $w.Failure }}
+			Failure: {{.}},
+			{{- end }}
+			State: func(r *{{$w.Object}}) string {
+				{{- range $w.State.Guards }}
+				if {{.}} == nil {
+					return ""
+				}
+				{{- end }}
+				return {{$w.State.Value}}
+			},
+			{{- with $w.Message }}
+			Message: func(r *{{$w.Object}}) (string, bool) {
+				{{- with .Head }}
+				if {{.}} == nil {
+					return "", false
+				}
+				{{- end }}
+				{{- range .Guards }}
+				if {{.}} == nil {
+					return "", true
+				}
+				{{- end }}
+				return {{.Value}}, true
+			},
+			{{- end }}
+		})
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), info)
+		{{- else if $mod.Operation }}
+		{{- $op := $mod.Operation }}
+
+		wait, err := c.{{$mod.Method.Method}}(ctx, {{$mod.Req}})
+		if err != nil {
+			return err
+		}
+		if {{.CamelName}}SkipWait {
+			operation, err := c.{{$op.Get}}(ctx, {{$op.Request}}{
+				{{$op.Name}}: wait.Name(),
+			})
+			if err != nil {
+				return err
+			}
+			return sdkgo.RenderOperation(ctx, operation)
+		}
+		{{- if $op.Result }}
+		response, err := sdkgo.WaitOperation(ctx, "{{.KebabName}}", {{.CamelName}}Timeout, wait.Wait)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		{{- else }}
+		return sdkgo.WaitOperationDone(ctx, "{{.KebabName}}", {{.CamelName}}Timeout, wait.Wait)
+		{{- end }}
+		{{- else if $mod.List }}
 
 		{{template "limit-check" .}}
+		{{- if $mod.List.StartIndex }}
+		sdkgo.SCIMFirstPage(&{{$mod.Req}}.{{$mod.List.StartIndex}}, &{{$mod.Req}}.{{$mod.List.Count}})
+		{{- end }}
 		{{- if $mod.List.Iterator }}
 		items := c.{{$mod.List.Iterator}}(sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}})
 		{{- else }}
-		response, err := c.{{$mod.List.Method}}(sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}})
-		items := sdkgo.Page(response, err, func(r *{{$mod.List.Response}}) []{{$mod.List.Item}} { return r.{{$mod.List.Items}} })
+		// Fetch on the first pull so the pager can show its spinner during the request.
+		items := func(
+			yield func(*{{$mod.List.Item}}, error) bool,
+		) {
+			response, err := c.{{$mod.List.Method}}(
+				sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}},
+			)
+			page := sdkgo.Page(response, err, func(
+				r *{{$mod.List.Response}},
+			) []{{$mod.List.Item}} {
+				return r.{{$mod.List.Items}}
+			})
+			page(yield)
+		}
 		{{- end }}
 		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
 		{{- else if .Response.IsEmptyResponse }}
@@ -765,8 +895,30 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	flags.PtrVar(cmd.Flags(), &{{$f.Target}}, "{{$f.Name}}", `{{template "modular-flag-usage" .}}`)
 	{{- else if eq $f.Kind "enum" -}}
 	flags.EnumVar(cmd.Flags(), &{{$f.Target}}, "{{$f.Name}}", "{{$f.EnumType}}", `{{template "modular-flag-usage" .}}`{{range $f.EnumValues}}, "{{.}}"{{end}})
+	{{- else if eq $f.Kind "int-ptr" -}}
+	flags.IntPtrVar(cmd.Flags(), &{{$f.Target}}, "{{$f.Name}}", `{{template "modular-flag-usage" .}}`)
+	{{- else if eq $f.Kind "timestamp" -}}
+	var {{$f.Field.CamelName}}Param string
+	cmd.Flags().StringVar(&{{$f.Field.CamelName}}Param, "{{$f.Name}}", {{$f.Field.CamelName}}Param, `{{template "modular-flag-usage" .}}`)
 	{{- else -}}
 	cmd.Flags().{{$f.ArgType}}(&{{$f.Target}}, "{{$f.Name}}", {{$f.Target}}, `{{template "modular-flag-usage" .}}`)
+	{{- end -}}
+{{- end -}}
+
+{{- /* modular-value is the body of a function that returns the value of a
+       ModularValueJSON, or nil when a message on the way to it is nil. */ -}}
+{{- define "modular-value" -}}
+	{{- if .Nils -}}
+	{
+		{{- range .Nils }}
+		if {{.}} == nil {
+			return nil
+		}
+		{{- end }}
+		return {{.Value}}
+	}
+	{{- else -}}
+	{ return {{.Value}} }
 	{{- end -}}
 {{- end -}}
 
@@ -840,12 +992,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	{{- $method := .Method -}}
 	{{- $sourceValue := .SourceValue -}}
 	{{- if $field.Entity.IsTimestamp -}}
-		{{$field.CamelName}}Bytes := []byte(fmt.Sprintf("\"%s\"", {{$sourceValue}}))
-		var {{$field.CamelName}}Field sdktime.Time
-		err = json.Unmarshal({{$field.CamelName}}Bytes, &{{$field.CamelName}}Field)
-		if err != nil {
-			return fmt.Errorf("invalid {{$field.ConstantName}}: %s", {{$sourceValue}})
-		}
+		{{template "parse-timestamp" (dict "Field" $field "SourceValue" $sourceValue "Type" "sdktime.Time")}}
 		{{template "request-body-obj" (dict "Method" $method "Field" $field)}} = {{if not $field.Required}}&{{end}}{{$field.CamelName}}Field
 	{{- else if $field.Entity.IsDuration -}}
 		{{$field.CamelName}}Bytes := []byte(fmt.Sprintf("\"%s\"", {{$sourceValue}}))
@@ -859,6 +1006,19 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{$field.CamelName}}Array := strings.Split({{$sourceValue}}, ",")
 		{{template "request-body-obj" (dict "Method" $method "Field" $field)}} = {{if $field.Required}}*{{end}}fieldmask.New({{$field.CamelName}}Array)
 	{{- end -}}
+{{- end -}}
+
+{{- /* parse-timestamp parses .SourceValue, the text of timestamp field .Field, into the
+       variable <field>Field of Go type .Type: the timestamp type of the Go SDK that the
+       legacy or the modular constructor calls. Both decode the text as a JSON string,
+       and fail with the same error. */ -}}
+{{- define "parse-timestamp" -}}
+	{{.Field.CamelName}}Bytes := []byte(fmt.Sprintf("\"%s\"", {{.SourceValue}}))
+	var {{.Field.CamelName}}Field {{.Type}}
+	err = json.Unmarshal({{.Field.CamelName}}Bytes, &{{.Field.CamelName}}Field)
+	if err != nil {
+		return fmt.Errorf("invalid {{.Field.ConstantName}}: %s", {{.SourceValue}})
+	}
 {{- end -}}
 
 {{- define "args-scan" -}}

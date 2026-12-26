@@ -1,0 +1,16 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/network-policies/policy-1"
+Response.Body = '''
+{
+  "network_policy_id": "policy-1",
+  "account_id": "abc-123",
+  "egress": {
+    "network_access": {
+      "restriction_mode": "RESTRICTED_ACCESS",
+      "allowed_internet_destinations": [{"destination": "example.test", "internet_destination_type": "DNS_NAME"}],
+      "allowed_storage_destinations": [{"bucket_name": "bucket", "region": "us-west-2", "storage_destination_type": "AWS_S3"}],
+      "policy_enforcement": {"enforcement_mode": "ENFORCED"}
+    }
+  }
+}
+'''

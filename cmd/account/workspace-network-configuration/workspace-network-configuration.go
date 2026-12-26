@@ -10,7 +10,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/settings"
+	networking "github.com/databricks/sdk-go/networking/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -42,8 +44,8 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newGetWorkspaceNetworkOptionRpc())
-	cmd.AddCommand(newUpdateWorkspaceNetworkOptionRpc())
+	cmd.AddCommand(newGetWorkspaceNetworkOptionRpc(ctx))
+	cmd.AddCommand(newUpdateWorkspaceNetworkOptionRpc(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -60,7 +62,19 @@ var getWorkspaceNetworkOptionRpcOverrides []func(
 	*settings.GetWorkspaceNetworkOptionRequest,
 )
 
-func newGetWorkspaceNetworkOptionRpc() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getWorkspaceNetworkOptionRpcModularOverrides []func(
+	*cobra.Command,
+	*networking.GetWorkspaceNetworkOptionRequest,
+)
+
+func newGetWorkspaceNetworkOptionRpc(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "account workspace-network-configuration", newGetWorkspaceNetworkOptionRpcLegacy, newGetWorkspaceNetworkOptionRpcModular)
+}
+
+func newGetWorkspaceNetworkOptionRpcLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getWorkspaceNetworkOptionRpcReq settings.GetWorkspaceNetworkOptionRequest
@@ -115,6 +129,65 @@ func newGetWorkspaceNetworkOptionRpc() *cobra.Command {
 	return cmd
 }
 
+func newGetWorkspaceNetworkOptionRpcModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getWorkspaceNetworkOptionRpcReq networking.GetWorkspaceNetworkOptionRequest
+
+	cmd.Use = "get-workspace-network-option-rpc WORKSPACE_ID"
+	cmd.Short = `Get workspace network option.`
+	cmd.Long = `Get workspace network option.
+
+  Gets the network option for a workspace. Every workspace has exactly one
+  network policy binding, with 'default-policy' used if no explicit assignment
+  exists.
+
+  Arguments:
+    WORKSPACE_ID: The workspace ID.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+		c, err := sdkgo.NewClient(ctx, a.Config, networking.NewClient)
+		if err != nil {
+			return err
+		}
+		var workspaceIdArg int64
+		_, err = fmt.Sscan(args[0], &workspaceIdArg)
+		if err != nil {
+			return fmt.Errorf("invalid WORKSPACE_ID: %s", args[0])
+		}
+		getWorkspaceNetworkOptionRpcReq.WorkspaceId = &workspaceIdArg
+
+		response, err := c.GetWorkspaceNetworkOptionRpc(ctx, getWorkspaceNetworkOptionRpcReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getWorkspaceNetworkOptionRpcModularOverrides {
+		fn(cmd, &getWorkspaceNetworkOptionRpcReq)
+	}
+
+	return cmd
+}
+
 // start update-workspace-network-option-rpc command
 
 // Slice with functions to override default command behavior.
@@ -124,7 +197,19 @@ var updateWorkspaceNetworkOptionRpcOverrides []func(
 	*settings.UpdateWorkspaceNetworkOptionRequest,
 )
 
-func newUpdateWorkspaceNetworkOptionRpc() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateWorkspaceNetworkOptionRpcModularOverrides []func(
+	*cobra.Command,
+	*networking.UpdateWorkspaceNetworkOptionRequest,
+)
+
+func newUpdateWorkspaceNetworkOptionRpc(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "account workspace-network-configuration", newUpdateWorkspaceNetworkOptionRpcLegacy, newUpdateWorkspaceNetworkOptionRpcModular)
+}
+
+func newUpdateWorkspaceNetworkOptionRpcLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateWorkspaceNetworkOptionRpcReq settings.UpdateWorkspaceNetworkOptionRequest
@@ -192,6 +277,83 @@ func newUpdateWorkspaceNetworkOptionRpc() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range updateWorkspaceNetworkOptionRpcOverrides {
+		fn(cmd, &updateWorkspaceNetworkOptionRpcReq)
+	}
+
+	return cmd
+}
+
+func newUpdateWorkspaceNetworkOptionRpcModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateWorkspaceNetworkOptionRpcReq networking.UpdateWorkspaceNetworkOptionRequest
+	updateWorkspaceNetworkOptionRpcReq.WorkspaceNetworkOption = &networking.WorkspaceNetworkOption{}
+	var updateWorkspaceNetworkOptionRpcJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateWorkspaceNetworkOptionRpcJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &updateWorkspaceNetworkOptionRpcReq.WorkspaceNetworkOption.NetworkPolicyId, "network-policy-id", `The network policy ID to apply to the workspace.`)
+	flags.PtrVar(cmd.Flags(), &updateWorkspaceNetworkOptionRpcReq.WorkspaceNetworkOption.WorkspaceId, "workspace-id", `The workspace ID.`)
+
+	cmd.Use = "update-workspace-network-option-rpc WORKSPACE_ID"
+	cmd.Short = `Update workspace network option.`
+	cmd.Long = `Update workspace network option.
+
+  Updates the network option for a workspace. This operation associates the
+  workspace with the specified network policy. To revert to the default policy,
+  specify 'default-policy' as the network_policy_id.
+
+  Arguments:
+    WORKSPACE_ID: The workspace ID.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+		c, err := sdkgo.NewClient(ctx, a.Config, networking.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateWorkspaceNetworkOptionRpcJson, updateWorkspaceNetworkOptionRpcReq.WorkspaceNetworkOption, &climodMapping, "networking/v1.WorkspaceNetworkOption")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		var workspaceIdArg int64
+		_, err = fmt.Sscan(args[0], &workspaceIdArg)
+		if err != nil {
+			return fmt.Errorf("invalid WORKSPACE_ID: %s", args[0])
+		}
+		updateWorkspaceNetworkOptionRpcReq.WorkspaceId = &workspaceIdArg
+
+		response, err := c.UpdateWorkspaceNetworkOptionRpc(ctx, updateWorkspaceNetworkOptionRpcReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateWorkspaceNetworkOptionRpcModularOverrides {
 		fn(cmd, &updateWorkspaceNetworkOptionRpcReq)
 	}
 

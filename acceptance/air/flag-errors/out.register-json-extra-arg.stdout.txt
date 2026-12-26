@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "unknown command \"extra\" for \"databricks air models register\"",
+    "retryable": false
+  }
+}

@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING, TypedDict
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
 from databricks.bundles.core._variable import VariableOrOptional
+from databricks.bundles.pipelines._models.adobe_analytics_options import (
+    AdobeAnalyticsOptions,
+    AdobeAnalyticsOptionsParam,
+)
 from databricks.bundles.pipelines._models.api_source_connector_options import (
     ApiSourceConnectorOptions,
     ApiSourceConnectorOptionsParam,
@@ -85,6 +89,15 @@ class ConnectorOptions:
     Wrapper message for source-specific options to support multiple connector types
     """
 
+    adobe_analytics_options: VariableOrOptional[AdobeAnalyticsOptions] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Beta] Adobe Analytics connector options, set in each `custom_report` table object's
+    connector_options.adobe_analytics_options. aggregation_window, sync_start_date and
+    custom_report_options are read per table, not source-wide.
+    """
+
     api_source_connector_options: VariableOrOptional[ApiSourceConnectorOptions] = None
     """
     :meta private: [EXPERIMENTAL]
@@ -106,9 +119,8 @@ class ConnectorOptions:
 
     google_ads_options: VariableOrOptional[GoogleAdsOptions] = None
     """
-    [Public Preview] Google Ads specific options for ingestion (object-level).
-    When set, these values override the corresponding fields in GoogleAdsConfig
-    (source_configurations).
+    [Public Preview] Google Ads options for this object, such as the lookback window, sync start date and
+    custom report definition.
     """
 
     jira_options: VariableOrOptional[JiraConnectorOptions] = None
@@ -158,9 +170,7 @@ class ConnectorOptions:
 
     outlook_options: VariableOrOptional[OutlookOptions] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] Outlook specific options for ingestion
+    [Public Preview] Outlook specific options for ingestion
     """
 
     rabbitmq_options: VariableOrOptional[RabbitmqOptions] = None
@@ -213,6 +223,15 @@ class ConnectorOptions:
 class ConnectorOptionsDict(TypedDict, total=False):
     """"""
 
+    adobe_analytics_options: VariableOrOptional[AdobeAnalyticsOptionsParam]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Beta] Adobe Analytics connector options, set in each `custom_report` table object's
+    connector_options.adobe_analytics_options. aggregation_window, sync_start_date and
+    custom_report_options are read per table, not source-wide.
+    """
+
     api_source_connector_options: VariableOrOptional[ApiSourceConnectorOptionsParam]
     """
     :meta private: [EXPERIMENTAL]
@@ -234,9 +253,8 @@ class ConnectorOptionsDict(TypedDict, total=False):
 
     google_ads_options: VariableOrOptional[GoogleAdsOptionsParam]
     """
-    [Public Preview] Google Ads specific options for ingestion (object-level).
-    When set, these values override the corresponding fields in GoogleAdsConfig
-    (source_configurations).
+    [Public Preview] Google Ads options for this object, such as the lookback window, sync start date and
+    custom report definition.
     """
 
     jira_options: VariableOrOptional[JiraConnectorOptionsParam]
@@ -286,9 +304,7 @@ class ConnectorOptionsDict(TypedDict, total=False):
 
     outlook_options: VariableOrOptional[OutlookOptionsParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] Outlook specific options for ingestion
+    [Public Preview] Outlook specific options for ingestion
     """
 
     rabbitmq_options: VariableOrOptional[RabbitmqOptionsParam]

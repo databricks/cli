@@ -14,23 +14,17 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentSqlFunction:
     """
-    :meta private: [EXPERIMENTAL]
-
     A Unity Catalog SQL function the generated SQL may call.
     """
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the entry: 32 lowercase hexadecimal characters, unique within the Genie Agent.
+    Identifier of the entry: 32 lowercase hexadecimal characters, unique within the Genie Agent.
     """
 
     identifier: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The full three-level name of the function, for example `catalog.schema.function`.
+    The full three-level name of the function, for example `catalog.schema.function`.
     """
 
     @classmethod
@@ -46,16 +40,12 @@ class GenieAgentSqlFunctionDict(TypedDict, total=False):
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the entry: 32 lowercase hexadecimal characters, unique within the Genie Agent.
+    Identifier of the entry: 32 lowercase hexadecimal characters, unique within the Genie Agent.
     """
 
     identifier: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The full three-level name of the function, for example `catalog.schema.function`.
+    The full three-level name of the function, for example `catalog.schema.function`.
     """
 
 

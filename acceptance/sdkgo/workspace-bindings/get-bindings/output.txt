@@ -1,0 +1,20 @@
+
+>>> [CLI] workspace-bindings get-bindings catalog main
+[
+  {
+    "binding_type": "BINDING_TYPE_READ_WRITE",
+    "workspace_id": 1234567890123456
+  },
+  {
+    "workspace_id": 2345678901234567
+  }
+]
+
+>>> [CLI] workspace-bindings get-bindings catalog main --max-results 0 > LOG.zero
+
+>>> [CLI] workspace-bindings get-bindings catalog main --max-results 2 > LOG.two
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/bindings \
+    &> out.requests.[SDK].txt

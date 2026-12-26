@@ -1,0 +1,13 @@
+# Use the REST endpoints so this test depends only on bundle resource support.
+agent_api() {
+    MSYS_NO_PATHCONV=1 $CLI api "$@"
+}
+
+# Project an agent read to the fields the test asserts.
+agent_fields() {
+    jq '{display_name, description, run_as}'
+}
+
+notification_fields() {
+    jq '[.event_subscriptions[]? | {event_type, receivers: [.receivers[] | {destination_id}]}]'
+}

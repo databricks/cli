@@ -7,5 +7,6 @@ trace $CLI pipelines apply-environment $PIPELINE_ID
 title "a pipeline that doesn't exist"
 trace musterr $CLI pipelines apply-environment 00000000-0000-0000-0000-000000000000
 
+# KD-22: the body of a request whose path holds its one field, pipeline_id.
 title "Recorded requests"
-trace print_requests.py //pipelines
+print_requests.py //pipelines &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

@@ -1,0 +1,19 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# Keep the set the handler created, replace only the response with a 500. The SDK does not
+# retry that status, so deploy repeats the create itself, with the same request_id.
+fault.py --after-handler "POST /api/2.0/feature-engineering/materialization-sets" 500 0 1
+
+title "The deploy succeeds, though its create was answered with a 500"
+trace $CLI bundle deploy
+replace_ids.py
+
+# The API has no list call, so the test cannot count the sets; TestTokenCreateGetsTheResourceOfTheLostRequest
+# checks that the repeat gets the set the first request created.
+title "The create was sent twice with one request_id"
+trace print_requests.py --summary //materialization-sets
+trace $CLI bundle plan

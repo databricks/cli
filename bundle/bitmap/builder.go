@@ -17,6 +17,7 @@ import (
 // Mark, MarkChanges and ResolveVariables do nothing on a nil Builder: loading
 // creates it, and a bundle that was not loaded has no bitmap.
 type Builder struct {
+	// index is read-only: every Builder shares the embedded schema's index.
 	index map[string]int
 	bits  []bool
 
@@ -37,10 +38,11 @@ var (
 	variablesPrefix = dyn.NewPath(dyn.Key("variables"))
 )
 
-// NewBuilder returns a Builder for schema with no bits set.
-func NewBuilder(schema []string) *Builder {
+// NewBuilder returns a Builder for the embedded schema with no bits set.
+func NewBuilder() *Builder {
+	schema, index := embeddedSchema()
 	return &Builder{
-		index: indexSchema(schema),
+		index: index,
 		bits:  make([]bool, len(schema)),
 		refs:  map[varRef]struct{}{},
 	}

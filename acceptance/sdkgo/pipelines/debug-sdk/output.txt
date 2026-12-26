@@ -1,0 +1,6 @@
+
+=== the SDK that --debug logs
+
+=== the legacy SDK when DATABRICKS_CLI_GO_SDK is unset
+
+=== a command without a modular constructor logs no SDK

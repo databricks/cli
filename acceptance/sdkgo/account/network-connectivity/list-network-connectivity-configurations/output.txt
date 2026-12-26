@@ -1,0 +1,37 @@
+
+>>> [CLI] account network-connectivity list-network-connectivity-configurations
+[
+  {
+    "account_id": "abc-123",
+    "creation_time": 1600000000000,
+    "egress_config": {
+      "default_rules": {
+        "azure_service_endpoint_rule": {
+          "subnets": [
+            "subnet-1"
+          ],
+          "target_region": "westeurope",
+          "target_services": [
+            "ADLS"
+          ]
+        }
+      }
+    },
+    "name": "ncc-name",
+    "network_connectivity_config_id": "ncc-1",
+    "region": "westeurope",
+    "updated_time": 1600000000000
+  },
+  {
+    "name": "other",
+    "network_connectivity_config_id": "ncc-2"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/network-connectivity-configs"
+}

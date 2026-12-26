@@ -1,0 +1,15 @@
+
+>>> [CLI] provider-files delete [UUID]
+
+=== the file is gone
+
+>>> musterr [CLI] provider-files get [UUID]
+Error: File id [UUID] was not found
+
+=== Recorded requests
+
+>>> print_requests.py //marketplace-provider
+{
+  "method": "DELETE",
+  "path": "/api/2.0/marketplace-provider/files/[UUID]"
+}

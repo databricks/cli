@@ -1,0 +1,10 @@
+bundle:
+  name: test-bundle
+
+include:
+  - resources.YML
+
+resources:
+  jobs:
+    root_job:
+      name: root-job

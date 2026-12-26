@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"regexp"
 	"sync"
 	"testing"
 	"time"
@@ -15,8 +16,9 @@ type killRuleKey struct {
 }
 
 type killRule struct {
-	offset int
-	times  int
+	pattern *regexp.Regexp
+	offset  int
+	times   int
 }
 
 type killRules struct {
@@ -31,38 +33,54 @@ func newKillRules() *killRules {
 func (kr *killRules) set(token, pattern string, offset, times int) {
 	kr.mu.Lock()
 	defer kr.mu.Unlock()
-	kr.rules[killRuleKey{token: token, pattern: pattern}] = &killRule{offset: offset, times: times}
+	kr.rules[killRuleKey{token: token, pattern: pattern}] = &killRule{pattern: compileRequestPattern(pattern), offset: offset, times: times}
 }
 
 // check returns true if the caller should be killed for this request.
-// It also performs the kill.
+// It also performs the kill. Patterns match as fault patterns do: "*" within a path
+// segment and "**" across segments, e.g. to kill on a poll of an operation whose id
+// the server picks.
 func (kr *killRules) check(t testing.TB, method, path, token string, headers http.Header) bool {
-	pattern := method + " " + path
-	key := killRuleKey{token: token, pattern: pattern}
+	requestPattern := method + " " + path
+	if !kr.take(token, requestPattern) {
+		return false
+	}
+	killProcess(t, requestPattern, headers)
+	return true
+}
 
+// take reports whether the request should kill the caller, and advances the counters of the rule
+// that matches it. A rule for the exact request wins, so it behaves as it did before wildcards;
+// among wildcard rules that overlap, which one fires is unspecified.
+func (kr *killRules) take(token, requestPattern string) bool {
 	kr.mu.Lock()
-	rule, ok := kr.rules[key]
-	if !ok {
-		kr.mu.Unlock()
+	defer kr.mu.Unlock()
+
+	key := killRuleKey{token: token, pattern: requestPattern}
+	rule := kr.rules[key]
+	if rule == nil {
+		for k, r := range kr.rules {
+			if k.token == token && r.pattern.MatchString(requestPattern) {
+				key, rule = k, r
+				break
+			}
+		}
+	}
+	if rule == nil {
 		return false
 	}
 	if rule.offset > 0 {
 		rule.offset--
-		kr.mu.Unlock()
 		return false
 	}
 	if rule.times <= 0 {
 		delete(kr.rules, key)
-		kr.mu.Unlock()
 		return false
 	}
 	rule.times--
 	if rule.times == 0 {
 		delete(kr.rules, key)
 	}
-	kr.mu.Unlock()
-
-	killProcess(t, pattern, headers)
 	return true
 }
 

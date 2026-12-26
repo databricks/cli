@@ -1,0 +1,12 @@
+# Keyed lists whose elements lack their key merge into one element; validate reports nothing.
+title "tasks without task_key merge into one task"
+trace $CLI bundle validate -o json | jq '.resources.jobs.tasks_without_key.tasks'
+
+title "job clusters without job_cluster_key merge into one job cluster"
+trace $CLI bundle validate -o json | jq '.resources.jobs.job_clusters_without_key.job_clusters'
+
+title "parameters without name merge into one parameter"
+trace $CLI bundle validate -o json | jq '.resources.jobs.parameters_without_name.parameters'
+
+title "app resources without name merge into one resource"
+trace $CLI bundle validate -o json | jq '.resources.apps.app_without_name.resources'

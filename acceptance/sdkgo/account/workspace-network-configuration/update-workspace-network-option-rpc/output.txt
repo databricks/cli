@@ -1,0 +1,17 @@
+
+>>> [CLI] account workspace-network-configuration update-workspace-network-option-rpc 1234 --network-policy-id policy-1
+{
+  "network_policy_id": "policy-1",
+  "workspace_id": 1234
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/workspaces/1234/network",
+  "body": {
+    "network_policy_id": "policy-1"
+  }
+}

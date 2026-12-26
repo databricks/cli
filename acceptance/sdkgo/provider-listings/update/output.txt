@@ -1,0 +1,201 @@
+
+=== update sends the full listing, here to publish it
+
+>>> [CLI] provider-listings update [UUID][0] --json '{"listing": {"summary": {"name": "Daily Weather", "subtitle": "Observations from 500 stations", "provider_id": "'[UUID][1]'", "listingType": "STANDARD", "status": "PUBLISHED", "setting": {"visibility": "PUBLIC"}, "share": {"name": "marketplace_share", "type": "FULL"}}, "detail": {"cost": "FREE", "assets": ["ASSET_TYPE_DATA_TABLE"]}}}'
+{
+  "listing": {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ],
+      "cost": "FREE"
+    },
+    "id": "[UUID][0]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][0],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Daily Weather",
+      "provider_id": "[UUID][1]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "subtitle": "Observations from 500 stations",
+      "updated_at": [UNIX_TIME_MILLIS][1],
+      "updated_by": "[USERNAME]"
+    }
+  }
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] provider-listings update [UUID][0] --json '{"listing": {"summary": {"name": "Daily Weather", "provider_id": "'[UUID][1]'", "listingType": "STANDARD", "status": "PUBLISHED", "setting": {"visibility": "PUBLIC"}, "share": {"name": "marketplace_share", "type": "FULL"}}, "detail": {"assets": ["ASSET_TYPE_DATA_TABLE"]}}, "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:301
+
+{
+  "listing": {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][0]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][0],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Daily Weather",
+      "provider_id": "[UUID][1]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][2],
+      "updated_by": "[USERNAME]"
+    }
+  }
+}
+
+=== the listing type can't change
+
+>>> musterr [CLI] provider-listings update [UUID][0] --json "$(listing_json 'Daily Weather' PUBLISHED PERSONALIZED)"
+Error: Listing type cannot be changed after the listing is created
+
+=== a listing that doesn't exist
+
+>>> musterr [CLI] provider-listings update missing-listing --json "$(listing_json 'Daily Weather' PUBLISHED)"
+Error: Listing missing-listing is not found.
+
+=== without --json
+
+>>> musterr [CLI] provider-listings update [UUID][0]
+Error: please provide command input in JSON format by specifying the --json flag
+
+=== Recorded requests
+
+>>> print_requests.py //marketplace-provider
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/listings/[UUID][0]",
+  "body": {
+    "listing": {
+      "detail": {
+        "assets": [
+          "ASSET_TYPE_DATA_TABLE"
+        ],
+        "cost": "FREE"
+      },
+      "summary": {
+        "listingType": "STANDARD",
+        "name": "Daily Weather",
+        "provider_id": "[UUID][1]",
+        "setting": {
+          "visibility": "PUBLIC"
+        },
+        "share": {
+          "name": "marketplace_share",
+          "type": "FULL"
+        },
+        "status": "PUBLISHED",
+        "subtitle": "Observations from 500 stations"
+      }
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/listings/[UUID][0]",
+  "body": {
+    "listing": {
+      "detail": {
+        "assets": [
+          "ASSET_TYPE_DATA_TABLE"
+        ]
+      },
+      "summary": {
+        "listingType": "STANDARD",
+        "name": "Daily Weather",
+        "provider_id": "[UUID][1]",
+        "setting": {
+          "visibility": "PUBLIC"
+        },
+        "share": {
+          "name": "marketplace_share",
+          "type": "FULL"
+        },
+        "status": "PUBLISHED"
+      }
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/listings/[UUID][0]",
+  "body": {
+    "listing": {
+      "detail": {
+        "assets": [
+          "ASSET_TYPE_DATA_TABLE"
+        ]
+      },
+      "summary": {
+        "listingType": "PERSONALIZED",
+        "name": "Daily Weather",
+        "provider_id": "[UUID][1]",
+        "setting": {
+          "visibility": "PUBLIC"
+        },
+        "share": {
+          "name": "marketplace_share",
+          "type": "FULL"
+        },
+        "status": "PUBLISHED"
+      }
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/listings/missing-listing",
+  "body": {
+    "listing": {
+      "detail": {
+        "assets": [
+          "ASSET_TYPE_DATA_TABLE"
+        ]
+      },
+      "summary": {
+        "listingType": "STANDARD",
+        "name": "Daily Weather",
+        "provider_id": "[UUID][1]",
+        "setting": {
+          "visibility": "PUBLIC"
+        },
+        "share": {
+          "name": "marketplace_share",
+          "type": "FULL"
+        },
+        "status": "PUBLISHED"
+      }
+    }
+  }
+}
+
+=== An update whose --json leaves out the required listing
+
+>>> musterr [CLI] provider-listings update [UUID][0] --json '{}'
+Error: Listing summary.name is required
+
+=== Its request
+
+>>> print_requests.py //marketplace-provider &> out.requests.[SDK].txt

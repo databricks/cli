@@ -1,7 +1,7 @@
 
 === Relative test paths resolve to the deployed workspace paths
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .resources.pipelines.orders.testing
 {
   "environment": {
     "dependencies": [
@@ -29,7 +29,7 @@ Created pipelines.orders
 Files: 6 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //api/2.0/pipelines --nostamp
+>>> print_requests.py //api/2.0/pipelines --nostamp | jq '{method, path, testing: .body.testing}'
 {
   "method": "POST",
   "path": "/api/2.0/pipelines",

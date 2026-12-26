@@ -1,0 +1,3 @@
+
+>>> [CLI] bundle validate -t dev -o json | gron.py | grep 'workspace.root_path'
+json.workspace.root_path = "/Workspace/Users/someone/tester-tests";

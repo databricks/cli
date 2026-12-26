@@ -7,7 +7,7 @@ Created jobs.other_job
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 not selected
 
->>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-select-[UNIQUE_NAME]/default/state/metadata.json
+>>> [CLI] workspace export "/Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-select-[UNIQUE_NAME]/default/state/metadata.json" | jq .config.workspace.snapshot_content_path
 null
 
 === Deploy the immutable snapshot
@@ -34,7 +34,7 @@ OK: metadata still points at the deployed snapshot
 Recreated internal_immutable_snapshots.immutable
 Updated jobs.my_job
 Files: 0 uploaded, 0 deleted
-Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
+Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
 Metadata snapshot path: /Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][2]/snapshot
 OK: metadata points at the new snapshot
 

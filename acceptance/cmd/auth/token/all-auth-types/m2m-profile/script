@@ -1,0 +1,39 @@
+setup_empty_home
+unset DATABRICKS_HOST
+
+cat > "./home/.databrickscfg" <<ENDCFG
+[m2m]
+host = $DATABRICKS_HOST_ORIG
+client_id = test-client-id
+client_secret = test-client-secret-value
+
+[m2m-auth-type]
+host = $DATABRICKS_HOST_ORIG
+auth_type = oauth-m2m
+client_id = test-client-id
+client_secret = test-client-secret-value
+ENDCFG
+
+title "Without the flag, a profile with client credentials is rejected"
+trace musterr $CLI auth token --profile m2m
+
+title "With the flag, a profile with client credentials gets an M2M token"
+trace $CLI auth token --profile m2m --experimental-all-auth-types
+
+title "The profile can be the positional argument and set auth_type"
+trace $CLI auth token m2m-auth-type --experimental-all-auth-types --output text
+
+title "Only the M2M token request is sent"
+trace print_requests.py //oidc/v1/token
+
+title "The client secret is not printed, also with --debug"
+$CLI auth token --profile m2m --experimental-all-auth-types --debug 2>&1 | contains.py '!test-client-secret-value' '!dGVzdC1jbGllbnQtaWQ6dGVzdC1jbGllbnQtc2VjcmV0LXZhbHVl' > LOG.debug
+
+title "With the flag, an M2M profile that matches DATABRICKS_HOST points at --profile"
+cat > "./home/.databrickscfg" <<ENDCFG
+[m2m]
+host = $DATABRICKS_HOST_ORIG
+client_id = test-client-id
+client_secret = test-client-secret-value
+ENDCFG
+trace DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" musterr $CLI auth token --experimental-all-auth-types

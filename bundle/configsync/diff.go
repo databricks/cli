@@ -178,8 +178,10 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 // and gitSource reports whether that job has git_source.
 func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDesc, owner, namePrefix string, gitSource bool) (*ConfigChangeDesc, error) {
 	fullPath := resourceKey + "." + path
+	// Policy-gated additions go on to FilterClusterPolicyValues, which decides what to write
+	// back: it keeps values inside arrays, for example, even when the policy supplies them.
 	if changeDesc.Action == deployplan.Skip && changeDesc.Reason != deployplan.ReasonRemoteAddition &&
-		!keepSkippedRunAsChange(fullPath, changeDesc) {
+		changeDesc.Reason != deployplan.ReasonSetByPolicy && !keepSkippedBackendDefault(fullPath, changeDesc) {
 		return nil, nil
 	}
 	// Runs before applyLifecycle, which lets every whole run_as through.

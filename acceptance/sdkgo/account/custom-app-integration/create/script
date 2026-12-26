@@ -1,0 +1,4 @@
+trace $CLI account custom-app-integration create --name app --confidential --json '{"redirect_urls": ["https://example.test/callback"], "scopes": ["all-apis"], "token_access_policy": {"access_token_ttl_in_minutes": "60"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

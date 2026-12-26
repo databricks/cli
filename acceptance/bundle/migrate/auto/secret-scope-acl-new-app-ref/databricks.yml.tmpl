@@ -1,0 +1,15 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  #ADD_APP#apps:
+  #ADD_APP#  reference_app:
+  #ADD_APP#    name: reference-app-$UNIQUE_NAME
+  #ADD_APP#    source_code_path: ./app
+
+  secret_scopes:
+    foo:
+      name: test-scope-$UNIQUE_NAME
+      #ADD_APP#permissions:
+      #ADD_APP#  - level: READ
+      #ADD_APP#    service_principal_name: ${resources.apps.reference_app.service_principal_client_id}

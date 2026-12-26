@@ -23,7 +23,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
-// jobRunTimeout matches the timeout `bundle run` allows a run (bundle/run/job.go).
+// jobRunTimeout matches the timeout `bundle run` allows a run (bundle/run/jobs.go).
 const jobRunTimeout = 24 * time.Hour
 
 // JobRunLifecycleState is the local-only trigger fingerprint.
@@ -186,13 +186,15 @@ func (*ResourceJobRun) RemapState(remote *JobRunRemote) *JobRunState {
 }
 
 func (r *ResourceJobRun) DoCreate(ctx context.Context, config *JobRunState) (string, *JobRunRemote, error) {
-	// Mint a token so an SDK retry of a lost response returns the same run. Set it
+	// Mint a token so a repeat after a lost response returns the same run. Set it
 	// on a copy: recording it in state would drift from the empty config and recreate.
 	req := config.RunNow
 	req.IdempotencyToken = uuid.New().String()
 	// RunNow returns only the new run id, so we return a nil remote and let the
 	// framework read it back via DoRead.
-	wait, err := r.client.Jobs.RunNow(ctx, req)
+	wait, err := repeatTokenCreate(ctx, func(ctx context.Context) (*jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse], error) {
+		return r.client.Jobs.RunNow(ctx, req)
+	})
 	if err != nil {
 		return "", nil, err
 	}

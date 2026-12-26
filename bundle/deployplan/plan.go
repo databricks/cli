@@ -18,7 +18,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-const currentPlanVersion = 2
+const currentPlanVersion = 3
 
 type Plan struct {
 	PlanVersion int    `json:"plan_version,omitempty"`
@@ -43,7 +43,7 @@ type Plan struct {
 }
 
 // ActionCounts summarizes a plan's actions by category. A recreate counts as
-// both a create and a delete, matching how plan and deploy report changes.
+// a create and, if the resource has a backend delete operation, a delete.
 type ActionCounts struct {
 	Create    int
 	Change    int
@@ -59,7 +59,7 @@ func (p *Plan) CountActions() ActionCounts {
 		switch entry.Action {
 		case Create:
 			c.Create++
-		case Update, UpdateWithID, Resize:
+		case Update:
 			if entry.StateOnly {
 				// A re-key changes nothing in the backend.
 				c.Unchanged++
@@ -76,14 +76,101 @@ func (p *Plan) CountActions() ActionCounts {
 			}
 			c.Delete++
 		case Recreate:
-			// A recreate counts as both a delete and a create.
-			c.Delete++
+			if !entry.DeleteStateOnly {
+				c.Delete++
+			}
 			c.Create++
 		case Skip, Undefined:
 			c.Unchanged++
 		}
 	}
 	return c
+}
+
+// AppliedCounts reports completed operations, failed attempts, and resources
+// removed from state without confirmed remote deletion.
+type AppliedCounts struct {
+	ActionCounts
+	Failed  int
+	Unbound int
+}
+
+// CountApplied tallies completed operations from deployDurations and failed attempts
+// from Attempted. Entries Apply never reached count as neither applied nor failed;
+// a failed recreate can still count its completed deletion. A completed delete counts
+// as Unbound if its error was ignored, as Delete if Deleted is set, and otherwise as
+// neither (the resource was already missing, or recovery could not attribute it).
+func (p *Plan) CountApplied(deployDurations *sync.Map) AppliedCounts {
+	return p.countApplied(deployDurations, false)
+}
+
+// CountAppliedTopLevelDeletes tallies destroy outcomes, excluding non-delete actions and child resources.
+func (p *Plan) CountAppliedTopLevelDeletes(deployDurations *sync.Map) AppliedCounts {
+	return p.countApplied(deployDurations, true)
+}
+
+func (p *Plan) countApplied(deployDurations *sync.Map, topLevelDeletesOnly bool) AppliedCounts {
+	var c AppliedCounts
+	for key, entry := range p.Plan {
+		if topLevelDeletesOnly && (entry.Action != Delete || (Action{ResourceKey: key}).IsChildResource()) {
+			continue
+		}
+		_, applied := deployDurations.Load(key)
+		switch entry.Action {
+		case Create:
+			if applied {
+				c.Create++
+			} else if entry.Attempted {
+				c.Failed++
+			}
+		case Update:
+			switch {
+			case applied && entry.StateOnly:
+				// A re-key changes nothing in the backend.
+				c.Unchanged++
+			case applied:
+				c.Change++
+			case entry.Attempted:
+				c.Failed++
+			}
+		case Delete:
+			if entry.IsStateOnly() {
+				continue
+			}
+			switch {
+			case !applied && entry.Attempted:
+				c.Failed++
+			case applied && entry.Unbound:
+				c.Unbound++
+			case applied && entry.Deleted:
+				c.Delete++
+			}
+		case Recreate:
+			// The old resource can be gone even if creating its replacement failed.
+			if entry.RecreateDeleted {
+				c.Delete++
+			}
+			if applied {
+				c.Create++
+			} else if entry.Attempted {
+				c.Failed++
+			}
+		case Skip, Undefined:
+			c.Unchanged++
+		}
+	}
+	return c
+}
+
+// HasAttempted reports whether Apply reached any plan entry, including skipped entries.
+// It returns false for an empty plan or an error before graph processing begins.
+func (p *Plan) HasAttempted() bool {
+	for _, entry := range p.Plan {
+		if entry.Attempted {
+			return true
+		}
+	}
+	return false
 }
 
 // NewPlanDirect creates a new Plan for direct engine with plan_version set.
@@ -106,6 +193,9 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 	var plan Plan
 	decoder := json.NewDecoder(file)
 	decoder.DisallowUnknownFields()
+	// Keep numbers exact: InitForApply converts change values back to their field types, and a
+	// float64 loses digits beyond 2^53.
+	decoder.UseNumber()
 	if err := decoder.Decode(&plan); err != nil {
 		return nil, fmt.Errorf("parsing plan JSON: %w", err)
 	}
@@ -124,25 +214,41 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 }
 
 type PlanEntry struct {
-	// ID is set when the resource is at another ID than the one in state: a rename moved it there
-	// (see findMoved), or a parent renamed in this plan moves it before it is recreated (see
-	// addParentMoves). Applying the entry addresses the resource at ID.
+	// ID is set when adopting a resource without owned state (including a pending observation),
+	// or when it is at another ID: a rename moved it there (see findMoved), or a parent renamed
+	// in this plan moves it before it is recreated (see addParentMoves). Applying the entry
+	// addresses the resource at ID.
 	ID        string           `json:"id,omitempty"`
 	DependsOn []DependsOnEntry `json:"depends_on,omitempty"`
 	Action    ActionType       `json:"action,omitempty"`
-	// Gone is set on Delete entries when the resource no longer exists remotely: planning
-	// confirmed it with a read, or the state entry has an empty ID (left by a recreate in
-	// an older CLI whose create step failed after the delete). Applying such an entry only
+	// Import marks an update adopting the resource at its IDFromState ID when state has
+	// no entry or only a pending observation from a failed adoption. A matching resource
+	// uses a state-only update so apply records its adoption without a backend call.
+	Import bool `json:"adopt,omitempty"`
+	// ChangesID is set on an Update that may give the resource a new ID: one of its changes may (see
+	// ChangeDesc.ChangesID), or the plan found it at another ID than the one in state (ID). Applying
+	// it calls DoUpdateWithID, which returns the ID to record (for a rename that only changes case,
+	// the backend can keep the old one), or only re-keys the state if StateOnly is also set.
+	ChangesID bool `json:"changes_id,omitempty"`
+	// Gone is set on Delete entries when the resource is no longer at its recorded ID: planning
+	// confirmed it with a read, or found another object there (an internal ID that is not the
+	// recorded one), or the state entry has an empty ID (left by a recreate in an older CLI
+	// whose create step failed after the delete). Applying such an entry only
 	// removes it from the state, without calling the delete API, and approval prompts do
 	// not list it as a deletion.
 	Gone bool `json:"gone,omitempty"`
+	// OtherObject is set on a Gone Delete entry when another object holds its recorded ID. The
+	// bundle's own may still exist under another name, so lifecycle.prevent_destroy still blocks
+	// it. Destroy plans afresh, so this is not saved in a plan.
+	OtherObject bool `json:"-"`
 	// StateOnly marks an entry whose apply has no backend effect and only changes the state:
 	//   - a Delete of a resource that implements no DoDelete. Like Gone, applying it only
 	//     removes it from the state and it is excluded from destructive-action prompts,
 	//     textual plan output and the deleted count — but unlike Gone it is a property of
 	//     the resource type, not of the current remote state, so planning skips the remote
 	//     read that Gone detection needs.
-	//   - an UpdateWithID that only follows a parent's rename (or a rename found by the plan):
+	//   - an Update that changes the ID (see ChangesID) only to follow a parent's rename (or a rename
+	//     found by the plan):
 	//     the backend already moved the resource, so applying it records the state under the
 	//     ID IDFromState gives it. The textual plan shows it marked "(state only)" only with -v,
 	//     and it is counted as unchanged.
@@ -152,10 +258,42 @@ type PlanEntry struct {
 	//     does not use to find a renamed resource, such as a postgres project's uid): applying it
 	//     records the ID from the remote state. It is likewise left out of the textual plan and
 	//     counted as unchanged.
+	//   - an Update of an otherwise unchanged resource whose depends_on changed: applying it records
+	//     the edges and keeps the saved state. It is likewise left out of the textual plan and counted
+	//     as unchanged.
+	//   - an Update adopting a resource that already matches the desired config.
+	//   - set at apply, not plan: an Update or Recreate lowered to a skip once delayed references
+	//     resolved to the deployed values. Applying it writes the saved state again with the
+	//     current dependencies, and it is not reported as applied.
 	StateOnly   bool                     `json:"state_only,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
 	Changes     Changes                  `json:"changes,omitempty"`
+
+	// DeleteStateOnly excludes a recreate's delete from plan counts when its adapter has no
+	// backend delete operation. The recreate still creates a resource and needs approval.
+	DeleteStateOnly bool `json:"-"`
+
+	// Attempted is set when Apply starts processing this entry. It is runtime-only,
+	// and together with DeployDurations distinguishes failed attempts from operations
+	// the graph never reached (e.g. a config error before the graph ran).
+	Attempted bool `json:"-"`
+	// Deleted marks a completed Delete as a countable deletion. Delete sets it once its
+	// (possibly capped) wait finished, if the delete call succeeded (a retry may have found
+	// the resource missing), or if it failed after more than one engine-visible attempt and
+	// a read then confirmed the resource gone. The post-graph read also sets it when a
+	// parent-managed resource is missing. A first-call missing result, or a confirmed-gone
+	// read after a single attempt, completes the delete without setting it. SDK-internal
+	// retries are opaque, so this is not strict causal attribution.
+	Deleted bool `json:"-"`
+	// RecreateDeleted records completion of a recreate's backend delete step, even if
+	// creating the replacement subsequently fails.
+	RecreateDeleted bool `json:"-"`
+	// Unbound means a rejected Delete successfully removed state without confirmed remote deletion.
+	Unbound bool `json:"-"`
+	// UnboundByParent defers verification and reporting for parent-managed resources until
+	// after the graph; strict missing clears both unbinding fields.
+	UnboundByParent bool `json:"-"`
 }
 
 // IsStateOnly reports whether applying this entry makes no backend call and only changes the
@@ -164,6 +302,17 @@ type PlanEntry struct {
 // re-key, which the textual plan shows with -v, marked "(state only)".
 func (e *PlanEntry) IsStateOnly() bool {
 	return e.Gone || e.StateOnly
+}
+
+// KeepsID reports whether the resource has the same ID after this entry is applied, so a
+// reference to its ID can be resolved before deploy.
+func (e *PlanEntry) KeepsID() bool {
+	switch e.Action {
+	case Create, Recreate, Delete:
+		return false
+	default:
+		return !e.ChangesID
+	}
 }
 
 type DependsOnEntry struct {
@@ -175,10 +324,16 @@ type Changes map[string]*ChangeDesc
 
 type ChangeDesc struct {
 	Action ActionType `json:"action"`
-	Reason string     `json:"reason,omitempty"`
-	Old    any        `json:"old,omitempty"`
-	New    any        `json:"new,omitempty"`
-	Remote any        `json:"remote,omitempty"`
+	// ChangesID is set on an Update of a field the resource's ID is made from (updatable_id_fields),
+	// or that follows a parent's rename: applying it may give the resource a new ID.
+	ChangesID bool   `json:"changes_id,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	// ReasonDetails says more about Reason where the planner knows more, such as which
+	// cluster policy supplies a value skipped as ReasonSetByPolicy.
+	ReasonDetails string `json:"reason_details,omitempty"`
+	Old           any    `json:"old,omitempty"`
+	New           any    `json:"new,omitempty"`
+	Remote        any    `json:"remote,omitempty"`
 }
 
 // Possible values for Reason field
@@ -192,10 +347,20 @@ const (
 	// Remote always appears nil, so treat the absence as a no-op when there is no local change.
 	ReasonMissingInRemote = "missing_in_remote"
 	// ReasonRemoteAddition: the field is a remote-only addition (absent from config, present
-	// in the remote) inside an object whose gate is set (e.g. a cluster with a policy_id). The
-	// backend may extend such an object beyond what the bundle declares, so the addition is not
-	// treated as drift. We do not attribute the value to any particular source.
+	// in the remote) inside an object whose gate is set. The backend may extend such an object
+	// beyond what the bundle declares, so the addition is not treated as drift. We do not
+	// attribute the value to any particular source: on a cluster with a policy_id it is the
+	// reason only when the value cannot be checked against the policy: the policy cannot be
+	// read, its ID is still an unresolved ${...} reference, or the field is libraries, which a
+	// policy lists outside its definition.
 	ReasonRemoteAddition = "remote_addition"
+	// ReasonSetByPolicy: a remote-only value inside a cluster spec that the spec's cluster
+	// policy supplies: a "fixed" element, or a "defaultValue" one with
+	// apply_policy_default_values set. ReasonDetails names the policy and the element kind:
+	// "policy [fixed|default] [key=<name>] id=<policy id>", where the kind is left out when the
+	// value's parts come from several kinds or from backend defaults, and key is the policy's
+	// name in the bundle when the bundle manages it.
+	ReasonSetByPolicy = "set_by_policy"
 	// ReasonImmutableBackendValue: an immutable (recreate_on_changes) field the config never
 	// set but the backend populated (old and new nil, remote set). It is left in place rather
 	// than recreated - the user does not manage it and the value cannot be changed anyway.
@@ -212,6 +377,14 @@ const (
 	// place. The backend moves the resource along with its parent, so it is re-keyed rather
 	// than recreated.
 	ReasonParentRenamed = "parent_renamed"
+
+	// ReasonAuto: a field the CLI stamps on its own, such as deployment.version_id (set by the
+	// configs/*.yml rules under the same name) or a first deployment.deployment_id.
+	ReasonAuto = "auto"
+
+	// ReasonResolvedUnchanged: set at deploy, not plan. The field references a field of another
+	// resource that was unknown at plan time, and it resolved to the value already deployed.
+	ReasonResolvedUnchanged = "resolved_unchanged"
 
 	// Special reason that results in removing this change from the plan
 	ReasonDrop = "!drop"
@@ -259,6 +432,19 @@ func (c *Changes) HasChangeExcept(prefixes ...string) bool {
 	return false
 }
 
+// HasIDChange reports whether a change in c may give the resource a new ID (see ChangeDesc.ChangesID).
+func (c *Changes) HasIDChange() bool {
+	if c == nil {
+		return false
+	}
+	for _, change := range *c {
+		if change.ChangesID {
+			return true
+		}
+	}
+	return false
+}
+
 // HasOnlySingleReason reports whether every actionable change has the given reason. It also holds
 // when no change is actionable.
 func (c *Changes) HasOnlySingleReason(reason string) bool {
@@ -277,7 +463,9 @@ func (p *Plan) GetActions() []Action {
 			ResourceKey: key,
 			ActionType:  entry.Action,
 			Gone:        entry.Gone,
+			OtherObject: entry.OtherObject,
 			StateOnly:   entry.StateOnly,
+			ChangesID:   entry.ChangesID,
 		})
 	}
 
@@ -434,9 +622,10 @@ func matchStar(pattern, s string) bool {
 // FilterToSelected reduces the plan to the resources named in selected (resolved via
 // ResolveSelectors) plus the others that must change with them. The closure follows
 // edges by action, like the apply graph (makeGraph): a deployed resource pulls in its
-// dependencies (forward), a deleted one its dependents (reverse) so they are removed
-// together. A delete selection errors if a live resource (not itself being deleted)
-// still references the resource to be deleted; removing it would break the live resource.
+// dependencies (forward), a deleted one its dependents (reverse). A dependent that is
+// itself deleted is removed together with it; a live one (still in config) is kept, not
+// expanded, so that [Plan.CheckReferencesToDeleted], which runs on the filtered plan,
+// reports its reference.
 func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 	before := len(p.Plan)
 
@@ -468,33 +657,24 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 		p.enqueueReachable(reachable, &queue, key+".permissions")
 	}
 
-	// BFS: deleted nodes pull in their dependents (also being deleted); deployed
-	// nodes pull in their dependencies. Collect errors for live dependents of a
-	// delete selection before returning, so the user sees all conflicts at once.
-	var errs []string
+	// BFS: deleted nodes pull in their dependents, including the grants/permissions
+	// sub-nodes of key itself; deployed nodes pull in their dependencies.
+	//
+	// A live dependent of a deleted node is kept only so that CheckReferencesToDeleted
+	// reports its reference. It is not expanded through that edge: its other dependencies
+	// are not part of this deletion, and the plan fails on it anyway. It is kept in a
+	// separate set so that a selection that does reach it is still expanded, whatever
+	// the order of the selectors.
+	keptForReport := map[string]struct{}{}
 	for len(queue) > 0 {
 		key := queue[0]
 		queue = queue[1:]
 		if p.Plan[key].Action == Delete {
 			for _, dependent := range dependents[key] {
-				// Sub-nodes (grants/permissions, 4-part key) are not user-facing dependents
-				// and never trigger the live-dependent error. If they are themselves being
-				// deleted, they must be pulled in alongside their parent.
-				if strings.Count(dependent, ".") >= 3 {
-					if p.Plan[dependent].Action == Delete {
-						p.enqueueReachable(reachable, &queue, dependent)
-					}
-					continue
-				}
 				if p.Plan[dependent].Action == Delete {
-					// Dependent is also being deleted: pull it in.
 					p.enqueueReachable(reachable, &queue, dependent)
 				} else {
-					// Dependent is live (still in config): deleting key would leave
-					// it broken. Report a user-facing error with both names.
-					deleted := strings.TrimPrefix(key, "resources.")
-					live := strings.TrimPrefix(dependent, "resources.")
-					errs = append(errs, fmt.Sprintf("cannot delete %s: %s still references it; remove the reference or also remove %s from the config", deleted, live, live))
+					keptForReport[dependent] = struct{}{}
 				}
 			}
 		} else {
@@ -503,10 +683,7 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 			}
 		}
 	}
-	if len(errs) > 0 {
-		slices.Sort(errs)
-		return errors.New(strings.Join(errs, "\n"))
-	}
+	maps.Copy(reachable, keptForReport)
 
 	for key := range p.Plan {
 		if _, ok := reachable[key]; !ok {
@@ -517,6 +694,43 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 	// += because a saved plan, filtered at plan time, can be filtered again at deploy.
 	p.NotSelected += before - len(p.Plan)
 	return nil
+}
+
+// ReferenceToDeletedError reports that node, which stays deployed, references dep.Node,
+// which was removed from the config and is planned for deletion.
+func ReferenceToDeletedError(node string, dep DependsOnEntry) error {
+	return fmt.Errorf("cannot plan %s: %s refers to %s, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove %s too, or add %s back to the configuration", node, dep.Label, dep.Node, node, dep.Node)
+}
+
+// CheckReferencesToDeleted reports every reference from a resource that is not being
+// deleted to one that is, in one error. Applying such a plan would delete the target, and
+// then a changed referrer fails to resolve the reference, while an unchanged ("skip") one is
+// never resolved, so the deploy reports success and the referrer keeps pointing at the deleted
+// resource. Run it after FilterToSelected, so that a reference outside the selection does not
+// block it.
+func (p *Plan) CheckReferencesToDeleted() error {
+	var errs []string
+	for node, entry := range p.Plan {
+		if entry.Action == Delete {
+			continue
+		}
+		for _, dep := range entry.DependsOn {
+			if target := p.Plan[dep.Node]; target != nil && target.Action == Delete {
+				errs = append(errs, ReferenceToDeletedError(node, dep).Error())
+			}
+		}
+	}
+	return joinErrorMessages(errs)
+}
+
+// joinErrorMessages returns one error with the sorted, distinct messages on separate
+// lines, or nil if there are none.
+func joinErrorMessages(msgs []string) error {
+	if len(msgs) == 0 {
+		return nil
+	}
+	slices.Sort(msgs)
+	return errors.New(strings.Join(slices.Compact(msgs), "\n"))
 }
 
 // reverseEdges returns the reverse of the plan's DependsOn edges: for each node, the

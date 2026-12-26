@@ -1,0 +1,96 @@
+
+>>> [CLI] recipient-federation-policies list oidc
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "id": "[UUID][0]",
+    "name": "m2m",
+    "oidc_policy": {
+      "audiences": [
+        "delta-sharing"
+      ],
+      "issuer": "https://idp.example.test",
+      "subject": "client-1",
+      "subject_claim": "sub"
+    },
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "id": "[UUID][1]",
+    "name": "u2m",
+    "oidc_policy": {
+      "audiences": [
+        "delta-sharing"
+      ],
+      "issuer": "https://idp.example.test",
+      "subject": "client-1",
+      "subject_claim": "sub"
+    },
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+>>> [CLI] recipient-federation-policies list oidc --max-results 1 -o json
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "id": "[UUID][0]",
+    "name": "m2m",
+    "oidc_policy": {
+      "audiences": [
+        "delta-sharing"
+      ],
+      "issuer": "https://idp.example.test",
+      "subject": "client-1",
+      "subject_claim": "sub"
+    },
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "id": "[UUID][1]",
+    "name": "u2m",
+    "oidc_policy": {
+      "audiences": [
+        "delta-sharing"
+      ],
+      "issuer": "https://idp.example.test",
+      "subject": "client-1",
+      "subject_claim": "sub"
+    },
+    "update_time": "[TIMESTAMP]"
+  }
+]
+
+=== a recipient that doesn't exist
+
+>>> musterr [CLI] recipient-federation-policies list missing
+Error: Recipient 'missing' does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //data-sharing
+{
+  "method": "GET",
+  "path": "/api/2.0/data-sharing/recipients/oidc/federation-policies"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/data-sharing/recipients/oidc/federation-policies",
+  "q": {
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/data-sharing/recipients/oidc/federation-policies",
+  "q": {
+    "max_results": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/data-sharing/recipients/missing/federation-policies"
+}

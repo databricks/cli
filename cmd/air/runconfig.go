@@ -131,7 +131,7 @@ type runConfig struct {
 	ExperimentName       string             `yaml:"experiment_name" help:"Name of the experiment. Becomes the Jobs API task key: max 100 characters, alphanumerics, hyphens, and underscores only." required:"yes" group:"Workload"`
 	Compute              *computeConfig     `yaml:"compute" help:"Which accelerators to run on and how many." required:"yes" group:"Workload"`
 	Environment          *environmentConfig `yaml:"environment" help:"Python dependencies, runtime version, or a Unity Catalog image for a single-command run." group:"Workload"`
-	Command              *string            `yaml:"command" help:"Shell command that starts the workload. Mutually exclusive with containers. Max 1000 lines; move longer logic into a script under code_source." required:"unless containers is set" group:"Workload"`
+	Command              *string            `yaml:"command" shell:"yes" help:"Shell command run with bash -euo pipefail to start the workload. Mutually exclusive with containers. Max 1000 lines; move longer logic into a script under code_source." required:"unless containers is set" group:"Workload"`
 	Containers           []containerConfig  `yaml:"containers" help:"Rank-partitioned containers for heterogeneous workloads. Mutually exclusive with command." group:"Workload"`
 	EnvVariables         map[string]string  `yaml:"env_variables" help:"Plain environment variables, as NAME: value. A name here cannot also appear in secrets." group:"Workload"`
 	EnvVariablesDelivery string             `yaml:"env_variables_delivery" help:"Delivery path for plain env_variables. 'sidecar' (default) writes them to the launcher's env_vars.json only; 'jobs_api' also sends them in the submitted run's Jobs payload, which AI Runtime native ingress requires. Jobs-API delivery enforces inline limits: at most 19 variables, names matching ^[A-Z][A-Z0-9_]*$ (at most 63 characters), and values of at most 512 characters." hidden:"yes" group:"Workload"`
@@ -152,11 +152,21 @@ type runConfig struct {
 
 	// artifactYAML is the source-derived config serialized for upload after overrides.
 	artifactYAML []byte
+	// interactive is set by `air ssh` only, never from YAML: it runs the task as an
+	// interactive session the user connects to.
+	interactive *interactiveSettings
 }
 
 // validate runs structural validation over the whole config, returning the first
 // failure. Fields are checked in declaration order to keep error output stable.
 func (c *runConfig) validate() error {
+	return c.validateFor(false)
+}
+
+// validateFor validates c; sshSession validates it for `air ssh`. A user command or containers are
+// refused there: the session's only command is the no-op setup script makeInteractive adds, and
+// commands run over SSH.
+func (c *runConfig) validateFor(sshSession bool) error {
 	if err := validateExperimentName(c.ExperimentName); err != nil {
 		return err
 	}
@@ -174,7 +184,20 @@ func (c *runConfig) validate() error {
 		}
 	}
 
-	if c.Command == nil && len(c.Containers) == 0 {
+	if sshSession && c.Command != nil {
+		return errors.New("command cannot be used with air ssh: the run starts no command, and you run commands over SSH")
+	}
+	if sshSession && len(c.Containers) > 0 {
+		return errors.New("containers cannot be used with air ssh: the run starts no command, and you run commands over SSH")
+	}
+	// Before the range checks below, so an air ssh config gets the refusal rather than a range
+	// error for a field it can't use at all.
+	if sshSession {
+		if err := refuseSSHRunFields(c); err != nil {
+			return err
+		}
+	}
+	if !sshSession && c.Command == nil && len(c.Containers) == 0 {
 		return errors.New("command is required when containers is not set")
 	}
 	if c.Command != nil && len(c.Containers) > 0 {
@@ -323,7 +346,7 @@ func (c *runConfig) validate() error {
 // field yet.
 type containerConfig struct {
 	Name                 string                               `yaml:"name" help:"Unique container name: 1–32 lowercase letters, digits, or hyphens; start with a letter and end with a letter or digit." required:"yes"`
-	Command              *string                              `yaml:"command" help:"Shell command run on every rank assigned to this container." required:"yes"`
+	Command              *string                              `yaml:"command" help:"Shell command run with bash -euo pipefail on every rank assigned to this container." required:"yes"`
 	Ranks                []int                                `yaml:"ranks" help:"Zero-based node ranks assigned to this container." required:"yes"`
 	UnityCatalogImage    string                               `yaml:"unity_catalog_image" help:"Unity Catalog image as <catalog>.<schema>.<image>:<tag>." required:"yes"`
 	EnvironmentVariables *containerEnvironmentVariablesConfig `yaml:"environment_variables" help:"Environment variables scoped to this container."`
@@ -551,7 +574,7 @@ func (c *codeSourceConfig) validate() error {
 
 // snapshotSourceConfig describes a local directory to tar and upload.
 type snapshotSourceConfig struct {
-	RootPath     string   `yaml:"root_path" help:"Root of the code source to archive. A git-pinned subdirectory packages only that subtree." required:"when code_source is set"`
+	RootPath     string   `yaml:"root_path" help:"Code directory to archive, with relative paths resolved from the workload YAML's directory. A git-pinned subdirectory packages only that subtree." required:"when code_source is set"`
 	RemoteVolume *string  `yaml:"remote_volume" help:"Volume to upload the archive to. Must start with /Volumes/."`
 	Git          *gitRef  `yaml:"git" help:"Pin the snapshot to a specific git revision."`
 	IncludePaths []string `yaml:"include_paths" help:"Restrict the archive to these paths, relative to root_path and without \"..\". Omit to include everything."`
@@ -731,6 +754,8 @@ var configTypeNames = map[reflect.Type]string{
 type configField struct {
 	path     string
 	typeName string
+	// goType is the field's Go type, which decides what its YAML value may be.
+	goType   reflect.Type
 	required string
 	help     string
 	// group is the help heading the field is listed under; empty means "Fields".
@@ -741,6 +766,8 @@ type configField struct {
 	// freeForm marks a user-keyed map (parameters/secrets/env_variables): no
 	// children, yet any sub-path into it is valid.
 	freeForm bool
+	// shell marks a shell command, which an --override keeps as written.
+	shell    bool
 	children []configField // nil for a leaf
 }
 
@@ -749,7 +776,7 @@ type configField struct {
 func configSchema() configField {
 	return configField{
 		path: configHelpRoot,
-		help: `Workload YAML schema. For details on a field, pass its path to -h, for example:
+		help: `Workload YAML schema. For a field's full description and any documented constraints, pass its path to -h as shown below.
 
     databricks air run -h config.compute.accelerator_type
 
@@ -950,12 +977,14 @@ func describeStruct(t reflect.Type, prefix string) []configField {
 		field := configField{
 			path:     prefix + "." + name,
 			typeName: configTypeName(f.Type),
+			goType:   f.Type,
 			required: f.Tag.Get("required"),
 			help:     f.Tag.Get("help"),
 			group:    f.Tag.Get("group"),
 			docs:     f.Tag.Get("docs"),
 			hidden:   f.Tag.Get("hidden") == "yes",
 			freeForm: freeFormConfigFields[name],
+			shell:    f.Tag.Get("shell") == "yes",
 		}
 		if nested := underlyingConfigStruct(f.Type); nested != nil && !field.freeForm {
 			field.children = describeStruct(nested, field.path)
@@ -1025,13 +1054,13 @@ func renderConfigField(w io.Writer, command string, f configField, computeOption
 	showDocs := true
 	if fieldUsesComputeOptions(f.path) && computeOptions != nil {
 		showDocs = len(computeOptions) == 0
-		heading := "Supported accelerator types:"
+		heading := "Supported accelerator types in this workspace:"
 		if f.path == "config.compute.num_accelerators" {
-			heading = "Supported num_accelerators by accelerator type:"
+			heading = "Supported num_accelerators by accelerator type in this workspace:"
 		}
 		fmt.Fprintf(w, "\n  %s\n", heading)
 		if len(computeOptions) == 0 {
-			fmt.Fprintln(w, "    No accelerator types are currently available for AI Runtime in this workspace.")
+			fmt.Fprintln(w, "    No accelerator types are supported for AI Runtime in this workspace.")
 		}
 		for _, option := range computeOptions {
 			description := formatPerNodeAcceleratorCount(option)
@@ -1136,7 +1165,7 @@ var configDocsBases = []struct{ cloud, base, markdownSuffix string }{
 
 // configFieldGroupOrder lists help headings from most to least commonly needed.
 // Ungrouped fields come first; unlisted groups follow in declaration order.
-var configFieldGroupOrder = []string{"", "Workload", "Execution", "MLflow tracking", "Access and cost attribution", "Provisioned capacity (optional)"}
+var configFieldGroupOrder = []string{"", "Workload", "Execution", "MLflow tracking", "Access and cost attribution", "GPU Pools (optional)"}
 
 // groupFieldsRequiredFirst returns the visible fields under one heading, with
 // required fields first so a reader sees what every config must set.

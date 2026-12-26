@@ -1,0 +1,3 @@
+# A key in variable-overrides.json that names no declared variable is ignored without a diagnostic.
+trace $CLI bundle validate
+trace $CLI bundle validate -o json | gron.py | grep 'variables.known.value'

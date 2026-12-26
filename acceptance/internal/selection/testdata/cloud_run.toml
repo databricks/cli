@@ -36,13 +36,36 @@
 "acceptance/bundle/lower-case/script" = ""
 "acceptance/bundle/lower-case/test.toml" = "cloud = true"
 
-# An invariant test runs the configs its out.test.toml lists.
-"acceptance/bundle/invariant/test.toml" = "Cloud = true"
-"acceptance/bundle/invariant/no_drift/script" = ""
-"acceptance/bundle/invariant/no_drift/out.test.toml" = 'EnvMatrix.INPUT_CONFIG = ["job.yml.tmpl"]'
+# An invariant suite is a subdir with a test.toml and no script, which TestInvariant runs on
+# the configs its test.toml files list. The files beside the suites are shared by all of them.
+"acceptance/bundle/invariant/test.toml" = """
+Cloud = true
+EnvMatrix.INPUT_CONFIG = ["job.yml.tmpl"]
+"""
+"acceptance/bundle/invariant/no_drift/test.toml" = 'EnvMatrix.READPLAN = ["", "1"]'
+"acceptance/bundle/invariant/workers/worker.py" = ""
+"acceptance/bundle/invariant/DESIGN.md" = ""
+"acceptance/bundle/invariant/no_drift/README.md" = ""
 
 "acceptance/bundle/script.prepare" = ""
 "acceptance/bin/helper.py" = ""
+
+# A change to a fixture's sources selects the tests that subscribe to it.
+"acceptance/fixtures/cloudfx/cloudfx.go" = ""
+"python/databricks/bundles/core.py" = ""
+"python/databricks/bundles/README.md" = ""
+"acceptance/bundle/subscribes/test.toml" = "Fixtures.cloudfx = true"
+"acceptance/bundle/subscribes/cloud/script" = ""
+"acceptance/bundle/subscribes/cloud/test.toml" = "Cloud = true"
+"acceptance/bundle/subscribes/opted-out/script" = ""
+"acceptance/bundle/subscribes/opted-out/test.toml" = "Cloud = true\nFixtures.cloudfx = false"
+
+# The fixtures the tests above subscribe to, by name: their Sources. Only the selection reads
+# this. tools/testmask doesn't read subscriptions, so it starts the cloud run for any Go file
+# outside the tests and for the wheel's sources under python/databricks/, which is why no
+# case here has a fixture without cloud tests.
+[Fixtures]
+cloudfx = ["acceptance/fixtures/cloudfx/", "python/databricks/"]
 
 [[Cases]]
 Name = "file of a cloud test"
@@ -95,6 +118,21 @@ Changed = ["acceptance/bundle/invariant/configs/job.yml.tmpl"]
 CloudRun = true
 
 [[Cases]]
+Name = "test.toml of an invariant suite"
+Changed = ["acceptance/bundle/invariant/no_drift/test.toml"]
+CloudRun = true
+
+[[Cases]]
+Name = "file the invariant suites share"
+Changed = ["acceptance/bundle/invariant/workers/worker.py"]
+CloudRun = true
+
+[[Cases]]
+Name = "docs of the invariant suites"
+Changed = ["acceptance/bundle/invariant/DESIGN.md", "acceptance/bundle/invariant/no_drift/README.md"]
+CloudRun = false
+
+[[Cases]]
 Name = "test.toml turns off the cloud run that one above it enables"
 Changed = ["acceptance/bundle/enabled/opted-out/output.txt"]
 CloudRun = false
@@ -138,4 +176,19 @@ CloudRun = false
 [[Cases]]
 Name = "no files"
 Changed = []
+CloudRun = false
+
+[[Cases]]
+Name = "source of a fixture a cloud test subscribes to"
+Changed = ["acceptance/fixtures/cloudfx/cloudfx.go"]
+CloudRun = true
+
+[[Cases]]
+Name = "source of a fixture outside acceptance/"
+Changed = ["python/databricks/bundles/core.py"]
+CloudRun = true
+
+[[Cases]]
+Name = "doc in a fixture source outside acceptance/"
+Changed = ["python/databricks/bundles/README.md"]
 CloudRun = false

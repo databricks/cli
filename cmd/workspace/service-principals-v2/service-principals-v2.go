@@ -10,7 +10,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	scim "github.com/databricks/sdk-go/scim/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -43,12 +45,12 @@ Identities for use with jobs, automated tools, and systems such as scripts,
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newGet())
-	cmd.AddCommand(newList())
-	cmd.AddCommand(newPatch())
-	cmd.AddCommand(newUpdate())
+	cmd.AddCommand(newCreate(ctx))
+	cmd.AddCommand(newDelete(ctx))
+	cmd.AddCommand(newGet(ctx))
+	cmd.AddCommand(newList(ctx))
+	cmd.AddCommand(newPatch(ctx))
+	cmd.AddCommand(newUpdate(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -65,7 +67,19 @@ var createOverrides []func(
 	*iam.CreateServicePrincipalRequest,
 )
 
-func newCreate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*scim.CreateServicePrincipalRequest,
+)
+
+func newCreate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "service-principals-v2", newCreateLegacy, newCreateModular)
+}
+
+func newCreateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createReq iam.CreateServicePrincipalRequest
@@ -138,6 +152,76 @@ Create a service principal.
 	return cmd
 }
 
+func newCreateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createReq scim.CreateServicePrincipalRequest
+	var createJson flags.JsonFlag
+
+	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createReq.Active, "active", `If this user is active.`)
+	flags.PtrVar(cmd.Flags(), &createReq.ApplicationId, "application-id", `UUID relating to the service principal.`)
+	flags.PtrVar(cmd.Flags(), &createReq.DisplayName, "display-name", `String that represents a concatenation of given and family names.`)
+	flags.PtrVar(cmd.Flags(), &createReq.ExternalId, "external-id", ``)
+	flags.PtrVar(cmd.Flags(), &createReq.Id, "id", `Databricks service principal ID.`)
+
+	cmd.Use = "create"
+	cmd.Short = `*Public Preview* Create a service principal.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Create a service principal.
+
+  Creates a new service principal in the Databricks workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "scim/v1.CreateServicePrincipalRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		response, err := c.CreateServicePrincipal(ctx, createReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createModularOverrides {
+		fn(cmd, &createReq)
+	}
+
+	return cmd
+}
+
 // start delete command
 
 // Slice with functions to override default command behavior.
@@ -147,7 +231,19 @@ var deleteOverrides []func(
 	*iam.DeleteServicePrincipalRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*scim.DeleteServicePrincipalRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "service-principals-v2", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq iam.DeleteServicePrincipalRequest
@@ -198,6 +294,60 @@ Delete a service principal.
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq scim.DeleteServicePrincipalRequest
+
+	cmd.Use = "delete ID"
+	cmd.Short = `*Public Preview* Delete a service principal.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Delete a service principal.
+
+  Delete a single service principal in the Databricks workspace.
+
+  Arguments:
+    ID: Unique ID for a service principal in the Databricks workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteReq.Id = &args[0]
+
+		err = c.DeleteServicePrincipal(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start get command
 
 // Slice with functions to override default command behavior.
@@ -207,7 +357,19 @@ var getOverrides []func(
 	*iam.GetServicePrincipalRequest,
 )
 
-func newGet() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*scim.GetServicePrincipalRequest,
+)
+
+func newGet(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "service-principals-v2", newGetLegacy, newGetModular)
+}
+
+func newGetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq iam.GetServicePrincipalRequest
@@ -260,6 +422,61 @@ Get service principal details.
 	return cmd
 }
 
+func newGetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getReq scim.GetServicePrincipalRequest
+
+	cmd.Use = "get ID"
+	cmd.Short = `*Public Preview* Get service principal details.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Get service principal details.
+
+  Gets the details for a single service principal define in the Databricks
+  workspace.
+
+  Arguments:
+    ID: Unique ID for a service principal in the Databricks workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		getReq.Id = &args[0]
+
+		response, err := c.GetServicePrincipal(ctx, getReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getModularOverrides {
+		fn(cmd, &getReq)
+	}
+
+	return cmd
+}
+
 // start list command
 
 // Slice with functions to override default command behavior.
@@ -269,7 +486,19 @@ var listOverrides []func(
 	*iam.ListServicePrincipalsRequest,
 )
 
-func newList() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*scim.ListServicePrincipalsRequest,
+)
+
+func newList(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "service-principals-v2", newListLegacy, newListModular)
+}
+
+func newListLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listReq iam.ListServicePrincipalsRequest
@@ -338,6 +567,73 @@ List service principals.
 	return cmd
 }
 
+func newListModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listReq scim.ListServicePrincipalsRequest
+	var listLimit int
+	flags.PtrVar(cmd.Flags(), &listReq.Attributes, "attributes", `Comma-separated list of attributes to return in response.`)
+	flags.PtrVar(cmd.Flags(), &listReq.ExcludedAttributes, "excluded-attributes", `Comma-separated list of attributes to exclude in response.`)
+	flags.PtrVar(cmd.Flags(), &listReq.Filter, "filter", `Query by which the results have to be filtered.`)
+	flags.PtrVar(cmd.Flags(), &listReq.SortBy, "sort-by", `Attribute to sort the results.`)
+	flags.EnumVar(cmd.Flags(), &listReq.SortOrder, "sort-order", "ListSortOrder", `The order to sort the results. Supported values: [ascending, descending]`, "ascending", "descending")
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listReq.StartIndex, "start-index", `Specifies the index of the first result.`)
+	cmd.Flags().Lookup("start-index").Hidden = true
+	flags.PtrVar(cmd.Flags(), &listReq.Count, "count", `Number of results per API page.`)
+	cmd.Flags().Lookup("count").Hidden = true
+
+	cmd.Use = "list"
+	cmd.Short = `*Public Preview* List service principals.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+List service principals.
+
+  Gets the set of service principals associated with a Databricks workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listLimit)
+		}
+		if listLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listLimit)
+		}
+		sdkgo.SCIMFirstPage(&listReq.StartIndex, &listReq.Count)
+		items := c.ListServicePrincipalsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listModularOverrides {
+		fn(cmd, &listReq)
+	}
+
+	return cmd
+}
+
 // start patch command
 
 // Slice with functions to override default command behavior.
@@ -347,7 +643,19 @@ var patchOverrides []func(
 	*iam.PatchServicePrincipalRequest,
 )
 
-func newPatch() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var patchModularOverrides []func(
+	*cobra.Command,
+	*scim.PatchServicePrincipalRequest,
+)
+
+func newPatch(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "service-principals-v2", newPatchLegacy, newPatchModular)
+}
+
+func newPatchLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var patchReq iam.PatchServicePrincipalRequest
@@ -417,6 +725,76 @@ Update service principal details.
 	return cmd
 }
 
+func newPatchModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var patchReq scim.PatchServicePrincipalRequest
+	var patchJson flags.JsonFlag
+
+	cmd.Flags().Var(&patchJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "patch ID"
+	cmd.Short = `*Public Preview* Update service principal details.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Update service principal details.
+
+  Partially updates the details of a single service principal in the Databricks
+  workspace.
+
+  Arguments:
+    ID: Unique ID in the Databricks workspace.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&patchJson, &patchReq, &climodMapping, "scim/v1.PatchServicePrincipalRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		patchReq.Id = &args[0]
+
+		err = c.PatchServicePrincipal(ctx, patchReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range patchModularOverrides {
+		fn(cmd, &patchReq)
+	}
+
+	return cmd
+}
+
 // start update command
 
 // Slice with functions to override default command behavior.
@@ -426,7 +804,19 @@ var updateOverrides []func(
 	*iam.UpdateServicePrincipalRequest,
 )
 
-func newUpdate() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*scim.UpdateServicePrincipalRequest,
+)
+
+func newUpdate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "service-principals-v2", newUpdateLegacy, newUpdateModular)
+}
+
+func newUpdateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateReq iam.UpdateServicePrincipalRequest
@@ -497,6 +887,81 @@ Replace service principal.
 
 	// Apply optional overrides to this command.
 	for _, fn := range updateOverrides {
+		fn(cmd, &updateReq)
+	}
+
+	return cmd
+}
+
+func newUpdateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateReq scim.UpdateServicePrincipalRequest
+	var updateJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &updateReq.Active, "active", `If this user is active.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.ApplicationId, "application-id", `UUID relating to the service principal.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.DisplayName, "display-name", `String that represents a concatenation of given and family names.`)
+	flags.PtrVar(cmd.Flags(), &updateReq.ExternalId, "external-id", ``)
+
+	cmd.Use = "update ID"
+	cmd.Short = `*Public Preview* Replace service principal.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Replace service principal.
+
+  Updates the details of a single service principal.
+
+  This action replaces the existing service principal with the same name.
+
+  Arguments:
+    ID: Databricks service principal ID.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, scim.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "scim/v1.UpdateServicePrincipalRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		updateReq.Id = &args[0]
+
+		err = c.UpdateServicePrincipal(ctx, updateReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateModularOverrides {
 		fn(cmd, &updateReq)
 	}
 

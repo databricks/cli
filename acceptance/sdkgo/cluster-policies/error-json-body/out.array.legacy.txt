@@ -1,3 +1,0 @@
-
->>> musterr [CLI] cluster-policies delete a-policy
-Error: ["an", "array"]

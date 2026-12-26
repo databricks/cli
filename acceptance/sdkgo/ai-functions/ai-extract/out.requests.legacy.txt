@@ -1,0 +1,12 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/ai-extract",
+  "body": {
+    "content": null,
+    "options": {
+      "enable_citations": true,
+      "mode": "precision"
+    },
+    "schema": null
+  }
+}

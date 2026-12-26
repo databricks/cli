@@ -1,0 +1,38 @@
+# A backend that has the accelerator-pools calls with their flag off, the state
+# of most workspaces until that flag is ramped: the accelerator-pools routes
+# answer FEATURE_DISABLED, and the provisioned-capacities calls still work.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools"
+Response.StatusCode = 403
+Response.Body = '{"error_code": "FEATURE_DISABLED", "message": "The GPU Pools API is not enabled for this workspace."}'
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/{id}"
+Response.StatusCode = 403
+Response.Body = '{"error_code": "FEATURE_DISABLED", "message": "The GPU Pools API is not enabled for this workspace."}'
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/{id}/workloads"
+Response.StatusCode = 403
+Response.Body = '{"error_code": "FEATURE_DISABLED", "message": "The GPU Pools API is not enabled for this workspace."}'
+
+# The workspace has one pool, so `air pools get` with no pool id resolves it.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/provisioned-capacities"
+Response.Body = '''
+{
+  "provisioned_capacities": [
+    {"name": "provisioned-capacities/pool-8xh100-alpha", "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 64}}
+  ]
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/provisioned-capacities/pool-8xh100-alpha"
+Response.Body = '''
+{
+  "name": "provisioned-capacities/pool-8xh100-alpha",
+  "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 64},
+  "status": {"usage": {"used_accelerator_count": 40, "idle_accelerator_count": 24}}
+}
+'''

@@ -1,0 +1,53 @@
+
+>>> [CLI] metastores update [UUID] --new-name renamed --delta-sharing-scope INTERNAL_AND_EXTERNAL --delta-sharing-recipient-token-lifetime-in-seconds 3600
+{
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "delta_sharing_recipient_token_lifetime_in_seconds": 3600,
+  "delta_sharing_scope": "INTERNAL_AND_EXTERNAL",
+  "external_access_enabled": true,
+  "metastore_id": "[UUID]",
+  "name": "renamed",
+  "owner": "[USERNAME]",
+  "region": "us-west-2",
+  "storage_root": "s3://bucket/root",
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] metastores update [UUID] --json '{"owner": "other@example.com", "external_access_enabled": false}'
+{
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "delta_sharing_recipient_token_lifetime_in_seconds": 3600,
+  "delta_sharing_scope": "INTERNAL_AND_EXTERNAL",
+  "external_access_enabled": false,
+  "metastore_id": "[UUID]",
+  "name": "renamed",
+  "owner": "other@example.com",
+  "region": "us-west-2",
+  "storage_root": "s3://bucket/root",
+  "updated_at": [UNIX_TIME_MILLIS][2],
+  "updated_by": "[USERNAME]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/metastores
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/metastores/[UUID]",
+  "body": {
+    "delta_sharing_recipient_token_lifetime_in_seconds": 3600,
+    "delta_sharing_scope": "INTERNAL_AND_EXTERNAL",
+    "new_name": "renamed"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/metastores/[UUID]",
+  "body": {
+    "external_access_enabled": false,
+    "owner": "other@example.com"
+  }
+}

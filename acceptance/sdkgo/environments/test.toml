@@ -1,0 +1,5 @@
+# Only create-workspace-base-environment, refresh-workspace-base-environment and
+# update-workspace-base-environment also run with the modular setting.
+# Both settings select the classic command until the group switches SDKs.
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]

@@ -1,0 +1,9 @@
+[[Server]]
+Pattern = "PUT /api/2.0/accounts/abc-123/network-policies/policy-1"
+Response.Body = '''
+{
+  "network_policy_id": "policy-1",
+  "account_id": "abc-123",
+  "egress": {"network_access": {"restriction_mode": "FULL_ACCESS"}}
+}
+'''

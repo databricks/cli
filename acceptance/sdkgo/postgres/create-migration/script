@@ -1,0 +1,18 @@
+title "DATABASE_MAPPINGS, a list, can't be given as an argument"
+trace musterr $CLI postgres create-migration mig-1 conn-1 \
+    '[{"source_database": "src"}]' MIGRATION_TYPE_ONE_TIME_COPY
+
+migration='{
+    "source_connection": "conn-1",
+    "database_mappings": [{"source_database": "src", "target_database": "dst"}],
+    "migration_type": "MIGRATION_TYPE_ONE_TIME_COPY"
+}'
+
+title "with --no-wait, the command starts the operation and gets it once"
+trace $CLI postgres create-migration mig-nowait --no-wait --json "$migration"
+
+title "without --no-wait, the command waits for the operation and prints the migration"
+trace $CLI postgres create-migration mig-wait --json "$migration"
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

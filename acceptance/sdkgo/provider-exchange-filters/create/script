@@ -1,0 +1,16 @@
+$CLI provider-exchanges create --json '{"exchange": {"name": "partners"}}' > LOG.exchange
+EXCHANGE_ID=$(jq -r .exchange_id LOG.exchange)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-exchange-filters create --json '{"filter": {"exchange_id": "'$EXCHANGE_ID'", "name": "partner-metastore", "filter_type": "GLOBAL_METASTORE_ID", "filter_value": "aws:us-west-2:11111111-2222-3333-4444-555555555555"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-exchange
+
+title "A create whose --json leaves out the required filter"
+trace musterr $CLI provider-exchange-filters create --json '{}'
+
+# KD-14: the legacy command sends exchange_id, filter_type and filter_value as "" in the
+# filter, and the modular command sends an empty filter.
+title "Its request"
+trace print_requests.py --get //marketplace-exchange &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

@@ -102,8 +102,8 @@ func resourcesStateToMap(ctx context.Context, state *resourcesState) (ExportedRe
 			case "secret_scopes":
 				resourceKey = "resources." + groupName + "." + resource.Name
 				resourceState = ResourceState{ID: instance.Attributes.Name}
-				// The direct engine manages permissions as a sub-resource
-				// (SecretScopeFixups adds MANAGE ACL for the current user).
+				// The direct engine manages permissions as a sub-resource. Migration drops it
+				// for scopes without permissions in the config (migrate.DropSecretScopeAclsNotInConfig).
 				result[resourceKey+".permissions"] = ResourceState{ID: instance.Attributes.Name}
 			case "apps", "database_instances", "database_catalogs", "synced_database_tables", "postgres_projects", "postgres_branches", "postgres_catalogs", "postgres_databases", "postgres_endpoints", "postgres_roles", "postgres_synced_tables":
 				resourceKey = "resources." + groupName + "." + resource.Name

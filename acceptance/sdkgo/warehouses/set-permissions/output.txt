@@ -1,0 +1,158 @@
+
+=== --json with a user, a group and a service principal
+
+>>> [CLI] warehouses set-permissions [UUID][0] --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}, {"group_name": "users", "permission_level": "CAN_USE"}, {"service_principal_name": "[UUID][1]", "permission_level": "CAN_MONITOR"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MONITOR"
+        }
+      ],
+      "display_name": "[UUID][1]",
+      "service_principal_name": "[UUID][1]"
+    }
+  ],
+  "object_id": "/sql/warehouses/[UUID][0]",
+  "object_type": "warehouses"
+}
+
+=== set replaces the list
+
+>>> [CLI] warehouses set-permissions [UUID][0] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_VIEW"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_VIEW"
+        }
+      ],
+      "group_name": "users"
+    }
+  ],
+  "object_id": "/sql/warehouses/[UUID][0]",
+  "object_type": "warehouses"
+}
+
+=== without --json, it sends an empty body
+
+>>> [CLI] warehouses set-permissions [UUID][0]
+{
+  "object_id": "/sql/warehouses/[UUID][0]",
+  "object_type": "warehouses"
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] warehouses set-permissions [UUID][0] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}], "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:84
+
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "group_name": "users"
+    }
+  ],
+  "object_id": "/sql/warehouses/[UUID][0]",
+  "object_type": "warehouses"
+}
+
+=== a warehouse that doesn't exist
+
+>>> musterr [CLI] warehouses set-permissions 0123456789abcdef --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}'
+Error: endpoints 0123456789abcdef does not exist
+
+=== Recorded requests
+
+>>> print_requests.py //permissions/warehouses
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/warehouses/[UUID][0]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "alpha@example.com"
+      },
+      {
+        "group_name": "users",
+        "permission_level": "CAN_USE"
+      },
+      {
+        "permission_level": "CAN_MONITOR",
+        "service_principal_name": "[UUID][1]"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/warehouses/[UUID][0]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_VIEW"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/warehouses/[UUID][0]",
+  "body": {}
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/warehouses/[UUID][0]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_USE"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/warehouses/0123456789abcdef",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_USE"
+      }
+    ]
+  }
+}

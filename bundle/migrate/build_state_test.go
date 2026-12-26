@@ -48,7 +48,7 @@ func runBuildStateFromTF(
 
 	var db dstate.DeploymentState
 	db.OpenWithData(statePath, dstate.NewDatabase("lineage", 1))
-	require.NoError(t, db.UpgradeToWrite())
+	require.NoError(t, db.UpgradeToWrite(t.Context()))
 
 	_, err = migrate.BuildStateFromTF(t.Context(), &root, adapters, &db, tfAttrs, tfIDs, "")
 	require.NoError(t, err)
@@ -331,6 +331,68 @@ resources:
 	assert.NotContains(t, state, "resources.alerts.new_alert")
 }
 
+// A permission whose principal references an undeployed resource was never deployed either: it is
+// left out of the migrated state, so the first direct plan adds it.
+func TestBuildStateFromTFPermissionForUndeployedPrincipalIsDropped(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  apps:
+    new_app:
+      name: "new-app"
+  experiments:
+    foo:
+      name: "/Users/someone@example.com/foo"
+      permissions:
+        - level: CAN_MANAGE
+          service_principal_name: "${resources.apps.new_app.service_principal_client_id}"
+        - level: CAN_READ
+          group_name: users
+`,
+		migrate.TFStateAttrs{
+			"databricks_mlflow_experiment": {"foo": json.RawMessage(`{"id": "1", "name": "/Users/someone@example.com/foo"}`)},
+		},
+		map[string]string{
+			"resources.experiments.foo":             "1",
+			"resources.experiments.foo.permissions": "/experiments/1",
+		},
+	)
+
+	entry, ok := state["resources.experiments.foo.permissions"]
+	require.True(t, ok)
+	assert.JSONEq(t, `{"object_id": "/experiments/1", "__embed__": [{"level": "CAN_READ", "group_name": "users"}]}`, string(entry.State))
+}
+
+func TestBuildStateFromTFGrantForUndeployedPrincipalIsDropped(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  apps:
+    new_app:
+      name: "new-app"
+  schemas:
+    foo:
+      catalog_name: main
+      name: foo
+      grants:
+        - principal: "${resources.apps.new_app.service_principal_client_id}"
+          privileges: [USE_SCHEMA]
+        - principal: users
+          privileges: [SELECT]
+`,
+		migrate.TFStateAttrs{
+			"databricks_schema": {"foo": json.RawMessage(`{"id": "main.foo", "catalog_name": "main", "name": "foo"}`)},
+		},
+		map[string]string{
+			"resources.schemas.foo":        "main.foo",
+			"resources.schemas.foo.grants": "schema/main.foo",
+		},
+	)
+
+	entry, ok := state["resources.schemas.foo.grants"]
+	require.True(t, ok)
+	assert.NotContains(t, string(entry.State), "USE_SCHEMA")
+	assert.Contains(t, string(entry.State), `"principal": "users"`)
+}
+
 // A new task refers to another job's new task: neither is in the terraform state, so the field
 // is recorded as unset and the first direct plan applies it.
 func TestBuildStateFromTFRefBetweenNewTasksIsUnset(t *testing.T) {
@@ -443,4 +505,35 @@ resources:
 		map[string]string{"resources.jobs.j": "42", "resources.secret_scopes.s": "scope-42"},
 	)
 	assert.Contains(t, string(state["resources.secret_scopes.s"].State), `"scope": "scope-${resources.jobs.j.id}"`)
+}
+
+// A secret scope ACL whose principal references a resource terraform deployed gets the
+// referenced value from the terraform state.
+func TestBuildStateFromTFSecretScopeAclPrincipalResolvesFromDeployedApp(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  apps:
+    app:
+      name: my-app
+  secret_scopes:
+    s:
+      name: my-scope
+      permissions:
+        - level: READ
+          service_principal_name: ${resources.apps.app.service_principal_client_id}
+`,
+		migrate.TFStateAttrs{
+			"databricks_app":          {"app": json.RawMessage(`{"id": "my-app", "name": "my-app", "service_principal_client_id": "11111111-2222-3333-4444-555555555555"}`)},
+			"databricks_secret_scope": {"s": json.RawMessage(`{"id": "my-scope", "name": "my-scope", "backend_type": "DATABRICKS"}`)},
+		},
+		map[string]string{
+			"resources.apps.app":                    "my-app",
+			"resources.secret_scopes.s":             "my-scope",
+			"resources.secret_scopes.s.permissions": "my-scope",
+		},
+	)
+
+	entry, ok := state["resources.secret_scopes.s.permissions"]
+	require.True(t, ok)
+	assert.JSONEq(t, `{"scope_name": "my-scope", "acls": [{"permission": "READ", "principal": "11111111-2222-3333-4444-555555555555"}]}`, string(entry.State))
 }

@@ -1,0 +1,6 @@
+
+=== SDK selection with --debug
+
+=== The classic SDK is the default
+
+=== The classic-only create-role command skips SDK selection

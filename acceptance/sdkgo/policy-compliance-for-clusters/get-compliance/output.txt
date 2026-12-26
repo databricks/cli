@@ -1,0 +1,105 @@
+
+>>> [CLI] policy-compliance-for-clusters get-compliance [NONCOMPLIANT_CLUSTER_ID]
+{
+  "is_compliant": false,
+  "violations": {
+    "spark_version": "must be 15.4.x-scala2.12 (is \"13.3.x-scala2.12\")"
+  }
+}
+
+=== a cluster whose enforcement waits for it to terminate
+
+>>> [CLI] policy-compliance-for-clusters get-compliance [NONCOMPLIANT_CLUSTER_ID]
+{
+  "is_compliant": false,
+  "pending_enforcement": {
+    "enforcement_status": "ACTIVE",
+    "initiate_time": "[TIMESTAMP]",
+    "initiator_user": "[USERNAME]",
+    "target_changes": [
+      {
+        "field": "spark_version",
+        "new_value": "15.4.x-scala2.12",
+        "previous_value": "13.3.x-scala2.12"
+      }
+    ]
+  },
+  "violations": {
+    "spark_version": "must be 15.4.x-scala2.12 (is \"13.3.x-scala2.12\")"
+  }
+}
+
+=== a cluster whose pending enforcement was canceled
+
+>>> [CLI] policy-compliance-for-clusters get-compliance [NONCOMPLIANT_CLUSTER_ID]
+{
+  "is_compliant": false,
+  "violations": {
+    "spark_version": "must be 15.4.x-scala2.12 (is \"13.3.x-scala2.12\")"
+  }
+}
+
+=== a cluster edited after its enforcement was scheduled
+
+>>> [CLI] policy-compliance-for-clusters get-compliance [NONCOMPLIANT_CLUSTER_ID]
+{
+  "is_compliant": true
+}
+
+=== a cluster without a policy
+
+>>> [CLI] policy-compliance-for-clusters get-compliance [TEST_DEFAULT_CLUSTER_ID]
+{
+  "is_compliant": true
+}
+
+=== a cluster that doesn't exist
+
+>>> musterr [CLI] policy-compliance-for-clusters get-compliance 0123-456789-missing0
+Error: Cluster 0123-456789-missing0 does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //policies/clusters/get-compliance
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/get-compliance",
+  "q": {
+    "cluster_id": "[NONCOMPLIANT_CLUSTER_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/get-compliance",
+  "q": {
+    "cluster_id": "[NONCOMPLIANT_CLUSTER_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/get-compliance",
+  "q": {
+    "cluster_id": "[NONCOMPLIANT_CLUSTER_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/get-compliance",
+  "q": {
+    "cluster_id": "[NONCOMPLIANT_CLUSTER_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/get-compliance",
+  "q": {
+    "cluster_id": "[TEST_DEFAULT_CLUSTER_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/get-compliance",
+  "q": {
+    "cluster_id": "0123-456789-missing0"
+  }
+}

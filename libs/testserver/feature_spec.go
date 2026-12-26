@@ -27,10 +27,8 @@ func (s *FakeWorkspace) FeatureSpecsCreate(req Request) Response {
 	featureSpec.Name = strings.ToLower(featureSpec.Name)
 
 	if _, exists := s.FeatureSpecs[featureSpec.Name]; exists {
-		return Response{
-			StatusCode: http.StatusConflict,
-			Body:       map[string]string{"error_code": "RESOURCE_ALREADY_EXISTS", "message": fmt.Sprintf("Function '%s' already exists", featureSpec.Name)},
-		}
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
+			fmt.Sprintf("Function '%s' already exists", featureSpec.Name))
 	}
 
 	s.FeatureSpecs[featureSpec.Name] = featureSpec
@@ -46,10 +44,8 @@ func (s *FakeWorkspace) FeatureSpecsDelete(name string) Response {
 	defer s.LockUnlock()()
 
 	if _, ok := s.FeatureSpecs[name]; !ok {
-		return Response{
-			StatusCode: http.StatusNotFound,
-			Body:       map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": fmt.Sprintf("Function '%s' does not exist.", name)},
-		}
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Function '%s' does not exist.", name))
 	}
 	delete(s.FeatureSpecs, name)
 	delete(s.Grants, grantsKey("function", name))

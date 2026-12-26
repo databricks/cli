@@ -3,6 +3,7 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"slices"
 	"time"
 
@@ -27,15 +28,26 @@ func (s *FakeWorkspace) DatabaseInstanceCreate(req Request) Response {
 		}
 	}
 
+	// Instance names are unique in the workspace.
+	if _, ok := s.DatabaseInstances[databaseInstance.Name]; ok {
+		return Response{
+			StatusCode: 409,
+			Body: map[string]string{
+				"error_code": "ALREADY_EXISTS",
+				"message":    fmt.Sprintf("Database instance with name '%s' already exists.", databaseInstance.Name),
+			},
+		}
+	}
+
 	// set default fields:
-	databaseInstance.Uid = nextUUID()
+	databaseInstance.Uid = s.nextUUID()
 	databaseInstance.State = database.DatabaseInstanceStateAvailable
 	databaseInstance.PgVersion = "PG_VERSION_16"
 	databaseInstance.EffectiveNodeCount = 1
 	databaseInstance.EffectiveRetentionWindowInDays = 7
 	databaseInstance.EffectiveCapacity = databaseInstance.Capacity //nolint:staticcheck // SA1019: effective_capacity is deprecated in the SDK but the API still returns it
 	databaseInstance.Creator = req.Workspace.CurrentUser().UserName
-	databaseInstance.CreationTime = time.Now().UTC().Format(time.RFC3339)
+	databaseInstance.CreationTime = s.now().UTC().Format(time.RFC3339)
 	databaseInstance.EffectiveEnableReadableSecondaries = false
 	databaseInstance.EffectiveStopped = false
 	databaseInstance.EffectiveEnablePgNativeLogin = false
@@ -129,5 +141,74 @@ func DatabaseInstanceMapDelete(req Request) Response {
 		}
 	}
 
-	return MapDelete(req.Workspace, req.Workspace.DatabaseInstances, req.Vars["name"])
+	s := req.Workspace
+	defer s.LockUnlock()()
+
+	name := req.Vars["name"]
+	if _, ok := s.DatabaseInstances[name]; !ok {
+		return Response{StatusCode: http.StatusNotFound}
+	}
+	delete(s.DatabaseInstances, name)
+	delete(s.databaseRoles, name)
+	return Response{}
+}
+
+func databaseInstanceList(req Request) any {
+	defer req.Workspace.LockUnlock()()
+
+	items := listChildren(req.Workspace.DatabaseInstances, "")
+	page, next, invalid := pageByOffset(req, items, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return database.ListDatabaseInstancesResponse{
+		DatabaseInstances: page,
+		NextPageToken:     next,
+	}
+}
+
+func (s *FakeWorkspace) databaseInstanceByUID(uid string) Response {
+	defer s.LockUnlock()()
+
+	for _, instance := range s.DatabaseInstances {
+		if instance.Uid == uid {
+			return Response{Body: instance}
+		}
+	}
+	return resourceNotFound[database.DatabaseInstance](uid)
+}
+
+func (s *FakeWorkspace) generateDatabaseCredential(req Request) Response {
+	defer s.LockUnlock()()
+
+	var request database.GenerateDatabaseCredentialRequest
+	if err := json.Unmarshal(req.Body, &request); err != nil {
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", err.Error())
+	}
+	if request.RequestId == "" {
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"request_id is required.")
+	}
+	if len(request.InstanceNames) == 0 && len(request.Claims) == 0 {
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"At least one instance name or claim is required.")
+	}
+	for _, name := range request.InstanceNames {
+		if _, ok := s.DatabaseInstances[name]; !ok {
+			return resourceNotFound[database.DatabaseInstance](name)
+		}
+	}
+	for _, claim := range request.Claims {
+		for _, resource := range claim.Resources {
+			_, table := s.DatabaseTables[resource.TableName]
+			_, synced := s.SyncedDatabaseTables[resource.TableName]
+			if !table && !synced {
+				return resourceNotFound[database.DatabaseTable](resource.TableName)
+			}
+		}
+	}
+	return Response{Body: database.DatabaseCredential{
+		Token:          "fake-" + s.nextUUID(),
+		ExpirationTime: s.now().UTC().Add(time.Hour).Format(time.RFC3339),
+	}}
 }

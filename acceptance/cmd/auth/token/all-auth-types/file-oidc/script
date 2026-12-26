@@ -1,0 +1,19 @@
+setup_empty_home
+unset DATABRICKS_HOST
+
+# Written here because the token file has no trailing newline, which a
+# committed file needs.
+printf 'test-id-token-from-file' > id-token
+
+cat > "./home/.databrickscfg" <<ENDCFG
+[file-oidc]
+host = $DATABRICKS_HOST_ORIG
+auth_type = file-oidc
+client_id = test-client-id
+databricks_id_token_filepath = id-token
+ENDCFG
+
+trace $CLI auth token --profile file-oidc --experimental-all-auth-types
+
+title "The ID token from the file is exchanged for a Databricks token"
+trace print_requests.py //oidc/v1/token

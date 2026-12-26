@@ -12,6 +12,7 @@ Usage:
   databricks air [command]
 
 Run workloads:
+  init            Create an AI Runtime example and print out instructions
   run             Submit a workload from a YAML config
 
 Manage runs:
@@ -25,8 +26,8 @@ Package and deploy:
   convert-to-dabs Convert a workload YAML into a Databricks Asset Bundle
   images          Push container images for custom environments
 
-Provisioned capacity:
-  pools           View provisioned GPU Pools, if any (not required to run)
+GPU Pools:
+  pools           View GPU Pools, if any (not required to run)
 
 Flags:
   -h, --help[=true|false]   help for air
@@ -44,6 +45,32 @@ Learn more:
   Quickstart (AWS)         https://docs.databricks.com/aws/en/machine-learning/ai-runtime/quickstart.md
   Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart?accept=text/markdown
   Coding agent skill       databricks aitools install --skills-only --skills databricks-ai-runtime
+
+=== init help
+
+>>> [CLI] air init --help
+Create an AI Runtime project. Write the built-in air-basic quickstart to
+python-quickstart/ with README.md, main.py, and workload.yaml, in the current
+directory or under --output-dir when specified. This needs no authentication.
+
+Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.
+
+Usage:
+  databricks air init [flags]
+
+Examples:
+  databricks air init
+  databricks air init --output-dir projects  # creates projects/python-quickstart
+
+Flags:
+  -h, --help[=true|false]   help for init
+      --output-dir string   Parent directory for the quickstart
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
 
 === list help
 
@@ -130,7 +157,7 @@ Usage:
   databricks air pools [command]
 
 Available Commands:
-  get         Show a GPU Pool and its accelerator usage
+  get         Show GPU Pools with their running and queued workloads
   list        List the GPU Pools available to the current workspace
 
 Flags:
@@ -143,6 +170,34 @@ Global Flags:
   -t, --target string        bundle target to use (if applicable)
 
 Use "databricks air pools [command] --help" for more information about a command.
+
+=== pools get help
+
+>>> [CLI] air pools get --help
+Show GPU Pools with their running and queued workloads.
+
+With POOL_ID, shows that pool. Without it, shows every GPU Pool you can use.
+Each pool lists its running and other active workloads first, then its queued
+(PENDING) workloads in the order the scheduler will try them. That is not a
+promised start order: a later workload that fits can start first, and a
+workload held by a limit keeps its place.
+
+STARTED is when a workload started running on the pool, and how long ago.
+
+Where the workload view is not enabled yet, the command shows each pool's
+accelerator usage only.
+
+Usage:
+  databricks air pools get [POOL_ID] [flags]
+
+Flags:
+  -h, --help[=true|false]   help for get
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
 
 === images help
 
@@ -204,7 +259,7 @@ Global Flags:
 === logs help
 
 >>> [CLI] air logs --help
-Print a run's logs and exit, or follow an active run with --follow.
+Print a run's logs and exit, or follow an active run with --follow. Shows logs from node 0 by default.
 
 JOB_RUN_ID is the job run ID returned by "databricks air run". By default this
 prints the logs available now: the last 10000 lines, or --tail N lines. With
@@ -221,7 +276,7 @@ Examples:
   databricks air logs 123456789 --download-to ./run-123456789
 
 Flags:
-      --download-to DIR       Download all logs to DIR/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow
+      --download-to DIR       Download all node logs to DIR/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow
   -f, --follow[=true|false]   Stream new lines until the run completes
   -h, --help[=true|false]     help for logs
       --minutes int           Fetch only logs from the last N minutes
@@ -256,6 +311,71 @@ Flags:
       --all[=true|false]    Cancel all of your active runs
   -h, --help[=true|false]   help for cancel
   -y, --yes[=true|false]    Skip the confirmation prompt
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+=== ssh help: hidden from air --help, documented and marked experimental here
+
+>>> [CLI] air ssh --help
+EXPERIMENTAL: air ssh is an experimental command. Its behavior, flags and config
+fields may change or be removed without notice, and it is available only in
+workspaces where interactive sessions are enabled.
+
+Start an interactive run from a workload YAML config and connect to it over SSH.
+
+The config uses air run's fields, and its compute, environment dependencies,
+env_variables and secrets reach the session's node. It takes no command, no
+timeout_minutes, no containers, no idempotency_token and no max_retries above 0:
+the session runs no command of its own, and its length is --time-limit (within
+the workspace's limits; the default is set by the server).
+
+As with ssh connect, leaving a session doesn't stop its run. Without --time-limit,
+the run ends once no ssh client has been connected for 10 minutes, and connecting
+again within that time keeps it. With --time-limit, the run's node stays up until
+that limit, even after the ssh client exits. Arguments after -- are passed to the
+ssh client.
+
+To reconnect to a session whose run is still up, pass its run ID with --run. This
+starts no run, so --time-limit, --override and --releases-dir do not apply. The
+reconnect works from any machine logged in as the user who started the run.
+
+Examples:
+  # Open a terminal on the session's node.
+  databricks air ssh -f session.yaml
+
+  # Run one command on the node and print its output.
+  databricks air ssh -f session.yaml -- nvidia-smi
+
+  # A two-hour session in VS Code.
+  databricks air ssh -f session.yaml --time-limit 2h --ide vscode
+
+  # Change a config field for this session only.
+  databricks air ssh -f session.yaml --override compute.num_accelerators=8
+
+  # Reconnect to a session whose run is still up.
+  databricks air ssh --run RUN_ID
+
+A run that stays up ends at its time limit; cancel it sooner with:
+  databricks air cancel RUN_ID
+
+Usage:
+  databricks air ssh (-f FILE | --run RUN_ID) [-- SSH_ARGS...] [flags]
+
+Flags:
+      --auto-approve[=true|false]          Skip confirmation prompts, installing IDE extensions and applying IDE settings without asking
+  -f, --file string                        Path to the workload YAML config
+  -h, --help[=true|false]                  help for ssh
+      --ide string                         Open a remote IDE window instead of a terminal: vscode or cursor
+      --node int                           Node of a multi-node session to connect to, numbered as in air logs --node
+      --override stringArray               Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)
+      --run int                            Reconnect, instead of starting a session, to an air ssh run you started in this workspace that is still running, by its run ID
+      --skip-settings-check[=true|false]   Skip checking and updating the IDE's settings, as for ssh connect
+      --startup-timeout duration           How long to wait for compute and the SSH server to start (default 1h0m0s)
+      --time-limit duration                How long the session may run, e.g. 2h; the run stays up until then (default: set by the server, and the run ends once no client has been connected for a while)
 
 Global Flags:
       --debug[=true|false]   enable debug logging

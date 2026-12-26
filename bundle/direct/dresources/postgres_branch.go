@@ -131,9 +131,9 @@ func (r *ResourcePostgresBranch) DoCreate(ctx context.Context, config *PostgresB
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateBranch(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -141,10 +141,10 @@ func (r *ResourcePostgresBranch) DoCreate(ctx context.Context, config *PostgresB
 }
 
 // waitCreated waits for the create operation of a branch that a create request returned.
-func (r *ResourcePostgresBranch) waitCreated(ctx context.Context, waiter postgres.CreateBranchOperationInterface) (*PostgresBranchRemote, error) {
+func (r *ResourcePostgresBranch) waitCreated(ctx context.Context, req postgres.CreateBranchRequest, config *PostgresBranchState, waiter postgres.CreateBranchOperationInterface) (*PostgresBranchRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, err
+		return nil, acceptedCreateFailed(req.BranchId, req.Parent+"/branches/"+req.BranchId, config, err)
 	}
 	return makePostgresBranchRemote(result), nil
 }
@@ -158,7 +158,7 @@ var (
 )
 
 // recoverFailedCreate handles a create request that failed; see recoverCreate.
-func (r *ResourcePostgresBranch) recoverFailedCreate(ctx context.Context, req postgres.CreateBranchRequest, start time.Time, createErr error) (string, *PostgresBranchRemote, error) {
+func (r *ResourcePostgresBranch) recoverFailedCreate(ctx context.Context, req postgres.CreateBranchRequest, config *PostgresBranchState, start time.Time, createErr error) (string, *PostgresBranchRemote, error) {
 	// A branch found after a replace may predate it, and repeating a replace is safe.
 	if req.ReplaceExisting {
 		return "", nil, retrySafe(createErr)
@@ -171,9 +171,9 @@ func (r *ResourcePostgresBranch) recoverFailedCreate(ctx context.Context, req po
 		get: func(ctx context.Context) (*postgres.Branch, error) {
 			return r.client.Postgres.GetBranch(ctx, postgres.GetBranchRequest{Name: name})
 		},
-		createTime:      func(found *postgres.Branch) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isPostgresAlreadyExists,
-		createdByCaller: nil,
+		createTime:    func(found *postgres.Branch) (time.Time, bool) { return sdkTime(found.CreateTime) },
+		alreadyExists: isAlreadyExistsOrBadRequest,
+		createdBy:     nil,
 		use: func(ctx context.Context, branch *postgres.Branch) (*PostgresBranchRemote, error) {
 			return r.useRecoveredBranch(ctx, branch, createErr)
 		},
@@ -182,7 +182,7 @@ func (r *ResourcePostgresBranch) recoverFailedCreate(ctx context.Context, req po
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresBranchRemote, error) { return r.waitCreated(ctx, waiter) }, nil
+			return func() (*PostgresBranchRemote, error) { return r.waitCreated(ctx, req, config, waiter) }, nil
 		},
 	}, createErr)
 	if err != nil {

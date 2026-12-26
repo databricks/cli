@@ -1,0 +1,12 @@
+[[Server]]
+Pattern = "POST /api/2.0/accounts/abc-123/scim/v2/ServicePrincipals"
+Response.Body = '''
+{
+  "id": "1234",
+  "account_id": "abc-123",
+  "applicationId": "app-1",
+  "displayName": "etl",
+  "externalId": "ext-1",
+  "active": true
+}
+'''

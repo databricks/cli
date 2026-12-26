@@ -11,7 +11,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Recreate referent via storage_root (full_name unchanged)
 
->>> update_file.py databricks.yml s3://my-bucket/v1 s3://my-bucket/v2
+>>> update_file.py databricks.yml "s3://my-bucket/v1" "s3://my-bucket/v2"
 
 === Plan
 
@@ -26,11 +26,21 @@ recreate schemas.referent
 
 Plan: 1 to add, 1 to change, 1 to delete, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | plan_filter.py resources.schemas.consumer | jq '.changes.comment' > out.consumer_comment.json
 
 === Deploy and record the requests (see out.requests.txt): consumer is updated
 
->>> print_requests.py --sort //schemas
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-id-ref-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
+  recreate resources.schemas.referent
+Recreated schemas.referent
+Updated schemas.consumer
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 1 deleted, 0 unchanged
+
+>>> print_requests.py --sort '//schemas' > out.requests.txt
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

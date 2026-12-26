@@ -1,0 +1,106 @@
+
+=== list pools (text)
+
+>>> [CLI] air pools list
+ID                                       ACCELERATOR    RESERVED
+pool-8xh100-alpha                        GPU_8xH100     64
+pool-1xh100-beta                         GPU_1xH100     8
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
+
+=== get pool (text)
+
+>>> [CLI] air pools get pool-8xh100-alpha
+Pool ID:                 pool-8xh100-alpha
+Accelerator Type:        GPU_8xH100
+Reserved Accelerators:   64
+Used Accelerators:       40
+Idle Accelerators:       24
+Workload view is not enabled for this workspace yet.
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
+
+=== get pool (json)
+
+>>> [CLI] air pools get pool-8xh100-alpha -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "pool_id": "pool-8xh100-alpha",
+    "accelerator_type": "GPU_8xH100",
+    "reserved_accelerators": 64,
+    "used_accelerators": 40,
+    "idle_accelerators": 24
+  }
+}
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
+
+=== get with no pool id: every pool, usage only
+
+>>> [CLI] air pools get
+POOL               TYPE        RESERVED  USED  IDLE  QUEUED
+pool-8xh100-alpha  GPU_8xH100  64        40    24    -
+pool-1xh100-beta   GPU_1xH100  8         -     -     -
+Workload view is not enabled for this workspace yet.
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-beta"}
+
+=== get with no pool id (json): a list of pools
+
+>>> [CLI] air pools get -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "pools": [
+      {
+        "pool_id": "pool-8xh100-alpha",
+        "accelerator_type": "GPU_8xH100",
+        "reserved_accelerators": 64,
+        "used_accelerators": 40,
+        "idle_accelerators": 24,
+        "total_workloads": null,
+        "queued_workloads": null,
+        "more_not_shown": false,
+        "workloads": null
+      },
+      {
+        "pool_id": "pool-1xh100-beta",
+        "accelerator_type": "GPU_1xH100",
+        "reserved_accelerators": 8,
+        "used_accelerators": null,
+        "idle_accelerators": null,
+        "total_workloads": null,
+        "queued_workloads": null,
+        "more_not_shown": false,
+        "workloads": null
+      }
+    ]
+  }
+}
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-beta"}
+
+=== get a pool that does not exist
+
+>>> musterr [CLI] air pools get no-such-pool
+Error: GPU Pool "no-such-pool" not found: check the id with `air pools list`
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/no-such-pool/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/no-such-pool"}

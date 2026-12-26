@@ -1,0 +1,58 @@
+
+=== variables reference
+
+>>> [CLI] bundle validate -t variables_reference
+Warning: expected string, found map
+  at resources.secrets.my_secret.value
+  in databricks.yml:14:14
+
+Warning: required field "value" is not set
+  at resources.secrets.my_secret
+  in databricks.yml:11:7
+
+Name: test-bundle
+Target: variables_reference
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/variables_reference
+
+Found 2 warnings
+
+=== pure var reference with a default
+
+>>> musterr [CLI] bundle validate -t pure_var_reference
+Error: Variable used for secret value must not have a default value
+  at resources.secrets.my_secret.value
+  in databricks.yml:6:14
+     databricks.yml:22:18
+     databricks.yml:14:14
+
+The variable "with_default" used for the secret "my_secret" must not have a default value.
+A default value is stored in plain text in the configuration file, which defeats the purpose of using a variable reference for a secret.
+Remove the default value and pass the secret value at deployment time using "--var", the BUNDLE_VAR_with_default environment variable, or a variable overrides file.
+
+Name: test-bundle
+Target: pure_var_reference
+
+Found 1 error
+
+=== dotted value reference uses the plaintext default
+
+>>> [CLI] bundle deploy -t dotted_value_reference
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dotted_value_reference
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/dotted_value_reference/files...
+Created secrets.my_secret
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //unity-catalog/secrets
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/secrets",
+  "body": {
+    "catalog_name": "main",
+    "name": "my_secret",
+    "schema_name": "default",
+    "value": "plain-secret-value"
+  }
+}

@@ -1,0 +1,35 @@
+
+=== get
+
+>>> [CLI] account ip-access-lists get list-1
+{
+  "ip_access_list": {
+    "address_count": 256,
+    "created_at": 1600000000000,
+    "created_by": 1234,
+    "enabled": true,
+    "ip_addresses": [
+      "192.0.2.0/24"
+    ],
+    "label": "office",
+    "list_id": "list-1",
+    "list_type": "ALLOW"
+  }
+}
+
+=== a missing list
+
+>>> musterr [CLI] account ip-access-lists get missing
+Error: IP access list missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/ip-access-lists/list-1"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/ip-access-lists/missing"
+}

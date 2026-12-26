@@ -1,5 +1,5 @@
 
->>> [CLI] bundle sync
+>>> [CLI] bundle sync | sort
 Action: PUT: .gitignore, databricks.yml, project-folder/app.py, project-folder/query.sql
 Initial Sync Complete
 Uploaded .gitignore

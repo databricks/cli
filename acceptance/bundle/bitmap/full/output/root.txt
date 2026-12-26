@@ -333,3 +333,4 @@
 5413 telemetry.yaml_duplicate_keys
 5444 telemetry.resource_key_has_star
 5481 variables.*.lookup.usage_policy
+5538 telemetry.embedded_reference_to_null

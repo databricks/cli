@@ -1,7 +1,7 @@
 
 === skills list under a coding agent: the event and the calling agent are uploaded
 
->>> [CLI] skills list
+>>> [CLI] skills list > LOG.list
 Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
 
 >>> print_skills
@@ -9,21 +9,21 @@ Databricks skills are not installed. To work with Databricks reliably, first run
 
 === skills read from a folder: the name is not sent, the release version and the source are
 
->>> [CLI] skills read guide-skill
+>>> [CLI] skills read guide-skill > LOG.read
 
 >>> print_skills
 {"calling_agent":null,"command":"READ","catalog_release_version":"0.0.1","source":"FOLDER","outcome":"SUCCEEDED"}
 
 === a read of a file is sent as a read-file event
 
->>> [CLI] skills read guide-skill references/guide.md
+>>> [CLI] skills read guide-skill references/guide.md > LOG.readfile
 
 >>> print_skills
 {"calling_agent":null,"command":"READ_FILE","catalog_release_version":"0.0.1","source":"FOLDER","outcome":"SUCCEEDED"}
 
 === a failed read sends the error category and the version
 
->>> [CLI] skills read no-such-skill
+>>> musterr [CLI] skills read no-such-skill
 Error: unknown skill "no-such-skill": run "databricks skills list" to see the available skills
 
 >>> print_skills
@@ -31,7 +31,7 @@ Error: unknown skill "no-such-skill": run "databricks skills list" to see the av
 
 === with telemetry disabled, nothing is uploaded
 
->>> [CLI] skills read guide-skill
+>>> DATABRICKS_CLI_DISABLE_TELEMETRY=1 [CLI] skills read guide-skill > LOG.disabled
 
 >>> print_skills
 

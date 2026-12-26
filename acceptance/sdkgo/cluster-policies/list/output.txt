@@ -16,11 +16,15 @@
     "policy_id": "5678"
   },
   {
+    "created_at_timestamp": [UNIX_TIME_MILLIS][0],
+    "creator_user_name": "[USERNAME]",
     "definition": "{}",
     "name": "beta",
     "policy_id": "[UUID][0]"
   },
   {
+    "created_at_timestamp": [UNIX_TIME_MILLIS][1],
+    "creator_user_name": "[USERNAME]",
     "definition": "{}",
     "description": "the first",
     "max_clusters_per_user": 1,

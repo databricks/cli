@@ -1,0 +1,55 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    my_job:
+      name: my_job
+      permissions:
+        - level: CAN_VIEW
+        - group_name: users
+        - level: CAN_MANAGE
+          group_name: admins
+    # Declared after my_job, reported before it.
+    a_job:
+      name: a_job
+      permissions:
+        - level: CAN_VIEW
+
+targets:
+  entries:
+    resources: {}
+  top_level:
+    permissions:
+      - level: CAN_VIEW
+  top_level_empty:
+    permissions:
+      - {}
+  top_level_unknown_level:
+    permissions:
+      - level: CAN_USE
+  entry_reference:
+    resources:
+      jobs:
+        ref_job:
+          name: ref_job
+          permissions:
+            - ${resources.jobs.my_job.permissions[2]}
+  top_level_can_run_with_scope:
+    # CAN_RUN is not copied into secret scopes: the scope's own entry gets the principal
+    # error, and the top-level entry still gets the warning.
+    permissions:
+      - level: CAN_RUN
+    resources:
+      secret_scopes:
+        run_scope:
+          name: run-scope
+          permissions:
+            - level: READ
+  secret_scope_no_principal:
+    resources:
+      secret_scopes:
+        my_scope:
+          name: my-scope
+          permissions:
+            - level: READ

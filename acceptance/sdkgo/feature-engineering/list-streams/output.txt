@@ -1,0 +1,79 @@
+
+>>> [CLI] feature-engineering list-streams --parent main.sales --page-size 1
+[
+  {
+    "connection_config": {
+      "uc_connection_name": "sales_kafka"
+    },
+    "create_time": "[TIMESTAMP]",
+    "created_by": "[USERNAME]",
+    "ingestion_config": {
+      "ingestion_destination": {
+        "delta_table_name": "main.sales.items_events"
+      }
+    },
+    "name": "main.sales.items",
+    "schema_config": {
+      "direct_schemas": {
+        "payload_schema": {
+          "json_schema": "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}}}"
+        }
+      }
+    },
+    "source_config": {
+      "kafka_stream_config": {
+        "subscription_mode": {
+          "subscribe": "orders"
+        }
+      }
+    }
+  },
+  {
+    "connection_config": {
+      "uc_connection_name": "sales_kafka"
+    },
+    "create_time": "[TIMESTAMP]",
+    "created_by": "[USERNAME]",
+    "ingestion_config": {
+      "ingestion_destination": {
+        "delta_table_name": "main.sales.orders_events"
+      }
+    },
+    "name": "main.sales.orders",
+    "schema_config": {
+      "direct_schemas": {
+        "payload_schema": {
+          "json_schema": "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}}}"
+        }
+      }
+    },
+    "source_config": {
+      "kafka_stream_config": {
+        "subscription_mode": {
+          "subscribe": "orders"
+        }
+      }
+    }
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/streams",
+  "q": {
+    "page_size": "1",
+    "parent": "main.sales"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/streams",
+  "q": {
+    "page_size": "1",
+    "page_token": "1",
+    "parent": "main.sales"
+  }
+}

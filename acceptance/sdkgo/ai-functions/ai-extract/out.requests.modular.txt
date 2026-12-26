@@ -1,0 +1,21 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/ai-extract",
+  "body": {
+    "content": "Acme Analytics invoice INV-42, total $2,400.",
+    "schema": [
+      "vendor",
+      "invoice_number"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/ai-extract",
+  "body": {
+    "options": {
+      "enable_citations": true,
+      "mode": "precision"
+    }
+  }
+}

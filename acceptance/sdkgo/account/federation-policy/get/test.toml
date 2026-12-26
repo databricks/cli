@@ -1,0 +1,12 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/federationPolicies/policy-1"
+Response.Body = '''
+{
+  "name": "accounts/abc-123/federationPolicies/policy-1",
+  "policy_id": "policy-1",
+  "uid": "uid-1",
+  "description": "desc",
+  "create_time": "1999-01-02T03:04:05Z",
+  "oidc_policy": {"issuer": "https://issuer.example.test", "audiences": ["databricks"], "subject_claim": "sub"}
+}
+'''

@@ -24,3 +24,12 @@ backend_defaults:
   # value alone (OPEN by default, or ISOLATED when set outside the bundle) rather than
   # forcing it back to OPEN.
   - field: isolation_mode
+  # UC has no value that clears custom_max_retention_hours: 0 is a 0-hour undrop window, so the
+  # update leaves the field out unless the config sets it. A config without the field therefore
+  # leaves the remote value alone (set outside the bundle, or by a config that later dropped it)
+  # rather than planning an update that cannot change it.
+  - field: custom_max_retention_hours
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: created_at
+  - field: created_by

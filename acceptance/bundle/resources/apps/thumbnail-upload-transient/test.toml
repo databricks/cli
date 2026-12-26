@@ -1,0 +1,9 @@
+RecordRequests = true
+Ignore = [".databricks"]
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
+SuppressLines.warn_retry = ""
+
+# App deployment progress messages vary per poll, so they are filtered out.
+[[Repls]]
+Old = '(?m)^✓ [^\n]*\n'
+New = ""

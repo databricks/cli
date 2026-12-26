@@ -12,7 +12,7 @@ Validation OK!
 
 === Assert the volume is created successfully
 
->>> [CLI] volumes read main.schema1-[UNIQUE_NAME].my_volume
+>>> [CLI] volumes read "main.schema1-[UNIQUE_NAME].my_volume" | jq '{catalog_name, full_name, schema_name, volume_type}'
 {
   "catalog_name": "main",
   "full_name": "main.schema1-[UNIQUE_NAME].my_volume",
@@ -22,7 +22,7 @@ Validation OK!
 
 === Assert that the grants were successfully applied
 
->>> [CLI] grants get VOLUME main.schema1-[UNIQUE_NAME].my_volume
+>>> [CLI] grants get VOLUME "main.schema1-[UNIQUE_NAME].my_volume"
 {
   "privilege_assignments": [
     {
@@ -36,7 +36,7 @@ Validation OK!
 
 === Recreation of the volume without --auto-approve should fail since prompting is not possible
 
->>> musterr [CLI] bundle deploy --var=schema_name=${resources.schemas.schema2.name}
+>>> musterr [CLI] bundle deploy --var=schema_name='${resources.schemas.schema2.name}'
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-uc-volumes-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following volumes.
@@ -52,7 +52,7 @@ Files: 0 uploaded, 0 deleted
 
 === Successfully recreate the volume with --auto-approve
 
->>> [CLI] bundle deploy --var=schema_name=${resources.schemas.schema2.name} --auto-approve -qq
+>>> [CLI] bundle deploy --var=schema_name='${resources.schemas.schema2.name}' --auto-approve -qq
 
 This action will result in the deletion or recreation of the following volumes.
 For managed volumes, the files stored in the volume are also deleted from your

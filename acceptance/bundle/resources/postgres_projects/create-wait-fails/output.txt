@@ -1,0 +1,127 @@
+
+=== The create request succeeds, waiting for its operation fails
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: created resources.postgres_projects.my_project, but waiting for its create operation failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/postgres/projects/test-pg-proj/operations/[UUID][0]?
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //postgres/projects
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects",
+  "q": {
+    "project_id": "test-pg-proj"
+  },
+  "body": {
+    "spec": {
+      "display_name": "Test Postgres Project",
+      "pg_version": 16
+    }
+  }
+}
+
+=== The project is in state, so the next deploy finds it instead of creating it again
+
+>>> print_state.py | jq '.state["resources.postgres_projects.my_project"] | {id: .__id__, uid: .state.uid}'
+{
+  "id": "projects/test-pg-proj",
+  "uid": null
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //postgres/projects
+
+>>> print_state.py | jq '.state["resources.postgres_projects.my_project"] | {id: .__id__, uid: .state.uid}'
+{
+  "id": "projects/test-pg-proj",
+  "uid": "[UUID][1]"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== The first create request fails before it is applied, the repeated one is accepted, waiting for it fails
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: created resources.postgres_projects.my_project, but waiting for its create operation failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/postgres/projects/test-pg-proj/operations/[UUID][2]?
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //postgres/projects
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects",
+  "q": {
+    "project_id": "test-pg-proj"
+  },
+  "body": {
+    "spec": {
+      "display_name": "Test Postgres Project",
+      "pg_version": 16
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/postgres/projects",
+  "q": {
+    "project_id": "test-pg-proj"
+  },
+  "body": {
+    "spec": {
+      "display_name": "Test Postgres Project",
+      "pg_version": 16
+    }
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

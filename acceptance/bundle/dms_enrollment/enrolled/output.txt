@@ -31,5 +31,5 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === The plan carries the recording feature
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json | gron.py | grep features
 json.features.deployment_history_shadow = {};

@@ -1,0 +1,76 @@
+
+>>> [CLI] users-v2 patch [SETUP_USER_ID] --json '{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "active", "value": false}, {"op": "add", "path": "entitlements", "value": [{"value": "databricks-sql-access"}]}, {"op": "remove", "path": "entitlements[value eq \"allow-cluster-create\"]"}]}'
+
+>>> [CLI] users-v2 patch [SETUP_USER_ID] --json '{"Operations": [{"op": "replace", "value": {"displayName": "Patched"}}]}'
+
+=== a user that doesn't exist
+
+>>> musterr [CLI] users-v2 patch 1234 --json '{"Operations": []}'
+Error: User with id 1234 not found.
+
+=== the user after the patches
+{
+  "userName": "setup@example.com",
+  "displayName": "Patched",
+  "active": false,
+  "entitlements": [
+    {
+      "value": "workspace-access"
+    },
+    {
+      "value": "databricks-sql-access"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py //scim/v2/Users
+{
+  "method": "PATCH",
+  "path": "/api/2.0/preview/scim/v2/Users/[SETUP_USER_ID]",
+  "body": {
+    "Operations": [
+      {
+        "op": "replace",
+        "path": "active",
+        "value": false
+      },
+      {
+        "op": "add",
+        "path": "entitlements",
+        "value": [
+          {
+            "value": "databricks-sql-access"
+          }
+        ]
+      },
+      {
+        "op": "remove",
+        "path": "entitlements[value eq \"allow-cluster-create\"]"
+      }
+    ],
+    "schemas": [
+      "urn:ietf:params:scim:api:messages:2.0:PatchOp"
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/preview/scim/v2/Users/[SETUP_USER_ID]",
+  "body": {
+    "Operations": [
+      {
+        "op": "replace",
+        "value": {
+          "displayName": "Patched"
+        }
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/preview/scim/v2/Users/1234",
+  "body": {}
+}

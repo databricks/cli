@@ -1,0 +1,28 @@
+# A bundle-aware labs command run from inside a bundle directory.
+sethome ./home
+LABS=$TEST_TMP_DIR/home/.databricks/labs/foo
+mkdir -p $LABS/lib $LABS/cache $LABS/state $LABS/config
+cp labs.yml.in $LABS/lib/labs.yml
+cp main.py $LABS/lib/main.py
+# pyproject.toml marks it a Python project, so the entrypoint runs through PYTHON_BIN.
+touch $LABS/lib/pyproject.toml
+export PYTHON_BIN="$(python3 -c "import sys; print(sys.executable)")"
+# A fresh release cache, so the update check doesn't go to GitHub.
+echo "{\"refreshed_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"data\":[{\"tag_name\":\"v0.1.0\"}]}" > $LABS/cache/databrickslabs-foo-releases.json
+cp version.json $LABS/state/version.json
+
+# The bundle names a profile; with no auth in the environment, only the bundle's login can work.
+printf '[from-bundle]\nhost = %s\ntoken = %s\n' "$DATABRICKS_HOST" "$DATABRICKS_TOKEN" > home/.databrickscfg
+unset DATABRICKS_HOST DATABRICKS_TOKEN
+
+title "Inside a bundle"
+cd bundle
+trace $CLI labs foo bundle-cmd
+cd ..
+
+title "Inside a bundle with an invalid configuration"
+cd bad-bundle
+trace musterr $CLI labs foo bundle-cmd
+cd ..
+
+rm -rf home

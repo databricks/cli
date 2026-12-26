@@ -17,14 +17,22 @@ trace $CLI bundle deploy
 # bundle's spec must be applied: 600s.
 trace retry $CLI postgres get-endpoint "projects/test-pg-proj-${UNIQUE_NAME}/branches/develop/endpoints/primary" | endpoint_fields
 
-trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.deploy.json
+trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.deploy.json
 
-# bundle destroy: the backend rejects independent deletion of the primary
-# read-write endpoint with a MANAGED_BY_PARENT marker; both engines
-# disregard that error and let the parent branch delete cascade-clean the
-# endpoint. Per-engine output is captured so regressions in either
-# engine's destroy flow show up in the diff.
-title "bundle destroy"
+title "Removing the primary endpoint from config keeps it while the branch is retained"
+envsubst < databricks-keep-parent.yml.tmpl > databricks.yml
+trace $CLI bundle deploy --auto-approve
+trace retry $CLI postgres get-endpoint "projects/test-pg-proj-${UNIQUE_NAME}/branches/develop/endpoints/primary" | endpoint_fields
+trace print_state.py | gron.py | grep __id__
+trace print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.keep-parent.txt
+
+title "Manage the primary endpoint again"
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+
+rm -f "$OUT_REQUESTS"
+title "Destroying the branch confirms the cascaded primary endpoint deletion"
 $CLI bundle destroy --auto-approve > out.destroy.txt 2>&1
 
-trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.destroy.json
+trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.destroy.json
+trace musterr $CLI postgres get-endpoint "projects/test-pg-proj-${UNIQUE_NAME}/branches/develop/endpoints/primary"

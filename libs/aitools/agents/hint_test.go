@@ -130,31 +130,27 @@ func TestMaybeHint_ClaudeNotInstalledHints(t *testing.T) {
 }
 
 // DATABRICKS_CLI_DISABLE_AGENT_FEATURES suppresses both install lines and their
-// events, regardless of the skills switches. The native line is due in each case.
+// events, regardless of the skill hints switch. The native line is due in each case.
 func TestMaybeHint_AgentFeaturesDisabled(t *testing.T) {
 	cases := []struct {
 		name     string
-		preview  string
 		hints    string
 		disabled string
 		wantHint bool
 	}{
 		{
 			name:     "skills hint on, unset",
-			preview:  "1",
 			hints:    "1",
 			wantHint: true,
 		},
 		{
 			name:     "skills hint on, invalid value",
-			preview:  "1",
 			hints:    "1",
 			disabled: "maybe",
 			wantHint: true,
 		},
 		{
 			name:     "skills hint on, disabled",
-			preview:  "1",
 			hints:    "1",
 			disabled: "1",
 		},
@@ -171,7 +167,6 @@ func TestMaybeHint_AgentFeaturesDisabled(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			setClaudeAgent(t)
 			ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", tc.preview)
 			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
 			ctx = env.Set(ctx, "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", tc.disabled)
 			require.Equal(t, wantNativeHint, claudeNativeHintLine(ctx))
@@ -352,7 +347,6 @@ func TestMaybeHint_SkillsCommandKeepsInstallHint(t *testing.T) {
 				setClaudeAgent(t)
 				ctx, stderr := claudeCtx(t, t.TempDir())
 				ctx = telemetry.WithNewLogger(ctx)
-				ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 				ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", hints)
 				runHint(ctx, commandAt(path), noPluginRecorded)
 				assert.Equal(t, hintText+"\n", stderr.String())
@@ -1041,7 +1035,6 @@ func TestMaybeHint_WithheldWhileAutoInstallInstallsForTheAgent(t *testing.T) {
 			home, cacheDir := t.TempDir(), t.TempDir()
 			asked := setInstallsFor(t, true)
 			ctx, stderr := sessionCtx(t, home, cacheDir, true)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", hints)
 
 			deferred := MaybeHint(ctx, regularCmd(), noPluginRecorded)
@@ -1064,7 +1057,6 @@ func TestMaybeHint_WithheldHintPrintsWhenTheRunDidNotInstall(t *testing.T) {
 			home, cacheDir := t.TempDir(), t.TempDir()
 			setInstallsFor(t, true)
 			ctx, stderr := sessionCtx(t, home, cacheDir, true)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", hints)
 
 			deferred := MaybeHint(ctx, regularCmd(), noPluginRecorded)
@@ -1077,7 +1069,6 @@ func TestMaybeHint_WithheldHintPrintsWhenTheRunDidNotInstall(t *testing.T) {
 
 			// Both markers are written only when the deferred hint prints.
 			next, nextStderr := sessionCtx(t, home, cacheDir, true)
-			next = env.Set(next, "DATABRICKS_SKILLS_PREVIEW", "1")
 			next = env.Set(next, "DATABRICKS_SKILLS_HINTS", hints)
 			assert.Nil(t, MaybeHint(next, regularCmd(), noPluginRecorded))
 			assert.Empty(t, nextStderr.String())
@@ -1092,7 +1083,7 @@ func TestMaybeHint_DeferredInstallHintIgnoresCacheRefresh(t *testing.T) {
 			setClaudeAgent(t)
 			setInstallsFor(t, true)
 			ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+
 			ctx = skills.WithHintsMemo(ctx)
 			path := clicompat.LocalManifestPath(ctx)
 			testutil.WriteFile(t, path, fmt.Sprintf(`{"0.1.0":{"appkit":"0.84.0","skills":"0.2.30","skills_hints":%t}}`, initial))

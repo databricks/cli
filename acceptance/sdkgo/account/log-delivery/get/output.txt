@@ -1,0 +1,41 @@
+
+=== get
+
+>>> [CLI] account log-delivery get config-1
+{
+  "log_delivery_configuration": {
+    "account_id": "abc-123",
+    "config_id": "config-1",
+    "config_name": "audit",
+    "creation_time": 1600000000000,
+    "credentials_id": "creds-1",
+    "log_delivery_status": {
+      "message": "Delivered.",
+      "status": "SUCCEEDED"
+    },
+    "log_type": "AUDIT_LOGS",
+    "output_format": "JSON",
+    "status": "ENABLED",
+    "storage_configuration_id": "storage-1",
+    "workspace_ids_filter": [
+      1234
+    ]
+  }
+}
+
+=== a missing configuration
+
+>>> musterr [CLI] account log-delivery get missing
+Error: Log delivery configuration missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/log-delivery/config-1"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/log-delivery/missing"
+}

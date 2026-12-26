@@ -1,18 +1,26 @@
 # create_policy_jobs creates a policy that fixes the Spark version and job-a on it, then fixes
 # a newer version, which job-a's cluster no longer matches, and creates job-b, which matches
 # it. It sets POLICY_ID, JOB_A and JOB_B, masks the job IDs, which the test server takes from
-# the clock, and drops the setup's requests.
+# the clock, and drops the setup's requests. Git providers as $1 and $2 go to job-a and job-b,
+# as create_policy_job takes them.
 create_policy_jobs() {
     POLICY_ID=$($CLI cluster-policies create --name fixed-version --definition '{"spark_version": {"type": "fixed", "value": "15.4.x-scala2.12"}}' | jq -r .policy_id)
-    JOB_A=$(create_policy_job job-a)
+    JOB_A=$(create_policy_job job-a "${1-}")
     $CLI cluster-policies edit "$POLICY_ID" --name fixed-version --definition '{"spark_version": {"type": "fixed", "value": "16.4.x-scala2.12"}}'
-    JOB_B=$(create_policy_job job-b)
+    JOB_B=$(create_policy_job job-b "${2-}")
     add_repl "$JOB_A" JOB_A_ID
     add_repl "$JOB_B" JOB_B_ID
     rm -f "$OUT_REQUESTS"
 }
 
-# create_policy_job creates a job named $1 whose cluster uses POLICY_ID and prints its ID.
+# create_policy_job creates a job named $1 whose cluster uses POLICY_ID and prints its ID. A git
+# provider as $2 gives the job a git source that names it, which its notebook task then reads
+# from, so the notebook path is relative to the repository.
 create_policy_job() {
-    $CLI jobs create --json '{"name": "'"$1"'", "job_clusters": [{"job_cluster_key": "main", "new_cluster": {"policy_id": "'"$POLICY_ID"'", "node_type_id": "i3.xlarge", "num_workers": 1}}], "tasks": [{"task_key": "main", "job_cluster_key": "main", "notebook_task": {"notebook_path": "/Workspace/n"}}]}' | jq -r .job_id
+    local git_source="" notebook_path="/Workspace/n"
+    if [ -n "${2-}" ]; then
+        git_source='"git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "'"$2"'", "git_branch": "main"}, '
+        notebook_path="notebooks/main"
+    fi
+    $CLI jobs create --json '{"name": "'"$1"'", '"$git_source"'"job_clusters": [{"job_cluster_key": "main", "new_cluster": {"policy_id": "'"$POLICY_ID"'", "node_type_id": "i3.xlarge", "num_workers": 1}}], "tasks": [{"task_key": "main", "job_cluster_key": "main", "notebook_task": {"notebook_path": "'"$notebook_path"'"}}]}' | jq -r .job_id
 }

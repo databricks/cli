@@ -1,0 +1,180 @@
+
+>>> [CLI] service-principals-v2 list
+[
+  {
+    "applicationId": "[UUID][0]",
+    "id": "[USERID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
+    ]
+  },
+  {
+    "active": true,
+    "applicationId": "[UUID][1]",
+    "displayName": "alpha",
+    "id": "[ALPHA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
+    ]
+  },
+  {
+    "applicationId": "[UUID][2]",
+    "displayName": "beta",
+    "id": "[BETA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
+    ]
+  }
+]
+
+>>> [CLI] service-principals-v2 list --count 1 --attributes displayName
+[
+  {
+    "id": "[USERID]"
+  },
+  {
+    "displayName": "alpha",
+    "id": "[ALPHA_ID]"
+  },
+  {
+    "displayName": "beta",
+    "id": "[BETA_ID]"
+  }
+]
+
+>>> [CLI] service-principals-v2 list --filter 'applicationId eq "[UUID][2]"'
+[
+  {
+    "applicationId": "[UUID][2]",
+    "displayName": "beta",
+    "id": "[BETA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
+    ]
+  }
+]
+
+>>> [CLI] service-principals-v2 list --filter "displayName eq 'alpha'"
+[
+  {
+    "active": true,
+    "applicationId": "[UUID][1]",
+    "displayName": "alpha",
+    "id": "[ALPHA_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
+    ]
+  }
+]
+
+>>> [CLI] service-principals-v2 list --sort-by displayName --sort-order descending --excluded-attributes schemas --limit 1
+[
+  {
+    "applicationId": "[UUID][2]",
+    "displayName": "beta",
+    "id": "[BETA_ID]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //scim/v2/ServicePrincipals
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "count": "10000",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "count": "10000",
+    "startIndex": "4"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "attributes": "displayName",
+    "count": "1",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "attributes": "displayName",
+    "count": "1",
+    "startIndex": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "attributes": "displayName",
+    "count": "1",
+    "startIndex": "3"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "attributes": "displayName",
+    "count": "1",
+    "startIndex": "4"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "count": "10000",
+    "filter": "applicationId eq \"[UUID][2]\"",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "count": "10000",
+    "filter": "applicationId eq \"[UUID][2]\"",
+    "startIndex": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "count": "10000",
+    "filter": "displayName eq 'alpha'",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "count": "10000",
+    "filter": "displayName eq 'alpha'",
+    "startIndex": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "count": "10000",
+    "excludedAttributes": "schemas",
+    "sortBy": "displayName",
+    "sortOrder": "descending",
+    "startIndex": "1"
+  }
+}

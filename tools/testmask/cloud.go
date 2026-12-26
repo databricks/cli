@@ -15,9 +15,31 @@ import (
 // that run executes; unlike ciTargets, it does not come from the task's sources.
 const cloudSelectTarget = "cloud-select"
 
-// invariantConfigsPrefix holds the configs the invariant tests are generated from. A config is
-// not in a test directory, yet changing one selects those tests, which run on cloud.
-const invariantConfigsPrefix = "acceptance/bundle/invariant/configs/"
+// invariantPrefix holds the invariant suites and the configs, data and code they share. The
+// suites have a test.toml but no script, so testDir does not see them; the selection counts
+// any change under here as a change to one of them, and they run on cloud.
+const invariantPrefix = "acceptance/bundle/invariant/"
+
+// isInvariantSource reports whether file is under invariantPrefix and not a doc, which runs
+// in no suite.
+func isInvariantSource(file string) bool {
+	return strings.HasPrefix(file, invariantPrefix) && !strings.HasSuffix(file, ".md")
+}
+
+// wheelSourcesPrefix holds the Python package the wheel fixture builds, the one fixture
+// source outside acceptance/. A change there selects the tests that subscribe to the wheel.
+const wheelSourcesPrefix = "python/databricks/"
+
+// isWheelSource reports whether file is under wheelSourcesPrefix and built into the wheel. It
+// repeats the selection's IsUnbuiltSourceFile: tests, docs and testdata build into nothing.
+func isWheelSource(file string) bool {
+	rest, ok := strings.CutPrefix(file, wheelSourcesPrefix)
+	if !ok {
+		return false
+	}
+	return !strings.HasSuffix(rest, "_test.go") && !strings.HasSuffix(rest, ".md") &&
+		!strings.HasPrefix(rest, "testdata/") && !strings.Contains(rest, "/testdata/")
+}
 
 // NeedsCloudRun reports whether the PR cloud run has anything to run. files are the files in
 // which the checked-out commit differs from main (GetFilesChangedFromMain), and root is the
@@ -29,7 +51,7 @@ const invariantConfigsPrefix = "acceptance/bundle/invariant/configs/"
 // to run. Whatever is in doubt counts as a cloud test: skipping the run must never cost a test.
 func NeedsCloudRun(root string, files []string) bool {
 	for _, file := range files {
-		if isCloudRunPlumbing(file) || strings.HasPrefix(file, invariantConfigsPrefix) {
+		if isCloudRunPlumbing(file) || isInvariantSource(file) || isWheelSource(file) {
 			return true
 		}
 		if !strings.HasPrefix(file, "acceptance/") {
@@ -41,7 +63,9 @@ func NeedsCloudRun(root string, files []string) bool {
 			return true
 		case strings.HasSuffix(file, ".go") && (dir == "" || strings.HasPrefix(file, "acceptance/internal/")):
 			// Go code outside the tests is the harness, which makes the selection, and the
-			// cleanup after it. Both are plumbing in the sense of isCloudRunPlumbing. Below
+			// cleanup after it. Both are plumbing in the sense of isCloudRunPlumbing. It also
+			// holds the fixtures, which select the tests that subscribe to them; this doesn't
+			// read subscriptions, so it counts them as cloud tests. Below
 			// acceptance/internal it is the harness even in a directory that has a script.
 			return true
 		case dir != "" && !isLocalOnly(root, dir):

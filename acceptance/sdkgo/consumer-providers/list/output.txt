@@ -1,0 +1,86 @@
+
+>>> [CLI] consumer-providers list
+[
+  {
+    "business_contact_email": "marketplace@databricks.test",
+    "company_website_link": "https://databricks.test",
+    "description": "Sample datasets for getting started.",
+    "id": "[UUID][0]",
+    "is_featured": true,
+    "name": "Databricks",
+    "privacy_policy_link": "https://databricks.test/privacy",
+    "term_of_service_link": "https://databricks.test/terms"
+  },
+  {
+    "business_contact_email": "sales@example.test",
+    "id": "[UUID][1]",
+    "name": "Example Data",
+    "privacy_policy_link": "https://example.test/privacy",
+    "term_of_service_link": "https://example.test/terms"
+  }
+]
+
+>>> [CLI] consumer-providers list --is-featured
+[
+  {
+    "business_contact_email": "marketplace@databricks.test",
+    "company_website_link": "https://databricks.test",
+    "description": "Sample datasets for getting started.",
+    "id": "[UUID][0]",
+    "is_featured": true,
+    "name": "Databricks",
+    "privacy_policy_link": "https://databricks.test/privacy",
+    "term_of_service_link": "https://databricks.test/terms"
+  }
+]
+
+>>> [CLI] consumer-providers list --page-size 1
+[
+  {
+    "business_contact_email": "marketplace@databricks.test",
+    "company_website_link": "https://databricks.test",
+    "description": "Sample datasets for getting started.",
+    "id": "[UUID][0]",
+    "is_featured": true,
+    "name": "Databricks",
+    "privacy_policy_link": "https://databricks.test/privacy",
+    "term_of_service_link": "https://databricks.test/terms"
+  },
+  {
+    "business_contact_email": "sales@example.test",
+    "id": "[UUID][1]",
+    "name": "Example Data",
+    "privacy_policy_link": "https://example.test/privacy",
+    "term_of_service_link": "https://example.test/terms"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/providers"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/providers",
+  "q": {
+    "is_featured": "true"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/providers",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/providers",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

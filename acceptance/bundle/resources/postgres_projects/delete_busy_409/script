@@ -1,0 +1,10 @@
+trace $CLI bundle deploy
+
+# Right after a deploy the API can reject the delete while another operation on the project is
+# pending. The rejected request changed nothing, so the CLI sends it again, and the destroy succeeds.
+fault.py "DELETE /api/2.0/postgres/projects/*" 409 0 2 ABORTED
+
+trace $CLI bundle destroy --auto-approve
+
+# Three delete requests: the two rejected ones and the one that lands.
+trace print_requests.py --method DELETE --summary //postgres

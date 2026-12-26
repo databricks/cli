@@ -9,7 +9,7 @@ update_file.py databricks.yml "every night at 02:00 UTC" "every hour"
 trace $CLI bundle plan
 
 title "On a terminal the plan is laid out as when piped, whatever the width"
-trace ptytest --svg --size 120x12 -- $CLI bundle plan <<'TAPE'
+trace ptytest --svg -- $CLI bundle plan <<'TAPE'
 wait "Plan: "
 snapshot terminal
 TAPE

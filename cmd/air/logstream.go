@@ -66,7 +66,8 @@ func normalizeStatusMessage(raw string) string {
 	if !ok || !strings.EqualFold(strings.TrimSpace(messageType), statusMessageType) {
 		return ""
 	}
-	payload = strings.TrimSpace(payload)
+	// The text reaches a terminal: drop escape sequences and control characters.
+	payload = strings.TrimSpace(stripControl(payload))
 	payload = strings.TrimRight(payload, ".")
 	payload = strings.TrimSpace(payload)
 	if payload == "" {
@@ -624,19 +625,22 @@ func (st *bricklensStreamer) waitingSpinnerText() string {
 // Best-effort: any fetch failure logs at debug and returns "".
 func (st *bricklensStreamer) serverStatusMessage() string {
 	run, err := st.w.Jobs.GetRun(st.ctx, jobs.GetRunRequest{RunId: st.req.runID})
-	if err != nil || len(run.Tasks) == 0 {
-		return ""
-	}
-	taskRunID := run.Tasks[len(run.Tasks)-1].RunId
-	out, err := st.w.Jobs.GetRunOutputByRunId(st.ctx, taskRunID)
 	if err != nil {
-		log.Debugf(st.ctx, "air logs: status_message fetch failed for run %d: %v", st.req.runID, err)
 		return ""
 	}
-	if out.AiRuntimeTaskOutput == nil {
-		return ""
+	msg, _ := runStatusMessage(st.ctx, st.w, run)
+	return msg
+}
+
+// runStatusMessage returns run's server-set STATUS message (normalized for display), or "" if it
+// has none. The message lives on the latest task run's output, so a retry's new task run is
+// picked up.
+func runStatusMessage(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) (string, error) {
+	out, err := latestTaskOutput(ctx, w, run.Tasks)
+	if err != nil || out == nil {
+		return "", err
 	}
-	return normalizeStatusMessage(out.AiRuntimeTaskOutput.StatusMessage)
+	return normalizeStatusMessage(out.StatusMessage), nil
 }
 
 // logWaitingStatus prints a waiting status as a plain stderr line, for terminals

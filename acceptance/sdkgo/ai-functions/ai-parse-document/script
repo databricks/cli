@@ -1,0 +1,15 @@
+$CLI volumes create main default docs MANAGED > LOG.volume
+$CLI fs cp invoice.txt dbfs:/Volumes/main/default/docs/invoice.txt
+rm -f "$OUT_REQUESTS"
+
+title "A file of a volume"
+trace MSYS_NO_PATHCONV=1 $CLI ai-functions ai-parse-document /Volumes/main/default/docs/invoice.txt
+
+title "A base64 data URL, with options in --json"
+trace $CLI ai-functions ai-parse-document --json '{"content": "data:text/plain;base64,UGFpZCBpbiBmdWxsLg==", "options": {"version": "2.0", "page_range": "1-3"}}'
+
+title "A file that doesn't exist"
+trace MSYS_NO_PATHCONV=1 musterr $CLI ai-functions ai-parse-document /Volumes/main/default/docs/missing.pdf
+
+title "Recorded requests"
+trace print_requests.py //ai-functions

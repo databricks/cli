@@ -1,0 +1,10 @@
+[[Server]]
+Pattern = "GET /api/2.1/accounts/abc-123/budget-spend-statuses/budget-1"
+Response.Body = '''
+{
+  "name": "accounts/abc-123/budget-spend-statuses/budget-1",
+  "alert_spend_statuses": [
+    {"scope_type": "ACCOUNT", "time_period": "MONTH", "threshold": "100.00", "spend": "42.50", "percent_consumed": "42.5"}
+  ]
+}
+'''

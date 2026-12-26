@@ -1,0 +1,27 @@
+
+>>> [CLI] account storage-credentials list metastore-1
+[
+  {
+    "aws_iam_role": {
+      "external_id": "abc-123",
+      "role_arn": "arn:aws:iam::123456789012:role/uc"
+    },
+    "created_at": 1600000000000,
+    "id": "cred-1",
+    "metastore_id": "metastore-1",
+    "name": "cred",
+    "owner": "admins"
+  },
+  {
+    "id": "cred-2",
+    "name": "other"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials"
+}

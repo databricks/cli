@@ -1,0 +1,16 @@
+bundle:
+  name: embedded_null
+
+variables:
+  settings:
+    type: complex
+    default:
+      owner: null
+
+resources:
+  jobs:
+    my_job:
+      name: my_job
+      description: "owner=${var.settings.owner}"
+      tags:
+        whole: ${var.settings.owner}

@@ -7,7 +7,7 @@
   "run_as": {
     "service_principal_name": "[UUID][1]"
   },
-  "run_as_user_name": "[USERNAME]",
+  "run_as_user_name": "[UUID][1]",
   "spec": {
     "catalog": "main",
     "channel": "CURRENT",

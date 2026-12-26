@@ -2,9 +2,11 @@ package keys_test
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"net"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -29,8 +31,14 @@ func newScopeMock(t *testing.T) *mocks.MockWorkspaceClient {
 }
 
 func expectExistingScope(t *testing.T, m *mocks.MockWorkspaceClient, acls []workspace.AclItem, aclErr error) {
+	m.GetMockSecretsAPI().EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(&workspace.ListSecretsResponse{}, nil)
+	expectScopeChecks(t, m, acls, aclErr)
+}
+
+// expectScopeChecks mocks the calls that check an existing scope, without the existence lookup
+// CreateKeysSecretScope makes first.
+func expectScopeChecks(t *testing.T, m *mocks.MockWorkspaceClient, acls []workspace.AclItem, aclErr error) {
 	secrets := m.GetMockSecretsAPI()
-	secrets.EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(&workspace.ListSecretsResponse{}, nil)
 	secrets.EXPECT().ListScopesAll(t.Context()).Return([]workspace.SecretScope{
 		{Name: "other-scope", BackendType: workspace.ScopeBackendTypeAzureKeyvault},
 		{Name: testScopeName, BackendType: workspace.ScopeBackendTypeDatabricks},
@@ -285,4 +293,116 @@ func TestCheckAndGenerateSSHKeyPairFromSecretsKeepsPairOnReadFailure(t *testing.
 
 	_, _, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "client-private-key", "client-public-key")
 	assert.ErrorIs(t, err, readErr)
+}
+
+// A reconnect adopts the session's scope: the scope checks run, and nothing is created.
+func TestExistingKeysSecretScopeAdoptsOwnScope(t *testing.T) {
+	m := newScopeMock(t)
+	expectScopeChecks(t, m, []workspace.AclItem{
+		{Principal: testUserName, Permission: workspace.AclPermissionManage},
+	}, nil)
+
+	scope, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
+	require.NoError(t, err)
+	assert.Equal(t, testScopeName, scope)
+}
+
+// A reconnect never creates a scope: the server authorized the pair the missing scope held.
+func TestExistingKeysSecretScopeFailsWhenScopeIsMissing(t *testing.T) {
+	m := newScopeMock(t)
+	m.GetMockSecretsAPI().EXPECT().ListScopesAll(t.Context()).Return([]workspace.SecretScope{
+		{Name: "other-scope", BackendType: workspace.ScopeBackendTypeDatabricks},
+	}, nil)
+
+	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
+	assert.ErrorContains(t, err, "secret scope "+testScopeName+" is missing from the list of secret scopes: the session's stored key pair is gone")
+	// The caller then tells the user how to stop the session and start a new one.
+	assert.ErrorIs(t, err, keys.ErrCannotReconnect)
+}
+
+// The scope checks CreateKeysSecretScope applies to an adopted scope apply to a reconnect too.
+func TestExistingKeysSecretScopeRejectsScopeNotExclusivelyOwned(t *testing.T) {
+	m := newScopeMock(t)
+	expectScopeChecks(t, m, []workspace.AclItem{
+		{Principal: testUserName, Permission: workspace.AclPermissionManage},
+		{Principal: "other@example.test", Permission: workspace.AclPermissionRead},
+	}, nil)
+
+	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
+	require.Error(t, err)
+	// No "fix the ACL" advice: the server keeps authorizing the pair another principal may have read.
+	assert.Equal(t, "secret scope "+testScopeName+" is not exclusively owned by "+testUserName+
+		" (the scope must grant MANAGE to "+testUserName+" and no access to other principals), so its stored key pair may have been read by someone else: "+
+		"this session cannot reconnect", err.Error())
+	assert.ErrorIs(t, err, keys.ErrCannotReconnect)
+}
+
+// A reconnect reads the pair the session stored, and generates and writes nothing.
+func TestExistingSSHKeyPairFromSecretsReadsStoredPair(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	secrets := m.GetMockSecretsAPI()
+	secrets.EXPECT().GetSecret(t.Context(), workspace.GetSecretRequest{Scope: testScopeName, Key: "client-private-key"}).
+		Return(&workspace.GetSecretResponse{Value: base64.StdEncoding.EncodeToString([]byte("stored-private"))}, nil)
+	secrets.EXPECT().GetSecret(t.Context(), workspace.GetSecretRequest{Scope: testScopeName, Key: "client-public-key"}).
+		Return(&workspace.GetSecretResponse{Value: base64.StdEncoding.EncodeToString([]byte("stored-public"))}, nil)
+
+	privateKey, publicKey, err := keys.ExistingSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "client-private-key", "client-public-key")
+	require.NoError(t, err)
+	assert.Equal(t, []byte("stored-private"), privateKey)
+	assert.Equal(t, []byte("stored-public"), publicKey)
+}
+
+// A reconnect fails when the stored pair is missing, and never generates one.
+func TestExistingSSHKeyPairFromSecretsFailsWithoutGenerating(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockSecretsAPI().EXPECT().GetSecret(t.Context(), workspace.GetSecretRequest{Scope: testScopeName, Key: "client-private-key"}).
+		Return(nil, apierr.ErrResourceDoesNotExist)
+
+	_, _, err := keys.ExistingSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "client-private-key", "client-public-key")
+	assert.ErrorContains(t, err, "holds no SSH key pair: the session's stored key pair is gone")
+	assert.ErrorIs(t, err, keys.ErrCannotReconnect)
+}
+
+func secretValue(s string) *workspace.GetSecretResponse {
+	return &workspace.GetSecretResponse{Value: base64.StdEncoding.EncodeToString([]byte(s))}
+}
+
+// Another node creates the pair: the private key shows up first, then the public one.
+func TestWaitForSSHKeyPairFromSecretsWaitsForBothHalves(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	secrets := m.GetMockSecretsAPI()
+	private := workspace.GetSecretRequest{Scope: testScopeName, Key: "server-private-key"}
+	public := workspace.GetSecretRequest{Scope: testScopeName, Key: "server-public-key"}
+	secrets.EXPECT().GetSecret(t.Context(), private).Return(nil, apierr.ErrResourceDoesNotExist).Once()
+	secrets.EXPECT().GetSecret(t.Context(), private).Return(secretValue("priv"), nil).Twice()
+	secrets.EXPECT().GetSecret(t.Context(), public).Return(nil, apierr.ErrResourceDoesNotExist).Once()
+	secrets.EXPECT().GetSecret(t.Context(), public).Return(secretValue("pub"), nil).Once()
+
+	privateKey, publicKey, err := keys.WaitForSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "server-private-key", "server-public-key", time.Millisecond)
+	require.NoError(t, err)
+	assert.Equal(t, "priv", string(privateKey))
+	assert.Equal(t, "pub", string(publicKey))
+}
+
+func TestWaitForSSHKeyPairFromSecretsReturnsOtherReadFailures(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	readErr := errors.New("permission denied")
+	m.GetMockSecretsAPI().EXPECT().GetSecret(t.Context(), workspace.GetSecretRequest{Scope: testScopeName, Key: "server-private-key"}).
+		Return(nil, readErr)
+
+	_, _, err := keys.WaitForSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "server-private-key", "server-public-key", time.Millisecond)
+	assert.ErrorIs(t, err, readErr)
+}
+
+func TestWaitForSSHKeyPairFromSecretsStopsWithItsContext(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	m.GetMockSecretsAPI().EXPECT().GetSecret(ctx, workspace.GetSecretRequest{Scope: testScopeName, Key: "server-private-key"}).
+		RunAndReturn(func(context.Context, workspace.GetSecretRequest) (*workspace.GetSecretResponse, error) {
+			cancel()
+			return nil, apierr.ErrResourceDoesNotExist
+		})
+
+	_, _, err := keys.WaitForSSHKeyPairFromSecrets(ctx, m.WorkspaceClient, testScopeName, "server-private-key", "server-public-key", time.Hour)
+	assert.ErrorIs(t, err, context.Canceled)
 }

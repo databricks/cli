@@ -1,0 +1,8 @@
+# The workloads route answers a 404 without an error code. Only the codes
+# FEATURE_DISABLED and ENDPOINT_NOT_FOUND mean the view is off, so this is an
+# error for a named pool, and no pool call follows it: no pool stub serves a
+# single pool here, so a "get pool" call fails the test.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/{id}/workloads"
+Response.StatusCode = 404
+Response.Body = '{"message": "Not Found"}'

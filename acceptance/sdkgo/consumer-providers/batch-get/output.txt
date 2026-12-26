@@ -1,0 +1,27 @@
+
+>>> [CLI] consumer-providers batch-get
+{}
+
+=== A raw request with ids gets the providers they name, in their order
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.1/marketplace-consumer/providers:batchGet?ids=[UUID][0]&ids=missing&ids=[UUID][1]" | provider_ids
+["[UUID][0]","[UUID][1]"]
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/providers:batchGet"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/providers:batchGet",
+  "q": {
+    "ids": [
+      "[UUID][0]",
+      "missing",
+      "[UUID][1]"
+    ]
+  }
+}

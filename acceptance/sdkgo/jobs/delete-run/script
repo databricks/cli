@@ -1,0 +1,34 @@
+create_git_jobs
+# The API deletes only a run that isn't active, so each run is waited for.
+FIRST_RUN_ID=$($CLI jobs run-now $JOB_ID | jq -r .run_id)
+SECOND_RUN_ID=$($CLI jobs run-now $JOB_ID | jq -r .run_id)
+THIRD_RUN_ID=$($CLI jobs run-now $OTHER_JOB_ID | jq -r .run_id)
+add_repl "$FIRST_RUN_ID" FIRST_RUN_ID
+add_repl "$SECOND_RUN_ID" SECOND_RUN_ID
+add_repl "$THIRD_RUN_ID" THIRD_RUN_ID
+rm -f "$OUT_REQUESTS"
+
+# The prompt for a run ID lists the jobs, not their runs.
+title "without the argument, the name prompt lists the jobs but can't ask outside a terminal"
+trace musterr $CLI jobs delete-run
+
+title "delete a run, with its ID as the argument"
+trace $CLI jobs delete-run $FIRST_RUN_ID
+
+title "the run is gone"
+trace musterr $CLI jobs get-run $FIRST_RUN_ID
+
+title "--json with a quoted integer"
+trace $CLI jobs delete-run --json '{"run_id": "'$SECOND_RUN_ID'"}'
+
+title "an unknown field in --json warns"
+trace $CLI jobs delete-run --json '{"run_id": '$THIRD_RUN_ID', "not_a_field": true}'
+
+title "a run that doesn't exist"
+trace musterr $CLI jobs delete-run 1
+
+title "a run ID that isn't an integer"
+trace musterr $CLI jobs delete-run abc
+
+title "Recorded requests"
+trace print_requests.py --get //jobs/list //jobs/runs/delete

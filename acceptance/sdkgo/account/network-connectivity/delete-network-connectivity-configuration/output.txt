@@ -1,0 +1,10 @@
+
+>>> [CLI] account network-connectivity delete-network-connectivity-configuration ncc-1
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/abc-123/network-connectivity-configs/ncc-1"
+}

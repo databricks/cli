@@ -1,0 +1,15 @@
+$CLI ai-gateway create-model-service schemas/main.default chat \
+    --json "$MODEL_SERVICE" > LOG.service
+$CLI ai-gateway create-model-service schemas/main.default backup \
+    --json "$MODEL_SERVICE" > LOG.backup
+rm -f "$OUT_REQUESTS"
+
+title "The default BASIC view"
+trace $CLI ai-gateway list-model-services --parent schemas/main.default -o json
+
+title "The FULL view across two pages"
+trace $CLI ai-gateway list-model-services \
+    --parent schemas/main.default --view FULL --page-size 1 -o json
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/model-services

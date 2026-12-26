@@ -1,0 +1,15 @@
+Badness = "cleanSQL in experimental/aitools/cmd/query.go works line by line without knowing about SQL string literals: it drops the lines of a multi-line literal that start with '--' or are empty, and trims the indentation of the others, so the statement sent is SELECT 'first\\nthird' AS v and the result is first\\nthird. statement submit sends the same statement, through the same resolveSQLs. Expected: the literal is sent as written and the result is first\\n-- second\\n\\n    third (https://github.com/databricks/cli/issues/9318, OSS-797)."
+RecordRequests = true
+
+# Locally the stub returns what the real warehouse returns for the statement the
+# CLI sends today; update it with the fix.
+[[Server]]
+Pattern = "POST /api/2.0/sql/statements"
+Response.Body = '''
+{
+  "statement_id": "s1",
+  "status": {"state": "SUCCEEDED"},
+  "manifest": {"schema": {"columns": [{"name": "v"}]}, "total_chunk_count": 1},
+  "result": {"data_array": [["first\nthird"]]}
+}
+'''

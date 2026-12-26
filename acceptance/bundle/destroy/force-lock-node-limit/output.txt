@@ -11,19 +11,19 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === destroy without --force-lock (lock write hits the node limit: aborts)
 
 >>> musterr [CLI] bundle destroy --auto-approve
-Error: Failed to acquire deployment lock: access denied: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock
-Error: Failed to update, encountered possible permission error: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state
-Error: unable to deploy to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state as [USERNAME].
-Please make sure the current user or one of their groups is listed under the permissions of this bundle.
-For assistance, contact the owners of this project.
-They may need to redeploy the bundle to apply the new permissions.
-Please refer to https://docs.databricks.com/dev-tools/bundles/permissions.html for more on managing permissions.
+Error: Failed to acquire deployment lock: unable to create /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock: the workspace directory has reached its limit on the number of items
+Error: unable to create /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock: the workspace directory has reached its limit on the number of items (403 MAX_CHILD_NODE_SIZE_EXCEEDED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace-files/import-file/Workspace%2FUsers%2F[USERNAME]%2F.bundle%2Ftest-bundle%2Fdefault%2Fstate%2Fdeploy.lock?overwrite=false
+HTTP Status: 403 Forbidden
+API error_code: MAX_CHILD_NODE_SIZE_EXCEEDED
+API message: Fault injected by test.
 
 
 === destroy with --force-lock (tolerates the node limit: proceeds and completes)
 
 >>> [CLI] bundle destroy --force-lock --auto-approve
-Warn: Proceeding with destroy without a deployment lock: access denied: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock
+Warn: Proceeding with destroy without a deployment lock: unable to create /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/deploy.lock: the workspace directory has reached its limit on the number of items
 The following resources will be deleted:
   delete resources.jobs.foo
 

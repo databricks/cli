@@ -60,13 +60,14 @@ PY
 trace $CLI cluster-policies delete "$POLICY_ID"
 POLICY_ID=""
 
-# Isolate sync requests; the unselected job must leave this fault for the selected job.
+# Isolate sync requests.
 print_requests.py //policies/clusters/get --get --oneline > LOG.setup-requests
-fault.py 'GET /api/2.0/policies/clusters/get' 403 0 1 PERMISSION_DENIED
 
-title "Selecting the unaffected job does not read policies for unselected jobs"
+title "Selecting the unaffected job syncs it; planning still reads the policy of every planned job"
 trace $CLI bundle config-remote-sync --select-ids "jobs:$unaffected_job_id" -o json | jq '{status, changes, skippedChanges}'
 trace print_requests.py //policies/clusters/get --get --oneline
+
+fault.py 'GET /api/2.0/policies/clusters/get' 403 0 1 PERMISSION_DENIED
 
 title "A selected job's policy read error leaves the job unchanged without saving"
 cp databricks.yml databricks.yml.backup

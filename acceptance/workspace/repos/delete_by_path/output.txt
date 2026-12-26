@@ -1,8 +1,8 @@
 
->>> [CLI] repos create https://github.com/databricks/databricks-empty-ide-project.git gitHub --path /Repos/me@databricks.com/test-repo
+>>> MSYS_NO_PATHCONV=1 [CLI] repos create https://github.com/databricks/databricks-empty-ide-project.git gitHub --path /Repos/me@databricks.com/test-repo | jq .id -r | tee repo_id.tmp
 [REPO_ID]
 
->>> [CLI] repos get /Repos/me@databricks.com/test-repo -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] repos get /Repos/me@databricks.com/test-repo -o json
 {
   "branch": "main",
   "head_commit_id": "0a1b2c3d4e5f6a7b8e7dadd73e50a69d8ba47d8f",
@@ -12,9 +12,9 @@
   "url": "https://github.com/databricks/databricks-empty-ide-project.git"
 }
 
->>> [CLI] repos delete /Repos/me@databricks.com/test-repo
+>>> MSYS_NO_PATHCONV=1 [CLI] repos delete /Repos/me@databricks.com/test-repo
 
->>> [CLI] repos get /Repos/me@databricks.com/test-repo -o json
+>>> MSYS_NO_PATHCONV=1 [CLI] repos get /Repos/me@databricks.com/test-repo -o json
 Error: failed to look up repo by path: Path (/Repos/me@databricks.com/test-repo) doesn't exist.
 
 Exit code: 1

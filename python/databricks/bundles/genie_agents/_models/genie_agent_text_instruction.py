@@ -14,23 +14,17 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentTextInstruction:
     """
-    :meta private: [EXPERIMENTAL]
-
     A general text instruction for the Genie Agent.
     """
 
     content: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The text of the instruction.
+    The text of the instruction.
     """
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the instruction: 32 lowercase hexadecimal characters, unique within the Genie
+    Identifier of the instruction: 32 lowercase hexadecimal characters, unique within the Genie
     Agent.
     """
 
@@ -47,16 +41,12 @@ class GenieAgentTextInstructionDict(TypedDict, total=False):
 
     content: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The text of the instruction.
+    The text of the instruction.
     """
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the instruction: 32 lowercase hexadecimal characters, unique within the Genie
+    Identifier of the instruction: 32 lowercase hexadecimal characters, unique within the Genie
     Agent.
     """
 

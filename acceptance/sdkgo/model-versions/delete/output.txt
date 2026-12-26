@@ -1,0 +1,17 @@
+
+>>> [CLI] model-versions delete main.default.mymodel 1
+
+>>> [CLI] model-versions list main.default.mymodel | model_version_numbers
+[]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/models
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/models/main.default.mymodel/versions/1"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/models/main.default.mymodel/versions"
+}

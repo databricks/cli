@@ -1,0 +1,10 @@
+create_template reports
+create_template dashboard
+rm -f "$OUT_REQUESTS"
+
+trace $CLI apps-settings list-custom-templates
+trace $CLI apps-settings list-custom-templates --page-size 1 -o json
+trace musterr $CLI apps-settings list-custom-templates --page-token bad
+
+title "Recorded requests"
+trace print_requests.py --get //apps-settings

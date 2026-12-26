@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -74,7 +76,8 @@ func validateDryRunInWorkspace(ctx context.Context, cmd *cobra.Command, args []s
 	if err != nil {
 		unavailable, retryable := classifyValidationFailure(err)
 		if !unavailable {
-			// The current-user lookup rejects only bad credentials, even with a 403.
+			// The current-user lookup rejects only bad credentials, even with a 403. A
+			// cached user name skips that lookup, so this path can run without it.
 			if errors.Is(err, apierr.ErrUnauthenticated) || errors.Is(err, apierr.ErrPermissionDenied) {
 				return ctx, &validationAuthenticationError{err}
 			}
@@ -83,7 +86,14 @@ func validateDryRunInWorkspace(ctx context.Context, cmd *cobra.Command, args []s
 		return ctx, asValidationUnavailable(err, retryable)
 	}
 
-	return ctx, validateDryRunConfig(ctx, w, cfg, commandPath, submittedContainers(cfg, funcDir), idempotencyToken, timeout)
+	err = validateDryRunConfig(ctx, w, cfg, commandPath, submittedContainers(cfg, funcDir), idempotencyToken, timeout)
+	// A 401 or 403 here may be a rejected credential that the user-name cache
+	// (which skips the lookup above on a hit) did not check. Probe Me to tell it
+	// apart from a missing permission; the probe runs only on failure.
+	if credErr := credentialError(ctx, w, err); credErr != nil {
+		return ctx, &validationAuthenticationError{credErr}
+	}
+	return ctx, err
 }
 
 // workspaceClientError marks a --dry-run failure to build the workspace client,
@@ -96,8 +106,57 @@ type workspaceClientError struct {
 func (e *workspaceClientError) Error() string { return e.err.Error() }
 func (e *workspaceClientError) Unwrap() error { return e.err }
 
+// renderBundleDiagnosticsError renders the bundle diagnostics that
+// root.MustWorkspaceClient printed before returning root.ErrAlreadyPrinted. In
+// -o json mode it is an INVALID_ARGS envelope, so JSON consumers get an error
+// on stdout. Its message comes from bundleDiagnosticsMessage.
+// It reads cmd.Context() because MustWorkspaceClient puts the diagnostics there.
+// PERMANENT fits config errors, which a retry can't fix. The one step of loading
+// the bundle that can fail transiently is the user's experimental.scripts.preinit
+// script (bundle/config/mutator/mutator.go). Its failure is reported the same
+// way, because the diagnostics don't say which step failed; its message says a
+// script failed. The diagnostics also include a failure to resolve the bundle's auth
+// configuration (an unknown profile, several matching profiles). Its one network
+// call, the host metadata fetch, does not fail the command on error, so those are
+// also permanent config errors, as an unknown --profile is in
+// renderWorkspaceClientError.
+// Other errors and text mode return err unchanged.
+func renderBundleDiagnosticsError(cmd *cobra.Command, err error) error {
+	if !errors.Is(err, root.ErrAlreadyPrinted) || root.OutputType(cmd) != flags.OutputJSON {
+		return err
+	}
+	ctx := cmd.Context()
+	return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New(bundleDiagnosticsMessage(logdiag.Copy(ctx))))
+}
+
+// bundleDiagnosticsMessage is the first error's summary and first location,
+// and how many more errors there were. The text diagnostics on stderr show all
+// of that too. The details stay out: they can be long, and the text output has
+// them.
+func bundleDiagnosticsMessage(data logdiag.LogDiagData) string {
+	msg := data.FirstErrorSummary
+	if data.FirstErrorLocation.File != "" {
+		msg += " (in " + data.FirstErrorLocation.String() + ")"
+	}
+	switch more := data.Errors - 1; {
+	case more == 1:
+		msg += "; 1 more error"
+	case more > 1:
+		msg += fmt.Sprintf("; %d more errors", more)
+	}
+	return msg
+}
+
+// mustWorkspaceClient is root.MustWorkspaceClient with bundle diagnostics
+// rendered as in renderBundleDiagnosticsError; other errors pass through
+// unchanged.
+func mustWorkspaceClient(cmd *cobra.Command, args []string) error {
+	return renderBundleDiagnosticsError(cmd, root.MustWorkspaceClient(cmd, args))
+}
+
 // renderWorkspaceClientError renders a failure to build the workspace client.
-// Bundle diagnostics that were already printed pass through, as in air get. A
+// Bundle diagnostics that were already printed go through
+// renderBundleDiagnosticsError, as in air get. A
 // missing profile, rejected credentials, or a failure that may pass on retry
 // (network, timeout, 429, 5xx) go through authError, and an expired login is
 // UNAUTHENTICATED. Any other setup failure (an unknown or account-only profile,
@@ -108,7 +167,9 @@ func renderWorkspaceClientError(ctx context.Context, cmd *cobra.Command, err err
 	_, transient := classifyValidationFailure(err)
 	_, expiredLogin := errors.AsType[*u2m.InvalidRefreshTokenError](err)
 	switch {
-	case errors.Is(err, root.ErrAlreadyPrinted), root.OutputType(cmd) != flags.OutputJSON:
+	case errors.Is(err, root.ErrAlreadyPrinted):
+		return renderBundleDiagnosticsError(cmd, err)
+	case root.OutputType(cmd) != flags.OutputJSON:
 		return err
 	case expiredLogin:
 		return renderError(ctx, cmd, "UNAUTHENTICATED", "PERMANENT", false, err)
@@ -122,8 +183,9 @@ func renderWorkspaceClientError(ctx context.Context, cmd *cobra.Command, err err
 // fix, keeping credential and permission failures apart from config errors so
 // agents don't edit a valid config. A 401 or 403 from the current-user lookup
 // and a 401 from config:validate go through authError, as in air get. A 403
-// from config:validate is PERMISSION_DENIED: the same credentials just passed the
-// current-user lookup. Text mode keeps the original error.
+// from config:validate is PERMISSION_DENIED when the current-user probe that
+// validateDryRunInWorkspace runs after it succeeds; a rejected credential there
+// goes through authError. Text mode keeps the original error.
 func renderDryRunCallerError(ctx context.Context, cmd *cobra.Command, err error) error {
 	_, credentialsRejected := errors.AsType[*validationAuthenticationError](err)
 	switch {
@@ -196,6 +258,11 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
   # Validate the config against the workspace without submitting
   databricks air run -f workload.yaml --dry-run
 
+  # Validate the config with an override and an idempotency key
+  databricks air run -f workload.yaml --dry-run \
+    --override compute.accelerator_type=GPU_1xH100 \
+    --idempotency-key training-v1
+
   # Try a different GPU without editing the file
   databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100`,
 	}
@@ -236,10 +303,11 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
 
-		if msg := missingTorchWarning(ctx, cfg, file); msg != "" {
+		scan := newCodeSourceScan(cfg, file)
+		if msg := missingTorchWarning(ctx, cfg, scan); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
-		if msg := trainerMLflowRunWarning(ctx, cfg, file); msg != "" {
+		if msg := trainerMLflowRunWarning(ctx, cfg, scan); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
 		if msg := envIngressDeliveryWarning(cfg); msg != "" {
@@ -250,6 +318,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			// Local and credential-free, so it runs before workspace validation.
 			var snapshotFileCount *int
 			if cfg.CodeSource != nil && cfg.CodeSource.Snapshot != nil {
+				// Not the run's scan: its errors must reach the user, not be skipped as a check miss.
 				count, err := countSnapshotFiles(ctx, cfg.CodeSource.Snapshot, file)
 				if err != nil {
 					return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
@@ -408,15 +477,70 @@ func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOptio
 }
 
 func airLogsCommand(profile, runID string) string {
-	args := []string{"databricks", "air", "logs", shellquote.BashArg(runID), "--follow"}
-	if profile != "" {
-		args = append(args, "-p", shellquote.BashArg(profile))
-	}
-	return strings.Join(args, " ")
+	return airRunCommand(profile, "logs", shellquote.BashArg(runID), "--follow")
 }
 
 func airGetCommand(profile, runID string) string {
-	args := []string{"databricks", "air", "get", shellquote.BashArg(runID)}
+	return airRunCommand(profile, "get", shellquote.BashArg(runID))
+}
+
+func airCancelCommand(profile, runID string) string {
+	return airRunCommand(profile, "cancel", shellquote.BashArg(runID))
+}
+
+// airHintCLI is how an `air` hint spells this binary.
+func airHintCLI() string {
+	return airHintCLIFor(runtime.GOOS, cliArg0)
+}
+
+// airHintCLIFor keeps a relative argv[0] (./databricks, bin/databricks), which is how a dev build
+// is run, so the hint runs that same build from the same directory. Unlike convert-to-dabs's next
+// steps, which keep any path, an air hint is read later, maybe after an upgrade. Anything else is
+// "databricks", as hints always printed: a full path may come from a shell or a version-manager
+// shim the user never typed, and it goes stale on the next upgrade. So is a path the shell can't
+// run as printed.
+func airHintCLIFor(goos, arg0 string) string {
+	if !relativeCLIPath(goos, arg0) {
+		return "databricks"
+	}
+	spelled, ok := cliInvocationFor(goos, arg0)
+	if !ok {
+		return "databricks"
+	}
+	return spelled
+}
+
+// relativeCLIPath reports whether arg0 names a path relative to the working directory, such as
+// ./databricks or bin/databricks: a path by cliInvocationFor's rule that isn't absolute on goos.
+// A bare name is a PATH lookup, not a path.
+func relativeCLIPath(goos, arg0 string) bool {
+	if !strings.ContainsAny(arg0, cliPathSeparators(goos)) {
+		return false
+	}
+	if goos != "windows" {
+		return !strings.HasPrefix(arg0, "/")
+	}
+	// Rooted (\x, /x) or with a drive letter (C:x, C:\x), which a relative path never has.
+	return !strings.ContainsAny(arg0[:1], `/\`) && (len(arg0) < 2 || arg0[1] != ':')
+}
+
+// airRunCommand is a `databricks air` command line for a hint, with the profile the run was
+// submitted with, so it reaches the same workspace. It names the bare `databricks`: a released CLI
+// runs these commands, and a scripted reader of `air logs -o json` gets a hint that doesn't
+// depend on the current directory.
+func airRunCommand(profile string, args ...string) string {
+	return airCommand("databricks", profile, args...)
+}
+
+// airSSHCommand is airRunCommand for `air ssh`, with the binary spelled as it was invoked, so a
+// build run by a relative path (./databricks) prints a command that runs that same build: a
+// session needs the build that started it.
+func airSSHCommand(profile string, args ...string) string {
+	return airCommand(airHintCLI(), profile, append([]string{"ssh"}, args...)...)
+}
+
+func airCommand(cli, profile string, args ...string) string {
+	args = append([]string{cli, "air"}, args...)
 	if profile != "" {
 		args = append(args, "-p", shellquote.BashArg(profile))
 	}
@@ -430,20 +554,22 @@ func printPostSubmitGuidance(out io.Writer, profile, runID string) {
 	fmt.Fprintln(out, "  "+airLogsCommand(profile, runID))
 }
 
-// notifyInterrupt returns a context canceled on the first interrupt (Ctrl-C),
-// which lets the log stream unwind and print resume guidance via
-// handleWatchResult; the CLI root installs no signal handler of its own. The
-// caller must defer the returned stop.
+// notifyInterrupt returns a context canceled on the first interrupt (Ctrl-C), or
+// on the first of the extra signals, which lets the log stream unwind and print
+// resume guidance via handleWatchResult; the CLI root installs no signal handler
+// of its own. `air ssh` also passes SIGHUP and SIGTERM, as client.Run catches
+// them, so a closed terminal or a kill still deletes the session's scope and
+// cancels a run nobody connected to. The caller must defer the returned stop.
 //
 // signal.Notify disables the default SIGINT disposition process-wide for as long
 // as the channel stays registered, so a second Ctrl-C would merely be buffered
 // and dropped, leaving no way to abort a hung teardown. Calling signal.Stop
 // before cancel restores SIG_DFL first, so the cancellation is only observable
 // once a second signal is guaranteed to terminate the process.
-func notifyInterrupt(parent context.Context) (context.Context, context.CancelFunc) {
+func notifyInterrupt(parent context.Context, extra ...os.Signal) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(parent)
 	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt)
+	signal.Notify(sigCh, append([]os.Signal{os.Interrupt}, extra...)...)
 	go func() {
 		// Selecting on ctx.Done() too lets the goroutine exit on the normal (no
 		// signal) path rather than parking on sigCh for the life of the process.

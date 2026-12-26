@@ -1,0 +1,7 @@
+# Local only: the failure is injected by the test server.
+Cloud = false
+
+# App deployment progress messages vary per poll, so they are filtered out.
+[[Repls]]
+Old = '(?m)^✓ [^\n]*\n'
+New = ""

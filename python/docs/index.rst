@@ -1,47 +1,97 @@
-databricks-bundles
---------------------------------
+.. rst-class:: eyebrow
 
-`databricks-bundles` package implements Python support for Declarative Automation Bundles.
+   Declarative Automation Bundles
 
-See `Bundle configuration in Python <https://docs.databricks.com/aws/en/dev-tools/bundles/python>`_.
+Bundle configuration in Python
+==============================
 
+.. rst-class:: lead
+
+   Define resources with typed Python classes. Reuse your own functions, generate
+   configuration from metadata, and keep Python and YAML in the same bundle.
+
+.. container:: actions
+
+   :doc:`Create your first bundle <getting-started>`
+
+   :doc:`Explore the API <reference>`
+
+Choose your next step
+---------------------
+
+.. container:: path-grid
+
+   .. container:: path-card
+
+      :doc:`Get started <getting-started>`
+
+      Set up a project, find its resource definitions, and validate your bundle.
+
+   .. container:: path-card
+
+      :doc:`Define resources <guides/resources>`
+
+      Configure a job or pipeline and build reusable resource factories.
+
+   .. container:: path-card
+
+      :doc:`Customize a bundle <guides/customization>`
+
+      Work with variables, selected targets, and resource mutators.
+
+   .. container:: path-card
+
+      :doc:`Look up a field <reference>`
+
+      Browse every supported resource package, or search for a class by name.
+
+From a definition to a deployed resource
+----------------------------------------
+
+In a project created with the ``pydabs`` template, add a Python file under
+``resources/``. The template's loader discovers its resource objects by name.
+
+.. testcode:: homepage
+
+   from databricks.bundles.jobs import Job, NotebookTask, Task
+
+   daily_report = Job(
+       name="daily_report",
+       tasks=[
+           Task(
+               task_key="report",
+               notebook_task=NotebookTask(
+                   notebook_path="src/sample_notebook.ipynb",
+               ),
+           ),
+       ],
+   )
+
+.. testcode:: homepage
+   :hide:
+
+   assert daily_report.as_dict()["tasks"][0]["task_key"] == "report"
+
+The CLI evaluates your definitions during bundle commands; it does not run this
+configuration code as part of the deployed job. Learn how the pieces fit together
+in :doc:`guides/resources`.
+
+Python configuration is provided by the ``databricks-bundles`` package. For
+installation, authentication, deployment concepts, and cloud-specific guidance,
+see the `Databricks bundle documentation <https://docs.databricks.com/aws/en/dev-tools/bundles/python>`_.
 
 .. toctree::
-   :maxdepth: 7
+   :hidden:
+   :caption: Learn
+   :maxdepth: 1
 
-   databricks.bundles.core
-   databricks.bundles.alerts
-   databricks.bundles.apps
-   databricks.bundles.catalogs
-   databricks.bundles.cluster_policies
-   databricks.bundles.clusters
-   databricks.bundles.dashboards
-   databricks.bundles.data_quality_monitors
-   databricks.bundles.database_catalogs
-   databricks.bundles.database_instances
-   databricks.bundles.experiments
-   databricks.bundles.external_locations
-   databricks.bundles.feature_specs
-   databricks.bundles.features
-   databricks.bundles.genie_agents
-   databricks.bundles.genie_spaces
-   databricks.bundles.instance_pools
-   databricks.bundles.job_runs
-   databricks.bundles.jobs
-   databricks.bundles.materialization_sets
-   databricks.bundles.mcp_services
-   databricks.bundles.model_provider_services
-   databricks.bundles.model_services
-   databricks.bundles.model_serving_endpoints
-   databricks.bundles.models
-   databricks.bundles.pipelines
-   databricks.bundles.quality_monitors
-   databricks.bundles.registered_models
-   databricks.bundles.schemas
-   databricks.bundles.secret_scopes
-   databricks.bundles.secrets
-   databricks.bundles.sql_warehouses
-   databricks.bundles.synced_database_tables
-   databricks.bundles.vector_search_endpoints
-   databricks.bundles.vector_search_indexes
-   databricks.bundles.volumes
+   getting-started
+   guides/resources
+   guides/customization
+
+.. toctree::
+   :hidden:
+   :caption: Reference
+   :maxdepth: 2
+
+   reference

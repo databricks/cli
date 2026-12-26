@@ -1,0 +1,24 @@
+bundle:
+  name: test-bundle
+
+resources:
+  catalogs:
+    my_catalog:
+      name: main
+  schemas:
+    my_schema:
+      catalog_name: main
+      name: default
+      grants:
+        - principal: someone@databricks.com
+          privileges:
+            - USE_SCHEMA
+  vector_search_indexes:
+    my_index:
+      name: main.default.my_index
+      endpoint_name: my-endpoint
+      primary_key: id
+      index_type: DELTA_SYNC
+      delta_sync_index_spec:
+        source_table: main.default.src
+        pipeline_type: TRIGGERED

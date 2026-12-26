@@ -12,7 +12,7 @@ import (
 	"github.com/databricks/cli/bundle/appdeploy"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
-	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -113,37 +113,29 @@ func (r *ResourceApp) DoRead(ctx context.Context, id string) (*AppRemote, error)
 		Lifecycle: &StateLifecycle{Started: &started},
 	}
 	if app.ActiveDeployment != nil {
-		// config (command/env) is not part of apps.App, so it is read back from the
-		// active deployment for drift detection. source_code_path and git_source are
-		// classified input_only, so their remote value is ignored (see
-		// apps.generated.yml) and does not need populating here.
+		// The source code path in active deployment is snapshotted version of the source code path in the app.
+		// We need to use the default source code path to get the correct source code path for drift detection.
+		remote.SourceCodePath = app.DefaultSourceCodePath
+		remote.GitSource = app.ActiveDeployment.GitSource
 		remote.Config = deploymentToAppConfig(app.ActiveDeployment)
 	}
 	return remote, nil
 }
 
-// appRequestBody returns app for the Create/Update request body. An empty source_code_path
-// is never sent: the SDK's JSON unmarshal (used when loading the plan) adds every present
-// basic-type field to ForceSendFields, which would otherwise force "source_code_path": ""
-// into the body, and the API rejects that (see #6401, fixed in #6404). ForceSendFields is
-// cloned so the plan entry is not modified.
-func appRequestBody(app apps.App) apps.App {
-	if app.SourceCodePath == "" {
-		app.ForceSendFields = slices.DeleteFunc(slices.Clone(app.ForceSendFields), func(s string) bool {
-			return s == "SourceCodePath"
-		})
-	}
-	return app
-}
-
-// appUpdateBody returns config.App for the Update request. UpdateApp rejects source_code_path
-// (400 INVALID_PARAMETER_VALUE: invalid update mask), so it is sent on Create only and is not
-// in UpdateMaskFields; a changed source_code_path reaches the app through the Deploy API
-// (see manageLifecycle). git_source is accepted on Update and stays in the body.
-func appUpdateBody(config *AppState) apps.App {
+// appRequestBody returns config.App with the deploy-only fields cleared. source_code_path
+// and git_source became part of apps.App in SDK v0.175, but DABs applies them through the
+// Deploy API (see manageLifecycle), so they must not ride along in create/update bodies.
+// ForceSendFields is cloned and stripped of SourceCodePath because the SDK's JSON
+// unmarshal (used when loading the plan) adds every present basic-type field to
+// ForceSendFields, which would otherwise force "source_code_path": "" into the body.
+func appRequestBody(config *AppState) apps.App {
 	app := config.App
 	app.SourceCodePath = ""
-	return appRequestBody(app)
+	app.GitSource = nil
+	app.ForceSendFields = slices.DeleteFunc(slices.Clone(app.ForceSendFields), func(s string) bool {
+		return s == "SourceCodePath"
+	})
+	return app
 }
 
 func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *AppRemote, error) {
@@ -151,49 +143,193 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 	// For nil (omitted) or false, use no_compute=true (do not start compute).
 	noCompute := config.Lifecycle == nil || config.Lifecycle.Started == nil || !*config.Lifecycle.Started
 	request := apps.CreateAppRequest{
-		App:             appRequestBody(config.App),
+		App:             appRequestBody(config),
 		NoCompute:       noCompute,
 		ForceSendFields: nil,
 	}
 
-	retrier := retries.New[apps.App](retries.WithTimeout(15*time.Minute), retries.WithRetryFunc(shouldRetry))
-	app, err := retrier.Run(ctx, func(ctx context.Context) (*apps.App, error) {
-		waiter, err := r.client.Apps.Create(ctx, request)
-		if err != nil {
-			if errors.Is(err, apierr.ErrResourceAlreadyExists) {
-				// Check if the app is in DELETING state - only then should we retry
-				existingApp, getErr := r.client.Apps.GetByName(ctx, config.Name)
-				if getErr != nil {
-					// If we can't get the app (e.g., it was just deleted), retry the create
-					if apierr.IsMissing(getErr) {
-						return nil, retries.Continues("app was deleted, retrying create")
-					}
-					return nil, retries.Halt(err)
-				}
-				if existingApp.ComputeStatus != nil && existingApp.ComputeStatus.State == apps.ComputeStateDeleting {
-					return nil, retries.Continues("app is deleting, retrying create")
-				}
-				// App exists and is not being deleted - this is a hard error
-				return nil, retries.Halt(err)
-			}
-			return nil, retries.Halt(err)
-		}
-		return waiter.Response, nil
-	})
+	c := &appCreate{
+		client:         r.client,
+		name:           config.Name,
+		request:        request,
+		uncertainErr:   nil,
+		uncertainSince: time.Time{},
+		lookedUp:       nil,
+		lookedUpErr:    nil,
+		haveLookup:     false,
+		warned:         false,
+		notFoundReads:  0,
+	}
+	// An app can stay DELETING for up to ~20 minutes (see IsGone).
+	retrier := retries.New[apps.App](retries.WithTimeout(computeSettleTimeout), retries.WithRetryFunc(shouldRetry))
+	app, err := retrier.Run(ctx, c.attempt)
 	if err != nil {
 		return "", nil, err
 	}
 
-	// The thumbnail is uploaded before the state is saved, so a failed upload is not recorded
-	// and the next deploy retries it. Failing here would leave the new app out of the state.
 	if config.Thumbnail != "" {
-		if err := r.updateThumbnail(ctx, app.Name, config.Thumbnail); err != nil {
-			cmdio.LogString(ctx, fmt.Sprintf("Warning: failed to upload the thumbnail of app %s, the next deploy retries it: %s", app.Name, err))
-			config.Thumbnail = ""
+		// DoCreate is not retried on transient errors, so retry the upload here; it is idempotent.
+		_, err := retry.With(ctx, retry.IsTransient, func(ctx context.Context) (struct{}, error) {
+			return struct{}{}, r.updateThumbnail(ctx, app.Name, config.Thumbnail)
+		})
+		if err != nil {
+			// Recorded without the thumbnail, and without the deployment that WaitAfterCreate would
+			// make (the framework applies StateBeforeWait), so the next deploy uploads the thumbnail
+			// and deploys the app.
+			partial := *config
+			partial.Thumbnail = ""
+			return "", nil, createdPartially(app.Name, &partial, "uploading its thumbnail", err)
 		}
 	}
 
 	return app.Name, nil, nil
+}
+
+// appCreate is one DoCreate of an app, across the create attempts that its retrier makes.
+type appCreate struct {
+	client  *databricks.WorkspaceClient
+	name    string
+	request apps.CreateAppRequest
+
+	// uncertainErr is the first create error that left it unknown whether the app was created,
+	// and uncertainSince is when that attempt's request was sent. Any attempt from then on may
+	// land late, so a later "already exists" can be for our own app, and only an app created
+	// since then can be ours: the attempts before it were rejected or not applied.
+	uncertainErr   error
+	uncertainSince time.Time
+
+	// The lookup that the DELETING check in attempt made, handed to recovery's first lookup so
+	// that every uncertain create costs one GET.
+	lookedUp    *apps.App
+	lookedUpErr error
+	haveLookup  bool
+
+	// warned is set once the wait for a DELETING app has been logged, and notFoundReads counts the
+	// reads that found no app after a rejected create (see maxAppCreateRetriesAfterNotFound).
+	warned        bool
+	notFoundReads int
+}
+
+// attempt is one try of the retrier in DoCreate.
+func (c *appCreate) attempt(ctx context.Context) (*apps.App, error) {
+	sent := time.Now()
+	app, err := c.send(ctx)
+	recovered := false
+	if err != nil && isUncertainCreateError(ctx, err) {
+		if c.uncertainErr == nil {
+			c.uncertainErr, c.uncertainSince = err, sent
+		}
+		// An app that is DELETING holds the name but is not ours: wait for the deletion, as
+		// for a create rejected with "already exists", rather than reject it in recovery. The
+		// lookup is retried as recovery's own is, so a transient failure does not skip the wait.
+		existingApp, getErr := retry.With(ctx, isUncertainCreateError, c.getByName)
+		if getErr == nil && isAppDeleting(existingApp) {
+			return nil, c.waitForDeletion(ctx)
+		}
+		if getErr != nil && !apierr.IsMissing(getErr) {
+			// What recovery does when its lookup fails, without repeating the retries.
+			log.Warnf(ctx, "checking whether %s was created: %s", c.recoveryName(), getErr)
+			return nil, retries.Halt(err)
+		}
+		app, err = c.recoverFound(ctx, existingApp, getErr)
+		recovered = true
+	}
+	if err != nil && isAlreadyExists(err) && c.uncertainErr == nil && httptransport.WriteMayHaveApplied(ctx) {
+		// The SDK repeated this attempt's request on its own after a failure that may come after
+		// the backend applied it, so the app that holds the name can be ours.
+		c.uncertainErr, c.uncertainSince = err, sent
+	}
+	if err != nil {
+		if isAlreadyExists(err) {
+			// Check if the app is in DELETING state - only then should we retry
+			existingApp, getErr := c.getByName(ctx)
+			if getErr != nil {
+				// If we can't get the app (e.g., it was just deleted), retry the create
+				if apierr.IsMissing(getErr) && c.notFoundReads < maxAppCreateRetriesAfterNotFound {
+					c.notFoundReads++
+					return nil, retries.Continues("app was deleted, retrying create")
+				}
+				return nil, retries.Halt(err)
+			}
+			if isAppDeleting(existingApp) {
+				return nil, c.waitForDeletion(ctx)
+			}
+			// An earlier attempt's request may have landed after the deletion it waited for,
+			// so the app that holds the name can be ours.
+			if c.uncertainErr != nil && !recovered {
+				app, err = c.recoverFound(ctx, existingApp, nil)
+				if err != nil {
+					return nil, retries.Halt(err)
+				}
+				return app, nil
+			}
+			// App exists and is not being deleted - this is a hard error
+			return nil, retries.Halt(err)
+		}
+		return nil, retries.Halt(err)
+	}
+	return app, nil
+}
+
+// waitForDeletion logs, once per DoCreate, that the create waits for a DELETING app that holds the
+// name, and returns the retrier's signal to repeat the create.
+func (c *appCreate) waitForDeletion(ctx context.Context) *retries.Err {
+	if !c.warned {
+		c.warned = true
+		log.Warnf(ctx, "%s", appDeletingRetryMessage(c.name))
+	}
+	return retries.Continues("app is deleting, retrying create")
+}
+
+// send sends the create request.
+func (c *appCreate) send(ctx context.Context) (*apps.App, error) {
+	waiter, err := c.client.Apps.Create(ctx, c.request)
+	if err != nil {
+		return nil, err
+	}
+	return waiter.Response, nil
+}
+
+func (c *appCreate) getByName(ctx context.Context) (*apps.App, error) {
+	return c.client.Apps.GetByName(ctx, c.name)
+}
+
+func (c *appCreate) recoveryName() string {
+	return "app " + c.name
+}
+
+// recoverFound runs recovery for the found lookup result, as after uncertainErr. App names are
+// chosen by the bundle and unique in the workspace, so a create request that fails without
+// saying whether it was applied is recovered by name.
+func (c *appCreate) recoverFound(ctx context.Context, found *apps.App, foundErr error) (*apps.App, error) {
+	c.lookedUp, c.lookedUpErr, c.haveLookup = found, foundErr, true
+	return recoverCreate(ctx, createRecovery[apps.App, *apps.App]{
+		name:          c.recoveryName(),
+		start:         c.uncertainSince,
+		get:           c.recoveryGet,
+		createTime:    appCreateTime,
+		alreadyExists: isAlreadyExists,
+		createdBy:     appCreatedBy,
+		use:           useFound[apps.App],
+		create:        repeatCreate(c.send),
+	}, c.uncertainErr)
+}
+
+// recoveryGet is recovery's lookup: the handed-over lookup first, then fresh ones.
+func (c *appCreate) recoveryGet(ctx context.Context) (*apps.App, error) {
+	if c.haveLookup {
+		c.haveLookup = false
+		return c.lookedUp, c.lookedUpErr
+	}
+	return c.getByName(ctx)
+}
+
+func appCreateTime(found *apps.App) (time.Time, bool) {
+	return rfc3339Time(found.CreateTime)
+}
+
+func appCreatedBy(found *apps.App) string {
+	return found.Creator
 }
 
 func (r *ResourceApp) updateThumbnail(ctx context.Context, name, thumbnail string) error {
@@ -206,8 +342,8 @@ func (r *ResourceApp) updateThumbnail(ctx context.Context, name, thumbnail strin
 
 var appThumbnailPath = structpath.MustParsePath("thumbnail")
 
-// UpdateMaskFields lists the App fields UpdateApp may change. source_code_path is absent
-// because the API rejects it in the update mask; see appUpdateBody.
+// UpdateMaskFields lists the App fields UpdateApp may change. The deploy-only fields
+// source_code_path and git_source are left out; see appRequestBody.
 var UpdateMaskFields = []string{
 	"description",
 	"budget_policy_id",
@@ -218,17 +354,28 @@ var UpdateMaskFields = []string{
 	"compute_min_instances",
 	"compute_max_instances",
 	"git_repository",
-	"git_source",
 	"telemetry_export_destinations",
 }
 
 // appUserApiScopesPath is the state path of user_api_scopes, used to detect scope changes.
 var appUserApiScopesPath = structpath.MustParsePath("user_api_scopes")
 
+// The state paths of the scaling fields, used to detect their removal from the config.
+var (
+	appComputeMinInstancesPath = structpath.MustParsePath("compute_min_instances")
+	appComputeMaxInstancesPath = structpath.MustParsePath("compute_max_instances")
+)
+
 // appUpdateMask returns the update mask for an app update request. compute_size is a
 // backend default (see configs/apps.yml), so when the bundle does not declare it the field
 // is left out of the mask. Naming it while the body omits it asks the backend to reset the
 // size to its default on every deploy, even when the app was resized out of band.
+//
+// compute_min_instances and compute_max_instances follow the same rule. Naming them with no
+// value asks the backend to disable scaling, which it rejects once the app is scalable, so
+// every deploy of an app scaled outside the bundle would fail. An explicit 0 in the config is
+// still sent, and so is a removal the plan shows: the backend then rejects it with its own
+// error rather than the deploy reporting an update it never made.
 //
 // user_api_scopes follows the same rule, because scopes such as "jobs" can only be added
 // outside this API and naming the field with no value in the body clears them. The one
@@ -237,7 +384,19 @@ var appUserApiScopesPath = structpath.MustParsePath("user_api_scopes")
 func appUpdateMask(app *apps.App, entry *PlanEntry) string {
 	writeScopes := len(app.UserApiScopes) > 0 || entry.Changes.HasChange(appUserApiScopesPath)
 	fields := slices.DeleteFunc(slices.Clone(UpdateMaskFields), func(f string) bool {
-		return (f == "compute_size" && app.ComputeSize == "") || (f == "user_api_scopes" && !writeScopes)
+		switch f {
+		case "compute_size":
+			return app.ComputeSize == ""
+		case "compute_min_instances":
+			return app.ComputeMinInstances == 0 && !slices.Contains(app.ForceSendFields, "ComputeMinInstances") &&
+				!entry.Changes.HasChange(appComputeMinInstancesPath)
+		case "compute_max_instances":
+			return app.ComputeMaxInstances == 0 && !slices.Contains(app.ForceSendFields, "ComputeMaxInstances") &&
+				!entry.Changes.HasChange(appComputeMaxInstancesPath)
+		case "user_api_scopes":
+			return !writeScopes
+		}
+		return false
 	})
 	return strings.Join(fields, ",")
 }
@@ -248,11 +407,10 @@ func (r *ResourceApp) DoUpdate(ctx context.Context, id string, config *AppState,
 
 func (r *ResourceApp) doUpdate(ctx context.Context, id string, config *AppState, entry *PlanEntry) error {
 	alreadyStarted := remoteIsStarted(entry)
-	// git_source is sent as part of the App body (in the update mask). source_code_path and
-	// config (command/env) are deploy-only on update and applied via manageLifecycle; see
-	// appUpdateBody.
+	// Deploy-only fields (source_code_path, config, git_source, lifecycle) are excluded
+	// from the request body; see appRequestBody.
 	if hasAppChanges(entry) {
-		app := appUpdateBody(config)
+		app := appRequestBody(config)
 		request := apps.AsyncUpdateAppRequest{
 			App:        &app,
 			AppName:    id,
@@ -330,9 +488,6 @@ func (r *ResourceApp) manageLifecycle(ctx context.Context, id string, config *Ap
 				return err
 			}
 		}
-		// source_code_path is recorded on the app at Create and git_source at Create/Update,
-		// but the Deploy API requires a deployment source, so the deployment carries them
-		// too. This is also the only way a changed source_code_path reaches the app.
 		deployment := appdeploy.BuildDeployment(config.SourceCodePath, config.Config, config.GitSource)
 		if err := appdeploy.Deploy(ctx, r.client, id, deployment); err != nil {
 			return err
@@ -353,22 +508,22 @@ func (r *ResourceApp) manageLifecycle(ctx context.Context, id string, config *Ap
 	return nil
 }
 
-// hasAppChanges reports whether the plan entry contains any Update changes to fields that
-// belong to the App Update API. source_code_path and config (command/env) are deploy-only
-// on update and applied via manageLifecycle; lifecycle drives compute start/stop.
+// hasAppChanges reports whether the plan entry contains any Update changes
+// to fields that belong to the App Update API (i.e., not deploy-only fields).
 // source_code_digest is not an API field: its change only asks manageLifecycle for a new
 // deployment of the changed source files.
 func hasAppChanges(entry *PlanEntry) bool {
-	return entry.Changes.HasChangeExcept("source_code_path", "config", "lifecycle", "lifecycle.started", "thumbnail", "source_code_digest")
+	return entry.Changes.HasChangeExcept("source_code_path", "config", "git_source", "lifecycle", "lifecycle.started", "thumbnail", "source_code_digest")
 }
 
-// OverrideChangeDesc skips drift on config (command/env) while the app has no active
-// deployment. config is read only from the active deployment (DoRead), so before the
-// first deploy (or once a stop clears it) the remote side is empty and the diff is
-// spurious; it applies on the next start (manageLifecycle).
+// OverrideChangeDesc skips drift on the deploy-only fields (source_code_path, config,
+// git_source) while the app has no active deployment. DoRead reads them only from the
+// active deployment, so before the first deploy (or once a stop clears it) the remote
+// side is empty and the diff is spurious; it applies on the next start (manageLifecycle).
 func (*ResourceApp) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, remote *AppRemote) error {
 	// Prefix(1) so a nested diff (e.g. config.command) matches its top-level field.
-	if path.Prefix(1).String() == "config" {
+	switch path.Prefix(1).String() {
+	case "source_code_path", "config", "git_source":
 		// remote is nil when the app was deleted out of band. The planner creates it
 		// then, so there is no drift to skip.
 		if remote != nil && remote.ActiveDeployment == nil {
@@ -453,6 +608,11 @@ func isComputeUpdatingError(err error) bool {
 	})
 }
 
+// isAppDeleting reports whether the app is being deleted. It keeps its name until it is gone.
+func isAppDeleting(app *apps.App) bool {
+	return app.ComputeStatus != nil && app.ComputeStatus.State == apps.ComputeStateDeleting
+}
+
 // errAppGoneWhileSettling reports that the app disappeared while waiting for its compute.
 var errAppGoneWhileSettling = errors.New("app is gone")
 
@@ -497,6 +657,20 @@ func computeUpdatingRetryMessage(name string) string {
 	return fmt.Sprintf("app %s compute is UPDATING: retrying after it settles (waiting up to %s)", name, computeSettleTimeout)
 }
 
+// maxAppCreateRetriesAfterNotFound bounds how often DoCreate repeats a create that found the
+// name taken while a read finds no app. A deleting app stays readable until its name is free
+// (seen on AWS, 2026-12), so one repeat covers an app that went away between the two requests.
+// If it keeps happening, the name is held by something the caller cannot read and waiting
+// does not help: DoCreate returns the create's error.
+const maxAppCreateRetriesAfterNotFound = 3
+
+// appDeletingRetryMessage is the warning logged before waiting for an app that holds the name
+// of the app to create and is being deleted. It says "retrying after" for the same reason as
+// computeUpdatingRetryMessage.
+func appDeletingRetryMessage(name string) string {
+	return fmt.Sprintf("app %s is being deleted: retrying after it is gone (waiting up to %s)", name, computeSettleTimeout)
+}
+
 func isComputeTransitional(app *apps.App) bool {
 	if app.ComputeStatus == nil {
 		return false
@@ -536,7 +710,7 @@ func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (
 // Still uncovered: a DELETING app hit during a normal deploy/update (not a
 // delete) produces a spurious update/skip because plan/apply do not special-case it there.
 func (*ResourceApp) IsGone(remote *AppRemote) bool {
-	return remote.ComputeStatus != nil && remote.ComputeStatus.State == apps.ComputeStateDeleting
+	return isAppDeleting(&remote.App)
 }
 
 func (r *ResourceApp) WaitAfterCreate(ctx context.Context, id string, config *AppState) (*AppRemote, error) {
@@ -565,6 +739,18 @@ func (*ResourceApp) StateBeforeWait(state *AppState) *AppState {
 	}
 	s := *state
 	s.SourceCodeDigest = ""
+	return &s
+}
+
+// StateWithoutApply leaves the thumbnail out of the state bind and migrate record. The API can't
+// return the image, so the plan can't tell whether the app already has the one from the config,
+// and only a deploy that uploads it may record it. The next deploy then uploads it.
+func (*ResourceApp) StateWithoutApply(state *AppState) *AppState {
+	if state.Thumbnail == "" {
+		return state
+	}
+	s := *state
+	s.Thumbnail = ""
 	return &s
 }
 
@@ -603,6 +789,8 @@ func (r *ResourceApp) waitForApp(ctx context.Context, w *databricks.WorkspaceCli
 		Lifecycle: &StateLifecycle{Started: &started},
 	}
 	if app.ActiveDeployment != nil {
+		remote.SourceCodePath = app.DefaultSourceCodePath
+		remote.GitSource = app.ActiveDeployment.GitSource
 		remote.Config = deploymentToAppConfig(app.ActiveDeployment)
 	}
 	return remote, nil

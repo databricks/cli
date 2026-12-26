@@ -1,0 +1,3 @@
+# The internal field is ignored before any cycle check, so validate and deploy accept the config.
+trace $CLI bundle validate
+trace $CLI bundle deploy

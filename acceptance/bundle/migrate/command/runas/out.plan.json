@@ -30,7 +30,7 @@
         "run_as": {
           "service_principal_name": "[UUID][2]"
         },
-        "run_as_user_name": "[USERNAME]",
+        "run_as_user_name": "[UUID][2]",
         "serverless": true,
         "state": "IDLE",
         "target": "team_eng_deco"

@@ -1,0 +1,17 @@
+
+>>> [CLI] feature-engineering delete-feature main.sales.amount
+
+>>> musterr [CLI] feature-engineering delete-feature main.sales.amount
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/features/main.sales.amount"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/features/main.sales.amount"
+}

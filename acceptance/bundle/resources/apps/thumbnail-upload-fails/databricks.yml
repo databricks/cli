@@ -7,3 +7,5 @@ resources:
       name: myappname
       source_code_path: .
       thumbnail_path: ./thumbnail.png
+      lifecycle:
+        started: true

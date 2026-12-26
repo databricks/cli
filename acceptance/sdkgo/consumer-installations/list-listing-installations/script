@@ -1,0 +1,15 @@
+# Two installations of the listing that the command lists, and one of another listing, which
+# it leaves out.
+$CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_taxi > LOG.first
+$CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_taxi_copy > LOG.second
+$CLI consumer-installations create $WEATHER_LISTING_ID --catalog-name daily_weather > LOG.weather
+rm -f "$OUT_REQUESTS"
+
+trace $CLI consumer-installations list-listing-installations $TAXI_LISTING_ID
+trace $CLI consumer-installations list-listing-installations $TAXI_LISTING_ID --page-size 1
+
+title "A missing listing"
+trace musterr $CLI consumer-installations list-listing-installations $MISSING_ID
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer

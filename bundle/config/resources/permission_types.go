@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 )
 
 // Each resource defines its own permission type so that the JSON schema names them distinctly.
@@ -36,4 +37,5 @@ type (
 	PipelinePermission             PermissionT[pipelines.PipelinePermissionLevel]
 	SqlWarehousePermission         PermissionT[sql.WarehousePermissionLevel]
 	VectorSearchEndpointPermission PermissionT[vectorsearch.VectorSearchEndpointPermissionLevel]
+	ZeroOpsAgentPermission         PermissionT[zeroops.ZeroOpsAgentPermissionLevel]
 )

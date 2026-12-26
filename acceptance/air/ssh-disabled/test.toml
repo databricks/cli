@@ -1,0 +1,21 @@
+# A workspace where interactive sessions are off: air ssh stops at the config check, before it
+# uploads server binaries or creates a secret scope. The recorded requests show nothing else ran.
+RecordRequests = true
+
+[[Server]]
+Pattern = "HEAD /"
+Response.Body = ''
+
+[[Server]]
+Pattern = "POST /api/2.0/ai-training/config:validate"
+Response.Body = '''
+{
+  "errors": [
+    {
+      "path": "interactive",
+      "message": "Interactive sessions are not enabled for this workspace.",
+      "code": "UNSUPPORTED"
+    }
+  ]
+}
+'''

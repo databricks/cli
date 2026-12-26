@@ -1,0 +1,8 @@
+$CLI agent-bricks create-custom-llm setup 'Answer support questions.' > LOG.llm
+ID=$(jq -r .id LOG.llm)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-bricks get-custom-llm $ID
+
+title "Recorded requests"
+trace print_requests.py --get //custom-llms

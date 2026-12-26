@@ -6,47 +6,130 @@ Created jobs.my_job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Add a job whose key contains a dot, and change the existing job and the file its task runs
+=== Add a job and a pipeline whose keys contain "." or "[", and change the existing job and the file its task runs
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
+Error: resource key "a.b" must not contain "." or "["
+  at resources.jobs['a.b']
+  in databricks.yml:10:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Error: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
+  in databricks.yml:7:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
 Name: dot-in-resource-key
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default
 
-Validation OK!
+Found 2 errors
 
 >>> musterr [CLI] bundle plan
-The Databricks CLI unexpectedly had a fatal error.
-Please report this issue to Databricks in the form of a GitHub issue at:
-https://github.com/databricks/cli
+Error: resource key "a.b" must not contain "." or "["
+  at resources.jobs['a.b']
+  in databricks.yml:10:7
 
-CLI Version: [CLI_VERSION]
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
 
-Panic Payload: runtime error: invalid memory address or nil pointer dereference
+Error: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
+  in databricks.yml:7:7
 
-Stack Trace:
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
 
 >>> musterr [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default/files...
-Files: 2 uploaded, 0 deleted
-The Databricks CLI unexpectedly had a fatal error.
-Please report this issue to Databricks in the form of a GitHub issue at:
-https://github.com/databricks/cli
+Error: resource key "a.b" must not contain "." or "["
+  at resources.jobs['a.b']
+  in databricks.yml:10:7
 
-CLI Version: [CLI_VERSION]
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
 
-Panic Payload: runtime error: invalid memory address or nil pointer dereference
+Error: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
+  in databricks.yml:7:7
 
-Stack Trace:
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
 
-=== The task's file is new, the job's settings are old
+
+=== The task's file and the job's settings are both unchanged
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default/files/task.py
-print("v2")
+print("v1")
 
->>> [CLI] jobs get [MY_JOB_ID]
+>>> [CLI] jobs get [MY_JOB_ID] | gron.py | grep -E 'settings\.(name|tasks\[0\]\.spark_python_task)'
 json.settings.name = "job v1";
 json.settings.tasks[0].spark_python_task.parameters[0] = "v1";
 json.settings.tasks[0].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default/files/task.py";
+
+=== Summary, unbind and destroy only warn, so the deployed bundle can still be inspected and removed
+
+>>> [CLI] bundle summary
+Warning: resource key "a.b" must not contain "." or "["
+  at resources.jobs['a.b']
+  in databricks.yml:10:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Warning: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
+  in databricks.yml:7:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Name: dot-in-resource-key
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default
+Resources:
+  Jobs:
+    a.b:
+      Name: dotted job
+      URL:  (not deployed)
+    my_job:
+      Name: job v2
+      URL:  [DATABRICKS_URL]/jobs/[MY_JOB_ID]?w=[WORKSPACE_ID]
+  Pipelines:
+    p[x]:
+      Name: bracket pipeline
+      URL:  (not deployed)
+
+>>> [CLI] bundle deployment unbind jobs.a.b
+Warning: resource key "a.b" must not contain "." or "["
+  at resources.jobs['a.b']
+  in databricks.yml:10:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Warning: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
+  in databricks.yml:7:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+
+>>> [CLI] bundle destroy --auto-approve
+Warning: resource key "a.b" must not contain "." or "["
+  at resources.jobs['a.b']
+  in databricks.yml:10:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+Warning: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
+  in databricks.yml:7:7
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
+
+The following resources will be deleted:
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default
+
+Destroy: 1 deleted

@@ -25,23 +25,51 @@ const (
 	notFinalizableResponse = "not finalizable"
 	notImplementedResponse = "not implemented"
 	cutOffResponse         = "cut off"
+	unavailableResponse    = "unavailable"
+	gatewayTimeoutResponse = "gateway timeout"
+	forbiddenResponse      = "forbidden"
+	notFoundResponse       = "not found"
+	// hangingResponse is a listing that never answers.
+	hangingResponse = "hangs"
 )
 
 // fakeModelServing serves registerModelPackage with responses, the staging status
 // API with statuses, and finalizeModelPackage with finalizations, each in turn and
 // then repeating the last; statuses default to SUCCEEDED, and finalizations to the
-// finalized version. It records every request. Other paths are served by endpoints
+// finalized version. It records every request. A listing of the checkpoint's folder
+// gets sourceListing, by default one file. Other paths are served by endpoints
 // when set, else get an empty object (the SDK's config probe).
 type fakeModelServing struct {
-	t                *testing.T
-	mu               sync.Mutex
-	responses        []string
-	statuses         []string
+	t         *testing.T
+	mu        sync.Mutex
+	responses []string
+	statuses  []string
+	// statusDelay is how long each staging status call takes to answer.
+	statusDelay      time.Duration
 	finalizations    []string
 	bodies           []registerModelPackageRequest
 	statusRequests   []stagingStatusRequest
 	finalizeRequests []finalizeModelPackageRequest
 	endpoints        http.HandlerFunc
+	// sourceListing is the body of a listing of the checkpoint's folder, or one of
+	// the canned responses; sourceListings counts the listings.
+	sourceListing  string
+	sourceListings int
+}
+
+const (
+	// Any listing counts, so a test sees one sent for a source that isn't a volume:
+	// for models:/m-1 the path is /api/2.0/fs/directoriesmodels:/m-1.
+	sourceDirectoriesPath = "/api/2.0/fs/directories"
+	oneFileListing        = `{"contents": [{"path": "/Volumes/main/models/weights/qwen3_8b/config.json", "is_directory": false}]}`
+	emptyListing          = `{}`
+)
+
+// listings is how many times the checkpoint's folder was listed.
+func (f *fakeModelServing) listings() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.sourceListings
 }
 
 func newFakeModelServing(t *testing.T, responses ...string) *fakeModelServing {
@@ -51,6 +79,9 @@ func newFakeModelServing(t *testing.T, responses ...string) *fakeModelServing {
 func (f *fakeModelServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case registerModelPackagePath:
+		// However the request is sent, it declares JSON and its length.
+		assert.Equal(f.t, "application/json", r.Header.Get("Content-Type"))
+		assert.Positive(f.t, r.ContentLength)
 		var body registerModelPackageRequest
 		if !f.decode(w, r, &body) {
 			return
@@ -64,6 +95,8 @@ func (f *fakeModelServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !f.decode(w, r, &body) {
 			return
 		}
+		// A status call that takes longer than the poll interval, as a stalled one does.
+		time.Sleep(f.statusDelay)
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.statusRequests = append(f.statusRequests, body)
@@ -86,6 +119,22 @@ func (f *fakeModelServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.respond(w, finalizations, len(f.finalizeRequests))
 	default:
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, sourceDirectoriesPath) {
+			f.mu.Lock()
+			f.sourceListings++
+			listing := f.sourceListing
+			f.mu.Unlock()
+			switch listing {
+			case "":
+				listing = oneFileListing
+			case hangingResponse:
+				// It ends when the client gives up on it.
+				<-r.Context().Done()
+				return
+			}
+			f.respond(w, []string{listing}, 1)
+			return
+		}
 		if f.endpoints != nil {
 			f.endpoints(w, r)
 			return
@@ -120,6 +169,20 @@ func (f *fakeModelServing) respond(w http.ResponseWriter, responses []string, n 
 	case notImplementedResponse:
 		w.WriteHeader(http.StatusNotImplemented)
 		_, _ = w.Write([]byte(`{"error_code": "NOT_IMPLEMENTED", "message": "This API isn't available in this workspace."}`))
+	case gatewayTimeoutResponse:
+		// A gateway's own answer, which has no message.
+		w.WriteHeader(http.StatusGatewayTimeout)
+		_, _ = w.Write([]byte(`{"error_code": "DEADLINE_EXCEEDED", "message": ""}`))
+	case notFoundResponse:
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error_code": "NOT_FOUND", "message": "The directory being accessed is not found."}`))
+	case forbiddenResponse:
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error_code": "PERMISSION_DENIED", "message": "User does not have READ VOLUME on the volume."}`))
+	case unavailableResponse:
+		// An answer the SDK repeats a request after, where it can.
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error_code": "TEMPORARILY_UNAVAILABLE", "message": "The service is temporarily unavailable."}`))
 	case cutOffResponse:
 		// The server closes a connection whose handler wrote less than it declared,
 		// so the client's read of the body ends early.
@@ -192,7 +255,6 @@ func TestRegisterAndFinalizePollsStagingThenFinalizes(t *testing.T) {
 	fake := newFakeModelServing(t, stagingInProgress)
 	fake.statuses = []string{statusInProgress, statusSucceeded}
 	req := checkpointRequest()
-	req.RetryFailedStaging = true
 
 	resp, states, err := registerTestCheckpoint(t, fake, req)
 	require.NoError(t, err)
@@ -441,6 +503,17 @@ func TestRegisterAndFinalizeDoesNotRepeatAnUnimplementedRequest(t *testing.T) {
 	assert.False(t, retryable)
 }
 
+func TestRegisterAndFinalizeDescribesAnErrorWithoutAMessage(t *testing.T) {
+	fake := newFakeModelServing(t, gatewayTimeoutResponse)
+
+	_, _, err := registerTestCheckpoint(t, fake, checkpointRequest())
+	assert.EqualError(t, err, "API request failed with 504 Gateway Timeout (DEADLINE_EXCEEDED) from POST "+registerModelPackagePath)
+	assert.Len(t, fake.requests(), retry.MaxRetries+1)
+	code, retryable := modelErrorCode(err)
+	assert.Equal(t, "DEADLINE_EXCEEDED", code)
+	assert.True(t, retryable)
+}
+
 func TestRegisterAndFinalizeGivesUpOnPersistentErrors(t *testing.T) {
 	fake := newFakeModelServing(t, serverErrorResponse)
 
@@ -513,18 +586,16 @@ func TestRegisterModelPackageRequestJSON(t *testing.T) {
 
 func TestDedicatedRegistrationRequestJSON(t *testing.T) {
 	req := registerModelPackageRequest{
-		ModelSource:        "/Volumes/main/models/weights/qwen3_8b",
-		UCModel:            "main.models.qwen",
-		IdempotencyKey:     "k",
-		RetryFailedStaging: true,
+		ModelSource:    "/Volumes/main/models/weights/qwen3_8b",
+		UCModel:        "main.models.qwen",
+		IdempotencyKey: "k",
 	}
 	raw, err := json.Marshal(req)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{
 		"model_source": "/Volumes/main/models/weights/qwen3_8b",
 		"uc_model": "main.models.qwen",
-		"idempotency_key": "k",
-		"retry_failed_staging": true
+		"idempotency_key": "k"
 	}`, string(raw))
 }
 

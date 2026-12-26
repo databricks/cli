@@ -1,0 +1,64 @@
+
+=== The agent plans and translates the job before the first get
+
+>>> [CLI] compute-migrations get [UUID]
+{
+  "asset_type": "JOB",
+  "asset_uri": "jobs/123",
+  "create_time": "[TIMESTAMP]",
+  "etag": "2",
+  "initiator": {
+    "role": "WORKSPACE_ADMIN",
+    "user_id": [USERID]
+  },
+  "migration_id": "[UUID]",
+  "state": "TRANSLATION_READY",
+  "state_history": [
+    {
+      "state": "PLANNING_PENDING",
+      "transition_time": "[TIMESTAMP]"
+    },
+    {
+      "state": "TRANSLATION_READY",
+      "transition_time": "[TIMESTAMP]"
+    }
+  ]
+}
+
+=== The translation waits for its review
+
+>>> [CLI] compute-migrations get [UUID]
+{
+  "asset_type": "JOB",
+  "asset_uri": "jobs/123",
+  "create_time": "[TIMESTAMP]",
+  "etag": "2",
+  "initiator": {
+    "role": "WORKSPACE_ADMIN",
+    "user_id": [USERID]
+  },
+  "migration_id": "[UUID]",
+  "state": "TRANSLATION_READY",
+  "state_history": [
+    {
+      "state": "PLANNING_PENDING",
+      "transition_time": "[TIMESTAMP]"
+    },
+    {
+      "state": "TRANSLATION_READY",
+      "transition_time": "[TIMESTAMP]"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //compute-migrations
+{
+  "method": "GET",
+  "path": "/api/compute-migrations/v1/migrations/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/compute-migrations/v1/migrations/[UUID]"
+}

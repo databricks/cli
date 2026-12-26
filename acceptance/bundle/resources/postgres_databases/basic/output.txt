@@ -18,9 +18,11 @@ Resources:
   Postgres branches:
     main:
       Name: 
+      URL:  (not deployed)
   Postgres databases:
     my_database:
       Name: 
+      URL:  (not deployed)
   Postgres projects:
     my_project:
       Name: Test Project for Database
@@ -28,6 +30,7 @@ Resources:
   Postgres roles:
     owner:
       Name: 
+      URL:  (not deployed)
 
 >>> [CLI] bundle deploy
 Bundle "deploy-postgres-database-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-database-[UNIQUE_NAME]/default
@@ -39,7 +42,7 @@ Created postgres_roles.owner
 Files: 0 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
->>> retry [CLI] postgres get-database projects/test-pg-proj-[UNIQUE_NAME]/branches/main/databases/my-database
+>>> retry [CLI] postgres get-database "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/databases/my-database" | database_fields
 {
   "database_id": "my-database",
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main/databases/my-database",
@@ -61,18 +64,25 @@ Resources:
   Postgres branches:
     main:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]
   Postgres databases:
     my_database:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/databases/my-database
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases
   Postgres projects:
     my_project:
       Name: Test Project for Database
-      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
   Postgres roles:
     owner:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/main/roles/app-owner
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> [CLI] bundle open my_database | tee LOG.open
+Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases
+
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

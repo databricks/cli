@@ -33,8 +33,13 @@ func getTarget(cmd *cobra.Command) (value string) {
 }
 
 func targetFlagValue(cmd *cobra.Command) (string, bool) {
+	// Read the root's persistent flags, not cmd.Flag: a command can define its
+	// own --target with another meaning (a Postgres instance, a pipeline's
+	// schema), and that flag is not the bundle target.
+	flags := cmd.Root().PersistentFlags()
+
 	// The command line flag takes precedence.
-	flag := cmd.Flag("target")
+	flag := flags.Lookup("target")
 	if flag != nil {
 		value := flag.Value.String()
 		if value != "" {
@@ -42,7 +47,7 @@ func targetFlagValue(cmd *cobra.Command) (string, bool) {
 		}
 	}
 
-	oldFlag := cmd.Flag("environment")
+	oldFlag := flags.Lookup("environment")
 	if oldFlag != nil {
 		value := oldFlag.Value.String()
 		if value != "" {
@@ -240,7 +245,7 @@ func TryConfigureBundle(cmd *cobra.Command) *bundle.Bundle {
 
 // targetCompletion executes to autocomplete the argument to the target flag.
 func targetCompletion(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-	ctx := cmd.Context()
+	ctx := logdiag.InitContext(cmd.Context())
 	b := bundle.MustLoad(ctx)
 	if b == nil || logdiag.HasError(ctx) {
 		return nil, cobra.ShellCompDirectiveError

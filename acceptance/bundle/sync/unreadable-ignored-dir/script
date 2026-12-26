@@ -1,0 +1,28 @@
+# A gitignored directory the user cannot read, e.g. a database volume created by a container.
+git-repo-init
+mkdir pgdata
+touch pgdata/PG_VERSION
+chmod 000 pgdata
+echo "pgdata/" > .gitignore
+
+cleanup() {
+  chmod 755 pgdata
+  rm -rf pgdata .git
+}
+trap cleanup EXIT
+
+# Plain sync has no include patterns and only walks what git does not ignore.
+trace $CLI sync --dry-run . /Workspace/Users/$CURRENT_USER_NAME/plain-sync 2>&1 | sort
+
+# Bundles always add an include pattern for their internal directory.
+trace $CLI bundle validate
+trace $CLI bundle sync --dry-run --output text | sort
+trace $CLI bundle deploy
+
+# An include that can select files in pgdata must read it. Validate runs its checks in
+# parallel, so their errors come in any order.
+trace musterr $CLI bundle validate -t broad 2>&1 | sort
+
+# An unreadable directory that git does not ignore cannot be synced, so it must fail.
+rm .gitignore
+trace musterr $CLI bundle sync --dry-run --output text

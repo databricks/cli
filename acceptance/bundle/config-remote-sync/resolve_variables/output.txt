@@ -1,13 +1,14 @@
 Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
   at resources.pipelines.my_pipeline.development
-  in databricks.yml:34:20
+  in databricks.yml:40:20
 
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created jobs.my_job
+Created jobs.upstream
 Created pipelines.my_pipeline
 Files: 2 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Modify pipeline environment dependencies
 
@@ -16,7 +17,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === Detect and save changes
 Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
   at resources.pipelines.my_pipeline.development
-  in databricks.yml:34:20
+  in databricks.yml:40:20
 
 Sync is incomplete: some remote changes were skipped.
 Left some changes to resources.jobs.my_job unapplied, listed below with their reasons.
@@ -32,7 +33,10 @@ Resource: resources.jobs.my_job
   parameters[name='env'].default: replace
   parameters[name='file_sourced']: add
   parameters[name='region']: add
+  parameters[name='retention_path'].default: replace
   parameters[name='some_schema']: add
+  parameters[name='tiered'].default: replace
+  parameters[name='upstream'].default: replace
   tags['deployment']: add
   tags['dev']: skip (the field is not written in the configuration)
   tasks[task_key='main'].notebook_task.base_parameters['source_path']: replace
@@ -50,7 +54,7 @@ Resource: resources.pipelines.my_pipeline
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -45,14 +45,14 @@
+@@ -51,7 +51,7 @@
          dependencies:
            - ${var.my_env_dep}
 -          - --editable ${workspace.file_path}
@@ -59,7 +63,8 @@ Resource: resources.pipelines.my_pipeline
 -
 +          - another-pkg==2.0
    jobs:
-     my_job:
+     upstream:
+@@ -60,7 +60,7 @@
        parameters:
          - name: catalog
 +          default: staging_catalog
@@ -69,9 +74,18 @@ Resource: resources.pipelines.my_pipeline
 -          default: ${var.target_env}
          - name: file_val
            default: ${var.file_override_var}
-@@ -66,4 +66,16 @@
-         - name: curated
-           default: ${var.curated_schema}
+@@ -76,10 +76,22 @@
+         # Compound interpolation with a number variable.
+         - name: retention_path
+-          default: /data/${var.my_catalog}/${var.retention_days}d
++          default: /data/main/30d/v2
+         - name: tiered
+-          default: ${var.my_catalog}-${var.tier}
++          default: ${var.my_catalog}-${var.tier}-v2
+         # Compound resource reference to a resource no field references alone.
+         - name: upstream
+-          default: job=${resources.jobs.upstream.id}
++          default: upstream_job=[UPSTREAM_ID]
 +        - default: ${var.my_catalog}
 +          name: data_catalog
 +        - default: ${var.target_env}
@@ -86,14 +100,14 @@ Resource: resources.pipelines.my_pipeline
 +          name: some_schema
        tasks:
          - task_key: main
-@@ -72,5 +84,5 @@
+@@ -88,5 +100,5 @@
              base_parameters:
                # Compound interpolation: mixes ${var.X} and ${bundle.X} refs.
 -              source_path: /mnt/${var.my_catalog}/${bundle.target}/raw/landing
 +              source_path: /mnt/${var.my_catalog}/${bundle.target}/raw/landing_v2
          # Resource reference: ${resources.pipelines.my_pipeline.id} resolves to
          # the deployed pipeline's ID. Used to test that resource refs are
-@@ -79,5 +91,13 @@
+@@ -95,5 +107,13 @@
            pipeline_task:
              pipeline_id: ${resources.pipelines.my_pipeline.id}
 -            full_refresh: false
@@ -108,7 +122,7 @@ Resource: resources.pipelines.my_pipeline
 +          task_key: secondary
        # Job environments use ${var.my_env_dep} via a pure variable reference.
        # The script adds a separate environments entry and modifies the existing
-@@ -89,4 +109,12 @@
+@@ -105,4 +125,12 @@
              dependencies:
                - ${var.my_env_dep}
 +              - nonexistent-other-pkg==2.0
@@ -124,19 +138,19 @@ Resource: resources.pipelines.my_pipeline
 
 === Telemetry
 
->>> cat [OUTPUT_DIR]/out.requests.txt
+>>> print_requests.py //telemetry-ext | jq '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | del(.engine) | .state_resource_ids.resource_job_ids |= length'
 {
   "save": true,
-  "changes_total": 17,
+  "changes_total": 20,
   "add_count": 10,
-  "replace_count": 6,
+  "replace_count": 9,
   "remove_count": 1,
   "resource_changes": [
     {
       "resource_type": "jobs",
-      "changes_count": 16,
+      "changes_count": 19,
       "add_count": 10,
-      "replace_count": 5,
+      "replace_count": 8,
       "remove_count": 1
     },
     {
@@ -155,9 +169,7 @@ Resource: resources.pipelines.my_pipeline
   "state_source": "local",
   "states_available_count": 2,
   "state_resource_ids": {
-    "resource_job_ids": [
-      "[MY_JOB_ID]"
-    ],
+    "resource_job_ids": 2,
     "resource_pipeline_ids": [
       "[MY_PIPELINE_ID]"
     ]
@@ -168,10 +180,11 @@ Resource: resources.pipelines.my_pipeline
 >>> [CLI] bundle destroy --auto-approve
 Warning: The "development" property of pipelines is deprecated. Use "mode: development" in your databricks.yml instead. See https://docs.databricks.com/dev-tools/bundles/deployment-modes.
   at resources.pipelines.my_pipeline.development
-  in databricks.yml:34:20
+  in databricks.yml:40:20
 
 The following resources will be deleted:
   delete resources.jobs.my_job
+  delete resources.jobs.upstream
   delete resources.pipelines.my_pipeline
 
 This action will result in the deletion of the following Lakeflow Spark Declarative Pipelines along with the
@@ -180,4 +193,4 @@ Streaming Tables (STs) and Materialized Views (MVs) managed by them. Set 'cascad
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Destroy: 2 deleted
+Destroy: 3 deleted

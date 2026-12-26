@@ -1,0 +1,7 @@
+{
+  "creds": {
+    "spark_version": "15.4.x-scala2.12",
+    "num_workers": "my-python-secret-value",
+    "spark_env_vars": {"TOKEN": "my-python-secret-value"}
+  }
+}

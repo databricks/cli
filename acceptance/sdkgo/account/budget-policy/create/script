@@ -1,0 +1,8 @@
+trace $CLI account budget-policy create --request-id request-1 --json '{"policy": {"policy_name": "team-a", "binding_workspace_ids": [1234, 5678], "custom_tags": [{"key": "team", "value": "a"}]}}'
+
+# The stub answers every POST with the same body, so this call is here for its request.
+# Without --request-id, the classic SDK sends a request ID it generates.
+trace $CLI account budget-policy create --json '{"policy": {"policy_name": "team-b"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

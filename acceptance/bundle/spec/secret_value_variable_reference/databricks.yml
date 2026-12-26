@@ -1,0 +1,27 @@
+bundle:
+  name: test-bundle
+
+variables:
+  with_default:
+    default: plain-secret-value
+
+resources:
+  secrets:
+    my_secret:
+      catalog_name: main
+      schema_name: default
+      name: my_secret
+      value: ${variables.with_default}
+
+targets:
+  variables_reference: {}
+  pure_var_reference:
+    resources:
+      secrets:
+        my_secret:
+          value: ${var.with_default}
+  dotted_value_reference:
+    resources:
+      secrets:
+        my_secret:
+          value: ${variables.with_default.value}

@@ -15,8 +15,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "path": "/api/2.0/apps",
   "body": {
     "description": "",
-    "name": "foo",
-    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default/files/foo"
+    "name": "foo"
   }
 }
 {
@@ -32,8 +31,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "path": "/api/2.0/apps",
   "body": {
     "description": "",
-    "name": "bar",
-    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default/files/bar"
+    "name": "bar"
   }
 }
 {
@@ -47,12 +45,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === lifecycle.started of bar is a reference, and the state records the digest of its source
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.apps.bar"].state.source_code_digest'
 "sha256:[HASH]"
 
 === Only a source file of bar changed: bar is planned as changed
 
->>> update_file.py bar/app.py version one version two
+>>> update_file.py bar/app.py "version one" "version two"
 
 >>> [CLI] bundle plan -q
 update apps.bar

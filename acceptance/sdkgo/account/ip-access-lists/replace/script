@@ -1,0 +1,17 @@
+title "replace with positional arguments"
+trace $CLI account ip-access-lists replace list-1 office ALLOW true
+
+title "replace with --json"
+trace $CLI account ip-access-lists replace list-1 --json '{"label": "office", "list_type": "BLOCK", "enabled": false, "ip_addresses": ["192.0.2.0/24", "198.51.100.7"]}'
+
+title "--json names another list_id than the argument"
+trace $CLI account ip-access-lists replace list-1 --json '{"list_id": "list-2", "label": "office", "list_type": "ALLOW", "enabled": true}'
+
+title "an unknown field in --json warns"
+trace $CLI account ip-access-lists replace list-1 --json '{"label": "office", "list_type": "ALLOW", "enabled": true, "not_a_field": true}'
+
+title "a missing list"
+trace musterr $CLI account ip-access-lists replace missing office ALLOW true
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

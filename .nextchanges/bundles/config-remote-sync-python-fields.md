@@ -1,1 +1,0 @@
-* `bundle config-remote-sync` skips a remote change to a value that Python code defines or a Python mutator changes, with a reason, instead of failing or writing an edit that does not take effect; the other changes are saved. ([#8793](https://github.com/databricks/cli/pull/8793))

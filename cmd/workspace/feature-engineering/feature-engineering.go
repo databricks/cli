@@ -2561,17 +2561,32 @@ func newUpdateMaterializationSet() *cobra.Command {
   Arguments:
     MATERIALIZATION_SET_ID: Server-assigned unique identifier for the materialization set.
     UPDATE_MASK: The fields to update, relative to the materialization set. Supported
-      values are materialized_features and *.
+      values are materialized_features, *, and the pause-only paths
+      materialized_features.*.cron_schedule_trigger.paused and
+      materialized_features.*.table_trigger.paused.
 
       The materialized_features mask updates retained members and deletes
       omitted materialized features. The * mask selects all fields of the set
       and follows the same membership rules. Adding members is not supported.
 
-      To change pause settings without changing membership, include every member
-      of the set. An omitted paused is reset to false.
+      Broad masks support changing pause and notifications together. Include
+      every member to preserve membership. An omitted paused is reset to
+      false.
 
-      Fields outside the mask are unchanged. Trigger types and settings other
-      than paused must remain unchanged.`
+      Pause-only paths may be combined with each other, but cannot be mixed with
+      materialized_features or *, whose omitted-member semantics differ.
+      Each supplied member identifies an existing member by feature name, online
+      store name (for online destinations), and streaming mode. Supply its
+      matching cron or table trigger with paused; other settings need not be
+      supplied and are ignored. The wildcard addresses supplied members, not
+      array positions. Omitted members are unchanged, never deleted. Adding
+      members or changing trigger types is not supported. A selected, omitted
+      paused means false. Eligible automatic batch members must have a
+      uniform pause value. Streaming and sawtooth members are unchanged by pause
+      updates.
+
+      Fields outside the mask are unchanged. With broad masks, trigger types and
+      settings other than paused must remain unchanged in the request.`
 
 	// This command is being previewed; hide from help output.
 	cmd.Hidden = true

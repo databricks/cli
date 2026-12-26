@@ -1,0 +1,8 @@
+# A Google Cloud account's key has gcp_key_info and no aws_key_info.
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/customer-managed-keys"
+Response.Body = '''
+[
+  {"customer_managed_key_id": "key-1", "account_id": "abc-123", "creation_time": 1600000000000, "use_cases": ["MANAGED_SERVICES"], "gcp_key_info": {"kms_key_id": "projects/p/locations/us-east4/keyRings/r/cryptoKeys/k"}}
+]
+'''

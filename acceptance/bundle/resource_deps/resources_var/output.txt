@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -t dev -o json
+>>> [CLI] bundle validate -t dev -o json | jq .resources
 {
   "pipelines": {
     "mypipeline": {
@@ -34,7 +34,9 @@
   }
 }
 
->>> jq -s .[] | select(.path=="/api/2.0/pipelines") | .body.name [OUTPUT_DIR]/out.requests.txt
+>>> [CLI] bundle deploy -t dev &> out.deploy.txt
+
+>>> jq -s '.[] | select(.path=="/api/2.0/pipelines") | .body.name' "[OUTPUT_DIR]/out.requests.txt"
 "[dev [USERNAME]] pipeline for mycatalog.myschema.myname"
 
 >>> print_telemetry_bool_values

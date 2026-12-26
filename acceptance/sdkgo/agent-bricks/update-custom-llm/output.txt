@@ -1,0 +1,79 @@
+
+>>> [CLI] agent-bricks update-custom-llm [UUID] --json '{"custom_llm": {"name": "ignored", "instructions": "Answer in one sentence.", "guidelines": ["Cite the docs."]}, "update_mask": "instructions,guidelines"}'
+{
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "guidelines": [
+    "Cite the docs."
+  ],
+  "id": "[UUID]",
+  "instructions": "Answer in one sentence.",
+  "name": "setup",
+  "optimization_state": "CREATED"
+}
+
+=== An update without update_mask
+
+>>> musterr [CLI] agent-bricks update-custom-llm [UUID] --json '{"custom_llm": {"instructions": "Answer in one word."}}'
+Error: update_mask is required
+
+=== update_mask that names a field twice
+
+>>> [CLI] agent-bricks update-custom-llm [UUID] --json '{"custom_llm": {"instructions": "Answer in two sentences."}, "update_mask": "instructions,instructions"}'
+{
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "guidelines": [
+    "Cite the docs."
+  ],
+  "id": "[UUID]",
+  "instructions": "Answer in two sentences.",
+  "name": "setup",
+  "optimization_state": "CREATED"
+}
+
+=== update_mask that replaces every field
+
+>>> [CLI] agent-bricks update-custom-llm [UUID] --json '{"custom_llm": {"name": "setup", "instructions": "Answer briefly.", "guidelines": ["Cite the docs."]}, "update_mask": "*"}'
+{
+  "agent_artifact_path": "",
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "guidelines": [
+    "Cite the docs."
+  ],
+  "id": "[UUID]",
+  "instructions": "Answer briefly.",
+  "name": "setup",
+  "optimization_state": "CREATED"
+}
+
+=== update_mask with * and a field
+
+=== update_mask with a field that doesn't exist
+
+>>> musterr [CLI] agent-bricks update-custom-llm [UUID] --json '{"custom_llm": {"instructions": "Answer briefly."}, "update_mask": "instructions,nope"}' &> out.unknown-mask-field.[SDK].txt
+
+=== update_mask with an empty path
+
+=== An update without custom_llm
+
+>>> [CLI] agent-bricks update-custom-llm [UUID] --json '{"update_mask": "guidelines"}'
+{
+  "agent_artifact_path": "",
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "id": "[UUID]",
+  "instructions": "Answer briefly.",
+  "name": "setup",
+  "optimization_state": "CREATED"
+}
+
+=== update-custom-llm takes its input only from --json
+
+>>> musterr [CLI] agent-bricks update-custom-llm [UUID]
+Error: please provide command input in JSON format by specifying the --json flag
+
+=== Recorded requests
+
+>>> print_requests.py --get //custom-llms &> out.requests.[SDK].txt

@@ -1,0 +1,68 @@
+
+=== with --no-wait, the command starts the operation and gets it once
+
+>>> [CLI] feature-engineering purge-feature-entities --delete-rows --no-wait --json '{"entities_table": "main.myschema.entities", "features": ["main.myschema.feat"]}'
+{
+  "done": true,
+  "name": "operations/op-1",
+  "response": {
+    "state": "SUCCEEDED",
+    "results": [
+      {
+        "feature": "main.myschema.feat",
+        "offline_state": "SUCCEEDED",
+        "online_state": "NOT_APPLICABLE"
+      }
+    ]
+  }
+}
+
+=== without --no-wait, the command waits for the operation and prints what it returns
+
+>>> [CLI] feature-engineering purge-feature-entities --delete-rows --json '{"entities_table": "main.myschema.entities", "features": ["main.myschema.feat"]}'
+{
+  "results": [
+    {
+      "feature": "main.myschema.feat",
+      "offline_state": "SUCCEEDED",
+      "online_state": "NOT_APPLICABLE"
+    }
+  ],
+  "state": "SUCCEEDED"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/features:purgeFeatureEntities",
+  "body": {
+    "delete_rows": true,
+    "entities_table": "main.myschema.entities",
+    "features": [
+      "main.myschema.feat"
+    ],
+    "request_id": "[UUID][0]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/operations/op-1"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/features:purgeFeatureEntities",
+  "body": {
+    "delete_rows": true,
+    "entities_table": "main.myschema.entities",
+    "features": [
+      "main.myschema.feat"
+    ],
+    "request_id": "[UUID][1]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/operations/op-1"
+}

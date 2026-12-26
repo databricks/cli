@@ -1,0 +1,2 @@
+# Pins that sync.include entries in an included file are joined to that file's folder: *.py becomes resources/*.py and "sub/" loses its trailing slash, with no warning for those two shapes.
+trace $CLI bundle validate -o json | jq '.sync.include'

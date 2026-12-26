@@ -1,0 +1,121 @@
+
+=== get the pool without access (json): an error
+
+>>> musterr [CLI] air pools get pool-1xh100-beta -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "PERMISSION_DENIED",
+    "kind": "PERMANENT",
+    "message": "you do not have access to GPU Pool \"pool-1xh100-beta\"",
+    "retryable": false
+  }
+}
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-beta/workloads"}
+
+=== get with no pool id (text): the pool is shown with a note
+
+>>> [CLI] air pools get
+POOL               TYPE        RESERVED  USED  IDLE  QUEUED
+pool-8xh100-alpha  GPU_8xH100  8         8     0     1
+
+RUN   KIND  OWNER            PRIORITY  GPUS  STATE    STARTED  MLFLOW
+8841  job   bob@team.test    NORMAL    8     RUNNING  -        -
+8850  job   alice@team.test  NORMAL    8     PENDING  -        -
+
+POOL              TYPE        RESERVED  USED  IDLE  QUEUED
+pool-1xh100-beta  GPU_1xH100  8         2     6     -
+
+Workloads could not be read: permission denied.
+
+POOL              TYPE       RESERVED  USED  IDLE  QUEUED
+pool-1xa10-gamma  GPU_1xA10  4         1     3     -
+
+Workloads are not available for this GPU Pool yet.
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-beta/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-beta"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xa10-gamma/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xa10-gamma"}
+
+=== get with no pool id (json)
+
+>>> [CLI] air pools get -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "pools": [
+      {
+        "pool_id": "pool-8xh100-alpha",
+        "accelerator_type": "GPU_8xH100",
+        "reserved_accelerators": 8,
+        "used_accelerators": 8,
+        "idle_accelerators": 0,
+        "total_workloads": 2,
+        "queued_workloads": 1,
+        "more_not_shown": false,
+        "workloads": [
+          {
+            "state": "RUNNING",
+            "priority": "NORMAL",
+            "accelerators": 8,
+            "owner": "bob@team.test",
+            "job_run_id": "8841",
+            "task_run_id": "9841",
+            "submit_time": null
+          },
+          {
+            "state": "PENDING",
+            "priority": "NORMAL",
+            "accelerators": 8,
+            "owner": "alice@team.test",
+            "job_run_id": "8850",
+            "task_run_id": "9850",
+            "submit_time": null
+          }
+        ]
+      },
+      {
+        "pool_id": "pool-1xh100-beta",
+        "accelerator_type": "GPU_1xH100",
+        "reserved_accelerators": 8,
+        "used_accelerators": 2,
+        "idle_accelerators": 6,
+        "total_workloads": null,
+        "queued_workloads": null,
+        "more_not_shown": false,
+        "workloads_error_code": "PERMISSION_DENIED",
+        "workloads_error": "Workloads could not be read: permission denied.",
+        "workloads": []
+      },
+      {
+        "pool_id": "pool-1xa10-gamma",
+        "accelerator_type": "GPU_1xA10",
+        "reserved_accelerators": 4,
+        "used_accelerators": 1,
+        "idle_accelerators": 3,
+        "total_workloads": null,
+        "queued_workloads": null,
+        "more_not_shown": false,
+        "workloads": null
+      }
+    ]
+  }
+}
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-beta/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xh100-beta"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xa10-gamma/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-1xa10-gamma"}

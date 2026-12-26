@@ -1,0 +1,10 @@
+$CLI provider-providers create --json '{"provider": {"name": "acme", "description": "Weather data", "business_contact_email": "business@acme.test", "privacy_policy_link": "https://acme.test/privacy", "term_of_service_link": "https://acme.test/terms"}}' > LOG.acme
+$CLI provider-providers create --json '{"provider": {"name": "globex", "business_contact_email": "business@globex.test", "privacy_policy_link": "https://globex.test/privacy", "term_of_service_link": "https://globex.test/terms"}}' > LOG.globex
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-providers list
+# One provider per page, so the second request carries the page token.
+trace $CLI provider-providers list --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-provider

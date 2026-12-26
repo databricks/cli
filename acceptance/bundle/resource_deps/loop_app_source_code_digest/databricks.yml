@@ -1,0 +1,14 @@
+bundle:
+  name: test-bundle
+
+resources:
+  apps:
+    myapp:
+      name: my-app
+      source_code_path: ./src
+      # source_code_digest is internal: its value here is ignored with a warning (plan and
+      # deploy then set the digest of the files), so this reference to the app's own id never
+      # reaches the plan and is not a cycle.
+      source_code_digest: ${resources.apps.myapp.id}
+      lifecycle:
+        started: true

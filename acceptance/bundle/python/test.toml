@@ -1,3 +1,4 @@
+Fixtures.wheel = true
 Ignore = [
   "requirements-latest.txt",
 ]

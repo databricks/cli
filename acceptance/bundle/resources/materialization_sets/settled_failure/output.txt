@@ -14,7 +14,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === member left behind from the operation's metadata.
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 update
@@ -24,10 +24,11 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-settle
 Error: cannot update resources.materialization_sets.set1: updating id=[UUID][0]: materialization set [UUID][0]: operation failed: [INTERNAL_ERROR] Changed 0 of 2 materialized features in materialization set '[UUID][0]'. The operation's progress lists which update succeeded, which failed and why.; members left unchanged: [UUID][1] (INTERNAL_ERROR): Failed to delete materialized feature '[UUID][1]'. If the issue persists, please retry or contact support.; [UUID][2] (INTERNAL_ERROR): Failed to delete materialized feature '[UUID][2]'. If the issue persists, please retry or contact support.
 
 Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 failed
 
 === Nothing was written, so the removal is still pending
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> set_action
 update
@@ -36,13 +37,10 @@ update
 
 === keeps the set, and the features that depend on it, in state.
 
->>> musterr [CLI] bundle destroy --auto-approve
-The following resources will be deleted:
-  delete resources.features.failfeat
-  delete resources.features.okfeat
-  delete resources.materialization_sets.set1
-
+>>> musterr [CLI] bundle destroy --auto-approve 2>&1 | sort_blocks.py
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-matset-settled-[UNIQUE_NAME]/default
+
+Destroy: 0 deleted, 3 failed
 
 Error: cannot delete resources.features.failfeat: dependency failed: resources.materialization_sets.set1
 
@@ -50,13 +48,18 @@ Error: cannot delete resources.features.okfeat: dependency failed: resources.mat
 
 Error: cannot delete resources.materialization_sets.set1: deleting id=[UUID][0]: materialization set [UUID][0]: operation failed: [INTERNAL_ERROR] Deleted 0 of 2 materialized features in materialization set '[UUID][0]'. The operation's progress lists which deletion succeeded, which failed and why.; members left unchanged: [UUID][1] (INTERNAL_ERROR): Failed to delete materialized feature '[UUID][1]'. If the issue persists, please retry or contact support.; [UUID][2] (INTERNAL_ERROR): Failed to delete materialized feature '[UUID][2]'. If the issue persists, please retry or contact support.
 
+The following resources will be deleted:
+  delete resources.features.failfeat
+  delete resources.features.okfeat
+  delete resources.materialization_sets.set1
+
 This action will result in the deletion of the following Feature Views.
 Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the FeatureSpec stale:
   delete resources.features.failfeat
   delete resources.features.okfeat
 
 
->>> print_state.py
+>>> print_state.py | gron.py | grep __id__
 json.state.resources.features.failfeat.__id__ = "main.myschema.teardown_fails_[UNIQUE_NAME]";
 json.state.resources.features.okfeat.__id__ = "main.myschema.ok_[UNIQUE_NAME]";
 json.state.resources.materialization_sets.set1.__id__ = "[UUID][0]";

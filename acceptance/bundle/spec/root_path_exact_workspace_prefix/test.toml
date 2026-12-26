@@ -1,0 +1,1 @@
+Badness = "An exact /Workspace root_path is prefixed a second time, silently, to /Workspace/Workspace. Expected /Workspace to be kept as is, since it is already under the workspace prefix."

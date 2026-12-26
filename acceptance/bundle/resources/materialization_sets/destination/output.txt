@@ -12,7 +12,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === OverrideChangeDesc
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> destination_changes
 {
@@ -41,13 +41,13 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === persisted value and still recreates
 
->>> update_file.py databricks.yml             catalog_name: main
+>>> update_file.py databricks.yml '            catalog_name: main
             schema_name: myschema
-            table_name_prefix: destfeat_on             catalog_name: other
+            table_name_prefix: destfeat_on' '            catalog_name: other
             schema_name: myschema
-            table_name_prefix: destfeat_on
+            table_name_prefix: destfeat_on'
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> destination_changes
 {
@@ -72,13 +72,13 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> update_file.py databricks.yml             catalog_name: other             catalog_name: main
+>>> update_file.py databricks.yml '            catalog_name: other' '            catalog_name: main'
 
 === The offline block is input-only whole, and repointing it recreates the same way
 
->>> update_file.py databricks.yml table_name_prefix: destfeat_off table_name_prefix: destfeat_moved
+>>> update_file.py databricks.yml 'table_name_prefix: destfeat_off' 'table_name_prefix: destfeat_moved'
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
 >>> destination_changes
 {

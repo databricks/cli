@@ -97,7 +97,7 @@ func gpuTimeQuip(hours float64) string {
 		return fmt.Sprintf("That's %.1f years of GPU time, packed into one.", hours/hoursPerYear)
 	}
 	days := int64(math.Round(hours / 24))
-	return fmt.Sprintf("That's %s %s of nonstop GPU time. Your GPUs say hi.", formatCount(days), plural(days, "day", "days"))
+	return fmt.Sprintf("That's %s %s of nonstop GPU time. Your GPUs say hi.", formatCount(days), airio.Plural(days, "day", "days"))
 }
 
 // favoriteGPUQuip puts the favorite GPU in the context of every type tried.
@@ -113,7 +113,7 @@ func runsQuip(m *busiestMonth) string {
 	if m == nil {
 		return "Every one of them a step closer to the model you wanted."
 	}
-	return fmt.Sprintf("Busiest month: %s, with %s %s. You are building something huge!", time.Month(m.Month), formatCount(m.Runs), plural(m.Runs, "run", "runs"))
+	return fmt.Sprintf("Busiest month: %s, with %s %s. You are building something huge!", time.Month(m.Month), formatCount(m.Runs), airio.Plural(m.Runs, "run", "runs"))
 }
 
 // longestRunLabel names the run and, when known, its hardware.

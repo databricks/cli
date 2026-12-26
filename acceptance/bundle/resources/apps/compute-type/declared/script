@@ -1,0 +1,31 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Deploy an app with compute_type: PROVISIONED"
+trace $CLI bundle deploy
+trace print_requests.py //apps
+$CLI apps get $UNIQUE_NAME -o json | app_fields
+
+# The update API does not take compute_type: the field can only be set on create.
+title "Update compute_type through the API"
+trace musterr env MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/apps/$UNIQUE_NAME/update --json "{\"app\": {\"name\": \"$UNIQUE_NAME\", \"compute_type\": \"LIQUID\"}, \"update_mask\": \"compute_type\"}"
+
+title "Plan again with no change"
+trace $CLI bundle plan
+
+# Undefined: whether a new compute_type should recreate an app on a workspace that does not
+# report the compute type. The recreated app would run on the same compute.
+title "Change compute_type to LIQUID"
+trace update_file.py databricks.yml PROVISIONED LIQUID
+trace $CLI bundle plan
+
+# With the field gone from the config, config and remote agree again.
+title "Remove compute_type"
+grep -v REMOVE_COMPUTE_TYPE databricks.yml > databricks.yml.new
+mv databricks.yml.new databricks.yml
+trace $CLI bundle plan

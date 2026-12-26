@@ -1,0 +1,11 @@
+create_run
+URI=$(jq -er .run.info.artifact_uri LOG.run)
+$CLI fs mkdir "$URI/data/models"
+$CLI fs cp input.txt "$URI/data/input.txt" > LOG.copy
+rm -f "$OUT_REQUESTS"
+
+trace $CLI experiments list-artifacts --run-id "$RUN" --path data
+trace musterr $CLI experiments list-artifacts --run-id missing
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow

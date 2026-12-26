@@ -1,0 +1,11 @@
+
+>>> [CLI] account metastore-assignments delete 1234 metastore-1
+{}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/abc-123/workspaces/1234/metastores/metastore-1"
+}

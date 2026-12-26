@@ -1,4 +1,6 @@
+import codegen.main as main
 import codegen.packages as packages
+import pytest
 from codegen.generated_dataclass import (
     GeneratedDataclass,
     GeneratedField,
@@ -88,6 +90,37 @@ def test_generate_dataclass_keep_when_empty():
 
     assert generated.keep_when_empty
     assert "    _keep_when_empty: ClassVar[bool] = True\n" in get_code(generated)
+
+
+def test_generate_dataclass_keep_empty_list():
+    generated = generate_dataclass(
+        namespace="apps",
+        schema_name="resources.App",
+        schema=Schema(
+            type=SchemaType.OBJECT,
+            properties={
+                "user_api_scopes": Property(ref="#/$defs/slice/string"),
+                "other": Property(ref="#/$defs/slice/string"),
+            },
+        ),
+    )
+
+    code = get_code(generated)
+    assert (
+        "user_api_scopes: VariableOrList[str] = field(default_factory=UnsetList)"
+        in code
+    )
+    assert "other: VariableOrList[str] = field(default_factory=list)" in code
+
+
+def test_main_rejects_invalid_keep_empty_list(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        main.generated_dataclass, "KEEP_EMPTY_LIST", {"resources.App.missing"}
+    )
+    with pytest.raises(
+        ValueError, match="Cannot keep unknown or non-list fields empty"
+    ):
+        main.main(str(tmp_path))
 
 
 def test_get_class_name_string():

@@ -221,13 +221,29 @@
     },
     {
       "id": "leading-digit-ascii",
+      "comment": "Only segments after the first may start with a digit",
       "input": "${0helloworld.world-world}",
+      "match": false
+    },
+    {
+      "id": "leading-digit-first-segment-in-text",
+      "comment": "Literal text that is not a bundle reference stays a literal",
+      "input": "x ${2fa.token} ${1h} y",
+      "match": false
+    },
+    {
+      "id": "leading-digit-shell-default",
+      "comment": "Shell default-value expansion stays a literal",
+      "input": "echo \"${1-default}\"",
       "match": false
     },
     {
       "id": "leading-digit-second-segment",
       "input": "${helloworld.9world-world}",
-      "match": false
+      "match": true,
+      "references": ["helloworld.9world-world"],
+      "pure": true,
+      "path": "helloworld.9world-world"
     },
     {
       "id": "leading-digit-unicode",
@@ -237,6 +253,96 @@
     {
       "id": "leading-digit-cjk",
       "input": "${变量.9世界}",
+      "match": true,
+      "references": ["变量.9世界"],
+      "pure": true,
+      "path": "变量.9世界"
+    },
+    {
+      "id": "resource-key-leading-digits",
+      "input": "${resources.jobs.00_clear_silver_and_gold.id}",
+      "match": true,
+      "references": ["resources.jobs.00_clear_silver_and_gold.id"],
+      "pure": true,
+      "path": "resources.jobs.00_clear_silver_and_gold.id"
+    },
+    {
+      "id": "resource-key-digit-runs-before-letter",
+      "input": "${resources.jobs.2024-01-report.id}",
+      "match": true,
+      "references": ["resources.jobs.2024-01-report.id"],
+      "pure": true,
+      "path": "resources.jobs.2024-01-report.id"
+    },
+    {
+      "id": "resource-key-leading-underscore-and-digit",
+      "input": "${resources.jobs._0job.id}",
+      "match": true,
+      "references": ["resources.jobs._0job.id"],
+      "pure": true,
+      "path": "resources.jobs._0job.id"
+    },
+    {
+      "id": "all-digit-single-segment",
+      "comment": "The first segment must start with a letter, so shell-style ${1} stays a literal",
+      "input": "${1}",
+      "match": false
+    },
+    {
+      "id": "all-digit-first-segment",
+      "input": "${123.foo}",
+      "match": false
+    },
+    {
+      "id": "all-digit-last-segment",
+      "comment": "Segments after the first may be all digits",
+      "input": "${foo.1}",
+      "match": true,
+      "references": ["foo.1"],
+      "pure": true,
+      "path": "foo.1"
+    },
+    {
+      "id": "all-digit-resource-key",
+      "input": "${resources.jobs.123.id}",
+      "match": true,
+      "references": ["resources.jobs.123.id"],
+      "pure": true,
+      "path": "resources.jobs.123.id"
+    },
+    {
+      "id": "all-digit-with-separators",
+      "input": "${resources.jobs.2024_01.id}",
+      "match": true,
+      "references": ["resources.jobs.2024_01.id"],
+      "pure": true,
+      "path": "resources.jobs.2024_01.id"
+    },
+    {
+      "id": "all-digit-leading-underscore",
+      "input": "${resources.jobs._1.id}",
+      "match": true,
+      "references": ["resources.jobs._1.id"],
+      "pure": true,
+      "path": "resources.jobs._1.id"
+    },
+    {
+      "id": "all-digit-fullwidth",
+      "input": "${变量.９９}",
+      "match": true,
+      "references": ["变量.９９"],
+      "pure": true,
+      "path": "变量.９９"
+    },
+    {
+      "id": "leading-digit-trailing-underscore",
+      "comment": "A segment ends with a letter or a digit",
+      "input": "${resources.jobs.0job_.id}",
+      "match": false
+    },
+    {
+      "id": "all-digit-trailing-hyphen",
+      "input": "${resources.jobs.2024-.id}",
       "match": false
     },
     {
@@ -277,8 +383,52 @@
     },
     {
       "id": "fullwidth-digit",
+      "comment": "Unicode digits lead a segment the same way ASCII digits do",
       "input": "${变量.９世界}",
+      "match": true,
+      "references": ["变量.９世界"],
+      "pure": true,
+      "path": "变量.９世界"
+    },
+    {
+      "id": "non-decimal-number-after-digit",
+      "comment": "Superscript two is a number, the same as a digit",
+      "input": "${a.1²}",
+      "match": true,
+      "references": ["a.1²"],
+      "pure": true,
+      "path": "a.1²"
+    },
+    {
+      "id": "non-decimal-number-segment",
+      "input": "${a.²}",
+      "match": true,
+      "references": ["a.²"],
+      "pure": true,
+      "path": "a.²"
+    },
+    {
+      "id": "non-decimal-number-leads-segment",
+      "comment": "Non-decimal numbers lead a segment the same way digits do",
+      "input": "${a.²b}",
+      "match": true,
+      "references": ["a.²b"],
+      "pure": true,
+      "path": "a.²b"
+    },
+    {
+      "id": "non-decimal-number-leads-first-segment",
+      "comment": "The first segment must start with a letter, and superscript two is not one",
+      "input": "${²b.c}",
       "match": false
+    },
+    {
+      "id": "non-decimal-number-after-letter",
+      "input": "${a.b²}",
+      "match": true,
+      "references": ["a.b²"],
+      "pure": true,
+      "path": "a.b²"
     },
     {
       "id": "empty-string",

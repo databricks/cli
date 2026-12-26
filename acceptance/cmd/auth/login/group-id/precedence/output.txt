@@ -1,0 +1,77 @@
+
+=== An explicit profile reuses its group despite the environment
+
+>>> [CLI] auth login --profile saved-group
+Profile saved-group was successfully saved
+
+=== An explicit flag replaces the saved group and environment
+
+>>> [CLI] auth login --profile saved-group --group-id 84
+Profile saved-group was successfully saved
+
+=== An explicit user profile and a new profile ignore the ambient group
+
+>>> DATABRICKS_CONFIG_PROFILE=saved-group [CLI] auth login --profile saved-user
+Profile saved-user was successfully saved
+
+>>> [CLI] auth login --host "[DATABRICKS_URL]" --profile new-user
+Profile new-user was successfully saved
+
+=== A positional profile reuses its group
+
+>>> [CLI] auth login saved-group
+Profile saved-group was successfully saved
+
+=== Clearing wins over the saved group and environment
+
+>>> [CLI] auth login --profile saved-group --clear-group-id
+Profile saved-group was successfully saved
+
+>>> [CLI] auth token --profile saved-group -o text
+oauth-token
+
+>>> authorization_requests
+{"path":"/oidc/v1/authorize","q":{"assume_group":"42","scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":"84","scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":null,"scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":null,"scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":"84","scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+{"path":"/oidc/v1/authorize","q":{"assume_group":null,"scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+
+=== CLI grants keep their principals despite the environment
+
+>>> [CLI] auth login --profile saved-group --group-id 42
+Profile saved-group was successfully saved
+
+>>> [CLI] auth token --profile saved-group -o text
+oauth-assumed-group:42
+
+>>> [CLI] auth token --profile saved-user -o text
+oauth-token
+
+>>> authorization_requests
+{"path":"/oidc/v1/authorize","q":{"assume_group":"42","scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+
+>>> [CLI] current-user me --profile saved-group -o json | jq -c '{userName}'
+{"userName":"[USERNAME]"}
+
+>>> [CLI] current-user me --profile saved-user -o json | jq -c '{userName}'
+{"userName":"[USERNAME]"}
+
+>>> print_requests.py --get --oneline //preview/scim/v2/Me
+{"headers": {"Authorization": ["Bearer oauth-assumed-group:42"]}, "method": "GET", "path": "/api/2.0/preview/scim/v2/Me"}
+{"headers": {"Authorization": ["Bearer oauth-token"]}, "method": "GET", "path": "/api/2.0/preview/scim/v2/Me"}
+
+=== Refreshing the group grant does not use the ambient group
+
+>>> [CLI] auth token --profile saved-group --force-refresh -o text
+oauth-assumed-group:42
+
+>>> print_requests.py --summary //v1/token
+POST /oidc/v1/token
+
+>>> [CLI] current-user me --profile saved-group -o json | jq -c '{userName}'
+{"userName":"[USERNAME]"}
+
+>>> print_requests.py --get --oneline //preview/scim/v2/Me
+{"headers": {"Authorization": ["Bearer oauth-assumed-group:42"]}, "method": "GET", "path": "/api/2.0/preview/scim/v2/Me"}

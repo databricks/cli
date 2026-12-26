@@ -1,0 +1,328 @@
+
+=== A failed subscription leaves the new agent in state
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: created resources.zero_ops_agents.monitor, but configuring notifications failed: Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: PATCH [DATABRICKS_URL]/api/zero-ops/v1/agents/[MONITOR_ID]/notificationSubscription?update_mask=event_subscriptions
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+Exit code: 1
+
+>>> print_state.py | jq '.state | map_values({id: .__id__, notifications: .state.notifications})'
+{
+  "resources.zero_ops_agents.monitor": {
+    "id": "[MONITOR_ID]",
+    "notifications": null
+  }
+}
+
+>>> print_requests.py //zero-ops --summary
+POST /api/zero-ops/v1/agents zero_ops_agent_id=[MONITOR_ID]
+PATCH /api/zero-ops/v1/agents/[MONITOR_ID]/notificationSubscription update_mask=event_subscriptions
+
+=== Retry only the missing subscription
+
+>>> [CLI] bundle plan
+update zero_ops_agents.monitor
+  + notifications:
+      + [{event_type: "ZERO_OPS_NEW_INSIGHT", receivers: [{destination_id: "[UUID][0]"}, {destination_id: "22222222-2222-4222-8222-222222222…
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated zero_ops_agents.monitor
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //zero-ops
+{
+  "method": "PATCH",
+  "path": "/api/zero-ops/v1/agents/[MONITOR_ID]/notificationSubscription",
+  "q": {
+    "update_mask": "event_subscriptions"
+  },
+  "body": {
+    "event_subscriptions": [
+      {
+        "event_type": "ZERO_OPS_NEW_INSIGHT",
+        "receivers": [
+          {
+            "destination_id": "[UUID][0]"
+          },
+          {
+            "destination_id": "[UUID][1]"
+          }
+        ]
+      }
+    ],
+    "name": "agents/[MONITOR_ID]/notificationSubscription"
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== A subscription read failure does not mean the agent is missing
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.zero_ops_agents.monitor: reading id="[MONITOR_ID]": cannot read notifications: Fault injected by test.
+
+Error: planning failed
+
+
+=== Update the agent before changing its notification destination
+
+>>> update_file.py databricks.yml 'display_name: monitor' 'display_name: updated'
+
+>>> update_file.py databricks.yml [UUID][1] [UUID][2]
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: cannot update resources.zero_ops_agents.monitor: updating id=[MONITOR_ID]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: PATCH [DATABRICKS_URL]/api/zero-ops/v1/agents/[MONITOR_ID]?update_mask=automatic_maintenance%2Ccustom_instructions_path%2Cdescription%2Cdisplay_name%2Cpause_status%2Cscope
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //zero-ops --summary
+PATCH /api/zero-ops/v1/agents/[MONITOR_ID] update_mask=automatic_maintenance,custom_instructions_path,description,display_name,pause_status,scope
+
+=== A subscription failure after updating the agent fails the deployment
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: updated resources.zero_ops_agents.monitor, but configuring notifications failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: PATCH [DATABRICKS_URL]/api/zero-ops/v1/agents/[MONITOR_ID]/notificationSubscription?update_mask=event_subscriptions
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //zero-ops --summary
+PATCH /api/zero-ops/v1/agents/[MONITOR_ID] update_mask=automatic_maintenance,custom_instructions_path,description,display_name,pause_status,scope
+PATCH /api/zero-ops/v1/agents/[MONITOR_ID]/notificationSubscription update_mask=event_subscriptions
+
+>>> print_state.py | jq '.state["resources.zero_ops_agents.monitor"].state | {display_name, destinations: [.notifications[].receivers[].destination_id]}'
+{
+  "display_name": "updated",
+  "destinations": [
+    "[UUID][0]",
+    "[UUID][1]"
+  ]
+}
+
+=== Apply the remaining change from a saved plan
+
+>>> [CLI] bundle deploy --plan plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated zero_ops_agents.monitor
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //zero-ops --summary
+PATCH /api/zero-ops/v1/agents/[MONITOR_ID]/notificationSubscription update_mask=event_subscriptions
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== A failed clear keeps the agent bound
+
+>>> musterr [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.zero_ops_agents.monitor
+
+This action will result in the deletion of the following ZeroOps agents.
+The agents and the insights they have produced are permanently lost:
+  delete resources.zero_ops_agents.monitor
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Error: cannot delete resources.zero_ops_agents.monitor: deleting id=[MONITOR_ID]: cannot clear notifications: Fault injected by test.
+
+Destroy: 0 deleted, 1 failed
+
+>>> print_requests.py //zero-ops --summary
+PATCH /api/zero-ops/v1/agents/[MONITOR_ID]/notificationSubscription update_mask=event_subscriptions
+
+>>> read_id.py monitor
+[MONITOR_ID]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Subscriptions follow an agent recreated with a new ID
+
+>>> update_file.py databricks.yml [MONITOR_ID] [MONITOR_ID_2]
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+
+This action will result in the deletion or recreation of the following ZeroOps agents.
+A deleted agent and the insights it has produced are permanently lost:
+  recreate resources.zero_ops_agents.monitor
+Recreated zero_ops_agents.monitor
+Files: 1 uploaded, 1 deleted
+Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
+
+>>> print_requests.py //zero-ops --summary
+PATCH /api/zero-ops/v1/agents/[MONITOR_ID]/notificationSubscription update_mask=event_subscriptions
+DELETE /api/zero-ops/v1/agents/[MONITOR_ID]
+POST /api/zero-ops/v1/agents zero_ops_agent_id=[MONITOR_ID_2]
+PATCH /api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription update_mask=event_subscriptions
+
+>>> musterr get_agent [MONITOR_ID]
+Error: ZeroOps configuration does not exist for the caller
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription" | notification_fields
+{
+  "event_subscriptions": [
+    {
+      "event_type": "ZERO_OPS_NEW_INSIGHT",
+      "receivers": [
+        {
+          "destination_id": "[UUID][0]"
+        },
+        {
+          "destination_id": "[UUID][2]"
+        }
+      ]
+    }
+  ]
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== A denied agent deletion leaves the agent in state
+
+>>> musterr [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.zero_ops_agents.monitor
+
+This action will result in the deletion of the following ZeroOps agents.
+The agents and the insights they have produced are permanently lost:
+  delete resources.zero_ops_agents.monitor
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Error: cannot delete resources.zero_ops_agents.monitor: deleting id=[MONITOR_ID_2]: cannot delete agent after clearing notifications: Fault injected by test.
+
+Destroy: 0 deleted, 1 failed
+
+>>> print_requests.py //zero-ops --summary
+PATCH /api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription update_mask=event_subscriptions
+DELETE /api/zero-ops/v1/agents/[MONITOR_ID_2]
+
+>>> read_id.py monitor
+[MONITOR_ID_2]
+
+>>> [CLI] bundle plan
+update zero_ops_agents.monitor
+  + notifications:
+      = [{event_type: "ZERO_OPS_NEW_INSIGHT", receivers: [{destination_id: "[UUID][0]"}, {destination_id: "33333333-3333-4333-8333-333333333…
+      @ not set
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+=== Redeploy to restore the cleared receivers
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated zero_ops_agents.monitor
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //zero-ops --summary
+PATCH /api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription update_mask=event_subscriptions
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Removing notifications clears the subscription
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated zero_ops_agents.monitor
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //zero-ops
+{
+  "method": "PATCH",
+  "path": "/api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription",
+  "q": {
+    "update_mask": "event_subscriptions"
+  },
+  "body": {
+    "name": "agents/[MONITOR_ID_2]/notificationSubscription"
+  }
+}
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription" | notification_fields
+{
+  "event_subscriptions": []
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== An empty list clears receivers added in the workspace
+
+>>> [CLI] bundle plan
+update zero_ops_agents.monitor
+  - notifications:
+      @ [{event_type: "ZERO_OPS_NEW_INSIGHT", receivers: [{destination_id: "[UUID][0]"}]}]
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> update_file.py databricks.yml '#CLEAR#notifications: []' 'notifications: []'
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated zero_ops_agents.monitor
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //zero-ops --summary
+PATCH /api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription update_mask=event_subscriptions
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription" | notification_fields
+{
+  "event_subscriptions": []
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Destroy the agent
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.zero_ops_agents.monitor
+
+This action will result in the deletion of the following ZeroOps agents.
+The agents and the insights they have produced are permanently lost:
+  delete resources.zero_ops_agents.monitor
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted
+
+>>> print_requests.py //zero-ops --summary
+PATCH /api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription update_mask=event_subscriptions
+DELETE /api/zero-ops/v1/agents/[MONITOR_ID_2]

@@ -7,7 +7,7 @@ workspace:
 artifacts:
   python_artifact:
     type: whl
-    build: uv build --wheel
+    build: uv build --wheel --no-build-isolation
     files:
       - source: dist/*.whl
     dynamic_version: true

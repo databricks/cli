@@ -1,0 +1,27 @@
+
+>>> [CLI] serving-endpoints build-logs scoring classifier
+{
+  "logs": "Built environment for main.ml.classifier version 2.\n"
+}
+
+>>> musterr [CLI] serving-endpoints build-logs scoring unknown-model
+Error: No served model unknown-model on endpoint scoring.
+
+>>> musterr [CLI] serving-endpoints build-logs missing classifier
+Error: Resource serving.ServingEndpointDetailed not found: missing
+
+=== Recorded requests
+
+>>> print_requests.py --get //serving-endpoints
+{
+  "method": "GET",
+  "path": "/api/2.0/serving-endpoints/scoring/served-models/classifier/build-logs"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/serving-endpoints/scoring/served-models/unknown-model/build-logs"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/serving-endpoints/missing/served-models/classifier/build-logs"
+}

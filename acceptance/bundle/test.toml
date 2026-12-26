@@ -1,7 +1,8 @@
 # Runs the whole bundle suite with deployment history recording on, so the deployment metadata
 # service (DMS) is exercised by every test rather than only the handful under bundle/dms. CI gives
 # the DMS=true variant its own cell ("directdms"), so the plain cell still runs each test once; a
-# local run covers both.
+# local run covers both. The plain variant records nothing: the harness maps an empty DMS to
+# DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false, so an enrolled workspace cannot turn recording on.
 EnvMatrix.DMS = ["", "true"]
 
 # The DMS run asserts the same golden files as the plain run.
@@ -13,8 +14,8 @@ Ignore = ["databricks.yml"]
 Env.UV_PYTHON = "3.10"
 
 # Recording history is best effort: with recording on, the CLI only warns when a call to the
-# service fails. The plain run makes only the enrollment check, and the goldens are shared, so such
-# a warning would fail the other run. Suppressed (moved to the test log) only when the cause is a
+# service fails. The plain run makes no DMS call, and the goldens are shared, so such a warning
+# would fail the other run. Suppressed (moved to the test log) only when the cause is a
 # dropped connection (HTTP/2 stream reset, unexpected EOF) or the history drain budget running
 # out ("context deadline exceeded" from OperationBuffer.Drain, which a slow service also hits).
 # An error the service returns is still compared, so a request it rejects still fails the test.

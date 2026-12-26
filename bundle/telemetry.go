@@ -26,9 +26,10 @@ import (
 // needs no tag, and must not be renamed once released, since that renames its bits.
 //
 // Not here: the has_<task_type> keys, which the bitmap already records as config
-// fields (resources.jobs.*.tasks[*].<type>_task), and the local.cache.* keys,
-// which describe the local user cache rather than the bundle. Both are written
-// to Metrics.BoolValues directly.
+// fields (resources.jobs.*.tasks[*].<type>_task), the local.cache.* keys,
+// which describe the local user cache rather than the bundle, and the
+// identity_me.* keys, which measure the identity API alongside the
+// current-user read. All are written to Metrics.BoolValues directly.
 type Telemetry struct {
 	PythonWheelWrapperIsSet     *bool   `metric:"python_wheel_wrapper_is_set"`
 	ArtifactDynamicVersionIsSet BoolSet `metric:"artifact_dynamic_version_is_set"`
@@ -168,6 +169,11 @@ type Telemetry struct {
 	// repeated in a mapping. It is a warning for now; this measures how many
 	// deploys an error would break.
 	YAMLDuplicateKeys bool
+
+	// Whether a reference embedded in a longer string resolved to a null value,
+	// which writes the text "<nil>" into the string. This measures how many
+	// deploys a change of that text would affect.
+	EmbeddedReferenceToNull bool
 }
 
 // BoolValues returns the flags that have a metric tag as deploy-event entries, in

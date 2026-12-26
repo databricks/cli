@@ -1,0 +1,11 @@
+setup_shared_tables
+rm -f "$OUT_REQUESTS"
+
+trace $CLI shares list-asset-global-distribution-statuses sales aws us-west-2 \
+  --page-size 1
+$CLI shares refresh-global-distribution shares/sales > LOG.refresh
+trace $CLI shares list-asset-global-distribution-statuses sales AWS US-WEST-2
+trace musterr $CLI shares list-asset-global-distribution-statuses sales aws us-east-1
+
+title "Recorded requests"
+trace print_requests.py --get //asset-global-distribution-statuses

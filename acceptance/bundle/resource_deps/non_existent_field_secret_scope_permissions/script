@@ -1,0 +1,5 @@
+trace musterr $CLI bundle validate
+trace musterr $CLI bundle plan
+
+# Deploy fails before uploading the bundle files.
+trace musterr $CLI bundle deploy

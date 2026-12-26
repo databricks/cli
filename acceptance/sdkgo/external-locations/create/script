@@ -1,0 +1,5 @@
+trace $CLI external-locations create myloc s3://bucket/path mycred --comment "setup" --read-only --skip-validation
+trace $CLI external-locations create --json '{"name": "fromjson", "url": "s3://bucket/other", "credential_name": "mycred", "fallback": true}'
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/external-locations

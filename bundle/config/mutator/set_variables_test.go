@@ -6,8 +6,10 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/variable"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
+	"github.com/databricks/cli/libs/env"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -140,6 +142,12 @@ func TestSetVariablesMutator(t *testing.T) {
 	assert.Equal(t, "default-a", b.Config.Variables["a"].Value)
 	assert.Equal(t, "env-var-b", b.Config.Variables["b"].Value)
 	assert.Equal(t, "assigned-val-c", b.Config.Variables["c"].Value)
+
+	// The origins outlive the mutator's conversions of the typed configuration.
+	assert.Equal(t, map[string]variable.Provenance{
+		"a": {Winner: variable.Origin{Kind: variable.OriginBundleDefault}},
+		"b": {Winner: variable.Origin{Kind: variable.OriginEnvironment}},
+	}, b.Config.VariableProvenance())
 }
 
 func TestSetComplexVariablesViaEnvVariablesIsNotAllowed(t *testing.T) {
@@ -158,4 +166,75 @@ func TestSetComplexVariablesViaEnvVariablesIsNotAllowed(t *testing.T) {
 
 	_, err = setVariable(t.Context(), v, &variable, "foo", dyn.NilValue)
 	assert.ErrorContains(t, err, "setting via environment variables (BUNDLE_VAR_foo) is not supported for complex variable foo")
+}
+
+func TestAssignVariableOrigin(t *testing.T) {
+	atDefault := []diag.Location{{File: "databricks.yml", Line: 10, Column: 14}}
+	atFile := []diag.Location{{File: "variable-overrides.json", Line: 2, Column: 28}}
+	targetDefault := &variable.Provenance{
+		Winner: variable.Origin{Kind: variable.OriginTargetOverride, File: "targets.yml", Line: 4, Column: 17},
+	}
+
+	tests := []struct {
+		name          string
+		variable      variable.Variable
+		env           string
+		fileDefault   dyn.Value
+		targetDefault *variable.Provenance
+		want          *variable.Provenance
+	}{
+		{
+			name:     "already assigned, such as with --var",
+			variable: variable.Variable{Default: "default", Value: "assigned"},
+			env:      "from-env",
+		},
+		{
+			name:          "environment wins over the overrides file and the target",
+			variable:      variable.Variable{Default: "default"},
+			env:           "from-env",
+			fileDefault:   dyn.NewValue("from-file", atFile),
+			targetDefault: targetDefault,
+			want:          &variable.Provenance{Winner: variable.Origin{Kind: variable.OriginEnvironment}},
+		},
+		{
+			name:     "lookup is recorded later, by ResolveLookupVariables",
+			variable: variable.Variable{Lookup: &variable.Lookup{Cluster: "some-cluster"}},
+		},
+		{
+			name:          "overrides file wins over the target",
+			variable:      variable.Variable{Default: "default"},
+			fileDefault:   dyn.NewValue("from-file", atFile),
+			targetDefault: targetDefault,
+			want: &variable.Provenance{
+				Winner: variable.Origin{Kind: variable.OriginOverridesFile, File: "variable-overrides.json", Line: 2, Column: 28},
+			},
+		},
+		{
+			name:          "target override",
+			variable:      variable.Variable{Default: "default"},
+			targetDefault: targetDefault,
+			want:          targetDefault,
+		},
+		{
+			name:     "bundle default",
+			variable: variable.Variable{Default: "default"},
+			want: &variable.Provenance{
+				Winner: variable.Origin{Kind: variable.OriginBundleDefault, File: "databricks.yml", Line: 10, Column: 14},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			if tc.env != "" {
+				ctx = env.Set(ctx, "BUNDLE_VAR_foo", tc.env)
+			}
+			v := dyn.V(map[string]dyn.Value{"default": dyn.NewValue("default", atDefault)})
+
+			_, got, err := assignVariable(ctx, v, &tc.variable, "foo", tc.fileDefault, tc.targetDefault)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
 }

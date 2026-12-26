@@ -407,6 +407,19 @@ func TestGet_Embedded_NilPointerAnonymousNotDescended(t *testing.T) {
 	require.EqualError(t, err, "hidden: field \"hidden\" not found in structaccess.host")
 }
 
+func TestGet_Embedded_PointerAnonymousResolvedAfterNil(t *testing.T) {
+	type embedded struct {
+		Hidden string `json:"hidden"`
+	}
+	type host struct {
+		*embedded
+	}
+	// The nil embed is looked up first, so the type's cached fields are reused for the non-nil one.
+	_, err := GetByString(host{}, "hidden")
+	require.Error(t, err)
+	testGet(t, host{&embedded{Hidden: "x"}}, "hidden", "x")
+}
+
 func TestGet_Embedded_ValueAnonymousResolved(t *testing.T) {
 	type embedded struct {
 		Hidden string `json:"hidden"`

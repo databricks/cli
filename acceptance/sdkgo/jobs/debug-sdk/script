@@ -1,0 +1,34 @@
+JOB_ID=$($CLI jobs create --json '{"name": "debug-sdk", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/n"}}]}' | jq -r .job_id)
+DELETE_JOB_ID=$($CLI jobs create --json '{"name": "debug-sdk-delete", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/n"}}]}' | jq -r .job_id)
+# The API deletes only a run that isn't active, so the run is waited for.
+RUN_ID=$($CLI jobs run-now $JOB_ID | jq -r .run_id)
+# The API exports the run of a notebook task, so export-run takes the run of the job's task.
+EXPORT_RUN_ID=$($CLI jobs run-now $JOB_ID | jq -r .run_id)
+TASK_RUN_ID=$($CLI jobs get-run $EXPORT_RUN_ID | jq -r '.tasks[0].run_id')
+
+# sdk_line prints the name of a jobs command and the line of its --debug log that names
+# its SDK, which the case keeps per SDK in out.log.<sdk>.txt.
+sdk_line() {
+    printf '%s: ' "$1"
+    $CLI jobs "$@" --debug 2>&1 | grep -o 'Using the .* Go SDK for jobs commands'
+}
+
+# KD-17: the line of the --debug log that names the SDK of each command.
+title "the SDK that --debug logs"
+{
+    sdk_line cancel-all-runs --job-id $JOB_ID
+    sdk_line create --json '{"name": "debug-sdk-create", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/n"}}]}'
+    sdk_line delete $DELETE_JOB_ID
+    sdk_line delete-run $RUN_ID
+    sdk_line export-run $TASK_RUN_ID
+    sdk_line list
+    sdk_line reset --json '{"job_id": '$JOB_ID', "new_settings": {"name": "debug-sdk-reset", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/n"}}]}}'
+    sdk_line update $JOB_ID
+} &> out.log.$DATABRICKS_CLI_GO_SDK.txt
+
+title "the legacy SDK when DATABRICKS_CLI_GO_SDK is unset"
+env -u DATABRICKS_CLI_GO_SDK $CLI jobs cancel-all-runs --job-id $JOB_ID --debug 2>&1 | contains.py 'Using the legacy Go SDK for jobs commands' &> LOG.unset
+
+title "a command without a modular constructor logs no SDK"
+# The classic SDK's Jobs.Get merges every page of a job, which sdk-go's GetJob doesn't.
+$CLI jobs get $JOB_ID --debug 2>&1 | contains.py '!Go SDK for' &> LOG.get

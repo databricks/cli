@@ -11,7 +11,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Drop schema_id and volume_id from the state, as a CLI from before they were recorded wrote it
 
->>> jq .state | map_values(.state | {schema_id, volume_id} | with_entries(select(.value != null))) .databricks/bundle/default/resources.json
+>>> jq '.state | map_values(.state | {schema_id, volume_id} | with_entries(select(.value != null)))' ".databricks/bundle/default/resources.json"
 {
   "resources.schemas.schema1": {},
   "resources.volumes.volume1": {}
@@ -19,7 +19,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === A deploy with nothing else to change records them, with a state-only update
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | tee .databricks/plan.json | jq .plan | normalize_uc_payload.py updated_at updated_by metastore_id effective_predictive_optimization_flag storage_location
 {
   "resources.schemas.schema1": {
     "action": "update",
@@ -88,14 +88,14 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg .databricks/plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> print_requests.py //unity-catalog
 
->>> jq .state | map_values(.state | {schema_id, volume_id} | with_entries(select(.value != null))) .databricks/bundle/default/resources.json
+>>> jq '.state | map_values(.state | {schema_id, volume_id} | with_entries(select(.value != null)))' ".databricks/bundle/default/resources.json"
 {
   "resources.schemas.schema1": {
     "schema_id": "[SCHEMA_ID]"
@@ -107,7 +107,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 === Rename the schema out of band, and the config to match. The plan finds both by their ids
 
->>> [CLI] schemas update main.test-schema-[UNIQUE_NAME] --new-name test-schema-renamed-[UNIQUE_NAME]
+>>> [CLI] schemas update "main.test-schema-[UNIQUE_NAME]" --new-name "test-schema-renamed-[UNIQUE_NAME]" | jq '{full_name, schema_id}'
 {
   "full_name": "main.test-schema-renamed-[UNIQUE_NAME]",
   "schema_id": "[SCHEMA_ID]"
@@ -115,11 +115,12 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> update_file.py databricks.yml test-schema- test-schema-renamed-
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | tee .databricks/plan.json | jq .plan | normalize_uc_payload.py updated_at updated_by metastore_id effective_predictive_optimization_flag storage_location
 {
   "resources.schemas.schema1": {
     "id": "main.test-schema-renamed-[UNIQUE_NAME]",
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {
@@ -163,7 +164,8 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
         "label": "${resources.schemas.schema1.name}"
       }
     ],
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {
@@ -202,7 +204,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
   }
 }
 
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy $(readplanarg .databricks/plan.json)
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged

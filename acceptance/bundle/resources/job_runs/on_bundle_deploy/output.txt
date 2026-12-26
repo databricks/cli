@@ -29,9 +29,9 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan -q
 recreate job_runs.my_run
 
-Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
+Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
 {
   "lifecycle.triggers_state.on_bundle_deploy": {
     "action": "recreate",
@@ -53,7 +53,7 @@ Output from job_runs.my_run: id=[MY_RUN_ID_2]: Run URL: [DATABRICKS_URL]/jobs/[M
 Output from job_runs.my_run: id=[MY_RUN_ID_2]: SUCCESS
 Recreated job_runs.my_run
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle summary
 Name: job-runs-on-bundle-deploy
@@ -90,7 +90,7 @@ Resources:
 >>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
 {
   "result_state": {
     "action": "skip",

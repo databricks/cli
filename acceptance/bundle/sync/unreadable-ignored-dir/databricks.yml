@@ -1,0 +1,18 @@
+bundle:
+  name: test-bundle
+
+# Validate checks that each sync pattern matches some file, which walks the sync root.
+sync:
+  include:
+    - "!*.tmp"
+  exclude:
+    - "*.log"
+
+targets:
+  default:
+    default: true
+  # A user include that can select files in the unreadable directory still fails.
+  broad:
+    sync:
+      include:
+        - "*.py"

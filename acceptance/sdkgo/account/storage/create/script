@@ -1,0 +1,4 @@
+trace $CLI account storage create --role-arn arn:aws:iam::123456789012:role/uc --json '{"storage_configuration_name": "storage", "root_bucket_info": {"bucket_name": "bucket"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

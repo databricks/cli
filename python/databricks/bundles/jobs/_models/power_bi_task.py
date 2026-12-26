@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING, TypedDict
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
 from databricks.bundles.core._variable import VariableOrList, VariableOrOptional
+from databricks.bundles.jobs._models.incremental_refresh_config import (
+    IncrementalRefreshConfig,
+    IncrementalRefreshConfigParam,
+)
 from databricks.bundles.jobs._models.power_bi_model import (
     PowerBiModel,
     PowerBiModelParam,
@@ -28,6 +32,12 @@ class PowerBiTask:
     [Public Preview] The resource name of the UC connection to authenticate from Databricks to Power BI
     """
 
+    incremental_refresh_config: VariableOrOptional[IncrementalRefreshConfig] = None
+    """
+    [Public Preview] Incremental refresh policy applied to all IMPORT mode tables in the model.
+    Windows and mode are shared; partition columns are set per-table on PowerBiTable.
+    """
+
     power_bi_model: VariableOrOptional[PowerBiModel] = None
     """
     [Public Preview] The semantic model to update
@@ -40,7 +50,7 @@ class PowerBiTask:
 
     tables: VariableOrList[PowerBiTable] = field(default_factory=list)
     """
-    [Public Preview] The tables to be exported to Power BI
+    [Public Preview] The tables to publish to the semantic model, or, for a data refresh, the tables to refresh.
     """
 
     warehouse_id: VariableOrOptional[str] = None
@@ -64,6 +74,12 @@ class PowerBiTaskDict(TypedDict, total=False):
     [Public Preview] The resource name of the UC connection to authenticate from Databricks to Power BI
     """
 
+    incremental_refresh_config: VariableOrOptional[IncrementalRefreshConfigParam]
+    """
+    [Public Preview] Incremental refresh policy applied to all IMPORT mode tables in the model.
+    Windows and mode are shared; partition columns are set per-table on PowerBiTable.
+    """
+
     power_bi_model: VariableOrOptional[PowerBiModelParam]
     """
     [Public Preview] The semantic model to update
@@ -76,7 +92,7 @@ class PowerBiTaskDict(TypedDict, total=False):
 
     tables: VariableOrList[PowerBiTableParam]
     """
-    [Public Preview] The tables to be exported to Power BI
+    [Public Preview] The tables to publish to the semantic model, or, for a data refresh, the tables to refresh.
     """
 
     warehouse_id: VariableOrOptional[str]

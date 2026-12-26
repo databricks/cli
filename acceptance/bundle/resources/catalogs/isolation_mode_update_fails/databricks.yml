@@ -1,0 +1,9 @@
+bundle:
+  name: test-bundle
+
+resources:
+  catalogs:
+    catalog1:
+      name: mycatalog
+      #ADD_STORAGE_ROOT#storage_root: s3://my-bucket/mycatalog
+      isolation_mode: ISOLATED

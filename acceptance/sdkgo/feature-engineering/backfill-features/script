@@ -1,0 +1,8 @@
+title "with --no-wait, the command starts the operation and gets it once"
+trace $CLI feature-engineering backfill-features --request-id req-1 --no-wait --json '{"feature_full_names": ["main.myschema.feat"], "backfill_ranges": [{"start_time": "2026-01-01T00:00:00Z", "end_time": "2026-01-02T00:00:00Z"}]}'
+
+title "without --no-wait, the command waits for the operation and prints what it returns"
+trace $CLI feature-engineering backfill-features --request-id req-1 --json '{"feature_full_names": ["main.myschema.feat"], "backfill_ranges": [{"start_time": "2026-01-01T00:00:00Z", "end_time": "2026-01-02T00:00:00Z"}]}'
+
+title "Recorded requests"
+trace print_requests.py --get //feature-engineering

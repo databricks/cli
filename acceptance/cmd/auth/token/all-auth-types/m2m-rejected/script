@@ -1,0 +1,47 @@
+# The token endpoint rejects the client credentials. The error is reported, and
+# the command doesn't fall back to the U2M path and its "log in" error.
+setup_empty_home
+unset DATABRICKS_HOST
+
+cat > "./home/.databrickscfg" <<ENDCFG
+[m2m]
+host = $DATABRICKS_HOST_ORIG
+client_id = test-client-id
+client_secret = test-client-secret-value
+
+[m2m-auth-type]
+host = $DATABRICKS_HOST_ORIG
+auth_type = oauth-m2m
+client_id = test-client-id
+client_secret = test-client-secret-value
+ENDCFG
+
+title "Without an auth type"
+trace musterr $CLI auth token --profile m2m --experimental-all-auth-types 2>&1 | contains.py '!test-client-secret-value'
+
+title "With auth_type = oauth-m2m"
+trace musterr $CLI auth token --profile m2m-auth-type --experimental-all-auth-types 2>&1 | contains.py '!test-client-secret-value'
+
+rm ./home/.databrickscfg
+
+title "An ID token without an auth type: the error is reported, not the U2M error"
+trace DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" DATABRICKS_CLIENT_ID=test-client-id DATABRICKS_OIDC_TOKEN=test-id-token musterr $CLI auth token --experimental-all-auth-types
+
+title "Rejected client credentials don't fall back to the user's U2M login"
+mkdir -p ./home/.databricks
+cat > ./home/.databricks/token-cache.json <<ENDCACHE
+{
+  "version": 1,
+  "tokens": {
+    "$DATABRICKS_HOST_ORIG": {
+      "access_token": "user-access-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}
+ENDCACHE
+trace DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" DATABRICKS_CLIENT_ID=test-client-id DATABRICKS_CLIENT_SECRET=test-client-secret-value musterr $CLI auth token --experimental-all-auth-types 2>&1 | contains.py '!user-access-token' '!test-client-secret-value'
+
+title "An Azure client secret with a U2M login: the chain tries the U2M login first, as for other commands"
+trace DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" ARM_CLIENT_ID=test-client-id ARM_CLIENT_SECRET=test-client-secret-value ARM_TENANT_ID=test-tenant $CLI auth token --experimental-all-auth-types --output text

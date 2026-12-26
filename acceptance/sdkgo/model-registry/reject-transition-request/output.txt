@@ -1,0 +1,41 @@
+
+>>> [CLI] model-registry reject-transition-request forecast 1 Staging --comment "Retest"
+{
+  "activity": {
+    "activity_type": "REJECTED_REQUEST",
+    "comment": "Retest",
+    "from_stage": "None",
+    "id": "[UUID]",
+    "to_stage": "Staging",
+    "user_id": "[USERNAME]"
+  }
+}
+
+>>> musterr [CLI] model-registry reject-transition-request forecast 1 Staging
+Error: No pending transition request for Staging.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/transition-requests/reject",
+  "body": {
+    "comment": "Retest",
+    "name": "forecast",
+    "stage": "Staging",
+    "version": "1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/transition-requests/reject",
+  "body": {
+    "name": "forecast",
+    "stage": "Staging",
+    "version": "1"
+  }
+}
+
+>>> [CLI] model-registry get-model-version forecast 1 | jq '.model_version.current_stage'
+"None"

@@ -1,0 +1,15 @@
+
+>>> [CLI] online-tables delete main.default.trips_online
+
+=== Recorded requests
+
+>>> print_requests.py --get //online-tables
+{
+  "method": "DELETE",
+  "path": "/api/2.0/online-tables/main.default.trips_online"
+}
+
+=== The table is gone
+
+>>> musterr [CLI] online-tables get main.default.trips_online
+Error: Resource catalog.OnlineTable not found: main.default.trips_online

@@ -1,0 +1,18 @@
+
+>>> [CLI] account usage-dashboards get --dashboard-type USAGE_DASHBOARD_TYPE_WORKSPACE --workspace-id 1234
+{
+  "dashboard_id": "dashboard-1",
+  "dashboard_url": "https://workspace.example.test/dashboards/dashboard-1"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/dashboard",
+  "q": {
+    "dashboard_type": "USAGE_DASHBOARD_TYPE_WORKSPACE",
+    "workspace_id": "1234"
+  }
+}

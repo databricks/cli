@@ -1,0 +1,11 @@
+# Two notebook runs, so a page size of 1 lists them over two pages.
+run_notebook revenue
+run_notebook churn
+rm -f "$OUT_REQUESTS"
+
+trace $CLI clean-room-task-runs list cr
+trace $CLI clean-room-task-runs list cr --notebook-name churn
+trace $CLI clean-room-task-runs list cr --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //clean-rooms

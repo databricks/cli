@@ -1,0 +1,4 @@
+# A test's Env that refers to $PATH still sees the directories the fixtures put on PATH.
+# Windows spells the variable Path, which Env substitution does not match.
+GOOS.windows = false
+Env.PATH = "$PATH"

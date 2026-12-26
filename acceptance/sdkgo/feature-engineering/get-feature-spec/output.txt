@@ -1,0 +1,29 @@
+
+>>> [CLI] feature-engineering get-feature-spec main.sales.scoring
+{
+  "exclude_columns": [
+    "customer_id"
+  ],
+  "features": [
+    {
+      "feature_lookup": {
+        "feature_names": [
+          "amount"
+        ],
+        "lookup_keys": [
+          "customer_id"
+        ],
+        "table": "main.sales.orders"
+      }
+    }
+  ],
+  "name": "main.sales.scoring"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //feature-engineering
+{
+  "method": "GET",
+  "path": "/api/2.0/feature-engineering/feature-specs/main.sales.scoring"
+}

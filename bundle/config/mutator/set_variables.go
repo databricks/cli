@@ -32,74 +32,86 @@ func VariableOverridesPath(target string) string {
 	return ".databricks/bundle/" + target + "/variable-overrides.json"
 }
 
+// setVariable assigns the value of a variable from its inputs. See assignVariable.
 func setVariable(ctx context.Context, v dyn.Value, variable *variable.Variable, name string, fileDefault dyn.Value) (dyn.Value, error) {
+	nv, _, err := assignVariable(ctx, v, variable, name, fileDefault, nil)
+	return nv, err
+}
+
+// assignVariable is setVariable that also returns the origin of the value it assigns,
+// or nil when it assigns nothing. targetDefault is the default set by a target
+// override, if any.
+func assignVariable(ctx context.Context, v dyn.Value, vr *variable.Variable, name string, fileDefault dyn.Value, targetDefault *variable.Provenance) (dyn.Value, *variable.Provenance, error) {
 	// case: variable already has value initialized, so skip
-	if variable.HasValue() {
-		return v, nil
+	if vr.HasValue() {
+		return v, nil, nil
 	}
 
 	// case: read and set variable value from process environment
 	envVarName := VariableEnvPrefix + name
 	if val, ok := env.Lookup(ctx, envVarName); ok {
-		if variable.IsComplex() {
-			return dyn.InvalidValue, fmt.Errorf(`setting via environment variables (%s) is not supported for complex variable %s`, envVarName, name)
+		if vr.IsComplex() {
+			return dyn.InvalidValue, nil, fmt.Errorf(`setting via environment variables (%s) is not supported for complex variable %s`, envVarName, name)
 		}
 
 		v, err := dyn.Set(v, "value", dyn.V(val))
 		if err != nil {
-			return dyn.InvalidValue, fmt.Errorf(`failed to assign value "%s" to variable %s from environment variable %s with error: %v`, val, name, envVarName, err) //nolint:errorlint // runs inside dyn.Map, which drops wrapped no-such-key errors
+			return dyn.InvalidValue, nil, fmt.Errorf(`failed to assign value "%s" to variable %s from environment variable %s with error: %v`, val, name, envVarName, err) //nolint:errorlint // runs inside dyn.Map, which drops wrapped no-such-key errors
 		}
-		return v, nil
+		return v, &variable.Provenance{Winner: variable.Origin{Kind: variable.OriginEnvironment}}, nil
 	}
 
 	// case: Defined a variable for named lookup for a resource
 	// It will be resolved later in ResolveResourceReferences mutator
-	if variable.Lookup != nil {
-		return v, nil
+	if vr.Lookup != nil {
+		return v, nil, nil
 	}
 
 	// case: Set the variable to the default value from the variable file
 	if fileDefault.Kind() != dyn.KindInvalid && fileDefault.Kind() != dyn.KindNil {
-		hasComplexType := variable.IsComplex()
+		hasComplexType := vr.IsComplex()
 		hasComplexValue := fileDefault.Kind() == dyn.KindMap || fileDefault.Kind() == dyn.KindSequence
 
 		if hasComplexType && !hasComplexValue {
-			return dyn.InvalidValue, fmt.Errorf(`variable %s is of type complex, but the value in the variable file is not a complex type`, name)
+			return dyn.InvalidValue, nil, fmt.Errorf(`variable %s is of type complex, but the value in the variable file is not a complex type`, name)
 		}
 		if !hasComplexType && hasComplexValue {
-			return dyn.InvalidValue, fmt.Errorf(`variable %s is not of type complex, but the value in the variable file is a complex type`, name)
+			return dyn.InvalidValue, nil, fmt.Errorf(`variable %s is not of type complex, but the value in the variable file is a complex type`, name)
 		}
 
 		v, err := dyn.Set(v, "value", fileDefault)
 		if err != nil {
-			return dyn.InvalidValue, fmt.Errorf(`failed to assign default value from variable file to variable %s with error: %v`, name, err) //nolint:errorlint // runs inside dyn.Map, which drops wrapped no-such-key errors
+			return dyn.InvalidValue, nil, fmt.Errorf(`failed to assign default value from variable file to variable %s with error: %v`, name, err) //nolint:errorlint // runs inside dyn.Map, which drops wrapped no-such-key errors
 		}
 
-		return v, nil
+		return v, &variable.Provenance{Winner: variable.OriginAt(variable.OriginOverridesFile, fileDefault)}, nil
 	}
 
 	// case: Set the variable to its default value
-	if variable.HasDefault() {
+	if vr.HasDefault() {
 		vDefault, err := dyn.Get(v, "default")
 		if err != nil {
-			return dyn.InvalidValue, fmt.Errorf(`failed to get default value from config "%s" for variable %s with error: %v`, variable.Default, name, err) //nolint:errorlint // runs inside dyn.Map, which drops wrapped no-such-key errors
+			return dyn.InvalidValue, nil, fmt.Errorf(`failed to get default value from config "%s" for variable %s with error: %v`, vr.Default, name, err) //nolint:errorlint // runs inside dyn.Map, which drops wrapped no-such-key errors
 		}
 
 		v, err := dyn.Set(v, "value", vDefault)
 		if err != nil {
-			return dyn.InvalidValue, fmt.Errorf(`failed to assign default value from config "%s" to variable %s with error: %v`, variable.Default, name, err) //nolint:errorlint // runs inside dyn.Map, which drops wrapped no-such-key errors
+			return dyn.InvalidValue, nil, fmt.Errorf(`failed to assign default value from config "%s" to variable %s with error: %v`, vr.Default, name, err) //nolint:errorlint // runs inside dyn.Map, which drops wrapped no-such-key errors
 		}
-		return v, nil
+		if targetDefault != nil {
+			return v, targetDefault, nil
+		}
+		return v, &variable.Provenance{Winner: variable.OriginAt(variable.OriginBundleDefault, vDefault)}, nil
 	}
 
 	// We should have had a value to set for the variable at this point.
-	return dyn.InvalidValue, fmt.Errorf(`no value assigned to required variable %s. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the %s environment variable, or %s`, name, VariableEnvPrefix+name, VariableOverridesPath("<target>"))
+	return dyn.InvalidValue, nil, fmt.Errorf(`no value assigned to required variable %s. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the %s environment variable, or %s`, name, VariableEnvPrefix+name, VariableOverridesPath("<target>"))
 }
 
-func readVariablesFromFile(b *bundle.Bundle) (dyn.Value, diag.Diagnostics) {
+func readVariablesFromFile(b *bundle.Bundle, target string) (dyn.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
-	filePath := filepath.Join(b.BundleRootPath, VariableOverridesPath(b.Config.Bundle.Target))
+	filePath := filepath.Join(b.BundleRootPath, VariableOverridesPath(target))
 	if _, err := os.Stat(filePath); err != nil {
 		return dyn.InvalidValue, nil
 	}
@@ -111,13 +123,13 @@ func readVariablesFromFile(b *bundle.Bundle) (dyn.Value, diag.Diagnostics) {
 
 	val, err := jsonloader.LoadJSON(f, filePath)
 	if err != nil {
-		return dyn.InvalidValue, diag.FromErr(fmt.Errorf("failed to parse variables file %s: %w", filePath, err))
+		return dyn.InvalidValue, diag.FromErr(fmt.Errorf("failed to parse variables file %s: %w", filepath.ToSlash(filePath), err))
 	}
 
 	if val.Kind() != dyn.KindMap {
 		return dyn.InvalidValue, diags.Append(diag.Diagnostic{
 			Severity: diag.Error,
-			Summary:  fmt.Sprintf("failed to parse variables file %s: invalid format", filePath),
+			Summary:  fmt.Sprintf("failed to parse variables file %s: invalid format", filepath.ToSlash(filePath)),
 			Detail:   "Variables file must be a JSON object with the following format:\n{\"var1\": \"value1\", \"var2\": \"value2\"}",
 		})
 	}
@@ -126,7 +138,7 @@ func readVariablesFromFile(b *bundle.Bundle) (dyn.Value, diag.Diagnostics) {
 }
 
 func (m *setVariables) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	defaults, diags := readVariablesFromFile(b)
+	defaults, diags := readVariablesFromFile(b, b.Config.Bundle.Target)
 	if diags.HasError() {
 		return diags
 	}
@@ -139,7 +151,11 @@ func (m *setVariables) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 			}
 
 			fileDefault, _ := dyn.Get(defaults, name)
-			return setVariable(ctx, variable, v, name, fileDefault)
+			nv, prov, err := assignVariable(ctx, variable, v, name, fileDefault, b.Config.TargetOverrideProvenance(name))
+			if prov != nil {
+				b.Config.RecordVariableProvenance(name, *prov)
+			}
+			return nv, err
 		}))
 	})
 

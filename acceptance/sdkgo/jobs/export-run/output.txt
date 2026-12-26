@@ -1,0 +1,120 @@
+
+=== without the argument, the name prompt lists the jobs but can't ask outside a terminal
+
+>>> musterr [CLI] jobs export-run
+Error: expected to have The canonical identifier for the run
+
+=== export a task's run, with its ID as the argument
+
+>>> [CLI] jobs export-run [TASK_RUN_ID]
+{
+  "views": [
+    {
+      "name": "main",
+      "type": "NOTEBOOK"
+    }
+  ]
+}
+
+=== a single-task job's run, with the job run's ID
+
+>>> [CLI] jobs export-run [RUN_ID]
+{
+  "views": [
+    {
+      "name": "main",
+      "type": "NOTEBOOK"
+    }
+  ]
+}
+
+=== with flags
+
+>>> [CLI] jobs export-run [TASK_RUN_ID] --views-to-export ALL
+{
+  "views": [
+    {
+      "name": "main",
+      "type": "NOTEBOOK"
+    }
+  ]
+}
+
+=== a view that has nothing to export
+
+>>> [CLI] jobs export-run [TASK_RUN_ID] --views-to-export DASHBOARDS
+{}
+
+=== a flag value that is not in the enum
+
+>>> musterr [CLI] jobs export-run [TASK_RUN_ID] --views-to-export NOTEBOOK
+Error: invalid argument "NOTEBOOK" for "--views-to-export" flag: value "NOTEBOOK" is not one of "ALL", "CODE", "DASHBOARDS"
+
+Usage:
+  databricks jobs export-run RUN_ID [flags]
+
+Flags:
+  -h, --help[=true|false]               help for export-run
+      --views-to-export ViewsToExport   Which views to export (CODE, DASHBOARDS, or ALL). Supported values: [ALL, CODE, DASHBOARDS]
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+=== a run that doesn't exist
+
+>>> musterr [CLI] jobs export-run 1
+Error: Not Found
+
+=== a run ID that isn't an integer
+
+>>> musterr [CLI] jobs export-run abc
+Error: invalid RUN_ID: abc
+
+=== Recorded requests
+
+>>> print_requests.py --get //jobs/list //jobs/runs/export
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/runs/export",
+  "q": {
+    "run_id": "[TASK_RUN_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/runs/export",
+  "q": {
+    "run_id": "[RUN_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/runs/export",
+  "q": {
+    "run_id": "[TASK_RUN_ID]",
+    "views_to_export": "ALL"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/runs/export",
+  "q": {
+    "run_id": "[TASK_RUN_ID]",
+    "views_to_export": "DASHBOARDS"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/runs/export",
+  "q": {
+    "run_id": "1"
+  }
+}

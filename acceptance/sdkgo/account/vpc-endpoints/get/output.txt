@@ -1,0 +1,19 @@
+
+>>> [CLI] account vpc-endpoints get vpce-1
+{
+  "account_id": "abc-123",
+  "aws_vpc_endpoint_id": "vpce-0123456789abcdef0",
+  "region": "us-west-2",
+  "state": "available",
+  "use_case": "dataplane-relay-access",
+  "vpc_endpoint_id": "vpce-1",
+  "vpc_endpoint_name": "vpce"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/vpc-endpoints/vpce-1"
+}

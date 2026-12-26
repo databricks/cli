@@ -1,0 +1,74 @@
+
+=== Auth from the environment and no login.json, without a terminal
+
+>>> musterr [CLI] labs foo account-cmd
+Error: entrypoint: login: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method
+
+=== Auth from the environment and no login.json, on a terminal; the environment matches the profile
+
+>>> ptytest -- [CLI] labs foo account-cmd <<'TAPE'
+--- snapshot: exit (120x40) ---
+DATABRICKS_ACCOUNT_ID=profile-account
+DATABRICKS_AUTH_TYPE=
+--- end snapshot ---
+exit code: 0
+
+=== A false boolean in the environment for a profile that sets it to true
+
+>>> ptytest -- env ARM_USE_MSI=false [CLI] labs foo account-cmd <<'TAPE'
+--- snapshot: exit (120x40) ---
+DATABRICKS_ACCOUNT_ID=profile-account
+DATABRICKS_AUTH_TYPE=pat
+--- end snapshot ---
+exit code: 0
+
+=== Credentials of another auth type than the one the profile pins
+
+>>> ptytest -- env -u DATABRICKS_HOST -u DATABRICKS_TOKEN ARM_CLIENT_ID=env-client ARM_TENANT_ID=env-tenant [CLI] labs foo account-cmd <<'TAPE'
+--- snapshot: exit (120x40) ---
+DATABRICKS_ACCOUNT_ID=profile-account
+DATABRICKS_AUTH_TYPE=pat
+--- end snapshot ---
+exit code: 0
+
+=== A token from the environment for a profile without one
+
+>>> ptytest -- [CLI] labs foo account-cmd <<'TAPE'
+--- snapshot: exit (120x40) ---
+DATABRICKS_ACCOUNT_ID=profile-account
+DATABRICKS_AUTH_TYPE=
+--- end snapshot ---
+exit code: 0
+
+=== The profile in the file that DATABRICKS_CONFIG_FILE names, with no ~/.databrickscfg
+
+>>> ptytest -- env DATABRICKS_CONFIG_FILE=other.databrickscfg [CLI] labs foo account-cmd <<'TAPE'
+--- snapshot: exit (120x40) ---
+DATABRICKS_ACCOUNT_ID=profile-account
+DATABRICKS_AUTH_TYPE=
+--- end snapshot ---
+exit code: 0
+
+=== An account ID in the environment that differs from the profile's
+
+>>> ptytest --size 200x40 -- env DATABRICKS_ACCOUNT_ID=env-account [CLI] labs foo account-cmd <<'TAPE'
+exit code: 1
+--- snapshot: exit (200x40) ---
+Error: entrypoint: login: account profile acct conflicts with environment variables DATABRICKS_ACCOUNT_ID; unset them or make them match the profile
+--- end snapshot ---
+
+=== A host in the environment that differs from the profile's
+
+>>> ptytest --size 200x40 -- [CLI] labs foo account-cmd <<'TAPE'
+exit code: 1
+--- snapshot: exit (200x40) ---
+Error: entrypoint: login: account profile acct conflicts with environment variables DATABRICKS_HOST; unset them or make them match the profile
+--- end snapshot ---
+
+=== A workspace ID in the environment for a profile without one
+
+>>> ptytest --size 200x40 -- env DATABRICKS_WORKSPACE_ID=123 [CLI] labs foo account-cmd <<'TAPE'
+exit code: 1
+--- snapshot: exit (200x40) ---
+Error: entrypoint: login: account profile acct conflicts with environment variables DATABRICKS_WORKSPACE_ID; unset them or make them match the profile
+--- end snapshot ---

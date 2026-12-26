@@ -1,0 +1,10 @@
+$CLI account federation-policy create --policy-id policy-1 --description first --json '{"oidc_policy": {"issuer": "https://issuer.example.test", "audiences": ["databricks"], "subject_claim": "sub"}}' > LOG.policy-1
+$CLI account federation-policy create --policy-id policy-2 --description second > LOG.policy-2
+$CLI account federation-policy create --policy-id policy-3 --description third > LOG.policy-3
+rm -f "$OUT_REQUESTS"
+
+# A page size below the policy count makes the command request the second page.
+trace $CLI account federation-policy list --page-size 2
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

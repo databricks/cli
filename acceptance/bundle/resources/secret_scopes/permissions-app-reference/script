@@ -1,3 +1,5 @@
+envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
+
 cleanup() {
     trace $CLI bundle destroy --auto-approve -qq
     rm -f out.requests.txt
@@ -7,10 +9,10 @@ trap cleanup EXIT
 trace $CLI bundle plan
 trace $CLI bundle deploy -qq
 
-app_sp=$($CLI apps get myapp | jq -r .service_principal_client_id)
+app_sp=$($CLI apps get $UNIQUE_NAME | jq -r .service_principal_client_id)
 add_repl "$app_sp" APP_SP_CLIENT_ID
 echo "app service principal: $app_sp"
 
 trace print_requests.py //secrets/acls/put
-trace $CLI secrets list-acls appsecrets | jq -c '.[]' | sort
+trace $CLI secrets list-acls appsecrets-$UNIQUE_NAME | jq -c '.[]' | sort
 trace $CLI bundle plan

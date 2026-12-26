@@ -1,0 +1,23 @@
+
+>>> [CLI] bundle validate
+Warning: compute_id is deprecated, please use cluster_id instead
+  at bundle.compute_id
+  in databricks.yml:4:15
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 warning
+
+>>> [CLI] bundle validate -o json | jq '.bundle | {cluster_id, compute_id}'
+Warning: compute_id is deprecated, please use cluster_id instead
+  at bundle.compute_id
+  in databricks.yml:4:15
+
+{
+  "cluster_id": "cluster-from-compute-id",
+  "compute_id": null
+}

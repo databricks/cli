@@ -18,8 +18,6 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentConfig:
     """
-    :meta private: [EXPERIMENTAL]
-
     General settings of a Genie Agent. The warehouse, display name, and description are separate
     fields of the Genie Agent.
     """
@@ -28,9 +26,7 @@ class GenieAgentConfig:
         default_factory=list
     )
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Sample questions shown to users of the Genie Agent, sorted by `id`.
+    Sample questions shown to users of the Genie Agent, sorted by `id`.
     """
 
     @classmethod
@@ -46,9 +42,7 @@ class GenieAgentConfigDict(TypedDict, total=False):
 
     sample_questions: VariableOrList[GenieAgentSampleQuestionParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Sample questions shown to users of the Genie Agent, sorted by `id`.
+    Sample questions shown to users of the Genie Agent, sorted by `id`.
     """
 
 

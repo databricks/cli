@@ -1,0 +1,56 @@
+
+>>> [CLI] consumer-fulfillments get [UUID]
+[
+  {
+    "data_object_type": "TABLE",
+    "name": "nyc_taxi_trips.trips"
+  },
+  {
+    "data_object_type": "TABLE",
+    "name": "nyc_taxi_trips.zones"
+  }
+]
+
+>>> [CLI] consumer-fulfillments get [UUID] --page-size 1
+[
+  {
+    "data_object_type": "TABLE",
+    "name": "nyc_taxi_trips.trips"
+  },
+  {
+    "data_object_type": "TABLE",
+    "name": "nyc_taxi_trips.zones"
+  }
+]
+
+=== A missing listing
+
+>>> musterr [CLI] consumer-fulfillments get [MISSING_ID]
+Error: Listing [MISSING_ID] not found
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID]/content"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID]/content",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID]/content",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_ID]/content"
+}

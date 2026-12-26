@@ -1,0 +1,52 @@
+
+=== Upload hits the folder child-node limit
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: unable to create /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/hello.py: the workspace directory has reached its limit on the number of items (403 MAX_CHILD_NODE_SIZE_EXCEEDED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace-files/import-file/Workspace%2FUsers%2F[USERNAME]%2F.bundle%2Ftest-bundle%2Fdefault%2Ffiles%2Fhello.py?overwrite=true
+HTTP Status: 403 Forbidden
+API error_code: MAX_CHILD_NODE_SIZE_EXCEEDED
+API message: Fault injected by test.
+
+
+=== Upload is denied by permissions
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: Failed to update, encountered possible permission error: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files
+Error: unable to deploy to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files as [USERNAME].
+Please make sure the current user or one of their groups is listed under the permissions of this bundle.
+For assistance, contact the owners of this project.
+They may need to redeploy the bundle to apply the new permissions.
+Please refer to https://docs.databricks.com/dev-tools/bundles/permissions.html for more on managing permissions.
+
+
+=== Recreating a parent directory that is gone hits the child-node limit
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: unable to create /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/sub/nested.py: the workspace directory has reached its limit on the number of items (403 MAX_CHILD_NODE_SIZE_EXCEEDED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace/mkdirs
+HTTP Status: 403 Forbidden
+API error_code: MAX_CHILD_NODE_SIZE_EXCEEDED
+API message: Fault injected by test.
+
+
+=== Creating a new directory hits the child-node limit
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: unable to create /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/newdir: the workspace directory has reached its limit on the number of items (403 MAX_CHILD_NODE_SIZE_EXCEEDED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace/mkdirs
+HTTP Status: 403 Forbidden
+API error_code: MAX_CHILD_NODE_SIZE_EXCEEDED
+API message: Fault injected by test.
+

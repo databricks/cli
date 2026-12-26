@@ -1,0 +1,16 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    nameless:
+      tasks:
+        - task_key: t
+          existing_cluster_id: cluster-1
+          notebook_task:
+            notebook_path: /Workspace/first
+
+targets:
+  dev:
+    mode: development
+  prod: {}

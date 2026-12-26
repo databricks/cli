@@ -1,0 +1,16 @@
+
+=== DATABRICKS_BUNDLE_ENV selects the target
+
+>>> DATABRICKS_BUNDLE_ENV=dev [CLI] bundle validate -o json | jq '{bundle: .bundle.name, target: .bundle.target}'
+{
+  "bundle": "root-bundle",
+  "target": "dev"
+}
+
+=== BUNDLE_ROOT selects the bundle root
+
+>>> BUNDLE_ROOT=other [CLI] bundle validate -o json | jq '{bundle: .bundle.name, target: .bundle.target}'
+{
+  "bundle": "other-bundle",
+  "target": "default"
+}

@@ -1,0 +1,16 @@
+
+=== --json with questions and state
+
+=== --json without questions and state
+
+>>> musterr [CLI] ai-functions ai-decide --json '{"options": {"version": "2.0"}}'
+Error: questions must be a nonempty JSON object
+
+=== ai-decide takes its input only from --json
+
+>>> musterr [CLI] ai-functions ai-decide
+Error: please provide command input in JSON format by specifying the --json flag
+
+=== Recorded requests
+
+>>> print_requests.py //ai-functions &> out.requests.[SDK].txt

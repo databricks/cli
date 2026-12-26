@@ -1,0 +1,21 @@
+
+>>> [CLI] account private-access get pas-1
+{
+  "account_id": "abc-123",
+  "allowed_vpc_endpoint_ids": [
+    "vpce-1"
+  ],
+  "private_access_level": "ENDPOINT",
+  "private_access_settings_id": "pas-1",
+  "private_access_settings_name": "pas",
+  "public_access_enabled": true,
+  "region": "us-west-2"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/private-access-settings/pas-1"
+}

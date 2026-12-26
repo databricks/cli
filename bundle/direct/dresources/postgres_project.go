@@ -2,12 +2,16 @@ package dresources
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"slices"
 	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/marshal"
@@ -144,9 +148,9 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateProject(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, req, config, start, err)
 	}
-	remote, err := r.waitCreated(ctx, waiter)
+	remote, err := r.waitCreated(ctx, req, config, waiter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -154,10 +158,10 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 }
 
 // waitCreated waits for the create operation of a project that a create request returned.
-func (r *ResourcePostgresProject) waitCreated(ctx context.Context, waiter postgres.CreateProjectOperationInterface) (*PostgresProjectRemote, error) {
+func (r *ResourcePostgresProject) waitCreated(ctx context.Context, req postgres.CreateProjectRequest, config *PostgresProjectState, waiter postgres.CreateProjectOperationInterface) (*PostgresProjectRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, err
+		return nil, acceptedCreateFailed(req.ProjectId, "projects/"+req.ProjectId, config, err)
 	}
 	return makePostgresProjectRemote(result), nil
 }
@@ -166,7 +170,7 @@ func (r *ResourcePostgresProject) waitCreated(ctx context.Context, waiter postgr
 // the request without looking first fails with "already exists" when the failed request did create
 // the project, so look for it before repeating. Without a project_id there is no name to look up;
 // the API rejects such a request with 400 anyway.
-func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req postgres.CreateProjectRequest, start time.Time, createErr error) (string, *PostgresProjectRemote, error) {
+func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req postgres.CreateProjectRequest, config *PostgresProjectState, start time.Time, createErr error) (string, *PostgresProjectRemote, error) {
 	if req.ProjectId == "" {
 		return "", nil, createErr
 	}
@@ -178,9 +182,9 @@ func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req p
 		get: func(ctx context.Context) (*postgres.Project, error) {
 			return r.client.Postgres.GetProject(ctx, postgres.GetProjectRequest{Name: name})
 		},
-		createTime:      func(found *postgres.Project) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isPostgresAlreadyExists,
-		createdByCaller: nil,
+		createTime:    func(found *postgres.Project) (time.Time, bool) { return sdkTime(found.CreateTime) },
+		alreadyExists: isAlreadyExistsOrBadRequest,
+		createdBy:     nil,
 		use: func(ctx context.Context, project *postgres.Project) (*PostgresProjectRemote, error) {
 			if err := r.waitDefaultBranchReady(ctx, project); err != nil {
 				return nil, err
@@ -192,7 +196,7 @@ func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req p
 			if err != nil {
 				return nil, err
 			}
-			return func() (*PostgresProjectRemote, error) { return r.waitCreated(ctx, waiter) }, nil
+			return func() (*PostgresProjectRemote, error) { return r.waitCreated(ctx, req, config, waiter) }, nil
 		},
 	}, createErr)
 	if err != nil {
@@ -284,14 +288,59 @@ func (r *ResourcePostgresProject) DoUpdate(ctx context.Context, id string, confi
 	return makePostgresProjectRemote(result), nil
 }
 
+// Tuning for DoDelete while the project is busy, variables so that tests can shorten them.
+var (
+	// projectBusyTimeout bounds how long DoDelete waits out another operation on the project.
+	projectBusyTimeout = 5 * time.Minute
+	// projectBusyPause is the pause between delete attempts while the project is busy.
+	projectBusyPause = 5 * time.Second
+)
+
+// DoDelete repeats the delete while the project is busy, for up to projectBusyTimeout. The
+// deadline bounds only these repeats: the SDK's own retries and rate limiting inside one
+// DeleteProject call can still run past it. Like any
+// repeated delete by name (the SDK's and the engine's retries), a repeat can hit a project created
+// under the same ID after ours was deleted, by an earlier attempt whose response was lost or out
+// of band, and with purge_on_delete it removes that project for good. The busy wait makes that
+// window minutes instead of seconds.
 func (r *ResourcePostgresProject) DoDelete(ctx context.Context, id string, state *PostgresProjectState) error {
-	waiter, err := r.client.Postgres.DeleteProject(ctx, postgres.DeleteProjectRequest{
-		Name:            id,
-		Purge:           state.PurgeOnDelete != nil && *state.PurgeOnDelete,
-		ForceSendFields: nil,
-	})
-	if err != nil {
-		return err
+	deadline := time.Now().Add(projectBusyTimeout)
+	for retried := false; ; retried = true {
+		waiter, err := r.client.Postgres.DeleteProject(ctx, postgres.DeleteProjectRequest{
+			Name:            id,
+			Purge:           state.PurgeOnDelete != nil && *state.PurgeOnDelete,
+			ForceSendFields: nil,
+		})
+		if err == nil {
+			return waiter.Wait(ctx)
+		}
+		// The pending operation may have been this delete itself, applied by an earlier
+		// request whose response was lost and then repeated by the SDK.
+		if retried && apierr.IsMissing(err) {
+			return nil
+		}
+		pause := retry.Interval(ctx, projectBusyPause)
+		// A repeat after the deadline would outlast projectBusyTimeout, so give up instead. The
+		// check is repeated after the pause, which can take longer than asked (or be negative
+		// under DATABRICKS_BUNDLE_RETRY_INTERVAL_MS).
+		if !isProjectBusy(err) || !time.Now().Add(pause).Before(deadline) {
+			return err
+		}
+		if pauseErr := retry.PauseFor(ctx, err, pause); pauseErr != nil {
+			return pauseErr
+		}
+		if !time.Now().Before(deadline) {
+			return err
+		}
 	}
-	return waiter.Wait(ctx)
+}
+
+// isProjectBusy reports a 409 ABORTED. The Postgres API returns it while another operation on
+// the project is still pending ("Another operation on this project is pending. Please try again
+// later."), for example the creation of the default branch and endpoint right after a deploy.
+// Every ABORTED is treated this way: it is a concurrency conflict that rejected the request, so
+// sending it again is safe, and the timeout bounds a conflict that does not clear.
+func isProjectBusy(err error) bool {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	return ok && apiErr.StatusCode == http.StatusConflict && apiErr.ErrorCode == "ABORTED"
 }

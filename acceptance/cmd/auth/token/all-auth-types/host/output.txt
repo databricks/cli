@@ -1,0 +1,15 @@
+
+=== --host
+
+>>> musterr [CLI] auth token --host "[DATABRICKS_URL]" --experimental-all-auth-types
+Error: --experimental-all-auth-types does not support --host or a host argument. Remove the host and use --profile to name the profile, or set DATABRICKS_HOST and the auth env vars
+
+=== A positional host
+
+>>> musterr [CLI] auth token "[DATABRICKS_URL]" --experimental-all-auth-types
+Error: --experimental-all-auth-types does not support --host or a host argument. Remove the host and use --profile to name the profile, or set DATABRICKS_HOST and the auth env vars
+
+=== --profile works
+
+>>> [CLI] auth token --profile m2m --experimental-all-auth-types --output text
+oauth-token

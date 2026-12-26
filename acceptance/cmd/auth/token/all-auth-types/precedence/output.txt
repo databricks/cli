@@ -1,0 +1,20 @@
+
+=== A profile from DATABRICKS_CONFIG_PROFILE: the auth env vars win
+
+>>> DATABRICKS_CONFIG_PROFILE=test-profile DATABRICKS_AUTH_TYPE=oauth-m2m [CLI] auth token --experimental-all-auth-types | gron.py | grep access_token
+json.access_token = "oauth-token";
+
+=== A profile from --profile: the profile wins
+
+>>> DATABRICKS_AUTH_TYPE=oauth-m2m [CLI] auth token --profile test-profile --experimental-all-auth-types | gron.py | grep access_token
+json.access_token = "cached-access-token";
+
+=== DATABRICKS_HOST with client credentials: the env credentials win over a profile for the host
+
+>>> DATABRICKS_HOST="[DATABRICKS_URL]" [CLI] auth token --experimental-all-auth-types | gron.py | grep access_token
+json.access_token = "oauth-token";
+
+=== Without the flag, the profile for the host is used
+
+>>> DATABRICKS_HOST="[DATABRICKS_URL]" [CLI] auth token | gron.py | grep access_token
+json.access_token = "cached-access-token";

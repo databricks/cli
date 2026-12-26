@@ -1,0 +1,4 @@
+
+>>> musterr [CLI] bundle deploy --force-lock > out.deploy.txt 2>&1
+
+>>> [CLI] bundle destroy --auto-approve > out.destroy.txt 2>&1 || true

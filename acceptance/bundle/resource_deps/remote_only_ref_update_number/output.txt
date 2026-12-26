@@ -1,0 +1,51 @@
+
+=== Initial deployment
+
+>>> [CLI] bundle deploy
+Bundle "remote-only-ref-update-number" path: /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default/files...
+Created jobs.number_ref
+Created jobs.other
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Updating other leaves created_time the same
+
+>>> plan_filter.py resources.jobs.number_ref < plan.json
+{
+  "depends_on": [
+    {
+      "node": "resources.jobs.other",
+      "label": "${resources.jobs.other.created_time}"
+    }
+  ],
+  "action": "skip",
+  "changes": {
+    "email_notifications": {
+      "action": "skip",
+      "reason": "empty",
+      "remote": {}
+    },
+    "webhook_notifications": {
+      "action": "skip",
+      "reason": "empty",
+      "remote": {}
+    }
+  }
+}
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default/files...
+Updated jobs.other
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py --sort //jobs/reset | jq -c '.body.new_settings | {name, timeout_seconds}'
+{"name":"other-job","timeout_seconds":null}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.number_ref
+  delete resources.jobs.other
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default
+
+Destroy: 2 deleted

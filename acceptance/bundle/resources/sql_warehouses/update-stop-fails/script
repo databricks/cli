@@ -1,0 +1,24 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+WAREHOUSE_ID=$(read_id.py mywarehouse)
+rm -f "$OUT_REQUESTS"
+
+# Editing a warehouse restarts it, so a started=false config follows the edit with a stop.
+title "The edit succeeds, the stop after it fails"
+update_file.py databricks.yml "auto_stop_mins: 10" "auto_stop_mins: 20"
+fault.py "POST /api/2.0/sql/warehouses/*/stop" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy
+trace print_requests.py //sql/warehouses
+trace $CLI warehouses get "$WAREHOUSE_ID" | warehouse_fields
+
+title "The next deploy"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //sql/warehouses
+trace $CLI warehouses get "$WAREHOUSE_ID" | warehouse_fields
+trace $CLI bundle plan

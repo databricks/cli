@@ -308,6 +308,7 @@ func TestRenderFieldsStripsControlCharacters(t *testing.T) {
 	p, plain := asciiPalette(t)
 	raw := renderFields(p, false, runView{
 		runID:        "1",
+		runName:      "train\x1b[2J-one",
 		status:       "SUCCESS",
 		submitted:    "2026-06-03 04:17 UTC",
 		maxRetries:   "3",
@@ -326,6 +327,7 @@ func TestRenderFieldsStripsControlCharacters(t *testing.T) {
 		assert.NotContains(t, raw, injected)
 	}
 	out := plain(raw)
+	assert.Contains(t, out, "Job Run Name  train-one")
 	assert.Contains(t, out, "Experiment    experiment")
 	assert.Contains(t, out, "MLflow Run    runname")
 	assert.Contains(t, out, "User          user@example.com")

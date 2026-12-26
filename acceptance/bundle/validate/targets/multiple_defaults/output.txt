@@ -1,0 +1,7 @@
+
+>>> musterr [CLI] bundle validate
+Error: multiple targets are marked as default (alpha, bravo, charlie, delta, echo)
+
+Name: multiple_defaults
+
+Found 1 error

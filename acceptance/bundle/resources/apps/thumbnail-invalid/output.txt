@@ -43,11 +43,17 @@ Found 1 error
 
 === thumbnail set directly instead of thumbnail_path
 
->>> musterr [CLI] bundle validate
-Error: thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead
-  in databricks.yml:9:18
+>>> [CLI] bundle validate
+Warning: internal field: thumbnail
+  at resources.apps.myapp.thumbnail
+  in databricks.yml:9:7
+
+The CLI sets this field. The value in the configuration is ignored. Set thumbnail_path to a PNG or JPEG file instead.
 
 Name: test-bundle
 Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Found 1 error
+Found 1 warning

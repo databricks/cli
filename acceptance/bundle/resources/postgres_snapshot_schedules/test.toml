@@ -9,3 +9,13 @@ Ignore = [
     "databricks.yml",
     ".databricks",
 ]
+
+[[Repls]]
+Old = '\?[ow]=\[(WORKSPACE_ID|ALPHANUMID)\]'
+New = ''
+Order = 1000
+
+[[Repls]]
+Old = 'br-[a-z0-9-]+'
+New = '[BRANCH_UID]'
+Order = 1

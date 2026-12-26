@@ -85,7 +85,7 @@ Resource: resources.jobs.my_job
 
 === Telemetry
 
->>> cat [OUTPUT_DIR]/out.requests.txt
+>>> cat "[OUTPUT_DIR]/out.requests.txt" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | del(.engine)'
 {
   "save": true,
   "changes_total": 12,

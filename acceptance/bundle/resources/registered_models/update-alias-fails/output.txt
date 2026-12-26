@@ -1,0 +1,96 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created registered_models.model1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> register_model_version "main.default.mymodel"
+1
+
+=== The model update succeeds, setting the alias fails
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: cannot update resources.registered_models.model1: updating id=main.default.mymodel: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: PUT [DATABRICKS_URL]/api/2.1/unity-catalog/models/main.default.mymodel/aliases/champion
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //unity-catalog/models
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/models/main.default.mymodel",
+  "body": {
+    "catalog_name": "main",
+    "comment": "second",
+    "name": "mymodel",
+    "schema_name": "default"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.1/unity-catalog/models/main.default.mymodel/aliases/champion",
+  "body": {
+    "version_num": 1
+  }
+}
+
+=== The next deploy
+
+>>> [CLI] bundle plan
+update registered_models.model1
+  + aliases:
+      + [{alias_name: "champion", version_num: 1}]
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated registered_models.model1
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //unity-catalog/models
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/models/main.default.mymodel",
+  "body": {
+    "catalog_name": "main",
+    "comment": "second",
+    "name": "mymodel",
+    "schema_name": "default"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.1/unity-catalog/models/main.default.mymodel/aliases/champion",
+  "body": {
+    "version_num": 1
+  }
+}
+
+>>> [CLI] registered-models get "main.default.mymodel" --include-aliases | alias_fields
+[
+  {
+    "alias_name": "champion",
+    "version_num": 1
+  }
+]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.registered_models.model1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

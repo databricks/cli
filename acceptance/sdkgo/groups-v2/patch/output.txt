@@ -1,0 +1,89 @@
+
+>>> [CLI] groups-v2 patch [GROUP_ID] --json '{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "displayName", "value": "patched"}, {"op": "add", "path": "members", "value": [{"value": "300"}]}, {"op": "remove", "path": "members[value eq \"100\"]"}]}'
+
+>>> [CLI] groups-v2 patch [GROUP_ID] --json '{"Operations": [{"op": "add", "value": {"externalId": "ext-1"}}]}'
+
+>>> [CLI] groups-v2 patch [GROUP_ID]
+
+=== an unknown operation
+
+>>> musterr [CLI] groups-v2 patch [GROUP_ID] --json '{"Operations": [{"op": "move", "path": "displayName"}]}'
+Error: invalidSyntax Unknown operation: move
+
+=== the group after the patches
+{
+  "displayName": "patched",
+  "externalId": "ext-1",
+  "members": [
+    {
+      "value": "200"
+    },
+    {
+      "value": "300"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py //scim/v2/Groups
+{
+  "method": "PATCH",
+  "path": "/api/2.0/preview/scim/v2/Groups/[GROUP_ID]",
+  "body": {
+    "Operations": [
+      {
+        "op": "replace",
+        "path": "displayName",
+        "value": "patched"
+      },
+      {
+        "op": "add",
+        "path": "members",
+        "value": [
+          {
+            "value": "300"
+          }
+        ]
+      },
+      {
+        "op": "remove",
+        "path": "members[value eq \"100\"]"
+      }
+    ],
+    "schemas": [
+      "urn:ietf:params:scim:api:messages:2.0:PatchOp"
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/preview/scim/v2/Groups/[GROUP_ID]",
+  "body": {
+    "Operations": [
+      {
+        "op": "add",
+        "value": {
+          "externalId": "ext-1"
+        }
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/preview/scim/v2/Groups/[GROUP_ID]",
+  "body": {}
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/preview/scim/v2/Groups/[GROUP_ID]",
+  "body": {
+    "Operations": [
+      {
+        "op": "move",
+        "path": "displayName"
+      }
+    ]
+  }
+}

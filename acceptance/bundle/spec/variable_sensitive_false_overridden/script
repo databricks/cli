@@ -1,0 +1,2 @@
+# Pins that an explicit sensitive: false is overridden to true when a secret value refers to the variable, with no warning.
+trace BUNDLE_VAR_token=abc $CLI bundle validate -o json | gron.py | grep 'variables.token.sensitive'

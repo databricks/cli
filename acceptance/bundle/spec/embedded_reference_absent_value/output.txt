@@ -1,0 +1,67 @@
+
+=== typed field that is not set
+
+>>> [CLI] bundle deploy -t typed_unset
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/typed_unset
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/typed_unset/files...
+Created jobs.my_job
+Created jobs.other
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //jobs | jq -r 'select(.body.name == "my_job") | .body.description'
+timeout=0
+
+=== unset map field
+
+>>> [CLI] bundle deploy -t unset_map
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/unset_map
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/unset_map/files...
+Created jobs.my_job
+Created jobs.other
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //jobs | jq -r 'select(.body.name == "my_job") | .body.description'
+tags=
+
+=== set map field
+
+>>> [CLI] bundle validate -t set_map
+Name: test-bundle
+Target: set_map
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/set_map
+
+Validation OK!
+
+>>> musterr [CLI] bundle deploy -t set_map
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/set_map
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/set_map/files...
+Error: cannot plan resources.jobs.my_job: cannot update description with value of "${resources.jobs.other.tags}": cannot set description to map[string]string (map[string]string{"team":"data"}): unsupported type for string conversion: map[string]string
+
+Error: planning failed
+
+Files: 1 uploaded, 0 deleted
+
+=== unknown field
+
+>>> musterr [CLI] bundle validate -t unknown_field
+Error: cannot resolve "${resources.jobs.other.no_such_field}": resource type "jobs" has no field "no_such_field"
+  at resources.jobs.my_job.description
+  in databricks.yml:34:24
+
+Name: test-bundle
+Target: unknown_field
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/unknown_field
+
+Found 1 error
+
+>>> musterr [CLI] bundle deploy -t unknown_field
+Error: cannot resolve "${resources.jobs.other.no_such_field}": resource type "jobs" has no field "no_such_field"
+  at resources.jobs.my_job.description
+  in databricks.yml:34:24
+

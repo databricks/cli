@@ -79,11 +79,9 @@ func (r *ResourceSchema) DoCreate(ctx context.Context, config *SchemaState) (str
 			},
 			createTime:    func(found *catalog.SchemaInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
 			alreadyExists: isAlreadyExists,
-			createdByCaller: func(ctx context.Context, found *catalog.SchemaInfo) (bool, error) {
-				return createdByCurrentUser(ctx, found.CreatedBy)
-			},
-			use:    useFound[catalog.SchemaInfo],
-			create: repeatCreate(create),
+			createdBy:     func(found *catalog.SchemaInfo) string { return found.CreatedBy },
+			use:           useFound[catalog.SchemaInfo],
+			create:        repeatCreate(create),
 		}, err)
 	}
 	if err != nil || response == nil {
@@ -98,16 +96,16 @@ func (r *ResourceSchema) DoCreate(ctx context.Context, config *SchemaState) (str
 // which made a schema undeployable once someone set a description on it outside the
 // bundle. Sending these explicitly is the only way to express "the bundle owns this".
 //
-// Only fields verified against a real workspace belong here: {"comment": ""} and
-// {"custom_max_retention_hours": 0} both clear. Do not add a field without probing it -- UC rejects
-// an empty value on some (owner: "" is "Could not find principal with name .", new_name: "" is "not
-// a valid name"), and ForceSendFields is inert for maps, so listing properties would be a no-op.
+// Only fields verified against a real workspace belong here: {"comment": ""} clears. Do not add a
+// field without probing it -- UC rejects an empty value on some (owner: "" is "Could not find
+// principal with name .", new_name: "" is "not a valid name"), and ForceSendFields is inert for maps,
+// so listing properties would be a no-op.
 //
-// custom_max_retention_hours is force-sent so the direct engine can clear it. The terraform
-// databricks_schema resource cannot set this field at all, so a schema config that uses it deploys
-// differently under terraform (which drops it) than under direct; such configs are kept out of the
-// migrate invariant (schema.yml is excluded there, and schema_tf_compat.yml covers migrate instead).
-var schemaForceSend = []string{"Comment", "CustomMaxRetentionHours"}
+// Never add custom_max_retention_hours, here or in catalogForceSend: UC stores 0 as a 0-hour undrop
+// window rather than as unset, so a deploy of a config that leaves the field out would make every
+// object dropped from the catalog or schema afterwards unrecoverable. An explicit 0 in the config
+// still reaches the request through config.ForceSendFields.
+var schemaForceSend = []string{"Comment"}
 
 func makeUpdateSchema(id, newName string, config *catalog.CreateSchema) catalog.UpdateSchema {
 	return catalog.UpdateSchema{

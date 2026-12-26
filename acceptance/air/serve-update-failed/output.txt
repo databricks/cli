@@ -1,0 +1,35 @@
+
+=== a failed update names the logs commands
+
+>>> musterr [CLI] air serve -f serve.yaml --watch
+Serving version 3 of main.models.qwen on endpoint qwen-chat
+Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, on the compute it has now, with no environment variables.
+Error: serving version 3 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).
+
+Last lines of the service logs:
+  Loading model weights
+  model server exited with code 3
+
+To read the service logs, run:
+  databricks serving-endpoints logs qwen-chat qwen-3
+To read the build logs, run:
+  databricks serving-endpoints build-logs qwen-chat qwen-3
+
+=== a failed update names the logs commands (json)
+
+>>> musterr [CLI] air serve -f serve.yaml --watch -o json
+Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, on the compute it has now, with no environment variables.
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "ENDPOINT_UPDATE_FAILED",
+    "kind": "PERMANENT",
+    "message": "serving version 3 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).\n\nLast lines of the service logs:\n  Loading model weights\n  model server exited with code 3\n\nTo read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3\nTo read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3",
+    "retryable": false,
+    "logs": [
+      "Loading model weights",
+      "model server exited with code 3"
+    ]
+  }
+}

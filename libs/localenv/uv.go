@@ -357,14 +357,14 @@ func (m *uvManager) pipSeedArgs(venvPython string) []string {
 // pipIndexURLRe matches `index-url = <url>` lines in pip.conf.
 var pipIndexURLRe = regexp.MustCompile(`(?i)^\s*index-url\s*=\s*(\S+)`)
 
-// PipConfIndexURL reads the user's pip config and returns the index-url value,
+// pipConfIndexURL reads the user's pip config and returns the index-url value,
 // or "" when none is set. Networks that block pypi.org often declare a PyPI
 // proxy there.
 //
 // pip stores its per-user config in OS-specific locations, so we probe them in
 // order and return the first index-url found.
 // https://pip.pypa.io/en/stable/topics/configuration/#location
-func PipConfIndexURL(ctx context.Context) string {
+func pipConfIndexURL(ctx context.Context) string {
 	for _, confPath := range pipConfPaths(ctx) {
 		if url := indexURLFromFile(confPath); url != "" {
 			return url
@@ -434,7 +434,7 @@ func (m *uvManager) resolveIndexURL(ctx context.Context) string {
 		log.Debugf(ctx, "uv: UV_INDEX_URL already set in environment, not overriding")
 		return ""
 	}
-	url := PipConfIndexURL(ctx)
+	url := pipConfIndexURL(ctx)
 	if url != "" {
 		// Redact any embedded credentials: private PyPI proxies often carry
 		// userinfo (https://user:pass@host/simple) that must not reach debug logs.

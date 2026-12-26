@@ -1,0 +1,25 @@
+
+=== Without an auth type
+
+>>> musterr [CLI] auth token --profile m2m --experimental-all-auth-types 2>&1 | contains.py '!test-client-secret-value'
+Error: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Config: host=[DATABRICKS_URL], workspace_id=[WORKSPACE_ID], profile=m2m, client_id=test-client-id, client_secret=***, databricks_cli_path=[CLI]. Env: DATABRICKS_CLI_PATH. Run the command with --debug to see why the client credentials did not work
+
+=== With auth_type = oauth-m2m
+
+>>> musterr [CLI] auth token --profile m2m-auth-type --experimental-all-auth-types 2>&1 | contains.py '!test-client-secret-value'
+Error: Post "[DATABRICKS_URL]/oidc/v1/token": {"error": "invalid_client", "error_description": "Client authentication failed"}
+
+=== An ID token without an auth type: the error is reported, not the U2M error
+
+>>> DATABRICKS_HOST="[DATABRICKS_URL]" DATABRICKS_CLIENT_ID=test-client-id DATABRICKS_OIDC_TOKEN=test-id-token musterr [CLI] auth token --experimental-all-auth-types
+Error: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Config: host=[DATABRICKS_URL], workspace_id=[WORKSPACE_ID], client_id=test-client-id, databricks_cli_path=[CLI]. Env: DATABRICKS_HOST, DATABRICKS_CLIENT_ID, DATABRICKS_CLI_PATH. Run the command with --debug to see why the client credentials did not work
+
+=== Rejected client credentials don't fall back to the user's U2M login
+
+>>> DATABRICKS_HOST="[DATABRICKS_URL]" DATABRICKS_CLIENT_ID=test-client-id DATABRICKS_CLIENT_SECRET=test-client-secret-value musterr [CLI] auth token --experimental-all-auth-types 2>&1 | contains.py '!user-access-token' '!test-client-secret-value'
+Error: the client credentials did not work. Run the command with --debug to see why
+
+=== An Azure client secret with a U2M login: the chain tries the U2M login first, as for other commands
+
+>>> DATABRICKS_HOST="[DATABRICKS_URL]" ARM_CLIENT_ID=test-client-id ARM_CLIENT_SECRET=test-client-secret-value ARM_TENANT_ID=test-tenant [CLI] auth token --experimental-all-auth-types --output text
+user-access-token

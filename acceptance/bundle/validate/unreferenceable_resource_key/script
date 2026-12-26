@@ -1,0 +1,4 @@
+trace musterr $CLI bundle validate
+
+# Plan stops at the same check instead of failing later with "cannot parse".
+trace musterr $CLI bundle plan

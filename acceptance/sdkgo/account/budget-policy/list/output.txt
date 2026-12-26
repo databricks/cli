@@ -1,0 +1,53 @@
+
+>>> [CLI] account budget-policy list --page-size 10
+[
+  {
+    "binding_workspace_ids": [
+      1234
+    ],
+    "custom_tags": [
+      {
+        "key": "team",
+        "value": "a"
+      }
+    ],
+    "policy_id": "policy-1",
+    "policy_name": "team-a"
+  },
+  {
+    "policy_id": "policy-2",
+    "policy_name": "team-b"
+  }
+]
+
+>>> [CLI] account budget-policy list --limit 1
+[
+  {
+    "binding_workspace_ids": [
+      1234
+    ],
+    "custom_tags": [
+      {
+        "key": "team",
+        "value": "a"
+      }
+    ],
+    "policy_id": "policy-1",
+    "policy_name": "team-a"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.1/accounts/abc-123/budget-policies",
+  "q": {
+    "page_size": "10"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/accounts/abc-123/budget-policies"
+}

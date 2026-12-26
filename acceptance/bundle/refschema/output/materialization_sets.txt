@@ -56,6 +56,7 @@ resources.materialization_sets.*.materialized_features[*].pipeline_id	string	ALL
 resources.materialization_sets.*.materialized_features[*].pipeline_schedule_state	ml.MaterializedFeaturePipelineScheduleState	ALL
 resources.materialization_sets.*.materialized_features[*].streaming_mode	*ml.StreamingMode	ALL
 resources.materialization_sets.*.materialized_features[*].streaming_mode.freshness_target	string	ALL
+resources.materialization_sets.*.materialized_features[*].streaming_mode.max_rows_per_second	int	ALL
 resources.materialization_sets.*.materialized_features[*].streaming_mode.mode	ml.StreamingModeStreamingModeType	ALL
 resources.materialization_sets.*.materialized_features[*].streaming_mode.shuffle_partitions	int	ALL
 resources.materialization_sets.*.materialized_features[*].table_name	string	ALL

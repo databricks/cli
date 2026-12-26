@@ -35,8 +35,43 @@ id  name
 
 === invalid table name
 
->>> [CLI] pipelines show people
+>>> musterr [CLI] pipelines show people
 Error: invalid table name "people": expected catalog.schema.table (Unity Catalog) or schema.table (legacy Hive metastore)
+
+>>> musterr [CLI] pipelines show ""
+Error: invalid table name "": expected catalog.schema.table (Unity Catalog) or schema.table (legacy Hive metastore)
+
+=== query --dataset is the same preview as show
+
+>>> [CLI] pipelines query --dataset main.default.people
+id  name
+--  -----
+1   alice
+2   bob
+
+2 rows
+
+>>> [CLI] pipelines query --dataset main.default.people -n 9
+id  name
+--  -----
+1   alice
+2   bob
+
+2 rows
+
+=== query runs SQL as given, with a row limit
+
+>>> [CLI] pipelines query "SELECT id, name FROM main.default.people" --output json
+[
+  {
+    "id": "1",
+    "name": "alice"
+  },
+  {
+    "id": "2",
+    "name": "bob"
+  }
+]
 
 === wire SQL pins quoting and limits
 
@@ -73,6 +108,43 @@ Error: invalid table name "people": expected catalog.schema.table (Unity Catalog
     "format": "JSON_ARRAY",
     "on_wait_timeout": "CONTINUE",
     "statement": "SELECT * FROM `main`.`default`.`people` LIMIT 9",
+    "wait_timeout": "10s",
+    "warehouse_id": "wh-test"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/statements",
+  "body": {
+    "disposition": "INLINE",
+    "format": "JSON_ARRAY",
+    "on_wait_timeout": "CONTINUE",
+    "statement": "SELECT * FROM `main`.`default`.`people` LIMIT 11",
+    "wait_timeout": "10s",
+    "warehouse_id": "wh-test"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/statements",
+  "body": {
+    "disposition": "INLINE",
+    "format": "JSON_ARRAY",
+    "on_wait_timeout": "CONTINUE",
+    "statement": "SELECT * FROM `main`.`default`.`people` LIMIT 9",
+    "wait_timeout": "10s",
+    "warehouse_id": "wh-test"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/statements",
+  "body": {
+    "disposition": "INLINE",
+    "format": "JSON_ARRAY",
+    "on_wait_timeout": "CONTINUE",
+    "row_limit": 100,
+    "statement": "SELECT id, name FROM main.default.people",
     "wait_timeout": "10s",
     "warehouse_id": "wh-test"
   }

@@ -1,0 +1,42 @@
+
+>>> [CLI] permissions get-permission-levels clusters 1234-567890-abcde123
+{
+  "permission_levels": [
+    {
+      "permission_level": "CAN_MANAGE"
+    },
+    {
+      "permission_level": "CAN_RESTART"
+    },
+    {
+      "permission_level": "CAN_ATTACH_TO"
+    },
+    {
+      "permission_level": "CAN_VIEW"
+    }
+  ]
+}
+
+>>> [CLI] permissions get-permission-levels authorization tokens
+{
+  "permission_levels": [
+    {
+      "permission_level": "CAN_MANAGE"
+    },
+    {
+      "permission_level": "CAN_USE"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123/permissionLevels"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/authorization/tokens/permissionLevels"
+}

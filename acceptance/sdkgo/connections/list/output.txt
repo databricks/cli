@@ -1,0 +1,116 @@
+
+>>> [CLI] connections list
+[
+  {
+    "connection_id": "[UUID][0]",
+    "connection_type": "POSTGRESQL",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "full_name": "bare",
+    "metastore_id": "[UUID][1]",
+    "name": "bare",
+    "options": {
+      "host": "other.example.test"
+    },
+    "owner": "[USERNAME]",
+    "read_only": true,
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]"
+  },
+  {
+    "connection_id": "[UUID][2]",
+    "connection_type": "POSTGRESQL",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "full_name": "myconn",
+    "metastore_id": "[UUID][1]",
+    "name": "myconn",
+    "options": {
+      "host": "db.example.test",
+      "port": "5432"
+    },
+    "owner": "[USERNAME]",
+    "read_only": true,
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
+  }
+]
+
+>>> [CLI] connections list --max-results 0 --limit 1
+[
+  {
+    "connection_id": "[UUID][0]",
+    "connection_type": "POSTGRESQL",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "full_name": "bare",
+    "metastore_id": "[UUID][1]",
+    "name": "bare",
+    "options": {
+      "host": "other.example.test"
+    },
+    "owner": "[USERNAME]",
+    "read_only": true,
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]"
+  }
+]
+
+>>> print_requests.py --get //unity-catalog/connections \
+    &> out.requests.[SDK].txt
+
+>>> [CLI] connections list --max-results 1
+[
+  {
+    "connection_id": "[UUID][0]",
+    "connection_type": "POSTGRESQL",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "full_name": "bare",
+    "metastore_id": "[UUID][1]",
+    "name": "bare",
+    "options": {
+      "host": "other.example.test"
+    },
+    "owner": "[USERNAME]",
+    "read_only": true,
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]"
+  },
+  {
+    "connection_id": "[UUID][2]",
+    "connection_type": "POSTGRESQL",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "full_name": "myconn",
+    "metastore_id": "[UUID][1]",
+    "name": "myconn",
+    "options": {
+      "host": "db.example.test",
+      "port": "5432"
+    },
+    "owner": "[USERNAME]",
+    "read_only": true,
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
+  }
+]
+
+=== Recorded requests with a page size of one
+
+>>> print_requests.py --get //unity-catalog/connections
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/connections",
+  "q": {
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/connections",
+  "q": {
+    "max_results": "1",
+    "page_token": "1"
+  }
+}

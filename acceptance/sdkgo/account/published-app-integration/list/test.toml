@@ -1,0 +1,10 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/oauth2/published-app-integrations"
+Response.Body = '''
+{
+  "apps": [
+    {"integration_id": "integration-1", "app_id": "power-bi", "name": "Power BI", "create_time": "1999-01-02T03:04:05Z", "created_by": 1234, "token_access_policy": {"access_token_ttl_in_minutes": 60}},
+    {"integration_id": "integration-2", "app_id": "tableau-server", "name": "Tableau Server"}
+  ]
+}
+'''

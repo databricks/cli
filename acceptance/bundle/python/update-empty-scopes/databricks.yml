@@ -1,0 +1,6 @@
+bundle:
+  name: test-bundle
+
+python:
+  resources:
+    - "resources:load_resources"

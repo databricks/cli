@@ -1,0 +1,12 @@
+
+>>> [CLI] air get 123
+Job Link: [DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]
+
+Sweep Run ID: 123
+Job Run Name: sweep-training
+Status:       RUNNING
+Total:        2
+Completed:    0
+Succeeded:    0
+Failed:       0
+Active:       2

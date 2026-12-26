@@ -5,5 +5,5 @@ done
 
 for target in invalid variable immutable_file_path; do
     title "target $target"
-    musterr trace $CLI bundle validate -t $target
+    trace musterr $CLI bundle validate -t $target
 done

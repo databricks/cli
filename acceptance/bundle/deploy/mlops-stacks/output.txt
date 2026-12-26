@@ -6,7 +6,7 @@
   "input_cloud": "[CLOUD_ENV_BASE]"
 }
 
->>> [CLI] schemas create project_name_[UNIQUE_NAME] main
+>>> [CLI] schemas create "project_name_[UNIQUE_NAME]" main | jq '{full_name}'
 {
   "full_name": "main.project_name_[UNIQUE_NAME]"
 }
@@ -18,7 +18,7 @@ Welcome to MLOps Stacks. For detailed information on project generation, see the
 
 Please refer to the README.md for further instructions on getting started.
 
->>> cat test_repo_mlops_stacks/README.md
+>>> cat test_repo_mlops_stacks/README.md | head -n 4
 # test_repo_mlops_stacks
 
 This directory contains an ML project based on the default
@@ -94,7 +94,7 @@ Created registered_models.model.grants
 Files: 26 uploaded, 0 deleted
 Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle summary --var catalog_name=main -o json
+>>> [CLI] bundle summary --var catalog_name=main -o json | jq -r '{experiment_id: .resources.experiments.experiment.id, model_id: .resources.registered_models.model.id, inference_job_id: .resources.jobs.batch_inference_job.id, training_job_id: .resources.jobs.model_training_job.id}'
 Warning: expected a string value, found null
   at targets.dev.workspace.host
   in databricks.yml:37:12
@@ -150,7 +150,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 4 deleted
 
->>> [CLI] schemas delete main.project_name_[UNIQUE_NAME]
+>>> [CLI] schemas delete "main.project_name_[UNIQUE_NAME]"
 Warning: expected a string value, found null
   at targets.dev.workspace.host
   in databricks.yml:37:12

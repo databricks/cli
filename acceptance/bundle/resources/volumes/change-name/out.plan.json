@@ -5,7 +5,8 @@
   "serial": 1,
   "plan": {
     "resources.volumes.volume1": {
-      "action": "update_id",
+      "action": "update",
+      "changes_id": true,
       "new_state": {
         "value": {
           "catalog_name": "main",
@@ -21,6 +22,7 @@
         "created_at": [UNIX_TIME_MILLIS],
         "created_by": "[USERNAME]",
         "full_name": "main.myschema.myvolume",
+        "metastore_id": "[UUID][1]",
         "name": "myvolume",
         "owner": "[USERNAME]",
         "schema_name": "myschema",
@@ -31,7 +33,8 @@
       },
       "changes": {
         "name": {
-          "action": "update_id",
+          "action": "update",
+          "changes_id": true,
           "reason": "id_changes",
           "old": "myvolume",
           "new": "mynewvolume",

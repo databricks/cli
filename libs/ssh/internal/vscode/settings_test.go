@@ -717,3 +717,44 @@ func TestGetManualInstructions_Cursor(t *testing.T) {
 	assert.NotContains(t, instructions, "ms-python.python")
 	assert.NotContains(t, instructions, "ms-toolsai.jupyter")
 }
+
+// An ended session's per-host settings go, and the rest of the file stays as the user wrote it.
+func TestRemoveConnectionSettings(t *testing.T) {
+	ctx := env.Set(t.Context(), env.HomeEnvVar(), t.TempDir())
+	ctx = env.Set(ctx, "APPDATA", "")
+	path, err := getDefaultSettingsPath(ctx, VSCodeOption)
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	before := `{
+  // kept
+  "editor.fontSize": 14,
+  "remote.SSH.serverPickPortsFromRange": {"air-ssh-ended": "29500-29505", "other": "29500-29505"},
+  "remote.SSH.remotePlatform": {"air-ssh-ended": "linux"}
+}`
+	require.NoError(t, os.WriteFile(path, []byte(before), 0o600))
+
+	RemoveConnectionSettings(ctx, "air-ssh-ended")
+
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.NotContains(t, string(after), "air-ssh-ended")
+	assert.Contains(t, string(after), "// kept")
+	assert.Contains(t, string(after), `"other": "29500-29505"`)
+}
+
+// A key whose only host was the session's goes entirely instead of staying as an empty object.
+func TestRemoveConnectionSettingsDropsAnEmptiedKey(t *testing.T) {
+	ctx := env.Set(t.Context(), env.HomeEnvVar(), t.TempDir())
+	ctx = env.Set(ctx, "APPDATA", "")
+	path, err := getDefaultSettingsPath(ctx, VSCodeOption)
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	require.NoError(t, os.WriteFile(path, []byte(`{"remote.SSH.remotePlatform": {"air-ssh-ended": "linux"}, "editor.fontSize": 14}`), 0o600))
+
+	RemoveConnectionSettings(ctx, "air-ssh-ended")
+
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.NotContains(t, string(after), "remote.SSH.remotePlatform")
+	assert.Contains(t, string(after), `"editor.fontSize": 14`)
+}

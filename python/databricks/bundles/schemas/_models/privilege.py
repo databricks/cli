@@ -59,6 +59,7 @@ class Privilege(Enum):
     CREATE_FEATURE = "CREATE_FEATURE"
     READ_FEATURE = "READ_FEATURE"
     EXTERNAL_USE_LOCATION = "EXTERNAL_USE_LOCATION"
+    USE_PATH = "USE_PATH"
 
     @classmethod
     def _missing_(cls, value: object) -> "Privilege | None":
@@ -128,6 +129,7 @@ PrivilegeParam = (
         "CREATE_FEATURE",
         "READ_FEATURE",
         "EXTERNAL_USE_LOCATION",
+        "USE_PATH",
     ]
     | Privilege
     | str

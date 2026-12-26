@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
@@ -47,8 +49,10 @@ type retryConfig struct {
 
 // connectFunc is a seam for unit tests: production wires pgx.ConnectConfig,
 // tests inject failures (DNS, auth, ctx-cancel mid-connect). We deliberately
-// do not wrap *pgx.Conn behind an interface for query execution; that surface
-// is exercised by integration tests against real Lakebase endpoints.
+// do not wrap *pgx.Conn behind an interface for query execution. A single-statement
+// JSON query runs against a real endpoint in a cloud acceptance test
+// (postgres_endpoints/basic); the other sinks, multi-statement input and
+// cancellation are not exercised live.
 type connectFunc func(ctx context.Context, cfg *pgx.ConnConfig) (*pgx.Conn, error)
 
 // buildPgxConfig parses a DSN that includes the real host so pgx derives the
@@ -134,6 +138,12 @@ func connectWithRetry(ctx context.Context, cfg *pgx.ConnConfig, rc retryConfig, 
 	return nil, fmt.Errorf("failed to connect after %d attempts: %w", rc.MaxAttempts, lastErr)
 }
 
+// computeNodeUnavailableMessage is what the Lakebase proxy sends, with SQLSTATE
+// XX000, while the endpoint's compute is still starting. XX000 is the generic
+// internal_error code and there is no more specific one, so the message is the
+// only way to tell this transient case from real internal errors.
+const computeNodeUnavailableMessage = "Couldn't connect to compute node"
+
 // isRetryableConnectError classifies whether an error from the connect path
 // is a transient "endpoint asleep / cold-starting" failure.
 //
@@ -147,6 +157,11 @@ func connectWithRetry(ctx context.Context, cfg *pgx.ConnConfig, rc retryConfig, 
 //     server startup ("the database system is starting up"). Plausibly emitted
 //     during the wake-up handshake window. We do NOT broaden to all of class 57:
 //     57P01/57P02 are admin shutdowns (debatable) and 57014 is query_canceled.
+//   - internal_error (XX000) with computeNodeUnavailableMessage.
+//   - io.EOF and io.ErrUnexpectedEOF: the server closed the connection during
+//     the TLS or startup handshake (pgx reports "tls error: EOF" or "failed
+//     to receive message: unexpected EOF"). Lakebase does this intermittently;
+//     no query has been sent yet, so retrying is safe.
 //
 // Not retryable: auth errors (28xxx), permission errors (42501),
 // context cancellation/deadlines, anything after Query has been issued
@@ -163,9 +178,15 @@ func isRetryableConnectError(err error) bool {
 			return true
 		case pgErr.Code == "57P03":
 			return true
+		case pgErr.Code == "XX000" && strings.HasPrefix(pgErr.Message, computeNodeUnavailableMessage):
+			return true
 		default:
 			return false
 		}
+	}
+
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
 	}
 
 	if connectErr, ok := errors.AsType[*pgconn.ConnectError](err); ok {

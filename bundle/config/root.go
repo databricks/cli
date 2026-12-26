@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -41,6 +42,11 @@ type Script struct {
 type Root struct { //nolint:recvcheck // value receivers for read-only accessors, pointer for mutators
 	value dyn.Value
 	depth int
+
+	// Where each variable value came from, and the default or lookup a target override set.
+	// Kept out of value so this metadata never enters the tree __locations is built from.
+	variableProvenance map[string]variable.Provenance
+	targetOverrides    map[string]variable.Provenance
 
 	// Contains user defined variables
 	Variables map[string]*variable.Variable `json:"variables,omitempty"`
@@ -131,7 +137,7 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 				Locations: []diag.Location{le.Loc},
 			})
 		}
-		return nil, diags.Extend(diag.Errorf("failed to load %s: %v", path, err))
+		return nil, diags.Extend(diag.Errorf("failed to load %s: %v", filepath.ToSlash(path), err))
 	}
 
 	if targetDiags := scalarTargetsError(v); targetDiags.HasError() {
@@ -141,7 +147,7 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	// Rewrite configuration tree where necessary.
 	v, err = rewriteShorthands(v)
 	if err != nil {
-		return nil, diags.Extend(diag.Errorf("failed to rewrite %s: %v", path, err))
+		return nil, diags.Extend(diag.Errorf("failed to rewrite %s: %v", filepath.ToSlash(path), err))
 	}
 
 	// Normalize dynamic configuration tree according to configuration type.
@@ -151,7 +157,7 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	// Convert normalized configuration tree to typed configuration.
 	err = r.updateWithDynamicValue(v)
 	if err != nil {
-		diags = diags.Extend(diag.Errorf("failed to load %s: %v", path, err))
+		diags = diags.Extend(diag.Errorf("failed to load %s: %v", filepath.ToSlash(path), err))
 		return nil, diags
 	}
 	return &r, diags
@@ -175,11 +181,16 @@ func (r *Root) initializeDynamicValue() error {
 
 func (r *Root) updateWithDynamicValue(nv dyn.Value) error {
 	// Hack: restore state; it may be cleared by [ToTyped] if
-	// the configuration equals nil (happens in tests).
+	// the configuration equals nil (happens in tests). ToTyped zeroes the whole
+	// struct, so the variable provenance is restored here as well.
 	depth := r.depth
+	provenance := r.variableProvenance
+	targetOverrides := r.targetOverrides
 
 	defer func() {
 		r.depth = depth
+		r.variableProvenance = provenance
+		r.targetOverrides = targetOverrides
 	}()
 
 	// Convert normalized configuration tree to typed configuration.
@@ -285,10 +296,10 @@ func (r *Root) MarkMutatorExit(ctx context.Context) error {
 // Input has to be a string of the form `foo=bar`. In this case the variable with
 // name `foo` is assigned the value `bar`
 func (r *Root) InitializeVariables(vars []string) error {
-	for _, variable := range vars {
-		parsedVariable := strings.SplitN(variable, "=", 2)
+	for _, assignment := range vars {
+		parsedVariable := strings.SplitN(assignment, "=", 2)
 		if len(parsedVariable) != 2 {
-			return fmt.Errorf("unexpected flag value for variable assignment: %s", variable)
+			return fmt.Errorf("unexpected flag value for variable assignment: %s", assignment)
 		}
 		name := parsedVariable[0]
 		val := parsedVariable[1]
@@ -305,6 +316,7 @@ func (r *Root) InitializeVariables(vars []string) error {
 		if err != nil {
 			return fmt.Errorf("failed to assign %s to %s: %w", val, name, err)
 		}
+		r.RecordVariableProvenance(name, variable.Provenance{Winner: variable.Origin{Kind: variable.OriginFlag}})
 	}
 	return nil
 }
@@ -340,42 +352,76 @@ func mergeField(rv, ov dyn.Value, name string) (dyn.Value, error) {
 	return dyn.SetByPath(rv, path, out)
 }
 
-func (r *Root) MergeTargetOverrides(name string) error {
+// recordTargetOverride notes that the selected target sets the default (kind
+// target_override) or the lookup (kind lookup) of varName. replaced is the base default
+// the target drops; it is invalid or nil when the base has none.
+func (r *Root) recordTargetOverride(varName string, kind variable.OriginKind, replaced, set dyn.Value) {
+	p := variable.Provenance{Winner: variable.OriginAt(kind, set)}
+	if replaced.Kind() != dyn.KindInvalid && replaced.Kind() != dyn.KindNil {
+		// Only a default written in a file has a position to report.
+		if at := variable.OriginAt(variable.OriginBundleDefault, replaced); at.File != "" {
+			p.ReplacedDefault = &variable.OriginLocation{File: at.File, Line: at.Line, Column: at.Column}
+		}
+	}
+	if r.targetOverrides == nil {
+		r.targetOverrides = map[string]variable.Provenance{}
+	}
+	r.targetOverrides[varName] = p
+}
+
+// TargetOverrideProvenance returns the provenance of the default or lookup that a target
+// override set for varName, or nil when no target override set one.
+func (r *Root) TargetOverrideProvenance(varName string) *variable.Provenance {
+	p, ok := r.targetOverrides[varName]
+	if !ok {
+		return nil
+	}
+	return &p
+}
+
+// RecordVariableProvenance records the winning origin of the value of varName.
+func (r *Root) RecordVariableProvenance(varName string, p variable.Provenance) {
+	if r.variableProvenance == nil {
+		r.variableProvenance = map[string]variable.Provenance{}
+	}
+	r.variableProvenance[varName] = p
+}
+
+// VariableProvenance returns the recorded winning origin of each variable whose value
+// came from a known input. Variables with no recorded winner are absent.
+func (r *Root) VariableProvenance() map[string]variable.Provenance {
+	return r.variableProvenance
+}
+
+// MergeTargetOverrides merges the named target into the root configuration.
+// variableValue gives a complex variable's value; it is called only when the target
+// overrides a value set to a complex variable.
+func (r *Root) MergeTargetOverrides(name string, variableValue VariableValueFunc) (diag.Diagnostics, error) {
+	var diags diag.Diagnostics
 	root := r.value
 	target, err := dyn.GetByPath(root, dyn.NewPath(dyn.Key("targets"), dyn.Key(name)))
 	if err != nil {
-		return err
+		return diags, err
 	}
 
 	// Confirm validity of variable overrides.
 	err = validateVariableOverrides(root, target)
 	if err != nil {
-		return err
-	}
-
-	// Merge fields that can be merged 1:1.
-	for _, f := range []string{
-		"bundle",
-		"workspace",
-		"artifacts",
-		"resources",
-		"sync",
-		"permissions",
-		"presets",
-	} {
-		if root, err = mergeField(root, target, f); err != nil {
-			return fmt.Errorf("failed to merge target=%s field=%s: %w", name, f, err)
-		}
+		return diags, err
 	}
 
 	// Merge `variables`. This field must be overwritten if set, not merged.
 	if v := target.Get("variables"); v.Kind() != dyn.KindInvalid {
-		_, err = dyn.Map(v, ".", dyn.Foreach(func(p dyn.Path, variable dyn.Value) (dyn.Value, error) {
+		_, err = dyn.Map(v, ".", dyn.Foreach(func(p dyn.Path, targetVar dyn.Value) (dyn.Value, error) {
 			varPath := dyn.MustPathFromString("variables").Append(p...)
+			// Read the base default before it is replaced: its location is the only
+			// record of the bundle default that the target override hides.
+			replaced, _ := dyn.GetByPath(root, varPath.Append(dyn.Key("default")))
 
-			vDefault := variable.Get("default")
+			vDefault := targetVar.Get("default")
 			if vDefault.Kind() != dyn.KindInvalid {
 				defaultPath := varPath.Append(dyn.Key("default"))
+				r.recordTargetOverride(p[0].Key(), variable.OriginTargetOverride, replaced, vDefault)
 				root, err = dyn.SetByPath(root, defaultPath, vDefault)
 				if err != nil {
 					return root, err
@@ -387,8 +433,9 @@ func (r *Root) MergeTargetOverrides(name string) error {
 				root, err = dyn.SetByPath(root, lookupPath, dyn.NilValue)
 			}
 
-			vLookup := variable.Get("lookup")
+			vLookup := targetVar.Get("lookup")
 			if vLookup.Kind() != dyn.KindInvalid {
+				r.recordTargetOverride(p[0].Key(), variable.OriginLookup, replaced, vLookup)
 				lookupPath := varPath.Append(dyn.Key("lookup"))
 				root, err = dyn.SetByPath(root, lookupPath, vLookup)
 				if err != nil {
@@ -404,7 +451,30 @@ func (r *Root) MergeTargetOverrides(name string) error {
 			return root, err
 		}))
 		if err != nil {
-			return err
+			return diags, err
+		}
+	}
+
+	// Merge fields that can be merged 1:1.
+	fields := []string{
+		"bundle",
+		"workspace",
+		"artifacts",
+		"resources",
+		"sync",
+		"permissions",
+		"presets",
+	}
+
+	// Runs after the `variables` merge, so the target's variable defaults apply.
+	root, diags, err = inlineOverriddenComplexVariables(root, target, fields, variableValue)
+	if err != nil {
+		return diags, err
+	}
+
+	for _, f := range fields {
+		if root, err = mergeField(root, target, f); err != nil {
+			return diags, fmt.Errorf("failed to merge target=%s field=%s: %w", name, f, err)
 		}
 	}
 
@@ -412,7 +482,7 @@ func (r *Root) MergeTargetOverrides(name string) error {
 	if v := target.Get("run_as"); v.Kind() != dyn.KindInvalid {
 		root, err = dyn.Set(root, "run_as", v)
 		if err != nil {
-			return err
+			return diags, err
 		}
 	}
 
@@ -421,7 +491,7 @@ func (r *Root) MergeTargetOverrides(name string) error {
 	if b := root.Get("bundle"); b.Kind() == dyn.KindInvalid || b.Kind() == dyn.KindNil {
 		root, err = dyn.Set(root, "bundle", dyn.NewValue(map[string]dyn.Value{}, b.Locations()))
 		if err != nil {
-			return err
+			return diags, err
 		}
 	}
 
@@ -429,7 +499,7 @@ func (r *Root) MergeTargetOverrides(name string) error {
 	if v := target.Get("mode"); v.Kind() != dyn.KindInvalid {
 		root, err = dyn.SetByPath(root, dyn.NewPath(dyn.Key("bundle"), dyn.Key("mode")), v)
 		if err != nil {
-			return err
+			return diags, err
 		}
 	}
 
@@ -437,7 +507,7 @@ func (r *Root) MergeTargetOverrides(name string) error {
 	if v := target.Get("cluster_id"); v.Kind() != dyn.KindInvalid {
 		root, err = dyn.SetByPath(root, dyn.NewPath(dyn.Key("bundle"), dyn.Key("cluster_id")), v)
 		if err != nil {
-			return err
+			return diags, err
 		}
 	}
 
@@ -451,18 +521,18 @@ func (r *Root) MergeTargetOverrides(name string) error {
 		// Merge the override into the reference.
 		out, err := merge.Merge(ref, v)
 		if err != nil {
-			return err
+			return diags, err
 		}
 
 		// Set the merged value.
 		root, err = dyn.SetByPath(root, dyn.NewPath(dyn.Key("bundle"), dyn.Key("git")), out)
 		if err != nil {
-			return err
+			return diags, err
 		}
 	}
 
 	// Convert normalized configuration tree to typed configuration.
-	return r.updateWithDynamicValue(root)
+	return diags, r.updateWithDynamicValue(root)
 }
 
 var allowedVariableDefinitions = []([]string){

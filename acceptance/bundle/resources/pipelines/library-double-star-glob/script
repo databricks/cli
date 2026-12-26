@@ -1,0 +1,8 @@
+# ** in a pipeline library path matches exactly one directory level, like *: src/top.py, src/a/b/y.py and
+# notebooks/a/b/nb.py are not included. validate warns for each local path; the remote path gets no warning.
+trace $CLI bundle validate
+trace $CLI bundle validate -o json | gron.py | grep '\.path'
+
+title "A malformed ** pattern: the warning comes with the pattern error"
+trace update_file.py databricks.yml 'notebooks/**/nb.py' 'notebooks/**/[.py'
+trace musterr $CLI bundle validate

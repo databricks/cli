@@ -205,6 +205,9 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 		err = w.workspaceClient.Workspace.MkdirsByPath(ctx, path.Dir(absPath))
 		if err != nil {
 			if mkdirErr, ok := errors.AsType[*apierr.APIError](err); ok && mkdirErr.StatusCode == http.StatusForbidden {
+				if mkdirErr.ErrorCode == maxChildNodeSizeExceeded {
+					return childNodeLimitError{absPath, mkdirErr}
+				}
 				return permissionError{absPath, mkdirErr}
 			}
 			return fmt.Errorf("unable to mkdir to write file %s: %w", absPath, err)
@@ -219,14 +222,24 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 		return fileAlreadyExistsError{absPath}
 	}
 
-	// This API returns 400 if the file already exists when the object type is notebook.
-	// Both the historical "Path (<path>) already exists." format and the newer
+	// This API returns 400 if the path of a notebook upload is taken. Both the
+	// historical "Path (<path>) already exists." format and the newer
 	// "RESOURCE_ALREADY_EXISTS: <path> already exists. ..." format end with the same
 	// "already exists." marker; the JSON error_code is empty in both. The new format
 	// might not have been rolled out to all workspaces yet, so we anchor on the shared
 	// marker and return absPath rather than parsing the message.
-	if aerr.StatusCode == http.StatusBadRequest && strings.Contains(aerr.Message, "already exists.") {
+	// It also returns 400 when a file or directory holds the notebook's name.
+	// With overwrite, deleteNodeOfOtherType has declined to delete that node
+	// (a directory), so keep the message that names it.
+	if aerr.StatusCode == http.StatusBadRequest &&
+		(strings.Contains(aerr.Message, "already exists.") ||
+			(!overwrite && messageNames(fileHoldsNotebookName, aerr.Message, path.Base(absPath)))) {
 		return fileAlreadyExistsError{absPath}
+	}
+
+	// This API also returns StatusForbidden when the parent directory is at its child-node limit.
+	if aerr.StatusCode == http.StatusForbidden && aerr.ErrorCode == maxChildNodeSizeExceeded {
+		return childNodeLimitError{absPath, aerr}
 	}
 
 	// This API returns StatusForbidden when you have read access but don't have write access to a file
@@ -237,11 +250,11 @@ func (w *WorkspaceFilesClient) Write(ctx context.Context, name string, reader io
 	return err
 }
 
-// Messages import-file returns when an overwrite would change a node's type. The
-// endpoint sets no error code for them. Matching is best-effort: if the wording
-// changes, the original error is returned as before.
+// Messages import-file returns when a node of another type holds the upload's
+// name. The endpoint sets no error code for them. Matching is best-effort: if the
+// wording changes, the original error is returned as before.
 var (
-	// A file holds the name of a notebook upload. Captures the file's name.
+	// A file or directory holds the name of a notebook upload. Captures the name.
 	fileHoldsNotebookName = regexp.MustCompile(`Node named '(.+)' already exists`)
 	// A notebook holds the name of a file upload (SQL notebook "x" holds "x.sql").
 	// Captures the upload's path.
@@ -320,7 +333,18 @@ func (w *WorkspaceFilesClient) Read(ctx context.Context, name string) (io.ReadCl
 
 	// Export file contents. Note the /workspace/export API has a limit of 10MBs
 	// for the file size
-	return w.workspaceClient.Workspace.Download(ctx, absPath)
+	return downloadWorkspaceObject(ctx, w.workspaceClient, absPath)
+}
+
+// downloadWorkspaceObject exports a file or notebook. A path deleted after the stat that
+// precedes it is reported as fs.ErrNotExist, like a stat of a missing path and like the
+// Files client.
+func downloadWorkspaceObject(ctx context.Context, client *databricks.WorkspaceClient, absPath string, opts ...workspace.DownloadOption) (io.ReadCloser, error) {
+	r, err := client.Workspace.Download(ctx, absPath, opts...)
+	if errors.Is(err, apierr.ErrNotFound) {
+		return nil, fileDoesNotExistError{absPath}
+	}
+	return r, err
 }
 
 func (w *WorkspaceFilesClient) Delete(ctx context.Context, name string, mode ...DeleteMode) error {
@@ -402,9 +426,13 @@ func (w *WorkspaceFilesClient) Mkdir(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	return w.workspaceClient.Workspace.Mkdirs(ctx, workspace.Mkdirs{
+	err = w.workspaceClient.Workspace.Mkdirs(ctx, workspace.Mkdirs{
 		Path: dirPath,
 	})
+	if aerr, ok := errors.AsType[*apierr.APIError](err); ok && aerr.StatusCode == http.StatusForbidden && aerr.ErrorCode == maxChildNodeSizeExceeded {
+		return childNodeLimitError{dirPath, aerr}
+	}
+	return err
 }
 
 func (w *WorkspaceFilesClient) Stat(ctx context.Context, name string) (fs.FileInfo, error) {

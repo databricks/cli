@@ -247,6 +247,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 
 	for _, resourceKey := range resourceKeys {
 		resourceChanges := configChanges[resourceKey]
+		resourceStart := len(result)
 		// Plan keys are unquoted; only the first two dots separate resource components.
 		var resourcePath *structpath.PathNode
 		for _, key := range strings.SplitN(resourceKey, ".", 3) {
@@ -292,6 +293,10 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		var removedPaths []*structpath.PathNode
 		var removedInheritedRunAs []string
 		wroteRunAs := false
+		// Removals from the target's override that cannot be written: the resource's other
+		// changes can depend on one, such as a switch from schedule to continuous, so
+		// unless a written removal of an ancestor covers it, none of them is written.
+		var unwrittenRemovals []string
 
 		var pending []pendingChange
 		for _, fieldPath := range fieldPaths {
@@ -423,12 +428,17 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 
 			destinations, err := routeChange(blocks, resolved, isRename)
 			if err != nil {
-				if !errors.Is(err, errAmbiguousBlock) {
+				if !errors.Is(err, errAmbiguousBlock) && !errors.Is(err, errTopLevelStillApplies) {
 					return nil, nil, 0, err
 				}
-				// Applying this change would mean guessing a location. Leave it
-				// unapplied; a later run can pick it up.
+				// Applying this change would mean guessing a location, or, for a field the
+				// top level and the target's override both set, changing other targets. Leave
+				// it unapplied; a later run can pick up the first, while the second stays
+				// skipped until the configuration changes.
 				leaveUnapplied(ctx, configChange, fullPath, err.Error())
+				if errors.Is(err, errTopLevelStillApplies) {
+					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
+				}
 				skipped++
 				continue
 			}
@@ -443,11 +453,19 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			// Decided for every destination before any index bookkeeping, so a change
 			// that cannot be written everywhere is skipped as a whole and shifts nothing.
 			addPaths, skipReason := writtenDestinations(docs, blocks, targetName, resolved, configChange.Operation, rename.keyField, b.Config.GetLocationOf(resourcePath).File, destinations)
+			if skipReason == "" && configChange.Operation == OperationRemove && len(resolved.steps) == 0 && removesThroughAlias(docs, blocks, destinations) {
+				// Removing the key from a mapping an alias shares would remove it for
+				// whoever else uses the mapping, such as another target.
+				skipReason = "the mapping it would be removed from is shared through a YAML anchor"
+			}
 			if skipReason == "" && p.list != nil && sharedAlong(docs, blocks, targetName, resolved, configChange.Operation, b.Config.GetLocationOf(resourcePath).File, destinations) {
 				// Editing it element by element would edit every resource that uses it.
 				skipReason = "the list or its element is shared through a YAML anchor"
 			}
 			if skipReason != "" {
+				if configChange.Operation == OperationRemove && len(resolved.steps) == 0 && routesToOverride(destinations) {
+					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
+				}
 				leaveUnapplied(ctx, configChange, fullPath, skipReason)
 				skipped++
 				if isRename {
@@ -558,7 +576,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				}
 			}
 			// The next deploy sets the field again, so the remote removal is lost. An inherited
-			// run_as key on a job or alert is the exception, checked below once we know whether a
+			// run_as key is the exception, checked below once we know whether a
 			// replacement run_as key was written.
 			if removesDefault {
 				if isInheritedRunAsPath(resourceKey, fieldPath) {
@@ -580,11 +598,22 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		}
 
 		// The add half of a rename is written through its remove half, so it is left
-		// unapplied with it.
+		// unapplied with it. Done first, so the rollback below does not count it again.
 		for removePath, rename := range renames.byRemovePath {
 			if remove := resourceChanges[removePath]; remove.Operation == OperationSkip {
 				add := resourceChanges[rename.addPath]
 				add.Operation, add.Reason = OperationSkip, remove.Reason
+			}
+		}
+
+		if slices.ContainsFunc(unwrittenRemovals, func(fieldPath string) bool { return !hasAncestor(fieldPath, removedPaths) }) {
+			result = result[:resourceStart]
+			removedPaths = nil
+			for _, fieldPath := range slices.Sorted(maps.Keys(resourceChanges)) {
+				if change := resourceChanges[fieldPath]; change.Operation != OperationSkip {
+					leaveUnapplied(ctx, change, resourcePath.String()+"."+fieldPath, "another change to the resource is left unapplied")
+					skipped++
+				}
 			}
 		}
 
@@ -596,11 +625,27 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	return result, skippedResources, skipped, nil
 }
 
+// routesToOverride reports whether a destination is in the target's override.
+func routesToOverride(destinations []routeDestination) bool {
+	return slices.ContainsFunc(destinations, func(d routeDestination) bool { return d.block != nil && d.block.override })
+}
+
+// removesThroughAlias reports whether a removal routed to a block goes through a node an
+// alias in its file refers to.
+func removesThroughAlias(docs sourceDocs, blocks *blockResolver, destinations []routeDestination) bool {
+	for _, destination := range destinations {
+		if destination.block != nil && docs.aliased(destination.block.file, blocks.candidatePath(*destination.block, destination.path.Parent())) {
+			return true
+		}
+	}
+	return false
+}
+
 // isInheritedRunAsPath reports whether fieldPath is run_as or one of its keys on a resource type
-// that inherits bundle-level run_as (jobs and alerts; pipelines ignore remote run_as changes).
+// that inherits bundle-level run_as (pipelines ignore remote run_as changes).
 func isInheritedRunAsPath(resourceKey, fieldPath string) bool {
 	parts := strings.SplitN(resourceKey, ".", 3)
-	if len(parts) != 3 || parts[0] != "resources" || (parts[1] != "jobs" && parts[1] != "alerts") {
+	if len(parts) != 3 || parts[0] != "resources" || (parts[1] != "jobs" && parts[1] != "alerts" && parts[1] != "zero_ops_agents") {
 		return false
 	}
 	return fieldPath == runAsField || strings.HasPrefix(fieldPath, runAsField+".")

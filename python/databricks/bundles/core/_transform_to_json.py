@@ -2,6 +2,7 @@ from dataclasses import fields, is_dataclass
 from enum import Enum
 from typing import Any, Union
 
+from databricks.bundles.core._unset import UnsetList
 from databricks.bundles.core._variable import Variable
 
 __all__ = [
@@ -42,26 +43,21 @@ def _transform_to_json_object(value: Any) -> dict[str, Any]:
 
     out = {}
 
-    for field_name, _ in _stable_fields(value):
-        python_value = getattr(value, field_name)
+    for field in sorted(fields(value), key=lambda f: f.name):
+        python_value = getattr(value, field.name)
         json_value = _transform_to_json_value(python_value)
 
-        # we implement omitempty semantics here skipping None, [], and {}, but keep an
-        # empty object of a class in codegen's KEEP_WHEN_EMPTY
-        if json_value not in [None, [], {}] or getattr(
-            python_value, "_keep_when_empty", False
+        # Omit None, [], and {}, except KEEP_WHEN_EMPTY objects and explicit lists on
+        # UnsetList fields; defaults remain omitted even after in-place edits.
+        if (
+            json_value not in [None, [], {}]
+            or getattr(python_value, "_keep_when_empty", False)
+            or (
+                json_value == []
+                and field.default_factory is UnsetList
+                and not isinstance(python_value, UnsetList)
+            )
         ):
-            out[field_name] = json_value
+            out[field.name] = json_value
 
     return out
-
-
-def _stable_fields(value: Any) -> list[tuple[str, type | str]]:
-    assert is_dataclass(value)
-    assert not isinstance(value, type)
-
-    field_names = [(field.name, field.type) for field in fields(value)]
-
-    field_names.sort(key=lambda x: x[0])
-
-    return field_names

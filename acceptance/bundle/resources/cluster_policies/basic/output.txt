@@ -8,7 +8,7 @@ Workspace:
 
 Validation OK!
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq ".resources.cluster_policies"
 {
   "test_cluster_policy": {
     "definition": "{\"spark_version\":{\"type\":\"fixed\",\"value\":\"13.3.x-scala2.12\"}}",

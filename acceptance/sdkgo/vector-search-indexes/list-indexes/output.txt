@@ -1,0 +1,23 @@
+
+>>> [CLI] vector-search-indexes list-indexes search -o json
+[
+  {
+    "creator": "[USERNAME]",
+    "endpoint_name": "search",
+    "index_subtype": "HYBRID",
+    "index_type": "DIRECT_ACCESS",
+    "name": "main.default.docs",
+    "primary_key": "id"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //vector-search/indexes
+{
+  "method": "GET",
+  "path": "/api/2.0/vector-search/indexes",
+  "q": {
+    "endpoint_name": "search"
+  }
+}

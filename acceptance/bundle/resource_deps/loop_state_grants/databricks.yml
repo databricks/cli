@@ -1,0 +1,15 @@
+bundle:
+  name: test-bundle
+
+resources:
+  schemas:
+    s:
+      #EMPTY_GRANTS#grants: []
+      #EMPTY_GRANTS#lifecycle:
+      #EMPTY_GRANTS#  depends_on:
+      #EMPTY_GRANTS#    - resource: schemas.s.grants
+      catalog_name: main
+      name: myschema
+      grants: # REMOVE_GRANTS
+        - principal: deco-test-user@databricks.com # REMOVE_GRANTS
+          privileges: [USE_SCHEMA] # REMOVE_GRANTS

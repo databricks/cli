@@ -1,0 +1,14 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/workspaces/1234"
+Response.Body = '''
+{
+  "workspace_id": 1234,
+  "workspace_name": "workspace",
+  "workspace_status": "RUNNING",
+  "deployment_name": "workspace-1234",
+  "aws_region": "us-west-2",
+  "account_id": "abc-123",
+  "creation_time": 1600000000000,
+  "pricing_tier": "PREMIUM"
+}
+'''

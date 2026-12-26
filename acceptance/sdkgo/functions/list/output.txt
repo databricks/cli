@@ -1,0 +1,147 @@
+
+>>> [CLI] functions list main default --include-browse
+[
+  {
+    "catalog_name": "main",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "data_type": "INT",
+    "full_data_type": "INT",
+    "full_name": "main.default.add_one",
+    "function_id": "[UUID][0]",
+    "input_params": {
+      "parameters": [
+        {
+          "name": "x",
+          "position": 0,
+          "type_name": "INT",
+          "type_text": "int"
+        }
+      ]
+    },
+    "is_deterministic": true,
+    "is_null_call": false,
+    "metastore_id": "[UUID][1]",
+    "name": "add_one",
+    "owner": "[USERNAME]",
+    "parameter_style": "S",
+    "routine_body": "SQL",
+    "routine_definition": "x + 1",
+    "schema_name": "default",
+    "security_type": "DEFINER",
+    "specific_name": "add_one",
+    "sql_data_access": "CONTAINS_SQL",
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]"
+  },
+  {
+    "catalog_name": "main",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "data_type": "INT",
+    "full_data_type": "INT",
+    "full_name": "main.default.double",
+    "function_id": "[UUID][2]",
+    "input_params": {
+      "parameters": [
+        {
+          "name": "y",
+          "position": 0,
+          "type_name": "INT",
+          "type_text": "int"
+        }
+      ]
+    },
+    "is_deterministic": true,
+    "is_null_call": false,
+    "metastore_id": "[UUID][1]",
+    "name": "double",
+    "owner": "[USERNAME]",
+    "parameter_style": "S",
+    "routine_body": "SQL",
+    "routine_definition": "2 * y",
+    "schema_name": "default",
+    "security_type": "DEFINER",
+    "specific_name": "double",
+    "sql_data_access": "CONTAINS_SQL",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
+  }
+]
+
+>>> [CLI] functions list main default --max-results 1
+[
+  {
+    "catalog_name": "main",
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "data_type": "INT",
+    "full_data_type": "INT",
+    "full_name": "main.default.add_one",
+    "function_id": "[UUID][0]",
+    "input_params": {
+      "parameters": [
+        {
+          "name": "x",
+          "position": 0,
+          "type_name": "INT",
+          "type_text": "int"
+        }
+      ]
+    },
+    "is_deterministic": true,
+    "is_null_call": false,
+    "metastore_id": "[UUID][1]",
+    "name": "add_one",
+    "owner": "[USERNAME]",
+    "parameter_style": "S",
+    "routine_body": "SQL",
+    "routine_definition": "x + 1",
+    "schema_name": "default",
+    "security_type": "DEFINER",
+    "specific_name": "add_one",
+    "sql_data_access": "CONTAINS_SQL",
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]"
+  },
+  {
+    "catalog_name": "main",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "data_type": "INT",
+    "full_data_type": "INT",
+    "full_name": "main.default.double",
+    "function_id": "[UUID][2]",
+    "input_params": {
+      "parameters": [
+        {
+          "name": "y",
+          "position": 0,
+          "type_name": "INT",
+          "type_text": "int"
+        }
+      ]
+    },
+    "is_deterministic": true,
+    "is_null_call": false,
+    "metastore_id": "[UUID][1]",
+    "name": "double",
+    "owner": "[USERNAME]",
+    "parameter_style": "S",
+    "routine_body": "SQL",
+    "routine_definition": "2 * y",
+    "schema_name": "default",
+    "security_type": "DEFINER",
+    "specific_name": "double",
+    "sql_data_access": "CONTAINS_SQL",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
+  }
+]
+
+>>> [CLI] functions list main default --max-results 0 > LOG.zero
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/functions \
+    &> out.requests.[SDK].txt

@@ -1,0 +1,101 @@
+
+>>> [CLI] serving-endpoints list
+[
+  {
+    "config": {
+      "served_entities": [
+        {
+          "entity_name": "main.ml.classifier",
+          "entity_version": "2",
+          "name": "classifier"
+        }
+      ]
+    },
+    "creation_timestamp": [UNIX_TIME_MILLIS][0],
+    "creator": "[USERNAME]",
+    "description": "",
+    "id": "[UUID][0]",
+    "last_updated_timestamp": [UNIX_TIME_MILLIS][0],
+    "name": "backup",
+    "state": {
+      "config_update": "NOT_UPDATING",
+      "ready": "NOT_READY"
+    },
+    "tags": [
+      {
+        "key": "stage",
+        "value": "dev"
+      }
+    ]
+  },
+  {
+    "config": {
+      "served_entities": [
+        {
+          "entity_name": "main.ml.classifier",
+          "entity_version": "2",
+          "name": "classifier"
+        }
+      ]
+    },
+    "creation_timestamp": [UNIX_TIME_MILLIS][1],
+    "creator": "[USERNAME]",
+    "description": "",
+    "id": "[UUID][1]",
+    "last_updated_timestamp": [UNIX_TIME_MILLIS][1],
+    "name": "scoring",
+    "state": {
+      "config_update": "NOT_UPDATING",
+      "ready": "NOT_READY"
+    },
+    "tags": [
+      {
+        "key": "stage",
+        "value": "dev"
+      }
+    ]
+  }
+]
+
+>>> [CLI] serving-endpoints list --limit 1 -o json
+[
+  {
+    "config": {
+      "served_entities": [
+        {
+          "entity_name": "main.ml.classifier",
+          "entity_version": "2",
+          "name": "classifier"
+        }
+      ]
+    },
+    "creation_timestamp": [UNIX_TIME_MILLIS][0],
+    "creator": "[USERNAME]",
+    "description": "",
+    "id": "[UUID][0]",
+    "last_updated_timestamp": [UNIX_TIME_MILLIS][0],
+    "name": "backup",
+    "state": {
+      "config_update": "NOT_UPDATING",
+      "ready": "NOT_READY"
+    },
+    "tags": [
+      {
+        "key": "stage",
+        "value": "dev"
+      }
+    ]
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //serving-endpoints
+{
+  "method": "GET",
+  "path": "/api/2.0/serving-endpoints"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/serving-endpoints"
+}

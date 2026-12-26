@@ -1,0 +1,13 @@
+cleanup() {
+    # Destroy sends no libraries, so the entry is only a warning there.
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+title "Deploy a cluster with a library"
+trace $CLI bundle deploy
+
+# "wheel" is not a library field, so the entry sets none of whl, jar, pypi, ...
+title "Add a library that sets no known type"
+update_file.py databricks.yml '#ADD_LIBRARY#' ''
+trace musterr $CLI bundle plan

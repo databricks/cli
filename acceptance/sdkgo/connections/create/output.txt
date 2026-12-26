@@ -1,0 +1,40 @@
+
+>>> [CLI] connections create --json '{"name": "myconn", "connection_type": "POSTGRESQL", "options": {"host": "db.example.test", "port": "5432", "user": "admin", "password": "secret"}}' --comment "setup" --read-only
+{
+  "comment": "setup",
+  "connection_id": "[UUID][0]",
+  "connection_type": "POSTGRESQL",
+  "created_at": [UNIX_TIME_MILLIS],
+  "created_by": "[USERNAME]",
+  "full_name": "myconn",
+  "metastore_id": "[UUID][1]",
+  "name": "myconn",
+  "options": {
+    "host": "db.example.test",
+    "port": "5432"
+  },
+  "owner": "[USERNAME]",
+  "read_only": true,
+  "updated_at": [UNIX_TIME_MILLIS],
+  "updated_by": "[USERNAME]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/connections
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/connections",
+  "body": {
+    "comment": "setup",
+    "connection_type": "POSTGRESQL",
+    "name": "myconn",
+    "options": {
+      "host": "db.example.test",
+      "password": "secret",
+      "port": "5432",
+      "user": "admin"
+    },
+    "read_only": true
+  }
+}

@@ -1,0 +1,11 @@
+title "delete a network, which prints it"
+trace $CLI account networks delete network-1
+
+title "delete a Google Cloud network"
+trace $CLI account networks delete network-gcp
+
+title "a network that a workspace uses"
+trace musterr $CLI account networks delete network-2
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

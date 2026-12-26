@@ -1,0 +1,37 @@
+
+>>> [CLI] provider-listings delete [UUID][0]
+
+=== only the other listing is left
+
+>>> [CLI] provider-listings list | marketplace_ids
+["[UUID][1]"]
+
+=== a listing that's already deleted
+
+>>> musterr [CLI] provider-listings delete [UUID][0]
+Error: Listing id [UUID][0] is not found
+
+=== without an ID, the command loads the names for a prompt, which needs a terminal
+
+>>> musterr [CLI] provider-listings delete
+Error: expected to have ID of the listing to delete
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "DELETE",
+  "path": "/api/2.0/marketplace-provider/listings/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/listings"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/marketplace-provider/listings/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/listings"
+}

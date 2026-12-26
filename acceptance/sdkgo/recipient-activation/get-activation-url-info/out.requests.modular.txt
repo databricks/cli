@@ -1,0 +1,12 @@
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/public/data_sharing_activation_info/[ACTIVATION_TOKEN]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/public/data_sharing_activation_info/http:/[DATABRICKS_HOST]/delta_sharing/retrieve_config.html?[ACTIVATION_TOKEN]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/public/data_sharing_activation_info/unknown-token"
+}

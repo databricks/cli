@@ -1,0 +1,11 @@
+# ${variables.NAME} as a secret value validates with a warning and an empty value. ${var.NAME} with a default is an error,
+# but the same variable written as ${variables.NAME.value} validates, and the plaintext default is the value used.
+title "variables reference"
+trace $CLI bundle validate -t variables_reference
+
+title "pure var reference with a default"
+trace musterr $CLI bundle validate -t pure_var_reference
+
+title "dotted value reference uses the plaintext default"
+trace $CLI bundle deploy -t dotted_value_reference
+trace print_requests.py //unity-catalog/secrets

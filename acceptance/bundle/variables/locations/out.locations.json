@@ -1,0 +1,819 @@
+{
+  "__locations": {
+    "files": [
+      ".databricks/bundle/dev/variable-overrides.json",
+      "databricks.yml",
+      "targets.yml",
+      "variables/origins.yml",
+      "variables/origins_override.yml",
+      "variables/shared.yml",
+      "variables/lookup_target.yml"
+    ],
+    "locations": {
+      "bundle": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "include": [
+        [
+          1,
+          5,
+          3
+        ]
+      ],
+      "variables": [
+        [
+          1,
+          9,
+          3
+        ],
+        [
+          3,
+          2,
+          3
+        ],
+        [
+          4,
+          19,
+          3
+        ],
+        [
+          5,
+          2,
+          3
+        ]
+      ],
+      "variables.api_token": [
+        [
+          3,
+          9,
+          5
+        ]
+      ],
+      "variables.cluster_id": [
+        [
+          3,
+          12,
+          5
+        ]
+      ],
+      "variables.complex_empty_leaf": [
+        [
+          4,
+          28,
+          5
+        ]
+      ],
+      "variables.complex_empty_leaf.value": [
+        [
+          3,
+          39,
+          11
+        ],
+        [
+          4,
+          14,
+          18
+        ]
+      ],
+      "variables.complex_later_empty": [
+        [
+          4,
+          20,
+          5
+        ]
+      ],
+      "variables.complex_later_empty.value": [
+        [
+          3,
+          33,
+          11
+        ],
+        [
+          4,
+          10,
+          18
+        ]
+      ],
+      "variables.complex_later_null": [
+        [
+          4,
+          24,
+          5
+        ]
+      ],
+      "variables.complex_later_null.value": [
+        [
+          3,
+          36,
+          11
+        ],
+        [
+          4,
+          12,
+          18
+        ]
+      ],
+      "variables.complex_twice": [
+        [
+          3,
+          15,
+          5
+        ]
+      ],
+      "variables.complex_twice.value": [
+        [
+          3,
+          27,
+          9
+        ],
+        [
+          4,
+          7,
+          9
+        ]
+      ],
+      "variables.complex_var": [
+        [
+          1,
+          18,
+          5
+        ]
+      ],
+      "variables.complex_var.value": [
+        [
+          1,
+          43,
+          9
+        ]
+      ],
+      "variables.dash-name": [
+        [
+          1,
+          30,
+          5
+        ]
+      ],
+      "variables.dash-name.value": [
+        [
+          1,
+          30,
+          14
+        ]
+      ],
+      "variables.flag_and_env": [
+        [
+          3,
+          3,
+          5
+        ]
+      ],
+      "variables.from_cli": [
+        [
+          1,
+          12,
+          5
+        ]
+      ],
+      "variables.from_env": [
+        [
+          1,
+          14,
+          5
+        ]
+      ],
+      "variables.from_file": [
+        [
+          1,
+          16,
+          5
+        ]
+      ],
+      "variables.from_file.value": [
+        [
+          0,
+          2,
+          28
+        ]
+      ],
+      "variables.included": [
+        [
+          5,
+          3,
+          5
+        ]
+      ],
+      "variables.included.value": [
+        [
+          2,
+          4,
+          17
+        ]
+      ],
+      "variables.lookup_by_target": [
+        [
+          3,
+          19,
+          5
+        ]
+      ],
+      "variables.lookup_in_target_file": [
+        [
+          5,
+          7,
+          5
+        ]
+      ],
+      "variables.lookup_overridden": [
+        [
+          1,
+          32,
+          5
+        ]
+      ],
+      "variables.lookup_overridden.value": [
+        [
+          1,
+          44,
+          26
+        ]
+      ],
+      "variables.overridden_twice": [
+        [
+          3,
+          7,
+          5
+        ]
+      ],
+      "variables.overridden_twice.value": [
+        [
+          4,
+          5,
+          25
+        ],
+        [
+          3,
+          25,
+          25
+        ]
+      ],
+      "variables.override_full": [
+        [
+          1,
+          26,
+          5
+        ]
+      ],
+      "variables.override_full.value": [
+        [
+          1,
+          41,
+          18
+        ]
+      ],
+      "variables.override_short": [
+        [
+          1,
+          24,
+          5
+        ]
+      ],
+      "variables.override_short.value": [
+        [
+          1,
+          39,
+          23
+        ]
+      ],
+      "variables.sequence_later_null": [
+        [
+          4,
+          32,
+          5
+        ]
+      ],
+      "variables.sequence_later_null.value": [
+        [
+          3,
+          41,
+          18
+        ],
+        [
+          4,
+          16,
+          18
+        ]
+      ],
+      "variables.simple": [
+        [
+          1,
+          10,
+          5
+        ]
+      ],
+      "variables.simple.value": [
+        [
+          1,
+          10,
+          14
+        ]
+      ],
+      "variables.split": [
+        [
+          1,
+          28,
+          5
+        ],
+        [
+          5,
+          5,
+          5
+        ]
+      ],
+      "variables.split.value": [
+        [
+          5,
+          5,
+          14
+        ]
+      ],
+      "variables.target_only": [
+        [
+          3,
+          5,
+          5
+        ]
+      ],
+      "variables.target_only.value": [
+        [
+          3,
+          24,
+          20
+        ]
+      ],
+      "variables.var_in_var": [
+        [
+          1,
+          22,
+          5
+        ]
+      ],
+      "variables.var_in_var.value": [
+        [
+          1,
+          22,
+          14
+        ]
+      ]
+    },
+    "version": 1
+  },
+  "__variable_origins": {
+    "api_token": {
+      "winner": {
+        "kind": "environment"
+      }
+    },
+    "cluster_id": {
+      "winner": {
+        "kind": "lookup",
+        "location": [
+          3,
+          13,
+          7
+        ]
+      }
+    },
+    "complex_empty_leaf": {
+      "winner": {
+        "kind": "target_override",
+        "location": [
+          3,
+          39,
+          11
+        ]
+      },
+      "replaced_default": [
+        4,
+        30,
+        7
+      ]
+    },
+    "complex_later_empty": {
+      "winner": {
+        "kind": "target_override",
+        "location": [
+          3,
+          33,
+          11
+        ]
+      },
+      "replaced_default": [
+        4,
+        22,
+        7
+      ]
+    },
+    "complex_later_null": {
+      "winner": {
+        "kind": "target_override",
+        "location": [
+          3,
+          36,
+          11
+        ]
+      },
+      "replaced_default": [
+        4,
+        26,
+        7
+      ]
+    },
+    "complex_twice": {
+      "winner": {
+        "kind": "target_override",
+        "location": [
+          4,
+          7,
+          9
+        ]
+      },
+      "replaced_default": [
+        3,
+        17,
+        7
+      ]
+    },
+    "complex_var": {
+      "winner": {
+        "kind": "target_override",
+        "location": [
+          1,
+          43,
+          9
+        ]
+      },
+      "replaced_default": [
+        1,
+        20,
+        7
+      ]
+    },
+    "dash-name": {
+      "winner": {
+        "kind": "bundle_default",
+        "location": [
+          1,
+          30,
+          14
+        ]
+      }
+    },
+    "flag_and_env": {
+      "winner": {
+        "kind": "flag"
+      }
+    },
+    "from_cli": {
+      "winner": {
+        "kind": "flag"
+      }
+    },
+    "from_env": {
+      "winner": {
+        "kind": "environment"
+      }
+    },
+    "from_file": {
+      "winner": {
+        "kind": "overrides_file",
+        "location": [
+          0,
+          2,
+          28
+        ]
+      }
+    },
+    "included": {
+      "winner": {
+        "kind": "target_override",
+        "location": [
+          2,
+          4,
+          17
+        ]
+      },
+      "replaced_default": [
+        5,
+        3,
+        14
+      ]
+    },
+    "lookup_by_target": {
+      "winner": {
+        "kind": "lookup",
+        "location": [
+          3,
+          30,
+          11
+        ]
+      },
+      "replaced_default": [
+        3,
+        19,
+        14
+      ]
+    },
+    "lookup_in_target_file": {
+      "winner": {
+        "kind": "lookup",
+        "location": [
+          6,
+          7,
+          11
+        ]
+      }
+    },
+    "lookup_overridden": {
+      "winner": {
+        "kind": "target_override",
+        "location": [
+          1,
+          44,
+          26
+        ]
+      }
+    },
+    "overridden_twice": {
+      "winner": {
+        "kind": "target_override",
+        "location": [
+          4,
+          5,
+          25
+        ]
+      },
+      "replaced_default": [
+        3,
+        7,
+        14
+      ]
+    },
+    "override_full": {
+      "winner": {
+        "kind": "target_override",
+        "location": [
+          1,
+          41,
+          18
+        ]
+      },
+      "replaced_default": [
+        1,
+        26,
+        14
+      ]
+    },
+    "override_short": {
+      "winner": {
+        "kind": "target_override",
+        "location": [
+          1,
+          39,
+          23
+        ]
+      },
+      "replaced_default": [
+        1,
+        24,
+        14
+      ]
+    },
+    "sequence_later_null": {
+      "winner": {
+        "kind": "target_override",
+        "location": [
+          3,
+          41,
+          18
+        ]
+      },
+      "replaced_default": [
+        4,
+        33,
+        14
+      ]
+    },
+    "simple": {
+      "winner": {
+        "kind": "bundle_default",
+        "location": [
+          1,
+          10,
+          14
+        ]
+      }
+    },
+    "split": {
+      "winner": {
+        "kind": "bundle_default",
+        "location": [
+          5,
+          5,
+          14
+        ]
+      }
+    },
+    "target_only": {
+      "winner": {
+        "kind": "target_override",
+        "location": [
+          3,
+          24,
+          20
+        ]
+      }
+    },
+    "var_in_var": {
+      "winner": {
+        "kind": "bundle_default",
+        "location": [
+          1,
+          22,
+          14
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "environment": "dev",
+    "git": {
+      "bundle_root_path": "."
+    },
+    "name": "variable_locations",
+    "target": "dev"
+  },
+  "include": [
+    "variables/lookup_target.yml",
+    "variables/origins.yml",
+    "variables/origins_override.yml",
+    "variables/shared.yml",
+    "targets.yml"
+  ],
+  "resources": {},
+  "sync": {
+    "paths": [
+      "."
+    ]
+  },
+  "variables": {
+    "api_token": {
+      "description": "Required, assigned with BUNDLE_VAR_api_token",
+      "sensitive": true,
+      "value": "[redacted]"
+    },
+    "cluster_id": {
+      "lookup": {
+        "cluster": "some-test-cluster"
+      },
+      "value": "4321"
+    },
+    "complex_empty_leaf": {
+      "default": {
+        "tags": []
+      },
+      "type": "complex",
+      "value": {
+        "tags": []
+      }
+    },
+    "complex_later_empty": {
+      "default": {
+        "key": "first-file"
+      },
+      "type": "complex",
+      "value": {
+        "key": "first-file"
+      }
+    },
+    "complex_later_null": {
+      "default": {
+        "key": "first-file"
+      },
+      "type": "complex",
+      "value": {
+        "key": "first-file"
+      }
+    },
+    "complex_twice": {
+      "default": {
+        "key": "second-file"
+      },
+      "type": "complex",
+      "value": {
+        "key": "second-file"
+      }
+    },
+    "complex_var": {
+      "default": {
+        "key": "dev-value"
+      },
+      "type": "complex",
+      "value": {
+        "key": "dev-value"
+      }
+    },
+    "dash-name": {
+      "default": "dash-default",
+      "value": "dash-default"
+    },
+    "flag_and_env": {
+      "description": "Required, assigned with both --var and BUNDLE_VAR_flag_and_env",
+      "value": "same-value"
+    },
+    "from_cli": {
+      "description": "Required, assigned with --var",
+      "value": "cli-value"
+    },
+    "from_env": {
+      "description": "Required, assigned with BUNDLE_VAR_from_env",
+      "value": "env-value"
+    },
+    "from_file": {
+      "description": "Required, assigned in variable-overrides.json",
+      "value": "file-value"
+    },
+    "included": {
+      "default": "dev-included",
+      "value": "dev-included"
+    },
+    "lookup_by_target": {
+      "lookup": {
+        "cluster": "some-test-cluster"
+      },
+      "value": "4321"
+    },
+    "lookup_in_target_file": {
+      "description": "No bundle default, assigned by a lookup in an included target file",
+      "lookup": {
+        "cluster": "some-test-cluster"
+      },
+      "value": "4321"
+    },
+    "lookup_overridden": {
+      "default": "dev-instead-of-lookup",
+      "value": "dev-instead-of-lookup"
+    },
+    "overridden_twice": {
+      "default": "second-file",
+      "value": "second-file"
+    },
+    "override_full": {
+      "default": "dev-full",
+      "value": "dev-full"
+    },
+    "override_short": {
+      "default": "dev-short",
+      "value": "dev-short"
+    },
+    "sequence_later_null": {
+      "default": [],
+      "type": "complex",
+      "value": []
+    },
+    "simple": {
+      "default": "simple-default",
+      "value": "simple-default"
+    },
+    "split": {
+      "default": "split-default",
+      "description": "Declared here, default in an included file",
+      "value": "split-default"
+    },
+    "target_only": {
+      "default": "dev-target-only",
+      "description": "No bundle default, assigned by the dev target",
+      "value": "dev-target-only"
+    },
+    "var_in_var": {
+      "default": "simple-default-suffix",
+      "value": "simple-default-suffix"
+    }
+  },
+  "workspace": {
+    "artifact_path": "/Workspace/Users/[USERNAME]/.bundle/variable_locations/dev/artifacts",
+    "current_user": {
+      "domain_friendly_name": "[USERNAME]",
+      "id": "[USERID]",
+      "short_name": "[USERNAME]",
+      "userName": "[USERNAME]"
+    },
+    "file_path": "/Workspace/Users/[USERNAME]/.bundle/variable_locations/dev/files",
+    "resource_path": "/Workspace/Users/[USERNAME]/.bundle/variable_locations/dev/resources",
+    "root_path": "/Workspace/Users/[USERNAME]/.bundle/variable_locations/dev",
+    "state_path": "/Workspace/Users/[USERNAME]/.bundle/variable_locations/dev/state"
+  }
+}

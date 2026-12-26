@@ -1,0 +1,15 @@
+ADD_TABLES='{"updates":[
+  {"action":"ADD","data_object":{"name":"main.sales.orders","shared_as":"sales.daily"}},
+  {"action":"ADD","data_object":{"name":"main.sales.customers",
+    "data_object_type":"TABLE"}}
+]}'
+GRANT='{"changes":[{"principal":"buyer","add":["SELECT"]}]}'
+REVOKE='{"changes":[{"principal":"buyer","remove":["SELECT"]}]}'
+
+setup_shared_tables() {
+  $CLI shares create sales > LOG.create
+  $CLI shares update sales --json "$ADD_TABLES" > LOG.tables
+  $CLI recipients create buyer DATABRICKS \
+    --data-recipient-global-metastore-id "aws:us-west-2:$TEST_METASTORE_ID" > LOG.buyer
+  $CLI shares update-permissions sales --json "$GRANT" > LOG.grant
+}

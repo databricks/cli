@@ -29,6 +29,7 @@ Run URL:    [DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "run_name": "",
     "task_key": "train",
     "status": "UPSTREAM_FAILED",
     "started_at": null,

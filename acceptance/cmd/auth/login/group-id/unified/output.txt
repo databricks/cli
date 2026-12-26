@@ -1,0 +1,38 @@
+
+=== Unified account login forwards the group to account OAuth
+
+>>> [CLI] auth login --host "[DATABRICKS_URL]?a=test-account" --skip-workspace --profile account --group-id 42
+Profile account was successfully saved
+
+>>> [CLI] auth token --profile account -o text
+oauth-assumed-group:42
+
+=== Unified workspace login also uses account OAuth
+
+>>> [CLI] auth login --host "[DATABRICKS_URL]?a=test-account&o=12345" --profile workspace --group-id 84
+Profile workspace was successfully saved
+
+>>> [CLI] auth token --profile workspace -o text
+oauth-assumed-group:84
+
+>>> [CLI] auth token --profile workspace -o text
+oauth-assumed-group:84
+
+>>> authorization_requests
+{"path":"/oidc/accounts/test-account/v1/authorize","q":{"assume_group":"42","scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+{"path":"/oidc/accounts/test-account/v1/authorize","q":{"assume_group":"84","scope":"offline_access all-apis","resource":null,"client_id":"databricks-cli"}}
+
+=== The server can reject a group on an account without changing the profile or token
+
+>>> musterr [CLI] auth login --profile account --group-id denied-group --skip-workspace
+Error: authorize: access_denied: Cannot assume group denied-group
+
+>>> cmp home/before.databrickscfg home/.databrickscfg
+
+>>> cmp home/before-token-cache.json home/.databricks/token-cache.json
+
+>>> [CLI] auth token --profile account -o text
+oauth-assumed-group:42
+
+>>> print_requests.py --get //v1/authorize //v1/token | jq -c '{method, path, assume_group: .q.assume_group}'
+{"method":"GET","path":"/oidc/accounts/test-account/v1/authorize","assume_group":"denied-group"}

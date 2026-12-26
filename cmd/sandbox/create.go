@@ -57,10 +57,7 @@ Examples:
 
 			ctx := cmd.Context()
 			w := cmdctx.WorkspaceClient(ctx)
-			api, err := newSandboxAPI(w)
-			if err != nil {
-				return err
-			}
+			api := newSandboxAPI(w)
 
 			wantJSON := jsonOutput(cmd, outputJSON)
 			var persistence *bool
@@ -72,6 +69,7 @@ Examples:
 			// on stdout/stderr that a scripted caller has to parse is the
 			// JSON body itself.
 			var result *sdk.Sandbox
+			var err error
 			if wantJSON {
 				result, err = createAndWait(ctx, api, name, compute, persistence, nil)
 				if err != nil {

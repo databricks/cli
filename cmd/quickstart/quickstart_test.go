@@ -67,33 +67,6 @@ func TestVariantText(t *testing.T) {
 	assert.Equal(t, "shared\nold\nafter", variantText(in, false, true))
 }
 
-// The switch drops the aitools block from the agent text, so no aitools install
-// is named. A value that is not true leaves the text as it was.
-func TestQuickstartAgentFeaturesDisabledDropsAitoolsBlock(t *testing.T) {
-	testutil.CleanupEnvironment(t)
-	for _, value := range []string{"false", "1"} {
-		ctx := env.Set(cmdio.MockDiscard(t.Context()), skills.AgentFeaturesDisabledEnv, value)
-		cmd := &cobra.Command{}
-		buildCommand(ctx, cmd)
-		var out bytes.Buffer
-		cmd.SetContext(ctx)
-		cmd.SetOut(&out)
-		require.NoError(t, cmd.RunE(cmd, nil))
-		assert.NotContains(t, out.String(), "<!--")
-		assert.Contains(t, out.String(), "## Golden rules")
-		if value == "false" {
-			assert.Contains(t, out.String(), "databricks aitools install")
-		} else {
-			assert.NotContains(t, out.String(), "aitools install")
-			assert.NotContains(t, out.String(), "databricks-dabs")
-			// The shared guidance and the plain blocks stay, so the off arm keeps its general advice.
-			assert.Contains(t, out.String(), "look for a matching command")
-			assert.Contains(t, out.String(), "scaffolder:")
-			assert.Contains(t, out.String(), "## When you get stuck")
-		}
-	}
-}
-
 func TestVariantTextAcceptsCRLFMarkers(t *testing.T) {
 	// A CRLF checkout (Git for Windows with core.autocrlf=true) leaves a \r on
 	// each marker line. The markers must still match and be dropped.
@@ -116,16 +89,16 @@ func TestSkillFlagRegisteredOnlyWhenSkillsEnabled(t *testing.T) {
 		set   bool
 		want  bool
 	}{
-		{name: "unset", want: false},
-		{name: "false", set: true, value: "false", want: false},
-		{name: "true", set: true, value: "true", want: true},
+		{name: "unset", want: true},
+		{name: "false", set: true, value: "false", want: true},
+		{name: "true", set: true, value: "true", want: false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			testutil.CleanupEnvironment(t)
 			ctx := t.Context()
 			if c.set {
-				ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", c.value)
+				ctx = env.Set(ctx, skills.AgentFeaturesDisabledEnv, c.value)
 			}
 			cmd := &cobra.Command{}
 			buildCommand(ctx, cmd)
@@ -147,16 +120,16 @@ func TestQuickstartVariantSelectedByEnv(t *testing.T) {
 		set        bool
 		wantSkills bool
 	}{
-		{name: "unset", wantSkills: false},
-		{name: "false", set: true, value: "false", wantSkills: false},
-		{name: "true", set: true, value: "true", wantSkills: true},
+		{name: "unset", wantSkills: true},
+		{name: "false", set: true, value: "false", wantSkills: true},
+		{name: "true", set: true, value: "true", wantSkills: false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			testutil.CleanupEnvironment(t)
 			ctx := cmdio.MockDiscard(t.Context())
 			if c.set {
-				ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", c.value)
+				ctx = env.Set(ctx, skills.AgentFeaturesDisabledEnv, c.value)
 			}
 			cmd := &cobra.Command{}
 			buildCommand(ctx, cmd)
@@ -165,12 +138,17 @@ func TestQuickstartVariantSelectedByEnv(t *testing.T) {
 			cmd.SetOut(&out)
 			// Run without --skill and with stdout not a terminal, so the agent text is printed.
 			require.NoError(t, cmd.RunE(cmd, nil))
+			assert.NotContains(t, out.String(), "<!--")
+			assert.NotContains(t, out.String(), "aitools install")
+			assert.NotContains(t, out.String(), "databricks-dabs")
+			assert.Contains(t, out.String(), "## Golden rules")
 			if c.wantSkills {
 				assert.Contains(t, out.String(), "databricks skills list")
-				assert.NotContains(t, out.String(), "databricks aitools install")
 			} else {
-				assert.Contains(t, out.String(), "databricks aitools install")
-				assert.NotContains(t, out.String(), "databricks skills list")
+				assert.NotContains(t, out.String(), "databricks skills")
+				assert.Contains(t, out.String(), "look for a matching command")
+				assert.Contains(t, out.String(), "scaffolder:")
+				assert.Contains(t, out.String(), "## When you get stuck")
 			}
 		})
 	}

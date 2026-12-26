@@ -1,5 +1,6 @@
 # ptytest has no Windows ConPTY session yet.
 GOOS.windows = false
+Fixtures.ptytest = true
 
 # The logs pane reads the selected run's logs, newest first.
 [[Server]]

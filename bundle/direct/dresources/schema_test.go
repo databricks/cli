@@ -65,7 +65,6 @@ func TestResourceSchema_DoUpdate_WithUnsupportedForceSendFields(t *testing.T) {
 		"created_at": 0,
 		"created_by": "tester@databricks.com",
 		"comment": "updated comment",
-		"custom_max_retention_hours": 0,
 		"effective_predictive_optimization_flag": {
 			"inherited_from_name": "deco-uc-prod-isolated-aws-us-east-1",
 			"inherited_from_type": "METASTORE",
@@ -137,7 +136,7 @@ func TestSchemaCreateRecoveryRejectsSchemaOfAnotherUser(t *testing.T) {
 		currentUser: testserver.TestUser.UserName,
 	}
 	_, err := s.createSchema(t)
-	require.EqualError(t, err, "schema main.s exists but was created by another user")
+	require.EqualError(t, err, "schema main.s exists but was created by someone-else@example.com, not by the deploying identity "+testserver.TestUser.UserName)
 	requireStatus(t, err, 504)
 	assert.Equal(t, 1, s.createCount)
 }

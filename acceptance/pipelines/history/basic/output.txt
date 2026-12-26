@@ -57,3 +57,106 @@ Update ID: update-1
   "method": "GET",
   "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates"
 }
+
+=== describe summarizes a pipeline's settings and recent updates
+
+>>> [CLI] pipelines describe [DESCRIBE_PIPELINE_ID]
+Name:           describe-me
+ID:             [DESCRIBE_PIPELINE_ID]
+State:          IDLE
+URL:            [DATABRICKS_URL]/pipelines/[DESCRIBE_PIPELINE_ID]?w=[WORKSPACE_ID]
+Publishes to:   main.sales
+Root path:      /Workspace/Users/me/sales
+Source code:    /Workspace/Users/me/sales/transformations/**
+                /Workspace/Users/me/sales/extra.py
+                /Workspace/Users/me/sales/legacy
+Serverless:     yes
+Channel:        CURRENT
+Run as:         [USERNAME]
+Creator:        [USERNAME]
+Last modified:  [TIMESTAMP]
+
+Recent updates:
+Update ID  State      Started
+update-3   COMPLETED  [TIMESTAMP]
+update-1   CANCELED   [TIMESTAMP]
+
+>>> [CLI] pipelines describe [DESCRIBE_PIPELINE_ID] --output json
+{
+  "pipeline": {
+    "name": "describe-me",
+    "pipeline_id": "[DESCRIBE_PIPELINE_ID]",
+    "state": "IDLE",
+    "url": "[DATABRICKS_URL]/pipelines/[DESCRIBE_PIPELINE_ID]?w=[WORKSPACE_ID]",
+    "catalog": "main",
+    "schema": "sales",
+    "root_path": "/Workspace/Users/me/sales",
+    "sources": [
+      "/Workspace/Users/me/sales/transformations/**",
+      "/Workspace/Users/me/sales/extra.py",
+      "/Workspace/Users/me/sales/legacy"
+    ],
+    "serverless": true,
+    "channel": "CURRENT",
+    "run_as": "[USERNAME]",
+    "creator": "[USERNAME]",
+    "last_modified": "[TIMESTAMP]"
+  },
+  "recent_updates": [
+    {
+      "update_id": "update-3",
+      "state": "COMPLETED",
+      "creation_time": "[TIMESTAMP]"
+    },
+    {
+      "update_id": "update-1",
+      "state": "CANCELED",
+      "creation_time": "[TIMESTAMP]"
+    }
+  ]
+}
+
+>>> musterr [CLI] pipelines describe [UUID]
+Error: The specified pipeline [UUID] was not found.
+
+>>> print_requests.py //api/2.0/pipelines/[DESCRIBE_PIPELINE_ID] --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[DESCRIBE_PIPELINE_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[DESCRIBE_PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[DESCRIBE_PIPELINE_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[DESCRIBE_PIPELINE_ID]/updates"
+}
+
+=== describe still prints the summary when the workspace ID can't be resolved
+
+>>> DATABRICKS_WORKSPACE_ID=none [CLI] pipelines describe [DESCRIBE_PIPELINE_ID]
+Warn: Could not determine workspace ID: no scim for you
+Name:           describe-me
+ID:             [DESCRIBE_PIPELINE_ID]
+State:          IDLE
+URL:            [DATABRICKS_URL]/pipelines/[DESCRIBE_PIPELINE_ID]
+Publishes to:   main.sales
+Root path:      /Workspace/Users/me/sales
+Source code:    /Workspace/Users/me/sales/transformations/**
+                /Workspace/Users/me/sales/extra.py
+                /Workspace/Users/me/sales/legacy
+Serverless:     yes
+Channel:        CURRENT
+Run as:         [USERNAME]
+Creator:        [USERNAME]
+Last modified:  [TIMESTAMP]
+
+Recent updates:
+Update ID  State      Started
+update-3   COMPLETED  [TIMESTAMP]
+update-1   CANCELED   [TIMESTAMP]

@@ -1,0 +1,546 @@
+
+=== YAML preserves the empty external trigger through validation and create
+
+>>> [CLI] bundle validate -o json | jq '.resources.materialization_sets.set1'
+{
+  "materialized_features": [
+    {
+      "external_trigger": {},
+      "feature_name": "${resources.features.feata.full_name}",
+      "offline_store_config": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "external_offline"
+      }
+    },
+    {
+      "external_trigger": {},
+      "feature_name": "${resources.features.featb.full_name}",
+      "offline_store_config": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "external_offline"
+      }
+    }
+  ]
+}
+
+>>> [CLI] bundle deploy
+Bundle "test-matset-external-trigger" path: /Workspace/Users/[USERNAME]/.bundle/test-matset-external-trigger/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-external-trigger/default/files...
+Created features.feata
+Created features.featb
+Created materialization_sets.set1
+Files: 2 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //feature-engineering/materialization-sets
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/materialization-sets",
+  "q": {
+    "request_id": "[UUID][0]"
+  },
+  "body": {
+    "materialized_features": [
+      {
+        "external_trigger": {},
+        "feature_name": "[FEATA_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "external_offline"
+        }
+      },
+      {
+        "external_trigger": {},
+        "feature_name": "[FEATB_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "external_offline"
+        }
+      }
+    ]
+  }
+}
+
+=== An unchanged external-trigger set deploys without a write
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-external-trigger/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
+
+>>> print_requests.py //feature-engineering/materialization-sets
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.materialization_sets.set1
+{
+  "depends_on": [
+    {
+      "node": "resources.features.feata",
+      "label": "${resources.features.feata.full_name}"
+    },
+    {
+      "node": "resources.features.featb",
+      "label": "${resources.features.featb.full_name}"
+    }
+  ],
+  "action": "skip",
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=[FEATA_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=[FEATA_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][1]"
+    },
+    "materialized_features[member='feature_name=[FEATA_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "external_offline"
+      }
+    },
+    "materialized_features[member='feature_name=[FEATA_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][2]"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "external_offline"
+      }
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    }
+  }
+}
+
+=== Removing a member updates the set and preserves the remaining external trigger
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.materialization_sets.set1
+{
+  "depends_on": [
+    {
+      "node": "resources.features.featb",
+      "label": "${resources.features.featb.full_name}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "external_trigger": {},
+          "feature_name": "[FEATB_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "external_offline"
+          }
+        }
+      ]
+    }
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=[FEATA_ID]|is_streaming_mode=false']": {
+      "action": "update",
+      "reason": "custom",
+      "old": {
+        "external_trigger": {},
+        "feature_name": "[FEATA_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "external_offline"
+        }
+      },
+      "remote": {
+        "external_trigger": {},
+        "feature_name": "[FEATA_ID]",
+        "materialization_set_id": "[SET1_ID]",
+        "materialized_feature_id": "[UUID][1]",
+        "pipeline_schedule_state": "ACTIVE"
+      }
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][2]"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "external_offline"
+      }
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    }
+  }
+}
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-external-trigger/default/files...
+Updated materialization_sets.set1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> print_requests.py //feature-engineering/materialization-sets
+{
+  "method": "PATCH",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[SET1_ID]",
+  "q": {
+    "request_id": "[UUID][3]",
+    "update_mask": "*"
+  },
+  "body": {
+    "materialization_set_id": "[SET1_ID]",
+    "materialized_features": [
+      {
+        "external_trigger": {},
+        "feature_name": "[FEATB_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "external_offline"
+        }
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.materialization_sets.set1
+{
+  "depends_on": [
+    {
+      "node": "resources.features.featb",
+      "label": "${resources.features.featb.full_name}"
+    }
+  ],
+  "action": "skip",
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][2]"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "external_offline"
+      }
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    }
+  }
+}
+
+=== Replacing an empty external trigger with an empty table trigger recreates the set
+
+>>> update_file.py databricks.yml 'external_trigger: {}' 'table_trigger: {}'
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.materialization_sets.set1
+{
+  "depends_on": [
+    {
+      "node": "resources.features.featb",
+      "label": "${resources.features.featb.full_name}"
+    }
+  ],
+  "action": "recreate",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "feature_name": "[FEATB_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "external_offline"
+          },
+          "table_trigger": {}
+        }
+      ]
+    }
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].external_trigger": {
+      "action": "recreate",
+      "reason": "immutable",
+      "old": {},
+      "remote": {}
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][2]"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "external_offline"
+      }
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].table_trigger": {
+      "action": "skip",
+      "reason": "empty",
+      "new": {}
+    }
+  }
+}
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-external-trigger/default/files...
+
+This action will result in the deletion or recreation of the following materialization sets.
+Every materialized feature in a recreated set is dropped and recomputed from scratch, including
+the members whose configuration did not change:
+  recreate resources.materialization_sets.set1
+Recreated materialization_sets.set1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
+
+>>> print_requests.py //feature-engineering/materialization-sets
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[SET1_ID]",
+  "q": {
+    "request_id": "[UUID][4]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/materialization-sets",
+  "q": {
+    "request_id": "[UUID][5]"
+  },
+  "body": {
+    "materialized_features": [
+      {
+        "feature_name": "[FEATB_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "external_offline"
+        },
+        "table_trigger": {}
+      }
+    ]
+  }
+}
+
+=== Replacing an empty table trigger with an empty external trigger also recreates the set
+
+>>> update_file.py databricks.yml 'table_trigger: {}' 'external_trigger: {}'
+
+>>> [CLI] bundle plan -o json | plan_filter.py resources.materialization_sets.set1
+{
+  "depends_on": [
+    {
+      "node": "resources.features.featb",
+      "label": "${resources.features.featb.full_name}"
+    }
+  ],
+  "action": "recreate",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "external_trigger": {},
+          "feature_name": "[FEATB_ID]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "myschema",
+            "table_name_prefix": "external_offline"
+          }
+        }
+      ]
+    }
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[SET1_ID_2]"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].external_trigger": {
+      "action": "recreate",
+      "reason": "immutable",
+      "new": {}
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID_2]"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][6]"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "external_offline"
+      }
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=[FEATB_ID]|is_streaming_mode=false'].table_trigger": {
+      "action": "skip",
+      "reason": "empty",
+      "old": {},
+      "remote": {}
+    }
+  }
+}
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-external-trigger/default/files...
+
+This action will result in the deletion or recreation of the following materialization sets.
+Every materialized feature in a recreated set is dropped and recomputed from scratch, including
+the members whose configuration did not change:
+  recreate resources.materialization_sets.set1
+Recreated materialization_sets.set1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 2 unchanged
+
+>>> print_requests.py //feature-engineering/materialization-sets
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[SET1_ID_2]",
+  "q": {
+    "request_id": "[UUID][7]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/materialization-sets",
+  "q": {
+    "request_id": "[UUID][8]"
+  },
+  "body": {
+    "materialized_features": [
+      {
+        "external_trigger": {},
+        "feature_name": "[FEATB_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "external_offline"
+        }
+      }
+    ]
+  }
+}
+
+=== Destroy cleans up the set
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.features.feata
+  delete resources.features.featb
+  delete resources.materialization_sets.set1
+
+This action will result in the deletion of the following Feature Views.
+Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the FeatureSpec stale:
+  delete resources.features.feata
+  delete resources.features.featb
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-matset-external-trigger/default
+
+Destroy: 3 deleted
+
+>>> print_requests.py //feature-engineering/materialization-sets
+{
+  "method": "DELETE",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[SET1_ID_3]",
+  "q": {
+    "request_id": "[UUID][9]"
+  }
+}

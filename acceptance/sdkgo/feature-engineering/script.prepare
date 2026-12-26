@@ -1,0 +1,76 @@
+feature_json() {
+    cat <<EOF
+{
+  "full_name": "$1",
+  "source": {"delta_table_source": {"full_name": "main.sales.orders"}},
+  "entities": [{"name": "customer_id"}],
+  "function": {"column_selection": {"column": "amount"}}
+}
+EOF
+}
+
+feature_spec='{
+  "name": "main.sales.scoring",
+  "features": [{
+    "feature_lookup": {
+      "table": "main.sales.orders",
+      "lookup_keys": ["customer_id"],
+      "feature_names": ["amount"]
+    }
+  }],
+  "exclude_columns": ["customer_id"]
+}'
+
+order_schema='{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"integer\"}}}'
+
+kafka_config_json() {
+    cat <<EOF
+{
+  "name": "$1",
+  "bootstrap_servers": "broker.test:9092",
+  "subscription_mode": {"subscribe": "$1"},
+  "auth_config": {"uc_service_credential_name": "stream_reader"},
+  "value_schema": {"json_schema": "$order_schema"}
+}
+EOF
+}
+
+stream_json() {
+    cat <<EOF
+{
+  "name": "$1",
+  "source_config": {
+    "kafka_stream_config": {"subscription_mode": {"subscribe": "orders"}}
+  },
+  "connection_config": {"uc_connection_name": "sales_kafka"},
+  "schema_config": {
+    "direct_schemas": {"payload_schema": {"json_schema": "$order_schema"}}
+  },
+  "ingestion_config": {
+    "ingestion_destination": {"delta_table_name": "${1}_events"}
+  }
+}
+EOF
+}
+
+materialized_feature='{
+  "feature_name": "main.sales.amount",
+  "offline_store_config": {
+    "catalog_name": "main",
+    "schema_name": "sales",
+    "table_name_prefix": "orders"
+  },
+  "cron_schedule_trigger": {"mode": "MANUAL", "cron_expression": "0 0 * * * ?"}
+}'
+
+materialization_set='{
+  "materialized_features": [{
+    "feature_name": "main.sales.quantity",
+    "offline_store_config": {
+      "catalog_name": "main",
+      "schema_name": "sales",
+      "table_name_prefix": "items"
+    },
+    "external_trigger": {}
+  }]
+}'

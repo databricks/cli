@@ -4,7 +4,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-database_name="projects/test-pg-proj-${UNIQUE_NAME}/branches/production/databases/my-database"
+project_name="projects/test-pg-proj-${UNIQUE_NAME}"
+branch_name="${project_name}/branches/production"
+database_name="${branch_name}/databases/my-database"
 data_api_name="${database_name}/data-api"
 
 envsubst < databricks.yml.tmpl > databricks.yml
@@ -18,6 +20,10 @@ rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
 print_postgres_requests deploy
 trace retry $CLI postgres get-data-api "${data_api_name}" | data_api_fields
+retry $CLI postgres get-project "$project_name" > LOG.project
+retry $CLI postgres get-branch "$branch_name" > LOG.branch
+add_repl.py "$(jq -r .uid LOG.project)" PROJECT_UID
+add_repl.py "$(jq -r .uid LOG.branch)" BRANCH_UID
 trace $CLI bundle summary
 
 title "Plan after deploy shows no changes"

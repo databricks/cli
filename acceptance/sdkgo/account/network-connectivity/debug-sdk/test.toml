@@ -1,0 +1,8 @@
+# The case shows the name of the SDK, which the replacement of the matrix variable would hide.
+EnvRepl.DATABRICKS_CLI_GO_SDK = false
+# The case checks the log line alone, not the request.
+RecordRequests = false
+
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/network-connectivity-configs"
+Response.Body = '{}'

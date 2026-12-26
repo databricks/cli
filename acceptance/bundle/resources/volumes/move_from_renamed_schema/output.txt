@@ -16,10 +16,11 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml schemas.schema1.name schemas.schema2.name
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | tee .databricks/plan.json | jq .plan | normalize_uc_payload.py created_at updated_at updated_by metastore_id effective_predictive_optimization_flag storage_location
 {
   "resources.schemas.schema1": {
-    "action": "update_id",
+    "action": "update",
+    "changes_id": true,
     "new_state": {
       "value": {
         "catalog_name": "main",
@@ -39,7 +40,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     },
     "changes": {
       "name": {
-        "action": "update_id",
+        "action": "update",
+        "changes_id": true,
         "reason": "id_changes",
         "old": "test-schema1-[UNIQUE_NAME]",
         "new": "test-schema1-renamed-[UNIQUE_NAME]",
@@ -124,7 +126,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle deploy --auto-approve
+>>> [CLI] bundle deploy $(readplanarg .databricks/plan.json) --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following volumes.
@@ -143,7 +145,6 @@ Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
   "path": "/api/2.1/unity-catalog/schemas/main.test-schema1-[UNIQUE_NAME]",
   "body": {
     "comment": "",
-    "custom_max_retention_hours": 0,
     "new_name": "test-schema1-renamed-[UNIQUE_NAME]"
   }
 }
@@ -164,14 +165,14 @@ Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
 
 === The volume is in the second schema
 
->>> [CLI] volumes read main.test-schema2-[UNIQUE_NAME].myvolume
+>>> [CLI] volumes read "main.test-schema2-[UNIQUE_NAME].myvolume" | jq '{full_name}'
 {
   "full_name": "main.test-schema2-[UNIQUE_NAME].myvolume"
 }
 
 === The old volume, moved with the renamed schema, was deleted there
 
->>> musterr [CLI] volumes read main.test-schema1-renamed-[UNIQUE_NAME].myvolume
+>>> musterr [CLI] volumes read "main.test-schema1-renamed-[UNIQUE_NAME].myvolume"
 Error: Volume 'main.test-schema1-renamed-[UNIQUE_NAME].myvolume' does not exist.
 
 === Redeploy is a no-op

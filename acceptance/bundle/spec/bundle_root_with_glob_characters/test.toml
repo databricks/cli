@@ -1,0 +1,4 @@
+# Windows prints the bundle root with backslashes.
+[[Repls]]
+Old = '\\'
+New = '/'

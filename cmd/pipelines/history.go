@@ -2,14 +2,10 @@ package pipelines
 
 import (
 	"fmt"
-	"uuid"
 
-	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdgroup"
 	"github.com/databricks/cli/libs/cmdio"
-	databricks "github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/spf13/cobra"
 )
@@ -37,44 +33,11 @@ func historyCommand() *cobra.Command {
 	wrappedCmd.AddFlagGroup(historyGroup)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		var key, pipelineId string
-		var w *databricks.WorkspaceClient
-		if len(args) == 1 {
-			id, err := uuid.Parse(args[0])
-			if err == nil {
-				pipelineId = id.String()
-			}
+		target, err := resolvePipelineTarget(cmd, args)
+		if err != nil {
+			return err
 		}
-
-		if pipelineId != "" {
-			if cmd.Flag("target").Value.String() == "" {
-				cmd.SetContext(root.SkipLoadBundle(cmd.Context()))
-			}
-			if err := root.MustWorkspaceClient(cmd, args); err != nil {
-				return err
-			}
-			key = pipelineId
-			w = cmdctx.WorkspaceClient(cmd.Context())
-		} else {
-			b, err := utils.ProcessBundle(cmd, utils.ProcessOptions{
-				InitIDs: true,
-			})
-			if err != nil {
-				return err
-			}
-			ctx := cmd.Context()
-
-			key, err = resolvePipelineArgument(ctx, b, args)
-			if err != nil {
-				return err
-			}
-
-			pipelineId, err = resolvePipelineIdFromKey(ctx, b, key)
-			if err != nil {
-				return err
-			}
-			w = b.WorkspaceClient(ctx)
-		}
+		key, pipelineId, w := target.Key, target.ID, target.Client
 		ctx := cmd.Context()
 
 		startTimePtr, err := parseTimeToUnixMillis(startTimeStr)

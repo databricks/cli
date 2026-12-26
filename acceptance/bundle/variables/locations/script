@@ -1,7 +1,21 @@
 export BUNDLE_VAR_from_env=env-value
+export BUNDLE_VAR_flag_and_env=same-value
+export BUNDLE_VAR_api_token=dummy-secret-value
+VARS="--var from_cli=cli-value --var flag_and_env=same-value"
 
-title "Resolved variable values"
-trace $CLI bundle summary -o json --include-locations --var from_cli=cli-value | jq '.variables | map_values(.value)'
+title "Summary with locations and variable origins"
+trace $CLI bundle summary -o json --include-locations $VARS | contains.py '!dummy-secret-value' > out.locations.json
 
-title "Variable locations as file:line:column"
-trace $CLI bundle summary -o json --include-locations --var from_cli=cli-value | jq '.__locations as $l | $l.locations | with_entries(select(.key | startswith("variables"))) | map_values(map("\($l.files[.[0]]):\(.[1]):\(.[2])"))'
+title "--include-locations only adds __locations and __variable_origins to summary"
+$CLI bundle summary -o json $VARS | jq . > without-flag.json
+$CLI bundle summary -o json --include-locations $VARS | jq 'del(.__locations, .__variable_origins)' > with-flag.json
+trace diff.py without-flag.json with-flag.json
+
+title "--include-locations only adds __locations to validate"
+$CLI bundle validate -o json $VARS | jq . > without-flag.json
+$CLI bundle validate -o json --include-locations $VARS | jq 'del(.__locations)' > with-flag.json
+trace diff.py without-flag.json with-flag.json
+rm without-flag.json with-flag.json
+
+title "A bundle without variables has no variable origins"
+trace withdir no-variables $CLI bundle summary -o json --include-locations | contains.py '!__variable_origins' > LOG.no-variables

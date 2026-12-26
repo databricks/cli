@@ -17,8 +17,3 @@ If you've made local changes, run 'databricks pipelines deploy' first to ensure 
 Update URL: [DATABRICKS_URL]/pipelines/[UUID][0]/updates/[UUID][1]
 
 Update ID: [UUID][1]
-
-Update for pipeline completed successfully.
-
-Pipeline configurations for this update:
-• All tables are refreshed

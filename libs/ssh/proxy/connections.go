@@ -14,8 +14,10 @@ type ConnectionsManager struct {
 	shutdownTimerMu     sync.Mutex
 	disableIdleShutdown bool
 	connections         map[string]*proxyConnection
-	connectionsMu       sync.Mutex
-	TimedOut            chan bool
+	// Streams this server relays to another server: they count as clients but have no connection here.
+	relays        int
+	connectionsMu sync.Mutex
+	TimedOut      chan bool
 }
 
 // ConnectionsManagerOption configures connection lifetime management.
@@ -43,23 +45,44 @@ func NewConnectionsManager(maxClients int, shutdownDelay time.Duration, options 
 func (cm *ConnectionsManager) Count() int {
 	cm.connectionsMu.Lock()
 	defer cm.connectionsMu.Unlock()
-	return len(cm.connections)
+	return len(cm.connections) + cm.relays
 }
 
-func (cm *ConnectionsManager) TryAdd(id string, conn *proxyConnection) bool {
-	count := cm.Count()
-	if count >= cm.maxClients {
+// TryAddRelay counts a stream this server passes on to another server as a client, so the idle
+// timer and maxClients see it. Call RemoveRelay when the stream ends.
+func (cm *ConnectionsManager) TryAddRelay() bool {
+	cm.connectionsMu.Lock()
+	if len(cm.connections)+cm.relays >= cm.maxClients {
+		cm.connectionsMu.Unlock()
 		return false
 	}
-	cm.addConnection(id, conn)
+	cm.relays++
+	cm.connectionsMu.Unlock()
 	cm.cancelShutdownTimer()
 	return true
 }
 
-func (cm *ConnectionsManager) addConnection(id string, conn *proxyConnection) {
+// RemoveRelay ends a stream TryAddRelay counted.
+func (cm *ConnectionsManager) RemoveRelay() {
 	cm.connectionsMu.Lock()
 	defer cm.connectionsMu.Unlock()
+	cm.relays--
+	if len(cm.connections)+cm.relays <= 0 {
+		cm.startShutdownTimer(cm.shutdownDelay)
+	}
+}
+
+func (cm *ConnectionsManager) TryAdd(id string, conn *proxyConnection) bool {
+	// Checked and added under one lock, so a relay can't take the last slot in between.
+	cm.connectionsMu.Lock()
+	if len(cm.connections)+cm.relays >= cm.maxClients {
+		cm.connectionsMu.Unlock()
+		return false
+	}
 	cm.connections[id] = conn
+	cm.connectionsMu.Unlock()
+	cm.cancelShutdownTimer()
+	return true
 }
 
 func (cm *ConnectionsManager) Get(id string) (*proxyConnection, bool) {
@@ -86,7 +109,7 @@ func (cm *ConnectionsManager) removeConnection(id string) {
 func (cm *ConnectionsManager) ExtendIdleTimeout(delay time.Duration) {
 	cm.connectionsMu.Lock()
 	defer cm.connectionsMu.Unlock()
-	if len(cm.connections) == 0 {
+	if len(cm.connections)+cm.relays == 0 {
 		cm.startShutdownTimer(delay)
 	}
 }

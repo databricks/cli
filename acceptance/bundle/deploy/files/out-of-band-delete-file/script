@@ -1,0 +1,12 @@
+FILES="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/test-bundle/default/files"
+
+trace $CLI bundle deploy
+
+title "Delete b.py in the workspace out-of-band"
+trace MSYS_NO_PATHCONV=1 $CLI workspace delete "$FILES/b.py"
+rm "$OUT_REQUESTS"
+
+title "A redeploy with no local change writes nothing under files/, so b.py stays missing"
+trace $CLI bundle deploy
+trace print_file_writes
+trace musterr MSYS_NO_PATHCONV=1 $CLI workspace get-status "$FILES/b.py"

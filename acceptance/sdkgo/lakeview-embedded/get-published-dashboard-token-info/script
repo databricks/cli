@@ -1,0 +1,18 @@
+$CLI lakeview create --display-name published --warehouse-id $TEST_DEFAULT_WAREHOUSE_ID --serialized-dashboard '{}' > LOG.published
+PUBLISHED_ID=$(jq -r .dashboard_id LOG.published)
+add_repl $PUBLISHED_ID PUBLISHED_DASHBOARD_ID
+$CLI lakeview publish $PUBLISHED_ID --embed-credentials > LOG.publish
+$CLI lakeview create --display-name draft --warehouse-id $TEST_DEFAULT_WAREHOUSE_ID --serialized-dashboard '{}' > LOG.draft
+DRAFT_ID=$(jq -r .dashboard_id LOG.draft)
+add_repl $DRAFT_ID DRAFT_DASHBOARD_ID
+rm -f "$OUT_REQUESTS"
+
+trace $CLI lakeview-embedded get-published-dashboard-token-info $PUBLISHED_ID
+
+trace $CLI lakeview-embedded get-published-dashboard-token-info $PUBLISHED_ID --external-value tenant-a --external-viewer-id viewer-1
+
+title "a dashboard that isn't published"
+trace musterr $CLI lakeview-embedded get-published-dashboard-token-info $DRAFT_ID
+
+title "Recorded requests"
+trace print_requests.py --get //lakeview

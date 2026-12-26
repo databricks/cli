@@ -1,0 +1,5 @@
+Cloud = false
+RecordRequests = true
+Fixtures.wheel = true
+
+EnvMatrix.PYDAB_VERSION = ["current"]

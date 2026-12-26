@@ -1,0 +1,64 @@
+
+>>> [CLI] statement-execution-v2 execute-statement [TEST_DEFAULT_WAREHOUSE_ID] "SELECT 1"
+{
+  "manifest": {
+    "schema": {
+      "columns": [
+        {
+          "name": "1"
+        }
+      ]
+    },
+    "total_chunk_count": 1
+  },
+  "result": {
+    "data_array": [
+      [
+        "1"
+      ]
+    ]
+  },
+  "statement_id": "statement-1",
+  "status": {
+    "state": "SUCCEEDED"
+  }
+}
+
+>>> [CLI] statement-execution-v2 execute-statement [TEST_DEFAULT_WAREHOUSE_ID] --json '{"statement": "SELECT 2", "wait_timeout": "0s"}'
+{
+  "statement_id": "statement-2",
+  "status": {
+    "state": "PENDING"
+  }
+}
+
+=== a warehouse that doesn't exist
+
+>>> musterr [CLI] statement-execution-v2 execute-statement missing-warehouse "SELECT 1"
+Error: Resource sql.GetWarehouseResponse not found: missing-warehouse
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/warehouses
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/warehouses/[TEST_DEFAULT_WAREHOUSE_ID]/statements",
+  "body": {
+    "statement": "SELECT 1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/warehouses/[TEST_DEFAULT_WAREHOUSE_ID]/statements",
+  "body": {
+    "statement": "SELECT 2",
+    "wait_timeout": "0s"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/warehouses/missing-warehouse/statements",
+  "body": {
+    "statement": "SELECT 1"
+  }
+}

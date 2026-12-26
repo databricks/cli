@@ -1,5 +1,5 @@
 
->>> ptytest --svg -- [CLI] selftest tui run-select
+>>> ptytest --svg -- [CLI] selftest tui run-select <<'TAPE'
 --- snapshot: plain (100x20) ---
 Use the arrow keys to navigate: ↓ ↑ → ←
 ? Pick an item:
@@ -24,7 +24,7 @@ Selected: id-02
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --svg -- [CLI] selftest tui run-select --rich
+>>> ptytest --svg -- [CLI] selftest tui run-select --rich <<'TAPE'
 --- snapshot: rich (100x20) ---
 Search: █
 Choose a cluster

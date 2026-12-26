@@ -1,0 +1,46 @@
+
+>>> [CLI] consumer-listings batch-get
+{}
+
+=== A raw request with ids gets the listings they name that reach a consumer, in their order
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.1/marketplace-consumer/listings:batchGet?ids=[UUID][0]&ids=[UUID][1]&ids=missing&ids=[UUID][2]" | batch_listing_ids
+["[UUID][0]","[UUID][2]"]
+
+=== the command takes no argument
+
+>>> musterr [CLI] consumer-listings batch-get [UUID][2]
+Error: accepts 0 arg(s), received 1
+
+Usage:
+  databricks consumer-listings batch-get [flags]
+
+Flags:
+  -h, --help[=true|false]   help for batch-get
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings:batchGet"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings:batchGet",
+  "q": {
+    "ids": [
+      "[UUID][0]",
+      "[UUID][1]",
+      "missing",
+      "[UUID][2]"
+    ]
+  }
+}

@@ -3,6 +3,7 @@ package clusterpolicy
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/databricks/databricks-sdk-go/service/compute"
 )
@@ -20,35 +21,43 @@ func (e *LookupError) Error() string {
 func (e *LookupError) Unwrap() error { return e.Err }
 
 // Loader reads policy definitions by ID and caches both definitions and failures for
-// its lifetime, so one loader serves a single operation against one workspace.
+// its lifetime, so one loader serves a single operation against one workspace. It is safe
+// for concurrent use: the planner reads policies from parallel goroutines, and each policy
+// is read once without holding up reads of the others.
 type Loader struct {
-	api         compute.ClusterPoliciesInterface
-	definitions map[string]loadedDefinition
-}
-
-type loadedDefinition struct {
-	rules Definition
-	err   error
+	api compute.ClusterPoliciesInterface
+	mu  sync.Mutex
+	// definitions maps a policy ID to a function that reads the policy on its first call.
+	definitions map[string]func() (Definition, error)
 }
 
 func NewLoader(api compute.ClusterPoliciesInterface) *Loader {
-	return &Loader{api: api, definitions: make(map[string]loadedDefinition)}
+	return &Loader{api: api, definitions: make(map[string]func() (Definition, error))}
 }
 
 // Get returns the effective definition of a policy, including policy-family overrides.
 // Failures are returned as *LookupError.
 func (l *Loader) Get(ctx context.Context, policyID string) (Definition, error) {
-	if definition, ok := l.definitions[policyID]; ok {
-		return definition.rules, definition.err
+	l.mu.Lock()
+	read, ok := l.definitions[policyID]
+	if !ok {
+		read = sync.OnceValues(func() (Definition, error) {
+			return l.read(ctx, policyID)
+		})
+		l.definitions[policyID] = read
 	}
-	var rules Definition
+	l.mu.Unlock()
+	return read()
+}
+
+func (l *Loader) read(ctx context.Context, policyID string) (Definition, error) {
 	policy, err := l.api.GetByPolicyId(ctx, policyID)
-	if err == nil {
-		rules, err = ParseDefinition(policy.Definition)
-	}
 	if err != nil {
-		err = &LookupError{PolicyID: policyID, Err: err}
+		return nil, &LookupError{PolicyID: policyID, Err: err}
 	}
-	l.definitions[policyID] = loadedDefinition{rules: rules, err: err}
-	return rules, err
+	rules, err := ParseDefinition(policy.Definition)
+	if err != nil {
+		return nil, &LookupError{PolicyID: policyID, Err: err}
+	}
+	return rules, nil
 }

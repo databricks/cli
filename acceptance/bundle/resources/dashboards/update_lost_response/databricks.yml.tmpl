@@ -1,0 +1,17 @@
+bundle:
+  name: dashboard-lost-response-$UNIQUE_NAME
+
+sync:
+  exclude:
+    - LOG.*
+
+resources:
+  dashboards:
+    dashboard1:
+      display_name: $DASHBOARD_DISPLAY_NAME
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+      parent_path: /Workspace/Users/$CURRENT_USER_NAME
+      embed_credentials: true
+      dataset_catalog: main
+      dataset_schema: default
+      file_path: ./dashboard.lvdash.json

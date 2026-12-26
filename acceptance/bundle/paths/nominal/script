@@ -7,4 +7,4 @@ jq '.resources.jobs.my_job.tasks' output.tmp.json > output.job.json
 jq '.resources.pipelines.my_pipeline.libraries' output.tmp.json > output.pipeline.json
 
 # Expect failure for the "error" target
-musterr trace $CLI bundle validate -t error
+trace musterr $CLI bundle validate -t error

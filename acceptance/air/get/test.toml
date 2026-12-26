@@ -12,6 +12,7 @@ Pattern = "GET /api/2.2/jobs/runs/get"
 Response.Body = '''
 {
   "run_id": 123,
+  "run_name": "jobs-training-run",
   "run_type": "SUBMIT_RUN",
   "run_page_url": "https://my-workspace.cloud.databricks.test/jobs/runs/123",
   "creator_user_name": "user@example.com",

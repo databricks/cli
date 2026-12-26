@@ -98,11 +98,10 @@ func TestExecuteDescribesAndEnrichesSDKGoErrors(t *testing.T) {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return sdkgoapierr.FromHTTPError(
-				http.StatusForbidden,
-				nil,
-				[]byte(`{"error_code": "PERMISSION_DENIED", "message": "User does not have READ VOLUME."}`),
-			)
+			return sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				StatusCode: http.StatusForbidden,
+				Body:       []byte(`{"error_code": "PERMISSION_DENIED", "message": "User does not have READ VOLUME."}`),
+			})
 		},
 	}
 	cmd.SetErr(stderr)

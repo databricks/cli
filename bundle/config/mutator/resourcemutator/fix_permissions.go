@@ -2,13 +2,16 @@ package resourcemutator
 
 import (
 	"context"
+	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/iamutil"
 )
 
@@ -53,7 +56,7 @@ func (m *fixPermissions) Name() string {
 	return "FixPermissions"
 }
 
-func processPermissions(currentUser string) dyn.MapFunc {
+func processPermissions(currentUser string, diags *diag.Diagnostics) dyn.MapFunc {
 	return func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 		// Extract resource type from path: resources.<resource_type>.<resource_name>.permissions
 		if len(p) != 4 || p[0].Key() != "resources" || p[3].Key() != "permissions" {
@@ -70,7 +73,9 @@ func processPermissions(currentUser string) dyn.MapFunc {
 			return v, err
 		}
 
-		return useMaximumLevel(v, resourceType)
+		v, entryDiags := useMaximumLevel(p, v)
+		*diags = diags.Extend(entryDiags)
+		return v, nil
 	}
 }
 
@@ -83,20 +88,48 @@ func readUser(v dyn.Value) string {
 	return servicePrincipalName
 }
 
-func readPrincipal(v dyn.Value) string {
-	value, _ := dyn.GetValue(v, "user_name").AsString()
-	if value != "" {
-		return "user_name:" + value
+// principalFields are the principal fields of a permission, in the order readPrincipal prefers them.
+var principalFields = []string{"user_name", "service_principal_name", "group_name"}
+
+const (
+	referenceSummary         = "permission given as a reference to another entry is ignored"
+	referenceDetail          = "Write the entry out with level and one of user_name, group_name or service_principal_name"
+	noLevelSummary           = "permission without a level is ignored"
+	noLevelDetail            = "Set level"
+	noPrincipalSummary       = "permission without a principal is ignored"
+	noPrincipalDetail        = "Set one of user_name, group_name or service_principal_name"
+	severalPrincipalsSummary = "permission names more than one principal"
+	onePrincipalPerEntry     = "Use one entry per principal."
+)
+
+// choosePrincipal returns the first of principalFields that is set (empty if none) and the
+// other principal fields that are set, which the permission ignores.
+func choosePrincipal(value func(field string) string) (field string, ignored []string) {
+	for _, f := range principalFields {
+		if value(f) == "" {
+			continue
+		}
+		if field == "" {
+			field = f
+		} else {
+			ignored = append(ignored, f)
+		}
 	}
-	value, _ = dyn.GetValue(v, "service_principal_name").AsString()
-	if value != "" {
-		return "service_principal_name:" + value
+	return field, ignored
+}
+
+// readPrincipal returns the principal of a permission entry as "<field>:<value>", the field
+// it is taken from, and the other principal fields that are set (the permission ignores them).
+func readPrincipal(v dyn.Value) (principal, field string, ignored []string) {
+	value := func(f string) string {
+		s, _ := dyn.GetValue(v, f).AsString()
+		return s
 	}
-	value, _ = dyn.GetValue(v, "group_name").AsString()
-	if value != "" {
-		return "group_name:" + value
+	field, ignored = choosePrincipal(value)
+	if field == "" {
+		return "", "", nil
 	}
-	return ""
+	return field + ":" + value(field), field, ignored
 }
 
 func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resourceType string) (dyn.Value, error) {
@@ -149,7 +182,10 @@ func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resour
 	return dyn.V(permissionArray), nil
 }
 
-func useMaximumLevel(permissions dyn.Value, resourceType string) (dyn.Value, error) {
+// useMaximumLevel keeps one entry per principal, with its highest level. It drops entries
+// without a level or a principal and keeps one principal of an entry that names several,
+// warning about each so that what the user wrote doesn't disappear without a trace.
+func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, diag.Diagnostics) {
 	permissionArray, ok := permissions.AsSequence()
 	if !ok {
 		return permissions, nil
@@ -158,16 +194,29 @@ func useMaximumLevel(permissions dyn.Value, resourceType string) (dyn.Value, err
 	levelPerPrincipal := make(map[string]string)
 	maxPermission := make(map[string]dyn.Value)
 	var principals []string
+	var diags diag.Diagnostics
 
-	for _, permission := range permissionArray {
-		level, _ := dyn.GetValue(permission, "level").AsString()
-		if level == "" {
+	for i, permission := range permissionArray {
+		// A whole-entry reference is still unresolved here, and this drops it.
+		if ref, ok := permission.AsString(); ok && dynvar.IsPureVariableReference(ref) {
+			diags = diags.Extend(ignoredEntryWarning(path, i, permission, referenceSummary, referenceDetail))
 			continue
 		}
 
-		principal := readPrincipal(permission)
-		if principal == "" {
+		level, _ := dyn.GetValue(permission, "level").AsString()
+		if level == "" {
+			diags = diags.Extend(ignoredEntryWarning(path, i, permission, noLevelSummary, noLevelDetail))
 			continue
+		}
+
+		principal, field, ignored := readPrincipal(permission)
+		if principal == "" {
+			diags = diags.Extend(ignoredEntryWarning(path, i, permission, noPrincipalSummary, noPrincipalDetail))
+			continue
+		}
+		if len(ignored) > 0 {
+			detail := fmt.Sprintf("Only %s is used; %s ignored. %s", field, strings.Join(ignored, ", "), onePrincipalPerEntry)
+			diags = diags.Extend(ignoredEntryWarning(path, i, permission, severalPrincipalsSummary, detail))
 		}
 		_, ok = maxPermission[principal]
 		if !ok {
@@ -191,7 +240,21 @@ func useMaximumLevel(permissions dyn.Value, resourceType string) (dyn.Value, err
 		newPermissions = append(newPermissions, permission)
 	}
 
-	return dyn.V(newPermissions), nil
+	return dyn.V(newPermissions), diags
+}
+
+// ignoredEntryWarning reports what FixPermissions ignores in the entry at path[i]. Entries
+// without a location are copies of top-level permissions (WarnIgnoredBundlePermissions
+// reports those) or were added by a mutator, so there is nothing to point the user at.
+func ignoredEntryWarning(path dyn.Path, i int, permission dyn.Value, summary, detail string) diag.Diagnostics {
+	if len(permission.Locations()) == 0 {
+		return nil
+	}
+	diags := diag.Warningf("%s", summary)
+	diags[0].Detail = detail
+	diags[0].Locations = permission.Locations()
+	diags[0].Paths = dyn.ToStructPaths(path.Append(dyn.Index(i)))
+	return diags
 }
 
 func createPermission(user, level string) dyn.Value {
@@ -230,6 +293,7 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 	}
 	currentUser := b.Config.Workspace.CurrentUser.UserName
 
+	var diags diag.Diagnostics
 	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
 		// Use MapByPattern to directly process permissions arrays
 		return dyn.MapByPattern(v, dyn.NewPattern(
@@ -237,8 +301,14 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 			dyn.AnyKey(),
 			dyn.AnyKey(),
 			dyn.Key("permissions"),
-		), processPermissions(currentUser))
+		), processPermissions(currentUser, &diags))
 	})
 
-	return diag.FromErr(err)
+	// Report resources in path order, independent of the order they are visited in; the
+	// stable sort keeps a resource's entries in index order.
+	slices.SortStableFunc(diags, func(a, b diag.Diagnostic) int {
+		return strings.Compare(a.Paths[0].Parent().String(), b.Paths[0].Parent().String())
+	})
+
+	return diags.Extend(diag.FromErr(err))
 }

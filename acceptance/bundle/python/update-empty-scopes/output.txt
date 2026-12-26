@@ -1,0 +1,55 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created apps.default
+Created apps.explicit
+Files: 5 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Set scopes outside the bundle
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/apps/explicit-app/update --json '{"app": {"name": "explicit-app", "user_api_scopes": ["sql", "jobs"]}, "update_mask": "user_api_scopes"}' > LOG.explicit
+
+>>> MSYS_NO_PATHCONV=1 [CLI] api post /api/2.0/apps/default-app/update --json '{"app": {"name": "default-app", "user_api_scopes": ["sql", "jobs"]}, "update_mask": "user_api_scopes"}' > LOG.default
+
+=== Explicit empty scopes clear them; default scopes remain untouched
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate -o json > LOG.validate.json
+{
+  "explicit": [],
+  "default_has_scopes": false
+}
+
+>>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated apps.default
+Updated apps.explicit
+Files: 3 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //apps '^//api/2.0/bundle' --del-body url --sort > out.deploy.requests.json
+
+>>> [CLI] apps get explicit-app | jq '{description, user_api_scopes}'
+{
+  "description": "after",
+  "user_api_scopes": null
+}
+
+>>> [CLI] apps get default-app | jq '{description, user_api_scopes}'
+{
+  "description": "after",
+  "user_api_scopes": [
+    "sql",
+    "jobs"
+  ]
+}
+
+>>> uv run [UV_ARGS] -q [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.default
+  delete resources.apps.explicit
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 2 deleted

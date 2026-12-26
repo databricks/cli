@@ -1,0 +1,36 @@
+envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  title "Cleanup"
+  trace $CLI bundle destroy --auto-approve
+  rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Replay a prior terraform deployment of a secret scope without permissions"
+trace replay_tfstate.py terraform-requests.json terraform.tfstate
+rm -f "$OUT_REQUESTS"
+
+# The scope gains a READ ACL for the service principal of a new app that terraform never
+# deployed, so the reference cannot be resolved from the terraform state during migration.
+title "Add a new app and a scope ACL that references its service principal"
+update_file.py databricks.yml '#ADD_APP#' ''
+
+title "Plan migrates the terraform state in memory and plans the new ACL"
+trace DATABRICKS_BUNDLE_ENGINE=direct $CLI bundle plan
+rm -f "$OUT_REQUESTS"
+
+title "Migrate explicitly: the ACL of the not yet created app is left out of the state, for the first deploy to add"
+trace $CLI bundle deployment migrate > LOG.migrate 2>&1
+trace print_state.py | jq -c '.state["resources.secret_scopes.foo.permissions"].state'
+rm -f "$OUT_REQUESTS"
+
+title "Deploy creates the app and grants its service principal READ on the scope"
+trace DATABRICKS_BUNDLE_ENGINE=direct $CLI bundle deploy
+app_sp=$($CLI apps get reference-app-$UNIQUE_NAME | jq -r .service_principal_client_id)
+add_repl "$app_sp" APP_SP_CLIENT_ID
+trace print_requests.py //api/2.0/secrets/acls | jq -c .body
+trace $CLI secrets list-acls test-scope-$UNIQUE_NAME | jq -c '.[]' | sort
+
+title "Redeploy is a no-op"
+trace DATABRICKS_BUNDLE_ENGINE=direct $CLI bundle plan

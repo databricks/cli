@@ -1041,7 +1041,7 @@ resources:
                     Path or glob relative to the defining YAML file. It must resolve under the sync root. Re-fire the run when a matched file's content hash changes, or when the set of matches appears or disappears. Only files the bundle syncs are hashed, so .gitignore and sync.exclude apply. Use * to match a single directory level; ** is not supported.
                 "on_value_change":
                   "description": |-
-                    Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys; a resource field, which resolves at deploy time, must hold a single value. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies. A field that only the backend sets is unknown while its resource is updated, so the run re-fires even when that field keeps its value.
+                    Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys; a resource field, which resolves at deploy time, must hold a single value. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies.
         "python_named_params":
           "description": |-
             PLACEHOLDER
@@ -1454,11 +1454,6 @@ resources:
                         "sharepoint_options":
                           "description": |-
                             PLACEHOLDER
-            "source_configurations":
-              "$fields":
-                "google_ads_config":
-                  "description": |-
-                    PLACEHOLDER
         "libraries":
           "$fields":
             "whl":
@@ -2085,6 +2080,62 @@ resources:
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+    "zero_ops_agents":
+      "description": |-
+        The ZeroOps agent definitions for the bundle, where each key is the name of the agent.
+      "$fields":
+        "lifecycle":
+          "description": |-
+            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+        "name":
+          "description": |-
+            Immutable resource name of the agent, in the format `agents/{zero_ops_agent_id}`.
+          "x-databricks-field-behaviors_output_only": |-
+            true
+        "notifications":
+          "description": |-
+            Existing workspace destinations to notify for each event type. Deployment replaces the entire subscription. Omitting `notifications` or setting it to `[]` clears all destinations, including those added in the workspace.
+          "$fields":
+            "event_type":
+              "description": |-
+                Event that triggers notifications. Each event type may appear only once.
+        "permissions":
+          "description": |-
+            The permissions to apply to this resource.
+          "markdown_description": |-
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
+
+            See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
+          "markdown_examples": |-
+            ```yaml
+            permissions:
+              - level: CAN_VIEW
+                group_name: test-group
+              - level: CAN_MANAGE_INSIGHTS
+                user_name: someone@example.com
+              - level: CAN_MANAGE
+                service_principal_name: 123456-abcdef
+            ```
+          "$fields":
+            "group_name":
+              "description": |-
+                The name of the group granted the permission level.
+            "level":
+              "description": |-
+                The permission level to apply. ZeroOps agents support `CAN_VIEW`, `CAN_MANAGE_INSIGHTS`, and `CAN_MANAGE`.
+            "service_principal_name":
+              "description": |-
+                The name of the service principal granted the permission level.
+            "user_name":
+              "description": |-
+                The name of the user granted the permission level.
+        "run_as":
+          "description": |-
+            Identity used to investigate issues. Required unless the agent inherits `run_as` from the bundle or target. To set this identity, specify the caller or a service principal for which the caller has `CAN_USE`.
+        "zero_ops_agent_id":
+          "description": |-
+            Agent ID. If omitted, the service assigns one. Changing it recreates the agent and permanently deletes its insights.
+            Development mode does not prefix this ID. To deploy separate agents to the same workspace, omit the ID or use a different ID for each target.
 run_as:
   "description": |-
     The identity to use when running Declarative Automation Bundles resources.

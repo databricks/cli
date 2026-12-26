@@ -9,30 +9,87 @@ variables:
     default:
       - task_key: Task_One
         spark_python_task:
-          python_file: ./main_dummy.py
+          python_file: ./databricks.yml
         job_cluster_key: Small
       - task_key: Task_Two
         depends_on:
           - task_key: Task_One
         run_if: "ALL_SUCCESS"
         spark_python_task:
-          python_file: ./main_dummy.py
+          python_file: ./databricks.yml
         job_cluster_key: Small
+  cluster:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+      num_workers: 1
+      spark_conf: ${var.spark_conf}
+  spark_conf:
+    type: complex
+    default:
+      spark.speculation: false
+  policy:
+    type: complex
+    default:
+      spark_version:
+        type: fixed
+        value: 15.4.x-scala2.12
+  perms:
+    type: complex
+    default:
+      - level: CAN_MANAGE
+        user_name: ${workspace.current_user.userName}
+
+permissions: ${var.perms}
 
 resources:
+  cluster_policies:
+    my_policy:
+      name: my_policy
+      definition: ${var.policy}
+  clusters:
+    my_cluster: ${var.cluster}
   jobs:
     job_one:
       tasks: ${var.job_tasks}
+      job_clusters:
+        - job_cluster_key: Small
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            num_workers: 1
     job_two:
       tasks: ${var.job_tasks}
+      job_clusters:
+        - job_cluster_key: Small
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            num_workers: 1
+    job_three:
+      tasks: ${variables.job_tasks.value}
+      job_clusters:
+        - job_cluster_key: Small
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            num_workers: 1
 
 targets:
   dev:
     mode: development
     default: true
-    workspace:
-      host: https://...
+    permissions:
+      - level: CAN_VIEW
+        group_name: viewers
     resources:
+      cluster_policies:
+        my_policy:
+          definition:
+            num_workers:
+              type: fixed
+              value: 2
+      clusters:
+        my_cluster:
+          spark_conf:
+            spark.speculation: true
       jobs:
         job_one:
           tasks:
@@ -62,3 +119,41 @@ targets:
                 data_security_mode: USER_ISOLATION
                 runtime_engine: STANDARD
                 num_workers: 2
+        job_three:
+          tasks:
+            - task_key: Task_Two
+              max_retries: 2
+
+  # Assigns job_tasks and cluster from .databricks/bundle/from_file/variable-overrides.json.
+  from_file:
+    resources:
+      clusters:
+        my_cluster:
+          num_workers: 4
+      jobs:
+        job_one:
+          tasks:
+            - task_key: Task_One
+              max_retries: 3
+            - task_key: Task_Three
+              notebook_task:
+                notebook_path: /Workspace${workspace.file_path}/three
+
+  # The override merges into the default this target sets, not the one above.
+  target_default:
+    variables:
+      cluster:
+        default:
+          spark_version: 16.4.x-scala2.12
+          num_workers: 8
+    resources:
+      clusters:
+        my_cluster:
+          num_workers: 5
+
+  # The variables file sets cluster to a sequence, which a map cannot be merged into.
+  wrong_kind:
+    resources:
+      clusters:
+        my_cluster:
+          num_workers: 4

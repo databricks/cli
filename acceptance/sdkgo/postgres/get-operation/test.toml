@@ -1,0 +1,12 @@
+# Both SDKs must preserve the server's key order in metadata and response.
+# The stub puts target before action and uid before name to catch recursive sorting.
+[[Server]]
+Pattern = "GET /api/2.0/postgres/projects/proj-1/operations/unsorted"
+Response.Body = '''
+{
+  "name": "projects/proj-1/operations/unsorted",
+  "done": true,
+  "metadata": {"target": "projects/proj-1", "action": "create"},
+  "response": {"uid": "project-uid", "name": "projects/proj-1"}
+}
+'''

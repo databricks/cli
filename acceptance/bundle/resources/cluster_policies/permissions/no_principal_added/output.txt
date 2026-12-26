@@ -1,0 +1,43 @@
+
+=== Deploy a cluster policy with a permission
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created cluster_policies.mypolicy
+Created cluster_policies.mypolicy.permissions
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add a permission that names no principal
+
+>>> musterr [CLI] bundle validate
+Error: permission principal is required
+  at resources.cluster_policies.mypolicy.permissions[0]
+  in databricks.yml:10:11
+
+Set one of user_name, group_name or service_principal_name
+
+Name: test-bundle-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Found 1 error
+
+>>> musterr [CLI] bundle plan
+Error: permission principal is required
+  at resources.cluster_policies.mypolicy.permissions[0]
+  in databricks.yml:10:11
+
+Set one of user_name, group_name or service_principal_name
+
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.cluster_policies.mypolicy
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

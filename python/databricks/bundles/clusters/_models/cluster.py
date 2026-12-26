@@ -61,6 +61,7 @@ from databricks.bundles.clusters._models.workload_type import (
 from databricks.bundles.core._resource import Resource
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
+from databricks.bundles.core._unset import UnsetList
 from databricks.bundles.core._variable import (
     VariableOrDict,
     VariableOrList,
@@ -239,7 +240,7 @@ class Cluster(Resource):
     By using the [simple form](https://docs.databricks.com/compute/simple-form.html), your clusters are automatically using `kind = CLASSIC_PREVIEW`.
     """
 
-    libraries: VariableOrList[Library] = field(default_factory=list)
+    libraries: VariableOrList[Library] = field(default_factory=UnsetList)
     """
     A list of libraries to install on the cluster. Installed via the Libraries API after the cluster is created.
     """

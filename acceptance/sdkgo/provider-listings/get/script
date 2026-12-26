@@ -1,0 +1,14 @@
+$CLI provider-listings create --json '{"listing": {"summary": {"name": "Daily Weather", "subtitle": "Observations from 500 stations", "provider_id": "'$PROVIDER_ID'", "listingType": "STANDARD", "status": "PUBLISHED", "categories": ["CLIMATE_AND_ENVIRONMENT"], "setting": {"visibility": "PUBLIC"}, "share": {"name": "daily_weather", "type": "FULL"}}, "detail": {"description": "Daily observations.", "cost": "FREE", "assets": ["ASSET_TYPE_DATA_TABLE"]}}}' > LOG.create
+ID=$(jq -r .listing_id LOG.create)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-listings get $ID
+
+title "a listing that doesn't exist"
+trace musterr $CLI provider-listings get missing-listing
+
+title "without an ID, the command loads the names for a prompt, which needs a terminal"
+trace musterr $CLI provider-listings get
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-provider

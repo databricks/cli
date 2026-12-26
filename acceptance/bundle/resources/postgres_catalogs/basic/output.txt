@@ -32,7 +32,7 @@ Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> retry [CLI] postgres get-catalog catalogs/lakebase_test_[UNIQUE_NAME]
+>>> retry [CLI] postgres get-catalog "catalogs/lakebase_test_[UNIQUE_NAME]" | catalog_fields
 {
   "catalog_id": "lakebase_test_[UNIQUE_NAME]",
   "name": "catalogs/lakebase_test_[UNIQUE_NAME]",
@@ -41,6 +41,15 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     "postgres_database": "appdb",
     "project": "projects/test-pg-proj-[UNIQUE_NAME]"
   }
+}
+
+>>> [CLI] catalogs get "lakebase_test_[UNIQUE_NAME]" | uc_catalog_fields
+{
+  "name": "lakebase_test_[UNIQUE_NAME]",
+  "catalog_type": "MANAGED_ONLINE_CATALOG",
+  "created_by": "[USERNAME]",
+  "created_by_is_deployer": true,
+  "has_created_at": true
 }
 
 >>> [CLI] bundle summary
@@ -57,9 +66,9 @@ Resources:
   Postgres projects:
     my_project:
       Name: Test Project for Catalog
-      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
 
->>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+>>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

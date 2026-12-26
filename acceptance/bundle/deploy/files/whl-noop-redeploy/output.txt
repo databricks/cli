@@ -1,0 +1,32 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading dist/my_test_code-0.0.1-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.test_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The first deploy uploads the wheel to artifacts/.internal and again to files/dist with the bundle files
+
+>>> print_file_writes 'default/(artifacts|files)(/|$)'
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/databricks.yml
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/dist/my_test_code-0.0.1-py3-none-any.whl
+POST /api/2.0/workspace/delete /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal
+POST /api/2.0/workspace/mkdirs /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal
+POST /api/2.0/workspace/mkdirs /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files
+POST /api/2.0/workspace/mkdirs /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/dist
+
+>>> [CLI] bundle deploy
+Uploading dist/my_test_code-0.0.1-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+=== A redeploy with the wheel unchanged replaces artifacts/.internal and uploads the wheel to it again, and writes nothing under files/
+
+>>> print_file_writes 'default/(artifacts|files)(/|$)'
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl
+POST /api/2.0/workspace/delete /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal
+POST /api/2.0/workspace/mkdirs /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal

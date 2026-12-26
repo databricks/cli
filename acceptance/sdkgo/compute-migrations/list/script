@@ -1,0 +1,11 @@
+# Two migrations, so a page size of 1 lists them over two pages.
+$CLI compute-migrations create JOB jobs/123 > LOG.job
+$CLI compute-migrations create FILE files/etl.py > LOG.file
+rm -f "$OUT_REQUESTS"
+
+trace $CLI compute-migrations list
+trace $CLI compute-migrations list --asset-type FILE
+trace $CLI compute-migrations list --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //compute-migrations

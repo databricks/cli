@@ -1,0 +1,49 @@
+
+>>> [CLI] compute-migrations reject-migration-execution [UUID] 'Wait for the release freeze to end.'
+{
+  "asset_type": "JOB",
+  "asset_uri": "jobs/123",
+  "create_time": "[TIMESTAMP]",
+  "etag": "5",
+  "initiator": {
+    "role": "WORKSPACE_ADMIN",
+    "user_id": [USERID]
+  },
+  "migration_id": "[UUID]",
+  "run_validation": true,
+  "state": "REVISION_PENDING",
+  "state_history": [
+    {
+      "state": "PLANNING_PENDING",
+      "transition_time": "[TIMESTAMP]"
+    },
+    {
+      "state": "TRANSLATION_READY",
+      "transition_time": "[TIMESTAMP]"
+    },
+    {
+      "state": "VALIDATION_SCHEDULING",
+      "transition_time": "[TIMESTAMP]"
+    },
+    {
+      "state": "MIGRATION_REVIEW",
+      "transition_time": "[TIMESTAMP]"
+    },
+    {
+      "state": "REVISION_PENDING",
+      "transition_time": "[TIMESTAMP]",
+      "user_comment": "Wait for the release freeze to end."
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py //compute-migrations
+{
+  "method": "POST",
+  "path": "/api/compute-migrations/v1/migrations/[UUID]/rejectExecution",
+  "body": {
+    "rejection_reason": "Wait for the release freeze to end."
+  }
+}

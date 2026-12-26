@@ -162,7 +162,6 @@ func TestLocalCatalogPrefersCacheThenBundledCopy(t *testing.T) {
 	ctx := env.Set(t.Context(), dirEnv, "")
 	ctx = env.Set(ctx, refEnv, "")
 	ctx = env.Set(ctx, baseURLEnv, "")
-	ctx = env.Set(ctx, previewEnv, "1")
 	ctx = env.Set(ctx, "DATABRICKS_CACHE_ENABLED", "true")
 	ctx = env.Set(ctx, "DATABRICKS_CACHE_DIR", t.TempDir())
 

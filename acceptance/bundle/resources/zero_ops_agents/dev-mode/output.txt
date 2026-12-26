@@ -1,0 +1,47 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev/files...
+Created zero_ops_agents.paused
+Created zero_ops_agents.unpaused
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //api/zero-ops/v1/agents --sort
+{
+  "method": "POST",
+  "path": "/api/zero-ops/v1/agents",
+  "q": {
+    "zero_ops_agent_id": "paused-agent"
+  },
+  "body": {
+    "automatic_maintenance": {
+      "mode": "NO_AUTOMATIC_MAINTENANCE"
+    },
+    "display_name": "[dev [USERNAME]] paused-in-dev",
+    "pause_status": "PAUSED",
+    "run_as": {
+      "user_name": "[USERNAME]"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/zero-ops/v1/agents",
+  "q": {
+    "zero_ops_agent_id": "unpaused-agent"
+  },
+  "body": {
+    "automatic_maintenance": {
+      "mode": "BASIC_RETRY_ONLY"
+    },
+    "display_name": "[dev [USERNAME]] explicitly-unpaused",
+    "pause_status": "UNPAUSED",
+    "run_as": {
+      "user_name": "[USERNAME]"
+    }
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

@@ -1,0 +1,152 @@
+
+=== Deploy before recording is on: the job and pipeline get no deployment_id
+
+>>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle deploy
+Bundle "dms-existing" path: /Workspace/Users/[USERNAME]/.bundle/dms-existing/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/files...
+Created jobs.foo
+Created pipelines.bar
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The workspace is enrolled: the first recording deploy has no deployment_id at plan time, so nothing changes
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+=== Attaching the deployment_id to resources whose remote has none is not a change
+{
+  "resources.jobs.foo": {
+    "action": "skip",
+    "deployment_id": {
+      "action": "skip",
+      "reason": "auto",
+      "new": "[DMS_DEPLOYMENT_ID]"
+    }
+  },
+  "resources.pipelines.bar": {
+    "action": "skip",
+    "deployment_id": {
+      "action": "skip",
+      "reason": "auto",
+      "new": "[DMS_DEPLOYMENT_ID]"
+    }
+  }
+}
+
+=== The next job update made for another reason sends the deployment_id
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/files...
+Updated jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+{
+  "deployment_id": "[DMS_DEPLOYMENT_ID]",
+  "kind": "BUNDLE",
+  "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-existing/default/state/metadata.json",
+  "version_id": "3"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== A pipeline change that needs no API call shows no phantom update
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/files...
+Updated pipelines.bar
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+0
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== The next pipeline update made for another reason sends the deployment_id
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/files...
+Updated pipelines.bar
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+{
+  "deployment_id": "[DMS_DEPLOYMENT_ID]",
+  "kind": "BUNDLE",
+  "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-existing/default/state/metadata.json",
+  "version_id": "5"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== A deploy whose history read fails keeps the deployment_id, and a job it adds gets the shared one
+
+>>> [CLI] bundle deploy
+Warn: Could not read deployment history: Fault injected by test.
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/files...
+Warn: Could not enable deployment history for this deploy: failed to create deployment: a deployment already exists under /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/state
+Created jobs.added
+Updated jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
+"[DMS_DEPLOYMENT_ID]"
+"[DMS_DEPLOYMENT_ID]"
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== A deploy whose enrollment check fails records nothing but keeps the deployment_id
+
+>>> [CLI] bundle deploy
+Warn: Skipping deployment history: could not check whether this workspace is enrolled: checking enrollments: Fault injected by test.
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/files...
+Updated jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+"[DMS_DEPLOYMENT_ID]"
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== Recording off clears the deployment_id
+
+>>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/files...
+Updated jobs.added
+Updated jobs.foo
+Updated pipelines.bar
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 3 changed, 0 deleted, 0 unchanged
+
+=== Back on through enrollment: attaching it on its own is still skipped
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== Explicitly enrolled: the deployment_id is always added
+
+>>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true [CLI] bundle plan
+update jobs.added
+  + deployment.deployment_id: "[DMS_DEPLOYMENT_ID]"
+
+update jobs.foo
+  + deployment.deployment_id: "[DMS_DEPLOYMENT_ID]"
+
+update pipelines.bar
+  + deployment.deployment_id: "[DMS_DEPLOYMENT_ID]"
+
+Plan: 0 to add, 3 to change, 0 to delete, 0 unchanged
+
+>>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/files...
+Updated jobs.added
+Updated jobs.foo
+Updated pipelines.bar
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 3 changed, 0 deleted, 0 unchanged
+
+>>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged

@@ -1,0 +1,4 @@
+bundle:
+  name: labs-bundle-aware
+include:
+  - missing.yml

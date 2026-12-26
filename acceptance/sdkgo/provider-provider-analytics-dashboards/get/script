@@ -1,0 +1,14 @@
+title "get before the dashboard exists, which the test server answers with {}"
+# KD-14: the response leaves out the required dashboard_id and id.
+trace $CLI provider-provider-analytics-dashboards get &> out.get-empty.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py --get //marketplace-provider
+
+$CLI provider-provider-analytics-dashboards create > LOG.create
+# The fake gives the AI/BI dashboard a new ID on each run.
+$CLI provider-provider-analytics-dashboards get > LOG.dashboard
+add_repl "$(jq -r .dashboard_id LOG.dashboard)" DASHBOARD_ID
+rm -f "$OUT_REQUESTS"
+
+title "get after create"
+trace $CLI provider-provider-analytics-dashboards get
+trace print_requests.py --get //marketplace-provider

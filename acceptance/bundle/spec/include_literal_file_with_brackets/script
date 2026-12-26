@@ -1,0 +1,11 @@
+# Pins that an include entry or a pipeline library path with [ ] is matched as a glob: the literal file is not loaded, and a library path resolves to a file with another name.
+title "include entry res[1].yml is not loaded"
+trace $CLI bundle validate -o json | jq '.resources.jobs | keys'
+
+title "library nb[1].py resolves to nb1.py when that file exists"
+trace $CLI bundle validate -o json | jq '.resources.pipelines.my_pipeline.libraries'
+
+title "library nb[1].py is kept when nb1.py does not exist"
+mv nb1.py tmp.nb1.py
+trace $CLI bundle validate -o json | jq '.resources.pipelines.my_pipeline.libraries'
+mv tmp.nb1.py nb1.py

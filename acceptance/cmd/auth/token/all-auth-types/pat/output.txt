@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] auth token --experimental-all-auth-types
+Error: the pat auth type has no OAuth token to return. Use an OAuth auth type, such as databricks-cli or oauth-m2m

@@ -1,0 +1,69 @@
+title "Deploy before recording is on: the job and pipeline get no deployment_id"
+trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false $CLI bundle deploy
+
+title "The workspace is enrolled: the first recording deploy has no deployment_id at plan time, so nothing changes"
+trace $CLI bundle deploy
+
+title "Attaching the deployment_id to resources whose remote has none is not a change"
+$CLI bundle plan -o json > plan.json
+add_repl.py "$(jq -r '.plan["resources.jobs.foo"].changes["deployment.deployment_id"].new' plan.json)" DMS_DEPLOYMENT_ID
+jq '.plan | map_values({action, deployment_id: .changes["deployment.deployment_id"]})' plan.json
+rm plan.json
+
+rm -f "$OUT_REQUESTS"
+
+title "The next job update made for another reason sends the deployment_id"
+update_file.py databricks.yml '#ADD_DESC#' ''
+trace $CLI bundle deploy
+print_requests.py //api/2.2/jobs/reset | jq '.body.new_settings.deployment'
+trace $CLI bundle plan
+
+title "A pipeline change that needs no API call shows no phantom update"
+update_file.py databricks.yml '#ADD_CASCADE#' ''
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy
+print_requests.py //api/2.0/pipelines | jq -s 'map(select(.method == "PUT")) | length'
+trace $CLI bundle plan
+
+rm -f "$OUT_REQUESTS"
+
+title "The next pipeline update made for another reason sends the deployment_id"
+update_file.py databricks.yml '#ADD_CATALOG#' ''
+trace $CLI bundle deploy
+print_requests.py //api/2.0/pipelines | jq 'select(.method == "PUT") | .body.deployment'
+trace $CLI bundle plan
+
+rm -f "$OUT_REQUESTS"
+
+title "A deploy whose history read fails keeps the deployment_id, and a job it adds gets the shared one"
+fault.py "GET /api/2.0/bundle/deployments/**" 500 0 1000 > /dev/null
+update_file.py databricks.yml 'description: changed' 'description: changed again'
+update_file.py databricks.yml '#ADD_JOB#' ''
+trace $CLI bundle deploy
+fault.py "GET /api/2.0/bundle/deployments/**" 500 0 0 > /dev/null
+print_requests.py --keep //api/2.2/jobs/reset | jq '.body.new_settings.deployment.deployment_id'
+print_requests.py //api/2.2/jobs/create | jq '.body.deployment.deployment_id'
+trace $CLI bundle plan
+
+title "A deploy whose enrollment check fails records nothing but keeps the deployment_id"
+fault.py "GET /api/2.0/bundle/enrollments:check" 500 0 1000 > /dev/null
+update_file.py databricks.yml 'description: changed again' 'description: changed once more'
+trace $CLI bundle deploy
+fault.py "GET /api/2.0/bundle/enrollments:check" 500 0 0 > /dev/null
+print_requests.py //api/2.2/jobs/reset | jq '.body.new_settings.deployment.deployment_id'
+trace $CLI bundle plan
+
+rm -f "$OUT_REQUESTS"
+
+title "Recording off clears the deployment_id"
+trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false $CLI bundle deploy
+
+title "Back on through enrollment: attaching it on its own is still skipped"
+trace $CLI bundle plan
+
+title "Explicitly enrolled: the deployment_id is always added"
+trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true $CLI bundle plan
+trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true $CLI bundle deploy
+trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true $CLI bundle plan
+
+rm -f "$OUT_REQUESTS"

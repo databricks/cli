@@ -1,0 +1,16 @@
+
+>>> [CLI] workspace-bindings get main
+{
+  "workspaces": [
+    1234567890123456,
+    2345678901234567
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/workspace-bindings
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/workspace-bindings/catalogs/main"
+}

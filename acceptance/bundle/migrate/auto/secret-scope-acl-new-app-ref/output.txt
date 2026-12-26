@@ -1,0 +1,58 @@
+
+=== Replay a prior terraform deployment of a secret scope without permissions
+
+>>> replay_tfstate.py terraform-requests.json terraform.tfstate
+
+=== Add a new app and a scope ACL that references its service principal
+
+=== Plan migrates the terraform state in memory and plans the new ACL
+
+>>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan
+Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+create apps.reference_app
+
+update secret_scopes.foo.permissions
+  + acls[principal='${resources.apps.reference_app.service_principal_client_id}']:
+      + {permission: "READ", principal: "${resources.apps.reference_app.service_principal_client_id}"}
+
+Plan: 1 to add, 1 to change, 0 to delete, 1 unchanged
+
+=== Migrate explicitly: the ACL of the not yet created app is left out of the state, for the first deploy to add
+
+>>> [CLI] bundle deployment migrate > LOG.migrate 2>&1
+
+>>> print_state.py | jq -c '.state["resources.secret_scopes.foo.permissions"].state'
+{"scope_name":"test-scope-[UNIQUE_NAME]","acls":[{"permission":"MANAGE","principal":"[USERNAME]"}]}
+
+=== Deploy creates the app and grants its service principal READ on the scope
+
+>>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created apps.reference_app
+Updated secret_scopes.foo.permissions
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //api/2.0/secrets/acls | jq -c .body
+{"permission":"READ","principal":"[APP_SP_CLIENT_ID]","scope":"test-scope-[UNIQUE_NAME]"}
+
+>>> [CLI] secrets list-acls test-scope-[UNIQUE_NAME] | jq -c '.[]' | sort
+{"permission":"MANAGE","principal":"[USERNAME]"}
+{"permission":"READ","principal":"[APP_SP_CLIENT_ID]"}
+
+=== Redeploy is a no-op
+
+>>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== Cleanup
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.reference_app
+  delete resources.secret_scopes.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 2 deleted

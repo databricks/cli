@@ -1,0 +1,38 @@
+MCP_SERVICE='{
+  "config": {
+    "source_connection": {"name": "connections/main.default.support"},
+    "include_tool_selectors": ["read_*", "search"]
+  }
+}'
+PROVIDER='{
+  "config": {
+    "provider_type": "EXTERNAL_MODEL_PROVIDER_TYPE_ANTHROPIC",
+    "anthropic": {"relayed": {}},
+    "inference_table": {"parent": "schemas/main.default"},
+    "allow_all_targets": true
+  }
+}'
+MODEL_SERVICE='{
+  "config": {
+    "inference_table": {"parent": "schemas/main.default"},
+    "routing": {
+      "destinations": [{
+        "name": "primary",
+        "destination_type": "DESTINATION_TYPE_PAY_PER_TOKEN_FOUNDATION_MODEL",
+        "pay_per_token_config": {"model": "models/system.ai.llama_3_3_70b_instruct"}
+      }]
+    }
+  }
+}'
+
+create_mcp_service() {
+    $CLI ai-gateway create-mcp-service schemas/main.default support \
+        --json "$MCP_SERVICE" > LOG.service
+}
+
+create_credential() {
+    create_mcp_service
+    $CLI ai-gateway create-mcp-service-user-mapped-credential \
+        mcp-services/main.default.support \
+        --json '{"options": {"authorization_code": "example"}}' > LOG.credential
+}

@@ -14,23 +14,17 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentSqlParameterDefaultRange:
     """
-    :meta private: [EXPERIMENTAL]
-
     A range of default values for a SQL parameter.
     """
 
     max: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The upper end of the range.
+    The upper end of the range.
     """
 
     min: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The lower end of the range.
+    The lower end of the range.
     """
 
     @classmethod
@@ -46,16 +40,12 @@ class GenieAgentSqlParameterDefaultRangeDict(TypedDict, total=False):
 
     max: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The upper end of the range.
+    The upper end of the range.
     """
 
     min: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The lower end of the range.
+    The lower end of the range.
     """
 
 

@@ -1,0 +1,22 @@
+
+>>> [CLI] account groups-v2 patch 1234 --json '{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "displayName", "value": "renamed"}]}'
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PATCH",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups/1234",
+  "body": {
+    "Operations": [
+      {
+        "op": "replace",
+        "path": "displayName",
+        "value": "renamed"
+      }
+    ],
+    "schemas": [
+      "urn:ietf:params:scim:api:messages:2.0:PatchOp"
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+trace $CLI account network-policies list-network-policies-rpc
+trace $CLI account network-policies list-network-policies-rpc --limit 1
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

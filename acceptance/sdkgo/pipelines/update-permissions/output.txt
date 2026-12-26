@@ -1,0 +1,294 @@
+
+=== update keeps the entries that it doesn't name
+
+>>> [CLI] pipelines update-permissions [UUID][0] --json '{"access_control_list": [{"service_principal_name": "[UUID][1]", "permission_level": "CAN_RUN"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "IS_OWNER"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_VIEW"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_RUN"
+        }
+      ],
+      "display_name": "[UUID][1]",
+      "service_principal_name": "[UUID][1]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
+    }
+  ],
+  "object_id": "/pipelines/[UUID][0]",
+  "object_type": "pipelines"
+}
+
+=== update replaces the entry of a principal that it names
+
+>>> [CLI] pipelines update-permissions [UUID][0] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "IS_OWNER"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_RUN"
+        }
+      ],
+      "display_name": "[UUID][1]",
+      "service_principal_name": "[UUID][1]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
+    }
+  ],
+  "object_id": "/pipelines/[UUID][0]",
+  "object_type": "pipelines"
+}
+
+=== without --json, it sends an empty body
+
+>>> [CLI] pipelines update-permissions [UUID][0]
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "IS_OWNER"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_RUN"
+        }
+      ],
+      "display_name": "[UUID][1]",
+      "service_principal_name": "[UUID][1]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
+    }
+  ],
+  "object_id": "/pipelines/[UUID][0]",
+  "object_type": "pipelines"
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] pipelines update-permissions [UUID][0] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}], "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:84
+
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "IS_OWNER"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_RUN"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_RUN"
+        }
+      ],
+      "display_name": "[UUID][1]",
+      "service_principal_name": "[UUID][1]"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": true,
+          "inherited_from_object": [
+            "/pipelines/"
+          ],
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "group_name": "admins"
+    }
+  ],
+  "object_id": "/pipelines/[UUID][0]",
+  "object_type": "pipelines"
+}
+
+=== a pipeline that doesn't exist, from a service principal that isn't an admin
+
+>>> musterr as-test-sp [CLI] pipelines update-permissions missing-pipeline --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}]}'
+Error: pipelines missing-pipeline does not exist
+
+=== a pipeline that exists, from a service principal that can't manage it
+
+>>> musterr as-test-sp [CLI] pipelines update-permissions [UUID][0] --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_RUN"}]}'
+Error: [UUID][2] does not have Manage permissions on Pipeline with ID: [UUID][0]. Please contact the owner or an administrator for access.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== Recorded requests
+
+>>> print_requests.py //permissions/pipelines
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/pipelines/[UUID][0]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_RUN",
+        "service_principal_name": "[UUID][1]"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/pipelines/[UUID][0]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_MANAGE"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/pipelines/[UUID][0]",
+  "body": {}
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/pipelines/[UUID][0]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_RUN"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/pipelines/missing-pipeline",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_RUN"
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/pipelines/[UUID][0]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_RUN"
+      }
+    ]
+  }
+}

@@ -80,10 +80,25 @@ For every new type, function, flag, env var, config field, or code path:
   Under a "keep in sync with X" comment, check every copy, not only the ones
   the comment lists, and check that the parity test has an input that
   exercises the change.
+- When the change deletes or renames something comments refer to by name
+  (a `Badness` entry in `test.toml`, a `Cloud = false` or
+  `CloudEnvs.<cloud> = false` line or an `EnvMatrixExclude` entry that
+  disables a test, a TODO, an issue link),
+  grep for the comments that point at it ("see the test's Badness note").
+  Pointers often name the test instead ("tracked by
+  bundle/dms/empty-grants"), so also grep the test's directory path
+  outside that directory. The pointer is outside the diff, and the change
+  leaves it dangling.
 - For every new option, flag or branch, find the concrete input that makes
   it do something (a file, a directory, an API response, a config value) and
   confirm that input can still be produced at `TARGET`. A mechanism whose
   trigger no longer exists is a finding.
+- When the change touches a resource in `bundle/direct/dresources`, read that
+  directory's `README.md`, "Partial failures". For each step of `DoCreate`
+  after the resource exists, and for a failed or skipped `WaitAfterCreate`
+  (the `StateBeforeWait` state), check that when the next plan schedules an
+  update from the state it leaves, `DoUpdate` finishes the resource and is
+  idempotent: the framework never repeats the create of a recorded resource.
 - When the change configures a pinned third-party action or tool, read that
   tool's README or source at the pinned version
   (`gh api repos/<owner>/<repo>/contents/README.md?ref=<sha>`) and verify
@@ -137,6 +152,21 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    reason to answer "yes".
    Table: `line | input that reaches it | what happens without the change |
    should it fail?`
+   Then list each place the change turns a failure into something else: a
+   fallback, a `nil` or `false` return, a default after a parse error, a
+   flag it ignores, a wait that cannot see the process exit. Write down what
+   the caller sees. A 5xx, timeout or parse error that reads as success or
+   as a definite "no" is a bug when the caller acts on it, for example by
+   deleting a marker or skipping a step, unless pass 1's BASE comparison
+   makes it a design question. For each early return on a failure
+   branch, list what the success path records, unlocks or deletes, and
+   check that the failure path does it too, on a context the failure did
+   not cancel. For each new or changed retry, list the calls it replays and
+   the total wait. A write whose response can be lost needs a read-back,
+   not a replay, unless pass 1's BASE comparison makes it a design
+   question. The total wait must stay under the caller's timeout.
+   Table: `line | failure | what the caller sees | what the failure path
+   skips | replayed calls, total wait vs timeout`
 5. **Sibling routes check the same things.** Find the routes in the change
    that accept, select or process the same kind of object differently (for
    example create vs update, matched by value vs named explicitly, deploy vs
@@ -178,7 +208,19 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    Docstrings and `--help` text in `acceptance/bin/*.py` count, and so does
    the doc comment of a new test function when the change is test-only;
    otherwise those passes come up empty for exactly the changes where the
-   comment is the point.
+   comment is the point. Notes in acceptance tests count too. Grep the
+   added lines of `'*/test.toml'`, `'*/script'`, `'*/script.prepare'`,
+   `'*/script.cleanup'` and `'*/_script'` with
+   `^\+.*(#|Badness)`. That covers indented and trailing `#` comments and
+   `title "Badness: ..."` in scripts. Check each against the golden output
+   and the `script` titles, and grep the API or helper names it mentions
+   in the code and the pinned SDK. List the removed lines too
+   (`^-.*(#|Badness)`): a change can delete a note while the output still
+   has the bug. Check that the golden output at `TARGET` no longer shows
+   what each removed note described. A removed note is fine when the same
+   change says why the behavior is expected instead: a replacing comment,
+   a linked issue or the description. Ask only when a note is gone with
+   neither a fix in the output nor a reason.
    Each comment above a new top-level declaration goes in the table. It
    should say what is decided, from which input, and where the result comes
    from. Flag comments that are wrong, that blur similar nouns, or that
@@ -187,6 +229,35 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    tool (adds a suffix, strips a prefix, retries a specific error) without
    a comment saying why; ask why it happens. When a new comment states such
    a quirk, check that the other callers of the same API agree with it.
+   When a comment or `Badness` note says something is disabled until a bug
+   is fixed ("Re-enable once", "known issue, see #N"), check that the bug
+   still exists. Find the commit that added the disabling line with
+   `git blame -s -L '/^<key> = /,+1' "$TARGET" -- <file>` (or `-L` on the
+   commented-out step), where `<key>` is the setting the note is about:
+   `Cloud`, `CloudEnvs\.<cloud>` or `EnvMatrixExclude\.<name>`. The space
+   after `Cloud` stops it matching `CloudSlow` or `CloudEnvs`. Blame follows
+   renames and the anchored pattern skips comments that mention the
+   setting; `git log -S` can return a later rewording or a rename instead.
+   Blame returns the line's last edit: if that commit only changed a
+   trailing comment on the line, blame again at `<commit>^`. A commit in
+   `$BASE..$TARGET` means the change adds the disable, so there is no fix
+   to look for. Otherwise search `<that commit>..origin/main` with
+   `git log -S '<name>'` (no pathspec) for each API or helper the note names,
+   `git log -L :<func>:<file>` for a fix inside its body,
+   `git log -- <file the note names>`, and a separate
+   `git log -E --grep '(#|/)N\b'` (combined with `-S`, git ANDs the
+   terms); the `/` matches a fix that links the issue by URL.
+   If the note says the failure only shows on a real workspace, a local
+   run passes either way, whatever `Cloud` says. Read the recorded requests
+   in the golden and the code the note names; if they don't settle it, say
+   a cloud run is needed rather than calling the bug fixed or still open.
+   That run needs every disable lifted in a scratch commit: `Cloud = true`
+   in the test's `test.toml`, no `CloudEnvs.<cloud> = false` for the cloud
+   you run on, and no `EnvMatrixExclude` entry for the variant, since
+   naming the test lifts none of them. Check that the log shows the
+   variant ran, not a "Disabled via ..." skip.
+   If the note is not workspace-only, run the disabled steps in a scratch
+   copy.
    Table: `line | what the comment claims | what the code does | precise
    enough?`
 9. **Tests.** Review test code as carefully as the code under test.
@@ -202,7 +273,23 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      another Go version, so run the changed acceptance tests under one
      (`GOTOOLCHAIN=goX.Y.Z` downloads it): a golden whose values change
      across toolchains asserts the standard library, not the CLI, and would
-     fail only on the next `Bump Go toolchain` PR.
+     fail only on the next `Bump Go toolchain` PR. If `gh pr checks` reports
+     no checks for the head, say so in Evidence and run the changed tests
+     locally; missing checks are not a green build. For a change to the
+     acceptance harness or to CI test selection, a green cell shows the
+     suite passed, not that the new path ran: grep the job log
+     (`gh run view --job <id> --log`) for output only that path produces,
+     such as a test name it should now select or skip, the harness's
+     `Selected N changed tests` line and the names it lists, the counts in
+     its `Summary (dirs)` line, or a message it prints. The `Selected`
+     line prints only where selection is on: the windows and macos cells
+     of a PR, and the PR cloud run. The linux cells print none of it. The
+     cloud run's job is in `databricks-eng/eng-dev-ecosystem`, so its
+     `gh run view` needs `-R databricks-eng/eng-dev-ecosystem`. A line the
+     change adds to a workflow or `Taskfile.yml` is in the log either way,
+     since Actions echoes each step's script and `env:` and Task echoes each
+     command. If the new path prints nothing, ask in the review body how it
+     was verified.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
@@ -215,14 +302,64 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      ```
 
      The report comes from a run of the changed acceptance tests against main
-     and the latest release, so a test under `regression=` or `unreleased=`
-     fails without the fix, and one under `coverage=` passes without it unless
-     the fix is already released. Revert the fix locally and run the test only
-     when the report cannot tell: a unit test, a test it did not select, or a
-     released fix; a variant that still passes does not assert the claim. For
-     a test that asserts an invariant over existing types or files, run a
-     scratch positive control to see the check fire, and compare the check
-     with the walker or helper the repo already uses for that traversal.
+     and the latest release, so, for a fix in the CLI binary, a test under
+     `regression=` fails without the fix, one under `unreleased=` fails
+     without it only when the fix is already on main, and one under
+     `coverage=` passes without it unless the fix is already released. A test
+     under `skipped=` did not run on the branch, so the report says nothing
+     about it. Revert the fix locally and run the test only when the report
+     cannot tell: a unit test, a test it did not select or that it lists under
+     `skipped=`, a released fix, a fix with several
+     parts (the main column reverts them all at once), or, for a test under
+     `coverage=` or `unreleased=` (both pass with main's CLI), a fix in code
+     that the test runs from the branch outside the CLI binary: `acceptance/`
+     code and scripts (`internal/`, `bin/`, `script.prepare`), `python/` (the
+     databricks-bundles wheel), `libs/testdiff`, `libs/testserver`,
+     `libs/testproxy`, and the CLI packages a harness helper calls during the
+     test, such as `libs/aitools/mcp/agentconfig` (used by
+     `acceptance/internal/fakeagent`) or `libs/notebook` (used by
+     `libs/testserver`). The report swaps only the CLI binary, so for such a
+     fix restore only the fix's hunks from `BASE` and keep the tests: some
+     `acceptance/bin` helpers carry their doctests (`task doctest`) in the
+     same file. For a generator fix, also revert the generated files it
+     produces. When the fix has several parts, revert
+     only the part the test targets. A variant that still passes does not
+     assert the claim. A test that records a bug ahead of its fix (a `Badness`
+     note) has nothing to revert: when the description links the fix PR, apply
+     its production hunk and check that the output changes where the note
+     says. Otherwise, find the golden line that shows the behavior the note
+     calls wrong, and check that the note or a script comment says what the
+     right output would be. For a test that asserts an invariant over existing
+     types or files, run a scratch positive control to see the check fire, and
+     compare the check with the walker or helper the repo already uses for
+     that traversal.
+   - When the change adds a branch, guard or wrapped return, or a new
+     mechanism (batching, a lookup by index), break each one in turn in a
+     scratch copy and rerun the package and the nearest acceptance
+     directory. When the PR has a Coverage comment (posted only when the head
+     commit message has `with-coverage`) and its `PR:` commit is the head under
+     review, its changed lines that no test ran say where to look first: break
+     each of them too, and ask for a test only when that mutation stays green.
+     Its line numbers are those of GitHub's merge of that commit into main, so
+     they can be off when main changed the file above the hunk. Most PRs have
+     no such comment, and an older one stays after a push without
+     `with-coverage`, so skip the list otherwise.
+     For a branch that only Windows or macOS runs, check that a test in
+     that OS's cell reaches it and that its output shows the effect,
+     instead of mutating it on Linux, which never runs the branch, so the
+     mutation passes. On a PR those cells run only a sample of the
+     unchanged acceptance tests (`TESTS_SELECT_SUBSET_PCT`): ask for an
+     unchanged one to be named in the last commit message so that the
+     cell runs it (`acceptance/README.md`). A mutation that stays green has
+     three causes: the test that catches it was not in the rerun, no test
+     reaches the branch, or no output shows its effect. Rule out the first
+     before asking for a test: grep for tests that assert the affected
+     output (the error text, the field, the golden line), often in another
+     package such as `bundle/tests`, and run them. For the second, name the
+     input that reaches the branch. For the third, name the input that
+     tells the two versions apart (two batch elements, an error on the
+     second item), or the missing assertion. Skip guards whose removal no
+     user could see.
    - When a script or helper changes only to keep goldens equal across
      `EnvMatrix` variants (a `nostamp` pipe, a new scrub pattern), restore it
      from `BASE` and run the variant it targets; a change that passes without
@@ -242,6 +379,29 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      template or helper; for that one, or when there is no cloud run and the
      description does not mention a real workspace, ask in a review comment
      whether it was verified against one.
+   - The eng-dev-ecosystem-bot "Integration test report" comment counts, per
+     cloud, the acceptance tests that passed or were skipped, and names in
+     its per-test table only those with another result: a changed test
+     missing from that table is not proof it ran. Use the report when the
+     PR cloud run itself is not readable. In it, flaky means fail-then-pass
+     on rerun, RECOVERED means the test is listed in `known_failures.txt`
+     on the `ciconfig` branch and passed, and KNOWN means it is listed and
+     failed. A listed failure does not fail the job, so a green Integration
+     Tests check does not show that a listed changed test passed. On a
+     flake-fix PR, compare the error in a flaky changed test's failed
+     attempt with the one the PR fixes before treating the mark as
+     evidence the fix did not work. Print the attempt's output with the
+     head commit of the PR:
+
+     ```bash
+     DECO_REPO=databricks-eng/eng-dev-ecosystem \
+       uv run tools/gh_report.py --commit <head sha> --output --filter <test>
+     ```
+
+     If that repo is not readable, ask the author for the error. If the
+     test is listed in `known_failures.txt`, the comment at the end of its
+     line, or else the comment above its group of lines, names the error
+     it was listed for.
    - In a `Cloud = true` test, scan the golden output for host-dependent
      tokens (`?w=[WORKSPACE_ID]`, `?o=`) and check that a `Repls` entry
      strips them; Azure and GCP hosts omit the workspace query parameter.
@@ -340,6 +500,15 @@ short list if there are several.
    heading, `### path:LINE (reply to <thread URL>)`, with LINE from
    `TARGET`, since the thread's line may be on an older commit. Don't open
    a new thread per layer.
+6. Decide which threads stay open. A thread is open while its point still
+   holds at TARGET and nobody has answered it. A reply with a reason the
+   maintainers accepted answers it, and so does a commit that fixes it, with
+   or without a reply. Bot threads count like any other, and any open
+   thread that is a nit gets no step 5 follow-up and is not repeated. A
+   point that only an earlier review's body makes has no thread, so it
+   cannot be an open thread. Do not repeat it inline. Name it in one body
+   line when it still holds at TARGET, is not a nit, and the description
+   does not already answer it.
 
 ## 5. Output
 

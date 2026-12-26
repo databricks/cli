@@ -33,7 +33,6 @@ func TestWriteGroupHint(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", c.dir)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", c.hints)
 
 			var buf bytes.Buffer
@@ -85,7 +84,6 @@ func TestWriteAgentHelpHint(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", c.dir)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", c.hints)
 
 			var buf bytes.Buffer
@@ -139,7 +137,6 @@ func TestWriteGroupHintLeavesOutSkillNameTheInstallerRejects(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
 
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", dir)
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 
 	var buf bytes.Buffer
@@ -148,12 +145,13 @@ func TestWriteGroupHintLeavesOutSkillNameTheInstallerRejects(t *testing.T) {
 		"  databricks skills read alpha\n", buf.String())
 }
 
-// With the preview unset, a non-empty bundled copy must not produce a footer,
+// With skills disabled, a non-empty bundled copy must not produce a footer,
 // even when hints are forced on.
-func TestHintsStayOffWithoutPreviewDespiteBundledCopy(t *testing.T) {
+func TestHintsStayOffWhenSkillsDisabledDespiteBundledCopy(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 	t.Cleanup(SetBundledFSForTest(os.DirFS("testdata/release")))
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "")
+	ctx = env.Set(ctx, AgentFeaturesDisabledEnv, "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 
 	assert.Nil(t, CommandSkills(ctx, "jobs"))
@@ -162,12 +160,10 @@ func TestHintsStayOffWithoutPreviewDespiteBundledCopy(t *testing.T) {
 	assert.Empty(t, buf.String())
 }
 
-// With the preview and hints on, a non-empty bundled copy produces the footer.
-func TestHintsShowForBundledCopyWithPreviewOn(t *testing.T) {
+func TestHintsShowForBundledCopy(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 	t.Cleanup(SetBundledFSForTest(os.DirFS("testdata/release")))
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 
 	var buf bytes.Buffer
@@ -257,19 +253,19 @@ func TestCommandSkillsResolvesTheClosestMappedPath(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", dir)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", c.hints)
 			assert.ElementsMatch(t, c.want, CommandSkills(ctx, c.path))
 		})
 	}
 }
 
-func TestCommandSkillsWithoutPreviewOrSource(t *testing.T) {
+func TestCommandSkillsWhenDisabledOrWithoutSource(t *testing.T) {
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "testdata/release")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-	assert.Nil(t, CommandSkills(ctx, "jobs list"), "preview unset")
+	ctx = env.Set(ctx, AgentFeaturesDisabledEnv, "1")
+	assert.Nil(t, CommandSkills(ctx, "jobs list"), "skills disabled")
 
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, AgentFeaturesDisabledEnv, "false")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", "")
 	assert.Nil(t, CommandSkills(ctx, "jobs list"), "no source")
 }
@@ -300,8 +296,7 @@ func TestSkillTeasersFor(t *testing.T) {
 		"alpha": {"version": "1.0.0", "description": "Alpha skill\nfor jobs.", "files": ["SKILL.md"], "commands": ["jobs"]},
 		"beta": {"version": "1.0.0", "description": "", "files": ["SKILL.md"], "commands": ["jobs"]}}}`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
-	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_HINTS", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 
 	// The order of the names is kept, and a name the catalog does not list is left out.
@@ -321,8 +316,7 @@ func TestCompactCatalog(t *testing.T) {
 		"alpha": {"version": "1.0.0", "description": "Alpha skill\nfor jobs.", "files": ["SKILL.md"], "commands": ["jobs", "pipelines"]},
 		"beta": {"version": "1.0.0", "description": "", "files": ["SKILL.md"]}}}`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
-	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_HINTS", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 
 	assert.Equal(t, compactCatalogHeader+"\n"+
@@ -341,8 +335,7 @@ func TestCompactCatalogCapsBytesAndKeepsEveryName(t *testing.T) {
 			i, strings.Repeat("long words here ", 20), i))
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"version": "1.0.0", "skills": {`+strings.Join(entries, ",")+`}}`), 0o644))
-	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_HINTS", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 
 	got := CompactCatalog(ctx)
@@ -373,8 +366,7 @@ func TestCompactCatalogLeavesOutSkillsTheAgentCannotUse(t *testing.T) {
 		"beta": {"version": "1.0.0", "description": "Beta.", "files": ["SKILL.md"], "min_cli_version": "99.0.0"},
 		"gamma": {"version": "1.0.0", "description": "Gamma.", "files": ["SKILL.md"]}}}`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
-	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_HINTS", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 
 	got := CompactCatalog(ctx)
@@ -393,8 +385,7 @@ func TestCompactCatalogDropsCommandGroupsBeforeNames(t *testing.T) {
 			i, i, i, i, i, i, i))
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"version": "1.0.0", "skills": {`+strings.Join(entries, ",")+`}}`), 0o644))
-	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_HINTS", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 
 	got := CompactCatalog(ctx)
@@ -410,8 +401,7 @@ func TestCompactCatalogDropsCommandGroupsBeforeNames(t *testing.T) {
 func TestHintCatalogIsReadOncePerRun(t *testing.T) {
 	dir := t.TempDir()
 	writeOneSkillCatalog(t, dir, "alpha")
-	base := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
-	base = env.Set(base, "DATABRICKS_SKILLS_HINTS", "1")
+	base := env.Set(t.Context(), "DATABRICKS_SKILLS_HINTS", "1")
 	base = env.Set(base, "DATABRICKS_SKILLS_DIR", dir)
 	run := WithHintsMemo(base)
 

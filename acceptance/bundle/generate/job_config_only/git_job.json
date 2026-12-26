@@ -1,0 +1,24 @@
+{
+  "name": "Git Orders",
+  "git_source": {
+    "git_url": "https://git.example.test/org/repo",
+    "git_provider": "gitHub",
+    "git_branch": "main"
+  },
+  "tasks": [
+    {
+      "task_key": "git",
+      "notebook_task": {
+        "notebook_path": "src/report",
+        "source": "GIT"
+      }
+    },
+    {
+      "task_key": "workspace",
+      "spark_python_task": {
+        "python_file": "/Workspace/Shared/orders/daily.py",
+        "source": "WORKSPACE"
+      }
+    }
+  ]
+}

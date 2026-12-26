@@ -1,0 +1,15 @@
+
+>>> [CLI] provider-providers delete [UUID]
+
+=== the provider is gone
+
+>>> musterr [CLI] provider-providers get [UUID]
+Error: Provider id [UUID] is not found
+
+=== Recorded requests
+
+>>> print_requests.py //marketplace-provider
+{
+  "method": "DELETE",
+  "path": "/api/2.0/marketplace-provider/providers/[UUID]"
+}

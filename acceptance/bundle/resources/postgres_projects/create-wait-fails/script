@@ -1,0 +1,28 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "The create request succeeds, waiting for its operation fails"
+fault.py "GET /api/2.0/postgres/projects/*/operations/*" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy
+trace print_requests.py //postgres/projects
+
+title "The project is in state, so the next deploy finds it instead of creating it again"
+trace print_state.py | jq '.state["resources.postgres_projects.my_project"] | {id: .__id__, uid: .state.uid}'
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //postgres/projects
+# The next deploy records the uid with a state-only update.
+trace print_state.py | jq '.state["resources.postgres_projects.my_project"] | {id: .__id__, uid: .state.uid}'
+trace $CLI bundle plan
+
+title "The first create request fails before it is applied, the repeated one is accepted, waiting for it fails"
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"
+fault.py "POST /api/2.0/postgres/projects" 500 0 1 INTERNAL_ERROR
+fault.py "GET /api/2.0/postgres/projects/*/operations/*" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy
+trace print_requests.py //postgres/projects
+trace $CLI bundle plan

@@ -11,7 +11,7 @@ Databricks skills are not installed. To work with Databricks reliably, first run
 
 === hint printed on a command that resolves no auth: nothing is uploaded
 
->>> [CLI] bundle schema
+>>> [CLI] bundle schema > /dev/null
 <claude-code-hint v="1" type="plugin" value="databricks@claude-plugins-official" />
 Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
 

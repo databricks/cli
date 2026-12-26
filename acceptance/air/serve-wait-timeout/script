@@ -1,0 +1,5 @@
+title "a timeout names what the wait last saw and the logs of its version"
+trace musterr $CLI air serve -f serve.yaml --watch --timeout 1s
+
+title "a timeout names what the wait last saw and the logs of its version (json)"
+trace musterr $CLI air serve -f serve.yaml --watch --timeout 1s -o json

@@ -1,0 +1,21 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/ai-classify",
+  "body": {
+    "content": "My card was charged twice.",
+    "labels": [
+      "billing",
+      "technical_support"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/ai-classify",
+  "body": {
+    "options": {
+      "multilabel": true,
+      "version": "2.0"
+    }
+  }
+}

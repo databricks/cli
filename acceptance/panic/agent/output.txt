@@ -1,0 +1,12 @@
+Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
+The Databricks CLI unexpectedly had a fatal error.
+Please report this issue to Databricks in the form of a GitHub issue at:
+https://github.com/databricks/cli
+
+CLI Version: [CLI_VERSION]
+
+Panic Payload: the databricks selftest panic command always panics
+
+Stack Trace:
+goroutine 1 [running]:
+runtime/debug.Stack()

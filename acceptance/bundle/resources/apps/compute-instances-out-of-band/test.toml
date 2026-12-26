@@ -1,0 +1,8 @@
+Cloud = true
+Env.RETRY_MAX_ATTEMPTS = "30"
+Env.RETRY_INTERVAL_MS = "2000"
+
+# App deployment progress messages differ between polls on cloud, so filter them out.
+[[Repls]]
+Old = '(?m)^✓ [^\n]*\n'
+New = ""

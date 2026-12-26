@@ -257,7 +257,11 @@ func TestResumeReplaysFullWindowsInBothDirections(t *testing.T) {
 	cancel()
 	for range 2 {
 		select {
-		case <-done:
+		case err := <-done:
+			// A proxy can see the cancellation or finish first.
+			if err != nil {
+				assert.ErrorIs(t, err, context.Canceled)
+			}
 		case <-time.After(time.Second):
 			t.Fatal("proxy did not stop")
 		}

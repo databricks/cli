@@ -1,5 +1,5 @@
 
-=== Resource keys starting with digits deploy when no permissions are set
+=== Resource keys starting with digits deploy
 
 >>> [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
@@ -11,49 +11,61 @@ Created schemas.02_schema
 Files: 1 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
-=== A reference to such a key is not resolved: job ref is deployed with the literal name
+=== A reference to such a key resolves: job ref is deployed with the id of jobs.00_job
 
->>> print_state.py
-json.state.resources.jobs.ref.state.name = "ref=${resources.jobs.00_job.id}";
+>>> print_state.py | gron.py | grep 'jobs.ref.state.name'
+json.state.resources.jobs.ref.state.name = "ref=[00_JOB_ID]";
 
-=== With permissions on the job, plan and deploy fail
+=== With permissions on the job, plan and deploy succeed
 
->>> musterr [CLI] bundle plan
-Error: cannot plan resources.jobs.00_job.permissions: cannot parse "/jobs/${resources.jobs.00_job.id}"
+>>> [CLI] bundle plan
+create jobs.00_job.permissions
 
-Error: planning failed
+Plan: 1 to add, 0 to change, 0 to delete, 4 unchanged
 
-
->>> musterr [CLI] bundle deploy
+>>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Error: cannot plan resources.jobs.00_job.permissions: cannot parse "/jobs/${resources.jobs.00_job.id}"
-
-Error: planning failed
-
+Created jobs.00_job.permissions
 Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 4 unchanged
 
-=== The failed deploy added no permissions to the state
+=== The deploy recorded the job permissions on the id of jobs.00_job in the state
 
->>> print_state.py
-json.state.resources.jobs.00_job.state.name = "leading digits";
-json.state.resources.jobs.ref.state.name = "ref=${resources.jobs.00_job.id}";
-json.state.resources.pipelines.01_pipeline.state.name = "leading digits";
-json.state.resources.schemas.02_schema.state.name = "leading_digits";
+>>> print_state.py | gron.py | grep 'jobs.00_job.permissions.state'
+json.state.resources.jobs.00_job.permissions.state.object_id = "/jobs/[00_JOB_ID]";
+json.state.resources.jobs.00_job.permissions.state.__embed__[0].level = "CAN_VIEW";
+json.state.resources.jobs.00_job.permissions.state.__embed__[0].group_name = "users";
+json.state.resources.jobs.00_job.permissions.state.__embed__[1].level = "IS_OWNER";
+json.state.resources.jobs.00_job.permissions.state.__embed__[1].user_name = "[USERNAME]";
 
-=== Pipeline permissions and schema grants fail the same way
+=== Pipeline permissions and schema grants plan and deploy the same way
 
+>>> [CLI] bundle plan
+create pipelines.01_pipeline.permissions
 
+update schemas.02_schema.grants
+  + [{principal: "users", privileges: ["USE_SCHEMA"]}]
 
+Plan: 1 to add, 1 to change, 0 to delete, 4 unchanged
 
->>> musterr [CLI] bundle plan
-Error: cannot plan resources.pipelines.01_pipeline.permissions: cannot parse "/pipelines/${resources.pipelines.01_pipeline.id}"
-Error: cannot plan resources.schemas.02_schema.grants: cannot parse "${resources.schemas.02_schema.id}"
-Error: planning failed
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created pipelines.01_pipeline.permissions
+Updated schemas.02_schema.grants
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 0 deleted, 4 unchanged
 
-=== A secret scope fails even without permissions: the CLI always plans its ACLs
+=== A secret scope with permissions plans and deploys the same way
 
->>> musterr [CLI] bundle plan
-Error: cannot plan resources.secret_scopes.03_scope.permissions: cannot parse "${resources.secret_scopes.03_scope.name}"
+>>> [CLI] bundle plan
+create secret_scopes.03_scope
+create secret_scopes.03_scope.permissions
 
-Error: planning failed
+Plan: 2 to add, 0 to change, 0 to delete, 4 unchanged
 
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created secret_scopes.03_scope
+Created secret_scopes.03_scope.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 4 unchanged

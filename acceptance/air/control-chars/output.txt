@@ -6,6 +6,7 @@
 ╭─ Metadata ─────────────────────────────────────────────────────╮
 │                                                                │
 │  Run ID        123                                             │
+│  Job Run Name  qwen-train                                      │
 │  Status        ● SUCCESS                                       │
 │  Submitted     2023-11-14 22:13 UTC                            │
 │  Retries       0                                               │

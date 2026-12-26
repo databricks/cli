@@ -27,10 +27,10 @@ Resource: resources.jobs.var_job
 
 === Resolved pause_status per target
 
->>> [CLI] bundle validate -t dev -o json
+>>> [CLI] bundle validate -t dev -o json | jq -r '.resources.jobs.var_job.schedule.pause_status'
 UNPAUSED
 
->>> [CLI] bundle validate -t prod -o json
+>>> [CLI] bundle validate -t prod -o json | jq -r '.resources.jobs.var_job.schedule.pause_status'
 UNPAUSED
 
 >>> [CLI] bundle destroy --auto-approve

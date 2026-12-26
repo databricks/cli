@@ -1,0 +1,29 @@
+
+>>> [CLI] vector-search-endpoints stop-endpoint search
+{
+  "creation_timestamp": [UNIX_TIME_MILLIS][0],
+  "creator": "[USERNAME]",
+  "endpoint_status": {
+    "state": "STOPPED"
+  },
+  "endpoint_type": "STANDARD",
+  "id": "[UUID]",
+  "last_updated_timestamp": [UNIX_TIME_MILLIS][1],
+  "last_updated_user": "[USERNAME]",
+  "name": "search",
+  "scaling_info": {
+    "requested_target_qps": 10
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //vector-search/endpoints
+{
+  "method": "POST",
+  "path": "/api/2.0/vector-search/endpoints/search/stop",
+  "body": {}
+}
+
+=== Endpoint state
+"STOPPED"

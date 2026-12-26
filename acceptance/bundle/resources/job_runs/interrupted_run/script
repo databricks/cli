@@ -20,12 +20,15 @@ trace print_requests.py //jobs/run-now
 title "a run that is still going is skipped"
 $CLI bundle plan -o json > tmp.plan.json
 trace jq '.plan["resources.job_runs.my_run"]' tmp.plan.json
+trace jq '.plan["resources.jobs.downstream_job"].new_state.value.tags' tmp.plan.json
 
 # Replay the plan captured while the run was still going: a fresh plan would
 # re-read it, and the testserver would settle it on that GET.
-title "Badness: the next deploy does not wait for that run"
+title "Badness: the next deploy does not wait for that run, and passes on an outcome it never saw"
 trace $CLI bundle deploy --plan tmp.plan.json
+downstream_id=$(read_id.py downstream_job)
+trace $CLI jobs get $downstream_id -o json | jq -c ".settings.tags"
 
-title "the same run is still tracked, and nothing was canceled, deleted or triggered"
+title "the same run is still tracked, and nothing was canceled, deleted or triggered: the one write is downstream_job's create"
 trace read_state.py job_runs my_run id result_state
-trace print_requests.py //jobs
+trace print_requests.py --summary //jobs

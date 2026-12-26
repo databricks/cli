@@ -22,58 +22,42 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentJoinSpec:
     """
-    :meta private: [EXPERIMENTAL]
-
     A predefined join between two tables or metric views.
     """
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the join: 32 lowercase hexadecimal characters, unique within the Genie Agent.
+    Identifier of the join: 32 lowercase hexadecimal characters, unique within the Genie Agent.
     """
 
     left: VariableOr[GenieAgentJoinSource]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The left side of the join.
+    The left side of the join.
     """
 
     right: VariableOr[GenieAgentJoinSource]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The right side of the join.
+    The right side of the join.
     """
 
     sql: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The join condition, for example `orders.customer_id = customers.id`.
+    The join condition, for example `orders.customer_id = customers.id`.
     """
 
     comment: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Description of the join's purpose.
+    Description of the join's purpose.
     """
 
     instruction: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Guidance on when to use the join.
+    Guidance on when to use the join.
     """
 
     relationship_type: VariableOrOptional[GenieAgentJoinRelationshipType] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] How the rows of the two sides relate.
+    How the rows of the two sides relate.
     """
 
     @classmethod
@@ -89,51 +73,37 @@ class GenieAgentJoinSpecDict(TypedDict, total=False):
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the join: 32 lowercase hexadecimal characters, unique within the Genie Agent.
+    Identifier of the join: 32 lowercase hexadecimal characters, unique within the Genie Agent.
     """
 
     left: VariableOr[GenieAgentJoinSourceParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The left side of the join.
+    The left side of the join.
     """
 
     right: VariableOr[GenieAgentJoinSourceParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The right side of the join.
+    The right side of the join.
     """
 
     sql: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The join condition, for example `orders.customer_id = customers.id`.
+    The join condition, for example `orders.customer_id = customers.id`.
     """
 
     comment: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Description of the join's purpose.
+    Description of the join's purpose.
     """
 
     instruction: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Guidance on when to use the join.
+    Guidance on when to use the join.
     """
 
     relationship_type: VariableOrOptional[GenieAgentJoinRelationshipTypeParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] How the rows of the two sides relate.
+    How the rows of the two sides relate.
     """
 
 

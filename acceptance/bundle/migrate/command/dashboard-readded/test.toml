@@ -1,0 +1,1 @@
+Badness = "A dashboard that was not in the configuration during 'bundle deployment migrate' is recorded without an etag. Once it is back in the configuration, 'bundle plan' does not warn about a remote edit and 'bundle deploy' overwrites it without --force; before the remote-edit check skipped state without an etag, the deploy was refused."

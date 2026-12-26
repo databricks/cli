@@ -1,0 +1,9 @@
+# Prints the recorded workspace writes whose path matches the regex $1 (default: the bundle's
+# files/ folder), one sorted line each, and clears the recording. An upload names its file in the
+# URL, while mkdirs and delete name it in the body, which print_requests.py doesn't filter on. An
+# import-file body is the file's content. $1 has no leading slash, which Git Bash on Windows would
+# turn into a Windows path.
+print_file_writes() {
+    print_requests.py --sort //api/2.0/workspace-files/import-file //api/2.0/workspace/mkdirs //api/2.0/workspace/delete |
+        jq -r --arg under "${1:-default/files(/|$)}" '[.method, .path] + (if .path | contains("/import-file/") then [] else [.body.path] end) | join(" ") | select(test($under))'
+}

@@ -1,0 +1,2 @@
+# A schema whose catalog name matches one bundle catalog is captured as a reference to that catalog.
+trace $CLI bundle validate -o json | gron.py | grep 'resources.schemas.my_schema.catalog_name'

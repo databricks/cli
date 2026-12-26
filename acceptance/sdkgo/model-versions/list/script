@@ -1,0 +1,10 @@
+$CLI registered-models create --json '{"catalog_name": "main", "schema_name": "default", "name": "mymodel"}' > LOG.model
+MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/mlflow/unity-catalog/model-versions/create --json '{"name": "main.default.mymodel", "source": "dbfs:/tmp/model"}' > LOG.version1
+MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/mlflow/unity-catalog/model-versions/create --json '{"name": "main.default.mymodel", "source": "dbfs:/tmp/model"}' > LOG.version2
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-versions list main.default.mymodel --include-browse --max-results 10
+trace $CLI model-versions list main.default.mymodel --max-results 1
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/models

@@ -1,0 +1,4 @@
+# The user's short name is masked as [USERNAME]; restore the literal so the golden shows the segment that was checked.
+[[Repls]]
+Old = '\[USERNAME\]-tests'
+New = 'tester-tests'

@@ -31,7 +31,17 @@ func (s *Server) sqlExecuteStatement(req Request) any {
 	if err := json.Unmarshal(req.Body, &r); err != nil {
 		return Response{StatusCode: http.StatusBadRequest, Body: fmt.Sprintf("invalid execute statement request: %s", err)}
 	}
-	return s.sqlHandler.Submit(r.Statement, r.WaitTimeout, r.Parameters)
+	return s.sqlSubmit(r, r.WarehouseId)
+}
+
+// sqlSubmit submits the statement of r to the warehouse with the given ID, the one that
+// the Statement Execution API v2 then finds the statement on.
+func (s *Server) sqlSubmit(r sql.ExecuteStatementRequest, warehouseID string) *sql.StatementResponse {
+	resp := s.sqlHandler.Submit(r.Statement, r.WaitTimeout, r.Parameters)
+	s.sqlStatementWarehousesMu.Lock()
+	s.sqlStatementWarehouses[resp.StatementId] = warehouseID
+	s.sqlStatementWarehousesMu.Unlock()
+	return resp
 }
 
 // sqlGetStatement handles GET /api/2.0/sql/statements/{statement_id}.
@@ -61,4 +71,45 @@ func (s *Server) sqlGetStatementResultChunk(req Request) any {
 func (s *Server) sqlCancelStatement(req Request) any {
 	s.sqlHandler.Cancel(req.Vars["statement_id"])
 	return map[string]any{}
+}
+
+// sqlExecuteStatementOnWarehouse handles POST
+// /api/2.0/sql/warehouses/{warehouse_id}/statements, the Statement Execution API v2,
+// which names the warehouse in its path, with the v1 handler.
+func (s *Server) sqlExecuteStatementOnWarehouse(req Request) any {
+	warehouseID := req.Vars["warehouse_id"]
+	if !req.Workspace.sqlWarehouseExists(warehouseID) {
+		return resourceNotFound[sql.GetWarehouseResponse](warehouseID)
+	}
+	// The v2 body has the fields of the v1 one, but the warehouse ID, which is in the path.
+	var r sql.ExecuteStatementRequest
+	if err := json.Unmarshal(req.Body, &r); err != nil {
+		return Response{StatusCode: http.StatusBadRequest, Body: fmt.Sprintf("invalid execute statement request: %s", err)}
+	}
+	return s.sqlSubmit(r, warehouseID)
+}
+
+// sqlOnStatementWarehouse serves a route of the Statement Execution API v2 under
+// /api/2.0/sql/warehouses/{warehouse_id}/statements/{statement_id} with the v1 handler,
+// for a statement that the warehouse ran.
+func (s *Server) sqlOnStatementWarehouse(handler func(Request) any) func(Request) any {
+	return func(req Request) any {
+		warehouseID := req.Vars["warehouse_id"]
+		if !req.Workspace.sqlWarehouseExists(warehouseID) {
+			return resourceNotFound[sql.GetWarehouseResponse](warehouseID)
+		}
+		s.sqlStatementWarehousesMu.Lock()
+		statementWarehouse := s.sqlStatementWarehouses[req.Vars["statement_id"]]
+		s.sqlStatementWarehousesMu.Unlock()
+		if statementWarehouse != warehouseID {
+			return Response{StatusCode: http.StatusNotFound}
+		}
+		return handler(req)
+	}
+}
+
+func (s *FakeWorkspace) sqlWarehouseExists(id string) bool {
+	defer s.LockUnlock()()
+	_, ok := s.SqlWarehouses[id]
+	return ok
 }

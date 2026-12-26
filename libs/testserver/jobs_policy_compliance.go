@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
@@ -75,6 +74,95 @@ func (s *FakeWorkspace) JobsListPolicyCompliance(req Request) Response {
 	return Response{Body: jobs.ListJobComplianceForPolicyResponse{Jobs: page, NextPageToken: nextPageToken}}
 }
 
+// JobsEnforcePolicyCompliance brings the clusters of a job in line with the current
+// definitions of their policies, as enforceJobPolicies does, and updates the job unless the
+// request sets validate_only. It returns the job's settings after the changes either way.
+func (s *FakeWorkspace) JobsEnforcePolicyCompliance(req Request) Response {
+	var request jobs.EnforcePolicyComplianceRequest
+	if err := json.Unmarshal(req.Body, &request); err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       fmt.Sprintf("request parsing error: %s", err),
+		}
+	}
+
+	defer s.LockUnlock()()
+
+	job, ok := s.Jobs[request.JobId]
+	if !ok {
+		return Response{
+			StatusCode: 404,
+			Body:       map[string]string{"message": fmt.Sprintf("Job %d does not exist.", request.JobId)},
+		}
+	}
+	// Change a copy, so validate_only leaves the stored job as it was. The stored settings
+	// were decoded from a request, so copying them cannot fail.
+	var settings jobs.JobSettings
+	_ = jsonConvert(job.Settings, &settings)
+	changes := s.enforceJobPolicies(&settings)
+	if len(changes) > 0 && !request.ValidateOnly {
+		job.Settings = &settings
+		s.Jobs[request.JobId] = job
+	}
+	// The API reference shows has_changes only as true, so whether the API sends it as false,
+	// as get-compliance does with is_compliant, hasn't been observed: it's left out.
+	return Response{Body: jobs.EnforcePolicyComplianceResponse{
+		HasChanges:        len(changes) > 0,
+		JobClusterChanges: changes,
+		Settings:          &settings,
+	}}
+}
+
+// enforceJobPolicies applies the policies of the clusters in settings, as
+// enforceClusterPolicy does, and returns a change for each attribute it set, with its field
+// keyed as jobPolicyViolations keys a violation.
+func (s *FakeWorkspace) enforceJobPolicies(settings *jobs.JobSettings) []jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange {
+	var changes []jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange
+	forEachJobClusterSpec(settings, func(prefix string, spec *compute.ClusterSpec) {
+		for _, change := range s.enforceClusterPolicy(spec) {
+			change.Field = prefix + change.Field
+			changes = append(changes, change)
+		}
+	})
+	return changes
+}
+
+// enforceClusterPolicy sets each attribute of spec that clusterPolicyViolations reports to
+// the value of its policy's "fixed" element, so a cluster that complies has no changes, and
+// returns a change for each in the order of their paths. The API reports each value as a
+// string for a person to read. A fixed-size cluster gets the fixed autoscale bounds it left
+// out, with no previous value, and keeps its num_workers, as the API's handling of it hasn't
+// been observed. Any other fixed attribute that spec leaves out isn't a violation, so it
+// stays out.
+func (s *FakeWorkspace) enforceClusterPolicy(spec *compute.ClusterSpec) []jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange {
+	violations := s.clusterPolicyViolations(spec)
+	if len(violations) == 0 {
+		return nil
+	}
+	definition, _ := s.currentPolicyDefinition(spec.PolicyId)
+	before := clusterDocument(spec)
+
+	var changes []jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange
+	patch := map[string]any{}
+	for _, path := range slices.Sorted(maps.Keys(violations)) {
+		value := definition[path].Value
+		attribute := policyPath(path)
+		setPatch(patch, attribute, policyPatchValue(attribute, value))
+		change := jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange{
+			Field:    path,
+			NewValue: fmt.Sprint(value),
+		}
+		if previous, ok := lookup(before, attribute); ok {
+			change.PreviousValue = fmt.Sprint(previous)
+		}
+		changes = append(changes, change)
+	}
+	// Decode spec's whole JSON shape with the changes in, as applyClusterPatch does, so a zero
+	// value that spec sends, such as num_workers 0, stays sent.
+	_ = json.Unmarshal(patchedClusterJSON(spec, patch), spec)
+	return changes
+}
+
 // jobPolicyViolations checks the clusters of a job that use policyID, or any policy when
 // policyID is empty, and reports whether the job has one. Each key is the path of the
 // cluster spec in the job settings, then the attribute's path, as in the API reference's
@@ -82,8 +170,8 @@ func (s *FakeWorkspace) JobsListPolicyCompliance(req Request) Response {
 func (s *FakeWorkspace) jobPolicyViolations(settings *jobs.JobSettings, policyID string) (map[string]string, bool) {
 	var violations map[string]string
 	usesPolicy := false
-	check := func(prefix string, spec *compute.ClusterSpec) {
-		if spec == nil || spec.PolicyId == "" || (policyID != "" && spec.PolicyId != policyID) {
+	forEachJobClusterSpec(settings, func(prefix string, spec *compute.ClusterSpec) {
+		if spec.PolicyId == "" || (policyID != "" && spec.PolicyId != policyID) {
 			return
 		}
 		usesPolicy = true
@@ -93,34 +181,18 @@ func (s *FakeWorkspace) jobPolicyViolations(settings *jobs.JobSettings, policyID
 			}
 			violations[prefix+path] = message
 		}
-	}
-	for _, cluster := range settings.JobClusters {
-		check("job_clusters["+cluster.JobClusterKey+"].new_cluster.", cluster.NewCluster)
-	}
-	for _, task := range settings.Tasks {
-		check("tasks["+task.TaskKey+"].new_cluster.", task.NewCluster)
-		if task.ForEachTask != nil {
-			check("tasks["+task.TaskKey+"].for_each_task.task.new_cluster.", task.ForEachTask.Task.NewCluster)
-		}
-	}
+	})
 	return violations, usesPolicy
 }
 
 // clusterPolicyViolations returns the attributes of spec that applyClusterPolicy rejects
 // against the current definition of its policy, keyed by their path.
 func (s *FakeWorkspace) clusterPolicyViolations(spec *compute.ClusterSpec) map[string]string {
-	policy, ok := s.ClusterPolicies[spec.PolicyId]
+	definition, ok := s.currentPolicyDefinition(spec.PolicyId)
 	if !ok {
 		return nil
 	}
-	definition, err := clusterpolicy.ParseDefinition(policy.Definition)
-	if err != nil {
-		return nil
-	}
-	// spec was decoded from a request, so re-encoding it cannot fail.
-	raw, _ := json.Marshal(spec)
-	var doc map[string]any
-	_ = json.Unmarshal(raw, &doc)
+	doc := clusterDocument(spec)
 
 	violations := fixedValueMismatches(definition, doc)
 	for _, path := range missingFixedAutoscale(definition, doc) {

@@ -1,0 +1,11 @@
+title "create with fields that the classic request lacks in --json"
+trace $CLI account metastores create --json '{"account_id": "other-456", "metastore_info": {"name": "metastore", "region": "us-west-2", "metastore_id": "metastore-9", "created_at": 1600000000000}}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/
+
+title "update with fields that the classic request lacks in --json"
+trace $CLI account metastores update metastore-1 --json '{"metastore_id": "other", "metastore_info": {"name": "renamed", "owner": "admins"}}'
+
+title "Recorded update requests"
+trace print_requests.py --get //accounts/

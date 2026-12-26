@@ -1,0 +1,18 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/batches",
+  "body": {
+    "endpoint": "ai_parse_document",
+    "input_ref": "/Volumes/main/default/batch/args.jsonl",
+    "output_ref": "/Volumes/main/default/batch/output/"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/batches",
+  "body": {
+    "endpoint": "ai_extract",
+    "input_ref": "/Volumes/main/default/batch/json.jsonl",
+    "output_ref": "/Volumes/main/default/batch/output/"
+  }
+}

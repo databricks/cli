@@ -26,13 +26,37 @@ func (d *ResourceDatabaseInstance) DoRead(ctx context.Context, id string) (*data
 }
 
 func (d *ResourceDatabaseInstance) DoCreate(ctx context.Context, config *database.DatabaseInstance) (string, *database.DatabaseInstance, error) {
-	waiter, err := d.client.Database.CreateDatabaseInstance(ctx, database.CreateDatabaseInstanceRequest{
-		DatabaseInstance: *config,
-	})
+	create := func(ctx context.Context) (*database.DatabaseInstance, error) {
+		waiter, err := d.client.Database.CreateDatabaseInstance(ctx, database.CreateDatabaseInstanceRequest{
+			DatabaseInstance: *config,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return waiter.Response, nil
+	}
+	start := time.Now()
+	instance, err := create(ctx)
+	if err != nil {
+		// The bundle chooses the instance name, and the API keeps it unique in the workspace.
+		instance, err = recoverCreate(ctx, createRecovery[database.DatabaseInstance, *database.DatabaseInstance]{
+			name:  "database instance " + config.Name,
+			start: start,
+			get: func(ctx context.Context) (*database.DatabaseInstance, error) {
+				return d.client.Database.GetDatabaseInstanceByName(ctx, config.Name)
+			},
+			createTime:    func(found *database.DatabaseInstance) (time.Time, bool) { return rfc3339Time(found.CreationTime) },
+			alreadyExists: isAlreadyExists,
+			createdBy:     func(found *database.DatabaseInstance) string { return found.Creator },
+			use:           useFound[database.DatabaseInstance],
+			create:        repeatCreate(create),
+		}, err)
+	}
 	if err != nil {
 		return "", nil, err
 	}
-	return waiter.Response.Name, nil, nil
+	// The remote state is read back by the framework once WaitAfterCreate finds the instance ready.
+	return instance.Name, nil, nil
 }
 
 func (d *ResourceDatabaseInstance) DoUpdate(ctx context.Context, id string, config *database.DatabaseInstance, _ *PlanEntry) (*database.DatabaseInstance, error) {

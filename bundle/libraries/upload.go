@@ -62,13 +62,7 @@ func (u *upload) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	errs.SetLimit(maxFilesRequestsInFlight)
 
 	for _, source := range sources {
-		relPath, err := filepath.Rel(b.SyncRootPath, source)
-		if err != nil {
-			relPath = source
-		} else {
-			relPath = filepath.ToSlash(relPath)
-		}
-		cmdio.LogProgress(ctx, fmt.Sprintf("Uploading %s...", relPath))
+		cmdio.LogProgress(ctx, fmt.Sprintf("Uploading %s...", displayLibraryPath(b, source)))
 		errs.Go(func() error {
 			return UploadFile(errCtx, source, retryfiler.New(u.client))
 		})
@@ -91,7 +85,7 @@ func UploadFile(ctx context.Context, file string, client filer.Filer) error {
 
 	f, err := os.Open(file)
 	if err != nil {
-		return fmt.Errorf("unable to open %s: %w", file, errors.Unwrap(err))
+		return fmt.Errorf("unable to open %s: %w", filepath.ToSlash(file), errors.Unwrap(err))
 	}
 	defer f.Close()
 

@@ -1,0 +1,14 @@
+EnvMatrix.READPLAN = ["", "1"]
+EnvMatrix.DMS = ["false", "true"]
+EnvVaryOutput = "DMS"
+SortLines.grant_revocations = '^    revoke \S+ from .+$'
+
+Ignore = [
+    "databricks.yml",
+    "update.rendered.json",
+    "plan.json",
+]
+
+[[Repls]]
+Old = " --plan plan.json"
+New = ""

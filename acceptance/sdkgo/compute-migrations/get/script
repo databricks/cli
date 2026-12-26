@@ -1,0 +1,12 @@
+$CLI compute-migrations create JOB jobs/123 > LOG.create
+ID=$(jq -r .migration_id LOG.create)
+rm -f "$OUT_REQUESTS"
+
+title "The agent plans and translates the job before the first get"
+trace $CLI compute-migrations get $ID
+
+title "The translation waits for its review"
+trace $CLI compute-migrations get $ID
+
+title "Recorded requests"
+trace print_requests.py --get //compute-migrations

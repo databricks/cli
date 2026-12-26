@@ -1,0 +1,35 @@
+JOB_ID=$($CLI jobs create --json '{"name": "reset"}' | jq -r .job_id)
+add_repl "$JOB_ID" JOB_ID
+rm -f "$OUT_REQUESTS"
+
+title "reset to a git provider that the classic enum lists"
+trace $CLI jobs reset --json '{"job_id": '$JOB_ID', "new_settings": {"name": "listed", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}}'
+
+title "the job holds it"
+trace $CLI jobs get $JOB_ID | gron.py | grep git_provider
+
+# The classic enum lists only gitHub, while the API reference calls git_provider case
+# insensitive.
+title "reset to a git provider that the classic enum doesn't list"
+trace $CLI jobs reset --json '{"job_id": '$JOB_ID', "new_settings": {"name": "unlisted", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "github", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}}'
+
+title "the job holds it"
+trace $CLI jobs get $JOB_ID | gron.py | grep git_provider
+
+title "an unknown field in --json warns"
+trace $CLI jobs reset --json '{"job_id": '$JOB_ID', "new_settings": {"name": "unknown", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "gitHub", "not_a_field": true}}}'
+
+# KD-14: a git source without its required git_provider.
+title "a git source without a provider"
+trace musterr $CLI jobs reset --json '{"job_id": '$JOB_ID', "new_settings": {"name": "no-provider", "git_source": {"git_url": "https://github.com/databricks/cli", "git_branch": "main"}}}'
+
+title "a reset whose --json leaves out the required new_settings"
+trace $CLI jobs reset --json '{"job_id": '$JOB_ID'}'
+
+title "without --json"
+trace musterr $CLI jobs reset
+
+# KD-14: the legacy command sends "git_provider": "" for the git source without a
+# provider, which the modular command leaves out.
+title "Recorded requests"
+trace print_requests.py //jobs/reset &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

@@ -11,11 +11,11 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Simulate remote deletion
 
->>> [CLI] vector-search-indexes delete-index main.default.vs_index_[UNIQUE_NAME]
+>>> [CLI] vector-search-indexes delete-index "main.default.vs_index_[UNIQUE_NAME]"
 
 === Plan detects missing resource and proposes creation
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan | contains.py "create vector_search_indexes.my_index"
 create vector_search_indexes.my_index
 
 Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
@@ -28,7 +28,7 @@ Created vector_search_indexes.my_index
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] vector-search-indexes get-index main.default.vs_index_[UNIQUE_NAME]
+>>> [CLI] vector-search-indexes get-index "main.default.vs_index_[UNIQUE_NAME]" | jq '{name, endpoint_name, index_type, primary_key}'
 {
   "name": "main.default.vs_index_[UNIQUE_NAME]",
   "endpoint_name": "vs-endpoint-[UNIQUE_NAME]",

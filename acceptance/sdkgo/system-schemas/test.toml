@@ -1,0 +1,4 @@
+# Both SDKs share output.txt unless a case in KNOWN_DIFFERENCES.md says otherwise.
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"

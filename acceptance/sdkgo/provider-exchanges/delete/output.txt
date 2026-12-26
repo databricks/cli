@@ -1,0 +1,18 @@
+
+>>> [CLI] provider-exchanges delete [UUID]
+
+=== the exchange is gone, with its filters
+
+>>> musterr [CLI] provider-exchanges get [UUID]
+Error: Exchange id [UUID] is not found
+
+>>> [CLI] provider-exchange-filters list [UUID] -o json | marketplace_ids
+[]
+
+=== Recorded requests
+
+>>> print_requests.py //marketplace-exchange
+{
+  "method": "DELETE",
+  "path": "/api/2.0/marketplace-exchange/exchanges/[UUID]"
+}

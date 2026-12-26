@@ -12,6 +12,8 @@
 
 >>> [CLI] cluster-policies get [UUID] -o json
 {
+  "created_at_timestamp": [UNIX_TIME_MILLIS],
+  "creator_user_name": "[USERNAME]",
   "definition": "{\"spark_version\": {\"type\": \"fixed\", \"value\": \"13.3.x-scala2.12\"}}",
   "description": "a policy",
   "libraries": [

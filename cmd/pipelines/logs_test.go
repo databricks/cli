@@ -123,6 +123,11 @@ func TestParseAndFormatTimestamp(t *testing.T) {
 			expectError: false,
 		},
 		{
+			name:     "timestamp with UTC offset",
+			input:    "2025-08-11T21:46:14+02:00",
+			expected: "2025-08-11T19:46:14.000Z",
+		},
+		{
 			name:        "empty string",
 			input:       "",
 			expected:    "",

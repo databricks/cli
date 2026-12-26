@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/mutator"
 
 	"github.com/databricks/cli/bundle/resources"
 
@@ -63,6 +64,10 @@ If there is only one pipeline in the project, KEY is optional and the pipeline w
 		arg, err := resolveOpenArgument(ctx, b, args)
 		if err != nil {
 			return err
+		}
+		bundle.ApplyContext(ctx, b, mutator.InitializeResourceURL(arg))
+		if logdiag.HasError(ctx) {
+			return root.ErrAlreadyPrinted
 		}
 
 		// Locate resource to open.

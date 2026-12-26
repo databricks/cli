@@ -1,0 +1,43 @@
+
+>>> [CLI] consumer-personalization-requests get [UUID][0]
+{
+  "personalization_requests": [
+    {
+      "consumer_region": {
+        "cloud": "aws",
+        "region": "us-west-2"
+      },
+      "contact_info": {
+        "email": "[USERNAME]",
+        "first_name": "Ada",
+        "last_name": "Lovelace"
+      },
+      "created_at": [UNIX_TIME_MILLIS],
+      "id": "[UUID][1]",
+      "intended_use": "Demand planning",
+      "listing_id": "[UUID][0]",
+      "listing_name": "Retail Sales Forecasts",
+      "metastore_id": "[UUID][2]",
+      "provider_id": "[UUID][3]",
+      "status": "NEW",
+      "updated_at": [UNIX_TIME_MILLIS]
+    }
+  ]
+}
+
+=== A missing listing
+
+>>> musterr [CLI] consumer-personalization-requests get [MISSING_ID]
+Error: Listing [MISSING_ID] has been removed by the provider. This operation cannot be performed.
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/personalization-requests"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_ID]/personalization-requests"
+}

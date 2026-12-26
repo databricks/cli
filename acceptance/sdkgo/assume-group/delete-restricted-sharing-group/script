@@ -1,0 +1,13 @@
+$CLI groups-v2 create --display-name setup > LOG.group
+ID=$(jq -r .id LOG.group)
+add_repl "$ID" GROUP_ID
+$CLI assume-group create-restricted-sharing-group $ID > LOG.restricted
+rm -f "$OUT_REQUESTS"
+
+trace $CLI assume-group delete-restricted-sharing-group restricted-sharing-groups/$ID
+
+title "a restricted sharing group that doesn't exist"
+trace musterr $CLI assume-group delete-restricted-sharing-group restricted-sharing-groups/$ID
+
+title "Recorded requests"
+trace print_requests.py //access-control

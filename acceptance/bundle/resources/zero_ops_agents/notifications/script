@@ -1,0 +1,87 @@
+subscription=/api/zero-ops/v1/agents/notifications-first/notificationSubscription
+
+title "A failed subscription leaves the new agent in state"
+fault.py "PATCH $subscription" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle deploy
+printf 'Exit code: %s\n' "$MUSTERR_EXIT_CODE"
+trace print_state.py | jq '.state | map_values({id: .__id__, notifications: .state.notifications})'
+trace print_requests.py //zero-ops --summary
+
+title "Retry only the missing subscription"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //zero-ops
+trace $CLI bundle plan
+
+title "A subscription read failure does not mean the agent is missing"
+fault.py "GET $subscription" 404 0 1 NOT_FOUND
+trace musterr $CLI bundle plan
+
+title "Update the agent before changing its notification destination"
+trace update_file.py databricks.yml 'display_name: monitor' 'display_name: updated'
+trace update_file.py databricks.yml 22222222-2222-4222-8222-222222222222 33333333-3333-4333-8333-333333333333
+fault.py "PATCH /api/zero-ops/v1/agents/notifications-first" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy
+trace print_requests.py //zero-ops --summary
+
+title "A subscription failure after updating the agent fails the deployment"
+fault.py "PATCH $subscription" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy
+trace print_requests.py //zero-ops --summary
+trace print_state.py | jq '.state["resources.zero_ops_agents.monitor"].state | {display_name, destinations: [.notifications[].receivers[].destination_id]}'
+
+title "Apply the remaining change from a saved plan"
+$CLI bundle plan -o json > plan.json
+trace $CLI bundle deploy --plan plan.json
+rm plan.json
+trace print_requests.py //zero-ops --summary
+trace $CLI bundle plan
+
+title "A failed clear keeps the agent bound"
+fault.py "PATCH $subscription" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py //zero-ops --summary
+trace read_id.py monitor
+trace $CLI bundle plan
+
+title "Subscriptions follow an agent recreated with a new ID"
+trace update_file.py databricks.yml notifications-first notifications-second
+trace $CLI bundle deploy --auto-approve
+AGENT=notifications-second
+trace print_requests.py //zero-ops --summary
+trace musterr get_agent notifications-first
+trace MSYS_NO_PATHCONV=1 $CLI api get "/api/zero-ops/v1/agents/$AGENT/notificationSubscription" | notification_fields
+trace $CLI bundle plan
+
+title "A denied agent deletion leaves the agent in state"
+fault.py "DELETE /api/zero-ops/v1/agents/$AGENT" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py //zero-ops --summary
+trace read_id.py monitor
+trace $CLI bundle plan
+
+title "Redeploy to restore the cleared receivers"
+trace $CLI bundle deploy
+trace print_requests.py //zero-ops --summary
+trace $CLI bundle plan
+
+title "Removing notifications clears the subscription"
+grep -v REMOVE_NOTIFICATIONS databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle deploy
+trace print_requests.py //zero-ops
+trace MSYS_NO_PATHCONV=1 $CLI api get "/api/zero-ops/v1/agents/$AGENT/notificationSubscription" | notification_fields
+trace $CLI bundle plan
+
+title "An empty list clears receivers added in the workspace"
+MSYS_NO_PATHCONV=1 $CLI api patch "/api/zero-ops/v1/agents/$AGENT/notificationSubscription?update_mask=event_subscriptions" --json '{"event_subscriptions":[{"event_type":"ZERO_OPS_NEW_INSIGHT","receivers":[{"destination_id":"11111111-1111-4111-8111-111111111111"}]}]}' >> LOG.update-subscription
+rm "$OUT_REQUESTS"
+trace $CLI bundle plan
+trace update_file.py databricks.yml '#CLEAR#notifications: []' 'notifications: []'
+trace $CLI bundle deploy
+trace print_requests.py //zero-ops --summary
+trace MSYS_NO_PATHCONV=1 $CLI api get "/api/zero-ops/v1/agents/$AGENT/notificationSubscription" | notification_fields
+trace $CLI bundle plan
+
+title "Destroy the agent"
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //zero-ops --summary

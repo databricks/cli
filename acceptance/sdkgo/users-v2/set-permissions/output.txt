@@ -1,0 +1,92 @@
+
+>>> [CLI] users-v2 set-permissions --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}, {"service_principal_name": "[UUID]", "permission_level": "CAN_USE"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "display_name": "[UUID]",
+      "service_principal_name": "[UUID]"
+    }
+  ],
+  "object_id": "/authorization/passwords",
+  "object_type": "passwords"
+}
+
+=== set-permissions replaces the list
+
+>>> [CLI] users-v2 set-permissions --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_USE"}]}'
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    }
+  ],
+  "object_id": "/authorization/passwords",
+  "object_type": "passwords"
+}
+
+=== without --json, it sends an empty body
+
+>>> [CLI] users-v2 set-permissions
+{
+  "object_id": "/authorization/passwords",
+  "object_type": "passwords"
+}
+
+=== Recorded requests
+
+>>> print_requests.py //permissions/authorization/passwords
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/authorization/passwords",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_USE"
+      },
+      {
+        "permission_level": "CAN_USE",
+        "service_principal_name": "[UUID]"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/authorization/passwords",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_USE",
+        "user_name": "alpha@example.com"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/authorization/passwords",
+  "body": {}
+}

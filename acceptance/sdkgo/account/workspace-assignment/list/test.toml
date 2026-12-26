@@ -1,0 +1,11 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/workspaces/1234/permissionassignments"
+Response.Body = '''
+{
+  "permission_assignments": [
+    {"principal": {"principal_id": 5678, "user_name": "alice@example.test", "display_name": "Alice"}, "permissions": ["USER"]},
+    {"principal": {"principal_id": 9012, "group_name": "admins", "display_name": "admins"}, "permissions": ["ADMIN"]},
+    {"principal": {"principal_id": 3456, "service_principal_name": "app-1"}, "error": "principal is not in the account"}
+  ]
+}
+'''

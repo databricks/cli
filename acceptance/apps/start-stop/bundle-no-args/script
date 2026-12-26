@@ -1,0 +1,43 @@
+# apps start/stop with no NAME in a project directory take the app name from databricks.yml.
+cleanup() {
+    trace $CLI bundle destroy --auto-approve &> LOG.destroy
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "Start from the project directory"
+trace $CLI apps start
+
+title "Start again: already running"
+trace $CLI apps start
+
+title "Start again with NAME and -o json: exit 0, no output"
+trace $CLI apps start myapp -o json
+
+title "Start again from the project directory with -o json: already running is not an error"
+trace $CLI apps start -o json
+
+title "Stop from the project directory"
+trace $CLI apps stop
+
+title "Stop again: already stopped"
+trace $CLI apps stop
+
+title "Stop again with NAME and -o json: exit 0, no output"
+trace $CLI apps stop myapp -o json
+
+title "Stop again from the project directory with -o json: already stopped is not an error"
+trace $CLI apps stop -o json
+
+title "Start from the project directory with --no-wait"
+trace $CLI apps start --no-wait
+
+title "Stop from the project directory with --no-wait"
+trace $CLI apps stop --no-wait
+
+title "Start from the project directory with -o json"
+trace $CLI apps start -o json | gron.py | grep compute_status
+
+title "Stop from the project directory with -o json"
+trace $CLI apps stop -o json | gron.py | grep compute_status

@@ -6,7 +6,7 @@ Created dashboards.dashboard1
 Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> retry [CLI] lakeview get [DASHBOARD_ID]
+>>> retry [CLI] lakeview get [DASHBOARD_ID] | jq '{lifecycle_state, parent_path}'
 {
   "lifecycle_state": "ACTIVE",
   "parent_path": "/Users/[USERNAME]/.bundle/destroy-dashboard-[UNIQUE_NAME]/default/resources"
@@ -20,8 +20,11 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> [CLI] lakeview get [DASHBOARD_ID]
+>>> [CLI] lakeview get [DASHBOARD_ID] | jq '{lifecycle_state, parent_path}'
 {
   "lifecycle_state": "TRASHED",
   "parent_path": "/Users/[USERNAME]/Trash"
 }
+
+>>> musterr [CLI] lakeview trash [DASHBOARD_ID]
+Error: dashboard [dashboards/[DASHBOARD_ID]] lifecycle state [TRASHED] is not among the accepted states [Set(ACTIVE)]

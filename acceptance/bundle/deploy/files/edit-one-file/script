@@ -1,0 +1,10 @@
+trace $CLI bundle deploy
+rm "$OUT_REQUESTS"
+
+title "Edit a.py with an mtime newer than its upload and redeploy"
+update_file.py a.py '"a"' '"a edited"'
+trace setmtime.py "2100-01-01 00:00:00.0" a.py
+trace $CLI bundle deploy
+
+title "Only a.py is uploaded again"
+trace print_file_writes

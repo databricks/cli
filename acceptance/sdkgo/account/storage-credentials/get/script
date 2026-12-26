@@ -1,0 +1,8 @@
+title "get"
+trace $CLI account storage-credentials get metastore-1 cred
+
+title "a missing credential"
+trace musterr $CLI account storage-credentials get metastore-1 missing
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

@@ -1,0 +1,17 @@
+# The expire times are in the year 3030, which the [TIMESTAMP] replacement leaves as
+# they are.
+title "create with an expire time in UTC"
+trace $CLI secrets-uc create-secret utc main default value --expire-time 3030-01-02T03:04:05Z
+
+title "create with an expire time with an offset, which is sent in UTC"
+trace $CLI secrets-uc create-secret offset main default value --expire-time 3030-01-02T03:04:05.25+05:45
+
+title "create with expire times whose fractional seconds are sent with 0, 3, 6 or 9 digits"
+trace $CLI secrets-uc create-secret seven-digits main default value --expire-time 3030-01-02T03:04:05.1234567Z
+trace $CLI secrets-uc create-secret zero-fraction main default value --expire-time 3030-01-02T03:04:05.0Z
+
+title "create with an expire time that isn't a timestamp"
+trace musterr $CLI secrets-uc create-secret date main default value --expire-time 3030-01-02
+
+title "Recorded requests"
+trace print_requests.py //unity-catalog/secrets

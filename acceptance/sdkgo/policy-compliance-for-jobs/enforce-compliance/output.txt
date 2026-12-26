@@ -1,0 +1,240 @@
+
+=== preview the changes, with flags, for a git provider that the classic enum lists
+
+>>> [CLI] policy-compliance-for-jobs enforce-compliance [JOB_A_ID] --validate-only
+{
+  "has_changes": true,
+  "job_cluster_changes": [
+    {
+      "field": "job_clusters[main].new_cluster.spark_version",
+      "new_value": "16.4.x-scala2.12",
+      "previous_value": "15.4.x-scala2.12"
+    }
+  ],
+  "settings": {
+    "email_notifications": {},
+    "git_source": {
+      "git_branch": "main",
+      "git_provider": "gitHub",
+      "git_url": "https://github.com/databricks/cli"
+    },
+    "job_clusters": [
+      {
+        "job_cluster_key": "main",
+        "new_cluster": {
+          "node_type_id": "[NODE_TYPE_ID]",
+          "num_workers": 1,
+          "policy_id": "[POLICY_ID]",
+          "spark_version": "16.4.x-scala2.12"
+        }
+      }
+    ],
+    "name": "job-a",
+    "tasks": [
+      {
+        "email_notifications": {},
+        "job_cluster_key": "main",
+        "notebook_task": {
+          "notebook_path": "notebooks/main"
+        },
+        "run_if": "ALL_SUCCESS",
+        "task_key": "main",
+        "timeout_seconds": 0
+      }
+    ],
+    "timeout_seconds": 0,
+    "webhook_notifications": {}
+  }
+}
+
+=== the job still doesn't comply
+
+>>> [CLI] policy-compliance-for-jobs get-compliance [JOB_A_ID] | gron.py | grep is_compliant
+json.is_compliant = false;
+
+=== enforce, with --json
+
+>>> [CLI] policy-compliance-for-jobs enforce-compliance --json '{"job_id": '[JOB_A_ID]'}'
+{
+  "has_changes": true,
+  "job_cluster_changes": [
+    {
+      "field": "job_clusters[main].new_cluster.spark_version",
+      "new_value": "16.4.x-scala2.12",
+      "previous_value": "15.4.x-scala2.12"
+    }
+  ],
+  "settings": {
+    "email_notifications": {},
+    "git_source": {
+      "git_branch": "main",
+      "git_provider": "gitHub",
+      "git_url": "https://github.com/databricks/cli"
+    },
+    "job_clusters": [
+      {
+        "job_cluster_key": "main",
+        "new_cluster": {
+          "node_type_id": "[NODE_TYPE_ID]",
+          "num_workers": 1,
+          "policy_id": "[POLICY_ID]",
+          "spark_version": "16.4.x-scala2.12"
+        }
+      }
+    ],
+    "name": "job-a",
+    "tasks": [
+      {
+        "email_notifications": {},
+        "job_cluster_key": "main",
+        "notebook_task": {
+          "notebook_path": "notebooks/main"
+        },
+        "run_if": "ALL_SUCCESS",
+        "task_key": "main",
+        "timeout_seconds": 0
+      }
+    ],
+    "timeout_seconds": 0,
+    "webhook_notifications": {}
+  }
+}
+
+=== the job complies
+
+>>> [CLI] policy-compliance-for-jobs get-compliance [JOB_A_ID] | gron.py | grep is_compliant
+json.is_compliant = true;
+
+=== a job that complies has no changes, for a git provider that the classic enum doesn't list
+
+>>> [CLI] policy-compliance-for-jobs enforce-compliance [JOB_B_ID]
+{
+  "settings": {
+    "email_notifications": {},
+    "git_source": {
+      "git_branch": "main",
+      "git_provider": "github",
+      "git_url": "https://github.com/databricks/cli"
+    },
+    "job_clusters": [
+      {
+        "job_cluster_key": "main",
+        "new_cluster": {
+          "node_type_id": "[NODE_TYPE_ID]",
+          "num_workers": 1,
+          "policy_id": "[POLICY_ID]",
+          "spark_version": "16.4.x-scala2.12"
+        }
+      }
+    ],
+    "name": "job-b",
+    "tasks": [
+      {
+        "email_notifications": {},
+        "job_cluster_key": "main",
+        "notebook_task": {
+          "notebook_path": "notebooks/main"
+        },
+        "run_if": "ALL_SUCCESS",
+        "task_key": "main",
+        "timeout_seconds": 0
+      }
+    ],
+    "timeout_seconds": 0,
+    "webhook_notifications": {}
+  }
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] policy-compliance-for-jobs enforce-compliance --json '{"job_id": '[JOB_B_ID]', "validate_only": true, "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:57
+
+{
+  "settings": {
+    "email_notifications": {},
+    "git_source": {
+      "git_branch": "main",
+      "git_provider": "github",
+      "git_url": "https://github.com/databricks/cli"
+    },
+    "job_clusters": [
+      {
+        "job_cluster_key": "main",
+        "new_cluster": {
+          "node_type_id": "[NODE_TYPE_ID]",
+          "num_workers": 1,
+          "policy_id": "[POLICY_ID]",
+          "spark_version": "16.4.x-scala2.12"
+        }
+      }
+    ],
+    "name": "job-b",
+    "tasks": [
+      {
+        "email_notifications": {},
+        "job_cluster_key": "main",
+        "notebook_task": {
+          "notebook_path": "notebooks/main"
+        },
+        "run_if": "ALL_SUCCESS",
+        "task_key": "main",
+        "timeout_seconds": 0
+      }
+    ],
+    "timeout_seconds": 0,
+    "webhook_notifications": {}
+  }
+}
+
+=== a job that doesn't exist
+
+>>> musterr [CLI] policy-compliance-for-jobs enforce-compliance 1
+Error: Job 1 does not exist.
+
+=== a job ID that isn't an integer
+
+>>> musterr [CLI] policy-compliance-for-jobs enforce-compliance abc
+Error: invalid JOB_ID: abc
+
+=== Recorded requests
+
+>>> print_requests.py //policies/jobs/enforce-compliance
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/jobs/enforce-compliance",
+  "body": {
+    "job_id": [JOB_A_ID],
+    "validate_only": true
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/jobs/enforce-compliance",
+  "body": {
+    "job_id": [JOB_A_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/jobs/enforce-compliance",
+  "body": {
+    "job_id": [JOB_B_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/jobs/enforce-compliance",
+  "body": {
+    "job_id": [JOB_B_ID],
+    "validate_only": true
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/jobs/enforce-compliance",
+  "body": {
+    "job_id": 1
+  }
+}

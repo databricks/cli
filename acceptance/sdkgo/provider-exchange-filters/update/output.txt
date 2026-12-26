@@ -1,0 +1,39 @@
+
+>>> [CLI] provider-exchange-filters update [UUID][0] --json '{"filter": {"exchange_id": "'[UUID][1]'", "name": "partner-metastore", "filter_type": "GLOBAL_METASTORE_ID", "filter_value": "azure:westus:[UUID][2]"}}'
+{
+  "filter": {
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "exchange_id": "[UUID][1]",
+    "filter_type": "GLOBAL_METASTORE_ID",
+    "filter_value": "azure:westus:[UUID][2]",
+    "id": "[UUID][0]",
+    "name": "partner-metastore",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-exchange
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-exchange/filters/[UUID][0]",
+  "body": {
+    "filter": {
+      "exchange_id": "[UUID][1]",
+      "filter_type": "GLOBAL_METASTORE_ID",
+      "filter_value": "azure:westus:[UUID][2]",
+      "name": "partner-metastore"
+    }
+  }
+}
+
+=== An update whose --json leaves out the required filter
+
+>>> [CLI] provider-exchange-filters update [UUID][0] --json '{}' &> out.empty-filter.[SDK].txt
+
+=== Its request
+
+>>> print_requests.py --get //marketplace-exchange &> out.requests.[SDK].txt

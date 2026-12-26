@@ -1,0 +1,6 @@
+{
+  "pattern": "GET /api/2.0/ai-training/workflows",
+  "status_code": 400,
+  "body": "{\"error_code\":\"BAD_REQUEST\",\"message\":\"\"}",
+  "times": 2
+}

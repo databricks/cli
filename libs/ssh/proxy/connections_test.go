@@ -239,3 +239,27 @@ func TestConnectionsManager_ShutdownTimer_NoRestartWhenConnectionsRemain(t *test
 		assert.False(t, timedOut, "Unexpected timeout signal while connections still exist")
 	})
 }
+
+// A relayed stream holds off the idle timer while it lasts, and counts toward maxClients.
+func TestConnectionsManager_Relay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cm := NewConnectionsManager(1, time.Second)
+		timedOut := false
+		go func() {
+			<-cm.TimedOut
+			timedOut = true
+		}()
+
+		require.True(t, cm.TryAddRelay())
+		assert.Equal(t, 1, cm.Count())
+		assert.False(t, cm.TryAdd("test-id", &proxyConnection{}))
+		assert.False(t, cm.TryAddRelay())
+		synctest.Sleep(time.Hour)
+		assert.False(t, timedOut, "Unexpected timeout signal while a relay is live")
+
+		cm.RemoveRelay()
+		assert.Equal(t, 0, cm.Count())
+		synctest.Sleep(2 * time.Second)
+		assert.True(t, timedOut, "Expected timeout signal once the relay ended")
+	})
+}

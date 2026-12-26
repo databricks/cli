@@ -1,6 +1,7 @@
 # Each test drives a selftest tui command through ptytest, which gives the CLI a terminal. Windows lacks one here:
 # ptytest has no ConPTY session yet.
 GOOS.windows = false
+Fixtures.ptytest = true
 
 # A small terminal keeps the images compact; the widest screen here, the rich run-select, needs about 90 columns.
 Env.PTYTEST_SIZE = "100x20"

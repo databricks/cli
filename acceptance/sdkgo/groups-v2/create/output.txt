@@ -1,0 +1,112 @@
+
+=== create with flags
+
+>>> [CLI] groups-v2 create --display-name flags --external-id ext-1 --id 42 | tee LOG.flags
+{
+  "displayName": "flags",
+  "externalId": "ext-1",
+  "id": "[FLAGS_ID]",
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:Group"
+  ]
+}
+
+=== create with --json
+
+>>> [CLI] groups-v2 create --json '{"displayName": "json", "members": [{"value": "100", "display": "member"}], "entitlements": [{"value": "workspace-access"}], "meta": {"resourceType": "WorkspaceGroup"}}' | tee LOG.json
+{
+  "displayName": "json",
+  "entitlements": [
+    {
+      "value": "workspace-access"
+    }
+  ],
+  "id": "[JSON_ID]",
+  "members": [
+    {
+      "display": "member",
+      "value": "100"
+    }
+  ],
+  "meta": {
+    "resourceType": "WorkspaceGroup"
+  },
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:Group"
+  ]
+}
+
+=== --json sets its keys over the flags
+
+>>> [CLI] groups-v2 create --display-name from-flag --external-id from-flag --json '{"displayName": "from-json"}' | tee LOG.from-json
+{
+  "displayName": "from-json",
+  "externalId": "from-flag",
+  "id": "[FROM_JSON_ID]",
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:Group"
+  ]
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] groups-v2 create --json '{"displayName": "unknown", "not_a_field": true}' | tee LOG.unknown
+Warning: unknown field: not_a_field
+  in (inline):1:29
+
+{
+  "displayName": "unknown",
+  "id": "[UNKNOWN_ID]",
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:Group"
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py //scim/v2/Groups
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "body": {
+    "displayName": "flags",
+    "externalId": "ext-1",
+    "id": "42"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "body": {
+    "displayName": "json",
+    "entitlements": [
+      {
+        "value": "workspace-access"
+      }
+    ],
+    "members": [
+      {
+        "display": "member",
+        "value": "100"
+      }
+    ],
+    "meta": {
+      "resourceType": "WorkspaceGroup"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "body": {
+    "displayName": "from-json",
+    "externalId": "from-flag"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "body": {
+    "displayName": "unknown"
+  }
+}

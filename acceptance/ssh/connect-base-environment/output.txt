@@ -3,9 +3,11 @@
 Connection successful
 
 >>> print_requests.py --keep --get --oneline //api/environments //api/2.0/workspace/get-status
+{"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/databricks_cli_linux_amd64/databricks.sha256", "return_export_info": "true"}}
+{"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/databricks_cli_linux_arm64/databricks.sha256", "return_export_info": "true"}}
 {"method": "GET", "path": "/api/environments/v1/workspace-base-environments"}
 
->>> print_requests.py //api/2.2/jobs/runs/submit
+>>> print_requests.py //api/2.2/jobs/runs/submit | jq '.body.environments'
 [
   {
     "environment_key": "ssh_tunnel_serverless",
@@ -19,9 +21,13 @@ Connection successful
 Connection successful
 
 >>> print_requests.py --keep --get --oneline //api/environments //api/2.0/workspace/get-status
+{"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/databricks_cli_linux_amd64/databricks.sha256", "return_export_info": "true"}}
+{"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/databricks_cli_linux_amd64/databricks", "return_export_info": "true"}}
+{"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/databricks_cli_linux_arm64/databricks.sha256", "return_export_info": "true"}}
+{"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/databricks_cli_linux_arm64/databricks", "return_export_info": "true"}}
 {"method": "GET", "path": "/api/environments/v1/workspace-base-environments/cpu-env-id"}
 
->>> print_requests.py //api/2.2/jobs/runs/submit
+>>> print_requests.py //api/2.2/jobs/runs/submit | jq '.body.environments'
 [
   {
     "environment_key": "ssh_tunnel_serverless",
@@ -35,9 +41,13 @@ Connection successful
 Connection successful
 
 >>> print_requests.py --keep --get --oneline //api/environments //api/2.0/workspace/get-status
+{"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/databricks_cli_linux_amd64/databricks.sha256", "return_export_info": "true"}}
+{"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/databricks_cli_linux_amd64/databricks", "return_export_info": "true"}}
+{"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/databricks_cli_linux_arm64/databricks.sha256", "return_export_info": "true"}}
+{"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/databricks_cli_linux_arm64/databricks", "return_export_info": "true"}}
 {"method": "GET", "path": "/api/2.0/workspace/get-status", "q": {"path": "/Workspace/Users/[USERNAME]/ssh-env.yaml"}}
 
->>> print_requests.py //api/2.2/jobs/runs/submit
+>>> print_requests.py //api/2.2/jobs/runs/submit | jq '.body.environments'
 [
   {
     "environment_key": "ssh_tunnel_serverless",
@@ -51,7 +61,6 @@ Connection successful
 
 >>> musterr [CLI] ssh connect --name base-env-unknown --base-environment=no-such-env --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
 Connecting to base-env-unknown...
-Uploading binaries...
 Error: failed to ensure that ssh server is running: no workspace base environment found with display name "no-such-env"; available display names: "team-cpu", "team-gpu"
 
 === Jobs submitted for the unknown display name

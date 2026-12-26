@@ -1,0 +1,33 @@
+
+>>> [CLI] groups-v2 get [GROUP_ID]
+{
+  "displayName": "setup",
+  "externalId": "ext-1",
+  "id": "[GROUP_ID]",
+  "members": [
+    {
+      "display": "member",
+      "value": "100"
+    }
+  ],
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:Group"
+  ]
+}
+
+=== a group that doesn't exist
+
+>>> musterr [CLI] groups-v2 get 1234
+Error: Group with id 1234 not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //scim/v2/Groups
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups/[GROUP_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups/1234"
+}

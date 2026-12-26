@@ -1,0 +1,13 @@
+# Allow-lists of the app fields this test asserts on, so a new field in the
+# apps get or apps stop response does not break the golden.
+app_status_fields() {
+    jq '{app_status: (.app_status | {message, state})}'
+}
+
+compute_status_fields() {
+    jq '{compute_status: (.compute_status | {message, state})}'
+}
+
+app_compute_status_fields() {
+    jq '{app_status: (.app_status | {message, state}), compute_status: (.compute_status | {message, state})}'
+}

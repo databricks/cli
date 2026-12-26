@@ -1,0 +1,144 @@
+
+=== without the argument, the name prompt lists the jobs but can't ask outside a terminal
+
+>>> musterr [CLI] jobs update
+Error: expected to have The canonical identifier of the job to update
+
+=== update a job, with its ID as the argument and no settings
+
+>>> [CLI] jobs update [JOB_ID]
+
+=== --json replaces top-level fields and adds a task, keeping the job's other task
+
+>>> [CLI] jobs update --json '{"job_id": '[JOB_ID]', "new_settings": {"name": "renamed", "tags": {"team": "a"}, "tasks": [{"task_key": "second", "notebook_task": {"notebook_path": "notebooks/second"}}]}}'
+
+=== the job is updated
+
+>>> [CLI] jobs get [JOB_ID] | job_fields
+{
+  "name": "renamed",
+  "tags": {
+    "team": "a"
+  },
+  "tasks": [
+    "main",
+    "second"
+  ]
+}
+
+=== --json removes a top-level field and a task by its key
+
+>>> [CLI] jobs update --json '{"job_id": '[JOB_ID]', "fields_to_remove": ["tags", "tasks/main"]}'
+
+=== the job is updated
+
+>>> [CLI] jobs get [JOB_ID] | job_fields
+{
+  "name": "renamed",
+  "tasks": [
+    "second"
+  ]
+}
+
+=== --json with a quoted integer
+
+>>> [CLI] jobs update --json '{"job_id": "'[OTHER_JOB_ID]'", "new_settings": {"max_concurrent_runs": 2}}'
+
+=== an unknown field in --json warns
+
+>>> [CLI] jobs update --json '{"job_id": '[OTHER_JOB_ID]', "not_a_field": true}'
+Warning: unknown field: not_a_field
+  in (inline):1:34
+
+
+=== the other job is updated
+
+>>> [CLI] jobs get [OTHER_JOB_ID] | job_fields
+{
+  "name": "second",
+  "max_concurrent_runs": 2,
+  "tasks": [
+    "main"
+  ]
+}
+
+=== a job that doesn't exist
+
+>>> musterr [CLI] jobs update 1
+Error: Job 1 does not exist.
+
+=== a job ID that isn't an integer
+
+>>> musterr [CLI] jobs update abc
+Error: invalid JOB_ID: abc
+
+=== Recorded requests
+
+>>> print_requests.py --get //jobs/list //jobs/update
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/list"
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/update",
+  "body": {
+    "job_id": [JOB_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/update",
+  "body": {
+    "job_id": [JOB_ID],
+    "new_settings": {
+      "name": "renamed",
+      "tags": {
+        "team": "a"
+      },
+      "tasks": [
+        {
+          "notebook_task": {
+            "notebook_path": "notebooks/second"
+          },
+          "task_key": "second"
+        }
+      ]
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/update",
+  "body": {
+    "fields_to_remove": [
+      "tags",
+      "tasks/main"
+    ],
+    "job_id": [JOB_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/update",
+  "body": {
+    "job_id": [OTHER_JOB_ID],
+    "new_settings": {
+      "max_concurrent_runs": 2
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/update",
+  "body": {
+    "job_id": [OTHER_JOB_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/update",
+  "body": {
+    "job_id": 1
+  }
+}

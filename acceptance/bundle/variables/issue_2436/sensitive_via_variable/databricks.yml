@@ -1,0 +1,30 @@
+bundle:
+  name: sensitive-via-variable
+
+variables:
+  creds:
+    description: Sensitive because the secret's value, set through secret_def, refers to it
+    type: complex
+  secret_def:
+    type: complex
+    default:
+      name: token
+      catalog_name: main
+      schema_name: default
+      value: ${var.creds.spark_env_vars.TOKEN}
+
+resources:
+  secrets:
+    token: ${var.secret_def}
+  clusters:
+    with_creds: ${var.creds}
+
+targets:
+  dev:
+    resources:
+      secrets:
+        token:
+          comment: set by the target
+      clusters:
+        with_creds:
+          autotermination_minutes: 30

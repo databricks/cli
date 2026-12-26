@@ -1,0 +1,26 @@
+# The backend fills error_messages and warning_messages when it validates a network. In
+# each, the first type is one the classic SDK's enum lists and the second is one the enum
+# doesn't list.
+[[Server]]
+Pattern = "POST /api/2.0/accounts/abc-123/networks"
+Response.Body = '''
+{
+  "network_id": "network-1",
+  "network_name": "network",
+  "account_id": "abc-123",
+  "vpc_id": "vpc-1",
+  "subnet_ids": ["subnet-1", "subnet-2"],
+  "security_group_ids": ["sg-1"],
+  "vpc_endpoints": {"rest_api": ["vpce-1"], "dataplane_relay": ["vpce-2"]},
+  "vpc_status": "BROKEN",
+  "error_messages": [
+    {"error_type": "subnet", "error_message": "Subnet subnet-1 has no route to the internet."},
+    {"error_type": "routeTable", "error_message": "Route table rtb-1 has no route for subnet-2."}
+  ],
+  "warning_messages": [
+    {"warning_type": "securityGroup", "warning_message": "Security group sg-1 allows all egress."},
+    {"warning_type": "vpcEndpoint", "warning_message": "VPC endpoint vpce-1 has no private DNS."}
+  ],
+  "creation_time": 1600000000000
+}
+'''

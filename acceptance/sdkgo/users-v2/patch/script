@@ -1,0 +1,16 @@
+$CLI users-v2 create --json '{"userName": "setup@example.com", "active": true, "entitlements": [{"value": "allow-cluster-create"}, {"value": "workspace-access"}]}' > LOG.user
+ID=$(jq -r .id LOG.user)
+add_repl "$ID" SETUP_USER_ID
+rm -f "$OUT_REQUESTS"
+
+trace $CLI users-v2 patch $ID --json '{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "active", "value": false}, {"op": "add", "path": "entitlements", "value": [{"value": "databricks-sql-access"}]}, {"op": "remove", "path": "entitlements[value eq \"allow-cluster-create\"]"}]}'
+trace $CLI users-v2 patch $ID --json '{"Operations": [{"op": "replace", "value": {"displayName": "Patched"}}]}'
+
+title "a user that doesn't exist"
+trace musterr $CLI users-v2 patch 1234 --json '{"Operations": []}'
+
+title "the user after the patches"
+$CLI users-v2 get $ID | user_fields
+
+title "Recorded requests"
+trace print_requests.py //scim/v2/Users

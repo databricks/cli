@@ -1,0 +1,73 @@
+sethome home
+
+mkdir work
+cd work
+
+title "arguments are rejected without writing files"
+trace musterr $CLI air init air-basic --output-dir rejected-basic
+trace ls -A .
+test -z "$(ls -A .)"
+trace musterr $CLI air init https://github.com/databricks-solutions/ai-runtime-cookbook --output-dir rejected-url
+trace ls -A .
+test -z "$(ls -A .)"
+trace musterr $CLI air init "" --output-dir rejected-empty
+trace ls -A .
+test -z "$(ls -A .)"
+
+title "quickstart without workspace credentials"
+(
+  unset DATABRICKS_HOST DATABRICKS_TOKEN DATABRICKS_CONFIG_PROFILE DATABRICKS_CONFIG_FILE
+  trace $CLI air init --output-dir no-auth -o json > no-auth-json
+)
+trace jq -e '.v == 1 and (.data.outputs | length == 3)' no-auth-json
+trace ls no-auth/python-quickstart
+
+title "quickstart in the current directory"
+trace $CLI air init
+trace ls python-quickstart
+trace cat python-quickstart/workload.yaml
+trace cat python-quickstart/main.py
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "no skills hint when agent features are disabled"
+trace DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 $CLI air init --output-dir no-agent-features
+
+title "no skills hint when DATABRICKS_NOT_AN_AGENT is set"
+trace DATABRICKS_NOT_AN_AGENT=1 $CLI air init --output-dir not-an-agent
+
+title "the quickstart passes AIR validation from its directory"
+trace withdir python-quickstart $CLI air run --file workload.yaml --dry-run
+
+title "output directory and JSON result"
+trace $CLI air init --output-dir configured -o json
+trace ls configured/python-quickstart
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "an empty output directory keeps the quickstart in the current directory"
+mkdir empty-output-quickstart
+trace withdir empty-output-quickstart $CLI air init --output-dir "" -o json
+trace ls empty-output-quickstart/python-quickstart
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+for file in README.md main.py workload.yaml; do
+  title "existing $file is not overwritten and no other files are written"
+  mkdir -p "collision/$file/python-quickstart"
+  cp ../existing.yaml "collision/$file/python-quickstart/$file"
+  trace musterr $CLI air init --output-dir "collision/$file"
+  trace ls "collision/$file/python-quickstart"
+  trace cat "collision/$file/python-quickstart/$file"
+done
+
+title "JSON argument error"
+trace musterr $CLI air init air-basic -o json > json-argument
+trace jq -e '.v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false)' json-argument
+trace jq -c '{v, error}' json-argument
+
+title "JSON collision error"
+trace musterr $CLI air init --output-dir collision/README.md -o json > json-collision
+trace jq -e '.v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false)' json-collision
+trace jq -c '{v, error}' json-collision
+
+title "JSON flag error"
+trace musterr $CLI air init -o json --template-dir recipe > json-flag
+trace jq -c '{v, error}' json-flag

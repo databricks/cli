@@ -1,7 +1,7 @@
-RecordRequests = false
+RecordRequests = true
 Ignore = [".databricks"]
 
-[[Server]]
-Pattern = "PATCH /api/2.0/apps/{name}/thumbnail"
-Response.StatusCode = 400
-Response.Body = '''{"error_code": "INVALID_PARAMETER_VALUE", "message": "Unsupported image"}'''
+# App deployment progress messages vary per poll, so they are filtered out.
+[[Repls]]
+Old = '(?m)^✓ [^\n]*\n'
+New = ""

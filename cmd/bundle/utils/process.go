@@ -2,6 +2,7 @@ package utils
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -69,7 +70,7 @@ type ProcessOptions struct {
 	AlwaysPull bool
 
 	// If true, calls statemgmt.Load() to read the state and update resources with IDs; also resolves
-	// ${resources.*} references for display (ResolveResourceReferencesForDisplay) and calls InitializeURLs()
+	// ${resources.*} references for display (ResolveResourceReferencesForDisplay).
 	// Implies ReadState
 	InitIDs bool
 
@@ -92,6 +93,9 @@ type ProcessOptions struct {
 	Build           bool
 	PreDeployChecks bool
 	Deploy          bool
+
+	// If true, FastValidate runs validate.FastValidateForMigration instead of validate.FastValidate.
+	FastValidateForMigration bool
 
 	// Path to pre-computed plan JSON file (direct engine only).
 	// When set, skips Build and PreDeployChecks phases (except the deployment state
@@ -160,6 +164,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// Load bundle config and apply target
 	b = root.MustConfigureBundle(cmd)
 
+	// The pending identity/me measurement, assigned once the deploy reaches the
+	// lineage-tagged context and read by the defer below. The call sends its one
+	// key within its own five-second context, so the receive cannot block past
+	// that.
+	var identityMe <-chan string
+
 	// Log deploy telemetry on all exit paths. This is a defer to ensure
 	// telemetry is logged even when the deploy command fails, for both
 	// diagnostic errors and regular Go errors.
@@ -171,6 +181,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			errMsg := logdiag.GetFirstErrorSummary(ctx)
 			if errMsg == "" && retErr != nil && !errors.Is(retErr, root.ErrAlreadyPrinted) {
 				errMsg = retErr.Error()
+			}
+			if identityMe != nil {
+				if key := <-identityMe; key != "" {
+					b.Metrics.SetBoolValue(key, true)
+				}
 			}
 			phases.LogDeployTelemetry(ctx, b, errMsg)
 		}()
@@ -290,13 +305,19 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		ctx = WithLineage(ctx, stateDesc)
 		cmd.SetContext(ctx)
 
-		// Start the check only once ctx carries the lineage: the SDK's user agent appends into a
-		// slice shared by contexts derived from the same parent, so a request made in the
-		// background on the earlier ctx can overwrite the lineage entry and drop it from every
-		// later request of this command. A DMS-only state always records history, so it needs
-		// no check.
+		// Start the background requests only once ctx carries the lineage: the SDK's
+		// user agent appends into a slice shared by contexts derived from the same
+		// parent, so a request made in the background on the earlier ctx can
+		// overwrite the lineage entry and drop it from every later request of this
+		// command. A DMS-only state always records history, so it needs no check.
 		if (opts.Deploy || opts.PreDeployChecks) && !stateDesc.IsDMS() {
 			recordsHistory = phases.RecordsDeploymentHistory(ctx, b)
+		}
+
+		// The measurement covers the deploy's own read of the current user, so a
+		// read served from the cache starts none.
+		if opts.Deploy && b.CurrentUserReadFromSCIM {
+			identityMe = phases.StartIdentityMeShadow(ctx, b.WorkspaceClient(ctx))
 		}
 
 		// Record the engine the resolved state uses now, so deploy telemetry reports
@@ -319,7 +340,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 	if opts.FastValidate {
 		t1 := time.Now()
-		bundle.ApplyContext(ctx, b, validate.FastValidate())
+		fastValidate := validate.FastValidate()
+		if opts.FastValidateForMigration {
+			fastValidate = validate.FastValidateForMigration()
+		}
+		bundle.ApplyContext(ctx, b, fastValidate)
 		b.Metrics.ExecutionTimes = append(b.Metrics.ExecutionTimes, protos.IntMapEntry{
 			Key:   "validate.FastValidate",
 			Value: time.Since(t1).Milliseconds(),
@@ -406,10 +431,14 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			decision := <-recordsHistory
 			if decision.Err != nil {
 				log.Warnf(ctx, "Skipping deployment history: could not check whether this workspace is enrolled: %s", decision.Err)
+				keepRecordedDeploymentID(ctx, b)
 			}
 			if decision.Records {
 				stateMode = dstate.WritingDeploymentHistoryShadow
 			}
+			// A failed check is only ever an auto decision (an explicit setting never asks), so
+			// the ids keepRecordedDeploymentID stamps follow the same rule as an enrolled deploy.
+			b.DeploymentBundle.HistoryAutoEnrolled = decision.Auto && (decision.Records || decision.Err != nil)
 			b.DeploymentBundle.StateDB.SetHistoryMarker(decision.Records)
 		case b.DeploymentBundle.StateDB.RecordsHistory():
 			// Other operations, including destroy, follow loaded state instead of configuration.
@@ -424,6 +453,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			dmsDeployment, err = prepareDeploymentHistoryShadow(ctx, b)
 			if err != nil {
 				log.Warnf(ctx, "Could not read deployment history: %s", err)
+				keepRecordedDeploymentID(ctx, b)
 			}
 		}
 
@@ -495,9 +525,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			mutators := []bundle.Mutator{
 				statemgmt.Load(state, modes...),
 			}
-			// InitializeURLs makes an extra API call; only run it when URLs are needed.
 			if opts.InitIDs {
-				mutators = append(mutators, mutator.ResolveResourceReferencesForDisplay(), mutator.InitializeURLs())
+				mutators = append(mutators, mutator.ResolveResourceReferencesForDisplay())
 			}
 			bundle.ApplySeqContext(ctx, b, mutators...)
 			if logdiag.HasError(ctx) {
@@ -550,13 +579,27 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 					return b, stateDesc, root.ErrAlreadyPrinted
 				}
 			}
+
+			// A plan saved by an older CLI was not checked when it was made.
+			if err := plan.CheckReferencesToDeleted(); err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
+
+			// A saved plan skips PreDeployChecks, so reject one that overwrites a remote
+			// edit here, before the predeploy script and the uploads. phases.Deploy
+			// checks newly computed plans instead.
+			bundle.ApplyContext(ctx, b, deploy.CheckPlanModifiedRemotely(plan))
+			if logdiag.HasError(ctx) {
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
 		}
 
 		// Reject an unknown --select before PreDeployChecks and the predeploy script
 		// (and well before deploy uploads anything). Deletion targets live only in state,
 		// so this is the earliest point a selector can be checked. Note: for a valid
 		// deletion target whose live dependent makes it unsafe to delete, the predeploy
-		// script still runs before FilterToSelected (in RunPlan) catches the conflict;
+		// script still runs before RunPlan (CheckReferencesToDeleted) catches the conflict;
 		// that case requires the plan to detect it. Skipped for a saved plan (plan != nil),
 		// which FilterToSelected already filtered above; a fresh plan is filtered in RunPlan.
 		if (opts.Deploy || opts.PreDeployChecks) && plan == nil && len(b.Select) > 0 {
@@ -613,6 +656,24 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// the state `bundle deployment bind` records, which deploys nothing.
 	if !opts.SkipInitialize && (opts.Deploy || opts.PreDeployChecks) {
 		bundle.ApplyContext(ctx, b, mutator.ResolveAppSourceCodeDigests())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+
+	// Report a dependency cycle or a reference to a missing resource field, which the plan would
+	// reject, before deploy uploads anything. It runs
+	// after every step above that changes the config, so it checks what the plan sees (for
+	// example, SecretScopeFixups adds a secret scope's ACL, which refers back to the scope); a
+	// saved plan (--plan) is not planned again, so PreDeployChecks is off for it.
+	if opts.Validate {
+		bundle.ApplyContext(ctx, b, validate.PlanReferences())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+	if opts.PreDeployChecks {
+		bundle.ApplyContext(ctx, b, validate.PlanReferencesAfterBuild())
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}
@@ -768,6 +829,56 @@ func prepareDeploymentHistoryShadow(ctx context.Context, b *bundle.Bundle) (*bun
 		bundle.ApplyContext(ctx, b, metadata.AnnotateDeployment(id))
 	}
 	return deployment, nil
+}
+
+// keepRecordedDeploymentID stamps each job and pipeline with the deployment_id the saved state
+// recorded, for a deploy that could not read deployment history or check enrollment. Without it the
+// deploy would clear the id, and an auto-enrolled deployment would not put it back until the
+// resource changes for another reason. A resource uses its own saved id; one the state has not
+// recorded yet (just bound or added) uses the id the others share, if they agree on one.
+func keepRecordedDeploymentID(ctx context.Context, b *bundle.Bundle) {
+	saved := map[string]string{}
+	shared := map[string]struct{}{}
+	for key, entry := range b.DeploymentBundle.StateDB.Data.State {
+		if !strings.HasPrefix(key, "resources.jobs.") && !strings.HasPrefix(key, "resources.pipelines.") {
+			continue
+		}
+		var state struct {
+			Deployment struct {
+				DeploymentID string `json:"deployment_id"`
+			} `json:"deployment"`
+		}
+		if json.Unmarshal(entry.State, &state) == nil && state.Deployment.DeploymentID != "" {
+			saved[key] = state.Deployment.DeploymentID
+			shared[state.Deployment.DeploymentID] = struct{}{}
+		}
+	}
+	if len(saved) == 0 {
+		return
+	}
+	idFor := func(key string) string {
+		if id := saved[key]; id != "" {
+			return id
+		}
+		if len(shared) == 1 {
+			for id := range shared {
+				return id
+			}
+		}
+		return ""
+	}
+	bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {
+		for name, job := range b.Config.Resources.Jobs {
+			if id := idFor("resources.jobs." + name); id != "" && job.Deployment != nil {
+				job.Deployment.DeploymentId = id
+			}
+		}
+		for name, pipeline := range b.Config.Resources.Pipelines {
+			if id := idFor("resources.pipelines." + name); id != "" && pipeline.Deployment != nil {
+				pipeline.Deployment.DeploymentId = id
+			}
+		}
+	})
 }
 
 // isNewerVersion reports whether the state's recorded CLI version is strictly

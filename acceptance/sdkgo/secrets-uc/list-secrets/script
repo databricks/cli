@@ -1,0 +1,10 @@
+$CLI secrets-uc create-secret key main default example --comment "API key" > LOG.key
+$CLI secrets-uc create-secret backup main other sample > LOG.backup
+rm -f "$OUT_REQUESTS"
+
+trace $CLI secrets-uc list-secrets --page-size 1 -o json
+trace $CLI secrets-uc list-secrets --catalog-name main --schema-name default
+trace musterr $CLI secrets-uc list-secrets --catalog-name main
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/secrets

@@ -1,0 +1,18 @@
+# The flag resolves the target's auth as other commands do.
+setup_test_profile
+setup_test_token_cache
+unset DATABRICKS_AUTH_TYPE ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN SYSTEM_ACCESSTOKEN
+export DATABRICKS_CLIENT_ID=test-client-id
+export DATABRICKS_CLIENT_SECRET=test-client-secret-value
+
+title "A profile from DATABRICKS_CONFIG_PROFILE: the auth env vars win"
+trace DATABRICKS_CONFIG_PROFILE=test-profile DATABRICKS_AUTH_TYPE=oauth-m2m $CLI auth token --experimental-all-auth-types | gron.py | grep access_token
+
+title "A profile from --profile: the profile wins"
+trace DATABRICKS_AUTH_TYPE=oauth-m2m $CLI auth token --profile test-profile --experimental-all-auth-types | gron.py | grep access_token
+
+title "DATABRICKS_HOST with client credentials: the env credentials win over a profile for the host"
+trace DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" $CLI auth token --experimental-all-auth-types | gron.py | grep access_token
+
+title "Without the flag, the profile for the host is used"
+trace DATABRICKS_HOST="$DATABRICKS_HOST_ORIG" $CLI auth token | gron.py | grep access_token

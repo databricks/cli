@@ -1,0 +1,8 @@
+setup_pg_database
+create_pg_database warehouse
+rm -f "$OUT_REQUESTS"
+
+trace $CLI postgres list-databases "$PG_BRANCH" --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //postgres

@@ -1,0 +1,40 @@
+# A backend that serves the accelerator-pools calls but not yet the workloads
+# route, which is deployed separately: that route answers ENDPOINT_NOT_FOUND.
+# Only a pool call moves a command to the legacy path, so the pool calls stay on
+# accelerator-pools. No provisioned-capacities stub exists, so a call to the
+# legacy path fails the test.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/{id}/workloads"
+Response.StatusCode = 404
+Response.Body = '''{"error_code": "ENDPOINT_NOT_FOUND", "message": "No API found for 'GET /ai-training/accelerator-pools/{id}/workloads'"}'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools"
+Response.Body = '''
+{
+  "accelerator_pools": [
+    {"name": "accelerator-pools/pool-8xh100-alpha", "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 64}},
+    {"name": "accelerator-pools/pool-1xh100-beta", "spec": {"accelerator_type": "GPU_1xH100", "accelerator_count": 8}}
+  ]
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"
+Response.Body = '''
+{
+  "name": "accelerator-pools/pool-8xh100-alpha",
+  "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 64},
+  "status": {"usage": {"used_accelerator_count": 40, "idle_accelerator_count": 24}}
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-1xh100-beta"
+Response.Body = '''
+{
+  "name": "accelerator-pools/pool-1xh100-beta",
+  "spec": {"accelerator_type": "GPU_1xH100", "accelerator_count": 8},
+  "status": {"usage": {"used_accelerator_count": 2, "idle_accelerator_count": 6}}
+}
+'''

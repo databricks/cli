@@ -1,0 +1,22 @@
+$CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_taxi --share-name nyc_taxi_trips > LOG.installation
+INSTALLATION_ID=$(installation_id < LOG.installation)
+orphan_installation
+rm -f "$OUT_REQUESTS"
+
+# The update names only the catalog, so the installation keeps its share.
+trace $CLI consumer-installations update $TAXI_LISTING_ID $INSTALLATION_ID --rotate-token --json '{"installation": {"catalog_name": "nyc_taxi_trips"}}'
+
+title "A missing installation"
+trace musterr $CLI consumer-installations update $TAXI_LISTING_ID $MISSING_ID --json '{"installation": {"catalog_name": "nyc_taxi_trips"}}'
+
+title "An installation of a listing that no longer reaches the consumer, which the API updates without looking up the listing"
+trace $CLI consumer-installations update $OCEAN_LISTING_ID $OCEAN_INSTALLATION_ID --json '{"installation": {"catalog_name": "ocean_copy"}}'
+
+title "unless the update rotates its token"
+trace musterr $CLI consumer-installations update $OCEAN_LISTING_ID $OCEAN_INSTALLATION_ID --rotate-token --json '{"installation": {"catalog_name": "ocean_copy"}}'
+
+title "An update whose --json leaves out the required installation"
+trace $CLI consumer-installations update $TAXI_LISTING_ID $INSTALLATION_ID --json '{"rotate_token": true}'
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer

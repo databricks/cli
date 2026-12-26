@@ -1,0 +1,130 @@
+
+=== a 64-character endpoint name: the text dry run notes the length rule
+
+>>> [CLI] air serve --uc-model main.models.qwen --endpoint-name "air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" --dry-run
+Dry run: would serve the newest READY version of main.models.qwen on endpoint air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx. Without compute in the config:
+  An endpoint that serves one version of main.models.qwen on the same kind of compute keeps its compute.
+  A new endpoint, or one serving nothing, gets the default for the version's kind:
+    GPU_1xA10 with 1 replica for a version registered with a command.
+    600 model units in latency_sensitive mode for a checkpoint registered without engine.
+    CPU with 1 replica for any other version.
+  Serving refuses an endpoint that serves another model, or more than one version of main.models.qwen.
+  Serving also refuses one that serves main.models.qwen on the other kind of compute: dedicated inference or replicas.
+  When the endpoint's compute can't be kept for the version, serving asks for compute instead of changing the endpoint.
+  Serving checks that the version can run on the endpoint's compute.
+Serving refuses endpoint name "air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" when it creates an endpoint: it's longer than 63 characters.
+Endpoint name "air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" works only if an endpoint with that name already exists.
+Dry run: configuration for endpoint "air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" is valid; nothing was changed.
+
+=== a 64-character endpoint name: the JSON plan lists the note as a warning
+
+>>> [CLI] air serve --uc-model main.models.qwen --endpoint-name "air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" --dry-run -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "status": "DRY_RUN_OK",
+    "dry_run": true,
+    "plan": {
+      "uc_model": "main.models.qwen",
+      "endpoint_name": "air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "default_compute": {
+        "command": {
+          "gpu": {
+            "accelerator_type": "GPU_1xA10",
+            "min_replicas": 1,
+            "max_replicas": 1
+          }
+        },
+        "dedicated": {
+          "mode": "latency_sensitive",
+          "model_units": {
+            "min_units": 600,
+            "max_units": 600
+          }
+        },
+        "other": {
+          "gpu": {
+            "accelerator_type": "CPU",
+            "min_replicas": 1,
+            "max_replicas": 1
+          }
+        }
+      },
+      "warnings": [
+        "Serving refuses endpoint name \"air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" when it creates an endpoint: it's longer than 63 characters.",
+        "Endpoint name \"air-caj-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" works only if an endpoint with that name already exists."
+      ]
+    }
+  }
+}
+
+=== a databricks- name: the text dry run notes the prefix rule
+
+>>> [CLI] air serve --uc-model main.models.qwen --endpoint-name databricks-qwen --dry-run
+Dry run: would serve the newest READY version of main.models.qwen on endpoint databricks-qwen. Without compute in the config:
+  An endpoint that serves one version of main.models.qwen on the same kind of compute keeps its compute.
+  A new endpoint, or one serving nothing, gets the default for the version's kind:
+    GPU_1xA10 with 1 replica for a version registered with a command.
+    600 model units in latency_sensitive mode for a checkpoint registered without engine.
+    CPU with 1 replica for any other version.
+  Serving refuses an endpoint that serves another model, or more than one version of main.models.qwen.
+  Serving also refuses one that serves main.models.qwen on the other kind of compute: dedicated inference or replicas.
+  When the endpoint's compute can't be kept for the version, serving asks for compute instead of changing the endpoint.
+  Serving checks that the version can run on the endpoint's compute.
+Serving refuses endpoint name "databricks-qwen" when it creates an endpoint: names that start with 'databricks-' are reserved for Databricks endpoints, in any capitalization.
+Endpoint name "databricks-qwen" works only if an endpoint with that name already exists.
+Dry run: configuration for endpoint "databricks-qwen" is valid; nothing was changed.
+
+=== a databricks- name: the JSON plan lists the note as a warning
+
+>>> [CLI] air serve --uc-model main.models.qwen --endpoint-name databricks-qwen --dry-run -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "status": "DRY_RUN_OK",
+    "dry_run": true,
+    "plan": {
+      "uc_model": "main.models.qwen",
+      "endpoint_name": "databricks-qwen",
+      "default_compute": {
+        "command": {
+          "gpu": {
+            "accelerator_type": "GPU_1xA10",
+            "min_replicas": 1,
+            "max_replicas": 1
+          }
+        },
+        "dedicated": {
+          "mode": "latency_sensitive",
+          "model_units": {
+            "min_units": 600,
+            "max_units": 600
+          }
+        },
+        "other": {
+          "gpu": {
+            "accelerator_type": "CPU",
+            "min_replicas": 1,
+            "max_replicas": 1
+          }
+        }
+      },
+      "warnings": [
+        "Serving refuses endpoint name \"databricks-qwen\" when it creates an endpoint: names that start with 'databricks-' are reserved for Databricks endpoints, in any capitalization.",
+        "Endpoint name \"databricks-qwen\" works only if an endpoint with that name already exists."
+      ]
+    }
+  }
+}
+
+=== an endpoint name with a space is refused in the dry run too
+
+>>> musterr [CLI] air serve --uc-model main.models.qwen --endpoint-name 'a b' --dry-run
+Error: the endpoint name "a b" has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name
+
+=== a model name with ':' is refused, and the error says to pin the version
+
+>>> musterr [CLI] air serve --uc-model main.models.qwen:3 --endpoint-name qwen-chat --dry-run
+Error: --uc-model can't have ':' in its model name, which Unity Catalog reserves: remove it, and to serve a version pin it with --model-version (or model_version) instead, got "main.models.qwen:3"

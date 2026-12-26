@@ -1,0 +1,17 @@
+
+>>> [CLI] experiments delete-logged-model "m-[HEX_ID]"
+
+>>> musterr [CLI] experiments get-logged-model "m-[HEX_ID]"
+Error: Logged model m-[HEX_ID] not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //mlflow
+{
+  "method": "DELETE",
+  "path": "/api/2.0/mlflow/logged-models/m-[HEX_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/mlflow/logged-models/m-[HEX_ID]"
+}

@@ -7,3 +7,10 @@ trace $CLI pipelines show system.information_schema.information_schema_catalog_n
 
 title "statement on the wire"
 trace print_requests.py //api/2.0/sql/statements | jq -c '.body | {statement, wait_timeout, on_wait_timeout}'
+
+title "a warehouse accepts row_limit on a query and on a statement without a result set"
+trace $CLI pipelines query "SELECT 'system' AS catalog_name FROM range(5)" -n 1 --output json
+# The output of USE CATALOG differs between the stub and a warehouse, so only
+# success is checked.
+$CLI pipelines query "USE CATALOG system" --output json > LOG.use
+trace print_requests.py //api/2.0/sql/statements | jq -c '.body | {statement, row_limit}'

@@ -1,0 +1,27 @@
+trace $CLI bundle deploy
+AGENT=$(read_id.py agent1)
+
+title "Delete the agent out of band"
+trace env MSYS_NO_PATHCONV=1 $CLI api delete "/api/zero-ops/v1/agents/$AGENT"
+trace musterr get_agent "$AGENT"
+
+title "Plan and recreate the missing agent"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+AGENT=$(read_id.py agent1)
+trace get_agent "$AGENT" | agent_fields
+trace $CLI permissions get zero-ops-agents "$AGENT" | jq '.access_control_list[] | select(.group_name == "users") | .all_permissions[].permission_level'
+trace $CLI bundle plan
+
+read_id.py etl > /dev/null
+rm "$OUT_REQUESTS"
+
+title "Removing the agent from the bundle requires approval"
+grep -v REMOVE_AGENT databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace musterr $CLI bundle deploy
+trace get_agent "$AGENT" | agent_fields
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //zero-ops //jobs
+trace musterr get_agent "$AGENT"
+
+trace $CLI bundle destroy --auto-approve

@@ -5,14 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/databricks/cli/libs/patchwheel"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -68,36 +71,25 @@ func validateJobGitSource(gitSource *jobs.GitSource) *Response {
 		return nil
 	}
 
-	response := Response{
-		StatusCode: 400,
-		Body: map[string]string{
-			"error_code": "INVALID_PARAMETER_VALUE",
-			"message":    missingJobGitProviderMessage,
-		},
-	}
+	response := apiError(400, "INVALID_PARAMETER_VALUE", missingJobGitProviderMessage)
 	return &response
 }
 
 // validateJobRunAsAndTrigger mirrors the Jobs API rejecting, on create and reset, a run_as with no
 // identity and a trigger with no trigger type (pause_status alone is not one), e.g. run_as: {} or
-// trigger: {} in the bundle.
-func validateJobRunAsAndTrigger(settings jobs.JobSettings) *Response {
+// trigger: {} in the bundle. Update runs it too, which wasn't measured on a workspace.
+func validateJobRunAsAndTrigger(runAs *jobs.JobRunAs, trigger *jobs.TriggerSettings) *Response {
 	message := ""
-	if runAs := settings.RunAs; runAs != nil && runAs.UserName == "" && runAs.ServicePrincipalName == "" && runAs.GroupName == "" {
+	if runAs != nil && runAs.UserName == "" && runAs.ServicePrincipalName == "" && runAs.GroupName == "" {
 		message = "run_as object must have user_name or service_principal_name fields filled."
-	} else if settings.Trigger != nil && !hasTriggerType(*settings.Trigger) {
+	} else if trigger != nil && !hasTriggerType(*trigger) {
 		message = "Missing trigger configuration"
 	}
 	if message == "" {
 		return nil
 	}
-	return &Response{
-		StatusCode: 400,
-		Body: map[string]string{
-			"error_code": "INVALID_PARAMETER_VALUE",
-			"message":    message,
-		},
-	}
+	resp := apiError(400, "INVALID_PARAMETER_VALUE", message)
+	return &resp
 }
 
 // hasTriggerType reports whether a trigger sets anything besides pause_status and sql_condition,
@@ -132,13 +124,9 @@ func validateSparkPythonTask(task *jobs.SparkPythonTask) *Response {
 	if task == nil || task.Source == jobs.SourceGit || !isRelativePythonFile(task.PythonFile) {
 		return nil
 	}
-	return &Response{
-		StatusCode: 400,
-		Body: map[string]string{
-			"error_code": "INVALID_PARAMETER_VALUE",
-			"message":    fmt.Sprintf("Invalid python file reference: %s. Please visit the Databricks user guide for supported python references", task.PythonFile),
-		},
-	}
+	resp := apiError(400, "INVALID_PARAMETER_VALUE",
+		fmt.Sprintf("Invalid python file reference: %s. Please visit the Databricks user guide for supported python references", task.PythonFile))
+	return &resp
 }
 
 // isRelativePythonFile reports whether path is a bare relative path, i.e. neither
@@ -169,10 +157,13 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 	if response := validateSparkPythonTasks(request.Tasks); response != nil {
 		return *response
 	}
+	if response := validateJobRunAsAndTrigger(request.RunAs, request.Trigger); response != nil {
+		return *response
+	}
 
 	defer s.LockUnlock()()
 
-	jobId := nextID()
+	jobId := s.nextID()
 
 	jobSettings := jobs.JobSettings{}
 	if err := jsonConvert(request, &jobSettings); err != nil {
@@ -181,18 +172,9 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 			Body:       fmt.Sprintf("Cannot convert request to jobSettings: %s", err),
 		}
 	}
-	if response := validateJobRunAsAndTrigger(jobSettings); response != nil {
-		return *response
-	}
 
 	if msg := s.applyJobClusterPolicies(&jobSettings); msg != "" {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    msg,
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", msg)
 	}
 	jobFixUps(&jobSettings)
 
@@ -204,7 +186,7 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 		Settings:        &jobSettings,
 		CreatorUserName: creator,
 		RunAsUserName:   creator,
-		CreatedTime:     nowMilli(),
+		CreatedTime:     s.nowMilli(),
 	}
 	return Response{Body: jobs.CreateResponse{JobId: jobId}}
 }
@@ -223,20 +205,14 @@ func (s *FakeWorkspace) JobsReset(req Request) Response {
 	if response := validateSparkPythonTasks(request.NewSettings.Tasks); response != nil {
 		return *response
 	}
-	if response := validateJobRunAsAndTrigger(request.NewSettings); response != nil {
+	if response := validateJobRunAsAndTrigger(request.NewSettings.RunAs, request.NewSettings.Trigger); response != nil {
 		return *response
 	}
 
 	defer s.LockUnlock()()
 
 	if msg := s.applyJobClusterPolicies(&request.NewSettings); msg != "" {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    msg,
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", msg)
 	}
 	jobFixUps(&request.NewSettings)
 
@@ -262,6 +238,131 @@ func (s *FakeWorkspace) JobsReset(req Request) Response {
 		Settings:        &request.NewSettings,
 	}
 	return Response{Body: ""}
+}
+
+// JobsUpdate updates a job's settings partially, as the Jobs API documents: each top-level
+// field of new_settings replaces the job's, except tasks and job_clusters, whose entries
+// replace the job's entry of the same task_key or job_cluster_key and are added otherwise.
+// fields_to_remove then drops top-level fields, and tasks/<task_key> and
+// job_clusters/<job_cluster_key> entries, the only nested fields it can remove.
+// Its errors weren't measured on a workspace: a missing job gets the 404 of JobsGet.
+func (s *FakeWorkspace) JobsUpdate(req Request) Response {
+	var request struct {
+		JobId          int64                      `json:"job_id"`
+		NewSettings    map[string]json.RawMessage `json:"new_settings"`
+		FieldsToRemove []string                   `json:"fields_to_remove"`
+	}
+	if err := json.Unmarshal(req.Body, &request); err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       fmt.Sprintf("request parsing error: %s", err),
+		}
+	}
+	for _, field := range request.FieldsToRemove {
+		name, key, nested := strings.Cut(field, "/")
+		if nested && ((name != "tasks" && name != "job_clusters") || strings.Contains(key, "/")) {
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				fmt.Sprintf("Removing nested field %s is not supported.", field))
+		}
+	}
+
+	defer s.LockUnlock()()
+
+	job, ok := s.Jobs[request.JobId]
+	if !ok {
+		return Response{
+			StatusCode: 404,
+			Body:       map[string]string{"message": fmt.Sprintf("Job %d does not exist.", request.JobId)},
+		}
+	}
+
+	settings, err := updateJobSettings(*job.Settings, request.NewSettings, request.FieldsToRemove)
+	if err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       fmt.Sprintf("request parsing error: %s", err),
+		}
+	}
+	if response := validateJobGitSource(settings.GitSource); response != nil {
+		return *response
+	}
+	if response := validateSparkPythonTasks(settings.Tasks); response != nil {
+		return *response
+	}
+	if response := validateJobRunAsAndTrigger(settings.RunAs, settings.Trigger); response != nil {
+		return *response
+	}
+	if msg := s.applyJobClusterPolicies(&settings); msg != "" {
+		return apiError(400, "INVALID_PARAMETER_VALUE", msg)
+	}
+	jobFixUps(&settings)
+
+	job.Settings = &settings
+	s.Jobs[request.JobId] = job
+	return Response{}
+}
+
+// updateJobSettings applies a jobs/update request to a copy of current, as JobsUpdate
+// describes.
+func updateJobSettings(current jobs.JobSettings, newSettings map[string]json.RawMessage, fieldsToRemove []string) (jobs.JobSettings, error) {
+	// The copy keeps the merge from writing into the stored job's slices.
+	var merged, entries jobs.JobSettings
+	if err := jsonConvert(current, &merged); err != nil {
+		return jobs.JobSettings{}, err
+	}
+	if err := jsonConvert(newSettings, &entries); err != nil {
+		return jobs.JobSettings{}, err
+	}
+	merged.Tasks = mergeByKey(merged.Tasks, entries.Tasks, func(task jobs.Task) string {
+		return task.TaskKey
+	})
+	merged.JobClusters = mergeByKey(merged.JobClusters, entries.JobClusters, func(cluster jobs.JobCluster) string {
+		return cluster.JobClusterKey
+	})
+	for _, field := range fieldsToRemove {
+		if key, ok := strings.CutPrefix(field, "tasks/"); ok {
+			merged.Tasks = slices.DeleteFunc(merged.Tasks, func(task jobs.Task) bool {
+				return task.TaskKey == key
+			})
+		} else if key, ok := strings.CutPrefix(field, "job_clusters/"); ok {
+			merged.JobClusters = slices.DeleteFunc(merged.JobClusters, func(cluster jobs.JobCluster) bool {
+				return cluster.JobClusterKey == key
+			})
+		}
+	}
+
+	// Each other top-level field that new_settings names replaces the job's whole.
+	var fields map[string]json.RawMessage
+	if err := jsonConvert(merged, &fields); err != nil {
+		return jobs.JobSettings{}, err
+	}
+	for name, value := range newSettings {
+		if name != "tasks" && name != "job_clusters" {
+			fields[name] = value
+		}
+	}
+	for _, name := range fieldsToRemove {
+		delete(fields, name)
+	}
+	var settings jobs.JobSettings
+	if err := jsonConvert(fields, &settings); err != nil {
+		return jobs.JobSettings{}, err
+	}
+	return settings, nil
+}
+
+// mergeByKey replaces each entry of current whose key an update shares with that update,
+// and appends the other updates.
+func mergeByKey[T any](current, updates []T, key func(T) string) []T {
+	for _, update := range updates {
+		i := slices.IndexFunc(current, func(entry T) bool { return key(entry) == key(update) })
+		if i < 0 {
+			current = append(current, update)
+		} else {
+			current[i] = update
+		}
+	}
+	return current
 }
 
 func jobFixUps(jobSettings *jobs.JobSettings) {
@@ -377,7 +478,7 @@ func (s *FakeWorkspace) JobsGet(req Request) Response {
 
 	// The backend checks permissions before existence, so a guest without access
 	// gets a permission error rather than a 404, even after the job is deleted.
-	if isGuestToken(req.Token) && !s.guestHasJobAccess(jobIdInt, userForToken(req.Token).UserName) {
+	if isGuestToken(req.Token) && !s.guestCanViewJob(jobIdInt, userForToken(req.Token).UserName) {
 		return jobReadPermissionDenied(userForToken(req.Token).UserName, jobIdInt)
 	}
 
@@ -430,13 +531,15 @@ func (s *FakeWorkspace) JobsGet(req Request) Response {
 	return Response{Body: job}
 }
 
-// JobsDelete deletes a job. A guest without admin/owner access gets a permission
-// error, even after the job is gone (permission check precedes existence check).
+// JobsDelete deletes a job. A guest that can't manage the job gets a permission error, even
+// after the job is gone (permission check precedes existence check). The error names the
+// levels that pass: Admin (the API's older name for CAN_MANAGE) and Owner.
 func (s *FakeWorkspace) JobsDelete(req Request, jobId int64) Response {
 	defer s.LockUnlock()()
 
-	if isGuestToken(req.Token) && !s.guestHasJobAccess(jobId, userForToken(req.Token).UserName) {
-		return jobDeletePermissionDenied(userForToken(req.Token).UserName, jobId)
+	principal := userForToken(req.Token).UserName
+	if isGuestToken(req.Token) && !s.guestCanManage("jobs", strconv.FormatInt(jobId, 10), principal) {
+		return jobDeletePermissionDenied(principal, jobId)
 	}
 
 	if _, ok := s.Jobs[jobId]; !ok {
@@ -449,14 +552,11 @@ func (s *FakeWorkspace) JobsDelete(req Request, jobId int64) Response {
 const permissionDeniedErrorCode = "PERMISSION_DENIED"
 
 func jobPermissionDenied(message string) Response {
-	return Response{
-		StatusCode: 403,
-		Body:       map[string]string{"error_code": permissionDeniedErrorCode, "message": message},
-	}
+	return apiError(403, permissionDeniedErrorCode, message)
 }
 
-// jobManagePermissionDenied is returned when reading a job's permissions without
-// Manage access. ElasticJobId mirrors the backend error's identifier shape.
+// jobManagePermissionDenied is returned for a guest's permissions request on a job that it
+// can't manage. ElasticJobId mirrors the backend error's identifier shape.
 func jobManagePermissionDenied(principal string, jobId int64) Response {
 	return jobPermissionDenied(fmt.Sprintf("%s does not have Manage permissions on Job with ID: ElasticJobId(%d). Please contact the owner or an administrator for access.", principal, jobId))
 }
@@ -474,7 +574,9 @@ func jobDeletePermissionDenied(principal string, jobId int64) Response {
 func (s *FakeWorkspace) JobsList(req Request) Response {
 	defer s.LockUnlock()()
 
-	name := req.URL.Query().Get("name")
+	query := req.URL.Query()
+	name := query.Get("name")
+	expandTasks := query.Get("expand_tasks") == "true"
 	list := make([]jobs.BaseJob, 0, len(s.Jobs))
 	for _, job := range s.Jobs {
 		if name != "" && (job.Settings == nil || !strings.EqualFold(job.Settings.Name, name)) {
@@ -487,6 +589,12 @@ func (s *FakeWorkspace) JobsList(req Request) Response {
 				StatusCode: 400,
 				Body:       fmt.Sprintf("failed to convert job to base job: %s", err),
 			}
+		}
+		// Expanded jobs with more than 100 tasks need jobs/get for the rest.
+		if expandTasks && baseJob.Settings != nil &&
+			len(baseJob.Settings.Tasks) > jobsGetTasksPageSize {
+			baseJob.Settings.Tasks = baseJob.Settings.Tasks[:jobsGetTasksPageSize]
+			baseJob.HasMore = true
 		}
 		list = append(list, baseJob)
 	}
@@ -535,7 +643,7 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 		}
 	}
 
-	runId := nextID()
+	runId := s.nextID()
 	runName := "run-name"
 	if job.Settings != nil && job.Settings.Name != "" {
 		runName = job.Settings.Name
@@ -550,16 +658,18 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 			// (all-purpose) cluster at run time, so cluster-status reports them like on cloud.
 			s.installTaskLibrariesOnCluster(t)
 
-			taskRunId := nextID()
+			taskRunId := s.nextID()
 			taskRun := jobs.RunTask{
-				RunId:   taskRunId,
-				TaskKey: t.TaskKey,
+				RunId:                  taskRunId,
+				TaskKey:                t.TaskKey,
+				CleanRoomsNotebookTask: t.CleanRoomsNotebookTask,
 				State: &jobs.RunState{
 					LifeCycleState: jobs.RunLifeCycleStateTerminated,
 					ResultState:    jobs.RunResultStateSuccess,
 				},
 			}
 			tasks = append(tasks, taskRun)
+			s.recordTaskRunNotebook(taskRunId, t.NotebookTask)
 
 			var logs string
 			var notebookResult *string
@@ -702,9 +812,24 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 		return *response
 	}
 
+	// The pinned SDK's jobs.Compute drops accelerator_pool_id, so the pools are read from the raw body.
+	var rawTasks struct {
+		Tasks []struct {
+			Compute struct {
+				AcceleratorPoolID string `json:"accelerator_pool_id"`
+			} `json:"compute"`
+		} `json:"tasks"`
+	}
+	if err := json.Unmarshal(req.Body, &rawTasks); err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       fmt.Sprintf("request parsing error: %s", err),
+		}
+	}
+
 	defer s.LockUnlock()()
 
-	runId := nextID()
+	runId := s.nextID()
 
 	// The default run name for one-time runs is "Untitled" (Jobs API behavior).
 	runName := cmp.Or(request.RunName, "Untitled")
@@ -714,10 +839,14 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 	// JobsGetRun drives to TERMINATED on the next poll, while `ssh connect`'s
 	// waitForJobToStart polls the V2 per-task status.
 	var tasks []jobs.RunTask
-	for _, t := range request.Tasks {
+	for i, t := range request.Tasks {
+		taskRunId := s.nextID()
+		s.recordTaskRunNotebook(taskRunId, t.NotebookTask)
+		s.taskPools[taskRunId] = rawTasks.Tasks[i].Compute.AcceleratorPoolID
 		tasks = append(tasks, jobs.RunTask{
-			RunId:   nextID(),
-			TaskKey: t.TaskKey,
+			RunId:                  taskRunId,
+			TaskKey:                t.TaskKey,
+			CleanRoomsNotebookTask: t.CleanRoomsNotebookTask,
 			State: &jobs.RunState{
 				LifeCycleState: jobs.RunLifeCycleStateRunning,
 			},
@@ -739,7 +868,7 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 	// No tunnel server runs locally, so synthesize the metadata.json it would
 	// publish; `ssh connect` polls for it before connecting.
 	if strings.HasPrefix(runName, sshTunnelBootstrapRunPrefix) {
-		s.writeSSHTunnelMetadata(request)
+		s.writeSSHTunnelMetadata(request, tasks, runId)
 	}
 
 	return Response{Body: jobs.SubmitRunResponse{RunId: runId}}
@@ -759,9 +888,10 @@ const (
 
 // writeSSHTunnelMetadata publishes the metadata.json a real tunnel server would
 // write next to the bootstrap notebook, and the host key it would publish to the
-// session's secret scope. Callers must hold the workspace lock.
-func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun) {
-	for _, t := range request.Tasks {
+// session's secret scope. tasks are the run's tasks, in the order of request.Tasks, and runID
+// is the submitted run. Callers must hold the workspace lock.
+func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun, tasks []jobs.RunTask, runID int64) {
+	for i, t := range request.Tasks {
 		if t.NotebookTask == nil {
 			continue
 		}
@@ -782,8 +912,30 @@ func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun) {
 		if v := params["accelerator"]; v != "" {
 			fields["accelerator"] = v
 		}
+		// The real server records the pool its run reports, which is what runs/get returns for the
+		// task, and marks a requested pool the run doesn't report as unconfirmed.
+		reported := s.taskPools[tasks[i].RunId]
+		if reported != "" {
+			fields["accelerator_pool_id"] = reported
+		}
+		if params["acceleratorPoolId"] != "" {
+			fields["job_run_id"] = runID
+		}
+		// Record the lifecycle settings the job was submitted with, as the real server does, so a
+		// reconnect that asks for different ones can warn.
+		if v, err := strconv.Atoi(params["maxClients"]); err == nil {
+			fields["max_clients"] = v
+		}
+		if v, err := time.ParseDuration(params["shutdownDelay"]); err == nil {
+			fields["shutdown_delay"] = int64(v)
+		}
+		if v, err := time.ParseDuration(params["serverTimeout"]); err == nil {
+			fields["server_timeout"] = int64(v)
+		}
+		fields["lifecycle_recorded"] = true
 		if params["serverless"] == "true" {
 			fields["environment_recorded"] = true
+			fields["accelerator_pool_recorded"] = params["acceleratorPoolId"] == "" || reported != ""
 		}
 		metadata, err := json.Marshal(fields)
 		if err != nil {
@@ -891,8 +1043,10 @@ func (s *FakeWorkspace) executePythonWheelTask(jobSettings *jobs.JobSettings, ta
 	cmd := exec.Command(venvPython(env.venvDir), runArgs...)
 	if len(wt.NamedParameters) > 0 {
 		cmd.Env = os.Environ()
-		for k, v := range wt.NamedParameters {
-			cmd.Args = append(cmd.Args, fmt.Sprintf("--%s=%s", k, v))
+		names := slices.Collect(maps.Keys(wt.NamedParameters))
+		sortIfRecorded(s, names, func(name string) string { return name })
+		for _, k := range names {
+			cmd.Args = append(cmd.Args, fmt.Sprintf("--%s=%s", k, wt.NamedParameters[k]))
 		}
 	}
 
@@ -1174,10 +1328,74 @@ func (s *FakeWorkspace) JobsGetRun(req Request) Response {
 		runResp.State = &jobs.RunState{
 			LifeCycleState: jobs.RunLifeCycleStateRunning,
 		}
-		return Response{Body: runResp}
+		return Response{Body: s.runBody(runResp)}
 	}
 
-	return Response{Body: run}
+	return Response{Body: s.runBody(run)}
+}
+
+// runWithPools is a run as runs/get returns it. jobs.Run and jobs.RunTask marshal through the SDK,
+// which drops compute.accelerator_pool_id, so the pools are added to the encoded JSON here.
+type runWithPools struct {
+	run jobs.Run
+	// pools is the accelerator pool of each task in run.Tasks, by index.
+	pools []string
+}
+
+func (r runWithPools) MarshalJSON() ([]byte, error) {
+	body, err := json.Marshal(r.run)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return nil, err
+	}
+	if _, ok := fields["tasks"]; !ok {
+		return body, nil
+	}
+	var tasks []map[string]json.RawMessage
+	if err := json.Unmarshal(fields["tasks"], &tasks); err != nil {
+		return nil, err
+	}
+	for i, pool := range r.pools {
+		if pool == "" {
+			continue
+		}
+		compute := map[string]json.RawMessage{}
+		if existing, ok := tasks[i]["compute"]; ok {
+			if err := json.Unmarshal(existing, &compute); err != nil {
+				return nil, err
+			}
+		}
+		if compute["accelerator_pool_id"], err = json.Marshal(pool); err != nil {
+			return nil, err
+		}
+		if tasks[i]["compute"], err = json.Marshal(compute); err != nil {
+			return nil, err
+		}
+	}
+	fields["tasks"], err = json.Marshal(tasks)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(fields)
+}
+
+// runBody returns the body for runs/get: run itself unless a task was submitted with a pool. The
+// pools are snapshotted here, since the body is encoded after the workspace lock is released.
+// Callers must hold the workspace lock.
+func (s *FakeWorkspace) runBody(run jobs.Run) any {
+	pools := make([]string, len(run.Tasks))
+	hasPool := false
+	for i, t := range run.Tasks {
+		pools[i] = s.taskPools[t.RunId]
+		hasPool = hasPool || pools[i] != ""
+	}
+	if !hasPool {
+		return run
+	}
+	return runWithPools{run: run, pools: pools}
 }
 
 // JobsCancelRun settles a run that is still going. The real API cancels
@@ -1284,6 +1502,68 @@ func (s *FakeWorkspace) JobsGetRunOutput(req Request) Response {
 	}
 
 	return Response{Body: jobs.RunOutput{}}
+}
+
+// JobsExportRun exports the task run of a notebook task as one NOTEBOOK view named after
+// the notebook, for views_to_export CODE, the default, and ALL. It exports no content,
+// since the fake renders no notebook HTML, and no DASHBOARD view, since it keeps no
+// notebook dashboards. The run of a single-task job exports its task's run, since the API
+// asks for the task's run ID only for a multi-task job's run. A multi-task job's run is not
+// a task run, so it is not found, and the run of another kind of task is rejected, since
+// the Jobs API exports only notebook task runs. These two errors, the export of a
+// single-task job's run and the empty DASHBOARDS export weren't measured on a workspace.
+func (s *FakeWorkspace) JobsExportRun(req Request) Response {
+	query := req.URL.Query()
+	runId := query.Get("run_id")
+	runIdInt, err := strconv.ParseInt(runId, 10, 64)
+	if err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       fmt.Sprintf("Failed to parse run id: %s: %v", err, runId),
+		}
+	}
+
+	defer s.LockUnlock()()
+
+	if jobRun, ok := s.JobRuns[runIdInt]; ok && len(jobRun.Tasks) == 1 {
+		runIdInt = jobRun.Tasks[0].RunId
+	}
+	if !s.isTaskRun(runIdInt) {
+		return Response{StatusCode: 404}
+	}
+	notebookPath, ok := s.JobTaskRunNotebooks[runIdInt]
+	if !ok {
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"Only notebook task runs can be exported.")
+	}
+	var output jobs.ExportRunOutput
+	if jobs.ViewsToExport(query.Get("views_to_export")) != jobs.ViewsToExportDashboards {
+		output.Views = []jobs.ViewItem{{
+			Name: path.Base(notebookPath),
+			Type: jobs.ViewTypeNotebook,
+		}}
+	}
+	return Response{Body: output}
+}
+
+// isTaskRun reports whether runId is the run of a task of a stored run. Callers must hold
+// the workspace lock.
+func (s *FakeWorkspace) isTaskRun(runId int64) bool {
+	for _, run := range s.JobRuns {
+		if slices.ContainsFunc(run.Tasks, func(taskRun jobs.RunTask) bool { return taskRun.RunId == runId }) {
+			return true
+		}
+	}
+	return false
+}
+
+// recordTaskRunNotebook records the notebook that a task run of a notebook task runs in
+// JobTaskRunNotebooks, so a later change to its job doesn't change what the run exports.
+// Callers must hold the workspace lock.
+func (s *FakeWorkspace) recordTaskRunNotebook(taskRunId int64, notebookTask *jobs.NotebookTask) {
+	if notebookTask != nil {
+		s.JobTaskRunNotebooks[taskRunId] = notebookTask.NotebookPath
+	}
 }
 
 func setSourceIfNotSet(job jobs.Job) jobs.Job {

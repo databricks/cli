@@ -1,0 +1,3 @@
+[[Server]]
+Pattern = "PATCH /api/2.0/accounts/abc-123/oauth2/custom-app-integrations/integration-1"
+Response.Body = '{}'

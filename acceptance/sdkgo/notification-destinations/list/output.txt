@@ -1,0 +1,97 @@
+
+=== No destinations
+
+>>> [CLI] notification-destinations list
+[
+  
+]
+
+>>> [CLI] notification-destinations list -o json
+[
+  
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //notification-destinations
+{
+  "method": "GET",
+  "path": "/api/2.0/notification-destinations"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/notification-destinations"
+}
+
+=== All destinations
+
+>>> [CLI] notification-destinations list
+[
+  {
+    "destination_type": "EMAIL",
+    "display_name": "On-call",
+    "id": "[UUID][0]"
+  },
+  {
+    "destination_type": "SLACK",
+    "display_name": "Alerts",
+    "id": "[UUID][1]"
+  },
+  {
+    "destination_type": "PAGERDUTY",
+    "display_name": "Escalation",
+    "id": "[UUID][2]"
+  }
+]
+
+=== Three pages
+
+>>> [CLI] notification-destinations list --page-size 1 -o json
+[
+  {
+    "destination_type": "EMAIL",
+    "display_name": "On-call",
+    "id": "[UUID][0]"
+  },
+  {
+    "destination_type": "SLACK",
+    "display_name": "Alerts",
+    "id": "[UUID][1]"
+  },
+  {
+    "destination_type": "PAGERDUTY",
+    "display_name": "Escalation",
+    "id": "[UUID][2]"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //notification-destinations
+{
+  "method": "GET",
+  "path": "/api/2.0/notification-destinations"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/notification-destinations",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/notification-destinations",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/notification-destinations",
+  "q": {
+    "page_size": "1",
+    "page_token": "2"
+  }
+}

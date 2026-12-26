@@ -1,0 +1,11 @@
+bundle:
+  name: test-bundle
+
+resources:
+  apps:
+    mykey:
+      name: myappname
+      description: my_app_description
+      source_code_path: ./app
+      compute_min_instances: 2 # REMOVE_SCALING
+      compute_max_instances: 2 # REMOVE_SCALING

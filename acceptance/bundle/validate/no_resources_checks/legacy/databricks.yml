@@ -1,0 +1,14 @@
+bundle:
+  name: no_resources_checks_legacy
+
+# No resources: the legacy run_as checks must still run.
+experimental:
+  use_legacy_run_as: true
+
+targets:
+  group:
+    run_as:
+      group_name: data-team
+  user:
+    run_as:
+      user_name: someone@example.com

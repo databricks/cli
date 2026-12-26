@@ -6,10 +6,6 @@ import sys
 from difflib import unified_diff
 from pathlib import Path
 
-NAME = "yamlfmt"
-if sys.platform.startswith("win"):
-    NAME += ".exe"
-
 
 def main():
     current_dir = Path.cwd()
@@ -18,7 +14,8 @@ def main():
         sys.exit("No YAML files found")
 
     yamlfmt_conf = Path(os.environ["TESTROOT"]) / ".." / "yamlfmt.yml"
-    yamlfmt = Path(os.environ["TESTROOT"]) / ".." / "tools" / NAME
+    # Built by the yamlfmt fixture.
+    yamlfmt = os.environ["YAMLFMT"]
 
     has_changes = []
 

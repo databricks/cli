@@ -4,6 +4,8 @@
 # updated for any other reason, DoUpdate sends the full config via Reset, so
 # the current version_id is still recorded. deployment_id is intentionally
 # left out: it is stable across versions, so a change to it is worth showing.
+# For an auto-enrolled deployment, the plan skips attaching it on its own
+# (skipDeploymentIDAttach in bundle/direct/bundle_plan.go).
 ignore_local_changes:
   - field: deployment.version_id
     reason: auto
@@ -65,7 +67,9 @@ ignore_remote_additions:
   # A cluster policy supplies cluster settings server-side: "fixed" elements always,
   # "defaultValue" elements when the request sets apply_policy_default_values. The bundle
   # is not the source for those, so the remote spec is legitimately a superset of what the
-  # config declares and an added field is not drift. Measured backend behavior is pinned by
+  # config declares and an added field is not drift. The planner checks such a field against
+  # the policy, so a value no element supplies any more is drift (see RemoteAdditionRule in
+  # dresources/config.go). Measured backend behavior is pinned by
   # acceptance/bundle/resources/jobs/cluster_policy (fixed_addition, default_flag).
   # https://github.com/databricks/cli/issues/5179
   # https://github.com/databricks/cli/issues/6512
@@ -144,3 +148,8 @@ backend_defaults:
   - field: tasks[*].new_cluster.data_security_mode
   - field: tasks[*].for_each_task.task.new_cluster.data_security_mode
   - field: job_clusters[*].new_cluster.data_security_mode
+stable_output_fields:
+  # Assigned by the backend at creation and kept on update.
+  - field: job_id
+  - field: created_time
+  - field: creator_user_name

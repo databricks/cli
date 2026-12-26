@@ -1,0 +1,55 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+include:
+  - dev.yml
+  - dev.json
+
+resources:
+  jobs:
+    both_job:
+      name: both-$UNIQUE_NAME
+      description: top-level description
+      run_as:
+        user_name: $CURRENT_USER_NAME
+    # Gives top_merge_job its description through a merge key.
+    base_job: &base_job
+      name: base-$UNIQUE_NAME
+      description: inherited at the top level
+    top_merge_job:
+      <<: *base_job
+      name: top-merge-$UNIQUE_NAME
+    # Defined at the top level and in targets.dev.
+    shared_job:
+      name: shared-$UNIQUE_NAME
+      description: &shared_description shared description
+
+targets:
+  dev:
+    default: true
+    mode: development
+    resources:
+      jobs:
+        # Defined only in this target, here and in dev.yml.
+        target_job:
+          name: target-$UNIQUE_NAME
+          # An alias of shared_job's anchor, which shared_job keeps when this is removed.
+          description: *shared_description
+        shared_job:
+          max_concurrent_runs: 2
+        both_job:
+          description: target description
+          run_as:
+            user_name: $CURRENT_USER_NAME
+        # Shared with prod through an anchor.
+        anchored_job: &anchored_job
+          name: anchored-$UNIQUE_NAME
+          description: shared with prod
+        # Inherits its description from anchored_job through a merge key.
+        merge_job:
+          <<: *anchored_job
+          name: merge-$UNIQUE_NAME
+  prod:
+    resources:
+      jobs:
+        anchored_job: *anchored_job

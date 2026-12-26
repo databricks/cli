@@ -1,0 +1,69 @@
+
+=== --size limits the number of permissions that move
+
+>>> [CLI] permission-migration migrate-permissions [WORKSPACE_ID] workspace-group account-group --size 1
+{
+  "permissions_migrated": 1
+}
+
+>>> [CLI] permission-migration migrate-permissions --json '{"workspace_id": [WORKSPACE_ID], "from_workspace_group_name": "workspace-group", "to_account_group_name": "account-group"}'
+{
+  "permissions_migrated": 1
+}
+
+=== a group with no permissions left
+
+>>> [CLI] permission-migration migrate-permissions [WORKSPACE_ID] workspace-group account-group
+{
+  "permissions_migrated": 0
+}
+
+=== a workspace that isn't the request's
+
+>>> musterr [CLI] permission-migration migrate-permissions 1 workspace-group account-group
+Error: Workspace 1 is not the workspace of the request.
+
+=== the permissions after the migration
+[{"all_permissions":[{"inherited":false,"permission_level":"CAN_ATTACH_TO"}],"group_name":"account-group"}]
+[{"all_permissions":[{"inherited":false,"permission_level":"CAN_ATTACH_TO"},{"inherited":false,"permission_level":"CAN_MANAGE"}],"group_name":"account-group"}]
+
+=== Recorded requests
+
+>>> print_requests.py //permissionmigration
+{
+  "method": "POST",
+  "path": "/api/2.0/permissionmigration",
+  "body": {
+    "from_workspace_group_name": "workspace-group",
+    "size": 1,
+    "to_account_group_name": "account-group",
+    "workspace_id": [WORKSPACE_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/permissionmigration",
+  "body": {
+    "from_workspace_group_name": "workspace-group",
+    "to_account_group_name": "account-group",
+    "workspace_id": [WORKSPACE_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/permissionmigration",
+  "body": {
+    "from_workspace_group_name": "workspace-group",
+    "to_account_group_name": "account-group",
+    "workspace_id": [WORKSPACE_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/permissionmigration",
+  "body": {
+    "from_workspace_group_name": "workspace-group",
+    "to_account_group_name": "account-group",
+    "workspace_id": 1
+  }
+}

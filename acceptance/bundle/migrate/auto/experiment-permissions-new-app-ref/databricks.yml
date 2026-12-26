@@ -1,0 +1,23 @@
+bundle:
+  name: test-bundle
+
+resources:
+  #ADD_APP#apps:
+  #ADD_APP#  reference_app:
+  #ADD_APP#    name: reference-app-${var.unique_name}
+  #ADD_APP#    source_code_path: ./app
+
+  experiments:
+    foo:
+      name: /Users/${workspace.current_user.userName}/test-experiment-${var.unique_name}
+      permissions:
+        #ADD_APP#- level: CAN_MANAGE
+        #ADD_APP#  service_principal_name: ${resources.apps.reference_app.service_principal_client_id}
+        - level: CAN_MANAGE
+          user_name: ${workspace.current_user.userName}
+        - level: CAN_READ
+          group_name: users
+
+variables:
+  unique_name:
+    description: Set via BUNDLE_VAR_unique_name

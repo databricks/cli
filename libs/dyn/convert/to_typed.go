@@ -17,18 +17,23 @@ import (
 // will populate that field with the appropriate source dynamic value.
 // see PR: https://github.com/databricks/cli/pull/1010
 func ToTyped(dst any, src dyn.Value) error {
-	dstv := reflect.ValueOf(dst)
+	return toTypedValue(reflect.ValueOf(dst), src, false)
+}
 
+func toTypedValue(dstv reflect.Value, src dyn.Value, freshZero bool) error {
 	// Dereference pointer if necessary
 	for dstv.Kind() == reflect.Pointer {
 		// If the source value is nil and the destination is a settable pointer,
 		// set the destination to nil. Also see `end_to_end_test.go`.
 		if dstv.CanSet() && src.Kind() == dyn.KindNil {
-			dstv.SetZero()
+			if !freshZero {
+				dstv.SetZero()
+			}
 			return nil
 		}
 		if dstv.IsNil() {
 			dstv.Set(reflect.New(dstv.Type().Elem()))
+			freshZero = true
 		}
 		dstv = dstv.Elem()
 	}
@@ -44,7 +49,7 @@ func ToTyped(dst any, src dyn.Value) error {
 		if slices.Contains(sdkNativeTypes, dstv.Type()) {
 			return toTypedSDKNative(dstv, src)
 		}
-		return toTypedStruct(dstv, src)
+		return toTypedStruct(dstv, src, freshZero)
 	case reflect.Map:
 		return toTypedMap(dstv, src)
 	case reflect.Slice:
@@ -66,12 +71,14 @@ func ToTyped(dst any, src dyn.Value) error {
 	return fmt.Errorf("unsupported type: %s", dstv.Kind())
 }
 
-func toTypedStruct(dst reflect.Value, src dyn.Value) error {
+func toTypedStruct(dst reflect.Value, src dyn.Value, freshZero bool) error {
 	switch src.Kind() {
 	case dyn.KindMap:
 		// Zero the destination struct such that fields
 		// that aren't present in [src] are cleared.
-		dst.SetZero()
+		if !freshZero {
+			dst.SetZero()
+		}
 
 		info := getStructInfo(dst.Type())
 
@@ -80,29 +87,40 @@ func toTypedStruct(dst reflect.Value, src dyn.Value) error {
 			pv := pair.Value
 			jsonKey := pk.MustString()
 
-			index, ok := info.Fields[jsonKey]
+			ordIdx, ok := info.orderByKey[jsonKey]
 			if !ok {
 				// Ignore unknown fields.
 				// A warning will be printed later. See PR #904.
 				continue
 			}
+			fInfo := &info.ordered[ordIdx]
+			index := fInfo.index
 
-			f := getOrNewFieldByIndex(dst, index)
+			var f reflect.Value
+			if len(index) == 1 {
+				f = dst.Field(index[0])
+			} else {
+				f = getOrNewFieldByIndex(dst, index)
+			}
 
-			err := ToTyped(f.Addr().Interface(), pv)
+			// Not freshZero: a key may repeat in src, and its last pair must reset the field.
+			err := toTypedValue(f, pv, false)
 			if err != nil {
 				return err
 			}
 
-			if pv.IsZero() {
+			if pv.IsZero() && len(fInfo.fsfIndex) > 0 {
 				// The field's zero value must still serialize, so append its Go name
 				// to the ForceSendFields of the struct that declares it. That struct
 				// shares a prefix with the field's index path, so it is already
 				// allocated by the walk above.
-				if fsfIndex, ok := info.ForceSendFieldsIndex[jsonKey]; ok {
-					fsf := getOrNewFieldByIndex(dst, fsfIndex)
-					fsf.Set(reflect.Append(fsf, reflect.ValueOf(info.GolangNames[jsonKey])))
+				var fsf reflect.Value
+				if len(fInfo.fsfIndex) == 1 {
+					fsf = dst.Field(fInfo.fsfIndex[0])
+				} else {
+					fsf = getOrNewFieldByIndex(dst, fInfo.fsfIndex)
 				}
+				fsf.Set(reflect.Append(fsf, reflect.ValueOf(fInfo.goName)))
 			}
 		}
 
@@ -114,12 +132,16 @@ func toTypedStruct(dst reflect.Value, src dyn.Value) error {
 
 		return nil
 	case dyn.KindNil:
-		dst.SetZero()
+		if !freshZero {
+			dst.SetZero()
+		}
 		return nil
 	case dyn.KindString:
 		// Ignore pure variable references (e.g. ${var.foo}).
 		if dynvar.IsPureVariableReference(src.MustString()) {
-			dst.SetZero()
+			if !freshZero {
+				dst.SetZero()
+			}
 			return nil
 		}
 	default:
@@ -162,12 +184,12 @@ func toTypedMap(dst reflect.Value, src dyn.Value) error {
 			pv := pair.Value
 			kv := reflect.ValueOf(pk.MustString())
 			kt := dst.Type().Key()
-			vv := reflect.New(dst.Type().Elem())
-			err := ToTyped(vv.Interface(), pv)
+			vv := reflect.New(dst.Type().Elem()).Elem()
+			err := toTypedValue(vv, pv, true)
 			if err != nil {
 				return err
 			}
-			dst.SetMapIndex(kv.Convert(kt), vv.Elem())
+			dst.SetMapIndex(kv.Convert(kt), vv)
 		}
 		return nil
 	case dyn.KindNil:
@@ -197,7 +219,7 @@ func toTypedSlice(dst reflect.Value, src dyn.Value) error {
 		// Always overwrite.
 		dst.Set(reflect.MakeSlice(dst.Type(), len(seq), len(seq)))
 		for i := range seq {
-			err := ToTyped(dst.Index(i).Addr().Interface(), seq[i])
+			err := toTypedValue(dst.Index(i), seq[i], true)
 			if err != nil {
 				return err
 			}

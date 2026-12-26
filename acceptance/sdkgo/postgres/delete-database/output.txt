@@ -1,0 +1,38 @@
+
+=== with --no-wait, the command starts the operation and gets it once
+
+>>> [CLI] postgres delete-database projects/proj-1/branches/production/databases/db-nowait --no-wait
+{
+  "done": true,
+  "metadata": {
+    "@type": "type.googleapis.com/databricks.postgres.v1.DatabaseOperationMetadata"
+  },
+  "name": "projects/proj-1/branches/production/databases/db-nowait/operations/[UUID][0]",
+  "response": {
+    "@type": "type.googleapis.com/google.protobuf.Empty"
+  }
+}
+
+=== without --no-wait, the command waits for the operation
+
+>>> [CLI] postgres delete-database projects/proj-1/branches/production/databases/db-wait
+
+=== Recorded requests
+
+>>> print_requests.py --get //postgres
+{
+  "method": "DELETE",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/db-nowait"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/db-nowait/operations/[UUID][0]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/db-wait"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/postgres/projects/proj-1/branches/production/databases/db-wait/operations/[UUID][1]"
+}

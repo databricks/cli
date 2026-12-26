@@ -1,0 +1,16 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  zero_ops_agents:
+    monitor:
+      display_name: test-zero-ops-notifications-$UNIQUE_NAME
+      run_as:
+        user_name: $CURRENT_USER_NAME
+      automatic_maintenance:
+        mode: NO_AUTOMATIC_MAINTENANCE
+      pause_status: PAUSED
+      notifications: # CAN_REMOVE
+        - event_type: ZERO_OPS_NEW_INSIGHT # CAN_REMOVE
+          receivers: # CAN_REMOVE
+            - destination_id: "11111111-1111-4111-8111-111111111111" # CAN_REMOVE

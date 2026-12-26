@@ -1,0 +1,23 @@
+export DATABRICKS_BUNDLE_ENGINE=
+export BUNDLE_VAR_unique_name=$UNIQUE_NAME
+
+title "Replay a prior terraform deployment of a schema with grants"
+trace replay_tfstate.py terraform-requests.json terraform.tfstate
+rm -f "$OUT_REQUESTS"
+
+# The schema gains a grant for the service principal of a new app that terraform never deployed,
+# so the reference cannot be resolved from the terraform state during migration. Unlike permissions,
+# grants are keyed by a fixed "principal" field, so the cleared principal does not break the plan.
+title "Add a new app and a schema grant that references its service principal"
+update_file.py databricks.yml '#ADD_APP#' ''
+
+title "Deploy migrates to direct, creates the app and grants its service principal"
+trace $CLI bundle deploy
+trace print_requests.py //unity-catalog/permissions | gron.py | grep changes
+rm -f "$OUT_REQUESTS"
+
+title "Redeploy is a no-op"
+trace $CLI bundle plan
+
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"

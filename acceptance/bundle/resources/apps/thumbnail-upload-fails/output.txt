@@ -1,36 +1,82 @@
 
 === A failed upload after create keeps the app in state and leaves the thumbnail out of it
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Warning: failed to upload the thumbnail of app myappname, the next deploy retries it: Unsupported image
-Created apps.mykey
-Files: 2 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
-
->>> jq .state["resources.apps.mykey"].state.thumbnail .databricks/bundle/default/resources.json
-null
-
-=== The next deploy retries the upload
-
->>> [CLI] bundle plan
-update apps.mykey
-  + thumbnail:
-      + "sha256:[HASH]"
-
-Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
-
->>> musterr [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Error: cannot update resources.apps.mykey: updating id=myappname: Unsupported image (400 INVALID_PARAMETER_VALUE)
+Error: created resources.apps.mykey, but uploading its thumbnail failed: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
 
 Endpoint: PATCH [DATABRICKS_URL]/api/2.0/apps/myappname/thumbnail
 HTTP Status: 400 Bad Request
 API error_code: INVALID_PARAMETER_VALUE
-API message: Unsupported image
+API message: Fault injected by test.
 
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py //apps '^//api/2.0/bundle'
+{
+  "method": "POST",
+  "path": "/api/2.0/apps",
+  "body": {
+    "description": "",
+    "name": "myappname"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/apps/myappname/thumbnail",
+  "body": {
+    "app_thumbnail": {
+      "thumbnail": "iVBORw0KGgoAAAANSUhEUgAAACAAAAASCAIAAAC1qksFAAAAHklEQVR42mNgYPhPYzRqwagFoxaMWjBqwagFdLAAAM9QPd+sTeHpAAAAAElFTkSuQmCC"
+    }
+  }
+}
+
+>>> jq '.state["resources.apps.mykey"].state | {thumbnail, source_code_digest}' .databricks/bundle/default/resources.json
+{
+  "thumbnail": null,
+  "source_code_digest": null
+}
+
+=== The next deploy uploads the thumbnail and deploys the app
+
+>>> [CLI] bundle plan
+update apps.mykey
+  + source_code_digest:
+      + "sha256:[HASH][0]"
+  + thumbnail:
+      + "sha256:[HASH][1]"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated apps.mykey
 Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //apps '^//api/2.0/bundle'
+{
+  "method": "PATCH",
+  "path": "/api/2.0/apps/myappname/thumbnail",
+  "body": {
+    "app_thumbnail": {
+      "thumbnail": "iVBORw0KGgoAAAANSUhEUgAAACAAAAASCAIAAAC1qksFAAAAHklEQVR42mNgYPhPYzRqwagFoxaMWjBqwagFdLAAAM9QPd+sTeHpAAAAAElFTkSuQmCC"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/myappname/deployments",
+  "body": {
+    "mode": "SNAPSHOT",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files"
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

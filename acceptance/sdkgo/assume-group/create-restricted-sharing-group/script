@@ -1,0 +1,22 @@
+$CLI groups-v2 create --display-name first > LOG.first
+FIRST=$(jq -r .id LOG.first)
+add_repl "$FIRST" FIRST_GROUP_ID
+$CLI groups-v2 create --display-name second > LOG.second
+SECOND=$(jq -r .id LOG.second)
+add_repl "$SECOND" SECOND_GROUP_ID
+rm -f "$OUT_REQUESTS"
+
+trace $CLI assume-group create-restricted-sharing-group $FIRST
+
+# The body has no fields that the client sets, and the API ignores them.
+title "create with --json"
+trace $CLI assume-group create-restricted-sharing-group $SECOND --json '{"name": "restricted-sharing-groups/ignored", "group_display_name": "ignored"}'
+
+title "a group that is restricted already"
+trace musterr $CLI assume-group create-restricted-sharing-group $FIRST
+
+title "a group that doesn't exist"
+trace musterr $CLI assume-group create-restricted-sharing-group 1234
+
+title "Recorded requests"
+trace print_requests.py //access-control

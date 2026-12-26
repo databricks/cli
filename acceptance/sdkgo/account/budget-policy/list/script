@@ -1,0 +1,5 @@
+trace $CLI account budget-policy list --page-size 10
+trace $CLI account budget-policy list --limit 1
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

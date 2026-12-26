@@ -1,0 +1,22 @@
+APP="app-504-foreign"
+TEST_SP_APPLICATION_ID=$(as-test-sp $CLI current-user me | jq -r .userName)
+add_repl "$TEST_SP_APPLICATION_ID" TEST_SP_APPLICATION_ID
+
+cleanup() {
+    $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1 || true
+    as-test-sp $CLI apps delete "$APP" >> LOG.cleanup 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Outside the bundle, another identity creates an app with the name the bundle uses"
+trace as-test-sp $CLI apps create "$APP" --no-compute --no-wait | jq '{name, creator}'
+
+title "Deploy fails: the name is taken"
+trace musterr $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+title "The same deploy, but its create request fails with a 504 that the backend did not apply: deploy still fails"
+fault.py "POST /api/2.0/apps" 504 0 1 DEADLINE_EXCEEDED
+trace musterr $CLI bundle deploy
+trace print_requests.py --get --summary //api/2.0/apps

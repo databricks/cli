@@ -44,7 +44,8 @@ test-output-acc.json
 # Snapshot binary from 'task snapshot'
 .databricks/
 
-# Built for 'task fmt' and yamlcheck.py in acceptance tests
+# Left by the removed build-yamlfmt task in older checkouts (the yamlfmt fixture builds into
+# acceptance/build, and task fmt runs go tool yamlfmt)
 tools/yamlfmt
 tools/yamlfmt.exe
 

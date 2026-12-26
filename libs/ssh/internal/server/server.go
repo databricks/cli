@@ -16,6 +16,7 @@ import (
 	"os/user"
 	"path"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/databricks/cli/libs/env"
@@ -38,6 +39,9 @@ type ServerOptions struct {
 	MaxClients int
 	// Delay before shutting down the server when there are no active connections
 	ShutdownDelay time.Duration
+	// ServerTimeout is the maximum lifetime the job was submitted with. Recorded in metadata.json
+	// only: the Jobs run timeout enforces it.
+	ServerTimeout time.Duration
 	// The cluster ID that the client started this server on (required for Driver Proxy connections)
 	ClusterID string
 	// SessionID is the unique identifier for the session (cluster ID for dedicated clusters, connection name for serverless).
@@ -50,11 +54,16 @@ type ServerOptions struct {
 	UsagePolicyID string
 	// KeepDetachedProcesses prevents idle shutdown while detached processes are running.
 	KeepDetachedProcesses bool
-	// BaseEnvironment, EnvironmentVersion and Accelerator the serverless job was submitted with.
-	// Persisted to metadata.json so reconnects can tell what environment the running server has.
+	// BaseEnvironment, EnvironmentVersion, Accelerator and AcceleratorPoolID the serverless job
+	// was submitted with. Persisted to metadata.json so reconnects can check the running server.
 	BaseEnvironment    string
 	EnvironmentVersion int
 	Accelerator        string
+	// AcceleratorPoolID is the GPU pool the serverless job was submitted with.
+	AcceleratorPoolID string
+	// JobRunID is the ID of the run that started this server. With a pool requested, the server
+	// records the pool that run reports rather than AcceleratorPoolID.
+	JobRunID string
 	// The directory to store sshd configuration
 	ConfigDir string
 	// The name of the secrets scope to use for client and server keys
@@ -69,6 +78,8 @@ type ServerOptions struct {
 	DefaultPort int
 	// If the default port is taken, the server will try to listen on the first free port in the DefaultPort + PortRange range
 	PortRange int
+	// The session's nodes, for a multi-node AI Runtime session; zero for one node.
+	Nodes Nodes
 }
 
 func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOptions) error {
@@ -82,6 +93,10 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 	if err != nil {
 		return fmt.Errorf("failed to find available port: %w", err)
 	}
+	// Each node forwards to its peers on its own port, so every node must listen on the same one.
+	if opts.Nodes.Count() > 1 && port != opts.DefaultPort {
+		return fmt.Errorf("port %d is taken; every node of a multi-node session must listen on it", opts.DefaultPort)
+	}
 
 	listenAddr := fmt.Sprintf("0.0.0.0:%d", port)
 	log.Info(ctx, "Starting server on "+listenAddr)
@@ -92,16 +107,29 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 		return fmt.Errorf("failed to resolve the workspace home directory: %w", err)
 	}
 
+	acceleratorPoolID, acceleratorPoolRecorded := opts.AcceleratorPoolID, opts.Serverless
+	var jobRunID int64
+	if opts.AcceleratorPoolID != "" {
+		acceleratorPoolID, acceleratorPoolRecorded, jobRunID = reportedAcceleratorPool(ctx, client, opts.JobRunID)
+	}
+
 	// Save metadata including ClusterID (required for Driver Proxy connections in serverless mode)
 	metadata := &workspace.WorkspaceMetadata{
-		Port:                  port,
-		ClusterID:             opts.ClusterID,
-		UsagePolicyID:         opts.UsagePolicyID,
-		KeepDetachedProcesses: opts.KeepDetachedProcesses,
-		BaseEnvironment:       opts.BaseEnvironment,
-		EnvironmentVersion:    opts.EnvironmentVersion,
-		Accelerator:           opts.Accelerator,
-		EnvironmentRecorded:   opts.Serverless,
+		Port:                    port,
+		ClusterID:               opts.ClusterID,
+		UsagePolicyID:           opts.UsagePolicyID,
+		KeepDetachedProcesses:   opts.KeepDetachedProcesses,
+		BaseEnvironment:         opts.BaseEnvironment,
+		EnvironmentVersion:      opts.EnvironmentVersion,
+		Accelerator:             opts.Accelerator,
+		EnvironmentRecorded:     opts.Serverless,
+		AcceleratorPoolID:       acceleratorPoolID,
+		AcceleratorPoolRecorded: acceleratorPoolRecorded,
+		JobRunID:                jobRunID,
+		MaxClients:              opts.MaxClients,
+		ShutdownDelay:           opts.ShutdownDelay,
+		ServerTimeout:           opts.ServerTimeout,
+		LifecycleRecorded:       true,
 	}
 	err = workspace.SaveWorkspaceMetadata(ctx, client, wsHome, opts.Version, opts.SessionID, metadata)
 	if err != nil {
@@ -138,15 +166,17 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 		return createSSHDProcess(ctx, sshdConfigPath)
 	}
 	connections := proxy.NewConnectionsManager(opts.MaxClients, opts.ShutdownDelay)
-	http.Handle("/ssh", proxy.NewProxyServer(ctx, connections, createServerCommand))
+	sshHandler := routeToNode(opts.Nodes, port, connections, proxy.NewProxyServer(ctx, connections, createServerCommand))
+	http.Handle("/ssh", sshHandler)
 	http.HandleFunc("/metadata", serveMetadata)
 	http.HandleFunc("/logs", logBuf.serveHTTP)
-	http.HandleFunc("/capabilities", serveCapabilities)
+	capabilities := capabilitiesHandler(opts.Nodes)
+	http.Handle("/capabilities", capabilities)
 
-	http.Handle("/driver-proxy-http/ssh", proxy.NewProxyServer(ctx, connections, createServerCommand))
+	http.Handle("/driver-proxy-http/ssh", sshHandler)
 	http.HandleFunc("/driver-proxy-http/metadata", serveMetadata)
 	http.HandleFunc("/driver-proxy-http/logs", logBuf.serveHTTP)
-	http.HandleFunc("/driver-proxy-http/capabilities", serveCapabilities)
+	http.Handle("/driver-proxy-http/capabilities", capabilities)
 
 	listenErr := make(chan error, 1)
 	go func() {
@@ -175,6 +205,28 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 		reportDetachedDescendants(ctx, opts, procRoot, os.Getpid())
 		return nil
 	}
+}
+
+// reportedAcceleratorPool returns the pool the run jobRunID reports on its SSH server task, whether
+// it confirms one, and the parsed run ID. A pool that can't be read, or that the run doesn't report,
+// is recorded as unconfirmed, so a connect with a pool does not use this server.
+func reportedAcceleratorPool(ctx context.Context, client *databricks.WorkspaceClient, jobRunID string) (string, bool, int64) {
+	runID, err := strconv.ParseInt(jobRunID, 10, 64)
+	if err != nil {
+		log.Warnf(ctx, "Cannot verify the accelerator pool, invalid job run ID %q: %v", jobRunID, err)
+		return "", false, 0
+	}
+	// The backend may not keep the requested pool, so the pool the run reports is what is recorded.
+	pool, err := workspace.ReadRunAcceleratorPool(ctx, client, runID)
+	if err != nil {
+		log.Warnf(ctx, "Cannot verify the accelerator pool of run %d: %v", runID, err)
+		return "", false, runID
+	}
+	if pool == "" {
+		log.Warnf(ctx, "Run %d does not report the requested accelerator pool", runID)
+		return "", false, runID
+	}
+	return pool, true, runID
 }
 
 // reportDetachedDescendants records what the session leaves behind when the server shuts
@@ -210,14 +262,20 @@ func reportDetachedDescendants(ctx context.Context, opts ServerOptions, root str
 	})
 }
 
-// serveCapabilities tells the client which optional parts of the tunnel protocol this server
+// capabilitiesHandler tells the client which optional parts of the tunnel protocol this server
 // speaks. A server from an older CLI has no such route and returns 404, which the client reads as
 // "none of them" - the negotiation this endpoint exists for.
-func serveCapabilities(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(map[string]int{proxy.ResumeVersionParameter: proxy.ResumeProtocolVersion}); err != nil {
-		http.Error(w, "Failed to write capabilities", http.StatusInternalServerError)
+func capabilitiesHandler(nodes Nodes) http.Handler {
+	capabilities := map[string]int{
+		proxy.ResumeVersionParameter: proxy.ResumeProtocolVersion,
+		NodeCountCapability:          nodes.Count(),
 	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(capabilities); err != nil {
+			http.Error(w, "Failed to write capabilities", http.StatusInternalServerError)
+		}
+	})
 }
 
 func serveMetadata(w http.ResponseWriter, r *http.Request) {

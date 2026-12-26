@@ -1,0 +1,22 @@
+
+>>> [CLI] account metastores get metastore-1
+{
+  "metastore_info": {
+    "created_at": 1600000000000,
+    "delta_sharing_recipient_token_lifetime_in_seconds": 86400,
+    "delta_sharing_scope": "INTERNAL_AND_EXTERNAL",
+    "metastore_id": "metastore-1",
+    "name": "metastore",
+    "owner": "admins",
+    "region": "us-west-2",
+    "storage_root": "s3://bucket/root"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1"
+}

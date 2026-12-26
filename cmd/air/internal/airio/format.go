@@ -25,3 +25,11 @@ func FormatDuration(totalSeconds int64) string {
 	}
 	return strings.Join(parts, " ")
 }
+
+// Plural returns one when n is 1, and many otherwise.
+func Plural(n int64, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}

@@ -7,23 +7,35 @@ $CLI volumes create main default "${VOLUME}" MANAGED > LOG.volume
 # index), so the parts differ and cmp catches a part sent in the wrong place or
 # twice. Bytes 0x80 to 0xbb are not valid UTF-8, so the recorded part bodies
 # print as their size.
-for i in $(seq 0 59); do
-	head -c $((1024 * 1024)) /dev/zero | tr '\0' "$(printf '\\%03o' $((128 + i)))"
-done > big.bin
+python3 - <<'PYTHON' > big.bin
+import sys
+
+for i in range(60):
+    sys.stdout.buffer.write(bytes([128 + i]) * (1024 * 1024))
+PYTHON
 print_requests.py --get > LOG.setup-requests
+
+# Checks that the remote file $1 holds the same bytes as the local file $2. cmp
+# reads a pipe several times slower than a file on macOS, and the shell pipes
+# the CLI's output slowly on Windows, so the download goes to a file first.
+cmp_remote() {
+	$CLI fs cat "$1" > downloaded.bin
+	cmp downloaded.bin "$2"
+	rm downloaded.bin
+}
 
 title "A large file is uploaded in parts"
 trace $CLI fs cp big.bin ${DIR}/big.bin
 trace print_requests.py --get --sort //api/2.0/fs //testserver/presigned-upload --oneline
-$CLI fs cat ${DIR}/big.bin | cmp - big.bin
+cmp_remote ${DIR}/big.bin big.bin
 
 title "A failed upload is aborted, and no file is left"
 # Only complete-upload sends a body to this path, and it fails after every part
 # has landed, so the upload can't move on to another endpoint.
 fault.py --body-contains '"parts"' "POST /api/2.0/fs/files/**" 400 0 1 INVALID_PARAMETER_VALUE
-musterr trace $CLI fs cp big.bin ${DIR}/failed.bin
+trace musterr $CLI fs cp big.bin ${DIR}/failed.bin
 trace print_requests.py //api/2.0/fs/files --oneline
-musterr trace $CLI fs cat ${DIR}/failed.bin
+trace musterr $CLI fs cat ${DIR}/failed.bin
 
 title "A large file onto an existing file is skipped without --overwrite"
 # As on a workspace, complete-upload reports the existing file once every part
@@ -35,7 +47,7 @@ title "Without the endpoints API, the upload uses the default endpoints"
 fault.py "GET /api/2.0/fs/endpoints" 404 0 1 ENDPOINT_NOT_FOUND
 trace $CLI fs cp big.bin ${DIR}/no-endpoints.bin
 trace print_requests.py --get //api/2.0/fs/endpoints //api/2.0/fs/files/Volumes/main/default/${VOLUME}/no-endpoints.bin --sort --oneline
-$CLI fs cat ${DIR}/no-endpoints.bin | cmp - big.bin
+cmp_remote ${DIR}/no-endpoints.bin big.bin
 
 title "A part whose URL has expired is sent again with a new one"
 # The first part URL the workspace mints has expired; the engine mints that
@@ -43,25 +55,25 @@ title "A part whose URL has expired is sent again with a new one"
 MSYS_NO_PATHCONV=1 $CLI api post /__testserver/files/expire-urls --json '{"count": 1}' > /dev/null
 trace $CLI fs cp big.bin ${DIR}/expired.bin
 trace print_requests.py //api/2.0/fs/create-upload-part-urls //testserver/presigned-upload --sort --oneline
-$CLI fs cat ${DIR}/expired.bin | cmp - big.bin
+cmp_remote ${DIR}/expired.bin big.bin
 
 title "A part that storage fails with a retryable status is sent again"
 fault.py --host storage "PUT /testserver/presigned-upload/*/*/2" 503 0 1
 trace $CLI fs cp big.bin ${DIR}/retried.bin
 trace print_requests.py //testserver/presigned-upload --sort --oneline
-$CLI fs cat ${DIR}/retried.bin | cmp - big.bin
+cmp_remote ${DIR}/retried.bin big.bin
 
 title "When the upload can't start on presigned URLs, it is sent in one request"
 # Only initiate-upload POSTs to this path before any bytes are sent.
 fault.py "POST /api/2.0/fs/files/**" 403 0 1 PERMISSION_DENIED
 trace $CLI fs cp big.bin ${DIR}/not-started.bin
 trace print_requests.py //api/2.0/fs/files/Volumes/main/default/${VOLUME}/not-started.bin //testserver/presigned-upload --sort --oneline
-$CLI fs cat ${DIR}/not-started.bin | cmp - big.bin
+cmp_remote ${DIR}/not-started.bin big.bin
 
 title "A large file replaces an existing file with --overwrite"
 trace $CLI fs cp --overwrite big.bin ${DIR}/big.bin
 trace print_requests.py //api/2.0/fs/files --sort --oneline
-$CLI fs cat ${DIR}/big.bin | cmp - big.bin
+cmp_remote ${DIR}/big.bin big.bin
 
 title "A small file is sent in one request"
 trace $CLI fs cp small.txt ${DIR}/small.txt
@@ -73,14 +85,20 @@ trace $CLI fs cat ${DIR}/small.txt
 title "A directory of large and small files is uploaded whole"
 mkdir -p tree/sub
 # Each file is big.bin turned by i MiB, so the three differ and cmp catches a
-# file stored under another's name.
-for i in 1 2 3; do
-	{ tail -c +$((i * 1024 * 1024 + 1)) big.bin; head -c $((i * 1024 * 1024)) big.bin; } > tree/big$i.bin
-done
+# file stored under another's name. Python, because tail and head take seconds
+# per file on macOS.
+python3 - <<'PYTHON'
+from pathlib import Path
+
+data = Path("big.bin").read_bytes()
+for i in (1, 2, 3):
+    n = i * 1024 * 1024
+    Path(f"tree/big{i}.bin").write_bytes(data[n:] + data[:n])
+PYTHON
 for i in $(seq 1 10); do echo "small $i" > tree/sub/small$i.txt; done
 trace $CLI fs cp -r tree ${DIR}/tree | sort_lines.py
 for f in big1.bin big2.bin big3.bin sub/small1.txt sub/small10.txt; do
-  $CLI fs cat ${DIR}/tree/$f | cmp - tree/$f
+  cmp_remote ${DIR}/tree/$f tree/$f
 done
 # Which session gets which file depends on timing, so count the requests.
 echo "complete-upload: $(print_requests.py //api/2.0/fs/files --keep --oneline | grep -c complete-upload)"
@@ -92,4 +110,4 @@ title "When no part reaches storage, the upload is aborted and sent in one reque
 fault.py "PUT /testserver/presigned-upload/**" 403 0 100 PERMISSION_DENIED
 trace $CLI fs cp big.bin ${DIR}/fallback.bin
 trace print_requests.py //api/2.0/fs/files/Volumes/main/default/${VOLUME}/fallback.bin --sort --oneline
-$CLI fs cat ${DIR}/fallback.bin | cmp - big.bin
+cmp_remote ${DIR}/fallback.bin big.bin

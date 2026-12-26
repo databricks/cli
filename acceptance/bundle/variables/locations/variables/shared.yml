@@ -3,3 +3,5 @@ variables:
     default: included-default
   split:
     default: split-default
+  lookup_in_target_file:
+    description: No bundle default, assigned by a lookup in an included target file

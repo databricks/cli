@@ -22,9 +22,6 @@ You can access the app at myapp-123.cloud.databricksapps.com
   "path": "/api/2.0/apps",
   "body": {
     "description": "",
-    "git_source": {
-      "branch": "main"
-    },
     "name": "myapp"
   }
 }
