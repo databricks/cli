@@ -81,8 +81,8 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reads (typed): b.Config.Bundle.{Name,Target}, b.Config.Workspace.CurrentUser, b.Config.Workspace.SyncMode and the deprecated sync mode settings
 		// Updates (typed): b.Config.Workspace.{SyncMode,RootPath,FilePath,ResourcePath,ArtifactPath,StatePath}, b.RootPathIsNameTargetScoped
 		// The rules of bundle/config/rules: the workspace root and the paths below it, with "~" expanded
-		// and the /Workspace prefix. They run before variable interpolation, which they leave to the
-		// references in the paths.
+		// and the /Workspace prefix. They run before variable interpolation: references in the paths
+		// are resolved later.
 		rules.Apply(),
 
 		// Reads (dynamic): * (strings) (searches for strings with workspace path variables prefixed with "/Workspace")

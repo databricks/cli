@@ -99,6 +99,9 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl) (*rule, error) {
 			if r.kind != "" {
 				return nil, r.errorf("more than one kind directive")
 			}
+			if rest != "" {
+				return nil, r.errorf("//spec:let takes no path: the let is named by its function")
+			}
 			r.kind = kind
 		case kindOutput:
 			if r.kind != "" {
@@ -110,6 +113,9 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl) (*rule, error) {
 			param, p, ok := strings.Cut(rest, " ")
 			if !ok {
 				return nil, r.errorf("//spec:arg needs a parameter and a path")
+			}
+			if _, ok := r.args[param]; ok {
+				return nil, r.errorf("two //spec:arg for %s", param)
 			}
 			r.args[param] = strings.TrimSpace(p)
 		default:

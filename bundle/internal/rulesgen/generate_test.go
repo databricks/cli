@@ -47,6 +47,16 @@ func TestGenerateErrors(t *testing.T) {
 			err:  "reads its own field workspace.root_path; use value",
 		},
 		{
+			name: "let with a path",
+			src:  "//spec:let workspace.root_path\nfunc f() string { return \"\" }\n",
+			err:  "//spec:let takes no path",
+		},
+		{
+			name: "two args for one parameter",
+			src:  "//spec:default workspace.file_path\n//spec:arg p bundle.name\n//spec:arg p bundle.target\nfunc f(p string) string { return p }\n",
+			err:  "two //spec:arg for p",
+		},
+		{
 			name: "cycle",
 			src: "//spec:default workspace.file_path\nfunc f(workspaceStatePath string) string { return \"\" }\n\n" +
 				"//spec:default workspace.state_path\nfunc g(workspaceFilePath string) string { return \"\" }\n",
