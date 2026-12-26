@@ -90,6 +90,18 @@ func InterruptedUpdate(v Variant) {
 	runInterruptedSuite(v, configChange{deployFirst: true, v2: StripCanRemoveFields, actions: []string{"update"}})
 }
 
+// InterruptedDelete is interrupted_create for a delete: v1 is the config, v2 has no resources, as
+// in delete_idempotent. After the interruption the plan must still delete the node, unless the
+// delete applied and the state dropped the node: the engine does that before the wait after a
+// delete, so a failed wait leaves nothing to plan.
+//
+// The dependents check checks nothing here: deletes run child-first, so the dependents are gone.
+// The parents an interrupted delete holds back, such as a vector search index's endpoint, are not
+// checked.
+func InterruptedDelete(v Variant) {
+	runInterruptedSuite(v, configChange{deployFirst: true, v2: WriteEmptyConfig, actions: []string{"delete"}})
+}
+
 // configChange is the change the interrupted deploy makes: from v1, the config as RenderConfig
 // wrote it, to v2.
 type configChange struct {
@@ -191,13 +203,17 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 		verifyNoDriftJSON(t, planJSON)
 	} else {
 		plan := decodeInterruptedPlan(t, planJSON)
-		// Only an update has a state to compare: v1's deploy wrote it.
-		stateRecorded := fault.action == "update" && sameNodeState(t, reference, readState(v), got.ids, target)
+		// A create that failed first has no state; for the other changes, v1's deploy wrote one.
+		stateRecorded := fault.action != "create" && sameNodeState(t, reference, readState(v), got.ids, target)
 		// The engine saves the state of an update before its wait (WaitAfterUpdate), so the state
 		// doesn't tell a failed wait from a failed read after it; the error does.
 		waitFailed := strings.Contains(stdout+stderr, "waiting after updating")
 		want := fault.want(stateRecorded, waitFailed)
-		assert.Equalf(t, want, plan.Plan[target].Action, "after the deploy interrupted by %s, the plan must %s %s:\n%s", fault, want, target, planJSON)
+		wantText := want
+		if want == "" {
+			wantText = "leave out"
+		}
+		assert.Equalf(t, want, plan.Plan[target].Action, "after the deploy interrupted by %s, the plan must %s %s:\n%s", fault, wantText, target, planJSON)
 		for _, dependent := range dependents(plan, target) {
 			// A dependent that the change leaves alone is rightly skipped.
 			if referencePlan.Plan[dependent].Action == "skip" {
@@ -301,7 +317,7 @@ func dependents(plan interruptedPlan, target string) []string {
 	return slices.Sorted(maps.Keys(blocked))
 }
 
-// changeStep is a request a node sends during its change (a create, an update), as the
+// changeStep is a request a node sends during its change (a create, an update, a delete), as the
 // reference deploy sent it.
 type changeStep struct {
 	// name is the subtest name, such as jobs-create.
@@ -436,16 +452,20 @@ func (f *resourceFault) String() string {
 	return fmt.Sprintf("a backend error on %s (%s at %s, failed %v)", f.target, f.kind, f.step.name, f.failed)
 }
 
-// want returns the target's action the plan must show after the interrupted deploy: the
-// reference's, unless the deploy got further. A create that applied leaves an update; for an
-// update, see InterruptedUpdate. stateRecorded: the state already holds the target as the
-// reference's end does. waitFailed: the deploy failed in WaitAfterUpdate.
+// want returns the target's action the plan must show after the interrupted deploy, "" for none:
+// the reference's, unless the deploy got further. A create that applied leaves an update; for an
+// update or a delete, see InterruptedUpdate and InterruptedDelete. stateRecorded: the state
+// already holds the target as the reference's end does (for a delete, it no longer has it).
+// waitFailed: the deploy failed in WaitAfterUpdate.
 func (f *resourceFault) want(stateRecorded, waitFailed bool) string {
 	switch {
 	case f.action == "create" && !f.appliedNothing():
 		return "update"
 	case f.action == "update" && !f.appliedNothing() && stateRecorded && !waitFailed:
 		return "skip"
+	case f.action == "delete" && !f.appliedNothing() && stateRecorded:
+		// Deliberate in the engine: see DeploymentBundle.Apply in bundle/direct/bundle_apply.go.
+		return ""
 	default:
 		return f.action
 	}
