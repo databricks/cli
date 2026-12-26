@@ -5,9 +5,6 @@ EnvMatrix.DMS = [""]
 # The suite maps DMS= to an explicit off; these tests cover asking the workspace, so pin empty.
 Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = ""
 
-# See bundle/dms/test.toml.
-Env.DATABRICKS_BUNDLE_DMS_HEARTBEAT_INTERVAL_MS = "3600000"
-
 RecordRequests = true
 
 # Enrollment is stubbed per test, which a real workspace cannot do.
