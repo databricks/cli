@@ -51,6 +51,8 @@ func (m *checkPlanModifiedRemotely) Apply(ctx context.Context, b *bundle.Bundle)
 			diagnostic[0].Detail = "Run 'bundle plan' again before deploying."
 			diagnostic[0].Paths = []*structpath.PathNode{path}
 			diagnostic[0].Locations = b.Config.GetLocationsOf(path)
+			// A plan made without the snapshot, not a configuration that does not validate.
+			diagnostic[0].Err = err
 			diags = diags.Extend(diagnostic)
 			continue
 		}

@@ -5,6 +5,8 @@ fault.py --body-contains REJECTED_BY_TEST "POST /api/2.2/jobs/create" 400 0 100 
 echo "*" > .gitignore
 trace $CLI bundle plan 2>&1
 musterr $CLI bundle deploy -q &> out.deploy.txt  # -q: independent job races the failure
+# foo's 400 decides the code (5); the dependency failures of bar and baz do not count.
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 trace print_requests.py --nostamp --sort //jobs
 
 trace $CLI bundle summary

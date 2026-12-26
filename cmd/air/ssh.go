@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
@@ -239,14 +240,14 @@ A run that stays up ends at its time limit; cancel it sooner with:
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		// Checked here rather than as a cobra flag group, whose message names neither use.
 		if cmd.Flags().Changed("file") == cmd.Flags().Changed("run") {
-			return errors.New("pass either -f FILE to start a session or --run RUN_ID to reconnect to one")
+			return exitcode.AsUsage(errors.New("pass either -f FILE to start a session or --run RUN_ID to reconnect to one"))
 		}
 		// As in ssh connect: the IDE's reconnects run outside any bundle, so auth must not come
 		// from one.
 		cmd.SetContext(root.SkipLoadBundle(cmd.Context()))
 		// Before auth, so a JSON caller gets this answer rather than an auth error.
 		if root.OutputType(cmd) == flags.OutputJSON {
-			return renderError(cmd.Context(), cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("air ssh does not support --output json: the session is an interactive terminal or IDE"))
+			return renderError(cmd.Context(), cmd, "INVALID_ARGS", "PERMANENT", false, exitcode.AsUsage(errors.New("air ssh does not support --output json: the session is an interactive terminal or IDE")))
 		}
 		if err := root.MustWorkspaceClient(cmd, args); err != nil {
 			return renderWorkspaceClientError(cmd.Context(), cmd, err)
@@ -259,22 +260,22 @@ A run that stays up ends at its time limit; cancel it sooner with:
 		cmdio.LogString(ctx, experimentalWarning)
 		// Only the IDE path has prompts for --auto-approve to answer.
 		if autoApprove && ide == "" {
-			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("--auto-approve can only be used with --ide"))
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, exitcode.AsUsage(errors.New("--auto-approve can only be used with --ide")))
 		}
 		// Only the IDE path has settings to check.
 		if skipSettings && ide == "" {
-			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("--skip-settings-check can only be used with --ide"))
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, exitcode.AsUsage(errors.New("--skip-settings-check can only be used with --ide")))
 		}
 		// Before the config check, which reaches the workspace: this one needs no answer from it.
 		if ide != "" && len(args) > 0 {
-			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, sshcmd.ErrArgsWithIDE)
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, exitcode.AsUsage(sshcmd.ErrArgsWithIDE))
 		}
 		if node < 0 {
-			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, fmt.Errorf("--node must not be negative, got %d", node))
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, exitcode.AsUsage(fmt.Errorf("--node must not be negative, got %d", node)))
 		}
 		if cmd.Flags().Changed("run") {
 			if err := checkReconnectFlags(cmd, runID, startupTimeout); err != nil {
-				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
+				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, exitcode.AsUsage(err))
 			}
 			// As for a first session: a Ctrl-C ends the attach, and the run is left up.
 			ctx, stopInterrupt := notifyInterrupt(ctx, syscall.SIGHUP, syscall.SIGTERM)
@@ -297,8 +298,9 @@ A run that stays up ends at its time limit; cancel it sooner with:
 		if err != nil {
 			return err
 		}
+		// Its checks are of flags and of names the config must not set, both input to fix.
 		if err := makeInteractive(cfg, session, build.GetInfo().Version, timeLimit, startupTimeout); err != nil {
-			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, exitcode.AsUsage(err))
 		}
 		if msg := missingTorchWarning(ctx, cfg, newCodeSourceScan(cfg, file)); msg != "" {
 			cmdio.LogString(ctx, msg)

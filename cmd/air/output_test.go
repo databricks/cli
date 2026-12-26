@@ -2,15 +2,22 @@ package aircmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"testing"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -54,6 +61,58 @@ func TestRenderErrorText(t *testing.T) {
 	cmd := withOutput(&cobra.Command{}, flags.OutputText)
 	want := errors.New("run 1 not found")
 	require.Equal(t, want, renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false, want))
+}
+
+func TestRenderErrorKeepsExitStatusOfCause(t *testing.T) {
+	for _, output := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+		ctx := cmdio.MockDiscard(t.Context())
+		cmd := withOutput(&cobra.Command{}, output)
+		err := renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, fs.ErrNotExist)
+		assert.Equal(t, exitcode.FileSystem, root.ExitStatus(err), output)
+	}
+}
+
+func TestRenderAPIErrorRetryableOnlyIfTransient(t *testing.T) {
+	for status, retryable := range map[int]bool{400: false, 403: false, 503: true} {
+		var buf bytes.Buffer
+		ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &buf, &buf, "", ""))
+		cmd := withOutput(&cobra.Command{}, flags.OutputJSON)
+		_ = renderAPIError(ctx, cmd, &apierr.APIError{StatusCode: status, Message: "m"})
+		var got errorEnvelope
+		require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+		assert.Equal(t, retryable, got.Error.Retryable, status)
+	}
+	var buf bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &buf, &buf, "", ""))
+	_ = renderAPIError(ctx, withOutput(&cobra.Command{}, flags.OutputJSON), errors.New("unknown"))
+	var unknown errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &unknown))
+	assert.True(t, unknown.Error.Retryable)
+}
+
+func TestAirAuthFailuresExit4AndArePermanent(t *testing.T) {
+	render := func(f func(context.Context, *cobra.Command) error) (jsonError, error) {
+		var buf bytes.Buffer
+		ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &buf, &buf, "", ""))
+		err := f(ctx, withOutput(&cobra.Command{}, flags.OutputJSON))
+		var got errorEnvelope
+		require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+		return got.Error, err
+	}
+
+	// No credentials: the message names the fix, and the cause sets the exit code.
+	got, err := render(func(ctx context.Context, cmd *cobra.Command) error {
+		return authError(ctx, cmd, config.ErrCannotConfigureDefault)
+	})
+	assert.Equal(t, errNoProfile.Error(), got.Message)
+	assert.Equal(t, exitcode.Auth, root.ExitStatus(err))
+
+	// A missing login is not retryable.
+	got, err = render(func(ctx context.Context, cmd *cobra.Command) error {
+		return renderAPIError(ctx, cmd, fmt.Errorf("token: %w", u2m.ErrMissingRefreshToken))
+	})
+	assert.False(t, got.Retryable)
+	assert.Equal(t, exitcode.Auth, root.ExitStatus(err))
 }
 
 // bundleDiagnosticsCmd returns a command whose context holds two logged bundle

@@ -25,6 +25,11 @@ func TestIsolatedContext(t *testing.T) {
 	assert.Empty(t, logdiag.FlushCollected(ctx))
 }
 
+func TestMarkConfigurationErrorsWithoutState(t *testing.T) {
+	// A command can load a bundle without diagnostics state; it found none and logged nothing.
+	assert.NotPanics(t, func() { logdiag.MarkConfigurationErrors(t.Context()) })
+}
+
 func TestLogDiagRecordsFirstErrorLocation(t *testing.T) {
 	ctx := logdiag.InitContext(t.Context())
 	logdiag.SetCollect(ctx, true)

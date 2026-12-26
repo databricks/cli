@@ -16,9 +16,11 @@ import (
 	"github.com/databricks/cli/bundle/internal/bundletest"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/apps"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -319,4 +321,10 @@ func TestBuildAppDeploymentWithValueFrom(t *testing.T) {
 	require.Equal(t, "COMBINED_VAR", deployment.EnvVars[2].Name)
 	require.Equal(t, "default_value", deployment.EnvVars[2].Value)
 	require.Equal(t, "secrets/override", deployment.EnvVars[2].ValueFrom)
+}
+
+func TestAppRunnerRejectsPositionalArgumentsAsUsage(t *testing.T) {
+	err := (&appRunner{}).ParseArgs([]string{"extra"}, &Options{})
+	assert.EqualError(t, err, "received 1 unexpected positional arguments")
+	assert.Equal(t, exitcode.Usage, exitcode.FromError(err))
 }

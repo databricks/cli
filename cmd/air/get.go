@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
@@ -151,14 +152,29 @@ var errNoProfile = errors.New("no default profile is set: pass --profile (-p) or
 // is transient and reported as INTERNAL_ERROR/TRANSIENT so the caller can retry.
 func authError(ctx context.Context, cmd *cobra.Command, err error) error {
 	if errors.Is(err, config.ErrCannotConfigureDefault) {
-		return renderError(ctx, cmd, "UNAUTHENTICATED", "PERMANENT", false, errNoProfile)
+		return renderError(ctx, cmd, "UNAUTHENTICATED", "PERMANENT", false, exitcode.WithCause(errNoProfile.Error(), err))
 	}
 	if errors.Is(err, apierr.ErrUnauthenticated) || errors.Is(err, apierr.ErrPermissionDenied) {
 		return renderError(ctx, cmd, "UNAUTHENTICATED", "PERMANENT", false,
 			fmt.Errorf("authentication was not successful: %w", err))
 	}
-	return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
-		fmt.Errorf("failed to verify authentication: %w", err))
+	return renderAPIError(ctx, cmd, fmt.Errorf("failed to verify authentication: %w", err))
+}
+
+// runNotFoundError renders a job run that the service does not know; its 404 decides the exit code.
+func runNotFoundError(ctx context.Context, cmd *cobra.Command, runID int64, err error) error {
+	return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
+		exitcode.WithCause(fmt.Sprintf("run %d not found: check the run ID and that it is a job run ID", runID), err))
+}
+
+// renderAPIError renders a failed API call as INTERNAL_ERROR. It is retryable only if its exit code says a retry may
+// pass (transient) or has no class; a request the service rejected, such as a 403 or a 400, is permanent.
+func renderAPIError(ctx context.Context, cmd *cobra.Command, err error) error {
+	switch root.ExitStatus(err) {
+	case exitcode.Transient, exitcode.Failure:
+		return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true, err)
+	}
+	return renderError(ctx, cmd, "INTERNAL_ERROR", "PERMANENT", false, err)
 }
 
 // credentialError tells a bad credential apart from missing access after a call
@@ -215,14 +231,14 @@ may yet be retried.`,
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		if includeConfig && root.OutputType(cmd) == flags.OutputText {
-			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("--include-config requires -o json"))
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, exitcode.AsUsage(errors.New("--include-config requires -o json")))
 		}
 		w := cmdctx.WorkspaceClient(ctx)
 
 		runID, err := strconv.ParseInt(args[0], 10, 64)
 		if err != nil || runID <= 0 {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-				fmt.Errorf("invalid JOB_RUN_ID %q: must be a positive integer", args[0]))
+				exitcode.AsUsage(fmt.Errorf("invalid JOB_RUN_ID %q: must be a positive integer", args[0])))
 		}
 
 		run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
@@ -232,11 +248,9 @@ may yet be retried.`,
 			}
 			// The backend returns this when the run ID is unknown to the user.
 			if errors.Is(err, apierr.ErrResourceDoesNotExist) {
-				return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
-					fmt.Errorf("run %d not found: check the run ID and that it is a job run ID", runID))
+				return runNotFoundError(ctx, cmd, runID, err)
 			}
-			return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
-				fmt.Errorf("failed to get status for run %d: %w", runID, err))
+			return renderAPIError(ctx, cmd, fmt.Errorf("failed to get status for run %d: %w", runID, err))
 		}
 		checked, rawDetails := newPreemptionChecker(w).markPreempted(ctx, run, true)
 
@@ -252,8 +266,7 @@ may yet be retried.`,
 		// Prefer the configured workspace ID; only look it up when it is unset.
 		id, err := auth.ResolveWorkspaceID(ctx, w)
 		if err != nil {
-			return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
-				fmt.Errorf("failed to get workspace id for run %d: %w", runID, err))
+			return renderAPIError(ctx, cmd, fmt.Errorf("failed to get workspace id for run %d: %w", runID, err))
 		}
 		workspaceID, err := strconv.ParseInt(id, 10, 64)
 		if err != nil {

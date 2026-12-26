@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
@@ -45,6 +46,8 @@ func TestAttachOptionsRejects(t *testing.T) {
 		name    string
 		modify  func(*AttachOptions)
 		wantErr string
+		// usage is set for an option that the user passes as a flag, which exits as a usage error.
+		usage bool
 	}{
 		{
 			name:    "no check",
@@ -64,6 +67,13 @@ func TestAttachOptionsRejects(t *testing.T) {
 			name:    "no timeout",
 			modify:  func(a *AttachOptions) { a.Timeout = 0 },
 			wantErr: "positive ExternalServerTimeout",
+			usage:   true,
+		},
+		{
+			name:    "negative node",
+			modify:  func(a *AttachOptions) { a.Node = -1 },
+			wantErr: "--node must not be negative",
+			usage:   true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -71,6 +81,9 @@ func TestAttachOptionsRejects(t *testing.T) {
 			tc.modify(&a)
 			_, err := attachOptions("", a)
 			assert.ErrorContains(t, err, tc.wantErr)
+			if tc.usage {
+				assert.Equal(t, exitcode.Usage, exitcode.FromError(err))
+			}
 		})
 	}
 }

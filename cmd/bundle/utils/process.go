@@ -191,6 +191,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}()
 	}
 
+	// MustConfigureBundle marks the errors of loading the configuration and selecting its target itself.
 	if logdiag.HasError(ctx) {
 		return b, nil, root.ErrAlreadyPrinted
 	}
@@ -205,7 +206,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	configureVariables(cmd, b, variables)
 
 	if b == nil || logdiag.HasError(ctx) {
-		return b, nil, root.ErrAlreadyPrinted
+		return b, nil, configError(ctx)
 	}
 	ctx = cmd.Context()
 
@@ -717,6 +718,14 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	}
 
 	return b, stateDesc, nil
+}
+
+// configError returns ErrAlreadyPrinted for a bundle whose configuration or --var values failed to load. An error from
+// loading them that has no class of its own is a configuration that does not validate; errors with a class (an API
+// call, credentials, a file) keep it. Initialization is not covered: it also calls services and reads files.
+func configError(ctx context.Context) error {
+	logdiag.MarkConfigurationErrors(ctx)
+	return root.ErrAlreadyPrinted
 }
 
 // migrateTerraformToDirect converts the bundle's Terraform state to the direct engine in memory.

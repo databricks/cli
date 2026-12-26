@@ -181,11 +181,11 @@ def main():
 
     # Verify the job, pipeline, and remote state were deleted.
     def assert_destroyed(cwd, root, current):
-        job = run(cwd, "jobs", "get", current["resources.jobs.foo"], expected=1)
+        job = run(cwd, "jobs", "get", current["resources.jobs.foo"], expected=5)
         assert "does not exist" in job.stderr.lower(), job.stderr
-        pipeline = run(cwd, "pipelines", "get", current["resources.pipelines.bar"], expected=1)
+        pipeline = run(cwd, "pipelines", "get", current["resources.pipelines.bar"], expected=5)
         assert "not found" in pipeline.stderr.lower(), pipeline.stderr
-        file = run(cwd, "workspace", "get-status", root + "/state/resources.json", expected=1)
+        file = run(cwd, "workspace", "get-status", root + "/state/resources.json", expected=5)
         assert "doesn't exist" in file.stderr.lower() or "does not exist" in file.stderr.lower(), file.stderr
 
     cwd, root = setup("commands")

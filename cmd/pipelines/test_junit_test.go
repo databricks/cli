@@ -2,11 +2,17 @@ package pipelines
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
+	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -70,9 +76,18 @@ func TestWriteJUnitReport(t *testing.T) {
 func TestTestReportJoinsWriteErrors(t *testing.T) {
 	report := &testReport{path: filepath.Join(t.TempDir(), "missing", "report.xml"), out: io.Discard, suiteName: "orders"}
 	runErr := errors.New("update u1 is FAILED")
-	err := report.finish("u1", newTestRun(), runErr.Error(), runErr)
+	err := report.finish(t.Context(), "u1", newTestRun(), runErr.Error(), runErr)
 	require.ErrorIs(t, err, runErr)
 	assert.ErrorContains(t, err, "failed to write JUnit report")
+}
+
+// The update and the report fail independently, so the command exits with the lower code: a report directory that
+// does not exist is a file system failure, which a retry of the service request does not fix.
+func TestTestReportWriteErrorExitStatus(t *testing.T) {
+	report := &testReport{path: filepath.Join(t.TempDir(), "missing", "report.xml"), out: io.Discard, suiteName: "orders"}
+	runErr := fmt.Errorf("reading update u1: %w", &apierr.APIError{StatusCode: 500, ErrorCode: "INTERNAL_ERROR", Message: "m"})
+	assert.Equal(t, exitcode.FileSystem, exitcode.FromError(report.finish(t.Context(), "u1", newTestRun(), runErr.Error(), runErr)))
+	assert.Equal(t, exitcode.FileSystem, exitcode.FromError(report.failed(t.Context(), runErr)))
 }
 
 func TestJUnitReportProblemEntry(t *testing.T) {
@@ -82,4 +97,31 @@ func TestJUnitReportProblemEntry(t *testing.T) {
 	assert.Equal(t, junitCommandEntryName, cases[0].Name)
 	assert.Equal(t, "RUN INCOMPLETE: the update was canceled.", cases[0].Error.Message)
 	assert.Equal(t, "RUN INCOMPLETE: the update was canceled.\nUpdate: u1", cases[0].Error.Text)
+}
+
+// A run whose failure was already printed, such as failed tests, exits 1 when the report can't be written either:
+// the write error is printed, and the code stays the lower one.
+func TestTestReportWriteErrorAfterPrintedRunError(t *testing.T) {
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	report := &testReport{path: filepath.Join(t.TempDir(), "missing", "report.xml"), out: io.Discard, suiteName: "orders"}
+	err := report.finish(ctx, "u1", newTestRun(), "2 tests failed", root.ErrAlreadyPrinted)
+	assert.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	assert.Equal(t, exitcode.Failure, root.ExitStatus(err))
+	assert.Contains(t, stderr.String(), "Error: failed to write JUnit report")
+}
+
+// A failure printed as a diagnostic, such as a target the bundle does not define, keeps its code: the write error is
+// logged as another diagnostic, and the command exits with the lowest code among them.
+func TestTestReportWriteErrorAfterPrintedDiagnostic(t *testing.T) {
+	ctx := logdiag.InitContext(cmdio.MockDiscard(t.Context()))
+	logdiag.SetCollect(ctx, true)
+	logdiag.LogError(ctx, exitcode.AsUsage(errors.New(`target "missing" is not defined`)))
+	report := &testReport{path: filepath.Join(t.TempDir(), "missing", "report.xml"), out: io.Discard, suiteName: "orders"}
+	err := report.failed(ctx, root.ErrAlreadyPrinted)
+	assert.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	logged := logdiag.GetErrorDiagnostics(ctx)
+	require.Len(t, logged, 2)
+	assert.Equal(t, exitcode.Usage, root.ExitStatus(logged[0].Diagnostic.Err))
+	assert.Equal(t, exitcode.FileSystem, root.ExitStatus(logged[1].Diagnostic.Err))
+	assert.Contains(t, logged[1].Diagnostic.Summary, "failed to write JUnit report")
 }

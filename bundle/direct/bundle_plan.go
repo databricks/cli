@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
@@ -284,7 +285,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 		if failedDependency != nil {
 			// TODO: this should be a warning
-			logdiag.LogError(ctx, fmt.Errorf("%s: dependency failed: %s", errorPrefix, *failedDependency))
+			logdiag.LogError(ctx, exitcode.AsConsequence(fmt.Errorf("%s: dependency failed: %s", errorPrefix, *failedDependency)))
 			return false
 		}
 

@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/libs/cmdgroup"
 	"github.com/databricks/cli/libs/cmdio"
 
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/spf13/cobra"
 )
 
@@ -112,14 +113,14 @@ Example usage:
 		if startTime != "" {
 			startTime, err = parseAndFormatTimestamp(startTime)
 			if err != nil {
-				return fmt.Errorf("invalid start time format: %w", err)
+				return exitcode.AsUsage(fmt.Errorf("invalid start time format: %w", err))
 			}
 		}
 
 		if endTime != "" {
 			endTime, err = parseAndFormatTimestamp(endTime)
 			if err != nil {
-				return fmt.Errorf("invalid end time format: %w", err)
+				return exitcode.AsUsage(fmt.Errorf("invalid end time format: %w", err))
 			}
 		}
 

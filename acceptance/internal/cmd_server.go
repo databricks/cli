@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/cmd"
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/require"
 )
@@ -36,11 +37,8 @@ func StartCmdServer(t *testing.T) *testserver.Server {
 			"stdout": stdout.String(),
 			"stderr": stderr.String(),
 		}
-		exitcode := 0
-		if err != nil {
-			exitcode = 1
-		}
-		result["exitcode"] = exitcode
+		// The status main.go exits with.
+		result["exitcode"] = root.ExitStatus(err)
 		return result
 	})
 	return server

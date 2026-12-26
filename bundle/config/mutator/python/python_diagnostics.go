@@ -2,6 +2,7 @@ package python
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 
@@ -31,6 +32,9 @@ const (
 	pythonError   pythonSeverity = "error"
 	pythonWarning pythonSeverity = "warning"
 )
+
+// errPythonDiagnostic is the cause of a diagnostic that Python code reported.
+var errPythonDiagnostic = errors.New("reported by Python code")
 
 // parsePythonDiagnostics parses diagnostics from the Python mutator.
 //
@@ -73,6 +77,9 @@ func parsePythonDiagnostics(input io.Reader) (diag.Diagnostics, error) {
 			Detail:    parsedLine.Detail,
 			Locations: locations,
 			Paths:     paths,
+			// Python code reports its own failures here, such as a request it made, with a location in that code:
+			// nothing says they are configuration errors, so they exit as a generic failure.
+			Err: errPythonDiagnostic,
 		}
 
 		diags = diags.Append(diag)

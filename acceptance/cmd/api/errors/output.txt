@@ -2,27 +2,27 @@
 === 400 with a standard error body
 Error: Cluster abc does not exist
 
-Exit code: 1
+Exit code: 5
 
 === 403 with a plain-text body
 Error: Forbidden
 
-Exit code: 1
+Exit code: 4
 
 === 404 with a standard error body
 Error: Not found
 
-Exit code: 1
+Exit code: 5
 
 === 409 on a POST
 Error: Branch exists
 
-Exit code: 1
+Exit code: 5
 
 === A GET answered with 500 and an HTML body is retried twice, then fails
 Error: <html><body>Internal Server Error</body></html>
 
-Exit code: 1
+Exit code: 6
 
 >>> print_requests.py --get //test/err500 --del-field headers
 {

@@ -115,7 +115,8 @@ and secret is not supported.`,
 					if outputErr := writeTokenErrorOutput(cmd.OutOrStdout(), err); outputErr != nil {
 						return outputErr
 					}
-					return root.ErrAlreadyPrinted
+					// It exits with the status of the cause, as text mode does.
+					return root.AlreadyPrinted(err)
 				}
 			}
 			return err

@@ -6,6 +6,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/stretchr/testify/assert"
@@ -43,6 +44,7 @@ func TestLookup_NotFound(t *testing.T) {
 	_, err := Lookup(b, "qux")
 	require.Error(t, err)
 	assert.ErrorContains(t, err, `resource with key "qux" not found`)
+	assert.Equal(t, exitcode.Usage, exitcode.FromError(err))
 }
 
 func TestLookup_MultipleFound(t *testing.T) {
@@ -66,6 +68,7 @@ func TestLookup_MultipleFound(t *testing.T) {
 	_, err := Lookup(b, "foo")
 	require.Error(t, err)
 	assert.ErrorContains(t, err, `multiple resources with key "foo" found`)
+	assert.Equal(t, exitcode.Usage, exitcode.FromError(err))
 }
 
 func TestLookup_Nominal(t *testing.T) {

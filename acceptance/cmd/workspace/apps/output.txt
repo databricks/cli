@@ -126,4 +126,4 @@ Global Flags:
       --var strings          set values for variables defined in bundle config. Example: --var="key=value"
 
 
-Exit code: 1
+Exit code: 2

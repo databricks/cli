@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 )
@@ -28,6 +29,7 @@ func TestJobParameterArgs(t *testing.T) {
 		var opts Options
 		err := a.ParseArgs([]string{"--p1=v1", "superfluous"}, &opts)
 		assert.ErrorContains(t, err, "unexpected positional arguments")
+		assert.Equal(t, exitcode.Usage, exitcode.FromError(err))
 	})
 
 	t.Run("ParseArgs", func(t *testing.T) {
@@ -85,6 +87,7 @@ func TestJobTaskNotebookParamArgs(t *testing.T) {
 		var opts Options
 		err := a.ParseArgs([]string{"--p1=v1", "superfluous"}, &opts)
 		assert.ErrorContains(t, err, "unexpected positional arguments")
+		assert.Equal(t, exitcode.Usage, exitcode.FromError(err))
 	})
 
 	t.Run("ParseArgs", func(t *testing.T) {

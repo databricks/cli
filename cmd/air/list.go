@@ -9,6 +9,7 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
@@ -169,7 +170,7 @@ Filters:
 		w := cmdctx.WorkspaceClient(ctx)
 
 		if limit <= 0 {
-			return fmt.Errorf("invalid --limit %d: must be a positive integer", limit)
+			return exitcode.AsUsage(fmt.Errorf("invalid --limit %d: must be a positive integer", limit))
 		}
 
 		f, err := parseListFilters(filters)

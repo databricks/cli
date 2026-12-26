@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -290,4 +291,20 @@ func TestExpandGlobReferencesPreservesLocations(t *testing.T) {
 	deps, err := dyn.GetByPath(b.Config.Value(), dyn.MustPathFromString("resources.pipelines.pipeline.environment.dependencies"))
 	require.NoError(t, err)
 	assert.Equal(t, loc.File, deps.Location().File)
+}
+
+func TestFindMatchesExitStatus(t *testing.T) {
+	b := &bundle.Bundle{SyncRootPath: t.TempDir()}
+
+	_, err := findMatches(t.Context(), b, "whl/*.whl")
+	require.EqualError(t, err, "no files match pattern: whl/*.whl")
+	assert.Equal(t, exitcode.FileSystem, exitcode.FromError(err))
+
+	_, err = findMatches(t.Context(), b, "whl/missing.whl")
+	require.EqualError(t, err, "file doesn't exist whl/missing.whl")
+	assert.Equal(t, exitcode.FileSystem, exitcode.FromError(err))
+
+	_, err = findMatches(t.Context(), b, "whl/[.whl")
+	require.ErrorIs(t, err, filepath.ErrBadPattern)
+	assert.Equal(t, exitcode.Usage, exitcode.FromError(err))
 }

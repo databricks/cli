@@ -4,40 +4,53 @@
 
 title "get (text)"
 trace musterr $CLI air get 123
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "get (json)"
 trace musterr $CLI air get 123 -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "logs (json)"
 trace musterr $CLI air logs 123 -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "cancel (json)"
 trace musterr $CLI air cancel 123 -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "list (json)"
 trace musterr $CLI air list -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "pools list (json)"
 trace musterr $CLI air pools list -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "pools get (json)"
 trace musterr $CLI air pools get pool-1 -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "images push (json)"
 trace musterr $CLI air images push --source alpine:3 --catalog main --schema default -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "recap2026 (json)"
 trace musterr $CLI air recap2026 -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 
 title "serve (json)"
 trace musterr $CLI air serve -f serve.yaml -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "models register (json)"
 trace musterr $CLI air models register -f register.yaml -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "bundle auth configuration error (json)"
 trace musterr withdir missing-profile env DATABRICKS_CONFIG_FILE=profiles.databrickscfg $CLI air get 123 -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "several errors with a location and detail (json)"
 trace musterr withdir non-yaml-include $CLI air get 123 -o json
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/spf13/cobra"
 )
 
@@ -37,7 +38,7 @@ func (nopArgsHandler) ParseArgs(args []string, opts *Options) error {
 		return nil
 	}
 
-	return fmt.Errorf("received %d unexpected positional arguments", len(args))
+	return exitcode.AsUsage(fmt.Errorf("received %d unexpected positional arguments", len(args)))
 }
 
 func (nopArgsHandler) CompleteArgs(args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
@@ -90,7 +91,7 @@ func argsToKeyValueMap(args []string) (map[string]string, []string) {
 func genericParseKeyValueArgs(args []string) (map[string]string, error) {
 	kv, args := argsToKeyValueMap(args)
 	if len(args) > 0 {
-		return nil, fmt.Errorf("received %d unexpected positional arguments", len(args))
+		return nil, exitcode.AsUsage(fmt.Errorf("received %d unexpected positional arguments", len(args)))
 	}
 
 	return kv, nil

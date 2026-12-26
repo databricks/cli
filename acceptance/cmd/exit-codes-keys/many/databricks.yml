@@ -1,0 +1,24 @@
+bundle:
+  name: exit-codes-keys-many
+
+resources:
+  pipelines:
+    etl_a:
+      name: etl_a
+      catalog: main
+      schema: default
+    etl_b:
+      name: etl_b
+      catalog: main
+      schema: default
+  jobs:
+    nightly:
+      name: nightly
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: ./main.py
+
+targets:
+  dev:
+    default: true

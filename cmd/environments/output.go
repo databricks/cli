@@ -37,7 +37,8 @@ func renderResult(ctx context.Context, cmd *cobra.Command, res *libslocalenv.Res
 		// need a non-zero exit, but returning pipelineErr would make the root print
 		// "Error: ..." to stderr. ErrAlreadyPrinted exits non-zero without that.
 		if pipelineErr != nil {
-			return root.ErrAlreadyPrinted
+			// It exits with the status of the cause, as text mode does.
+			return root.AlreadyPrinted(pipelineErr)
 		}
 		return nil
 	}
@@ -70,8 +71,8 @@ func renderResult(ctx context.Context, cmd *cobra.Command, res *libslocalenv.Res
 		cmdio.LogString(ctx, "")
 		cmdio.LogString(ctx, "Re-run with --debug for details, or --output json for a structured report.")
 		// The failing message is already surfaced above; ErrAlreadyPrinted exits
-		// non-zero without root re-printing "Error: ...".
-		return root.ErrAlreadyPrinted
+		// non-zero without root re-printing "Error: ...", with the status of the cause.
+		return root.AlreadyPrinted(pipelineErr)
 	}
 
 	if res.DryRun {

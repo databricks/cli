@@ -17,4 +17,4 @@
 >>> MSYS_NO_PATHCONV=1 [CLI] repos get /Repos/me@databricks.com/test-repo -o json
 Error: failed to look up repo by path: Path (/Repos/me@databricks.com/test-repo) doesn't exist.
 
-Exit code: 1
+Exit code: 5

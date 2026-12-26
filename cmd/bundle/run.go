@@ -23,6 +23,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/execv"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
@@ -49,7 +50,7 @@ func resolveRunArgument(ctx context.Context, b *bundle.Bundle, args []string) (s
 	}
 
 	if len(args) < 1 {
-		return "", nil, errors.New("expected a KEY of the resource to run")
+		return "", nil, exitcode.AsUsage(errors.New("expected a KEY of the resource to run"))
 	}
 
 	return args[0], args[1:], nil
@@ -160,7 +161,7 @@ Example usage:
 				// executeScript replaces the process on success or returns error.
 				if _, ok := b.Config.Scripts[key]; ok {
 					if len(runArgs) > 0 {
-						return fmt.Errorf("additional arguments are not supported for scripts. Got: %v. We recommend using environment variables to pass runtime arguments to a script. For example: FOO=bar databricks bundle run my_script", runArgs)
+						return exitcode.AsUsage(fmt.Errorf("additional arguments are not supported for scripts. Got: %v. We recommend using environment variables to pass runtime arguments to a script. For example: FOO=bar databricks bundle run my_script", runArgs))
 					}
 					return executeScript(b.Config.Scripts[key], cmd, b)
 				}

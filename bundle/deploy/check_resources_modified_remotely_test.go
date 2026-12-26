@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
@@ -38,6 +39,8 @@ func TestCheckResourcesModifiedRemotely(t *testing.T) {
 			wantSeverity diag.Severity
 			wantSummary  string
 			wantDetail   string
+			// wantStatus is the exit status of a failing deploy; it defaults to exitcode.Failure.
+			wantStatus int
 		}{
 			{
 				name:       "unchanged",
@@ -88,6 +91,14 @@ func TestCheckResourcesModifiedRemotely(t *testing.T) {
 				wantSeverity: diag.Error,
 				wantSummary:  "failed to read etag for",
 				wantDetail:   "failure",
+			},
+			{
+				name:         "get failure from the service",
+				baseline:     "v1",
+				getError:     &apierr.APIError{StatusCode: 503, ErrorCode: "TEMPORARILY_UNAVAILABLE", Message: "unavailable"},
+				wantSeverity: diag.Error,
+				wantSummary:  "failed to read etag for",
+				wantStatus:   exitcode.Transient,
 			},
 			{
 				name:         "get failure during plan",
@@ -165,6 +176,14 @@ func TestCheckResourcesModifiedRemotely(t *testing.T) {
 					}
 					assert.Equal(t, testCase.wantSeverity, diagnostics[0].Severity)
 					assert.Equal(t, key, diagnostics[0].Paths[0].String())
+					// The diagnostic points into the configuration, so only its cause keeps it from exiting as a usage
+					// error.
+					wantStatus := testCase.wantStatus
+					if wantStatus == 0 {
+						wantStatus = exitcode.Failure
+					}
+					require.Error(t, diagnostics[0].Err)
+					assert.Equal(t, wantStatus, exitcode.FromError(diagnostics[0].Err))
 				}
 			})
 		}

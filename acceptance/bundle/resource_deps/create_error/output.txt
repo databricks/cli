@@ -7,6 +7,8 @@ create jobs.independent
 
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
 
+Exit code: 5
+
 >>> print_requests.py --nostamp --sort //jobs
 {
   "method": "POST",

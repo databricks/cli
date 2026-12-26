@@ -126,7 +126,11 @@ func renderBundleDiagnosticsError(cmd *cobra.Command, err error) error {
 		return err
 	}
 	ctx := cmd.Context()
-	return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New(bundleDiagnosticsMessage(logdiag.Copy(ctx))))
+	if rerr := renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New(bundleDiagnosticsMessage(logdiag.Copy(ctx)))); !errors.Is(rerr, root.ErrAlreadyPrinted) {
+		return rerr
+	}
+	// The diagnostics decide the exit status, as without -o json; the message built for the envelope has no class.
+	return err
 }
 
 // bundleDiagnosticsMessage is the first error's summary and first location,

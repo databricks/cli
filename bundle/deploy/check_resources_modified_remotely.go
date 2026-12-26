@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -15,6 +16,9 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/apierr"
 )
+
+// errModifiedRemotely is the cause of a diagnostic for a resource modified in the workspace since the last deploy.
+var errModifiedRemotely = errors.New("modified remotely")
 
 type checkResourcesModifiedRemotely struct {
 	isPlan bool
@@ -72,6 +76,8 @@ func (m *checkResourcesModifiedRemotely) Apply(ctx context.Context, b *bundle.Bu
 				diagnostic[0].Detail = err.Error()
 				diagnostic[0].Paths = []*structpath.PathNode{path}
 				diagnostic[0].Locations = b.Config.GetLocationsOf(path)
+				// The request failed; the location doesn't make it a configuration error.
+				diagnostic[0].Err = err
 				diags = diags.Extend(diagnostic)
 				continue
 			}
@@ -105,5 +111,7 @@ func checkEtagConsent(b *bundle.Bundle, path *structpath.PathNode, baseline, eta
 		"The remote modifications will be lost.", kind, kind) + agent.AgentNotice()
 	diagnostic[0].Paths = []*structpath.PathNode{path}
 	diagnostic[0].Locations = b.Config.GetLocationsOf(path)
+	// A remote change the deployment would overwrite, not a configuration that does not validate.
+	diagnostic[0].Err = errModifiedRemotely
 	return diagnostic
 }

@@ -33,7 +33,7 @@ A global-scope uninstall that removes anything also turns off the automatic
 installation of Databricks AI tools on CLI upgrades; 'databricks aitools auto-install enable'
 turns it back on.
 
-The command exits with code 1 when every removal it attempts fails.`,
+The command exits with a non-zero code when every removal it attempts fails.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()

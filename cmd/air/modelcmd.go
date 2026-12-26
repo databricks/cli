@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/retry"
@@ -36,7 +37,8 @@ import (
 // interrupted". The server keeps working, and the error says what to do next.
 var (
 	errInterrupted = errors.New("was interrupted")
-	errTimedOut    = errors.New("timed out")
+	// errTimedOut carries DeadlineExceeded, which exitcode maps to Transient.
+	errTimedOut = exitcode.WithCause("timed out", context.DeadlineExceeded)
 )
 
 // JSON error codes of the model commands' own failures; API errors keep the server's.
@@ -428,6 +430,8 @@ func renderInvalidArgs(cmd *cobra.Command, err error) error {
 	if invalid, ok := errors.AsType[*root.InvalidArgsError](err); ok {
 		err = errors.New(invalid.Message)
 	}
+	// An argument or flag the command rejects, in JSON mode as in text mode.
+	err = exitcode.AsUsage(err)
 	ctx := cmd.Context()
 	ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputJSON, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), "", ""))
 	return renderError(ctx, cmd, codeInvalidArgs, "PERMANENT", false, err)
@@ -501,7 +505,7 @@ func validateNewEndpointName(name string) error {
 	if len(problems) == 0 {
 		return nil
 	}
-	return fmt.Errorf("can't create an endpoint named %q: %s; choose another name with --endpoint-name or endpoint_name", name, strings.Join(problems, "; "))
+	return exitcode.AsUsage(fmt.Errorf("can't create an endpoint named %q: %s; choose another name with --endpoint-name or endpoint_name", name, strings.Join(problems, "; ")))
 }
 
 // validateEndpointNamePath refuses a name with a character its URL path can't carry. The
@@ -511,7 +515,7 @@ func validateEndpointNamePath(name string) error {
 	if endpointNameCharsRe().MatchString(name) {
 		return nil
 	}
-	return fmt.Errorf("the endpoint name %q has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name", name)
+	return exitcode.AsUsage(fmt.Errorf("the endpoint name %q has a character other than a-z, A-Z, 0-9, '-' or '_': set --endpoint-name or endpoint_name to another name", name))
 }
 
 // endpointNameWarnings are the sentences a dry run gives for the create rules a name

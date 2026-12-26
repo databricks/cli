@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/run/output"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
 )
@@ -176,7 +177,7 @@ func (a *appRunner) ParseArgs(args []string, opts *Options) error {
 		return nil
 	}
 
-	return fmt.Errorf("received %d unexpected positional arguments", len(args))
+	return exitcode.AsUsage(fmt.Errorf("received %d unexpected positional arguments", len(args)))
 }
 
 func (a *appRunner) CompleteArgs(args []string, toComplete string) ([]string, cobra.ShellCompDirective) {

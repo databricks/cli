@@ -1,0 +1,126 @@
+
+=== 2: unknown command
+
+>>> musterr [CLI] unknown > "[TEST_TMP_DIR]/LOG.unknown-command" 2>&1
+
+Exit code: 2
+
+=== 2: unknown subcommand
+
+>>> musterr [CLI] secrets unknown > "[TEST_TMP_DIR]/LOG.unknown-subcommand" 2>&1
+
+Exit code: 2
+
+=== 2: unknown flag
+
+>>> musterr [CLI] current-user me --bogus > "[TEST_TMP_DIR]/LOG.unknown-flag" 2>&1
+
+Exit code: 2
+
+=== 2: missing required flag
+
+>>> musterr [CLI] bundle generate job > "[TEST_TMP_DIR]/LOG.missing-required-flag" 2>&1
+
+Exit code: 2
+
+=== 2: a target the bundle does not define, from any bundle command
+
+>>> musterr [CLI] bundle validate -t missing > "[TEST_TMP_DIR]/LOG.validate-missing-target" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] bundle generate job --existing-job-id 1 -t missing > "[TEST_TMP_DIR]/LOG.generate-missing-target" 2>&1
+
+Exit code: 2
+
+=== 2: no bundle where a bundle command needs one
+
+>>> musterr [CLI] bundle debug list-targets > "[TEST_TMP_DIR]/LOG.list-targets-no-bundle" 2>&1
+
+Exit code: 2
+
+=== 2: flags a command rejects in its body
+
+>>> musterr [CLI] aitools install --skills-only --path ./skills > "[TEST_TMP_DIR]/LOG.aitools-flags" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] aitools install --agents bogus > "[TEST_TMP_DIR]/LOG.aitools-unknown-agent" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines test --pipeline-id 1234 --timeout=-1s > "[TEST_TMP_DIR]/LOG.pipelines-test-flags" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines test --pipeline-id 1234 --no-wait --timeout=1m > "[TEST_TMP_DIR]/LOG.pipelines-test-no-wait" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines start-update 1234 --timeout=1m > "[TEST_TMP_DIR]/LOG.pipelines-start-update-timeout" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines start-update 1234 --wait --timeout=-1s > "[TEST_TMP_DIR]/LOG.pipelines-start-update-negative-timeout" 2>&1
+
+Exit code: 2
+
+=== 3: a file the command reads is missing
+
+>>> musterr [CLI] jobs create --json @no-such-file.json
+Error: invalid argument "@no-such-file.json" for "--json" flag: read no-such-file.json: open no-such-file.json: no such file or directory
+
+Usage:
+  databricks jobs create [flags]
+
+Flags:
+  -h, --help[=true|false]   help for create
+      --json JSON           either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+Exit code: 3
+
+=== 4: no cached login for a databricks-cli profile
+
+>>> musterr env DATABRICKS_CONFIG_FILE=/dev/null DATABRICKS_TOKEN= DATABRICKS_AUTH_TYPE=databricks-cli [CLI] current-user me > "[TEST_TMP_DIR]/LOG.no-login-current-user" 2>&1
+
+Exit code: 4
+
+>>> musterr env DATABRICKS_CONFIG_FILE=/dev/null DATABRICKS_TOKEN= DATABRICKS_AUTH_TYPE=databricks-cli [CLI] bundle deploy > "[TEST_TMP_DIR]/LOG.no-login-deploy" 2>&1
+
+Exit code: 4
+
+=== 4: the service rejects the credentials
+
+>>> musterr [CLI] current-user me
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+Exit code: 4
+
+=== 5: the service rejects the request
+
+>>> musterr [CLI] current-user me
+Error: Fault injected by test.
+
+Exit code: 5
+
+=== 6: the service fails
+
+>>> musterr [CLI] current-user me
+Error: Fault injected by test.
+
+Exit code: 6

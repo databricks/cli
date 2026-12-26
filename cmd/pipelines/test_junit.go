@@ -11,6 +11,10 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/atomicfile"
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/exitcode"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 )
 
@@ -135,16 +139,20 @@ type testReport struct {
 }
 
 // finish writes the report of a run that ended with runErr. A write error is joined with runErr,
-// so that neither is lost.
-func (r *testReport) finish(updateID string, run *testRun, problem string, runErr error) error {
+// so that neither is lost, or printed if runErr was (printWriteError).
+func (r *testReport) finish(ctx context.Context, updateID string, run *testRun, problem string, runErr error) error {
 	if r.path == "" {
 		return runErr
 	}
 	if err := writeJUnitReport(r.path, newJUnitReport(r.suiteName, updateID, r.projectFolder, run, problem)); err != nil {
-		if runErr == nil || errors.Is(runErr, root.ErrAlreadyPrinted) {
+		if runErr == nil {
 			return err
 		}
-		return errors.Join(runErr, err)
+		if errors.Is(runErr, root.ErrAlreadyPrinted) {
+			printWriteError(ctx, err)
+			return runErr
+		}
+		return exitcode.Join(runErr, err)
 	}
 	fmt.Fprintf(r.out, "JUnit report: %s\n", filepath.ToSlash(r.path))
 	return runErr
@@ -174,11 +182,25 @@ func (r *testReport) failed(ctx context.Context, err error) error {
 	}}}
 	if writeErr := writeJUnitReport(r.path, report); writeErr != nil {
 		if printed {
-			return writeErr
+			printWriteError(ctx, writeErr)
+			return err
 		}
-		return errors.Join(err, writeErr)
+		return exitcode.Join(err, writeErr)
 	}
 	return err
+}
+
+// printWriteError prints a report write error next to a failure that the command already printed, so that the
+// command exits with the lower of their codes, as for joined failures. With logged error diagnostics it is logged as
+// one of them; otherwise it is only printed, and the printed failure exits 1, the lowest code there is.
+func printWriteError(ctx context.Context, err error) {
+	if logdiag.IsSetup(ctx) && logdiag.HasError(ctx) {
+		logdiag.LogError(ctx, err)
+		return
+	}
+	if renderErr := cmdio.RenderDiagnostics(ctx, diag.FromErr(err)); renderErr != nil {
+		log.Debugf(ctx, "cannot print the report write error: %s", renderErr)
+	}
 }
 
 // writeJUnitReport replaces the file at path with the report.

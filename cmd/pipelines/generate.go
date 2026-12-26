@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/spf13/cobra"
@@ -46,7 +48,7 @@ Use --existing-pipeline-dir to generate pipeline configuration from spark-pipeli
 				return err
 			}
 
-			return errors.New("required flag \"existing-pipeline-dir\" not set")
+			return exitcode.AsUsage(errors.New("required flag \"existing-pipeline-dir\" not set"))
 		}
 
 		return nil
@@ -139,7 +141,7 @@ func validateAndParsePath(folderPath string) (*sdpPathInfo, error) {
 	// Specified folder must be src/<folder_name>
 	parts := strings.Split(normalizedFolderPath, "/")
 	if len(parts) != 2 || parts[0] != "src" {
-		return nil, fmt.Errorf("please make sure the directory is located in side 'src/' (for example 'src/my_pipeline'), got: %s", folderPath)
+		return nil, exitcode.AsUsage(fmt.Errorf("please make sure the directory is located in side 'src/' (for example 'src/my_pipeline'), got: %s", folderPath))
 	}
 
 	pipelineName := parts[1]
@@ -170,11 +172,11 @@ func findSparkPipelineFile(folder string) (string, error) {
 	}
 
 	if len(candidates) == 0 {
-		return "", fmt.Errorf("no spark-pipeline.yml or *.spark-pipeline.yml file found in %s", folder)
+		return "", exitcode.WithCause("no spark-pipeline.yml or *.spark-pipeline.yml file found in "+folder, fs.ErrNotExist)
 	}
 
 	if len(candidates) > 1 {
-		return "", fmt.Errorf("multiple spark-pipeline.yml files found in %s: %v. Please specify the full path to disambiguate", folder, candidates)
+		return "", exitcode.AsUsage(fmt.Errorf("multiple spark-pipeline.yml files found in %s: %v. Please specify the full path to disambiguate", folder, candidates))
 	}
 
 	return filepath.ToSlash(filepath.Join(folder, candidates[0])), nil

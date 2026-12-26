@@ -19,6 +19,8 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/testserver"
 	databricks "github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -78,6 +80,7 @@ func TestResolveTestSelections(t *testing.T) {
 
 	_, err = resolveTestSelections([]string{"::test_x"}, toWorkspacePath)
 	assert.EqualError(t, err, `test selection "::test_x" has no path`)
+	assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
 
 	_, err = resolveTestSelections([]string{"missing::test_x"}, toWorkspacePath)
 	assert.EqualError(t, err, `cannot resolve test selection "missing::test_x": not found`)
@@ -104,6 +107,7 @@ func TestRootPathSelection(t *testing.T) {
 
 	_, err = rootPathSelection("", "tests")
 	assert.ErrorContains(t, err, "the pipeline has no root_path")
+	assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
 }
 
 // Source-linked deployments run the source files, as TranslatePaths maps them.
@@ -128,10 +132,17 @@ func TestBundleTestSelectionPath(t *testing.T) {
 	// A path that does not exist locally is an error, so that a typo fails before compute starts.
 	_, err = bundleTestSelectionPath(syncRoot, syncRoot, filesRoot, "tests/test_a.py")
 	assert.EqualError(t, err, filepath.ToSlash(filepath.Join(syncRoot, "tests", "test_a.py"))+" does not exist; pass a local path or an absolute workspace path")
+	assert.Equal(t, exitcode.FileSystem, root.ExitStatus(err))
 
 	// A path outside the synchronized files is an error. The error shows forward slashes.
 	_, err = bundleTestSelectionPath(syncRoot, syncRoot, filesRoot, filepath.Join("..", "tests"))
 	assert.ErrorContains(t, err, "is not in the files synced from "+filepath.ToSlash(syncRoot))
+	assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
+
+	// An immutable deployment has no synchronized files to resolve a relative path against.
+	_, err = bundleTestSelectionPath(syncRoot, syncRoot, "", "tests")
+	assert.ErrorContains(t, err, "workspace.sync_mode is immutable")
+	assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
 }
 
 func TestNotPipelineKeyError(t *testing.T) {
@@ -140,9 +151,20 @@ func TestNotPipelineKeyError(t *testing.T) {
 	b.Config.Resources.Pipelines = map[string]*resources.Pipeline{"orders": {}, "customers": {}}
 	err := notPipelineKeyError(cmd, b, "tests/test_orders.py", []string{"tests/test_orders.py", "tests/test_x.py::test_a b"})
 	assert.EqualError(t, err, `"tests/test_orders.py" is not a pipeline in this bundle (pipelines: customers, orders). Usage: test customers tests/test_orders.py 'tests/test_x.py::test_a b'`)
+	assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
 
 	err = notPipelineKeyError(cmd, &bundle.Bundle{}, "tests", []string{"tests"})
 	assert.EqualError(t, err, `"tests" is not a pipeline in this bundle, and the bundle has no pipelines`)
+	assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
+}
+
+// Without a KEY, a bundle with more than one pipeline needs a prompt, which a script can't answer.
+func TestMissingPipelineKeyIsUsageError(t *testing.T) {
+	b := &bundle.Bundle{}
+	b.Config.Resources.Pipelines = map[string]*resources.Pipeline{"orders": {}, "customers": {}}
+	_, err := resolvePipelineArgument(cmdio.MockDiscard(t.Context()), b, nil)
+	assert.EqualError(t, err, "expected a KEY of the pipeline")
+	assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
 }
 
 func TestWithDeployHint(t *testing.T) {

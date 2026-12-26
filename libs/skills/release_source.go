@@ -179,7 +179,9 @@ func fetchRelease(ctx context.Context, fileURL string, capped bool) ([]byte, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("%w at %s: %w", errReleaseNotFound, fileURL, fs.ErrNotExist)
+		// The FetchError keeps the 404 for the exit status, as for the other statuses below; its text is
+		// fs.ErrNotExist's.
+		return nil, fmt.Errorf("%w at %s: %w", errReleaseNotFound, fileURL, &FetchError{StatusCode: http.StatusNotFound, Err: fs.ErrNotExist})
 	}
 	if resp.StatusCode != http.StatusOK {
 		stage := FetchStageFile

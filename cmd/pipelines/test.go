@@ -26,6 +26,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdgroup"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
@@ -85,7 +86,7 @@ func validatePytestArgs(args []string) error {
 func testFlagErrorFunc(cmd *cobra.Command, err error) error {
 	if notExist, ok := errors.AsType[*pflag.NotExistError](err); ok {
 		if name := notExist.GetSpecifiedName(); name == "k" || name == "m" {
-			return fmt.Errorf("-%s is a pytest argument: %s", name, pytestArgHint)
+			return exitcode.AsUsage(fmt.Errorf("-%s is a pytest argument: %s", name, pytestArgHint))
 		}
 	}
 	return cmd.Parent().FlagErrorFunc()(cmd, err)
@@ -99,7 +100,7 @@ func resolveTestSelections(selections []string, toWorkspacePath func(string) (st
 	for _, selection := range selections {
 		p, testID, _ := strings.Cut(selection, "::")
 		if p == "" {
-			return nil, fmt.Errorf("test selection %q has no path", selection)
+			return nil, exitcode.AsUsage(fmt.Errorf("test selection %q has no path", selection))
 		}
 		if !strings.HasPrefix(p, "/") {
 			var err error
@@ -124,7 +125,7 @@ func bundleWorkspacePath(cwd, syncRoot, filesRoot, localPath string) (string, er
 	}
 	rel, err := filepath.Rel(syncRoot, localPath)
 	if err != nil || !filepath.IsLocal(rel) {
-		return "", fmt.Errorf("%s is not in the files synced from %s; pass its /Workspace path", filepath.ToSlash(localPath), filepath.ToSlash(syncRoot))
+		return "", exitcode.AsUsage(fmt.Errorf("%s is not in the files synced from %s; pass its /Workspace path", filepath.ToSlash(localPath), filepath.ToSlash(syncRoot)))
 	}
 	return path.Join(filesRoot, filepath.ToSlash(rel)), nil
 }
@@ -166,7 +167,7 @@ func bundleJUnitFolder(ctx context.Context, b *bundle.Bundle) string {
 // under filesRoot. The path must exist locally, so that a typo fails before compute starts.
 func bundleTestSelectionPath(cwd, syncRoot, filesRoot, localPath string) (string, error) {
 	if filesRoot == "" {
-		return "", errors.New("relative test paths need synced local files, but workspace.sync_mode is immutable; pass the /Workspace path")
+		return "", exitcode.AsUsage(errors.New("relative test paths need synced local files, but workspace.sync_mode is immutable; pass the /Workspace path"))
 	}
 	workspacePath, err := bundleWorkspacePath(cwd, syncRoot, filesRoot, localPath)
 	if err != nil {
@@ -176,7 +177,7 @@ func bundleTestSelectionPath(cwd, syncRoot, filesRoot, localPath string) (string
 		localPath = filepath.Join(cwd, localPath)
 	}
 	if _, err := os.Stat(localPath); errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("%s does not exist; pass a local path or an absolute workspace path", filepath.ToSlash(localPath))
+		return "", exitcode.WithCause(filepath.ToSlash(localPath)+" does not exist; pass a local path or an absolute workspace path", err)
 	} else if err != nil {
 		return "", err
 	}
@@ -197,7 +198,7 @@ func hasRelativeSelection(selections []string) bool {
 // so that the service checks the path as the user typed it.
 func rootPathSelection(rootPath, relPath string) (string, error) {
 	if rootPath == "" {
-		return "", errors.New("the pipeline has no root_path; use an absolute workspace path such as /Workspace/Users/someone@example.com/tests")
+		return "", exitcode.AsUsage(errors.New("the pipeline has no root_path; use an absolute workspace path such as /Workspace/Users/someone@example.com/tests"))
 	}
 	return strings.TrimSuffix(rootPath, "/") + "/" + filepath.ToSlash(relPath), nil
 }
@@ -675,7 +676,7 @@ func resolveTestTarget(cmd *cobra.Command, args []string, f testFlags, resume bo
 	if f.pipelineID != "" {
 		id, err := uuid.Parse(f.pipelineID)
 		if err != nil {
-			return testTarget{}, fmt.Errorf("--pipeline-id %q is not a pipeline ID", f.pipelineID)
+			return testTarget{}, exitcode.AsUsage(fmt.Errorf("--pipeline-id %q is not a pipeline ID", f.pipelineID))
 		}
 		return resolveTestTargetByID(cmd, args, id.String(), !f.noWait)
 	}
@@ -688,13 +689,13 @@ func resolveTestTarget(cmd *cobra.Command, args []string, f testFlags, resume bo
 func notPipelineKeyError(cmd *cobra.Command, b *bundle.Bundle, key string, args []string) error {
 	keys := slices.Sorted(maps.Keys(resources.Completions(b, isPipeline)))
 	if len(keys) == 0 {
-		return fmt.Errorf("%q is not a pipeline in this bundle, and the bundle has no pipelines", key)
+		return exitcode.AsUsage(fmt.Errorf("%q is not a pipeline in this bundle, and the bundle has no pipelines", key))
 	}
 	usage := []string{cmd.CommandPath(), shellquote.BashArg(keys[0])}
 	for _, arg := range args {
 		usage = append(usage, shellquote.BashArg(arg))
 	}
-	return fmt.Errorf("%q is not a pipeline in this bundle (pipelines: %s). Usage: %s", key, strings.Join(keys, ", "), strings.Join(usage, " "))
+	return exitcode.AsUsage(fmt.Errorf("%q is not a pipeline in this bundle (pipelines: %s). Usage: %s", key, strings.Join(keys, ", "), strings.Join(usage, " ")))
 }
 
 func testCommand() *cobra.Command {
@@ -724,8 +725,9 @@ example:
 
 The command waits for the results. It exits with code 0 only if at least one
 test was collected and none failed or errored, so a run whose tests were all
-skipped succeeds; otherwise it exits with code 1. --no-wait returns after the
-update starts.
+skipped succeeds. It exits with code 1 when a test failed or none was collected;
+any other failure exits with a non-zero code that says what kind it was.
+--no-wait returns after the update starts.
 
 --timeout and Ctrl+C stop waiting but not the update; pass its ID to --resume
 to read the results later. To stop the update, run 'pipelines stop'.
@@ -776,7 +778,7 @@ cannot be parsed.`,
 			report.suiteName = args[0]
 		}
 		if err := checkTestFlags(cmd, args, f); err != nil {
-			return report.failed(cmd.Context(), err)
+			return report.failed(cmd.Context(), exitcode.AsUsage(err))
 		}
 		resume := cmd.Flags().Changed("resume")
 		target, err := resolveTestTarget(cmd, args, f, resume)
@@ -824,13 +826,14 @@ cannot be parsed.`,
 			if !isTimeout && waitCtx.Err() == nil {
 				// The SDK client already retries transient errors, so the read failed for good.
 				readErr := fmt.Errorf("%w; the update keeps running, to get its results run: %s", err, resumeCmd)
-				return report.finish(updateID, run, readErr.Error(), readErr)
+				return report.finish(ctx, updateID, run, readErr.Error(), readErr)
 			}
 			stopErr := fmt.Errorf("stopped waiting for update %s; the update keeps running, to get its results run: %s", updateID, resumeCmd)
 			if isTimeout {
-				stopErr = fmt.Errorf("stopped waiting for update %s after %s; the update keeps running, to get its results run: %s", updateID, f.timeout, resumeCmd)
+				// A wait that timed out may finish on a longer one, as a request that timed out may pass on retry.
+				stopErr = exitcode.WithCause(fmt.Sprintf("stopped waiting for update %s after %s; the update keeps running, to get its results run: %s", updateID, f.timeout, resumeCmd), context.DeadlineExceeded)
 			}
-			return report.finish(updateID, run, stopErr.Error(), stopErr)
+			return report.finish(ctx, updateID, run, stopErr.Error(), stopErr)
 		}
 		incompleteReason := run.incompleteReason(state)
 		renderTestResult(out, run, incompleteReason, target.shortTestID)
@@ -840,7 +843,7 @@ cannot be parsed.`,
 		}
 		runErr := testRunError(updateID, state, run, incompleteReason)
 		// The report line comes before the summary, so that the summary stays the last line.
-		err = report.finish(updateID, run, testRunProblem(run, incompleteReason, runErr), runErr)
+		err = report.finish(ctx, updateID, run, testRunProblem(run, incompleteReason, runErr), runErr)
 		renderTestSummaryLine(out, run, incompleteReason)
 		return err
 	}

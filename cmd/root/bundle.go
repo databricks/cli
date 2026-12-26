@@ -168,6 +168,8 @@ func configureBundle(cmd *cobra.Command, b *bundle.Bundle) {
 	}
 
 	if logdiag.HasError(ctx) {
+		// An error with no class of its own from selecting the target is a configuration error.
+		logdiag.MarkConfigurationErrors(ctx)
 		return
 	}
 
@@ -183,6 +185,9 @@ func configureBundle(cmd *cobra.Command, b *bundle.Bundle) {
 	if err != nil {
 		names, isMulti := databrickscfg.AsMultipleProfiles(err)
 		if !isMulti {
+			// Not marked as a configuration error: the same auth configuration errors (a profile that does not exist)
+			// come from every command's pre-run hook, where they keep the class of their error, so a bundle command
+			// exits with the same code.
 			logdiag.LogError(ctx, err)
 			return
 		}

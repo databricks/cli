@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -656,4 +657,42 @@ func TestListAirRunsMarksTheRowsOfAMultiTaskRun(t *testing.T) {
 	require.Len(t, rows, 1)
 	assert.True(t, rows[0].ShowTask)
 	assert.Equal(t, "1 b", rows[0].runIDLabel())
+}
+
+// A bad --limit or --filter is a usage error in text and JSON mode alike.
+func TestListArgumentErrorsAreUsageErrors(t *testing.T) {
+	tests := []struct {
+		name, flag, value string
+	}{
+		{name: "limit", flag: "limit", value: "0"},
+		{name: "filter without equals sign", flag: "filter", value: "novalue"},
+		{name: "unsupported key", flag: "filter", value: "bogus=1"},
+		{name: "empty value", flag: "filter", value: "user="},
+		{name: "invalid glob", flag: "filter", value: "experiment=["},
+		{name: "non-positive count", flag: "filter", value: "num_accelerators=0"},
+	}
+	for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+		for _, tt := range tests {
+			t.Run(tt.name+" "+string(out), func(t *testing.T) {
+				m := mocks.NewMockWorkspaceClient(t)
+				var buf bytes.Buffer
+				ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), out, nil, &buf, &buf, "", ""))
+				cmd := withOutput(newListCommand(), out)
+				cmd.SetContext(cmdctx.SetWorkspaceClient(ctx, m.WorkspaceClient))
+				require.NoError(t, cmd.Flags().Set(tt.flag, tt.value))
+
+				err := cmd.RunE(cmd, nil)
+				require.Error(t, err)
+				assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
+			})
+		}
+	}
+}
+
+// An accelerator type the workspace doesn't offer is a usage error, as the flag's value is wrong.
+func TestValidateAcceleratorFilterIsUsageError(t *testing.T) {
+	options := []computeOption{{HardwareAccelerator: "GPU_8xH100"}}
+	err := validateAcceleratorFilter("GPU_1xV100", options)
+	require.Error(t, err)
+	assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
 }

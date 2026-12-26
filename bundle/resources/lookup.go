@@ -7,6 +7,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/libs/exitcode"
 )
 
 // Reference is a reference to a resource.
@@ -85,7 +86,7 @@ func Lookup(b *bundle.Bundle, key string, filters ...Filter) (Reference, error) 
 	if !ok {
 		refs, ok = keyWithTypeRefs[key]
 		if !ok {
-			return Reference{}, fmt.Errorf("resource with key %q not found", key)
+			return Reference{}, exitcode.AsUsage(fmt.Errorf("resource with key %q not found", key))
 		}
 	}
 
@@ -93,7 +94,7 @@ func Lookup(b *bundle.Bundle, key string, filters ...Filter) (Reference, error) 
 	case len(refs) == 1:
 		return refs[0], nil
 	case len(refs) > 1:
-		return Reference{}, fmt.Errorf("multiple resources with key %q found", key)
+		return Reference{}, exitcode.AsUsage(fmt.Errorf("multiple resources with key %q found", key))
 	default:
 		panic("unreachable")
 	}

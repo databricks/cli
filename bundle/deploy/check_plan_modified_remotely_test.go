@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -159,6 +160,10 @@ func TestCheckPlanModifiedRemotely(t *testing.T) {
 				assert.Empty(t, diags)
 			} else if assert.Len(t, diags, 1) {
 				assert.Contains(t, diags[0].Summary, tc.wantError)
+				// A missing or changed etag is not a configuration that does not validate, though the diagnostic
+				// points into it.
+				require.Error(t, diags[0].Err)
+				assert.Equal(t, exitcode.Failure, exitcode.FromError(diags[0].Err))
 			}
 		})
 	}

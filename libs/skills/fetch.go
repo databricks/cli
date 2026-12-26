@@ -44,6 +44,16 @@ type FetchError struct {
 func (e *FetchError) Error() string { return e.Err.Error() }
 func (e *FetchError) Unwrap() error { return e.Err }
 
+// HTTPStatusCode returns the status of the response, or 0 when the fetch failed before one; libs/exitcode
+// classifies the failure by it. A rate limit reports 429 whichever status the server answered with, since a
+// GitHub rate limit can come as a 403.
+func (e *FetchError) HTTPStatusCode() int {
+	if e.RateLimited {
+		return http.StatusTooManyRequests
+	}
+	return e.StatusCode
+}
+
 // NewHTTPFetchError builds the FetchError for a response with a non-OK status.
 func NewHTTPFetchError(stage string, resp *http.Response, err error) *FetchError {
 	return &FetchError{Stage: stage, StatusCode: resp.StatusCode, RateLimited: isRateLimited(resp), Err: err}

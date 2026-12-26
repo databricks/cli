@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/spf13/cobra"
@@ -522,4 +523,14 @@ func TestRunDryRunRequiresFile(t *testing.T) {
 	cmd.SetContext(cmdio.MockDiscard(t.Context()))
 	cmd.SetArgs([]string{"--dry-run"})
 	assert.ErrorContains(t, cmd.Execute(), `required flag(s) "file" not set`)
+}
+
+// An --idempotency-key over 64 characters is a usage error, in text and JSON mode alike.
+func TestRunIdempotencyKeyTooLongIsUsageError(t *testing.T) {
+	srv := dryRunServer(t, validateConfigResponse{}, nil)
+	for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+		result := runDryRunCmd(t, dryRunValidationTimeout, out, srv.URL, minimalConfig, "--dry-run", "--idempotency-key", strings.Repeat("x", 65))
+		require.Error(t, result.err, out)
+		assert.Equal(t, exitcode.Usage, root.ExitStatus(result.err), out)
+	}
 }

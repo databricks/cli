@@ -80,4 +80,4 @@ Error: Volume 'main.myschema.myvolume' does not exist.
 >>> [CLI] volumes read main.myschema.mynewvolume
 Error: Volume 'main.myschema.mynewvolume' does not exist.
 
-Exit code: 1
+Exit code: 5

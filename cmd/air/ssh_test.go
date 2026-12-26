@@ -18,7 +18,9 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/mcpconfig"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -1931,4 +1933,48 @@ func TestReconnectTargetReadsWhetherTheRunHasATimeLimit(t *testing.T) {
 	_, _, timeLimitSet, err = reconnectTarget(t.Context(), w, 42)
 	require.NoError(t, err)
 	assert.True(t, timeLimitSet)
+}
+
+func TestSSHRequiresFileOrRunIsUsageError(t *testing.T) {
+	cmd := withOutput(newSSHCommand(SSHTunnel{}), flags.OutputText)
+	cmd.SetContext(cmdio.MockDiscard(t.Context()))
+	err := cmd.PreRunE(cmd, nil)
+	require.EqualError(t, err, "pass either -f FILE to start a session or --run RUN_ID to reconnect to one")
+	assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
+}
+
+func TestSSHFlagChecksAreUsageErrors(t *testing.T) {
+	for _, flagValues := range [][]string{
+		{"--auto-approve"},
+		{"--skip-settings-check"},
+		{"--node", "-1"},
+		// Checked after the config loads, so the file must exist.
+		{"--startup-timeout", "0s"},
+		{"--time-limit", "-1h"},
+	} {
+		cmd := withOutput(newSSHCommand(SSHTunnel{}), flags.OutputText)
+		cmd.SetContext(cmdio.MockDiscard(t.Context()))
+		file := writeConfigFile(t, "ssh.yaml", sshUsageTestConfig)
+		require.NoError(t, cmd.ParseFlags(append([]string{"-f", file}, flagValues...)))
+		err := cmd.RunE(cmd, nil)
+		require.Error(t, err, flagValues)
+		assert.Equal(t, exitcode.Usage, root.ExitStatus(err), "%v: %v", flagValues, err)
+	}
+}
+
+const sshUsageTestConfig = "experiment_name: my-run\ncompute:\n  accelerator_type: GPU_1xH100\n  num_accelerators: 1\n"
+
+// A config that sets a name air ssh reserves is input to fix too, rejected with the flag checks.
+func TestSSHReservedConfigNamesAreUsageErrors(t *testing.T) {
+	for _, extra := range []string{
+		"env_variables:\n  DATABRICKS_AIR_SSH_SESSION_ID: x\n",
+		"secrets:\n  DATABRICKS_AIR_SSH_CLI_VERSION: s/k\n",
+	} {
+		cmd := withOutput(newSSHCommand(SSHTunnel{}), flags.OutputText)
+		cmd.SetContext(cmdio.MockDiscard(t.Context()))
+		require.NoError(t, cmd.ParseFlags([]string{"-f", writeConfigFile(t, "ssh.yaml", sshUsageTestConfig+extra)}))
+		err := cmd.RunE(cmd, nil)
+		require.ErrorContains(t, err, "air ssh sets it")
+		assert.Equal(t, exitcode.Usage, root.ExitStatus(err), err)
+	}
 }

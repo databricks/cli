@@ -1,0 +1,78 @@
+# Each failure exits with the code of its class (docs/output.md, "Exit codes").
+# The commands' output goes to LOG files, which the test log shows; the code is what this checks.
+logs="$PWD"
+code() {
+    printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+}
+
+title "2: unknown command"
+trace musterr $CLI unknown > "$logs/LOG.unknown-command" 2>&1
+code
+
+title "2: unknown subcommand"
+trace musterr $CLI secrets unknown > "$logs/LOG.unknown-subcommand" 2>&1
+code
+
+title "2: unknown flag"
+trace musterr $CLI current-user me --bogus > "$logs/LOG.unknown-flag" 2>&1
+code
+
+title "2: missing required flag"
+trace musterr $CLI bundle generate job > "$logs/LOG.missing-required-flag" 2>&1
+code
+
+title "2: a target the bundle does not define, from any bundle command"
+cd bundle
+trace musterr $CLI bundle validate -t missing > "$logs/LOG.validate-missing-target" 2>&1
+code
+trace musterr $CLI bundle generate job --existing-job-id 1 -t missing > "$logs/LOG.generate-missing-target" 2>&1
+code
+cd ..
+
+title "2: no bundle where a bundle command needs one"
+trace musterr $CLI bundle debug list-targets > "$logs/LOG.list-targets-no-bundle" 2>&1
+code
+
+title "2: flags a command rejects in its body"
+trace musterr $CLI aitools install --skills-only --path ./skills > "$logs/LOG.aitools-flags" 2>&1
+code
+trace musterr $CLI aitools install --agents bogus > "$logs/LOG.aitools-unknown-agent" 2>&1
+code
+trace musterr $CLI pipelines test --pipeline-id 1234 --timeout=-1s > "$logs/LOG.pipelines-test-flags" 2>&1
+code
+trace musterr $CLI pipelines test --pipeline-id 1234 --no-wait --timeout=1m > "$logs/LOG.pipelines-test-no-wait" 2>&1
+code
+trace musterr $CLI pipelines start-update 1234 --timeout=1m > "$logs/LOG.pipelines-start-update-timeout" 2>&1
+code
+trace musterr $CLI pipelines start-update 1234 --wait --timeout=-1s > "$logs/LOG.pipelines-start-update-negative-timeout" 2>&1
+code
+
+title "3: a file the command reads is missing"
+trace musterr $CLI jobs create --json @no-such-file.json
+code
+
+title "4: no cached login for a databricks-cli profile"
+(
+    sethome home
+    trace musterr env DATABRICKS_CONFIG_FILE=/dev/null DATABRICKS_TOKEN= DATABRICKS_AUTH_TYPE=databricks-cli $CLI current-user me > "$logs/LOG.no-login-current-user" 2>&1
+    code
+    cd bundle
+    trace musterr env DATABRICKS_CONFIG_FILE=/dev/null DATABRICKS_TOKEN= DATABRICKS_AUTH_TYPE=databricks-cli $CLI bundle deploy > "$logs/LOG.no-login-deploy" 2>&1
+    code
+)
+rm -rf home
+
+title "4: the service rejects the credentials"
+fault.py "GET /api/2.0/preview/scim/v2/Me" 403 0 1
+trace musterr $CLI current-user me
+code
+
+title "5: the service rejects the request"
+fault.py "GET /api/2.0/preview/scim/v2/Me" 404 0 1
+trace musterr $CLI current-user me
+code
+
+title "6: the service fails"
+fault.py "GET /api/2.0/preview/scim/v2/Me" 500 0 3
+trace musterr $CLI current-user me
+code

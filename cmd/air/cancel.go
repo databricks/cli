@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -78,7 +79,7 @@ their IDs.`,
 		if err == nil || errors.Is(err, root.ErrAlreadyPrinted) {
 			return renderBundleDiagnosticsError(cmd, err)
 		}
-		return renderError(cmd.Context(), cmd, "INTERNAL_ERROR", "TRANSIENT", true, err)
+		return renderAPIError(cmd.Context(), cmd, err)
 	}
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -94,7 +95,7 @@ their IDs.`,
 
 			me, err := w.CurrentUser.Me(ctx, iam.MeRequest{})
 			if err != nil {
-				return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
+				return renderAPIError(ctx, cmd,
 					fmt.Errorf("failed to resolve current user: %w", err))
 			}
 			host := strings.TrimRight(w.Config.Host, "/")
@@ -108,7 +109,7 @@ their IDs.`,
 			fetcher := newRunFetcher(ctx, w, listQuery{activeOnly: true, userFilter: me.UserName})
 			runs, err := fetcher.nextRuns(maxListScan)
 			if err != nil {
-				return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
+				return renderAPIError(ctx, cmd,
 					fmt.Errorf("failed to list active runs: %w", err))
 			}
 
@@ -149,10 +150,12 @@ their IDs.`,
 			}
 		}
 
+		var failures []error
 		for _, rid := range runIDs {
 			// --all only lists AIR runs, so they don't need re-checking.
 			err := cancelRun(ctx, w, rid, all)
 			if err != nil {
+				failures = append(failures, err)
 				data.Failed = append(data.Failed, cancelFailure{RunID: rid, Error: err.Error()})
 				if !jsonOut {
 					if runNotFound(err) {
@@ -173,16 +176,16 @@ their IDs.`,
 			if err := renderEnvelope(ctx, data); err != nil {
 				return err
 			}
-			// Print the envelope, but still exit non-zero on any failure.
+			// Print the envelope, but still exit with the status of the failures.
 			if len(data.Failed) > 0 {
-				return root.ErrAlreadyPrinted
+				return root.AlreadyPrinted(exitcode.Join(failures...))
 			}
 			return nil
 		}
 
 		if len(data.Failed) > 0 {
 			cmdio.LogString(ctx, fmt.Sprintf("%d run(s) failed to cancel.", len(data.Failed)))
-			return root.ErrAlreadyPrinted
+			return root.AlreadyPrinted(exitcode.Join(failures...))
 		}
 		if all || len(data.Canceled) > 1 {
 			cmdio.LogString(ctx, fmt.Sprintf("Successfully requested cancellation for %d run(s).", len(data.Canceled)))
@@ -214,7 +217,7 @@ func runNotFound(err error) bool {
 func cancelRun(ctx context.Context, w *databricks.WorkspaceClient, rid string, skipAirCheck bool) error {
 	runID, err := strconv.ParseInt(rid, 10, 64)
 	if err != nil || runID <= 0 {
-		return fmt.Errorf("invalid run ID %q: must be a positive integer", rid)
+		return exitcode.AsUsage(fmt.Errorf("invalid run ID %q: must be a positive integer", rid))
 	}
 	if !skipAirCheck {
 		run, err := fetchJobRun(ctx, w, runID)

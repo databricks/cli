@@ -187,8 +187,9 @@ func NewMcpServeCmd() *cobra.Command {
 		Short:  "Serve one Databricks managed MCP server over stdio",
 		Hidden: true,
 		Args:   cobra.NoArgs,
-		// Stdout carries the MCP protocol, so root keeps logs and the stale-version warning off it.
-		Annotations: map[string]string{root.StdoutCarriesProtocol: "true"},
+		// Stdout carries the MCP protocol, so root keeps logs and the stale-version warning off it. Agents tell a
+		// failed binding or sign-in by serveBindStatus, so every other failure exits 1.
+		Annotations: map[string]string{root.StdoutCarriesProtocol: "true", root.OwnExitStatus: "true"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runMcpServe(cmd, f)
 		},

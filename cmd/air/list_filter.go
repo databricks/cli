@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -36,21 +37,21 @@ func parseListFilters(raw []string) (listFilters, error) {
 	for _, item := range raw {
 		key, value, ok := strings.Cut(item, "=")
 		if !ok || key == "" {
-			return listFilters{}, fmt.Errorf("invalid --filter %q: expected KEY=VALUE", item)
+			return listFilters{}, exitcode.AsUsage(fmt.Errorf("invalid --filter %q: expected KEY=VALUE", item))
 		}
 		if key != "experiment_name" && !slices.Contains(supportedFilterKeys, key) {
-			return listFilters{}, fmt.Errorf("unsupported --filter key %q: supported keys are %s", key, strings.Join(supportedFilterKeys, ", "))
+			return listFilters{}, exitcode.AsUsage(fmt.Errorf("unsupported --filter key %q: supported keys are %s", key, strings.Join(supportedFilterKeys, ", ")))
 		}
 		value = strings.TrimSpace(value)
 		if value == "" {
-			return listFilters{}, fmt.Errorf("invalid --filter %s=%q: value cannot be empty", key, value)
+			return listFilters{}, exitcode.AsUsage(fmt.Errorf("invalid --filter %s=%q: value cannot be empty", key, value))
 		}
 		switch key {
 		case "user":
 			f.User = value
 		case "experiment", "experiment_name":
 			if _, err := path.Match(value, ""); err != nil {
-				return listFilters{}, fmt.Errorf("invalid --filter %s=%q: invalid glob pattern: %w", key, value, err)
+				return listFilters{}, exitcode.AsUsage(fmt.Errorf("invalid --filter %s=%q: invalid glob pattern: %w", key, value, err))
 			}
 			f.Experiment = value
 		case "accelerator_type":
@@ -58,7 +59,7 @@ func parseListFilters(raw []string) (listFilters, error) {
 		case "num_accelerators":
 			n, err := strconv.Atoi(value)
 			if err != nil || n <= 0 {
-				return listFilters{}, fmt.Errorf("invalid --filter num_accelerators=%q: must be a positive integer", value)
+				return listFilters{}, exitcode.AsUsage(fmt.Errorf("invalid --filter num_accelerators=%q: must be a positive integer", value))
 			}
 			f.NumAccelerators = &n
 		}
@@ -94,9 +95,9 @@ func validateAcceleratorFilter(value string, options []computeOption) error {
 		}
 	}
 	if fullType := suggestedAcceleratorType(value, options); fullType != "" {
-		return fmt.Errorf("invalid --filter accelerator_type=%q: use %q", value, fullType)
+		return exitcode.AsUsage(fmt.Errorf("invalid --filter accelerator_type=%q: use %q", value, fullType))
 	}
-	return fmt.Errorf("invalid --filter accelerator_type=%q: %s", value, validAcceleratorFilterHint(options))
+	return exitcode.AsUsage(fmt.Errorf("invalid --filter accelerator_type=%q: %s", value, validAcceleratorFilterHint(options)))
 }
 
 // acceleratorFamily extracts the hardware family from a canonical type without

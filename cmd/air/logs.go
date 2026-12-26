@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -69,48 +70,48 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 		// --review is not yet implemented; reject rather than silently ignore.
 		if review {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-				errors.New("--review is not implemented yet"))
+				exitcode.AsUsage(errors.New("--review is not implemented yet")))
 		}
 
 		// A download always writes the full log, so a tail or time window would be
 		// silently dropped.
 		if downloadTo != "" && (cmd.Flags().Changed("tail") || minutes > 0) {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-				errors.New("--download-to writes complete logs, so it cannot be combined with --tail or --minutes"))
+				exitcode.AsUsage(errors.New("--download-to writes complete logs, so it cannot be combined with --tail or --minutes")))
 		}
 
 		if downloadTo != "" && follow {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-				errors.New("--download-to writes the logs available now, so it cannot be combined with --follow"))
+				exitcode.AsUsage(errors.New("--download-to writes the logs available now, so it cannot be combined with --follow")))
 		}
 
 		// --tail (line tail) and --minutes (time window) answer the same question
 		// two ways, so reject both together rather than silently honoring one.
 		if tail > 0 && minutes > 0 {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-				errors.New("cannot combine --tail with --minutes: --tail selects by line count, --minutes by time window"))
+				exitcode.AsUsage(errors.New("cannot combine --tail with --minutes: --tail selects by line count, --minutes by time window")))
 		}
 		if cmd.Flags().Changed("tail") && tail <= 0 {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-				fmt.Errorf("invalid --tail %d: must be positive", tail))
+				exitcode.AsUsage(fmt.Errorf("invalid --tail %d: must be positive", tail)))
 		}
 		if minutes < 0 {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-				fmt.Errorf("invalid --minutes %d: must be positive", minutes))
+				exitcode.AsUsage(fmt.Errorf("invalid --minutes %d: must be positive", minutes)))
 		}
 		if node < 0 {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-				fmt.Errorf("invalid --node %d: must not be negative", node))
+				exitcode.AsUsage(fmt.Errorf("invalid --node %d: must not be negative", node)))
 		}
 		if retry < -1 {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-				fmt.Errorf("invalid --retry %d: must be -1 or greater", retry))
+				exitcode.AsUsage(fmt.Errorf("invalid --retry %d: must be -1 or greater", retry)))
 		}
 
 		runID, err := strconv.ParseInt(args[0], 10, 64)
 		if err != nil || runID <= 0 {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-				fmt.Errorf("invalid JOB_RUN_ID %q: must be a positive integer", args[0]))
+				exitcode.AsUsage(fmt.Errorf("invalid JOB_RUN_ID %q: must be a positive integer", args[0])))
 		}
 
 		// -1 signals "unset" (use the default cap).
@@ -164,10 +165,9 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 			return authError(ctx, cmd, credErr)
 		}
 		if errors.Is(err, apierr.ErrResourceDoesNotExist) {
-			return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
-				fmt.Errorf("run %d not found: check the run ID and that it is a job run ID", req.runID))
+			return runNotFoundError(ctx, cmd, req.runID, err)
 		}
-		return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
+		return renderAPIError(ctx, cmd,
 			fmt.Errorf("failed to get status for run %d: %w", req.runID, err))
 	}
 	status := projectRunStatus(run)
@@ -194,7 +194,7 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 	if req.downloadTo != "" {
 		success, err := downloadLogs(ctx, w, cmd.OutOrStdout(), req, status, run)
 		if err != nil {
-			return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
+			return renderAPIError(ctx, cmd,
 				fmt.Errorf("failed to download logs for run %d: %w", req.runID, err))
 		}
 		if !success {
@@ -231,10 +231,9 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 	success, err := fetchLogs(ctx, w, out, req, status)
 	if err != nil {
 		if errors.Is(err, apierr.ErrResourceDoesNotExist) {
-			return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false,
-				fmt.Errorf("run %d not found: check the run ID and that it is a job run ID", req.runID))
+			return runNotFoundError(ctx, cmd, req.runID, err)
 		}
-		return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
+		return renderAPIError(ctx, cmd,
 			fmt.Errorf("failed to fetch logs for run %d: %w", req.runID, err))
 	}
 

@@ -25,6 +25,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/ssh/internal/openssh"
 	"github.com/databricks/cli/libs/ssh/internal/vscode"
 	sshWorkspace "github.com/databricks/cli/libs/ssh/internal/workspace"
@@ -570,6 +571,62 @@ func TestWaitForJobToStartReportsStartTimeout(t *testing.T) {
 	_, timedOut := errors.AsType[*retries.ErrTimedOut](err)
 	assert.True(t, timedOut)
 	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureTaskStartTimeout)
+}
+
+// A wait stopped with Ctrl+C reports the cancellation, which the SDK waiter would report as a timeout: the command
+// exits 1, not with the code of a failure that a retry may fix.
+func TestWaitForJobToStartReportsCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockJobsAPI().EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 1}).RunAndReturn(func(context.Context, jobs.GetRunRequest) (*jobs.Run, error) {
+		cancel()
+		return &jobs.Run{
+			RunId: 1,
+			Tasks: []jobs.RunTask{{TaskKey: sshServerTaskKey, Status: &jobs.RunStatus{State: jobs.RunLifecycleStateV2StatePending}}},
+		}, nil
+	})
+
+	err := waitForJobToStart(ctx, m.WorkspaceClient, 1, ClientOptions{TaskStartupTimeout: time.Minute})
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, exitcode.Failure, exitcode.FromError(err))
+}
+
+// Ctrl+C while fetching the output of a failed run keeps the failure and its log link: only an SDK waiter's timeout
+// becomes the cancellation.
+func TestWaitForJobToStartKeepsFailureOnCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
+	m := mocks.NewMockWorkspaceClient(t)
+	api := m.GetMockJobsAPI()
+	api.EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 1}).Return(
+		terminatedRun(1, 99, "Could not reach driver of cluster 0605-x.", "https://example.test/run/1"), nil)
+	api.EXPECT().GetRunOutput(mock.Anything, jobs.GetRunOutputRequest{RunId: 99}).RunAndReturn(func(context.Context, jobs.GetRunOutputRequest) (*jobs.RunOutput, error) {
+		cancel()
+		return nil, context.Canceled
+	})
+
+	err := waitForJobToStart(ctx, m.WorkspaceClient, 1, ClientOptions{TaskStartupTimeout: time.Minute})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "ssh server bootstrap job failed")
+	assert.Contains(t, err.Error(), "Could not reach driver of cluster 0605-x.")
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureRunFailedBeforeStart)
+}
+
+// Ctrl+C while the cluster starts reports the cancellation, which the SDK waiter reports as a timeout.
+func TestCheckClusterStateReportsCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockClustersAPI().EXPECT().EnsureClusterIsRunning(mock.Anything, "cluster-123").RunAndReturn(func(ctx context.Context, _ string) error {
+		cancel()
+		// What the SDK's waiter returns when its context ends while the cluster is still pending.
+		_, err := retries.Poll(ctx, time.Minute, func() (*struct{}, *retries.Err) {
+			return nil, retries.Continues("cluster cluster-123 is PENDING")
+		})
+		return err
+	})
+
+	err := checkClusterState(ctx, m.WorkspaceClient, "cluster-123", true)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, exitcode.Failure, exitcode.FromError(err))
 }
 
 // The bootstrap run died after its task reached RUNNING, before the server published metadata.

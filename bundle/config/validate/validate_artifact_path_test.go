@@ -78,13 +78,14 @@ func TestValidateArtifactPath(t *testing.T) {
 	}
 
 	bundletest.SetLocation(b, "workspace.artifact_path", []diag.Location{{File: "file", Line: 1, Column: 1}})
-	assertDiags := func(t *testing.T, diags diag.Diagnostics, expected string) {
+	assertDiags := func(t *testing.T, diags diag.Diagnostics, expected string, cause error) {
 		assert.Len(t, diags, 1)
 		assert.Equal(t, diag.Diagnostics{{
 			Severity:  diag.Error,
 			Summary:   expected,
 			Locations: []diag.Location{{File: "file", Line: 1, Column: 1}},
 			Paths:     structpath.NewPathSlice("workspace", "artifact_path"),
+			Err:       cause,
 		}}, diags)
 	}
 
@@ -93,6 +94,9 @@ func TestValidateArtifactPath(t *testing.T) {
 	tcases := []struct {
 		err             error
 		expectedSummary string
+		// A failed request is recorded, so it exits with its own class; a volume the path names
+		// that does not exist is a configuration error, which the diagnostic's location reports.
+		recordsCause bool
 	}{
 		{
 			err: &apierr.APIError{
@@ -100,6 +104,7 @@ func TestValidateArtifactPath(t *testing.T) {
 				Message:    "User does not have USE SCHEMA on Schema 'catalogN.schemaN'",
 			},
 			expectedSummary: "cannot access volume catalogN.schemaN.volumeN: User does not have USE SCHEMA on Schema 'catalogN.schemaN'",
+			recordsCause:    true,
 		},
 		{
 			err: &apierr.APIError{
@@ -113,6 +118,7 @@ func TestValidateArtifactPath(t *testing.T) {
 				Message:    "Internal Server Error",
 			},
 			expectedSummary: "cannot read volume catalogN.schemaN.volumeN: Internal Server Error",
+			recordsCause:    true,
 		},
 	}
 
@@ -123,7 +129,11 @@ func TestValidateArtifactPath(t *testing.T) {
 		b.SetWorkpaceClient(m.WorkspaceClient)
 
 		diags := ValidateArtifactPath().Apply(ctx, b)
-		assertDiags(t, diags, tc.expectedSummary)
+		var cause error
+		if tc.recordsCause {
+			cause = tc.err
+		}
+		assertDiags(t, diags, tc.expectedSummary, cause)
 	}
 }
 

@@ -3,6 +3,7 @@ package run
 import (
 	"testing"
 
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -17,6 +18,7 @@ func TestNopArgsHandler(t *testing.T) {
 	// Error if any positional arguments are passed.
 	err = h.ParseArgs([]string{"foo"}, opts)
 	assert.EqualError(t, err, "received 1 unexpected positional arguments")
+	assert.Equal(t, exitcode.Usage, exitcode.FromError(err))
 
 	// No completions.
 	completions, _ := h.CompleteArgs([]string{}, "")
@@ -107,6 +109,7 @@ func TestGenericParseKeyValueArgs(t *testing.T) {
 
 	_, err = genericParseKeyValueArgs([]string{"--foo=bar", "--baz", "qux", "tail"})
 	assert.EqualError(t, err, "received 1 unexpected positional arguments")
+	assert.Equal(t, exitcode.Usage, exitcode.FromError(err))
 }
 
 func TestGenericCompleteKeyValueArgs(t *testing.T) {

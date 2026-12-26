@@ -1,0 +1,206 @@
+
+=== 2: unknown KEY
+
+>>> musterr [CLI] pipelines run no-such-key > "[TEST_TMP_DIR]/LOG.pipelines-run-unknown" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines stop no-such-key > "[TEST_TMP_DIR]/LOG.pipelines-stop-unknown" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines open no-such-key > "[TEST_TMP_DIR]/LOG.pipelines-open-unknown" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] bundle run no-such-key > "[TEST_TMP_DIR]/LOG.bundle-run-unknown" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] bundle open no-such-key > "[TEST_TMP_DIR]/LOG.bundle-open-unknown" 2>&1
+
+Exit code: 2
+
+=== 2: missing KEY with more than one pipeline
+
+>>> musterr [CLI] pipelines run > "[TEST_TMP_DIR]/LOG.pipelines-run-missing-many" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines stop > "[TEST_TMP_DIR]/LOG.pipelines-stop-missing-many" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines open > "[TEST_TMP_DIR]/LOG.pipelines-open-missing-many" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] bundle run > "[TEST_TMP_DIR]/LOG.bundle-run-missing-many" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] bundle open > "[TEST_TMP_DIR]/LOG.bundle-open-missing-many" 2>&1
+
+Exit code: 2
+
+=== 2: missing KEY with no pipeline
+
+>>> musterr [CLI] pipelines run > "[TEST_TMP_DIR]/LOG.pipelines-run-missing-none" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines stop > "[TEST_TMP_DIR]/LOG.pipelines-stop-missing-none" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines open > "[TEST_TMP_DIR]/LOG.pipelines-open-missing-none" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] bundle run > "[TEST_TMP_DIR]/LOG.bundle-run-missing-none" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] bundle open > "[TEST_TMP_DIR]/LOG.bundle-open-missing-none" 2>&1
+
+Exit code: 2
+
+=== 2: the other commands that take a KEY, a table or a run ID
+
+>>> musterr [CLI] pipelines history no-such-key > "[TEST_TMP_DIR]/LOG.pipelines-history-unknown" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines logs no-such-key > "[TEST_TMP_DIR]/LOG.pipelines-logs-unknown" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines history > "[TEST_TMP_DIR]/LOG.pipelines-history-missing-many" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines logs > "[TEST_TMP_DIR]/LOG.pipelines-logs-missing-many" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines query > "[TEST_TMP_DIR]/LOG.pipelines-query-missing" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines show > "[TEST_TMP_DIR]/LOG.pipelines-show-missing" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines generate > "[TEST_TMP_DIR]/LOG.pipelines-generate-missing-dir" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] air logs > "[TEST_TMP_DIR]/LOG.air-logs-missing-run-id" 2>&1
+
+Exit code: 2
+
+=== 2 and 3: bad arguments to bundle run and pipelines run
+
+>>> [CLI] bundle deploy > "[TEST_TMP_DIR]/LOG.bundle-deploy" 2>&1
+
+>>> musterr [CLI] bundle run nightly extra > "[TEST_TMP_DIR]/LOG.bundle-run-job-positional" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] bundle run greet extra > "[TEST_TMP_DIR]/LOG.bundle-run-script-extra" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] bundle run etl extra > "[TEST_TMP_DIR]/LOG.bundle-run-pipeline-extra" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines run etl extra > "[TEST_TMP_DIR]/LOG.pipelines-run-positional" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] bundle run etl --refresh-all --full-refresh-all > "[TEST_TMP_DIR]/LOG.bundle-run-mutually-exclusive" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] bundle run etl --refresh-all --refresh table:a > "[TEST_TMP_DIR]/LOG.bundle-run-refresh-all-with-refresh" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines run etl --refresh 'table:a,table:b' > "[TEST_TMP_DIR]/LOG.pipelines-run-refresh-comma" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines run etl --refresh file:. > "[TEST_TMP_DIR]/LOG.pipelines-run-refresh-directory" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines run etl --refresh file:missing.py > "[TEST_TMP_DIR]/LOG.pipelines-run-refresh-missing-file" 2>&1
+
+Exit code: 3
+
+=== 2: bad timestamps, log counts, query and show arguments
+
+>>> musterr [CLI] pipelines logs etl --update-id u1 --start-time nope > "[TEST_TMP_DIR]/LOG.pipelines-logs-start-time" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines logs etl --update-id u1 --end-time nope > "[TEST_TMP_DIR]/LOG.pipelines-logs-end-time" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines history etl --start-time nope > "[TEST_TMP_DIR]/LOG.pipelines-history-start-time" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines history nightly > "[TEST_TMP_DIR]/LOG.pipelines-history-job-key" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines logs etl --update-id u1 -n 300 > "[TEST_TMP_DIR]/LOG.pipelines-logs-number" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines query --limit 0 "SELECT 1" > "[TEST_TMP_DIR]/LOG.pipelines-query-limit-zero" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines query --limit 2147483647 "SELECT 1" > "[TEST_TMP_DIR]/LOG.pipelines-query-limit-large" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines query --dataset just_one > "[TEST_TMP_DIR]/LOG.pipelines-query-dataset-name" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines show a.b.c.d > "[TEST_TMP_DIR]/LOG.pipelines-show-table-name" 2>&1
+
+Exit code: 2
+
+=== 2: bad SSH flags
+
+>>> musterr [CLI] ssh connect --cluster c1 --accelerator GPU_1xA10 > "[TEST_TMP_DIR]/LOG.ssh-connect-accelerator" 2>&1
+
+Exit code: 2
+
+=== 2, 3 and 1: generate paths; 1 for a spark-pipeline.yml that does not parse
+
+>>> musterr [CLI] pipelines generate --existing-pipeline-dir other > "[TEST_TMP_DIR]/LOG.pipelines-generate-outside-src" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines generate --existing-pipeline-dir src/missing > "[TEST_TMP_DIR]/LOG.pipelines-generate-dir-not-found" 2>&1
+
+Exit code: 3
+
+>>> musterr [CLI] pipelines generate --existing-pipeline-dir src/nopipeline > "[TEST_TMP_DIR]/LOG.pipelines-generate-no-yaml" 2>&1
+
+Exit code: 3
+
+>>> musterr [CLI] pipelines generate --existing-pipeline-dir src/twice > "[TEST_TMP_DIR]/LOG.pipelines-generate-two-yaml" 2>&1
+
+Exit code: 2
+
+>>> musterr [CLI] pipelines generate --existing-pipeline-dir src/badyaml > "[TEST_TMP_DIR]/LOG.pipelines-generate-bad-yaml" 2>&1
+
+Exit code: 1

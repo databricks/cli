@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/browser"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
 )
@@ -35,7 +36,7 @@ func resolveOpenArgument(ctx context.Context, b *bundle.Bundle, args []string) (
 	if cmdio.IsPromptSupported(ctx) {
 		return promptResource(ctx, b)
 	}
-	return "", errors.New("expected a KEY of the pipeline to open")
+	return "", exitcode.AsUsage(errors.New("expected a KEY of the pipeline to open"))
 }
 
 func openCommand() *cobra.Command {

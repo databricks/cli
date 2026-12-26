@@ -37,6 +37,7 @@ func TestParsePythonDiagnostics(t *testing.T) {
 			expected: diag.Diagnostics{
 				{
 					Severity: diag.Error,
+					Err:      errPythonDiagnostic,
 					Summary:  "error summary",
 					Locations: []diag.Location{
 						{
@@ -54,6 +55,7 @@ func TestParsePythonDiagnostics(t *testing.T) {
 			expected: diag.Diagnostics{
 				{
 					Severity: diag.Error,
+					Err:      errPythonDiagnostic,
 					Summary:  "error summary",
 					Paths:    structpath.NewPathSlice("resources", "jobs", "job0", "name"),
 				},
@@ -75,6 +77,7 @@ func TestParsePythonDiagnostics(t *testing.T) {
 			expected: diag.Diagnostics{
 				{
 					Severity: diag.Warning,
+					Err:      errPythonDiagnostic,
 					Summary:  "warning summary",
 					Detail:   "warning detail",
 				},
@@ -87,10 +90,12 @@ func TestParsePythonDiagnostics(t *testing.T) {
 			expected: diag.Diagnostics{
 				{
 					Severity: diag.Error,
+					Err:      errPythonDiagnostic,
 					Summary:  "error summary (1)",
 				},
 				{
 					Severity: diag.Error,
+					Err:      errPythonDiagnostic,
 					Summary:  "error summary (2)",
 				},
 			},

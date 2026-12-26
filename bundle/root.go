@@ -34,6 +34,9 @@ func getRootEnv(ctx context.Context) (string, diag.Diagnostics) {
 			Severity: diag.Error,
 			Summary:  fmt.Sprintf(`Invalid bundle root %s="%s": %s`, env.RootVariable, path, err),
 			Detail:   fmt.Sprintf("The %s environment variable must point to an existing directory that contains a bundle configuration file.", env.RootVariable),
+			// A directory or file that is missing or can't be accessed keeps its file system error; the other
+			// failures are a configuration error, as for a bundle command run outside a bundle.
+			Err: err,
 		}}
 	}
 	return path, nil

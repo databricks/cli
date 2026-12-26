@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
 )
@@ -34,7 +35,7 @@ func resolveStopArgument(ctx context.Context, b *bundle.Bundle, args []string) (
 		return promptResource(ctx, b, run.IsRunnable)
 	}
 
-	return "", errors.New("expected a KEY of the pipeline to stop")
+	return "", exitcode.AsUsage(errors.New("expected a KEY of the pipeline to stop"))
 }
 
 type StopCommandOpts struct {

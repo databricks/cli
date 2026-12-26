@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/ssh/internal/client"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
@@ -219,7 +220,7 @@ Open a specific folder in the IDE and the shell:
 			ServerTimeoutSet:      cmd.Flags().Changed("server-timeout"),
 		}
 		if err := opts.Validate(); err != nil {
-			return err
+			return exitcode.AsUsage(err)
 		}
 		return client.Run(ctx, wsClient, opts)
 	}

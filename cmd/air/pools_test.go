@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -347,6 +348,7 @@ func TestGetPoolNotFoundJSON(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "NOT_FOUND", got.Error.Code)
 	assert.Contains(t, got.Error.Message, `GPU Pool "missing" not found`)
+	assert.Equal(t, exitcode.Rejected, root.ExitStatus(err))
 }
 
 func TestGetPoolPlain404(t *testing.T) {
@@ -370,4 +372,5 @@ func TestGetPoolPlain404(t *testing.T) {
 	var got errorEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "NOT_FOUND", got.Error.Code)
+	assert.Equal(t, exitcode.Rejected, root.ExitStatus(err))
 }

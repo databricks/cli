@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/usagepolicy"
@@ -312,7 +313,7 @@ func effectiveIdempotencyToken(flag string, configured *string) string {
 // backend validation is unavailable or does not yet enforce the same rule.
 func validateIdempotencyToken(token string) error {
 	if len(token) > 64 {
-		return fmt.Errorf("idempotency token must be 64 characters or less, got %d", len(token))
+		return exitcode.AsUsage(fmt.Errorf("idempotency token must be 64 characters or less, got %d", len(token)))
 	}
 	return nil
 }

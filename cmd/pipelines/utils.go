@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/logdiag"
 	databricks "github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/client"
@@ -65,7 +66,7 @@ func resolveRunArgument(ctx context.Context, b *bundle.Bundle, args []string) (s
 	}
 
 	if len(args) < 1 {
-		return "", nil, errors.New("expected a KEY of the resource to run")
+		return "", nil, exitcode.AsUsage(errors.New("expected a KEY of the resource to run"))
 	}
 
 	return args[0], args[1:], nil
@@ -88,7 +89,7 @@ func resolvePipelineArgument(ctx context.Context, b *bundle.Bundle, args []strin
 			return ok
 		})
 	}
-	return "", errors.New("expected a KEY of the pipeline")
+	return "", exitcode.AsUsage(errors.New("expected a KEY of the pipeline"))
 }
 
 // resolvePipelineIdFromKey resolves a pipeline KEY to its actual pipeline ID.
@@ -163,7 +164,7 @@ func lookupPipeline(b *bundle.Bundle, key string) (resources.Reference, *configr
 
 	pipeline, ok := ref.Resource.(*configresources.Pipeline)
 	if !ok {
-		return resources.Reference{}, nil, fmt.Errorf("resource %s is not a pipeline", key)
+		return resources.Reference{}, nil, exitcode.AsUsage(fmt.Errorf("resource %s is not a pipeline", key))
 	}
 
 	return ref, pipeline, nil
@@ -205,7 +206,7 @@ type PipelineEventsQueryParams struct {
 func fetchAllPipelineEvents(ctx context.Context, w *databricks.WorkspaceClient, pipelineID string, params *PipelineEventsQueryParams) ([]pipelines.PipelineEvent, error) {
 	maxResultsPerPage := 250
 	if params.MaxResults > maxResultsPerPage {
-		return nil, fmt.Errorf("number of results must be %d or less", maxResultsPerPage)
+		return nil, exitcode.AsUsage(fmt.Errorf("number of results must be %d or less", maxResultsPerPage))
 	}
 
 	apiClient, err := client.New(w.Config)
@@ -288,7 +289,7 @@ func parseTimeToUnixMillis(timeStr string) (*int64, error) {
 
 	t, err := time.Parse(time.RFC3339Nano, timeStr)
 	if err != nil {
-		return nil, fmt.Errorf("invalid time format. Expected format: 2025-01-15T10:30:00Z (YYYY-MM-DDTHH:MM:SSZ), got: %s", timeStr)
+		return nil, exitcode.AsUsage(fmt.Errorf("invalid time format. Expected format: 2025-01-15T10:30:00Z (YYYY-MM-DDTHH:MM:SSZ), got: %s", timeStr))
 	}
 	unixMillis := t.UnixMilli()
 	return &unixMillis, nil

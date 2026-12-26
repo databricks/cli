@@ -37,6 +37,16 @@ type LogDiagData struct {
 	FirstErrorSummary  string
 	FirstErrorID       diag.ID
 	FirstErrorLocation diag.Location
+
+	// The error diagnostics logged, in order. The exit status comes from them.
+	ErrorDiagnostics []ErrorDiagnostic
+}
+
+// ErrorDiagnostic is an error diagnostic that was logged, and whether it came from loading or selecting the
+// configuration (see MarkConfigurationErrors).
+type ErrorDiagnostic struct {
+	Diagnostic        diag.Diagnostic
+	FromConfiguration bool
 }
 
 // IsSetup returns whether InitContext() was already called.
@@ -150,6 +160,35 @@ func GetFirstErrorID(ctx context.Context) diag.ID {
 	return val.FirstErrorID
 }
 
+// GetErrorDiagnostics returns the error diagnostics logged, in order, or none if ctx has no diagnostics state: a
+// command that reports its errors as diagnostics returns only that it failed, and these say how.
+func GetErrorDiagnostics(ctx context.Context) []ErrorDiagnostic {
+	val, isSet := ctx.Value(key).(*LogDiagData)
+	if !isSet {
+		return nil
+	}
+	val.mu.Lock()
+	defer val.mu.Unlock()
+	return slices.Clone(val.ErrorDiagnostics)
+}
+
+// MarkConfigurationErrors records that the error diagnostics logged so far came from loading the configuration or
+// selecting its target, for a caller that has just done that. An error with no class of its own (a YAML syntax error,
+// a target that does not exist) then exits as a usage error.
+func MarkConfigurationErrors(ctx context.Context) {
+	// A caller may load a configuration without diagnostics state: it found no bundle and logged nothing.
+	val, ok := ctx.Value(key).(*LogDiagData)
+	if !ok {
+		return
+	}
+	val.mu.Lock()
+	defer val.mu.Unlock()
+
+	for i := range val.ErrorDiagnostics {
+		val.ErrorDiagnostics[i].FromConfiguration = true
+	}
+}
+
 func LogDiag(ctx context.Context, d diag.Diagnostic) {
 	val := read(ctx)
 	val.mu.Lock()
@@ -182,6 +221,7 @@ func LogDiag(ctx context.Context, d diag.Diagnostic) {
 				val.FirstErrorLocation = d.Locations[0]
 			}
 		}
+		val.ErrorDiagnostics = append(val.ErrorDiagnostics, ErrorDiagnostic{Diagnostic: d})
 	case diag.Warning:
 		val.Warnings += 1
 	case diag.Recommendation:

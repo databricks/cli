@@ -5,6 +5,8 @@
 Error: multiple targets are marked as default ([TARGETS])
 
 
+Exit code: 2
+
 === get (json)
 
 >>> musterr [CLI] air get 123 -o json
@@ -20,6 +22,8 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+
+Exit code: 2
 
 === logs (json)
 
@@ -37,6 +41,8 @@ Error: multiple targets are marked as default ([TARGETS])
   }
 }
 
+Exit code: 2
+
 === cancel (json)
 
 >>> musterr [CLI] air cancel 123 -o json
@@ -52,6 +58,8 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+
+Exit code: 2
 
 === list (json)
 
@@ -69,6 +77,8 @@ Error: multiple targets are marked as default ([TARGETS])
   }
 }
 
+Exit code: 2
+
 === pools list (json)
 
 >>> musterr [CLI] air pools list -o json
@@ -84,6 +94,8 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+
+Exit code: 2
 
 === pools get (json)
 
@@ -101,6 +113,8 @@ Error: multiple targets are marked as default ([TARGETS])
   }
 }
 
+Exit code: 2
+
 === images push (json)
 
 >>> musterr [CLI] air images push --source alpine:3 --catalog main --schema default -o json
@@ -116,6 +130,8 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+
+Exit code: 2
 
 === recap2026 (json)
 
@@ -133,6 +149,8 @@ Error: multiple targets are marked as default ([TARGETS])
   }
 }
 
+Exit code: 2
+
 === serve (json)
 
 >>> musterr [CLI] air serve -f serve.yaml -o json
@@ -148,6 +166,8 @@ Error: multiple targets are marked as default ([TARGETS])
     "retryable": false
   }
 }
+
+Exit code: 2
 
 === models register (json)
 
@@ -165,6 +185,8 @@ Error: multiple targets are marked as default ([TARGETS])
   }
 }
 
+Exit code: 2
+
 === bundle auth configuration error (json)
 
 >>> musterr withdir missing-profile env DATABRICKS_CONFIG_FILE=profiles.databrickscfg [CLI] air get 123 -o json
@@ -180,6 +202,8 @@ Error: cannot resolve bundle auth configuration: resolve: profiles.databrickscfg
     "retryable": false
   }
 }
+
+Exit code: 1
 
 === several errors with a location and detail (json)
 
@@ -204,3 +228,5 @@ The file b.txt in the 'include' configuration section is not a YAML or JSON file
     "retryable": false
   }
 }
+
+Exit code: 2

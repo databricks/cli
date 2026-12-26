@@ -63,6 +63,8 @@ func (*resolveAppSourceCodeDigests) Apply(ctx context.Context, b *bundle.Bundle)
 				Severity:  diag.Error,
 				Summary:   fmt.Sprintf("failed to compute the source code digest of app %s: %s", name, err),
 				Locations: b.Config.GetLocations("resources.apps." + name + ".source_code_path"),
+				// The source files could not be read: a file system error, not a configuration error.
+				Err: err,
 			})
 			continue
 		}

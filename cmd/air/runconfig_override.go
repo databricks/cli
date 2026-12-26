@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -28,11 +29,11 @@ func parseOverrides(overrides []string) ([]overrideEntry, error) {
 			if strings.HasSuffix(item, ".yaml") || strings.HasSuffix(item, ".yml") {
 				hint = fmt.Sprintf("; %q looks like a config file — pass it with -f/--file", item)
 			}
-			return nil, fmt.Errorf("invalid --override %q: expected KEY=VALUE (e.g. compute.num_accelerators=32)%s", item, hint)
+			return nil, exitcode.AsUsage(fmt.Errorf("invalid --override %q: expected KEY=VALUE (e.g. compute.num_accelerators=32)%s", item, hint))
 		}
 		key = strings.TrimSpace(key)
 		if key == "" {
-			return nil, fmt.Errorf("invalid --override %q: empty key", item)
+			return nil, exitcode.AsUsage(fmt.Errorf("invalid --override %q: empty key", item))
 		}
 		entries = append(entries, overrideEntry{path: key, raw: value})
 	}
@@ -71,8 +72,8 @@ func checkOverridePath(parts []string, node configField, fullPath string) (confi
 	child, ok := findConfigChild(node.children, name)
 	if !ok {
 		names := visibleConfigChildNames(node)
-		return configField{}, fmt.Errorf("invalid --override %q: %q is not a known field; available fields are: %s",
-			fullPath, name, strings.Join(names, ", "))
+		return configField{}, exitcode.AsUsage(fmt.Errorf("invalid --override %q: %q is not a known field; available fields are: %s",
+			fullPath, name, strings.Join(names, ", ")))
 	}
 	if len(parts) == 1 {
 		return child, nil
@@ -82,8 +83,8 @@ func checkOverridePath(parts []string, node configField, fullPath string) (confi
 		return configField{}, nil
 	}
 	if len(child.children) == 0 {
-		return configField{}, fmt.Errorf("invalid --override %q: %q is not a nested object; cannot address sub-field %q",
-			fullPath, name, strings.Join(parts[1:], "."))
+		return configField{}, exitcode.AsUsage(fmt.Errorf("invalid --override %q: %q is not a nested object; cannot address sub-field %q",
+			fullPath, name, strings.Join(parts[1:], ".")))
 	}
 	return checkOverridePath(parts[1:], child, fullPath)
 }
@@ -107,7 +108,7 @@ func applyOverrides(ctx context.Context, document *yaml.Node, entries []override
 		if e.shell {
 			value = commandOverrideNode(e.raw, value, err)
 		} else if err != nil {
-			return fmt.Errorf("invalid --override %q: cannot parse value %q: %w", e.path, e.raw, err)
+			return exitcode.AsUsage(fmt.Errorf("invalid --override %q: cannot parse value %q: %w", e.path, e.raw, err))
 		}
 
 		parts := strings.Split(e.path, ".")
@@ -128,7 +129,7 @@ func applyOverrides(ctx context.Context, document *yaml.Node, entries []override
 		oldNode, index := mappingValue(current, leaf)
 		newValue, err := decodeYAMLNode(value)
 		if err != nil {
-			return fmt.Errorf("invalid --override %q: cannot decode value %q: %w", e.path, e.raw, err)
+			return exitcode.AsUsage(fmt.Errorf("invalid --override %q: cannot decode value %q: %w", e.path, e.raw, err))
 		}
 		if oldNode != nil {
 			oldValue, err := decodeYAMLNode(oldNode)

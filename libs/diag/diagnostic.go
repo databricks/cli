@@ -28,6 +28,11 @@ type Diagnostic struct {
 
 	// A diagnostic ID. Only used for select diagnostic messages.
 	ID ID
+
+	// Err is the diagnostic's cause: the error it was made from (FromErr), or one the caller sets
+	// to choose the exit status. When nil, the status comes from Locations and Paths
+	// (cmd/root diagnosticExitStatus).
+	Err error
 }
 
 // Errorf creates a new error diagnostic.
@@ -50,6 +55,7 @@ func FromErr(err error) Diagnostics {
 			Severity: Error,
 			Summary:  FormatAPIErrorSummary(err),
 			Detail:   FormatAPIErrorDetails(err),
+			Err:      err,
 		},
 	}
 }

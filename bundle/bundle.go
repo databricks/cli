@@ -323,6 +323,8 @@ func MustLoad(ctx context.Context) *Bundle {
 		for _, d := range diags {
 			logdiag.LogDiag(ctx, d)
 		}
+		// No bundle root, or an invalid one, is a configuration error.
+		logdiag.MarkConfigurationErrors(ctx)
 		return nil
 	}
 
@@ -331,6 +333,8 @@ func MustLoad(ctx context.Context) *Bundle {
 	b, err := Load(ctx, root)
 	if err != nil {
 		logdiag.LogError(ctx, err)
+		// An error with no class of its own from loading the configuration is a configuration error.
+		logdiag.MarkConfigurationErrors(ctx)
 		return nil
 	}
 	return b
@@ -345,6 +349,8 @@ func TryLoad(ctx context.Context) *Bundle {
 		for _, d := range diags {
 			logdiag.LogDiag(ctx, d)
 		}
+		// No bundle root, or an invalid one, is a configuration error.
+		logdiag.MarkConfigurationErrors(ctx)
 		return nil
 	}
 
@@ -358,6 +364,8 @@ func TryLoad(ctx context.Context) *Bundle {
 	b, err := Load(ctx, root)
 	if err != nil {
 		logdiag.LogError(ctx, err)
+		// An error with no class of its own from loading the configuration is a configuration error.
+		logdiag.MarkConfigurationErrors(ctx)
 		return nil
 	}
 	return b

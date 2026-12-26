@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/shellquote"
@@ -1678,6 +1679,22 @@ func TestServeIsHidden(t *testing.T) {
 	assert.True(t, newServeCommand().Hidden)
 }
 
+// A flag the command rejects exits 2, in JSON mode as in text mode.
+func TestServeArgumentErrorsAreUsageErrors(t *testing.T) {
+	srv, _ := serveServer(t, newFakeEndpoints(t, nil), commandMLmodel)
+	for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+		for _, flagValues := range [][]string{
+			{"uc-model", "main.models.qwen", "endpoint-name", "ep", "model-version", "abc"},
+			{"uc-model", "main.models.qwen"},
+		} {
+			var buf bytes.Buffer
+			err := runModelCmd(t, newServeCommand(), out, &buf, srv.URL, flagValues...)
+			require.Error(t, err)
+			assert.Equal(t, exitcode.Usage, root.ExitStatus(err), "%s %v", out, flagValues)
+		}
+	}
+}
+
 // Behind another update for this command's own version, on other compute, the wait is
 // as it was on main: its line, its timeout and its notice show nothing of that update,
 // though it is the same version.
@@ -1780,4 +1797,45 @@ func TestServeOwnUpdateAfterAWaitBehindAnother(t *testing.T) {
 	// The first line of the own wait is near zero, not the three seconds it waited behind.
 	assert.Regexp(t, `, [01]s so far: Deploying served entities\.$`, own[0])
 	assert.NotContains(t, stderr.String(), "hasn't become ready")
+}
+
+// A bad --override or --endpoint-name is a usage error, before the server is asked about the endpoint.
+func TestServeOverrideAndEndpointNameErrorsAreUsageErrors(t *testing.T) {
+	srv, _ := serveServer(t, newFakeEndpoints(t, nil), commandMLmodel)
+	for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+		for _, flagValues := range [][]string{
+			{"override", "bogus=1"},
+			{"uc-model", "main.models.qwen", "endpoint-name", "qwen chat"},
+			// A name the server refuses to create: it is checked after the lookup, before the create.
+			{"uc-model", "main.models.qwen", "endpoint-name", "databricks-qwen"},
+		} {
+			var buf bytes.Buffer
+			err := runModelCmd(t, newServeCommand(), out, &buf, srv.URL, flagValues...)
+			require.Error(t, err)
+			assert.Equal(t, exitcode.Usage, root.ExitStatus(err), "%s %v", out, flagValues)
+		}
+	}
+}
+
+// A wait that runs out of --timeout is transient, as the envelope's TIMEOUT code says.
+func TestServeTimeoutIsTransient(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	existing := endpointServing(fixedReplicaEntity("2"), serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	other := observe(fixedReplicaEntity("3"))
+	other.WorkloadType = "GPU_LARGE"
+	other.State = &creatingState
+	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{other}, StartTime: time.Now().Add(-37 * time.Minute).UnixMilli()}
+	srv, _ := serveServer(t, newFakeEndpoints(t, existing), commandMLmodel)
+	config := minimalServeConfig + "model_version: 3\ncompute:\n  gpu:\n    accelerator_type: GPU_1xA10\n    min_replicas: 1\n    max_replicas: 1\n"
+
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+	err := runModelCmdIn(t, ctx, newServeCommand(), flags.OutputJSON, &stdout, srv.URL,
+		"file", writeConfigFile(t, "serve.yaml", config), "watch", "true", "timeout", "1500ms")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &got))
+	assert.Equal(t, "TIMEOUT", got.Error.Code)
+	assert.Equal(t, exitcode.Transient, root.ExitStatus(err))
 }

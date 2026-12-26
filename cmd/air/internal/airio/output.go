@@ -79,8 +79,8 @@ type ErrorEnvelope struct {
 	Error JSONError `json:"error"`
 }
 
-// RenderError prints err as a JSON error envelope when output is JSON, returning
-// root.ErrAlreadyPrinted so the command exits non-zero without Cobra reprinting
+// RenderError prints err as a JSON error envelope when output is JSON, returning an error that wraps
+// root.ErrAlreadyPrinted with the exit status of err (root.AlreadyPrinted), so Cobra does not reprint
 // it; in text mode it returns err unchanged. code/kind/retryable match the
 // Python CLI's call site. details go in the envelope's error object.
 func RenderError(ctx context.Context, cmd *cobra.Command, code, kind string, retryable bool, err error, details Details) error {
@@ -100,5 +100,6 @@ func RenderError(ctx context.Context, cmd *cobra.Command, code, kind string, ret
 	}); rerr != nil {
 		return rerr
 	}
-	return root.ErrAlreadyPrinted
+	// It exits with the status of the cause, as text mode does.
+	return root.AlreadyPrinted(err)
 }
