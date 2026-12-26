@@ -64,6 +64,7 @@ tasks:
       - task: generate-refschema
       - task: generate-schema
       - task: generate-validation
+      - task: generate-rules
       - task: generate-direct
       - task: pydabs-codegen
       - task: pydabs-lint
@@ -902,6 +903,7 @@ tasks:
       - task: generate-bitmap-schema
       - task: generate-schema
       - task: generate-validation
+      - task: generate-rules
       - task: generate-direct
       - task: pydabs-codegen
 
@@ -921,6 +923,7 @@ tasks:
       - task: generate-bitmap-schema
       - task: generate-schema
       - task: generate-validation
+      - task: generate-rules
       - task: generate-direct
       - task: pydabs-codegen
 
@@ -1186,6 +1189,20 @@ tasks:
       - bundle/config/resources_iterate.go
     cmds:
       - "go run ./bundle/internal/validation/."
+
+  generate-rules:
+    desc: Generate the code that runs the configuration rules of bundle/config/rules
+    sources:
+      - bundle/config/rules/*.go
+      - exclude: bundle/config/rules/*_test.go
+      - exclude: bundle/config/rules/rules_generated.go
+      - bundle/internal/rulesgen/*.go
+      - exclude: bundle/internal/rulesgen/*_test.go
+      - bundle/config/*.go
+    generates:
+      - bundle/config/rules/rules_generated.go
+    cmds:
+      - "go run ./bundle/internal/rulesgen/."
 
   generate-direct:
     desc: Generate direct engine config (apitypes + resources)

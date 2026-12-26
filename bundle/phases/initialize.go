@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
+	"github.com/databricks/cli/bundle/config/rules"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/apps"
@@ -77,29 +78,12 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// because it affects how workspace variables are resolved.
 		mutator.ApplySyncMode(),
 
-		// Reads (env): __TEST_DATABRICKS_IMMUTABLE_FOLDER (non-empty value enables immutable folder mode)
-		// Updates (typed): b.Config.Workspace.SyncMode (forces to immutable when env var is set)
-		// Allows running the full test suite against the immutable folder code path without
-		// modifying any databricks.yml files.
-		mutator.OverrideImmutableFolder(),
-
-		// Reads (typed): b.Config.Workspace.RootPath (checks if it's already set)
-		// Reads (typed): b.Config.Bundle.Name, b.Config.Bundle.Target (used to construct default path)
-		// Updates (typed): b.Config.Workspace.RootPath (sets to ~/.bundle/{name}/{target} if not set)
-		mutator.DefineDefaultWorkspaceRoot(),
-
-		// Reads (typed): b.Config.Workspace.RootPath (checks if it's already set)
-		// Reads (typed): b.Config.Workspace.CurrentUser (used to expand ~ in path)
-		// Updates (typed): b.Config.Workspace.RootPath (expands ~ to user's home directory if present)
-		mutator.ExpandWorkspaceRoot(),
-
-		// Reads (typed): b.Config.Workspace.RootPath (used to construct default paths)
-		// Updates (typed): b.Config.Workspace.{FilePath,ResourcePath,ArtifactPath,StatePath} (sets default paths if not already set)
-		mutator.DefineDefaultWorkspacePaths(),
-
-		// Reads (dynamic): workspace.{root_path,file_path,artifact_path,state_path,resource_path} (reads paths to prepend prefix)
-		// Updates (dynamic): workspace.{root_path,file_path,artifact_path,state_path,resource_path} (prepends "/Workspace" to paths that don't already have specific prefixes)
-		mutator.PrependWorkspacePrefix(),
+		// Reads (typed): b.Config.Bundle.{Name,Target}, b.Config.Workspace.CurrentUser, b.Config.Workspace.SyncMode and the deprecated sync mode settings
+		// Updates (typed): b.Config.Workspace.{SyncMode,RootPath,FilePath,ResourcePath,ArtifactPath,StatePath}, b.RootPathIsNameTargetScoped
+		// The rules of bundle/config/rules: the workspace root and the paths below it, with "~" expanded
+		// and the /Workspace prefix. They run before variable interpolation, which they leave to the
+		// references in the paths.
+		rules.Apply(),
 
 		// Reads (dynamic): * (strings) (searches for strings with workspace path variables prefixed with "/Workspace")
 		// Updates (dynamic): * (strings) (removes "/Workspace" prefix from workspace path variables)

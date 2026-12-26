@@ -546,23 +546,13 @@ func (b *Bundle) StateFilenameTerraform(ctx context.Context) (string, string) {
 	return TerraformStateFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), "terraform", TerraformStateFilename))
 }
 
-// SyncMode returns workspace.sync_mode or, if it is not set, the sync mode selected by the
-// deprecated experimental.immutable_folder or presets.source_linked_deployment setting, in that
-// order of precedence. It returns "" if none of them is set.
+// SyncMode returns the sync mode of the configuration (config.EffectiveSyncMode).
 func (b *Bundle) SyncMode() config.SyncMode {
-	sourceLinked := b.Config.Presets.SourceLinkedDeployment
-	switch {
-	case b.Config.Workspace.SyncMode != "":
-		return b.Config.Workspace.SyncMode
-	case b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.ImmutableFolder):
-		return config.SyncModeImmutable
-	case config.IsExplicitlyEnabled(sourceLinked):
-		return config.SyncModeInPlace
-	case config.IsExplicitlyDisabled(sourceLinked):
-		return config.SyncModeOverwrite
-	default:
-		return ""
+	var immutableFolder *bool
+	if b.Config.Experimental != nil {
+		immutableFolder = b.Config.Experimental.ImmutableFolder
 	}
+	return config.EffectiveSyncMode(b.Config.Workspace.SyncMode, immutableFolder, b.Config.Presets.SourceLinkedDeployment)
 }
 
 // IsImmutableFolder reports whether bundle files and artifacts are deployed as an immutable snapshot.
