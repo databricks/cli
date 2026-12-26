@@ -106,7 +106,7 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 				continue
 			}
 			seen[rel] = true
-			if filepath.Ext(rel) != ".yaml" && filepath.Ext(rel) != ".yml" && filepath.Ext(rel) != ".json" {
+			if ext := strings.ToLower(filepath.Ext(rel)); ext != ".yaml" && ext != ".yml" && ext != ".json" {
 				diags = diags.Append(diag.Diagnostic{
 					Severity: diag.Error,
 					Summary:  "Files in the 'include' configuration section must be YAML or JSON files.",

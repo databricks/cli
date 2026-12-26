@@ -1,0 +1,6 @@
+
+>>> [CLI] bundle validate -o json | jq '.resources.jobs | keys'
+[
+  "root_job",
+  "upper_job"
+]

@@ -1,0 +1,2 @@
+# An include file with an upper-case .YML extension is loaded like a .yml one.
+trace $CLI bundle validate -o json | jq '.resources.jobs | keys'

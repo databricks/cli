@@ -897,7 +897,7 @@ func loadedConfigFiles(b *bundle.Bundle) map[string]bool {
 		files[root] = true
 	}
 	for _, include := range b.Config.Include {
-		switch filepath.Ext(include) {
+		switch strings.ToLower(filepath.Ext(include)) {
 		case ".yml", ".yaml", ".json":
 			files[filepath.Join(b.BundleRootPath, include)] = true
 		}
