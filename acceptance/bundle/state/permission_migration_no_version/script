@@ -1,6 +1,6 @@
 # State files written before state_version was added have no version (0) and use the v1 format.
 trace $CLI bundle deploy
-read_id.py my_job > /dev/null
+read_id.py my_job > LOG.read_id
 python3 -c '
 import json
 p = ".databricks/bundle/default/resources.json"

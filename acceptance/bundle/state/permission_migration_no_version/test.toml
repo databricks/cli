@@ -2,4 +2,3 @@ Badness = "A state without state_version (version 0) is migrated from v1 to v2 t
 
 # Recording needs a bundle it has seen from the start; this test rewrites the state file.
 EnvMatrix.DMS = [""]
-Ignore = [".databricks"]
