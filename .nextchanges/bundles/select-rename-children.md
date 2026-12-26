@@ -1,0 +1,1 @@
+* `bundle plan --select` and `bundle deploy --select` now refuse to rename a catalog or schema while leaving out the resources that move with it, which could leave a later-removed volume behind in the workspace. ([#9431](https://github.com/databricks/cli/pull/9431))

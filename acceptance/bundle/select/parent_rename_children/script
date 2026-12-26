@@ -1,0 +1,43 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    print_requests.py //unity-catalog &> LOG.destroy_requests
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Renaming schema1 moves volume1 and volume2, so selecting only schema1 is refused"
+trace update_file.py databricks.yml "name: myschema1" "name: myschema1_renamed"
+trace musterr $CLI bundle plan --select schemas.schema1
+trace musterr $CLI bundle deploy --select schemas.schema1 --auto-approve
+
+title "Selecting volume1 plans the rename too, which moves volume2"
+trace musterr $CLI bundle deploy --select volumes.volume1 --auto-approve
+
+title "Deploying a saved full plan with --select schemas.schema1 is refused too"
+$CLI bundle plan -o json > plan.json
+trace musterr $CLI bundle deploy --plan plan.json --select schemas.schema1 --auto-approve
+rm plan.json
+
+title "A plan narrowed when it was made is refused without --select at deploy"
+$CLI bundle plan --select schemas.schema1,volumes.volume1,volumes.volume2 -o json > plan.json
+# A CLI from before this check could save it without volume2.
+jq 'del(.plan["resources.volumes.volume2"])' plan.json > tmp.json && mv tmp.json plan.json
+trace musterr $CLI bundle deploy --plan plan.json --auto-approve
+rm plan.json
+trace print_requests.py //unity-catalog
+
+title "Selecting the schema and its volumes renames schema1 and records them at their new IDs; volume3 is not needed"
+trace $CLI bundle deploy --select schemas.schema1,volumes.volume1,volumes.volume2 --auto-approve
+trace print_requests.py //unity-catalog
+trace read_state.py volumes volume1 id
+trace read_state.py volumes volume2 id
+trace read_state.py volumes volume3 id
+
+title "Removing volume1 from the config then deletes it"
+grep -v REMOVE_VOLUME databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //unity-catalog
