@@ -426,11 +426,8 @@ func (t testTarget) resumeCommand(cmd *cobra.Command, updateID string) string {
 	} else {
 		parts = append(parts, "--pipeline-id", shellquote.BashArg(t.pipelineID))
 	}
-	if target := cmd.Flag("target").Value.String(); target != "" {
-		parts = append(parts, "--target", shellquote.BashArg(target))
-	}
-	if profile := cmd.Flag("profile").Value.String(); profile != "" {
-		parts = append(parts, "--profile", shellquote.BashArg(profile))
+	for _, arg := range root.WorkspaceFlags(cmd) {
+		parts = append(parts, shellquote.BashArg(arg))
 	}
 	// Reading the results again replaces the partial report.
 	if flag := cmd.Flag("junit-xml"); flag != nil && flag.Value.String() != "" {

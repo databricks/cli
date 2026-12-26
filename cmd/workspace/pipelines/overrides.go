@@ -5,14 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"runtime"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/bundle/run"
 	"github.com/databricks/cli/bundle/run/progress"
 	pipelinesCli "github.com/databricks/cli/cmd/pipelines"
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/spf13/cobra"
@@ -100,15 +104,25 @@ func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
   time limit of the caller, for example --wait --timeout 100s for a 2 minute
   limit.`
 
-	originalRunE := cmd.RunE
-	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+	// A usage error comes before the authentication in the generated PreRunE. Cobra checks the
+	// flag groups only after PreRunE, so they are checked here as well.
+	originalPreRunE := cmd.PreRunE
+	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
+		if err := cmd.ValidateFlagGroups(); err != nil {
+			return err
+		}
 		if timeout < 0 {
 			return errors.New("--timeout must not be negative")
 		}
+		if !wait && cmd.Flags().Changed("timeout") {
+			return errors.New("--timeout requires --wait")
+		}
+		return originalPreRunE(cmd, args)
+	}
+
+	originalRunE := cmd.RunE
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if !wait {
-			if cmd.Flags().Changed("timeout") {
-				return errors.New("--timeout requires --wait")
-			}
 			return originalRunE(cmd, args)
 		}
 
@@ -121,8 +135,38 @@ func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
 			return err
 		}
 		cmdio.Log(ctx, progress.NewPipelineUpdateUrlEvent(w.Config.Host, recorder.updateID, req.PipelineId))
-		return waitForStartedUpdate(ctx, w, req.PipelineId, recorder.updateID, timeout)
+		return waitForStartedUpdate(ctx, w, req.PipelineId, recorder.updateID, timeout, checkStateHint(cmd, runtime.GOOS, req.PipelineId, recorder.updateID))
 	}
+}
+
+// checkStateHint tells the user how to read the state of the update from the workspace that cmd
+// used. The command it prints is quoted for the shell of a user on goos. A workspace flag whose
+// value cannot be quoted safely for that shell is left out and named instead.
+func checkStateHint(cmd *cobra.Command, goos, pipelineID, updateID string) string {
+	getUpdate := cmd.Parent().CommandPath() + " get-update"
+	parts := []string{getUpdate}
+	for _, id := range []string{pipelineID, updateID} {
+		quoted, ok := shellquote.Arg(goos, id)
+		if !ok {
+			return "Check its state with " + getUpdate
+		}
+		parts = append(parts, quoted)
+	}
+	var unquotable []string
+	flags := root.WorkspaceFlags(cmd)
+	for i := 0; i < len(flags); i += 2 {
+		value, ok := shellquote.Arg(goos, flags[i+1])
+		if !ok {
+			unquotable = append(unquotable, flags[i])
+			continue
+		}
+		parts = append(parts, flags[i], value)
+	}
+	hint := "Check its state with: " + strings.Join(parts, " ")
+	if len(unquotable) > 0 {
+		hint += ", adding the " + strings.Join(unquotable, " and ") + " of this command"
+	}
+	return hint
 }
 
 // startUpdateRecorder records the ID of the update that the generated command starts,
@@ -140,13 +184,18 @@ func (r *startUpdateRecorder) StartUpdate(ctx context.Context, req pipelines.Sta
 	return res, err
 }
 
-// waitForStartedUpdate waits for the update to end, or until the timeout passes.
-func waitForStartedUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID string, timeout time.Duration) error {
+// waitForStartedUpdate waits for the update to end, or until the timeout passes. The timeout
+// error ends with checkHint.
+func waitForStartedUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID string, timeout time.Duration, checkHint string) error {
 	ctx, stop := pipelinesCli.WithWaitTimeout(ctx, timeout)
-	state, err := run.WaitForPipelineUpdate(ctx, w, pipelineID, updateID)
+	state, err := run.WaitForPipelineUpdate(ctx, w, pipelineID, updateID, run.WaitOptions{KeepWaitingOnEventsError: true})
 	// Stopping the timer here keeps it from relabeling a real error that it did not cause.
 	stop()
 
+	// A failure or cancellation that the wait saw stands, even if the timeout passed right after.
+	if errors.Is(err, run.ErrUpdateFailed) || errors.Is(err, run.ErrUpdateCanceled) {
+		return err
+	}
 	// The error of a read that the timeout cut off need not wrap context.Canceled: the SDK
 	// returns the last API error when the timeout fires during its retry backoff.
 	if err == nil || !errors.Is(context.Cause(ctx), pipelinesCli.ErrWaitTimeout) {
@@ -155,7 +204,7 @@ func waitForStartedUpdate(ctx context.Context, w *databricks.WorkspaceClient, pi
 	if state == pipelines.UpdateInfoStateFailed {
 		return fmt.Errorf("update %s failed; its error details could not be retrieved within the %s timeout", updateID, timeout)
 	}
-	return fmt.Errorf("stopped waiting for update %s after %s; the update was not canceled. Check its state with: databricks pipelines get-update %s %s", updateID, timeout, pipelineID, updateID)
+	return fmt.Errorf("stopped waiting for update %s after %s; the update was not canceled. %s", updateID, timeout, checkHint)
 }
 
 var uuidRegex = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
