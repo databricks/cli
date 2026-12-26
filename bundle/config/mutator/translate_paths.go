@@ -356,7 +356,7 @@ func applyTranslations(ctx context.Context, b *bundle.Bundle, t *translateContex
 		// Reject an explicit workspace.file_path: immutable bundles set it
 		// automatically to the content-addressed snapshot location. A user-supplied
 		// value would be silently discarded during path translation, so we error early.
-		// Only a written value has a location; the default set by DefineDefaultWorkspacePaths
+		// Only a written value has a location; the default set by the rules (bundle/config/rules)
 		// does not.
 		if locs := b.Config.GetLocationsOfExact(structpath.NewPath(nil, "workspace", "file_path")); len(locs) > 0 {
 			return diag.Diagnostics{{

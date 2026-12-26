@@ -113,6 +113,24 @@ func (SyncMode) Values() []SyncMode {
 	}
 }
 
+// EffectiveSyncMode returns syncMode or, if it is not set, the sync mode selected by the
+// deprecated experimental.immutable_folder or presets.source_linked_deployment setting, in that
+// order of precedence. It returns "" if none of them is set.
+func EffectiveSyncMode(syncMode SyncMode, immutableFolder, sourceLinkedDeployment *bool) SyncMode {
+	switch {
+	case syncMode != "":
+		return syncMode
+	case IsExplicitlyEnabled(immutableFolder):
+		return SyncModeImmutable
+	case IsExplicitlyEnabled(sourceLinkedDeployment):
+		return SyncModeInPlace
+	case IsExplicitlyDisabled(sourceLinkedDeployment):
+		return SyncModeOverwrite
+	default:
+		return ""
+	}
+}
+
 type User struct {
 	// A short name for the user, based on the user's UserName.
 	ShortName string `json:"short_name,omitempty" bundle:"readonly"`

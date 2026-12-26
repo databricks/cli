@@ -83,10 +83,6 @@ func BenchmarkComponentRewriteWorkspacePrefix(b *testing.B) {
 	benchmarkMutator(b, mutator.RewriteWorkspacePrefix())
 }
 
-func BenchmarkComponentPrependWorkspacePrefix(b *testing.B) {
-	benchmarkMutator(b, mutator.PrependWorkspacePrefix())
-}
-
 func BenchmarkComponentDropEmptyStrings(b *testing.B) {
 	benchmarkMutator(b, mutator.DropEmptyStrings())
 }

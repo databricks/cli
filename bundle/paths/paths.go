@@ -54,7 +54,7 @@ func CollectUniqueWorkspacePathPrefixes(workspace config.Workspace) WorkspacePat
 // is one of the collected paths, or the enclosing path when it is nested under one (e.g.
 // the state path nested under the root path, which is deduplicated out of Paths).
 // Returns an empty string when no path governs it, e.g. a Volumes path that permissions
-// don't apply to. Paths are /Workspace-normalized by PrependWorkspacePrefix.
+// don't apply to. Paths are /Workspace-normalized by the rules of bundle/config/rules.
 func (w WorkspacePaths) Governing(path string) string {
 	for _, p := range w.Paths {
 		trimmed := strings.TrimSuffix(p, "/")
