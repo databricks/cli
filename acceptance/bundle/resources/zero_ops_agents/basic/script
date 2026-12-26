@@ -73,7 +73,7 @@ trace get_agent "$AGENT" | agent_fields
 trace $CLI bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, zero_ops_agent_id, display_name}'
 trace $CLI bundle plan
 
-title "Removing the chosen ID lets the server assign a new ID"
+title "Removing the chosen ID recreates the agent with a generated ID"
 grep -v CLIENT_ID resources/agent.yml > tmp.yml && mv tmp.yml resources/agent.yml
 trace $CLI bundle plan
 trace $CLI bundle deploy --auto-approve

@@ -6,7 +6,7 @@ Created zero_ops_agents.monitor
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Sync a renamed agent and execution identity
+=== Sync a renamed agent and override the inherited execution identity
 
 >>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json | jq '{status, changes, skippedChanges}'
 {
@@ -32,16 +32,15 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> diff.py before.yml databricks.yml
 --- before.yml
 +++ databricks.yml
-@@ -15,7 +15,7 @@
+@@ -18,5 +18,7 @@
      monitor:
-       run_as:
--        user_name: [USERNAME]
-+        service_principal_name: [UUID]
        zero_ops_agent_id: sync-monitor
 -      display_name: monitor
 +      display_name: renamed
        automatic_maintenance: {mode: NO_AUTOMATIC_MAINTENANCE}
        pause_status: PAUSED
++      run_as:
++        service_principal_name: [UUID]
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
@@ -94,9 +93,9 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 >>> diff.py before.yml databricks.yml
 --- before.yml
 +++ databricks.yml
-@@ -20,2 +20,6 @@
-       automatic_maintenance: {mode: NO_AUTOMATIC_MAINTENANCE}
-       pause_status: PAUSED
+@@ -23,2 +23,6 @@
+       run_as:
+         service_principal_name: [UUID]
 +      notifications:
 +        - event_type: ZERO_OPS_NEW_INSIGHT
 +          receivers:
@@ -150,7 +149,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 >>> diff.py before.yml databricks.yml
 --- before.yml
 +++ databricks.yml
-@@ -23,3 +23,3 @@
+@@ -26,3 +26,3 @@
          - event_type: ZERO_OPS_NEW_INSIGHT
            receivers:
 -            - destination_id: [FIRST_DESTINATION]

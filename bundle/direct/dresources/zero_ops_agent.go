@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -85,23 +86,27 @@ func responseToZeroOpsAgentConfig(agent *zeroops.ZeroOpsAgent) *resources.ZeroOp
 	}
 }
 
-// DoCreate can recover a lost response only when the bundle chooses the ID.
 func (r *ResourceZeroOpsAgent) DoCreate(ctx context.Context, config *resources.ZeroOpsAgentConfig) (string, *resources.ZeroOpsAgentConfig, error) {
+	id := config.ZeroOpsAgentId
+	if id == "" {
+		// Reuse the same ID across retries if the create response is lost.
+		id = "dabs-" + uuid.New().String()
+	}
 	create := func(ctx context.Context) (*zeroops.ZeroOpsAgent, error) {
 		return r.client.ZeroOps.CreateZeroOpsAgent(ctx, zeroops.CreateZeroOpsAgentRequest{
 			ZeroOpsAgent:    config.ZeroOpsAgent,
-			ZeroOpsAgentId:  config.ZeroOpsAgentId,
+			ZeroOpsAgentId:  id,
 			ForceSendFields: nil,
 		})
 	}
 	start := time.Now()
 	resp, err := create(ctx)
-	if err != nil && config.ZeroOpsAgentId != "" {
+	if err != nil {
 		resp, err = recoverCreate(ctx, createRecovery[zeroops.ZeroOpsAgent, *zeroops.ZeroOpsAgent]{
-			name:  "ZeroOps agent " + config.ZeroOpsAgentId,
+			name:  "ZeroOps agent " + id,
 			start: start,
 			get: func(ctx context.Context) (*zeroops.ZeroOpsAgent, error) {
-				return r.getAgent(ctx, config.ZeroOpsAgentId)
+				return r.getAgent(ctx, id)
 			},
 			createTime:    func(found *zeroops.ZeroOpsAgent) (time.Time, bool) { return sdkTime(found.CreateTime) },
 			alreadyExists: isAlreadyExists,
@@ -227,17 +232,21 @@ func zeroOpsNotificationError(operation string, err error) error {
 }
 
 // DoDelete also permanently removes the insights the agent has produced.
-func (r *ResourceZeroOpsAgent) DoDelete(ctx context.Context, id string, _ *resources.ZeroOpsAgentConfig) error {
+func (r *ResourceZeroOpsAgent) DoDelete(ctx context.Context, id string, state *resources.ZeroOpsAgentConfig) error {
 	name := resources.ZeroOpsAgentNamePrefix + id
+	// Keep the agent bound on permission errors only if a redeploy can restore saved receivers.
+	hasNotifications := len(state.Notifications) > 0
 	// Deleting an agent does not clear its notification subscription.
 	if _, err := r.setNotifications(ctx, name, nil); err != nil {
+		if !hasNotifications && errors.Is(err, apierr.ErrPermissionDenied) {
+			return fmt.Errorf("cannot clear notifications: %w", err)
+		}
 		return zeroOpsNotificationError("clear", err)
 	}
 	err := r.client.ZeroOps.DeleteZeroOpsAgent(ctx, zeroops.DeleteZeroOpsAgentRequest{
 		Name: name,
 	})
-	// Keep the agent bound on a 403 so a redeploy can restore the receivers declared in the bundle.
-	if errors.Is(err, apierr.ErrPermissionDenied) {
+	if hasNotifications && errors.Is(err, apierr.ErrPermissionDenied) {
 		return fmt.Errorf("cannot delete agent after clearing notifications: %s", err.Error())
 	}
 	return err
