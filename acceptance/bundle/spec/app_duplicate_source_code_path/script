@@ -1,3 +1,2 @@
-# Pins that two apps with git_source and no source_code_path collide on the empty source path and fail validation.
-# The detail line names the two apps in map order, which varies, so it stays out of output.txt; the full output is in LOG.validate.
-trace musterr $CLI bundle validate 2>&1 | tee LOG.validate | grep -v '^app resource '
+# Two apps with git_source and no source_code_path do not collide on the empty source path.
+trace $CLI bundle validate
