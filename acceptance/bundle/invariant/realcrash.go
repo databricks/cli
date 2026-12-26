@@ -595,14 +595,12 @@ type crashInterceptor struct {
 	names []string
 	// nodeSteps are the step names taken per node, for uniqueStepName.
 	nodeSteps map[string]map[string]bool
-	// target is the request of an after-write breakpoint, armed once it reached the server.
-	target *testserver.RecordedRequest
 	// pending are the names of the writes whose handler hasn't run yet, by writeKey, in the order they
 	// came; applied is the name of the last write whose handler ran.
 	pending map[string][]string
 	applied string
 	// appliedWAL is how many WAL lines applied's node had when applied's handler ran, and sawWAL
-	// whether the deploy had a WAL then.
+	// whether the WAL existed when any write was applied.
 	walPath    string
 	appliedWAL int
 	sawWAL     bool
@@ -658,12 +656,9 @@ func (ic *crashInterceptor) FaultKind(r testserver.RecordedRequest) string {
 	ic.names = append(ic.names, name)
 	ic.pending[writeKey(r)] = append(ic.pending[writeKey(r)], name)
 	// By name, not number: concurrent file uploads reach the server in another order every run.
-	hit := ic.c.kind != KillRandomTime && name == ic.c.name
-	if hit && ic.c.kind == KillAfterWrite {
-		ic.target = &r
-	}
+	hit := ic.c.kind == KillBeforeWrite && name == ic.c.name
 	ic.mu.Unlock()
-	if hit && ic.c.kind == KillBeforeWrite {
+	if hit {
 		ic.killWith(writeKey(r))
 		// The client is gone; a reset keeps the handler from applying the request.
 		return testserver.FaultReset
@@ -673,12 +668,9 @@ func (ic *crashInterceptor) FaultKind(r testserver.RecordedRequest) string {
 
 func (ic *crashInterceptor) Responded(r testserver.RecordedRequest) {
 	ic.mu.Lock()
-	target := ic.target
-	hit := target != nil && target.Method == r.Method && target.Path == r.Path && bytes.Equal(target.Body, r.Body)
-	if hit {
-		ic.target = nil
-	}
+	hit := false
 	if names := ic.pending[writeKey(r)]; len(names) > 0 {
+		hit = ic.c.kind == KillAfterWrite && names[0] == ic.c.name
 		ic.applied = names[0]
 		lines, exists := ic.walLines(ic.applied)
 		ic.appliedWAL = lines
