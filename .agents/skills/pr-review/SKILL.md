@@ -22,6 +22,7 @@ and `BASE` to its merge base with the PR's base branch:
 
 ```bash
 TARGET=HEAD
+git fetch origin main
 BASE=$(git merge-base "$TARGET" origin/main)
 git diff --stat "$BASE" "$TARGET"
 git diff "$BASE" "$TARGET"
@@ -52,7 +53,57 @@ flags the conflict too, but not where things went: if files the change
 touches were moved, split or deleted there, or a convention it follows
 changed (changelog location, test matrix variables), say so in the review
 body with the new location, so the author rebases before the next round.
-That is the only use of this check; do not re-review against main.
+This check reports moves and convention changes. It does not re-review
+main's own changes.
+
+A clean `git merge-tree` proves only that there is no text conflict. It does
+not prove the merged tree builds: main can remove or rename a symbol the
+change calls, or the change can delete one that main now calls, and neither
+shows as a conflict. So when main has commits since `$BASE`, check the merged
+tree, whatever files those commits touch. Skip this check when every file the
+change touches matches `ignoredPatterns` in `tools/testmask/targets.go`, such
+as `.agents/**`: those never affect test results, and CI skips
+`task test (...)` for such a change, so vet would only check main. Grep each
+symbol the PR deletes or renames, and each existing symbol it newly calls, in
+the tree that the `git merge-tree` line prints: `git grep <symbol> <tree-oid>`
+searches it without a checkout. Any caller of a deleted symbol left there,
+even in a file the PR edited, or no definition for a called one, is a break.
+Name that caller or the removed symbol in the review body, so the author knows
+what to fix on rebase. Vet and test the merged tree only when CI has not built
+it. CI builds the PR head merged with main on every run, so skip them when
+a `build` run for the head commit has every `task test (...)` job
+conclude `success`, the `check` run for it has its `lint` job conclude
+`success`, and both were created after main's latest push run. `task test`
+compiles only the `TEST_PACKAGES` in `Taskfile.yml`; lint type-checks the
+rest, such as the `experimental/aitools` packages, which only the
+`test-exp-aitools` task tests.
+Get the runs with `gh run list --workflow build --branch <headRefName> --json
+databaseId,headSha,createdAt`, the same with `--workflow check`, and
+`gh run list --workflow build --branch <baseRefName> --event push -L 1 --json
+headSha,createdAt`. Check the jobs with `gh run view <id> --json jobs`. If the
+push run's `headSha` is not `origin/<baseRefName>`, main has moved since, so
+run them. For a stacked PR, always run them: `build` runs on push only for
+main, so there is no push run to compare. When they run, check out `TARGET`
+detached in a throwaway worktree
+(`git worktree add --detach <dir> "$TARGET"`) and run
+`git merge --no-commit --no-ff origin/<baseRefName>` there. Use
+`go vet ./...` in the root module and in `tools`, plus the touched
+packages' tests. Skip `tools/task`: it has no Go packages, so vet exits 1
+there. Do not use `git archive` for this:
+acceptance tests and tools such as `tools/list_embeds.py` need a real
+checkout with `.git`. Unlike `go build ./...`, vet also type-checks
+`_test.go` files, so it catches a caller in any package main changed, tests
+included, which the grep can miss. Only its type errors are breaks; leave
+analyzer warnings to lint. If the merge stopped with conflicts, skip the tests
+until the author rebases. Skip vet too when the conflicts include a `.go`,
+`go.mod` or `go.sum` file (`git -C <dir> diff --name-only --diff-filter=U`):
+vet reads the markers as syntax errors and then type-checks neither that
+package nor any package importing it. The trial merge and the tests tell a
+text conflict in an edited function, which needs a resolution, from a semantic
+one, which vet and the tests catch.
+If you made a worktree, clean it up with `git -C <dir> merge --abort`, then
+`git worktree remove <dir>`.
+Use `git worktree remove --force <dir>` if the abort fails.
 
 Read every changed non-generated file in full at `TARGET`, not just the hunks
 (`git show "$TARGET":path`). Skim generated files (schemas, codegen output,
