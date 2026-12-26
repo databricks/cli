@@ -70,7 +70,7 @@ func TestParseMarkersRejectsMalformed(t *testing.T) {
 		"name: foo # CHANGE_TO: bar # ADD: comment: hi",
 		"foo: v1 # CAN_REMOVE CHANGE_TO: v2",
 		"  # ADD: comment: hi",
-		"# CHANGE_TO: v2",
+		"  # CHANGE_TO: v2",
 		"foo: v1 # CHANGE_TO:",
 		"foo: v1 # ADD:   ",
 	} {
