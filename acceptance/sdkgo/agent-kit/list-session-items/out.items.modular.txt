@@ -1,0 +1,41 @@
+
+>>> [CLI] agent-kit list-session-items "session-stores/support/sessions/chat"
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "data": {
+      "content": "Got it.",
+      "role": "assistant"
+    },
+    "item_id": "[UUID][0]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "data": {
+      "content": "I prefer green tea.",
+      "role": "user"
+    },
+    "item_id": "[UUID][1]"
+  }
+]
+
+>>> [CLI] agent-kit list-session-items "session-stores/support/sessions/chat" \
+        --order-by "create_time asc" --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "data": {
+      "content": "I prefer green tea.",
+      "role": "user"
+    },
+    "item_id": "[UUID][1]"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "data": {
+      "content": "Got it.",
+      "role": "assistant"
+    },
+    "item_id": "[UUID][0]"
+  }
+]

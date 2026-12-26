@@ -1,0 +1,43 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:append",
+  "body": {
+    "items": [
+      {
+        "data": []
+      },
+      {
+        "data": null
+      }
+    ]
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:append",
+  "body": {
+    "items": [
+      {
+        "data": null
+      },
+      {
+        "data": null
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/agents/session-stores/support/sessions/chat/items:append",
+  "body": {
+    "items": [
+      {
+        "data": []
+      }
+    ]
+  }
+}

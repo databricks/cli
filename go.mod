@@ -18,6 +18,7 @@ require (
 	github.com/charmbracelet/x/vt v0.1.1 // MIT
 	github.com/databricks/databricks-sdk-go v0.215.0 // Apache-2.0
 	github.com/databricks/sdk-go/accessmanagement v0.15.0 // Apache-2.0
+	github.com/databricks/sdk-go/agentkit v0.16.0 // Apache-2.0
 	github.com/databricks/sdk-go/aifunctions v0.19.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.7.0 // Apache-2.0
 	github.com/databricks/sdk-go/authentication v0.12.0 // Apache-2.0
