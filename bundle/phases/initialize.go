@@ -177,11 +177,11 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// required fields (no omitempty) still error if empty.
 		mutator.DropEmptyStrings(),
 
-		// Record in telemetry whether --select was used. Selectors are validated once
-		// state is open (process.go) and resolved against the computed plan
-		// (Plan.FilterToSelected), so resources removed from config and planned for
-		// deletion are selectable too.
-		mutator.MarkSelectUsed(),
+		// The rules of bundle/config/rules/select.go: record in telemetry whether --select was used.
+		// Selectors are validated once state is open (process.go) and resolved against the computed
+		// plan (Plan.FilterToSelected), so resources removed from config and planned for deletion
+		// are selectable too.
+		bundle.RulesStep("rules.Select", rules.Select),
 
 		// Validate all required fields are set. This is run after variable interpolation and PyDABs mutators
 		// since they can also set and modify resources.
@@ -239,10 +239,9 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Provides warnings when Python wheel tasks are used with DBR < 13.3 or when wheel wrapper is incompatible with source-linked deployment
 		trampoline.WrapperWarning(),
 
-		// Reads (typed): b.Config.Presets.ArtifactsDynamicVersion (checks if artifacts preset is enabled)
-		// Updates (typed): b.Config.Artifacts[].DynamicVersion (sets to true when preset is enabled)
-		// Applies the artifacts_dynamic_version preset to enable dynamic versioning on all artifacts
-		mutator.ApplyArtifactsDynamicVersion(),
+		// The rules of bundle/config/rules/artifacts.go: the artifacts_dynamic_version preset turns on
+		// dynamic_version for the whl artifacts.
+		bundle.RulesStep("rules.Artifacts", rules.Artifacts),
 
 		// Reads (typed): b.Config.Artifacts, b.BundleRootPath (checks artifact configurations and bundle path)
 		// Updates (typed): b.Config.Artifacts (auto-creates Python wheel artifact if none defined but setup.py exists)
@@ -255,10 +254,9 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		apps.Validate(),
 
 		resourcemutator.ValidateTargetMode(),
-		// Reads (typed): b.Config.Workspace.RootPath (checks if path is in shared workspace)
-		// Reads (typed): b.Config.Permissions (checks if users group has CAN_MANAGE permission)
-		// Validates that when using a shared workspace path, appropriate permissions are configured
-		permissions.ValidateSharedRootPermissions(),
+		// The rules of bundle/config/rules/permissions.go: warn when the bundle root is in
+		// /Workspace/Shared and the top-level permissions do not give CAN_MANAGE to the users group.
+		bundle.RulesStep("rules.Permissions", rules.Permissions),
 
 		// Annotate resources with "deployment" metadata.
 		//
