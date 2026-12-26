@@ -123,7 +123,11 @@ func changeSource(source string, change *deployplan.ChangeDesc) string {
 // several indexes of one list whose old values are its new values in another order.
 func reorders(changes deployplan.Changes) map[string][]string {
 	indexed := map[string][]string{}
-	for path := range changes {
+	for path, change := range changes {
+		// The same changes AddPlan skips: not applied, or only the remote differs.
+		if change.Action == deployplan.Undefined || change.Action == deployplan.Skip || reflect.DeepEqual(change.Old, change.New) {
+			continue
+		}
 		p, err := structpath.ParsePath(path)
 		if err != nil {
 			continue

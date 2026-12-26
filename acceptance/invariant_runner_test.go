@@ -676,7 +676,8 @@ func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, e
 // walExists reports whether the bundle's deployment state has a WAL, in the WAL store on the
 // variant's context or in its state file for a CLI binary.
 func (vr *variantRun) walExists() bool {
-	return dstate.WALExists(vr.ctx, filepath.Join(vr.tmpDir, ".databricks", "bundle", "default", "resources.json"))
+	// The CLI keys the in-memory WAL by a slash path (StateFilenameDirect).
+	return dstate.WALExists(vr.ctx, filepath.ToSlash(filepath.Join(vr.tmpDir, ".databricks", "bundle", "default", "resources.json")))
 }
 
 func (vr *variantRun) runCLIOnce(stdin io.Reader, args ...string) (string, string, error) {
@@ -955,7 +956,7 @@ func TestRunCLIPlansBeforeDeploy(t *testing.T) {
 
 			store := dstate.NewMemoryWALStore()
 			if tc.wal {
-				require.NoError(t, store.WriteFile(filepath.Join(tmpDir, ".databricks", "bundle", "default", "resources.json.wal"), []byte("x")))
+				require.NoError(t, store.WriteFile(filepath.ToSlash(filepath.Join(tmpDir, ".databricks", "bundle", "default", "resources.json.wal")), []byte("x")))
 			}
 			vr := &variantRun{
 				t:           t,

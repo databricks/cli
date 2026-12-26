@@ -226,6 +226,17 @@ func TestCoverageAddPlanReorder(t *testing.T) {
 	assert.NotContains(t, c.hits, coverageKey{resourceType: "jobs", field: "environments[*].spec.dependencies[*]", op: OpChange})
 }
 
+func TestCoverageAddPlanSkippedReorder(t *testing.T) {
+	c := NewCoverage()
+	require.NoError(t, c.AddPlan("no_drift:job", `{"plan": {
+		"resources.jobs.foo": {"action": "skip", "changes": {
+			"environments[environment_key='test_env'].spec.dependencies[0]": {"action": "skip", "reason": "remote_already_set", "old": "a", "new": "b", "remote": "b"},
+			"environments[environment_key='test_env'].spec.dependencies[1]": {"action": "skip", "reason": "remote_already_set", "old": "b", "new": "a", "remote": "a"}
+		}}
+	}}`))
+	assert.Empty(t, c.hits)
+}
+
 func TestCoverageAddPlanRemoteOnly(t *testing.T) {
 	c := NewCoverage()
 	require.NoError(t, c.AddPlan("no_drift:job", `{"plan": {
