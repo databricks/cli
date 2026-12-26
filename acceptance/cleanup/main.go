@@ -36,19 +36,22 @@ func main() {
 	flag.StringVar(&cliPath, "cli", "", "path to databricks CLI binary (required)")
 	flag.Parse()
 
-	if cliPath == "" {
-		log.Errorf(ctx, "-cli: path to databricks CLI binary is required")
+	// A non-zero exit lets the caller tell an incomplete sweep from a clean one.
+	if err := run(ctx, cliPath); err != nil {
+		log.Errorf(ctx, "bundle cleanup failed: %s", err)
+		os.Exit(1)
 	}
+}
 
+func run(ctx context.Context, cliPath string) error {
+	if cliPath == "" {
+		return errors.New("-cli: path to databricks CLI binary is required")
+	}
 	runID := env.Get(ctx, "GITHUB_RUN_ID")
 	if !ciRunID.MatchString(runID) {
-		log.Errorf(ctx, "GITHUB_RUN_ID %q is not a valid run id (must be 1-11 digits)", runID)
+		return fmt.Errorf("GITHUB_RUN_ID %q is not a valid run id (must be 1-11 digits)", runID)
 	}
-	prefix := "ci" + runID + "x"
-
-	if err := cleanBundles(ctx, cliPath, prefix); err != nil {
-		log.Errorf(ctx, "failed to clean bundles: %s", err)
-	}
+	return cleanBundles(ctx, cliPath, "ci"+runID+"x")
 }
 
 // cleanBundles finds every bundle this run deployed under the current user's
@@ -79,11 +82,21 @@ func cleanBundles(ctx context.Context, execPath, prefix string) error {
 	// (the bundle name, or the leaf of a workspace.root_path override), so match
 	// there and only descend into this run's subtrees. This avoids walking the
 	// thousands of directories other runs may have leaked under .bundle.
+	// A listing failure still lets the rest of the sweep run, but fails the result.
 	var roots []string
+	var errs []error
 	for _, bundleRoot := range bundleRoots {
-		for _, child := range listChildDirs(ctx, w, bundleRoot) {
+		children, err := listChildDirs(ctx, w, bundleRoot)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		for _, child := range children {
 			if strings.Contains(path.Base(child), prefix) {
-				roots = append(roots, findDeploymentRoots(ctx, w, child)...)
+				found, err := findDeploymentRoots(ctx, w, child)
+				roots = append(roots, found...)
+				if err != nil {
+					errs = append(errs, err)
+				}
 			}
 		}
 	}
@@ -121,9 +134,9 @@ func cleanBundles(ctx context.Context, execPath, prefix string) error {
 	slices.Sort(failed)
 	log.Infof(ctx, "bundle cleanup: destroyed %d/%d deployment(s) in %s", len(roots)-len(failed), len(roots), time.Since(start))
 	if len(failed) > 0 {
-		return fmt.Errorf("failed to destroy %d deployment(s): %s", len(failed), strings.Join(failed, ", "))
+		errs = append(errs, fmt.Errorf("failed to destroy %d deployment(s): %s", len(failed), strings.Join(failed, ", ")))
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // findDeploymentRoots walks the workspace tree under dir and returns the paths
@@ -131,33 +144,43 @@ func cleanBundles(ctx context.Context, execPath, prefix string) error {
 // a "state" or "files" child, which the bundle deploy writes beneath the
 // resolved workspace.root_path. This works regardless of whether the root is
 // the default ~/.bundle/<name>/<target> or a custom ~/.bundle/<...> override.
-func findDeploymentRoots(ctx context.Context, w *databricks.WorkspaceClient, dir string) []string {
+// Listing errors are joined into the returned error; the rest of the tree is
+// still walked.
+func findDeploymentRoots(ctx context.Context, w *databricks.WorkspaceClient, dir string) ([]string, error) {
+	children, err := listChildDirs(ctx, w, dir)
+	if err != nil {
+		return nil, err
+	}
 	var childDirs []string
-	for _, child := range listChildDirs(ctx, w, dir) {
+	for _, child := range children {
 		if base := path.Base(child); base == "state" || base == "files" {
 			// dir is a deployment root; don't descend into its internals.
-			return []string{dir}
+			return []string{dir}, nil
 		}
 		childDirs = append(childDirs, child)
 	}
 
 	var roots []string
+	var errs []error
 	for _, child := range childDirs {
-		roots = append(roots, findDeploymentRoots(ctx, w, child)...)
+		found, err := findDeploymentRoots(ctx, w, child)
+		roots = append(roots, found...)
+		if err != nil {
+			errs = append(errs, err)
+		}
 	}
-	return roots
+	return roots, errors.Join(errs...)
 }
 
 // listChildDirs returns the immediate subdirectory paths of dir. A missing dir
-// (nothing was deployed under it) yields nil silently; any other listing error
-// is logged loudly but does not stop the overall sweep.
-func listChildDirs(ctx context.Context, w *databricks.WorkspaceClient, dir string) []string {
+// (nothing was deployed under it) yields no error.
+func listChildDirs(ctx context.Context, w *databricks.WorkspaceClient, dir string) ([]string, error) {
 	objects, err := w.Workspace.ListAll(ctx, workspace.ListWorkspaceRequest{Path: dir})
+	if errors.Is(err, apierr.ErrNotFound) {
+		return nil, nil
+	}
 	if err != nil {
-		if !errors.Is(err, apierr.ErrNotFound) {
-			log.Infof(ctx, "WARNING: bundle cleanup incomplete, cannot list %s: %s", dir, err)
-		}
-		return nil
+		return nil, fmt.Errorf("cannot list %s: %w", dir, err)
 	}
 	var dirs []string
 	for _, o := range objects {
@@ -165,7 +188,7 @@ func listChildDirs(ctx context.Context, w *databricks.WorkspaceClient, dir strin
 			dirs = append(dirs, o.Path)
 		}
 	}
-	return dirs
+	return dirs, nil
 }
 
 // destroyBundle destroys the bundle deployed at rootPath using the CLI binary,
