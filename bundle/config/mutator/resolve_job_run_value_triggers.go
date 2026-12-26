@@ -4,13 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // Each on_value_change is stored in triggers_state under its unresolved expression,
@@ -22,76 +24,51 @@ import (
 // afterwards ResolveJobRunValueTriggers pairs them by value, so Python may add,
 // remove and reorder triggers.
 
-var jobRunsPattern = dyn.NewPattern(dyn.Key("resources"), dyn.Key("job_runs"), dyn.AnyKey())
-
 // forEachValueTrigger calls fn with the on_value_change of every lifecycle.triggers
-// entry that sets it. Missing keys are skipped per job_run and trigger, unlike in a
-// pattern ending in on_value_change, where the first missing key stops the walk.
-func forEachValueTrigger(b *bundle.Bundle, fn func(name string, index int, value dyn.Value) error) error {
-	_, err := dyn.MapByPattern(b.Config.Value(), jobRunsPattern, func(p dyn.Path, jr dyn.Value) (dyn.Value, error) {
-		triggers, ok := jr.Get("lifecycle").Get("triggers").AsSequence()
-		if !ok {
-			return jr, nil
+// entry that sets it, per job_run in name order.
+func forEachValueTrigger(b *bundle.Bundle, fn func(name string, index int, value structvar.View) error) error {
+	view := b.Config.View()
+	for _, name := range slices.Sorted(maps.Keys(b.Config.Resources.JobRuns)) {
+		p := structpath.NewPath(nil, "resources", "job_runs", name)
+		triggers := view.Lookup(structpath.NewPath(p, "lifecycle", "triggers"))
+		if triggers.Kind() != structvar.KindSequence {
+			continue
 		}
-		for i, trigger := range triggers {
+		for i, trigger := range triggers.Sequence() {
 			value := trigger.Get("on_value_change")
-			if value.Kind() == dyn.KindInvalid || value.Kind() == dyn.KindNil {
+			if !value.IsValid() || value.Kind() == structvar.KindNil {
 				continue
 			}
-			if err := fn(p[2].Key(), i, value); err != nil {
-				return jr, fmt.Errorf("%s.lifecycle.triggers[%d].on_value_change: %w", p, i, err)
+			if err := fn(name, i, value); err != nil {
+				return fmt.Errorf("%s.lifecycle.triggers[%d].on_value_change: %w", p.KeyString(), i, err)
 			}
 		}
-		return jr, nil
-	})
-	return err
+	}
+	return nil
 }
 
 // encodeTriggerValue renders a resolved on_value_change as the string stored in state.
-// A scalar is rendered as normalization to a string would render it. A map or a list
-// is stored as JSON with sorted keys, so reordering keys in YAML does not re-fire.
-func encodeTriggerValue(v dyn.Value) (string, error) {
+// A scalar is rendered as conversion to a string would render it. A map or a list is
+// stored as JSON with sorted keys, so reordering keys in YAML does not re-fire.
+func encodeTriggerValue(v structvar.View) (string, error) {
 	switch v.Kind() {
-	case dyn.KindMap, dyn.KindSequence:
-		out, err := json.Marshal(jsonValue(v))
+	case structvar.KindMap, structvar.KindSequence:
+		out, err := json.Marshal(v.AsAny())
 		return string(out), err
-	case dyn.KindString:
-		return v.MustString(), nil
-	case dyn.KindBool:
-		return strconv.FormatBool(v.MustBool()), nil
-	case dyn.KindInt:
-		return strconv.FormatInt(v.MustInt(), 10), nil
-	case dyn.KindFloat:
-		return strconv.FormatFloat(v.MustFloat(), 'f', -1, 64), nil
-	case dyn.KindTime:
-		return v.MustTime().String(), nil
+	case structvar.KindString, structvar.KindTime:
+		s, _ := v.AsString()
+		return s, nil
+	case structvar.KindBool:
+		b, _ := v.AsBool()
+		return strconv.FormatBool(b), nil
+	case structvar.KindInt:
+		n, _ := v.AsInt()
+		return strconv.FormatInt(n, 10), nil
+	case structvar.KindFloat:
+		f, _ := v.AsFloat()
+		return strconv.FormatFloat(f, 'f', -1, 64), nil
 	default:
 		return "", fmt.Errorf("unsupported value of kind %s", v.Kind())
-	}
-}
-
-// jsonValue converts v for json.Marshal, which sorts map keys. Times become strings:
-// dyn.Time has no JSON encoding of its own.
-func jsonValue(v dyn.Value) any {
-	switch v.Kind() {
-	case dyn.KindMap:
-		m := v.MustMap()
-		out := make(map[string]any, m.Len())
-		for _, pair := range m.Pairs() {
-			out[pair.Key.MustString()] = jsonValue(pair.Value)
-		}
-		return out
-	case dyn.KindSequence:
-		s := v.MustSequence()
-		out := make([]any, len(s))
-		for i, item := range s {
-			out[i] = jsonValue(item)
-		}
-		return out
-	case dyn.KindTime:
-		return v.MustTime().String()
-	default:
-		return v.AsAny()
 	}
 }
 
@@ -110,7 +87,7 @@ func (*snapshotJobRunValueTriggers) Name() string {
 
 func (*snapshotJobRunValueTriggers) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	exprs := make(map[string]map[int]string)
-	err := forEachValueTrigger(b, func(name string, index int, value dyn.Value) error {
+	err := forEachValueTrigger(b, func(name string, index int, value structvar.View) error {
 		// Only a string can hold a reference; any other value is its own key.
 		if s, ok := value.AsString(); ok {
 			if exprs[name] == nil {
@@ -140,7 +117,7 @@ func (*recordJobRunValueTriggers) Apply(_ context.Context, b *bundle.Bundle) dia
 	exprs := b.JobRunValueTriggerExpressions
 	b.JobRunValueTriggerExpressions = nil
 
-	err := forEachValueTrigger(b, func(name string, index int, value dyn.Value) error {
+	err := forEachValueTrigger(b, func(name string, index int, value structvar.View) error {
 		expr, ok := exprs[name][index]
 		if !ok {
 			return nil
@@ -185,7 +162,7 @@ func (*resolveJobRunValueTriggers) Name() string {
 
 func (*resolveJobRunValueTriggers) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	counts := make(map[string]map[string]int)
-	err := forEachValueTrigger(b, func(name string, _ int, value dyn.Value) error {
+	err := forEachValueTrigger(b, func(name string, _ int, value structvar.View) error {
 		encoded, err := encodeTriggerValue(value)
 		if err != nil {
 			return err

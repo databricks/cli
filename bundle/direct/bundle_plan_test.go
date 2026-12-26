@@ -1,7 +1,6 @@
 package direct
 
 import (
-	"bytes"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -11,8 +10,6 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
@@ -43,35 +40,6 @@ func TestAdoptionProvenanceSavedPlanValidation(test *testing.T) {
 	assert.ErrorContains(test, ValidatePlanAgainstState(db, plan), "plan serial 2 does not match state serial 3")
 }
 
-func TestDynPathToStructPath(t *testing.T) {
-	tests := []struct {
-		path     dyn.Path
-		expected string
-	}{
-		{
-			path:     dyn.NewPath(dyn.Key("foo"), dyn.Key("bar")),
-			expected: "foo.bar",
-		},
-		{
-			path:     dyn.NewPath(dyn.Key("foo"), dyn.Index(1), dyn.Key("bar")),
-			expected: "foo[1].bar",
-		},
-		{
-			path:     dyn.NewPath(dyn.Key("configuration"), dyn.Key("europris.swipe.egress_streaming_schema")),
-			expected: "configuration['europris.swipe.egress_streaming_schema']",
-		},
-		{
-			path:     dyn.NewPath(dyn.Key("tags"), dyn.Key("it's.here")),
-			expected: "tags['it''s.here']",
-		},
-	}
-
-	for _, tc := range tests {
-		node := dynPathToStructPath(tc.path)
-		assert.Equal(t, tc.expected, node.String())
-	}
-}
-
 // extractReferences gates references on the state type: a reference in an input-only field
 // (e.g. a bundle:"readonly" field like volumes' volume_path) must not become a dependency,
 // while references in state fields (e.g. comment) are still extracted.
@@ -92,8 +60,8 @@ resources:
       comment: "${resources.schemas.kept.name}"
       volume_path: "/Volumes/main/${resources.schemas.dropped.name}/myvol"
 `
-	root, err := yamlloader.LoadYAML("test", bytes.NewBufferString(yml))
-	require.NoError(t, err)
+	root, diags := config.LoadFromBytes("test", []byte(yml))
+	require.NoError(t, diags.Error())
 
 	refs, err := extractReferences(root, "resources.volumes.v", stateType)
 	require.NoError(t, err)
@@ -101,6 +69,29 @@ resources:
 	assert.Equal(t, map[string]string{
 		"comment": "${resources.schemas.kept.name}",
 	}, refs)
+}
+
+// A plan key is written by KeyString without quoting, so a resource whose name is also
+// valid path syntax (foo['bar']) must still be read back as one key.
+func TestExtractReferences_ResourceNameWithBrackets(t *testing.T) {
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+
+	const yml = `
+resources:
+  volumes:
+    "v['x']":
+      catalog_name: main
+      schema_name: myschema
+      name: myvol
+      comment: "${resources.schemas.kept.name}"
+`
+	root, diags := config.LoadFromBytes("test", []byte(yml))
+	require.NoError(t, diags.Error())
+
+	refs, err := extractReferences(root, "resources.volumes.v['x']", adapters["volumes"].StateType())
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"comment": "${resources.schemas.kept.name}"}, refs)
 }
 
 func TestShouldSkipBackendDefault_ManagedPropertiesOnly(t *testing.T) {
@@ -766,18 +757,6 @@ func TestLookupReferencePreDeploy_ImportedID(t *testing.T) {
 	}
 }
 
-// The plan and validate (checkReference) reject a reference to a missing field with the same
-// error.
-func TestLookupReferencePreDeploy_UnknownField(t *testing.T) {
-	b := bundleWithSkippedJobRun(t, &dresources.JobRunRemote{RunId: 123})
-	ref := jobRunKey + ".non_existent"
-
-	_, err := b.LookupReferencePreDeploy(t.Context(), structpath.MustParsePath(ref))
-
-	require.EqualError(t, err, `resource type "job_runs" has no field "non_existent"`)
-	assert.Equal(t, err, checkReference(b.Adapters, map[string]bool{jobRunKey: true}, ref))
-}
-
 // jobRunResultStateAction classifies the result_state drift of a run in the given
 // state. Old == New because a deploy records the outcome it asked for, and only
 // the remote says whether the run reached it.
@@ -1404,6 +1383,18 @@ func TestOtherObjectAtRecordedID(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The plan and validate (checkReference) reject a reference to a missing field with the same
+// error.
+func TestLookupReferencePreDeploy_UnknownField(t *testing.T) {
+	b := bundleWithSkippedJobRun(t, &dresources.JobRunRemote{RunId: 123})
+	ref := jobRunKey + ".non_existent"
+
+	_, err := b.LookupReferencePreDeploy(t.Context(), structpath.MustParsePath(ref))
+
+	require.EqualError(t, err, `resource type "job_runs" has no field "non_existent"`)
+	assert.Equal(t, err, checkReference(b.Adapters, map[string]bool{jobRunKey: true}, ref))
 }
 
 func TestShouldSkipNormalized(t *testing.T) {

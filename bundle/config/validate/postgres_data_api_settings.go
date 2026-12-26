@@ -6,7 +6,8 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // postgresDataApiNonSettingKeys are the keys of a postgres_data_apis entry that
@@ -29,33 +30,29 @@ func (*postgresDataApiSettings) Name() string {
 func (*postgresDataApiSettings) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 
-	// Check the dynamic value rather than the typed struct: a setting given as
-	// an unresolved ${...} reference is still zero in the typed struct.
-	_, err := dyn.MapByPattern(
-		b.Config.Value(),
-		dyn.NewPattern(dyn.Key("resources"), dyn.Key("postgres_data_apis"), dyn.AnyKey()),
-		func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			// Nil entries are reported by AllResourcesHaveValues.
-			m, ok := v.AsMap()
-			if !ok {
-				return v, nil
+	// Check the configuration view rather than the typed struct alone: a setting given
+	// as an unresolved ${...} reference is still zero in the typed struct.
+	for name, v := range b.Config.View().Get("resources").Get("postgres_data_apis").MapItems() {
+		// Nil entries are reported by AllResourcesHaveValues.
+		if v.Kind() != structvar.KindMap {
+			continue
+		}
+		hasSetting := false
+		for key := range v.MapItems() {
+			if !slices.Contains(postgresDataApiNonSettingKeys, key) {
+				hasSetting = true
+				break
 			}
-			for _, pair := range m.Pairs() {
-				if !slices.Contains(postgresDataApiNonSettingKeys, pair.Key.MustString()) {
-					return v, nil
-				}
-			}
-			diags = append(diags, diag.Diagnostic{
-				Severity:  diag.Error,
-				Summary:   "postgres_data_apis." + p[2].Key() + ": at least one Data API setting besides parent is required, for example db_schemas",
-				Locations: v.Locations(),
-				Paths:     dyn.ToStructPaths(p),
-			})
-			return v, nil
-		},
-	)
-	if err != nil {
-		diags = append(diags, diag.FromErr(err)...)
+		}
+		if hasSetting {
+			continue
+		}
+		diags = append(diags, diag.Diagnostic{
+			Severity:  diag.Error,
+			Summary:   "postgres_data_apis." + name + ": at least one Data API setting besides parent is required, for example db_schemas",
+			Locations: v.Locations(),
+			Paths:     []*structpath.PathNode{structpath.NewPath(nil, "resources", "postgres_data_apis", name)},
+		})
 	}
 
 	return diags

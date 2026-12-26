@@ -25,11 +25,11 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdgroup"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/shellquote"
+	"github.com/databricks/cli/libs/structs/structpath"
 	databricks "github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -150,7 +150,7 @@ func bundleJUnitFolder(ctx context.Context, b *bundle.Bundle) string {
 	if b.SyncMode() != config.SyncModeImmutable {
 		return bundleFilesRoot(b)
 	}
-	if err := b.DeploymentBundle.ResolveConfigAgainstState(&b.Config, dyn.MustPathFromString("workspace.file_path")); err != nil {
+	if err := b.DeploymentBundle.ResolveConfigAgainstState(&b.Config, structpath.MustParsePath("workspace.file_path")); err != nil {
 		log.Debugf(ctx, "JUnit test names keep the snapshot path: cannot resolve workspace.file_path from the deployed state: %s", err)
 		return ""
 	}

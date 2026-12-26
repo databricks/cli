@@ -10,7 +10,6 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -47,11 +46,11 @@ func checkReferenceTargets(configRoot *config.Root, plan *deployplan.Plan) error
 				if dep.Node == "" {
 					continue
 				}
-				targetPath, err := dyn.NewPathFromString(dep.Node)
+				targetPath, err := structpath.ParseKey(dep.Node)
 				if err != nil {
 					continue
 				}
-				if v, _ := dyn.GetByPath(configRoot.Value(), targetPath); v.IsValid() {
+				if configRoot.View().Written().Lookup(targetPath).IsValid() {
 					continue
 				}
 				errs = append(errs, fmt.Errorf("cannot plan %s: %s refers to %s, which is not defined in the bundle configuration", node, dep.Label, dep.Node))

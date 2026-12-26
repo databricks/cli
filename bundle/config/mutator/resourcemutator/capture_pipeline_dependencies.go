@@ -11,10 +11,11 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/config/walk"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 type capturePipelineDependencies struct{}
@@ -42,7 +43,7 @@ func (m *capturePipelineDependencies) Apply(ctx context.Context, b *bundle.Bundl
 		}
 		node := "resources.pipelines." + key
 		// validate.NoPathSyntaxInResourceKey reports a key that does not parse, such as "p[x]".
-		if _, err := dyn.NewPathFromString(node); err != nil {
+		if _, err := structpath.ParsePath(node); err != nil {
 			continue
 		}
 		deps, err := directDependencies(b, node)
@@ -82,16 +83,14 @@ func (m *capturePipelineDependencies) Apply(ctx context.Context, b *bundle.Bundl
 // hasPrivileges reports whether the node is a grants or permissions list with entries. An empty list
 // grants nothing and at most revokes earlier grants, so a pipeline gains nothing by waiting for it.
 func hasPrivileges(b *bundle.Bundle, node string) bool {
-	path, err := dyn.NewPathFromString(node)
+	path, err := structpath.ParsePath(node)
 	if err != nil {
 		return false
 	}
-	v, err := dyn.GetByPath(b.Config.Value(), path)
-	if err != nil {
-		return false
+	for range b.Config.View().Lookup(path).Sequence() {
+		return true
 	}
-	seq, ok := v.AsSequence()
-	return ok && len(seq) > 0
+	return false
 }
 
 // directDependencies returns the nodes that the resource, or the grants or permissions, at node refers
@@ -99,7 +98,7 @@ func hasPrivileges(b *bundle.Bundle, node string) bool {
 // "resources.schemas.foo.grants". References from nested grants or permissions belong to those nodes,
 // not to the resource.
 func directDependencies(b *bundle.Bundle, node string) ([]string, error) {
-	path, err := dyn.NewPathFromString(node)
+	path, err := structpath.ParsePath(node)
 	if err != nil {
 		return nil, fmt.Errorf("parsing %q: %w", node, err)
 	}
@@ -109,7 +108,7 @@ func directDependencies(b *bundle.Bundle, node string) ([]string, error) {
 		return nil, err
 	}
 
-	if len(path) == 3 {
+	if path.Len() == 3 {
 		res, _, err := b.Config.Resources.ResolveKey(strings.TrimPrefix(node, "resources."))
 		// Python-generated configs can contain null resource entries.
 		if err == nil && !reflect.ValueOf(res).IsNil() {
@@ -120,7 +119,7 @@ func directDependencies(b *bundle.Bundle, node string) ([]string, error) {
 					continue
 				}
 				// validate.NoPathSyntaxInResourceKey reports a key that does not parse, such as "p[x]".
-				if _, err := dyn.NewPathFromString(target); err != nil {
+				if _, err := structpath.ParsePath(target); err != nil {
 					continue
 				}
 				deps = append(deps, target)
@@ -130,8 +129,8 @@ func directDependencies(b *bundle.Bundle, node string) ([]string, error) {
 
 	// The planner gives grants and permissions an edge to their owner, which the references above do
 	// not include. Waiting on the grants means waiting on the owner.
-	if len(path) == 4 && (strings.HasSuffix(node, ".grants") || strings.HasSuffix(node, ".permissions")) {
-		deps = append(deps, path[:3].String())
+	if path.Len() == 4 && (strings.HasSuffix(node, ".grants") || strings.HasSuffix(node, ".permissions")) {
+		deps = append(deps, path.Prefix(3).KeyString())
 	}
 	return deps, nil
 }
@@ -139,41 +138,55 @@ func directDependencies(b *bundle.Bundle, node string) ([]string, error) {
 // referencedNodes returns the nodes that the fields of the resource at node refer to. keep receives
 // each field's path relative to node, and a field is only considered when it returns true; nil keeps
 // every field. References from nested grants or permissions are left out, they belong to those nodes.
-func referencedNodes(b *bundle.Bundle, node string, keep func(rel dyn.Path) bool) ([]string, error) {
-	path, err := dyn.NewPathFromString(node)
+func referencedNodes(b *bundle.Bundle, node string, keep func(rel *structpath.PathNode) bool) ([]string, error) {
+	path, err := structpath.ParsePath(node)
 	if err != nil {
 		return nil, fmt.Errorf("parsing %q: %w", node, err)
 	}
 
 	var deps []string
 	// A node that is not in the config has no references.
-	if v, getErr := dyn.GetByPath(b.Config.Value(), path); getErr == nil {
-		err = dyn.WalkReadOnly(v, func(rel dyn.Path, val dyn.Value) error {
-			full := slices.Concat(path, rel)
-			if src, typ := config.GetNodeAndType(full); typ == "" || src.String() != node {
-				return nil
-			}
-			ref, ok := dynvar.NewRef(val)
-			if !ok {
-				return nil
-			}
-			if keep != nil && !keep(rel) {
-				return nil
-			}
-			for _, r := range ref.References() {
-				refPath, err := dyn.NewPathFromString(r)
-				if err != nil {
-					return fmt.Errorf("parsing %q: %w", r, err)
-				}
-				if target, typ := config.GetNodeAndType(refPath); typ != "" {
-					deps = append(deps, target.String())
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
+	if path.Len() < 3 {
+		return nil, nil
+	}
+	if _, ok := b.Config.Resources.GetResource(path.KeyAt(1), path.KeyAt(2)); !ok {
+		return nil, nil
+	}
+	add := func(full *structpath.PathNode, s string) {
+		if err != nil || !full.HasPrefix(path) {
+			return
 		}
+		if src, typ := config.GetNodeAndType(full); typ == "" || src.KeyString() != node {
+			return
+		}
+		ref, ok := structvar.NewRef(s)
+		if !ok {
+			return
+		}
+		if keep != nil && !keep(full.SkipPrefix(path.Len())) {
+			return
+		}
+		for _, r := range ref.References() {
+			refPath, parseErr := structpath.ParsePath(r)
+			if parseErr != nil {
+				err = fmt.Errorf("parsing %q: %w", r, parseErr)
+				return
+			}
+			if target, typ := config.GetNodeAndType(refPath); typ != "" {
+				deps = append(deps, target.KeyString())
+			}
+		}
+	}
+	// The walk covers the whole resource: add keeps the strings under node.
+	walk.ResourceStringsOf(&b.Config, path.KeyAt(1), path.KeyAt(2), walk.WithReferences, func(n *walk.Node, s string) (string, bool) {
+		add(n.Path(), s)
+		return "", false
+	})
+	for p, ref := range b.Config.ReferencesUnder(path) {
+		add(p, ref)
+	}
+	if err != nil {
+		return nil, err
 	}
 	return deps, nil
 }
@@ -185,12 +198,16 @@ func referencedNodes(b *bundle.Bundle, node string, keep func(rel dyn.Path) bool
 // hold characters that are not valid in a field path, and that must not fail the walk.
 func parentNodes(b *bundle.Bundle, node string) ([]string, error) {
 	rules := dresources.GetResourceConfig(config.GetResourceTypeFromKey(node)).ParentIDFields
-	return referencedNodes(b, node, func(rel dyn.Path) bool {
-		if len(rel) == 0 || rel[0].Key() == "" {
+	return referencedNodes(b, node, func(rel *structpath.PathNode) bool {
+		if rel.Len() == 0 {
+			return false
+		}
+		key, ok := rel.Prefix(1).StringKey()
+		if !ok || key == "" {
 			return false
 		}
 		return slices.ContainsFunc(rules, func(r dresources.FieldRule) bool {
-			return r.Field.String() == rel[0].Key()
+			return r.Field.String() == key
 		})
 	})
 }

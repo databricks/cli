@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/engine"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/config/reftable"
 	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/deploy"
 	"github.com/databricks/cli/bundle/deploy/metadata"
@@ -30,10 +31,9 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dms"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynref"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -232,9 +232,9 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	}
 
 	// Initialization resolves variable references, so note them before it runs.
-	var references dynref.Snapshot
+	var references reftable.Snapshot
 	if opts.IncludeReferences {
-		references = dynref.NewSnapshot(b.Config.Value())
+		references = reftable.NewSnapshot(b.Config.View())
 	}
 
 	if !opts.SkipInitialize {
@@ -896,8 +896,7 @@ func isNewerVersion(stateVersion, currentVersion string) bool {
 
 func rejectDefinitions(ctx context.Context, b *bundle.Bundle) {
 	if b.Config.Definitions != nil {
-		v := dyn.GetValue(b.Config.Value(), "definitions")
-		loc := v.Locations()
+		loc := b.Config.GetLocationsOf(structpath.NewPath(nil, "definitions"))
 		filename := "input yaml"
 		if len(loc) > 0 {
 			filename = filepath.ToSlash(loc[0].File)

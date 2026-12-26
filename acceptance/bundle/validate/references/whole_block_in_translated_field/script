@@ -1,2 +1,2 @@
-trace musterr $CLI bundle validate
-trace musterr $CLI bundle plan -o json
+trace $CLI bundle validate
+trace $CLI bundle plan -o json | jq -c '.plan["resources.jobs.other"].new_state.value.tasks[0].notebook_task'

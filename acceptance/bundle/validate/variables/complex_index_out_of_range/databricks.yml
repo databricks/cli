@@ -1,4 +1,4 @@
-# An index past the end of a list in a complex variable.
+# An index past the end of a list in a complex variable is an error.
 bundle:
   name: complex-index-out-of-range
 

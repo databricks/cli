@@ -96,11 +96,20 @@ func DecodeYAMLNode(file string, node *yaml.Node, dst any, mapLocations Location
 // dropped slice element or map entry is removed, like [DecodeYAML] does. src must not be
 // a view into sv.Value at or below path: the destination is cleared before src is read.
 func (sv *StructVar) Assign(path *structpath.PathNode, src View) (diag.Diagnostics, error) {
+	return sv.assign(path, src, decoder{})
+}
+
+// AssignWithoutValues is [StructVar.Assign] whose diagnostics leave the values of src
+// out, for a value that may hold a secret.
+func (sv *StructVar) AssignWithoutValues(path *structpath.PathNode, src View) (diag.Diagnostics, error) {
+	return sv.assign(path, src, decoder{omitValues: true})
+}
+
+func (sv *StructVar) assign(path *structpath.PathNode, src View, d decoder) (diag.Diagnostics, error) {
 	cs, path, err := canonical(path)
 	if err != nil {
 		return nil, err
 	}
-	var d decoder
 	var n *dnode
 	dropped := false
 	err = update(reflect.ValueOf(sv.Value), cs, func(dst reflect.Value) (bool, error) {
@@ -165,15 +174,28 @@ func validateSource(s source) error {
 
 type decoder struct {
 	diags diag.Diagnostics
+
+	// omitValues leaves the input values out of diagnostic messages, for input that may
+	// hold a secret.
+	omitValues bool
+}
+
+// quote returns the quoted value for a diagnostic message, or "the value" with omitValues.
+func (d *decoder) quote(v any) string {
+	if d.omitValues {
+		return "the value"
+	}
+	return strconv.Quote(fmt.Sprint(v))
 }
 
 // dnode is the decoded shape of a value: what the typed value does not hold.
 type dnode struct {
-	kind  Kind
-	locs  []diag.Location
-	ref   string
-	keys  map[string]*dnode
-	elems []*dnode
+	kind    Kind
+	locs    []diag.Location
+	keyLocs []diag.Location
+	ref     string
+	keys    map[string]*dnode
+	elems   []*dnode
 }
 
 // locations returns the locations of the decoded value.
@@ -181,7 +203,7 @@ func (n *dnode) locations() *Locations {
 	if n == nil {
 		return nil
 	}
-	out := &Locations{locs: n.locs}
+	out := &Locations{locs: n.locs, keyLocs: n.keyLocs}
 	for k, c := range n.keys {
 		if out.keys == nil {
 			out.keys = make(map[string]*Locations, len(n.keys))
@@ -325,6 +347,7 @@ func (d *decoder) decode(dst reflect.Value, src source, path *structpath.PathNod
 					continue
 				}
 				out.SetMapIndex(reflect.ValueOf(p.key).Convert(typ.Key()), e)
+				en.keyLocs = p.keyLocations()
 				n.keys[p.key] = en
 			}
 			dst.Set(out)
@@ -497,6 +520,7 @@ func (d *decoder) decodeStruct(dst reflect.Value, src source, path *structpath.P
 			continue
 		}
 		GetOrNewFieldByIndex(dst, index).Set(fv)
+		fn.keyLocs = p.keyLocations()
 		n.keys[p.key] = fn
 
 		// An explicitly set zero value must still serialize: add it to ForceSendFields.
@@ -615,7 +639,7 @@ func (d *decoder) decodeInt(dst reflect.Value, src source, path *structpath.Path
 		f := src.scalar().(float64)
 		out := int64(f)
 		if f != float64(out) {
-			d.warn(fmt.Sprintf(`cannot accurately represent "%g" as integer due to precision loss`, f), src, path)
+			d.warn(fmt.Sprintf(`cannot accurately represent %s as integer due to precision loss`, d.quote(strconv.FormatFloat(f, 'g', -1, 64))), src, path)
 			return nil, false, nil
 		}
 		dst.SetInt(out)
@@ -630,7 +654,7 @@ func (d *decoder) decodeInt(dst reflect.Value, src source, path *structpath.Path
 				dst.SetZero()
 				return n, true, nil
 			}
-			d.warn(fmt.Sprintf("cannot parse %q as an integer", s), src, path)
+			d.warn(fmt.Sprintf("cannot parse %s as an integer", d.quote(s)), src, path)
 			return nil, false, nil
 		}
 		dst.SetInt(out)
@@ -654,7 +678,7 @@ func (d *decoder) decodeFloat(dst reflect.Value, src source, path *structpath.Pa
 		i := toInt64(src.scalar())
 		out := float64(i)
 		if i != int64(out) {
-			d.warn(fmt.Sprintf(`cannot accurately represent "%d" as floating point number due to precision loss`, i), src, path)
+			d.warn(fmt.Sprintf(`cannot accurately represent %s as floating point number due to precision loss`, d.quote(i)), src, path)
 			return nil, false, nil
 		}
 		dst.SetFloat(out)
@@ -669,7 +693,7 @@ func (d *decoder) decodeFloat(dst reflect.Value, src source, path *structpath.Pa
 				dst.SetZero()
 				return n, true, nil
 			}
-			d.warn(fmt.Sprintf("cannot parse %q as a floating point number", s), src, path)
+			d.warn(fmt.Sprintf("cannot parse %s as a floating point number", d.quote(s)), src, path)
 			return nil, false, nil
 		}
 		dst.SetFloat(out)
@@ -696,7 +720,7 @@ func (d *decoder) decodeAny(src source, n *dnode) (any, error) {
 		out := make(map[string]any, len(pairs))
 		n.keys = make(map[string]*dnode, len(pairs))
 		for _, p := range pairs {
-			cn := &dnode{kind: p.value.kind(), locs: p.value.locations()}
+			cn := &dnode{kind: p.value.kind(), locs: p.value.locations(), keyLocs: p.keyLocations()}
 			v, err := d.decodeAny(p.value, cn)
 			if err != nil {
 				return nil, err
@@ -750,7 +774,11 @@ func (s viewSource) scalar() any {
 func (s viewSource) pairs() ([]sourcePair, error) {
 	var out []sourcePair
 	for k, c := range s.v.MapItems() {
-		out = append(out, sourcePair{key: k, value: viewSource{c}})
+		var keyLoc diag.Location
+		if locs := c.KeyLocations(); len(locs) > 0 {
+			keyLoc = locs[0]
+		}
+		out = append(out, sourcePair{key: k, keyLoc: keyLoc, value: viewSource{c}})
 	}
 	return out, nil
 }

@@ -541,3 +541,58 @@ func TestMergePresenceFollowsTheSourceView(t *testing.T) {
 	require.NoError(t, sv.Merge(nil, src.View().WrittenAll()))
 	assert.Empty(t, c.Git.Branch)
 }
+
+func TestResolveWithNilHook(t *testing.T) {
+	values := map[string]any{"null": nil, "alias": "${null}", "str": "s", "int": int64(1), "bool": true}
+	lookup := func(p *structpath.PathNode) (structvar.View, error) {
+		v, ok := values[p.String()]
+		if !ok {
+			return structvar.View{}, &structvar.ReferenceError{Reference: p.String()}
+		}
+		return structvar.NewView(&v, nil, nil), nil
+	}
+	for _, tc := range []struct {
+		name   string
+		ref    string
+		called bool
+	}{
+		{name: "embedded null", ref: "x=${null}", called: true},
+		{name: "embedded null through a reference", ref: "x=${alias}", called: true},
+		{name: "whole-value null", ref: "${null}", called: false},
+		{name: "embedded string", ref: "x=${str}", called: false},
+		{name: "embedded integer", ref: "x=${int}", called: false},
+		{name: "embedded bool", ref: "x=${bool}", called: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			_, err := structvar.ResolveWithNilHook(map[string]structvar.Template{"out": {Value: tc.ref}}, lookup, func() { called = true })
+			require.NoError(t, err)
+			assert.Equal(t, tc.called, called)
+		})
+	}
+}
+
+func TestKeyLocationsPointAtTheKey(t *testing.T) {
+	_, sv := decodeAPI(t, "git:\n  branch:   main\n")
+	branch := sv.View().Get("git").Get("branch")
+	require.Len(t, branch.KeyLocations(), 1)
+	assert.Equal(t, 2, branch.KeyLocations()[0].Line)
+	assert.Equal(t, 3, branch.KeyLocations()[0].Column)
+	assert.Equal(t, 13, branch.Location().Column)
+}
+
+func TestMergeTakesTheKeyLocationOfTheLaterKey(t *testing.T) {
+	var c apiConfig
+	sv, _, err := structvar.DecodeYAML("a.yml", strings.NewReader("git:\n  branch: main\n"), &c)
+	require.NoError(t, err)
+	var other apiConfig
+	src, _, err := structvar.DecodeYAML("b.yml", strings.NewReader("git:\n  branch: dev\n  origin_url: x\n"), &other)
+	require.NoError(t, err)
+
+	require.NoError(t, sv.Merge(nil, src.View().WrittenAll()))
+	for _, key := range []string{"branch", "origin_url"} {
+		locs := sv.View().Get("git").Get(key).KeyLocations()
+		require.Len(t, locs, 1, key)
+		assert.Equal(t, "b.yml", locs[0].File, key)
+	}
+}

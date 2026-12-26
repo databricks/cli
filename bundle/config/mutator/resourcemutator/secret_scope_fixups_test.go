@@ -1,12 +1,12 @@
 package resourcemutator
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -137,13 +137,19 @@ func TestCollapsePermissions(t *testing.T) {
 				Permissions: tt.input,
 			}
 
-			err := collapsePermissions(scope)
+			input := slices.Clone(tt.input)
+			kept, err := collapsePermissions(scope)
 
 			if tt.expectError {
 				assert.Error(t, err)
 			} else {
 				assert.NoError(t, err)
 				assert.ElementsMatch(t, tt.expected, scope.Permissions)
+				// Each kept entry names the index it had, so its locations can follow it.
+				require.Len(t, kept, len(scope.Permissions))
+				for i, k := range kept {
+					assert.Equal(t, input[k], scope.Permissions[i])
+				}
 			}
 		})
 	}
@@ -271,7 +277,6 @@ func TestSecretScopeFixupsLeavesScopesWithoutPermissionsUnmanaged(t *testing.T) 
 
 	// No permissions key means no permissions node, so deploy doesn't manage the scope's ACLs.
 	for _, key := range []string{"absent", "empty"} {
-		_, err := dyn.GetByPath(b.Config.Value(), dyn.MustPathFromString("resources.secret_scopes."+key+".permissions"))
-		assert.True(t, dyn.IsNoSuchKeyError(err), "%s: expected no permissions key, got %v", key, err)
+		assert.Nil(t, b.Config.Resources.SecretScopes[key].Permissions, key)
 	}
 }

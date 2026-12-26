@@ -170,6 +170,14 @@ func (x View) Locations() []diag.Location {
 	return x.loc.Get()
 }
 
+// KeyLocations returns the source locations of the map key that names the value.
+func (x View) KeyLocations() []diag.Location {
+	if !x.valid {
+		return nil
+	}
+	return x.loc.KeyLocations()
+}
+
 // Location returns the first source location of the value.
 func (x View) Location() diag.Location {
 	locs := x.loc.Get()

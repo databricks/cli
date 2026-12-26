@@ -8,9 +8,17 @@
 ["resources.jobs.ünï",[[2,23,1]]]
 
 === reports[
-Error: failed to load locations: failed to parse python location: invalid path: resources.jobs.reports[
+Error: resource key "reports[" must not contain "." or "["
+  at resources.jobs['reports[']
+  in resources.py:21:1
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
 
 
 === foo[bar]
-Error: failed to load locations: failed to parse python location: invalid path: resources.jobs.foo[bar]
+Error: resource key "foo[bar]" must not contain "." or "["
+  at resources.jobs['foo[bar]']
+  in resources.py:25:1
+
+Rename the key. Renaming a deployed resource deletes it and creates it again under the new key; to keep it, run `bundle deployment unbind` first, then bind it again under the new key.
 

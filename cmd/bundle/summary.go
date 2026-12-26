@@ -74,7 +74,7 @@ func showSummary(cmd *cobra.Command, b *bundle.Bundle, includeLocations bool) er
 		return render.RenderSummary(cmd.Context(), cmd.OutOrStdout(), b)
 	}
 	if root.OutputType(cmd) == flags.OutputJSON {
-		return renderJsonOutput(cmd, b, includeLocations)
+		return renderConfigJSON(cmd, b, true, includeLocations)
 	}
 	return nil
 }

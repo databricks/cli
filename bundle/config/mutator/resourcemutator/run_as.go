@@ -10,9 +10,8 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/sql"
@@ -189,7 +188,7 @@ func setRunAsForAlerts(b *bundle.Bundle) {
 func setRunAsForZeroOpsAgents(b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	var inheritsGroup bool
-	agents := b.Config.Value().Get("resources").Get("zero_ops_agents")
+	agents := b.Config.View().Written().Get("resources").Get("zero_ops_agents")
 	for _, key := range slices.Sorted(maps.Keys(b.Config.Resources.ZeroOpsAgents)) {
 		agent := b.Config.Resources.ZeroOpsAgents[key]
 		if agent == nil {
@@ -197,7 +196,7 @@ func setRunAsForZeroOpsAgents(b *bundle.Bundle) diag.Diagnostics {
 		}
 
 		if override := agents.Get(key).Get("run_as"); override.IsValid() {
-			if ref, ok := override.AsString(); ok && dynvar.IsPureVariableReference(ref) {
+			if ref, ok := override.AsString(); ok && structvar.IsPureVariableReference(ref) {
 				continue
 			}
 			if agent.RunAs == nil || (agent.RunAs.UserName == "") == (agent.RunAs.ServicePrincipalName == "") {
@@ -205,7 +204,7 @@ func setRunAsForZeroOpsAgents(b *bundle.Bundle) diag.Diagnostics {
 					Severity:  diag.Error,
 					Summary:   "run_as must specify exactly one non-empty identity: user_name or service_principal_name",
 					Paths:     structpath.NewPathSlice("resources", "zero_ops_agents", key, "run_as"),
-					Locations: override.Locations(),
+					Locations: b.Config.GetLocationsOf(structpath.NewPath(nil, "resources", "zero_ops_agents", key, "run_as")),
 				})
 			}
 			continue
@@ -219,7 +218,7 @@ func setRunAsForZeroOpsAgents(b *bundle.Bundle) diag.Diagnostics {
 				Summary:   "run_as is required for ZeroOps agents",
 				Detail:    "Set run_as on the agent, the bundle, or the selected target.",
 				Paths:     structpath.NewPathSlice("resources", "zero_ops_agents", key),
-				Locations: agents.Get(key).Locations(),
+				Locations: b.Config.GetLocationsOf(structpath.NewPath(nil, "resources", "zero_ops_agents", key)),
 			})
 		case runAs.GroupName != "":
 			inheritsGroup = true
@@ -249,17 +248,25 @@ func setPipelineOwnersToRunAsIdentity(b *bundle.Bundle) {
 		return
 	}
 
-	for i := range b.Config.Resources.Pipelines {
-		pipeline := b.Config.Resources.Pipelines[i]
-		pipeline.Permissions = slices.DeleteFunc(pipeline.Permissions, func(p resources.PipelinePermission) bool {
-			return (runAs.ServicePrincipalName != "" && p.ServicePrincipalName == runAs.ServicePrincipalName) ||
-				(runAs.UserName != "" && p.UserName == runAs.UserName)
-		})
-		pipeline.Permissions = append(pipeline.Permissions, resources.PipelinePermission{
+	for key, pipeline := range b.Config.Resources.Pipelines {
+		// Keep the locations of the entries that stay; the added IS_OWNER has none.
+		var kept []resources.PipelinePermission
+		var sources [][]int
+		for i, p := range pipeline.Permissions {
+			if (runAs.ServicePrincipalName != "" && p.ServicePrincipalName == runAs.ServicePrincipalName) ||
+				(runAs.UserName != "" && p.UserName == runAs.UserName) {
+				continue
+			}
+			kept = append(kept, p)
+			sources = append(sources, []int{i})
+		}
+		pipeline.Permissions = append(kept, resources.PipelinePermission{
 			Level:                pipelines.PipelinePermissionLevelIsOwner,
 			ServicePrincipalName: runAs.ServicePrincipalName,
 			UserName:             runAs.UserName,
 		})
+		sources = append(sources, nil)
+		b.Config.UpdateSequence(structpath.NewPath(nil, "resources", "pipelines", key, "permissions"), sources)
 	}
 }
 
@@ -268,20 +275,21 @@ func (m *setRunAs) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	b.Telemetry.UseLegacyRunAs = new(b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.UseLegacyRunAs))
 
 	// Track whether top level run_as is set.
-	b.Telemetry.RunAsSet = new(b.Config.Value().Get("run_as").Kind() != dyn.KindInvalid)
+	b.Telemetry.RunAsSet = new(b.Config.RunAs != nil)
 
 	if diags := setRunAsForZeroOpsAgents(b); diags.HasError() {
 		return diags
 	}
 
-	if b.Config.Value().Get("run_as").Kind() == dyn.KindInvalid {
+	// Mutator is a no-op if run_as is not specified in the bundle
+	if b.Config.RunAs == nil {
 		return nil
 	}
 
 	// User has opted to use the legacy behavior of run_as with the
 	// experimental.use_legacy_run_as flag.
 	if b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.UseLegacyRunAs) {
-		if b.Config.Value().Get("run_as").Get("group_name").Kind() != dyn.KindInvalid {
+		if b.Config.RunAs.GroupName != "" || slices.Contains(b.Config.RunAs.ForceSendFields, "GroupName") {
 			return diag.Errorf("run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity")
 		}
 		setPipelineOwnersToRunAsIdentity(b)

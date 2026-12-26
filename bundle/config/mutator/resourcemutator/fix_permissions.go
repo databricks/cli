@@ -3,16 +3,16 @@ package resourcemutator
 import (
 	"context"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/iamutil"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
 const (
@@ -56,39 +56,22 @@ func (m *fixPermissions) Name() string {
 	return "FixPermissions"
 }
 
-func processPermissions(currentUser string, diags *diag.Diagnostics) dyn.MapFunc {
-	return func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-		// Extract resource type from path: resources.<resource_type>.<resource_name>.permissions
-		if len(p) != 4 || p[0].Key() != "resources" || p[3].Key() != "permissions" {
-			return v, nil
-		}
-
-		resourceType := p[1].Key()
-		if ignoredResources[resourceType] {
-			return v, nil
-		}
-
-		v, err := ensureCurrentUserMgmtPermissions(v, currentUser, resourceType)
-		if err != nil {
-			return v, err
-		}
-
-		v, entryDiags := useMaximumLevel(p, v)
-		*diags = diags.Extend(entryDiags)
-		return v, nil
-	}
+// permission is a permission entry: a level and the principal it is granted to.
+type permission struct {
+	level                string
+	userName             string
+	servicePrincipalName string
+	groupName            string
 }
 
-func readUser(v dyn.Value) string {
-	userName, _ := dyn.GetValue(v, "user_name").AsString()
-	if userName != "" {
-		return userName
+func (p permission) user() string {
+	if p.userName != "" {
+		return p.userName
 	}
-	servicePrincipalName, _ := dyn.GetValue(v, "service_principal_name").AsString()
-	return servicePrincipalName
+	return p.servicePrincipalName
 }
 
-// principalFields are the principal fields of a permission, in the order readPrincipal prefers them.
+// principalFields are the principal fields of a permission, in the order principal prefers them.
 var principalFields = []string{"user_name", "service_principal_name", "group_name"}
 
 const (
@@ -118,170 +101,181 @@ func choosePrincipal(value func(field string) string) (field string, ignored []s
 	return field, ignored
 }
 
-// readPrincipal returns the principal of a permission entry as "<field>:<value>", the field
-// it is taken from, and the other principal fields that are set (the permission ignores them).
-func readPrincipal(v dyn.Value) (principal, field string, ignored []string) {
-	value := func(f string) string {
-		s, _ := dyn.GetValue(v, f).AsString()
-		return s
+// value returns the principal field f of p.
+func (p permission) value(f string) string {
+	switch f {
+	case "user_name":
+		return p.userName
+	case "service_principal_name":
+		return p.servicePrincipalName
+	case "group_name":
+		return p.groupName
 	}
-	field, ignored = choosePrincipal(value)
+	return ""
+}
+
+// principal returns the principal in the form "<field>:<name>" ("" if there is none), the
+// field it is taken from, and the other principal fields that are set (the permission
+// ignores them).
+func (p permission) principal() (principal, field string, ignored []string) {
+	field, ignored = choosePrincipal(p.value)
 	if field == "" {
 		return "", "", nil
 	}
-	return field + ":" + value(field), field, ignored
+	return field + ":" + p.value(field), field, ignored
 }
 
-func ensureCurrentUserMgmtPermissions(permissions dyn.Value, currentUser, resourceType string) (dyn.Value, error) {
+// processPermissions returns the processed permissions and, for each of them, the index of
+// the input entry it keeps as is (with its locations), or -1 for a new entry.
+func processPermissions(currentUser, resourceType string, permissions []permission) ([]permission, []int) {
+	original := slices.Clone(permissions)
+	processed, sources := useMaximumLevel(ensureCurrentUserMgmtPermissions(permissions, currentUser, resourceType))
+	for i, k := range sources {
+		if k >= len(original) || original[k] != processed[i] {
+			sources[i] = -1
+		}
+	}
+	return processed, sources
+}
+
+func ensureCurrentUserMgmtPermissions(permissions []permission, currentUser, resourceType string) []permission {
 	currentUserHasIsOwner := false
 	currentUserIndCanManage := -1
 	canAddIsOwner := hasIsOwner[resourceType]
 
-	permissionArray, ok := permissions.AsSequence()
-	if !ok {
-		return permissions, nil
-	}
-
-	for ind, permission := range permissionArray {
-		level, ok := dyn.GetValue(permission, "level").AsString()
-		if !ok {
+	for ind, p := range permissions {
+		if p.level == "" {
 			continue
 		}
-		user := readUser(permission)
-		if level == isOwner {
+		user := p.user()
+		if p.level == isOwner {
 			canAddIsOwner = false
 			if user == currentUser {
 				currentUserHasIsOwner = true
 			}
 		}
-		if user == currentUser && level == canManage {
+		if user == currentUser && p.level == canManage {
 			currentUserIndCanManage = ind
 		}
 	}
 
 	if currentUserHasIsOwner {
-		return dyn.V(permissionArray), nil
+		return permissions
 	}
 
 	if canAddIsOwner {
 		if currentUserIndCanManage >= 0 {
 			// Upgrade current user's CAN_MANAGE to IS_OWNER. We do this because terraform will add IS_OWNER if it does not see one
 			// and that may confuse backend. We can stop doing it when removed terraform.
-			v, _ := dyn.Set(permissionArray[currentUserIndCanManage], "level", dyn.V(isOwner))
-			permissionArray[currentUserIndCanManage] = v
+			permissions[currentUserIndCanManage].level = isOwner
 		} else {
-			permissionArray = append(permissionArray, createPermission(currentUser, isOwner))
+			permissions = append(permissions, createPermission(currentUser, isOwner))
 		}
-		return dyn.V(permissionArray), nil
+		return permissions
 	}
 
 	if currentUserIndCanManage < 0 {
-		permissionArray = append(permissionArray, createPermission(currentUser, canManage))
+		permissions = append(permissions, createPermission(currentUser, canManage))
 	}
 
-	return dyn.V(permissionArray), nil
+	return permissions
 }
 
-// useMaximumLevel keeps one entry per principal, with its highest level. It drops entries
-// without a level or a principal and keeps one principal of an entry that names several,
-// warning about each so that what the user wrote doesn't disappear without a trace.
-func useMaximumLevel(path dyn.Path, permissions dyn.Value) (dyn.Value, diag.Diagnostics) {
-	permissionArray, ok := permissions.AsSequence()
-	if !ok {
-		return permissions, nil
-	}
-
+// useMaximumLevel keeps one entry per principal, with the maximum level. For each entry it
+// also returns the index of the input entry that sets the level.
+func useMaximumLevel(permissions []permission) ([]permission, []int) {
 	levelPerPrincipal := make(map[string]string)
-	maxPermission := make(map[string]dyn.Value)
+	maxIndex := make(map[string]int)
 	var principals []string
-	var diags diag.Diagnostics
 
-	for i, permission := range permissionArray {
-		// A whole-entry reference is still unresolved here, and this drops it.
-		if ref, ok := permission.AsString(); ok && dynvar.IsPureVariableReference(ref) {
-			diags = diags.Extend(ignoredEntryWarning(path, i, permission, referenceSummary, referenceDetail))
+	for i, p := range permissions {
+		if p.level == "" {
 			continue
 		}
 
-		level, _ := dyn.GetValue(permission, "level").AsString()
-		if level == "" {
-			diags = diags.Extend(ignoredEntryWarning(path, i, permission, noLevelSummary, noLevelDetail))
-			continue
-		}
-
-		principal, field, ignored := readPrincipal(permission)
+		principal, _, _ := p.principal()
 		if principal == "" {
-			diags = diags.Extend(ignoredEntryWarning(path, i, permission, noPrincipalSummary, noPrincipalDetail))
 			continue
 		}
-		if len(ignored) > 0 {
-			detail := fmt.Sprintf("Only %s is used; %s ignored. %s", field, strings.Join(ignored, ", "), onePrincipalPerEntry)
-			diags = diags.Extend(ignoredEntryWarning(path, i, permission, severalPrincipalsSummary, detail))
-		}
-		_, ok = maxPermission[principal]
-		if !ok {
+		if _, ok := maxIndex[principal]; !ok {
 			principals = append(principals, principal)
 		}
-		maxLevel := resources.GetMaxLevel(levelPerPrincipal[principal], level)
+		maxLevel := resources.GetMaxLevel(levelPerPrincipal[principal], p.level)
 		if maxLevel != levelPerPrincipal[principal] {
-			maxPermission[principal] = permission
+			maxIndex[principal] = i
 		}
 		levelPerPrincipal[principal] = maxLevel
 	}
 
-	var newPermissions []dyn.Value
-
+	var newPermissions []permission
+	var sources []int
 	for _, principal := range principals {
-		permission := createPermissionFromPrincipal(principal, levelPerPrincipal[principal])
-		// Keep the entry that sets the level as is: its source location lets config-remote-sync write it back.
-		if original := maxPermission[principal]; reflect.DeepEqual(original.AsAny(), permission.AsAny()) {
-			permission = original
-		}
-		newPermissions = append(newPermissions, permission)
+		newPermissions = append(newPermissions, createPermissionFromPrincipal(principal, levelPerPrincipal[principal]))
+		sources = append(sources, maxIndex[principal])
 	}
 
-	return dyn.V(newPermissions), diags
+	return newPermissions, sources
 }
 
-// ignoredEntryWarning reports what FixPermissions ignores in the entry at path[i]. Entries
-// without a location are copies of top-level permissions (WarnIgnoredBundlePermissions
-// reports those) or were added by a mutator, so there is nothing to point the user at.
-func ignoredEntryWarning(path dyn.Path, i int, permission dyn.Value, summary, detail string) diag.Diagnostics {
-	if len(permission.Locations()) == 0 {
-		return nil
-	}
-	diags := diag.Warningf("%s", summary)
-	diags[0].Detail = detail
-	diags[0].Locations = permission.Locations()
-	diags[0].Paths = dyn.ToStructPaths(path.Append(dyn.Index(i)))
-	return diags
-}
-
-func createPermission(user, level string) dyn.Value {
-	permission := map[string]dyn.Value{
-		"level": dyn.V(level),
-	}
-
+func createPermission(user, level string) permission {
 	// Determine if currentUser is a service principal or user
 	if iamutil.IsServicePrincipalName(user) {
-		permission["service_principal_name"] = dyn.V(user)
-	} else {
-		permission["user_name"] = dyn.V(user)
+		return permission{level: level, servicePrincipalName: user}
 	}
-
-	return dyn.V(permission)
+	return permission{level: level, userName: user}
 }
 
-func createPermissionFromPrincipal(principal, level string) dyn.Value {
-	permission := map[string]dyn.Value{
-		"level": dyn.V(level),
-	}
-
+func createPermissionFromPrincipal(principal, level string) permission {
 	items := strings.SplitN(principal, ":", 2)
 	field := items[0]
 	value := items[1]
-	permission[field] = dyn.V(value)
-	return dyn.V(permission)
+	p := permission{level: level}
+	switch field {
+	case "user_name":
+		p.userName = value
+	case "service_principal_name":
+		p.servicePrincipalName = value
+	case "group_name":
+		p.groupName = value
+	}
+	return p
+}
+
+// ignoredEntryWarnings reports what useMaximumLevel ignores in the entries of the permissions
+// at path, as written. Entries without a location are copies of top-level permissions
+// (WarnIgnoredBundlePermissions reports those) or were added by a mutator, so there is
+// nothing to point the user at.
+func ignoredEntryWarnings(b *bundle.Bundle, path *structpath.PathNode, permissions []permission) diag.Diagnostics {
+	var diags diag.Diagnostics
+	for i, p := range permissions {
+		entryPath := structpath.NewIndex(path, i)
+		locations := b.Config.GetLocationsOfExact(entryPath)
+		if len(locations) == 0 {
+			continue
+		}
+		var summary, detail string
+		principal, field, ignored := p.principal()
+		switch {
+		case b.Config.IsReferenceAt(entryPath):
+			// A whole-entry reference is still unresolved here, and this drops it.
+			summary, detail = referenceSummary, referenceDetail
+		case p.level == "":
+			summary, detail = noLevelSummary, noLevelDetail
+		case principal == "":
+			summary, detail = noPrincipalSummary, noPrincipalDetail
+		case len(ignored) > 0:
+			summary = severalPrincipalsSummary
+			detail = fmt.Sprintf("Only %s is used; %s ignored. %s", field, strings.Join(ignored, ", "), onePrincipalPerEntry)
+		default:
+			continue
+		}
+		d := diag.Warningf("%s", summary)
+		d[0].Detail = detail
+		d[0].Locations = locations
+		d[0].Paths = []*structpath.PathNode{entryPath}
+		diags = diags.Extend(d)
+	}
+	return diags
 }
 
 func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
@@ -294,14 +288,46 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 	currentUser := b.Config.Workspace.CurrentUser.UserName
 
 	var diags diag.Diagnostics
-	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
-		// Use MapByPattern to directly process permissions arrays
-		return dyn.MapByPattern(v, dyn.NewPattern(
-			dyn.Key("resources"),
-			dyn.AnyKey(),
-			dyn.AnyKey(),
-			dyn.Key("permissions"),
-		), processPermissions(currentUser, &diags))
+	b.Config.Resources.IterateAllPermissions(func(typ, name string, perms config.PermissionList) bool {
+		if ignoredResources[typ] || perms.IsNil() {
+			return true
+		}
+
+		permissions := make([]permission, 0, perms.Len())
+		for i := range perms.Len() {
+			p := perms.At(i)
+			permissions = append(permissions, permission{
+				level:                string(p.Level),
+				userName:             p.UserName,
+				servicePrincipalName: p.ServicePrincipalName,
+				groupName:            p.GroupName,
+			})
+		}
+
+		path := structpath.NewPath(nil, "resources", typ, name, "permissions")
+		diags = diags.Extend(ignoredEntryWarnings(b, path, permissions))
+
+		processed, sources := processPermissions(currentUser, typ, permissions)
+		out := make([]resources.Permission, 0, len(processed))
+		for _, p := range processed {
+			out = append(out, resources.Permission{
+				Level:                iam.PermissionLevel(p.level),
+				UserName:             p.userName,
+				ServicePrincipalName: p.servicePrincipalName,
+				GroupName:            p.groupName,
+			})
+		}
+		perms.Set(out)
+
+		// Keep the locations of an entry that is kept as is: config-remote-sync writes it back there.
+		seq := make([][]int, len(sources))
+		for i, k := range sources {
+			if k >= 0 {
+				seq[i] = []int{k}
+			}
+		}
+		b.Config.UpdateSequence(path, seq)
+		return true
 	})
 
 	// Report resources in path order, independent of the order they are visited in; the
@@ -310,5 +336,5 @@ func (m *fixPermissions) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagn
 		return strings.Compare(a.Paths[0].Parent().String(), b.Paths[0].Parent().String())
 	})
 
-	return diags.Extend(diag.FromErr(err))
+	return diags
 }
