@@ -28,7 +28,7 @@ func newBundle(w config.Workspace) *bundle.Bundle {
 func apply(t *testing.T, b *bundle.Bundle) {
 	t.Helper()
 	ctx := env.Set(t.Context(), "__TEST_DATABRICKS_IMMUTABLE_FOLDER", "")
-	diags := bundle.Apply(ctx, b, rules.Workspace())
+	diags := rules.Workspace(ctx, b)
 	require.NoError(t, diags.Error())
 }
 
@@ -125,14 +125,14 @@ func TestDefaultPathsUnderWorkspaceFolder(t *testing.T) {
 func TestWorkspaceRootWithoutCurrentUser(t *testing.T) {
 	b := newBundle(config.Workspace{RootPath: "~/foo"})
 	b.Config.Workspace.CurrentUser = nil
-	diags := bundle.Apply(t.Context(), b, rules.Workspace())
+	diags := rules.Workspace(t.Context(), b)
 	require.ErrorContains(t, diags.Error(), "unable to expand workspace root: current user not set")
 }
 
 func TestDefaultWorkspaceRootWithoutTarget(t *testing.T) {
 	b := newBundle(config.Workspace{})
 	b.Config.Bundle.Target = ""
-	diags := bundle.Apply(t.Context(), b, rules.Workspace())
+	diags := rules.Workspace(t.Context(), b)
 	require.ErrorContains(t, diags.Error(), "unable to define default workspace root: bundle target not selected")
 }
 
@@ -166,7 +166,7 @@ func TestRootPathIsNameTargetScoped(t *testing.T) {
 func TestImmutableFolderFromTestVariable(t *testing.T) {
 	ctx := env.Set(t.Context(), "__TEST_DATABRICKS_IMMUTABLE_FOLDER", "true")
 	b := newBundle(config.Workspace{})
-	diags := bundle.Apply(ctx, b, rules.Workspace())
+	diags := rules.Workspace(ctx, b)
 	require.NoError(t, diags.Error())
 	assert.Equal(t, config.SyncModeImmutable, b.Config.Workspace.SyncMode)
 	assert.Equal(t, resources.SnapshotFullPathRef+"/files", b.Config.Workspace.FilePath)

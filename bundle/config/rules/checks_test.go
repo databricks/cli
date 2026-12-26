@@ -40,7 +40,7 @@ func TestDeploymentIDsAreRejectedInPathOrder(t *testing.T) {
 			},
 		},
 	}
-	diags := bundle.Apply(t.Context(), b, rules.ManagedFields())
+	diags := rules.ManagedFields(t.Context(), b)
 	assert.Equal(t, []string{
 		"resources.jobs.a.deployment.version_id: version_id" + reservedFieldMsg,
 		"resources.jobs.b.deployment.deployment_id: deployment_id" + reservedFieldMsg,
@@ -62,7 +62,7 @@ func TestEtagEndsTheChecks(t *testing.T) {
 			},
 		},
 	}
-	diags := bundle.Apply(t.Context(), b, rules.ManagedFields())
+	diags := rules.ManagedFields(t.Context(), b)
 	assert.Equal(t, []string{
 		`resources.dashboards.d: dashboard "Sales" has an etag set. Etags must not be set in bundle configuration`,
 	}, summariesAndPaths(diags))
@@ -81,7 +81,7 @@ func TestIdempotencyToken(t *testing.T) {
 			},
 		},
 	}
-	diags := bundle.Apply(t.Context(), b, rules.ManagedFields())
+	diags := rules.ManagedFields(t.Context(), b)
 	assert.Equal(t, []string{
 		"resources.job_runs.with_token.idempotency_token: idempotency_token must not be set in bundle configuration; the CLI sets it on each run-now request",
 	}, summariesAndPaths(diags))
@@ -96,7 +96,7 @@ func TestInterpolationInAuthFields(t *testing.T) {
 	}
 	// A bool field keeps the reference written there apart from its typed value.
 	require.NoError(t, b.Config.SetReference(structpath.NewPath(nil, "workspace", "azure_use_msi"), "${var.msi}"))
-	diags := bundle.Apply(t.Context(), b, rules.Interpolation())
+	diags := rules.Interpolation(t.Context(), b)
 	require.Len(t, diags, 2)
 	assert.Equal(t, "workspace.host", diags[0].Paths[0].String())
 	assert.Equal(t, "workspace.azure_use_msi", diags[1].Paths[0].String())
@@ -105,7 +105,7 @@ func TestInterpolationInAuthFields(t *testing.T) {
 
 func TestInterpolationInBundleName(t *testing.T) {
 	b := &bundle.Bundle{Config: config.Root{Bundle: config.Bundle{Name: "${var.name}"}}}
-	diags := bundle.Apply(t.Context(), b, rules.Interpolation())
+	diags := rules.Interpolation(t.Context(), b)
 	require.Len(t, diags, 1)
 	assert.Equal(t, diag.Warning, diags[0].Severity)
 	assert.Equal(t, "bundle.name", diags[0].Paths[0].String())
