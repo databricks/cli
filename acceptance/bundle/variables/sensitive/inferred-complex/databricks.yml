@@ -1,0 +1,15 @@
+bundle:
+  name: sensitive-inferred-complex
+
+variables:
+  credentials:
+    type: complex
+    description: Set in the variable overrides file. Sensitive because a field of it is used as the value of a secret.
+
+resources:
+  secrets:
+    example_secret:
+      name: example_secret
+      catalog_name: main
+      schema_name: default
+      value: ${var.credentials.token}

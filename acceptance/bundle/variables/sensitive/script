@@ -9,3 +9,29 @@ trace withdir invalid-variable musterr $CLI bundle validate
 
 title "Sensitive variable passed as the value of a non-sensitive variable"
 trace withdir redact musterr $CLI bundle validate --var 'target_schema=${var.api_credential}'
+
+title "Sensitive variables of any type are redacted in validate -o json"
+trace withdir complex $CLI bundle validate -o json | contains.py '!dummy-credential' '!271828' | jq .variables
+
+title "Sensitive variables of any type are redacted in summary -o json"
+trace withdir complex $CLI bundle summary -o json | contains.py '!dummy-credential' '!271828' | jq -c '.variables | map_values(.value)'
+
+title "A complex variable used in a secret's value is sensitive and redacted"
+trace withdir inferred-complex $CLI bundle validate -o json | contains.py '!dummy-credential' | jq .variables
+
+title "A variable used in a secret's value is redacted when validation fails early"
+# Not traced: the command line holds the value.
+echo '$ bundle validate -o json --var early_credential=...'
+withdir early-error musterr $CLI bundle validate -o json --var early_credential=dummy-credential > out.json 2> err.txt
+cat err.txt
+contains.py '!dummy-credential' < out.json | jq -c .variables
+rm out.json err.txt
+
+title "Validate renders the JSON when loading stops before variables are initialized"
+trace withdir load-error musterr $CLI bundle validate -o json | jq -c .variables
+
+title "A variable used in a secret's value is redacted in references when validation fails early"
+trace withdir early-error-references musterr $CLI bundle validate -o json --include-references > out.json 2> err.txt
+cat err.txt
+contains.py '!dummy-credential' < out.json | jq -c '{variables: .variables.credential, references: .__references.expressions}'
+rm out.json err.txt

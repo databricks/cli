@@ -1,0 +1,9 @@
+bundle:
+  name: sensitive-load-error
+
+include:
+  - does-not-exist.yml
+
+variables:
+  # Declared without a body: nil until variables are initialized, which the include error prevents.
+  undeclared_body:

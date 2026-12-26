@@ -305,7 +305,7 @@ func (r *Root) InitializeVariables(vars []string) error {
 	for _, assignment := range vars {
 		parsedVariable := strings.SplitN(assignment, "=", 2)
 		if len(parsedVariable) != 2 {
-			return fmt.Errorf("unexpected flag value for variable assignment: %s", assignment)
+			return errors.New(`unexpected flag value for variable assignment: expected "name=value"`)
 		}
 		name := parsedVariable[0]
 		val := parsedVariable[1]
@@ -320,7 +320,7 @@ func (r *Root) InitializeVariables(vars []string) error {
 
 		err := r.Variables[name].Set(val)
 		if err != nil {
-			return fmt.Errorf("failed to assign %s to %s: %w", val, name, err)
+			return fmt.Errorf("failed to assign variable %s: %w", name, err)
 		}
 		r.RecordVariableProvenance(name, variable.Provenance{Winner: variable.Origin{Kind: variable.OriginFlag}})
 	}
