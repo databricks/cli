@@ -16,4 +16,4 @@ title "Only table monitors support refreshes"
 trace musterr $CLI data-quality create-refresh schema "$SCHEMA_ID"
 
 title "Recorded requests"
-trace print_requests.py --get //data-quality
+trace print_requests.py --get //data-quality &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
