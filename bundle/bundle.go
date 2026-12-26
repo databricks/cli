@@ -167,6 +167,12 @@ type Bundle struct {
 	// IsFileIncluded. Set via SetIncludePatterns.
 	includePatterns []string
 
+	// CurrentUserWritten is set when the configuration wrote a workspace.current_user
+	// section, and CurrentUserWrittenAt holds its locations. The load phase drops the
+	// section; the initialize phase reports it as an error.
+	CurrentUserWritten   bool
+	CurrentUserWrittenAt []diag.Location
+
 	// ComputeIdWrittenIn lists where the deprecated bundle.compute_id was written
 	// before ComputeIdToClusterId renamed it to cluster_id: "" for the root
 	// configuration, otherwise the target's name. ClusterIdWrittenIn lists where

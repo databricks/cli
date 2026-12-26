@@ -8,7 +8,6 @@ import (
 	"github.com/databricks/cli/bundle/bitmap"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
-	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
@@ -30,11 +29,12 @@ func LoadDefaultTarget(ctx context.Context, b *bundle.Bundle) {
 		return
 	}
 
-	bundle.ApplySeqContext(ctx, b, mutator.SelectDefaultTarget(), validate.NoWrittenCurrentUser())
+	bundle.ApplyContext(ctx, b, mutator.SelectDefaultTarget())
 	if logdiag.HasError(ctx) {
 		return
 	}
 	recordConfig(ctx, b)
+	bundle.ApplyContext(ctx, b, mutator.DropWrittenCurrentUser())
 }
 
 func LoadNamedTarget(ctx context.Context, b *bundle.Bundle, target string) {
@@ -45,11 +45,12 @@ func LoadNamedTarget(ctx context.Context, b *bundle.Bundle, target string) {
 		return
 	}
 
-	bundle.ApplySeqContext(ctx, b, mutator.SelectTarget(target), validate.NoWrittenCurrentUser())
+	bundle.ApplyContext(ctx, b, mutator.SelectTarget(target))
 	if logdiag.HasError(ctx) {
 		return
 	}
 	recordConfig(ctx, b)
+	bundle.ApplyContext(ctx, b, mutator.DropWrittenCurrentUser())
 }
 
 // recordConfig starts the bundle bitmap from the config as the user wrote it: the

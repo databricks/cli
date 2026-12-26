@@ -10,8 +10,6 @@ The CLI sets workspace.current_user to the user it authenticates as. Remove the 
 
 Name: test-bundle
 Target: written_user
-Workspace:
-  User: other@example.com
 
 Found 1 error
 
@@ -26,8 +24,6 @@ The CLI sets workspace.current_user to the user it authenticates as. Remove the 
 
 Name: test-bundle
 Target: written_user_development
-Workspace:
-  User: other@example.com
 
 Found 1 error
 
@@ -54,6 +50,11 @@ Error: workspace.current_user cannot be set in the configuration
 
 The CLI sets workspace.current_user to the user it authenticates as. Remove the section; references such as ${workspace.current_user.short_name} keep working.
 
+
+=== commands that only load the bundle ignore the section
+
+>>> [CLI] current-user me -t written_user | jq -r .userName
+[USERNAME]
 
 === references to the current user resolve to the workspace's user
 
