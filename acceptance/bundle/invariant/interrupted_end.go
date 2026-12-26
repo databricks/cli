@@ -21,9 +21,12 @@ import (
 // end is what a run of deploys leaves behind: the fake server's workspace and the direct engine's
 // state, and the ids of the resources the run deployed, by resource key, to normalize them by.
 type end struct {
-	ids     map[string]string
-	backend string
-	state   string
+	ids   map[string]string
+	state string
+
+	// backendText and stateText are the workspace and state as assertSameEnd compares them. A reference
+	// end is compared with the end of every cut or subtest, so capture makes them once.
+	backendText, stateText string
 }
 
 func newEnd() *end {
@@ -41,7 +44,8 @@ func readState(v Variant) []byte {
 }
 
 // noteIDs adds the ids of the resources in the state. A resource that a later deploy deletes keeps
-// its id here: what the server keeps of it after the delete is named by it.
+// its id here: what the server keeps of it after the delete is named by it. Call it before capture,
+// which normalizes by the ids noted so far.
 func (e *end) noteIDs(v Variant) {
 	// A create interrupted before anything was created leaves no state.
 	if _, err := os.Stat(statePath(v)); errors.Is(err, fs.ErrNotExist) {
@@ -64,11 +68,14 @@ func (e *end) capture(v Variant) {
 	}
 	require.NoError(v.T(), json.Unmarshal(readState(v), &db))
 	e.state = string(db.State)
-	e.backend = string(v.WorkspaceSnapshot())
+	// The ids are noted before the capture, so the texts normalize them.
+	e.backendText = indentJSON(v.T(), decodeBackend(v.T(), string(v.WorkspaceSnapshot()), e.ids))
+	e.stateText = indentJSON(v.T(), decodeNormalized(v.T(), e.state, e.ids))
 }
 
 // placeholders return the patterns of what differs between two workspaces that did the same:
-// generated ids, and times.
+// generated ids, and times. normalizer.text skips strings with no digit, '-' or '"', so each pattern
+// must need one of them.
 var placeholders = sync.OnceValue(func() []placeholder {
 	return []placeholder{
 		{regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`), "[UUID]"},
@@ -110,6 +117,10 @@ func newNormalizer(ids map[string]string) normalizer {
 
 func (n normalizer) text(s string) string {
 	s = n.ids.Replace(s)
+	// Every placeholder pattern needs a digit, a '-' or a '"'; most strings of a workspace have none.
+	if !strings.ContainsAny(s, "0123456789-\"") {
+		return s
+	}
 	for _, p := range placeholders() {
 		s = p.pattern.ReplaceAllString(s, p.text)
 	}
@@ -134,7 +145,8 @@ func (n normalizer) value(v any) any {
 		// one; their values are kept as a list sorted by JSON, so an extra object still shows.
 		grouped := map[string][]any{}
 		for key, value := range v {
-			grouped[n.text(key)] = append(grouped[n.text(key)], n.value(value))
+			key = n.text(key)
+			grouped[key] = append(grouped[key], n.value(value))
 		}
 		out := make(map[string]any, len(grouped))
 		for key, values := range grouped {
@@ -183,8 +195,8 @@ var deploymentHistory = []string{"Versions", "Operations", "LastSuccessfulVersio
 // requests listed them, which can differ between two deploys of the same config.
 var unorderedLists = []string{"Grants", "Acls"}
 
-func decodeBackend(t require.TestingT, e *end) any {
-	backend := decodeNormalized(t, e.backend, e.ids).(map[string]any)
+func decodeBackend(t require.TestingT, snapshot string, ids map[string]string) any {
+	backend := decodeNormalized(t, snapshot, ids).(map[string]any)
 	for _, field := range operationLogs {
 		delete(backend, field)
 	}
@@ -226,18 +238,16 @@ func sameNodeState(t require.TestingT, reference *end, stateFile []byte, ids map
 
 // assertSameEnd checks that got left the same backend and direct engine state as reference.
 func assertSameEnd(t testing.TB, reference, got *end) {
-	assertSameJSON(t, "backend", decodeBackend(t, reference), decodeBackend(t, got))
-	assertSameJSON(t, "direct engine state", decodeNormalized(t, reference.state, reference.ids), decodeNormalized(t, got.state, got.ids))
+	testdiff.AssertEqualTexts(t, "backend without interruption", "backend after the interrupted deploy", reference.backendText, got.backendText)
+	testdiff.AssertEqualTexts(t, "direct engine state without interruption", "direct engine state after the interrupted deploy", reference.stateText, got.stateText)
 }
 
-// assertSameJSON prints want and got as indented JSON with sorted keys, so that a difference shows
-// as a unified diff of the lines around it.
-func assertSameJSON(t testing.TB, what string, want, got any) {
-	wantText, err := json.MarshalIndent(want, "", "  ")
+// indentJSON prints v as indented JSON with sorted keys, so that a difference shows as a unified
+// diff of the lines around it.
+func indentJSON(t require.TestingT, v any) string {
+	text, err := json.MarshalIndent(v, "", "  ")
 	require.NoError(t, err)
-	gotText, err := json.MarshalIndent(got, "", "  ")
-	require.NoError(t, err)
-	testdiff.AssertEqualTexts(t, what+" without interruption", what+" after the interrupted deploy", string(wantText), string(gotText))
+	return string(text)
 }
 
 func marshal(v any) string {
