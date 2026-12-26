@@ -8,12 +8,23 @@ import (
 	"github.com/databricks/cli/bundle/config"
 )
 
-// configField is a field of config.Root that a rule can read or write.
+// step is one step from config.Root to a field: a struct field, or the value of a map entry.
+type step struct {
+	// field is the Go field name, or "" for a map entry.
+	field string
+	// ptr is set when the field or the map value is a pointer.
+	ptr bool
+	// segs is the number of path segments up to and including this step; an embedded struct
+	// adds none.
+	segs int
+}
+
+// configField is a field of config.Root that a rule can read or write. Its path has "*" for a
+// map key.
 type configField struct {
-	path string
-	// Go field names from config.Root; ptr[i] is set when field i is a pointer.
-	names []string
-	ptr   []bool
+	path  string
+	segs  []string
+	steps []step
 	typ   reflect.Type
 }
 
@@ -25,7 +36,7 @@ type schema struct {
 
 func newSchema() *schema {
 	s := &schema{byPath: map[string]*configField{}, byName: map[string][]string{}}
-	s.walk(reflect.TypeFor[config.Root](), "", nil, nil, map[reflect.Type]bool{})
+	s.walk(reflect.TypeFor[config.Root](), nil, nil, map[reflect.Type]bool{})
 	for p := range s.byPath {
 		name := goName(p)
 		s.byName[name] = append(s.byName[name], p)
@@ -33,9 +44,9 @@ func newSchema() *schema {
 	return s
 }
 
-// walk records the fields of struct t. Maps and lists are not entered: rules on their elements
-// are not supported yet.
-func (s *schema) walk(t reflect.Type, prefix string, names []string, ptr []bool, onStack map[reflect.Type]bool) {
+// walk records the fields of struct t. Lists are not entered: rules on their elements are not
+// supported yet.
+func (s *schema) walk(t reflect.Type, segs []string, steps []step, onStack map[reflect.Type]bool) {
 	onStack[t] = true
 	defer delete(onStack, t)
 	for f := range t.Fields() {
@@ -46,30 +57,44 @@ func (s *schema) walk(t reflect.Type, prefix string, names []string, ptr []bool,
 		if jsonName == "-" {
 			continue
 		}
-		fieldNames := append(append([]string{}, names...), f.Name)
-		fieldPtr := append(append([]bool{}, ptr...), f.Type.Kind() == reflect.Pointer)
-		ft := f.Type
-		if ft.Kind() == reflect.Pointer {
-			ft = ft.Elem()
+		embedded := f.Anonymous && jsonName == ""
+		segCount := len(segs) + 1
+		if embedded {
+			segCount = len(segs)
 		}
-		if f.Anonymous && jsonName == "" {
-			if ft.Kind() == reflect.Struct && !onStack[ft] {
-				s.walk(ft, prefix, fieldNames, fieldPtr, onStack)
+		fieldSteps := append(append([]step{}, steps...), step{field: f.Name, ptr: f.Type.Kind() == reflect.Pointer, segs: segCount})
+		if embedded {
+			if ft := deref(f.Type); ft.Kind() == reflect.Struct && !onStack[ft] {
+				s.walk(ft, segs, fieldSteps, onStack)
 			}
 			continue
 		}
 		if jsonName == "" {
 			continue
 		}
-		p := jsonName
-		if prefix != "" {
-			p = prefix + "." + jsonName
-		}
-		s.byPath[p] = &configField{path: p, names: fieldNames, ptr: fieldPtr, typ: f.Type}
-		if ft.Kind() == reflect.Struct && !onStack[ft] {
-			s.walk(ft, p, fieldNames, fieldPtr, onStack)
-		}
+		s.add(append(append([]string{}, segs...), jsonName), fieldSteps, f.Type, onStack)
 	}
+}
+
+func (s *schema) add(segs []string, steps []step, t reflect.Type, onStack map[reflect.Type]bool) {
+	p := strings.Join(segs, ".")
+	s.byPath[p] = &configField{path: p, segs: segs, steps: steps, typ: t}
+	ft := deref(t)
+	switch {
+	case ft.Kind() == reflect.Struct && !onStack[ft]:
+		s.walk(ft, segs, steps, onStack)
+	case ft.Kind() == reflect.Map && ft.Key().Kind() == reflect.String:
+		elem := ft.Elem()
+		elemSteps := append(append([]step{}, steps...), step{ptr: elem.Kind() == reflect.Pointer, segs: len(segs) + 1})
+		s.add(append(append([]string{}, segs...), "*"), elemSteps, elem, onStack)
+	}
+}
+
+func deref(t reflect.Type) reflect.Type {
+	if t.Kind() == reflect.Pointer {
+		return t.Elem()
+	}
+	return t
 }
 
 // goName spells a path with the Go names of its keys: workspace.root_path is WorkspaceRootPath.
@@ -77,7 +102,7 @@ func goName(p string) string {
 	var sb strings.Builder
 	for key := range strings.SplitSeq(p, ".") {
 		for part := range strings.SplitSeq(key, "_") {
-			if part != "" {
+			if part != "" && part != "*" {
 				sb.WriteString(strings.ToUpper(part[:1]) + part[1:])
 			}
 		}

@@ -16,6 +16,7 @@ import (
 const (
 	kindDefault = "default"
 	kindRewrite = "rewrite"
+	kindCheck   = "check"
 	kindLet     = "let"
 	kindOutput  = "output"
 )
@@ -26,16 +27,23 @@ const (
 	stageRaw       = "raw"
 )
 
+type param struct {
+	name string
+	typ  string
+}
+
 // rule is a function with //spec: directives.
 type rule struct {
 	fn   string
 	pos  token.Position
 	kind string
-	// targets of a default or a rewrite: one rule per field.
+	// group is the file the rule is in, without .go: the rules of a file run together.
+	group string
+	// targets of a default, a rewrite or a check: the rule applies to each.
 	targets []string
 	// output is the field of bundle.Bundle an output rule sets.
 	output string
-	params []string
+	params []param
 	// args holds the //spec:arg directives by parameter.
 	args map[string]string
 	// second is the type of the second result: "", "bool" or "diag.Diagnostics".
@@ -63,7 +71,7 @@ func parseRules(dir string) ([]*rule, error) {
 			if !ok || fn.Doc == nil || fn.Recv != nil {
 				continue
 			}
-			r, err := parseRule(fset, fn)
+			r, err := parseRule(fset, fn, strings.TrimSuffix(name, ".go"))
 			if err != nil {
 				return nil, err
 			}
@@ -75,8 +83,8 @@ func parseRules(dir string) ([]*rule, error) {
 	return rules, nil
 }
 
-func parseRule(fset *token.FileSet, fn *ast.FuncDecl) (*rule, error) {
-	r := &rule{fn: fn.Name.Name, pos: fset.Position(fn.Pos()), args: map[string]string{}}
+func parseRule(fset *token.FileSet, fn *ast.FuncDecl, group string) (*rule, error) {
+	r := &rule{fn: fn.Name.Name, pos: fset.Position(fn.Pos()), group: group, args: map[string]string{}}
 	for _, c := range fn.Doc.List {
 		directive, ok := strings.CutPrefix(c.Text, "//spec:")
 		if !ok {
@@ -84,42 +92,37 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl) (*rule, error) {
 		}
 		kind, rest, _ := strings.Cut(directive, " ")
 		rest = strings.TrimSpace(rest)
-		switch kind {
-		case kindDefault, kindRewrite:
-			if r.kind != "" {
-				return nil, r.errorf("more than one kind directive")
+		if kind == "arg" {
+			name, p, ok := strings.Cut(rest, " ")
+			if !ok {
+				return nil, r.errorf("//spec:arg needs a parameter and a path")
 			}
-			r.kind = kind
+			if _, ok := r.args[name]; ok {
+				return nil, r.errorf("two //spec:arg for %s", name)
+			}
+			r.args[name] = strings.TrimSpace(p)
+			continue
+		}
+		if !slices.Contains([]string{kindDefault, kindRewrite, kindCheck, kindLet, kindOutput}, kind) {
+			return nil, r.errorf("unknown directive //spec:%s", kind)
+		}
+		if r.kind != "" {
+			return nil, r.errorf("more than one kind directive")
+		}
+		r.kind = kind
+		switch kind {
+		case kindDefault, kindRewrite, kindCheck:
 			targets, err := expandAlternatives(rest)
 			if err != nil {
 				return nil, r.errorf("%v", err)
 			}
 			r.targets = targets
 		case kindLet:
-			if r.kind != "" {
-				return nil, r.errorf("more than one kind directive")
-			}
 			if rest != "" {
 				return nil, r.errorf("//spec:let takes no path: the let is named by its function")
 			}
-			r.kind = kind
 		case kindOutput:
-			if r.kind != "" {
-				return nil, r.errorf("more than one kind directive")
-			}
-			r.kind = kind
 			r.output = rest
-		case "arg":
-			param, p, ok := strings.Cut(rest, " ")
-			if !ok {
-				return nil, r.errorf("//spec:arg needs a parameter and a path")
-			}
-			if _, ok := r.args[param]; ok {
-				return nil, r.errorf("two //spec:arg for %s", param)
-			}
-			r.args[param] = strings.TrimSpace(p)
-		default:
-			return nil, r.errorf("unknown directive //spec:%s", kind)
 		}
 	}
 	if r.kind == "" {
@@ -129,23 +132,33 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl) (*rule, error) {
 		return nil, nil
 	}
 	for _, field := range fn.Type.Params.List {
-		for _, name := range field.Names {
-			r.params = append(r.params, name.Name)
-		}
 		if len(field.Names) == 0 {
 			return nil, r.errorf("unnamed parameter")
 		}
-	}
-	for param := range r.args {
-		if !slices.Contains(r.params, param) {
-			return nil, r.errorf("//spec:arg names %q, which is not a parameter", param)
+		for _, name := range field.Names {
+			r.params = append(r.params, param{name: name.Name, typ: types.ExprString(field.Type)})
 		}
 	}
-	results := fn.Type.Results
-	if results == nil || results.NumFields() == 0 || results.NumFields() > 2 {
-		return nil, r.errorf("a rule returns a value, and optionally a bool or diag.Diagnostics")
+	for name := range r.args {
+		if !r.has(name) {
+			return nil, r.errorf("//spec:arg names %q, which is not a parameter", name)
+		}
 	}
-	if results.NumFields() == 2 {
+	return r, r.parseResults(fn.Type.Results)
+}
+
+func (r *rule) parseResults(results *ast.FieldList) error {
+	n := results.NumFields()
+	if r.kind == kindCheck {
+		if n != 1 || types.ExprString(results.List[0].Type) != "diag.Diagnostics" {
+			return r.errorf("a check returns diag.Diagnostics")
+		}
+		return nil
+	}
+	if n == 0 || n > 2 {
+		return r.errorf("a rule returns a value, and optionally a bool or diag.Diagnostics")
+	}
+	if n == 2 {
 		r.second = types.ExprString(results.List[len(results.List)-1].Type)
 	}
 	allowed := map[string][]string{
@@ -155,9 +168,13 @@ func parseRule(fset *token.FileSet, fn *ast.FuncDecl) (*rule, error) {
 		kindOutput:  {""},
 	}[r.kind]
 	if !slices.Contains(allowed, r.second) {
-		return nil, r.errorf("a %s rule cannot return %s as its second result", r.kind, r.second)
+		return r.errorf("a %s rule cannot return %s as its second result", r.kind, r.second)
 	}
-	return r, nil
+	return nil
+}
+
+func (r *rule) has(name string) bool {
+	return slices.ContainsFunc(r.params, func(p param) bool { return p.name == name })
 }
 
 func (r *rule) errorf(format string, a ...any) error {
@@ -171,7 +188,7 @@ func expandAlternatives(s string) ([]string, error) {
 	}
 	open := strings.Index(s, "{")
 	if open < 0 {
-		if strings.ContainsAny(s, "}*[] ") {
+		if strings.ContainsAny(s, "}[] ") {
 			return nil, fmt.Errorf("unsupported path %q", s)
 		}
 		return []string{s}, nil
