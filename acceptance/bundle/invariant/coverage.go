@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structtag"
@@ -22,7 +23,7 @@ const (
 	OpCreate   = "create"    // the field is set when its resource is created
 	OpAdd      = "add"       // an unset field is set
 	OpRemove   = "remove"    // a set field is unset
-	OpChange   = "change"    // a set value changes; the source notes "(recreate)" if the resource is recreated
+	OpChange   = "change"    // a set value changes
 	OpSetEmpty = "set_empty" // a set value changes to its zero value: "", 0, false, [] or {}
 	// OpToRef is a change to a value set from a ${...} reference. A reference that becomes a
 	// literal isn't an op here: the saved state keeps only resolved values, so the plan can't tell.
@@ -38,7 +39,7 @@ var opsByKind = map[string][]string{
 	"scalar": {OpCreate, OpAdd, OpRemove, OpChange, OpSetEmpty, OpToRef},
 	"list":   {OpCreate, OpAdd, OpRemove, OpSetEmpty, OpListAdd, OpListRemove, OpReorder},
 	"map":    {OpCreate, OpAdd, OpRemove, OpSetEmpty, OpMapAdd, OpMapRemove},
-	"object": {OpCreate, OpAdd, OpRemove},
+	"object": {OpCreate, OpAdd, OpRemove, OpChange, OpSetEmpty},
 }
 
 // Coverage collects the field operations of the plans the suites run, by resource type, field
@@ -55,19 +56,9 @@ func NewCoverage() *Coverage {
 }
 
 // AddPlan records the ops of raw, a `bundle plan -o json` output, as applied by source
-// (<suite>:<config>).
+// (<suite>:<config>). A change with action recreate has " (recreate)" appended to its source.
 func (c *Coverage) AddPlan(source, raw string) error {
-	var p struct {
-		Plan map[string]struct {
-			Action   string        `json:"action"`
-			NewState *planNewState `json:"new_state"`
-			Changes  map[string]struct {
-				Action string          `json:"action"`
-				Old    json.RawMessage `json:"old"`
-				New    json.RawMessage `json:"new"`
-			} `json:"changes"`
-		} `json:"plan"`
-	}
+	var p deployplan.Plan
 	if err := json.Unmarshal([]byte(raw), &p); err != nil {
 		return fmt.Errorf("invalid plan JSON: %w", err)
 	}
@@ -77,42 +68,82 @@ func (c *Coverage) AddPlan(source, raw string) error {
 		if fields == nil {
 			continue
 		}
-		if entry.Action == "create" && entry.NewState != nil {
+		if entry.Action == deployplan.Create && entry.NewState != nil {
 			var value any
 			if err := json.Unmarshal(entry.NewState.Value, &value); err != nil {
 				return fmt.Errorf("%s: invalid new_state: %w", key, err)
 			}
-			walkJSON("", value, func(path string) {
+			walkJSON(nil, value, func(path string) {
 				if field := fields.pattern(path); field != "" {
 					c.add(resourceType, field, OpCreate, source)
+				}
+				// The root list of a state that is an embedded slice is set under this key.
+				if path == embeddedSliceJSONName && fields.kinds[""] == "list" {
+					c.add(resourceType, "", OpCreate, source)
 				}
 			})
 			continue
 		}
-		for path, change := range entry.Changes {
-			if change.Action == "" || change.Action == "skip" {
+		reordered := map[string]bool{}
+		for list, paths := range reorders(entry.Changes) {
+			field := fields.pattern(list)
+			if field == "" {
 				continue
 			}
-			changeSource := source
-			if change.Action == "recreate" {
-				changeSource += " (recreate)"
+			c.add(resourceType, field, OpReorder, changeSource(source, entry.Changes[paths[0]]))
+			for _, path := range paths {
+				reordered[path] = true
+			}
+		}
+		for path, change := range entry.Changes {
+			if reordered[path] || change.Action == deployplan.Undefined || change.Action == deployplan.Skip {
+				continue
 			}
 			fromRef := false
 			if entry.NewState != nil {
 				_, fromRef = entry.NewState.Refs[path]
 			}
 			for _, fo := range classifyChange(fields, path, change.Old, change.New, fromRef) {
-				c.add(resourceType, fo.field, fo.op, changeSource)
+				c.add(resourceType, fo.field, fo.op, changeSource(source, change))
 			}
 		}
 	}
 	return nil
 }
 
-type planNewState struct {
-	Value json.RawMessage `json:"value"`
-	// Refs are the fields set from a reference, by path.
-	Refs map[string]string `json:"vars"`
+func changeSource(source string, change *deployplan.ChangeDesc) string {
+	if change.Action == deployplan.Recreate {
+		return source + " (recreate)"
+	}
+	return source
+}
+
+// reorders returns the lists whose changes are a reorder, by list path, with the paths of the
+// changes. A same-length unkeyed list reports each changed index, so a reorder is changes at
+// several indexes of one list whose old values are its new values in another order.
+func reorders(changes deployplan.Changes) map[string][]string {
+	indexed := map[string][]string{}
+	for path := range changes {
+		p, err := structpath.ParsePath(path)
+		if err != nil {
+			continue
+		}
+		if _, ok := p.Index(); ok {
+			list := p.Parent().String()
+			indexed[list] = append(indexed[list], path)
+		}
+	}
+	for list, paths := range indexed {
+		var oldVals, newVals []any
+		for _, path := range paths {
+			oldVals = append(oldVals, changes[path].Old)
+			newVals = append(newVals, changes[path].New)
+		}
+		if added, removed := multisetDiff(oldVals, newVals); len(paths) < 2 || added || removed {
+			delete(indexed, list)
+		}
+	}
+	return indexed
 }
 
 func (c *Coverage) add(resourceType, field, op, source string) {
@@ -138,16 +169,18 @@ func planResourceType(key string) string {
 type fieldOp struct{ field, op string }
 
 // classifyChange returns the ops of one plan change at path, from its old (saved state) and new
-// (config) values. A change at a list element or a map key is an op on the list or map.
-func classifyChange(fields *resourceFields, path string, oldRaw, newRaw json.RawMessage, fromRef bool) []fieldOp {
+// (config) values, nil for an absent one. A change at a list element or a map key is an op on the
+// list or map.
+func classifyChange(fields *resourceFields, path string, oldV, newV any, fromRef bool) []fieldOp {
 	field := fields.pattern(path)
 	if field == "" {
 		return nil
 	}
-	hasOld, hasNew := len(oldRaw) > 0 && string(oldRaw) != "null", len(newRaw) > 0 && string(newRaw) != "null"
-	var oldV, newV any
-	_ = json.Unmarshal(oldRaw, &oldV)
-	_ = json.Unmarshal(newRaw, &newV)
+	hasOld, hasNew := oldV != nil, newV != nil
+	// Only the remote side changed: the config still matches the state.
+	if hasOld && hasNew && !fromRef && reflect.DeepEqual(oldV, newV) {
+		return nil
+	}
 
 	if parent, ok := strings.CutSuffix(field, "[*]"); ok && fields.kinds[parent] == "list" {
 		switch {
@@ -217,18 +250,7 @@ func classifyChange(fields *resourceFields, path string, oldRaw, newRaw json.Raw
 // listOps compares two lists as multisets of their elements' JSON: the same elements in another
 // order is a reorder.
 func listOps(field string, oldList, newList []any) []fieldOp {
-	count := map[string]int{}
-	for _, e := range oldList {
-		count[jsonKey(e)]++
-	}
-	for _, e := range newList {
-		count[jsonKey(e)]--
-	}
-	var added, removed bool
-	for _, n := range count {
-		added = added || n < 0
-		removed = removed || n > 0
-	}
+	added, removed := multisetDiff(oldList, newList)
 	var ops []fieldOp
 	if added {
 		ops = append(ops, fieldOp{field, OpListAdd})
@@ -240,6 +262,23 @@ func listOps(field string, oldList, newList []any) []fieldOp {
 		ops = append(ops, fieldOp{field, OpReorder})
 	}
 	return ops
+}
+
+// multisetDiff reports whether newList has elements oldList lacks (added), or lacks elements
+// oldList has (removed), comparing elements by their JSON.
+func multisetDiff(oldList, newList []any) (added, removed bool) {
+	count := map[string]int{}
+	for _, e := range oldList {
+		count[jsonKey(e)]++
+	}
+	for _, e := range newList {
+		count[jsonKey(e)]--
+	}
+	for _, n := range count {
+		added = added || n < 0
+		removed = removed || n > 0
+	}
+	return added, removed
 }
 
 func jsonKey(v any) string {
@@ -268,22 +307,19 @@ func isZero(v any) bool {
 	return false
 }
 
-// walkJSON calls visit with the path of every value under v, v's own included unless path is "".
-func walkJSON(path string, v any, visit func(string)) {
-	if path != "" {
-		visit(path)
+// walkJSON calls visit with the path of every value under v, v's own included unless path is nil.
+func walkJSON(path *structpath.PathNode, v any, visit func(string)) {
+	if path != nil {
+		visit(path.String())
 	}
 	switch v := v.(type) {
 	case map[string]any:
 		for k, e := range v {
-			if path != "" {
-				k = path + "." + k
-			}
-			walkJSON(k, e, visit)
+			walkJSON(structpath.NewStringKey(path, k), e, visit)
 		}
 	case []any:
 		for i, e := range v {
-			walkJSON(fmt.Sprintf("%s[%d]", path, i), e, visit)
+			walkJSON(structpath.NewIndex(path, i), e, visit)
 		}
 	}
 }
@@ -316,24 +352,36 @@ func resourceFieldsFor(resourceType string) *resourceFields {
 }
 
 func newResourceFields(stateType, inputType reflect.Type) *resourceFields {
-	input := map[string]bool{}
-	_ = structwalk.WalkType(inputType, func(path *structpath.PatternNode, _ reflect.Type, _ *reflect.StructField) bool {
+	// input holds the config's fields by pattern, with their struct fields: the read-only and
+	// internal tags are on the config type, not on the state type.
+	input := map[string]*reflect.StructField{}
+	_ = structwalk.WalkType(inputType, func(path *structpath.PatternNode, typ reflect.Type, sf *reflect.StructField) bool {
 		if path != nil {
-			input[path.String()] = true
+			input[path.String()] = sf
+		} else if fieldKind(typ) == "list" {
+			input[""] = nil
 		}
 		return true
 	})
 	f := &resourceFields{kinds: map[string]string{}, na: map[string]map[string]string{}}
 	_ = structwalk.WalkType(stateType, func(path *structpath.PatternNode, typ reflect.Type, sf *reflect.StructField) bool {
 		if path == nil {
+			// The root list of a state that is an embedded slice, such as permissions.
+			if fieldKind(typ) == "list" {
+				f.kinds[""] = "list"
+				for _, op := range []string{OpAdd, OpRemove, OpSetEmpty} {
+					f.setNA("", op, "the state is the list")
+				}
+			}
 			return true
 		}
 		p := path.String()
 		f.kinds[p] = fieldKind(typ)
+		inputSF, inInput := input[p]
 		switch {
-		case !input[p]:
+		case !inInput:
 			f.setNA(p, "*", "not in the bundle config")
-		case sf != nil && (structtag.BundleTag(sf.Tag.Get("bundle")).ReadOnly() || structtag.BundleTag(sf.Tag.Get("bundle")).Internal()):
+		case inputSF != nil && readOnlyField(inputSF):
 			f.setNA(p, "*", "read-only")
 		case sf != nil && !structtag.JSONTag(sf.Tag.Get("json")).OmitEmpty() && typ.Kind() != reflect.Pointer:
 			for _, op := range []string{OpAdd, OpRemove, OpSetEmpty} {
@@ -342,7 +390,20 @@ func newResourceFields(stateType, inputType reflect.Type) *resourceFields {
 		}
 		return true
 	})
+	// A list element or map value is added and removed as a list_add, list_remove, map_add or
+	// map_remove of its parent.
+	for p := range f.kinds {
+		if strings.HasSuffix(p, "[*]") || strings.HasSuffix(p, ".*") {
+			f.setNA(p, OpAdd, "added as its parent's list_add or map_add")
+			f.setNA(p, OpRemove, "removed as its parent's list_remove or map_remove")
+		}
+	}
 	return f
+}
+
+func readOnlyField(sf *reflect.StructField) bool {
+	tag := structtag.BundleTag(sf.Tag.Get("bundle"))
+	return tag.ReadOnly() || tag.Internal()
 }
 
 func (f *resourceFields) setNA(field, op, reason string) {

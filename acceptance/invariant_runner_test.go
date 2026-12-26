@@ -661,7 +661,8 @@ func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, e
 		return vr.runCLIOnce(stdin, args...)
 	}
 	// Plan each deploy that doesn't apply a saved plan, whose plan was recorded when it was written.
-	if len(args) >= 2 && args[0] == "bundle" && args[1] == "deploy" && !slices.Contains(args, "--plan") {
+	// Not over a WAL: the plan recovers it, so the deploy under test would not see the crash.
+	if len(args) >= 2 && args[0] == "bundle" && args[1] == "deploy" && !slices.Contains(args, "--plan") && !vr.walExists() {
 		_, _, _ = vr.runCLI(nil, "bundle", "plan", "-o", "json")
 	}
 	stdout, stderr, err := vr.runCLIOnce(stdin, args...)
@@ -670,6 +671,12 @@ func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, e
 		assert.NoError(vr.t, vr.runner.coverage.AddPlan(source, stdout))
 	}
 	return stdout, stderr, err
+}
+
+// walExists reports whether the bundle's deployment state has a WAL, in the WAL store on the
+// variant's context or in its state file for a CLI binary.
+func (vr *variantRun) walExists() bool {
+	return dstate.WALExists(vr.ctx, filepath.Join(vr.tmpDir, ".databricks", "bundle", "default", "resources.json"))
 }
 
 func (vr *variantRun) runCLIOnce(stdin io.Reader, args ...string) (string, string, error) {
@@ -923,4 +930,46 @@ func (vr *variantRun) useServer(server *testserver.Server, token string) {
 	vr.ctx = httptransport.WithTransport(vr.ctx, server.RoundTripper())
 	vr.token = token
 	vr.SetEnv("DATABRICKS_TOKEN", token)
+}
+
+// TestRunCLIPlansBeforeDeploy checks that runCLI plans before a deploy that applies no saved plan,
+// but not over a WAL, which that plan would recover before the deploy under test.
+func TestRunCLIPlansBeforeDeploy(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake CLI is a shell script")
+	}
+	for _, tc := range []struct {
+		name      string
+		wal       bool
+		wantCalls string
+	}{
+		{name: "no WAL", wantCalls: "bundle plan -o json\nbundle deploy --auto-approve\n"},
+		{name: "WAL", wal: true, wantCalls: "bundle deploy --auto-approve\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			// A CLI binary that records its arguments in tmpDir and prints an empty plan.
+			cli := filepath.Join(t.TempDir(), "databricks")
+			script := "#!/bin/sh\necho \"$*\" >> calls.txt\necho '{\"plan\":{}}'\n"
+			require.NoError(t, os.WriteFile(cli, []byte(script), 0o755))
+
+			store := dstate.NewMemoryWALStore()
+			if tc.wal {
+				require.NoError(t, store.WriteFile(filepath.Join(tmpDir, ".databricks", "bundle", "default", "resources.json.wal"), []byte("x")))
+			}
+			vr := &variantRun{
+				t:           t,
+				runner:      &invariantRunner{cliPath: cli, coverage: invariant.NewCoverage()},
+				ctx:         dstate.WithWALStore(t.Context(), store),
+				tmpDir:      tmpDir,
+				inputConfig: "test.yml.tmpl",
+				suiteName:   "test",
+			}
+			_, _, err := vr.runCLI(nil, "bundle", "deploy", "--auto-approve")
+			require.NoError(t, err)
+			calls, err := os.ReadFile(filepath.Join(tmpDir, "calls.txt"))
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantCalls, string(calls))
+		})
+	}
 }

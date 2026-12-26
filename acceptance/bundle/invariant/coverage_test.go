@@ -25,9 +25,30 @@ type coverageResource struct {
 	ID      string            `json:"id,omitempty" bundle:"readonly"`
 }
 
+// coverageConfig and coverageState differ in their tags, as the config and state types of a
+// resource do: the read-only and internal tags are on the config type.
+type coverageConfig struct {
+	UID string `json:"uid" bundle:"internal"`
+}
+
+type coverageState struct {
+	UID string `json:"uid"`
+}
+
 func testFields() *resourceFields {
 	typ := reflect.TypeFor[coverageResource]()
 	return newResourceFields(typ, typ)
+}
+
+// jsonValue decodes the JSON of a plan change's old or new value, nil for "".
+func jsonValue(t *testing.T, s string) any {
+	t.Helper()
+	if s == "" {
+		return nil
+	}
+	var v any
+	require.NoError(t, json.Unmarshal([]byte(s), &v))
+	return v
 }
 
 func TestCoveragePattern(t *testing.T) {
@@ -35,6 +56,7 @@ func TestCoveragePattern(t *testing.T) {
 	for path, want := range map[string]string{
 		"name":                         "name",
 		"tags.team":                    "tags.*",
+		"tags['spark.speculation']":    "tags.*",
 		"tasks[task_key='a'].path":     "tasks[*].path",
 		"tasks[0].libs[1]":             "tasks[*].libs[*]",
 		"no_such_field":                "",
@@ -48,29 +70,132 @@ func TestCoveragePattern(t *testing.T) {
 func TestCoverageClassifyChange(t *testing.T) {
 	f := testFields()
 	for _, tc := range []struct {
-		path, old, new string
-		fromRef        bool
-		want           []fieldOp
+		name    string
+		path    string
+		old     string
+		new     string
+		fromRef bool
+		want    []fieldOp
 	}{
-		{"comment", ``, `"x"`, false, []fieldOp{{"comment", OpAdd}}},
-		{"comment", `"x"`, ``, false, []fieldOp{{"comment", OpRemove}}},
-		{"comment", `"x"`, `"y"`, false, []fieldOp{{"comment", OpChange}}},
-		{"comment", `"x"`, `"y"`, true, []fieldOp{{"comment", OpToRef}}},
-		{"comment", `"x"`, `""`, false, []fieldOp{{"comment", OpSetEmpty}}},
-		{"comment", `"x"`, `"${resources.jobs.a.id}"`, false, []fieldOp{{"comment", OpToRef}}},
-		{"tags.team", ``, `"a"`, false, []fieldOp{{"tags", OpMapAdd}}},
-		{"tags.team", `"a"`, ``, false, []fieldOp{{"tags", OpMapRemove}}},
-		{"tags.team", `"a"`, `"b"`, false, []fieldOp{{"tags.*", OpChange}}},
-		{"tags", `{"a":"1"}`, `{"b":"1"}`, false, []fieldOp{{"tags", OpMapAdd}, {"tags", OpMapRemove}}},
-		{"tasks[task_key='a']", ``, `{"task_key":"a"}`, false, []fieldOp{{"tasks", OpListAdd}}},
-		{"tasks[task_key='a']", `{"task_key":"a"}`, ``, false, []fieldOp{{"tasks", OpListRemove}}},
-		{"tasks[task_key='a'].libs", `["x","y"]`, `["y","x"]`, false, []fieldOp{{"tasks[*].libs", OpReorder}}},
-		{"tasks[task_key='a'].libs", `["x"]`, `["x","y"]`, false, []fieldOp{{"tasks[*].libs", OpListAdd}}},
-		{"tasks[task_key='a'].libs", `["x"]`, `[]`, false, []fieldOp{{"tasks[*].libs", OpSetEmpty}, {"tasks[*].libs", OpListRemove}}},
-		{"tags", `{"a":"1"}`, `{}`, false, []fieldOp{{"tags", OpSetEmpty}, {"tags", OpMapRemove}}},
+		{
+			name: "add",
+			path: "comment",
+			new:  `"x"`,
+			want: []fieldOp{{field: "comment", op: OpAdd}},
+		},
+		{
+			name: "remove",
+			path: "comment",
+			old:  `"x"`,
+			want: []fieldOp{{field: "comment", op: OpRemove}},
+		},
+		{
+			name: "change",
+			path: "comment",
+			old:  `"x"`,
+			new:  `"y"`,
+			want: []fieldOp{{field: "comment", op: OpChange}},
+		},
+		{
+			name:    "change from a reference",
+			path:    "comment",
+			old:     `"x"`,
+			new:     `"y"`,
+			fromRef: true,
+			want:    []fieldOp{{field: "comment", op: OpToRef}},
+		},
+		{
+			name: "change to empty",
+			path: "comment",
+			old:  `"x"`,
+			new:  `""`,
+			want: []fieldOp{{field: "comment", op: OpSetEmpty}},
+		},
+		{
+			name: "change to a reference",
+			path: "comment",
+			old:  `"x"`,
+			new:  `"${resources.jobs.a.id}"`,
+			want: []fieldOp{{field: "comment", op: OpToRef}},
+		},
+		{
+			name: "old equals new is no op, only the remote side changed",
+			path: "comment",
+			old:  `"x"`,
+			new:  `"x"`,
+			want: nil,
+		},
+		{
+			name: "map key added",
+			path: "tags.team",
+			new:  `"a"`,
+			want: []fieldOp{{field: "tags", op: OpMapAdd}},
+		},
+		{
+			name: "map key removed",
+			path: "tags.team",
+			old:  `"a"`,
+			want: []fieldOp{{field: "tags", op: OpMapRemove}},
+		},
+		{
+			name: "map value changed",
+			path: "tags.team",
+			old:  `"a"`,
+			new:  `"b"`,
+			want: []fieldOp{{field: "tags.*", op: OpChange}},
+		},
+		{
+			name: "map with a key added and one removed",
+			path: "tags",
+			old:  `{"a":"1"}`,
+			new:  `{"b":"1"}`,
+			want: []fieldOp{{field: "tags", op: OpMapAdd}, {field: "tags", op: OpMapRemove}},
+		},
+		{
+			name: "list element added",
+			path: "tasks[task_key='a']",
+			new:  `{"task_key":"a"}`,
+			want: []fieldOp{{field: "tasks", op: OpListAdd}},
+		},
+		{
+			name: "list element removed",
+			path: "tasks[task_key='a']",
+			old:  `{"task_key":"a"}`,
+			want: []fieldOp{{field: "tasks", op: OpListRemove}},
+		},
+		{
+			name: "list reordered",
+			path: "tasks[task_key='a'].libs",
+			old:  `["x","y"]`,
+			new:  `["y","x"]`,
+			want: []fieldOp{{field: "tasks[*].libs", op: OpReorder}},
+		},
+		{
+			name: "list element added to a list",
+			path: "tasks[task_key='a'].libs",
+			old:  `["x"]`,
+			new:  `["x","y"]`,
+			want: []fieldOp{{field: "tasks[*].libs", op: OpListAdd}},
+		},
+		{
+			name: "list emptied",
+			path: "tasks[task_key='a'].libs",
+			old:  `["x"]`,
+			new:  `[]`,
+			want: []fieldOp{{field: "tasks[*].libs", op: OpSetEmpty}, {field: "tasks[*].libs", op: OpListRemove}},
+		},
+		{
+			name: "map emptied",
+			path: "tags",
+			old:  `{"a":"1"}`,
+			new:  `{}`,
+			want: []fieldOp{{field: "tags", op: OpSetEmpty}, {field: "tags", op: OpMapRemove}},
+		},
 	} {
-		got := classifyChange(f, tc.path, json.RawMessage(tc.old), json.RawMessage(tc.new), tc.fromRef)
-		assert.Equal(t, tc.want, got, "%s: %s -> %s", tc.path, tc.old, tc.new)
+		t.Run(tc.name, func(t *testing.T) {
+			got := classifyChange(f, tc.path, jsonValue(t, tc.old), jsonValue(t, tc.new), tc.fromRef)
+			assert.Equal(t, tc.want, got)
+		})
 	}
 }
 
@@ -80,6 +205,54 @@ func TestCoverageNotApplicable(t *testing.T) {
 	assert.Equal(t, "required", f.notApplicable("name", OpRemove))
 	assert.Empty(t, f.notApplicable("name", OpChange))
 	assert.Empty(t, f.notApplicable("comment", OpRemove))
+	assert.NotEmpty(t, f.notApplicable("tasks[*]", OpAdd))
+	assert.Empty(t, f.notApplicable("tasks[*]", OpChange))
+
+	// The config's internal tag applies although the state field has none.
+	fields := newResourceFields(reflect.TypeFor[coverageState](), reflect.TypeFor[coverageConfig]())
+	assert.Equal(t, "read-only", fields.notApplicable("uid", OpChange))
+}
+
+func TestCoverageAddPlanReorder(t *testing.T) {
+	c := NewCoverage()
+	// The shape `bundle plan -o json` gives a same-length list of strings: one change per index.
+	require.NoError(t, c.AddPlan("no_drift:job", `{"plan": {
+		"resources.jobs.foo": {"action": "update", "changes": {
+			"environments[environment_key='test_env'].spec.dependencies[0]": {"action": "update", "old": "a", "new": "b", "remote": "a"},
+			"environments[environment_key='test_env'].spec.dependencies[1]": {"action": "update", "old": "b", "new": "a", "remote": "b"}
+		}}
+	}}`))
+	assert.Contains(t, c.hits, coverageKey{resourceType: "jobs", field: "environments[*].spec.dependencies", op: OpReorder})
+	assert.NotContains(t, c.hits, coverageKey{resourceType: "jobs", field: "environments[*].spec.dependencies[*]", op: OpChange})
+}
+
+func TestCoverageAddPlanRemoteOnly(t *testing.T) {
+	c := NewCoverage()
+	require.NoError(t, c.AddPlan("no_drift:job", `{"plan": {
+		"resources.jobs.foo": {"action": "update", "changes": {
+			"description": {"action": "update", "old": "x", "new": "x", "remote": "y"}
+		}}
+	}}`))
+	assert.Empty(t, c.hits)
+}
+
+func TestCoverageAddPlanPermissions(t *testing.T) {
+	c := NewCoverage()
+	require.NoError(t, c.AddPlan("permissions:job", `{"plan": {
+		"resources.jobs.foo.permissions": {"action": "update", "changes": {
+			"[user_name='a']": {"action": "update", "new": {"level": "CAN_VIEW", "user_name": "a"}},
+			"[user_name='b']": {"action": "update", "old": {"level": "CAN_VIEW", "user_name": "b"}}
+		}},
+		"resources.jobs.bar.permissions": {"action": "create", "new_state": {"value": {
+			"object_id": "/jobs/1",
+			"__embed__": [{"level": "CAN_VIEW", "user_name": "a"}]
+		}}}
+	}}`))
+	assert.Contains(t, c.hits, coverageKey{resourceType: "jobs.permissions", field: "", op: OpListAdd})
+	assert.Contains(t, c.hits, coverageKey{resourceType: "jobs.permissions", field: "", op: OpListRemove})
+	assert.Contains(t, c.hits, coverageKey{resourceType: "jobs.permissions", field: "", op: OpCreate})
+	assert.Contains(t, c.hits, coverageKey{resourceType: "jobs.permissions", field: "[*]", op: OpCreate})
+	assert.NotContains(t, c.hits, coverageKey{resourceType: "jobs.permissions", field: "[*]", op: OpAdd})
 }
 
 func TestCoverageWrite(t *testing.T) {
@@ -102,4 +275,23 @@ func TestCoverageWrite(t *testing.T) {
 	summary, err := os.ReadFile(filepath.Join(dir, "summary.txt"))
 	require.NoError(t, err)
 	assert.Contains(t, string(summary), "volumes ")
+}
+
+func TestCoverageWalkJSONDottedKey(t *testing.T) {
+	var got []string
+	walkJSON(nil, map[string]any{"spark_conf": map[string]any{"spark.speculation": "true"}}, func(path string) {
+		got = append(got, path)
+	})
+	assert.ElementsMatch(t, []string{"spark_conf", "spark_conf['spark.speculation']"}, got)
+	assert.Equal(t, "spark_conf.*", testFieldsFor(t).pattern("spark_conf['spark.speculation']"))
+}
+
+// testFieldsFor returns the fields of a resource with a map whose keys can contain dots.
+func testFieldsFor(t *testing.T) *resourceFields {
+	t.Helper()
+	type resource struct {
+		SparkConf map[string]string `json:"spark_conf,omitempty"`
+	}
+	typ := reflect.TypeFor[resource]()
+	return newResourceFields(typ, typ)
 }
