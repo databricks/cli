@@ -66,6 +66,8 @@ func TestCoverageClassifyChange(t *testing.T) {
 		{"tasks[task_key='a']", `{"task_key":"a"}`, ``, false, []fieldOp{{"tasks", OpListRemove}}},
 		{"tasks[task_key='a'].libs", `["x","y"]`, `["y","x"]`, false, []fieldOp{{"tasks[*].libs", OpReorder}}},
 		{"tasks[task_key='a'].libs", `["x"]`, `["x","y"]`, false, []fieldOp{{"tasks[*].libs", OpListAdd}}},
+		{"tasks[task_key='a'].libs", `["x"]`, `[]`, false, []fieldOp{{"tasks[*].libs", OpSetEmpty}, {"tasks[*].libs", OpListRemove}}},
+		{"tags", `{"a":"1"}`, `{}`, false, []fieldOp{{"tags", OpSetEmpty}, {"tags", OpMapRemove}}},
 	} {
 		got := classifyChange(f, tc.path, json.RawMessage(tc.old), json.RawMessage(tc.new), tc.fromRef)
 		assert.Equal(t, tc.want, got, "%s: %s -> %s", tc.path, tc.old, tc.new)

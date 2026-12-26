@@ -656,7 +656,8 @@ func (s *syncBuffer) String() string {
 // runCLI executes a CLI command in-process, or the -clipath binary in the bundle dir,
 // returning stdout, stderr, and error.
 func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, error) {
-	if vr.runner.coverage == nil || vr.inHook {
+	// In fault mode an extra plan could take the fault meant for the command.
+	if vr.runner.coverage == nil || vr.inHook || vr.faultRun != nil {
 		return vr.runCLIOnce(stdin, args...)
 	}
 	// Plan each deploy that doesn't apply a saved plan, whose plan was recorded when it was written.

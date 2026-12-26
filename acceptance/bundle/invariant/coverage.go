@@ -180,18 +180,19 @@ func classifyChange(fields *resourceFields, path string, oldRaw, newRaw json.Raw
 		return []fieldOp{{field, OpAdd}}
 	case !hasNew:
 		return []fieldOp{{field, OpRemove}}
-	case isZero(newV):
-		return []fieldOp{{field, OpSetEmpty}}
 	}
 
+	var ops []fieldOp
+	if isZero(newV) {
+		ops = append(ops, fieldOp{field, OpSetEmpty})
+	}
 	if oldList, ok := oldV.([]any); ok {
 		if newList, ok := newV.([]any); ok {
-			return listOps(field, oldList, newList)
+			return append(ops, listOps(field, oldList, newList)...)
 		}
 	}
 	if oldMap, ok := oldV.(map[string]any); ok && fields.kinds[field] == "map" {
 		if newMap, ok := newV.(map[string]any); ok {
-			var ops []fieldOp
 			for k := range newMap {
 				if _, ok := oldMap[k]; !ok {
 					ops = append(ops, fieldOp{field, OpMapAdd})
@@ -206,6 +207,9 @@ func classifyChange(fields *resourceFields, path string, oldRaw, newRaw json.Raw
 			}
 			return ops
 		}
+	}
+	if len(ops) > 0 {
+		return ops
 	}
 	return []fieldOp{{field, OpChange}}
 }
