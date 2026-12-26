@@ -274,13 +274,12 @@ func (e *recoveryError) Unwrap() error { return e.err }
 
 // isAlreadyExists reports whether a create request failed because the resource exists. Features,
 // dashboards, vector search endpoints, AI Gateway services (checked for model provider services),
-// Lakebase branches, apps and database instances answer with 409 ALREADY_EXISTS (apps observed on
-// AWS, Azure and GCP, 2026-12; database instances per the backend's CreateDatabaseInstance handler,
-// not observed on a workspace); serving endpoints,
-// Unity Catalog volumes and registered models with 400 RESOURCE_ALREADY_EXISTS; database catalogs
-// and Unity Catalog catalogs with 400 CATALOG_ALREADY_EXISTS; Unity Catalog schemas with 400
-// SCHEMA_ALREADY_EXISTS (observed on AWS, 2026-11); Unity Catalog external locations with 400
-// EXTERNAL_LOCATION_ALREADY_EXISTS (per the backend's handler, not observed on a workspace).
+// Lakebase branches, apps and database instances answer with 409 ALREADY_EXISTS; serving endpoints,
+// Unity Catalog volumes and registered models with 400 RESOURCE_ALREADY_EXISTS; Unity Catalog uses a
+// code per object type, such as CATALOG_ALREADY_EXISTS and SCHEMA_ALREADY_EXISTS. Any code ending
+// in _ALREADY_EXISTS is matched. One about another object type, such as TABLE_ALREADY_EXISTS for a
+// volume whose name a table holds, is harmless: recovery's lookup does not find the resource, and
+// the repeated create fails with the same error, which is returned.
 func isAlreadyExists(err error) bool {
 	if errors.Is(err, apierr.ErrAlreadyExists) || errors.Is(err, apierr.ErrResourceAlreadyExists) {
 		return true
@@ -289,11 +288,7 @@ func isAlreadyExists(err error) bool {
 	if !ok {
 		return false
 	}
-	switch apiErr.ErrorCode {
-	case "CATALOG_ALREADY_EXISTS", "SCHEMA_ALREADY_EXISTS", "EXTERNAL_LOCATION_ALREADY_EXISTS":
-		return true
-	}
-	return false
+	return strings.HasSuffix(apiErr.ErrorCode, "_ALREADY_EXISTS")
 }
 
 // isAlreadyExistsOrBadRequest is isAlreadyExists for APIs that also answer a create of an existing

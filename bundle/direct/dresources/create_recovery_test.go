@@ -254,10 +254,10 @@ func TestCreateRecoveryStopsOnCanceledContext(t *testing.T) {
 	assert.Equal(t, 1, s.createCount)
 }
 
-func TestIsAlreadyExistsUnityCatalogCodes(t *testing.T) {
-	for _, code := range []string{"CATALOG_ALREADY_EXISTS", "SCHEMA_ALREADY_EXISTS", "EXTERNAL_LOCATION_ALREADY_EXISTS"} {
+func TestIsAlreadyExistsCodeSuffix(t *testing.T) {
+	for _, code := range []string{"CATALOG_ALREADY_EXISTS", "SCHEMA_ALREADY_EXISTS", "EXTERNAL_LOCATION_ALREADY_EXISTS", "TABLE_ALREADY_EXISTS"} {
 		assert.True(t, isAlreadyExists(&apierr.APIError{StatusCode: 400, ErrorCode: code}), code)
 	}
-	// Another object type's code is not recognized: recovery is opted into per code.
-	assert.False(t, isAlreadyExists(&apierr.APIError{StatusCode: 400, ErrorCode: "TABLE_ALREADY_EXISTS"}))
+	// A code that is not about an existing name is not recognized.
+	assert.False(t, isAlreadyExists(&apierr.APIError{StatusCode: 400, ErrorCode: "INVALID_PARAMETER_VALUE"}))
 }
