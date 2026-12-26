@@ -1,5 +1,8 @@
 
-=== Summary before deploy
+=== Validate and summarize before deploy
+
+>>> [CLI] bundle validate -o json
+{"display_name":"test-zero-ops-agent-[UNIQUE_NAME]","tag":{"key":"team","value":"[UNIQUE_NAME]"}}
 
 >>> [CLI] bundle summary -o json | jq '.resources.zero_ops_agents.agent1 | {id, display_name}'
 {

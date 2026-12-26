@@ -32,15 +32,6 @@ func (*ResourceZeroOpsAgent) New(client *databricks.WorkspaceClient) *ResourceZe
 }
 
 func (*ResourceZeroOpsAgent) PrepareState(input *resources.ZeroOpsAgent) *resources.ZeroOpsAgentConfig {
-	input.DisplayName = strings.TrimSpace(input.DisplayName)
-	if input.Scope != nil {
-		for _, selector := range input.Scope.Include {
-			if tag := selector.Tag; tag != nil {
-				tag.Key = strings.TrimSpace(tag.Key)
-				tag.Value = strings.TrimSpace(tag.Value)
-			}
-		}
-	}
 	return &input.ZeroOpsAgentConfig
 }
 

@@ -118,6 +118,11 @@ func applyInitializeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Ensures genie space parent paths have the required /Workspace prefix
 		GenieSpaceFixups(),
 
+		// Reads and updates (typed): resources.zero_ops_agents.*.display_name
+		// Reads and updates (typed): resources.zero_ops_agents.*.scope.include[*].tag.{key,value}
+		// The API trims the full display name, including any preset prefix.
+		ZeroOpsAgentFixups(),
+
 		// Reads (typed): b.Config.Permissions (validates permission levels)
 		// Reads (dynamic): resources.{jobs,pipelines,experiments,models,model_serving_endpoints,dashboards,apps,vector_search_endpoints,...}.*.permissions (reads existing permissions)
 		// Updates (dynamic): resources.{jobs,pipelines,experiments,models,model_serving_endpoints,dashboards,apps,vector_search_endpoints,...}.*.permissions (adds permissions from bundle-level configuration)
