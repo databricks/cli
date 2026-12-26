@@ -36,7 +36,7 @@ Resources: 5 created, 0 changed, 3 deleted, 0 unchanged
 
 === Destroy finds lifecycle.prevent_destroy of a key with "."
 
->>> [CLI] bundle destroy --auto-approve
+>>> musterr [CLI] bundle destroy --auto-approve
 Warning: resource key "bar[job]" must not contain "." or "["
   at resources.jobs['bar[job]']
   in databricks.yml:12:7

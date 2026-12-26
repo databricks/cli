@@ -25,7 +25,7 @@ update_file.py databricks.yml baz_job: 'baz.job:'
 jq -c '.state | keys' "$state_file"
 
 title "Destroy finds lifecycle.prevent_destroy of a key with \".\""
-musterr trace $CLI bundle destroy --auto-approve
+trace musterr $CLI bundle destroy --auto-approve
 update_file.py databricks.yml 'prevent_destroy: true' 'prevent_destroy: false'
 
 title "Destroy deletes every resource"
