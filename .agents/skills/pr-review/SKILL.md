@@ -291,6 +291,39 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      since Actions echoes each step's script and `env:` and Task echoes each
      command. If the new path prints nothing, ask in the review body how it
      was verified.
+     Run the changed acceptance tests with
+     `GOTOOLCHAIN=goX.Y.Z ./task local-select`: the harness selects the
+     changed tests and variants itself, names them in its
+     `Selected N changed tests` line and runs them with `-v`. It selects at
+     most 50 tests by default and counts the rest only as `K not selected`
+     in that line, so unless it says `0 not selected`, rerun with a higher
+     `DATABRICKS_TEST_SELECT_CHANGED`.
+     To rerun one test, take its patterns from
+     `go run ./acceptance/internal/selection/cmd` (it has the same limit,
+     set with `-limit`), which anchors every element and prints one or more
+     per changed test, each as a score and a pattern without the
+     `TestAccept/` prefix: drop the score and run
+     `GOTOOLCHAIN=goX.Y.Z go test ./acceptance -run 'TestAccept/<pattern>' -v`.
+     Don't write the pattern by hand: Go matches each part between `/`
+     outside parentheses against one level of the test name, so
+     `TestAccept/(a/b|c/d)` matches `(a/b|c/d)` against `a` alone, and that
+     or a misspelled dir selects nothing and still exits 0.
+     Before trusting the run, find each changed test's own subtest:
+     `--- PASS: TestAccept/<dir> (`, and for an EnvMatrix dir a `--- PASS`
+     line for each variant that a name on the `Selected` line or a printed
+     pattern covers. A pattern is a prefix that ends at the dir or at the
+     variable the change names, but the `KEY=value` that ends a `Selected`
+     name matches that variable at any level, so
+     `bundle/invariant/no_drift/INPUT_CONFIG=job.yml.tmpl` covers
+     `bundle/invariant/no_drift/DMS=/INPUT_CONFIG=job.yml.tmpl/READPLAN=`.
+     The dir's own line passes even when all of its variants were skipped.
+     The tool ignores `EnvMatrixExclude` rules that combine variables, and
+     the harness never creates a variant they exclude, so check the rules in
+     the dir's and its parents' `test.toml` before calling a variant unrun.
+     A `--- SKIP` line is not a run. A bare
+     `--- PASS: TestAccept` is printed even when every directory was filtered
+     out, and the `Summary (dirs)` line counts skips as runs, so neither
+     proves that a change ran.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
