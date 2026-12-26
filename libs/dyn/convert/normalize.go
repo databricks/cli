@@ -505,10 +505,9 @@ func (n normalizeOptions) normalizeFloat(typ reflect.Type, src dyn.Value, path d
 func (n normalizeOptions) normalizeInterface(_ reflect.Type, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
 	// Deal with every [dyn.Kind] here to ensure completeness.
 	switch src.Kind() {
-	case dyn.KindMap:
-		// Fall through
-	case dyn.KindSequence:
-		// Fall through
+	case dyn.KindMap, dyn.KindSequence:
+		// Time values nested in a map or sequence have the same problem as below.
+		return stringifyNestedTimes(src), nil
 	case dyn.KindString:
 		// Fall through
 	case dyn.KindBool:
@@ -532,4 +531,15 @@ func (n normalizeOptions) normalizeInterface(_ reflect.Type, src dyn.Value, path
 	}
 
 	return src, nil
+}
+
+// stringifyNestedTimes replaces every time value in v with its original string.
+func stringifyNestedTimes(v dyn.Value) dyn.Value {
+	out, _ := dyn.Walk(v, func(_ dyn.Path, v dyn.Value) (dyn.Value, error) {
+		if v.Kind() == dyn.KindTime {
+			return dyn.NewValue(v.MustTime().String(), v.Locations()), nil
+		}
+		return v, nil
+	})
+	return out
 }

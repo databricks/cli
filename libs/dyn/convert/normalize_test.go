@@ -994,6 +994,19 @@ func TestNormalizeAnyFromTime(t *testing.T) {
 	assert.Equal(t, dyn.NewValue("2024-08-29", vin.Locations()), vout)
 }
 
+func TestNormalizeAnyFromNestedTime(t *testing.T) {
+	var typ any
+	loc := []diag.Location{{File: "file", Line: 1, Column: 1}}
+	vin := dyn.V(map[string]dyn.Value{
+		"created": dyn.NewValue(dyn.MustTime("2024-08-29"), loc),
+		"list":    dyn.V([]dyn.Value{dyn.NewValue(dyn.MustTime("2024-08-30"), loc)}),
+	})
+	vout, err := Normalize(&typ, vin)
+	assert.Empty(t, err)
+	assert.Equal(t, dyn.NewValue("2024-08-29", loc), vout.Get("created"))
+	assert.Equal(t, dyn.NewValue("2024-08-30", loc), vout.Get("list").Index(0))
+}
+
 func TestNormalizeStructDropEmptyStrings(t *testing.T) {
 	type Tmp struct {
 		// Optional: dropped when empty.
