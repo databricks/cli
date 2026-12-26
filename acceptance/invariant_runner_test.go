@@ -901,7 +901,7 @@ func (vr *variantRun) UseNewWorkspace() {
 }
 
 func (vr *variantRun) InProcess() bool {
-	return vr.server != nil && vr.runner.cliPath == ""
+	return vr.runner.cliPath == ""
 }
 
 func (vr *variantRun) RecordNewWorkspace() *testserver.FakeWorkspace {

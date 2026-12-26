@@ -65,13 +65,17 @@ func CrashedUpdate(v Variant) {
 func runCrashed(v Variant, second func(v Variant)) {
 	t := v.T()
 	if !v.InProcess() {
-		t.Skip("the crashed suites need the in-process CLI: its WAL and fake servers are in memory")
+		t.Skip("the crashed suites need the in-process CLI: its WAL is in memory")
 	}
 	// The resource key on each request tells which node a write belongs to.
 	v.SetEnv(direct.ResourceHeaderEnv, "1")
 	// One resource at a time, so every run reaches the reference deploy's events in the same order,
 	// file uploads aside (see CrashedCreate).
 	v.SetEnv(bundleenv.EngineParallelismVariable, "1")
+	if v.Cloud() {
+		runCrashedCloud(v, second)
+		return
+	}
 
 	ws := v.RecordNewWorkspace()
 	clearBundleDir(v)
@@ -346,7 +350,12 @@ func (r *timelineRecorder) noteWAL(change walChange) {
 // recordingWALStore reports every WAL change to recorder.
 type recordingWALStore struct {
 	dstate.WALStore
-	recorder *timelineRecorder
+	recorder walRecorder
+}
+
+// walRecorder is told of each WAL change: timelineRecorder for the replayed cuts, cloudRun on cloud.
+type walRecorder interface {
+	noteWAL(change walChange)
 }
 
 func (s *recordingWALStore) Create(path string) (io.WriteCloser, error) {
@@ -372,7 +381,7 @@ func (s *recordingWALStore) WriteFile(path string, _ []byte) error {
 type recordingWALWriter struct {
 	io.WriteCloser
 	path     string
-	recorder *timelineRecorder
+	recorder walRecorder
 }
 
 func (w *recordingWALWriter) Write(p []byte) (int, error) {
