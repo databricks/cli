@@ -20,9 +20,11 @@ type binding struct {
 	bundle      bool
 	bundleField string
 	let         string
-	// effect is the effect the parameter waits for; lazy passes its getter instead.
+	// effect is the effect the parameter waits for; lazy passes its getter instead. An effect that
+	// reads fields below a map or a list is per entry: inline holds it, bound for this rule.
 	effect  string
 	lazy    bool
+	inline  *node
 	field   *configField
 	stage   string
 	present bool
@@ -44,6 +46,8 @@ type group struct {
 	name  string
 	nodes map[string]*node
 	raw   map[string]binding
+	// usesEffects is set when a rule of the group creates an effect per entry.
+	usesEffects bool
 }
 
 type generator struct {
@@ -208,6 +212,15 @@ func (g *generator) bind(gr *group, n *node) ([]*node, error) {
 			return nil, r.errorf("%v", err)
 		}
 		n.args = append(n.args, b)
+		if b.effect != "" && g.perEntry(g.named[b.effect]) {
+			in, more, err := g.bindInline(gr, n, g.named[b.effect])
+			if err != nil {
+				return nil, err
+			}
+			n.args[len(n.args)-1].inline = in
+			added = append(added, more...)
+			continue
+		}
 		if name := b.let + b.effect; name != "" {
 			nr := g.named[name]
 			if r.kind == kindLet && nr.kind == kindEffect {
@@ -240,6 +253,60 @@ func (g *generator) bind(gr *group, n *node) ([]*node, error) {
 		}
 	}
 	return added, nil
+}
+
+// perEntry reports whether effect r reads a field below a map or a list: it is then created for
+// each entry its rule runs on.
+func (g *generator) perEntry(r *rule) bool {
+	for _, p := range r.params {
+		b, err := g.bindParam(&node{rule: r}, p)
+		if err == nil && b.field != nil && hasWildcard(b.field) {
+			return true
+		}
+	}
+	return false
+}
+
+// bindInline binds a per-entry effect for rule n: its fields are read on n's entry, and n waits
+// for them. It returns the group-level effects it added.
+func (g *generator) bindInline(gr *group, n *node, er *rule) (*node, []*node, error) {
+	if n.target == nil || !hasWildcard(n.target) {
+		return nil, nil, n.rule.errorf("the effect %s reads fields below a map: only a rule below that map can use it", er.fn)
+	}
+	in := &node{id: "effect " + er.fn + " of " + n.id, rule: er, target: n.target, deps: map[string]bool{}}
+	var added []*node
+	for _, p := range er.params {
+		b, err := g.bindParam(in, p)
+		if err != nil {
+			return nil, nil, er.errorf("%v", err)
+		}
+		switch {
+		case b.let != "" || b.effect != "" && g.perEntry(g.named[b.effect]):
+			return nil, nil, er.errorf("a per-entry effect takes fields and group-level effects only")
+		case b.effect != "":
+			nr := g.named[b.effect]
+			id := namedID(nr)
+			if gr.nodes[id] == nil {
+				if err := gr.addNode(nr, id, nil, g.namedOrder[b.effect]); err != nil {
+					return nil, nil, err
+				}
+				added = append(added, gr.nodes[id])
+			}
+			g.used[b.effect] = true
+			gr.wait(n, id)
+		case b.field != nil:
+			if hasWildcard(b.field) && !sameElement(b.field, n.target) {
+				return nil, nil, er.errorf("%s reads %s of another element than %s's", p.name, b.field.path, n.rule.fn)
+			}
+			if err := gr.order(n, b.field, b.stage); err != nil {
+				return nil, nil, er.errorf("%v", err)
+			}
+		}
+		in.args = append(in.args, b)
+	}
+	g.used[er.fn] = true
+	gr.usesEffects = true
+	return in, added, nil
 }
 
 func (g *generator) bindParam(n *node, p param) (binding, error) {
@@ -454,7 +521,7 @@ func groupFunc(name string) string {
 func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 	fn := groupFunc(gr.name)
 	var body bytes.Buffer
-	usesRoot, usesEffects := len(gr.raw) > 0, false
+	usesRoot, usesEffects := len(gr.raw) > 0, gr.usesEffects
 	for _, name := range slices.Sorted(maps.Keys(gr.raw)) {
 		g.emitRaw(&body, gr.raw[name])
 	}
@@ -736,6 +803,27 @@ func (g *generator) args(n *node, loops []loop) callArgs {
 			out[i] = "r.GetLocationOf(" + g.pathExpr(n.target, loops) + ")"
 		case b.let != "":
 			out[i] = namedVar(g.named[b.let])
+		case b.inline != nil:
+			// The effect of this entry is created here, inside the rule's guard.
+			eff := namedVar(b.inline.rule)
+			ia := g.args(b.inline, loops)
+			sources := make([]string, len(b.inline.args))
+			for j, ib := range b.inline.args {
+				if ib.effect != "" {
+					sources[j] = namedVar(g.named[ib.effect])
+				} else {
+					sources[j] = "val(" + ia.exprs[j] + ")"
+				}
+			}
+			starts.WriteString(ia.prelude)
+			line(&starts, "%s := effect%d(&effs, %t, %s, %s)", eff, len(b.inline.args), b.inline.rule.sync, b.inline.rule.fn, strings.Join(sources, ", "))
+			if b.lazy {
+				out[i] = eff + ".get"
+				continue
+			}
+			line(&starts, "%s.start()", eff)
+			line(&gets, "%s, err := %s.get()\nif err != nil {\ndiags = diags.Extend(diag.FromErr(err))\nreturn diags\n}", temp, eff)
+			out[i] = temp
 		case b.effect != "" && (b.lazy || n.rule.kind == kindEffect):
 			out[i] = namedVar(g.named[b.effect]) + ".get"
 		case b.effect != "":
