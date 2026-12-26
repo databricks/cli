@@ -1,0 +1,42 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
+Created jobs.var_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Resume the job in the UI and save
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.var_job
+  schedule.pause_status: replace
+
+
+
+=== Configuration changes
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -12,5 +12,5 @@
+         quartz_cron_expression: "0 0 0 1 1 ?"
+         timezone_id: UTC
+-        pause_status: ${var.pause_status}
++        pause_status: UNPAUSED
+       tasks:
+         - task_key: main
+
+=== Resolved pause_status per target
+
+>>> [CLI] bundle validate -t dev -o json | jq -r '.resources.jobs.var_job.schedule.pause_status'
+UNPAUSED
+
+>>> [CLI] bundle validate -t prod -o json | jq -r '.resources.jobs.var_job.schedule.pause_status'
+UNPAUSED
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.var_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
+
+Destroy: 1 deleted

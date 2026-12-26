@@ -1,0 +1,26 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+variables:
+  pause_status:
+    default: UNPAUSED
+
+resources:
+  jobs:
+    var_job:
+      schedule:
+        quartz_cron_expression: "0 0 0 1 1 ?"
+        timezone_id: UTC
+        pause_status: ${var.pause_status}
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+
+environments:
+  dev:
+    default: true
+    mode: development
+    variables:
+      pause_status: PAUSED
+  prod: {}

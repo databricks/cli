@@ -1,0 +1,26 @@
+#!/bin/bash
+
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+$CLI bundle deploy
+var_job_id="$(read_id.py var_job)"
+
+cp databricks.yml databricks.yml.backup
+
+title "Resume the job in the UI and save"
+edit_resource.py jobs $var_job_id <<< "r['schedule']['pause_status'] = 'UNPAUSED'"
+$CLI bundle config-remote-sync --save
+
+title "Configuration changes"
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+
+title "Resolved pause_status per target"
+for target in dev prod; do
+  trace $CLI bundle validate -t $target -o json | jq -r '.resources.jobs.var_job.schedule.pause_status'
+done

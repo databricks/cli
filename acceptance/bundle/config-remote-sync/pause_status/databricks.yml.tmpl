@@ -1,0 +1,76 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+variables:
+  pause_status:
+    default: UNPAUSED
+
+resources:
+  jobs:
+    var_job:
+      schedule: &var_schedule
+        quartz_cron_expression: "0 0 0 1 1 ?"
+        timezone_id: UTC
+        pause_status: ${var.pause_status}
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+    merge_key_job:
+      schedule:
+        <<: *var_schedule
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+    unset_job:
+      trigger:
+        table_update:
+          table_names:
+            - samples.nyctaxi.trips
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+    override_job:
+      schedule:
+        quartz_cron_expression: "0 0 0 1 1 ?"
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+    anchor_job:
+      schedule:
+        quartz_cron_expression: "0 0 0 1 1 ?"
+        pause_status: ${var.pause_status}
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+    ui_schedule_job:
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+
+targets:
+  dev:
+    default: true
+    mode: development
+    variables:
+      pause_status: PAUSED
+    resources:
+      jobs:
+        override_job:
+          schedule:
+            pause_status: PAUSED
+        anchor_job:
+          schedule: &anchor_schedule
+            timezone_id: UTC
+  prod:
+    resources:
+      jobs:
+        anchor_job:
+          schedule: *anchor_schedule
