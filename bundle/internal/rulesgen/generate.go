@@ -496,7 +496,7 @@ func checkAcrossGroups(groups []*group) error {
 				for _, other := range groups {
 					for _, w := range other.nodes {
 						if other != gr && writes(w) && overlaps(w.target.path, b.field.path) {
-							return n.rule.errorf("reads %s, which the rules of %s.go write", b.field.path, other.name)
+							return n.rule.errorf("reads %s, which the rules of %s.go write", b.field.path, strings.Join(other.files, ".go, "))
 						}
 					}
 				}
