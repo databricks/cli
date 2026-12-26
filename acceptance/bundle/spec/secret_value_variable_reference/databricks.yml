@@ -4,6 +4,10 @@ bundle:
 variables:
   with_default:
     default: plain-secret-value
+  complex_with_default:
+    type: complex
+    default:
+      password: plain-secret-value
 
 resources:
   secrets:
@@ -25,3 +29,18 @@ targets:
       secrets:
         my_secret:
           value: ${variables.with_default.value}
+  dotted_default_reference:
+    resources:
+      secrets:
+        my_secret:
+          value: ${variables.with_default.default}
+  complex_field_reference:
+    resources:
+      secrets:
+        my_secret:
+          value: ${variables.complex_with_default.value.password}
+  complex_default_field_reference:
+    resources:
+      secrets:
+        my_secret:
+          value: ${variables.complex_with_default.default.password}
