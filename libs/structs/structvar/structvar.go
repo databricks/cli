@@ -129,6 +129,36 @@ func (sv *StructVar) ResolveRef(reference string, value any) error {
 	return nil
 }
 
+// FitsTemplate reports whether value could come from template (a string with "${...}" references, as in
+// Refs) with some values for its references: the literals between the references appear in value in order,
+// the first at the start and the last at the end. A template without references must equal value once
+// unescaped.
+func FitsTemplate(value, template string) bool {
+	spans := dynvar.RefSpans(template)
+	if len(spans) == 0 {
+		return value == dynvar.Unescape(template)
+	}
+	var literals []string
+	pos := 0
+	for _, span := range spans {
+		literals = append(literals, dynvar.Unescape(template[pos:span[0]]))
+		pos = span[1]
+	}
+	first, last := literals[0], dynvar.Unescape(template[pos:])
+	if len(value) < len(first)+len(last) || !strings.HasPrefix(value, first) || !strings.HasSuffix(value, last) {
+		return false
+	}
+	rest := value[len(first) : len(value)-len(last)]
+	for _, literal := range literals[1:] {
+		i := strings.Index(rest, literal)
+		if i < 0 {
+			return false
+		}
+		rest = rest[i+len(literal):]
+	}
+	return true
+}
+
 // Cache is a thread-safe cache for StructVar instances keyed by resource key.
 type Cache struct {
 	m sync.Map

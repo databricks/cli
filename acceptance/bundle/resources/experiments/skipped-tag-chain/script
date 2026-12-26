@@ -1,0 +1,17 @@
+title "Deploy two experiments and a job that reads e2's tag"
+trace $CLI bundle deploy
+reader_id=$(read_id.py reader)
+trace $CLI jobs get $reader_id | jq -r .settings.description
+
+title "Point e1's tag at a new job and e2's at e1's tag: experiment tag changes are ignored, so both are skipped and e2 keeps its tag"
+update_file.py databricks.yml "value: one" 'value: "${resources.jobs.new_job.id}"'
+update_file.py databricks.yml "value: two" 'value: "${resources.experiments.e1.tags[0].value}"'
+update_file.py databricks.yml "#TO_ADD:" ""
+trace $CLI bundle plan
+trace $CLI bundle deploy
+
+title "The reader still has the tag e2 holds"
+trace $CLI jobs get $reader_id | jq -r .settings.description
+
+title "Plan after the deploy"
+trace $CLI bundle plan

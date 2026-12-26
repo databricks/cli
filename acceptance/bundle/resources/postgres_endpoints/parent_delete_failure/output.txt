@@ -91,7 +91,6 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 removed from state
 >>> print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
 DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
-GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
@@ -131,7 +130,6 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 removed from state
 >>> print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
 DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
-GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
@@ -147,7 +145,6 @@ Warn: Removed resources.postgres_endpoints.primary id=projects/test-pg-proj-[UNI
 
 >>> print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
 DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
-GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
 GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary

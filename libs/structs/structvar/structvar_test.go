@@ -140,6 +140,77 @@ func TestResolveRef(t *testing.T) {
 	}
 }
 
+func TestFitsTemplate(t *testing.T) {
+	for _, tc := range []struct {
+		value    string
+		template string
+		fits     bool
+	}{
+		{
+			value:    "model-x",
+			template: "model-${a.b}",
+			fits:     true,
+		},
+		{
+			value:    "model-",
+			template: "model-${a.b}",
+			fits:     true,
+		},
+		{
+			value:    "other-x",
+			template: "model-${a.b}",
+			fits:     false,
+		},
+		{
+			value:    "job-model-x",
+			template: "job-${a.b}-${c.d}",
+			fits:     true,
+		},
+		{
+			value:    "x-job-y",
+			template: "${a.b}-job-${c.d}",
+			fits:     true,
+		},
+		{
+			value:    "x-jo",
+			template: "${a.b}-job-${c.d}",
+			fits:     false,
+		},
+		{
+			value:    "ab",
+			template: "a${x.y}ba",
+			fits:     false,
+		},
+		{
+			value:    "aba",
+			template: "a${x.y}ba",
+			fits:     true,
+		},
+		{
+			value:    "lit-${a.b}-x",
+			template: "lit-$${a.b}-${c.d}",
+			fits:     true,
+		},
+		{
+			value:    "lit-y-x",
+			template: "lit-$${a.b}-${c.d}",
+			fits:     false,
+		},
+		{
+			value:    "plain",
+			template: "plain",
+			fits:     true,
+		},
+		{
+			value:    "other",
+			template: "plain",
+			fits:     false,
+		},
+	} {
+		assert.Equal(t, tc.fits, structvar.FitsTemplate(tc.value, tc.template), "%q %q", tc.value, tc.template)
+	}
+}
+
 func TestResolveRefMultiReference(t *testing.T) {
 	sv := structvar.NewStructVar(
 		&TestObj{

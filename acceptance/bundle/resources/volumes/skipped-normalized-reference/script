@@ -1,0 +1,6 @@
+title "Deploy a mixed-case schema, a volume in it and a job reading the volume's schema_name"
+trace $CLI bundle deploy
+trace $CLI jobs get $(read_id.py reader) | jq -r .settings.description
+
+title "UC lowercases the volume's schema_name, but the volume is skipped and the reader keeps the configured value"
+trace $CLI bundle plan
