@@ -569,19 +569,21 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			// at its new ID: applying only records the state under the ID IDFromState gives it.
 			entry.StateOnly = true
 		}
+		if action == deployplan.Update && !entry.ChangesID && entry.Changes.IsStateOnly() {
+			// The backend already has every change (see ChangeDesc.StateOnly).
+			entry.StateOnly = true
+		}
 		if action == deployplan.Skip {
 			stale, err := staleInternalID(adapter, savedState, remoteStateComparable)
 			if err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
-			if stale || entry.Import || entry.Changes.HasReason(deployplan.ReasonRemoteAlreadySet) {
+			if stale || entry.Import {
 				// The state was recorded without the internal ID (by an older CLI, or by a migration
 				// that could not read the resource), or with one of an object since replaced at the
 				// same ID outside the bundle, or the resource is being adopted: applying records it from
-				// the remote state. Or the backend already has a change the state lacks (an update that
-				// applied but was not recorded): applying records the config's value for that field.
-				// Neither calls the backend (see RecordState).
+				// the remote state without calling the backend (see RecordState).
 				action = deployplan.Update
 				entry.StateOnly = true
 			}
@@ -872,6 +874,14 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, polici
 				// An override that skips or recreates the field leaves no ID change to apply.
 				ch.ChangesID = false
 			}
+		}
+
+		// After the override, so it decides on the same skip as before. The backend has the config's
+		// value; if the state does not, as after an update that applied but was not recorded,
+		// applying records it without calling the backend.
+		if ch.Action == deployplan.Skip && ch.Reason == deployplan.ReasonRemoteAlreadySet && !structdiff.IsEqual(ch.Old, ch.New) {
+			ch.Action = deployplan.Update
+			ch.StateOnly = true
 		}
 
 		if ch.Reason == deployplan.ReasonDrop {
@@ -2043,7 +2053,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		// Unescaping keeps a non-empty string non-empty, so IsEmptyState below gives the same answer
 		// without it.
 		if !graphOnly {
-			if err := unescapeRefs(newStateConfig); err != nil {
+			if err := UnescapeRefs(newStateConfig); err != nil {
 				return nil, fmt.Errorf("%s: %w", prefix, err)
 			}
 		}

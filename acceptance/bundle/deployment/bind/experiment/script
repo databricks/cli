@@ -27,10 +27,11 @@ $CLI bundle plan --output json | nostamp | jq '{plan: .plan | map_values({action
 trace $CLI experiments get-experiment ${EXPERIMENT_ID} | jq '{name: .experiment.name, lifecycle_stage: .experiment.lifecycle_stage}'
 
 # Now change the config to use /Users/... path (without /Workspace prefix).
-# Plan should still show no changes because the diff is suppressed.
+# The experiment already has that name, so the plan records it with a state-only update and sends
+# nothing.
 EXPERIMENT_NAME="//Users/${CURRENT_USER_NAME}/test-experiment$UNIQUE_NAME"
 envsubst < databricks.yml.tmpl > databricks.yml
-$CLI bundle plan --output json | nostamp | jq '{plan: .plan | map_values({action, name_change: (.changes.name // null)})}' > out.plan2.json
+$CLI bundle plan --output json | nostamp | jq '{plan: .plan | map_values({action, state_only, name_change: (.changes.name // null)})}' > out.plan2.json
 
 trace $CLI bundle deployment unbind experiment1
 

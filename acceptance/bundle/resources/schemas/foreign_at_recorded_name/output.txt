@@ -83,8 +83,9 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
   },
   "changes": {
     "name": {
-      "action": "skip",
+      "action": "update",
       "reason": "remote_already_set",
+      "state_only": true,
       "old": "test-schema-[UNIQUE_NAME]",
       "new": "test-schema-moved-[UNIQUE_NAME]",
       "remote": "test-schema-moved-[UNIQUE_NAME]"

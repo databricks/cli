@@ -19,3 +19,20 @@ rm "$OUT_REQUESTS"
 # XXX READPLAN
 trace $CLI bundle deploy
 trace print_requests.py //jobs --nostamp
+
+title "The state-only update recorded max_concurrent_runs, so the next plan skips the job"
+trace read_state.py jobs my_job max_concurrent_runs
+trace $CLI bundle plan
+
+title "Change max_concurrent_runs to 3 both locally and remotely, and a tag only locally"
+update_file.py databricks.yml "max_concurrent_runs: 2" "max_concurrent_runs: 3"
+update_file.py databricks.yml "environment: dev" "environment: prod"
+edit_resource.py jobs $job_id <<EOF2
+r["max_concurrent_runs"] = 3
+EOF2
+trace $CLI bundle plan -o json | plan_filter.py resources.jobs.my_job
+
+title "The update sends the tag and records both fields"
+trace $CLI bundle deploy
+trace read_state.py jobs my_job max_concurrent_runs tags
+trace $CLI bundle plan

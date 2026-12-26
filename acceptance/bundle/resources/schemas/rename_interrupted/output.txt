@@ -116,8 +116,9 @@ Exit code: [KILLED]
         "remote": "c1"
       },
       "schema_name": {
-        "action": "skip",
+        "action": "update",
         "reason": "remote_already_set",
+        "state_only": true,
         "old": "test-schema-[UNIQUE_NAME]",
         "new": "test-schema-renamed-[UNIQUE_NAME]",
         "remote": "test-schema-renamed-[UNIQUE_NAME]"

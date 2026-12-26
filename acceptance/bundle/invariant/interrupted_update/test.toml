@@ -25,11 +25,10 @@ EnvMatrixExclude.bug_wait_lost_after_update_model_serving_endpoints = [
   "SUBTEST=model_serving_endpoints.*/serving-endpoints/before",
 ]
 
-# Engine bugs: two of apps, both covered by this rule. An app update runs in the background and
-# the CLI polls its status. The deploy stopped after the update started, at the start or a poll.
-# The next deploy finds the new config on the app and plans skip: no deploy checks the status
-# again, so a failed update goes unreported, and the state keeps the old values for good. These
-# rules go once both bugs are fixed.
+# Engine bug: an app update runs in the background and the CLI polls its status. The deploy stopped
+# after the update started, at the start or a poll. The next deploy finds the new config on the app
+# and records it with a state-only update, but no deploy checks the update's status again, so a
+# failed update goes unreported. This rule goes once that is fixed.
 EnvMatrixExclude.bug_update_status_lost_apps = [
   "INPUT_CONFIG=app.yml.tmpl",
   "SUBTEST=apps.*/apps-update/after",

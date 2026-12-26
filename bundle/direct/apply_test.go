@@ -726,15 +726,15 @@ func TestRecreateDeleteOutcome(t *testing.T) {
 // A state-only update for a change the backend already has copies that field from the
 // config-derived state and keeps what only the saved state holds, here a job run's trigger
 // fingerprint, which the config drops when the trigger is removed.
-func TestRecordRemoteAlreadySetKeepsStateOnlyFields(t *testing.T) {
+func TestRecordStateOnlyChangesKeepsStateOnlyFields(t *testing.T) {
 	fingerprint := &dresources.JobRunLifecycleState{TriggersState: &resources.JobRunTriggersState{OnBundleDeploy: "v1"}}
 	persisted := &dresources.JobRunState{Lifecycle: fingerprint}
 	newState := &dresources.JobRunState{ResultState: jobs.RunResultStateSuccess}
 	changes := deployplan.Changes{
-		"result_state": {Action: deployplan.Skip, Reason: deployplan.ReasonRemoteAlreadySet},
+		"result_state": {Action: deployplan.Update, StateOnly: true, Reason: deployplan.ReasonRemoteAlreadySet},
 	}
 
-	got, err := recordRemoteAlreadySet(persisted, newState, changes)
+	got, err := recordStateOnlyChanges(persisted, newState, changes)
 	require.NoError(t, err)
 	state := got.(*dresources.JobRunState)
 	assert.Equal(t, jobs.RunResultStateSuccess, state.ResultState)
@@ -743,17 +743,17 @@ func TestRecordRemoteAlreadySetKeepsStateOnlyFields(t *testing.T) {
 
 // A change below a top-level field copies that whole field: here a job parameter, which copies
 // job_parameters and keeps the rest of the saved state.
-func TestRecordRemoteAlreadySetCopiesTopLevelField(t *testing.T) {
+func TestRecordStateOnlyChangesCopiesTopLevelField(t *testing.T) {
 	fingerprint := &dresources.JobRunLifecycleState{TriggersState: &resources.JobRunTriggersState{OnBundleDeploy: "v1"}}
 	persisted := &dresources.JobRunState{Lifecycle: fingerprint}
 	persisted.JobParameters = map[string]string{"env": "dev", "region": "us"}
 	newState := &dresources.JobRunState{}
 	newState.JobParameters = map[string]string{"env": "prod", "region": "us"}
 	changes := deployplan.Changes{
-		"job_parameters['env']": {Action: deployplan.Skip, Reason: deployplan.ReasonRemoteAlreadySet},
+		"job_parameters['env']": {Action: deployplan.Update, StateOnly: true, Reason: deployplan.ReasonRemoteAlreadySet},
 	}
 
-	got, err := recordRemoteAlreadySet(persisted, newState, changes)
+	got, err := recordStateOnlyChanges(persisted, newState, changes)
 	require.NoError(t, err)
 	state := got.(*dresources.JobRunState)
 	assert.Equal(t, map[string]string{"env": "prod", "region": "us"}, state.JobParameters)
@@ -761,14 +761,14 @@ func TestRecordRemoteAlreadySetCopiesTopLevelField(t *testing.T) {
 }
 
 // A permissions state is one list, so a change in it records the whole config-derived state.
-func TestRecordRemoteAlreadySetPermissionsRecordsNewState(t *testing.T) {
+func TestRecordStateOnlyChangesPermissionsRecordsNewState(t *testing.T) {
 	persisted := &dresources.PermissionsState{ObjectID: "/jobs/1", EmbeddedSlice: []dresources.StatePermission{{Level: "CAN_VIEW", GroupName: "users"}}}
 	newState := &dresources.PermissionsState{ObjectID: "/jobs/1", EmbeddedSlice: []dresources.StatePermission{{Level: "CAN_MANAGE", GroupName: "users"}}}
 	changes := deployplan.Changes{
-		"[group_name='users'].level": {Action: deployplan.Skip, Reason: deployplan.ReasonRemoteAlreadySet},
+		"[group_name='users'].level": {Action: deployplan.Update, StateOnly: true, Reason: deployplan.ReasonRemoteAlreadySet},
 	}
 
-	got, err := recordRemoteAlreadySet(persisted, newState, changes)
+	got, err := recordStateOnlyChanges(persisted, newState, changes)
 	require.NoError(t, err)
 	assert.Same(t, newState, got)
 }

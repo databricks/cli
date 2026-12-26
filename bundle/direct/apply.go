@@ -424,9 +424,9 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 //   - An adoption of a resource that already matches the config, or a saved state that lacks an
 //     internal ID or holds a stale one (see staleInternalID). newState, the config-derived state,
 //     is saved and the ID is recorded from the remote state.
-//   - The backend already has changes the saved state lacks (ReasonRemoteAlreadySet), as after an
+//   - The backend already has changes the saved state lacks (ChangeDesc.StateOnly), as after an
 //     update that applied but was not recorded. The saved state is kept with those changes copied
-//     in from newState (see recordRemoteAlreadySet).
+//     in from newState (see recordStateOnlyChanges).
 //   - Only the recorded depends_on edges changed. The saved state is kept, since it can hold fields
 //     the config does not, such as a dashboard's etag, and only the edges are saved. A planned
 //     action the deploy lowered to a skip once delayed references resolved is saved this way too.
@@ -455,8 +455,8 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 	case stale || planEntry.Import:
 		state = newState
 		planRemote = planEntry.RemoteState
-	case planEntry.Changes.HasReason(deployplan.ReasonRemoteAlreadySet):
-		state, err = recordRemoteAlreadySet(persisted, newState, planEntry.Changes)
+	case planEntry.Changes.IsStateOnly():
+		state, err = recordStateOnlyChanges(persisted, newState, planEntry.Changes)
 		if err != nil {
 			return fmt.Errorf("recording changes the backend has id=%s: %w", id, err)
 		}
@@ -660,13 +660,13 @@ func parseState(destType reflect.Type, raw json.RawMessage) (any, error) {
 	return reflect.ValueOf(destPtr).Elem().Interface(), nil
 }
 
-// recordRemoteAlreadySet returns persisted with each top-level field that holds a change the backend
-// already has (ReasonRemoteAlreadySet) taken from newState. The rest of persisted is kept: it can
+// recordStateOnlyChanges returns persisted with each top-level field that holds a change the backend
+// already has (ChangeDesc.StateOnly) taken from newState. The rest of persisted is kept: it can
 // hold fields the config does not, such as an etag or a job run's trigger fingerprint. A state whose
 // top level is not a field, such as a permissions list, is one value, so newState is returned.
-func recordRemoteAlreadySet(persisted, newState any, changes deployplan.Changes) (any, error) {
+func recordStateOnlyChanges(persisted, newState any, changes deployplan.Changes) (any, error) {
 	for path, change := range changes {
-		if change.Reason != deployplan.ReasonRemoteAlreadySet {
+		if !change.StateOnly {
 			continue
 		}
 		node, err := structpath.ParsePath(path)

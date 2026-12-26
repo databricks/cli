@@ -2,9 +2,11 @@
   "plan": {
     "resources.experiments.experiment1": {
       "action": "update",
+      "state_only": true,
       "name_change": {
-        "action": "skip",
+        "action": "update",
         "reason": "remote_already_set",
+        "state_only": true,
         "old": "/Workspace/Users/[USERNAME]/test-experiment[UNIQUE_NAME]",
         "new": "/Users/[USERNAME]/test-experiment[UNIQUE_NAME]",
         "remote": "/Users/[USERNAME]/test-experiment[UNIQUE_NAME]"
