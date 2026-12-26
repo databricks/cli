@@ -5,6 +5,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/walk"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
 )
@@ -35,7 +36,9 @@ func transformDevelopmentMode(ctx context.Context, b *bundle.Bundle) {
 	t := &b.Config.Presets
 	shortName := b.Config.Workspace.CurrentUser.ShortName
 
-	if t.NamePrefix == "" {
+	// A written empty prefix is kept, so that ValidateTargetMode rejects it like any
+	// other prefix without the user name.
+	if !isNamePrefixSet(b) {
 		t.NamePrefix = "[dev " + shortName + "] "
 	}
 
@@ -67,4 +70,12 @@ func (m *applyTargetMode) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 	}
 
 	return nil
+}
+
+// isNamePrefixSet reports whether presets.name_prefix has a value: non-empty, or written
+// as "" (directly or through a variable that resolves to ""), which ForceSendFields
+// records. An absent or null name_prefix is not set.
+func isNamePrefixSet(b *bundle.Bundle) bool {
+	p := b.Config.Presets
+	return p.NamePrefix != "" || walk.Forced(p.ForceSendFields, "NamePrefix")
 }

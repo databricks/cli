@@ -218,3 +218,15 @@ func TestValidateDevelopmentMode(t *testing.T) {
 	diags = validateDevelopmentMode(b)
 	require.NoError(t, diags.Error())
 }
+
+func TestValidateDevelopmentModeRejectsWrittenEmptyPrefixWithEmptyShortName(t *testing.T) {
+	// Every prefix contains an empty short name, so an empty prefix must be rejected
+	// before matching: otherwise a redeploy drops the dev prefix and renames resources.
+	b := mockBundle(config.Development)
+	b.Config.Workspace.CurrentUser.ShortName = ""
+	b.Config.Presets.ForceSendFields = []string{"NamePrefix"}
+
+	diags := bundle.ApplySeq(t.Context(), b, ApplyTargetMode(), ValidateTargetMode())
+	assert.Empty(t, b.Config.Presets.NamePrefix)
+	require.ErrorContains(t, diags.Error(), "prefix should contain the current username")
+}
