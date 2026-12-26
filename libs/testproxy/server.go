@@ -27,6 +27,7 @@ type ProxyServer struct {
 
 	apiClient        *httpclient.ApiClient
 	faults           *testserver.FaultRules
+	requestFaults    *testserver.RequestFaults
 	RequestCallback  func(request *testserver.Request)
 	ResponseCallback func(request *testserver.Request, response *testserver.EncodedResponse)
 }
@@ -47,8 +48,9 @@ type ProxyServer struct {
 // environment; an explicit host and token point at a testserver instead.
 func New(t testing.TB, upstream *config.Config) *ProxyServer {
 	s := &ProxyServer{
-		t:      t,
-		faults: testserver.NewFaultRules(),
+		t:             t,
+		faults:        testserver.NewFaultRules(),
+		requestFaults: &testserver.RequestFaults{},
 	}
 
 	// The proxies of all tests share the transport's connection pool, so a dead connection
@@ -72,6 +74,13 @@ func New(t testing.TB, upstream *config.Config) *ProxyServer {
 
 	s.Server = server
 	return s
+}
+
+// RequestFaults returns the request faults of the proxy's requests, the same as the fake server
+// keeps per test (testserver.Server.RequestFaults): a test sets a fault or an interceptor on them,
+// and a "-after" fault lets the request reach upstream before failing it.
+func (s *ProxyServer) RequestFaults() *testserver.RequestFaults {
+	return s.requestFaults
 }
 
 func (s *ProxyServer) reqBody(r testserver.Request) any {
@@ -106,6 +115,12 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 		} else {
 			writeResponse(s, w, &request, &response)
 		}
+		return
+	}
+
+	kind, recorded := s.requestFaults.Next(request.Method, request.URL, r.Header, request.Body)
+	if kind != "" && !testserver.FaultRunsHandler(kind) {
+		s.writeRequestFault(w, &request, kind, nil)
 		return
 	}
 
@@ -194,12 +209,14 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 	if encodedResponse == nil && err != nil {
 		if _, ok := errors.AsType[*upstreamConnError](err); ok {
 			s.t.Logf("testproxy: upstream connection failed, resetting the client connection: %s", err)
+			s.requestFaults.Responded(recorded, testserver.EncodedResponse{})
 			s.notifyNoResponse(&request)
 			s.resetConnection(w)
 			return
 		}
 		if bodyErr, ok := errors.AsType[*upstreamBodyError](err); ok {
 			s.t.Logf("testproxy: upstream response body cut short, truncating the client response: %s", err)
+			s.requestFaults.Responded(recorded, testserver.EncodedResponse{})
 			s.notifyNoResponse(&request)
 			s.truncateResponse(w, bodyErr.status)
 			return
@@ -220,6 +237,12 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 			StatusCode: 200,
 			Body:       respBody.Bytes(),
 		}
+	}
+
+	s.requestFaults.Responded(recorded, *encodedResponse)
+	if kind != "" {
+		s.writeRequestFault(w, &request, kind, encodedResponse)
+		return
 	}
 
 	// Send response to client.
@@ -248,6 +271,30 @@ func writeResponse(proxy *ProxyServer, writer http.ResponseWriter, request *test
 
 	if proxy.ResponseCallback != nil {
 		proxy.ResponseCallback(request, response)
+	}
+}
+
+// writeRequestFault answers request with the fault of the given kind instead of resp, the upstream
+// response for the kinds that forward the request first.
+func (s *ProxyServer) writeRequestFault(w http.ResponseWriter, request *testserver.Request, kind string, resp *testserver.EncodedResponse) {
+	switch kind {
+	case testserver.FaultReset, testserver.FaultResetLate:
+		s.notifyNoResponse(request)
+		s.resetConnection(w)
+	case testserver.FaultTruncatedLate:
+		s.notifyNoResponse(request)
+		// The client would read no body to find cut, so cut the connection instead, as the fake does.
+		// A successful upstream response reaches here as a 200, so only HEAD has no body.
+		if request.Method == http.MethodHead {
+			s.resetConnection(w)
+			return
+		}
+		if err := testserver.WriteTruncated(w, resp.StatusCode, http.Header{"Content-Type": {"application/json"}}, resp.Body); err != nil {
+			s.t.Errorf("testproxy: %s", err)
+		}
+	default:
+		response := testserver.FaultStatusResponse(kind)
+		writeResponse(s, w, request, &response)
 	}
 }
 

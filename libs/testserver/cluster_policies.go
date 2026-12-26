@@ -77,6 +77,7 @@ func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
 
 	creatorName := userForToken(req.Token).UserName
 	id := s.nextUUID()
+	policy.ForceSendFields = omitEmptyPolicyFields(policy.ForceSendFields)
 	policy.PolicyId = id
 	policy.CreatedAtTimestamp = s.nowMilli()
 	policy.CreatorUserName = creatorName
@@ -155,9 +156,18 @@ func (s *FakeWorkspace) ClusterPoliciesEdit(req Request) any {
 	if policy.Definition == "" && policy.PolicyFamilyId != "" {
 		policy.Definition = policyFamilyDefinition(policy.PolicyFamilyId)
 	}
+	policy.ForceSendFields = omitEmptyPolicyFields(policy.ForceSendFields)
 	s.ClusterPolicies[request.PolicyId] = policy
 
 	return Response{}
+}
+
+// omitEmptyPolicyFields drops the writable fields from forceSend, the fields a request body named.
+// The API leaves an empty one out of a GET, e.g. a description that an edit cleared (observed on
+// AWS, 2026-12).
+func omitEmptyPolicyFields(forceSend []string) []string {
+	writable := []string{"Name", "Definition", "Description", "MaxClustersPerUser", "PolicyFamilyDefinitionOverrides", "PolicyFamilyId"}
+	return slices.DeleteFunc(slices.Clone(forceSend), func(field string) bool { return slices.Contains(writable, field) })
 }
 
 func (s *FakeWorkspace) ClusterPoliciesDelete(req Request) any {

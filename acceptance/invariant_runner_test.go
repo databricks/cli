@@ -37,7 +37,9 @@ import (
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testdiff"
+	"github.com/databricks/cli/libs/testproxy"
 	"github.com/databricks/cli/libs/testserver"
+	sdkconfig "github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -94,6 +96,9 @@ type invariantRunner struct {
 	dataFiles        []invariantDataFile
 	rootCfg          internal.TestConfig
 	inMemServer      *testserver.Server
+	// proxiedSuites are the suites that run on cloud through a libs/testproxy proxy, whose request
+	// faults stand in for the fake server's (see invariantCloudSuitesEnv).
+	proxiedSuites map[string]bool
 
 	// cliPath is the CLI binary to run, "" to run the CLI in-process (see invariantCLIPath).
 	cliPath string
@@ -408,6 +413,11 @@ func (r *invariantRunner) runVariant(
 	})
 }
 
+func (r *invariantRunner) newUniqueName() string {
+	id := uuid.New()
+	return ciUniqueName(r.bundleNamePrefix, strings.ToLower(strings.Trim(base32.StdEncoding.EncodeToString(id[:]), "=")))
+}
+
 // runVariantOnce runs a variant once. In fault mode it returns the request faults of the run,
 // with planned injected if not nil.
 func (r *invariantRunner) runVariantOnce(
@@ -435,9 +445,7 @@ func (r *invariantRunner) runVariantOnce(
 	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 
-	id := uuid.New()
-	uniqueName := strings.ToLower(strings.Trim(base32.StdEncoding.EncodeToString(id[:]), "="))
-	uniqueName = ciUniqueName(r.bundleNamePrefix, uniqueName)
+	uniqueName := r.newUniqueName()
 
 	tmpRoot := t.TempDir()
 	tmpDir := filepath.Join(tmpRoot, "bundle")
@@ -457,12 +465,28 @@ func (r *invariantRunner) runVariantOnce(
 	}
 
 	var server *testserver.Server
+	var proxy *testproxy.ProxyServer
 	var token string
 	var user iam.User
 	if r.isCloud {
 		outputDir := t.TempDir()
 		sdkCfg, cloudUser, _, _ := internal.PrepareServerAndClient(t, cfg, LogRequests, outputDir, testEnv, nil)
 		user = cloudUser
+		if r.proxiedSuites[suiteName] {
+			// An empty config resolves the real workspace from the environment, as for a cloud test
+			// that records requests. The proxy authenticates upstream, so the CLI's token is unused.
+			proxy = internal.StartWorkspaceProxy(t, LogRequests)
+			sdkCfg = &sdkconfig.Config{Host: proxy.URL, Token: "dapi-testproxy", ConfigFile: sdkCfg.ConfigFile}
+			// The workspace's own credentials in the environment would be a second auth method.
+			// Settings such as DATABRICKS_RATE_LIMIT stay.
+			for _, attr := range sdkconfig.ConfigAttributes {
+				if attr.Auth != "" || attr.Name == "host" || attr.Name == "profile" || attr.Name == "workspace_id" {
+					for _, name := range attr.EnvVars {
+						delete(variantEnv, name)
+					}
+				}
+			}
+		}
 		maps.Copy(variantEnv, auth.Env(sdkCfg))
 		if sdkCfg.ConfigFile != "" {
 			variantEnv["DATABRICKS_CONFIG_FILE"] = sdkCfg.ConfigFile
@@ -532,6 +556,7 @@ func (r *invariantRunner) runVariantOnce(
 		inputConfig:   inputConfig,
 		readPlan:      variantEnv["READPLAN"] != "",
 		server:        server,
+		proxy:         proxy,
 		host:          variantEnv["DATABRICKS_HOST"],
 		token:         token,
 		variantEnv:    variantEnv,
@@ -565,9 +590,11 @@ type variantRun struct {
 	inputConfig string
 	readPlan    bool
 	server      *testserver.Server
-	host        string
-	token       string
-	variantEnv  map[string]string
+	// proxy is the proxy in front of the workspace on cloud, for the suites in proxiedSuites.
+	proxy      *testproxy.ProxyServer
+	host       string
+	token      string
+	variantEnv map[string]string
 	// faultRun is the run's request faults in fault mode, nil otherwise.
 	faultRun *internal.FaultRun
 	// inHook is set while a config hook runs (see runCLI).
@@ -830,8 +857,11 @@ func (vr *variantRun) RunSQLStatements(statements []string, waitTimeout string) 
 	}
 }
 
-// RequestFaults returns the request faults of the variant's workspace, or nil on cloud.
+// RequestFaults returns the request faults of the variant's workspace, or of its proxy on cloud.
 func (vr *variantRun) RequestFaults() *testserver.RequestFaults {
+	if vr.proxy != nil {
+		return vr.proxy.RequestFaults()
+	}
 	if vr.server == nil {
 		return nil
 	}
@@ -846,9 +876,13 @@ func (vr *variantRun) RequestFaults() *testserver.RequestFaults {
 	return faults
 }
 
+func (vr *variantRun) Cloud() bool { return vr.runner.isCloud }
+
 func (vr *variantRun) WorkspaceSnapshot() []byte {
 	vr.t.Helper()
-	require.NotNil(vr.t, vr.server, "a workspace snapshot needs the fake server")
+	if vr.runner.isCloud {
+		return nil
+	}
 	snapshot, err := vr.server.WorkspaceSnapshot(vr.token)
 	require.NoError(vr.t, err)
 	return snapshot
@@ -856,7 +890,12 @@ func (vr *variantRun) WorkspaceSnapshot() []byte {
 
 func (vr *variantRun) UseNewWorkspace() {
 	vr.t.Helper()
-	require.NotNil(vr.t, vr.server, "a new workspace needs the fake server")
+	if vr.runner.isCloud {
+		// The workspace is shared, so new names keep the bundle's resources apart.
+		vr.uniqueName = vr.runner.newUniqueName()
+		vr.SetEnv("UNIQUE_NAME", vr.uniqueName)
+		return
+	}
 	vr.token = testserver.UserNameTokenPrefix + strings.ReplaceAll(uuid.New().String(), "-", "")
 	vr.SetEnv("DATABRICKS_TOKEN", vr.token)
 }

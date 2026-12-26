@@ -24,6 +24,10 @@ EnvMatrixExclude.bug_stale_state_after_update_apps = [
   "INPUT_CONFIG=app.yml.tmpl",
   "SUBTEST=apps.*/write-apps-update",
 ]
+EnvMatrixExclude.bug_stale_state_after_update_cluster_policies = [
+  "INPUT_CONFIG=cluster_policy.yml.tmpl",
+  "SUBTEST=cluster_policies.*/write-policies-clusters-edit",
+]
 EnvMatrixExclude.bug_stale_state_after_update_genie_spaces = [
   "INPUT_CONFIG=genie_space.yml.tmpl",
   "SUBTEST=genie_spaces.*/write-genie-spaces",

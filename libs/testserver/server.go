@@ -735,7 +735,7 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 	request.Token = token
 	requestFaults := s.requestFaultsFor(token)
 	var recorded int
-	request.InjectedFault, recorded = requestFaults.next(r.Method, r.URL, r.Header, request.Body)
+	request.InjectedFault, recorded = requestFaults.Next(r.Method, r.URL, r.Header, request.Body)
 
 	if s.RequestCallback != nil {
 		s.RequestCallback(&request)
@@ -763,7 +763,7 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 				return
 			}
 		}
-		requestFaults.responded(recorded, resp)
+		requestFaults.Responded(recorded, resp)
 	}
 
 	if fault != nil && !fault.Truncate {

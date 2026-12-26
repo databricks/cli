@@ -248,6 +248,7 @@ func TestInvariant(t *testing.T) {
 	runner.wheelPath = wheelPath
 	if isCloud {
 		runner.bundleNamePrefix = newBundleNamePrefix()
+		runner.proxiedSuites = cloudOptInSuites(t)
 	}
 
 	var extraVars []string
@@ -292,6 +293,9 @@ func TestInvariant(t *testing.T) {
 		}
 		suiteName := strings.TrimPrefix(dir, invariantRootDir+"/")
 		cfg, cfgPath := internal.LoadConfig(t, dir)
+		if runner.proxiedSuites[suiteName] {
+			cfg.Cloud = new(true)
+		}
 		if skipReason := getSkipReason(&cfg, cfgPath, named.Exact(dir), liteboxConfigured); skipReason != "" {
 			t.Run(suiteName, func(t *testing.T) {
 				t.Skip(skipReason)
@@ -527,4 +531,28 @@ func TestCanFault(t *testing.T) {
 	assert.False(t, canFault(internal.TestConfig{SuppressLines: map[string]string{"warn_retry": ""}}, env, nil))
 	assert.True(t, canFault(internal.TestConfig{}, env, []string{"DMS="}))
 	assert.False(t, canFault(internal.TestConfig{}, env, []string{"DMS=true"}))
+}
+
+// invariantCloudSuitesEnv names, comma-separated, the suites with Cloud = false to run on cloud
+// anyway, through a proxy whose request faults they use. They stay out of the CI cloud runs, and
+// each run is started by hand, for example:
+//
+//	INVARIANT_CLOUD_SUITES=interrupted_create deco env run -i -n aws-prod-ucws -- go test ./acceptance -run TestInvariant/interrupted_create
+const invariantCloudSuitesEnv = "INVARIANT_CLOUD_SUITES"
+
+// cloudCapableSuites are the suites that can use a proxy's request faults on cloud.
+var cloudCapableSuites = []string{"interrupted_create", "interrupted_update"}
+
+func cloudOptInSuites(t *testing.T) map[string]bool {
+	suites := map[string]bool{}
+	for name := range strings.SplitSeq(os.Getenv(invariantCloudSuitesEnv), ",") {
+		if name = strings.TrimSpace(name); name == "" {
+			continue
+		}
+		if !slices.Contains(cloudCapableSuites, name) {
+			t.Fatalf("%s names %q; it accepts only %s", invariantCloudSuitesEnv, name, strings.Join(cloudCapableSuites, ", "))
+		}
+		suites[name] = true
+	}
+	return suites
 }
