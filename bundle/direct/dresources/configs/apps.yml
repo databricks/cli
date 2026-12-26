@@ -1,9 +1,6 @@
 provided_id_fields:
   - field: name
     reason: id_field
-recreate_on_changes:
-  - field: compute_type
-    reason: immutable
 backend_defaults:
   # Backend sets it "MEDIUM" when not specified in the config
   - field: compute_size
@@ -26,7 +23,16 @@ backend_defaults:
   # app is scalable, so when the config omits these fields the remote values are not drift.
   - field: compute_min_instances
   - field: compute_max_instances
+# compute_type takes effect only when the app is created: the update API rejects it. The app
+# is not recreated for it, because the API returns the field only if the client set it, and
+# some workspaces accept it on create and return nothing, so a config value the remote lacks
+# is not a change of compute. To change the compute type, delete the app and deploy again.
+ignore_local_changes:
+  - field: compute_type
+    reason: "input_only; cannot be updated after create"
 ignore_remote_changes:
+  - field: compute_type
+    reason: input_only
   - field: space # This field is not yet supported by Update APIs but exposed in the API spec. TODO: fix when update APIs supports it.
     reason: managed
   # The Apps API returns deployment env vars with their name only: value and value_from are
