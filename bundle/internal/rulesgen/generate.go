@@ -33,17 +33,20 @@ type node struct {
 	args   []binding
 }
 
-// group is the rules of one file; it runs as one mutator.
+// group is the rules of one file, and the lets they use; it is one generated function.
 type group struct {
 	name  string
 	nodes map[string]*node
-	lets  map[string]bool
 	raw   map[string]binding
 }
 
 type generator struct {
 	schema  *schema
 	imports map[string]string
+	// lets are shared by the groups: each computes those its rules use.
+	lets     map[string]*rule
+	letOrder map[string]int
+	usedLets map[string]bool
 }
 
 func generate(dir string) ([]byte, error) {
@@ -51,12 +54,17 @@ func generate(dir string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &generator{schema: newSchema(), imports: map[string]string{}}
+	g := &generator{schema: newSchema(), imports: map[string]string{}, lets: map[string]*rule{}, letOrder: map[string]int{}, usedLets: map[string]bool{}}
 	var groups []*group
 	byName := map[string]*group{}
-	for _, r := range rules {
+	for i, r := range rules {
+		if r.kind == kindLet {
+			g.lets[r.fn] = r
+			g.letOrder[r.fn] = i * 1000
+			continue
+		}
 		if byName[r.group] == nil {
-			byName[r.group] = &group{name: r.group, nodes: map[string]*node{}, lets: map[string]bool{}, raw: map[string]binding{}}
+			byName[r.group] = &group{name: r.group, nodes: map[string]*node{}, raw: map[string]binding{}}
 			groups = append(groups, byName[r.group])
 		}
 	}
@@ -64,10 +72,21 @@ func generate(dir string) ([]byte, error) {
 		if err := g.addNodes(gr, rules); err != nil {
 			return nil, err
 		}
-		for _, n := range gr.nodes {
-			if err := g.bind(gr, n); err != nil {
+		// Binding a parameter to a let adds the let to the group, to be bound in turn.
+		pending := slices.Collect(maps.Values(gr.nodes))
+		for len(pending) > 0 {
+			n := pending[len(pending)-1]
+			pending = pending[:len(pending)-1]
+			added, err := g.bind(gr, n)
+			if err != nil {
 				return nil, err
 			}
+			pending = append(pending, added...)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(g.lets)) {
+		if !g.usedLets[name] {
+			return nil, g.lets[name].errorf("the let is not used by any rule")
 		}
 	}
 	if err := checkAcrossGroups(groups); err != nil {
@@ -103,11 +122,6 @@ func generate(dir string) ([]byte, error) {
 }
 
 func (g *generator) addNodes(gr *group, rules []*rule) error {
-	for _, r := range rules {
-		if r.group == gr.name && r.kind == kindLet {
-			gr.lets[r.fn] = true
-		}
-	}
 	for i, r := range rules {
 		if r.group != gr.name {
 			continue
@@ -124,14 +138,14 @@ func (g *generator) addNodes(gr *group, rules []*rule) error {
 					id += " " + r.fn
 				} else if mapValueAbove(f) {
 					return r.errorf("cannot write %s: a map above it holds values, not pointers", t)
+				} else if f.typ.Kind() != reflect.String {
+					// The typed config keeps a reference written in such a field apart and holds
+					// zero, which a default would take for "not set".
+					return r.errorf("cannot write %s: a field that is not a string is not supported yet", t)
 				}
 				if err := gr.addNode(r, id, f, i*1000+j); err != nil {
 					return err
 				}
-			}
-		case kindLet:
-			if err := gr.addNode(r, "let "+r.fn, nil, i*1000); err != nil {
-				return err
 			}
 		case kindOutput:
 			if !hasBundleField(r.output) {
@@ -164,41 +178,51 @@ func (gr *group) addNode(r *rule, id string, target *configField, order int) err
 	return nil
 }
 
-// bind finds the value of each parameter and records what the node waits for.
-func (g *generator) bind(gr *group, n *node) error {
+// bind finds the value of each parameter and records what the node waits for. It returns the
+// lets it added to the group.
+func (g *generator) bind(gr *group, n *node) ([]*node, error) {
 	r := n.rule
 	if r.kind == kindRewrite {
 		gr.wait(n, "default "+n.target.path)
 	}
+	var added []*node
 	for _, p := range r.params {
-		b, err := g.bindParam(gr, n, p)
+		b, err := g.bindParam(n, p)
 		if err != nil {
-			return r.errorf("%v", err)
+			return nil, r.errorf("%v", err)
 		}
 		n.args = append(n.args, b)
 		if b.let != "" {
-			gr.wait(n, "let "+b.let)
+			id := "let " + b.let
+			if gr.nodes[id] == nil {
+				if err := gr.addNode(g.lets[b.let], id, nil, g.letOrder[b.let]); err != nil {
+					return nil, err
+				}
+				added = append(added, gr.nodes[id])
+			}
+			g.usedLets[b.let] = true
+			gr.wait(n, id)
 		}
 		if b.field == nil {
 			continue
 		}
 		if hasWildcard(b.field) && !sameElement(b.field, n.target) {
-			return r.errorf("%s reads %s of another element: not supported yet", p.name, b.field.path)
+			return nil, r.errorf("%s reads %s of another element: not supported yet", p.name, b.field.path)
 		}
 		if b.stage == stageRaw {
 			if hasWildcard(b.field) {
-				return r.errorf("@raw of %s: not supported below a map yet", b.field.path)
+				return nil, r.errorf("@raw of %s: not supported below a map yet", b.field.path)
 			}
 			gr.raw[rawName(b)] = b
 		}
 		if err := gr.order(n, b.field, b.stage); err != nil {
-			return r.errorf("%v", err)
+			return nil, r.errorf("%v", err)
 		}
 	}
-	return nil
+	return added, nil
 }
 
-func (g *generator) bindParam(gr *group, n *node, p param) (binding, error) {
+func (g *generator) bindParam(n *node, p param) (binding, error) {
 	r := n.rule
 	switch {
 	case p.name == "ctx":
@@ -223,7 +247,7 @@ func (g *generator) bindParam(gr *group, n *node, p param) (binding, error) {
 			b.stage = stageDefaulted
 		}
 		return b, nil
-	case gr.lets[p.name]:
+	case g.lets[p.name] != nil:
 		return binding{let: p.name}, nil
 	case r.args[p.name] != "":
 		target, stage, _ := strings.Cut(r.args[p.name], "@")
@@ -340,15 +364,6 @@ func checkAcrossGroups(groups []*group) error {
 
 // sort orders the nodes so that each runs after what it waits for; ties keep source order.
 func (gr *group) sort() ([]*node, error) {
-	for name := range gr.lets {
-		used := false
-		for _, n := range gr.nodes {
-			used = used || n.deps["let "+name]
-		}
-		if !used {
-			return nil, fmt.Errorf("let %s is not used by any rule", name)
-		}
-	}
 	done := map[string]bool{}
 	var out []*node
 	for len(out) < len(gr.nodes) {
@@ -422,8 +437,7 @@ func (g *generator) emitGroup(w *bytes.Buffer, gr *group, order []*node) error {
 			return err
 		}
 	}
-	line(w, "\n// %s runs the rules of %s.go.\nfunc %s() bundle.Mutator {\nreturn &rulesMutator{name: %q, apply: apply%s}\n}", fn, gr.name, fn, "rules."+fn, fn)
-	line(w, "\nfunc apply%s(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {\nvar diags diag.Diagnostics", fn)
+	line(w, "\n// %s applies the rules of %s.go, each after the values it reads.\nfunc %s(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {\nvar diags diag.Diagnostics", fn, gr.name, fn)
 	if usesRoot {
 		line(w, "r := &b.Config")
 	}
@@ -467,8 +481,10 @@ func letVar(fn string) string {
 // the field's parents exist.
 func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 	r := n.rule
-	line(w, "{")
-	closing := 1
+	// The loops and the tests of the parents go to head; a block of its own is only needed to
+	// keep temporaries apart at the top level.
+	var head bytes.Buffer
+	closing := 0
 	var loops []loop
 	if n.target != nil {
 		cur, nils := "r", []string(nil)
@@ -482,7 +498,7 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 				continue
 			}
 			if len(nils) > 0 {
-				line(w, "if %s {", strings.Join(nils, " && "))
+				line(&head, "if %s {", strings.Join(nils, " && "))
 				closing++
 				nils = nil
 			}
@@ -490,20 +506,26 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 			key, elem := "k"+strconv.Itoa(k), "e"+strconv.Itoa(k)
 			g.imports["slices"] = "slices"
 			g.imports["maps"] = "maps"
-			line(w, "for _, %s := range slices.Sorted(maps.Keys(%s)) {\n%s := %s[%s]", key, cur, elem, cur, key)
+			line(&head, "for _, %s := range slices.Sorted(maps.Keys(%s)) {\n%s := %s[%s]", key, cur, elem, cur, key)
 			closing++
 			if st.ptr {
-				line(w, "if %s == nil {\ncontinue\n}", elem)
+				line(&head, "if %s == nil {\ncontinue\n}", elem)
 			}
 			loops = append(loops, loop{segs: st.segs, key: key, elem: elem})
 			cur = elem
 		}
 		if len(nils) > 0 {
-			line(w, "if %s {", strings.Join(nils, " && "))
+			line(&head, "if %s {", strings.Join(nils, " && "))
 			closing++
 		}
 	}
 	args, prelude := g.args(n, loops)
+	unguardedDiags := r.kind == kindRewrite && r.has("valuePresent") && r.second == "diag.Diagnostics"
+	if closing == 0 && (prelude != "" || unguardedDiags) {
+		line(w, "{")
+		closing++
+	}
+	w.Write(head.Bytes())
 	w.WriteString(prelude)
 	call := fmt.Sprintf("%s(%s)", r.fn, strings.Join(args, ", "))
 	var target string
@@ -529,7 +551,7 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 	case kindOutput:
 		line(w, "b.%s = %s", r.output, call)
 	}
-	line(w, "%s", strings.Repeat("}\n", closing))
+	w.WriteString(strings.Repeat("}\n", closing))
 	if r.kind == kindCheck && lastOfRule {
 		line(w, "if diags.HasError() {\nreturn diags\n}")
 	}
@@ -539,8 +561,11 @@ func (g *generator) emitNode(w *bytes.Buffer, n *node, lastOfRule bool) error {
 // args returns the argument expressions of n's call in the loops, and the statements that
 // compute those that are below a pointer.
 func (g *generator) args(n *node, loops []loop) ([]string, string) {
-	// The rule's position keeps the temporaries of the lets, which share one scope, apart.
-	prefix := "a" + strconv.Itoa(n.order) + "_"
+	// A let's temporaries are named after the let: the lets share one scope.
+	prefix := "arg"
+	if n.rule.kind == kindLet {
+		prefix = n.rule.fn
+	}
 	var prelude bytes.Buffer
 	out := make([]string, len(n.args))
 	for i, b := range n.args {
@@ -558,7 +583,7 @@ func (g *generator) args(n *node, loops []loop) ([]string, string) {
 		default:
 			expr, nils := g.access(b.field, loops)
 			if len(nils) > 0 {
-				v := prefix + strconv.Itoa(i)
+				v := prefix + strings.ToUpper(n.rule.params[i].name[:1]) + n.rule.params[i].name[1:]
 				line(&prelude, "var %s %s\nif %s {\n%s = %s\n}", v, g.typeSrc(b.field.typ), strings.Join(nils, " && "), v, expr)
 				expr = v
 			}

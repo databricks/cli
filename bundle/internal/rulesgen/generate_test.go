@@ -81,6 +81,11 @@ func TestGenerateErrors(t *testing.T) {
 			err:  "@raw of resources.jobs.*.name: not supported below a map yet",
 		},
 		{
+			name: "default on a field that is not a string",
+			src:  "//spec:default bundle.deployment.fail_on_active_runs\nfunc f() bool { return true }\n",
+			err:  "cannot write bundle.deployment.fail_on_active_runs: a field that is not a string is not supported yet",
+		},
+		{
 			name: "cycle",
 			src: "//spec:default workspace.file_path\nfunc f(workspaceStatePath string) string { return \"\" }\n\n" +
 				"//spec:default workspace.state_path\nfunc g(workspaceFilePath string) string { return \"\" }\n",
