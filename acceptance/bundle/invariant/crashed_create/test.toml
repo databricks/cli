@@ -9,8 +9,7 @@ EnvMatrix.DMS = [""]
 # it skips no cut that passes.
 
 # Bug: the process died after the backend applied a create and before its WAL line. The next deploy
-# doesn't know the resource and creates it again: a duplicate, or "already exists". Requests that
-# finish a create (a publish, a thumbnail upload, a follow-up update) come before the WAL line too.
+# doesn't know the resource and creates it again: a duplicate, or "already exists".
 EnvMatrixExclude.create_not_recorded_alerts = [
   "INPUT_CONFIG=alert.yml.tmpl",
   "SUBTEST=alerts.*/write-alerts",
@@ -20,14 +19,12 @@ EnvMatrixExclude.create_not_recorded_apps = [
   "INPUT_CONFIG=app_lifecycle_ref.yml.tmpl",
   "INPUT_CONFIG=app_thumbnail.yml.tmpl",
   "SUBTEST=apps.*/write-apps",
-  "SUBTEST=apps.*/write-apps-thumbnail",
 ]
 EnvMatrixExclude.create_not_recorded_catalogs = [
   "INPUT_CONFIG=catalog.yml.tmpl",
   "INPUT_CONFIG=catalog_optional_fields.yml.tmpl",
   "INPUT_CONFIG=uc_trailing_slash.yml.tmpl",
   "SUBTEST=catalogs.*/write-unity-catalog-catalogs",
-  "SUBTEST=catalogs.*/write-unity-catalog-catalogs-patch",
 ]
 EnvMatrixExclude.create_not_recorded_cluster_policies = [
   "INPUT_CONFIG=cluster_policy.yml.tmpl",
@@ -42,7 +39,6 @@ EnvMatrixExclude.create_not_recorded_clusters = [
 EnvMatrixExclude.create_not_recorded_dashboards = [
   "INPUT_CONFIG=dashboard.yml.tmpl",
   "SUBTEST=dashboards.*/write-lakeview-dashboards",
-  "SUBTEST=dashboards.*/write-lakeview-dashboards-published",
 ]
 EnvMatrixExclude.create_not_recorded_data_quality_monitors = [
   "INPUT_CONFIG=data_quality_monitor.yml.tmpl",
@@ -244,6 +240,21 @@ EnvMatrixExclude.create_not_recorded_zero_ops_agents = [
   "INPUT_CONFIG=zero_ops_agent.yml.tmpl",
   "INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl",
   "SUBTEST=zero_ops_agents.*/write-zero-ops-agents",
+]
+
+# Bug: the WAL recorded the create, then a request that finishes it (an update, a publish, a
+# subscription) applied before the process died. The remote already matches the config, so the
+# plan skips the resource and the state never gets the fields that request set.
+EnvMatrixExclude.follow_up_lost_catalogs = [
+  "INPUT_CONFIG=catalog_optional_fields.yml.tmpl",
+  "SUBTEST=catalogs.*/write-unity-catalog-catalogs-patch",
+]
+EnvMatrixExclude.follow_up_lost_dashboards = [
+  "INPUT_CONFIG=dashboard.yml.tmpl",
+  "SUBTEST=dashboards.*/write-lakeview-dashboards-published",
+]
+EnvMatrixExclude.follow_up_lost_zero_ops_agents = [
+  "INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl",
   "SUBTEST=zero_ops_agents.*/write-zero-ops-agents-notificationSubscription",
 ]
 
