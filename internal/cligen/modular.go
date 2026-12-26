@@ -24,6 +24,7 @@ var modularGroups = map[string]bool{
 	"access-control":                              true,
 	"account access-control":                      true,
 	"account custom-app-integration":              true,
+	"account disaster-recovery":                   true,
 	"account endpoints":                           true,
 	"account federation-policy":                   true,
 	"account groups-v2":                           true,
@@ -45,7 +46,10 @@ var modularGroups = map[string]bool{
 	"assume-group":                                true,
 	"catalogs":                                    true,
 	"clean-room-asset-revisions":                  true,
+	"clean-room-assets":                           true,
+	"clean-room-auto-approval-rules":              true,
 	"clean-room-task-runs":                        true,
+	"clean-rooms":                                 true,
 	"cluster-policies":                            true,
 	"compute-migrations":                          true,
 	"connections":                                 true,
@@ -86,6 +90,7 @@ var modularGroups = map[string]bool{
 	"recipient-federation-policies":               true,
 	"resource-quotas":                             true,
 	"schemas":                                     true,
+	"serverless-compute-service":                  true,
 	"service-principals-v2":                       true,
 	"statement-execution-v2":                      true,
 	"storage-credentials":                         true,
@@ -99,6 +104,7 @@ var modularGroups = map[string]bool{
 	"volumes":                                     true,
 	"workspace-bindings":                          true,
 	"workspace-settings-v2":                       true,
+	"zero-ops":                                    true,
 }
 
 // ModularJSON is the render context of a command's modular constructor: its plan, with

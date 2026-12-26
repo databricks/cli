@@ -87,6 +87,8 @@ github.com/databricks/sdk-go/core v0.6.0 h1:wpZc8Ft/k89QcXIPYfhxZxf09iiV58Xoy4x5
 github.com/databricks/sdk-go/core v0.6.0/go.mod h1:7Ckau34bOsaZhHJE6r7ORNa+/kO33jIs6DfrJL6UbsM=
 github.com/databricks/sdk-go/customllms v0.11.0 h1:cyy+Lh7VFQrhnbHz1ViroeNEYOAdU7q+bK502bz/EUU=
 github.com/databricks/sdk-go/customllms v0.11.0/go.mod h1:omcC2ysfrJRrj+RqDIvNUgtU5uzGx1RQ50tokoZAY4c=
+github.com/databricks/sdk-go/disasterrecovery v0.15.0 h1:WfnVvN1y5M08yNQ52qNuod5zOfjSTuSUeb22RiS0/M4=
+github.com/databricks/sdk-go/disasterrecovery v0.15.0/go.mod h1:eGcX5HkaIqZjMk01teHVYUOwMr1+CU2AfkTugDpJufY=
 github.com/databricks/sdk-go/experiments v0.17.0 h1:LdZ9GwHXkgUhwmBCWmyFr6Aww55mdhlATZSGuTGOdgI=
 github.com/databricks/sdk-go/experiments v0.17.0/go.mod h1:tAq2Lw9rA5esUlNEyNJxL9EImO/YWN8ADNJKcSQ442g=
 github.com/databricks/sdk-go/files v0.18.0 h1:S1FLq8Ayi+PFjN0KGbCNPuyKqJI+0O1BmIAmaGcqI3A=
@@ -153,6 +155,8 @@ github.com/databricks/sdk-go/uc/workspacebindings v0.12.0 h1:oASXegyOQVDMumcMHbp
 github.com/databricks/sdk-go/uc/workspacebindings v0.12.0/go.mod h1:8wvpc5JTm7l80ej7vB+xaW06y22JgoAhvvKimkCucaI=
 github.com/databricks/sdk-go/usagedashboards v0.12.0 h1:QcfM8K2qcX8YlyIohnWM4D0sw7ugsGs0PG5iC6S0+30=
 github.com/databricks/sdk-go/usagedashboards v0.12.0/go.mod h1:XFq4ua+HT6bIZQ5WQpXRuwMiN5icJ4pSsM8NQAIbep8=
+github.com/databricks/sdk-go/zeroops v0.4.0 h1:9hNGxVnMcCBZmxJJS3OSQwvT/n2otMyfUKSXhANoNl8=
+github.com/databricks/sdk-go/zeroops v0.4.0/go.mod h1:AQQF8eLwXFdOqqJTHuYGbt3kPxyH/XdauXk/ynBaJHg=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=

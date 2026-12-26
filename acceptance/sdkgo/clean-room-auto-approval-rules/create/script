@@ -1,5 +1,7 @@
 create_clean_room cr
 
+# KD-49. Only the classic SDK sends an explicit room name in the body.
+title "The body omits the room name"
 trace $CLI clean-room-auto-approval-rules create cr --json '{
     "auto_approval_rule": {
         "author_collaborator_alias": "author",
@@ -7,6 +9,7 @@ trace $CLI clean-room-auto-approval-rules create cr --json '{
     }
 }'
 
+title "The room name matches the path"
 trace $CLI clean-room-auto-approval-rules create cr --json '{
     "auto_approval_rule": {
         "clean_room_name": "cr",
@@ -15,6 +18,16 @@ trace $CLI clean-room-auto-approval-rules create cr --json '{
     }
 }'
 
+title "The path selects the room even when the body names another room"
+trace $CLI clean-room-auto-approval-rules create cr --json '{
+    "auto_approval_rule": {
+        "clean_room_name": "other",
+        "author_collaborator_alias": "runner",
+        "runner_collaborator_alias": "author"
+    }
+}'
+
+# KD-4. The modular SDK rejects both author fields before sending a request.
 title "A rule cannot select an author and a scope together"
 trace musterr $CLI clean-room-auto-approval-rules create cr --json '{
     "auto_approval_rule": {
@@ -22,7 +35,7 @@ trace musterr $CLI clean-room-auto-approval-rules create cr --json '{
         "author_scope": "ANY_AUTHOR",
         "runner_collaborator_alias": "runner"
     }
-}'
+}' &> out.authors.$DATABRICKS_CLI_GO_SDK.txt
 
 title "An unknown author scope"
 trace musterr $CLI clean-room-auto-approval-rules create cr --json '{
@@ -33,4 +46,4 @@ trace musterr $CLI clean-room-auto-approval-rules create cr --json '{
 }'
 
 title "Recorded requests"
-trace print_requests.py --get //clean-rooms
+trace print_requests.py --get //clean-rooms &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

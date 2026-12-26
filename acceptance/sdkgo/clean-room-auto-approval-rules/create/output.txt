@@ -1,4 +1,6 @@
 
+=== The body omits the room name
+
 >>> [CLI] clean-room-auto-approval-rules create cr --json '{
     "auto_approval_rule": {
         "author_collaborator_alias": "author",
@@ -13,6 +15,8 @@
   "rule_owner_collaborator_alias": "local",
   "runner_collaborator_alias": "runner"
 }
+
+=== The room name matches the path
 
 >>> [CLI] clean-room-auto-approval-rules create cr --json '{
     "auto_approval_rule": {
@@ -30,6 +34,24 @@
   "runner_collaborator_alias": "author"
 }
 
+=== The path selects the room even when the body names another room
+
+>>> [CLI] clean-room-auto-approval-rules create cr --json '{
+    "auto_approval_rule": {
+        "clean_room_name": "other",
+        "author_collaborator_alias": "runner",
+        "runner_collaborator_alias": "author"
+    }
+}'
+{
+  "author_collaborator_alias": "runner",
+  "clean_room_name": "cr",
+  "created_at": [UNIX_TIME_MILLIS][2],
+  "rule_id": "[UUID][2]",
+  "rule_owner_collaborator_alias": "local",
+  "runner_collaborator_alias": "author"
+}
+
 === A rule cannot select an author and a scope together
 
 >>> musterr [CLI] clean-room-auto-approval-rules create cr --json '{
@@ -38,8 +60,7 @@
         "author_scope": "ANY_AUTHOR",
         "runner_collaborator_alias": "runner"
     }
-}'
-Error: Set either author_collaborator_alias or author_scope
+}' &> out.authors.[SDK].txt
 
 === An unknown author scope
 
@@ -53,46 +74,4 @@ Error: author_scope must be ANY_AUTHOR
 
 === Recorded requests
 
->>> print_requests.py --get //clean-rooms
-{
-  "method": "POST",
-  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
-  "body": {
-    "auto_approval_rule": {
-      "author_collaborator_alias": "author",
-      "runner_collaborator_alias": "runner"
-    }
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
-  "body": {
-    "auto_approval_rule": {
-      "author_scope": "ANY_AUTHOR",
-      "clean_room_name": "cr",
-      "runner_collaborator_alias": "author"
-    }
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
-  "body": {
-    "auto_approval_rule": {
-      "author_collaborator_alias": "author",
-      "author_scope": "ANY_AUTHOR",
-      "runner_collaborator_alias": "runner"
-    }
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/clean-rooms/cr/auto-approval-rules",
-  "body": {
-    "auto_approval_rule": {
-      "author_scope": "SOME_OTHER_SCOPE",
-      "runner_collaborator_alias": "runner"
-    }
-  }
-}
+>>> print_requests.py --get //clean-rooms &> out.requests.[SDK].txt

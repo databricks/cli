@@ -1,0 +1,1 @@
+* Support the modular Go SDK for 34 commands across `account disaster-recovery`, `clean-room-assets`, `clean-room-auto-approval-rules`, `clean-rooms`, `serverless-compute-service` and `zero-ops` with `DATABRICKS_CLI_GO_SDK=modular`. The classic SDK remains the default. ([#9415](https://github.com/databricks/cli/pull/9415))

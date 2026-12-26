@@ -1,14 +1,26 @@
-title "create with positional arguments, which fails on REGIONS before it reads WORKSPACE_SETS, since fmt.Sscan can't scan into a list"
-trace musterr $CLI account disaster-recovery create-failover-group accounts/abc-123 fg-1 '["us-east-1", "us-west-2"]' '[{"name": "set-1", "workspace_ids": ["1234", "5678"]}]' us-east-1
+regions='["us-east-1", "us-west-2"]'
+workspaces='[{"name": "set-1", "workspace_ids": ["1234", "5678"]}]'
 
-title "create with --json"
-trace $CLI account disaster-recovery create-failover-group accounts/abc-123 fg-1 --json '{"regions": ["us-east-1", "us-west-2"], "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}], "initial_primary_region": "us-east-1"}'
+title "Positional arguments fail on REGIONS because fmt.Sscan cannot read a list"
+trace musterr $CLI account disaster-recovery create-failover-group accounts/abc-123 fg-1 \
+    "$regions" "$workspaces" us-east-1
 
-title "--validate-only and --name with --json"
-trace $CLI account disaster-recovery create-failover-group accounts/abc-123 fg-1 --validate-only --name accounts/abc-123/failover-groups/fg-1 --json '{"regions": ["us-east-1", "us-west-2"], "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}], "initial_primary_region": "us-east-1"}'
+# KD-14. Only the classic SDK prints an empty initial_primary_region for this response.
+fields="\"regions\": $regions, \"workspace_sets\": $workspaces"
+fields+=', "initial_primary_region": "us-east-1"'
+{
+    title "create with --json"
+    trace $CLI account disaster-recovery create-failover-group accounts/abc-123 fg-1 \
+        --json "{$fields}"
 
-title "an unknown field in --json warns"
-trace $CLI account disaster-recovery create-failover-group accounts/abc-123 fg-1 --json '{"regions": ["us-east-1", "us-west-2"], "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}], "initial_primary_region": "us-east-1", "not_a_field": true}'
+    title "--validate-only and --name with --json"
+    trace $CLI account disaster-recovery create-failover-group accounts/abc-123 fg-1 \
+        --validate-only --name accounts/abc-123/failover-groups/fg-1 --json "{$fields}"
+
+    title "an unknown field in --json warns"
+    trace $CLI account disaster-recovery create-failover-group accounts/abc-123 fg-1 \
+        --json "{$fields, \"not_a_field\": true}"
+} &> out.create.$DATABRICKS_CLI_GO_SDK.txt 9>&2
 
 title "Recorded requests"
 trace print_requests.py --get //accounts/

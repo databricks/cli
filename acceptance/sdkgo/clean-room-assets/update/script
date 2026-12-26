@@ -5,12 +5,13 @@ trace $CLI clean-room-assets update cr NOTEBOOK_FILE analysis --json '{
     "notebook": {"notebook_content": "PGh0bWw+djI8L2h0bWw+", "description": "Revised"}
 }'
 
-title "The path identifies the asset when the SDK sends an empty name and type"
+title "The path identifies the asset when --json omits its name and type"
 trace $CLI clean-room-assets update cr NOTEBOOK_FILE analysis --json '{
     "notebook": {"notebook_content": "PGh0bWw+djM8L2h0bWw+"}
 }'
 
 trace musterr $CLI clean-room-assets update cr NOTEBOOK_FILE missing --json '{}'
 
+# KD-35. The modular SDK fills in the name and type from the path.
 title "Recorded requests"
-trace print_requests.py --get //clean-rooms
+trace print_requests.py --get //clean-rooms &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
