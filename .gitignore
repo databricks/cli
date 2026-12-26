@@ -37,6 +37,8 @@ test-output-unit.json
 test-output-unit-root.json
 test-output-unit-tools.json
 test-output-acc.json
+dbr-output-cluster.json
+dbr-output-runner.json
 
 # Taskfile cache
 .task/
