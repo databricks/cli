@@ -1,0 +1,8 @@
+cleanup() {
+    rm -fr .databricks __pycache__
+}
+trap cleanup EXIT
+
+trace musterr uv run $UV_ARGS -q $CLI bundle validate
+trace musterr uv run $UV_ARGS -q $CLI bundle validate -o json
+trace musterr uv run $UV_ARGS -q $CLI bundle plan

@@ -1,5 +1,5 @@
 
->>> musterr [CLI] provider-files list --page-size 1 --json {"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "[UUID]"}}
+>>> musterr [CLI] provider-files list --page-size 1 --json '{"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "'[UUID]'"}}'
 Warning: unknown field: file_parent
   in (inline):1:3
 
@@ -7,7 +7,7 @@ Error: file_parent is required
 
 === a list that names the parent in the query
 
->>> [CLI] api get /api/2.0/marketplace-provider/files?file_parent.file_parent_type=PROVIDER&file_parent.parent_id=[UUID]
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/2.0/marketplace-provider/files?file_parent.file_parent_type=PROVIDER&file_parent.parent_id=[UUID]" | file_info_ids
 ["[FILE_ID]"]
 
 === Recorded requests

@@ -1,5 +1,5 @@
 
->>> [CLI] postgres get-snapshot-schedule projects/proj-1/branches/production/snapshot-schedule
+>>> [CLI] postgres get-snapshot-schedule "projects/proj-1/branches/production/snapshot-schedule"
 {
   "name": "projects/proj-1/branches/production/snapshot-schedule",
   "schedule": [
@@ -12,7 +12,8 @@
   ]
 }
 
->>> musterr [CLI] postgres get-snapshot-schedule projects/proj-1/branches/missing/snapshot-schedule
+>>> musterr [CLI] postgres get-snapshot-schedule \
+    projects/proj-1/branches/missing/snapshot-schedule
 Error: branch id not found [TraceId: [UUID]]
 
 === Recorded requests

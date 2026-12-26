@@ -1,0 +1,12 @@
+create_endpoint
+create_direct_index
+rm -f "$OUT_REQUESTS"
+
+trace $CLI ai-search upsert-data "$INDEX" "$ROWS"
+trace $CLI ai-search upsert-data "$INDEX" \
+    --json '{"inputs_json":"[{\"id\":2,\"vector\":[1,0]}]"}'
+trace musterr $CLI ai-search upsert-data "$INDEX" '[{"vector":[0,1]}]'
+trace musterr $CLI ai-search upsert-data "$INDEX" '[]'
+
+title "Recorded requests"
+trace print_requests.py --get //ai-search

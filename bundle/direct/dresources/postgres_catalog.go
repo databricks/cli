@@ -120,9 +120,15 @@ func (r *ResourcePostgresCatalog) DoCreate(ctx context.Context, config *Postgres
 
 // waitCreated waits for the create operation of a catalog that a create request returned.
 func (r *ResourcePostgresCatalog) waitCreated(ctx context.Context, req postgres.CreateCatalogRequest, config *PostgresCatalogState, waiter postgres.CreateCatalogOperationInterface) (*PostgresCatalogRemote, error) {
+	// Recorded before the wait when the bundle chose the id, so a deploy that fails or is killed
+	// during it leaves the resource tracked; otherwise the backend assigns the id, and there is
+	// nothing to record until the operation returns it.
+	if req.CatalogId != "" {
+		Progress(ctx, "catalogs/"+req.CatalogId, config, "waiting for its create operation")
+	}
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, acceptedCreateFailed(req.CatalogId, "catalogs/"+req.CatalogId, config, err)
+		return nil, err
 	}
 	return makePostgresCatalogRemote(result), nil
 }

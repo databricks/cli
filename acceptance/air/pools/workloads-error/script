@@ -1,3 +1,3 @@
 title "a plain 404 with a pool id is not read as \"view off\""
-musterr trace $CLI air pools get pool-8xh100-alpha -o json
+trace musterr $CLI air pools get pool-8xh100-alpha -o json
 pool_calls

@@ -1,4 +1,4 @@
 run first
 
->>> [CLI] missing-command
+>>> musterr [CLI] missing-command
 Error: unknown command "missing-command" for "databricks"

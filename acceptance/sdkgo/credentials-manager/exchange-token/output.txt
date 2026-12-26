@@ -1,5 +1,5 @@
 
->>> [CLI] credentials-manager exchange-token --json {"partitionId": {"workspaceId": [WORKSPACE_ID]}, "scopes": ["https://storage.azure.com/.default"], "tokenType": ["AZURE_ACTIVE_DIRECTORY_TOKEN", "ARCLIGHT_AZURE_EXCHANGE_TOKEN"]}
+>>> [CLI] credentials-manager exchange-token --json '{"partitionId": {"workspaceId": [WORKSPACE_ID]}, "scopes": ["https://storage.azure.com/.default"], "tokenType": ["AZURE_ACTIVE_DIRECTORY_TOKEN", "ARCLIGHT_AZURE_EXCHANGE_TOKEN"]}'
 {
   "values": [
     {
@@ -25,7 +25,7 @@
 
 === An exchange whose --json leaves out the required partitionId
 
->>> [CLI] credentials-manager exchange-token --json {"scopes": ["https://storage.azure.com/.default"], "tokenType": ["AZURE_ACTIVE_DIRECTORY_TOKEN"]}
+>>> [CLI] credentials-manager exchange-token --json '{"scopes": ["https://storage.azure.com/.default"], "tokenType": ["AZURE_ACTIVE_DIRECTORY_TOKEN"]}'
 {
   "values": [
     {

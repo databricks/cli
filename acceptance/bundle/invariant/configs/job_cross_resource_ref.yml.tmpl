@@ -7,7 +7,7 @@ resources:
     job_src:
       name: test-job-src-$UNIQUE_NAME
       tags:
-        perm_group: users
+        perm_group: users # CHANGE_TO: admins
       permissions:
         - level: CAN_VIEW
           group_name: users
@@ -16,7 +16,7 @@ resources:
     job_perm_ref:
       name: test-job-perm-ref-$UNIQUE_NAME
       permissions:
-        - level: ${resources.jobs.job_src.permissions[0].level}
+        - level: ${resources.jobs.job_src.permissions[0].level} # CHANGE_TO: CAN_MANAGE
           group_name: ${resources.jobs.job_src.permissions[0].group_name}
 
     # job_tag_ref uses a job tag from job_src as a permission group_name
@@ -24,4 +24,4 @@ resources:
       name: test-job-tag-ref-$UNIQUE_NAME
       permissions:
         - level: CAN_VIEW
-          group_name: ${resources.jobs.job_src.tags.perm_group}
+          group_name: ${resources.jobs.job_src.tags.perm_group} # CHANGE_TO: users

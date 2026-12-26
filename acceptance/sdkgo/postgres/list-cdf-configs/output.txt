@@ -1,5 +1,5 @@
 
->>> [CLI] postgres list-cdf-configs projects/proj-1/branches/production/databases/appdb --page-size 1
+>>> [CLI] postgres list-cdf-configs "projects/proj-1/branches/production/databases/appdb" --page-size 1
 [
   {
     "catalog": "main",

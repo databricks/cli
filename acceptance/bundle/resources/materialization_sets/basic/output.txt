@@ -1,7 +1,7 @@
 
 === Summary before deploy
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq '.resources.materialization_sets.set1 | {modified_status, materialized_features: [.materialized_features[] | {feature_name, is_online}]}'
 {
   "modified_status": "created",
   "materialized_features": [
@@ -72,7 +72,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === The server assigned a set id and a member id per member
 
->>> [CLI] bundle summary -o json
+>>> [CLI] bundle summary -o json | jq '.resources.materialization_sets.set1 | {id}'
 {
   "id": "[SET1_ID]"
 }
@@ -88,9 +88,9 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 === The schedule state the server assigned must not read as drift
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -o json > out.plan.json
 
->>> jq .plan | with_entries(select(.key | startswith("resources.materialization_sets"))) | map_values(.action) out.plan.json
+>>> jq '.plan | with_entries(select(.key | startswith("resources.materialization_sets"))) | map_values(.action)' out.plan.json
 {
   "resources.materialization_sets.set1": "skip"
 }

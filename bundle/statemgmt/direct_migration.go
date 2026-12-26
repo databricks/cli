@@ -70,7 +70,7 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 		// below and never renamed into place, so these are the only on-disk copies to clean up.
 		defer func() {
 			_ = os.Remove(tempStatePath)
-			_ = os.Remove(tempStatePath + ".wal")
+			dstate.RemoveWAL(ctx, tempStatePath)
 		}()
 	}
 	if hasWarnings {
@@ -116,7 +116,7 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 	b.DeploymentBundle.StateDB.OpenWithData(localDirectPath, data)
 
 	// Announce the migration only once the conversion and plan check succeeded.
-	cmdio.LogString(ctx, "Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).")
+	cmdio.LogString(ctx, "Migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).")
 	return nil
 }
 
@@ -231,14 +231,14 @@ func recreatedResources(plan *deployplan.Plan) []string {
 func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migrate.TFState) (string, bool, *config.Root, error) {
 	// Write the converted state to a deterministic sibling of the final resources.json path. The
 	// caller (Migrate) reads it into memory with OpenWithData and then removes it; nothing renames
-	// it into place. The state DB creates the file and its .wal itself, and UpgradeToWrite creates
+	// it into place. The state DB creates the file and its .wal itself, and saving the state creates
 	// the parent directory, so no CreateTemp or MkdirAll is needed here.
 	_, localDirectPath := b.StateFilenameDirect(ctx)
 	tempStatePath := filepath.Join(filepath.Dir(localDirectPath), "resources.migrating.json")
 	// Clean up any leftovers from a crashed previous run so UpgradeToWrite
 	// (which opens the .wal with O_EXCL) succeeds.
 	_ = os.Remove(tempStatePath)
-	_ = os.Remove(tempStatePath + ".wal")
+	dstate.RemoveWAL(ctx, tempStatePath)
 
 	// SecretScopeFixups and the direct-engine state builder report failures via
 	// logdiag. Run them in an isolated + collecting context so their diagnostics
@@ -292,7 +292,7 @@ func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migr
 		return tempStatePath, false, nil, err
 	}
 
-	if err := stateDB.UpgradeToWrite(); err != nil {
+	if err := stateDB.UpgradeToWrite(ctx); err != nil {
 		return tempStatePath, false, nil, fmt.Errorf("upgrading state for apply: %w", err)
 	}
 

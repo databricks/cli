@@ -32,7 +32,7 @@ Resource: resources.jobs.nested_add_job
 
  targets:
 
->>> grep -c task_key: mid_new databricks.yml
+>>> grep -c "task_key: mid_new" databricks.yml
 2
 
 >>> [CLI] bundle destroy --auto-approve -t dev

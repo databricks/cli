@@ -1,9 +1,9 @@
-musterr trace $CLI bundle validate -o json | jq .artifacts
+trace musterr $CLI bundle validate -o json | jq .artifacts
 
 touch a1.txt
 touch a2.txt
 
-musterr trace $CLI bundle validate -o json | jq .artifacts
+trace musterr $CLI bundle validate -o json | jq .artifacts
 
 mkdir -p subdir
 touch subdir/hello.txt

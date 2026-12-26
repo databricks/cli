@@ -9,7 +9,7 @@ trace musterr python3 -c 'raise SystemExit(5)'
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 printf "\n=== Capturing exit code (alt)"
-musterr trace python3 -c 'raise SystemExit(7)'
+trace musterr python3 -c 'raise SystemExit(7)'
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 printf "\n=== Capturing pwd"

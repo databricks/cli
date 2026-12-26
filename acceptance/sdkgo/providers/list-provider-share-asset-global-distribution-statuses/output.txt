@@ -1,5 +1,6 @@
 
->>> [CLI] providers list-provider-share-asset-global-distribution-statuses supplier sales --page-size 1
+>>> [CLI] providers list-provider-share-asset-global-distribution-statuses \
+  supplier sales --page-size 1
 {
   "asset_global_distribution_statuses": [
     {
@@ -13,7 +14,8 @@
   "next_page_token": "1"
 }
 
->>> [CLI] providers list-provider-share-asset-global-distribution-statuses supplier sales --page-token 1
+>>> [CLI] providers list-provider-share-asset-global-distribution-statuses \
+  supplier sales --page-token 1
 {
   "asset_global_distribution_statuses": [
     {
@@ -26,7 +28,8 @@
   "global_distribution_enabled": true
 }
 
->>> musterr [CLI] providers list-provider-share-asset-global-distribution-statuses missing sales
+>>> musterr [CLI] providers list-provider-share-asset-global-distribution-statuses \
+  missing sales
 Error: Provider 'missing' does not exist.
 
 === Recorded requests

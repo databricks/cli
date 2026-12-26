@@ -71,15 +71,28 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 
 // Create creates the resource and records its state.
 func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState, newState any) error {
-	// Repeats an idempotent create, and recovers from a create request whose outcome is unknown.
-	newID, remoteState, err := d.Adapter.Create(ctx, newState)
+	var p progress
+	// Repeats an idempotent create, and recovers from a create request whose outcome is unknown. A
+	// create that reported progress is neither: the resource exists, and an update finishes it.
+	newID, remoteState, err := d.Adapter.Create(d.withProgress(ctx, db, nil, &p), newState)
 	if err != nil {
+		if p.id != "" {
+			return p.failed(err)
+		}
+		if p.err != nil {
+			return fmt.Errorf("%w (%w)", err, p.err)
+		}
 		// No need to prefix error, there is no ambiguity (only one operation - DoCreate) and no additional context (like id)
-		return d.savePartialState(ctx, db, "", err, nil)
+		return err
 	}
 	// An empty id would be saved as-is, and the next plan would treat the resource as missing and create it again.
 	if newID == "" {
 		return errors.New("create returned an empty resource id")
+	}
+	// The progress was recorded under p.id, so another id would leave that entry pointing at a
+	// different object than the final state.
+	if p.id != "" && newID != p.id {
+		return fmt.Errorf("internal error: create returned id=%s, but reported progress for id=%s", newID, p.id)
 	}
 
 	log.Infof(ctx, "Created %s id=%#v", d.ResourceKey, newID)
@@ -89,8 +102,8 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		return err
 	}
 
-	// Recorded before the wait so the new resource stays tracked if the wait fails, without
-	// what only the wait does (see StateBeforeWait).
+	// Recorded before the wait so the new resource stays tracked if the wait fails or the deploy
+	// is killed, without what only the wait does (see StateBeforeWait).
 	stateBeforeWait, err := d.Adapter.StateBeforeWait(newState)
 	if err != nil {
 		return err
@@ -98,6 +111,10 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	err = d.saveState(ctx, db, newID, stateBeforeWait, d.DependsOn, nil)
 	if err != nil {
 		return fmt.Errorf("saving state after creating id=%s: %w", newID, err)
+	}
+	// A progress report that could not be recorded fails the deploy, now that the state is saved.
+	if p.err != nil {
+		return p.err
 	}
 
 	// waitCapped returns no error for a wait it skipped or cut short, so this records whether
@@ -192,21 +209,28 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		return fmt.Errorf("internal error: DoUpdate not implemented for resource %s", d.ResourceKey)
 	}
 
+	var p progress
 	// With repeats the update, so the transport leaves its writes to With; its reads, such as
 	// polling the operation it starts, keep the transport's retries. After a cut-off response the
 	// backend applied the update, and some updates (an app deployment, a cluster start, a volume
 	// rename) are not safe to apply twice, so only an update its resource marks retrySafe is
-	// repeated then. DoUpdate also gets the resolved RESOURCE_MAX_WAIT, so a resource that waits
+	// repeated then. An update that reported progress is not repeated in this deploy, as a create
+	// is not: a resource whose update carries the planned etag would send an etag that its own
+	// first write already replaced. The next deploy plans an update from a fresh read and
+	// finishes it. DoUpdate also gets the resolved RESOURCE_MAX_WAIT, so a resource that waits
 	// before its update can bound that wait by it.
 	updateCtx := dresources.WithResourceMaxWait(ctx, d.MaxWait)
-	remoteState, err := retry.With(updateCtx, isTransientNotPartial, func(context.Context) (any, error) {
-		return d.Adapter.DoUpdate(retry.WithWritesRetried(updateCtx), id, newState, planEntry)
+	remoteState, err := retry.With(updateCtx, func(ctx context.Context, err error) bool {
+		return p.id == "" && isTransientOrRetrySafe(ctx, err)
+	}, func(context.Context) (any, error) {
+		return d.Adapter.DoUpdate(d.withProgress(retry.WithWritesRetried(updateCtx), db, planEntry.RemoteState, &p), id, newState, planEntry)
 	})
 	if err != nil {
-		err = d.savePartialState(ctx, db, id, err, planEntry.RemoteState)
-		if _, partial := errors.AsType[*dresources.PartialStateError](err); partial {
-			// Reported as "updated <resource>, but ..." (see applyError), so not as a failed update.
-			return err
+		if p.id != "" {
+			return p.failed(err)
+		}
+		if p.err != nil {
+			err = fmt.Errorf("%w (%w)", err, p.err)
 		}
 		return fmt.Errorf("updating id=%s: %w", id, err)
 	}
@@ -234,6 +258,10 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		if err != nil {
 			return fmt.Errorf("saving state id=%s: %w", id, err)
 		}
+	}
+	// A progress report that could not be recorded fails the deploy, now that the state is saved.
+	if p.err != nil {
+		return p.err
 	}
 
 	waitRemoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
@@ -527,19 +555,27 @@ func (d *DeploymentUnit) deleteConfirmedGone(ctx context.Context, id string) boo
 // remote state the operation returned or else from planRemote, the object as the plan read it (nil
 // for a new object).
 func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentState, newID string, state any, dependsOn []deployplan.DependsOnEntry, planRemote any) error {
+	compacted, err := d.prepareState(state, planRemote)
+	if err != nil {
+		return err
+	}
+	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn)
+}
+
+func (d *DeploymentUnit) prepareState(state, planRemote any) (any, error) {
 	remote := d.RemoteState
 	if remote == nil {
 		remote = planRemote
 	}
 	err := d.Adapter.RecordInternalID(state, remote)
 	if err != nil {
-		return fmt.Errorf("recording internal id: %w", err)
+		return nil, fmt.Errorf("recording internal id: %w", err)
 	}
 	compacted, err := d.stateForRecording(state)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn)
+	return compacted, nil
 }
 
 func (d *DeploymentUnit) stateForRecording(state any) (any, error) {
@@ -587,52 +623,10 @@ func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deploy
 	return nil
 }
 
-// isTransientNotPartial is isTransientOrRetrySafe, except for an update that was partly applied:
-// its partial state is recorded instead, since a repeated attempt that fails earlier would lose it.
-func isTransientNotPartial(ctx context.Context, err error) bool {
-	if _, ok := errors.AsType[*dresources.PartialStateError](err); ok {
-		return false
-	}
-	return isTransientOrRetrySafe(ctx, err)
-}
-
 // isTransientOrRetrySafe is retry.IsTransient for an update, which also repeats an update its
 // resource marked retrySafe after a cut-off response.
 func isTransientOrRetrySafe(ctx context.Context, err error) bool {
 	return retry.IsTransient(ctx, err) || dresources.IsRetrySafe(ctx, err)
-}
-
-// savePartialState records the state that a failed DoCreate or DoUpdate reports with
-// PartialStateError, so the next plan applies only what the call left undone. id is the resource's
-// id for an update and empty for a create, which takes it from the error. It returns err, and also
-// any error from saving the state.
-func (d *DeploymentUnit) savePartialState(ctx context.Context, db *dstate.DeploymentState, id string, err error, planRemote any) error {
-	partial, checkErr := d.Adapter.AsPartialState(err)
-	if checkErr != nil {
-		return fmt.Errorf("%w (%w)", err, checkErr)
-	}
-	if partial == nil {
-		return err
-	}
-	state := partial.State
-	if id == "" {
-		id = partial.ID
-		if id == "" {
-			return fmt.Errorf("%w (create returned an empty resource id)", err)
-		}
-		// A partial create skips WaitAfterCreate, so leave out what only it makes true.
-		var stateErr error
-		state, stateErr = d.Adapter.StateBeforeWait(state)
-		if stateErr != nil {
-			return fmt.Errorf("%w (%w)", err, stateErr)
-		}
-	}
-	log.Infof(ctx, "Saving the partial state of %s id=%#v", d.ResourceKey, id)
-	saveErr := d.saveState(ctx, db, id, state, d.DependsOn, planRemote)
-	if saveErr != nil {
-		return fmt.Errorf("%w (saving the partial state of id=%s also failed: %w)", err, id, saveErr)
-	}
-	return err
 }
 
 func parseState(destType reflect.Type, raw json.RawMessage) (any, error) {
@@ -674,3 +668,53 @@ func (d *DeploymentUnit) refreshRemoteState(ctx context.Context, id string) erro
 	}
 	return d.SetRemoteState(remoteState)
 }
+
+// progress is what a DoCreate or DoUpdate reported with dresources.Progress during one call.
+type progress struct {
+	// id and step are those of the last report; id is empty when there was none.
+	id   string
+	step string
+	// err is the first failure to record a report.
+	err error
+}
+
+// withProgress returns ctx with dresources.Progress recording each report to db and to p.
+// planRemote is the object as the plan read it, nil for a create (see saveState).
+func (d *DeploymentUnit) withProgress(ctx context.Context, db *dstate.DeploymentState, planRemote any, p *progress) context.Context {
+	return dresources.WithProgress(ctx, func(id string, state any, step string) {
+		if p.err != nil {
+			return
+		}
+		if id == "" {
+			p.err = fmt.Errorf("internal error: progress of %q reported without an id", step)
+			return
+		}
+		if reflect.TypeOf(state) != d.Adapter.StateType() {
+			p.err = fmt.Errorf("internal error: progress state has type %T, expected %s", state, d.Adapter.StateType())
+			return
+		}
+		p.id, p.step = id, step
+		log.Infof(ctx, "Recording the progress of %s id=%#v before %s", d.ResourceKey, id, step)
+		if err := d.saveState(ctx, db, id, state, d.DependsOn, planRemote); err != nil {
+			p.err = fmt.Errorf("recording the progress of id=%s: %w", id, err)
+		}
+	})
+}
+
+// failed returns err, the failure of a call that reported progress, as the failure of its last step.
+func (p *progress) failed(err error) error {
+	if p.err != nil {
+		err = fmt.Errorf("%w (%w)", err, p.err)
+	}
+	return &stepFailedError{step: p.step, err: err}
+}
+
+// stepFailedError is a failed DoCreate or DoUpdate that reported progress: the resource has what
+// the progress recorded, and step failed (see applyError).
+type stepFailedError struct {
+	step string
+	err  error
+}
+
+func (e *stepFailedError) Error() string { return e.step + " failed: " + e.err.Error() }
+func (e *stepFailedError) Unwrap() error { return e.err }

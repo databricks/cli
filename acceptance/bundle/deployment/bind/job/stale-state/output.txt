@@ -25,3 +25,5 @@ Deployed job_2 ID: [JOB_2_ID]
 
 === Step 6: Create external job and try to bind (should fail: remote state already has job_2)
 External job ID: [EXTERNAL_JOB_ID]
+
+>>> musterr [CLI] bundle deployment bind job_2 [EXTERNAL_JOB_ID] --auto-approve &> out.bind.txt

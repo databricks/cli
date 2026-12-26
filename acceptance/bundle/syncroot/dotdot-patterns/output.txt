@@ -12,7 +12,7 @@ Workspace:
 
 Found 1 warning
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq '.sync'
 Warning: Pattern app/missing/** does not match any files
   at sync.exclude[1]
   in databricks.yml:12:7

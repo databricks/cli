@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate -o json
+>>> [CLI] bundle validate -o json | jq .artifacts
 {
   "test": {
     "files": [
@@ -14,7 +14,7 @@
   }
 }
 
->>> withdir resources [CLI] bundle validate -o json
+>>> withdir resources [CLI] bundle validate -o json | jq .artifacts
 {
   "test": {
     "files": [
@@ -29,7 +29,7 @@
   }
 }
 
->>> withdir other_dir [CLI] bundle validate -o json
+>>> withdir other_dir [CLI] bundle validate -o json | jq .artifacts
 {
   "test": {
     "files": [

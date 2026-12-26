@@ -27,7 +27,7 @@ API message: App myappname cannot have horizontal scaling disabled. Apps created
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
->>> print_requests.py //apps ^//api/2.0/bundle --del-body url
+>>> print_requests.py //apps '^//api/2.0/bundle' --del-body url
 {
   "method": "POST",
   "path": "/api/2.0/apps/myappname/update",
@@ -40,7 +40,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
   }
 }
 
->>> [CLI] apps get myappname
+>>> [CLI] apps get myappname | app_instances
 {
   "compute_min_instances": 2,
   "compute_max_instances": 2

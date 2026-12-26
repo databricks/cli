@@ -1,5 +1,5 @@
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate --output json --log-file LOG.debug --log-level debug
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json --log-file LOG.debug --log-level debug | jq '.resources.jobs.my_job | {queue, parameters, health}'
 {
   "queue": {
     "enabled": false

@@ -12,7 +12,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml test_schema_ Test_Schema_
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | jq .plan | normalize_uc_payload.py updated_at updated_by effective_predictive_optimization_flag
 {
   "resources.schemas.schema1": {
     "action": "update",
@@ -71,7 +71,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] schemas get main.test_schema_[UNIQUE_NAME]
+>>> [CLI] schemas get "main.test_schema_[UNIQUE_NAME]" | jq '{full_name, name, schema_id}'
 {
   "full_name": "main.test_schema_[UNIQUE_NAME]",
   "name": "test_schema_[UNIQUE_NAME]",

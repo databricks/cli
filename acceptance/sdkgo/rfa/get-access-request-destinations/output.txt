@@ -1,0 +1,137 @@
+
+>>> [CLI] rfa get-access-request-destinations catalog sales
+{
+  "destination_source_securable": {
+    "full_name": "sales",
+    "type": "CATALOG"
+  },
+  "destinations": [
+    {
+      "destination_id": "team@example.test",
+      "destination_type": "EMAIL"
+    }
+  ],
+  "full_name": "sales",
+  "securable": {
+    "full_name": "sales",
+    "type": "CATALOG"
+  },
+  "securable_type": "CATALOG"
+}
+
+>>> [CLI] rfa get-access-request-destinations SCHEMA sales.orders
+{
+  "destination_source_securable": {
+    "full_name": "sales",
+    "type": "CATALOG"
+  },
+  "destinations": [
+    {
+      "destination_id": "team@example.test",
+      "destination_type": "EMAIL"
+    }
+  ],
+  "full_name": "sales.orders",
+  "securable": {
+    "full_name": "sales.orders",
+    "type": "SCHEMA"
+  },
+  "securable_type": "SCHEMA"
+}
+
+>>> musterr [CLI] rfa get-access-request-destinations catalog missing
+Error: Catalog 'missing' does not exist.
+
+=== the renamed catalog still supplies the schema's destination
+
+>>> [CLI] rfa get-access-request-destinations SCHEMA SalesData.orders
+{
+  "destination_source_securable": {
+    "full_name": "SalesData",
+    "type": "CATALOG"
+  },
+  "destinations": [
+    {
+      "destination_id": "team@example.test",
+      "destination_type": "EMAIL"
+    }
+  ],
+  "full_name": "SalesData.orders",
+  "securable": {
+    "full_name": "SalesData.orders",
+    "type": "SCHEMA"
+  },
+  "securable_type": "SCHEMA"
+}
+
+=== a recreated catalog defaults to its owner
+
+>>> [CLI] rfa get-access-request-destinations catalog SalesData
+{
+  "destination_source_securable": {
+    "full_name": "SalesData",
+    "type": "CATALOG"
+  },
+  "destinations": [
+    {
+      "destination_id": "[USERNAME]",
+      "destination_type": "EMAIL",
+      "special_destination": "SPECIAL_DESTINATION_CATALOG_OWNER"
+    }
+  ],
+  "full_name": "SalesData",
+  "securable": {
+    "full_name": "SalesData",
+    "type": "CATALOG"
+  },
+  "securable_type": "CATALOG"
+}
+
+>>> [CLI] rfa get-access-request-destinations catalog salesdata
+{
+  "destination_source_securable": {
+    "full_name": "salesdata",
+    "type": "CATALOG"
+  },
+  "destinations": [
+    {
+      "destination_id": "[USERNAME]",
+      "destination_type": "EMAIL",
+      "special_destination": "SPECIAL_DESTINATION_CATALOG_OWNER"
+    }
+  ],
+  "full_name": "salesdata",
+  "securable": {
+    "full_name": "salesdata",
+    "type": "CATALOG"
+  },
+  "securable_type": "CATALOG"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //rfa
+{
+  "method": "GET",
+  "path": "/api/3.0/rfa/destinations/catalog/sales"
+}
+{
+  "method": "GET",
+  "path": "/api/3.0/rfa/destinations/SCHEMA/sales.orders"
+}
+{
+  "method": "GET",
+  "path": "/api/3.0/rfa/destinations/catalog/missing"
+}
+{
+  "method": "GET",
+  "path": "/api/3.0/rfa/destinations/SCHEMA/SalesData.orders"
+}
+{
+  "method": "GET",
+  "path": "/api/3.0/rfa/destinations/catalog/SalesData"
+}
+{
+  "method": "GET",
+  "path": "/api/3.0/rfa/destinations/catalog/salesdata"
+}

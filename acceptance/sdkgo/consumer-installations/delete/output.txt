@@ -3,7 +3,7 @@
 
 === only the other installation of the listing is left
 
->>> [CLI] consumer-installations list-listing-installations [UUID][0]
+>>> [CLI] consumer-installations list-listing-installations [UUID][0] | marketplace_ids
 ["[UUID][2]"]
 
 === A missing installation
@@ -23,7 +23,7 @@ Error: Listing [OCEAN_LISTING_ID] has been removed by the provider. This operati
 
 === so it stays, next to the kept installation
 
->>> [CLI] consumer-installations list
+>>> [CLI] consumer-installations list | marketplace_ids
 ["[UUID][2]","[OCEAN_INSTALLATION_ID]"]
 
 === Recorded requests

@@ -4,11 +4,11 @@ bundle:
 resources:
   clusters:
     foo:
-      cluster_name: test-cluster-$UNIQUE_NAME
+      cluster_name: test-cluster-$UNIQUE_NAME # ADD: autotermination_minutes: 30
       spark_version: 13.3.x-scala2.12
       node_type_id: $NODE_TYPE_ID
       instance_pool_id: $TEST_INSTANCE_POOL_ID
-      num_workers: 1
+      num_workers: 1 # CHANGE_TO: 2
       permissions:
         - level: CAN_ATTACH_TO
           group_name: users

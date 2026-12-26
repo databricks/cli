@@ -60,11 +60,15 @@ func (a *Adapter) create(ctx context.Context, newState any) (id string, remote a
 		remote any
 	}
 	start := time.Now()
+	// A DoCreate that reported progress made the resource, so it is neither repeated nor recovered:
+	// the framework recorded it, and the next deploy's update finishes it.
+	reported := false
+	ctx = observeProgress(ctx, &reported)
 	// Writes are tracked per attempt, so that recovery knows of the attempts the SDK repeated on its
 	// own (see httptransport.WriteMayHaveApplied).
 	sdkRepeated := false
 	result, err := retry.With(ctx, func(ctx context.Context, err error) bool {
-		safe := IsRetrySafe(ctx, err)
+		safe := !reported && IsRetrySafe(ctx, err)
 		repeated = repeated || safe
 		return safe
 	}, func(context.Context) (created, error) {
@@ -74,6 +78,9 @@ func (a *Adapter) create(ctx context.Context, newState any) (id string, remote a
 		return created{id, remote}, err
 	})
 	if err != nil {
+		if reported {
+			return "", nil, repeated, UnwrapRetrySafe(err)
+		}
 		// A retrySafe create was repeated as long as that could help; there is nothing to look up.
 		if _, ok := errors.AsType[*RetrySafeError](err); ok {
 			return "", nil, repeated, UnwrapRetrySafe(err)
@@ -82,7 +89,7 @@ func (a *Adapter) create(ctx context.Context, newState any) (id string, remote a
 		if known, ok := errors.AsType[*knownOutcomeError](err); ok {
 			return "", nil, repeated, known.err
 		}
-		id, remote, err = a.recoverCreate(ctx, newState, start, sdkRepeated, err)
+		id, remote, err = a.recoverCreate(ctx, newState, start, sdkRepeated, &reported, err)
 		return id, remote, repeated, err
 	}
 	return result.id, result.remote, repeated, nil
@@ -110,7 +117,7 @@ func (a *Adapter) CanRecoverCreate() bool {
 //
 // Errors that leave no doubt about the outcome, a done context, and a resource type that cannot
 // recover (CanRecoverCreate) return createErr as is.
-func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Time, sdkRepeated bool, createErr error) (string, any, error) {
+func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Time, sdkRepeated bool, reported *bool, createErr error) (string, any, error) {
 	if ctx.Err() != nil || !a.CanRecoverCreate() {
 		return "", nil, createErr
 	}
@@ -171,6 +178,9 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 		createdID, created, err := a.DoCreate(ctx, newState)
 		if err == nil {
 			return &outcome{id: createdID, remote: created, err: nil}, nil
+		}
+		if *reported {
+			return failed(UnwrapRetrySafe(err)), nil
 		}
 		if known, ok := errors.AsType[*knownOutcomeError](err); ok {
 			return failed(known.err), nil
@@ -438,4 +448,16 @@ func isAlreadyExists(err error) bool {
 		return apiErr.StatusCode == http.StatusConflict
 	}
 	return apiErr.StatusCode == http.StatusBadRequest && strings.Contains(apiErr.Message, "already exists")
+}
+
+// observeProgress returns ctx with [Progress] also setting *reported, and still reporting to the
+// framework.
+func observeProgress(ctx context.Context, reported *bool) context.Context {
+	next, _ := ctx.Value(progressKeyType{}).(ProgressFunc)
+	return WithProgress(ctx, func(id string, state any, step string) {
+		*reported = true
+		if next != nil {
+			next(id, state, step)
+		}
+	})
 }

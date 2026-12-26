@@ -47,6 +47,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		logdiag.LogError(ctx, err)
 		return
 	}
+	workers, err := Parallelism(ctx)
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return
+	}
 
 	if len(plan.Plan) == 0 {
 		// Avoid creating state file if nothing to deploy
@@ -74,7 +79,8 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 	// The state DB records every write with DMS from here on (via the buffer InitializeOperationBuffer opened
 	// in the deploy phase), so the service mirrors the WAL. Writes go out on one background
 	// goroutine, off the apply path, and are drained below once every worker has finished recording.
-	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
+	g.Run(workers, func(resourceKey string, failedDependency *string) bool {
+		ctx := nodeContext(ctx, resourceKey)
 		entry, err := plan.WriteLockEntry(resourceKey)
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: %w", resourceKey, err))
@@ -265,7 +271,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: cannot get adapter for delete verification: %w", action.ResourceKey, err))
 			continue
 		}
-		readCtx := dresources.WithResourceKey(ctx, strings.TrimPrefix(action.ResourceKey, "resources."))
+		readCtx := nodeContext(dresources.WithResourceKey(ctx, strings.TrimPrefix(action.ResourceKey, "resources.")), action.ResourceKey)
 		_, err = retry.With(readCtx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return adapter.DoRead(ctx, id)
 		})
@@ -450,12 +456,12 @@ func downgradedLine(resourceKey string, planned, actual deployplan.ActionType) s
 }
 
 // applyError is the error a deploy reports for a resource whose Deploy failed. A resource the
-// failed call still changed (see dresources.PartialStateError) is reported as what was done and
-// then what failed, e.g. "created resources.catalogs.c, but setting isolation_mode failed: ...",
+// failed call still changed (see dresources.Progress) is reported as what was done and then what
+// failed, e.g. "created resources.catalogs.c, but setting isolation_mode failed: ...",
 // since "cannot create" would say it does not exist. The summary still counts it as failed: the
 // next deploy finishes it. action is the action that ran: a recreate's partial step is its create.
 func applyError(errorPrefix string, action deployplan.ActionType, resourceKey string, err error) error {
-	if _, ok := errors.AsType[*dresources.PartialStateError](err); !ok {
+	if _, stepFailed := errors.AsType[*stepFailedError](err); !stepFailed {
 		return fmt.Errorf("%s: %w", errorPrefix, err)
 	}
 	done := "updated"

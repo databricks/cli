@@ -135,9 +135,15 @@ func (r *ResourcePostgresDatabase) DoCreate(ctx context.Context, config *Postgre
 
 // waitCreated waits for the create operation of a database that a create request returned.
 func (r *ResourcePostgresDatabase) waitCreated(ctx context.Context, req postgres.CreateDatabaseRequest, config *PostgresDatabaseState, waiter postgres.CreateDatabaseOperationInterface) (*PostgresDatabaseRemote, error) {
+	// Recorded before the wait when the bundle chose the id, so a deploy that fails or is killed
+	// during it leaves the resource tracked; otherwise the backend assigns the id, and there is
+	// nothing to record until the operation returns it.
+	if req.DatabaseId != "" {
+		Progress(ctx, req.Parent+"/databases/"+req.DatabaseId, config, "waiting for its create operation")
+	}
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, acceptedCreateFailed(req.DatabaseId, req.Parent+"/databases/"+req.DatabaseId, config, err)
+		return nil, err
 	}
 	return makePostgresDatabaseRemote(result), nil
 }

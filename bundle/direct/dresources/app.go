@@ -184,7 +184,7 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 	}
 
 	if err := r.uploadNewThumbnail(ctx, app.Name, config); err != nil {
-		return "", nil, knownOutcome(err)
+		return "", nil, err
 	}
 	return app.Name, nil, nil
 }
@@ -194,19 +194,17 @@ func (r *ResourceApp) uploadNewThumbnail(ctx context.Context, name string, confi
 	if config.Thumbnail == "" {
 		return nil
 	}
-	// DoCreate is not retried on transient errors, so retry the upload here; it is idempotent.
+	// Recorded without the thumbnail, and without the deployment that WaitAfterCreate would
+	// make, so a failed or killed upload leaves the next deploy to upload the thumbnail and
+	// deploy the app.
+	partial := *config
+	partial.Thumbnail = ""
+	Progress(ctx, name, r.StateBeforeWait(&partial), "uploading its thumbnail")
+	// DoCreate is not retried after Progress, so retry the upload here; it is idempotent.
 	_, err := retry.With(ctx, retry.IsTransient, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, r.updateThumbnail(ctx, name, config.Thumbnail)
 	})
-	if err != nil {
-		// Recorded without the thumbnail, and without the deployment that WaitAfterCreate would
-		// make (the framework applies StateBeforeWait), so the next deploy uploads the thumbnail
-		// and deploys the app.
-		partial := *config
-		partial.Thumbnail = ""
-		return createdPartially(name, &partial, "uploading its thumbnail", err)
-	}
-	return nil
+	return err
 }
 
 // FindCreated finds the app a create of config makes. App names are chosen by the bundle and
@@ -613,7 +611,7 @@ func (r *ResourceApp) waitForComputeToSettle(ctx context.Context, name string) (
 // Still uncovered: a DELETING app hit during a normal deploy/update (not a
 // delete) produces a spurious update/skip because plan/apply do not special-case it there.
 func (*ResourceApp) IsGone(remote *AppRemote) bool {
-	return remote.ComputeStatus != nil && remote.ComputeStatus.State == apps.ComputeStateDeleting
+	return isAppDeleting(&remote.App)
 }
 
 func (r *ResourceApp) WaitAfterCreate(ctx context.Context, id string, config *AppState) (*AppRemote, error) {

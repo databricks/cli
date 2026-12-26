@@ -24,7 +24,7 @@ cleanup() {
 
 # app/package.json selects the CLI's Node code path (runlocal.NewApp); without it the app is
 # treated as Python and --debug no longer sets NODE_OPTIONS.
-trace $CLI apps run-local --debug --port "$PROXY_PORT" --debug-port "$DEBUG_PORT" --app-port "$APP_PORT" &> ../LOG.run &
+$CLI apps run-local --debug --port "$PROXY_PORT" --debug-port "$DEBUG_PORT" --app-port "$APP_PORT" &> ../LOG.run &
 PID=$!
 trap cleanup EXIT
 cd ..

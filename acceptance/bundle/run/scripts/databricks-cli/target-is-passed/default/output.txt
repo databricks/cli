@@ -1,5 +1,5 @@
 
->>> [CLI] bundle run validate
+>>> [CLI] bundle run validate | jq .bundle.target
 "pat"
 
 >>> print_requests.py --get //

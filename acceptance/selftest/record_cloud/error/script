@@ -1,4 +1,4 @@
 # Proxy server should successfully return non 200 responses.
-musterr trace $CLI jobs get 1234
+trace musterr $CLI jobs get 1234
 
 trace print_requests.py --get //

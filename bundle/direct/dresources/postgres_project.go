@@ -156,11 +156,14 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 	return remote.Name, remote, nil
 }
 
-// waitCreated waits for the create operation of a project that a create request returned.
+// waitCreated waits for the create operation of a project that a create request returned. The
+// project is recorded first: the API requires project_id, so its name is known before the
+// operation finishes, and a deploy that fails or is killed during the wait leaves it tracked.
 func (r *ResourcePostgresProject) waitCreated(ctx context.Context, req postgres.CreateProjectRequest, config *PostgresProjectState, waiter postgres.CreateProjectOperationInterface) (*PostgresProjectRemote, error) {
+	Progress(ctx, "projects/"+req.ProjectId, config, "waiting for its create operation")
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, acceptedCreateFailed(req.ProjectId, "projects/"+req.ProjectId, config, err)
+		return nil, err
 	}
 	return makePostgresProjectRemote(result), nil
 }

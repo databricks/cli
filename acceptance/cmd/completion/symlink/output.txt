@@ -21,7 +21,7 @@ autoload -U compinit && compinit
 
 === install with a dangling symlink
 
->>> [CLI] completion install --shell zsh --auto-approve
+>>> musterr [CLI] completion install --shell zsh --auto-approve
 Error: [HOME]/.zshrc links to ../dotfiles/missing, which does not exist
 home/.zshrc: symlink to ../dotfiles/missing
 --- dotfiles/zshrc:

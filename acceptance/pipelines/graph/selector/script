@@ -1,0 +1,77 @@
+# update-4, the most recent update, is a dry run with a graph. update-1 has a
+# graph small enough to draw as a tree.
+record_graph update-4 "@$TESTDIR/../graph.json"
+record_graph update-3 "@$TESTDIR/../graph.json"
+record_graph update-1 @small.json
+# cases.json: s reaches y directly and through x; c1 and c2 read each other;
+# loop reads itself; and names that need backticks.
+record_graph update-cases @cases.json
+record_graph update-truncated @truncated.json
+record_graph update-empty '{"graph_elements": []}'
+
+title "help"
+trace $CLI experimental pipelines --help
+trace $CLI experimental pipelines graph --help
+
+title "the default is the most recent update, marked as a dry run"
+trace $CLI experimental pipelines graph $PIPELINE_ID
+trace $CLI experimental pipelines graph $PIPELINE_ID --last-run | contains.py "in update update-3:" > /dev/null
+trace $CLI experimental pipelines graph $PIPELINE_ID --update-id update-4 orders_clean | contains.py "in update update-4 (dry run):" > /dev/null
+
+title "without SELECTOR, every dataset and sink with what it reads"
+trace $CLI experimental pipelines graph $PIPELINE_ID --update-id update-1
+trace $CLI experimental pipelines graph $PIPELINE_ID --update-id update-1 --output json
+
+title "a small selection is drawn as a tree"
+trace $CLI experimental pipelines graph $PIPELINE_ID clean --update-id update-1
+trace $CLI experimental pipelines graph $PIPELINE_ID 1+customers+1
+trace $CLI experimental pipelines graph $PIPELINE_ID +orders_clean
+trace $CLI experimental pipelines graph $PIPELINE_ID clean --update-id update-1 --list
+
+title "a larger selection is listed; a flow reads two inputs"
+trace $CLI experimental pipelines graph $PIPELINE_ID orders_enriched
+
+title "a dataset reached along two paths appears under each, within the depth"
+trace $CLI experimental pipelines graph $PIPELINE_ID s+2 --update-id update-cases
+trace $CLI experimental pipelines graph $PIPELINE_ID 1+x+1 --update-id update-cases --output json | gron.py | grep -E '^json.nodes\[[0-9]+\]\.(name|depth)'
+
+title "a cycle is marked, and its edges are listed once"
+trace $CLI experimental pipelines graph $PIPELINE_ID c1 --update-id update-cases
+trace $CLI experimental pipelines graph $PIPELINE_ID c1 --update-id update-cases --output json | gron.py | grep '^json.edges'
+trace $CLI experimental pipelines graph $PIPELINE_ID loop --update-id update-cases --list
+
+title "flows that name datasets missing from the graph"
+trace $CLI experimental pipelines graph $PIPELINE_ID --update-id update-truncated
+
+title "names that need backticks"
+trace $CLI experimental pipelines graph $PIPELINE_ID '`my-table`' --update-id update-cases
+trace $CLI experimental pipelines graph $PIPELINE_ID '+`a``b`' --update-id update-cases
+trace $CLI experimental pipelines graph $PIPELINE_ID '`+orders`' --update-id update-cases
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID +orders --update-id update-cases
+
+title "same-name dataset and sink retain distinct JSON targets"
+trace $CLI experimental pipelines graph $PIPELINE_ID collision_source+ --update-id update-cases --output json | gron.py | grep -E '^json\.(nodes\[[0-9]+\]\.(name|kind)|edges)'
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID main.s.shared --update-id update-cases
+
+title "an empty graph"
+trace $CLI experimental pipelines graph $PIPELINE_ID --update-id update-empty
+trace $CLI experimental pipelines graph $PIPELINE_ID --update-id update-empty --output json
+
+title "a dataset without upstream datasets, as a list"
+trace $CLI experimental pipelines graph $PIPELINE_ID +main.s.raw --update-id update-1 --list
+
+title "short names resolve against fully qualified names"
+trace $CLI experimental pipelines graph $PIPELINE_ID +sales.daily_revenue
+
+title "json output of a selection"
+trace $CLI experimental pipelines graph $PIPELINE_ID 2+orders_enriched+2 --output json
+
+title "errors"
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID daily_revenue
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID no_such_table
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID '@orders_clean'
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID '*'
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID 'orders_clean,customers'
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID 0+orders_clean
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID orders-clean
+trace musterr $CLI experimental pipelines graph $PIPELINE_ID "" --update-id update-1

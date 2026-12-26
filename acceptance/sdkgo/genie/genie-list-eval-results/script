@@ -1,0 +1,11 @@
+create_eval_run
+$CLI genie update-space "$SPACE" --serialized-space '{"version":1}' > LOG.updated
+rm -f "$OUT_REQUESTS"
+
+title "The run keeps the benchmark questions after the space changes"
+trace $CLI genie genie-list-eval-results "$SPACE" "$RUN" --page-size 1
+trace $CLI genie genie-list-eval-results "$SPACE" "$RUN" --page-token 1
+trace musterr $CLI genie genie-list-eval-results "$SPACE" missing
+
+title "Recorded requests"
+trace print_requests.py --get //genie

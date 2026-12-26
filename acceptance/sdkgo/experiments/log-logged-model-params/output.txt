@@ -1,10 +1,12 @@
 
->>> [CLI] experiments log-logged-model-params m-[HEX_ID] --json {"params":[{"key":"depth","value":"3"}]}
+>>> [CLI] experiments log-logged-model-params "m-[HEX_ID]" \
+    --json '{"params":[{"key":"depth","value":"3"}]}'
 
->>> musterr [CLI] experiments log-logged-model-params m-[HEX_ID] --json {"params":[{"key":"depth","value":"4"}]}
+>>> musterr [CLI] experiments log-logged-model-params "m-[HEX_ID]" \
+    --json '{"params":[{"key":"depth","value":"4"}]}'
 Error: Cannot change the value of parameter depth.
 
->>> [CLI] experiments get-logged-model m-[HEX_ID]
+>>> [CLI] experiments get-logged-model "m-[HEX_ID]" | logged_model_param_fields
 [
   {
     "key": "depth",

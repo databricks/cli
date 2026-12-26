@@ -1,7 +1,8 @@
 
 === Python sees thumbnail_path, and both apps get the image next to their definition
 
->>> uv run [UV_ARGS] -q [CLI] bundle validate -o json
+>>> uv run [UV_ARGS] -q [CLI] bundle validate -o json | \
+  jq -c '.resources.apps | to_entries[] | {key, description: .value.description, thumbnail_path: .value.thumbnail_path, thumbnail_length: (.value.thumbnail | length)}'
 {"key":"my_app_1","description":"updated by a mutator","thumbnail_path":"project/thumbnail.png","thumbnail_length":116}
 {"key":"my_app_2","description":"updated by a mutator","thumbnail_path":"project/thumbnail.png","thumbnail_length":116}
 
@@ -15,7 +16,7 @@ Created apps.my_app_2
 Files: 9 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --oneline --sort //thumbnail ^//workspace-files
+>>> print_requests.py --oneline --sort //thumbnail '^//workspace-files' | jq -c '{method, path, thumbnail_length: (.body.app_thumbnail.thumbnail | length)}'
 {"method":"PATCH","path":"/api/2.0/apps/my-app-1/thumbnail","thumbnail_length":116}
 {"method":"PATCH","path":"/api/2.0/apps/my-app-2/thumbnail","thumbnail_length":116}
 

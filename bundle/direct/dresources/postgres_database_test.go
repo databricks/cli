@@ -1,6 +1,7 @@
 package dresources
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -50,4 +51,43 @@ func TestPostgresDatabaseCreateRecoveryLooksAgainAfterAlreadyExists(t *testing.T
 	assert.Equal(t, name, id)
 	assert.Equal(t, 2, createCount)
 	assert.Equal(t, 2, getCount)
+}
+
+// A database whose config omits database_id gets its id from the backend, so DoCreate has no id to
+// report with Progress before the create operation returns it; with database_id, it reports it
+// before the wait.
+func TestPostgresDatabaseCreateProgressID(t *testing.T) {
+	const name = "projects/p/branches/b/databases/d"
+	for _, databaseID := range []string{"", "d"} {
+		t.Run("database_id="+databaseID, func(t *testing.T) {
+			body, err := json.Marshal(postgres.Database{Name: name, CreateTime: sdktime.New(time.Now())})
+			require.NoError(t, err)
+			operation := postgres.Operation{Name: name + "/operations/op", Done: true, Response: body}
+			server := testserver.New(t)
+			server.Handle("POST", "/api/2.0/postgres/projects/p/branches/b/databases", func(req testserver.Request) any {
+				return operation
+			})
+			// The SDK polls the operation even when the create response says it is done.
+			server.Handle("GET", "/api/2.0/postgres/projects/p/branches/b/databases/d/operations/op", func(req testserver.Request) any {
+				return operation
+			})
+			testserver.AddDefaultHandlers(server)
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+			require.NoError(t, err)
+			var progressIDs []string
+			ctx := WithProgress(t.Context(), func(id string, state any, step string) {
+				progressIDs = append(progressIDs, id)
+			})
+
+			id, _, err := (*ResourcePostgresDatabase)(nil).New(client).DoCreate(ctx, &PostgresDatabaseState{DatabaseId: databaseID, Parent: "projects/p/branches/b"})
+
+			require.NoError(t, err)
+			assert.Equal(t, name, id)
+			if databaseID == "" {
+				assert.Empty(t, progressIDs)
+			} else {
+				assert.Equal(t, []string{name}, progressIDs)
+			}
+		})
+	}
 }

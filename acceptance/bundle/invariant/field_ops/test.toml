@@ -1,0 +1,7 @@
+# Engine or backend bug, cloud only: after the update that renames title, the deploy succeeds and the
+# state has the new title, but the space keeps the old one, so every later plan updates it again.
+# The fake applies the rename.
+EnvMatrixExclude.bug_genie_space_title_not_updated_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=genie_space.yml.tmpl"]
+# The backend refuses a target_qps change (409 RESOURCE_CONFLICT) for about 5 minutes after the
+# last throughput change, here the create's.
+EnvMatrixExclude.vector_search_qps_cooldown_on_cloud = ["CONFIG_Cloud=true", "INPUT_CONFIG=vector_search_endpoint.yml.tmpl"]

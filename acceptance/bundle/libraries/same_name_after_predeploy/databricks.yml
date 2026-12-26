@@ -1,0 +1,45 @@
+bundle:
+  name: same_name_after_predeploy
+
+workspace:
+  artifact_path: /foo/bar/artifacts
+
+sync:
+  exclude:
+    - "**/*.tgz"
+
+# The build sees link/code.tgz and a/code.tgz as one file; the predeploy script then
+# points link at b, so the two tasks would get different files with one name.
+experimental:
+  scripts:
+    predeploy: "rm link && ln -s b link"
+
+resources:
+  jobs:
+    job:
+      name: job
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+      tasks:
+        - task_key: train_a
+          environment_key: default
+          ai_runtime_task:
+            experiment: my-experiment
+            code_source_path: a/code.tgz
+            deployments:
+              - command_path: command.sh
+                compute:
+                  accelerator_type: GPU_1xA10
+                  accelerator_count: 1
+        - task_key: train_link
+          environment_key: default
+          ai_runtime_task:
+            experiment: my-experiment
+            code_source_path: link/code.tgz
+            deployments:
+              - command_path: command.sh
+                compute:
+                  accelerator_type: GPU_1xA10
+                  accelerator_count: 1

@@ -1,9 +1,9 @@
 
->>> env -u DATABRICKS_SKILLS_DIR DATABRICKS_SKILLS_BASE_URL=http://127.0.0.1:1 [CLI] fs --help
+>>> env -u DATABRICKS_SKILLS_DIR DATABRICKS_SKILLS_BASE_URL=http://127.0.0.1:1 [CLI] fs --help | contains.py "!databricks skills read" > /dev/null
 
->>> env -u DATABRICKS_SKILLS_DIR DATABRICKS_SKILLS_BASE_URL=http://127.0.0.1:1 [CLI] --help
+>>> env -u DATABRICKS_SKILLS_DIR DATABRICKS_SKILLS_BASE_URL=http://127.0.0.1:1 [CLI] --help | tail -n 2
 
 Coding agents: run `databricks skills list` to find skills for the commands you use.
 
->>> env -u DATABRICKS_SKILLS_DIR DATABRICKS_SKILLS_BASE_URL=http://127.0.0.1:1 [CLI] air --help
+>>> env -u DATABRICKS_SKILLS_DIR DATABRICKS_SKILLS_BASE_URL=http://127.0.0.1:1 [CLI] air --help | tail -n 1
   Coding agent skill       databricks aitools install --skills-only --skills databricks-ai-runtime

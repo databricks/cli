@@ -30,7 +30,7 @@
   }
 ]
 
->>> [CLI] providers list --data-provider-global-metastore-id aws:us-west-2:[UUID]
+>>> [CLI] providers list --data-provider-global-metastore-id "aws:us-west-2:[UUID]"
 [
   {
     "authentication_type": "DATABRICKS",

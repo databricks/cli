@@ -1,3 +1,1 @@
-
->>> [CLI] provider-provider-analytics-dashboards get
 {}

@@ -207,3 +207,28 @@ func TestPostgresRoleCreateWithoutRoleIdDoesNotRepeatReplace(t *testing.T) {
 	assert.Equal(t, 1, s.createCount)
 	assert.Equal(t, 0, s.getCount)
 }
+
+// A role whose config omits role_id gets its id from the backend, so DoCreate has no id to report
+// with Progress before the create operation returns it; with role_id, it reports it before the wait.
+func TestPostgresRoleCreateProgressID(t *testing.T) {
+	for _, roleID := range []string{"", "owner"} {
+		t.Run("role_id="+roleID, func(t *testing.T) {
+			s := &roleCreateScript{t: t, creates: []any{testRole(time.Now())}}
+			var progressIDs []string
+			ctx := WithProgress(t.Context(), func(id string, state any, step string) {
+				progressIDs = append(progressIDs, id)
+			})
+			r := (&ResourcePostgresRole{}).New(s.client())
+
+			id, _, err := r.DoCreate(ctx, &PostgresRoleState{RoleId: roleID, Parent: testRoleParent})
+
+			require.NoError(t, err)
+			assert.Equal(t, testRoleName, id)
+			if roleID == "" {
+				assert.Empty(t, progressIDs)
+			} else {
+				assert.Equal(t, []string{testRoleName}, progressIDs)
+			}
+		})
+	}
+}

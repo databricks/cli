@@ -1,5 +1,6 @@
 
->>> [CLI] vector-search-indexes get-index main.default.docs --ensure-reranker-compatible
+>>> [CLI] vector-search-indexes get-index main.default.docs \
+    --ensure-reranker-compatible
 {
   "creator": "[USERNAME]",
   "direct_access_index_spec": {

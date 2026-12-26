@@ -178,14 +178,21 @@ func (r *ResourcePostgresEndpoint) DoCreate(ctx context.Context, config *Postgre
 // waitCreated waits for the create operation of an endpoint that a create request returned, then
 // for the endpoint's reconciliation.
 func (r *ResourcePostgresEndpoint) waitCreated(ctx context.Context, req postgres.CreateEndpointRequest, config *PostgresEndpointState, waiter postgres.CreateEndpointOperationInterface) (*PostgresEndpointRemote, error) {
+	// Recorded before the wait when the bundle chose the id, so a deploy that fails or is killed
+	// during it leaves the resource tracked; otherwise the backend assigns the id, and there is
+	// nothing to record until the operation returns it.
+	if req.EndpointId != "" {
+		Progress(ctx, req.Parent+"/endpoints/"+req.EndpointId, config, "waiting for its create operation")
+	}
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, acceptedCreateFailed(req.EndpointId, req.Parent+"/endpoints/"+req.EndpointId, config, err)
+		return nil, err
 	}
+	// The operation finished, so the endpoint exists even though it has not settled yet.
+	Progress(ctx, result.Name, config, "waiting for it to settle")
 	remote, err := r.waitForReconciliation(ctx, result.Name)
 	if err != nil {
-		// The operation finished, so the endpoint exists even though it has not settled yet.
-		return nil, createdPartially(result.Name, config, "waiting for it to settle", err)
+		return nil, err
 	}
 	return remote, nil
 }

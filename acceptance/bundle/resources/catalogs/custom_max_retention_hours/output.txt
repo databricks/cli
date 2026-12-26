@@ -23,7 +23,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Set the retention window out of band
 
->>> [CLI] api patch /api/2.1/unity-catalog/catalogs/test-catalog-[UNIQUE_NAME] --json {"custom_max_retention_hours":240}
+>>> MSYS_NO_PATHCONV=1 [CLI] api patch "/api/2.1/unity-catalog/catalogs/test-catalog-[UNIQUE_NAME]" --json '{"custom_max_retention_hours":240}' | jq '{name, custom_max_retention_hours}'
 {
   "name": "test-catalog-[UNIQUE_NAME]",
   "custom_max_retention_hours": 240
@@ -31,7 +31,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === The config does not manage the retention window, so the plan leaves it alone
 
->>> [CLI] bundle plan --output json
+>>> [CLI] bundle plan --output json | plan_filter.py resources.catalogs.catalog1 | normalize_uc_payload.py
 {
   "action": "skip",
   "changes": {
@@ -67,7 +67,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] catalogs get test-catalog-[UNIQUE_NAME]
+>>> [CLI] catalogs get "test-catalog-[UNIQUE_NAME]" | jq '{name, comment, custom_max_retention_hours}'
 {
   "name": "test-catalog-[UNIQUE_NAME]",
   "comment": "COMMENT2",
@@ -79,9 +79,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === UC rejects a retention window below the metastore's minimum
 
->>> update_file.py databricks.yml #RETENTION# 
+>>> update_file.py databricks.yml '#RETENTION#' ''
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Error: cannot update resources.catalogs.catalog1: updating id=test-catalog-[UNIQUE_NAME]: The recovery period must be 0 or between 7 and 30 days. (400 INVALID_PARAMETER_VALUE)
 
@@ -105,7 +105,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 === Declaring custom_max_retention_hours sets it
 
->>> update_file.py databricks.yml custom_max_retention_hours: 48 custom_max_retention_hours: 336
+>>> update_file.py databricks.yml 'custom_max_retention_hours: 48' 'custom_max_retention_hours: 336'
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
@@ -123,7 +123,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] catalogs get test-catalog-[UNIQUE_NAME]
+>>> [CLI] catalogs get "test-catalog-[UNIQUE_NAME]" | jq '{name, comment, custom_max_retention_hours}'
 {
   "name": "test-catalog-[UNIQUE_NAME]",
   "comment": "COMMENT2",
@@ -132,7 +132,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Removing custom_max_retention_hours from the config leaves the remote value alone
 
->>> update_file.py databricks.yml custom_max_retention_hours: 336 # custom_max_retention_hours removed
+>>> update_file.py databricks.yml 'custom_max_retention_hours: 336' '# custom_max_retention_hours removed'
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
@@ -149,7 +149,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] catalogs get test-catalog-[UNIQUE_NAME]
+>>> [CLI] catalogs get "test-catalog-[UNIQUE_NAME]" | jq '{name, comment, custom_max_retention_hours}'
 {
   "name": "test-catalog-[UNIQUE_NAME]",
   "comment": "COMMENT2",
@@ -161,7 +161,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === An explicit 0 in the config is sent
 
->>> update_file.py databricks.yml # custom_max_retention_hours removed custom_max_retention_hours: 0
+>>> update_file.py databricks.yml '# custom_max_retention_hours removed' 'custom_max_retention_hours: 0'
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
@@ -179,7 +179,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] catalogs get test-catalog-[UNIQUE_NAME]
+>>> [CLI] catalogs get "test-catalog-[UNIQUE_NAME]" | jq '{name, comment, custom_max_retention_hours}'
 {
   "name": "test-catalog-[UNIQUE_NAME]",
   "comment": "COMMENT2",
@@ -191,7 +191,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === A retention window of 0 that the config does not set gets a warning
 
->>> update_file.py databricks.yml custom_max_retention_hours: 0 # custom_max_retention_hours removed
+>>> update_file.py databricks.yml 'custom_max_retention_hours: 0' '# custom_max_retention_hours removed'
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...

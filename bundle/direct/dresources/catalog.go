@@ -74,7 +74,7 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 	}
 	response, err = r.setIsolationMode(ctx, response.Name, config)
 	if err != nil {
-		return "", nil, knownOutcome(err)
+		return "", nil, err
 	}
 	return response.Name, response, nil
 }
@@ -99,8 +99,12 @@ func (r *ResourceCatalog) UseFound(ctx context.Context, id string, config *Catal
 }
 
 // setIsolationMode sets isolation_mode on a new catalog: UC only accepts it on update, so a
-// configured value takes a second call.
+// configured value takes a second call. The catalog is recorded without it first, so a failed or
+// killed call leaves only it to set.
 func (r *ResourceCatalog) setIsolationMode(ctx context.Context, name string, config *CatalogState) (*catalog.CatalogInfo, error) {
+	partial := *config
+	partial.IsolationMode = ""
+	Progress(ctx, name, &partial, "setting isolation_mode")
 	response, err := r.client.Catalogs.Update(ctx, catalog.UpdateCatalog{
 		Comment:                      "",
 		CustomMaxRetentionHours:      0,
@@ -115,10 +119,7 @@ func (r *ResourceCatalog) setIsolationMode(ctx context.Context, name string, con
 		ForceSendFields:              nil,
 	})
 	if err != nil {
-		// Recorded without isolation_mode, so the next deploy only sets it.
-		partial := *config
-		partial.IsolationMode = ""
-		return nil, createdPartially(name, &partial, "setting isolation_mode", err)
+		return nil, err
 	}
 	return response, nil
 }

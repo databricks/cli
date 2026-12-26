@@ -18,7 +18,7 @@ trace $CLI bundle deployment unbind 1job_
 trace $CLI bundle destroy --auto-approve
 
 title "Deploy plans the permissions, so it stops at the check"
-musterr trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 
 title "Rename the keys and bind the unbound job to its new key, so deploy keeps it"
 for key in 0job 1job; do

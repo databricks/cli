@@ -1,5 +1,6 @@
 
->>> [CLI] ai-gateway delete-mcp-service-user-mapped-credential mcp-services/main.default.support
+>>> [CLI] ai-gateway delete-mcp-service-user-mapped-credential \
+    mcp-services/main.default.support
 {}
 
 === Recorded requests
@@ -12,5 +13,6 @@
 
 === The credential is gone
 
->>> musterr [CLI] ai-gateway get-mcp-service-user-mapped-credential mcp-services/main.default.support
+>>> musterr [CLI] ai-gateway get-mcp-service-user-mapped-credential \
+    mcp-services/main.default.support
 Error: Resource catalog.McpServiceUserMappedCredential not found: main.default.support

@@ -1,0 +1,7 @@
+bundle:
+  name: missing-profile
+
+# A profile that the config file does not define: resolving the bundle's
+# auth configuration fails before the command reaches the workspace.
+workspace:
+  profile: missing

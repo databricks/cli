@@ -1,0 +1,101 @@
+
+>>> [CLI] database list-database-instances
+[
+  {
+    "capacity": "CU_2",
+    "creation_time": "[TIMESTAMP]",
+    "creator": "[USERNAME]",
+    "effective_capacity": "CU_2",
+    "effective_enable_pg_native_login": false,
+    "effective_enable_readable_secondaries": false,
+    "effective_node_count": 1,
+    "effective_retention_window_in_days": 7,
+    "effective_stopped": false,
+    "name": "inventory",
+    "pg_version": "PG_VERSION_16",
+    "state": "AVAILABLE",
+    "uid": "[UUID][0]"
+  },
+  {
+    "capacity": "CU_1",
+    "creation_time": "[TIMESTAMP]",
+    "creator": "[USERNAME]",
+    "effective_capacity": "CU_1",
+    "effective_enable_pg_native_login": false,
+    "effective_enable_readable_secondaries": false,
+    "effective_node_count": 1,
+    "effective_retention_window_in_days": 7,
+    "effective_stopped": false,
+    "name": "orders",
+    "pg_version": "PG_VERSION_16",
+    "state": "AVAILABLE",
+    "uid": "[UUID][1]"
+  }
+]
+
+>>> [CLI] database list-database-instances --page-size 1 -o json
+[
+  {
+    "capacity": "CU_2",
+    "creation_time": "[TIMESTAMP]",
+    "creator": "[USERNAME]",
+    "effective_capacity": "CU_2",
+    "effective_enable_pg_native_login": false,
+    "effective_enable_readable_secondaries": false,
+    "effective_node_count": 1,
+    "effective_retention_window_in_days": 7,
+    "effective_stopped": false,
+    "name": "inventory",
+    "pg_version": "PG_VERSION_16",
+    "state": "AVAILABLE",
+    "uid": "[UUID][0]"
+  },
+  {
+    "capacity": "CU_1",
+    "creation_time": "[TIMESTAMP]",
+    "creator": "[USERNAME]",
+    "effective_capacity": "CU_1",
+    "effective_enable_pg_native_login": false,
+    "effective_enable_readable_secondaries": false,
+    "effective_node_count": 1,
+    "effective_retention_window_in_days": 7,
+    "effective_stopped": false,
+    "name": "orders",
+    "pg_version": "PG_VERSION_16",
+    "state": "AVAILABLE",
+    "uid": "[UUID][1]"
+  }
+]
+
+>>> musterr [CLI] database list-database-instances --page-token bad
+Error: Invalid page_token
+
+=== Recorded requests
+
+>>> print_requests.py --get //database
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/database/instances",
+  "q": {
+    "page_token": "bad"
+  }
+}

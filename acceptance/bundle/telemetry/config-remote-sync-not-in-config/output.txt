@@ -7,7 +7,7 @@ Created jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[FOO_ID],jobs:[BAR_ID] -o json
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[FOO_ID],jobs:[BAR_ID]" -o json
 {
   "status": "partial",
   "files": [
@@ -33,12 +33,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   ]
 }
 
->>> [CLI] bundle config-remote-sync --select-ids jobs:[FOO_ID]
+>>> [CLI] bundle config-remote-sync --select-ids "jobs:[FOO_ID]"
 Sync is incomplete: some remote changes were skipped.
 Left resources.jobs.foo unchanged: it was renamed or removed in the configuration since the last deploy.
 No changes could be synced.
 
->>> cat [OUTPUT_DIR]/out.requests.txt
+>>> cat "[OUTPUT_DIR]/out.requests.txt" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | {error_message, error_category}'
 {
   "error_message": null,
   "error_category": "RESOURCE_NOT_IN_CONFIG"

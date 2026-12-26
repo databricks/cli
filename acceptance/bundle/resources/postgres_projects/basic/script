@@ -11,7 +11,7 @@ trace $CLI bundle validate
 trace $CLI bundle summary
 
 export BROWSER=echo_browser.py
-musterr trace $CLI bundle open my_project
+trace musterr $CLI bundle open my_project
 
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy

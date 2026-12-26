@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Warning: unknown field: jar_file
   at resources.cluster_policies.mypolicy.libraries[0]
   in databricks.yml:33:11

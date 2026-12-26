@@ -25,8 +25,13 @@ import (
 	// Each config with hooks registers them in its file's init.
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/configs"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/continue_293"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/crashed_create"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/crashed_update"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/delete_idempotent"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/destroy_idempotent"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/field_ops"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_create"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_update"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/migrate"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/no_drift"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/validate_bitmap"
@@ -154,6 +159,15 @@ func TestInvariant(t *testing.T) {
 		t.Skip("TestAccept runs the regression report, for both tests")
 	}
 
+	require.NoError(t, internal.ParseFaultFlags())
+	if internal.FaultMode() {
+		require.Empty(t, os.Getenv("CLOUD_ENV"), "fault mode only works against the local testserver")
+		if InvariantCoverage != "" {
+			require.Fail(t, "-invariantcoverage can't be combined with fault mode (-faultcount, -faultcountchanged or -fault): a coverage plan would take the fault meant for the command under test")
+		}
+		t.Logf("Fault mode: %s", internal.FaultModeSummary())
+	}
+
 	// Select as TestAccept does: under changed-test selection only the changed dirs (and of a dir
 	// that changed in some variants, those); under a subset, a random fraction plus the changed.
 	invariantDirs := discoverInvariantDirs(t)
@@ -163,13 +177,15 @@ func TestInvariant(t *testing.T) {
 	selectChanged := changedLimit > 0
 	var changed map[string][]string
 	var named selection.Named
-	if selectChanged || subset.enabled {
-		suiteDirs := dirSet(invariantDirs)
+	suiteDirs := dirSet(invariantDirs)
+	// Fault mode alone selects no variants, it only gives the changed ones more fault runs.
+	if selectChanged || subset.enabled || internal.SelectsChangedTests() {
 		result, err := selection.FromGit(".", suiteDirs, internal.RegisteredFixtures(), math.MaxInt)
 		require.NoError(t, err)
 		changed = result.Tests()
 		subset.changed = changed
-
+	}
+	if selectChanged || subset.enabled {
 		// As in TestAccept, the suites the last commit message names run too.
 		namedCloud := ""
 		if cloudEnv := os.Getenv("CLOUD_ENV"); cloudEnv != "" {
@@ -213,9 +229,19 @@ func TestInvariant(t *testing.T) {
 
 	var inMemServer *testserver.Server
 	if cliPath == "" {
-		// The default GOGC spends a third of the run in GC; 400 keeps peak RSS near 1.2 GB.
-		prevGC := debug.SetGCPercent(400)
-		t.Cleanup(func() { debug.SetGCPercent(prevGC) })
+		// GC only as the heap nears the memory limit: GOGC=400 still spent 6% of the CPU in GC, for a
+		// 0.85 GB peak. The live heap stays near 0.2 GB, so the limit is reached by garbage, not by
+		// what the run keeps. A finite limit already in effect (GOMEMLIMIT) is kept; without one,
+		// such as GOMEMLIMIT=off, nothing would trigger a collection.
+		prevGC := debug.SetGCPercent(-1)
+		prevLimit := debug.SetMemoryLimit(-1)
+		if prevLimit == math.MaxInt64 {
+			debug.SetMemoryLimit(2 << 30)
+		}
+		t.Cleanup(func() {
+			debug.SetGCPercent(prevGC)
+			debug.SetMemoryLimit(prevLimit)
+		})
 		if !isCloud {
 			inMemServer = internal.NewDefaultInMemoryServer(t, rootCfg.Server, LogRequests)
 		}
@@ -223,6 +249,14 @@ func TestInvariant(t *testing.T) {
 
 	runner := newInvariantRunner(t, cwd, buildDir, cloudEnv, dataFiles, rootCfg, inMemServer)
 	runner.cliPath = cliPath
+	if InvariantCoverage != "" {
+		runner.coverage = invariant.NewCoverage()
+		t.Cleanup(func() {
+			require.NoError(t, runner.coverage.Write(InvariantCoverage))
+			require.NoError(t, invariant.WriteMarkers(InvariantCoverage, filepath.Join(invariantRootDir, "configs")))
+			t.Logf("field-op coverage written to %s", InvariantCoverage)
+		})
+	}
 	runner.wheelPath = wheelPath
 	if isCloud {
 		runner.bundleNamePrefix = newBundleNamePrefix()
@@ -246,8 +280,8 @@ func TestInvariant(t *testing.T) {
 	}
 
 	// Flatten all variants into one priority-ordered worker pool so heavy variants
-	// (1000-task seed, continue_293/pydabs, remaining 1000-task) always run at the
-	// start in deterministic order regardless of Go's runqueue layout.
+	// (pydabs seed, continue_293) always run at the start in deterministic order
+	// regardless of Go's runqueue layout.
 	type queuedVariant struct {
 		suiteName string
 		dir       string
@@ -256,10 +290,13 @@ func TestInvariant(t *testing.T) {
 		testEnv   []string
 		name      string
 		weight    int
+		// faultCount is the number of fault runs, see internal.FaultCount.
+		faultCount int
 	}
 
 	var queue []queuedVariant
-	seenSeed1000, seenSeed10, seenSeed293 := false, false, false
+	changedFaults := changedFaultLimit{limit: subsetChangedLimit}
+	seenSeed10, seenSeed293 := false, false
 	for _, dir := range invariantDirs {
 		_, dirChanged := changed[dir]
 		if selectChanged && !dirChanged && !named.Has(dir) {
@@ -278,11 +315,12 @@ func TestInvariant(t *testing.T) {
 		if len(expanded) == 1 && len(expanded[0]) == 0 {
 			testEnv := buildTestEnv(cfg.Env, nil)
 			queue = append(queue, queuedVariant{
-				suiteName: suiteName,
-				dir:       dir,
-				cfg:       cfg,
-				testEnv:   testEnv,
-				name:      suiteName,
+				suiteName:  suiteName,
+				dir:        dir,
+				cfg:        cfg,
+				testEnv:    testEnv,
+				name:       suiteName,
+				faultCount: changedFaults.count(isChangedVariant(changed, dir, nil) && canFault(cfg, testEnv, envFilters)),
 			})
 			continue
 		}
@@ -295,11 +333,9 @@ func TestInvariant(t *testing.T) {
 			if subset.skipReason(dir, envset) != "" {
 				continue
 			}
+			faultCount := changedFaults.count(isChangedVariant(changed, dir, envset) && canFault(cfg, testEnv, envFilters))
 			w := invariantVariantWeight(suiteName, envset)
 			switch {
-			case !seenSeed1000 && suiteName == "no_drift" && w == 3:
-				seenSeed1000 = true
-				w = 5
 			case !seenSeed10 && suiteName == "no_drift" && w == 2:
 				seenSeed10 = true
 				w = 5
@@ -310,15 +346,19 @@ func TestInvariant(t *testing.T) {
 				w = 4
 			}
 			queue = append(queue, queuedVariant{
-				suiteName: suiteName,
-				dir:       dir,
-				cfg:       cfg,
-				envset:    envset,
-				testEnv:   testEnv,
-				name:      suiteName + "/" + strings.Join(envset, "/"),
-				weight:    w,
+				suiteName:  suiteName,
+				dir:        dir,
+				cfg:        cfg,
+				envset:     envset,
+				testEnv:    testEnv,
+				name:       suiteName + "/" + strings.Join(envset, "/"),
+				weight:     w,
+				faultCount: faultCount,
 			})
 		}
+	}
+	if internal.SelectsChangedTests() {
+		t.Logf("Fault mode: %d changed variants get -faultcountchanged, %d more over the limit of %d don't", changedFaults.given, changedFaults.over, changedFaults.limit)
 	}
 
 	slices.SortStableFunc(queue, func(a, b queuedVariant) int {
@@ -332,6 +372,13 @@ func TestInvariant(t *testing.T) {
 				workers = n
 			}
 		}
+	}
+	if slices.ContainsFunc(queue, func(v queuedVariant) bool { return getsFaultRuns(v.cfg, v.faultCount) }) && !flagSet("test.parallel") {
+		// A fault run spends most of its time asleep in the SDK's retry backoff (a second or more),
+		// not on the CPU. Only when some variant gets fault runs: -faultcountchanged alone gives the
+		// unchanged ones none, and continue_293, the interrupted suites and the crashed suites opt out. An
+		// explicit -parallel is taken as is, e.g. -parallel 1 to run serially.
+		workers *= 4
 	}
 	workers = min(workers, max(len(queue), 1))
 
@@ -349,12 +396,65 @@ func TestInvariant(t *testing.T) {
 					if len(envFilters) > 0 {
 						checkEnvFilters(t, item.testEnv, envFilters)
 					}
-					runner.runVariant(t, item.suiteName, item.dir, item.cfg, item.envset, item.testEnv)
+					runner.runVariant(t, item.suiteName, item.dir, item.cfg, item.envset, item.testEnv, item.faultCount)
 				})
 			}
 		})
 	}
 	wg.Wait()
+
+	// A rule that excluded no subtest names a failure that is gone. Only a run of every variant
+	// and subtest, here and with this checkout's CLI, can tell. A failed variant may have stopped
+	// before it reached the subtest a rule names.
+	if !t.Failed() && !selectChanged && !subset.enabled && len(envFilters) == 0 && !isCloud && cliPath == "" && runsEverySubtest(flagValue("test.run"), flagValue("test.skip")) {
+		for _, rule := range runner.subtestRules.stale() {
+			t.Errorf("%s excluded no subtest: the failure it names is gone, so delete the rule", rule)
+		}
+	}
+}
+
+func flagValue(name string) string {
+	if f := flag.Lookup(name); f != nil {
+		return f.Value.String()
+	}
+	return ""
+}
+
+// canFault reports whether a changed variant can get fault runs, so that only those count toward
+// changedFaultLimit: not one whose config leaves it out of fault mode, or that ENVFILTER skips.
+func canFault(cfg internal.TestConfig, testEnv, envFilters []string) bool {
+	return internal.ConfigAllowsFaults(cfg) == nil && selection.MatchesFilters(testEnv, envFilters)
+}
+
+// getsFaultRuns reports whether a variant with config cfg and faultCount gets fault runs: with
+// -fault every variant does, as DrawFaults returns that fault whatever the config.
+func getsFaultRuns(cfg internal.TestConfig, faultCount int) bool {
+	return internal.FaultFlag != "" || (faultCount != 0 && internal.ConfigAllowsFaults(cfg) == nil)
+}
+
+// flagSet reports whether the flag named name was set on the command line.
+func flagSet(name string) bool {
+	set := false
+	flag.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
+}
+
+// changedFaultLimit gives the first limit changed variants the fault count of a changed test
+// (-faultcountchanged), as TestAccept does for its tests: a change to the harness changes every
+// variant. The others get the count of an unchanged one.
+type changedFaultLimit struct {
+	limit, given, over int
+}
+
+func (l *changedFaultLimit) count(changed bool) int {
+	if changed && internal.SelectsChangedTests() {
+		if l.given < l.limit {
+			l.given++
+			return internal.FaultCount(true)
+		}
+		l.over++
+	}
+	return internal.FaultCount(false)
 }
 
 // invariantCLIPath returns the CLI binary the suites run, as -clipath or -useversion select it
@@ -383,8 +483,6 @@ func invariantVariantWeight(suiteName string, envset []string) int {
 	for _, kv := range envset {
 		if strings.HasPrefix(kv, "INPUT_CONFIG=") {
 			switch {
-			case strings.Contains(kv, "1000_tasks"):
-				return 3
 			case strings.Contains(kv, "job_run.yml"):
 				return 4
 			case strings.Contains(kv, "pydabs"):
@@ -396,4 +494,49 @@ func invariantVariantWeight(suiteName string, envset []string) int {
 		return 4
 	}
 	return 0
+}
+
+func TestChangedFaultLimit(t *testing.T) {
+	old := []string{internal.FaultCountFlag, internal.FaultCountChangedFlag, internal.FaultSeedFlag, internal.FaultFlag}
+	t.Cleanup(func() {
+		internal.FaultCountFlag, internal.FaultCountChangedFlag, internal.FaultSeedFlag, internal.FaultFlag = old[0], old[1], old[2], old[3]
+		_ = internal.ParseFaultFlags()
+	})
+	internal.FaultCountFlag, internal.FaultCountChangedFlag, internal.FaultSeedFlag, internal.FaultFlag = "1", "10", "seed", ""
+	require.NoError(t, internal.ParseFaultFlags())
+
+	l := changedFaultLimit{limit: 2}
+	var counts []int
+	for _, changed := range []bool{true, false, true, true} {
+		counts = append(counts, l.count(changed))
+	}
+	assert.Equal(t, []int{10, 1, 10, 1}, counts)
+	assert.Equal(t, 2, l.given)
+	assert.Equal(t, 1, l.over)
+}
+
+func TestGetsFaultRuns(t *testing.T) {
+	old := internal.FaultFlag
+	t.Cleanup(func() { internal.FaultFlag = old })
+	off := false
+
+	internal.FaultFlag = ""
+	assert.True(t, getsFaultRuns(internal.TestConfig{}, 1))
+	assert.False(t, getsFaultRuns(internal.TestConfig{}, 0))
+	assert.False(t, getsFaultRuns(internal.TestConfig{FaultInjection: &off}, 1))
+
+	// -fault gives every variant its fault run, whatever the count and config.
+	internal.FaultFlag = "POST /api/2.2/jobs/create #1 500"
+	assert.True(t, getsFaultRuns(internal.TestConfig{}, 0))
+	assert.True(t, getsFaultRuns(internal.TestConfig{FaultInjection: &off}, 0))
+}
+
+func TestCanFault(t *testing.T) {
+	off := false
+	env := []string{"DMS=", "INPUT_CONFIG=job.yml.tmpl"}
+	assert.True(t, canFault(internal.TestConfig{}, env, nil))
+	assert.False(t, canFault(internal.TestConfig{FaultInjection: &off}, env, nil))
+	assert.False(t, canFault(internal.TestConfig{SuppressLines: map[string]string{"warn_retry": ""}}, env, nil))
+	assert.True(t, canFault(internal.TestConfig{}, env, []string{"DMS="}))
+	assert.False(t, canFault(internal.TestConfig{}, env, []string{"DMS=true"}))
 }

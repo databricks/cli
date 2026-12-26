@@ -1,9 +1,9 @@
 
->>> [CLI] shares update sales --json {"updates":[
+>>> [CLI] shares update sales --json "{"updates":[
   {"action":"ADD","data_object":{"name":"main.sales.orders","shared_as":"sales.daily"}},
   {"action":"ADD","data_object":{"name":"main.sales.customers",
     "data_object_type":"TABLE"}}
-]}
+]}"
 {
   "comment": "Monthly sales",
   "created_at": [UNIX_TIME_MILLIS][0],
@@ -61,9 +61,9 @@
   "updated_by": "[USERNAME]"
 }
 
->>> [CLI] shares update retail --json {
+>>> [CLI] shares update retail --json '{
   "updates":[{"action":"REMOVE","data_object":{"name":"main.sales.orders"}}]
-}
+}'
 {
   "comment": "Monthly sales",
   "created_at": [UNIX_TIME_MILLIS][0],
@@ -84,7 +84,7 @@
   "updated_by": "[USERNAME]"
 }
 
->>> musterr [CLI] shares update sales --comment Old name
+>>> musterr [CLI] shares update sales --comment "Old name"
 Error: Share 'sales' does not exist.
 
 === Recorded requests

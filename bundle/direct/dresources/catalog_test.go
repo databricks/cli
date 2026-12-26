@@ -110,9 +110,11 @@ func TestCatalogCreateRecoverySetsIsolationMode(t *testing.T) {
 // A catalog found after a create request that timed out, whose isolation_mode update then fails, is
 // reported with its partial state, so the deploy records it without isolation_mode and the next
 // one only sets it.
-func TestCatalogCreateRecoveryReportsPartialStateWhenIsolationModeFails(t *testing.T) {
+func TestCatalogCreateRecoveryReportsProgressBeforeSettingIsolationMode(t *testing.T) {
 	server := testserver.New(t)
+	creates := 0
 	server.Handle("POST", "/api/2.1/unity-catalog/catalogs", func(req testserver.Request) any {
+		creates++
 		return featureTimeout
 	})
 	server.Handle("GET", "/api/2.1/unity-catalog/catalogs/{name}", func(req testserver.Request) any {
@@ -127,16 +129,63 @@ func TestCatalogCreateRecoveryReportsPartialStateWhenIsolationModeFails(t *testi
 	adapter, err := NewAdapter(SupportedResources["catalogs"], "catalogs", client)
 	require.NoError(t, err)
 
+	type report struct {
+		id    string
+		state any
+		step  string
+	}
+	var reports []report
 	ctx := WithCurrentUser(env.Set(t.Context(), retry.IntervalMsVariable, "1"), testserver.TestUser.UserName)
+	ctx = WithProgress(ctx, func(id string, state any, step string) {
+		reports = append(reports, report{id, state, step})
+	})
 	_, _, err = adapter.Create(ctx, &CatalogState{
 		Name:          "c",
 		IsolationMode: catalog.CatalogIsolationModeIsolated,
 	})
 
-	require.ErrorContains(t, err, "setting isolation_mode failed")
-	partial, err := adapter.AsPartialState(err)
+	// The found catalog is recorded without isolation_mode, so the next deploy only sets it.
+	require.ErrorContains(t, err, "no access")
+	assert.Equal(t, []report{{"c", &CatalogState{Name: "c"}, "setting isolation_mode"}}, reports)
+	assert.Equal(t, 1, creates, "a create that reported progress is not repeated")
+}
+
+// A step that times out after DoCreate reported progress does not start recovery: the catalog
+// exists and is recorded, and the next deploy's update sets isolation_mode.
+func TestCatalogCreateDoesNotRecoverAfterProgress(t *testing.T) {
+	server := testserver.New(t)
+	creates, gets, updates := 0, 0, 0
+	server.Handle("POST", "/api/2.1/unity-catalog/catalogs", func(req testserver.Request) any {
+		creates++
+		return catalog.CatalogInfo{Name: "c", CreatedAt: time.Now().UnixMilli(), CreatedBy: testserver.TestUser.UserName}
+	})
+	server.Handle("GET", "/api/2.1/unity-catalog/catalogs/{name}", func(req testserver.Request) any {
+		gets++
+		return catalog.CatalogInfo{Name: "c", CreatedAt: time.Now().UnixMilli(), CreatedBy: testserver.TestUser.UserName}
+	})
+	server.Handle("PATCH", "/api/2.1/unity-catalog/catalogs/{name}", func(req testserver.Request) any {
+		updates++
+		return featureTimeout
+	})
+	testserver.AddDefaultHandlers(server)
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 	require.NoError(t, err)
-	require.NotNil(t, partial)
-	assert.Equal(t, "c", partial.ID)
-	assert.Equal(t, &CatalogState{Name: "c"}, partial.State)
+	adapter, err := NewAdapter(SupportedResources["catalogs"], "catalogs", client)
+	require.NoError(t, err)
+
+	var steps []string
+	ctx := WithCurrentUser(env.Set(t.Context(), retry.IntervalMsVariable, "1"), testserver.TestUser.UserName)
+	ctx = WithProgress(ctx, func(id string, state any, step string) {
+		steps = append(steps, step)
+	})
+	_, _, err = adapter.Create(ctx, &CatalogState{
+		Name:          "c",
+		IsolationMode: catalog.CatalogIsolationModeIsolated,
+	})
+
+	requireStatus(t, err, 504)
+	assert.Equal(t, []string{"setting isolation_mode"}, steps)
+	assert.Equal(t, 1, creates)
+	assert.Equal(t, 0, gets, "no recovery lookup")
+	assert.Equal(t, 1, updates)
 }

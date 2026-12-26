@@ -6,4 +6,6 @@ Created jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] jobs create --json {"name": "My Job"}
+>>> [CLI] jobs create --json '{"name": "My Job"}' | jq -r '.job_id'
+
+>>> musterr [CLI] bundle deployment bind foo [NEW_JOB_ID] &> out.bind.txt

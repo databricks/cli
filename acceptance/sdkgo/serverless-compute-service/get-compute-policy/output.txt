@@ -1,0 +1,27 @@
+
+>>> [CLI] serverless-compute-service get-compute-policy "[UUID]"
+{
+  "allowed_compute_products": {
+    "automated": {}
+  },
+  "can_manage": true,
+  "can_use": true,
+  "compute_policy_id": "[UUID]",
+  "create_time": "[TIMESTAMP]",
+  "display_name": "Jobs"
+}
+
+>>> musterr [CLI] serverless-compute-service get-compute-policy "[MISSING_ID]"
+Error: Compute policy [MISSING_ID] does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //policies/compute
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/compute/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/compute/[MISSING_ID]"
+}

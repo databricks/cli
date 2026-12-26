@@ -96,7 +96,7 @@ func (r *ResourceZeroOpsAgent) DoCreate(ctx context.Context, config *resources.Z
 	}
 	remote, err := r.UseFound(ctx, "", config, responseToZeroOpsAgentConfig(resp))
 	if err != nil {
-		return "", nil, knownOutcome(err)
+		return "", nil, err
 	}
 	return remote.ZeroOpsAgentId, remote, nil
 }
@@ -127,12 +127,13 @@ func (r *ResourceZeroOpsAgent) UseFound(ctx context.Context, _ string, config, r
 	if len(config.Notifications) == 0 {
 		return remote, nil
 	}
+	partial := *config
+	partial.Notifications = nil
+	Progress(ctx, remote.ZeroOpsAgentId, &partial, "configuring notifications")
 	var err error
 	remote.Notifications, err = r.setNotificationsWithRetry(ctx, remote.Name, config.Notifications)
 	if err != nil {
-		partial := *config
-		partial.Notifications = nil
-		return nil, createdPartially(remote.ZeroOpsAgentId, &partial, "configuring notifications", err)
+		return nil, err
 	}
 	return remote, nil
 }
@@ -170,11 +171,12 @@ func (r *ResourceZeroOpsAgent) DoUpdate(ctx context.Context, id string, config *
 		remote.ZeroOpsAgent = *agent
 	}
 	if agentChanged && notificationsChanged {
+		partial := *config
+		partial.Notifications = previous.Notifications
+		Progress(ctx, id, &partial, "configuring notifications")
 		subscriptions, err := r.setNotificationsWithRetry(ctx, remote.Name, config.Notifications)
 		if err != nil {
-			partial := *config
-			partial.Notifications = previous.Notifications
-			return nil, updatedPartially(&partial, "configuring notifications", err)
+			return nil, err
 		}
 		remote.Notifications = subscriptions
 	} else if notificationsChanged {

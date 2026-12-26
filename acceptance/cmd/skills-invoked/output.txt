@@ -1,67 +1,67 @@
 
 === Env var adds the skills to the user agent on a workspace GET
 
->>> [CLI] current-user me
+>>> DATABRICKS_SKILLS_INVOKED=databricks-core,databricks-jobs [CLI] current-user me > /dev/null
 
->>> print_requests.py --get //scim/v2/Me
+>>> print_requests.py --get //scim/v2/Me > LOG.me
 
 === Env var adds the skills on databricks api
 
->>> [CLI] api get /api/2.1/clusters/list
+>>> DATABRICKS_SKILLS_INVOKED=databricks-core MSYS_NO_PATHCONV=1 [CLI] api get /api/2.1/clusters/list > /dev/null
 
->>> print_requests.py --get //clusters/list
+>>> print_requests.py --get //clusters/list > LOG.api
 
 === Env var adds the skills from bundle commands
 
->>> [CLI] bundle validate
+>>> DATABRICKS_SKILLS_INVOKED=databricks-dabs [CLI] bundle validate > /dev/null
 
->>> print_requests.py --get //scim/v2/Me
+>>> print_requests.py --get //scim/v2/Me > LOG.bundle
 
 === Invalid entries are dropped and the rest is normalized
 
->>> [CLI] current-user me
+>>> DATABRICKS_SKILLS_INVOKED=' Databricks-Core , bad name!,,databricks-core,databricks:databricks-jobs ' [CLI] current-user me > /dev/null
 
->>> print_requests.py --get //scim/v2/Me
+>>> print_requests.py --get //scim/v2/Me > LOG.normalized
 
 === Skills that are not Databricks skills are dropped, even with the databricks- prefix
 
->>> [CLI] current-user me
+>>> DATABRICKS_SKILLS_INVOKED=my-team-skill,databricks-core,databricks-my-team-tool,acme-databricks [CLI] current-user me > /dev/null
 
->>> print_requests.py --get //scim/v2/Me
+>>> print_requests.py --get //scim/v2/Me > LOG.unknown
 
 === No skills when unset
 
->>> [CLI] current-user me
+>>> [CLI] current-user me > /dev/null
 
->>> print_requests.py --get //scim/v2/Me
+>>> print_requests.py --get //scim/v2/Me > LOG.unset
 
 === No skills when telemetry is disabled
 
->>> [CLI] current-user me
+>>> DATABRICKS_SKILLS_INVOKED=databricks-core DATABRICKS_CLI_DISABLE_TELEMETRY=1 [CLI] current-user me > /dev/null
 
->>> print_requests.py --get //scim/v2/Me
+>>> print_requests.py --get //scim/v2/Me > LOG.disabled
 
 === Hidden flag adds the skills, so commands still start with databricks
 
->>> [CLI] current-user me --skills-invoked databricks-core,databricks-jobs
+>>> [CLI] current-user me --skills-invoked databricks-core,databricks-jobs > /dev/null
 
->>> print_requests.py --get //scim/v2/Me
+>>> print_requests.py --get //scim/v2/Me > LOG.flag
 
 === Flag wins over env var
 
->>> [CLI] current-user me --skills-invoked databricks-jobs
+>>> DATABRICKS_SKILLS_INVOKED=databricks-dabs [CLI] current-user me --skills-invoked databricks-jobs > /dev/null
 
->>> print_requests.py --get //scim/v2/Me
+>>> print_requests.py --get //scim/v2/Me > LOG.flag-wins
 
 === No skills from the flag when telemetry is disabled
 
->>> [CLI] current-user me --skills-invoked databricks-core
+>>> DATABRICKS_CLI_DISABLE_TELEMETRY=1 [CLI] current-user me --skills-invoked databricks-core > /dev/null
 
->>> print_requests.py --get //scim/v2/Me
+>>> print_requests.py --get //scim/v2/Me > LOG.flag-disabled
 
 === Flag is hidden from help and completion
 
->>> [CLI] current-user me --help
+>>> [CLI] current-user me --help | contains.py "!skills-invoked" > /dev/null
 
->>> [CLI] __complete current-user me --sk
+>>> [CLI] __complete current-user me --sk | contains.py "!skills-invoked" > /dev/null
 Completion ended with directive: ShellCompDirectiveNoFileComp

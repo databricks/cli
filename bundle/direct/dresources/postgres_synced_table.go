@@ -126,9 +126,15 @@ func (r *ResourcePostgresSyncedTable) DoCreate(ctx context.Context, config *Post
 
 // waitCreated waits for the create operation of a synced table that a create request returned.
 func (r *ResourcePostgresSyncedTable) waitCreated(ctx context.Context, req postgres.CreateSyncedTableRequest, config *PostgresSyncedTableState, waiter postgres.CreateSyncedTableOperationInterface) (*PostgresSyncedTableRemote, error) {
+	// Recorded before the wait when the bundle chose the id, so a deploy that fails or is killed
+	// during it leaves the resource tracked; otherwise the backend assigns the id, and there is
+	// nothing to record until the operation returns it.
+	if req.SyncedTableId != "" {
+		Progress(ctx, "synced_tables/"+req.SyncedTableId, config, "waiting for its create operation")
+	}
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, acceptedCreateFailed(req.SyncedTableId, "synced_tables/"+req.SyncedTableId, config, err)
+		return nil, err
 	}
 	return makePostgresSyncedTableRemote(result), nil
 }

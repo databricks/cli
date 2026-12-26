@@ -1,0 +1,12 @@
+create_model
+rm -f "$OUT_REQUESTS"
+
+trace $CLI model-registry set-model-tag forecast team sales
+trace $CLI model-registry set-model-tag forecast team "Retail analytics"
+trace musterr $CLI model-registry set-model-tag missing team retail
+
+title "Recorded requests"
+trace print_requests.py --get //mlflow
+
+trace $CLI model-registry get-model forecast | jq '.registered_model_databricks.tags'
+rm -f "$OUT_REQUESTS"

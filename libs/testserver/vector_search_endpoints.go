@@ -30,7 +30,7 @@ func (s *FakeWorkspace) VectorSearchEndpointCreate(req Request) Response {
 		Creator:                 s.CurrentUser().UserName,
 		CreationTimestamp:       req.nowMilli(),
 		EndpointType:            createReq.EndpointType,
-		Id:                      nextUUID(),
+		Id:                      s.nextUUID(),
 		LastUpdatedUser:         s.CurrentUser().UserName,
 		Name:                    createReq.Name,
 		EndpointStatus: &vectorsearch.EndpointStatus{
@@ -68,7 +68,7 @@ func (s *FakeWorkspace) VectorSearchEndpointUpdateBudgetPolicy(req Request, endp
 
 	endpoint.BudgetPolicyId = patchReq.BudgetPolicyId
 	endpoint.EffectiveBudgetPolicyId = patchReq.BudgetPolicyId // assume it always becomes the effective policy
-	endpoint.LastUpdatedTimestamp = nowMilli()
+	endpoint.LastUpdatedTimestamp = s.nowMilli()
 	endpoint.LastUpdatedUser = s.CurrentUser().UserName
 
 	s.VectorSearchEndpoints[endpointName] = endpoint
@@ -100,8 +100,14 @@ func (s *FakeWorkspace) VectorSearchEndpointUpdate(req Request, endpointName str
 	if endpoint.ScalingInfo == nil {
 		endpoint.ScalingInfo = &vectorsearch.EndpointScalingInfo{}
 	}
-	endpoint.ScalingInfo.RequestedTargetQps = patchReq.TargetQps
-	endpoint.LastUpdatedTimestamp = nowMilli()
+	// Only apply target_qps when the caller actually sent it. On removal the CLI drops the zero
+	// value (omitempty), so an absent field must leave the old value in place -- the removal never
+	// takes effect and the next plan re-proposes it -- mirroring the real backend.
+	fields, _ := parseUpdateFields(req.Body)
+	if _, ok := fields["target_qps"]; ok {
+		endpoint.ScalingInfo.RequestedTargetQps = patchReq.TargetQps
+	}
+	endpoint.LastUpdatedTimestamp = s.nowMilli()
 	endpoint.LastUpdatedUser = s.CurrentUser().UserName
 
 	s.VectorSearchEndpoints[endpointName] = endpoint
@@ -122,7 +128,7 @@ func (s *FakeWorkspace) setEndpointState(
 			"Vector search endpoint "+name+" not found")
 	}
 	endpoint.EndpointStatus = &vectorsearch.EndpointStatus{State: state}
-	endpoint.LastUpdatedTimestamp = nowMilli()
+	endpoint.LastUpdatedTimestamp = s.nowMilli()
 	endpoint.LastUpdatedUser = s.CurrentUser().UserName
 	s.VectorSearchEndpoints[name] = endpoint
 	return Response{Body: endpoint}

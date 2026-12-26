@@ -1,5 +1,5 @@
 
->>> [CLI] alerts-v2 create-alert --json @alert.json
+>>> [CLI] alerts-v2 create-alert --json @alert.json | jq -r '.id'
 
 >>> [CLI] bundle deployment bind my_alert [ALERT_ID] --auto-approve
 Successfully bound alert with an id '[ALERT_ID]'

@@ -1,5 +1,5 @@
 
->>> [CLI] account service-principal-federation-policy create 1234 --policy-id policy-1 --json {"oidc_policy": {"issuer": "https://issuer.example.test", "audiences": ["databricks"], "subject": "repo:org/repo"}}
+>>> [CLI] account service-principal-federation-policy create 1234 --policy-id policy-1 --json '{"oidc_policy": {"issuer": "https://issuer.example.test", "audiences": ["databricks"], "subject": "repo:org/repo"}}'
 {
   "create_time": "1999-01-02T03:04:05Z",
   "name": "accounts/abc-123/servicePrincipals/1234/federationPolicies/policy-1",

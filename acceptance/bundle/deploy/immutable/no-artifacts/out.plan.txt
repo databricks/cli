@@ -1,7 +1,3 @@
-
->>> [CLI] bundle plan -o json
-
->>> jq .plan["resources.jobs.my_job"].new_state.value.tasks plan.json
 [
   {
     "notebook_task": {
@@ -20,8 +16,6 @@
     "task_key": "spark_python_task"
   }
 ]
-
->>> jq .plan["resources.internal_immutable_snapshots.immutable"] plan.json
 {
   "action": "create",
   "new_state": {

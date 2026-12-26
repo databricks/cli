@@ -1,1 +1,1 @@
-musterr trace $CLI bundle validate -o json | jq .artifacts
+trace musterr $CLI bundle validate -o json | jq .artifacts

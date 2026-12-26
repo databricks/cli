@@ -160,9 +160,15 @@ func (r *ResourcePostgresRole) DoCreate(ctx context.Context, config *PostgresRol
 
 // waitCreated waits for the create operation of a role that a create request returned.
 func (r *ResourcePostgresRole) waitCreated(ctx context.Context, req postgres.CreateRoleRequest, config *PostgresRoleState, waiter postgres.CreateRoleOperationInterface) (*PostgresRoleRemote, error) {
+	// Recorded before the wait when the bundle chose the id, so a deploy that fails or is killed
+	// during it leaves the resource tracked; otherwise the backend assigns the id, and there is
+	// nothing to record until the operation returns it.
+	if req.RoleId != "" {
+		Progress(ctx, req.Parent+"/roles/"+req.RoleId, config, "waiting for its create operation")
+	}
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, acceptedCreateFailed(req.RoleId, req.Parent+"/roles/"+req.RoleId, config, err)
+		return nil, err
 	}
 	return makePostgresRoleRemote(result), nil
 }

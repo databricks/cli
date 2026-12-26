@@ -17,9 +17,9 @@ func (s *FakeWorkspace) NetworkingEndpointsCreate(req Request, accountID string)
 	defer s.LockUnlock()()
 
 	endpoint.AccountId = accountID
-	endpoint.EndpointId = nextUUID()
+	endpoint.EndpointId = s.nextUUID()
 	endpoint.Name = "accounts/" + accountID + "/endpoints/" + endpoint.EndpointId
-	endpoint.CreateTime = nowTime()
+	endpoint.CreateTime = nowTime(s)
 	endpoint.State = networking.EndpointStatePending
 	s.NetworkingEndpoints[endpoint.Name] = endpoint
 	return Response{Body: endpoint}

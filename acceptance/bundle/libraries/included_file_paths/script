@@ -1,0 +1,7 @@
+# The bundle root has files with the same names that the configuration does not reference.
+trace $CLI bundle deploy
+
+title "Remote paths of the archive and the wheel, and the uploaded contents"
+trace print_requests.py --keep //api/2.2/jobs/create | gron.py | grep -E 'code_source_path|command_path'
+trace print_requests.py --keep //libraries/install | gron.py | grep whl
+trace print_requests.py --sort //import-file/Workspace/foo/bar/artifacts | gron.py | grep -E "\.(path|raw_body) ="

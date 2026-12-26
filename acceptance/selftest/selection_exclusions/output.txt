@@ -36,7 +36,7 @@ Selected 2 test dirs named in the last commit message (local)
 WARNING: "TestAccept/nope" in the last commit message matches no acceptance test
 WARNING: ignoring "gcp: `TestAccept/bundle`" in the last commit message: every word after the cloud prefix must be a test name such as TestAccept/<path> or TestInvariant/<suite>
 
->>> [SELECTION] -root acceptance -cloud gcp
+>>> "[SELECTION]" -root acceptance -cloud gcp
 Selected 1 changed tests (limit=50, 0 not selected)
     5  ^TestInvariant$/^migrate$
 Selected 1 test dirs named in the last commit message (gcp)

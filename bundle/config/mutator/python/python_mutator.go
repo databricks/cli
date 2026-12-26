@@ -574,6 +574,9 @@ func loadOutput(rootPath string, outputFile io.Reader, locations *pythonLocation
 	}
 
 	normalized, diags := strictNormalize(config.Root{}, generatedWithLocations)
+	// json.dump writes float("inf") and float("nan") as Infinity and NaN, which normalize to
+	// non-finite numbers in numeric fields.
+	diags = diags.Extend(config.NonFiniteFloatErrors(normalized))
 	return normalized, diags.Extend(pythonDuplicateKeyWarnings(dupDiags, locations))
 }
 

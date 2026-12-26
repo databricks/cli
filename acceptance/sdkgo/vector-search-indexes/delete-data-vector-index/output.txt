@@ -1,5 +1,6 @@
 
->>> musterr [CLI] vector-search-indexes delete-data-vector-index main.default.docs --json {"primary_keys": ["a", "c"]}
+>>> musterr [CLI] vector-search-indexes delete-data-vector-index main.default.docs \
+    --json '{"primary_keys": ["a", "c"]}'
 Warning: unknown field: primary_keys
   in (inline):1:3
 

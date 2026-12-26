@@ -1,3 +1,3 @@
 
->>> musterr [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"instructions": "Answer briefly."}, "update_mask": "instructions,"}
+>>> musterr "[CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"instructions": "Answer briefly."}, "update_mask": "instructions,"}" 9>&2
 Error: update_mask names a field that can't be updated: 

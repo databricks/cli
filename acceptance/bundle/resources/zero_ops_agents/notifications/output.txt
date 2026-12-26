@@ -15,7 +15,7 @@ Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 Exit code: 1
 
->>> print_state.py
+>>> print_state.py | jq '.state | map_values({id: .__id__, notifications: .state.notifications})'
 {
   "resources.zero_ops_agents.monitor": {
     "id": "[MONITOR_ID]",
@@ -80,7 +80,7 @@ Error: planning failed
 
 === Update the agent before changing its notification destination
 
->>> update_file.py databricks.yml display_name: monitor display_name: updated
+>>> update_file.py databricks.yml 'display_name: monitor' 'display_name: updated'
 
 >>> update_file.py databricks.yml [UUID][1] [UUID][2]
 
@@ -117,7 +117,7 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 PATCH /api/zero-ops/v1/agents/[MONITOR_ID] update_mask=automatic_maintenance,custom_instructions_path,description,display_name,pause_status,scope
 PATCH /api/zero-ops/v1/agents/[MONITOR_ID]/notificationSubscription update_mask=event_subscriptions
 
->>> print_state.py
+>>> print_state.py | jq '.state["resources.zero_ops_agents.monitor"].state | {display_name, destinations: [.notifications[].receivers[].destination_id]}'
 {
   "display_name": "updated",
   "destinations": [
@@ -188,7 +188,7 @@ PATCH /api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription update_mas
 >>> musterr get_agent [MONITOR_ID]
 Error: ZeroOps configuration does not exist for the caller
 
->>> [CLI] api get /api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription" | notification_fields
 {
   "event_subscriptions": [
     {
@@ -273,7 +273,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] api get /api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription" | notification_fields
 {
   "event_subscriptions": []
 }
@@ -290,7 +290,7 @@ update zero_ops_agents.monitor
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> update_file.py databricks.yml #CLEAR#notifications: [] notifications: []
+>>> update_file.py databricks.yml '#CLEAR#notifications: []' 'notifications: []'
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
@@ -301,7 +301,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> print_requests.py //zero-ops --summary
 PATCH /api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription update_mask=event_subscriptions
 
->>> [CLI] api get /api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription
+>>> MSYS_NO_PATHCONV=1 [CLI] api get "/api/zero-ops/v1/agents/[MONITOR_ID_2]/notificationSubscription" | notification_fields
 {
   "event_subscriptions": []
 }

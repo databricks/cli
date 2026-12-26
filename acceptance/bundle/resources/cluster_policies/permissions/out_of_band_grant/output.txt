@@ -14,7 +14,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Grant an extra principal out of band
 
->>> [CLI] cluster-policies set-permissions [TEST_CLUSTER_POLICY_ID] --json {"access_control_list":[{"group_name":"users","permission_level":"CAN_USE"},{"user_name":"intruder@example.com","permission_level":"CAN_USE"}]}
+>>> [CLI] cluster-policies set-permissions "[TEST_CLUSTER_POLICY_ID]" --json '{"access_control_list":[{"group_name":"users","permission_level":"CAN_USE"},{"user_name":"intruder@example.com","permission_level":"CAN_USE"}]}'
 {
   "access_control_list": [
     {

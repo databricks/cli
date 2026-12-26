@@ -1,5 +1,5 @@
 
->>> [CLI] storage-credentials create mycred --comment setup --read-only --skip-validation
+>>> [CLI] storage-credentials create mycred --comment "setup" --read-only --skip-validation
 {
   "aws_iam_role": {
     "external_id": "abc",
@@ -12,7 +12,7 @@
   "read_only": true
 }
 
->>> [CLI] storage-credentials create --json {"name": "mycred", "aws_iam_role": {"role_arn": "arn:aws:iam::123456789012:role/uc"}}
+>>> [CLI] storage-credentials create --json '{"name": "mycred", "aws_iam_role": {"role_arn": "arn:aws:iam::123456789012:role/uc"}}'
 {
   "aws_iam_role": {
     "external_id": "abc",

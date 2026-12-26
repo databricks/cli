@@ -1,12 +1,12 @@
 title "empty or conflicting inputs fail before any request"
-musterr trace $CLI pipelines query
-musterr trace $CLI pipelines query "SELECT 1" --dataset main.default.people
-musterr trace $CLI pipelines query --dataset= "SELECT 1"
-musterr trace $CLI pipelines query --dataset ""
-musterr trace $CLI pipelines query ""
-musterr trace $CLI pipelines query "   "
-musterr trace $CLI pipelines query SELECT 1
-musterr trace $CLI pipelines query "SELECT 1" -n 2147483647
+trace musterr $CLI pipelines query
+trace musterr $CLI pipelines query "SELECT 1" --dataset main.default.people
+trace musterr $CLI pipelines query --dataset= "SELECT 1"
+trace musterr $CLI pipelines query --dataset ""
+trace musterr $CLI pipelines query ""
+trace musterr $CLI pipelines query "   "
+trace musterr $CLI pipelines query SELECT 1
+trace musterr $CLI pipelines query "SELECT 1" -n 2147483647
 # No API request is made; the client setup only reads the host metadata.
 trace print_requests.py //api/2.0
 

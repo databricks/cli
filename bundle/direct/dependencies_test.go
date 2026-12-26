@@ -1,11 +1,15 @@
 package direct
 
 import (
+	"fmt"
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -143,4 +147,75 @@ resources:
 
 	assert.Nil(t, DetectDependencyCycle(PlanOffline(t.Context(), root, db)))
 	assert.Equal(t, want, db.State["resources.jobs.gone"].DependsOn)
+}
+
+// The checks on PlanOffline's graph-only plan stand for the full plan, so both must have the same
+// nodes, actions and edges.
+func TestPlanOfflineMatchesFullPlanGraph(t *testing.T) {
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+resources:
+  jobs:
+    a:
+      name: "$${literal} ${resources.jobs.b.id}"
+      lifecycle:
+        depends_on:
+          - resource: schemas.s
+    b: {name: "${resources.schemas.s.name}"}
+  schemas:
+    s:
+      catalog_name: main
+      name: s
+      grants: [{principal: x, privileges: [USE_SCHEMA]}]
+    empty:
+      catalog_name: main
+      name: empty
+      grants: []
+    managed:
+      catalog_name: main
+      name: managed
+      grants: []
+    adopting:
+      catalog_name: main
+      name: adopting
+      grants: []
+`))
+	require.Empty(t, diags)
+	// Empty grants are planned when managed in state, and skipped when not in state or adoption is pending.
+	db := &dstate.Database{State: map[string]dstate.ResourceEntry{
+		"resources.jobs.gone":               {ID: "1", DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.a", Label: "${resources.jobs.a.id}"}}},
+		"resources.schemas.managed.grants":  {ID: "schema/main.managed"},
+		"resources.schemas.adopting.grants": {ID: "schema/main.adopting", AdoptionPending: true},
+	}}
+
+	offline := PlanOffline(t.Context(), root, db)
+	require.NotNil(t, offline)
+
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	b := DeploymentBundle{Adapters: adapters}
+	full, err := b.makePlan(t.Context(), root, db, false)
+	require.NoError(t, err)
+
+	require.ElementsMatch(t, slices.Collect(maps.Keys(full.Plan)), slices.Collect(maps.Keys(offline.Plan)))
+	for node, entry := range full.Plan {
+		assert.Equal(t, entry.Action, offline.Plan[node].Action, node)
+		assert.Equal(t, entry.DependsOn, offline.Plan[node].DependsOn, node)
+	}
+}
+
+func BenchmarkPlanOffline(b *testing.B) {
+	var sb strings.Builder
+	sb.WriteString("resources:\n  jobs:\n")
+	for j := range 1000 {
+		fmt.Fprintf(&sb, "    job_%d:\n      name: job ${resources.jobs.job_0.id}\n      tasks:\n", j)
+		for t := range 10 {
+			fmt.Fprintf(&sb, "        - task_key: t%d\n          existing_cluster_id: c%d\n", t, t)
+		}
+	}
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(sb.String()))
+	require.Empty(b, diags)
+
+	for b.Loop() {
+		require.NotNil(b, PlanOffline(b.Context(), root, nil))
+	}
 }

@@ -1,6 +1,9 @@
 package paths
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 )
@@ -13,6 +16,24 @@ type jobRewritePattern struct {
 
 func noSkipRewrite(string) bool {
 	return false
+}
+
+// isEmptyOrResourceReference reports values of a library field that are left unchanged:
+// an empty value, or one built on a resource reference such as
+// "${resources.volumes.v.volume_path}/lib.jar", which resolves to a remote path.
+// Other references, such as ${artifacts...}, resolve only in the build and can
+// still name a local file.
+func isEmptyOrResourceReference(s string) bool {
+	if s == "" {
+		return true
+	}
+	if !dynvar.ContainsVariableReference(s) {
+		return false
+	}
+	ref, ok := dynvar.NewRef(dyn.V(s))
+	return ok && slices.ContainsFunc(ref.References(), func(r string) bool {
+		return strings.HasPrefix(r, "resources.")
+	})
 }
 
 func jobTaskRewritePatterns(base dyn.Pattern) []jobRewritePattern {

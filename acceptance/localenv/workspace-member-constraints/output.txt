@@ -1,5 +1,5 @@
 
->>> [CLI] environments setup-local --serverless-version 4 --output json
+>>> withdir bundles/a [CLI] environments setup-local --serverless-version 4 --output json
 {
   "schemaVersion": 1,
   "command": "environments setup-local",
@@ -62,7 +62,7 @@
   "durationMs": [DURATION_MS]
 }
 
->>> [CLI] environments setup-local --serverless-version 4
+>>> withdir bundles/a [CLI] environments setup-local --serverless-version 4
 warning: the constraint-dependencies in [TEST_TMP_DIR]/bundles/a/pyproject.toml have no effect: uv lock/sync/run read them only from the workspace root [TEST_TMP_DIR]/pyproject.toml, where this command manages them; remove them from the member
 ✔ Local environment ready
 

@@ -30,5 +30,5 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> musterr [CLI] vector-search-endpoints get-endpoint vs-endpoint-[UNIQUE_NAME]
+>>> musterr [CLI] vector-search-endpoints get-endpoint "vs-endpoint-[UNIQUE_NAME]"
 Error: Resource vectorsearch.EndpointInfo not found: vs-endpoint-[UNIQUE_NAME]
