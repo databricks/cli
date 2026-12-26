@@ -1,3 +1,4 @@
 musterr $CLI bundle validate
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 musterr $CLI bundle plan &> out.plan.txt
 musterr $CLI bundle deploy &> out.deploy.txt

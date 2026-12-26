@@ -108,6 +108,7 @@ alerts:
 					Detail:    "",
 					Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 					Locations: alertV.Get("file_path").Locations(),
+					Cause:     nil,
 				}}
 			}
 

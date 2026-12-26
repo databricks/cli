@@ -14,12 +14,24 @@ title "A validation failure exits 2"
 trace musterr $CLI bundle deploy -t broken
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "Bundle validate also exits 2"
+trace musterr $CLI bundle validate -t broken
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "A missing run argument exits 1"
+trace musterr $CLI bundle run
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "A returned initialization error exits 2"
-DATABRICKS_BUNDLE_ENGINE=terraform trace musterr $CLI bundle deploy
+trace musterr env DATABRICKS_BUNDLE_ENGINE=terraform $CLI bundle deploy
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "Bundle validate preserves a returned initialization error's exit code"
+trace musterr env DATABRICKS_BUNDLE_ENGINE=terraform $CLI bundle validate
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "A pipeline deploy validation failure exits 2"
-DATABRICKS_BUNDLE_ENGINE=terraform trace musterr $CLI pipelines deploy
+trace musterr env DATABRICKS_BUNDLE_ENGINE=terraform $CLI pipelines deploy
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "A post-initialization validation failure exits 2"

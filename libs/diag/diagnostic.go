@@ -30,7 +30,7 @@ type Diagnostic struct {
 	ID ID
 
 	// Cause preserves the error behind the diagnostic for callers that need to inspect it.
-	Cause error `json:"-"`
+	Cause error
 }
 
 // Errorf creates a new error diagnostic.

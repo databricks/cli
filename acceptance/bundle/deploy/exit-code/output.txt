@@ -28,9 +28,31 @@ Error: reference does not exist: ${var.missing}
 
 Exit code: 2
 
+=== Bundle validate also exits 2
+
+>>> musterr [CLI] bundle validate -t broken
+Error: reference does not exist: ${var.missing}
+
+Name: exit-code
+Target: broken
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/exit-code/broken
+
+Found 1 error
+
+Exit code: 2
+
+=== A missing run argument exits 1
+
+>>> musterr [CLI] bundle run
+Error: expected a KEY of the resource to run
+
+Exit code: 1
+
 === A returned initialization error exits 2
 
->>> musterr [CLI] bundle deploy
+>>> musterr env DATABRICKS_BUNDLE_ENGINE=terraform [CLI] bundle deploy
 Error: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
 
 Unset the DATABRICKS_BUNDLE_ENGINE environment variable (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.
@@ -38,9 +60,24 @@ See https://docs.databricks.com/dev-tools/bundles/direct for details
 
 Exit code: 2
 
+=== Bundle validate preserves a returned initialization error's exit code
+
+>>> musterr env DATABRICKS_BUNDLE_ENGINE=terraform [CLI] bundle validate
+Error: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
+
+Unset the DATABRICKS_BUNDLE_ENGINE environment variable (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.
+See https://docs.databricks.com/dev-tools/bundles/direct for details
+
+Name: exit-code
+Target: default
+
+Found 1 error
+
+Exit code: 2
+
 === A pipeline deploy validation failure exits 2
 
->>> musterr [CLI] pipelines deploy
+>>> musterr env DATABRICKS_BUNDLE_ENGINE=terraform [CLI] pipelines deploy
 Error: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
 
 Unset the DATABRICKS_BUNDLE_ENGINE environment variable (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.

@@ -8,4 +8,4 @@ Target: default
 
 Found 1 error
 
-Exit code: 1
+Exit code: 2

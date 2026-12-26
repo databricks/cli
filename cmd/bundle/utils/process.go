@@ -66,6 +66,9 @@ type ProcessOptions struct {
 	// Function to call after phases.Initialize()
 	PostInitFunc func(context context.Context, b *bundle.Bundle) error
 
+	// If true, a PostInitFunc error exits 2 like a validation error.
+	PostInitFuncIsValidation bool
+
 	// If true, call PullResourcesState() to read state
 	ReadState bool
 
@@ -171,23 +174,21 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	}
 
 	validating := true
-	if opts.Deploy {
-		defer func() {
-			if !validating || retErr == nil {
-				return
-			}
-			// Any terminal error means the config must change, even next to a retryable one.
-			// When errors were logged, retErr is only the already-printed sentinel.
-			errs := []error{retErr}
-			if logdiag.HasError(ctx) {
-				errs = logdiag.ErrorCauses(ctx)
-			}
-			if !slices.ContainsFunc(errs, func(err error) bool { return !worthRetrying(ctx, err) }) {
-				return
-			}
-			retErr = &root.ExitStatusError{Status: 2, Err: retErr}
-		}()
-	}
+	defer func() {
+		if !validating || retErr == nil {
+			return
+		}
+		// Any terminal error means the config must change, even next to a retryable one.
+		// When errors were logged, retErr is only the already-printed sentinel.
+		errs := []error{retErr}
+		if logdiag.HasError(ctx) {
+			errs = logdiag.ErrorCauses(ctx)
+		}
+		if !slices.ContainsFunc(errs, func(err error) bool { return !worthRetrying(ctx, err) }) {
+			return
+		}
+		retErr = &root.ExitStatusError{Status: 2, Err: retErr}
+	}()
 
 	shouldReadState := opts.ReadState || opts.AlwaysPull || opts.InitIDs || opts.ErrorOnEmptyState || opts.PreDeployChecks || opts.Deploy || opts.ReadPlanPath != ""
 
@@ -301,10 +302,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	}
 
 	if opts.PostInitFunc != nil {
+		validating = opts.PostInitFuncIsValidation
 		err := opts.PostInitFunc(ctx, b)
 		if err != nil {
 			return b, nil, err
 		}
+		validating = true
 	}
 
 	// An invalid or removed DATABRICKS_BUNDLE_ENGINE was already rejected before
@@ -708,10 +711,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// example, SecretScopeFixups adds a secret scope's ACL, which refers back to the scope); a
 	// saved plan (--plan) is not planned again, so PreDeployChecks is off for it.
 	if opts.Validate {
+		validating = true
 		bundle.ApplyContext(ctx, b, validate.PlanReferences())
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}
+		validating = false
 	}
 	if opts.PreDeployChecks {
 		bundle.ApplyContext(ctx, b, validate.PlanReferencesAfterBuild())

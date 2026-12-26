@@ -16,4 +16,4 @@ Name: undefined-job
 Target: default
 
 
-Exit code: 1
+Exit code: 2

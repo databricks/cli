@@ -172,7 +172,7 @@ Please run this command before deploying to ensure configuration quality.`,
 
 		if err != nil && !errors.Is(err, root.ErrAlreadyPrinted) {
 			logdiag.LogError(ctx, err)
-			err = root.ErrAlreadyPrinted
+			err = &root.ExitStatusError{Status: root.ExitStatus(err), Err: root.ErrAlreadyPrinted}
 		}
 
 		// output before checking the error on purpose
