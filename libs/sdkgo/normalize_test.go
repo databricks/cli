@@ -5,6 +5,7 @@ import (
 
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/jsonloader"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -297,6 +298,73 @@ func TestParseJSONMatchesClassic(t *testing.T) {
 			require.Error(t, wantErr)
 			_, err := parseJSON(&jsonSource{name: "(inline)", data: []byte(input)})
 			assert.EqualError(t, err, wantErr.Error())
+		})
+	}
+}
+
+// A bytes field with a decoder takes the text that its server takes, as its flag or
+// argument does, and holds the canonical base64 that sdk-go decodes to the same bytes.
+func TestNormalizeMessageDecodesBase64(t *testing.T) {
+	m := &Mapping{Schemas: map[string]*Schema{
+		"test/v1.Message": {Fields: map[string]*Field{
+			"script": {Go: "Script", Type: JSONTypeBytes, Base64: flags.DecodeJacksonBase64},
+			"data":   {Go: "Data", Type: JSONTypeBytes},
+		}},
+	}}
+	cases := []struct {
+		name    string
+		input   string
+		want    map[string]any
+		wantErr string
+	}{
+		{
+			name:  "canonical base64",
+			input: `{"script": "ZWNobyBoaQ=="}`,
+			want:  map[string]any{"script": "ZWNobyBoaQ=="},
+		},
+		{
+			name:  "a line break between groups",
+			input: `{"script": "ZWNo\nbyBoaQ=="}`,
+			want:  map[string]any{"script": "ZWNobyBoaQ=="},
+		},
+		{
+			name:  "nonzero padding bits",
+			input: `{"script": "ZWNobyBoaR=="}`,
+			want:  map[string]any{"script": "ZWNobyBoaQ=="},
+		},
+		{
+			name:  "a field without a decoder",
+			input: `{"data": "ZWNobyBoaR=="}`,
+			want:  map[string]any{"data": "ZWNobyBoaR=="},
+		},
+		{
+			name:    "text that the decoder refuses",
+			input:   `{"script": "echo hi"}`,
+			want:    map[string]any{},
+			wantErr: "invalid script: must be standard base64 with padding",
+		},
+		{
+			// The field stays empty, which sdk-go sends as "", as the classic command does,
+			// since only a required one must not be empty, which the command checks after
+			// --json.
+			name:  "empty",
+			input: `{"script": ""}`,
+			want:  map[string]any{"script": ""},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			source := &jsonSource{name: "(inline)", data: []byte(tc.input)}
+			tree, err := parseJSON(source)
+			require.NoError(t, err)
+			got, ok, diags := normalizeMessage(m, "test/v1.Message", source, &tree)
+			require.True(t, ok)
+			if tc.wantErr == "" {
+				assert.NoError(t, diags.Error())
+			} else {
+				assert.EqualError(t, diags.Error(), tc.wantErr)
+			}
+			assert.Equal(t, tc.want, got)
 		})
 	}
 }

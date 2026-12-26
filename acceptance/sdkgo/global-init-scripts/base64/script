@@ -1,0 +1,33 @@
+# KD-37: a script that the server takes, whose canonical base64 the modular command
+# sends: a line break or a space between groups of 4 characters and nonzero padding bits,
+# as an argument and in --json.
+title "create and update with a script that the server decodes from other base64 text"
+trace $CLI global-init-scripts create line-break $'ZWNobyBmaXJz\ndCBsaW5l'
+trace $CLI global-init-scripts create nonzero-bits ZWNobyBoaR==
+trace $CLI global-init-scripts update ABCDEF0123456789 update-line-break $'ZWNobyBmaXJz\ndCBsaW5l'
+trace $CLI global-init-scripts create --json '{"name": "json-space", "script": "ZWNo byBoaQ=="}'
+
+# KD-38: a script that the server refuses, which the modular command refuses before it
+# sends a request: unpadded, URL-safe, plain text and empty, as an argument, and a line
+# break inside a group of 4 characters, empty and missing, in --json, for which the
+# legacy command sends an empty script.
+title "create and update with a script that the server refuses"
+{
+    trace_fails_on_modular $CLI global-init-scripts create unpadded ZWNobyBoaQ
+    trace_fails_on_modular $CLI global-init-scripts create url-safe ZWNobyB-Pn4_
+    trace_fails_on_modular $CLI global-init-scripts create text 'echo hi'
+    trace_fails_on_modular $CLI global-init-scripts create empty ''
+    trace_fails_on_modular $CLI global-init-scripts update ABCDEF0123456789 update-empty ''
+    trace_fails_on_modular $CLI global-init-scripts create --json '{"name": "json-line-break", "script": "ZWN\nobyBoaQ=="}'
+    trace_fails_on_modular $CLI global-init-scripts update ABCDEF0123456789 --json '{"name": "json-empty", "script": ""}'
+    trace_fails_on_modular $CLI global-init-scripts update ABCDEF0123456789 --json '{"name": "json-missing"}'
+} &> out.refused.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Recorded requests of the known differences"
+print_requests.py //global-init-scripts &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+
+title "create with a script in canonical base64"
+trace $CLI global-init-scripts create canonical ZWNobyBoaQ==
+
+title "Recorded requests"
+trace print_requests.py //global-init-scripts

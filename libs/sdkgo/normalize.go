@@ -1,6 +1,7 @@
 package sdkgo
 
 import (
+	"encoding/base64"
 	"fmt"
 	"strconv"
 	"strings"
@@ -12,7 +13,9 @@ import (
 // normalizeMessage is the classic --json normalization (convert.Normalize) for a
 // message of sdk-go, whose structs have no JSON tags: it walks the message by schema in
 // m and gives the same conversions and diagnostics. It returns the value that
-// encoding/json encodes as the message, and false if src can't be one.
+// encoding/json encodes as the message, and false if src can't be one. The text of a
+// bytes field with a Base64 decoder becomes the canonical base64 of its bytes
+// (canonicalBase64).
 func normalizeMessage(m *Mapping, schema string, source *jsonSource, src *jsonValue) (any, bool, diag.Diagnostics) {
 	n := normalizer{mapping: m, source: source}
 	out, ok := n.object(schema, src)
@@ -157,6 +160,9 @@ func (n *normalizer) object(schema string, src *jsonValue) (any, bool) {
 		}
 		n.path = append(n.path, pathStep{key: elem.name})
 		v, ok := n.field(f, &elem.value)
+		if text, isText := v.(string); ok && isText && f.Base64 != nil {
+			v, ok = n.canonicalBase64(f.Base64, text, &elem.value)
+		}
 		n.path = n.path[:len(n.path)-1]
 		// Skip the field if it cannot be normalized.
 		if ok {
@@ -180,6 +186,29 @@ func (n *normalizer) unknownField(s *Schema, elem *jsonField) {
 		d.Detail = "The field 'valueFrom' should be 'value_from' (snake_case). The 'valueFrom' field will be ignored."
 	}
 	n.diags = append(n.diags, d)
+}
+
+// canonicalBase64 returns the canonical base64 of the bytes that decode takes from text,
+// the text of the bytes field src, which sdk-go's UnmarshalJSON decodes back to them.
+// The classic command sends the text as the user gives it, and decode takes the text
+// that the field's server takes, so the server decodes the same bytes from either
+// request. It fails on text that decode refuses. An empty field stays empty, which
+// sdk-go sends as "", as the classic command does; the command refuses an empty required
+// one (RequiredBytes in cligen).
+func (n *normalizer) canonicalBase64(
+	decode func(string) ([]byte, error), text string, src *jsonValue,
+) (any, bool) {
+	b, err := decode(text)
+	if err != nil {
+		n.diags = append(n.diags, diag.Diagnostic{
+			Severity:  diag.Error,
+			Summary:   fmt.Sprintf("invalid %s: %s", n.pathString(), err),
+			Locations: []diag.Location{n.source.location(src.offset)},
+			Paths:     n.diagPaths(),
+		})
+		return nil, false
+	}
+	return base64.StdEncoding.EncodeToString(b), true
 }
 
 // dict normalizes a map, where items and ref give the type of its values.

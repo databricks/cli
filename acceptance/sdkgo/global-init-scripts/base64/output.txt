@@ -1,0 +1,44 @@
+
+=== create and update with a script that the server decodes from other base64 text
+
+>>> [CLI] global-init-scripts create line-break ZWNobyBmaXJz
+dCBsaW5l
+{
+  "script_id": "ABCDEF0123456789"
+}
+
+>>> [CLI] global-init-scripts create nonzero-bits ZWNobyBoaR==
+{
+  "script_id": "ABCDEF0123456789"
+}
+
+>>> [CLI] global-init-scripts update ABCDEF0123456789 update-line-break ZWNobyBmaXJz
+dCBsaW5l
+
+>>> [CLI] global-init-scripts create --json {"name": "json-space", "script": "ZWNo byBoaQ=="}
+{
+  "script_id": "ABCDEF0123456789"
+}
+
+=== create and update with a script that the server refuses
+
+=== Recorded requests of the known differences
+
+=== create with a script in canonical base64
+
+>>> [CLI] global-init-scripts create canonical ZWNobyBoaQ==
+{
+  "script_id": "ABCDEF0123456789"
+}
+
+=== Recorded requests
+
+>>> print_requests.py //global-init-scripts
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "canonical",
+    "script": "ZWNobyBoaQ=="
+  }
+}

@@ -1,0 +1,29 @@
+
+=== delete with an etag that the server decodes from other base64 text
+
+>>> [CLI] ai-gateway delete-mcp-service mcp-services/main.default.unpadded --etag ZWNobyBoaQ
+
+>>> [CLI] ai-gateway delete-mcp-service mcp-services/main.default.url-safe --etag ZWNobyB-Pn4_
+
+>>> [CLI] ai-gateway delete-mcp-service mcp-services/main.default.text --etag etag-1
+
+>>> [CLI] ai-gateway delete-mcp-service mcp-services/main.default.nonzero-bits --etag ZWNobyBoaR==
+
+=== delete with an etag that the server refuses
+
+=== Recorded requests of the known differences
+
+=== delete with an etag in canonical base64
+
+>>> [CLI] ai-gateway delete-mcp-service mcp-services/main.default.canonical --etag ZWNobyBoaQ==
+
+=== Recorded requests
+
+>>> print_requests.py --method DELETE //unity-catalog
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/mcp-services/main.default.canonical",
+  "q": {
+    "etag": "ZWNobyBoaQ=="
+  }
+}

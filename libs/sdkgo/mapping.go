@@ -56,6 +56,11 @@ type Field struct {
 	// Enum is the Enums key of a string that holds an enum, or of the items of an
 	// array or map.
 	Enum string `json:"enum,omitempty"`
+
+	// Base64 decodes the text of a bytes field as the field's server does, such as
+	// flags.DecodeJacksonBase64. climod's cli.json doesn't hold it: cligen sets it in the
+	// mappings that it generates.
+	Base64 func(string) ([]byte, error) `json:"-"`
 }
 
 // JSONType is a JSON type in the mapping.

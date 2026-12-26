@@ -273,15 +273,15 @@ ai-functions create-batch: modular
 ai-functions get-batch: modular
 ai-functions list-batches: modular
 ai-gateway create-mcp-service-user-mapped-credential: modular
-ai-gateway create-mcp-service: modular
-ai-gateway create-model-provider-service: modular
-ai-gateway create-model-service: modular
-ai-gateway create-skill: modular
+ai-gateway create-mcp-service: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
+ai-gateway create-model-provider-service: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
+ai-gateway create-model-service: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
+ai-gateway create-skill: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
 ai-gateway delete-mcp-service-user-mapped-credential: modular
-ai-gateway delete-mcp-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
-ai-gateway delete-model-provider-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
-ai-gateway delete-model-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
-ai-gateway delete-skill: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway delete-mcp-service: modular
+ai-gateway delete-model-provider-service: modular
+ai-gateway delete-model-service: modular
+ai-gateway delete-skill: modular
 ai-gateway finalize-skill: modular
 ai-gateway get-mcp-service-user-mapped-credential: modular
 ai-gateway get-mcp-service: modular
@@ -292,10 +292,10 @@ ai-gateway list-mcp-services: modular
 ai-gateway list-model-provider-services: modular
 ai-gateway list-model-services: modular
 ai-gateway list-skills: modular
-ai-gateway update-mcp-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
-ai-gateway update-model-provider-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
-ai-gateway update-model-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
-ai-gateway update-skill: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway update-mcp-service: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
+ai-gateway update-model-provider-service: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
+ai-gateway update-model-service: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
+ai-gateway update-skill: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
 ai-search create-endpoint: modular
 ai-search create-index: modular
 ai-search delete-endpoint: modular
@@ -350,7 +350,7 @@ apps set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permission
 apps start: classic-only: the override hook in overrides.go has no modular counterpart
 apps stop: classic-only: the override hook in overrides.go has no modular counterpart
 apps update-app-deployment-scan-finding: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-apps update-app-thumbnail: modular
+apps update-app-thumbnail: classic-only: --json field app_thumbnail.thumbnail is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
 apps update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/apps/{}
 apps update-space: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 apps update: classic-only: the override hook in git_flags.go has no modular counterpart
@@ -706,11 +706,11 @@ git-credentials delete: modular
 git-credentials get: modular
 git-credentials list: modular
 git-credentials update: modular
-global-init-scripts create: classic-only: positional argument script: request field script is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+global-init-scripts create: modular
 global-init-scripts delete: modular
 global-init-scripts get: classic-only: response field script isn't in sdk-go's globalinitscripts/v2.GlobalInitScriptDetails
 global-init-scripts list: modular
-global-init-scripts update: classic-only: positional argument script: request field script is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+global-init-scripts update: modular
 grants get-effective: modular
 grants get: modular
 grants list-effective: modular

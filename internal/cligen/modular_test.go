@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"reflect"
@@ -55,6 +56,9 @@ func TestFieldLiteralWritesEveryField(t *testing.T) {
 		case reflect.Bool:
 			fv.SetBool(true)
 			want[name] = "true"
+		case reflect.Func:
+			// Base64 isn't in climod's mapping: renderMapping writes it from base64Decoders.
+			continue
 		default:
 			t.Fatalf("sdkgo.Field.%s is a %s, which this test can't set", name, fv.Kind())
 		}
@@ -160,6 +164,24 @@ func TestPlanModularGroups(t *testing.T) {
 	assert.Contains(t, mapping, `"kind":        {Go: "Kind", Type: "string", Enum: "widgets/v1.Kind"},`)
 	assert.Contains(t, mapping, `"widgets/v1.Kind": {Go: "Kind", Values: []sdkgo.EnumValue{`)
 	assert.NotContains(t, mapping, "ListWidgetsResponse")
+	// No field has a base64 decoder.
+	assert.NotContains(t, mapping, "libs/flags")
+}
+
+func TestPlanModularGroupsGivesBytesFieldsTheirDecoders(t *testing.T) {
+	p := testPlanner()
+	create := createWidgetWithoutTimestamp()
+	withBase64Fields(p, create)
+	files, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{testService(create)}},
+		p, map[string]bool{"widgets": true}, serviceTemplate())
+	require.NoError(t, err)
+
+	mapping := string(files["cmd/workspace/widgets/climod.go"])
+	assert.Contains(t, mapping, `"github.com/databricks/cli/libs/flags"`)
+	assert.Contains(t, mapping,
+		`{Go: "Etag", Type: "bytes", Base64: flags.DecodeBase64OrBase64URL},`)
+	assert.Contains(t, mapping,
+		`{Go: "Script", Type: "bytes", Base64: flags.DecodeJacksonBase64},`)
 }
 
 func TestPlanModularGroupsSkipsOtherGroups(t *testing.T) {
@@ -432,11 +454,46 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 	}
 }
 
+// TestServiceTemplateDecodesBase64IntoBytes checks that the modular constructor decodes
+// the base64 text of a flag and of a positional argument into sdk-go's bytes fields with
+// each field's decoder and refuses an empty required one, and that the legacy
+// constructor sets the classic fields to the text.
+func TestServiceTemplateDecodesBase64IntoBytes(t *testing.T) {
+	p := testPlanner()
+	m := createWidgetWithoutTimestamp()
+	withBase64Fields(p, m)
+	src := renderService(t, testService(m), p, map[string]bool{"widgets": true})
+
+	modular := funcSource(t, src, "func newCreateModular() *cobra.Command")
+	for _, line := range []string{
+		`flags.Base64Var(cmd.Flags(), &createReq.Etag, "etag", ` +
+			"``, flags.DecodeBase64OrBase64URL)",
+		`cmd.Use = "create ID SCRIPT"`,
+		"createReq.Script, err = flags.DecodeJacksonBase64(args[1])",
+		`return fmt.Errorf("invalid SCRIPT: %w", err)`,
+		// After the argument and --json, which can leave out the script.
+		"if len(createReq.Script) == 0 {",
+		`return errors.New("invalid script: must not be empty")`,
+	} {
+		assert.Contains(t, modular, "\t"+line+"\n")
+	}
+
+	legacy := funcSource(t, src, "func newCreateLegacy() *cobra.Command")
+	for _, line := range []string{
+		`cmd.Flags().StringVar(&createReq.Etag, "etag", createReq.Etag, ` + "``)",
+		"createReq.Script = args[1]",
+	} {
+		assert.Contains(t, legacy, "\t"+line+"\n")
+	}
+}
+
 // renderGroupMapping renders the mapping of s's modular constructors as
-// planModularGroups does.
-func renderGroupMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
+// planModularGroups does, with the bytes decoders of decoders.
+func renderGroupMapping(
+	s *ServiceJSON, doc *climodDoc, decoders map[string]string,
+) ([]byte, error) {
 	views := serviceJSONViews(s)
-	return renderMapping(s, doc, views, jsonKeys(views))
+	return renderMapping(s, doc, views, jsonKeys(views), decoders)
 }
 
 // jsonPlan returns the plan of a command whose --json decodes root, a view of views.
@@ -459,12 +516,41 @@ func TestRenderMappingLeavesOutTheOmittedFields(t *testing.T) {
 	s := &ServiceJSON{Name: "Widgets", Methods: []*MethodJSON{
 		jsonPlan(root, map[jsonView]*jsonViewFields{root: {Omits: []string{"part"}}}),
 	}}
-	src, err := renderGroupMapping(s, doc)
+	src, err := renderGroupMapping(s, doc, nil)
 	require.NoError(t, err)
 	assert.Contains(t, string(src), `"name": {Go: "Name", Pointer: true, Type: "string"},`)
 	// The message of the omitted field is left out too.
 	assert.NotContains(t, string(src), "part")
 	assert.NotContains(t, string(src), "Part")
+}
+
+// A bytes field gets its decoder by the climod key of its message also when two views
+// of the message take other keys in the mapping.
+func TestRenderMappingGivesEachViewItsBytesDecoder(t *testing.T) {
+	doc := &climodDoc{Schemas: map[string]*sdkgo.Schema{
+		"widgets/v1.Gadget": {Fields: map[string]*sdkgo.Field{
+			"etag": {Go: "Etag", Type: sdkgo.JSONTypeBytes},
+		}},
+	}}
+	first := jsonView{Climod: "widgets/v1.Gadget", Classic: "compute.Gadget"}
+	second := jsonView{Climod: "widgets/v1.Gadget", Classic: "compute.OtherGadget"}
+	s := &ServiceJSON{Name: "Widgets", Methods: []*MethodJSON{
+		jsonPlan(first, map[jsonView]*jsonViewFields{first: {}}),
+		jsonPlan(second, map[jsonView]*jsonViewFields{second: {}}),
+	}}
+	src, err := renderGroupMapping(s, doc, map[string]string{
+		"widgets/v1.Gadget.etag": "DecodeBase64OrBase64URL",
+	})
+	require.NoError(t, err)
+	mapping := string(src)
+	assert.Contains(t, mapping, `"github.com/databricks/cli/libs/flags"`)
+	etag := `"etag": {Go: "Etag", Type: "bytes", Base64: flags.DecodeBase64OrBase64URL},`
+	for _, key := range []string{
+		"widgets/v1.Gadget as compute.Gadget", "widgets/v1.Gadget as compute.OtherGadget",
+	} {
+		assert.Contains(t, mapping,
+			fmt.Sprintf("\t%q: {Fields: map[string]*sdkgo.Field{\n\t\t\t%s\n", key, etag))
+	}
 }
 
 // TestServiceTemplateSendsAnEmptyRequiredMessage checks that the modular constructor
@@ -686,7 +772,7 @@ func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {
 			s := &ServiceJSON{Name: "Widgets", Methods: []*MethodJSON{
 				jsonPlan(root, map[jsonView]*jsonViewFields{root: {}}),
 			}}
-			_, err := renderGroupMapping(s, doc)
+			_, err := renderGroupMapping(s, doc, nil)
 			assert.EqualError(t, err, tc.err)
 		})
 	}

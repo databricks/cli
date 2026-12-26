@@ -1,0 +1,31 @@
+
+>>> [CLI] global-init-scripts create unpadded ZWNobyBoaQ
+{
+  "script_id": "ABCDEF0123456789"
+}
+
+>>> [CLI] global-init-scripts create url-safe ZWNobyB-Pn4_
+{
+  "script_id": "ABCDEF0123456789"
+}
+
+>>> [CLI] global-init-scripts create text echo hi
+{
+  "script_id": "ABCDEF0123456789"
+}
+
+>>> [CLI] global-init-scripts create empty 
+{
+  "script_id": "ABCDEF0123456789"
+}
+
+>>> [CLI] global-init-scripts update ABCDEF0123456789 update-empty 
+
+>>> [CLI] global-init-scripts create --json {"name": "json-line-break", "script": "ZWN\nobyBoaQ=="}
+{
+  "script_id": "ABCDEF0123456789"
+}
+
+>>> [CLI] global-init-scripts update ABCDEF0123456789 --json {"name": "json-empty", "script": ""}
+
+>>> [CLI] global-init-scripts update ABCDEF0123456789 --json {"name": "json-missing"}
