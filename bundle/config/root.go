@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -170,6 +171,10 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	diags = diags.Extend(decodeDiags)
 	if err != nil {
 		return nil, loadError(path, diags, err)
+	}
+	// After decoding, so that .inf in a string field, which becomes "+Inf", is accepted.
+	if floatDiags := NonFiniteFloatErrors(sv.View(), nil); floatDiags.HasError() {
+		return nil, diags.Extend(floatDiags)
 	}
 	r.store(sv)
 	return &r, diags
@@ -608,6 +613,26 @@ func withMappingValue(node *yaml.Node, key string, value *yaml.Node) *yaml.Node 
 		}
 	}
 	return &out
+}
+
+// NonFiniteFloatErrors rejects infinite and NaN numbers in v, the value at path, such as
+// the YAML values .inf and .nan or a string like "inf" resolved into a numeric field. JSON has
+// no form for them, so a bundle holding one could not be printed with -o json or sent to the API.
+func NonFiniteFloatErrors(v structvar.View, path *structpath.PathNode) diag.Diagnostics {
+	var diags diag.Diagnostics
+	_ = structvar.Walk(v, func(p *structpath.PathNode, v structvar.View) error {
+		f, ok := v.AsFloat()
+		if ok && (math.IsInf(f, 0) || math.IsNaN(f)) {
+			diags = diags.Append(diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   fmt.Sprintf("%v is not supported: numbers must be finite", f),
+				Locations: v.Locations(),
+				Paths:     []*structpath.PathNode{structpath.Join(path, p.AsSlice()...)},
+			})
+		}
+		return nil
+	})
+	return diags
 }
 
 // rewriteShorthands performs lightweight rewriting of the configuration tree where we

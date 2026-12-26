@@ -205,3 +205,37 @@ resources:
 	require.Equal(t, 60, b.Config.Resources.Jobs["*job"].TimeoutSeconds)
 	require.Empty(t, b.Config.ReferenceAt(path))
 }
+
+func TestResolveVariableReferencesNonFiniteKeepsRoundWarnings(t *testing.T) {
+	root, loadDiags := config.LoadFromBytes("databricks.yml", []byte(`variables:
+  fraction:
+    value: inf
+  runs:
+    value: abc
+resources:
+  jobs:
+    j:
+      max_concurrent_runs: ${var.runs}
+  model_serving_endpoints:
+    e:
+      telemetry_config:
+        inference_table_config:
+          sampling_fraction: ${var.fraction}
+`))
+	require.NoError(t, loadDiags.Error())
+	b := &bundle.Bundle{Config: *root}
+
+	diags := bundle.Apply(t.Context(), b, ResolveVariableReferencesOnlyResources("variables"))
+	var summaries []string
+	for _, d := range diags {
+		summaries = append(summaries, d.Summary)
+	}
+	require.Contains(t, summaries, "+Inf is not supported: numbers must be finite")
+	require.Contains(t, summaries, `cannot parse "abc" as an integer`)
+
+	// The reference is put back, so no +Inf reaches the config.
+	path := structpath.MustParsePath("resources.model_serving_endpoints.e.telemetry_config.inference_table_config.sampling_fraction")
+	require.Equal(t, "${var.fraction}", b.Config.ReferenceAt(path))
+	f, _ := b.Config.View().Lookup(path).AsFloat()
+	require.Zero(t, f)
+}

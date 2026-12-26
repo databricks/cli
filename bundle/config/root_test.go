@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"maps"
+	"math"
 	"reflect"
 	"slices"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -443,23 +445,23 @@ func TestLoadFromBytesKeepsDuplicateKeyWarningOnError(t *testing.T) {
 }
 
 func TestNonFiniteFloatErrors(t *testing.T) {
-	v := dyn.V(map[string]dyn.Value{
-		"ok":     dyn.V(1.5),
-		"inf":    dyn.V(math.Inf(1)),
-		"string": dyn.V("+Inf"),
-		"seq":    dyn.V([]dyn.Value{dyn.V(0.0), dyn.V(math.Inf(-1))}),
-		"map":    dyn.V(map[string]dyn.Value{"nan": dyn.V(math.NaN())}),
-	})
+	v := structvar.NewView(map[string]any{
+		"ok":     1.5,
+		"inf":    math.Inf(1),
+		"string": "+Inf",
+		"seq":    []any{0.0, math.Inf(-1)},
+		"map":    map[string]any{"nan": math.NaN()},
+	}, nil, nil)
 
 	var got []string
-	for _, d := range NonFiniteFloatErrors(v) {
+	for _, d := range NonFiniteFloatErrors(v, structpath.NewPath(nil, "variables", "x", "default")) {
 		assert.Equal(t, diag.Error, d.Severity)
 		require.Len(t, d.Paths, 1)
 		got = append(got, d.Paths[0].String()+": "+d.Summary)
 	}
 	assert.ElementsMatch(t, []string{
-		"inf: +Inf is not supported: numbers must be finite",
-		"seq[1]: -Inf is not supported: numbers must be finite",
-		"map.nan: NaN is not supported: numbers must be finite",
+		"variables.x.default.inf: +Inf is not supported: numbers must be finite",
+		"variables.x.default.seq[1]: -Inf is not supported: numbers must be finite",
+		"variables.x.default.map.nan: NaN is not supported: numbers must be finite",
 	}, got)
 }
