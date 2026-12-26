@@ -1,7 +1,7 @@
 {
   "plan": {
     "resources.experiments.experiment1": {
-      "action": "skip",
+      "action": "update",
       "name_change": {
         "action": "skip",
         "reason": "remote_already_set",

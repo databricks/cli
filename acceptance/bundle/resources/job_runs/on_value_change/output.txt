@@ -61,12 +61,6 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
     "reason": "immutable",
     "old": "v1",
     "new": "v2"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
@@ -133,12 +127,6 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
     "reason": "immutable",
     "old": "{\"a\":[\"x\",\"y\"],\"b\":1}",
     "new": "{\"a\":[\"x\",\"z\"],\"b\":1}"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 
@@ -181,12 +169,6 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
     "reason": "immutable",
     "old": "[FILE_HASH][0]",
     "new": "[FILE_HASH][1]"
-  },
-  "result_state": {
-    "action": "skip",
-    "reason": "remote_already_set",
-    "new": "SUCCESS",
-    "remote": "SUCCESS"
   }
 }
 

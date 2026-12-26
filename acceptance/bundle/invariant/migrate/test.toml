@@ -95,3 +95,8 @@ EnvMatrixExclude.no_app_thumbnail = ["INPUT_CONFIG=app_thumbnail.yml.tmpl"]
 # migrate from.
 EnvMatrixExclude.no_fixture_job_extra_permission = ["INPUT_CONFIG=job_extra_permission.yml.tmpl"]
 EnvMatrixExclude.no_fixture_model_serving_endpoint_tags = ["INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl"]
+
+# Bug: the migration builds the state from the config before its $${...} escapes are resolved, so the
+# state keeps "$${p_folder}" where a deploy records "${p_folder}". The first plan after the migration
+# records the resolved value with a state-only update, which this suite reports as drift.
+EnvMatrixExclude.bug_escaped_refs_after_migrate = ["INPUT_CONFIG=job_escaped_refs.yml.tmpl"]

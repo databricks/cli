@@ -39,15 +39,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
       "label": "${resources.jobs.my_job.id}"
     }
   ],
-  "action": "skip",
-  "changes": {
-    "result_state": {
-      "action": "skip",
-      "reason": "remote_already_set",
-      "new": "SUCCESS",
-      "remote": "SUCCESS"
-    }
-  }
+  "action": "skip"
 }
 
 >>> [CLI] bundle deploy
