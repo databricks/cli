@@ -118,18 +118,20 @@ func (r *ResourceVectorSearchEndpoint) DoCreate(ctx context.Context, config *vec
 	return config.Name, newVectorSearchEndpointRemote(info), nil
 }
 
-// Status reports an endpoint that is not online yet as pending. An offline one has failed.
+// Status reports an endpoint that is provisioning, starting or stopping as pending, and an offline,
+// unhealthy (RED_STATE) or deleted one as failed. A stopped endpoint is settled: it was stopped on
+// purpose (vector-search-endpoints stop-endpoint).
 func (*ResourceVectorSearchEndpoint) Status(_ context.Context, remote *VectorSearchEndpointRemote) (ResourceStatus, error) {
 	if remote.EndpointStatus == nil {
 		return StatusPending, nil
 	}
 	switch remote.EndpointStatus.State {
-	case vectorsearch.EndpointStatusStateOnline:
-		return StatusReady, nil
-	case vectorsearch.EndpointStatusStateOffline:
+	case vectorsearch.EndpointStatusStateProvisioning, vectorsearch.EndpointStatusStateStarting, vectorsearch.EndpointStatusStateStopping:
+		return StatusPending, nil
+	case vectorsearch.EndpointStatusStateOffline, vectorsearch.EndpointStatusStateRedState, vectorsearch.EndpointStatusStateDeleted:
 		return StatusFailed, fmt.Errorf("vector search endpoint %s is %s: %s", remote.Name, remote.EndpointStatus.State, remote.EndpointStatus.Message)
 	default:
-		return StatusPending, nil
+		return StatusReady, nil
 	}
 }
 
