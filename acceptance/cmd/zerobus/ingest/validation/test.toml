@@ -1,0 +1,6 @@
+# The fake server has no Zerobus gRPC endpoint, so these cases cover everything
+# that fails before a write: the profile check, the endpoint rules,
+# and input validation.
+Ignore = [
+    "home",
+]

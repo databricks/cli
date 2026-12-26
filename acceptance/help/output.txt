@@ -6,6 +6,9 @@ Usage:
 Lakewatch
   lakewatch                              *Beta* Manage Lakewatch: security-analytics data sources, detection rules, and per-catalog configuration.
 
+Data Ingestion
+  zerobus                                Write data to Unity Catalog tables with Zerobus
+
 Databricks Workspace
   fs                                     Filesystem related commands
   git-credentials                        Registers personal access token for Databricks to do operations on behalf of the user.

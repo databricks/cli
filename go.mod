@@ -60,6 +60,7 @@ require (
 	github.com/databricks/sdk-go/uc/volumes v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/workspacebindings v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/usagedashboards v0.12.0 // Apache-2.0
+	github.com/databricks/zerobus-sdk/purego v0.2.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.4 // MIT
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // BSD-2-Clause
 	github.com/hexops/gotextdiff v1.0.3 // BSD-3-Clause
