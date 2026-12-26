@@ -5,6 +5,16 @@
 # inherited from acceptance/bundle/deployment/test.toml).
 Cloud = false
 
+Ignore = ["plan.json", "remote.json"]
+
+# The API compares an etag only with the current export version (2); version 1 takes the read-before-write check.
+EnvMatrix.SPACE_VERSION = ["1", "2"]
+EnvVaryOutput = "SPACE_VERSION"
+
 [[Repls]]
 Old = "[0-9a-f]{32}"
 New = "[GENIE_SPACE_ID]"
+
+[[Repls]]
+Old = '\.stale-plan\.[12]\.txt'
+New = '.stale-plan.[SPACE_VERSION].txt'

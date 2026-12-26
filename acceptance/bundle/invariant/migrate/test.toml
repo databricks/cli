@@ -31,6 +31,7 @@ EnvMatrixExclude.no_external_location = ["INPUT_CONFIG=external_location.yml.tmp
 EnvMatrixExclude.no_uc_trailing_slash = ["INPUT_CONFIG=uc_trailing_slash.yml.tmpl"]
 # Genie spaces are direct-only too; the terraform deploy that seeds the migration fails for them.
 EnvMatrixExclude.no_genie_space = ["INPUT_CONFIG=genie_space.yml.tmpl"]
+EnvMatrixExclude.no_genie_space_v2 = ["INPUT_CONFIG=genie_space_v2.yml.tmpl"]
 # Genie agents are direct-only too; the terraform deploy that seeds the migration fails for them.
 EnvMatrixExclude.no_genie_agent = ["INPUT_CONFIG=genie_agent.yml.tmpl"]
 # No Terraform state fixture exists for ZeroOps agents.

@@ -1,0 +1,57 @@
+
+>>> [CLI] bundle deploy
+Bundle "genie-space-edit-after-plan-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/genie-space-edit-after-plan-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/genie-space-edit-after-plan-[UNIQUE_NAME]/default/files...
+Created genie_spaces.my_space
+Files: 7 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== An edit after saving a plan fails that plan's update and is kept
+
+>>> update_file.py databricks.yml "description: before" "description: after"
+
+>>> [CLI] bundle plan -o json > plan.json
+
+>>> edit_remote "Analyze sales orders by date" "Edited in the UI"
+
+>>> contains.py "run 'bundle plan' to create a fresh plan" < LOG.stale-plan > /dev/null
+
+>>> remote_has "Edited in the UI" "!Analyze sales orders by date"
+
+=== A fresh plan reads the new etag and its deploy restores the bundle content
+
+>>> [CLI] bundle plan
+update genie_spaces.my_space
+  ~ description: "before" → "after"
+  - etag: "[OLD_ETAG]" (remote: "[NEW_ETAG]")
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/genie-space-edit-after-plan-[UNIQUE_NAME]/default/files...
+Updated genie_spaces.my_space
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> remote_has "Analyze sales orders by date" "!Edited in the UI"
+
+>>> [CLI] genie get-space "[MY_SPACE_ID]" | jq '{title, description}'
+{
+  "title": "test genie space",
+  "description": "after"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.genie_spaces.my_space
+
+This action will result in the deletion of the following Genie spaces.
+The conversation history attached to them is permanently lost:
+  delete resources.genie_spaces.my_space
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/genie-space-edit-after-plan-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

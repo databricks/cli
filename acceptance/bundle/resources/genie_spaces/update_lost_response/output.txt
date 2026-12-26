@@ -1,0 +1,57 @@
+
+>>> [CLI] bundle deploy
+Bundle "genie-space-update-lost-response-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/genie-space-update-lost-response-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/genie-space-update-lost-response-[UNIQUE_NAME]/default/files...
+Created genie_spaces.my_space
+Files: 5 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== An update whose response is lost after a 504 goes through and leaves no drift
+
+>>> update_file.py space.geniespace.json "Analyze sales orders by date" "Analyze sales orders by week 504"
+
+>>> [CLI] bundle plan -o json > "LOG.plan-504.json"
+
+>>> [CLI] --log-level=debug --log-format=json --log-file="LOG.sdk-504.json" bundle deploy --plan "LOG.plan-504.json"
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/genie-space-update-lost-response-[UNIQUE_NAME]/default/files...
+Updated genie_spaces.my_space
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> python3 assert_recovery.py "504" "Analyze sales orders by week 504" "[MY_SPACE_ID]"
+504: the update went through, and the saved etag is the remote one.
+
+>>> [CLI] bundle plan -o json > "LOG.next-plan-504.json"
+
+>>> verify_no_drift.py "LOG.next-plan-504.json"
+
+=== An update whose response is lost after a 503 goes through and leaves no drift
+
+>>> update_file.py space.geniespace.json "Analyze sales orders by week 504" "Analyze sales orders by week 503"
+
+>>> [CLI] bundle plan -o json > "LOG.plan-503.json"
+
+>>> [CLI] --log-level=debug --log-format=json --log-file="LOG.sdk-503.json" bundle deploy --plan "LOG.plan-503.json"
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/genie-space-update-lost-response-[UNIQUE_NAME]/default/files...
+Updated genie_spaces.my_space
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> python3 assert_recovery.py "503" "Analyze sales orders by week 503" "[MY_SPACE_ID]"
+503: the update went through, and the saved etag is the remote one.
+
+>>> [CLI] bundle plan -o json > "LOG.next-plan-503.json"
+
+>>> verify_no_drift.py "LOG.next-plan-503.json"
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.genie_spaces.my_space
+
+This action will result in the deletion of the following Genie spaces.
+The conversation history attached to them is permanently lost:
+  delete resources.genie_spaces.my_space
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/genie-space-update-lost-response-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

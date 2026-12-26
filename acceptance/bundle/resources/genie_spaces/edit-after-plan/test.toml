@@ -1,0 +1,15 @@
+# Cloud = true is inherited from the parent: the real API checks the etag the update sends.
+Ignore = ["databricks.yml", "space.geniespace.json", "remote.json", "plan.json", "LOG.stale-plan"]
+
+# The API compares an etag only with the current export version (2); version 1 takes the read-before-write check.
+EnvMatrix.SPACE_VERSION = ["1", "2"]
+
+# Etag values differ between the mock and a real workspace.
+[[Repls]]
+Old = 'etag: "[^"]+" \(remote: "[^"]+"\)'
+New = 'etag: "[OLD_ETAG]" (remote: "[NEW_ETAG]")'
+
+# A real workspace's etags are long enough to print on lines of their own.
+[[Repls]]
+Old = 'etag:\n\s+- "[^"]+"\n\s+@ "[^"]+"'
+New = 'etag: "[OLD_ETAG]" (remote: "[NEW_ETAG]")'

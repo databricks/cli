@@ -1,0 +1,11 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Error: cannot update resources.genie_spaces.genie_space1: updating id=[GENIE_SPACE_ID]: Space configuration has been modified since this export was taken. Re-export the space and merge your changes, or omit the etag to skip conflict detection.; inspect the remote resource and run 'bundle plan' to create a fresh plan before deploying again (409 ABORTED)
+
+Endpoint: PATCH [DATABRICKS_URL]/api/2.0/genie/spaces/[GENIE_SPACE_ID]
+HTTP Status: 409 Conflict
+API error_code: ABORTED
+API message: Space configuration has been modified since this export was taken. Re-export the space and merge your changes, or omit the etag to skip conflict detection.
+
+Files: 5 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed

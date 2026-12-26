@@ -4,7 +4,8 @@ rm -f "$OUT_REQUESTS"
 
 trace $CLI genie update-space "$SPACE" --title Orders --description "" \
     --etag "$ETAG" --serialized-space '{"version":2,"config":{}}'
-trace musterr $CLI genie update-space "$SPACE" --title Stale --etag "$ETAG"
+trace musterr $CLI genie update-space "$SPACE" --title Stale --etag "$ETAG" \
+    --serialized-space '{"version":2,"config":{}}'
 
 title "Recorded requests"
 trace print_requests.py --get //genie
