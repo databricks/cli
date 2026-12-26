@@ -225,9 +225,14 @@ func TestInvariant(t *testing.T) {
 
 	var inMemServer *testserver.Server
 	if cliPath == "" {
-		// The default GOGC spends a third of the run in GC; 400 keeps peak RSS near 1.2 GB.
-		prevGC := debug.SetGCPercent(400)
-		t.Cleanup(func() { debug.SetGCPercent(prevGC) })
+		// The default GOGC spends a third of the run in GC. With GC off until the heap reaches 2 GiB
+		// it collects a few times per run; GOGC=400 spent 6% of the CPU in GC for a 0.9 GB peak.
+		prevGC := debug.SetGCPercent(-1)
+		prevLimit := debug.SetMemoryLimit(2 << 30)
+		t.Cleanup(func() {
+			debug.SetGCPercent(prevGC)
+			debug.SetMemoryLimit(prevLimit)
+		})
 		if !isCloud {
 			inMemServer = internal.NewDefaultInMemoryServer(t, rootCfg.Server, LogRequests)
 		}
