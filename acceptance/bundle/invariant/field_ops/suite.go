@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/databricks/cli/acceptance/bundle/invariant"
 	"github.com/stretchr/testify/require"
@@ -38,7 +39,11 @@ func run(v invariant.Variant) {
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(configPath, []byte(config), 0o600))
 		where := fmt.Sprintf("after the markers on lines %v", markerLines(step))
-		invariant.VerifyChange(v, where)
+		if slices.ContainsFunc(step, func(m invariant.Marker) bool { return m.Kind == "RECREATE_TO" }) {
+			invariant.VerifyRecreate(v, where)
+		} else {
+			invariant.VerifyChange(v, where)
+		}
 		stdout, stderr, err := v.RunCLI("bundle", "deploy", "--auto-approve")
 		require.NoErrorf(t, err, "deploy %s failed:\n%s%s", where, stdout, stderr)
 		invariant.VerifyNoDriftAfter(v, where)

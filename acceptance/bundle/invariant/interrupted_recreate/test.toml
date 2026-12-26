@@ -1,0 +1,43 @@
+# The fault and the workspace snapshot need the fake server, so this suite runs locally only.
+Cloud = false
+# Fault mode: the suite fails requests itself, and its steps come from the reference deploy's
+# requests, which a retried fault would change.
+FaultInjection = false
+
+# A rule excludes a subtest when its config is one of the rule's INPUT_CONFIG values and its name,
+# <node>/<step>/<before|after>, matches one of its SUBTEST patterns.
+
+# Engine bug (the crashed_create/interrupted_create create_not_recorded_* bug, in a recreate): the
+# deploy stopped after the backend applied the recreate's create and before the state recorded it.
+# The next deploy creates it again and gets "already exists". The delete half recovers in every
+# config.
+EnvMatrixExclude.create_not_recorded_feature_specs = [
+  "INPUT_CONFIG=feature_spec.yml.tmpl",
+  "SUBTEST=feature_specs.*/feature-engineering-feature-specs-post/*",
+]
+EnvMatrixExclude.create_not_recorded_postgres_branches = [
+  "INPUT_CONFIG=postgres_role.yml.tmpl",
+  "SUBTEST=postgres_branches.*/postgres-projects-branches-post/*",
+]
+EnvMatrixExclude.create_not_recorded_postgres_endpoints = [
+  "INPUT_CONFIG=postgres_endpoint.yml.tmpl",
+  "SUBTEST=postgres_endpoints.*/postgres-projects-branches-endpoints-post/*",
+]
+EnvMatrixExclude.create_not_recorded_postgres_roles = [
+  "INPUT_CONFIG=postgres_role.yml.tmpl",
+  # The old role went with its branch, so the create is the role's first request.
+  "SUBTEST=postgres_roles.*/postgres-projects-branches-roles/after",
+  "SUBTEST=postgres_roles.*/postgres-projects-branches-roles-post/*",
+]
+EnvMatrixExclude.create_not_recorded_secrets = [
+  "INPUT_CONFIG=secret.yml.tmpl",
+  "SUBTEST=secrets.*/unity-catalog-secrets-post/*",
+]
+EnvMatrixExclude.create_not_recorded_vector_search_endpoints = [
+  "INPUT_CONFIG=vector_search_endpoint.yml.tmpl",
+  "SUBTEST=vector_search_endpoints.*/vector-search-endpoints-post/*",
+]
+EnvMatrixExclude.create_not_recorded_volumes = [
+  "INPUT_CONFIG=volume_external.yml.tmpl",
+  "SUBTEST=volumes.*/unity-catalog-volumes-post/*",
+]

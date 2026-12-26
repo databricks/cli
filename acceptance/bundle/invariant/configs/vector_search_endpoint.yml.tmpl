@@ -5,7 +5,7 @@ resources:
   vector_search_endpoints:
     foo:
       name: test-endpoint-$UNIQUE_NAME
-      endpoint_type: STANDARD
+      endpoint_type: STANDARD # RECREATE_TO: STORAGE_OPTIMIZED
       # CANNOT_REMOVE: target_qps is not re-sent on update, so clearing it leaves the old value
       # and the plan re-proposes the change on every deploy.
       target_qps: 2 # CHANGE_TO: 4
