@@ -8,32 +8,43 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/config/rules"
 	"github.com/databricks/cli/bundle/internal/bundletest"
+	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/vfs"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func newBundle(w config.Workspace) *bundle.Bundle {
+// newBundle returns a bundle in a folder outside any Git repository, with a current user, so
+// that the workspace rules read nothing from the workspace.
+func newBundle(t *testing.T, w config.Workspace) *bundle.Bundle {
 	w.CurrentUser = &config.User{User: &iam.User{UserName: "jane@doe.com"}}
-	return &bundle.Bundle{
+	root := vfs.MustNew(t.TempDir())
+	b := &bundle.Bundle{
+		BundleRoot: root,
+		SyncRoot:   root,
 		Config: config.Root{
 			Bundle:    config.Bundle{Name: "test", Target: "dev"},
 			Workspace: w,
 		},
 	}
+	// The Git details take a client; outside the Databricks Workspace they do not call it.
+	b.SetWorkpaceClient(&databricks.WorkspaceClient{})
+	return b
 }
 
 func apply(t *testing.T, b *bundle.Bundle) {
 	t.Helper()
-	ctx := env.Set(t.Context(), "__TEST_DATABRICKS_IMMUTABLE_FOLDER", "")
+	ctx := env.Set(dbr.MockRuntime(t.Context(), dbr.Environment{}), "__TEST_DATABRICKS_IMMUTABLE_FOLDER", "")
 	diags := rules.Workspace(ctx, b)
 	require.NoError(t, diags.Error())
 }
 
 func TestDefaultWorkspacePaths(t *testing.T) {
-	b := newBundle(config.Workspace{})
+	b := newBundle(t, config.Workspace{})
 	apply(t, b)
 	w := b.Config.Workspace
 	assert.Equal(t, "/Workspace/Users/jane@doe.com/.bundle/test/dev", w.RootPath)
@@ -45,7 +56,7 @@ func TestDefaultWorkspacePaths(t *testing.T) {
 }
 
 func TestWrittenWorkspacePathsKeepTheirValue(t *testing.T) {
-	b := newBundle(config.Workspace{
+	b := newBundle(t, config.Workspace{
 		RootPath:     "/Workspace/root",
 		FilePath:     "/Workspace/foo/bar",
 		ResourcePath: "/Workspace/foo/bar",
@@ -73,7 +84,7 @@ func TestWorkspacePrefix(t *testing.T) {
 	}
 	for _, tc := range tcases {
 		t.Run(tc.path, func(t *testing.T) {
-			b := newBundle(config.Workspace{
+			b := newBundle(t, config.Workspace{
 				RootPath:     tc.path,
 				ArtifactPath: tc.path,
 				FilePath:     tc.path,
@@ -92,7 +103,7 @@ func TestWorkspacePrefix(t *testing.T) {
 }
 
 func TestWorkspacePrefixPreservesLocations(t *testing.T) {
-	b := newBundle(config.Workspace{RootPath: "/Users/test"})
+	b := newBundle(t, config.Workspace{RootPath: "/Users/test"})
 	locations := []diag.Location{{File: "databricks.yml", Line: 42, Column: 5}}
 	bundletest.SetLocation(b, "workspace.root_path", locations)
 	apply(t, b)
@@ -101,14 +112,14 @@ func TestWorkspacePrefixPreservesLocations(t *testing.T) {
 }
 
 func TestExpandWorkspaceRoot(t *testing.T) {
-	b := newBundle(config.Workspace{RootPath: "~/foo"})
+	b := newBundle(t, config.Workspace{RootPath: "~/foo"})
 	apply(t, b)
 	assert.Equal(t, "/Workspace/Users/jane@doe.com/foo", b.Config.Workspace.RootPath)
 	assert.Equal(t, "/Workspace/Users/jane@doe.com/foo/files", b.Config.Workspace.FilePath)
 }
 
 func TestWorkspaceRootOfAnotherUser(t *testing.T) {
-	b := newBundle(config.Workspace{RootPath: "/Users/charly@doe.com/foo"})
+	b := newBundle(t, config.Workspace{RootPath: "/Users/charly@doe.com/foo"})
 	apply(t, b)
 	assert.Equal(t, "/Workspace/Users/charly@doe.com/foo", b.Config.Workspace.RootPath)
 }
@@ -116,7 +127,7 @@ func TestWorkspaceRootOfAnotherUser(t *testing.T) {
 // The default paths are taken from the root before its /Workspace prefix: a root of /Workspace
 // gets the prefix, the paths below it do not.
 func TestDefaultPathsUnderWorkspaceFolder(t *testing.T) {
-	b := newBundle(config.Workspace{RootPath: "/Workspace"})
+	b := newBundle(t, config.Workspace{RootPath: "/Workspace"})
 	apply(t, b)
 	assert.Equal(t, "/Workspace/Workspace", b.Config.Workspace.RootPath)
 	assert.Equal(t, "/Workspace/files", b.Config.Workspace.FilePath)
@@ -124,16 +135,16 @@ func TestDefaultPathsUnderWorkspaceFolder(t *testing.T) {
 
 func TestWorkspaceRootWithoutCurrentUser(t *testing.T) {
 	// A current user written without a name is not read again, and has no home folder.
-	b := newBundle(config.Workspace{RootPath: "~/foo"})
+	b := newBundle(t, config.Workspace{RootPath: "~/foo"})
 	b.Config.Workspace.CurrentUser = &config.User{User: &iam.User{}}
-	diags := rules.Workspace(t.Context(), b)
+	diags := rules.Workspace(dbr.MockRuntime(t.Context(), dbr.Environment{}), b)
 	require.ErrorContains(t, diags.Error(), "unable to expand workspace root: current user not set")
 }
 
 func TestDefaultWorkspaceRootWithoutTarget(t *testing.T) {
-	b := newBundle(config.Workspace{})
+	b := newBundle(t, config.Workspace{})
 	b.Config.Bundle.Target = ""
-	diags := rules.Workspace(t.Context(), b)
+	diags := rules.Workspace(dbr.MockRuntime(t.Context(), dbr.Environment{}), b)
 	require.ErrorContains(t, diags.Error(), "unable to define default workspace root: bundle target not selected")
 }
 
@@ -157,7 +168,7 @@ func TestRootPathIsNameTargetScoped(t *testing.T) {
 	}
 	for _, tc := range tcases {
 		t.Run(tc.name, func(t *testing.T) {
-			b := newBundle(config.Workspace{RootPath: tc.rootPath})
+			b := newBundle(t, config.Workspace{RootPath: tc.rootPath})
 			apply(t, b)
 			assert.Equal(t, tc.scoped, b.RootPathIsNameTargetScoped)
 		})
@@ -165,8 +176,8 @@ func TestRootPathIsNameTargetScoped(t *testing.T) {
 }
 
 func TestImmutableFolderFromTestVariable(t *testing.T) {
-	ctx := env.Set(t.Context(), "__TEST_DATABRICKS_IMMUTABLE_FOLDER", "true")
-	b := newBundle(config.Workspace{})
+	ctx := env.Set(dbr.MockRuntime(t.Context(), dbr.Environment{}), "__TEST_DATABRICKS_IMMUTABLE_FOLDER", "true")
+	b := newBundle(t, config.Workspace{})
 	diags := rules.Workspace(ctx, b)
 	require.NoError(t, diags.Error())
 	assert.Equal(t, config.SyncModeImmutable, b.Config.Workspace.SyncMode)
@@ -175,18 +186,18 @@ func TestImmutableFolderFromTestVariable(t *testing.T) {
 }
 
 func TestSyncModeWithoutTestVariable(t *testing.T) {
-	b := newBundle(config.Workspace{})
+	b := newBundle(t, config.Workspace{})
 	apply(t, b)
 	assert.Empty(t, b.Config.Workspace.SyncMode)
 
 	// An immutable sync mode is kept when the variable is not set.
-	b = newBundle(config.Workspace{SyncMode: config.SyncModeImmutable})
+	b = newBundle(t, config.Workspace{SyncMode: config.SyncModeImmutable})
 	apply(t, b)
 	assert.Equal(t, config.SyncModeImmutable, b.Config.Workspace.SyncMode)
 }
 
 func TestImmutableFolderFromDeprecatedSetting(t *testing.T) {
-	b := newBundle(config.Workspace{})
+	b := newBundle(t, config.Workspace{})
 	b.Config.Experimental = &config.Experimental{ImmutableFolder: new(true)}
 	apply(t, b)
 	assert.Empty(t, b.Config.Workspace.SyncMode)

@@ -61,21 +61,10 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Initialize cache before any mutator that might need it
 		mutator.InitializeCache(),
 
-		// The rules of bundle/config/rules/git.go: bundle.git.* from the bundle's Git repository,
-		// b.InGitRepo and b.WorktreeRoot (the sync root outside a repository).
-		bundle.RulesStep("rules.Git", rules.Git),
-
-		// Reads (typed): b.Config.Workspace.SyncMode, b.Config.Presets.SourceLinkedDeployment, b.Config.Experimental.ImmutableFolder (warns about the deprecated settings)
-		// Updates (typed): b.Config.Workspace.SyncMode (in-place for development deployments in the Databricks Workspace, overwrite where in-place is unavailable)
-		// This mutator needs to be run before variable interpolation and defining default workspace paths
-		// because it affects how workspace variables are resolved.
-		mutator.ApplySyncMode(),
-
-		// Reads (typed): b.Config.Bundle.{Name,Target}, b.Config.Workspace.CurrentUser, b.Config.Workspace.SyncMode and the deprecated sync mode settings
-		// Updates (typed): b.Config.Workspace.{SyncMode,RootPath,FilePath,ResourcePath,ArtifactPath,StatePath}, b.RootPathIsNameTargetScoped
-		// The rules of bundle/config/rules/workspace.go: the current user (read from the workspace
-		// unless set), b.Tagging, the workspace root and the paths below it, with "~" expanded and
-		// the /Workspace prefix. They run before variable interpolation: references in the paths
+		// The rules of bundle/config/rules, group Workspace: the current user (read from the
+		// workspace unless set) and b.Tagging; bundle.git.* from the Git repository, b.InGitRepo and
+		// b.WorktreeRoot; the sync mode; the workspace root and the paths below it, with "~" expanded
+		// and the /Workspace prefix. They run before variable interpolation: references in the paths
 		// are resolved later.
 		bundle.RulesStep("rules.Workspace", rules.Workspace),
 
