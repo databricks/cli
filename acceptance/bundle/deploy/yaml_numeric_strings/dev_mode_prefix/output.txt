@@ -1,0 +1,32 @@
+
+=== deploy in development mode with the schema name quoted as earlier versions formatted 007
+
+>>> [CLI] bundle deploy
+Bundle "dev-mode-prefix" path: /Workspace/Users/[USERNAME]/.bundle/dev-mode-prefix/dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dev-mode-prefix/dev/files...
+Created schemas.my_schema
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] schemas list main -o json | jq -r '.[].name' | grep 7
+dev_[USERNAME]_7
+
+=== the prefix is added after loading, and the unquoted number would still rename the schema
+
+>>> musterr [CLI] bundle plan
+Error: resources.schemas.my_schema: an unquoted number would rename the deployed resource
+  in databricks.yml:13:13
+
+Earlier CLI versions deployed name as "dev_[USERNAME]_7". This version keeps unquoted numbers as written, which makes it "dev_[USERNAME]_007" and would rename the resource.
+
+  resources.schemas.my_schema.name: 007, which earlier versions read as "7"
+
+To keep the deployed resource, quote the number as earlier versions read it: "7". To rename it, quote the number as written.
+
+Error: planning failed
+
+
+=== quoted as earlier versions read it, the schema stays as it is
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

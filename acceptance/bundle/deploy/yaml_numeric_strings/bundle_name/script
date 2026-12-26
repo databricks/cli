@@ -1,16 +1,30 @@
-title "deploy with the name quoted as the number 2024.10 is formatted"
+title "deploy with the name quoted as earlier versions formatted 2024.10"
 update_file.py databricks.yml 'name: 2024.10' 'name: "2024.1"'
 trace $CLI bundle deploy
 trace $CLI bundle summary -o json | gron.py | grep 'workspace.root_path'
 update_file.py databricks.yml 'name: "2024.1"' 'name: 2024.10'
 
-title "the unquoted number deploys to the same root"
-trace $CLI bundle summary -o json | gron.py | grep 'workspace.root_path'
-trace $CLI bundle plan
-trace $CLI bundle deploy
-trace print_requests.py //jobs/reset | jq -c '.body.new_settings.deployment | {metadata_file_path}'
-trace MSYS_NO_PATHCONV=1 $CLI workspace list "/Workspace/Users/$CURRENT_USER_NAME/.bundle" -o json | jq -c '.[] | .path'
+title "the unquoted number would move the deployed bundle, so deploy fails"
+trace musterr $CLI bundle deploy
 
-title "a fresh checkout finds the state"
+title "bundle sync reads no state and checks the path too"
+trace musterr $CLI bundle sync
+
+title "a fresh checkout fails too, instead of deploying a second copy"
+rm -rf .databricks
+trace musterr $CLI bundle plan
+
+title "quoted as earlier versions read it, the bundle stays where it is deployed"
+update_file.py databricks.yml 'name: 2024.10' 'name: "2024.1"'
+trace $CLI bundle plan
+
+title "quoted as written, a fresh checkout deploys a new copy"
+update_file.py databricks.yml 'name: "2024.1"' 'name: "2024.10"'
 rm -rf .databricks
 trace $CLI bundle plan
+
+title "an unquoted name with no deployment yet is used as written"
+update_file.py databricks.yml 'name: "2024.10"' 'name: 2025.10'
+rm -rf .databricks
+trace $CLI bundle deploy
+trace MSYS_NO_PATHCONV=1 $CLI workspace list "/Workspace/Users/$CURRENT_USER_NAME/.bundle" -o json | jq -c '.[] | .path'

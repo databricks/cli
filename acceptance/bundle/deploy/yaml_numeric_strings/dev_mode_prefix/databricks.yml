@@ -1,0 +1,13 @@
+bundle:
+  name: dev-mode-prefix
+
+targets:
+  dev:
+    default: true
+    mode: development
+
+resources:
+  schemas:
+    my_schema:
+      catalog_name: main
+      name: 007

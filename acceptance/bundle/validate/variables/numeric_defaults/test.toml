@@ -1,1 +1,0 @@
-Badness = 'Numeric defaults lose their source text in string fields (0012345678901234 becomes 12345678901234), and id-${var.x} renders a float in exponent form (id-1.2345678901234e+13).'

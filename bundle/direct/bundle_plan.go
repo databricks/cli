@@ -261,6 +261,12 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		}
 	}
 
+	// Unquoted numbers whose text earlier CLI versions formatted (see legacy_number_text.go).
+	var legacyNumberTexts []config.LegacyNumberText
+	if configRoot != nil {
+		legacyNumberTexts = configRoot.LegacyNumberTexts()
+	}
+
 	b.ClusterPolicies = clusterpolicy.NewLoader(client.ClusterPolicies)
 	policies := newClusterPolicies(b.ClusterPolicies, !b.SkipClusterPolicyWarnings, clusterPolicyKeys(b.StateDB.Data.State))
 
@@ -545,6 +551,15 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if err != nil {
 			logdiag.LogError(ctx, fmt.Errorf("%s: classifying changes: %w", errorPrefix, err))
 			return false
+		}
+		// A resource no longer at its ID is created, not recreated or renamed.
+		if remoteState != nil && !entry.Import {
+			if diags := checkLegacyNumberChanges(resourceKey, legacyNumberTexts, compactedSavedState, localState, entry.Changes); len(diags) > 0 {
+				for _, d := range diags {
+					logdiag.LogDiag(ctx, d)
+				}
+				return false
+			}
 		}
 		if b.HistoryAutoEnrolled {
 			skipDeploymentIDAttach(entry.Changes)

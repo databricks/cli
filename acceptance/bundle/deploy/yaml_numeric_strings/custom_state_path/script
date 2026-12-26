@@ -1,0 +1,8 @@
+title "deploy with the name quoted as earlier versions formatted 2024.10 and a custom state path"
+update_file.py databricks.yml 'name: 2024.10' 'name: "2024.1"'
+trace $CLI bundle deploy
+update_file.py databricks.yml 'name: "2024.1"' 'name: 2024.10'
+
+title "the state under the old default root is found on a fresh checkout"
+rm -rf .databricks
+trace musterr $CLI bundle plan
