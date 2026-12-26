@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle/direct"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/require"
@@ -260,24 +261,27 @@ func runRealCrashCase(v Variant, opts RealCrashOptions, c crashCase, ref *realCr
 			t.Errorf("%s: %s", rec.Outcome, rec.Cause)
 		}
 	}()
-	got := newEnd()
-	prepareRealCrashCase(v, opts.Update, got)
-
-	run := startKillable(v, "bundle", "deploy", "--auto-approve")
-	ic := newCrashInterceptor(v, c, run)
-	faults := v.RequestFaults()
-	faults.SetInterceptor(ic)
-	if c.kind == KillRandomTime {
-		timer := time.AfterFunc(c.delay, run.kill)
-		defer timer.Stop()
-	}
-	run.start()
-	faults.SetInterceptor(nil)
-	if run.timedOut() {
-		t.Fatalf("the killed CLI did not exit in a minute:\n%s", run.output.String())
-	}
-	if run.err != nil && !run.sentKill {
-		t.Fatalf("the deploy failed before the kill point:\n%s", run.output.String())
+	var got *end
+	var run *killableProcess
+	var ic *crashInterceptor
+	delay := c.delay
+	for attempt := 1; ; attempt++ {
+		rec.Attempts = attempt
+		got = newEnd()
+		prepareRealCrashCase(v, opts.Update, got)
+		run, ic = crashDeploy(v, c, delay)
+		if run.timedOut() {
+			t.Fatalf("the killed CLI did not exit in a minute:\n%s", run.output.String())
+		}
+		if run.err != nil && !run.killSent() {
+			t.Fatalf("the deploy failed before the kill point:\n%s", run.output.String())
+		}
+		if run.killed() || c.kind != KillRandomTime || attempt == notKilledRetries+1 {
+			break
+		}
+		// The deploy was faster than the reference: kill at the same share of this run's time.
+		delay = time.Duration(c.fraction * float64(run.duration))
+		rec.Kill = fmt.Sprintf("%s, attempt %d at %s", c, attempt+1, delay.Round(time.Millisecond))
 	}
 	rec.Killed = run.killed()
 	if !rec.Killed {
@@ -288,11 +292,10 @@ func runRealCrashCase(v Variant, opts RealCrashOptions, c crashCase, ref *realCr
 	if len(ic.names) > 0 {
 		rec.LastWrite = ic.names[len(ic.names)-1]
 	}
-	if c.kind == KillAfterWrite {
-		// Other rules skip cuts for speed: a failure there is not a known bug.
-		if rule := v.ExcludedBy("SUBTEST=" + c.name); strings.HasPrefix(rule, "create_not_recorded_") || strings.HasPrefix(rule, "bug_") {
-			rec.Known = rule
-		}
+	rec.Event = nearestEvent(c, ic)
+	// Other rules skip cuts for speed: a failure there is not a known bug.
+	if rule := v.ExcludedBy("SUBTEST=" + rec.Event); rec.Event != "" && (strings.HasPrefix(rule, "create_not_recorded_") || strings.HasPrefix(rule, "bug_")) {
+		rec.Known = rule
 	}
 
 	files["crash.txt"] = run.output.Bytes()
@@ -381,6 +384,79 @@ func addRemoteState(v Variant, statePath, dir string, files map[string][]byte) {
 		files[filepath.Join(dir, rel)] = data
 		return err
 	}))
+}
+
+// notKilledRetries is how many times a random-time case runs again when its deploy finished before
+// the kill.
+const notKilledRetries = 2
+
+// crashDeploy runs the deploy and kills it where c says, after delay for a random time.
+func crashDeploy(v Variant, c crashCase, delay time.Duration) (*killableProcess, *crashInterceptor) {
+	run := startKillable(v, "bundle", "deploy", "--auto-approve")
+	ic := newCrashInterceptor(v, c, run)
+	faults := v.RequestFaults()
+	faults.SetInterceptor(ic)
+	if c.kind == KillRandomTime {
+		timer := time.AfterFunc(delay, ic.kill)
+		defer timer.Stop()
+	}
+	run.start()
+	// The server may still be reading a request the dead process sent: give it time to reach the
+	// interceptor, which counts it as in flight.
+	time.Sleep(100 * time.Millisecond)
+	faults.SetInterceptor(nil)
+	return run, ic
+}
+
+// nearestEvent names the crashed suites' cut the kill is nearest to, from what the interceptor saw
+// at the kill and the WAL on disk after it:
+//   - "" when a write was in flight, other than the one a before-write kill resets: no cut matches,
+//     and the case stays unlabeled;
+//   - the killed write for an after-write kill;
+//   - "deploy/start" when the backend had applied no write;
+//   - "<node>/wal" when the WAL has more lines of the last applied write's node than when that write
+//     was applied, and "deploy/finalized" when the deploy wrote a WAL and Finalize removed it. No
+//     rule names these cuts: the crashed suites pass them (their names there are <node>/wal-N and
+//     deploy/wal-remove);
+//   - otherwise the last write the backend applied.
+func nearestEvent(c crashCase, ic *crashInterceptor) string {
+	ic.mu.Lock()
+	defer ic.mu.Unlock()
+	switch {
+	case ic.killInFlight:
+		return ""
+	case c.kind == KillAfterWrite:
+		return c.name
+	case ic.killApplied == "":
+		return "deploy/start"
+	}
+	lines, exists := ic.walLines(ic.killApplied)
+	switch {
+	case exists && lines > ic.killAppliedWAL:
+		node, _, _ := strings.Cut(ic.killApplied, "/")
+		return node + "/wal"
+	case !exists && ic.sawWAL:
+		return "deploy/finalized"
+	}
+	return ic.killApplied
+}
+
+// walLines returns how many lines of the node of write the WAL on disk has, and whether it exists.
+// Callers must hold ic.mu.
+func (ic *crashInterceptor) walLines(write string) (int, bool) {
+	raw, err := os.ReadFile(ic.walPath)
+	if err != nil {
+		return 0, false
+	}
+	node, _, _ := strings.Cut(write, "/")
+	n := 0
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		var entry dstate.WALEntry
+		if json.Unmarshal([]byte(line), &entry) == nil && entry.Key != "" && nodeName(entry.Key) == node {
+			n++
+		}
+	}
+	return n, true
 }
 
 // planChanges returns the actions of the plan other than skip, as "<key>: <action>", sorted.
@@ -495,10 +571,17 @@ func (p *killableProcess) timedOut() bool {
 	return p.killTimeout
 }
 
+// killSent reports whether kill sent SIGKILL, whether or not the process had exited by then.
+func (p *killableProcess) killSent() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.sentKill
+}
+
 // killed reports whether the kill ended the process, rather than the process finishing first.
 func (p *killableProcess) killed() bool {
 	exitErr, ok := errors.AsType[*exec.ExitError](p.err)
-	return p.sentKill && ok && !exitErr.Exited()
+	return p.killSent() && ok && !exitErr.Exited()
 }
 
 // crashInterceptor names the writes of a deploy as CrashedCreate names its cuts, and kills the
@@ -512,12 +595,49 @@ type crashInterceptor struct {
 	names []string
 	// nodeSteps are the step names taken per node, for uniqueStepName.
 	nodeSteps map[string]map[string]bool
-	// target is the request of an after-write breakpoint, armed once it reached the server.
-	target *testserver.RecordedRequest
+	// pending are the names of the writes whose handler hasn't run yet, by writeKey, in the order they
+	// came; applied is the name of the last write whose handler ran.
+	pending map[string][]string
+	applied string
+	// appliedWAL is how many WAL lines applied's node had when applied's handler ran, and sawWAL
+	// whether the WAL existed when any write was applied.
+	walPath    string
+	appliedWAL int
+	sawWAL     bool
+	// killApplied, killAppliedWAL and killInFlight are applied, appliedWAL, and whether a write was
+	// in flight, at the first kill. A write that reaches the server after it is in flight too.
+	killed         bool
+	killApplied    string
+	killAppliedWAL int
+	killInFlight   bool
+}
+
+// killWith notes what the backend has applied and kills the deploy. reset is the key of the request a
+// before-write kill keeps from the handler, "" for none.
+func (ic *crashInterceptor) killWith(reset string) {
+	ic.mu.Lock()
+	if !ic.killed {
+		ic.killed = true
+		ic.killApplied = ic.applied
+		ic.killAppliedWAL = ic.appliedWAL
+		for key, names := range ic.pending {
+			if len(names) > 1 || (len(names) == 1 && key != reset) {
+				ic.killInFlight = true
+			}
+		}
+	}
+	ic.mu.Unlock()
+	ic.run.kill()
+}
+
+func (ic *crashInterceptor) kill() { ic.killWith("") }
+
+func writeKey(r testserver.RecordedRequest) string {
+	return r.Method + " " + r.Path + " " + string(r.Body)
 }
 
 func newCrashInterceptor(v Variant, c crashCase, run *killableProcess) *crashInterceptor {
-	return &crashInterceptor{c: c, run: run, normalize: pathNormalizer(v.UniqueName()), nodeSteps: map[string]map[string]bool{}}
+	return &crashInterceptor{c: c, run: run, normalize: pathNormalizer(v.UniqueName()), nodeSteps: map[string]map[string]bool{}, pending: map[string][]string{}, walPath: statePath(v) + ".wal"}
 }
 
 func (ic *crashInterceptor) FaultKind(r testserver.RecordedRequest) string {
@@ -525,20 +645,21 @@ func (ic *crashInterceptor) FaultKind(r testserver.RecordedRequest) string {
 		return ""
 	}
 	ic.mu.Lock()
+	if ic.killed {
+		ic.killInFlight = true
+	}
 	node := nodeName(r.Resource)
 	if ic.nodeSteps[node] == nil {
 		ic.nodeSteps[node] = map[string]bool{}
 	}
 	name := node + "/" + uniqueStepName(ic.nodeSteps[node], writeName(r.Path, ic.normalize), r.Method)
 	ic.names = append(ic.names, name)
+	ic.pending[writeKey(r)] = append(ic.pending[writeKey(r)], name)
 	// By name, not number: concurrent file uploads reach the server in another order every run.
-	hit := ic.c.kind != KillRandomTime && name == ic.c.name
-	if hit && ic.c.kind == KillAfterWrite {
-		ic.target = &r
-	}
+	hit := ic.c.kind == KillBeforeWrite && name == ic.c.name
 	ic.mu.Unlock()
-	if hit && ic.c.kind == KillBeforeWrite {
-		ic.run.kill()
+	if hit {
+		ic.killWith(writeKey(r))
 		// The client is gone; a reset keeps the handler from applying the request.
 		return testserver.FaultReset
 	}
@@ -547,14 +668,22 @@ func (ic *crashInterceptor) FaultKind(r testserver.RecordedRequest) string {
 
 func (ic *crashInterceptor) Responded(r testserver.RecordedRequest) {
 	ic.mu.Lock()
-	target := ic.target
-	hit := target != nil && target.Method == r.Method && target.Path == r.Path && bytes.Equal(target.Body, r.Body)
-	if hit {
-		ic.target = nil
+	hit := false
+	if names := ic.pending[writeKey(r)]; len(names) > 0 {
+		hit = ic.c.kind == KillAfterWrite && names[0] == ic.c.name
+		ic.applied = names[0]
+		lines, exists := ic.walLines(ic.applied)
+		ic.appliedWAL = lines
+		ic.sawWAL = ic.sawWAL || exists
+		if len(names) == 1 {
+			delete(ic.pending, writeKey(r))
+		} else {
+			ic.pending[writeKey(r)] = names[1:]
+		}
 	}
 	ic.mu.Unlock()
 	if hit {
-		ic.run.kill()
+		ic.kill()
 	}
 }
 
@@ -575,8 +704,12 @@ type RealCrashRecord struct {
 	Recoveries int    `json:"recoveries"`
 	Outcome    string `json:"outcome"`
 	Cause      string `json:"cause,omitempty"`
-	// Known is the EnvMatrixExclude rule of the crashed suite that excludes the same cut. Only an
-	// after-write kill maps to a cut by name; for the other kinds it is always empty.
+	// Attempts is how many deploys the case killed or tried to: a random-time case runs again when
+	// its deploy finished before the kill (notKilledRetries).
+	Attempts int `json:"attempts,omitempty"`
+	// Event is the crashed suites' cut the kill is nearest to (nearestEvent), "" when a write was in
+	// flight, and Known the rule of the crashed suite that excludes that cut as a known bug.
+	Event string `json:"event,omitempty"`
 	Known string `json:"known,omitempty"`
 	// Dir is the record's directory, relative to the log's, for a case that is not ok.
 	Dir string `json:"dir,omitempty"`
