@@ -1,0 +1,4 @@
+Fixtures.ptytest = true
+# ptytest runs the CLI on a pseudo-terminal, which Windows does not have yet.
+GOOS.windows = false
+Ignore = ["home"]

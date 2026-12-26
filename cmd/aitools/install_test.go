@@ -1907,6 +1907,99 @@ func TestInstallNoAgentsDetected(t *testing.T) {
 	assert.Empty(t, *skills)
 }
 
+// runInteractiveNoAgentsInstall runs install in a terminal in a home with no
+// agent found, failing the test if the agent picker opens. It returns the
+// stderr, the context the funnel events were logged to, and the command error.
+func runInteractiveNoAgentsInstall(t *testing.T, args ...string) (string, context.Context, error) {
+	isolateAgents(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	fakeBinsOnPath(t)
+	forbidSkillsInstall(t)
+	plugins := setupPluginMock(t)
+	setupScopeMock(t, installer.ScopeGlobal)
+
+	orig := promptAgentSelection
+	t.Cleanup(func() { promptAgentSelection = orig })
+	promptAgentSelection = func(context.Context, string, []agentChoice) ([]*agents.Agent, error) {
+		t.Error("the agent picker must not open when no agent is detected")
+		return nil, errNoAgentsSelected
+	}
+
+	ctx, test := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
+	go drainReader(test.Stdout)
+	stderr := make(chan []byte, 1)
+	go func() {
+		b, _ := io.ReadAll(test.Stderr)
+		stderr <- b
+	}()
+	ctx = telemetry.WithNewLogger(ctx)
+	cmd := newTestInstallCmd()
+	cmd.SetContext(ctx)
+	cmd.SetArgs(args)
+	err := cmd.Execute()
+	test.Done()
+	out := string(<-stderr)
+
+	assert.Empty(t, *plugins)
+	_, statErr := os.Stat(filepath.Join(home, ".databricks", "aitools"))
+	assert.ErrorIs(t, statErr, fs.ErrNotExist)
+	return out, ctx, err
+}
+
+// In a terminal with no agent found, the run prints the non-interactive
+// no-agents message instead of a picker of unchecked "not found" agents.
+func TestInstallInteractiveNoAgentsDetected(t *testing.T) {
+	out, ctx, err := runInteractiveNoAgentsInstall(t)
+
+	require.ErrorIs(t, err, errNoAgentSetUp)
+	assert.Contains(t, out, "No supported coding agents found on PATH.")
+	assert.Contains(t, out, "--path=<dir>")
+	assert.Equal(t, []string{"STARTED", "FLAGS_VALIDATED", "SCOPE_RESOLVED", "FINISHED:NOTHING_TO_DO:"}, funnelShape(funnelEvents(ctx)))
+}
+
+func TestInstallInteractiveSkillsOnlyNoAgentsDetected(t *testing.T) {
+	out, _, err := runInteractiveNoAgentsInstall(t, "--skills-only")
+
+	require.ErrorIs(t, err, errNoAgentSetUp)
+	assert.Contains(t, out, "No supported coding agent config directories found.")
+	assert.Contains(t, out, "--path=<dir>")
+}
+
+// Under --skills-only the picker still opens for a plugin agent found only by
+// its CLI on PATH, and pre-checks it, as before.
+func TestInstallInteractiveSkillsOnlyKeepsPickerForCLIOnlyAgent(t *testing.T) {
+	isolateAgents(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	fakeBinsOnPath(t, "codex")
+	setupScopeMock(t, installer.ScopeGlobal)
+
+	orig := promptAgentSelection
+	t.Cleanup(func() { promptAgentSelection = orig })
+	var got []agentChoice
+	promptAgentSelection = func(_ context.Context, _ string, choices []agentChoice) ([]*agents.Agent, error) {
+		got = choices
+		return nil, errNoAgentsSelected
+	}
+
+	ctx, test := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
+	defer test.Done()
+	go drainReader(test.Stdout)
+	go drainReader(test.Stderr)
+	cmd := newTestInstallCmd()
+	cmd.SetContext(telemetry.WithNewLogger(ctx))
+	cmd.SetArgs([]string{"--skills-only"})
+	require.ErrorIs(t, cmd.Execute(), errNoAgentsSelected)
+	i := slices.IndexFunc(got, func(c agentChoice) bool { return c.agent.Name == agents.NameCodex })
+	require.NotEqual(t, -1, i, "codex is a picker choice")
+	assert.True(t, got[i].preselect)
+}
+
 func TestInstallSkillsRequiresSkillsOnlyOrPath(t *testing.T) {
 	setupTestAgents(t)
 	ctx := cmdio.MockDiscard(t.Context())

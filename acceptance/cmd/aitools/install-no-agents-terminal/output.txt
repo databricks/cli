@@ -1,0 +1,24 @@
+
+=== no agent found in a terminal: after the scope prompt, no picker opens, the run prints the no-agents message and fails
+
+>>> ptytest --size 200x40 -- [CLI] aitools install
+--- snapshot: scope (200x40) ---
+┃ Where should skills be installed?
+┃ > User global ([TEST_TMP_DIR]/home/.databricks/aitools/skills/)
+┃       Available to you across all projects.
+┃   Project ([TEST_TMP_DIR]/.databricks/aitools/skills/)
+┃       Checked into the repo, shared with everyone on the project.
+--- end snapshot ---
+--- snapshot: no-agents (200x40) ---
+No supported coding agents found on PATH.
+
+Supported: Claude Code, Cursor, Codex CLI, OpenCode, GitHub Copilot, Antigravity, Pi, Gemini CLI, Goose, Kiro.
+Install one, then re-run 'databricks aitools install --scope=global'. To set up an agent that was not detected, name it: databricks aitools install --scope=global --agents=<name>
+To write raw skill files to a directory instead of installing the plugin, run: databricks aitools install --path=<dir>
+Error: nothing was installed; follow the steps above
+--- end snapshot ---
+exit code: 1
+
+=== nothing is written under the home directory's .databricks/aitools
+
+>>> find.py --dirs aitools --expect 0

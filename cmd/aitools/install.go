@@ -191,7 +191,8 @@ Escape hatches:
 
 Agent selection:
   --agents <name>[,...]  Act only on the named agents (works for undetected ones).
-  (unset, interactive)   A picker over all known agents, detected ones pre-checked.
+  (unset, interactive)   A picker over all known agents, detected ones pre-checked;
+                         with none detected, no picker (see the exit code below).
   (unset, non-interactive) Act on every detected agent.
 
 Non-interactive runs (no terminal, or called by a coding agent) never prompt:
@@ -487,8 +488,8 @@ func installOutputIsJSON(cmd *cobra.Command) bool {
 }
 
 // selectAgents returns the agents to act on when --agents is not given. The
-// interactive path shows a picker over all known agents; the non-interactive
-// path acts on detected agents, matching today's default. Skills delivery only
+// interactive path shows a picker over all known agents, or none when no agent
+// is found; the non-interactive path acts on detected agents, matching today's default. Skills delivery only
 // needs a config dir, so in --skills-only mode an agent is "detected" by its
 // config dir (PATH-independent); plugin delivery additionally detects agents by
 // their CLI binary on PATH, which fixes the Codex/Copilot config-dir miss.
@@ -496,6 +497,11 @@ func selectAgents(ctx context.Context, scope string, skillsOnly, interactive boo
 	// Interactive: the picker decides; a prompt error or empty selection is a real
 	// error, not a "nothing detected" no-op.
 	if interactive {
+		// With no agent found, the picker would list every agent unchecked;
+		// the caller prints the no-agents message instead.
+		if !slices.ContainsFunc(agents.Registry, func(a *agents.Agent) bool { return a.DisplayState(ctx) != agents.StateNotFound }) {
+			return nil, nil
+		}
 		choices := agentChoices(ctx, scope, skillsOnly)
 		if len(choices) == 0 {
 			// Agents were detected but none can be acted on in this scope; the
