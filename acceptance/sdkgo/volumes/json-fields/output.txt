@@ -1,0 +1,143 @@
+
+=== Unknown fields
+
+>>> [CLI] volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"files","volume_type":"MANAGED","unknown":"ignored"}'
+Warning: unknown field: unknown
+  in (inline):2:45
+
+{
+  "catalog_name": "main",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "full_name": "main.default.files",
+  "metastore_id": "[UUID][0]",
+  "name": "files",
+  "owner": "[USERNAME]",
+  "schema_name": "default",
+  "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][0]/volumes/[UUID][1]",
+  "updated_at": [UNIX_TIME_MILLIS][0],
+  "volume_id": "[UUID][1]",
+  "volume_type": "MANAGED"
+}
+
+>>> [CLI] volumes update main.default.files --json '{"comment":"set","unknown":true}'
+Warning: unknown field: unknown
+  in (inline):1:19
+
+{
+  "catalog_name": "main",
+  "comment": "set",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "full_name": "main.default.files",
+  "metastore_id": "[UUID][0]",
+  "name": "files",
+  "owner": "[USERNAME]",
+  "schema_name": "default",
+  "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][0]/volumes/[UUID][1]",
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]",
+  "volume_id": "[UUID][1]",
+  "volume_type": "MANAGED"
+}
+
+=== Null fields
+
+>>> [CLI] volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"optional","volume_type":"MANAGED","comment":null,"storage_location":null}'
+Warning: expected a string value, found null
+  at comment
+  in (inline):2:61
+
+Warning: expected a string value, found null
+  at storage_location
+  in (inline):2:85
+
+{
+  "catalog_name": "main",
+  "created_at": [UNIX_TIME_MILLIS][2],
+  "created_by": "[USERNAME]",
+  "full_name": "main.default.optional",
+  "metastore_id": "[UUID][0]",
+  "name": "optional",
+  "owner": "[USERNAME]",
+  "schema_name": "default",
+  "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][0]/volumes/[UUID][2]",
+  "updated_at": [UNIX_TIME_MILLIS][2],
+  "volume_id": "[UUID][2]",
+  "volume_type": "MANAGED"
+}
+
+>>> musterr [CLI] volumes update main.default.files \
+    --json '{"comment":null,"new_name":null,"owner":null}'
+Warning: expected a string value, found null
+  at comment
+  in (inline):1:16
+
+Warning: expected a string value, found null
+  at new_name
+  in (inline):1:32
+
+Warning: expected a string value, found null
+  at owner
+  in (inline):1:45
+
+Error: UpdateVolume Nothing to update.
+
+=== Recorded requests
+
+>>> print_requests.py //unity-catalog/volumes
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/volumes",
+  "body": {
+    "catalog_name": "main",
+    "name": "files",
+    "schema_name": "default",
+    "volume_type": "MANAGED"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/volumes/main.default.files",
+  "body": {
+    "comment": "set"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/volumes",
+  "body": {
+    "catalog_name": "main",
+    "name": "optional",
+    "schema_name": "default",
+    "volume_type": "MANAGED"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/volumes/main.default.files",
+  "body": {}
+}
+
+=== Missing, empty and null volume types with an external storage location
+
+>>> musterr [CLI] volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"missing","storage_location":"s3://bucket/missing"}'
+Error: CreateVolume storage_location can not be provided.
+
+>>> musterr [CLI] volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"empty","volume_type":"","storage_location":"s3://bucket/empty"}'
+Error: CreateVolume storage_location can not be provided.
+
+>>> musterr [CLI] volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"untyped","volume_type":null,"storage_location":"s3://bucket/untyped"}'
+Warning: expected a string value, found null
+  at volume_type
+  in (inline):2:40
+
+Error: CreateVolume storage_location can not be provided.
+
+>>> print_requests.py --oneline //unity-catalog/volumes \
+    &> out.requests.[SDK].txt

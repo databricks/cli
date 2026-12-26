@@ -1,0 +1,12 @@
+trace $CLI volumes read main.default.encrypted --include-browse
+trace $CLI volumes read main.default.encrypted --include-browse -o json
+trace $CLI volumes list main default --include-browse -o json
+
+# KD-13. Only legacy renders zero values for explicit nulls.
+trace $CLI volumes read c.s.nulls -o json &> out.nulls.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-14. Only legacy prints the empty volume type and encryption algorithm.
+trace $CLI volumes read c.s.empty -o json &> out.empty.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/volumes

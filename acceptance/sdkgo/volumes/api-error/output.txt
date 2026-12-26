@@ -1,0 +1,111 @@
+
+=== 400
+
+>>> musterr [CLI] volumes create main default managed MANAGED \
+    --storage-location s3://bucket/managed
+Error: CreateVolume storage_location can not be provided.
+
+>>> musterr [CLI] volumes list main default --max-results -1
+Error: max_results must not be negative
+
+>>> musterr [CLI] volumes update main.default.files --json '{}'
+Error: UpdateVolume Nothing to update.
+
+>>> musterr [CLI] volumes read invalid
+Error: Fault injected by test.
+
+>>> musterr [CLI] volumes delete invalid
+Error: Fault injected by test.
+
+=== 403
+
+>>> musterr [CLI] volumes create main default denied MANAGED
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+>>> musterr [CLI] volumes list main default
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+>>> musterr [CLI] volumes update main.default.files --comment denied
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+>>> musterr [CLI] volumes read main.default.files
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+>>> musterr [CLI] volumes delete main.default.files
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== 404
+
+>>> musterr [CLI] volumes create main missing files MANAGED
+Error: Fault injected by test.
+
+>>> musterr [CLI] volumes list main missing
+Error: Fault injected by test.
+
+>>> musterr [CLI] volumes update main.default.missing --comment missing
+Error: Not Found
+
+>>> musterr [CLI] volumes read main.default.missing
+Error: Volume 'main.default.missing' does not exist.
+
+>>> musterr [CLI] volumes delete main.default.missing
+Error: Not Found
+
+=== Recorded requests
+
+>>> print_requests.py --get --oneline //unity-catalog/volumes
+{"method": "POST", "path": "/api/2.1/unity-catalog/volumes", "body": {"catalog_name": "main", "name": "managed", "schema_name": "default", "storage_location": "s3://bucket/managed", "volume_type": "MANAGED"}}
+{"method": "GET", "path": "/api/2.1/unity-catalog/volumes", "q": {"catalog_name": "main", "max_results": "-1", "schema_name": "default"}}
+{"method": "PATCH", "path": "/api/2.1/unity-catalog/volumes/main.default.files", "body": {}}
+{"method": "GET", "path": "/api/2.1/unity-catalog/volumes/invalid"}
+{"method": "DELETE", "path": "/api/2.1/unity-catalog/volumes/invalid"}
+{"method": "POST", "path": "/api/2.1/unity-catalog/volumes", "body": {"catalog_name": "main", "name": "denied", "schema_name": "default", "volume_type": "MANAGED"}}
+{"method": "GET", "path": "/api/2.1/unity-catalog/volumes", "q": {"catalog_name": "main", "schema_name": "default"}}
+{"method": "PATCH", "path": "/api/2.1/unity-catalog/volumes/main.default.files", "body": {"comment": "denied"}}
+{"method": "GET", "path": "/api/2.1/unity-catalog/volumes/main.default.files"}
+{"method": "DELETE", "path": "/api/2.1/unity-catalog/volumes/main.default.files"}
+{"method": "POST", "path": "/api/2.1/unity-catalog/volumes", "body": {"catalog_name": "main", "name": "files", "schema_name": "missing", "volume_type": "MANAGED"}}
+{"method": "GET", "path": "/api/2.1/unity-catalog/volumes", "q": {"catalog_name": "main", "schema_name": "missing"}}
+{"method": "PATCH", "path": "/api/2.1/unity-catalog/volumes/main.default.missing", "body": {"comment": "missing"}}
+{"method": "GET", "path": "/api/2.1/unity-catalog/volumes/main.default.missing"}
+{"method": "DELETE", "path": "/api/2.1/unity-catalog/volumes/main.default.missing"}

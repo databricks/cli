@@ -1,0 +1,15 @@
+# The volume routes only match a single path segment.
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/volumes/c.s.a/b"
+Response.StatusCode = 404
+Response.Body = '{"error_code":"ENDPOINT_NOT_FOUND","message":"No such endpoint."}'
+
+[[Server]]
+Pattern = "PATCH /api/2.1/unity-catalog/volumes/c.s.a/b"
+Response.StatusCode = 404
+Response.Body = '{"error_code":"ENDPOINT_NOT_FOUND","message":"No such endpoint."}'
+
+[[Server]]
+Pattern = "DELETE /api/2.1/unity-catalog/volumes/c.s.a/b"
+Response.StatusCode = 404
+Response.Body = '{"error_code":"ENDPOINT_NOT_FOUND","message":"No such endpoint."}'

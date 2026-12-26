@@ -1,0 +1,3 @@
+{"method": "GET", "path": "/api/2.1/unity-catalog/volumes/c.s.name"}
+{"method": "GET", "path": "/api/2.1/unity-catalog/volumes/c.s.type"}
+{"method": "GET", "path": "/api/2.1/unity-catalog/volumes", "q": {"catalog_name": "c", "schema_name": "s"}}

@@ -1,0 +1,8 @@
+$CLI volumes create c s new MANAGED > LOG.create
+rm -f "$OUT_REQUESTS"
+
+# KD-6. The redirected request carries the original URL in Referer.
+trace $CLI volumes read c.s.old
+trace $CLI volumes delete c.s.old
+print_requests.py --get --oneline //unity-catalog/volumes \
+    > out.requests.$DATABRICKS_CLI_GO_SDK.txt

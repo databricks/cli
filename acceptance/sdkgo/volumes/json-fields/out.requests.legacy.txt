@@ -1,0 +1,3 @@
+{"method": "POST", "path": "/api/2.1/unity-catalog/volumes", "body": {"catalog_name": "main", "name": "missing", "schema_name": "default", "storage_location": "s3://bucket/missing", "volume_type": ""}}
+{"method": "POST", "path": "/api/2.1/unity-catalog/volumes", "body": {"catalog_name": "main", "name": "empty", "schema_name": "default", "storage_location": "s3://bucket/empty", "volume_type": ""}}
+{"method": "POST", "path": "/api/2.1/unity-catalog/volumes", "body": {"catalog_name": "main", "name": "untyped", "schema_name": "default", "storage_location": "s3://bucket/untyped", "volume_type": ""}}

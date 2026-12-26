@@ -1,0 +1,8 @@
+# KD-41. UC rejects the list request before any of the prompts can open.
+{
+    trace musterr $CLI volumes read
+    trace musterr $CLI volumes update --comment updated
+    trace musterr $CLI volumes delete
+} &> out.prompt.$DATABRICKS_CLI_GO_SDK.txt 9>&2
+trace print_requests.py --get --oneline //unity-catalog/volumes \
+    &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

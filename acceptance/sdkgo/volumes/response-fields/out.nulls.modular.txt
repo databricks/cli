@@ -1,0 +1,6 @@
+{
+  "encryption_details": {
+    "sse_encryption_details": {}
+  },
+  "name": "nulls"
+}

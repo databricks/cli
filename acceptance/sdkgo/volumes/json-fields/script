@@ -1,0 +1,24 @@
+title "Unknown fields"
+trace $CLI volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"files","volume_type":"MANAGED","unknown":"ignored"}'
+trace $CLI volumes update main.default.files --json '{"comment":"set","unknown":true}'
+
+title "Null fields"
+trace $CLI volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"optional","volume_type":"MANAGED","comment":null,"storage_location":null}'
+trace musterr $CLI volumes update main.default.files \
+    --json '{"comment":null,"new_name":null,"owner":null}'
+
+title "Recorded requests"
+trace print_requests.py //unity-catalog/volumes
+
+# KD-14. Only the legacy request sends the unset enum as an empty string.
+title "Missing, empty and null volume types with an external storage location"
+trace musterr $CLI volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"missing","storage_location":"s3://bucket/missing"}'
+trace musterr $CLI volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"empty","volume_type":"","storage_location":"s3://bucket/empty"}'
+trace musterr $CLI volumes create --json '{"catalog_name":"main","schema_name":"default",
+    "name":"untyped","volume_type":null,"storage_location":"s3://bucket/untyped"}'
+trace print_requests.py --oneline //unity-catalog/volumes \
+    &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

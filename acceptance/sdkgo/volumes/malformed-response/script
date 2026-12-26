@@ -1,0 +1,9 @@
+# KD-40. The legacy errors include the request log and response body.
+{
+    trace musterr $CLI volumes read c.s.shape
+    trace musterr $CLI volumes read c.s.encryption
+    trace musterr $CLI volumes create c s files MANAGED
+    trace musterr $CLI volumes update c.s.files --comment updated
+    trace musterr $CLI volumes list c s
+} &> out.errors.$DATABRICKS_CLI_GO_SDK.txt 9>&2
+trace print_requests.py --get --oneline //unity-catalog/volumes

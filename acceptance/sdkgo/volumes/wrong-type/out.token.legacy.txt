@@ -1,0 +1,7 @@
+
+>>> "[CLI] volumes list c s --limit 1 -o json" 9>&2
+[
+  {
+    "name": "first"
+  }
+]

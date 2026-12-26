@@ -1,0 +1,3 @@
+
+>>> print_requests.py --get --oneline //unity-catalog/volumes \
+    &> out.requests.[SDK].txt

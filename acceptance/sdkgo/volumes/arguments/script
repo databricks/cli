@@ -1,0 +1,10 @@
+title "Missing positional arguments"
+trace musterr $CLI volumes create
+trace musterr $CLI volumes list
+
+title "Commands without a request body reject --json"
+body='{"unknown":true,"name":null}'
+trace musterr $CLI volumes read main.default.files --json "$body"
+trace musterr $CLI volumes delete main.default.files --json "$body"
+trace musterr $CLI volumes list main default --json "$body"
+trace test ! -e "$OUT_REQUESTS"
