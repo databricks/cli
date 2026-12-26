@@ -65,7 +65,25 @@ func TestCheckResourcesModifiedRemotely(t *testing.T) {
 				force:    true,
 			},
 			{
-				name: "legacy state has no etag",
+				name:         "plan warns about state without etag",
+				remoteEtag:   "v1",
+				isPlan:       true,
+				wantSeverity: diag.Warning,
+				wantSummary:  "may have been modified remotely",
+			},
+			{
+				name:         "deploy refuses state without etag",
+				remoteEtag:   "v1",
+				wantSeverity: diag.Error,
+				wantSummary:  "may have been modified remotely",
+			},
+			{
+				name:  "force accepts state without etag",
+				force: true,
+			},
+			{
+				name:     "missing remote with state without etag",
+				getError: apierr.ErrResourceDoesNotExist,
 			},
 			{
 				name:        "first deployment",
@@ -138,7 +156,7 @@ func TestCheckResourcesModifiedRemotely(t *testing.T) {
 				data.State["resources.jobs.job"] = dstate.ResourceEntry{ID: "job-id", State: json.RawMessage(`{}`)}
 				bundleConfig.DeploymentBundle.StateDB.OpenWithData(filepath.Join(t.TempDir(), "resources.json"), data)
 				client := mocks.NewMockWorkspaceClient(t)
-				if testCase.baseline != "" && !testCase.force && !testCase.removed && !testCase.firstDeploy {
+				if !testCase.force && !testCase.removed && !testCase.firstDeploy {
 					if resourceType == "dashboards" {
 						client.GetMockLakeviewAPI().EXPECT().Get(mock.Anything, dashboards.GetDashboardRequest{DashboardId: "id1"}).
 							Return(&dashboards.Dashboard{Etag: testCase.remoteEtag}, testCase.getError).Once()

@@ -53,12 +53,12 @@ func (m *checkResourcesModifiedRemotely) Apply(ctx context.Context, b *bundle.Bu
 			diags = diags.Extend(diag.FromErr(err))
 			continue
 		}
-		// Removed resources will be destroyed; older state may not have a deployment etag.
+		// Removed resources will be destroyed.
 		for _, name := range slices.Sorted(maps.Keys(group.Resources)) {
 			path := structpath.NewPath(nil, "resources", resourceType, name)
 			key := path.String()
-			baseline := state[key]
-			if baseline.ETag == "" {
+			baseline, deployed := state[key]
+			if !deployed {
 				continue
 			}
 			etag, err := adapter.DoReadEtag(ctx, baseline.ID)
@@ -81,28 +81,39 @@ func (m *checkResourcesModifiedRemotely) Apply(ctx context.Context, b *bundle.Bu
 	return diags
 }
 
+// checkEtagConsent reports a deployed resource whose remote etag is not the one the last
+// deployment recorded. State without an etag (see migrate.SeedState) has nothing to compare
+// with, so it is reported too: skipping it would overwrite a remote edit silently.
 func checkEtagConsent(b *bundle.Bundle, path *structpath.PathNode, baseline, etag string, isPlan bool) diag.Diagnostics {
-	if b.Config.Bundle.Force || baseline == "" || baseline == etag {
+	if b.Config.Bundle.Force || baseline == etag {
 		return nil
 	}
 	resourceType := config.GetResourceTypeFromKey(path.String())
 	kind := strings.ReplaceAll(config.SupportedResources()[resourceType].SingularName, "_", " ")
 	name, _ := path.StringKey()
+	summary := fmt.Sprintf("%s %q has been modified remotely", kind, name)
+	reason := fmt.Sprintf(""+
+		"This %s has been modified remotely since the last bundle deployment.\n"+
+		"These modifications are untracked and will be overwritten on deploy.\n", kind)
+	if baseline == "" {
+		summary = fmt.Sprintf("%s %q may have been modified remotely", kind, name)
+		reason = fmt.Sprintf(""+
+			"The deployment state has no etag for this %s, so modifications made to it\n"+
+			"remotely cannot be detected and will be overwritten on deploy.\n", kind)
+	}
 	var diagnostic diag.Diagnostics
 	if isPlan {
-		diagnostic = diag.Warningf("%s %q has been modified remotely", kind, name)
+		diagnostic = diag.Warningf("%s", summary)
 	} else {
-		diagnostic = diag.Errorf("%s %q has been modified remotely", kind, name)
+		diagnostic = diag.Errorf("%s", summary)
 	}
-	diagnostic[0].Detail = fmt.Sprintf(""+
-		"This %s has been modified remotely since the last bundle deployment.\n"+
-		"These modifications are untracked and will be overwritten on deploy.\n"+
+	diagnostic[0].Detail = reason + fmt.Sprintf(""+
 		"\n"+
 		"Make sure that the local %s definition matches what you intend to deploy\n"+
 		"before proceeding with the deployment.\n"+
 		"\n"+
 		"To overwrite the remote changes with your local version, use --force.\n"+
-		"The remote modifications will be lost.", kind, kind) + agent.AgentNotice()
+		"The remote modifications will be lost.", kind) + agent.AgentNotice()
 	diagnostic[0].Paths = []*structpath.PathNode{path}
 	diagnostic[0].Locations = b.Config.GetLocationsOf(path)
 	return diagnostic

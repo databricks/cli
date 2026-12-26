@@ -18,11 +18,24 @@ To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/default/resource
 >>> print_state.py | jq -c '.state'
 {"resources.dashboards.dashboard1":{"__id__":"[DASHBOARD1_ID]","state":{}}}
 
-=== Add the dashboard back to the configuration
+=== Add the dashboard back to the configuration: the plan warns that it cannot tell a remote edit
 
 >>> update_file.py databricks.yml '#READD#' ''
 
 >>> [CLI] bundle plan
+Warning: dashboard "dashboard1" may have been modified remotely
+  at resources.dashboards.dashboard1
+  in databricks.yml:4:7
+
+The deployment state has no etag for this dashboard, so modifications made to it
+remotely cannot be detected and will be overwritten on deploy.
+
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
 update dashboards.dashboard1
   - etag: (remote: "80611980")
   + serialized_dashboard:
@@ -35,18 +48,29 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 >>> [CLI] lakeview get "[DASHBOARD1_ID]" | page_names
 {"etag":"80611981","pages":["Edited in the UI"]}
 
-=== Neither plan nor deploy reports the remote edit, and deploy overwrites it without --force
+=== Deploy refuses to overwrite the dashboard
 
->>> [CLI] bundle plan
-update dashboards.dashboard1
-  - etag: (remote: "80611981")
-  ~ published: false → true
-  + serialized_dashboard:
-      + "sha256:[HASH]"
+>>> musterr [CLI] bundle deploy
+Error: dashboard "dashboard1" may have been modified remotely
+  at resources.dashboards.dashboard1
+  in databricks.yml:4:7
 
-Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+The deployment state has no etag for this dashboard, so modifications made to it
+remotely cannot be detected and will be overwritten on deploy.
 
->>> [CLI] bundle deploy
+Make sure that the local dashboard definition matches what you intend to deploy
+before proceeding with the deployment.
+
+To overwrite the remote changes with your local version, use --force.
+The remote modifications will be lost.
+
+
+>>> [CLI] lakeview get "[DASHBOARD1_ID]" | page_names
+{"etag":"80611981","pages":["Edited in the UI"]}
+
+=== Deploy with --force overwrites it and records the etag
+
+>>> [CLI] bundle deploy --force
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Updated dashboards.dashboard1
@@ -55,3 +79,6 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] lakeview get "[DASHBOARD1_ID]" | page_names
 {"etag":"80611982","pages":["Dashboard test bundle-deploy-dashboard"]}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
