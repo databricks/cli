@@ -1,0 +1,1 @@
+* Requests from a coding agent that loads the Databricks skills as files, without the plugin, now carry the installed skills release in the User-Agent (`aitools-skills/<release>`, or `aitools-skills/unknown` when no install state records it). ([#9285](https://github.com/databricks/cli/pull/9285))

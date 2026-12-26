@@ -1,0 +1,45 @@
+
+=== The User-Agent carries the release the install state records
+
+>>> CLAUDECODE=1 [CLI] jobs list
+
+>>> print_requests.py --get //jobs
+{
+  "headers": {
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/jobs_list cmd-exec-id/[UUID][0] interactive/none aitools-agent/skills aitools-skills/0.2.70 sdk-feature/pagination auth/pat agent/claude-code"
+    ]
+  },
+  "method": "GET",
+  "path": "/api/2.2/jobs/list"
+}
+
+=== Skills that are not the install's copies have an unknown release
+
+>>> CLAUDECODE=1 [CLI] jobs list
+
+>>> print_requests.py --get //jobs
+{
+  "headers": {
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/jobs_list cmd-exec-id/[UUID][1] interactive/none aitools-agent/skills aitools-skills/unknown sdk-feature/pagination auth/pat agent/claude-code"
+    ]
+  },
+  "method": "GET",
+  "path": "/api/2.2/jobs/list"
+}
+
+=== Without an install state, the release is unknown
+
+>>> CLAUDECODE=1 [CLI] jobs list
+
+>>> print_requests.py --get //jobs
+{
+  "headers": {
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/jobs_list cmd-exec-id/[UUID][2] interactive/none aitools-agent/skills aitools-skills/unknown sdk-feature/pagination auth/pat agent/claude-code"
+    ]
+  },
+  "method": "GET",
+  "path": "/api/2.2/jobs/list"
+}

@@ -1,0 +1,24 @@
+# Claude Code loads the Databricks skills from its own skills directory, without the plugin.
+# The skill is a copy whose file the global install state records, as install writes it.
+sethome ./home
+unset XDG_CONFIG_HOME CLAUDE_CONFIG_DIR
+mkdir -p home/.claude/skills/databricks-apps
+echo "# Databricks Apps" > home/.claude/skills/databricks-apps/SKILL.md
+mkdir -p home/.databricks/aitools/skills
+echo '{"schema_version":3,"release":"v0.2.70","skills":{"databricks-apps":"0.2.70"},"files":{"databricks-apps/SKILL.md":{"sha256":"1f90d911ee56fede1119186cbd52e4baaea9b529a5320dd2482386dce0e3a882"}}}' > home/.databricks/aitools/skills/.state.json
+
+title "The User-Agent carries the release the install state records"
+trace CLAUDECODE=1 $CLI jobs list
+trace print_requests.py --get //jobs
+
+echo "# My own apps skill" > home/.claude/skills/databricks-apps/SKILL.md
+
+title "Skills that are not the install's copies have an unknown release"
+trace CLAUDECODE=1 $CLI jobs list
+trace print_requests.py --get //jobs
+
+rm home/.databricks/aitools/skills/.state.json
+
+title "Without an install state, the release is unknown"
+trace CLAUDECODE=1 $CLI jobs list
+trace print_requests.py --get //jobs
