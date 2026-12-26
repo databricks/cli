@@ -1,0 +1,160 @@
+
+>>> [CLI] bundle deploy --auto-approve
+Bundle "postgres-endpoint-required-type" path: /Workspace/Users/[USERNAME]/.bundle/postgres-endpoint-required-type/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/postgres-endpoint-required-type/default/files...
+Created postgres_branches.branch
+Created postgres_endpoints.endpoint
+Created postgres_projects.project
+Files: 0 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deployment unbind endpoint
+
+=== Reject omitted, null and empty types during bind
+
+>>> musterr [CLI] bundle deployment bind endpoint [ENDPOINT_ID] --auto-approve
+Warning: required field "endpoint_type" is not set
+  at resources.postgres_endpoints.endpoint
+  in databricks.yml:23:7
+
+Error: cannot plan resources.postgres_endpoints.endpoint: endpoint_type is required; for an existing endpoint, set its current type
+
+Error: planning failed
+
+
+>>> musterr [CLI] bundle deployment bind endpoint [ENDPOINT_ID] --auto-approve
+Warning: expected a string value, found null
+  at resources.postgres_endpoints.endpoint.endpoint_type
+  in databricks.yml:25:22
+
+Warning: required field "endpoint_type" is not set
+  at resources.postgres_endpoints.endpoint
+  in databricks.yml:23:7
+
+Error: cannot plan resources.postgres_endpoints.endpoint: endpoint_type is required; for an existing endpoint, set its current type
+
+Error: planning failed
+
+
+>>> musterr [CLI] bundle deployment bind endpoint [ENDPOINT_ID] --auto-approve
+Warning: invalid value "" for enum field. Valid values are [ENDPOINT_TYPE_READ_ONLY ENDPOINT_TYPE_READ_WRITE]
+  at resources.postgres_endpoints.endpoint.endpoint_type
+  in databricks.yml:25:22
+
+Error: cannot plan resources.postgres_endpoints.endpoint: endpoint_type is required; for an existing endpoint, set its current type
+
+Error: planning failed
+
+
+=== Bind with the matching type
+
+>>> [CLI] bundle deployment bind endpoint [ENDPOINT_ID] --auto-approve
+Successfully bound postgres_endpoint with an id '[ENDPOINT_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+=== Recover an endpoint whose saved type is empty
+
+>>> musterr [CLI] bundle plan --var endpoint_type=
+Warning: invalid value "" for enum field. Valid values are [ENDPOINT_TYPE_READ_ONLY ENDPOINT_TYPE_READ_WRITE]
+  at resources.postgres_endpoints.endpoint.endpoint_type
+  in databricks.yml:25:22
+
+Error: cannot plan resources.postgres_endpoints.endpoint: endpoint_type is required; for an existing endpoint, set its current type
+
+Error: planning failed
+
+
+>>> musterr [CLI] bundle deploy --var endpoint_type= --auto-approve
+Warning: invalid value "" for enum field. Valid values are [ENDPOINT_TYPE_READ_ONLY ENDPOINT_TYPE_READ_WRITE]
+  at resources.postgres_endpoints.endpoint.endpoint_type
+  in databricks.yml:25:22
+
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/postgres-endpoint-required-type/default/files...
+Error: cannot plan resources.postgres_endpoints.endpoint: endpoint_type is required; for an existing endpoint, set its current type
+
+Error: planning failed
+
+Files: 0 uploaded, 0 deleted
+
+>>> [CLI] bundle plan -q
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/postgres-endpoint-required-type/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
+
+=== An explicit type change still plans replacement
+{
+  "depends_on": [
+    {
+      "node": "resources.postgres_branches.branch",
+      "label": "${resources.postgres_branches.branch.name}"
+    }
+  ],
+  "action": "recreate",
+  "new_state": {
+    "value": {
+      "endpoint_id": "replica",
+      "endpoint_type": "ENDPOINT_TYPE_READ_WRITE",
+      "parent": "projects/required-type-project/branches/required-type-branch"
+    }
+  },
+  "changes": {
+    "endpoint_type": {
+      "action": "recreate",
+      "reason": "spec:immutable",
+      "old": "",
+      "new": "ENDPOINT_TYPE_READ_WRITE",
+      "remote": "ENDPOINT_TYPE_READ_ONLY"
+    }
+  }
+}
+
+=== Reject an old saved plan before recreating its parent branch
+
+>>> musterr [CLI] bundle deploy --plan invalid-plan.json --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/postgres-endpoint-required-type/default/files...
+
+This action will result in the deletion or recreation of the following Lakebase branches.
+All data stored in them will be permanently lost:
+  recreate resources.postgres_branches.branch
+Error: loading plan entry resources.postgres_endpoints.endpoint: endpoint_type is required; for an existing endpoint, set its current type
+
+Files: 0 uploaded, 0 deleted
+
+>>> diff.py LOG.before LOG.after
+
+=== Unbind and destroy remain available with an empty type
+
+>>> [CLI] bundle deployment unbind endpoint --var endpoint_type=
+Warning: invalid value "" for enum field. Valid values are [ENDPOINT_TYPE_READ_ONLY ENDPOINT_TYPE_READ_WRITE]
+  at resources.postgres_endpoints.endpoint.endpoint_type
+  in databricks.yml:25:22
+
+
+>>> [CLI] bundle deployment bind endpoint [ENDPOINT_ID] --auto-approve
+Successfully bound postgres_endpoint with an id '[ENDPOINT_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle destroy --auto-approve --var endpoint_type=
+Warning: invalid value "" for enum field. Valid values are [ENDPOINT_TYPE_READ_ONLY ENDPOINT_TYPE_READ_WRITE]
+  at resources.postgres_endpoints.endpoint.endpoint_type
+  in databricks.yml:25:22
+
+The following resources will be deleted:
+  delete resources.postgres_branches.branch
+  delete resources.postgres_endpoints.endpoint
+  delete resources.postgres_projects.project
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.project
+
+This action will result in the deletion of the following Lakebase branches.
+All data stored in them will be permanently lost:
+  delete resources.postgres_branches.branch
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/postgres-endpoint-required-type/default
+
+Destroy: 3 deleted

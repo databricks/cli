@@ -106,6 +106,9 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 			if err != nil {
 				return fmt.Errorf("loading plan entry %s: %w", resourceKey, err)
 			}
+			if err := validatePostgresEndpointType(sv.Value); err != nil {
+				return fmt.Errorf("loading plan entry %s: %w", resourceKey, err)
+			}
 			b.StateCache.Store(resourceKey, sv)
 		}
 
@@ -387,6 +390,10 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		sv, ok := b.StateCache.Load(resourceKey)
 		if !ok {
 			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: no state cache entry found for %q", errorPrefix, resourceKey))
+			return false
+		}
+		if err := validatePostgresEndpointType(sv.Value); err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 			return false
 		}
 
@@ -708,6 +715,13 @@ func skipDeploymentIDAttach(changes deployplan.Changes) {
 		ch.Action = deployplan.Skip
 		ch.Reason = deployplan.ReasonAuto
 	}
+}
+
+func validatePostgresEndpointType(state any) error {
+	if endpoint, ok := state.(*dresources.PostgresEndpointState); ok && endpoint.EndpointType == "" {
+		return errors.New("endpoint_type is required; for an existing endpoint, set its current type")
+	}
+	return nil
 }
 
 func getMaxAction(m map[string]*deployplan.ChangeDesc) deployplan.ActionType {
