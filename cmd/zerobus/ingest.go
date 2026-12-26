@@ -15,8 +15,10 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/logdiag"
 	zb "github.com/databricks/cli/libs/zerobus"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -31,10 +33,11 @@ type ingestResult struct {
 	Table    string `json:"table"`
 	Records  int    `json:"records"`
 	Bytes    int    `json:"bytes"`
+	Batches  int    `json:"batches"`
 	IngestMs int64  `json:"ingest_ms"`
 }
 
-const ingestTemplate = `Ingested {{.Records}} record{{if ne .Records 1}}s{{end}} ({{.Bytes}} bytes) into {{.Table}} in {{.IngestMs}} ms.
+const ingestTemplate = `Ingested {{.Records}} record{{if ne .Records 1}}s{{end}} ({{.Bytes}} bytes) into {{.Table}} in {{.Batches}} batch{{if ne .Batches 1}}es{{end}} in {{.IngestMs}} ms.
 `
 
 // ingestUnary is a variable so tests can replace the write to Zerobus.
@@ -74,6 +77,21 @@ func (f *inputFlagValue) Type() string {
 	return "string"
 }
 
+// endpointUnreachableBatches reports a multi-batch ingest that wrote nothing
+// because every failed batch could not reach the endpoint.
+func endpointUnreachableBatches(err error) bool {
+	batchErr, ok := errors.AsType[*zb.BatchesError](err)
+	if !ok || batchErr.Written > 0 {
+		return false
+	}
+	for _, failure := range batchErr.Failures {
+		if !zb.IsEndpointUnreachable(failure.Err) {
+			return false
+		}
+	}
+	return true
+}
+
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	var path, records, format inputFlagValue
 	cmd.Long = `Load JSON records into a Unity Catalog table with Zerobus, with no SQL
@@ -85,10 +103,14 @@ Lines (one object per line). With --path, the format is inferred from the
 records and stdin use json. Each record must be a JSON object; records are
 sent unchanged and the server validates them against the table schema.
 
-Records are sent in one request with the Zerobus SDK unary client, so they land
-completely or not at all. A request that is retried after a timeout can be
-written twice. The request is limited to about 10 MB: split larger input into
-smaller runs.
+Records are sent with the Zerobus SDK unary client, packed into batches of up
+to about 10 MB, one after another. Each batch lands completely or not at all,
+so input up to 10 MB is all-or-nothing. A batch retried after a timeout can be
+written twice. If a batch fails with code 15 or 17, the command tries the next
+batch. It stops after any other failure. For multi-batch input, it prints one
+error line per failed batch, then a summary. A rejected batch was not written.
+A service failure may or may not have been written; a token failure was not sent.
+Records are numbered from 1 in input order; this is not the line number.
 
 This command supports only OAuth machine-to-machine (M2M) profiles for now:
 a profile in ~/.databrickscfg with the client ID and secret of a service
@@ -120,11 +142,19 @@ Exit codes:
       than the profile's workspace_id)
   11  the profile is not an OAuth M2M (service principal) profile, or a
       credential comes from an environment variable
-  13  Zerobus reports that the service principal may not write to the table
-  14  the table does not exist (after the token was issued)
-  15  input not valid (including an unknown file extension or --format), or
-      the server rejected a record; no records were written
-  17  the service or the token endpoint stayed unavailable, throttled or unreachable after retries
+  13  Zerobus reports that the service principal may not write to the table;
+      the command stops and does not send later batches
+  14  the table does not exist (after the token was issued); the command stops
+      and does not send later batches
+  15  invalid input found before sending (parse error, unknown extension or
+      --format, size or UTF-8 pre-check) stops the command with no records
+      written; a batch rejected by the server for its records was not written,
+      and the command tries later batches
+  16  at least one batch was written and at least one failed or was not sent, or
+      no batch was written and failed batches had different exit codes
+  17  the service or token endpoint stayed unavailable, throttled or unreachable
+      after retries; the command tries later batches, but a service failure may
+      or may not have written that batch, while a token failure was not sent
 
 Examples:
 
@@ -220,8 +250,12 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 
 	start := time.Now()
 	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: tokenHTTPClient(w.Config)}
-	err = ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify)
-	if zb.IsEndpointUnreachable(err) {
+	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows, w.Config.InsecureSkipVerify, func(message string) {
+		logdiag.LogDiag(ctx, diag.Errorf("%s", message)[0])
+	})
+	// A *zb.BatchesError does not unwrap to its causes, so it gets the hint only
+	// when no batch was written and every failed batch was unreachable.
+	if zb.IsEndpointUnreachable(err) || endpointUnreachableBatches(err) {
 		return zb.WithHint(err, fmt.Sprintf("Check zerobus_endpoint in the profile %s. %s", profile, zb.EndpointFormatHint()))
 	}
 	if err != nil {
@@ -235,6 +269,7 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 		Table:    table,
 		Records:  len(rows),
 		Bytes:    zb.JSONArrayLen(rows),
+		Batches:  batches,
 		IngestMs: time.Since(start).Milliseconds(),
 	}, "", ingestTemplate)
 	if err != nil {

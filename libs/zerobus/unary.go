@@ -6,34 +6,34 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"unicode/utf8"
 
 	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
 )
 
-// maxBatchBytes is the SDK unary client's default payload limit. The CLI names
-// it in the error message when the input is too large.
+// maxBatchBytes is the payload limit the CLI sets on the SDK unary client, just
+// under the 10 MiB service limit. It counts the JSON array brackets and commas.
 const maxBatchBytes = 10*1024*1024 - 64*1024
 
-// IngestUnary writes all rows in one request with the SDK unary client.
-// The SDK retries retryable errors, so a timeout can result in duplicate writes.
-// insecureSkipVerify turns off TLS certificate checks for the Zerobus endpoint,
-// as the profile's skip_verify does for the workspace host.
-func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool) error {
+// IngestUnary writes rows with the SDK unary client, packed into batches as
+// large as maxBatchBytes allows and sent one after another. It tries later batches
+// after exit codes 15 and 17, and stops after any other failure. Each batch is
+// all-or-nothing, and SDK retries can result in duplicate writes. It returns the
+// number of batches written. For multi-batch input, onBatchError reports each
+// failed batch as it fails. insecureSkipVerify turns off TLS certificate checks
+// for the Zerobus endpoint, as the profile's skip_verify does for the workspace host.
+func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool, onBatchError func(string)) (int, error) {
 	client, err := sdk.New(endpoint, workspaceURL, sdkOptions(insecureSkipVerify)...)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer client.Close()
-	unary, err := client.NewUnaryClientWithProvider(tokens.Table, tokens, sdk.WithUnaryJSON())
+	unary, err := client.NewUnaryClientWithProvider(tokens.Table, tokens, sdk.WithUnaryJSON(), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes))
 	if err != nil {
-		return err
+		return 0, err
 	}
 
-	records := make([][]byte, len(rows))
-	for i, row := range rows {
-		records[i] = row
-	}
-	return writeRecords(ctx, unary, records)
+	return writeBatches(ctx, unary, splitBatches(rows, maxBatchBytes), onBatchError)
 }
 
 func sdkOptions(insecureSkipVerify bool) []sdk.Option {
@@ -43,36 +43,161 @@ func sdkOptions(insecureSkipVerify bool) []sdk.Option {
 	return nil
 }
 
-// recordsWriter lets tests replace the SDK unary client.
+// recordsWriter is the part of the SDK unary client that writeBatches uses, so
+// tests can replace it.
 type recordsWriter interface {
 	IngestRecords(ctx context.Context, records [][]byte) (*sdk.UnaryIngestResult, error)
 }
 
-// writeRecords sends all records in one IngestRecords call and turns a failure
-// into an ExitError that says whether the records were written.
-func writeRecords(ctx context.Context, unary recordsWriter, records [][]byte) error {
-	// A nil error means the records are durable; the result has no fields yet.
-	_, err := unary.IngestRecords(ctx, records)
-	if err == nil {
-		return nil
+// writeBatches validates every record before sending any batch. It reports each
+// failure through onBatchError, tries later batches after exit codes 15 and 17,
+// and stops after any other failure. It returns the number of batches written.
+func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, onBatchError func(string)) (int, error) {
+	totalRecords := 0
+	for _, batch := range batches {
+		for _, row := range batch {
+			totalRecords++
+			if len(row)+2 > maxBatchBytes {
+				return 0, WithExit(ExitInvalidInput, fmt.Errorf("no records written: record %d is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", totalRecords, len(row)+2, maxBatchBytes))
+			}
+			if !utf8.Valid(row) {
+				return 0, WithExit(ExitInvalidInput, fmt.Errorf("no records written: record %d is not valid UTF-8. Fix the input and run again", totalRecords))
+			}
+		}
 	}
-	code := ingestExitCode(err)
-	_, isTokenErr := errors.AsType[*TokenError](err)
-	if validation, ok := errors.AsType[*sdk.ValidationError](err); ok {
-		err = &validationInputError{message: validationMessage(validation, err, records), err: err}
-		code = ExitInvalidInput
-	} else if hint := serverHint(code); hint != "" && !isTokenErr {
-		// A token error already says what to do, so it gets no second hint.
-		err = WithHint(err, hint)
+
+	var failures []BatchFailure
+	writtenBatches, recordOffset, attemptedBatches := 0, 0, 0
+	for i, batch := range batches {
+		attemptedBatches = i + 1
+		firstRecord := recordOffset + 1
+		lastRecord := recordOffset + len(batch)
+		recordOffset += len(batch)
+		// The result has no fields yet; a nil error means the batch is durable.
+		if _, err := unary.IngestRecords(ctx, batch); err != nil {
+			originalErr := err
+			code := ingestExitCode(err)
+			_, isTokenErr := errors.AsType[*TokenError](err)
+			fix := rejectionFix(code, isTokenErr)
+			if validation, ok := errors.AsType[*sdk.ValidationError](err); ok {
+				message, validationFix := validationMessage(validation, originalErr, firstRecord-1, len(batch))
+				fix = validationFix
+				if len(batches) == 1 {
+					if fix == cliErrorFix {
+						message += ". " + fix
+					} else {
+						message += ". Fix the input and run again"
+					}
+				}
+				err = &validationInputError{message: message, err: originalErr}
+				code = ExitInvalidInput
+			}
+			rejected := isTokenErr || code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput
+
+			// Keep the original single-batch error text. It is the only report in
+			// this case, so it includes the cause and its next step.
+			if len(batches) == 1 {
+				if _, ok := errors.AsType[*sdk.ValidationError](originalErr); !ok {
+					if hint := serverHint(code); hint != "" && !isTokenErr {
+						err = WithHint(originalErr, hint)
+					}
+				}
+				if rejected {
+					return 0, WithExit(code, fmt.Errorf("no records written: %w", err))
+				}
+				return 0, WithExit(code, fmt.Errorf("the request failed, so the records may or may not have been written: %w", err))
+			}
+
+			failure := BatchFailure{
+				Batch:    i + 1,
+				First:    firstRecord,
+				Last:     lastRecord,
+				Code:     code,
+				Rejected: rejected,
+				Err:      err,
+			}
+			failures = append(failures, failure)
+			onBatchError(formatBatchFailure(failure, len(batches), totalRecords, fix))
+			if stopsBatches(code) {
+				break
+			}
+			continue
+		}
+		writtenBatches++
 	}
-	// Token errors and codes 13 to 15 mean the request was not written.
-	if isTokenErr || code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput {
-		return WithExit(code, fmt.Errorf("no records written: %w", err))
+	if len(failures) == 0 {
+		return writtenBatches, nil
 	}
-	return WithExit(code, fmt.Errorf("the request failed, so the records may or may not have been written: %w", err))
+
+	notSent := len(batches) - attemptedBatches
+	notSentFirst, notSentLast := 0, 0
+	if notSent > 0 {
+		notSentFirst = failures[len(failures)-1].Last + 1
+		notSentLast = totalRecords
+	}
+	exitCode := batchFailuresExitCode(failures, writtenBatches)
+	batchErr := &BatchesError{
+		Failures:     failures,
+		Written:      writtenBatches,
+		Total:        len(batches),
+		NotSent:      notSent,
+		NotSentFirst: notSentFirst,
+		NotSentLast:  notSentLast,
+	}
+	return writtenBatches, WithExit(exitCode, batchErr)
 }
 
-// validationInputError preserves the SDK cause without showing its zero-based record index.
+// stopsBatches reports whether a failed batch with this exit code ends the run.
+// Exit codes 15 and 17 let the next batch try.
+func stopsBatches(code int) bool {
+	return code != ExitInvalidInput && code != ExitUnavailable
+}
+
+// formatBatchFailure returns the line for a failed batch. A failure that stops the
+// run leaves the later batches unsent, so the resend step names them too.
+func formatBatchFailure(failure BatchFailure, totalBatches, totalRecords int, fix string) string {
+	records := recordRange(failure.First, failure.Last)
+	message := fmt.Sprintf("batch %d of %d (%s) failed (exit %d): %v", failure.Batch, totalBatches, records, failure.Code, failure.Err)
+	resend, unsent := records, ""
+	if failure.Batch < totalBatches && stopsBatches(failure.Code) {
+		resend = recordRange(failure.First, totalRecords)
+		unsent = recordRange(failure.Last+1, totalRecords)
+	}
+	if failure.Rejected {
+		outcome := "those records were not written"
+		if failure.First == failure.Last {
+			outcome = "that record was not written"
+		}
+		return fmt.Sprintf("%s; rejected, so %s. %s, then send only %s again.", message, outcome, fix, resend)
+	}
+	outcome := "those records may or may not have been written"
+	if failure.First == failure.Last {
+		outcome = "that record may or may not have been written"
+	}
+	if unsent == "" {
+		return fmt.Sprintf("%s; outcome unknown, so %s. Check the table for %s, then send only those again if missing.", message, outcome, records)
+	}
+	written := "were"
+	if failure.First == failure.Last {
+		written = "was"
+	}
+	return fmt.Sprintf("%s; outcome unknown, so %s. Check the table for %s, then send only %s, or %s if %s %s written.", message, outcome, records, resend, unsent, records, written)
+}
+
+func batchFailuresExitCode(failures []BatchFailure, written int) int {
+	if written > 0 {
+		return ExitPartiallyWritten
+	}
+	code := failures[0].Code
+	for _, failure := range failures[1:] {
+		if failure.Code != code {
+			return ExitPartiallyWritten
+		}
+	}
+	return code
+}
+
+// validationInputError preserves the SDK cause without showing its batch-relative record index.
 type validationInputError struct {
 	message string
 	err     error
@@ -81,25 +206,69 @@ type validationInputError struct {
 func (e *validationInputError) Error() string { return e.message }
 func (e *validationInputError) Unwrap() error { return e.err }
 
-func validationMessage(err *sdk.ValidationError, cause error, records [][]byte) string {
-	var msg string
+// cliErrorFix is the next step for a batch that the CLI built too large. The
+// splitting and the record pre-check make that a CLI bug, not an input problem.
+const cliErrorFix = "Report this CLI error"
+
+// validationMessage describes a validation error of the SDK and returns the
+// step that precedes a resend of the rejected records.
+func validationMessage(err *sdk.ValidationError, cause error, written, count int) (string, string) {
+	record := fmt.Sprintf("record %d", written+err.RecordIndex+1)
 	switch err.Kind {
 	case sdk.ValidationInvalidUTF8:
-		msg = fmt.Sprintf("record %d is not valid UTF-8", err.RecordIndex+1)
+		return record + " is not valid UTF-8", "Fix " + record
 	case sdk.ValidationNotJSONObject:
-		msg = fmt.Sprintf("record %d is not a single JSON object", err.RecordIndex+1)
+		return record + " is not a single JSON object", "Fix " + record
 	case sdk.ValidationPayloadTooLarge:
-		// The SDK checks the records joined into one JSON array but does not
-		// export that size, so count the records, commas and brackets here.
-		size := JSONArrayLen(records)
-		if len(records) == 1 {
-			msg = fmt.Sprintf("record 1 is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets", size, maxBatchBytes)
-		} else {
-			// Splitting helps only when no single record is over the limit.
-			return fmt.Sprintf("the input is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Split the input into smaller runs and run again; a single record over the limit cannot be sent", size, maxBatchBytes)
+		if count == 1 {
+			record = fmt.Sprintf("record %d", written+1)
+			return fmt.Sprintf("%s exceeds the Zerobus payload size limit of %d bytes, including JSON array brackets", record, maxBatchBytes), "Fix " + record
 		}
+		return fmt.Sprintf("batch exceeds the Zerobus payload size limit of %d bytes", maxBatchBytes), cliErrorFix
 	default:
-		msg = fmt.Sprintf("invalid input: %s", cause)
+		return fmt.Sprintf("invalid input: %s", cause), "Fix the input"
 	}
-	return msg + ". Fix the input and run again"
+}
+
+// rejectionFix returns the step before a resend for a batch that the server
+// rejected with a gRPC error, or for a token error.
+func rejectionFix(code int, isTokenErr bool) string {
+	switch {
+	case isTokenErr:
+		return "Resolve the token error"
+	case code == ExitNotAuthorized:
+		return "Fix the table grants"
+	case code == ExitTableNotFound:
+		return "Fix the table name"
+	}
+	return "Fix the input"
+}
+
+func recordRange(start, end int) string {
+	if start == end {
+		return fmt.Sprintf("record %d", start)
+	}
+	return fmt.Sprintf("records %d-%d", start, end)
+}
+
+// splitBatches splits rows into batches whose JSON array body (records, commas and
+// brackets) is at most maxBytes. An oversized record gets a batch of its own.
+func splitBatches(rows []json.RawMessage, maxBytes int) [][][]byte {
+	records := make([][]byte, len(rows))
+	var out [][][]byte
+	start := 0
+	// The closing bracket is one byte, and each record adds its length plus one separator.
+	size := 1
+	for i, row := range rows {
+		if i > start && size+len(row)+1 > maxBytes {
+			out = append(out, records[start:i])
+			start, size = i, 1
+		}
+		records[i] = row
+		size += len(row) + 1
+	}
+	if start < len(records) {
+		out = append(out, records[start:])
+	}
+	return out
 }

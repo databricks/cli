@@ -110,6 +110,8 @@ func TestRunIngestResult(t *testing.T) {
 		json               bool
 		printErr           bool
 		insecureSkipVerify bool
+		batchLines         []string
+		stderrContains     []string
 	}{
 		"not found passes through without a hint": {
 			writeErr: zb.WithExit(14, status.Error(codes.NotFound, "missing table")),
@@ -117,6 +119,25 @@ func TestRunIngestResult(t *testing.T) {
 		},
 		"unavailable endpoint gets a hint": {
 			writeErr: zb.WithExit(17, status.Error(codes.Unavailable, "unavailable")),
+			exitCode: 17,
+			hint:     true,
+		},
+		"multi-batch unavailable endpoint gets no hint after a written batch": {
+			writeErr: zb.WithExit(16, &zb.BatchesError{
+				Failures: []zb.BatchFailure{{Batch: 2, First: 2, Last: 2, Code: 17, Err: status.Error(codes.Unavailable, "unavailable")}},
+				Written:  1,
+				Total:    2,
+			}),
+			exitCode: 16,
+		},
+		"multi-batch unavailable endpoint gets a hint when no batch was written": {
+			writeErr: zb.WithExit(17, &zb.BatchesError{
+				Failures: []zb.BatchFailure{
+					{Batch: 1, First: 1, Last: 1, Code: 17, Err: status.Error(codes.Unavailable, "unavailable")},
+					{Batch: 2, First: 2, Last: 2, Code: 17, Err: status.Error(codes.Unavailable, "unavailable")},
+				},
+				Total: 2,
+			}),
 			exitCode: 17,
 			hint:     true,
 		},
@@ -128,16 +149,28 @@ func TestRunIngestResult(t *testing.T) {
 			writeErr: zb.WithExit(17, &zb.TokenError{StatusCode: 503}),
 			exitCode: 17,
 		},
-		"text success": {},
+		"text success with two batches": {},
 		"skip_verify reaches the SDK client": {
 			insecureSkipVerify: true,
 		},
-		"JSON success": {
+		"JSON success with two batches": {
 			json: true,
 		},
 		"printing fails after the write": {
 			exitCode: 1,
 			printErr: true,
+		},
+		"injected batch line is routed to stderr, routing only": {
+			writeErr: zb.WithExit(16, &zb.BatchesError{
+				Failures: []zb.BatchFailure{{Batch: 2, First: 101, Last: 200, Code: 15, Rejected: true}},
+				Written:  3,
+				Total:    5,
+			}),
+			exitCode: 16,
+			batchLines: []string{
+				"batch 2 of 5 (records 101-200) failed (exit 15): invalid record; rejected, so those records were not written. Fix the input, then send only records 101-200 again",
+			},
+			stderrContains: []string{"batch 2 of 5 (records 101-200)", "invalid record", "Fix the input", "3 of 5 batches written; failed: batch 2 (15)"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -151,7 +184,7 @@ func TestRunIngestResult(t *testing.T) {
 			original := ingestUnary
 			t.Cleanup(func() { ingestUnary = original })
 			called := false
-			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage, insecureSkipVerify bool) error {
+			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage, insecureSkipVerify bool, onBatchError func(string)) (int, error) {
 				assert.Equal(t, tc.insecureSkipVerify, insecureSkipVerify)
 				called = true
 				assert.Equal(t, endpoint, gotEndpoint)
@@ -161,14 +194,18 @@ func TestRunIngestResult(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, "tok", token)
 				assert.Equal(t, []json.RawMessage{json.RawMessage(`{"id":1}`)}, rows)
-				return tc.writeErr
+				for _, line := range tc.batchLines {
+					onBatchError(line)
+				}
+				return 2, tc.writeErr
 			}
 			var out bytes.Buffer
+			var stderr bytes.Buffer
 			cli := root.NewTree(t.Context())
 			cli.Add(Spec)
 			cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
 			cli.SetOut(&out)
-			cli.SetErr(io.Discard)
+			cli.SetErr(&stderr)
 			if tc.printErr {
 				cli.SetOut(failingOutput{err: printErr})
 			}
@@ -179,6 +216,9 @@ func TestRunIngestResult(t *testing.T) {
 			err := cli.Execute(t.Context(), args)
 			require.True(t, called, "%v", err)
 			assert.Equal(t, tc.exitCode, root.ExitStatus(err))
+			for _, part := range tc.stderrContains {
+				assert.Contains(t, stderr.String(), part)
+			}
 			if tc.writeErr != nil {
 				assert.ErrorIs(t, err, tc.writeErr)
 				if tc.hint {
@@ -191,6 +231,7 @@ func TestRunIngestResult(t *testing.T) {
 				assert.ErrorContains(t, err, "records were written")
 			} else {
 				require.NoError(t, err)
+				assert.Empty(t, stderr.String())
 				if tc.json {
 					var result map[string]any
 					require.NoError(t, json.Unmarshal(out.Bytes(), &result))
@@ -198,9 +239,9 @@ func TestRunIngestResult(t *testing.T) {
 					require.True(t, ok)
 					assert.GreaterOrEqual(t, ms, float64(0))
 					delete(result, "ingest_ms")
-					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10)}, result)
+					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "batches": float64(2)}, result)
 				} else {
-					assert.Regexp(t, `^Ingested 1 record \(10 bytes\) into main\.default\.events in [0-9]+ ms\.\n$`, out.String())
+					assert.Regexp(t, `^Ingested 1 record \(10 bytes\) into main\.default\.events in 2 batches in [0-9]+ ms\.\n$`, out.String())
 				}
 			}
 		})
@@ -443,20 +484,26 @@ func TestOpenInput(t *testing.T) {
 
 func TestIngestTemplateRecordCount(t *testing.T) {
 	for _, tc := range []struct {
-		count int
-		want  string
+		count   int
+		batches int
+		want    string
 	}{
 		{
 			count: 1,
-			want:  "Ingested 1 record (0 bytes) into t in 0 ms.\n",
+			want:  "Ingested 1 record (0 bytes) into t in 0 batches in 0 ms.\n",
 		},
 		{
 			count: 2,
-			want:  "Ingested 2 records (0 bytes) into t in 0 ms.\n",
+			want:  "Ingested 2 records (0 bytes) into t in 0 batches in 0 ms.\n",
+		},
+		{
+			count:   2,
+			batches: 1,
+			want:    "Ingested 2 records (0 bytes) into t in 1 batch in 0 ms.\n",
 		},
 	} {
 		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
-		require.NoError(t, cmdio.RenderWithTemplate(ctx, ingestResult{Records: tc.count, Table: "t"}, "", ingestTemplate))
+		require.NoError(t, cmdio.RenderWithTemplate(ctx, ingestResult{Records: tc.count, Batches: tc.batches, Table: "t"}, "", ingestTemplate))
 		assert.Equal(t, tc.want, out.String())
 	}
 }

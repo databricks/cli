@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 
 	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
 	"google.golang.org/grpc/codes"
@@ -21,17 +22,71 @@ const (
 	// profile, or credentials set in environment variables.
 	ExitNoCredentials = 11
 	// ExitNotAuthorized is a service principal that Zerobus reports may not write to the table.
+	// The failed batch was not written; later batches are not sent.
 	ExitNotAuthorized = 13
 	// ExitTableNotFound is a table that doesn't exist, as reported by Zerobus after
-	// the token was issued.
+	// the token was issued. The failed batch was not written; later batches are not sent.
 	ExitTableNotFound = 14
-	// ExitInvalidInput is invalid input, or a record the server rejected. Nothing from
-	// the request was written.
+	// ExitInvalidInput is invalid input, or a record the server rejected. A rejected
+	// batch was not written, and the command tries later batches.
 	ExitInvalidInput = 15
+	// ExitPartiallyWritten means at least one batch was written and at least one failed
+	// or was not sent, or failed batches had different exit codes and none was written.
+	ExitPartiallyWritten = 16
 	// ExitUnavailable is a service or token endpoint that stayed unavailable,
-	// throttled or unreachable after retries.
+	// throttled or unreachable after retries. The command tries later batches. A failed
+	// service request may or may not have been written; a token failure was not sent.
 	ExitUnavailable = 17
 )
+
+// BatchFailure records a failed batch and its cause.
+type BatchFailure struct {
+	// Batch is the 1-based batch number.
+	Batch int
+	// First and Last are the 1-based input record positions.
+	First int
+	Last  int
+	// Code is the exit code for this batch.
+	Code int
+	// Rejected is true when the batch is known not to have been written.
+	Rejected bool
+	// Err is the cause of the failure.
+	Err error
+}
+
+// BatchesError summarizes the failures from a multi-batch ingest. Error() is the
+// summary line only. The causes are in Failures, and BatchesError does not unwrap.
+type BatchesError struct {
+	// Failures lists the failed batches in order.
+	Failures []BatchFailure
+	// Written is the number of batches written.
+	Written int
+	// Total is the number of batches in the input.
+	Total int
+	// NotSent is the number of batches after the last failure that were not sent.
+	NotSent int
+	// NotSentFirst and NotSentLast are the 1-based positions of the first and last
+	// records not sent. Both are 0 when NotSent is 0.
+	NotSentFirst int
+	NotSentLast  int
+}
+
+func (e *BatchesError) Error() string {
+	failed := make([]string, len(e.Failures))
+	for i, failure := range e.Failures {
+		failed[i] = fmt.Sprintf("batch %d (%d)", failure.Batch, failure.Code)
+	}
+	message := fmt.Sprintf("%d of %d batches written; failed: %s", e.Written, e.Total, strings.Join(failed, ", "))
+	if e.NotSent > 0 {
+		firstUnsentBatch := e.Failures[len(e.Failures)-1].Batch + 1
+		batchRange := fmt.Sprintf("batches %d-%d", firstUnsentBatch, e.Total)
+		if e.NotSent == 1 {
+			batchRange = fmt.Sprintf("batch %d", firstUnsentBatch)
+		}
+		message += fmt.Sprintf("; not sent: %s (%s)", batchRange, recordRange(e.NotSentFirst, e.NotSentLast))
+	}
+	return message
+}
 
 // ExitError attaches an exit code to an error. The ingest command exits with it.
 type ExitError struct {
@@ -49,7 +104,7 @@ func WithExit(code int, err error) error {
 	return &ExitError{Code: code, Err: err}
 }
 
-// ingestExitCode maps a failed request to an exit code: from the token error, then
+// ingestExitCode maps a failed batch to an exit code: from the token error, then
 // from a deadline or an error the SDK retried, then from the gRPC status.
 func ingestExitCode(err error) int {
 	if tokenErr, ok := errors.AsType[*TokenError](err); ok {
@@ -72,7 +127,7 @@ func ingestExitCode(err error) int {
 	}
 }
 
-// serverHint returns the next step for a request the server rejected with a gRPC
+// serverHint returns the next step for a batch the server rejected with a gRPC
 // error, by exit code. The server's gRPC errors say only what failed, not what to do.
 func serverHint(code int) string {
 	switch code {
