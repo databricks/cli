@@ -111,7 +111,7 @@ func (r *ResourceModelProviderService) DoCreate(ctx context.Context, config *res
 			},
 			createTime:    func(found *catalog.ModelProviderService) (time.Time, bool) { return sdkTime(found.CreateTime) },
 			alreadyExists: isAlreadyExists,
-			createdBy:     nil,
+			createdBy:     func(found *catalog.ModelProviderService) string { return found.CreatedBy },
 			use:           useFound[catalog.ModelProviderService],
 			create:        repeatCreate(create),
 		}, err)

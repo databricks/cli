@@ -105,7 +105,7 @@ func (r *ResourceVectorSearchEndpoint) DoCreate(ctx context.Context, config *vec
 				return unixMilliTime(found.CreationTimestamp)
 			},
 			alreadyExists: isAlreadyExists,
-			createdBy:     nil,
+			createdBy:     func(found *vectorsearch.EndpointInfo) string { return found.Creator },
 			use:           useFound[vectorsearch.EndpointInfo],
 			create:        repeatCreate(create),
 		}, err)

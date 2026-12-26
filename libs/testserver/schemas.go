@@ -47,7 +47,7 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	schema.CatalogType = "MANAGED_CATALOG"
 	schema.CreatedAt = s.nowMilli()
 	schema.UpdatedAt = schema.CreatedAt
-	schema.CreatedBy = s.CurrentUser().UserName
+	schema.CreatedBy = creatorOf(req)
 	schema.UpdatedBy = s.CurrentUser().UserName
 	schema.EnablePredictiveOptimization = catalog.EnablePredictiveOptimizationInherit
 	schema.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(schema, s.Catalogs[schema.CatalogName])

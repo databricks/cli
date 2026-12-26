@@ -46,7 +46,7 @@ func (s *FakeWorkspace) DatabaseInstanceCreate(req Request) Response {
 	databaseInstance.EffectiveNodeCount = 1
 	databaseInstance.EffectiveRetentionWindowInDays = 7
 	databaseInstance.EffectiveCapacity = databaseInstance.Capacity //nolint:staticcheck // SA1019: effective_capacity is deprecated in the SDK but the API still returns it
-	databaseInstance.Creator = req.Workspace.CurrentUser().UserName
+	databaseInstance.Creator = creatorOf(req)
 	databaseInstance.CreationTime = s.now().UTC().Format(time.RFC3339)
 	databaseInstance.EffectiveEnableReadableSecondaries = false
 	databaseInstance.EffectiveStopped = false

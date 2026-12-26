@@ -111,7 +111,7 @@ func (r *ResourceMcpService) DoCreate(ctx context.Context, config *resources.Mcp
 			},
 			createTime:    func(found *catalog.McpService) (time.Time, bool) { return sdkTime(found.CreateTime) },
 			alreadyExists: isAlreadyExists,
-			createdBy:     nil,
+			createdBy:     func(found *catalog.McpService) string { return found.CreatedBy },
 			use:           useFound[catalog.McpService],
 			create:        repeatCreate(create),
 		}, err)
