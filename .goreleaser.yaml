@@ -9,8 +9,17 @@ before:
     # that fails fails the release. See internal/build/README.md.
     - sh -c 'if [ -d internal/build/skillssnapshot ]; then go run ./internal/build/skillssnapshot -skip={{ .IsSnapshot }}; else echo "No skills snapshot fill in this tree, skipping"; fi'
 
+# One build per step of the release workflow's staged build (see "Linux binary
+# digests" below). The three differ only in their targets.
 builds:
-  - env:
+  - &build
+    id: linux-arm64
+    goos:
+      - linux
+    goarch:
+      - arm64
+
+    env:
       - CGO_ENABLED=0
       # Link the Go Cryptographic Module and default FIPS 140-3 mode on. Pinned to
       # a frozen version rather than an alias: only v1.0.0 carries a CMVP
@@ -47,20 +56,42 @@ builds:
       - -X github.com/databricks/cli/internal/build.buildPatch={{ .Patch }}
       - -X github.com/databricks/cli/internal/build.buildPrerelease={{ .Prerelease }}
       - -X github.com/databricks/cli/internal/build.buildIsSnapshot={{ .IsSnapshot }}
-      - -X github.com/databricks/cli/internal/build.buildTimestamp={{ .Timestamp }}
+      # The release workflow pins the timestamp, so that building a binary again gives
+      # the same bytes (see "Linux binary digests" below).
+      - -X github.com/databricks/cli/internal/build.buildTimestamp={{ envOrDefault "DATABRICKS_CLI_BUILD_TIMESTAMP" (print .Timestamp) }}
 
+      # Linux binary digests. `databricks ssh connect` runs the Linux build of the CLI
+      # as its server, so the other builds carry the SHA-256 of the Linux binaries of
+      # their release and check a downloaded one against it. A binary cannot hold its
+      # own digest, and two binaries cannot hold each other's, so the release workflow
+      # builds in three steps (.github/scripts/build-linux-digests.sh): linux-arm64
+      # with no digest, linux-amd64 with the arm64 digest, then everything with both.
+      # The last step builds the Linux binaries again; check-linux-digest.sh fails it
+      # if they differ from the recorded digests. The variables are unset in local
+      # builds, which then carry no digests.
+      - '{{ if not (and (eq .Os "linux") (eq .Arch "arm64")) }}-X github.com/databricks/cli/internal/build.buildLinuxArm64SHA256={{ envOrDefault "DATABRICKS_CLI_LINUX_ARM64_SHA256" "" }}{{ end }}'
+      - '{{ if ne .Os "linux" }}-X github.com/databricks/cli/internal/build.buildLinuxAmd64SHA256={{ envOrDefault "DATABRICKS_CLI_LINUX_AMD64_SHA256" "" }}{{ end }}'
+
+    binary: databricks
+
+    hooks:
+      post:
+        - .github/scripts/check-linux-digest.sh "{{ .Path }}" "{{ .Os }}" "{{ .Arch }}"
+        - .github/scripts/sign-windows.sh "{{ .Path }}"
+
+  - <<: *build
+    id: linux-amd64
+    goarch:
+      - amd64
+
+  - <<: *build
+    id: desktop
     goos:
-      - linux
       - darwin
       - windows
     goarch:
       - amd64
       - arm64
-    binary: databricks
-
-    hooks:
-      post:
-        - .github/scripts/sign-windows.sh "{{ .Path }}"
 
 archives:
   - formats: ["zip", "tar.gz"]
