@@ -1,0 +1,9 @@
+{
+  "method": "POST",
+  "path": "/api/2.1/accounts/abc-123/budgets",
+  "body": {
+    "budget": {
+      "display_name": "monthly"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "account_id": "abc-123",
+  "private_access_level": "ENDPOINT",
+  "private_access_settings_id": "pas-1",
+  "private_access_settings_name": "pas",
+  "region": "us-west-2"
+}

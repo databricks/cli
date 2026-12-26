@@ -1,9 +1,5 @@
-# Unlike the other commands of the group, this one runs with both SDKs, which must send and
-# print the same, since cligen plans it for sdk-go. Until internal/cligen puts the group on
-# the modular one, both variants run the classic command. The test server models no
-# private network gateway. The operation in ncc-nowait is still running when --no-wait
-# gets it, and the one in ncc-wait is done.
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+# The test server models no private network gateway. The operation in ncc-nowait is
+# still running when --no-wait gets it, and the one in ncc-wait is done.
 
 [[Server]]
 Pattern = "POST /api/networking/v1/accounts/abc-123/network-connectivity-configs/ncc-nowait/private-network-gateways"

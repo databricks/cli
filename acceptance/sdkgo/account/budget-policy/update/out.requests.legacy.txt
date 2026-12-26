@@ -1,0 +1,46 @@
+{
+  "method": "PATCH",
+  "path": "/api/2.1/accounts/abc-123/budget-policies/policy-1",
+  "body": {
+    "policy_name": "renamed"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/accounts/abc-123/budget-policies/policy-1",
+  "body": {
+    "binding_workspace_ids": [
+      1234,
+      5678
+    ],
+    "custom_tags": [
+      {
+        "key": "team",
+        "value": "a"
+      }
+    ],
+    "policy_name": "team-a"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/accounts/abc-123/budget-policies/policy-1",
+  "body": {
+    "policy_id": "policy-2",
+    "policy_name": "team-a"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/accounts/abc-123/budget-policies/policy-1",
+  "body": {
+    "policy_name": "team-a"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/accounts/abc-123/budget-policies/missing",
+  "body": {
+    "policy_name": "renamed"
+  }
+}

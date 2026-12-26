@@ -1,0 +1,10 @@
+{
+  "method": "PUT",
+  "path": "/api/2.1/accounts/abc-123/budgets/budget-1",
+  "body": {
+    "budget": {
+      "account_id": "other-account",
+      "display_name": "renamed"
+    }
+  }
+}
