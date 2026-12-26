@@ -13,13 +13,14 @@ func EndpointFormatHint() string {
 
 // WorkspaceIDFromEndpoint reads the workspace ID from the first label of the
 // Zerobus host (https://<workspace-id>.zerobus.<region>...), as the SDK does.
+// The ID must be followed by a domain: a bare number is not a Zerobus host.
 func WorkspaceIDFromEndpoint(endpoint string) (string, bool) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Hostname() == "" {
 		return "", false
 	}
-	id, _, _ := strings.Cut(u.Hostname(), ".")
-	if id == "" || strings.Trim(id, "0123456789") != "" {
+	id, domain, _ := strings.Cut(u.Hostname(), ".")
+	if id == "" || domain == "" || strings.Trim(id, "0123456789") != "" {
 		return "", false
 	}
 	return id, true

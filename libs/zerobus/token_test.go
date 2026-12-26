@@ -304,12 +304,16 @@ func TestTokenSourceKeepsDecodeErrorOutOfMessage(t *testing.T) {
 
 func TestValidateTable(t *testing.T) {
 	for table, wantErr := range map[string]bool{
-		"main.default.events": false,
-		"main.events":         true,
-		"a.b.c.d":             true,
-		"main..events":        true,
-		".default.events":     true,
-		"main.default.":       true,
+		"main.default.events":   false,
+		"main.events":           true,
+		"a.b.c.d":               true,
+		"main..events":          true,
+		".default.events":       true,
+		"main.default.":         true,
+		"main. default.events":  true,
+		"main.default.events ":  true,
+		"main.default.events\r": true,
+		"main.\tdefault.events": true,
 	} {
 		t.Run(table, func(t *testing.T) {
 			err := ValidateTable(table)

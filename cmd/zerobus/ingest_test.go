@@ -21,7 +21,7 @@ import (
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/env"
+	libenv "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/logdiag"
 	zb "github.com/databricks/cli/libs/zerobus"
@@ -92,6 +92,7 @@ func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
 func TestRunIngestResult(t *testing.T) {
 	endpoint := "https://1.zerobus.us-west-2.cloud.databricks.test"
 	printErr := errors.New("output closed")
+	partialWriteCause := errors.New("second batch failed")
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = fmt.Fprint(w, `{"access_token":"tok"}`)
@@ -112,6 +113,7 @@ func TestRunIngestResult(t *testing.T) {
 		hint               bool
 		json               bool
 		printErr           bool
+		renderErr          bool
 		insecureSkipVerify bool
 		batchLines         []string
 		stderrContains     []string
@@ -127,7 +129,7 @@ func TestRunIngestResult(t *testing.T) {
 		},
 		"multi-batch unavailable endpoint gets no hint after a written batch": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
-				Failures: []zb.BatchFailure{{Batch: 2, First: 2, Last: 2, Code: 17, Err: status.Error(codes.Unavailable, "unavailable")}},
+				Failures: []zb.BatchFailure{{Batch: 2, First: 2, Last: 2, Code: 17, Outcome: zb.BatchUnknown, Err: status.Error(codes.Unavailable, "unavailable")}},
 				Written:  1,
 				Total:    2,
 			}),
@@ -136,8 +138,8 @@ func TestRunIngestResult(t *testing.T) {
 		"multi-batch unavailable endpoint gets a hint when no batch was written": {
 			writeErr: zb.WithExit(17, &zb.BatchesError{
 				Failures: []zb.BatchFailure{
-					{Batch: 1, First: 1, Last: 1, Code: 17, Err: status.Error(codes.Unavailable, "unavailable")},
-					{Batch: 2, First: 2, Last: 2, Code: 17, Err: status.Error(codes.Unavailable, "unavailable")},
+					{Batch: 1, First: 1, Last: 1, Code: 17, Outcome: zb.BatchUnknown, Err: status.Error(codes.Unavailable, "unavailable")},
+					{Batch: 2, First: 2, Last: 2, Code: 17, Outcome: zb.BatchUnknown, Err: status.Error(codes.Unavailable, "unavailable")},
 				},
 				Total: 2,
 			}),
@@ -165,7 +167,7 @@ func TestRunIngestResult(t *testing.T) {
 		},
 		"injected batch line is routed to stderr, routing only": {
 			writeErr: zb.WithExit(16, &zb.BatchesError{
-				Failures: []zb.BatchFailure{{Batch: 2, First: 101, Last: 200, Code: 15, Rejected: true}},
+				Failures: []zb.BatchFailure{{Batch: 2, First: 101, Last: 200, Code: 15, Outcome: zb.BatchRejected}},
 				Written:  3,
 				Total:    5,
 			}),
@@ -174,6 +176,16 @@ func TestRunIngestResult(t *testing.T) {
 				"batch 2 of 5 (records 101-200) failed (exit 15): invalid record; rejected, so those records were not written. Fix the input, then send only records 101-200 again",
 			},
 			stderrContains: []string{"batch 2 of 5 (records 101-200)", "invalid record", "Fix the input", "3 of 5 batches written; failed: batch 2 (15)"},
+		},
+		"JSON rendering fails after a partial write": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Written: 1, Failed: 1, Total: 2, Outcome: zb.BatchUnknown},
+				Err:      zb.WithExit(16, partialWriteCause),
+			},
+			exitCode:  16,
+			json:      true,
+			printErr:  true,
+			renderErr: true,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -224,7 +236,10 @@ func TestRunIngestResult(t *testing.T) {
 			}
 			if tc.writeErr != nil {
 				assert.ErrorIs(t, err, tc.writeErr)
-				if tc.hint {
+				if tc.renderErr {
+					assert.ErrorIs(t, err, partialWriteCause)
+					assert.ErrorIs(t, err, printErr)
+				} else if tc.hint {
 					assert.ErrorContains(t, err, "Check zerobus_endpoint in the profile P. "+zb.EndpointFormatHint())
 				} else {
 					assert.EqualError(t, err, tc.writeErr.Error())
@@ -246,6 +261,275 @@ func TestRunIngestResult(t *testing.T) {
 				} else {
 					assert.Regexp(t, `^Ingested 1 record \(10 bytes\) into main\.default\.events in 2 batches in [0-9]+ ms\.\n$`, out.String())
 				}
+			}
+		})
+	}
+}
+
+// runIngestWithRecords runs the ingest command with the given records and -o json.
+func runIngestWithRecords(t *testing.T, records string) (string, string, error) {
+	t.Helper()
+	var out, stderr bytes.Buffer
+	cli := root.NewTree(t.Context())
+	cli.Add(Spec)
+	cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
+	cli.SetOut(&out)
+	cli.SetErr(&stderr)
+	err := cli.Execute(t.Context(), []string{"zerobus", "ingest", "main.default.events", "--profile", "P", "--records", records, "-o", "json"})
+	return out.String(), stderr.String(), err
+}
+
+// TestRunIngestJSONErrors checks the JSON error object that --output json prints
+// for a failure raised inside the command: the exit code, the text-mode message,
+// and the record ranges when the write failed: the pre-check, the client setup or a batch.
+// A failed batch is also listed in batches, for one batch or many.
+func TestRunIngestJSONErrors(t *testing.T) {
+	setIngestProfile(t)
+	original := ingestUnary
+	t.Cleanup(func() { ingestUnary = original })
+	for name, tc := range map[string]struct {
+		// storage rejects the run before the write when set.
+		storage string
+		// writeErr is the error the write returns, shaped as the write path builds it.
+		writeErr error
+		// hint says the run appends the endpoint hint, as for an unreachable endpoint.
+		hint     bool
+		exitCode int
+		// records is the parsed "records" object of the JSON error; nil means the key is absent.
+		records map[string]any
+		// batches is the "batches" list of the JSON error; empty means the key is absent.
+		// "$message" stands for the top-level message, as JSON.
+		batches string
+	}{
+		"a configuration error has no records": {
+			storage:  "bogus",
+			exitCode: 10,
+		},
+		"a pre-check failure lists records not sent and no batches": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Total: 3},
+				Err:      zb.WithExit(15, errors.New("no records written: record 2 is not valid UTF-8")),
+			},
+			exitCode: 15,
+			records:  map[string]any{"not_sent": [][]int{{1, 3}}},
+		},
+		"a rejected token on batch 1 of 1 was not sent": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Failed: 1, Total: 1, Outcome: zb.BatchNotSent},
+				Err:      zb.WithExit(12, &zb.TokenError{StatusCode: 401}),
+			},
+			exitCode: 12,
+			records:  map[string]any{"failed": [][]int{{1, 1}}},
+			batches:  `[{"batch":1,"records":[1,1],"exit_code":12,"outcome":"not_sent","message":$message}]`,
+		},
+		"a rejected first batch stops the write": {
+			writeErr: zb.WithExit(14, &zb.BatchesError{
+				Failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 14, Outcome: zb.BatchRejected, Message: "batch 1 rejected"}},
+				Total:    3, TotalRecords: 5, NotSent: 2, NotSentFirst: 3, NotSentLast: 5,
+			}),
+			exitCode: 14,
+			records:  map[string]any{"failed": [][]int{{1, 2}}, "not_sent": [][]int{{3, 5}}},
+			batches:  `[{"batch":1,"records":[1,2],"exit_code":14,"outcome":"rejected","message":"batch 1 rejected"}]`,
+		},
+		"a partial write reports written, failed and not sent": {
+			writeErr: zb.WithExit(16, &zb.BatchesError{
+				Failures: []zb.BatchFailure{{Batch: 2, First: 2, Last: 3, Code: 14, Outcome: zb.BatchRejected, Message: "batch 2 rejected"}},
+				Written:  1, Total: 3, TotalRecords: 5, NotSent: 1, NotSentFirst: 4, NotSentLast: 5,
+			}),
+			exitCode: 16,
+			records:  map[string]any{"written": [][]int{{1, 1}}, "failed": [][]int{{2, 3}}, "not_sent": [][]int{{4, 5}}},
+			batches:  `[{"batch":2,"records":[2,3],"exit_code":14,"outcome":"rejected","message":"batch 2 rejected"}]`,
+		},
+		"a not-sent batch reports its outcome": {
+			writeErr: zb.WithExit(16, &zb.BatchesError{
+				Failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 12, Outcome: zb.BatchNotSent, Message: "batch 2 not sent"}},
+				Written:  2, Total: 3, TotalRecords: 5, NotSent: 1, NotSentFirst: 5, NotSentLast: 5,
+			}),
+			exitCode: 16,
+			records:  map[string]any{"written": [][]int{{1, 2}}, "failed": [][]int{{3, 4}}, "not_sent": [][]int{{5, 5}}},
+			batches:  `[{"batch":2,"records":[3,4],"exit_code":12,"outcome":"not_sent","message":"batch 2 not sent"}]`,
+		},
+		"a partial write of unknown outcome continues": {
+			writeErr: zb.WithExit(16, &zb.BatchesError{
+				Failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 17, Outcome: zb.BatchUnknown, Message: "batch 2 unknown"}},
+				Written:  2, Total: 3, TotalRecords: 5,
+			}),
+			exitCode: 16,
+			records:  map[string]any{"written": [][]int{{1, 2}, {5, 5}}, "failed": [][]int{{3, 4}}},
+			batches:  `[{"batch":2,"records":[3,4],"exit_code":17,"outcome":"unknown","message":"batch 2 unknown"}]`,
+		},
+		"a single-batch unknown outcome gets an endpoint hint": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Failed: 2, Total: 2, Outcome: zb.BatchUnknown},
+				Err:      zb.WithExit(17, status.Error(codes.Unavailable, "down")),
+			},
+			hint:     true,
+			exitCode: 17,
+			records:  map[string]any{"failed": [][]int{{1, 2}}},
+			batches:  `[{"batch":1,"records":[1,2],"exit_code":17,"outcome":"unknown","message":$message}]`,
+		},
+		"failed batches of different outcomes each report their outcome": {
+			writeErr: zb.WithExit(16, &zb.BatchesError{
+				Failures: []zb.BatchFailure{
+					{Batch: 1, First: 1, Last: 2, Code: 15, Outcome: zb.BatchRejected, Message: "batch 1 rejected"},
+					{Batch: 3, First: 5, Last: 6, Code: 17, Outcome: zb.BatchUnknown, Message: "batch 3 unknown"},
+				},
+				Written: 1, Total: 3, TotalRecords: 6,
+			}),
+			exitCode: 16,
+			records:  map[string]any{"written": [][]int{{3, 4}}, "failed": [][]int{{1, 2}, {5, 6}}},
+			batches:  `[{"batch":1,"records":[1,2],"exit_code":15,"outcome":"rejected","message":"batch 1 rejected"},{"batch":3,"records":[5,6],"exit_code":17,"outcome":"unknown","message":"batch 3 unknown"}]`,
+		},
+		"adjacent written and failed batches merge into one range": {
+			writeErr: zb.WithExit(16, &zb.BatchesError{
+				Failures: []zb.BatchFailure{
+					{Batch: 2, First: 3, Last: 4, Code: 15, Outcome: zb.BatchRejected, Message: "batch 2 rejected"},
+					{Batch: 3, First: 5, Last: 6, Code: 15, Outcome: zb.BatchRejected, Message: "batch 3 rejected"},
+					{Batch: 5, First: 9, Last: 10, Code: 15, Outcome: zb.BatchRejected, Message: "batch 5 rejected"},
+				},
+				Written: 2, Total: 5, TotalRecords: 10,
+			}),
+			exitCode: 16,
+			records:  map[string]any{"written": [][]int{{1, 2}, {7, 8}}, "failed": [][]int{{3, 6}, {9, 10}}},
+			batches:  `[{"batch":2,"records":[3,4],"exit_code":15,"outcome":"rejected","message":"batch 2 rejected"},{"batch":3,"records":[5,6],"exit_code":15,"outcome":"rejected","message":"batch 3 rejected"},{"batch":5,"records":[9,10],"exit_code":15,"outcome":"rejected","message":"batch 5 rejected"}]`,
+		},
+		"five batches with two failures keep the written ranges apart": {
+			writeErr: zb.WithExit(16, &zb.BatchesError{
+				Failures: []zb.BatchFailure{
+					{Batch: 2, First: 1001, Last: 2000, Code: 15, Outcome: zb.BatchRejected, Message: "batch 2 rejected"},
+					{Batch: 4, First: 3001, Last: 4000, Code: 17, Outcome: zb.BatchUnknown, Message: "batch 4 unknown"},
+				},
+				Written: 3, Total: 5, TotalRecords: 5000,
+			}),
+			exitCode: 16,
+			records:  map[string]any{"written": [][]int{{1, 1000}, {2001, 3000}, {4001, 5000}}, "failed": [][]int{{1001, 2000}, {3001, 4000}}},
+			batches:  `[{"batch":2,"records":[1001,2000],"exit_code":15,"outcome":"rejected","message":"batch 2 rejected"},{"batch":4,"records":[3001,4000],"exit_code":17,"outcome":"unknown","message":"batch 4 unknown"}]`,
+		},
+		"every batch failed has no written key": {
+			writeErr: zb.WithExit(15, &zb.BatchesError{
+				Failures: []zb.BatchFailure{
+					{Batch: 1, First: 1, Last: 2, Code: 15, Outcome: zb.BatchRejected, Message: "batch 1 rejected"},
+					{Batch: 2, First: 3, Last: 4, Code: 15, Outcome: zb.BatchRejected, Message: "batch 2 rejected"},
+				},
+				Total: 2, TotalRecords: 4,
+			}),
+			exitCode: 15,
+			records:  map[string]any{"failed": [][]int{{1, 4}}},
+			batches:  `[{"batch":1,"records":[1,2],"exit_code":15,"outcome":"rejected","message":"batch 1 rejected"},{"batch":2,"records":[3,4],"exit_code":15,"outcome":"rejected","message":"batch 2 rejected"}]`,
+		},
+		"a write failure without an exit code exits 1": {
+			writeErr: &zb.WriteError{
+				Progress: zb.WriteProgress{Failed: 1, Total: 1, Outcome: zb.BatchNotSent},
+				Err:      errors.New("connection refused"),
+			},
+			exitCode: 1,
+			records:  map[string]any{"failed": [][]int{{1, 1}}},
+			batches:  `[{"batch":1,"records":[1,1],"exit_code":1,"outcome":"not_sent","message":$message}]`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if tc.storage != "" {
+				t.Setenv("DATABRICKS_AUTH_STORAGE", tc.storage)
+			}
+			ingestUnary = func(context.Context, string, string, *zb.TokenSource, []json.RawMessage, bool, func(string)) (int, error) {
+				return 0, tc.writeErr
+			}
+			out, stderr, err := runIngestWithRecords(t, `{"id":1}`)
+			require.Error(t, err)
+			assert.Equal(t, tc.exitCode, root.ExitStatus(err))
+			// Root prints no text; the JSON error object goes to stdout.
+			assert.NotContains(t, stderr, "Error:")
+			var got struct {
+				Error struct {
+					ExitCode int             `json:"exit_code"`
+					Message  string          `json:"message"`
+					Records  json.RawMessage `json:"records"`
+					Batches  json.RawMessage `json:"batches"`
+				} `json:"error"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(out), &got))
+			assert.Equal(t, tc.exitCode, got.Error.ExitCode)
+			if tc.writeErr != nil {
+				want := tc.writeErr.Error()
+				if tc.hint {
+					want += ". Check zerobus_endpoint in the profile P. " + zb.EndpointFormatHint()
+				}
+				assert.Equal(t, want, got.Error.Message)
+			}
+			if tc.batches == "" {
+				assert.Nil(t, got.Error.Batches)
+			} else {
+				message, err := json.Marshal(got.Error.Message)
+				require.NoError(t, err)
+				assert.JSONEq(t, strings.ReplaceAll(tc.batches, "$message", string(message)), string(got.Error.Batches))
+			}
+			if tc.records == nil {
+				assert.Nil(t, got.Error.Records)
+				return
+			}
+			require.NotEmpty(t, got.Error.Records)
+			want, err := json.Marshal(tc.records)
+			require.NoError(t, err)
+			assert.JSONEq(t, string(want), string(got.Error.Records))
+		})
+	}
+}
+
+func TestBatchesFromError(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		failures []zb.BatchFailure
+		notSent  int
+		want     ingestJSONRecords
+	}{
+		{
+			name:     "credentials stop before later batches",
+			failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 12, Outcome: zb.BatchNotSent, Message: "credentials failed"}},
+			notSent:  5,
+			want:     ingestJSONRecords{Written: []ingestRange{{1, 2}}, Failed: []ingestRange{{3, 4}}, NotSent: []ingestRange{{5, 6}}},
+		},
+		{
+			name:     "authorization stops before later batches",
+			failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 13, Outcome: zb.BatchRejected, Message: "authorization failed"}},
+			notSent:  3,
+			want:     ingestJSONRecords{Failed: []ingestRange{{1, 2}}, NotSent: []ingestRange{{3, 6}}},
+		},
+		{
+			name:     "missing table stops after a write",
+			failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 14, Outcome: zb.BatchRejected, Message: "table missing"}},
+			notSent:  5,
+			want:     ingestJSONRecords{Written: []ingestRange{{1, 2}}, Failed: []ingestRange{{3, 4}}, NotSent: []ingestRange{{5, 6}}},
+		},
+		{
+			name:     "rejected batches do not stop later writes",
+			failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 15, Outcome: zb.BatchRejected, Message: "bad input"}, {Batch: 3, First: 5, Last: 6, Code: 15, Outcome: zb.BatchRejected, Message: "bad input again"}},
+			want:     ingestJSONRecords{Written: []ingestRange{{3, 4}}, Failed: []ingestRange{{1, 2}, {5, 6}}},
+		},
+		{
+			name:     "unavailable batches have unknown outcome",
+			failures: []zb.BatchFailure{{Batch: 2, First: 3, Last: 4, Code: 17, Outcome: zb.BatchUnknown, Message: "service unavailable"}},
+			want:     ingestJSONRecords{Written: []ingestRange{{1, 2}, {5, 6}}, Failed: []ingestRange{{3, 4}}},
+		},
+		{
+			name:     "mixed outcomes keep each batch outcome",
+			failures: []zb.BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 15, Outcome: zb.BatchRejected, Message: "bad input"}, {Batch: 3, First: 5, Last: 6, Code: 17, Outcome: zb.BatchUnknown, Message: "service unavailable"}},
+			want:     ingestJSONRecords{Written: []ingestRange{{3, 4}}, Failed: []ingestRange{{1, 2}, {5, 6}}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := &zb.BatchesError{Failures: tc.failures, TotalRecords: 6}
+			if tc.notSent > 0 {
+				e.NotSent, e.NotSentFirst, e.NotSentLast = 1, tc.notSent, 6
+			}
+			batches, records := batchesFromError(e)
+			assert.Equal(t, &tc.want, records)
+			require.Len(t, batches, len(tc.failures))
+			for i, failure := range tc.failures {
+				assert.Equal(t, failure.Batch, batches[i].Batch)
+				assert.Equal(t, ingestRange{First: failure.First, Last: failure.Last}, batches[i].Records)
+				assert.Equal(t, failure.Code, batches[i].ExitCode)
+				assert.Equal(t, failure.Message, batches[i].Message)
+				assert.Equal(t, string(failure.Outcome), batches[i].Outcome)
 			}
 		})
 	}
@@ -293,7 +577,7 @@ func TestResolveClientUsesIsolatedContext(t *testing.T) {
 		}
 		return &http.Response{StatusCode: code, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 	})
-	ctx := env.WithEnv(t.Context(), map[string]string{"DATABRICKS_CONFIG_FILE": isolatedPath})
+	ctx := libenv.WithEnv(t.Context(), map[string]string{"DATABRICKS_CONFIG_FILE": isolatedPath})
 	ctx = httptransport.WithTransport(ctx, rt)
 
 	cmd := &cobra.Command{Use: "ingest"}
@@ -333,7 +617,7 @@ func TestAccountConsoleProfileNeedsWorkspaceProfile(t *testing.T) {
 				ClientID:     "id",
 				ClientSecret: "secret",
 			}}
-			_, _, err := profileCredentials(w)
+			_, _, err := profileCredentials(t.Context(), w)
 			exitErr, ok := errors.AsType[*zb.ExitError](err)
 			require.True(t, ok, "error %v has no exit code", err)
 			assert.Equal(t, zb.ExitConfig, exitErr.Code)
@@ -350,6 +634,7 @@ func newRunCommand(t *testing.T, records string) *cobra.Command {
 	path := filepath.Join(t.TempDir(), "databrickscfg")
 	// The upper-case scheme checks that the https check ignores case.
 	require.NoError(t, os.WriteFile(path, []byte("[P]\nzerobus_endpoint = HTTPS://1234.zerobus.us-west-2.cloud.databricks.test\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
 	w := &databricks.WorkspaceClient{Config: &config.Config{
 		ConfigFile:   path,
 		Profile:      "P",
@@ -747,6 +1032,33 @@ func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
 	_, _, err = runIngest(t)
 	require.NoError(t, err)
 	assert.Equal(t, 2, *mints)
+}
+
+// TestNotM2MWithUnknownConfigFile checks that an unknown config file path keeps
+// the M2M refusal and its exit code, and names DATABRICKS_CONFIG_FILE.
+func TestNotM2MWithUnknownConfigFile(t *testing.T) {
+	ctx := libenv.Set(t.Context(), libenv.HomeEnvVar(), "")
+	ctx = libenv.Set(ctx, "DATABRICKS_CONFIG_FILE", "")
+	w := &databricks.WorkspaceClient{Config: &config.Config{Host: "https://ws.test"}}
+	_, _, err := profileCredentials(ctx, w)
+	exitErr, ok := errors.AsType[*zb.ExitError](err)
+	require.True(t, ok, "error %v has no exit code", err)
+	assert.Equal(t, zb.ExitNoCredentials, exitErr.Code)
+	assert.ErrorContains(t, err, "supports only OAuth M2M (service principal) profiles for now, and no profile is selected")
+	assert.ErrorContains(t, err, "Set DATABRICKS_CONFIG_FILE to the config file path")
+	assert.ErrorIs(t, err, libenv.ErrNoHomeEnv)
+}
+
+func TestConfigFilePath(t *testing.T) {
+	// An empty home directory is an unknown one, as when HOME is not set.
+	noHome := libenv.Set(t.Context(), libenv.HomeEnvVar(), "")
+
+	path, err := configFilePath(libenv.Set(noHome, "DATABRICKS_CONFIG_FILE", "/etc/dbx.cfg"))
+	require.NoError(t, err)
+	assert.Equal(t, "/etc/dbx.cfg", path)
+
+	_, err = configFilePath(libenv.Set(noHome, "DATABRICKS_CONFIG_FILE", ""))
+	assert.ErrorIs(t, err, libenv.ErrNoHomeEnv)
 }
 
 func TestCacheWarningNamesKeyring(t *testing.T) {

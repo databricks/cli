@@ -51,8 +51,10 @@ type BatchFailure struct {
 	Last  int
 	// Code is the exit code for this batch.
 	Code int
-	// Rejected is true when the batch is known not to have been written.
-	Rejected bool
+	// Outcome says whether the batch was not sent, rejected, or may have been written.
+	Outcome BatchOutcome
+	// Message is the line reported for this failure.
+	Message string
 	// Err is the cause of the failure.
 	Err error
 }
@@ -66,6 +68,8 @@ type BatchesError struct {
 	Written int
 	// Total is the number of batches in the input.
 	Total int
+	// TotalRecords is the number of records in the input.
+	TotalRecords int
 	// NotSent is the number of batches after the last failure that were not sent.
 	NotSent int
 	// NotSentFirst and NotSentLast are the 1-based positions of the first and last
@@ -106,6 +110,43 @@ func (e *ExitError) Unwrap() error { return e.Err }
 func WithExit(code int, err error) error {
 	return &ExitError{Code: code, Err: err}
 }
+
+// BatchOutcome values are the error.batches outcome values printed by
+// `databricks zerobus ingest --output json`.
+type BatchOutcome string
+
+const (
+	// BatchNotSent means the batch never left the CLI: the token mint, the
+	// client-side validation or the client setup refused it.
+	BatchNotSent BatchOutcome = "not_sent"
+	// BatchRejected means the server answered and refused the batch.
+	BatchRejected BatchOutcome = "rejected"
+	// BatchUnknown means the batch may or may not have been written.
+	BatchUnknown BatchOutcome = "unknown"
+)
+
+// WriteProgress describes how far a failed ingest got. Records 1 to Written
+// were written; the next Failed records are the failed batch; Total is the input size.
+type WriteProgress struct {
+	// Written is the number of records in the batches written before the failed batch.
+	Written int
+	// Failed is the number of records in the failed batch.
+	Failed int
+	// Total is the number of records in the input.
+	Total int
+	// Outcome says what happened to the failed batch.
+	Outcome BatchOutcome
+}
+
+// WriteError is a failed ingest that carries its WriteProgress. The wrapped
+// error keeps its message and, when the zerobus package chose one, its exit code.
+type WriteError struct {
+	Progress WriteProgress
+	Err      error
+}
+
+func (e *WriteError) Error() string { return e.Err.Error() }
+func (e *WriteError) Unwrap() error { return e.Err }
 
 // ingestExitCode maps a failed batch to an exit code: from the token error, then
 // from a deadline or an error the SDK retried, then from the gRPC status.

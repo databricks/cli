@@ -23,18 +23,25 @@ const maxBatchBytes = 10*1024*1024 - 64*1024
 // failed batch as it fails. insecureSkipVerify turns off TLS certificate checks
 // for the Zerobus endpoint, as the profile's skip_verify does for the workspace host.
 func IngestUnary(ctx context.Context, endpoint, workspaceURL string, tokens *TokenSource, rows []json.RawMessage, insecureSkipVerify bool, onBatchError func(string)) (int, error) {
+	batches := splitBatches(rows, maxBatchBytes)
 	client, err := sdk.New(endpoint, workspaceURL, sdkOptions(insecureSkipVerify)...)
 	if err != nil {
-		return 0, err
+		return 0, setupError(err, len(rows))
 	}
 	defer client.Close()
 	defer tokens.deleteRejected(ctx)
 	unary, err := client.NewUnaryClientWithProvider(tokens.Table, tokens, sdk.WithUnaryJSON(), sdk.WithUnaryMaxPayloadBytes(maxBatchBytes))
 	if err != nil {
-		return 0, err
+		return 0, setupError(err, len(rows))
 	}
 
-	return writeBatches(ctx, unary, splitBatches(rows, maxBatchBytes), onBatchError)
+	return writeBatches(ctx, unary, batches, onBatchError)
+}
+
+// setupError marks a client setup failure before any batch was sent. Nothing
+// reached the endpoint, so every record is reported as not sent.
+func setupError(err error, total int) error {
+	return &WriteError{Progress: WriteProgress{Total: total}, Err: err}
 }
 
 func sdkOptions(insecureSkipVerify bool) []sdk.Option {
@@ -56,13 +63,19 @@ type recordsWriter interface {
 func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, onBatchError func(string)) (int, error) {
 	totalRecords := 0
 	for _, batch := range batches {
+		totalRecords += len(batch)
+	}
+	record := 0
+	for _, batch := range batches {
 		for _, row := range batch {
-			totalRecords++
+			record++
 			if len(row)+2 > maxBatchBytes {
-				return 0, WithExit(ExitInvalidInput, fmt.Errorf("no records written: record %d is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", totalRecords, len(row)+2, maxBatchBytes))
+				err := fmt.Errorf("no records written: record %d is %d bytes, over the Zerobus payload size limit of %d bytes, including JSON array brackets. Fix the input and run again", record, len(row)+2, maxBatchBytes)
+				return 0, &WriteError{Progress: WriteProgress{Total: totalRecords}, Err: WithExit(ExitInvalidInput, err)}
 			}
 			if !utf8.Valid(row) {
-				return 0, WithExit(ExitInvalidInput, fmt.Errorf("no records written: record %d is not valid UTF-8. Fix the input and run again", totalRecords))
+				err := fmt.Errorf("no records written: record %d is not valid UTF-8. Fix the input and run again", record)
+				return 0, &WriteError{Progress: WriteProgress{Total: totalRecords}, Err: WithExit(ExitInvalidInput, err)}
 			}
 		}
 	}
@@ -80,7 +93,9 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 			code := ingestExitCode(err)
 			_, isTokenErr := errors.AsType[*TokenError](err)
 			fix := rejectionFix(code, isTokenErr)
+			outcome := BatchUnknown
 			if validation, ok := errors.AsType[*sdk.ValidationError](err); ok {
+				outcome = BatchNotSent
 				message, validationFix := validationMessage(validation, originalErr, firstRecord-1, len(batch))
 				fix = validationFix
 				if len(batches) == 1 {
@@ -93,8 +108,14 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 				err = &validationInputError{message: message, err: originalErr}
 				code = ExitInvalidInput
 			}
-			rejected := isTokenErr || code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput
-
+			if outcome != BatchNotSent {
+				if isTokenErr {
+					outcome = BatchNotSent
+				} else if code == ExitNotAuthorized || code == ExitTableNotFound || code == ExitInvalidInput {
+					// Codes 13 to 15 are definite server rejections, so the batch was not written.
+					outcome = BatchRejected
+				}
+			}
 			// Keep the original single-batch error text. It is the only report in
 			// this case, so it includes the cause and its next step.
 			if len(batches) == 1 {
@@ -103,22 +124,23 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 						err = WithHint(originalErr, hint)
 					}
 				}
-				if rejected {
-					return 0, WithExit(code, fmt.Errorf("no records written: %w", err))
+				if outcome != BatchUnknown {
+					return 0, &WriteError{Progress: WriteProgress{Failed: len(batch), Total: totalRecords, Outcome: outcome}, Err: WithExit(code, fmt.Errorf("no records written: %w", err))}
 				}
-				return 0, WithExit(code, fmt.Errorf("the request failed, so the records may or may not have been written: %w", err))
+				return 0, &WriteError{Progress: WriteProgress{Failed: len(batch), Total: totalRecords, Outcome: outcome}, Err: WithExit(code, fmt.Errorf("the request failed, so the records may or may not have been written: %w", err))}
 			}
 
 			failure := BatchFailure{
-				Batch:    i + 1,
-				First:    firstRecord,
-				Last:     lastRecord,
-				Code:     code,
-				Rejected: rejected,
-				Err:      err,
+				Batch:   i + 1,
+				First:   firstRecord,
+				Last:    lastRecord,
+				Code:    code,
+				Outcome: outcome,
+				Err:     err,
 			}
+			failure.Message = formatBatchFailure(failure, len(batches), totalRecords, fix)
 			failures = append(failures, failure)
-			onBatchError(formatBatchFailure(failure, len(batches), totalRecords, fix))
+			onBatchError(failure.Message)
 			if stopsBatches(code) {
 				break
 			}
@@ -141,6 +163,7 @@ func writeBatches(ctx context.Context, unary recordsWriter, batches [][][]byte, 
 		Failures:     failures,
 		Written:      writtenBatches,
 		Total:        len(batches),
+		TotalRecords: totalRecords,
 		NotSent:      notSent,
 		NotSentFirst: notSentFirst,
 		NotSentLast:  notSentLast,
@@ -164,12 +187,16 @@ func formatBatchFailure(failure BatchFailure, totalBatches, totalRecords int, fi
 		resend = recordRange(failure.First, totalRecords)
 		unsent = recordRange(failure.Last+1, totalRecords)
 	}
-	if failure.Rejected {
+	if failure.Outcome == BatchNotSent || failure.Outcome == BatchRejected {
 		outcome := "those records were not written"
 		if failure.First == failure.Last {
 			outcome = "that record was not written"
 		}
-		return fmt.Sprintf("%s; rejected, so %s. %s, then send only %s again.", message, outcome, fix, resend)
+		kind := string(failure.Outcome)
+		if failure.Outcome == BatchNotSent {
+			kind = "not sent"
+		}
+		return fmt.Sprintf("%s; %s, so %s. %s, then send only %s again.", message, kind, outcome, fix, resend)
 	}
 	outcome := "those records may or may not have been written"
 	if failure.First == failure.Last {

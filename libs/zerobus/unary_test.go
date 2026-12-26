@@ -93,7 +93,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantWritten:  3,
 			wantCode:     ExitPartiallyWritten,
 			wantCalls:    5,
-			wantFailures: []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Rejected: true}, {Batch: 4, First: 6, Last: 7, Code: ExitUnavailable}},
+			wantFailures: []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Outcome: BatchRejected}, {Batch: 4, First: 6, Last: 7, Code: ExitUnavailable, Outcome: BatchUnknown}},
 			wantLineParts: [][]string{
 				{"batch 2 of 5", "records 3-4", "bad record", "rejected", "Fix the input"},
 				{"batch 4 of 5", "records 6-7", "service down", "may or may not have been written", "Check the table"},
@@ -112,7 +112,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			},
 			wantCode:          ExitPartiallyWritten,
 			wantCalls:         2,
-			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 1, Code: ExitInvalidInput, Rejected: true}, {Batch: 2, First: 2, Last: 2, Code: ExitUnavailable}},
+			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 1, Code: ExitInvalidInput, Outcome: BatchRejected}, {Batch: 2, First: 2, Last: 2, Code: ExitUnavailable, Outcome: BatchUnknown}},
 			wantErrorContains: []string{"0 of 2 batches written", "failed: batch 1 (15), batch 2 (17)"},
 		},
 		{
@@ -129,7 +129,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			},
 			wantCode:          ExitInvalidInput,
 			wantCalls:         3,
-			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 1, Code: ExitInvalidInput, Rejected: true}, {Batch: 2, First: 2, Last: 2, Code: ExitInvalidInput, Rejected: true}, {Batch: 3, First: 3, Last: 3, Code: ExitInvalidInput, Rejected: true}},
+			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 1, Code: ExitInvalidInput, Outcome: BatchRejected}, {Batch: 2, First: 2, Last: 2, Code: ExitInvalidInput, Outcome: BatchRejected}, {Batch: 3, First: 3, Last: 3, Code: ExitInvalidInput, Outcome: BatchRejected}},
 			wantErrorContains: []string{"0 of 3 batches written", "failed: batch 1 (15), batch 2 (15), batch 3 (15)"},
 		},
 		{
@@ -146,7 +146,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			},
 			wantCode:          ExitUnavailable,
 			wantCalls:         3,
-			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 1, Code: ExitUnavailable, Rejected: true}, {Batch: 2, First: 2, Last: 2, Code: ExitUnavailable}, {Batch: 3, First: 3, Last: 3, Code: ExitUnavailable}},
+			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 1, Code: ExitUnavailable, Outcome: BatchNotSent}, {Batch: 2, First: 2, Last: 2, Code: ExitUnavailable, Outcome: BatchUnknown}, {Batch: 3, First: 3, Last: 3, Code: ExitUnavailable, Outcome: BatchUnknown}},
 			wantErrorContains: []string{"0 of 3 batches written", "failed: batch 1 (17), batch 2 (17), batch 3 (17)"},
 		},
 		{
@@ -157,7 +157,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantWritten:       2,
 			wantCode:          ExitPartiallyWritten,
 			wantCalls:         3,
-			wantFailures:      []BatchFailure{{Batch: 3, First: 5, Last: 5, Code: ExitNotAuthorized, Rejected: true}},
+			wantFailures:      []BatchFailure{{Batch: 3, First: 5, Last: 5, Code: ExitNotAuthorized, Outcome: BatchRejected}},
 			wantNotSent:       2,
 			wantNotSentFirst:  6,
 			wantNotSentLast:   8,
@@ -173,7 +173,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			},
 			wantCode:          ExitTableNotFound,
 			wantCalls:         1,
-			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 2, Code: ExitTableNotFound, Rejected: true}},
+			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 2, Code: ExitTableNotFound, Outcome: BatchRejected}},
 			wantNotSent:       4,
 			wantNotSentFirst:  3,
 			wantNotSentLast:   8,
@@ -187,12 +187,12 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantWritten:       1,
 			wantCode:          ExitPartiallyWritten,
 			wantCalls:         2,
-			wantFailures:      []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitCredentialsRejected, Rejected: true}},
+			wantFailures:      []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitCredentialsRejected, Outcome: BatchNotSent}},
 			wantNotSent:       3,
 			wantNotSentFirst:  5,
 			wantNotSentLast:   8,
 			wantErrorContains: []string{"1 of 5 batches written", "failed: batch 2 (12)", "not sent: batches 3-5 (records 5-8)"},
-			wantLineParts:     [][]string{{"batch 2 of 5", "records 3-4", "exit 12", "credentials", "rejected"}},
+			wantLineParts:     [][]string{{"batch 2 of 5", "records 3-4", "exit 12", "credentials", "not sent, so those records were not written", "Resolve the token error"}},
 		},
 		{
 			name: "stop on forbidden token at batch 1",
@@ -201,12 +201,12 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			},
 			wantCode:          ExitNotAuthorized,
 			wantCalls:         1,
-			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 2, Code: ExitNotAuthorized, Rejected: true}},
+			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 2, Code: ExitNotAuthorized, Outcome: BatchNotSent}},
 			wantNotSent:       4,
 			wantNotSentFirst:  3,
 			wantNotSentLast:   8,
 			wantErrorContains: []string{"0 of 5 batches written", "failed: batch 1 (13)", "not sent: batches 2-5 (records 3-8)"},
-			wantLineParts:     [][]string{{"batch 1 of 5", "records 1-2", "exit 13", "may not write", "rejected"}},
+			wantLineParts:     [][]string{{"batch 1 of 5", "records 1-2", "exit 13", "may not write", "not sent, so those records were not written"}},
 		},
 		{
 			name: "stop on non-retryable token error",
@@ -215,7 +215,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			},
 			wantCode:          1,
 			wantCalls:         1,
-			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 1, Rejected: true}},
+			wantFailures:      []BatchFailure{{Batch: 1, First: 1, Last: 2, Code: 1, Outcome: BatchNotSent}},
 			wantNotSent:       4,
 			wantNotSentFirst:  3,
 			wantNotSentLast:   8,
@@ -228,7 +228,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantCode:      ExitPartiallyWritten,
 			wantCalls:     2,
 			wantFailures: []BatchFailure{
-				{Batch: 2, First: 3, Last: 4, Code: 1},
+				{Batch: 2, First: 3, Last: 4, Code: 1, Outcome: BatchUnknown},
 			},
 			wantNotSent:       3,
 			wantNotSentFirst:  5,
@@ -246,9 +246,9 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantWritten:  4,
 			wantCode:     ExitPartiallyWritten,
 			wantCalls:    5,
-			wantFailures: []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Rejected: true}},
+			wantFailures: []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Outcome: BatchNotSent}},
 			wantLineParts: [][]string{
-				{"batch 2 of 5 (records 3-4) failed (exit 15): record 4 is not a single JSON object; rejected, so those records were not written. Fix record 4, then send only records 3-4 again."},
+				{"batch 2 of 5 (records 3-4) failed (exit 15): record 4 is not a single JSON object; not sent, so those records were not written. Fix record 4, then send only records 3-4 again."},
 			},
 			wantErrorContains: []string{"4 of 5 batches written", "failed: batch 2 (15)"},
 		},
@@ -260,9 +260,9 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 			wantWritten:  4,
 			wantCode:     ExitPartiallyWritten,
 			wantCalls:    5,
-			wantFailures: []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Rejected: true}},
+			wantFailures: []BatchFailure{{Batch: 2, First: 3, Last: 4, Code: ExitInvalidInput, Outcome: BatchNotSent}},
 			wantLineParts: [][]string{
-				{"batch 2 of 5 (records 3-4) failed (exit 15): batch exceeds the Zerobus payload size limit of 10420224 bytes; rejected, so those records were not written. Report this CLI error, then send only records 3-4 again."},
+				{"batch 2 of 5 (records 3-4) failed (exit 15): batch exceeds the Zerobus payload size limit of 10420224 bytes; not sent, so those records were not written. Report this CLI error, then send only records 3-4 again."},
 			},
 			wantErrorContains: []string{"4 of 5 batches written", "failed: batch 2 (15)"},
 		},
@@ -305,7 +305,7 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 				assert.Equal(t, want.First, got.First)
 				assert.Equal(t, want.Last, got.Last)
 				assert.Equal(t, want.Code, got.Code)
-				assert.Equal(t, want.Rejected, got.Rejected)
+				assert.Equal(t, want.Outcome, got.Outcome)
 				cause, _ := tc.errors[want.Batch-1]
 				if want.Code == 1 && cause == nil {
 					cause = context.Canceled
@@ -314,6 +314,9 @@ func TestWriteBatchesCollectsFailures(t *testing.T) {
 				assert.ErrorIs(t, got.Err, cause)
 			}
 			assert.Len(t, lines, len(tc.wantFailures))
+			for i, line := range lines {
+				assert.Equal(t, line, batchErr.Failures[i].Message)
+			}
 			for i, parts := range tc.wantLineParts {
 				for _, part := range parts {
 					assert.Contains(t, lines[i], part)
@@ -394,6 +397,138 @@ func TestWriteBatchesValidatesAllRecordsBeforeWriting(t *testing.T) {
 	}
 }
 
+// TestWriteBatchesReportsProgress checks the typed progress of a failed write,
+// which the ingest command's JSON error reports as record ranges.
+func TestWriteBatchesReportsProgress(t *testing.T) {
+	batches := [][][]byte{{[]byte("1"), []byte("2")}, {[]byte("3"), []byte("4")}, {[]byte("5")}}
+	for _, tc := range []struct {
+		name     string
+		failAt   int
+		err      error
+		batches  [][][]byte
+		want     WriteProgress
+		exitCode int
+	}{
+		{
+			name:     "a rejected first batch was not written",
+			err:      status.Error(codes.NotFound, "no table"),
+			want:     WriteProgress{Failed: 2, Total: 5, Outcome: BatchRejected},
+			exitCode: ExitTableNotFound,
+		},
+		{
+			name:     "a client-side validation error was not sent",
+			err:      fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationInvalidUTF8, RecordIndex: 1}),
+			want:     WriteProgress{Failed: 2, Total: 5, Outcome: BatchNotSent},
+			exitCode: ExitPartiallyWritten,
+		},
+		{
+			name:     "a token error on the first batch was not sent",
+			err:      &TokenError{Source: "profile SERVICE_PRINCIPAL", Err: errors.New("no connection")},
+			want:     WriteProgress{Failed: 2, Total: 5, Outcome: BatchNotSent},
+			exitCode: ExitPartiallyWritten,
+		},
+		{
+			name:     "an unavailable first batch has an unknown outcome",
+			err:      status.Error(codes.Unavailable, "down"),
+			want:     WriteProgress{Failed: 2, Total: 5, Outcome: BatchUnknown},
+			exitCode: ExitPartiallyWritten,
+		},
+		{
+			name:     "a rejected second batch keeps the written count",
+			failAt:   1,
+			err:      status.Error(codes.NotFound, "no table"),
+			want:     WriteProgress{Written: 2, Failed: 2, Total: 5, Outcome: BatchRejected},
+			exitCode: ExitPartiallyWritten,
+		},
+		{
+			name:     "an unavailable second batch has an unknown outcome",
+			failAt:   1,
+			err:      status.Error(codes.Unavailable, "down"),
+			want:     WriteProgress{Written: 2, Failed: 2, Total: 5, Outcome: BatchUnknown},
+			exitCode: ExitPartiallyWritten,
+		},
+		{
+			name:     "a client-side validation error on the second batch was not sent",
+			failAt:   1,
+			err:      fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationInvalidUTF8, RecordIndex: 1}),
+			want:     WriteProgress{Written: 2, Failed: 2, Total: 5, Outcome: BatchNotSent},
+			exitCode: ExitPartiallyWritten,
+		},
+		{
+			name:     "a rejected single batch holds all records",
+			batches:  [][][]byte{{[]byte("1"), []byte("2"), []byte("3"), []byte("4"), []byte("5")}},
+			err:      status.Error(codes.InvalidArgument, "bad row"),
+			want:     WriteProgress{Failed: 5, Total: 5, Outcome: BatchRejected},
+			exitCode: ExitInvalidInput,
+		},
+		{
+			name:     "a pre-check failure in a later batch leaves every record not sent",
+			batches:  [][][]byte{{[]byte("{}"), []byte("{}")}, {[]byte{0xff}}},
+			want:     WriteProgress{Total: 3},
+			exitCode: ExitInvalidInput,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := batches
+			if tc.batches != nil {
+				input = tc.batches
+			}
+			w := &failingWriter{failAt: tc.failAt, err: tc.err}
+			_, err := writeBatches(t.Context(), w, input, func(string) {})
+			require.Error(t, err)
+			if len(input) == 1 || tc.err == nil {
+				writeErr, ok := errors.AsType[*WriteError](err)
+				require.True(t, ok, "%v", err)
+				assert.Equal(t, tc.want, writeErr.Progress)
+			} else {
+				batchErr, ok := errors.AsType[*BatchesError](err)
+				require.True(t, ok, "%v", err)
+				require.Len(t, batchErr.Failures, 1)
+				failure := batchErr.Failures[0]
+				assert.Equal(t, tc.want.Written+1, failure.First)
+				assert.Equal(t, tc.want.Written+tc.want.Failed, failure.Last)
+				assert.Equal(t, tc.want.Outcome, failure.Outcome)
+				assert.Equal(t, tc.want.Total, batchErr.TotalRecords)
+			}
+			// The exit code stays readable through the carrier.
+			exitErr, ok := errors.AsType[*ExitError](err)
+			require.True(t, ok)
+			assert.Equal(t, tc.exitCode, exitErr.Code)
+		})
+	}
+}
+
+// TestIngestUnarySetupErrorsReportProgress checks that a client setup failure
+// reports every record as not sent, so the JSON error names them all.
+func TestIngestUnarySetupErrorsReportProgress(t *testing.T) {
+	rows := []json.RawMessage{json.RawMessage(`{"id":1}`), json.RawMessage(`{"id":2}`)}
+	for _, tc := range []struct {
+		name     string
+		endpoint string
+		table    string
+	}{
+		{
+			name:     "an SDK constructor failure reports every record as not sent",
+			endpoint: "",
+			table:    "main.default.events",
+		},
+		{
+			name:     "a unary client constructor failure reports every record as not sent",
+			endpoint: "https://1.zerobus.region.cloud.databricks.test",
+			table:    "",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tokens := &TokenSource{Table: tc.table}
+			_, err := IngestUnary(t.Context(), tc.endpoint, "https://workspace.test", tokens, rows, false, func(string) {})
+			require.Error(t, err)
+			writeErr, ok := errors.AsType[*WriteError](err)
+			require.True(t, ok)
+			assert.Equal(t, WriteProgress{Total: len(rows)}, writeErr.Progress)
+		})
+	}
+}
+
 func TestSDKOptions(t *testing.T) {
 	assert.Empty(t, sdkOptions(false))
 	assert.Len(t, sdkOptions(true), 1)
@@ -415,6 +550,10 @@ func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
 	require.ErrorAs(t, err, &tokenErr)
 	assert.Equal(t, http.StatusBadRequest, tokenErr.StatusCode)
 	assert.Equal(t, 1, requests)
+	// The single record is the failed batch 1, and nothing was sent.
+	writeErr, ok := errors.AsType[*WriteError](err)
+	require.True(t, ok)
+	assert.Equal(t, WriteProgress{Failed: 1, Total: 1, Outcome: BatchNotSent}, writeErr.Progress)
 
 	large := json.RawMessage(`{"x":"` + strings.Repeat("a", maxBatchBytes) + `"}`)
 	_, err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{large}, false, func(string) {})

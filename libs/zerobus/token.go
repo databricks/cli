@@ -214,10 +214,18 @@ func (s *TokenSource) Invalidate(context.Context, string) {
 }
 
 // ValidateTable checks that table has the catalog.schema.table form.
+// Whitespace around a name part is a typo, such as the "\r" of a line read on
+// Windows: the token request would name a different object and fail as not
+// authorized.
 func ValidateTable(table string) error {
 	parts := strings.Split(table, ".")
 	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
 		return fmt.Errorf("table must be in catalog.schema.table form, got %q", table)
+	}
+	for _, part := range parts {
+		if strings.TrimSpace(part) != part {
+			return fmt.Errorf("table name %q has whitespace around a name part. Remove the whitespace", table)
+		}
 	}
 	return nil
 }
