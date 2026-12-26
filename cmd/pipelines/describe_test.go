@@ -65,3 +65,27 @@ func TestFetchDescribeResultSkipsDryRuns(t *testing.T) {
 	assert.Equal(t, []string{"u1", "u2", "u3", "u4", "u5"}, ids)
 	assert.Equal(t, describeUpdate{UpdateId: "u1", State: "COMPLETED", CreationTime: "2022-01-01T00:00:00Z"}, result.RecentUpdates[0])
 }
+
+func TestFetchDescribeResultReadsLaterPages(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	api := m.GetMockPipelinesAPI()
+	api.EXPECT().Get(mock.Anything, pipelines.GetPipelineRequest{PipelineId: "p"}).Return(&pipelines.GetPipelineResponse{PipelineId: "p"}, nil)
+	dryRun := pipelines.UpdateInfo{UpdateId: "dry", ValidateOnly: true}
+	api.EXPECT().ListUpdates(mock.Anything, pipelines.ListUpdatesRequest{PipelineId: "p"}).Return(&pipelines.ListUpdatesResponse{
+		Updates:       []pipelines.UpdateInfo{dryRun, dryRun},
+		NextPageToken: "page-2",
+	}, nil)
+	// The mock fails the test on a request for page-3: five updates are enough.
+	api.EXPECT().ListUpdates(mock.Anything, pipelines.ListUpdatesRequest{PipelineId: "p", PageToken: "page-2"}).Return(&pipelines.ListUpdatesResponse{
+		Updates:       []pipelines.UpdateInfo{{UpdateId: "u1"}, dryRun, {UpdateId: "u2"}, {UpdateId: "u3"}, {UpdateId: "u4"}, {UpdateId: "u5"}, {UpdateId: "u6"}},
+		NextPageToken: "page-3",
+	}, nil)
+
+	result, err := fetchDescribeResult(t.Context(), pipelineTarget{ID: "p", URL: "https://host/pipelines/p", Client: m.WorkspaceClient})
+	require.NoError(t, err)
+	var ids []string
+	for _, u := range result.RecentUpdates {
+		ids = append(ids, u.UpdateId)
+	}
+	assert.Equal(t, []string{"u1", "u2", "u3", "u4", "u5"}, ids)
+}
