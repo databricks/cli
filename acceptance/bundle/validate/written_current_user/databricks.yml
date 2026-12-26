@@ -1,0 +1,26 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    job:
+      name: job of ${workspace.current_user.short_name}
+
+targets:
+  default:
+    default: true
+  written_user:
+    workspace:
+      current_user:
+        userName: other@example.com
+        short_name: someone
+  written_user_development:
+    mode: development
+    workspace:
+      current_user:
+        userName: other@example.com
+        short_name: someone
+  written_short_name_only:
+    workspace:
+      current_user:
+        short_name: someone

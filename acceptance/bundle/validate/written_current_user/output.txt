@@ -1,0 +1,63 @@
+
+=== written_user
+
+>>> musterr [CLI] bundle validate -t written_user
+Error: workspace.current_user cannot be set in the configuration
+  at workspace.current_user
+  in databricks.yml:15:9
+
+The CLI sets workspace.current_user to the user it authenticates as. Remove the section; references such as ${workspace.current_user.short_name} keep working.
+
+Name: test-bundle
+Target: written_user
+
+Found 1 error
+
+=== written_user_development
+
+>>> musterr [CLI] bundle validate -t written_user_development
+Error: workspace.current_user cannot be set in the configuration
+  at workspace.current_user
+  in databricks.yml:21:9
+
+The CLI sets workspace.current_user to the user it authenticates as. Remove the section; references such as ${workspace.current_user.short_name} keep working.
+
+Name: test-bundle
+Target: written_user_development
+
+Found 1 error
+
+=== written_short_name_only
+
+>>> musterr [CLI] bundle validate -t written_short_name_only
+Error: workspace.current_user cannot be set in the configuration
+  at workspace.current_user
+  in databricks.yml:26:9
+
+The CLI sets workspace.current_user to the user it authenticates as. Remove the section; references such as ${workspace.current_user.short_name} keep working.
+
+Name: test-bundle
+Target: written_short_name_only
+
+Found 1 error
+
+=== deploy fails the same way
+
+>>> musterr [CLI] bundle deploy -t written_user
+Error: workspace.current_user cannot be set in the configuration
+  at workspace.current_user
+  in databricks.yml:15:9
+
+The CLI sets workspace.current_user to the user it authenticates as. Remove the section; references such as ${workspace.current_user.short_name} keep working.
+
+
+=== commands that only load the bundle ignore the section
+
+>>> [CLI] current-user me -t written_user | gron.py | grep userName
+json.userName = "[USERNAME]";
+
+=== without the section, references to the current user resolve to the workspace's user
+
+>>> [CLI] bundle validate -o json | gron.py | grep -E 'current_user.userName|jobs.job.name'
+json.resources.jobs.job.name = "job of [USERNAME]";
+json.workspace.current_user.userName = "[USERNAME]";

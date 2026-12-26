@@ -30,6 +30,10 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Fails if the user's configuration sets an internal resource type.
 		mutator.RejectInternalResources(),
 
+		// Reads (typed): b.CurrentUserWritten (set by the load phase)
+		// Fails if the configuration wrote workspace.current_user.
+		validate.WrittenCurrentUser(),
+
 		// Reads (dynamic): resource.*.*
 		// Checks that none of resources.<type>.<key> is nil. Raises error otherwise.
 		validate.AllResourcesHaveValues(),
