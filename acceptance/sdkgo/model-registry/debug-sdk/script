@@ -1,0 +1,16 @@
+# KD-17: Only the SDK name in the selection message differs.
+title "Selected SDK"
+$CLI model-registry list-models --debug 2>&1 \
+    | grep -o 'Using the .* Go SDK for model-registry commands' \
+    > "out.log.$DATABRICKS_CLI_GO_SDK.txt"
+
+title "The classic SDK is the default"
+env -u DATABRICKS_CLI_GO_SDK $CLI model-registry list-models --debug 2>&1 \
+    | contains.py 'Using the legacy Go SDK for model-registry commands' > LOG.unset
+
+title "Classic-only commands skip SDK selection"
+create_model
+MODEL_ID=$($CLI model-registry get-model forecast \
+    | jq -er .registered_model_databricks.id)
+$CLI model-registry get-permissions "$MODEL_ID" --debug 2>&1 \
+    | contains.py '!Go SDK for' > LOG.permissions
