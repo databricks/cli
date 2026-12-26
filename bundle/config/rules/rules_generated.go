@@ -12,6 +12,22 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
+// Artifacts applies the rules of artifacts.go, each after the values it reads.
+func Artifacts(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+
+	// rewrite artifacts.*.dynamic_version: artifactDynamicVersion
+	for _, k0 := range slices.Sorted(maps.Keys(r.Artifacts)) {
+		e0 := r.Artifacts[k0]
+		if e0 == nil {
+			continue
+		}
+		e0.DynamicVersion = artifactDynamicVersion(e0.DynamicVersion, e0.DynamicVersion != nil, e0.Type, r.Presets.ArtifactsDynamicVersion)
+	}
+	return diags
+}
+
 // Git applies the rules of git.go, each after the values it reads.
 func Git(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
@@ -306,6 +322,28 @@ func ManagedFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		if d := noIdempotencyToken(e0.RunNow.IdempotencyToken); len(d) > 0 {
 			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "job_runs", k0, "idempotency_token"), d))
 		}
+	}
+	return diags
+}
+
+// Permissions applies the rules of permissions.go, each after the values it reads.
+func Permissions(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	r := &b.Config
+	rawWorkspaceRootPath := r.Workspace.RootPath
+
+	// check sharedRootPermissions
+	diags = diags.Extend(sharedRootPermissions(rawWorkspaceRootPath, r.Permissions))
+	return diags
+}
+
+// Select applies the rules of select.go, each after the values it reads.
+func Select(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+
+	// output Telemetry.SelectUsed
+	if v, ok := selectUsed(b.Select); ok {
+		b.Telemetry.SelectUsed = v
 	}
 	return diags
 }
