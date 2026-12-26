@@ -919,7 +919,8 @@ tasks:
       - task: pydabs-codegen
 
   # Regenerates the CLI command stubs (cmd/workspace/**, cmd/account/**),
-  # .codegen/sdk-go-coverage.txt and .gitattributes from the checked-in
+  # cmd/root/skeleton_output_only.go, .codegen/sdk-go-coverage.txt and
+  # .gitattributes from the checked-in
   # .codegen/cli.json and, for the coverage of the modular Go SDK,
   # .codegen/climod/.codegen/cli.json. No universe checkout,
   # no spec download, no network: cli.json is the self-describing spec
@@ -942,6 +943,7 @@ tasks:
     generates:
       - cmd/workspace/**/*.go
       - cmd/account/**/*.go
+      - cmd/root/skeleton_output_only.go
       - .codegen/sdk-go-coverage.txt
       - .gitattributes
     cmds:

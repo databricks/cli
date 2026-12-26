@@ -46,13 +46,19 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateOnlineStore())
+	createOnlineStoreCmd := newCreateOnlineStore()
+	root.RegisterGenerateSkeleton[ml.OnlineStore](createOnlineStoreCmd)
+	cmd.AddCommand(createOnlineStoreCmd)
 	cmd.AddCommand(newDeleteOnlineStore())
 	cmd.AddCommand(newDeleteOnlineTable())
 	cmd.AddCommand(newGetOnlineStore())
 	cmd.AddCommand(newListOnlineStores())
-	cmd.AddCommand(newPublishTable())
-	cmd.AddCommand(newUpdateOnlineStore())
+	publishTableCmd := newPublishTable()
+	root.RegisterGenerateSkeleton[ml.PublishTableRequest](publishTableCmd)
+	cmd.AddCommand(publishTableCmd)
+	updateOnlineStoreCmd := newUpdateOnlineStore()
+	root.RegisterGenerateSkeleton[ml.OnlineStore](updateOnlineStoreCmd)
+	cmd.AddCommand(updateOnlineStoreCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

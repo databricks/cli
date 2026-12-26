@@ -42,7 +42,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newList(ctx))
-	cmd.AddCommand(newUpdate(ctx))
+	updateCmd := newUpdate(ctx)
+	root.RegisterGenerateSkeleton[iam.UpdateWorkspaceAssignments](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

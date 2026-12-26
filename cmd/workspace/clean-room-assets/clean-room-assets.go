@@ -38,12 +38,18 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newCreateCleanRoomAssetReview())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[cleanrooms.CleanRoomAsset](createCmd)
+	cmd.AddCommand(createCmd)
+	createCleanRoomAssetReviewCmd := newCreateCleanRoomAssetReview()
+	root.RegisterGenerateSkeleton[cleanrooms.CreateCleanRoomAssetReviewRequest](createCleanRoomAssetReviewCmd)
+	cmd.AddCommand(createCleanRoomAssetReviewCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[cleanrooms.CleanRoomAsset](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

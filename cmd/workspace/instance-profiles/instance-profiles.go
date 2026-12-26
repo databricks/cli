@@ -42,10 +42,16 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newAdd())
-	cmd.AddCommand(newEdit())
+	addCmd := newAdd()
+	root.RegisterGenerateSkeleton[compute.AddInstanceProfile](addCmd)
+	cmd.AddCommand(addCmd)
+	editCmd := newEdit()
+	root.RegisterGenerateSkeleton[compute.InstanceProfile](editCmd)
+	cmd.AddCommand(editCmd)
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newRemove())
+	removeCmd := newRemove()
+	root.RegisterGenerateSkeleton[compute.RemoveInstanceProfile](removeCmd)
+	cmd.AddCommand(removeCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

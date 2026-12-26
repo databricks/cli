@@ -44,7 +44,9 @@ The compliance security profile settings at the account level control whether
 
 	// Add methods
 	cmd.AddCommand(newGet())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[settings.UpdateCspEnablementAccountSettingRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

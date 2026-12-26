@@ -63,7 +63,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newGenerateTemporaryPathCredentials(ctx))
+	generateTemporaryPathCredentialsCmd := newGenerateTemporaryPathCredentials(ctx)
+	root.RegisterGenerateSkeleton[catalog.GenerateTemporaryPathCredentialRequest](generateTemporaryPathCredentialsCmd)
+	cmd.AddCommand(generateTemporaryPathCredentialsCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

@@ -39,12 +39,22 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newAiClassify(ctx))
-	cmd.AddCommand(newAiDecide(ctx))
-	cmd.AddCommand(newAiExtract(ctx))
-	cmd.AddCommand(newAiParseDocument(ctx))
+	aiClassifyCmd := newAiClassify(ctx)
+	root.RegisterGenerateSkeleton[aifunctions.AiClassifyRequest](aiClassifyCmd)
+	cmd.AddCommand(aiClassifyCmd)
+	aiDecideCmd := newAiDecide(ctx)
+	root.RegisterGenerateSkeleton[aifunctions.AiDecideRequest](aiDecideCmd)
+	cmd.AddCommand(aiDecideCmd)
+	aiExtractCmd := newAiExtract(ctx)
+	root.RegisterGenerateSkeleton[aifunctions.AiExtractRequest](aiExtractCmd)
+	cmd.AddCommand(aiExtractCmd)
+	aiParseDocumentCmd := newAiParseDocument(ctx)
+	root.RegisterGenerateSkeleton[aifunctions.AiParseDocumentRequest](aiParseDocumentCmd)
+	cmd.AddCommand(aiParseDocumentCmd)
 	cmd.AddCommand(newCancelBatch(ctx))
-	cmd.AddCommand(newCreateBatch(ctx))
+	createBatchCmd := newCreateBatch(ctx)
+	root.RegisterGenerateSkeleton[aifunctions.Batch](createBatchCmd)
+	cmd.AddCommand(createBatchCmd)
 	cmd.AddCommand(newGetBatch(ctx))
 	cmd.AddCommand(newListBatches(ctx))
 

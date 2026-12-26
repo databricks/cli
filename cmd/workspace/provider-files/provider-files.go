@@ -41,10 +41,14 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate(ctx))
+	createCmd := newCreate(ctx)
+	root.RegisterGenerateSkeleton[marketplace.CreateFileRequest](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newGet(ctx))
-	cmd.AddCommand(newList(ctx))
+	listCmd := newList(ctx)
+	root.RegisterGenerateSkeleton[marketplace.ListFilesRequest](listCmd)
+	cmd.AddCommand(listCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

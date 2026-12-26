@@ -39,16 +39,24 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 
 	// Add methods
 	cmd.AddCommand(newCancelRefresh())
-	cmd.AddCommand(newCreateMonitor())
-	cmd.AddCommand(newCreateRefresh())
+	createMonitorCmd := newCreateMonitor()
+	root.RegisterGenerateSkeleton[dataquality.Monitor](createMonitorCmd)
+	cmd.AddCommand(createMonitorCmd)
+	createRefreshCmd := newCreateRefresh()
+	root.RegisterGenerateSkeleton[dataquality.Refresh](createRefreshCmd)
+	cmd.AddCommand(createRefreshCmd)
 	cmd.AddCommand(newDeleteMonitor())
 	cmd.AddCommand(newDeleteRefresh())
 	cmd.AddCommand(newGetMonitor())
 	cmd.AddCommand(newGetRefresh())
 	cmd.AddCommand(newListMonitor())
 	cmd.AddCommand(newListRefresh())
-	cmd.AddCommand(newUpdateMonitor())
-	cmd.AddCommand(newUpdateRefresh())
+	updateMonitorCmd := newUpdateMonitor()
+	root.RegisterGenerateSkeleton[dataquality.Monitor](updateMonitorCmd)
+	cmd.AddCommand(updateMonitorCmd)
+	updateRefreshCmd := newUpdateRefresh()
+	root.RegisterGenerateSkeleton[dataquality.Refresh](updateRefreshCmd)
+	cmd.AddCommand(updateRefreshCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

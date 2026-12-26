@@ -41,7 +41,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[sharing.CreateShare](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newListAssetGlobalDistributionStatuses())
@@ -49,8 +51,12 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newListShares())
 	cmd.AddCommand(newRefreshGlobalDistribution())
 	cmd.AddCommand(newSharePermissions())
-	cmd.AddCommand(newUpdate())
-	cmd.AddCommand(newUpdatePermissions())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[sharing.UpdateShare](updateCmd)
+	cmd.AddCommand(updateCmd)
+	updatePermissionsCmd := newUpdatePermissions()
+	root.RegisterGenerateSkeleton[sharing.UpdateSharePermissions](updatePermissionsCmd)
+	cmd.AddCommand(updatePermissionsCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

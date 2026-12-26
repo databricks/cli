@@ -86,11 +86,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate(ctx))
+	createCmd := newCreate(ctx)
+	root.RegisterGenerateSkeleton[oauth2.FederationPolicy](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newList(ctx))
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[oauth2.FederationPolicy](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

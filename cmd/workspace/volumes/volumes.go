@@ -47,11 +47,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate(ctx))
+	createCmd := newCreate(ctx)
+	root.RegisterGenerateSkeleton[catalog.CreateVolumeRequestContent](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newList(ctx))
 	cmd.AddCommand(newRead(ctx))
-	cmd.AddCommand(newUpdate(ctx))
+	updateCmd := newUpdate(ctx)
+	root.RegisterGenerateSkeleton[catalog.UpdateVolumeRequestContent](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

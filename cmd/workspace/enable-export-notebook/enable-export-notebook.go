@@ -39,7 +39,9 @@ Controls whether users can export notebooks and files from the Workspace UI.
 
 	// Add methods
 	cmd.AddCommand(newGetEnableExportNotebook())
-	cmd.AddCommand(newPatchEnableExportNotebook())
+	patchEnableExportNotebookCmd := newPatchEnableExportNotebook()
+	root.RegisterGenerateSkeleton[settings.UpdateEnableExportNotebookRequest](patchEnableExportNotebookCmd)
+	cmd.AddCommand(patchEnableExportNotebookCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

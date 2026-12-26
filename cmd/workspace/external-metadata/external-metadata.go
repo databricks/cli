@@ -45,11 +45,15 @@ External Metadata objects enable customers to register and manage metadata
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateExternalMetadata())
+	createExternalMetadataCmd := newCreateExternalMetadata()
+	root.RegisterGenerateSkeleton[catalog.ExternalMetadata](createExternalMetadataCmd)
+	cmd.AddCommand(createExternalMetadataCmd)
 	cmd.AddCommand(newDeleteExternalMetadata())
 	cmd.AddCommand(newGetExternalMetadata())
 	cmd.AddCommand(newListExternalMetadata())
-	cmd.AddCommand(newUpdateExternalMetadata())
+	updateExternalMetadataCmd := newUpdateExternalMetadata()
+	root.RegisterGenerateSkeleton[catalog.ExternalMetadata](updateExternalMetadataCmd)
+	cmd.AddCommand(updateExternalMetadataCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

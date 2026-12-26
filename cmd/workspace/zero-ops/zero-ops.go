@@ -43,17 +43,27 @@ Manage Genie ZeroOps Agents. ZeroOps Agents run in the background to discover
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateZeroOpsAgent())
+	createZeroOpsAgentCmd := newCreateZeroOpsAgent()
+	root.RegisterGenerateSkeleton[zeroops.ZeroOpsAgent](createZeroOpsAgentCmd)
+	cmd.AddCommand(createZeroOpsAgentCmd)
 	cmd.AddCommand(newDeleteZeroOpsAgent())
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newGetZeroOpsAgent())
 	cmd.AddCommand(newGetZeroOpsAgentNotificationSubscription())
 	cmd.AddCommand(newListZeroOpsAgents())
-	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newUpdatePermissions())
-	cmd.AddCommand(newUpdateZeroOpsAgent())
-	cmd.AddCommand(newUpdateZeroOpsAgentNotificationSubscription())
+	setPermissionsCmd := newSetPermissions()
+	root.RegisterGenerateSkeleton[zeroops.ZeroOpsAgentPermissionsRequest](setPermissionsCmd)
+	cmd.AddCommand(setPermissionsCmd)
+	updatePermissionsCmd := newUpdatePermissions()
+	root.RegisterGenerateSkeleton[zeroops.ZeroOpsAgentPermissionsRequest](updatePermissionsCmd)
+	cmd.AddCommand(updatePermissionsCmd)
+	updateZeroOpsAgentCmd := newUpdateZeroOpsAgent()
+	root.RegisterGenerateSkeleton[zeroops.ZeroOpsAgent](updateZeroOpsAgentCmd)
+	cmd.AddCommand(updateZeroOpsAgentCmd)
+	updateZeroOpsAgentNotificationSubscriptionCmd := newUpdateZeroOpsAgentNotificationSubscription()
+	root.RegisterGenerateSkeleton[zeroops.ZeroOpsAgentNotificationSubscription](updateZeroOpsAgentNotificationSubscriptionCmd)
+	cmd.AddCommand(updateZeroOpsAgentNotificationSubscriptionCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

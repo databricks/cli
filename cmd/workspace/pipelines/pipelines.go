@@ -56,8 +56,12 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 
 	// Add methods
 	cmd.AddCommand(newApplyEnvironment(ctx))
-	cmd.AddCommand(newClone())
-	cmd.AddCommand(newCreate())
+	cloneCmd := newClone()
+	root.RegisterGenerateSkeleton[pipelines.ClonePipelineRequest](cloneCmd)
+	cmd.AddCommand(cloneCmd)
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[pipelines.CreatePipeline](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetPermissionLevels())
@@ -67,11 +71,19 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newListPipelineEvents(ctx))
 	cmd.AddCommand(newListPipelines(ctx))
 	cmd.AddCommand(newListUpdates())
-	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newStartUpdate())
+	setPermissionsCmd := newSetPermissions()
+	root.RegisterGenerateSkeleton[pipelines.PipelinePermissionsRequest](setPermissionsCmd)
+	cmd.AddCommand(setPermissionsCmd)
+	startUpdateCmd := newStartUpdate()
+	root.RegisterGenerateSkeleton[pipelines.StartUpdate](startUpdateCmd)
+	cmd.AddCommand(startUpdateCmd)
 	cmd.AddCommand(newStop())
-	cmd.AddCommand(newUpdate())
-	cmd.AddCommand(newUpdatePermissions())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[pipelines.EditPipeline](updateCmd)
+	cmd.AddCommand(updateCmd)
+	updatePermissionsCmd := newUpdatePermissions()
+	root.RegisterGenerateSkeleton[pipelines.PipelinePermissionsRequest](updatePermissionsCmd)
+	cmd.AddCommand(updatePermissionsCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

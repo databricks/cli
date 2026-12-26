@@ -40,11 +40,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate(ctx))
+	createCmd := newCreate(ctx)
+	root.RegisterGenerateSkeleton[oauth2.CreateCustomAppIntegration](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newList(ctx))
-	cmd.AddCommand(newUpdate(ctx))
+	updateCmd := newUpdate(ctx)
+	root.RegisterGenerateSkeleton[oauth2.UpdateCustomAppIntegration](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

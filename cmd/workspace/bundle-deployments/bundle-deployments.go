@@ -40,10 +40,18 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCheckEnrollments())
-	cmd.AddCommand(newCompleteVersion())
-	cmd.AddCommand(newCreateDeployment())
-	cmd.AddCommand(newCreateVersion())
+	checkEnrollmentsCmd := newCheckEnrollments()
+	root.RegisterGenerateSkeleton[bundledeployments.CheckEnrollmentsRequest](checkEnrollmentsCmd)
+	cmd.AddCommand(checkEnrollmentsCmd)
+	completeVersionCmd := newCompleteVersion()
+	root.RegisterGenerateSkeleton[bundledeployments.CompleteVersionRequest](completeVersionCmd)
+	cmd.AddCommand(completeVersionCmd)
+	createDeploymentCmd := newCreateDeployment()
+	root.RegisterGenerateSkeleton[bundledeployments.Deployment](createDeploymentCmd)
+	cmd.AddCommand(createDeploymentCmd)
+	createVersionCmd := newCreateVersion()
+	root.RegisterGenerateSkeleton[bundledeployments.Version](createVersionCmd)
+	cmd.AddCommand(createVersionCmd)
 	cmd.AddCommand(newDeleteDeployment())
 	cmd.AddCommand(newGetDeployment())
 	cmd.AddCommand(newGetOperation())
@@ -54,8 +62,12 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newListOperations())
 	cmd.AddCommand(newListResources())
 	cmd.AddCommand(newListVersions())
-	cmd.AddCommand(newUpdateDeployment())
-	cmd.AddCommand(newUpdateOperation())
+	updateDeploymentCmd := newUpdateDeployment()
+	root.RegisterGenerateSkeleton[bundledeployments.Deployment](updateDeploymentCmd)
+	cmd.AddCommand(updateDeploymentCmd)
+	updateOperationCmd := newUpdateOperation()
+	root.RegisterGenerateSkeleton[bundledeployments.Operation](updateOperationCmd)
+	cmd.AddCommand(updateOperationCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

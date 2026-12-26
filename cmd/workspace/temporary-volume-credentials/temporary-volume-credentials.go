@@ -55,7 +55,9 @@ Temporary Volume Credentials are short-lived, downscoped credentials used to
 	}
 
 	// Add methods
-	cmd.AddCommand(newGenerateTemporaryVolumeCredentials(ctx))
+	generateTemporaryVolumeCredentialsCmd := newGenerateTemporaryVolumeCredentials(ctx)
+	root.RegisterGenerateSkeleton[catalog.GenerateTemporaryVolumeCredentialRequest](generateTemporaryVolumeCredentialsCmd)
+	cmd.AddCommand(generateTemporaryVolumeCredentialsCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

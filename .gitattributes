@@ -61,6 +61,7 @@ cmd/account/workspace-assignment/workspace-assignment.go linguist-generated=true
 cmd/account/workspace-network-configuration/climod.go linguist-generated=true
 cmd/account/workspace-network-configuration/workspace-network-configuration.go linguist-generated=true
 cmd/account/workspaces/workspaces.go linguist-generated=true
+cmd/root/skeleton_output_only.go linguist-generated=true
 cmd/workspace/access-control/access-control.go linguist-generated=true
 cmd/workspace/access-control/climod.go linguist-generated=true
 cmd/workspace/agent-bricks/agent-bricks.go linguist-generated=true

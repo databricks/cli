@@ -41,7 +41,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCheckPolicy(ctx))
+	checkPolicyCmd := newCheckPolicy(ctx)
+	root.RegisterGenerateSkeleton[iam.CheckPolicyRequest](checkPolicyCmd)
+	cmd.AddCommand(checkPolicyCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

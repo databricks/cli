@@ -51,12 +51,18 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate(ctx))
+	createCmd := newCreate(ctx)
+	root.RegisterGenerateSkeleton[catalog.CreateStorageCredential](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newUpdate(ctx))
-	cmd.AddCommand(newValidate())
+	updateCmd := newUpdate(ctx)
+	root.RegisterGenerateSkeleton[catalog.UpdateStorageCredential](updateCmd)
+	cmd.AddCommand(updateCmd)
+	validateCmd := newValidate()
+	root.RegisterGenerateSkeleton[catalog.ValidateStorageCredential](validateCmd)
+	cmd.AddCommand(validateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

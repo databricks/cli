@@ -42,15 +42,27 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newApproveMigrationExecution(ctx))
-	cmd.AddCommand(newApproveMigrationTranslation(ctx))
-	cmd.AddCommand(newCancelMigration(ctx))
-	cmd.AddCommand(newCreate(ctx))
+	approveMigrationExecutionCmd := newApproveMigrationExecution(ctx)
+	root.RegisterGenerateSkeleton[computemigrations.ApproveMigrationExecutionRequest](approveMigrationExecutionCmd)
+	cmd.AddCommand(approveMigrationExecutionCmd)
+	approveMigrationTranslationCmd := newApproveMigrationTranslation(ctx)
+	root.RegisterGenerateSkeleton[computemigrations.ApproveMigrationTranslationRequest](approveMigrationTranslationCmd)
+	cmd.AddCommand(approveMigrationTranslationCmd)
+	cancelMigrationCmd := newCancelMigration(ctx)
+	root.RegisterGenerateSkeleton[computemigrations.CancelMigrationRequest](cancelMigrationCmd)
+	cmd.AddCommand(cancelMigrationCmd)
+	createCmd := newCreate(ctx)
+	root.RegisterGenerateSkeleton[computemigrations.Migration](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newGet(ctx))
 	cmd.AddCommand(newList(ctx))
-	cmd.AddCommand(newRejectMigrationExecution(ctx))
-	cmd.AddCommand(newRejectMigrationTranslation(ctx))
+	rejectMigrationExecutionCmd := newRejectMigrationExecution(ctx)
+	root.RegisterGenerateSkeleton[computemigrations.RejectMigrationExecutionRequest](rejectMigrationExecutionCmd)
+	cmd.AddCommand(rejectMigrationExecutionCmd)
+	rejectMigrationTranslationCmd := newRejectMigrationTranslation(ctx)
+	root.RegisterGenerateSkeleton[computemigrations.RejectMigrationTranslationRequest](rejectMigrationTranslationCmd)
+	cmd.AddCommand(rejectMigrationTranslationCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

@@ -10,6 +10,7 @@ Usage:
 Flags:
       --definition string                           Policy definition document expressed in [Databricks Cluster Policy Definition Language](https://docs.databricks.com/administration-guide/clusters/policy-definition.html).
       --description string                          Additional human-readable description of the cluster policy.
+      --generate-skeleton mode[=full]               Print a JSON template and exit without authentication (full includes every field you can set; required includes only fields the request type never omits; the API may require more).
   -h, --help[=true|false]                           help for create
       --json JSON                                   either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
       --max-clusters-per-user int                   Max number of clusters per user that can be active using this policy.
