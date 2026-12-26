@@ -358,6 +358,211 @@ func TestRegisterFailedStagingSaysToRegisterAgain(t *testing.T) {
 	assert.Equal(t, "copying the weights in /Volumes/main/models/weights/qwen3_8b into version 3 of main.models.qwen failed. Run the command again to register a new version. If that fails too, check that you can read every file in /Volumes/main/models/weights/qwen3_8b", got.Error.Message)
 }
 
+// The reasons the server gives for a staging failure, and the copy and files that a
+// failed copy's error names for the checkpoint registered from the config file.
+const (
+	stagingWeightsReason     = "Databricks couldn't find capacity to copy the weights. Try again in a few minutes."
+	stagingEnvironmentReason = "Databricks couldn't find capacity to prepare the serving environment. Try again in a few minutes."
+	stagingCopyFailed        = "copying the weights in /Volumes/main/models/weights/qwen3_8b into version 3 of main.models.qwen failed"
+	stagingFiles             = "every file in /Volumes/main/models/weights/qwen3_8b"
+)
+
+// withFailureMessage returns response with the artifact's status carrying message, the
+// reason the server sends for a failed artifact.
+func withFailureMessage(t *testing.T, response, artifact, message string) string {
+	t.Helper()
+	failed := `"` + artifact + `": {"state": "FAILED"}`
+	// A fixture whose spacing changed would otherwise pass through unchanged, and a test of
+	// output without a reason would then pass without testing anything.
+	require.Contains(t, response, failed)
+	return strings.Replace(response, failed, `"`+artifact+`": {"state": "FAILED", "failure_message": "`+message+`"}`, 1)
+}
+
+// withEnvironmentFailed returns response with the serving environment failed.
+func withEnvironmentFailed(t *testing.T, response string) string {
+	t.Helper()
+	succeeded := `"environment_artifact": {"state": "SUCCEEDED"}`
+	require.Contains(t, response, succeeded)
+	return strings.Replace(response, succeeded, `"environment_artifact": {"state": "FAILED"}`, 1)
+}
+
+// Without a reason for the copy, a blank one is no reason either: the error is the one
+// without reasons.
+func TestRegisterFailedStagingWithoutAReasonIsUnchanged(t *testing.T) {
+	const want = stagingCopyFailed + ". Run the command again to register a new version. If that fails too, check that you can read " + stagingFiles
+	tests := []struct {
+		name     string
+		response string
+	}{
+		{
+			name:     "no message",
+			response: stagingFailed,
+		},
+		{
+			name:     "blank message",
+			response: withFailureMessage(t, stagingFailed, "model_artifact", "  "),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, _ := registerServer(t, tt.response)
+			var buf bytes.Buffer
+			assert.EqualError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig), want)
+		})
+	}
+}
+
+// With the server's reason for the copy, the error says it and nothing about running the
+// command again or checking the files: the reason says what to do. The serving
+// environment's reason is said after it, introduced by name.
+func TestRegisterFailedStagingSaysTheServersReason(t *testing.T) {
+	const environmentSentence = "Preparing the serving environment failed too. " + stagingEnvironmentReason
+	environmentOnly := withFailureMessage(t, withEnvironmentFailed(t, stagingFailed), "environment_artifact", stagingEnvironmentReason)
+	tests := []struct {
+		name     string
+		response string
+		want     string
+	}{
+		{
+			name:     "weights reason",
+			response: withFailureMessage(t, stagingFailed, "model_artifact", stagingWeightsReason),
+			want:     stagingCopyFailed + ". " + stagingWeightsReason,
+		},
+		{
+			name:     "reason with no full stop",
+			response: withFailureMessage(t, stagingFailed, "model_artifact", "Quota exceeded"),
+			want:     stagingCopyFailed + ". Quota exceeded.",
+		},
+		{
+			name:     "environment reason only",
+			response: environmentOnly,
+			want:     stagingCopyFailed + ". " + environmentSentence + " Run the command again to register a new version. If that fails too, check that you can read " + stagingFiles,
+		},
+		{
+			name:     "weights and environment reasons",
+			response: withFailureMessage(t, environmentOnly, "model_artifact", stagingWeightsReason),
+			want:     stagingCopyFailed + ". " + stagingWeightsReason + " " + environmentSentence,
+		},
+		{
+			name:     "the same reason for both",
+			response: withFailureMessage(t, withFailureMessage(t, withEnvironmentFailed(t, stagingFailed), "environment_artifact", stagingWeightsReason), "model_artifact", stagingWeightsReason),
+			want:     stagingCopyFailed + ", and so did preparing the serving environment. " + stagingWeightsReason,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, _ := registerServer(t, tt.response)
+			var buf bytes.Buffer
+			assert.EqualError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig), tt.want)
+		})
+	}
+}
+
+// The reason is text from the server. In JSON it goes in error.message, with control
+// characters removed and quotes escaped, so the envelope stays valid.
+func TestRegisterFailedStagingReasonInJSON(t *testing.T) {
+	// The raw message holds a JSON-escaped quote, an escape sequence and a bell.
+	message := `Databricks couldn't copy \"the weights\". \u001b[2mTry again\u0007 later.`
+	srv, _ := registerServer(t, withFailureMessage(t, stagingFailed, "model_artifact", message))
+
+	var buf bytes.Buffer
+	err := runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "STAGING_FAILED", got.Error.Code)
+	assert.True(t, got.Error.Retryable)
+	assert.Equal(t, stagingCopyFailed+`. Databricks couldn't copy "the weights". Try again later.`, got.Error.Message)
+}
+
+// A reason the server sends with a poll of the staging status is shown too.
+func TestRegisterFailedStagingReasonFromThePoll(t *testing.T) {
+	srv, fake := registerServer(t, stagingInProgress)
+	fake.statuses = []string{withFailureMessage(t, statusFailed, "model_artifact", stagingWeightsReason)}
+
+	var buf bytes.Buffer
+	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
+	require.Error(t, err)
+	assert.Len(t, fake.statusRequests, 1)
+	assert.Equal(t, stagingCopyFailed+". "+stagingWeightsReason, err.Error())
+}
+
+// The serving environment's reason goes in the warning of a registration that is ready,
+// and in the JSON result's environment_staging_failure_message.
+func TestRegisterWarnsWithTheEnvironmentReason(t *testing.T) {
+	t.Run("register response", func(t *testing.T) {
+		srv, _ := registerServer(t, withFailureMessage(t, withEnvironmentFailed(t, stagingReady), "environment_artifact", stagingEnvironmentReason))
+
+		var buf bytes.Buffer
+		require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
+		assert.Contains(t, buf.String(), "fail to start. "+stagingEnvironmentReason+"\n")
+		assert.Contains(t, buf.String(), "Version 3 of main.models.qwen is ready.")
+
+		buf.Reset()
+		require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig))
+		var got struct {
+			Data registerResult `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+		assert.Equal(t, "READY", got.Data.Status)
+		assert.True(t, got.Data.EnvironmentStagingFailed)
+		assert.Equal(t, stagingEnvironmentReason, got.Data.EnvironmentStagingFailureMessage)
+	})
+
+	t.Run("finalize response", func(t *testing.T) {
+		srv, fake := registerServer(t, stagingInProgress)
+		fake.statuses = []string{statusSucceeded}
+		fake.finalizations = []string{withFailureMessage(t, strings.Replace(finalizedResponse, `"environment_artifact": {"state": "IN_PROGRESS"}`, `"environment_artifact": {"state": "FAILED"}`, 1), "environment_artifact", stagingEnvironmentReason)}
+
+		var buf bytes.Buffer
+		require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
+		assert.Contains(t, buf.String(), "fail to start. "+stagingEnvironmentReason+"\n")
+	})
+}
+
+// Line breaks and tabs in a reason read as spaces, so the words either side stay apart.
+func TestRegisterFailedStagingReasonWithLineBreaks(t *testing.T) {
+	srv, _ := registerServer(t, withFailureMessage(t, stagingFailed, "model_artifact", `Databricks couldn't copy the weights.\nThe volume\tis busy.`))
+
+	var buf bytes.Buffer
+	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
+	assert.EqualError(t, err, stagingCopyFailed+". Databricks couldn't copy the weights. The volume is busy.")
+}
+
+// The server sends a failure message only for a FAILED artifact, and a message on an
+// artifact that didn't fail prints nothing.
+func TestRegisterIgnoresAFailureMessageOnAnArtifactThatDidNotFail(t *testing.T) {
+	t.Run("ready registration", func(t *testing.T) {
+		response := strings.Replace(stagingReady, `"model_artifact": {"state": "SUCCEEDED"}`, `"model_artifact": {"state": "SUCCEEDED", "failure_message": "`+stagingWeightsReason+`"}`, 1)
+		response = strings.Replace(response, `"environment_artifact": {"state": "SUCCEEDED"}`, `"environment_artifact": {"state": "SUCCEEDED", "failure_message": "`+stagingEnvironmentReason+`"}`, 1)
+		srv, _ := registerServer(t, response)
+
+		var buf bytes.Buffer
+		require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
+		assert.NotContains(t, buf.String(), "Warning")
+		assert.NotContains(t, buf.String(), stagingWeightsReason)
+		assert.NotContains(t, buf.String(), stagingEnvironmentReason)
+
+		buf.Reset()
+		require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig))
+		var got struct {
+			Data registerResult `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+		assert.False(t, got.Data.EnvironmentStagingFailed)
+		assert.Empty(t, got.Data.EnvironmentStagingFailureMessage)
+	})
+
+	t.Run("environment still staging in a failed copy", func(t *testing.T) {
+		response := strings.Replace(stagingFailed, `"environment_artifact": {"state": "SUCCEEDED"}`, `"environment_artifact": {"state": "IN_PROGRESS", "failure_message": "`+stagingEnvironmentReason+`"}`, 1)
+		srv, _ := registerServer(t, response)
+
+		var buf bytes.Buffer
+		err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig)
+		assert.EqualError(t, err, stagingCopyFailed+". Run the command again to register a new version. If that fails too, check that you can read "+stagingFiles)
+	})
+}
+
 func TestRegisterReportsRegistrationErrors(t *testing.T) {
 	srv, _ := registerServer(t, conflictResponse)
 
@@ -721,6 +926,41 @@ func TestRegisterLoggedModelSendsItsRegistrationOnce(t *testing.T) {
 			// The failure is reported as the server gave it, with nothing of the SDK's.
 			assert.Contains(t, err.Error(), tt.failure+"\n\nThe request may still have registered a version, which stays pending. Run the command again to register a new version.")
 			assert.Len(t, fake.requests(), 1)
+		})
+	}
+}
+
+// A logged model's files get the same reasons as a checkpoint's weights, and the error
+// names the files.
+func TestRegisterLoggedModelFailedStagingSaysTheServersReason(t *testing.T) {
+	const copyFailed = "copying the files of models:/m-0123456789abcdef0123456789abcdef into version 1 of main.models.fraud failed"
+	environmentFailed := withEnvironmentFailed(t, loggedModelStagingFailed)
+	tests := []struct {
+		name     string
+		response string
+		want     string
+	}{
+		{
+			name:     "reason for the files",
+			response: withFailureMessage(t, loggedModelStagingFailed, "model_artifact", stagingWeightsReason),
+			want:     copyFailed + ". " + stagingWeightsReason,
+		},
+		{
+			name:     "reason for the environment only",
+			response: withFailureMessage(t, environmentFailed, "environment_artifact", stagingEnvironmentReason),
+			want:     copyFailed + ". Preparing the serving environment failed too. " + stagingEnvironmentReason + " Run the command again to register a new version. If that fails too, check that you can read the logged model's files",
+		},
+		{
+			name:     "the same reason for both",
+			response: withFailureMessage(t, withFailureMessage(t, environmentFailed, "environment_artifact", stagingWeightsReason), "model_artifact", stagingWeightsReason),
+			want:     copyFailed + ", and so did preparing the serving environment. " + stagingWeightsReason,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, _ := registerServer(t, tt.response)
+			var buf bytes.Buffer
+			assert.EqualError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, loggedModelRegisterConfig), tt.want)
 		})
 	}
 }
