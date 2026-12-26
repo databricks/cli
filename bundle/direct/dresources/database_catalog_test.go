@@ -42,7 +42,7 @@ func createTestDatabaseCatalog(t *testing.T, ucCreatedAt int64) (string, int, er
 	require.NoError(t, err)
 
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
-	id, _, err := (&ResourceDatabaseCatalog{}).New(client).DoCreate(ctx, &dbCatalog)
+	id, _, err := createLikeDeploy[database.DatabaseCatalog](t, ctx, "database_catalogs", client, &dbCatalog)
 	return id, creates, err
 }
 
@@ -55,18 +55,18 @@ func TestDatabaseCatalogCreateUsesCatalogCreatedDespiteTimeout(t *testing.T) {
 
 func TestDatabaseCatalogCreateRejectsCatalogThatPredatesRequest(t *testing.T) {
 	_, creates, err := createTestDatabaseCatalog(t, time.Now().Add(-time.Hour).UnixMilli())
-	require.EqualError(t, err, "database catalog my_catalog exists but was not created by this deployment")
+	require.EqualError(t, err, "my_catalog exists but was not created by this deployment")
 	requireStatus(t, err, 504)
 	assert.Equal(t, 1, creates)
 }
 
 func TestDatabaseCatalogCreateRejectsCatalogWithoutCreateTime(t *testing.T) {
 	_, _, err := createTestDatabaseCatalog(t, 0)
-	require.EqualError(t, err, "database catalog my_catalog exists but has no create time, so it is not known to be created by this deployment")
+	require.EqualError(t, err, "my_catalog exists but has no create time, so it is not known to be created by this deployment")
 }
 
 func TestDatabaseCatalogCreateDoesNotRepeatCreateWhenOnlyUCLookupMisses(t *testing.T) {
 	_, creates, err := createTestDatabaseCatalog(t, -1)
-	require.EqualError(t, err, "database catalog my_catalog exists but has no create time, so it is not known to be created by this deployment")
+	require.EqualError(t, err, "my_catalog exists but has no create time, so it is not known to be created by this deployment")
 	assert.Equal(t, 1, creates)
 }

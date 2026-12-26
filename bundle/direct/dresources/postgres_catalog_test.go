@@ -16,7 +16,7 @@ import (
 
 const testPostgresCatalogDeployer = "deployer@example.com"
 
-// createTestPostgresCatalog runs DoCreate against a server whose create request times out while
+// createTestPostgresCatalog creates a catalog as a deploy does against a server whose create request times out while
 // the catalog exists, with the UC catalog reporting ucCreatedAt (milliseconds) as its create time
 // and ucCreatedBy as its creator. A negative ucCreatedAt makes the UC lookup fail with 404. Like
 // the real API, the postgres catalog itself has no create time.
@@ -43,27 +43,27 @@ func createTestPostgresCatalog(t *testing.T, ucCreatedAt int64, ucCreatedBy stri
 
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	ctx = WithCurrentUser(ctx, testPostgresCatalogDeployer)
-	_, _, err = (&ResourcePostgresCatalog{}).New(client).DoCreate(ctx, &PostgresCatalogState{CatalogId: "cat"})
+	_, _, err = createLikeDeploy[PostgresCatalogRemote](t, ctx, "postgres_catalogs", client, &PostgresCatalogState{CatalogId: "cat"})
 	return creates, err
 }
 
 func TestPostgresCatalogCreateRejectsCatalogThatPredatesRequest(t *testing.T) {
 	creates, err := createTestPostgresCatalog(t, time.Now().Add(-time.Hour).UnixMilli(), testPostgresCatalogDeployer)
-	require.EqualError(t, err, "catalog catalogs/cat exists but was not created by this deployment")
+	require.EqualError(t, err, "catalogs/cat exists but was not created by this deployment")
 	requireStatus(t, err, 504)
 	assert.Equal(t, 1, creates)
 }
 
 func TestPostgresCatalogCreateDoesNotRepeatCreateWhenOnlyUCLookupMisses(t *testing.T) {
 	creates, err := createTestPostgresCatalog(t, -1, testPostgresCatalogDeployer)
-	require.EqualError(t, err, "catalog catalogs/cat exists but has no create time, so it is not known to be created by this deployment")
+	require.EqualError(t, err, "catalogs/cat exists but has no create time, so it is not known to be created by this deployment")
 	requireStatus(t, err, 504)
 	assert.Equal(t, 1, creates)
 }
 
 func TestPostgresCatalogCreateRejectsCatalogCreatedByAnotherUser(t *testing.T) {
 	creates, err := createTestPostgresCatalog(t, time.Now().UnixMilli(), "someone-else@example.com")
-	require.EqualError(t, err, "catalog catalogs/cat exists but was created by someone-else@example.com, not by the deploying identity deployer@example.com")
+	require.EqualError(t, err, "catalogs/cat exists but was created by someone-else@example.com, not by the deploying identity deployer@example.com")
 	requireStatus(t, err, 504)
 	assert.Equal(t, 1, creates)
 }

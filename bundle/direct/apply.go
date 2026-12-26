@@ -11,7 +11,6 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
-	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
@@ -72,21 +71,10 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 
 // Create creates the resource and records its state.
 func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState, newState any) error {
-	var newID string
-	var remoteState any
 	var p progress
-	// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper. A create that reported
-	// progress is not repeated: the resource exists, and an update finishes it.
-	_, err := retry.With(ctx, func(ctx context.Context, err error) bool {
-		return p.id == "" && dresources.IsRetrySafe(ctx, err)
-	}, func(context.Context) (struct{}, error) {
-		var e error
-		// Tracked per attempt, so that DoCreate's create recovery knows of the attempts the SDK
-		// repeated on its own (see httptransport.WriteMayHaveApplied).
-		newID, remoteState, e = d.Adapter.DoCreate(d.withProgress(httptransport.WithWriteTracking(ctx), db, nil, &p), newState)
-		return struct{}{}, e
-	})
-	err = dresources.UnwrapRetrySafe(err)
+	// Repeats an idempotent create, and recovers from a create request whose outcome is unknown. A
+	// create that reported progress is neither: the resource exists, and an update finishes it.
+	newID, remoteState, err := d.Adapter.Create(d.withProgress(ctx, db, nil, &p), newState)
 	if err != nil {
 		if p.id != "" {
 			return p.failed(err)

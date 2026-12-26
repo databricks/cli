@@ -2,10 +2,7 @@ package dresources
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -165,35 +162,41 @@ func makePipelineRemote(p *pipelines.GetPipelineResponse) *PipelineRemote {
 }
 
 func (r *ResourcePipeline) DoCreate(ctx context.Context, config *PipelineState) (string, *PipelineRemote, error) {
-	create := func(ctx context.Context) (*pipelines.CreatePipelineResponse, error) {
-		return r.client.Pipelines.Create(ctx, config.CreatePipeline)
-	}
-	response, err := create(ctx)
+	response, err := r.client.Pipelines.Create(ctx, config.CreatePipeline)
 	if err != nil {
-		stamp := pipelineStamp(config.Deployment)
-		filter, ok := pipelineNameFilter(config.Name)
-		if !ok || !canRecoverByStamp(ctx, "pipelines", config.Name, stamp) {
-			return "", nil, err
-		}
-		response, err = recoverStampedCreate(ctx, createRecovery[pipelines.CreatePipelineResponse, *pipelines.CreatePipelineResponse]{
-			name:  fmt.Sprintf("pipeline %q", config.Name),
-			start: time.Time{},
-			get: func(ctx context.Context) (*pipelines.CreatePipelineResponse, error) {
-				return r.findStampedPipeline(ctx, config.Name, filter, stamp)
-			},
-			createTime: nil,
-			createdBy:  nil,
-			// Unless allow_duplicate_names is set, a repeated request is rejected when the first one
-			// created the pipeline after the lookup missed it; the next lookup then finds it.
-			alreadyExists: isPipelineNameTaken,
-			use:           useFound[pipelines.CreatePipelineResponse],
-			create:        repeatCreate(create),
-		}, config.AllowDuplicateNames, err)
-		if err != nil {
-			return "", nil, err
-		}
+		return "", nil, err
 	}
 	return response.PipelineId, nil, nil
+}
+
+// FindCreated finds the pipeline a create of config makes by its name and deployment history stamp
+// (deployment_recovery.go). Without a complete stamp, with another pipeline of the deploy under the
+// same name, or with a name the list filter cannot select, it returns no ID, so the create error is
+// returned as is.
+func (r *ResourcePipeline) FindCreated(ctx context.Context, config *PipelineState) (string, *PipelineRemote, Creation, error) {
+	stamp := pipelineStamp(config.Deployment)
+	filter, ok := pipelineNameFilter(config.Name)
+	if !ok || !canRecoverByStamp(ctx, "pipelines", config.Name, stamp) {
+		return "", nil, unknownCreation, nil
+	}
+	id, err := r.findStampedPipeline(ctx, config.Name, filter, stamp)
+	if err != nil {
+		return "", nil, unknownCreation, err
+	}
+	return id, nil, thisDeployCreation, nil
+}
+
+// RepeatMayDuplicate is allow_duplicate_names. Without it, a repeated request is rejected with 409
+// RESOURCE_CONFLICT when the first one created the pipeline after the lookup missed it, and the
+// next lookup then finds it.
+func (*ResourcePipeline) RepeatMayDuplicate(config *PipelineState) bool {
+	return config.AllowDuplicateNames
+}
+
+// RecoveryName names the pipeline by its name in recovery messages: its ID is assigned by the
+// backend.
+func (*ResourcePipeline) RecoveryName(config *PipelineState) string {
+	return fmt.Sprintf("pipeline %q", config.Name)
 }
 
 func pipelineStamp(deployment *pipelines.PipelineDeployment) deploymentStamp {
@@ -203,16 +206,9 @@ func pipelineStamp(deployment *pipelines.PipelineDeployment) deploymentStamp {
 	return deploymentStamp{deploymentID: deployment.DeploymentId, versionID: deployment.VersionId}
 }
 
-// isPipelineNameTaken reports whether a pipeline create was rejected because another pipeline has
-// the name: the Pipelines API answers 409 RESOURCE_CONFLICT, which no other create check uses.
-func isPipelineNameTaken(err error) bool {
-	apiErr, ok := errors.AsType[*apierr.APIError](err)
-	return ok && apiErr.StatusCode == http.StatusConflict && apiErr.ErrorCode == "RESOURCE_CONFLICT"
-}
-
 // findStampedPipeline returns the id of the pipeline named name that carries stamp. The list response has
 // no deployment, so each pipeline with the name is read.
-func (r *ResourcePipeline) findStampedPipeline(ctx context.Context, name, filter string, stamp deploymentStamp) (*pipelines.CreatePipelineResponse, error) {
+func (r *ResourcePipeline) findStampedPipeline(ctx context.Context, name, filter string, stamp deploymentStamp) (string, error) {
 	listed, err := r.client.Pipelines.ListPipelinesAll(ctx, pipelines.ListPipelinesRequest{
 		Filter:          filter,
 		MaxResults:      0,
@@ -221,7 +217,7 @@ func (r *ResourcePipeline) findStampedPipeline(ctx context.Context, name, filter
 		ForceSendFields: nil,
 	})
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	var candidates []*pipelines.GetPipelineResponse
 	for _, info := range listed {
@@ -233,7 +229,7 @@ func (r *ResourcePipeline) findStampedPipeline(ctx context.Context, name, filter
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		// The pipeline may have been renamed since it was listed.
 		if pipeline.Spec == nil || pipeline.Spec.Name != name {
@@ -248,9 +244,9 @@ func (r *ResourcePipeline) findStampedPipeline(ctx context.Context, name, filter
 		return pipelineStamp(p.Spec.Deployment)
 	}, stamp)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	return &pipelines.CreatePipelineResponse{PipelineId: found.PipelineId, EffectiveSettings: nil, ForceSendFields: nil}, nil
+	return found.PipelineId, nil
 }
 
 func (r *ResourcePipeline) DoUpdate(ctx context.Context, id string, config *PipelineState, entry *PlanEntry) (*PipelineRemote, error) {

@@ -116,6 +116,22 @@ func recoveryContext(t *testing.T, jobNames, pipelineNames []string) context.Con
 	return WithPlannedNames(ctx, names)
 }
 
+// jobsAdapter and pipelinesAdapter create as a deploy does, through Adapter.Create, which runs
+// recovery.
+func jobsAdapter(t *testing.T, client *databricks.WorkspaceClient) *Adapter {
+	t.Helper()
+	adapter, err := NewAdapter(SupportedResources["jobs"], "jobs", client)
+	require.NoError(t, err)
+	return adapter
+}
+
+func pipelinesAdapter(t *testing.T, client *databricks.WorkspaceClient) *Adapter {
+	t.Helper()
+	adapter, err := NewAdapter(SupportedResources["pipelines"], "pipelines", client)
+	require.NoError(t, err)
+	return adapter
+}
+
 func listJobIDs(t *testing.T, client *databricks.WorkspaceClient, name string) []int64 {
 	all, err := client.Jobs.ListAll(t.Context(), jobs.ListJobsRequest{Name: name})
 	require.NoError(t, err)
@@ -130,7 +146,7 @@ func listJobIDs(t *testing.T, client *databricks.WorkspaceClient, name string) [
 // a lookup that misses the job may make one more.
 func TestJobCreateRecoveryRepeatsOnce(t *testing.T) {
 	s := &stampedCreateServer{failCount: 3}
-	_, _, err := (&ResourceJob{}).New(s.client(t)).DoCreate(recoveryContext(t, []string{"etl"}, nil), stampedJob("etl", testDeploymentID, testVersionID))
+	_, _, err := jobsAdapter(t, s.client(t)).Create(recoveryContext(t, []string{"etl"}, nil), stampedJob("etl", testDeploymentID, testVersionID))
 	requireStatus(t, err, 504)
 	assert.Equal(t, 2, s.creates)
 }
@@ -140,7 +156,7 @@ func TestJobCreateRecoveryRepeatsOnce(t *testing.T) {
 func TestJobCreateRecoveryLooksAgainBeforeRepeating(t *testing.T) {
 	s := &stampedCreateServer{failCount: 1, landsLate: true}
 	client := s.client(t)
-	_, _, err := (&ResourceJob{}).New(client).DoCreate(recoveryContext(t, []string{"etl"}, nil), stampedJob("etl", testDeploymentID, testVersionID))
+	_, _, err := jobsAdapter(t, client).Create(recoveryContext(t, []string{"etl"}, nil), stampedJob("etl", testDeploymentID, testVersionID))
 	require.NoError(t, err)
 	assert.Equal(t, 1, s.creates)
 	assert.Len(t, listJobIDs(t, client, "etl"), 1)
@@ -153,14 +169,14 @@ func TestJobCreateRecoveryIgnoresOtherDeployments(t *testing.T) {
 	s := &stampedCreateServer{failCount: 0}
 	client := s.client(t)
 	ctx := recoveryContext(t, []string{"etl"}, nil)
-	r := (&ResourceJob{}).New(client)
-	cloneID, _, err := r.DoCreate(ctx, stampedJob("etl", "2002", testVersionID))
+	r := jobsAdapter(t, client)
+	cloneID, _, err := r.Create(ctx, stampedJob("etl", "2002", testVersionID))
 	require.NoError(t, err)
-	earlierID, _, err := r.DoCreate(ctx, stampedJob("etl", testDeploymentID, "6"))
+	earlierID, _, err := r.Create(ctx, stampedJob("etl", testDeploymentID, "6"))
 	require.NoError(t, err)
 
 	s.failCount, s.creates = 1, 0
-	id, _, err := r.DoCreate(ctx, stampedJob("etl", testDeploymentID, testVersionID))
+	id, _, err := r.Create(ctx, stampedJob("etl", testDeploymentID, testVersionID))
 	require.NoError(t, err)
 	assert.Equal(t, 2, s.creates)
 	assert.NotEqual(t, cloneID, id)
@@ -202,7 +218,7 @@ func TestJobCreateNotRecovered(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &stampedCreateServer{failCount: 1, applied: true}
-			_, _, err := (&ResourceJob{}).New(s.client(t)).DoCreate(tc.ctx(t), tc.settings)
+			_, _, err := jobsAdapter(t, s.client(t)).Create(tc.ctx(t), tc.settings)
 			requireStatus(t, err, 504)
 			assert.Equal(t, 1, s.creates)
 		})
@@ -228,18 +244,18 @@ func TestPipelineCreateRecoveryIgnoresOtherDeployments(t *testing.T) {
 	s := &stampedCreateServer{failCount: 0}
 	client := s.client(t)
 	ctx := recoveryContext(t, nil, []string{"ingest_raw"})
-	r := (&ResourcePipeline{}).New(client)
+	r := pipelinesAdapter(t, client)
 	clone := stampedPipeline("ingest_raw", "2002", testVersionID)
 	clone.AllowDuplicateNames = true
-	cloneID, _, err := r.DoCreate(ctx, clone)
+	cloneID, _, err := r.Create(ctx, clone)
 	require.NoError(t, err)
-	_, _, err = r.DoCreate(ctx, stampedPipeline("ingestXraw", testDeploymentID, testVersionID))
+	_, _, err = r.Create(ctx, stampedPipeline("ingestXraw", testDeploymentID, testVersionID))
 	require.NoError(t, err)
 
 	s.failCount, s.creates = 1, 0
 	ours := stampedPipeline("ingest_raw", testDeploymentID, testVersionID)
 	ours.AllowDuplicateNames = true
-	id, _, err := r.DoCreate(ctx, ours)
+	id, _, err := r.Create(ctx, ours)
 	require.NoError(t, err)
 	assert.Equal(t, 2, s.creates)
 	assert.NotEqual(t, cloneID, id)
@@ -253,7 +269,7 @@ func TestPipelineCreateRecoveryAfterNameCollision(t *testing.T) {
 	s := &stampedCreateServer{failCount: 1, applied: true, staleLists: 1}
 	client := s.client(t)
 	ctx := recoveryContext(t, nil, []string{"ingest_raw"})
-	id, _, err := (&ResourcePipeline{}).New(client).DoCreate(ctx, stampedPipeline("ingest_raw", testDeploymentID, testVersionID))
+	id, _, err := pipelinesAdapter(t, client).Create(ctx, stampedPipeline("ingest_raw", testDeploymentID, testVersionID))
 	require.NoError(t, err)
 	assert.Equal(t, 2, s.creates)
 	assert.Equal(t, []string{id}, listPipelineIDs(t, client, "ingest_raw"))
@@ -263,7 +279,7 @@ func TestPipelineCreateRecoveryOfQuotedName(t *testing.T) {
 	s := &stampedCreateServer{failCount: 1, applied: true}
 	client := s.client(t)
 	ctx := recoveryContext(t, nil, []string{"it's"})
-	id, _, err := (&ResourcePipeline{}).New(client).DoCreate(ctx, stampedPipeline("it's", testDeploymentID, testVersionID))
+	id, _, err := pipelinesAdapter(t, client).Create(ctx, stampedPipeline("it's", testDeploymentID, testVersionID))
 	require.NoError(t, err)
 	assert.Equal(t, 1, s.creates)
 	assert.Equal(t, []string{id}, listPipelineIDs(t, client, "it's"))
@@ -274,7 +290,7 @@ func TestPipelineCreateNotRecoveredForWildcardName(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := &stampedCreateServer{failCount: 1, applied: true}
 			ctx := recoveryContext(t, nil, []string{name})
-			_, _, err := (&ResourcePipeline{}).New(s.client(t)).DoCreate(ctx, stampedPipeline(name, testDeploymentID, testVersionID))
+			_, _, err := pipelinesAdapter(t, s.client(t)).Create(ctx, stampedPipeline(name, testDeploymentID, testVersionID))
 			requireStatus(t, err, 504)
 			assert.Equal(t, 1, s.creates)
 		})
@@ -305,7 +321,7 @@ func TestJobCreateRecoveryMatchesFromList(t *testing.T) {
 	testserver.AddDefaultHandlers(server)
 	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 	require.NoError(t, err)
-	_, _, err = (&ResourceJob{}).New(client).DoCreate(recoveryContext(t, []string{"etl"}, nil), stampedJob("etl", testDeploymentID, testVersionID))
+	_, _, err = jobsAdapter(t, client).Create(recoveryContext(t, []string{"etl"}, nil), stampedJob("etl", testDeploymentID, testVersionID))
 	require.NoError(t, err)
 	assert.Equal(t, 0, gets)
 }
@@ -321,7 +337,7 @@ func TestPipelineCreateRecoveryWithDuplicateNamesRepeatsOnce(t *testing.T) {
 	s := &stampedCreateServer{failCount: 3}
 	config := stampedPipeline("ingest_raw", testDeploymentID, testVersionID)
 	config.AllowDuplicateNames = true
-	_, _, err := (&ResourcePipeline{}).New(s.client(t)).DoCreate(recoveryContext(t, nil, []string{"ingest_raw"}), config)
+	_, _, err := pipelinesAdapter(t, s.client(t)).Create(recoveryContext(t, nil, []string{"ingest_raw"}), config)
 	requireStatus(t, err, 504)
 	assert.Equal(t, 2, s.creates)
 }
@@ -367,7 +383,7 @@ func TestFindStampedJobReadsJobsTheListLeavesUnstamped(t *testing.T) {
 		nil, nil)
 	found, err := (&ResourceJob{}).New(client).findStampedJob(t.Context(), "etl", stamp)
 	require.NoError(t, err)
-	assert.Equal(t, int64(2), found.JobId)
+	assert.Equal(t, int64(2), found)
 }
 
 // TestFindStampedPipelineSkipsGoneAndRenamed: of the listed pipelines with the name, one is gone
@@ -385,7 +401,7 @@ func TestFindStampedPipelineSkipsGoneAndRenamed(t *testing.T) {
 	r := (&ResourcePipeline{}).New(listedLookupServer(t, nil, nil, listed, gets))
 	found, err := r.findStampedPipeline(t.Context(), "ingest", "name LIKE 'ingest'", stamp)
 	require.NoError(t, err)
-	assert.Equal(t, "ours", found.PipelineId)
+	assert.Equal(t, "ours", found)
 
 	// Without the third, nothing is found.
 	r = (&ResourcePipeline{}).New(listedLookupServer(t, nil, nil, listed[:2], gets))

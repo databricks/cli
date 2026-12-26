@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strconv"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/utils"
@@ -158,33 +157,37 @@ func (r *ResourceJob) DoCreate(ctx context.Context, config *jobs.JobSettings) (s
 	if err != nil {
 		return "", nil, err
 	}
-	create := func(ctx context.Context) (*jobs.CreateResponse, error) {
-		return r.client.Jobs.Create(ctx, request)
-	}
-	response, err := create(ctx)
+	response, err := r.client.Jobs.Create(ctx, request)
 	if err != nil {
-		stamp := jobStamp(config)
-		if !canRecoverByStamp(ctx, "jobs", config.Name, stamp) {
-			return "", nil, err
-		}
-		response, err = recoverStampedCreate(ctx, createRecovery[jobs.CreateResponse, *jobs.CreateResponse]{
-			name:  fmt.Sprintf("job %q", config.Name),
-			start: time.Time{},
-			get: func(ctx context.Context) (*jobs.CreateResponse, error) {
-				return r.findStampedJob(ctx, config.Name, stamp)
-			},
-			createTime: nil,
-			createdBy:  nil,
-			// Job names are not unique, so a repeated create request is never rejected.
-			alreadyExists: func(error) bool { return false },
-			use:           useFound[jobs.CreateResponse],
-			create:        repeatCreate(create),
-		}, true, err)
-		if err != nil {
-			return "", nil, err
-		}
+		return "", nil, err
 	}
 	return strconv.FormatInt(response.JobId, 10), nil, nil
+}
+
+// FindCreated finds the job a create of config makes by its name and deployment history stamp
+// (deployment_recovery.go). Without a complete stamp, or with another job of the deploy under the
+// same name, it returns no ID, so the create error is returned as is.
+func (r *ResourceJob) FindCreated(ctx context.Context, config *jobs.JobSettings) (string, *JobRemote, Creation, error) {
+	stamp := jobStamp(config)
+	if !canRecoverByStamp(ctx, "jobs", config.Name, stamp) {
+		return "", nil, unknownCreation, nil
+	}
+	id, err := r.findStampedJob(ctx, config.Name, stamp)
+	if err != nil {
+		return "", nil, unknownCreation, err
+	}
+	return strconv.FormatInt(id, 10), nil, thisDeployCreation, nil
+}
+
+// RepeatMayDuplicate is true: job names are not unique, so a repeated create request is never
+// rejected.
+func (*ResourceJob) RepeatMayDuplicate(*jobs.JobSettings) bool {
+	return true
+}
+
+// RecoveryName names the job by its name in recovery messages: its ID is assigned by the backend.
+func (*ResourceJob) RecoveryName(config *jobs.JobSettings) string {
+	return fmt.Sprintf("job %q", config.Name)
 }
 
 func jobStamp(settings *jobs.JobSettings) deploymentStamp {
@@ -197,7 +200,7 @@ func jobStamp(settings *jobs.JobSettings) deploymentStamp {
 // findStampedJob returns the id of the job named name that carries stamp. A listed job whose
 // settings include the deployment is matched from the list; others are read, since the list
 // response may leave settings out.
-func (r *ResourceJob) findStampedJob(ctx context.Context, name string, stamp deploymentStamp) (*jobs.CreateResponse, error) {
+func (r *ResourceJob) findStampedJob(ctx context.Context, name string, stamp deploymentStamp) (int64, error) {
 	listed, err := r.client.Jobs.ListAll(ctx, jobs.ListJobsRequest{
 		Name:            name,
 		ExpandTasks:     false,
@@ -207,7 +210,7 @@ func (r *ResourceJob) findStampedJob(ctx context.Context, name string, stamp dep
 		ForceSendFields: nil,
 	})
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 	type candidate struct {
 		id    int64
@@ -222,7 +225,7 @@ func (r *ResourceJob) findStampedJob(ctx context.Context, name string, stamp dep
 				continue
 			}
 			if err != nil {
-				return nil, err
+				return 0, err
 			}
 			settings = job.Settings
 		}
@@ -233,9 +236,9 @@ func (r *ResourceJob) findStampedJob(ctx context.Context, name string, stamp dep
 	}
 	found, err := findStamped(candidates, func(c *candidate) deploymentStamp { return c.stamp }, stamp)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	return &jobs.CreateResponse{JobId: found.id, ForceSendFields: nil}, nil
+	return found.id, nil
 }
 
 func (r *ResourceJob) DoUpdate(ctx context.Context, id string, config *jobs.JobSettings, _ *PlanEntry) (*JobRemote, error) {

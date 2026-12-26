@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -87,43 +86,56 @@ func responseToZeroOpsAgentConfig(agent *zeroops.ZeroOpsAgent) *resources.ZeroOp
 
 // DoCreate can recover a lost response only when the bundle chooses the ID.
 func (r *ResourceZeroOpsAgent) DoCreate(ctx context.Context, config *resources.ZeroOpsAgentConfig) (string, *resources.ZeroOpsAgentConfig, error) {
-	create := func(ctx context.Context) (*zeroops.ZeroOpsAgent, error) {
-		return r.client.ZeroOps.CreateZeroOpsAgent(ctx, zeroops.CreateZeroOpsAgentRequest{
-			ZeroOpsAgent:    config.ZeroOpsAgent,
-			ZeroOpsAgentId:  config.ZeroOpsAgentId,
-			ForceSendFields: nil,
-		})
-	}
-	start := time.Now()
-	resp, err := create(ctx)
-	if err != nil && config.ZeroOpsAgentId != "" {
-		resp, err = recoverCreate(ctx, createRecovery[zeroops.ZeroOpsAgent, *zeroops.ZeroOpsAgent]{
-			name:  "ZeroOps agent " + config.ZeroOpsAgentId,
-			start: start,
-			get: func(ctx context.Context) (*zeroops.ZeroOpsAgent, error) {
-				return r.getAgent(ctx, config.ZeroOpsAgentId)
-			},
-			createTime:    func(found *zeroops.ZeroOpsAgent) (time.Time, bool) { return sdkTime(found.CreateTime) },
-			alreadyExists: isAlreadyExists,
-			createdBy:     nil,
-			use:           useFound[zeroops.ZeroOpsAgent],
-			create:        repeatCreate(create),
-		}, err)
-	}
+	resp, err := r.client.ZeroOps.CreateZeroOpsAgent(ctx, zeroops.CreateZeroOpsAgentRequest{
+		ZeroOpsAgent:    config.ZeroOpsAgent,
+		ZeroOpsAgentId:  config.ZeroOpsAgentId,
+		ForceSendFields: nil,
+	})
 	if err != nil {
 		return "", nil, err
 	}
-	remote := responseToZeroOpsAgentConfig(resp)
-	if len(config.Notifications) > 0 {
-		partial := *config
-		partial.Notifications = nil
-		Progress(ctx, remote.ZeroOpsAgentId, &partial, "configuring notifications")
-		remote.Notifications, err = r.setNotificationsWithRetry(ctx, resp.Name, config.Notifications)
-		if err != nil {
-			return "", nil, err
-		}
+	remote, err := r.UseFound(ctx, "", config, responseToZeroOpsAgentConfig(resp))
+	if err != nil {
+		return "", nil, err
 	}
 	return remote.ZeroOpsAgentId, remote, nil
+}
+
+// FindCreated looks up the agent a create of config makes: the bundle chooses its id, which the
+// API keeps unique. Without an id there is nothing to look up.
+func (r *ResourceZeroOpsAgent) FindCreated(ctx context.Context, config *resources.ZeroOpsAgentConfig) (string, *resources.ZeroOpsAgentConfig, Creation, error) {
+	if config.ZeroOpsAgentId == "" {
+		return "", nil, unknownCreation, nil
+	}
+	found, err := r.getAgent(ctx, config.ZeroOpsAgentId)
+	if err != nil {
+		return "", nil, unknownCreation, err
+	}
+	remote := responseToZeroOpsAgentConfig(found)
+	return remote.ZeroOpsAgentId, remote, Creation{Time: sdkTime(found.CreateTime), HasCreator: false, By: "", ThisDeploy: false}, nil
+}
+
+// RecoveryName names the agent in recovery messages.
+func (*ResourceZeroOpsAgent) RecoveryName(config *resources.ZeroOpsAgentConfig) string {
+	return "ZeroOps agent " + config.ZeroOpsAgentId
+}
+
+// UseFound configures the notifications of an agent just created, or found after a create request
+// with an unknown outcome, as DoCreate does after its create request. If that fails, the agent is
+// recorded without them, so the next deploy only sets them.
+func (r *ResourceZeroOpsAgent) UseFound(ctx context.Context, _ string, config, remote *resources.ZeroOpsAgentConfig) (*resources.ZeroOpsAgentConfig, error) {
+	if len(config.Notifications) == 0 {
+		return remote, nil
+	}
+	partial := *config
+	partial.Notifications = nil
+	Progress(ctx, remote.ZeroOpsAgentId, &partial, "configuring notifications")
+	var err error
+	remote.Notifications, err = r.setNotificationsWithRetry(ctx, remote.Name, config.Notifications)
+	if err != nil {
+		return nil, err
+	}
+	return remote, nil
 }
 
 func (r *ResourceZeroOpsAgent) DoUpdate(ctx context.Context, id string, config *resources.ZeroOpsAgentConfig, entry *PlanEntry) (*resources.ZeroOpsAgentConfig, error) {

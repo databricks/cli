@@ -3,7 +3,6 @@ package dresources
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/utils"
@@ -52,36 +51,27 @@ func (r *ResourceClusterPolicy) DoRead(ctx context.Context, id string) (*compute
 }
 
 func (r *ResourceClusterPolicy) DoCreate(ctx context.Context, config *compute.CreatePolicy) (string, *compute.Policy, error) {
-	// The result is the policy id: the framework reads the policy back.
-	create := func(ctx context.Context) (string, error) {
-		resp, err := r.client.ClusterPolicies.Create(ctx, *config)
-		if err != nil {
-			return "", err
-		}
-		return resp.PolicyId, nil
-	}
-	start := time.Now()
-	id, err := create(ctx)
-	if err != nil {
-		// The backend assigns the id, but policy names are unique in the workspace, so the lookup
-		// goes by name.
-		id, err = recoverCreate(ctx, createRecovery[compute.Policy, string]{
-			name:  "cluster policy " + config.Name,
-			start: start,
-			get: func(ctx context.Context) (*compute.Policy, error) {
-				return r.findByName(ctx, config.Name)
-			},
-			createTime:    func(found *compute.Policy) (time.Time, bool) { return unixMilliTime(found.CreatedAtTimestamp) },
-			alreadyExists: isAlreadyExistsOrBadRequest,
-			createdBy:     func(found *compute.Policy) string { return found.CreatorUserName },
-			use:           func(_ context.Context, found *compute.Policy) (string, error) { return found.PolicyId, nil },
-			create:        repeatCreate(create),
-		}, err)
-	}
+	resp, err := r.client.ClusterPolicies.Create(ctx, *config)
 	if err != nil {
 		return "", nil, err
 	}
-	return id, nil, nil
+	return resp.PolicyId, nil, nil
+}
+
+// FindCreated finds the policy a create of config makes. The backend assigns the id, but policy
+// names are unique in the workspace, so the lookup goes by name; the read response names the
+// creator. No remote state is returned: the framework reads the policy back, as after a create.
+func (r *ResourceClusterPolicy) FindCreated(ctx context.Context, config *compute.CreatePolicy) (string, *compute.Policy, Creation, error) {
+	found, err := r.findByName(ctx, config.Name)
+	if err != nil {
+		return "", nil, unknownCreation, err
+	}
+	return found.PolicyId, nil, Creation{Time: unixMilliTime(found.CreatedAtTimestamp), HasCreator: true, By: found.CreatorUserName, ThisDeploy: false}, nil
+}
+
+// RecoveryName names the policy by its name in recovery messages: its id is assigned by the backend.
+func (*ResourceClusterPolicy) RecoveryName(config *compute.CreatePolicy) string {
+	return "cluster policy " + config.Name
 }
 
 // findByName returns the policy named name, or an error apierr.IsMissing accepts if there is none.

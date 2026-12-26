@@ -5,6 +5,8 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/service/zeroops"
@@ -20,9 +22,9 @@ func TestZeroOpsAgentCreateWithoutChosenIDDoesNotRetry(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			client, transport := newFaultClient(t)
-			r := (&ResourceZeroOpsAgent{}).New(client)
 			transport.arm(0, applied)
-			id, remote, err := r.DoCreate(t.Context(), &resources.ZeroOpsAgentConfig{
+			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			id, remote, err := createLikeDeploy[resources.ZeroOpsAgentConfig](t, ctx, "zero_ops_agents", client, &resources.ZeroOpsAgentConfig{
 				DisplayName:          "agent",
 				AutomaticMaintenance: &zeroops.ZeroOpsAgentAutomaticMaintenance{Mode: zeroops.ZeroOpsAgentAutomaticMaintenanceModeNoAutomaticMaintenance},
 				RunAs:                &zeroops.ExecutionIdentity{UserName: testserver.TestUser.UserName},

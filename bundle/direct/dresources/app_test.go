@@ -338,10 +338,9 @@ func TestAppDoCreate_RecoversWhileAppIsDeleting(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	r := (&ResourceApp{}).New(client)
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
-	name, _, err := r.DoCreate(ctx, &AppState{Name: "test-app"})
+	name, _, err := createLikeDeploy[AppRemote](t, ctx, "apps", client, &AppState{Name: "test-app"})
 
 	require.NoError(t, err)
 	assert.Equal(t, "test-app", name)
@@ -876,9 +875,13 @@ type appCreateScript struct {
 	gets    []any
 	// transport, if set, sits under the client's tracked transport, as in createTestFeature.
 	transport http.RoundTripper
+	// thumbnail is the app's thumbnail in the config.
+	thumbnail string
 
 	createCount int
 	getCount    int
+	// thumbnails are the thumbnails uploaded.
+	thumbnails []string
 }
 
 func (s *appCreateScript) doCreate(t *testing.T) (string, error) {
@@ -893,6 +896,13 @@ func (s *appCreateScript) doCreate(t *testing.T) (string, error) {
 		require.LessOrEqual(t, s.getCount, len(s.gets), "unexpected get request")
 		return s.gets[s.getCount-1]
 	})
+	server.Handle("PATCH", "/api/2.0/apps/{name}/thumbnail", func(req testserver.Request) any {
+		var body apps.UpdateAppThumbnailRequest
+		require.NoError(t, json.Unmarshal(req.Body, &body))
+		require.NotNil(t, body.AppThumbnail)
+		s.thumbnails = append(s.thumbnails, body.AppThumbnail.Thumbnail)
+		return apps.App{Name: req.Vars["name"]}
+	})
 	testserver.AddDefaultHandlers(server)
 
 	cfg := &databricks.Config{Host: server.URL, Token: "testtoken", HTTPTransport: s.transport}
@@ -901,11 +911,9 @@ func (s *appCreateScript) doCreate(t *testing.T) (string, error) {
 	}
 	client, err := databricks.NewWorkspaceClient(cfg)
 	require.NoError(t, err)
-	r := (&ResourceApp{}).New(client)
-	// As bundle apply sends it (see apply.go).
-	ctx := env.Set(httptransport.WithWriteTracking(t.Context()), retry.IntervalMsVariable, "1")
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
-	name, _, err := r.DoCreate(ctx, &AppState{Name: "test-app"})
+	name, _, err := createLikeDeploy[AppRemote](t, ctx, "apps", client, &AppState{Name: "test-app", Thumbnail: s.thumbnail})
 	return name, err
 }
 
@@ -940,6 +948,8 @@ func TestAppDoCreate_UsesAppAnEarlierUncertainCreateMade(t *testing.T) {
 		creates: []any{appTimeout, appAlreadyExists},
 		gets: []any{
 			testApp(time.Now().Add(-time.Hour), apps.ComputeStateDeleting),
+			// DoCreate's check for a DELETING app after the 409, then recovery's lookup.
+			testApp(time.Now(), apps.ComputeStateStopped),
 			testApp(time.Now(), apps.ComputeStateStopped),
 		},
 	}
@@ -955,6 +965,7 @@ func TestAppDoCreate_RejectsAppThatPredatesTheUncertainCreate(t *testing.T) {
 		creates: []any{appTimeout, appAlreadyExists},
 		gets: []any{
 			testApp(time.Now().Add(-2*time.Hour), apps.ComputeStateDeleting),
+			testApp(time.Now().Add(-time.Hour), apps.ComputeStateStopped),
 			testApp(time.Now().Add(-time.Hour), apps.ComputeStateStopped),
 		},
 	}
@@ -996,21 +1007,21 @@ func TestAppDoCreate_UsesAppAfterSDKRetriedReset(t *testing.T) {
 	// rejected because our own app holds the name.
 	s := &appCreateScript{
 		creates:   []any{testApp(time.Now(), apps.ComputeStateStopped), appAlreadyExists},
-		gets:      []any{testApp(time.Now(), apps.ComputeStateStopped)},
+		gets:      []any{testApp(time.Now(), apps.ComputeStateStopped), testApp(time.Now(), apps.ComputeStateStopped)},
 		transport: &resetFirstCreate{},
 	}
 	name, err := s.doCreate(t)
 	require.NoError(t, err)
 	assert.Equal(t, "test-app", name)
 	assert.Equal(t, 2, s.createCount, "the SDK repeats the reset create")
-	assert.Equal(t, 1, s.getCount)
+	assert.Equal(t, 2, s.getCount, "DoCreate's check for a DELETING app, then recovery's lookup")
 }
 
 func TestAppDoCreate_RejectsTakenNameAfterSDKRetriedReset(t *testing.T) {
 	// As above, but the app that holds the name was created before the first create was sent.
 	s := &appCreateScript{
 		creates:   []any{appAlreadyExists, appAlreadyExists},
-		gets:      []any{testApp(time.Now().Add(-time.Hour), apps.ComputeStateStopped)},
+		gets:      []any{testApp(time.Now().Add(-time.Hour), apps.ComputeStateStopped), testApp(time.Now().Add(-time.Hour), apps.ComputeStateStopped)},
 		transport: &resetFirstCreate{},
 	}
 	_, err := s.doCreate(t)
@@ -1039,4 +1050,19 @@ func TestAppDoCreate_UsesAppALandedCanceledCreateMadeAfterDeletionWait(t *testin
 	assert.Equal(t, "test-app", name)
 	assert.Equal(t, 2, s.createCount)
 	assert.Equal(t, 2, s.getCount)
+}
+
+func TestAppDoCreate_UploadsThumbnailOfRecoveredApp(t *testing.T) {
+	// The timed-out create was applied: recovery uses the app, and uploads the thumbnail that
+	// DoCreate would have uploaded after the create.
+	s := &appCreateScript{
+		creates:   []any{appTimeout},
+		gets:      []any{testApp(time.Now(), apps.ComputeStateStopped)},
+		thumbnail: "aW1hZ2U=",
+	}
+	name, err := s.doCreate(t)
+	require.NoError(t, err)
+	assert.Equal(t, "test-app", name)
+	assert.Equal(t, 1, s.createCount)
+	assert.Equal(t, []string{"aW1hZ2U="}, s.thumbnails)
 }
