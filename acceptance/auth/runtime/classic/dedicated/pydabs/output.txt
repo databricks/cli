@@ -1,0 +1,169 @@
+
+>>> [CLI] bundle deploy
+Bundle "runtime-auth-classic" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+Uploading dist/[CLI_WHEEL]...
+Uploading dist/[BUNDLES_WHEEL]...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created jobs.runtime_auth
+Files: 8 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== PyDABs and the Python SDK in tasks on a dedicated cluster, as the CLI under test runs them
+
+>>> [CLI] bundle run runtime_auth
+Run URL: [DATABRICKS_URL]/jobs/[RUNTIME_AUTH_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+[TIMESTAMP] "runtime auth classic [UNIQUE_NAME]" RUNNING
+[TIMESTAMP] "runtime auth classic [UNIQUE_NAME]" TERMINATED SUCCESS
+Output:
+=======
+Task notebook:
+%sh user: [USERNAME]
+host file: http private address
+auth type: runtime
+user: [USERNAME]
+
+>>> databricks workspace export-dir /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/inner inner
+Exporting files from /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/inner
+/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/inner/databricks.yml -> inner/databricks.yml
+Export complete
+
+>>> databricks workspace export-dir /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/python_bundle python_bundle
+Exporting files from /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/python_bundle
+/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/python_bundle/databricks.yml -> python_bundle/databricks.yml
+/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/python_bundle/resources.py -> python_bundle/resources.py
+Export complete
+
+>>> python3 -c <Python SDK current_user.me>
+ValueError: default auth: runtime: 'NoneType' object has no attribute 'parent_header'
+
+Exit code: 1
+
+>>> python3 -c <Python SDK current_user.me> DATABRICKS_AUTH_TYPE=runtime DATABRICKS_HOST=[DATABRICKS_URL]
+ValueError: default auth: runtime: 'NoneType' object has no attribute 'parent_header'
+
+Exit code: 1
+
+>>> databricks bundle validate --var=unique_name=[UNIQUE_NAME]-notebook
+Name: runtime-auth-pydabs
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-notebook
+
+Validation OK!
+
+>>> databricks bundle deploy --var=unique_name=[UNIQUE_NAME]-notebook
+Bundle "runtime-auth-pydabs" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-notebook
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-notebook/files...
+Created jobs.pydabs
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> databricks bundle run --var=unique_name=[UNIQUE_NAME]-notebook python_sdk
+ValueError: default auth: runtime: 'NoneType' object has no attribute 'parent_header'
+
+Exit code: 1
+
+>>> databricks bundle validate -t python_sdk --var=unique_name=[UNIQUE_NAME]-notebook
+Name: runtime-auth-pydabs
+Target: python_sdk
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-notebook
+
+Found 1 error
+Error: Failed to load resources
+  in resources.py:5:1
+
+ValueError: default auth: runtime: 'NoneType' object has no attribute 'parent_header'
+
+Exit code: 1
+
+>>> databricks bundle destroy --auto-approve --var=unique_name=[UNIQUE_NAME]-notebook
+The following resources will be deleted:
+  delete resources.jobs.pydabs
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-notebook
+
+Destroy: 1 deleted
+
+=======
+Task python:
+host file: http private address
+auth type: runtime
+user: [USERNAME]
+
+>>> databricks workspace export-dir /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/inner inner
+Exporting files from /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/inner
+/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/inner/databricks.yml -> inner/databricks.yml
+Export complete
+
+>>> databricks workspace export-dir /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/python_bundle python_bundle
+Exporting files from /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/python_bundle
+/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/python_bundle/databricks.yml -> python_bundle/databricks.yml
+/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files/task/python_bundle/resources.py -> python_bundle/resources.py
+Export complete
+
+>>> python3 -c <Python SDK current_user.me>
+ValueError: default auth: runtime: 'NoneType' object has no attribute 'parent_header'
+
+Exit code: 1
+
+>>> python3 -c <Python SDK current_user.me> DATABRICKS_AUTH_TYPE=runtime DATABRICKS_HOST=[DATABRICKS_URL]
+ValueError: default auth: runtime: 'NoneType' object has no attribute 'parent_header'
+
+Exit code: 1
+
+>>> databricks bundle validate --var=unique_name=[UNIQUE_NAME]-python
+Name: runtime-auth-pydabs
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-python
+
+Validation OK!
+
+>>> databricks bundle deploy --var=unique_name=[UNIQUE_NAME]-python
+Bundle "runtime-auth-pydabs" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-python
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-python/files...
+Created jobs.pydabs
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> databricks bundle run --var=unique_name=[UNIQUE_NAME]-python python_sdk
+ValueError: default auth: runtime: 'NoneType' object has no attribute 'parent_header'
+
+Exit code: 1
+
+>>> databricks bundle validate -t python_sdk --var=unique_name=[UNIQUE_NAME]-python
+Name: runtime-auth-pydabs
+Target: python_sdk
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-python
+
+Found 1 error
+Error: Failed to load resources
+  in resources.py:5:1
+
+ValueError: default auth: runtime: 'NoneType' object has no attribute 'parent_header'
+
+Exit code: 1
+
+>>> databricks bundle destroy --auto-approve --var=unique_name=[UNIQUE_NAME]-python
+The following resources will be deleted:
+  delete resources.jobs.pydabs
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]-python
+
+Destroy: 1 deleted
+
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.runtime_auth
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 1 deleted

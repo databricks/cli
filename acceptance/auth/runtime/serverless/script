@@ -1,0 +1,9 @@
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+trace $CLI bundle deploy
+replace_ids.py
+
+title "The CLI in serverless Python and notebook tasks works as the run's user, with no configuration"
+trace $CLI bundle run runtime_auth

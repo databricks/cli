@@ -1,0 +1,25 @@
+# A bundle with Python-defined resources (PyDABs), which the CLI under test loads by
+# running Python from within a job task.
+bundle:
+  name: runtime-auth-pydabs
+
+variables:
+  unique_name:
+    description: Keeps concurrent runs and tasks apart.
+
+workspace:
+  root_path: ~/.bundle/${var.unique_name}
+
+python:
+  resources:
+    - "resources:load_resources"
+
+targets:
+  default:
+    default: true
+  # Its resources call the Python SDK, which authenticates with what the CLI passes down.
+  python_sdk: {}
+
+scripts:
+  python_sdk:
+    content: python3 -c 'from databricks.sdk import WorkspaceClient; print("script Python SDK user:", WorkspaceClient().current_user.me().user_name)'

@@ -1,0 +1,5 @@
+# Dedicated (single user) access mode serves the credential under /Workspace/.proc/self
+# from 16.4; no_credentials covers the releases before it. "latest" is the newest
+# release the workspace offers.
+Env.ACCESS_MODE = "SINGLE_USER"
+EnvMatrix.SPARK_VERSION = ["16.4.x-scala2.12", "17.3.x-scala2.13", "latest"]

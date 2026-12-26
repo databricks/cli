@@ -1,0 +1,9 @@
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+trace $CLI bundle deploy
+replace_ids.py
+
+title "PyDABs and the Python SDK in tasks on a dedicated cluster, as the CLI under test runs them"
+trace $CLI bundle run runtime_auth

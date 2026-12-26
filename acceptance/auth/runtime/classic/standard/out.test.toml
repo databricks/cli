@@ -1,0 +1,6 @@
+Cloud = true
+CloudSlow = true
+JobTaskRuntime = true
+GOOS.darwin = false
+GOOS.windows = false
+EnvMatrix.SPARK_VERSION = ["16.4.x-scala2.12", "17.3.x-scala2.13", "latest"]

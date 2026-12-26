@@ -1,0 +1,5 @@
+# These LTS releases serve no credential under /Workspace/.proc/self in either access
+# mode, so the CLI finds none. This records that, and fails once it changes.
+EnvMatrix.SPARK_VERSION = ["14.3.x-scala2.12", "15.4.x-scala2.12"]
+EnvMatrix.ACCESS_MODE = ["SINGLE_USER", "USER_ISOLATION"]
+EnvMatrixExclude.standard_14 = ["ACCESS_MODE=USER_ISOLATION", "SPARK_VERSION=14.3.x-scala2.12"]

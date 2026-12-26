@@ -1,0 +1,7 @@
+# The CLI's linux/arm64 build on a Graviton node. Only AWS offers ARM nodes for
+# classic clusters.
+CloudEnvs.azure = false
+CloudEnvs.gcp = false
+Env.NODE_TYPE_ID = "m6gd.large"
+Env.TASK_ARCH = "arm64"
+EnvMatrix.SPARK_VERSION = ["17.3.x-scala2.13"]
