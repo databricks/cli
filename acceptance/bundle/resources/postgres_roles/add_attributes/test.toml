@@ -1,5 +1,0 @@
-# Verified against a real workspace on 2026-12-05: adding the block to a role that has none
-# records one block-level change, so the engine masks the message spec.attributes. The API
-# then requires bypassrls, createdb and createrole in the body, and the config sets only some
-# of them (clear_field and the probes record the same rejection).
-Badness = "Adding an attributes block to a role fails on every deploy: the engine masks the message spec.attributes, and the API requires all three attributes in the body"
