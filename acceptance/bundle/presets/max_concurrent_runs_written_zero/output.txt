@@ -15,8 +15,8 @@ json.presets.jobs_max_concurrent_runs = 5;
 json.resources.jobs.absent.max_concurrent_runs = 5;
 json.resources.jobs.seven_from_variable.max_concurrent_runs = 7;
 json.resources.jobs.three.max_concurrent_runs = 3;
-json.resources.jobs.zero.max_concurrent_runs = 5;
-json.resources.jobs.zero_from_variable.max_concurrent_runs = 5;
+json.resources.jobs.zero.max_concurrent_runs = 0;
+json.resources.jobs.zero_from_variable.max_concurrent_runs = 0;
 
 === development
 
@@ -25,5 +25,5 @@ json.presets.jobs_max_concurrent_runs = 4;
 json.resources.jobs.absent.max_concurrent_runs = 4;
 json.resources.jobs.seven_from_variable.max_concurrent_runs = 7;
 json.resources.jobs.three.max_concurrent_runs = 3;
-json.resources.jobs.zero.max_concurrent_runs = 4;
-json.resources.jobs.zero_from_variable.max_concurrent_runs = 4;
+json.resources.jobs.zero.max_concurrent_runs = 0;
+json.resources.jobs.zero_from_variable.max_concurrent_runs = 0;

@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/config/walk"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -73,7 +74,9 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 				}
 			}
 		}
-		if j.MaxConcurrentRuns == 0 {
+		// A written max_concurrent_runs: 0 (skip all new runs) is kept: decoding, and
+		// resolving a variable to 0, record it in ForceSendFields.
+		if j.MaxConcurrentRuns == 0 && !walk.Forced(j.ForceSendFields, "MaxConcurrentRuns") {
 			j.MaxConcurrentRuns = t.JobsMaxConcurrentRuns
 		}
 		if t.TriggerPauseStatus != "" {
