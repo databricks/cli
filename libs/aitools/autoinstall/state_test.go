@@ -2,12 +2,14 @@ package autoinstall
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/geniecode"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -271,10 +273,13 @@ func TestMarkConsentAsked(t *testing.T) {
 			if tc.data != "" {
 				writeStateFile(t, home, tc.data)
 			}
+			consentAskedNow.Store(false)
+			t.Cleanup(func() { consentAskedNow.Store(false) })
 
 			marked, err := MarkConsentAsked(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantMarked, marked)
+			assert.Equal(t, tc.wantMarked, ConsentAskedNow())
 			s, err := Load(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, s)
@@ -340,4 +345,97 @@ func TestOlderCLIReadsTheRecordOfTheQuestion(t *testing.T) {
 	var s olderState
 	require.NoError(t, json.Unmarshal(data, &s))
 	assert.True(t, s.OptedOut)
+}
+
+// countTip is a change of UpdateGenieCodeTip that counts a human run.
+func countTip(tip *geniecode.TipState) bool {
+	tip.HumanRuns++
+	return true
+}
+
+// resetTip is a change of UpdateGenieCodeTip that resets the count, and
+// reports whether it changed it.
+func resetTip(tip *geniecode.TipState) bool {
+	changed := tip.HumanRuns != 0
+	tip.HumanRuns = 0
+	return changed
+}
+
+func TestUpdateGenieCodeTipKeepsTheRest(t *testing.T) {
+	home := t.TempDir()
+	ctx := env.WithUserHomeDir(t.Context(), home)
+	writeStateFile(t, home, `{"last_version": "1.30.0", "consented": true, "id": "machine", "genie_code_tip": {"human_runs": 1}}`)
+
+	require.NoError(t, UpdateGenieCodeTip(ctx, countTip))
+	s, err := Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, State{LastVersion: "1.30.0", Consented: true, ID: "machine", GenieCodeTip: geniecode.TipState{HumanRuns: 2}}, s)
+
+	// The other changes keep the tip's state.
+	_, err = SetConsent(ctx, ConsentOptedOut)
+	require.NoError(t, err)
+	s, err = Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, geniecode.TipState{HumanRuns: 2}, s.GenieCodeTip)
+}
+
+func TestUpdateGenieCodeTipCreatesTheState(t *testing.T) {
+	home := t.TempDir()
+	ctx := env.WithUserHomeDir(t.Context(), home)
+
+	require.NoError(t, UpdateGenieCodeTip(ctx, countTip))
+	s, err := Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, State{GenieCodeTip: geniecode.TipState{HumanRuns: 1}}, s)
+}
+
+// Runs by coding agents and scripts leave a machine without the state as it is.
+func TestUpdateGenieCodeTipWithoutChangeCreatesNothing(t *testing.T) {
+	home := t.TempDir()
+	ctx := env.WithUserHomeDir(t.Context(), home)
+
+	require.NoError(t, UpdateGenieCodeTip(ctx, resetTip))
+	_, err := os.Stat(filepath.Join(home, ".databricks"))
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+func TestUpdateGenieCodeTipWithoutChangeWritesNothing(t *testing.T) {
+	home := t.TempDir()
+	ctx := env.WithUserHomeDir(t.Context(), home)
+	// Not the format save writes, so a rewrite would show.
+	const data = `{"id": "machine"}`
+	writeStateFile(t, home, data)
+
+	require.NoError(t, UpdateGenieCodeTip(ctx, resetTip))
+	got, err := os.ReadFile(filepath.Join(home, ".databricks", "aitools", stateFileName))
+	require.NoError(t, err)
+	assert.Equal(t, data, string(got))
+}
+
+// The tip is best-effort: it never makes a command wait for another one.
+func TestUpdateGenieCodeTipDoesNotWaitForTheLock(t *testing.T) {
+	home := t.TempDir()
+	ctx := env.WithUserHomeDir(t.Context(), home)
+	writeStateFile(t, home, `{"id": "machine"}`)
+	unlock, err := lock(ctx, stateLockFileName, 0)
+	require.NoError(t, err)
+	defer unlock()
+
+	start := time.Now()
+	err = UpdateGenieCodeTip(ctx, countTip)
+	assert.ErrorIs(t, err, errLockHeld)
+	assert.Less(t, time.Since(start), stateLockWait)
+}
+
+// A state file it cannot read may hold an opt-out, so it is kept.
+func TestUpdateGenieCodeTipKeepsACorruptFile(t *testing.T) {
+	home := t.TempDir()
+	ctx := env.WithUserHomeDir(t.Context(), home)
+	writeStateFile(t, home, "not json")
+
+	err := UpdateGenieCodeTip(ctx, countTip)
+	assert.ErrorContains(t, err, "parse ")
+	data, err := os.ReadFile(filepath.Join(home, ".databricks", "aitools", stateFileName))
+	require.NoError(t, err)
+	assert.Equal(t, "not json", string(data))
 }
