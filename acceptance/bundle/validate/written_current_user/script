@@ -8,7 +8,7 @@ title "deploy fails the same way"
 trace musterr $CLI bundle deploy -t written_user
 
 title "commands that only load the bundle ignore the section"
-trace $CLI current-user me -t written_user | jq -r .userName
+trace $CLI current-user me -t written_user | gron.py | grep userName
 
 title "references to the current user resolve to the workspace's user"
-trace $CLI bundle validate -o json | jq '{user: .workspace.current_user.userName, job_name: .resources.jobs.job.name}'
+trace $CLI bundle validate -o json | gron.py | grep -E 'current_user.userName|jobs.job.name'
