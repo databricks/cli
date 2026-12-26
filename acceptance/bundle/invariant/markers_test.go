@@ -69,6 +69,13 @@ func TestParseMarkersRejectsMalformed(t *testing.T) {
 		"foo: v1 # ADD comment: x",
 		"name: foo # CHANGE_TO: bar # ADD: comment: hi",
 		"foo: v1 # CAN_REMOVE CHANGE_TO: v2",
+		"  # ADD: comment: hi",
+		"  # CHANGE_TO: v2",
+		"# note # CHANGE_TO: v2",
+		"  # note # ADD: x: 1",
+		"- # CHANGE_TO: x",
+		"foo: v1 # CHANGE_TO:",
+		"foo: v1 # ADD:   ",
 	} {
 		_, err := ParseMarkers(line)
 		assert.Error(t, err, line)
@@ -108,4 +115,14 @@ func TestWriteMarkers(t *testing.T) {
 		b.WriteString(strings.Join(row, "\t") + "\n")
 	}
 	assert.Equal(t, b.String(), string(got))
+}
+
+func TestParseMarkersDisabledGroupMember(t *testing.T) {
+	markers, err := ParseMarkers("tags:\n  a: x # CHANGE_TO[t]: y\n  b: x # (fails)CHANGE_TO[t]: z\n  c: x # CHANGE_TO: y")
+	require.NoError(t, err)
+	assert.Equal(t, "fails (group t)", markers[0].Disabled)
+	assert.Equal(t, "fails", markers[1].Disabled)
+	steps := MarkerSteps(markers)
+	require.Len(t, steps, 1)
+	assert.Equal(t, 4, steps[0][0].Line)
 }

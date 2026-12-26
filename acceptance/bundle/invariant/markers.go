@@ -17,7 +17,8 @@ import (
 //	name: foo # ADD: comment: hi          inserts "comment: hi" after the line, at its indent
 //	a: 1 # CHANGE_TO[g]: 2                markers of one group ([g]) apply together
 //	b: 1 # CHANGE_TO[g]: 3
-//	foo: v1 # (stale state)CHANGE_TO: v2  disabled: not applied; the text is why
+//	foo: v1 # (stale state)CHANGE_TO: v2  disabled: not applied; the text is why. One disabled
+//	                                      member disables its whole group.
 //
 // Markers apply in the order of their lines, a group at the first line of the group, each step on
 // top of the ones before it. A disabled marker names the failure that keeps it off, and the
@@ -62,7 +63,27 @@ func ParseMarkers(config string) ([]Marker, error) {
 		if markerTokenRe().MatchString(m[4]) {
 			return nil, fmt.Errorf("line %d: two markers on one line: %s", i+1, line)
 		}
+		// A marker on a line with no key, such as a comment-only line or a bare "-", has no field:
+		// ADD would insert at the comment's indent and CHANGE_TO has no value to change.
+		if !valueRe().MatchString(strings.TrimRight(line[:markerRe().FindStringIndex(line)[0]], " ")) {
+			return nil, fmt.Errorf("line %d: a marker needs a \"key:\" or \"- value\" line: %s", i+1, line)
+		}
+		if strings.TrimSpace(m[4]) == "" {
+			return nil, fmt.Errorf("line %d: empty marker: %s", i+1, line)
+		}
 		markers = append(markers, Marker{Line: i + 1, Kind: m[2], Group: m[3], Value: strings.TrimRight(m[4], " "), Disabled: m[1]})
+	}
+	// A group's members only make sense together, so one disabled member disables the group.
+	groupReason := map[string]string{}
+	for _, m := range markers {
+		if m.Group != "" && m.Disabled != "" && groupReason[m.Group] == "" {
+			groupReason[m.Group] = fmt.Sprintf("%s (group %s)", m.Disabled, m.Group)
+		}
+	}
+	for i := range markers {
+		if markers[i].Disabled == "" {
+			markers[i].Disabled = groupReason[markers[i].Group]
+		}
 	}
 	return markers, nil
 }
