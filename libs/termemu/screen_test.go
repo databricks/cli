@@ -232,7 +232,7 @@ func TestScreenRepliesGolden(t *testing.T) {
 
 	_, err = s.Write([]byte("\x1b]11;?\x1b\\"))
 	require.NoError(t, err)
-	// x/vt answers OSC queries with BEL as the terminator whatever the query used;
+	// cvt answers OSC queries with BEL as the terminator whatever the query used;
 	// both forms are valid replies, and termenv accepts either.
 	waitFor(t, &replies, "\x1b]11;rgb:0000/0000/0000\a")
 
@@ -882,9 +882,9 @@ func TestScreenInsertModeAtRightMargin(t *testing.T) {
 	}
 }
 
-// A pending wrap is held by x/vt in the last column, and only some escape
+// A pending wrap is held by cvt in the last column, and only some escape
 // sequences leave it in place. The next row holds "wxyz", so an insert that
-// lands on the wrong row shows. The expected text is what x/vt does with each
+// lands on the wrong row shows. The expected text is what cvt does with each
 // sequence: a sequence that keeps the wrap moves the insert to the next row.
 func TestScreenInsertModeWrapKeptOrClearedByEscapes(t *testing.T) {
 	const prefix = "\x1b[2;1Hwxyz\x1b[1;1Habcd"
@@ -913,7 +913,7 @@ func TestScreenInsertModeWrapKeptOrClearedByEscapes(t *testing.T) {
 	}
 }
 
-// RIS resets the modes, insert mode included, though x/vt reports no change for
+// RIS resets the modes, insert mode included, though cvt reports no change for
 // it. The screen must forget insert mode too, or the text after RIS would shift.
 func TestScreenResetClearsInsertMode(t *testing.T) {
 	assert.Equal(t, "Xb", feed(t, 4, 2, "ab\x1b[4h\x1bcab\x1b[1;1HX").Text())

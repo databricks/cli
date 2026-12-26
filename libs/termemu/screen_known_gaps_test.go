@@ -6,25 +6,25 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// The tests in this file pin where x/vt v0.1.1 differs from xterm. Each one
-// states the xterm behavior in its comment and asserts what x/vt does today. An
-// x/vt upgrade that fixes a case fails its test, and the expectation is updated
-// then. Cases where x/vt matches xterm are not here.
+// The tests in this file pin where cvt v1.0.1 differs from xterm. Each one
+// states the xterm behavior in its comment and asserts what cvt does today. A
+// cvt upgrade that fixes a case fails its test, and the expectation is updated
+// then. Cases where cvt matches xterm are not here.
 
 // xterm: ED 1 erases from the top of the screen through the cursor, so the rows
 // above the cursor's row are blank and the cursor's row keeps the columns after
 // the cursor. The cursor is at row 1, column 1, so "bbb" keeps its last column.
-// x/vt clears the whole cursor row.
+// cvt clears the whole cursor row.
 func TestKnownGapEraseDisplayFromStartClearsWholeRow(t *testing.T) {
 	snap := feed(t, 10, 3, "aaa\r\nbbb\r\nccc\x1b[2;2H\x1b[1J")
 	assert.Equal(t, "\n\nccc", snap.Text())
 }
 
 // xterm: CSI u restores the cursor that CSI s saved, so the cursor returns to
-// (row 4, column 9). x/vt saves on CSI s, the same as ESC 7, but has no handler
+// (row 4, column 9). cvt saves on CSI s, the same as ESC 7, but has no handler
 // for CSI u, so the cursor stays at the home position the second CUP set.
 // Restoring with nothing saved is the same gap: xterm restores the initial
-// saved position, home, and x/vt leaves the cursor where it is.
+// saved position, home, and cvt leaves the cursor where it is.
 func TestKnownGapSCORestoreCursorIsNoop(t *testing.T) {
 	snap := feed(t, 10, 5, "\x1b[5;10H\x1b[s\x1b[1;1H\x1b[u")
 	assert.Equal(t, Position{Col: 0, Row: 0}, snap.Cursor)
@@ -34,7 +34,7 @@ func TestKnownGapSCORestoreCursorIsNoop(t *testing.T) {
 }
 
 // xterm reads an explicit 0 count as the default, 1, so each sequence below does
-// one unit of its work where x/vt does none. The setup leaves the cursor at row 1,
+// one unit of its work where cvt does none. The setup leaves the cursor at row 1,
 // column 1, on the "e" of "def". The row comments give what xterm does with the
 // count 1.
 func TestKnownGapExplicitZeroCountDoesNothing(t *testing.T) {
@@ -72,9 +72,9 @@ func TestKnownGapExplicitZeroCountDoesNothing(t *testing.T) {
 		{"CUF", "\x1b[0C", grid, here},
 		// xterm moves the cursor left one column, to column 0.
 		{"CUB", "\x1b[0D", grid, here},
-		// xterm moves to column 0 of row 2. x/vt moves to column 0 and keeps the row.
+		// xterm moves to column 0 of row 2. cvt moves to column 0 and keeps the row.
 		{"CNL", "\x1b[0E", grid, Position{Col: 0, Row: 1}},
-		// xterm moves to column 0 of row 0. x/vt moves to column 0 and keeps the row.
+		// xterm moves to column 0 of row 0. cvt moves to column 0 and keeps the row.
 		{"CPL", "\x1b[0F", grid, Position{Col: 0, Row: 1}},
 	}
 	for _, tt := range tests {

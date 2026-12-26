@@ -22,6 +22,7 @@ var moduleToGitHub = map[string]string{
 
 	"charm.land/bubbles/v2":   "charmbracelet/bubbles",
 	"charm.land/bubbletea/v2": "charmbracelet/bubbletea",
+	"charm.land/cvt":          "charmbracelet/cvt",
 	"charm.land/huh/v2":       "charmbracelet/huh",
 	"charm.land/lipgloss/v2":  "charmbracelet/lipgloss",
 }

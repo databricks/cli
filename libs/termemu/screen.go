@@ -9,8 +9,8 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"charm.land/cvt"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 )
 
 // maxScrollback bounds the scrollback kept per screen. Test programs produce
@@ -31,13 +31,13 @@ type Screen struct {
 	writeMu sync.Mutex
 	mu      sync.Mutex
 
-	emu        *vt.Emulator
+	emu        *cvt.Emulator
 	cols, rows int
 	gen        uint64
 	// tok is the escape decoder state after the bytes already handed to emu.
 	tok escState
 	// repeatChar is the last ASCII character printed, which REP repeats. It is the
-	// one x/vt keeps, and RIS clears it.
+	// one cvt keeps, and RIS clears it.
 	repeatChar byte
 	// esc is an escape or CSI sequence whose final byte has not arrived. It is held
 	// rather than handed to the emulator, so that the sequence is classified whole
@@ -53,7 +53,7 @@ type Screen struct {
 	// boundary is the generation at the last frame boundary, see markBoundary.
 	boundary uint64
 
-	// insert, autoWrap and wrapPending mirror the x/vt state that insert mode
+	// insert, autoWrap and wrapPending mirror the cvt state that insert mode
 	// needs, see modeChanged and openCells.
 	insert      bool
 	autoWrap    bool
@@ -76,7 +76,7 @@ type Screen struct {
 	// scratch is the emulator Preview projects the held run on. It is built on
 	// first use and reused, so a preview costs a copy of the grid, not an
 	// emulator.
-	scratch *vt.Emulator
+	scratch *cvt.Emulator
 }
 
 // ScreenOption configures a Screen in NewScreen.
@@ -135,7 +135,7 @@ func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
 	for _, opt := range opts {
 		opt(&o)
 	}
-	emu := vt.NewEmulator(cols, rows)
+	emu := cvt.NewEmulator(cols, rows)
 	emu.SetScrollbackSize(maxScrollback)
 	if o.fg != nil {
 		emu.SetDefaultForegroundColor(o.fg)
@@ -154,13 +154,13 @@ func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
 		rawLog:    o.rawLog,
 		lfMapping: o.lfMapping,
 	}
-	// x/vt reports every mode it sets or resets, so the screen follows insert mode
+	// cvt reports every mode it sets or resets, so the screen follows insert mode
 	// and autowrap through the callbacks rather than parsing the mode parameters.
 	s.autoWrap = true
-	emu.SetCallbacks(vt.Callbacks{
+	emu.SetCallbacks(cvt.Callbacks{
 		EnableMode:  func(m ansi.Mode) { s.modeChanged(m, true) },
 		DisableMode: func(m ansi.Mode) { s.modeChanged(m, false) },
-		// Entering the alternate screen moves the cursor to the origin, which x/vt
+		// Entering the alternate screen moves the cursor to the origin, which cvt
 		// does by way of a cursor move, so it clears a pending wrap. Leaving it
 		// does not move the cursor.
 		AltScreen: func(on bool) {
@@ -169,8 +169,8 @@ func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
 			}
 		},
 	})
-	// RIS resets x/vt's modes without reporting IRM, so the screen clears its copy
-	// here. The handler returns false, so x/vt still runs its own reset.
+	// RIS resets cvt's modes without reporting IRM, so the screen clears its copy
+	// here. The handler returns false, so cvt still runs its own reset.
 	emu.RegisterEscHandler('c', func() bool {
 		s.insert, s.wrapPending, s.repeatChar = false, false, 0
 		return false
@@ -179,7 +179,7 @@ func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
 	return s
 }
 
-// modeChanged records a mode that x/vt has set or reset. x/vt calls it from
+// modeChanged records a mode that cvt has set or reset. cvt calls it from
 // inside Write, under s.mu, so it only stores the flag.
 func (s *Screen) modeChanged(m ansi.Mode, on bool) {
 	switch m {
@@ -430,7 +430,7 @@ func (s *Screen) isMappedLineFeed(before escState, tok []byte) bool {
 
 // repeatCount returns the count of tok when it is a REP sequence, CSI Pn b, and
 // reports whether it is one. A missing count is 1 and an explicit 0 repeats
-// nothing, as x/vt reads the parameter. A private or intermediate byte in the
+// nothing, as cvt reads the parameter. A private or intermediate byte in the
 // parameter makes the sequence something else.
 func repeatCount(tok []byte) (int, bool) {
 	var body []byte
@@ -466,7 +466,7 @@ func repeatCount(tok []byte) (int, bool) {
 
 // repeatLast prints the last ASCII character n more times, as REP does. Each
 // repeat goes through commitCluster, so insert mode and the wrap treat it as a
-// typed character. x/vt would print the repeats by overwriting, which is wrong in
+// typed character. cvt would print the repeats by overwriting, which is wrong in
 // insert mode.
 func (s *Screen) repeatLast(n int) {
 	if s.repeatChar == 0 {
@@ -635,7 +635,7 @@ func (s *Screen) flushHeld() {
 func (s *Screen) commitCluster(cluster []byte) lastCell {
 	_, width := ansi.FirstGraphemeCluster(cluster, ansi.GraphemeWidth)
 	if len(cluster) == 1 && cluster[0] >= 0x20 && cluster[0] < 0x7f {
-		// x/vt repeats the last ASCII character it printed, which is what REP uses.
+		// cvt repeats the last ASCII character it printed, which is what REP uses.
 		s.repeatChar = cluster[0]
 	}
 	if s.autoWrap && s.wrapPending {
@@ -648,8 +648,8 @@ func (s *Screen) commitCluster(cluster []byte) lastCell {
 	at := s.emu.CursorPosition()
 	_, _ = s.emu.Write(cluster)
 	// A wrap is pending when the cluster's last column is the right margin, so a
-	// wide glyph that fills the last two columns leaves one too. x/vt tracks the
-	// pending wrap by the start column only, so the screen keeps its own copy.
+	// wide glyph that fills the last two columns leaves one too. cvt does not
+	// expose its pending wrap, so the screen keeps its own copy.
 	s.wrapPending = s.autoWrap && at.X+width-1 >= s.cols-1
 	cell := s.emu.CellAt(at.X, at.Y)
 	if cell == nil || cell.Content != string(cluster) || cell.Width != width {
@@ -659,8 +659,9 @@ func (s *Screen) commitCluster(cluster []byte) lastCell {
 }
 
 // wrapForWidth moves a grapheme of the given width to the next row when it does
-// not fit in the columns left, as xterm does. x/vt would print it at the margin
-// and lose its last cell, so the screen wraps first, with or without insert mode.
+// not fit in the columns left, as xterm does. cvt wraps it only as it prints it,
+// so the screen wraps first, with or without insert mode: an insert then shifts
+// the row the grapheme lands on, and commitCluster knows the cell it lands in.
 func (s *Screen) wrapForWidth(width int) {
 	if s.autoWrap && width > 0 && s.emu.CursorPosition().X+width > s.cols {
 		s.wrapLine()
@@ -669,7 +670,7 @@ func (s *Screen) wrapForWidth(width int) {
 
 // openCells makes room for a grapheme of the given width before it is written,
 // as insert mode asks: the cells at the cursor move right. The move is done by
-// x/vt, which handles ICH; the screen only sends it. The wrap for a grapheme that
+// cvt, which handles ICH; the screen only sends it. The wrap for a grapheme that
 // does not fit is done by wrapForWidth before this.
 func (s *Screen) openCells(width int) {
 	if width <= 0 {
@@ -688,7 +689,7 @@ type wideGlyph struct {
 }
 
 // wideGlyphsFrom returns the double-width glyphs that start at or after column x
-// of row y. An insert moves them, and x/vt's clean-up can lose one of them.
+// of row y. An insert moves them, and cvt's clean-up can lose one of them.
 func (s *Screen) wideGlyphsFrom(x, y int) []wideGlyph {
 	var glyphs []wideGlyph
 	for c := x; c < s.cols; c++ {
@@ -700,7 +701,7 @@ func (s *Screen) wideGlyphsFrom(x, y int) []wideGlyph {
 }
 
 // restoreWideGlyphs prints again each glyph that an insert of the given width
-// moved and that x/vt's clean-up left without its lead. x/vt clears the cell a
+// moved and that cvt's clean-up left without its lead. cvt clears the cell a
 // lead is moved into when the insert overwrites the cell the lead came from, so
 // the glyph is restored at its new column. The cursor then goes back to column x,
 // where the inserted grapheme is written. Cursor addressing is absolute, so the
@@ -723,7 +724,7 @@ func (s *Screen) restoreWideGlyphs(x, y, width int, glyphs []wideGlyph) {
 	}
 }
 
-// wrapLine moves the cursor to column 0 of the next row, as x/vt does when a
+// wrapLine moves the cursor to column 0 of the next row, as cvt does when a
 // grapheme is printed with a pending wrap. It is the index, which scrolls at the
 // bottom margin, and then an absolute column. CR is not used: under origin mode
 // it moves the cursor to the top margin again, and the row here is already
@@ -733,13 +734,13 @@ func (s *Screen) wrapLine() {
 	s.wrapPending = false
 }
 
-// keepsWrapPending reports whether x/vt keeps a pending wrap when it handles
-// tok, which the decoder reads from before and leaves in after. x/vt acts on an
+// keepsWrapPending reports whether cvt keeps a pending wrap when it handles
+// tok, which the decoder reads from before and leaves in after. cvt acts on an
 // escape sequence when its final byte arrives, so a token that leaves the
 // decoder mid-sequence keeps the state, and the token that finishes it decides.
 //
 // Only the sequences that cannot move the cursor keep the state. The rest clear
-// it, which is the wrong answer for a sequence x/vt keeps but the screen does
+// it, which is the wrong answer for a sequence cvt keeps but the screen does
 // not know about: the gap is listed in the README and pinned by a test.
 func keepsWrapPending(before escState, tok []byte, after escState) bool {
 	if len(tok) == 0 || after.state != ansi.NormalState {
@@ -781,10 +782,10 @@ func keepsWrapPending(before escState, tok []byte, after escState) bool {
 }
 
 // keepsWrapCSI reports whether a CSI sequence with the given final byte leaves
-// the pending wrap in place. These are the finals x/vt leaves the cursor alone
+// the pending wrap in place. These are the finals cvt leaves the cursor alone
 // for: SGR, mode set and reset (the alternate screen is handled by its callback),
 // the queries, the cell edits, and the line and scroll operations, which move
-// rows and not the cursor. EL is left out: x/vt clears the wrap only for
+// rows and not the cursor. EL is left out: cvt clears the wrap only for
 // parameter 0, and the screen cannot read the parameter across writes.
 func keepsWrapCSI(final byte) bool {
 	switch final {
@@ -1013,7 +1014,7 @@ func (s *Screen) snapshotLocked(withScrollback bool) *Snapshot {
 
 // gridSnapshot copies the visible grid and cursor of emu, which has the screen's
 // size. The caller sets the generation and the mode flags.
-func (s *Screen) gridSnapshot(emu *vt.Emulator) *Snapshot {
+func (s *Screen) gridSnapshot(emu *cvt.Emulator) *Snapshot {
 	snap := &Snapshot{
 		Cols:  s.cols,
 		Rows:  s.rows,
@@ -1031,7 +1032,7 @@ func (s *Screen) gridSnapshot(emu *vt.Emulator) *Snapshot {
 }
 
 // scrollbackOf copies the scrollback of emu, oldest line first.
-func scrollbackOf(emu *vt.Emulator) [][]Cell {
+func scrollbackOf(emu *cvt.Emulator) [][]Cell {
 	sb := emu.Scrollback()
 	if sb == nil {
 		return nil
@@ -1054,7 +1055,7 @@ func scrollbackOf(emu *vt.Emulator) [][]Cell {
 // Preview changes nothing: it does not commit, notify subscribers, write the raw
 // log or the replies, or move the generation, which the snapshot reports as the
 // live generation. The held run is drawn with the default pen and the default
-// character set, since x/vt exposes neither to the screen; it commits with the
+// character set, since cvt exposes neither to the screen; it commits with the
 // live ones. A held character in DEC line drawing (ESC ( 0) therefore shows as
 // its ASCII letter until it commits; nothing the CLI draws uses line drawing.
 // Scrolling inside a scroll region is not mirrored, so a run held at the bottom
@@ -1129,12 +1130,12 @@ func (s *Screen) projectLocked(withScrollback bool) *Snapshot {
 
 // scratchLocked returns the emulator projectLocked draws on, sized as the
 // screen and built on first use. The caller holds s.mu.
-func (s *Screen) scratchLocked() *vt.Emulator {
+func (s *Screen) scratchLocked() *cvt.Emulator {
 	if s.scratch == nil || s.scratch.Width() != s.cols || s.scratch.Height() != s.rows {
 		if s.scratch != nil {
 			_ = s.scratch.Close()
 		}
-		s.scratch = vt.NewEmulator(s.cols, s.rows)
+		s.scratch = cvt.NewEmulator(s.cols, s.rows)
 		s.scratch.SetScrollbackSize(maxScrollback)
 	}
 	return s.scratch
@@ -1187,16 +1188,16 @@ const maxReplyQueue = 64 << 10
 
 // maxReplyLen is the read buffer for the emulator's answers. The emulator writes
 // each answer in one write, so a read returns one whole answer as long as the
-// answer fits; every answer x/vt writes is a few dozen bytes.
+// answer fits; every answer cvt writes is a few dozen bytes.
 const maxReplyLen = 4 << 10
 
-// replyPump moves the emulator's answers to queries out of x/vt's internal
+// replyPump moves the emulator's answers to queries out of cvt's internal
 // pipe, which blocks the emulator until it is read. Reading and writing run on
 // separate goroutines with a bounded queue between them, so a slow reply sink
 // never stalls the program's output. The queue holds whole replies, so a
 // dropped reply never leaves the sink with the tail of another.
 type replyPump struct {
-	emu  *vt.Emulator
+	emu  *cvt.Emulator
 	w    io.Writer
 	mu   sync.Mutex
 	cond *sync.Cond
@@ -1212,7 +1213,7 @@ type replyPump struct {
 	writeDone chan struct{}
 }
 
-func newReplyPump(emu *vt.Emulator, w io.Writer) *replyPump {
+func newReplyPump(emu *cvt.Emulator, w io.Writer) *replyPump {
 	p := &replyPump{emu: emu, w: w, writeDone: make(chan struct{})}
 	p.cond = sync.NewCond(&p.mu)
 	go p.read()
@@ -1282,15 +1283,14 @@ func (p *replyPump) write() {
 // close discards queued replies and stops the write goroutine once any Write
 // already in progress returns. It does not wait for that Write: the sink is an
 // arbitrary io.Writer that may never return, and Close must not hang on it.
-// Closing the emulator's input pipe, rather than the emulator, ends the read
-// goroutine without touching x/vt's unsynchronized closed flag.
+// Closing the emulator's input pipe ends the read goroutine.
 func (p *replyPump) close() {
 	p.mu.Lock()
 	p.closed = true
 	p.queue, p.queued = nil, 0
 	p.cond.Broadcast()
 	p.mu.Unlock()
-	// x/vt's InputPipe is an *io.PipeWriter, so the check never fails today; it keeps
+	// cvt's InputPipe is an *io.PipeWriter, so the check never fails today; it keeps
 	// a change to the emulator from panicking here.
 	if c, ok := p.emu.InputPipe().(io.Closer); ok {
 		_ = c.Close()
