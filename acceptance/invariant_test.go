@@ -29,6 +29,7 @@ import (
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/crashed_update"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/delete_idempotent"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/destroy_idempotent"
+	_ "github.com/databricks/cli/acceptance/bundle/invariant/field_ops"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_create"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/interrupted_update"
 	_ "github.com/databricks/cli/acceptance/bundle/invariant/migrate"
@@ -252,6 +253,7 @@ func TestInvariant(t *testing.T) {
 		runner.coverage = invariant.NewCoverage()
 		t.Cleanup(func() {
 			require.NoError(t, runner.coverage.Write(InvariantCoverage))
+			require.NoError(t, invariant.WriteMarkers(InvariantCoverage, filepath.Join(invariantRootDir, "configs")))
 			t.Logf("field-op coverage written to %s", InvariantCoverage)
 		})
 	}

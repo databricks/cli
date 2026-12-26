@@ -7,8 +7,8 @@ resources:
       name: test-volume-$UNIQUE_NAME
       catalog_name: main
       schema_name: default
-      comment: This is a test volume # CAN_REMOVE
+      comment: This is a test volume # CAN_REMOVE # CHANGE_TO: Changed volume comment
       grants:
         - principal: account users
           privileges:
-            - READ_VOLUME
+            - READ_VOLUME # ADD: - WRITE_VOLUME

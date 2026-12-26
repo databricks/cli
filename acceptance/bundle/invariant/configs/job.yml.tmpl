@@ -4,8 +4,8 @@ bundle:
 resources:
   jobs:
     foo:
-      name: test-job-$UNIQUE_NAME
-      description: This is a test job # CAN_REMOVE
+      name: test-job-$UNIQUE_NAME # ADD: timeout_seconds: 3600
+      description: This is a test job # CAN_REMOVE # CHANGE_TO: Changed job description
       permissions:
-        - level: CAN_VIEW
+        - level: CAN_VIEW # CHANGE_TO: CAN_MANAGE_RUN
           group_name: users
