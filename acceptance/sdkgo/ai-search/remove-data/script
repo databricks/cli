@@ -5,7 +5,11 @@ rm -f "$OUT_REQUESTS"
 
 trace $CLI ai-search remove-data "$INDEX" --json '{"primary_keys":["10"]}'
 trace $CLI ai-search get-index "$INDEX" | gron.py | grep -F 'status.indexed_row_count'
-trace musterr $CLI ai-search remove-data "$INDEX" --json '{"primary_keys":[]}'
 
 title "Recorded requests"
 trace print_requests.py --get //ai-search
+
+title "Empty primary keys"
+trace musterr $CLI ai-search remove-data "$INDEX" --json '{"primary_keys":[]}'
+# KD-49 covers the explicit empty array that sdk-go omits from the request.
+trace print_requests.py --get //ai-search &> out.empty-keys.$DATABRICKS_CLI_GO_SDK.txt

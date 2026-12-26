@@ -71,6 +71,8 @@ github.com/databricks/sdk-go/accessmanagement v0.15.0 h1:UaUhcVknm0s6ddn+9iGSnF6
 github.com/databricks/sdk-go/accessmanagement v0.15.0/go.mod h1:3sEicXlwLcCeD8C+fJK5DkgoHVQSxTIgV9tIfPAd5x8=
 github.com/databricks/sdk-go/aifunctions v0.19.0 h1:mJavfR01ARM/2R3CGk0n4SLtXLnyCAEU7TgxifNI6yA=
 github.com/databricks/sdk-go/aifunctions v0.19.0/go.mod h1:LaMWUtBibyXxqp09+Mwvo+aPjjEUqeYJEAGbyJ0DcuA=
+github.com/databricks/sdk-go/aisearch v0.19.0 h1:fxgk4uM3vTVCSt+CWGftEzZBSiur/ZHXsmoR9fbzlEA=
+github.com/databricks/sdk-go/aisearch v0.19.0/go.mod h1:LxZRbJjaQ9ixVTQDhG9GbZH2DS/tmwaWjFghRGasMac=
 github.com/databricks/sdk-go/auth v0.7.0 h1:xoNMq+zS8JvPVJgD51FsX9eAp5kMRiuhpj9K1L3mf8g=
 github.com/databricks/sdk-go/auth v0.7.0/go.mod h1:rTZ61IeCbD8IOzWmRGrzT22PCOsySUpJj9JtIdLVHK8=
 github.com/databricks/sdk-go/authentication v0.12.0 h1:x8HValvmSZ8T7OJGKO1D1ukeTP+PG9ILJLNlRiZd3EU=
@@ -117,6 +119,8 @@ github.com/databricks/sdk-go/settings v0.14.0 h1:xKnPG7j0rbEeCgpIfoJFElQoa5adwbA
 github.com/databricks/sdk-go/settings v0.14.0/go.mod h1:0alPvFlINMfNaD2lzBQn9ejpyLYP8aKGkUSlZ8OvgyM=
 github.com/databricks/sdk-go/sharing v0.17.0 h1:VH7EJcGpXAWLwiSNzm0YgqapD5jIi1oQyuflSSFGhjI=
 github.com/databricks/sdk-go/sharing v0.17.0/go.mod h1:RFk42BSO4SQmGbuAAN3i3kHQOy3jxU/AH9TveD/0RmY=
+github.com/databricks/sdk-go/softwareartifacts v0.11.0 h1:95ddzRWSF5t6kyR00RTHiLAYGD9u4vR7/iLOCT7Lc7Y=
+github.com/databricks/sdk-go/softwareartifacts v0.11.0/go.mod h1:XngEF9yyimtQkdDTwK1c8JUOYNzhIY5tiBWksCSwKKw=
 github.com/databricks/sdk-go/statementexecution v0.15.0 h1:Qs/+K5biiOGedUl1bNkoJTrffJM+lhmgDjf2pALczPk=
 github.com/databricks/sdk-go/statementexecution v0.15.0/go.mod h1:o1w+oGQdmlHxk4YwrU5uvdvg7eGIG8HRlWs4/FYvta8=
 github.com/databricks/sdk-go/uc/artifactallowlists v0.11.0 h1:eGn6X8fXzEC5BDoF/raox9fDSN7OHJOu0o+jcGwBxiM=
