@@ -15,21 +15,13 @@ trace grep -x "Running command: python -c print('Hello, world')" ../LOG.entry-po
 trace grep -x "Hello, world" ../LOG.entry-point
 
 title "Entry point given as an absolute path"
-# Badness: an absolute --entry-point is joined onto the current directory, so its command never
-# runs. On Linux and macOS the joined path is missing and silently skipped, and the command falls
-# back to the first *.py file there ("no python file found" when there is none, as here); on
-# Windows the drive letter makes the joined path invalid ("<path> reading error"). The message
-# differs per OS, so it goes to a log. Expected: the absolute path is read as is and its command
-# runs ("Hello, world") (https://github.com/databricks/cli/issues/6910, OSS-65).
 # Run from the test root: from app/ the fallback would start app.py.
 (
     cd ..
     # The header shows $PWD, which differs on Windows; it goes to the log with the output.
-    trace musterr $CLI apps run-local --entry-point "$PWD/app/test.yml" --port "$ENTRY_POINT_PORT" &> LOG.abs-entry-point 9>&2
+    trace $CLI apps run-local --entry-point "$PWD/app/test.yml" --port "$ENTRY_POINT_PORT" &> LOG.abs-entry-point 9>&2
 )
-trace musterr grep -q "Hello, world" ../LOG.abs-entry-point
-# Fail on any other error (auth, missing python, a taken port): only the skipped entry point is the bug.
-trace grep -Eq "no python file found|reading error" ../LOG.abs-entry-point
+trace grep -x "Hello, world" ../LOG.abs-entry-point
 
 cleanup() {
     local status=$?
