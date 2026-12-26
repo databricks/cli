@@ -15,4 +15,4 @@ Workspace:
 
 Found 1 error and 1 warning
 
-Exit code: 1
+Exit code: 2
