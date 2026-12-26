@@ -71,6 +71,8 @@ github.com/databricks/sdk-go/accessmanagement v0.15.0 h1:UaUhcVknm0s6ddn+9iGSnF6
 github.com/databricks/sdk-go/accessmanagement v0.15.0/go.mod h1:3sEicXlwLcCeD8C+fJK5DkgoHVQSxTIgV9tIfPAd5x8=
 github.com/databricks/sdk-go/aifunctions v0.19.0 h1:mJavfR01ARM/2R3CGk0n4SLtXLnyCAEU7TgxifNI6yA=
 github.com/databricks/sdk-go/aifunctions v0.19.0/go.mod h1:LaMWUtBibyXxqp09+Mwvo+aPjjEUqeYJEAGbyJ0DcuA=
+github.com/databricks/sdk-go/aigateway v0.30.0 h1:Y47Qzx+/QKwDlc3u5onanTDxrOXj+rY9YBPaDU0QHFM=
+github.com/databricks/sdk-go/aigateway v0.30.0/go.mod h1:OdH41HMVmvqAhhD3/LjAKTsfE+QaWuy/lZWKx1hJIqg=
 github.com/databricks/sdk-go/auth v0.7.0 h1:xoNMq+zS8JvPVJgD51FsX9eAp5kMRiuhpj9K1L3mf8g=
 github.com/databricks/sdk-go/auth v0.7.0/go.mod h1:rTZ61IeCbD8IOzWmRGrzT22PCOsySUpJj9JtIdLVHK8=
 github.com/databricks/sdk-go/authentication v0.12.0 h1:x8HValvmSZ8T7OJGKO1D1ukeTP+PG9ILJLNlRiZd3EU=
@@ -153,6 +155,8 @@ github.com/databricks/sdk-go/uc/workspacebindings v0.12.0 h1:oASXegyOQVDMumcMHbp
 github.com/databricks/sdk-go/uc/workspacebindings v0.12.0/go.mod h1:8wvpc5JTm7l80ej7vB+xaW06y22JgoAhvvKimkCucaI=
 github.com/databricks/sdk-go/usagedashboards v0.12.0 h1:QcfM8K2qcX8YlyIohnWM4D0sw7ugsGs0PG5iC6S0+30=
 github.com/databricks/sdk-go/usagedashboards v0.12.0/go.mod h1:XFq4ua+HT6bIZQ5WQpXRuwMiN5icJ4pSsM8NQAIbep8=
+github.com/databricks/sdk-go/vectorsearch v0.19.0 h1:voYT4NV8IeXOsqFkStbWISogFJ8qMWjY78LJP6kfGp8=
+github.com/databricks/sdk-go/vectorsearch v0.19.0/go.mod h1:2CN2MscfjUJesLXBXBwke/gK4Ub4hOif6VbV/pe2yfQ=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=

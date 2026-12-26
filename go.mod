@@ -19,6 +19,7 @@ require (
 	github.com/databricks/databricks-sdk-go v0.215.0 // Apache-2.0
 	github.com/databricks/sdk-go/accessmanagement v0.15.0 // Apache-2.0
 	github.com/databricks/sdk-go/aifunctions v0.19.0 // Apache-2.0
+	github.com/databricks/sdk-go/aigateway v0.30.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.7.0 // Apache-2.0
 	github.com/databricks/sdk-go/authentication v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/cleanrooms v0.15.0 // Apache-2.0
@@ -60,6 +61,7 @@ require (
 	github.com/databricks/sdk-go/uc/volumes v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/uc/workspacebindings v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/usagedashboards v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/vectorsearch v0.19.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.4 // MIT
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // BSD-2-Clause
 	github.com/hexops/gotextdiff v1.0.3 // BSD-3-Clause
