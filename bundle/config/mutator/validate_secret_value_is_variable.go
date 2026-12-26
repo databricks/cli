@@ -67,25 +67,27 @@ Use bundle variables to pass secret values at deployment time.`, key),
 			continue
 		}
 
-		// The value is a variable reference. If it is a pure ${var.<name>} reference,
-		// check that the referenced variable does not have a default value set. A default
-		// value would be stored in plain text in the config file, defeating the purpose
-		// of using a variable reference.
+		// The value is a variable reference. If it reads a variable's value, check that
+		// the variable does not have a default value set. A default value would be stored
+		// in plain text in the config file, defeating the purpose of using a variable reference.
 		diags = append(diags, v.checkVariableDefault(b, key, valueStr, p, val)...)
 	}
 
 	return diags
 }
 
-// checkVariableDefault emits an error if valueStr is a pure ${var.<name>} reference
-// and the referenced variable has a default value set.
+// checkVariableDefault emits an error if valueStr is a pure reference to the value of
+// a variable that has a default value set.
 func (v *validateSecretValueIsVariable) checkVariableDefault(b *bundle.Bundle, secretKey, valueStr string, p dyn.Path, val dyn.Value) diag.Diagnostics {
 	refPath, ok := dynvar.PureReferenceToPath(valueStr)
-	if !ok || len(refPath) < 2 || refPath[0].Key() != "var" {
+	if !ok {
+		return nil
+	}
+	varName, ok := referencedVariableName(refPath)
+	if !ok {
 		return nil
 	}
 
-	varName := refPath[1].Key()
 	variable, exists := b.Config.Variables[varName]
 	if !exists || variable == nil || !variable.HasDefault() {
 		return nil
@@ -108,4 +110,16 @@ Remove the default value and pass the secret value at deployment time using "--v
 		Locations: locations,
 		Paths:     dyn.ToStructPaths(p),
 	}}
+}
+
+// referencedVariableName returns the variable whose value refPath reads: ${var.<name>},
+// or the same value spelled ${variables.<name>.value} or ${variables.<name>.default}.
+func referencedVariableName(refPath dyn.Path) (string, bool) {
+	switch {
+	case len(refPath) >= 2 && refPath[0].Key() == "var":
+		return refPath[1].Key(), true
+	case len(refPath) == 3 && refPath[0].Key() == "variables" && (refPath[2].Key() == "value" || refPath[2].Key() == "default"):
+		return refPath[1].Key(), true
+	}
+	return "", false
 }
