@@ -3,6 +3,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Cache bytecode across the three CLI runs; keep it under .databricks so cleanup removes it.
+unset PYTHONDONTWRITEBYTECODE
+export PYTHONPYCACHEPREFIX="$PWD/.databricks/pycache"
+
 title "Deploy without the triggers, as v1.30.0 sends TableTrigger(), ExternalTrigger() and StreamingMode()"
 uv run $UV_ARGS -q $CLI bundle deploy 2>&1 | grep '^Resources:'
 # The sets are created concurrently, in no fixed order.
