@@ -34,6 +34,15 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 14
+    groups:
+      # Same reasoning as the golang-x group above: each golang.org/x/* bump in
+      # /tools pulls the others in transitively and edits the same go.mod/go.sum
+      # lines (e.g. #9173 x/tools 0.52 -> 0.53 is a strict subset of #9174
+      # x/vuln 1.3 -> 1.10, which carries the same x/tools, x/sync, x/sys and
+      # x/telemetry bumps).
+      golang-x:
+        patterns:
+          - golang.org/x/*
   # acceptance/ holds generated template output and test fixtures, not real
   # project dependencies. Some pin a placeholder version (e.g.
   # databricks-bundles==x.y.z, produced by a test.toml Repls rule) that is not
