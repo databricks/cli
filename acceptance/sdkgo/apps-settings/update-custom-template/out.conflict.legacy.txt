@@ -1,0 +1,20 @@
+
+>>> musterr [CLI] apps-settings update-custom-template dashboard \
+        --json '{"name":"other"}'
+Error: The template name cannot be changed.
+
+>>> print_requests.py --get //apps-settings
+{
+  "method": "PUT",
+  "path": "/api/2.0/apps-settings/templates/dashboard",
+  "body": {
+    "git_provider": "",
+    "git_repo": "",
+    "manifest": {
+      "name": "",
+      "version": 0
+    },
+    "name": "other",
+    "path": ""
+  }
+}

@@ -12,7 +12,10 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/serving"
+	modelserving "github.com/databricks/sdk-go/modelserving/v1"
+	modelservingquery "github.com/databricks/sdk-go/modelservingquery/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -50,26 +53,26 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newBuildLogs())
+	cmd.AddCommand(newBuildLogs(ctx))
 	cmd.AddCommand(newCreate())
 	cmd.AddCommand(newCreateProvisionedThroughputEndpoint())
-	cmd.AddCommand(newDelete())
+	cmd.AddCommand(newDelete(ctx))
 	cmd.AddCommand(newExportMetrics())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetOpenApi())
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newHttpRequest())
-	cmd.AddCommand(newList())
-	cmd.AddCommand(newLogs())
-	cmd.AddCommand(newPatch())
+	cmd.AddCommand(newList(ctx))
+	cmd.AddCommand(newLogs(ctx))
+	cmd.AddCommand(newPatch(ctx))
 	cmd.AddCommand(newPatchTelemetryConfig())
-	cmd.AddCommand(newPut())
-	cmd.AddCommand(newPutAiGateway())
+	cmd.AddCommand(newPut(ctx))
+	cmd.AddCommand(newPutAiGateway(ctx))
 	cmd.AddCommand(newQuery())
 	cmd.AddCommand(newSetPermissions())
 	cmd.AddCommand(newUpdateConfig())
-	cmd.AddCommand(newUpdateNotifications())
+	cmd.AddCommand(newUpdateNotifications(ctx))
 	cmd.AddCommand(newUpdatePermissions())
 	cmd.AddCommand(newUpdateProvisionedThroughputEndpointConfig())
 
@@ -88,7 +91,19 @@ var buildLogsOverrides []func(
 	*serving.BuildLogsRequest,
 )
 
-func newBuildLogs() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var buildLogsModularOverrides []func(
+	*cobra.Command,
+	*modelserving.GetServedModelBuildLogsRequest,
+)
+
+func newBuildLogs(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "serving-endpoints", newBuildLogsLegacy, newBuildLogsModular)
+}
+
+func newBuildLogsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var buildLogsReq serving.BuildLogsRequest
@@ -142,6 +157,62 @@ func newBuildLogs() *cobra.Command {
 	return cmd
 }
 
+func newBuildLogsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var buildLogsReq modelserving.GetServedModelBuildLogsRequest
+
+	cmd.Use = "build-logs NAME SERVED_MODEL_NAME"
+	cmd.Short = `Get build logs for a served model.`
+	cmd.Long = `Get build logs for a served model.
+
+  Retrieves the build logs associated with the provided served model.
+
+  Arguments:
+    NAME: The name of the serving endpoint that the served model belongs to. This
+      field is required.
+    SERVED_MODEL_NAME: The name of the served model that build logs will be retrieved for. This
+      field is required.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, modelserving.NewClient)
+		if err != nil {
+			return err
+		}
+		buildLogsReq.Name = &args[0]
+		buildLogsReq.ServedModelName = &args[1]
+
+		response, err := c.GetServedModelBuildLogs(ctx, buildLogsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range buildLogsModularOverrides {
+		fn(cmd, &buildLogsReq)
+	}
+
+	return cmd
+}
+
 // start create command
 
 // Slice with functions to override default command behavior.
@@ -149,6 +220,14 @@ func newBuildLogs() *cobra.Command {
 var createOverrides []func(
 	*cobra.Command,
 	*serving.CreateServingEndpoint,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*modelserving.CreateInferenceEndpointRequest,
 )
 
 func newCreate() *cobra.Command {
@@ -262,6 +341,14 @@ var createProvisionedThroughputEndpointOverrides []func(
 	*serving.CreatePtEndpointRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createProvisionedThroughputEndpointModularOverrides []func(
+	*cobra.Command,
+	*modelserving.CreatePtEndpointRequest,
+)
+
 func newCreateProvisionedThroughputEndpoint() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -352,7 +439,19 @@ var deleteOverrides []func(
 	*serving.DeleteServingEndpointRequest,
 )
 
-func newDelete() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*modelserving.DeleteInferenceEndpointRequest,
+)
+
+func newDelete(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "serving-endpoints", newDeleteLegacy, newDeleteModular)
+}
+
+func newDeleteLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq serving.DeleteServingEndpointRequest
@@ -399,6 +498,56 @@ func newDelete() *cobra.Command {
 	return cmd
 }
 
+func newDeleteModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteReq modelserving.DeleteInferenceEndpointRequest
+
+	cmd.Use = "delete NAME"
+	cmd.Short = `Delete a serving endpoint.`
+	cmd.Long = `Delete a serving endpoint.
+
+  Arguments:
+    NAME: The name of the serving endpoint to delete.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, modelserving.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteReq.Name = &args[0]
+
+		_, err = c.DeleteInferenceEndpoint(ctx, deleteReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteReq)
+	}
+
+	return cmd
+}
+
 // start export-metrics command
 
 // Slice with functions to override default command behavior.
@@ -406,6 +555,14 @@ func newDelete() *cobra.Command {
 var exportMetricsOverrides []func(
 	*cobra.Command,
 	*serving.ExportMetricsRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var exportMetricsModularOverrides []func(
+	*cobra.Command,
+	*modelserving.GetExportEndpointMetricsRequest,
 )
 
 func newExportMetrics() *cobra.Command {
@@ -470,6 +627,14 @@ var getOverrides []func(
 	*serving.GetServingEndpointRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*modelserving.GetInferenceEndpointRequest,
+)
+
 func newGet() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -527,6 +692,14 @@ func newGet() *cobra.Command {
 var getOpenApiOverrides []func(
 	*cobra.Command,
 	*serving.GetOpenApiRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getOpenApiModularOverrides []func(
+	*cobra.Command,
+	*modelserving.GetInferenceEndpointSchemaRequest,
 )
 
 func newGetOpenApi() *cobra.Command {
@@ -713,6 +886,14 @@ var httpRequestOverrides []func(
 	*serving.ExternalFunctionRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var httpRequestModularOverrides []func(
+	*cobra.Command,
+	*modelserving.ExternalFunctionRequest,
+)
+
 func newHttpRequest() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -788,7 +969,19 @@ var listOverrides []func(
 	*cobra.Command,
 )
 
-func newList() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*modelserving.ListInferenceEndpointsRequest,
+)
+
+func newList(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "serving-endpoints", newListLegacy, newListModular)
+}
+
+func newListLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 	// Registered for all paginated methods. Validated at call time in the
 	// method-call template. Paginated list methods never have Wait or LRO
@@ -835,6 +1028,67 @@ func newList() *cobra.Command {
 	return cmd
 }
 
+func newListModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listReq modelserving.ListInferenceEndpointsRequest
+	var listLimit int
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
+
+	cmd.Use = "list"
+	cmd.Short = `Get all serving endpoints.`
+	cmd.Long = `Get all serving endpoints.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, modelserving.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listLimit)
+		}
+		if listLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listLimit)
+		}
+		// Fetch on the first pull so the pager can show its spinner during the request.
+		items := func(
+			yield func(*modelserving.InferenceEndpoint, error) bool,
+		) {
+			response, err := c.ListInferenceEndpoints(
+				sdkgo.WithPaginationUserAgent(ctx), listReq,
+			)
+			page := sdkgo.Page(response, err, func(
+				r *modelserving.ListInferenceEndpointsResponse,
+			) []modelserving.InferenceEndpoint {
+				return r.Endpoints
+			})
+			page(yield)
+		}
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listModularOverrides {
+		fn(cmd, &listReq)
+	}
+
+	return cmd
+}
+
 // start logs command
 
 // Slice with functions to override default command behavior.
@@ -844,7 +1098,19 @@ var logsOverrides []func(
 	*serving.LogsRequest,
 )
 
-func newLogs() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var logsModularOverrides []func(
+	*cobra.Command,
+	*modelserving.GetServedModelLogsRequest,
+)
+
+func newLogs(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "serving-endpoints", newLogsLegacy, newLogsModular)
+}
+
+func newLogsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var logsReq serving.LogsRequest
@@ -898,6 +1164,62 @@ func newLogs() *cobra.Command {
 	return cmd
 }
 
+func newLogsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var logsReq modelserving.GetServedModelLogsRequest
+
+	cmd.Use = "logs NAME SERVED_MODEL_NAME"
+	cmd.Short = `Get the latest logs for a served model.`
+	cmd.Long = `Get the latest logs for a served model.
+
+  Retrieves the service logs associated with the provided served model.
+
+  Arguments:
+    NAME: The name of the serving endpoint that the served model belongs to. This
+      field is required.
+    SERVED_MODEL_NAME: The name of the served model that logs will be retrieved for. This field
+      is required.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, modelserving.NewClient)
+		if err != nil {
+			return err
+		}
+		logsReq.Name = &args[0]
+		logsReq.ServedModelName = &args[1]
+
+		response, err := c.GetServedModelLogs(ctx, logsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range logsModularOverrides {
+		fn(cmd, &logsReq)
+	}
+
+	return cmd
+}
+
 // start patch command
 
 // Slice with functions to override default command behavior.
@@ -907,7 +1229,19 @@ var patchOverrides []func(
 	*serving.PatchServingEndpointTags,
 )
 
-func newPatch() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var patchModularOverrides []func(
+	*cobra.Command,
+	*modelserving.PatchInferenceEndpointTagsRequest,
+)
+
+func newPatch(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "serving-endpoints", newPatchLegacy, newPatchModular)
+}
+
+func newPatchLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var patchReq serving.PatchServingEndpointTags
@@ -977,6 +1311,75 @@ func newPatch() *cobra.Command {
 	return cmd
 }
 
+func newPatchModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var patchReq modelserving.PatchInferenceEndpointTagsRequest
+	var patchJson flags.JsonFlag
+
+	cmd.Flags().Var(&patchJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "patch NAME"
+	cmd.Short = `Update tags of a serving endpoint.`
+	cmd.Long = `Update tags of a serving endpoint.
+
+  Used to batch add and delete tags from a serving endpoint with a single API
+  call.
+
+  Arguments:
+    NAME: The name of the serving endpoint who's tags to patch. This field is
+      required.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, modelserving.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&patchJson, &patchReq, &climodMapping, "modelserving/v1.PatchInferenceEndpointTagsRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		patchReq.Name = &args[0]
+
+		response, err := c.PatchInferenceEndpointTags(ctx, patchReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range patchModularOverrides {
+		fn(cmd, &patchReq)
+	}
+
+	return cmd
+}
+
 // start patch-telemetry-config command
 
 // Slice with functions to override default command behavior.
@@ -984,6 +1387,14 @@ func newPatch() *cobra.Command {
 var patchTelemetryConfigOverrides []func(
 	*cobra.Command,
 	*serving.PatchTelemetryConfigRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var patchTelemetryConfigModularOverrides []func(
+	*cobra.Command,
+	*modelserving.PatchInferenceEndpointTelemetryConfigRequest,
 )
 
 func newPatchTelemetryConfig() *cobra.Command {
@@ -1063,7 +1474,19 @@ var putOverrides []func(
 	*serving.PutRequest,
 )
 
-func newPut() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var putModularOverrides []func(
+	*cobra.Command,
+	*modelserving.PutInferenceEndpointRateLimitsRequest,
+)
+
+func newPut(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "serving-endpoints", newPutLegacy, newPutModular)
+}
+
+func newPutLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var putReq serving.PutRequest
@@ -1133,6 +1556,76 @@ Update rate limits of a serving endpoint.
 	return cmd
 }
 
+func newPutModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var putReq modelserving.PutInferenceEndpointRateLimitsRequest
+	var putJson flags.JsonFlag
+
+	cmd.Flags().Var(&putJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "put NAME"
+	cmd.Short = `*Public Preview* Update rate limits of a serving endpoint.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Update rate limits of a serving endpoint.
+
+  Deprecated: Please use AI Gateway to manage rate limits instead.
+
+  Arguments:
+    NAME: The name of the serving endpoint whose rate limits are being updated. This
+      field is required.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, modelserving.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&putJson, &putReq, &climodMapping, "modelserving/v1.PutInferenceEndpointRateLimitsRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		putReq.Name = &args[0]
+
+		response, err := c.PutInferenceEndpointRateLimits(ctx, putReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range putModularOverrides {
+		fn(cmd, &putReq)
+	}
+
+	return cmd
+}
+
 // start put-ai-gateway command
 
 // Slice with functions to override default command behavior.
@@ -1142,7 +1635,19 @@ var putAiGatewayOverrides []func(
 	*serving.PutAiGatewayRequest,
 )
 
-func newPutAiGateway() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var putAiGatewayModularOverrides []func(
+	*cobra.Command,
+	*modelserving.PutInferenceEndpointAiGatewayRequest,
+)
+
+func newPutAiGateway(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "serving-endpoints", newPutAiGatewayLegacy, newPutAiGatewayModular)
+}
+
+func newPutAiGatewayLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var putAiGatewayReq serving.PutAiGatewayRequest
@@ -1216,6 +1721,76 @@ func newPutAiGateway() *cobra.Command {
 	return cmd
 }
 
+func newPutAiGatewayModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var putAiGatewayReq modelserving.PutInferenceEndpointAiGatewayRequest
+	var putAiGatewayJson flags.JsonFlag
+
+	cmd.Flags().Var(&putAiGatewayJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "put-ai-gateway NAME"
+	cmd.Short = `Update AI Gateway of a serving endpoint.`
+	cmd.Long = `Update AI Gateway of a serving endpoint.
+
+  Used to update the AI Gateway of a serving endpoint. NOTE: External model,
+  provisioned throughput, and pay-per-token endpoints are fully supported; agent
+  endpoints currently only support inference tables.
+
+  Arguments:
+    NAME: The name of the serving endpoint whose AI Gateway is being updated. This
+      field is required.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, modelserving.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&putAiGatewayJson, &putAiGatewayReq, &climodMapping, "modelserving/v1.PutInferenceEndpointAiGatewayRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		putAiGatewayReq.Name = &args[0]
+
+		response, err := c.PutInferenceEndpointAiGateway(ctx, putAiGatewayReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range putAiGatewayModularOverrides {
+		fn(cmd, &putAiGatewayReq)
+	}
+
+	return cmd
+}
+
 // start query command
 
 // Slice with functions to override default command behavior.
@@ -1223,6 +1798,14 @@ func newPutAiGateway() *cobra.Command {
 var queryOverrides []func(
 	*cobra.Command,
 	*serving.QueryEndpointInput,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var queryModularOverrides []func(
+	*cobra.Command,
+	*modelservingquery.QueryEndpointRequest,
 )
 
 func newQuery() *cobra.Command {
@@ -1394,6 +1977,14 @@ var updateConfigOverrides []func(
 	*serving.EndpointCoreConfigInput,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateConfigModularOverrides []func(
+	*cobra.Command,
+	*modelserving.PutInferenceEndpointConfigRequest,
+)
+
 func newUpdateConfig() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1494,7 +2085,19 @@ var updateNotificationsOverrides []func(
 	*serving.UpdateInferenceEndpointNotifications,
 )
 
-func newUpdateNotifications() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateNotificationsModularOverrides []func(
+	*cobra.Command,
+	*modelserving.UpdateInferenceEndpointNotificationsRequest,
+)
+
+func newUpdateNotifications(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "serving-endpoints", newUpdateNotificationsLegacy, newUpdateNotificationsModular)
+}
+
+func newUpdateNotificationsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var updateNotificationsReq serving.UpdateInferenceEndpointNotifications
@@ -1556,6 +2159,74 @@ func newUpdateNotifications() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range updateNotificationsOverrides {
+		fn(cmd, &updateNotificationsReq)
+	}
+
+	return cmd
+}
+
+func newUpdateNotificationsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateNotificationsReq modelserving.UpdateInferenceEndpointNotificationsRequest
+	var updateNotificationsJson flags.JsonFlag
+
+	cmd.Flags().Var(&updateNotificationsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "update-notifications NAME"
+	cmd.Short = `Update the email and webhook notification settings for an endpoint.`
+	cmd.Long = `Update the email and webhook notification settings for an endpoint.
+
+  Updates the email and webhook notification settings for an endpoint.
+
+  Arguments:
+    NAME: The name of the serving endpoint whose notifications are being updated.
+      This field is required.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, modelserving.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&updateNotificationsJson, &updateNotificationsReq, &climodMapping, "modelserving/v1.UpdateInferenceEndpointNotificationsRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		updateNotificationsReq.Name = &args[0]
+
+		response, err := c.UpdateInferenceEndpointNotifications(ctx, updateNotificationsReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateNotificationsModularOverrides {
 		fn(cmd, &updateNotificationsReq)
 	}
 
@@ -1646,6 +2317,14 @@ func newUpdatePermissions() *cobra.Command {
 var updateProvisionedThroughputEndpointConfigOverrides []func(
 	*cobra.Command,
 	*serving.UpdateProvisionedThroughputEndpointConfigRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateProvisionedThroughputEndpointConfigModularOverrides []func(
+	*cobra.Command,
+	*modelserving.PutPtEndpointConfigRequest,
 )
 
 func newUpdateProvisionedThroughputEndpointConfig() *cobra.Command {

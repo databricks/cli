@@ -1,0 +1,1 @@
+* Add `github.com/databricks/sdk-go/apps` v0.21.0, `environments` v0.13.0, `modelserving` v0.14.0 and `modelservingquery` v0.10.0 for the modular Go SDK. ([#9396](https://github.com/databricks/cli/pull/9396))

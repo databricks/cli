@@ -76,7 +76,9 @@ cmd/workspace/alerts-legacy/alerts-legacy.go linguist-generated=true
 cmd/workspace/alerts-v2/alerts-v2.go linguist-generated=true
 cmd/workspace/alerts/alerts.go linguist-generated=true
 cmd/workspace/apps-settings/apps-settings.go linguist-generated=true
+cmd/workspace/apps-settings/climod.go linguist-generated=true
 cmd/workspace/apps/apps.go linguist-generated=true
+cmd/workspace/apps/climod.go linguist-generated=true
 cmd/workspace/artifact-allowlists/artifact-allowlists.go linguist-generated=true
 cmd/workspace/artifact-allowlists/climod.go linguist-generated=true
 cmd/workspace/assume-group/assume-group.go linguist-generated=true
@@ -128,6 +130,7 @@ cmd/workspace/enable-notebook-table-clipboard/enable-notebook-table-clipboard.go
 cmd/workspace/enable-results-downloading/enable-results-downloading.go linguist-generated=true
 cmd/workspace/enhanced-security-monitoring/enhanced-security-monitoring.go linguist-generated=true
 cmd/workspace/entity-tag-assignments/entity-tag-assignments.go linguist-generated=true
+cmd/workspace/environments/climod.go linguist-generated=true
 cmd/workspace/environments/environments.go linguist-generated=true
 cmd/workspace/experiments/climod.go linguist-generated=true
 cmd/workspace/experiments/experiments.go linguist-generated=true
@@ -225,6 +228,7 @@ cmd/workspace/serverless-compute-service/serverless-compute-service.go linguist-
 cmd/workspace/service-principal-secrets-proxy/service-principal-secrets-proxy.go linguist-generated=true
 cmd/workspace/service-principals-v2/climod.go linguist-generated=true
 cmd/workspace/service-principals-v2/service-principals-v2.go linguist-generated=true
+cmd/workspace/serving-endpoints/climod.go linguist-generated=true
 cmd/workspace/serving-endpoints/serving-endpoints.go linguist-generated=true
 cmd/workspace/settings/settings.go linguist-generated=true
 cmd/workspace/shares/shares.go linguist-generated=true
