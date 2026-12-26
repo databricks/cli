@@ -3,8 +3,11 @@ $CLI lakewatch create-parser main logs access 'fields: [user]' > LOG.access
 $CLI lakewatch create-parser main events app 'fields: [name]' > LOG.app
 rm -f "$OUT_REQUESTS"
 
-trace $CLI lakewatch list-parsers main --schema-name logs --page-size 1 -o json
-trace $CLI lakewatch list-parsers main --filter 'parser_name = "app"'
+# KD-14: parser summaries omit spec.
+{
+  trace $CLI lakewatch list-parsers main --schema-name logs --page-size 1 -o json
+  trace $CLI lakewatch list-parsers main --filter 'parser_name = "app"'
+} &> out.list.$DATABRICKS_CLI_GO_SDK.txt 9>&2
 
 title "Recorded requests"
 trace print_requests.py --get //lakewatch

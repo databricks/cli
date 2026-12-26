@@ -1,0 +1,38 @@
+
+>>> musterr "[CLI] lakewatch create-rule --json {
+  "catalog_name": "main",
+  "schema_name": "security",
+  "rule_name": "flag_time",
+  "severity": "High",
+  "fidelity": "FIDELITY_HIGH",
+  "schedule": {"at_least_every": "1h"},
+  "batch": {
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
+    "sql": {"query": "SELECT * FROM main.logs.flag_time WHERE failed"}
+  },
+  "output": {"summary": "Failed flag_time", "default_context": true}
+} --suppress-until-time 3030-01-02T03:04:05,5Z" 9>&2
+Error: invalid SUPPRESS_UNTIL_TIME: 3030-01-02T03:04:05,5Z
+
+>>> musterr "[CLI] lakewatch create-rule --json {
+  "catalog_name": "main",
+  "schema_name": "security",
+  "rule_name": "json_time",
+  "severity": "High",
+  "fidelity": "FIDELITY_HIGH",
+  "schedule": {
+    "at_least_every": "1h"
+  },
+  "batch": {
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]",
+    "sql": {
+      "query": "SELECT * FROM main.logs.json_time WHERE failed"
+    }
+  },
+  "output": {
+    "summary": "Failed json_time",
+    "default_context": true
+  },
+  "suppress_until_time": "3030-01-02T03:04:05,5Z"
+}" 9>&2
+Error: parse timestamp "3030-01-02T03:04:05,5Z": timezone must be Z or a numeric offset in the form +HH:MM or -HH:MM

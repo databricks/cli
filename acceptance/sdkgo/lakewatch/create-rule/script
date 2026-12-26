@@ -5,3 +5,21 @@ trace musterr $CLI lakewatch create-rule --json "$(rule_body login)"
 
 title "Recorded requests"
 trace print_requests.py --get //lakewatch
+
+# KD-14: The classic SDK sends an empty string for the omitted fidelity.
+title "Missing fidelity"
+trace musterr $CLI lakewatch create-rule --json "$(rule_body audit | jq 'del(.fidelity)')"
+trace print_requests.py //lakewatch &> out.missing-fidelity.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-18: Only the classic SDK accepts a comma before fractional seconds.
+title "Suppression time with a decimal comma"
+until_time=3030-01-02T03:04:05,5Z
+{
+  trace_fails_on_modular $CLI lakewatch create-rule --json "$(rule_body flag_time)" \
+    --suppress-until-time "$until_time"
+  body=$(rule_body json_time | jq --arg t "$until_time" '.suppress_until_time = $t')
+  trace_fails_on_modular $CLI lakewatch create-rule --json "$body"
+  if [ -f "$OUT_REQUESTS" ]; then
+    trace print_requests.py //lakewatch
+  fi
+} &> out.suppress-until-time.$DATABRICKS_CLI_GO_SDK.txt 9>&2

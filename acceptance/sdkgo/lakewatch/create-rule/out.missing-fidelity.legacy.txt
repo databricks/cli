@@ -1,0 +1,24 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/lakewatch/rules",
+  "body": {
+    "batch": {
+      "sql": {
+        "query": "SELECT * FROM main.logs.audit WHERE failed"
+      },
+      "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+    },
+    "catalog_name": "main",
+    "fidelity": "",
+    "output": {
+      "default_context": true,
+      "summary": "Failed audit"
+    },
+    "rule_name": "audit",
+    "schedule": {
+      "at_least_every": "1h"
+    },
+    "schema_name": "security",
+    "severity": "High"
+  }
+}

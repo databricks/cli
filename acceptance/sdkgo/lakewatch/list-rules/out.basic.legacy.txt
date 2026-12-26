@@ -1,0 +1,22 @@
+[
+  {
+    "catalog_name": "main",
+    "fidelity": "",
+    "name": "rules/[UUID][0]",
+    "output": {},
+    "rule_id": "[UUID][0]",
+    "rule_name": "login",
+    "schema_name": "security",
+    "severity": ""
+  },
+  {
+    "catalog_name": "main",
+    "fidelity": "",
+    "name": "rules/[UUID][1]",
+    "output": {},
+    "rule_id": "[UUID][1]",
+    "rule_name": "export",
+    "schema_name": "security",
+    "severity": ""
+  }
+]

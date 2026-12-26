@@ -12,8 +12,10 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/service/domains"
+	domainsv1 "github.com/databricks/sdk-go/domains/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -41,10 +43,10 @@ Manage domains for organizing and discovering data assets.`
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateDomain())
-	cmd.AddCommand(newDeleteDomain())
-	cmd.AddCommand(newGetDomain())
-	cmd.AddCommand(newListDomains())
+	cmd.AddCommand(newCreateDomain(ctx))
+	cmd.AddCommand(newDeleteDomain(ctx))
+	cmd.AddCommand(newGetDomain(ctx))
+	cmd.AddCommand(newListDomains(ctx))
 	cmd.AddCommand(newUpdateDomain())
 
 	// Apply optional overrides to this command.
@@ -62,7 +64,19 @@ var createDomainOverrides []func(
 	*domains.CreateDomainRequest,
 )
 
-func newCreateDomain() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createDomainModularOverrides []func(
+	*cobra.Command,
+	*domainsv1.CreateDomainRequest,
+)
+
+func newCreateDomain(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "domains", newCreateDomainLegacy, newCreateDomainModular)
+}
+
+func newCreateDomainLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createDomainReq domains.CreateDomainRequest
@@ -149,6 +163,96 @@ Create a domain.
 	return cmd
 }
 
+func newCreateDomainModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createDomainReq domainsv1.CreateDomainRequest
+	createDomainReq.Domain = &domainsv1.Domain{}
+	var createDomainJson flags.JsonFlag
+
+	cmd.Flags().Var(&createDomainJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &createDomainReq.DomainId, "domain-id", `Client-supplied resource ID for the new domain.`)
+	flags.PtrVar(cmd.Flags(), &createDomainReq.Domain.Description, "description", `Full description (max 4096 chars).`)
+	flags.PtrVar(cmd.Flags(), &createDomainReq.Domain.Draft, "draft", `Whether to mark the domain as a draft.`)
+	flags.PtrVar(cmd.Flags(), &createDomainReq.Domain.Name, "name", `Full resource name of the domain.`)
+	flags.PtrVar(cmd.Flags(), &createDomainReq.Domain.ParentDomainId, "parent-domain-id", `Domain ID of the parent.`)
+	flags.PtrVar(cmd.Flags(), &createDomainReq.Domain.Subtitle, "subtitle", `Short description (max 280 chars).`)
+
+	cmd.Use = "create-domain TAG_KEY"
+	cmd.Short = `*Public Preview* Create a domain.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Create a domain.
+
+  Create a domain. If domain_id is omitted, the server generates one.
+
+  Arguments:
+    TAG_KEY: Governed tag key associated with this domain.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs(0)(cmd, args)
+			if err != nil {
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide 'tag_key' in your JSON input")
+			}
+			return nil
+		}
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, domainsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createDomainJson, createDomainReq.Domain, &climodMapping, "domains/v1.Domain")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if !cmd.Flags().Changed("json") {
+			createDomainReq.Domain.TagKey = &args[0]
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if createDomainReq.Domain.TagKey == nil {
+			createDomainReq.Domain.TagKey = new(string)
+		}
+
+		response, err := c.CreateDomain(ctx, createDomainReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createDomainModularOverrides {
+		fn(cmd, &createDomainReq)
+	}
+
+	return cmd
+}
+
 // start delete-domain command
 
 // Slice with functions to override default command behavior.
@@ -158,7 +262,19 @@ var deleteDomainOverrides []func(
 	*domains.DeleteDomainRequest,
 )
 
-func newDeleteDomain() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteDomainModularOverrides []func(
+	*cobra.Command,
+	*domainsv1.DeleteDomainRequest,
+)
+
+func newDeleteDomain(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "domains", newDeleteDomainLegacy, newDeleteDomainModular)
+}
+
+func newDeleteDomainLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteDomainReq domains.DeleteDomainRequest
@@ -212,6 +328,62 @@ Delete a domain.
 	return cmd
 }
 
+func newDeleteDomainModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var deleteDomainReq domainsv1.DeleteDomainRequest
+	flags.PtrVar(cmd.Flags(), &deleteDomainReq.Force, "force", `When false (default), DeleteDomain is rejected with FAILED_PRECONDITION if the domain still has Glossary pages.`)
+
+	cmd.Use = "delete-domain NAME"
+	cmd.Short = `*Public Preview* Delete a domain.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Delete a domain.
+
+  Delete a domain. By default the request fails if the domain still has Glossary
+  pages; set force to delete those pages along with the domain.
+
+  Arguments:
+    NAME: Full resource name of the domain to delete. Format: domains/{domain_id}`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, domainsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		deleteDomainReq.Name = &args[0]
+
+		err = c.DeleteDomain(ctx, deleteDomainReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range deleteDomainModularOverrides {
+		fn(cmd, &deleteDomainReq)
+	}
+
+	return cmd
+}
+
 // start get-domain command
 
 // Slice with functions to override default command behavior.
@@ -221,7 +393,19 @@ var getDomainOverrides []func(
 	*domains.GetDomainRequest,
 )
 
-func newGetDomain() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getDomainModularOverrides []func(
+	*cobra.Command,
+	*domainsv1.GetDomainRequest,
+)
+
+func newGetDomain(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "domains", newGetDomainLegacy, newGetDomainModular)
+}
+
+func newGetDomainLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getDomainReq domains.GetDomainRequest
@@ -276,6 +460,63 @@ Get a domain.
 	return cmd
 }
 
+func newGetDomainModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getDomainReq domainsv1.GetDomainRequest
+
+	cmd.Use = "get-domain NAME"
+	cmd.Short = `*Public Preview* Get a domain.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+Get a domain.
+
+  Get a domain by resource name.
+
+  Authorization: external callers must have the MANAGE DISCOVER permission.
+
+  Arguments:
+    NAME: Full resource name of the domain to retrieve. Format:
+      domains/{domain_id}`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, domainsv1.NewClient)
+		if err != nil {
+			return err
+		}
+		getDomainReq.Name = &args[0]
+
+		response, err := c.GetDomain(ctx, getDomainReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getDomainModularOverrides {
+		fn(cmd, &getDomainReq)
+	}
+
+	return cmd
+}
+
 // start list-domains command
 
 // Slice with functions to override default command behavior.
@@ -285,7 +526,19 @@ var listDomainsOverrides []func(
 	*domains.ListDomainsRequest,
 )
 
-func newListDomains() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listDomainsModularOverrides []func(
+	*cobra.Command,
+	*domainsv1.ListDomainsRequest,
+)
+
+func newListDomains(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "domains", newListDomainsLegacy, newListDomainsModular)
+}
+
+func newListDomainsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listDomainsReq domains.ListDomainsRequest
@@ -353,6 +606,71 @@ List domains.
 	return cmd
 }
 
+func newListDomainsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listDomainsReq domainsv1.ListDomainsRequest
+	var listDomainsLimit int
+	flags.PtrVar(cmd.Flags(), &listDomainsReq.PageSize, "page-size", `Maximum number of domains to return in a single page.`)
+	flags.PtrVar(cmd.Flags(), &listDomainsReq.ParentDomainId, "parent-domain-id", `Filter by parent domain.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listDomainsLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listDomainsReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-domains"
+	cmd.Short = `*Public Preview* List domains.`
+	cmd.Long = `This command is in Public Preview and may change without notice.
+
+List domains.
+
+  List domains in the account. Set parent_domain_id to return only the direct
+  subdomains of a given domain.
+
+  Authorization: external callers must have the MANAGE DISCOVER permission;
+  only domains the caller is authorized to read are returned.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Public Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, domainsv1.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listDomainsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listDomainsLimit)
+		}
+		if listDomainsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listDomainsLimit)
+		}
+		items := c.ListDomainsIter(sdkgo.WithPaginationUserAgent(ctx), listDomainsReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listDomainsModularOverrides {
+		fn(cmd, &listDomainsReq)
+	}
+
+	return cmd
+}
+
 // start update-domain command
 
 // Slice with functions to override default command behavior.
@@ -360,6 +678,14 @@ List domains.
 var updateDomainOverrides []func(
 	*cobra.Command,
 	*domains.UpdateDomainRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateDomainModularOverrides []func(
+	*cobra.Command,
+	*domainsv1.UpdateDomainRequest,
 )
 
 func newUpdateDomain() *cobra.Command {

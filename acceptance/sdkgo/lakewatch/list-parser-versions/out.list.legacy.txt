@@ -1,0 +1,16 @@
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "description": "Audit events",
+    "name": "parsers/[UUID]/versions/1",
+    "spec": "",
+    "version": 1
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "description": "Add user",
+    "name": "parsers/[UUID]/versions/2",
+    "spec": "",
+    "version": 2
+  }
+]

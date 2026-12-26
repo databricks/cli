@@ -2,7 +2,9 @@ setup_parser
 append_version
 rm -f "$OUT_REQUESTS"
 
-trace $CLI lakewatch get-parser "$PARSER"
+# KD-14: the parser summary omits spec.
+trace $CLI lakewatch get-parser "$PARSER" &> out.get.$DATABRICKS_CLI_GO_SDK.txt
+
 trace musterr $CLI lakewatch get-parser parsers/missing
 
 title "Recorded requests"
