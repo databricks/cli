@@ -53,12 +53,15 @@ var installTimeout = 60 * time.Second
 // shorten it.
 var installNoticeDelay = 2 * time.Second
 
-// gateTimeout bounds the gate lookup, one compatibility manifest fetch. Every
-// machine pays it at most once a day (or on a new version) while the gate is
-// off, and a machine that cannot reach the manifest waits this long after its
-// command finished, so it is kept short. A failed lookup waits CheckInterval
-// before trying again (see autoInstall). Tests raise it.
-var gateTimeout = time.Second
+// gateTimeout bounds the gate lookup, one compatibility manifest fetch. Right
+// after an upgrade no manifest is cached, so the lookup opens a new
+// connection to GitHub: about 1.25 s on a link with a 300 ms round trip,
+// which this must fit. Every machine pays it at most once a day (or on a new
+// version) while the gate is off, and a machine that cannot reach the
+// manifest waits this long after its command finished, so it is kept short.
+// A failed lookup waits CheckInterval before trying again (see autoInstall).
+// Tests raise it.
+var gateTimeout = 2 * time.Second
 
 // gateOn is autoinstall.GateOn; tests replace it.
 var gateOn = autoinstall.GateOn
