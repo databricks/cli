@@ -1,0 +1,186 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+const (
+	kindDefault = "default"
+	kindRewrite = "rewrite"
+	kindLet     = "let"
+	kindOutput  = "output"
+)
+
+const (
+	stageFinal     = ""
+	stageDefaulted = "defaulted"
+	stageRaw       = "raw"
+)
+
+// rule is a function with //spec: directives.
+type rule struct {
+	fn   string
+	pos  token.Position
+	kind string
+	// targets of a default or a rewrite: one rule per field.
+	targets []string
+	// output is the field of bundle.Bundle an output rule sets.
+	output string
+	params []string
+	// args holds the //spec:arg directives by parameter.
+	args map[string]string
+	// second is the type of the second result: "", "bool" or "diag.Diagnostics".
+	second string
+}
+
+func parseRules(dir string) ([]*rule, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	fset := token.NewFileSet()
+	var rules []*rule
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "rules_generated.go" {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.ParseComments)
+		if err != nil {
+			return nil, err
+		}
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Doc == nil || fn.Recv != nil {
+				continue
+			}
+			r, err := parseRule(fset, fn)
+			if err != nil {
+				return nil, err
+			}
+			if r != nil {
+				rules = append(rules, r)
+			}
+		}
+	}
+	return rules, nil
+}
+
+func parseRule(fset *token.FileSet, fn *ast.FuncDecl) (*rule, error) {
+	r := &rule{fn: fn.Name.Name, pos: fset.Position(fn.Pos()), args: map[string]string{}}
+	for _, c := range fn.Doc.List {
+		directive, ok := strings.CutPrefix(c.Text, "//spec:")
+		if !ok {
+			continue
+		}
+		kind, rest, _ := strings.Cut(directive, " ")
+		rest = strings.TrimSpace(rest)
+		switch kind {
+		case kindDefault, kindRewrite:
+			if r.kind != "" {
+				return nil, r.errorf("more than one kind directive")
+			}
+			r.kind = kind
+			targets, err := expandAlternatives(rest)
+			if err != nil {
+				return nil, r.errorf("%v", err)
+			}
+			r.targets = targets
+		case kindLet:
+			if r.kind != "" {
+				return nil, r.errorf("more than one kind directive")
+			}
+			r.kind = kind
+		case kindOutput:
+			if r.kind != "" {
+				return nil, r.errorf("more than one kind directive")
+			}
+			r.kind = kind
+			r.output = rest
+		case "arg":
+			param, p, ok := strings.Cut(rest, " ")
+			if !ok {
+				return nil, r.errorf("//spec:arg needs a parameter and a path")
+			}
+			r.args[param] = strings.TrimSpace(p)
+		default:
+			return nil, r.errorf("unknown directive //spec:%s", kind)
+		}
+	}
+	if r.kind == "" {
+		if len(r.args) > 0 {
+			return nil, r.errorf("//spec:arg without a kind directive")
+		}
+		return nil, nil
+	}
+	for _, field := range fn.Type.Params.List {
+		for _, name := range field.Names {
+			r.params = append(r.params, name.Name)
+		}
+		if len(field.Names) == 0 {
+			return nil, r.errorf("unnamed parameter")
+		}
+	}
+	for param := range r.args {
+		if !slices.Contains(r.params, param) {
+			return nil, r.errorf("//spec:arg names %q, which is not a parameter", param)
+		}
+	}
+	results := fn.Type.Results
+	if results == nil || results.NumFields() == 0 || results.NumFields() > 2 {
+		return nil, r.errorf("a rule returns a value, and optionally a bool or diag.Diagnostics")
+	}
+	if results.NumFields() == 2 {
+		r.second = types.ExprString(results.List[len(results.List)-1].Type)
+	}
+	allowed := map[string][]string{
+		kindDefault: {"", "diag.Diagnostics"},
+		kindRewrite: {"", "bool", "diag.Diagnostics"},
+		kindLet:     {"", "diag.Diagnostics"},
+		kindOutput:  {""},
+	}[r.kind]
+	if !slices.Contains(allowed, r.second) {
+		return nil, r.errorf("a %s rule cannot return %s as its second result", r.kind, r.second)
+	}
+	return r, nil
+}
+
+func (r *rule) errorf(format string, a ...any) error {
+	return fmt.Errorf("%s: %s: %s", r.pos, r.fn, fmt.Sprintf(format, a...))
+}
+
+// expandAlternatives turns "a.{b, c}.d" into ["a.b.d", "a.c.d"].
+func expandAlternatives(s string) ([]string, error) {
+	if s == "" {
+		return nil, errors.New("missing path")
+	}
+	open := strings.Index(s, "{")
+	if open < 0 {
+		if strings.ContainsAny(s, "}*[] ") {
+			return nil, fmt.Errorf("unsupported path %q", s)
+		}
+		return []string{s}, nil
+	}
+	end := strings.Index(s[open:], "}")
+	if end < 0 {
+		return nil, fmt.Errorf("unclosed { in %q", s)
+	}
+	var out []string
+	for alt := range strings.SplitSeq(s[open+1:open+end], ",") {
+		rest, err := expandAlternatives(s[:open] + strings.TrimSpace(alt) + s[open+end+1:])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rest...)
+	}
+	return out, nil
+}
