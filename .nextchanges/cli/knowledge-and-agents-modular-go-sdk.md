@@ -1,0 +1,1 @@
+* Support the modular Go SDK for create, get, list, delete and sync commands in `knowledge`, `knowledge-assistants` and `supervisor-agents` with `DATABRICKS_CLI_GO_SDK=modular` (experimental). Updates and permission commands stay on the classic SDK, which remains the default for all three groups. ([#9405](https://github.com/databricks/cli/pull/9405))
