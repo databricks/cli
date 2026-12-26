@@ -56,8 +56,7 @@ A file with one JSON object per line (`.jsonl` or `.ndjson`):
 databricks zerobus ingest main.default.events --path events.jsonl -p SERVICE_PRINCIPAL
 ```
 
-A file that holds one JSON array. The format is inferred from the `.json`
-extension:
+A file that holds one JSON array (`.json`):
 
 ```sh
 databricks zerobus ingest main.default.events --path events.json -p SERVICE_PRINCIPAL
@@ -88,9 +87,10 @@ cat events.jsonl | databricks zerobus ingest main.default.events -p SERVICE_PRIN
 
 `--path` takes one file; folders are not supported yet.
 Use `--path ./- --format json` to read a file named `-`.
-With `--path`, the format is inferred from the `.json`, `.jsonl` or `.ndjson`
-extension. Inline records and stdin use JSON. For another extension, set
-`--format json` (the only supported value):
+With `--path`, the file must have a `.json`, `.jsonl` or `.ndjson` extension.
+The extension only selects which files are accepted. The command reads a JSON
+array or JSON Lines from the content, in all files, inline records and stdin.
+For another extension, set `--format json` (the only supported value):
 
 ```sh
 databricks zerobus ingest main.default.events --path events.data --format json -p SERVICE_PRINCIPAL

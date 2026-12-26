@@ -229,8 +229,8 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 warehouse, cluster or Volume. TABLE is the full table name, catalog.schema.table.
 
 Read input from --records, --path, or stdin, as a JSON array or JSON Lines.
---path takes one file; folders are not supported yet. The extension selects the
-format; use --format json when needed. A leading UTF-8 BOM is skipped.
+--path takes one file, with a .json, .jsonl or .ndjson extension or with
+--format json; folders are not supported yet. A leading UTF-8 BOM is skipped.
 
 Use an OAuth M2M profile with client_id, client_secret and zerobus_endpoint.
 User logins are not supported yet.
@@ -759,7 +759,9 @@ func rejectFolder(path string) error {
 	return nil
 }
 
-// validateInputFormat uses the file extension to infer the format unless --format is set.
+// validateInputFormat accepts a --path file by its extension unless --format is
+// set. The extension does not choose the format: the reader tells a JSON array
+// from JSON Lines by the first non-space character.
 func validateInputFormat(path, format string, formatSet bool) error {
 	if formatSet {
 		if format != "json" {
