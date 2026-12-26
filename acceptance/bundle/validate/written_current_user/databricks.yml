@@ -7,6 +7,8 @@ resources:
       name: job of ${workspace.current_user.short_name}
 
 targets:
+  default:
+    default: true
   written_user:
     workspace:
       current_user:

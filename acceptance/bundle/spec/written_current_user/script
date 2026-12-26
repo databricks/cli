@@ -1,9 +1,0 @@
-title "a written user is taken as the current user"
-trace $CLI bundle validate -t written_user -o json | jq '{current_user: .workspace.current_user, root_path: .workspace.root_path, job_name: .resources.jobs.job.name}'
-
-title "in development mode a written user makes the CLI panic"
-# The goroutine trace after the panic payload has file paths and line numbers, so it stays in LOG.validate.
-trace musterr $CLI bundle validate -t written_user_development 2>&1 | tee LOG.validate | sed '/^goroutine /,$d'
-
-title "a written user without userName fails"
-trace musterr $CLI bundle validate -t written_short_name_only

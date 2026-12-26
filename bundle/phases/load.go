@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/bundle/bitmap"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
+	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
@@ -29,7 +30,7 @@ func LoadDefaultTarget(ctx context.Context, b *bundle.Bundle) {
 		return
 	}
 
-	bundle.ApplyContext(ctx, b, mutator.SelectDefaultTarget())
+	bundle.ApplySeqContext(ctx, b, mutator.SelectDefaultTarget(), validate.NoWrittenCurrentUser())
 	if logdiag.HasError(ctx) {
 		return
 	}
@@ -44,7 +45,7 @@ func LoadNamedTarget(ctx context.Context, b *bundle.Bundle, target string) {
 		return
 	}
 
-	bundle.ApplyContext(ctx, b, mutator.SelectTarget(target))
+	bundle.ApplySeqContext(ctx, b, mutator.SelectTarget(target), validate.NoWrittenCurrentUser())
 	if logdiag.HasError(ctx) {
 		return
 	}
