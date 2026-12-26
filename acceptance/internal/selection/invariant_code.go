@@ -22,7 +22,9 @@ const invariantImportPath = "github.com/databricks/cli/acceptance/bundle/invaria
 // suites that can run its code. It works on names, without type information:
 //   - A file uses another when it names a top-level identifier the other declares; a method
 //     goes with its receiver type, since a value of the type can't exist without the type
-//     being named somewhere. Names the file declares itself, locals included, don't count.
+//     being named somewhere, and a file that declares a type uses it, which pulls in the
+//     type's methods in other files. Other names the file declares itself, locals included,
+//     don't count.
 //   - A suite starts from the invariant.X names in its own Go files, plus what runs for every
 //     suite: the X named by Go code anywhere else under root (the TestInvariant harness, the
 //     config hooks in configs/), the names of the suite packages it imports, and the files of
@@ -115,28 +117,6 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 		}
 	}
 
-	// reach returns the files of package invariant that the names lead to, with the files in
-	// always.
-	reach := func(names []string) map[string]bool {
-		reached := map[string]bool{}
-		queue := slices.Clone(always)
-		for _, n := range names {
-			queue = append(queue, declaredIn[n]...)
-		}
-		for len(queue) > 0 {
-			file := queue[0]
-			queue = queue[1:]
-			if reached[file] {
-				continue
-			}
-			reached[file] = true
-			for _, n := range uses[file] {
-				queue = append(queue, declaredIn[n]...)
-			}
-		}
-		return reached
-	}
-
 	isSuiteDir := map[string]bool{}
 	suiteOfImport := map[string]string{}
 	for _, suite := range suites {
@@ -197,11 +177,34 @@ func invariantCodeUsers(root string, suites []string) (map[string][]string, erro
 			names = append(names, suiteNames[dir]...)
 			queue = append(queue, suiteImports[dir]...)
 		}
-		for file := range reach(names) {
+		for file := range reachedFiles(declaredIn, uses, always, names) {
 			users[file] = append(users[file], suite)
 		}
 	}
 	return users, nil
+}
+
+// reachedFiles returns the files of package invariant that names lead to, with seed: the
+// files declaring a name, then the files declaring the names those use, and so on. declaredIn
+// and uses are as in invariantCodeUsers.
+func reachedFiles(declaredIn, uses map[string][]string, seed, names []string) map[string]bool {
+	reached := map[string]bool{}
+	queue := slices.Clone(seed)
+	for _, n := range names {
+		queue = append(queue, declaredIn[n]...)
+	}
+	for len(queue) > 0 {
+		file := queue[0]
+		queue = queue[1:]
+		if reached[file] {
+			continue
+		}
+		reached[file] = true
+		for _, n := range uses[file] {
+			queue = append(queue, declaredIn[n]...)
+		}
+	}
+	return reached
 }
 
 // receiverTypeName returns the type a method is declared on, without its pointer and type

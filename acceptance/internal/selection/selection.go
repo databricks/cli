@@ -685,8 +685,8 @@ func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]i
 
 		dir := testDirForFile(path, testDirs)
 		// The invariant suites share what is beside them under bundle/invariant (data/,
-		// fixtures/, workers/ and the Go code they run), so a change there changes every
-		// suite. The configs are handled above, one variant each. The test.toml above the
+		// fixtures/, workers/, configs/*.go), so a change there changes every suite; a Go
+		// file of package invariant changes the suites that reach it (below). The configs are handled above, one variant each. The test.toml above the
 		// suites is left out: it lists the configs, and a config added to it is selected by
 		// its own change, one variant per suite, instead of every variant of every suite.
 		if dir == "" && strings.HasPrefix(path, acceptanceDirPrefix+invariantDirPrefix) && path != acceptanceDirPrefix+invariantDirPrefix+internal.ConfigFilename {

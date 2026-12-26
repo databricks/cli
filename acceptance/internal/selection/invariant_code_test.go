@@ -58,7 +58,7 @@ func TestFromDiffInvariantCodeUsers(t *testing.T) {
 		// init that runs for every suite, and its own test.
 		"bundle/invariant/shared.go":     "package invariant\n\nfunc Shared() { _ = thing{} }\n",
 		"bundle/invariant/thing.go":      "package invariant\n\ntype thing struct{}\n",
-		"bundle/invariant/method.go":     "package invariant\n\nfunc (thing) m() {}\n",
+		"bundle/invariant/method.go":     "package invariant\n\nfunc (*thing) m() {}\n",
 		"bundle/invariant/onlyb.go":      "package invariant\n\nfunc OnlyB() { configPath := 1; _ = configPath }\n",
 		"bundle/invariant/unused.go":     "package invariant\n\nfunc configPath() {}\n",
 		"bundle/invariant/harness.go":    "package invariant\n\nfunc Harness() {}\n",
