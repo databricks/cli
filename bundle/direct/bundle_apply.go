@@ -365,9 +365,12 @@ func (b *DeploymentBundle) plannedNames(plan *deployplan.Plan) *dresources.Plann
 
 // downgradeAction marks the planned changes that delayed references made up as Skip, and reports
 // whether entry now does less: a lower action, or a state-only update when nothing is left to send.
-// The made-up changes are marked, and ChangesID cleared, even when the action stays. A reference to a field of a resource being updated that only the
-// backend sets is unknown at plan time, so the planner diffs the literal "${...}" placeholder
-// against the saved value and plans a change. That change is made up when the resolved value
+// Unless a change left may move the ID, the made-up changes are marked, and ChangesID cleared, even
+// when the action stays.
+//
+// A reference to a field of a resource being updated that only the backend sets is unknown at plan
+// time, so the planner diffs the literal "${...}" placeholder against the saved value and plans a
+// change. That change is made up when the resolved value
 // equals the saved one and the remote has not drifted from it: had the planner known the
 // value, it would not have reported the field. Such changes become Skip, so adapters that
 // check entry.Changes don't act on them either.
