@@ -29,6 +29,17 @@ func placeAt(r *config.Root, p *structpath.PathNode, diags diag.Diagnostics) dia
 	return diags
 }
 
+// located gives the diagnostics of a rule that name a path and no location the locations of that
+// path.
+func located(r *config.Root, diags diag.Diagnostics) diag.Diagnostics {
+	for i := range diags {
+		if len(diags[i].Paths) > 0 && len(diags[i].Locations) == 0 {
+			diags[i].Locations = r.GetLocationsOf(diags[i].Paths[0])
+		}
+	}
+	return diags
+}
+
 // source is an argument of an effect: a value known when the effect is declared, or another
 // effect.
 type source[T any] interface {
