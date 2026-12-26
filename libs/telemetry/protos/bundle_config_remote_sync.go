@@ -79,6 +79,15 @@ type BundleConfigRemoteSyncEvent struct {
 	RefsRetargeted   int64 `json:"refs_retargeted,omitempty"`
 	RefsFromSiblings int64 `json:"refs_from_siblings,omitempty"`
 
+	// Number of fields that held a pure ${var.X} and take the new value as a
+	// literal: a string, bool or integer that matches neither that variable nor
+	// exactly one other, or any float, map or list, which are never restored.
+	// Elements of a replaced list are matched to the config's elements by index,
+	// so an element inserted remotely can shift which references are counted.
+	// Counted without --save too. Not omitempty, so a zero is sent; a run that
+	// fails before restoration also sends 0, with error_category set.
+	RefsReplacedWithLiteral int64 `json:"refs_replaced_with_literal"`
+
 	// Identity of the resource state this run read, so a selector that matched
 	// nothing can be attributed: a stale local cache, a different target's or
 	// bundle's state, and no state at all are otherwise indistinguishable.
