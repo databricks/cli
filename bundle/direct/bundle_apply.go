@@ -363,8 +363,9 @@ func (b *DeploymentBundle) plannedNames(plan *deployplan.Plan) *dresources.Plann
 	return names
 }
 
-// downgradeAction marks the planned changes that delayed references made up, lowers entry's action
-// to the one left without them, and reports whether it did. A reference to a field of a resource being updated that only the
+// downgradeAction marks the planned changes that delayed references made up as Skip, and reports
+// whether entry now does less: a lower action, or a state-only update when nothing is left to send.
+// The made-up changes are marked, and ChangesID cleared, even when the action stays. A reference to a field of a resource being updated that only the
 // backend sets is unknown at plan time, so the planner diffs the literal "${...}" placeholder
 // against the saved value and plans a change. That change is made up when the resolved value
 // equals the saved one and the remote has not drifted from it: had the planner known the
@@ -431,11 +432,7 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 	}
 	// The ID stays, so the update must not re-key it.
 	entry.ChangesID = false
-	sends := false
-	for _, ch := range remaining {
-		sends = sends || ch.CallsBackend()
-	}
-	if !sends {
+	if !remaining.HasChangeExcept() {
 		// Nothing left to send. A state-only update, not a skip: it writes the saved state again,
 		// with the current dependencies and the changes the backend already has, and that completes
 		// the deployment metadata service operation staged for the planned action.
