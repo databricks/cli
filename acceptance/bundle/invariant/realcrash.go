@@ -260,24 +260,26 @@ func runRealCrashCase(v Variant, opts RealCrashOptions, c crashCase, ref *realCr
 			t.Errorf("%s: %s", rec.Outcome, rec.Cause)
 		}
 	}()
-	got := newEnd()
-	prepareRealCrashCase(v, opts.Update, got)
-
-	run := startKillable(v, "bundle", "deploy", "--auto-approve")
-	ic := newCrashInterceptor(v, c, run)
-	faults := v.RequestFaults()
-	faults.SetInterceptor(ic)
-	if c.kind == KillRandomTime {
-		timer := time.AfterFunc(c.delay, run.kill)
-		defer timer.Stop()
-	}
-	run.start()
-	faults.SetInterceptor(nil)
-	if run.timedOut() {
-		t.Fatalf("the killed CLI did not exit in a minute:\n%s", run.output.String())
-	}
-	if run.err != nil && !run.sentKill {
-		t.Fatalf("the deploy failed before the kill point:\n%s", run.output.String())
+	var got *end
+	var run *killableProcess
+	var ic *crashInterceptor
+	delay := c.delay
+	for attempt := 1; ; attempt++ {
+		got = newEnd()
+		prepareRealCrashCase(v, opts.Update, got)
+		run, ic = crashDeploy(v, c, delay)
+		if run.timedOut() {
+			t.Fatalf("the killed CLI did not exit in a minute:\n%s", run.output.String())
+		}
+		if run.err != nil && !run.sentKill {
+			t.Fatalf("the deploy failed before the kill point:\n%s", run.output.String())
+		}
+		rec.Attempts = attempt
+		if run.killed() || c.kind != KillRandomTime || attempt == notKilledRetries+1 {
+			break
+		}
+		// The deploy was faster than the reference: kill at the same share of this run's time.
+		delay = time.Duration(c.fraction * float64(run.duration))
 	}
 	rec.Killed = run.killed()
 	if !rec.Killed {
@@ -288,11 +290,10 @@ func runRealCrashCase(v Variant, opts RealCrashOptions, c crashCase, ref *realCr
 	if len(ic.names) > 0 {
 		rec.LastWrite = ic.names[len(ic.names)-1]
 	}
-	if c.kind == KillAfterWrite {
-		// Other rules skip cuts for speed: a failure there is not a known bug.
-		if rule := v.ExcludedBy("SUBTEST=" + c.name); strings.HasPrefix(rule, "create_not_recorded_") || strings.HasPrefix(rule, "bug_") {
-			rec.Known = rule
-		}
+	rec.Event = nearestEvent(c, ref, ic)
+	// Other rules skip cuts for speed: a failure there is not a known bug.
+	if rule := v.ExcludedBy("SUBTEST=" + rec.Event); strings.HasPrefix(rule, "create_not_recorded_") || strings.HasPrefix(rule, "bug_") {
+		rec.Known = rule
 	}
 
 	files["crash.txt"] = run.output.Bytes()
@@ -381,6 +382,46 @@ func addRemoteState(v Variant, statePath, dir string, files map[string][]byte) {
 		files[filepath.Join(dir, rel)] = data
 		return err
 	}))
+}
+
+// notKilledRetries is how many times a random-time case runs again when its deploy finished before
+// the kill.
+const notKilledRetries = 2
+
+// crashDeploy runs the deploy and kills it where c says, after delay for a random time.
+func crashDeploy(v Variant, c crashCase, delay time.Duration) (*killableProcess, *crashInterceptor) {
+	run := startKillable(v, "bundle", "deploy", "--auto-approve")
+	ic := newCrashInterceptor(v, c, run)
+	faults := v.RequestFaults()
+	faults.SetInterceptor(ic)
+	if c.kind == KillRandomTime {
+		timer := time.AfterFunc(delay, run.kill)
+		defer timer.Stop()
+	}
+	run.start()
+	faults.SetInterceptor(nil)
+	return run, ic
+}
+
+// nearestEvent names the crashed suites' cut that a kill is closest to, by the write before it: the
+// killed write for after-write, the reference's write before the killed one for before-write, and
+// the last write the backend applied for a random time. "deploy/start" when there is none.
+func nearestEvent(c crashCase, ref *realCrashRef, ic *crashInterceptor) string {
+	event := ""
+	switch c.kind {
+	case KillAfterWrite:
+		event = c.name
+	case KillBeforeWrite:
+		if c.write > 1 {
+			event = ref.writes[c.write-2]
+		}
+	default:
+		event = ic.lastApplied()
+	}
+	if event == "" {
+		return "deploy/start"
+	}
+	return event
 }
 
 // planChanges returns the actions of the plan other than skip, as "<key>: <action>", sorted.
@@ -514,10 +555,24 @@ type crashInterceptor struct {
 	nodeSteps map[string]map[string]bool
 	// target is the request of an after-write breakpoint, armed once it reached the server.
 	target *testserver.RecordedRequest
+	// pending are the names of the writes whose handler hasn't run yet, by writeKey; applied is the
+	// name of the last write whose handler ran.
+	pending map[string]string
+	applied string
+}
+
+func writeKey(r testserver.RecordedRequest) string {
+	return r.Method + " " + r.Path + " " + string(r.Body)
+}
+
+func (ic *crashInterceptor) lastApplied() string {
+	ic.mu.Lock()
+	defer ic.mu.Unlock()
+	return ic.applied
 }
 
 func newCrashInterceptor(v Variant, c crashCase, run *killableProcess) *crashInterceptor {
-	return &crashInterceptor{c: c, run: run, normalize: pathNormalizer(v.UniqueName()), nodeSteps: map[string]map[string]bool{}}
+	return &crashInterceptor{c: c, run: run, normalize: pathNormalizer(v.UniqueName()), nodeSteps: map[string]map[string]bool{}, pending: map[string]string{}}
 }
 
 func (ic *crashInterceptor) FaultKind(r testserver.RecordedRequest) string {
@@ -531,6 +586,7 @@ func (ic *crashInterceptor) FaultKind(r testserver.RecordedRequest) string {
 	}
 	name := node + "/" + uniqueStepName(ic.nodeSteps[node], writeName(r.Path, ic.normalize), r.Method)
 	ic.names = append(ic.names, name)
+	ic.pending[writeKey(r)] = name
 	// By name, not number: concurrent file uploads reach the server in another order every run.
 	hit := ic.c.kind != KillRandomTime && name == ic.c.name
 	if hit && ic.c.kind == KillAfterWrite {
@@ -551,6 +607,10 @@ func (ic *crashInterceptor) Responded(r testserver.RecordedRequest) {
 	hit := target != nil && target.Method == r.Method && target.Path == r.Path && bytes.Equal(target.Body, r.Body)
 	if hit {
 		ic.target = nil
+	}
+	if name, ok := ic.pending[writeKey(r)]; ok {
+		delete(ic.pending, writeKey(r))
+		ic.applied = name
 	}
 	ic.mu.Unlock()
 	if hit {
@@ -575,8 +635,12 @@ type RealCrashRecord struct {
 	Recoveries int    `json:"recoveries"`
 	Outcome    string `json:"outcome"`
 	Cause      string `json:"cause,omitempty"`
-	// Known is the EnvMatrixExclude rule of the crashed suite that excludes the same cut. Only an
-	// after-write kill maps to a cut by name; for the other kinds it is always empty.
+	// Attempts is how many deploys the case killed or tried to: a random-time case runs again when
+	// its deploy finished before the kill (notKilledRetries).
+	Attempts int `json:"attempts,omitempty"`
+	// Event is the crashed suites' cut the kill is nearest to (nearestEvent), and Known the rule of
+	// the crashed suite that excludes that cut as a known bug.
+	Event string `json:"event,omitempty"`
 	Known string `json:"known,omitempty"`
 	// Dir is the record's directory, relative to the log's, for a case that is not ok.
 	Dir string `json:"dir,omitempty"`
