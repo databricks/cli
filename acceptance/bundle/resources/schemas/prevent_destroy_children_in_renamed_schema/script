@@ -1,0 +1,24 @@
+title "Deploy a schema with a feature, a feature spec and an MCP service in it that must not be destroyed"
+trace $CLI bundle deploy
+trace $CLI schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+# A resource missing under the schema's new name may have been renamed by what its ID names (a
+# quality monitor's table, renamed inside the schema), so it still goes with the schema's delete.
+title "Out of band, delete the MCP service: it stands in for one that is no longer at the name the schema's rename gave it"
+trace $CLI ai-gateway delete-mcp-service "mcp-services/main.test-schema-renamed.myservice"
+print_requests.py //unity-catalog &> LOG.oob_requests
+
+title "Destroy finds the schema at its new name and would delete it with everything in it, so prevent_destroy of each resource in it stops destroy"
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+trace $CLI schemas get "main.test-schema-renamed" | schema_fields
+
+grep -v PROTECTED databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+
+title "Without it, destroy deletes the schema, and the resources in it go with it. Each is read after the schema's delete: the read of the feature fails, so it is only removed from the state"
+# The first read is the plan's.
+fault.py "GET /api/2.0/feature-engineering/features/main.test-schema-renamed.myfeature" 400 1 1 INVALID_PARAMETER_VALUE
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+trace musterr $CLI schemas get "main.test-schema-renamed"

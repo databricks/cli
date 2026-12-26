@@ -1,0 +1,12 @@
+bundle:
+  name: test-bundle
+
+resources:
+  schemas:
+    schema1:
+      catalog_name: main
+      name: test-schema
+  model_services:
+    ms1:
+      parent: schemas/main.test-schema
+      model_service_id: myservice

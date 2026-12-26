@@ -1,6 +1,7 @@
 package direct
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -72,7 +73,19 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 	initialDeleteIDs := make(map[string]string)
 	for resourceKey, entry := range plan.Plan {
 		if entry.Action == deployplan.Delete && !entry.IsStateOnly() {
-			initialDeleteIDs[resourceKey] = b.StateDB.GetResourceID(resourceKey)
+			// entry.ID is where the plan found a resource renamed out of band, and where its delete goes.
+			initialDeleteIDs[resourceKey] = cmp.Or(entry.ID, b.StateDB.GetResourceID(resourceKey))
+		}
+	}
+	// A WithParent resource is checked after its parent's delete at the ID it has under the parent's
+	// new one (see findInMovedParents).
+	withParentIDs := make(map[string]string)
+	for resourceKey, entry := range plan.Plan {
+		if parent := plan.Plan[entry.WithParent]; entry.WithParent != "" && parent != nil && parent.ID != "" {
+			moved := []*movedParent{{key: entry.WithParent, recordedID: b.StateDB.GetResourceID(entry.WithParent), id: parent.ID}}
+			if _, id := underMovedParent(moved, b.StateDB.GetResourceID(resourceKey)); id != "" {
+				withParentIDs[resourceKey] = id
+			}
 		}
 	}
 
@@ -149,10 +162,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 		if action == deployplan.Delete {
 			start := time.Now()
-			if entry.IsStateOnly() {
-				// The resource is already deleted remotely (Gone) or has no delete
-				// operation (StateOnly); either way only remove it from the state,
-				// without calling the delete API.
+			if entry.SendsNoDelete() {
+				// The resource is already deleted remotely (Gone), has no delete
+				// operation (StateOnly), or goes with its parent's delete (WithParent);
+				// in each case only remove it from the state, without calling the
+				// delete API.
 				err = b.StateDB.DeleteState(ctx, resourceKey, false)
 			} else {
 				err = d.Destroy(ctx, &b.StateDB, entry)
@@ -259,24 +273,17 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		return true
 	})
 
-	// Deletes run child-first, so a managed child's parent can only finish deleting after its node.
+	// Deletes run child-first (except a WithParent entry, handled below), so a managed child's parent
+	// can only finish deleting after its node.
 	for _, action := range plan.GetActions() {
 		entry := plan.Plan[action.ResourceKey]
 		if _, applied := b.DeployDurations.Load(action.ResourceKey); !applied || !entry.Unbound || !entry.UnboundByParent {
 			continue
 		}
 		id := initialDeleteIDs[action.ResourceKey]
-		adapter, err := b.getAdapterForKey(action.ResourceKey)
-		if err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: cannot get adapter for delete verification: %w", action.ResourceKey, err))
-			continue
-		}
-		readCtx := nodeContext(dresources.WithResourceKey(ctx, strings.TrimPrefix(action.ResourceKey, "resources.")), action.ResourceKey)
-		_, err = retry.With(readCtx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-			return adapter.DoRead(ctx, id)
-		})
+		gone, err := b.readGone(ctx, action.ResourceKey, id)
 		switch {
-		case apierr.IsMissing(err):
+		case gone:
 			entry.Unbound = false
 			entry.UnboundByParent = false
 			entry.Deleted = true
@@ -289,6 +296,72 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			cmdio.LogString(ctx, deployplan.AppliedLine(action.ResourceKey, action.ActionType))
 		}
 	}
+
+	// A resource that goes with its parent's delete (WithParent) sends no delete of its own: it runs
+	// after its parent, and is deleted once its parent's delete is, or only removed from the state
+	// with it.
+	for _, action := range plan.GetActions() {
+		entry := plan.Plan[action.ResourceKey]
+		if entry.WithParent == "" {
+			continue
+		}
+		if _, applied := b.DeployDurations.Load(action.ResourceKey); !applied {
+			continue
+		}
+		parent := plan.Plan[entry.WithParent]
+		switch {
+		case parent == nil:
+		case parent.Deleted:
+			// The parent's delete removes what is in it, unless the resource is of a kind it does
+			// not take along: confirm it is gone, as for a resource managed by its parent above.
+			if !b.confirmGoneWithParent(ctx, action.ResourceKey, withParentIDs[action.ResourceKey]) {
+				entry.Unbound = true
+				continue
+			}
+			entry.Deleted = true
+			if reportApplied {
+				cmdio.LogString(ctx, deployplan.AppliedLine(action.ResourceKey, action.ActionType))
+			}
+		case parent.Unbound:
+			entry.Unbound = true
+			logdiag.LogDiag(ctx, diag.Warningf("%s, as %s was; remote deletion not confirmed", deployplan.RemovedFromStateLine(action.ResourceKey), strings.TrimPrefix(entry.WithParent, "resources."))[0])
+		}
+	}
+}
+
+// confirmGoneWithParent reports whether the resource at id, which went with its parent's delete, is
+// gone. It warns when it is still there or the read fails: its state entry is already removed.
+func (b *DeploymentBundle) confirmGoneWithParent(ctx context.Context, resourceKey, id string) bool {
+	if id == "" {
+		return true
+	}
+	gone, err := b.readGone(ctx, resourceKey, id)
+	switch {
+	case gone:
+		return true
+	case err != nil:
+		logdiag.LogDiag(ctx, diag.Warningf("%s (id=%s), as its parent was deleted; could not confirm remote deletion: %s", deployplan.RemovedFromStateLine(resourceKey), id, err)[0])
+	default:
+		logdiag.LogDiag(ctx, diag.Warningf("%s (id=%s), as its parent was deleted, but it still exists", deployplan.RemovedFromStateLine(resourceKey), id)[0])
+	}
+	return false
+}
+
+// readGone reads the resource at id after its delete: gone if missing; not gone with a nil error if it
+// is still there; not gone with the error if it could not be read.
+func (b *DeploymentBundle) readGone(ctx context.Context, resourceKey, id string) (bool, error) {
+	adapter, err := b.getAdapterForKey(resourceKey)
+	if err != nil {
+		return false, fmt.Errorf("internal error: cannot get adapter for delete verification: %w", err)
+	}
+	readCtx := nodeContext(dresources.WithResourceKey(ctx, strings.TrimPrefix(resourceKey, "resources.")), resourceKey)
+	_, err = retry.With(readCtx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+		return adapter.DoRead(ctx, id)
+	})
+	if apierr.IsMissing(err) {
+		return true, nil
+	}
+	return false, err
 }
 
 // hasReferringDependents reports whether a node refers to key, rather than only ordering after it through

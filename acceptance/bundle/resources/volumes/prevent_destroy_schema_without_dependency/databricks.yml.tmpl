@@ -1,0 +1,15 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  #ADD_VOLUME#volumes:
+  #ADD_VOLUME#  volume1:
+  #ADD_VOLUME#    catalog_name: main
+  #ADD_VOLUME#    schema_name: test-schema-$UNIQUE_NAME
+  #ADD_VOLUME#    name: myvolume
+  #ADD_VOLUME#    lifecycle:
+  #ADD_VOLUME#      prevent_destroy: true
+  schemas:
+    schema1:
+      catalog_name: main
+      name: Test-Schema-$UNIQUE_NAME

@@ -9,9 +9,9 @@ type Action struct {
 	// Full resource key, e.g. "resources.jobs.foo" or "resources.jobs.foo.permissions"
 	ResourceKey string
 	ActionType  ActionType
-	// Gone mirrors PlanEntry.Gone: the delete is a state-only cleanup because the
-	// resource is no longer at its recorded ID (confirmed by a read, another object at
-	// that ID, or an empty-ID state entry).
+	// Gone mirrors PlanEntry.Gone: applying the delete sends no delete call and only removes the
+	// state entry, as planning did not find the resource remotely (or found another object at its
+	// ID, or the state entry has an empty ID).
 	Gone bool
 	// OtherObject mirrors PlanEntry.OtherObject: another object holds the recorded ID.
 	OtherObject bool
@@ -20,9 +20,15 @@ type Action struct {
 	StateOnly bool
 	// ChangesID mirrors PlanEntry.ChangesID: the update may give the resource a new ID.
 	ChangesID bool
+	// FoundAt is, for a Delete, the ID the plan found the resource at after a rename out of band,
+	// where the delete goes (PlanEntry.ID); empty for its recorded ID.
+	FoundAt string
 }
 
 func (a Action) String() string {
+	if a.FoundAt != "" {
+		return fmt.Sprintf("  %s %s (found at %s)", a.ActionType, a.ResourceKey, a.FoundAt)
+	}
 	return fmt.Sprintf("  %s %s", a.ActionType, a.ResourceKey)
 }
 

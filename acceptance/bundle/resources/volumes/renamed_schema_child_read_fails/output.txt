@@ -1,0 +1,107 @@
+
+=== Deploy a schema with a volume in it, and rename both out of band
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created schemas.schema1
+Created volumes.volume1
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] schemas update "main.test-schema" --new-name "test-schema-renamed" | schema_fields
+{
+  "full_name": "main.test-schema-renamed",
+  "schema_id": "[UUID][0]"
+}
+
+>>> [CLI] volumes update "main.test-schema-renamed.myvolume" --new-name myvolume2 | volume_fields
+{
+  "full_name": "main.test-schema-renamed.myvolume2",
+  "volume_id": "[UUID][1]"
+}
+
+=== Reading the volume under the schema's new name fails, so destroy fails without deleting anything
+
+>>> musterr [CLI] bundle destroy --auto-approve
+Error: resources.volumes.volume1: reading id="main.test-schema-renamed.myvolume" under its renamed parent: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.1/unity-catalog/volumes/main.test-schema-renamed.myvolume?
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+
+>>> print_requests.py //unity-catalog
+
+=== Listing the volumes in the renamed schema fails, so destroy fails without deleting anything
+
+>>> musterr [CLI] bundle destroy --auto-approve
+Error: resources.volumes.volume1: searching "main.test-schema-renamed" for volume_id "[UUID][1]": Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.1/unity-catalog/volumes?catalog_name=main&schema_name=test-schema-renamed
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+
+>>> print_requests.py //unity-catalog
+
+=== Rereading the volume the search found fails, so destroy fails without deleting anything
+
+>>> musterr [CLI] bundle destroy --auto-approve
+Error: resources.volumes.volume1: reading id="main.test-schema-renamed.myvolume2", where volume_id "[UUID][1]" was found: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.1/unity-catalog/volumes/main.test-schema-renamed.myvolume2?
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+
+>>> print_requests.py //unity-catalog
+
+>>> summary_ids
+{
+  "schemas": {
+    "schema1": "main.test-schema"
+  },
+  "volumes": {
+    "volume1": "main.test-schema.myvolume"
+  }
+}
+
+=== Then destroy finds the volume at its new name and deletes it with the schema
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.schema1 (found at main.test-schema-renamed)
+  delete resources.volumes.volume1 (found at main.test-schema-renamed.myvolume2)
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.schema1 (found at main.test-schema-renamed)
+
+This action will result in the deletion of the following volumes.
+For managed volumes, the files stored in the volume are also deleted from your
+cloud tenant within 30 days. For external volumes, the metadata about the volume
+is removed from the catalog, but the underlying files are not deleted:
+  delete resources.volumes.volume1 (found at main.test-schema-renamed.myvolume2)
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 2 deleted
+
+>>> print_requests.py //unity-catalog
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/volumes/main.test-schema-renamed.myvolume2"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/schemas/main.test-schema-renamed",
+  "q": {
+    "force": "true"
+  }
+}
+
+>>> musterr [CLI] volumes read "main.test-schema-renamed.myvolume2"
+Error: Volume 'main.test-schema-renamed.myvolume2' does not exist.

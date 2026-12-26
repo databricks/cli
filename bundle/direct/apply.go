@@ -1,6 +1,7 @@
 package direct
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,8 @@ func (d *DeploymentUnit) withResourceKey(ctx context.Context) context.Context {
 	return dresources.WithResourceKey(ctx, strings.TrimPrefix(d.ResourceKey, "resources."))
 }
 
+// Destroy deletes the resource at its recorded ID, or at entry.ID when the plan found it there (see
+// findByInternalID and findInMovedParents).
 func (d *DeploymentUnit) Destroy(ctx context.Context, db *dstate.DeploymentState, entry *deployplan.PlanEntry) error {
 	ctx = log.WithPrefix(ctx, "destroying "+d.ResourceKey)
 	ctx = d.withResourceKey(ctx)
@@ -33,7 +36,48 @@ func (d *DeploymentUnit) Destroy(ctx context.Context, db *dstate.DeploymentState
 		return nil
 	}
 
-	return d.Delete(ctx, db, id, entry)
+	if entry.ID != "" && !strings.EqualFold(entry.ID, id) {
+		if err := d.checkMovedDeleteTarget(ctx, db, entry.ID); err != nil {
+			// Recorded at its recorded ID: the check did not confirm the resource at entry.ID (nothing or
+			// another object there, or a failed read), so the history must not move it there.
+			db.RecordFailure(d.ResourceKey, id, nil, err)
+			return err
+		}
+	}
+	return d.Delete(ctx, db, cmp.Or(entry.ID, id), entry)
+}
+
+// checkMovedDeleteTarget fails a delete at movedID, where the plan found the resource after a rename
+// out of band, unless the resource is still there: a saved plan can be applied after the resource
+// moved again, and another object may have taken that name. With nothing there, the delete would
+// drop the state entry of a resource that may still exist under a third name, so a new plan has to
+// look for it.
+func (d *DeploymentUnit) checkMovedDeleteTarget(ctx context.Context, db *dstate.DeploymentState, movedID string) error {
+	savedState, err := d.loadPersistedState(db)
+	if err != nil {
+		return err
+	}
+	savedInternalID, err := d.Adapter.InternalID(savedState)
+	if err != nil || savedInternalID == "" {
+		return err
+	}
+	remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+		return d.Adapter.DoRead(ctx, movedID)
+	})
+	if apierr.IsMissing(err) {
+		return fmt.Errorf("id=%q, where the plan found this resource, holds nothing now; plan again", movedID)
+	}
+	if err != nil {
+		return fmt.Errorf("checking id=%q before deleting it: %w", movedID, err)
+	}
+	ok, err := hasInternalIDOf(d.Adapter, remote, savedInternalID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("id=%q, where the plan found this resource, now holds another object; plan again", movedID)
+	}
+	return nil
 }
 
 func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState, newState any, actionType deployplan.ActionType, planEntry *deployplan.PlanEntry) error {
@@ -492,7 +536,9 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 			waitAfterDelete = true
 		} else {
 			err = fmt.Errorf("deleting id=%s: %w", oldID, err)
-			db.RecordFailure(d.ResourceKey, oldID, nil, err)
+			// Recorded at its recorded ID, also when the plan found it at another one (oldID): the
+			// history must not move it, or the next plan would no longer find what is in it.
+			db.RecordFailure(d.ResourceKey, db.GetResourceID(d.ResourceKey), nil, err)
 			return err
 		}
 	}

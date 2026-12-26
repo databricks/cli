@@ -68,6 +68,13 @@ type DeploymentBundle struct {
 	// fields references, recorded before resolveReferences drops them (see addParentMoves).
 	refTypes sync.Map
 
+	// otherObjects maps the key of a resource to be deleted to the message that another object holds
+	// its recorded ID, told once the plan is complete (see warnOtherObjects).
+	otherObjects sync.Map
+	// recordedReadErrors maps the key of a resource to be deleted to the error a read at its recorded
+	// ID failed with (other than a missing resource or a permission error), for findInMovedParents.
+	recordedReadErrors sync.Map
+
 	// DeployDurations maps a resource key to the time.Duration its operation took.
 	// Only completed operations are recorded; state-only deletes are excluded.
 	// Apply runs nodes in parallel, hence the sync.Map.

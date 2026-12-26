@@ -176,10 +176,34 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 	}
 }
 
-// moveSchemaChildren mirrors UC, where the tables, volumes, functions, connections, registered models and secrets of a renamed schema move with it.
+// moveSchemaChildren mirrors UC, where the tables, volumes, functions, connections, registered models, secrets, features, feature specs and MCP services of a renamed schema move with it.
 func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchemaName string) {
-	s.moveConnections(catalogName+"."+oldSchemaName+".", catalogName+"."+newSchemaName+".")
-	s.moveGrantsUnder(catalogName+"."+oldSchemaName+".", catalogName+"."+newSchemaName+".")
+	oldPrefix, newPrefix := catalogName+"."+oldSchemaName+".", catalogName+"."+newSchemaName+"."
+	s.moveConnections(oldPrefix, newPrefix)
+	s.moveGrantsUnder(oldPrefix, newPrefix)
+	for key, feature := range s.Features {
+		if hasFoldPrefix(key, oldPrefix) {
+			delete(s.Features, key)
+			feature.SchemaName = newSchemaName
+			feature.FullName = strings.ToLower(newPrefix + key[len(oldPrefix):])
+			s.Features[feature.FullName] = feature
+		}
+	}
+	for key, spec := range s.FeatureSpecs {
+		if hasFoldPrefix(key, oldPrefix) {
+			delete(s.FeatureSpecs, key)
+			spec.Name = strings.ToLower(newPrefix + key[len(oldPrefix):])
+			s.FeatureSpecs[spec.Name] = spec
+		}
+	}
+	for key, service := range s.McpServices {
+		if hasFoldPrefix(key, oldPrefix) {
+			delete(s.McpServices, key)
+			newKey := newPrefix + key[len(oldPrefix):]
+			service.Name = "mcp-services/" + newKey
+			s.McpServices[newKey] = service
+		}
+	}
 	for key, volume := range s.Volumes {
 		if !inUCSchema(volume.CatalogName, volume.SchemaName, catalogName, oldSchemaName) {
 			continue
@@ -227,7 +251,7 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 	}
 }
 
-// SchemasDelete mirrors UC, where deleting a schema with force deletes the tables, volumes, functions, connections, registered models and secrets in it too.
+// SchemasDelete mirrors UC, where deleting a schema with force deletes the tables, volumes, functions, connections, registered models, secrets, features, feature specs and MCP services in it too.
 func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 	defer s.LockUnlock()()
 
@@ -268,6 +292,26 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 				delete(s.UCSecrets, key)
 			}
 		}
+		for key := range s.Features {
+			if hasFoldPrefix(key, fullName+".") {
+				delete(s.Features, key)
+			}
+		}
+		for key := range s.FeatureSpecs {
+			if hasFoldPrefix(key, fullName+".") {
+				delete(s.FeatureSpecs, key)
+			}
+		}
+		for key := range s.McpServices {
+			if hasFoldPrefix(key, fullName+".") {
+				delete(s.McpServices, key)
+			}
+		}
 	}
 	return Response{}
+}
+
+// hasFoldPrefix reports whether name starts with prefix, ignoring case, as UC full names do.
+func hasFoldPrefix(name, prefix string) bool {
+	return len(name) >= len(prefix) && strings.EqualFold(name[:len(prefix)], prefix)
 }

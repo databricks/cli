@@ -1,0 +1,34 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+SCHEMA="main.test-schema-${UNIQUE_NAME}"
+
+cleanup() {
+    $CLI schemas delete "$SCHEMA" --force > LOG.cleanup 2>&1 || true
+
+    # Consume the cleanup's requests so none are left recorded.
+    print_requests.py //unity-catalog &> LOG.cleanup_requests
+}
+trap cleanup EXIT
+
+title "Deploy a schema"
+trace $CLI bundle deploy
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Out of band, delete the schema and create another one under its name"
+trace $CLI schemas delete "$SCHEMA"
+add_repl "$($CLI schemas create "test-schema-${UNIQUE_NAME}" main | jq -r .schema_id)" FOREIGN_SCHEMA_ID
+print_requests.py //unity-catalog &> LOG.oob_requests
+
+title "Destroy finds another schema at the recorded name and the bundle's nowhere; prevent_destroy still blocks it, as the bundle's may exist under a name the search cannot see"
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+
+grep -v PROTECTED databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+
+title "Without it, destroy warns, sends no delete, and drops the schema from the state"
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+trace summary_ids
+
+title "The other schema is left alone"
+trace $CLI schemas get "$SCHEMA" | schema_fields

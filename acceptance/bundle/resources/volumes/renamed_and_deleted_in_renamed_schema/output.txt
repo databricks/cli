@@ -1,0 +1,63 @@
+
+=== Deploy a schema with two volumes in it
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created schemas.schema1
+Created volumes.deleted
+Created volumes.renamed
+Files: 2 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Out of band, rename one volume and the schema, and delete the other volume
+
+>>> [CLI] volumes update "main.test-schema-[UNIQUE_NAME].renamed" --new-name renamed2 | volume_fields
+{
+  "full_name": "main.test-schema-[UNIQUE_NAME].renamed2",
+  "volume_id": "[UUID][0]"
+}
+
+>>> [CLI] schemas update "main.test-schema-[UNIQUE_NAME]" --new-name "test-schema-moved-[UNIQUE_NAME]" | schema_fields
+{
+  "full_name": "main.test-schema-moved-[UNIQUE_NAME]",
+  "schema_id": "[UUID][1]"
+}
+
+>>> [CLI] volumes delete "main.test-schema-moved-[UNIQUE_NAME].deleted"
+
+=== Destroy finds the renamed volume by its volume_id and deletes it there; the deleted one is gone, so its prevent_destroy does not block
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.schema1 (found at main.test-schema-moved-[UNIQUE_NAME])
+  delete resources.volumes.renamed (found at main.test-schema-moved-[UNIQUE_NAME].renamed2)
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.schema1 (found at main.test-schema-moved-[UNIQUE_NAME])
+
+This action will result in the deletion of the following volumes.
+For managed volumes, the files stored in the volume are also deleted from your
+cloud tenant within 30 days. For external volumes, the metadata about the volume
+is removed from the catalog, but the underlying files are not deleted:
+  delete resources.volumes.renamed (found at main.test-schema-moved-[UNIQUE_NAME].renamed2)
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 2 deleted
+
+>>> print_requests.py //unity-catalog
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/volumes/main.test-schema-moved-[UNIQUE_NAME].renamed2"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/schemas/main.test-schema-moved-[UNIQUE_NAME]",
+  "q": {
+    "force": "true"
+  }
+}
+
+>>> musterr [CLI] schemas get "main.test-schema-moved-[UNIQUE_NAME]"
+Error: Schema 'main.test-schema-moved-[UNIQUE_NAME]' does not exist.

@@ -1,0 +1,44 @@
+bundle:
+  name: test-bundle
+
+resources:
+  schemas:
+    schema1:
+      catalog_name: main
+      name: test-schema
+  features:
+    feature1:
+      full_name: main.test-schema.myfeature
+      source:
+        delta_table_source:
+          full_name: main.test-schema.mysource
+      function:
+        aggregation_function:
+          count_function:
+            input: amount
+          time_window:
+            sliding:
+              window_duration: 604800s
+              slide_duration: 86400s
+      entities:
+        - name: account_id
+      timeseries_column:
+        name: event_ts
+      lifecycle: # PROTECTED
+        prevent_destroy: true # PROTECTED
+  feature_specs:
+    spec1:
+      name: main.test-schema.myspec
+      features:
+        - feature_lookup:
+            table: main.test-schema.user_features
+            lookup_keys: [user_id]
+            feature_names: [age]
+      lifecycle: # PROTECTED
+        prevent_destroy: true # PROTECTED
+  mcp_services:
+    mcp1:
+      parent: schemas/main.test-schema
+      mcp_service_id: myservice
+      lifecycle: # PROTECTED
+        prevent_destroy: true # PROTECTED

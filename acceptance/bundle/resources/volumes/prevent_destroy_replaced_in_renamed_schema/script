@@ -1,0 +1,36 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+OLD_SCHEMA="main.test-schema-${UNIQUE_NAME}"
+NEW_SCHEMA="main.test-schema-renamed-${UNIQUE_NAME}"
+
+cleanup() {
+    $CLI schemas delete "$NEW_SCHEMA" --force > LOG.cleanup 2>&1 || true
+    $CLI schemas delete "$OLD_SCHEMA" --force >> LOG.cleanup 2>&1 || true
+
+    # Consume the cleanup's requests so none are left recorded.
+    print_requests.py //unity-catalog &> LOG.cleanup_requests
+}
+trap cleanup EXIT
+
+title "Deploy a schema with a volume in it that must not be destroyed"
+trace $CLI bundle deploy
+print_requests.py //unity-catalog &> LOG.deploy_requests
+add_repl "$($CLI volumes read "$OLD_SCHEMA.myvolume" | jq -r .volume_id)" VOLUME_ID
+
+title "Out of band, rename the schema, then delete the volume and create another one under its name"
+trace $CLI schemas update "$OLD_SCHEMA" --new-name "test-schema-renamed-${UNIQUE_NAME}" | schema_fields
+trace $CLI volumes delete "$NEW_SCHEMA.myvolume"
+add_repl "$($CLI volumes create main "test-schema-renamed-${UNIQUE_NAME}" myvolume MANAGED | jq -r .volume_id)" OTHER_VOLUME_ID
+print_requests.py //unity-catalog &> LOG.oob_requests
+
+title "The schema's delete would take the other volume, which may be the bundle's created again, so prevent_destroy blocks destroy"
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+trace $CLI volumes read "$NEW_SCHEMA.myvolume" | volume_fields
+
+grep -v PROTECTED databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+
+title "Without it, destroy warns, sends no delete for the volume, and deletes the schema with what is in it"
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //unity-catalog
+trace musterr $CLI schemas get "$NEW_SCHEMA"

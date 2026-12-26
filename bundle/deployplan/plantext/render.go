@@ -232,7 +232,12 @@ func headerLine(resourceKey string, entry *deployplan.PlanEntry) line {
 	if isRekey(entry) {
 		return line{{verb + " " + key, styleFaint}, {" ", styleNone}, {"(state only)", styleDim}}
 	}
-	return line{{verb, verbStyle(entry.Action)}, {" ", styleNone}, {key, styleBold}}
+	header := line{{verb, verbStyle(entry.Action)}, {" ", styleNone}, {key, styleBold}}
+	if entry.Action == deployplan.Delete && entry.ID != "" {
+		// Found at another ID after a rename out of band, where the delete goes.
+		header = append(header, span{" ", styleNone}, span{"(found at " + entry.ID + ")", styleDim})
+	}
+	return header
 }
 
 // verbStyle shows every action in bold, and colors the ones that add or
