@@ -1,0 +1,6 @@
+resources:
+  jobs:
+    pair_a:
+      name: pair-a
+    pair_b:
+      name: pair-b

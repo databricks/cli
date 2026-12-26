@@ -1,2 +1,4 @@
-# An include file with an upper-case .YML extension is loaded like a .yml one.
-trace $CLI bundle validate -o json | jq '.resources.jobs | keys'
+# Include files with an upper-case extension load like lower-case ones, and a .job.yml file
+# spelled in another case gets the same single-job recommendation.
+trace $CLI bundle validate
+trace $CLI bundle validate -o json 2> LOG.json | gron.py | grep '\.name = '

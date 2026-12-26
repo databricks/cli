@@ -1,6 +1,27 @@
 
->>> [CLI] bundle validate -o json | jq '.resources.jobs | keys'
-[
-  "root_job",
-  "upper_job"
-]
+>>> [CLI] bundle validate
+Recommendation: define a single job in a file with the .job.yml extension.
+  at resources.jobs.pair_a
+     resources.jobs.pair_b
+  in pair.Job.YML:4:7
+     pair.Job.YML:6:7
+
+The following resources are defined or configured in this file:
+  - pair_a (job)
+  - pair_b (job)
+
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 recommendation
+
+>>> [CLI] bundle validate -o json 2> LOG.json | gron.py | grep '\.name = '
+json.bundle.name = "test-bundle";
+json.resources.jobs.pair_a.name = "pair-a";
+json.resources.jobs.pair_b.name = "pair-b";
+json.resources.jobs.root_job.name = "root-job";
+json.resources.jobs.upper_job.name = "upper-job";
