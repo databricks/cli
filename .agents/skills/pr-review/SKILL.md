@@ -410,6 +410,16 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      inputs in the test script over committing opaque files.
    - Does the test reuse the repo's existing test helpers and scripts, and
      keep helpers that a planned follow-up will need again?
+   - Trace where each expected value comes from. Flag a value read from a
+     file, state, plan or variable that the code under test wrote in the
+     same run: the assertion then compares the code with itself, and
+     passes for any failure that leaves the same output.
+   - For such an assertion, break the code in a scratch copy and count how
+     often it fires. When it never fires, ask for an expectation fixed in
+     the test: a literal, a golden or an independent source.
+   - A golden line printed from a variable beside a call records what the
+     script printed, not what the call did. Assert what the call returns
+     or leaves behind.
    - One long script that walks many failure modes is hard to review:
      suggest splitting it by category, unless its sections share setup that
      is expensive to repeat in a cloud run (a deploy, a break-glass call).
