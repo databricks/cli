@@ -95,11 +95,17 @@ type invariantRunner struct {
 	rootCfg          internal.TestConfig
 	inMemServer      *testserver.Server
 
+	// coverage collects the field ops of the variants' plans, nil without -invariantcoverage.
+	coverage *invariant.Coverage
+
 	// cliPath is the CLI binary to run, "" to run the CLI in-process (see invariantCLIPath).
 	cliPath string
 	// wheelPath is the databricks-bundles wheel the pydabs configs and the bitmap check use,
 	// "" for the package in python/ (-wheelpath).
 	wheelPath string
+
+	// lookupSuite returns the suite of a name, invariant.Lookup unless a test runs suites of its own.
+	lookupSuite func(name string) invariant.Suite
 
 	// Lazy resources so filtered runs (e.g. -run TestInvariant/no_drift) avoid unused setup.
 	getLoopbackServer func() *testserver.Server
@@ -139,6 +145,7 @@ func newInvariantRunner(
 		inMemServer: inMemServer,
 		configCache: map[string]string{},
 		pyCache:     map[string]*pydabsCacheSlot{},
+		lookupSuite: invariant.Lookup,
 	}
 
 	r.getLoopbackServer = sync.OnceValue(func() *testserver.Server {
@@ -547,7 +554,7 @@ func (r *invariantRunner) runVariantOnce(
 		vr.installPydabsStub()
 	}
 
-	run := invariant.Lookup(suiteName)
+	run := r.lookupSuite(suiteName)
 	if run == nil {
 		t.Fatalf("unknown invariant suite %q", suiteName)
 	}
@@ -653,6 +660,31 @@ func (s *syncBuffer) String() string {
 // runCLI executes a CLI command in-process, or the -clipath binary in the bundle dir,
 // returning stdout, stderr, and error.
 func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, error) {
+	// In fault mode an extra plan could take the fault meant for the command.
+	if vr.runner.coverage == nil || vr.inHook || vr.faultRun != nil {
+		return vr.runCLIOnce(stdin, args...)
+	}
+	// Plan each deploy that doesn't apply a saved plan, whose plan was recorded when it was written.
+	// Not over a WAL: the plan recovers it, so the deploy under test would not see the crash.
+	if len(args) >= 2 && args[0] == "bundle" && args[1] == "deploy" && !slices.Contains(args, "--plan") && !vr.walExists() {
+		_, _, _ = vr.runCLI(nil, "bundle", "plan", "-o", "json")
+	}
+	stdout, stderr, err := vr.runCLIOnce(stdin, args...)
+	if err == nil && slices.Equal(args, []string{"bundle", "plan", "-o", "json"}) {
+		source := vr.suiteName + ":" + strings.TrimSuffix(vr.inputConfig, ".yml.tmpl")
+		assert.NoError(vr.t, vr.runner.coverage.AddPlan(source, stdout))
+	}
+	return stdout, stderr, err
+}
+
+// walExists reports whether the bundle's deployment state has a WAL, in the WAL store on the
+// variant's context or in its state file for a CLI binary.
+func (vr *variantRun) walExists() bool {
+	// The CLI keys the in-memory WAL by a slash path (StateFilenameDirect).
+	return dstate.WALExists(vr.ctx, filepath.ToSlash(filepath.Join(vr.tmpDir, ".databricks", "bundle", "default", "resources.json")))
+}
+
+func (vr *variantRun) runCLIOnce(stdin io.Reader, args ...string) (string, string, error) {
 	ctx := vr.ctx
 	if vr.inHook && vr.faultRun != nil {
 		// In fault mode a config hook's commands run in-process, also with -clipath, with requests
@@ -679,14 +711,22 @@ func (vr *variantRun) runCLI(stdin io.Reader, args ...string) (string, string, e
 // same environment from vr.ctx, which SetEnv keeps in step with vr.variantEnv.
 func (vr *variantRun) execCLI(stdin io.Reader, args ...string) (string, string, error) {
 	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(vr.ctx, vr.runner.cliPath, args...)
-	cmd.Dir = vr.tmpDir
-	cmd.Env = mapToEnvSlice(vr.variantEnv)
+	cmd := vr.CLICommand(args...)
 	cmd.Stdin = stdin
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	return stdout.String(), stderr.String(), err
+}
+
+func (vr *variantRun) CLICommand(args ...string) *exec.Cmd {
+	if vr.runner.cliPath == "" {
+		return nil
+	}
+	cmd := exec.CommandContext(vr.ctx, vr.runner.cliPath, args...)
+	cmd.Dir = vr.tmpDir
+	cmd.Env = mapToEnvSlice(vr.variantEnv)
+	return cmd
 }
 
 // checkOutput fails the test if a command panicked or reported an internal error. In fault mode
@@ -836,11 +876,12 @@ func (vr *variantRun) RequestFaults() *testserver.RequestFaults {
 		return nil
 	}
 	token := vr.token
-	faults := vr.server.RequestFaults(token)
+	server := vr.server
+	faults := server.RequestFaults(token)
 	if !vr.faultTokens[token] {
 		vr.faultTokens[token] = true
 		// The server outlives the variant and the faults keep every request key.
-		vr.t.Cleanup(func() { vr.server.RemoveRequestFaults(token) })
+		vr.t.Cleanup(func() { server.RemoveRequestFaults(token) })
 	}
 	return faults
 }
@@ -858,4 +899,90 @@ func (vr *variantRun) UseNewWorkspace() {
 	require.NotNil(vr.t, vr.server, "a new workspace needs the fake server")
 	vr.token = testserver.UserNameTokenPrefix + strings.ReplaceAll(uuid.New().String(), "-", "")
 	vr.SetEnv("DATABRICKS_TOKEN", vr.token)
+}
+
+func (vr *variantRun) InProcess() bool {
+	return vr.server != nil && vr.runner.cliPath == ""
+}
+
+func (vr *variantRun) RecordNewWorkspace() *testserver.FakeWorkspace {
+	vr.t.Helper()
+	server := vr.newPrivateServer()
+	token := testserver.UserNameTokenPrefix + strings.ReplaceAll(uuid.New().String(), "-", "")
+	// Replaying nothing creates the workspace, recorded, on the empty server.
+	ws, err := server.Replay(vr.ctx, testserver.Recording{Token: token, Seed: time.Now().UnixNano()}, 0)
+	require.NoError(vr.t, err)
+	vr.useServer(server, token)
+	return ws
+}
+
+func (vr *variantRun) UseReplayedWorkspace(rec testserver.Recording, k int) {
+	vr.t.Helper()
+	server := vr.newPrivateServer()
+	_, err := server.Replay(vr.ctx, rec, k)
+	require.NoError(vr.t, err)
+	vr.useServer(server, rec.Token)
+}
+
+func (vr *variantRun) SetWALStore(store dstate.WALStore) {
+	require.Empty(vr.t, vr.runner.cliPath, "the WAL store is only used by the in-process CLI")
+	vr.ctx = dstate.WithWALStore(vr.ctx, store)
+}
+
+// newPrivateServer returns an in-memory fake server set up like the shared one, so a replay on it
+// answers as the recording server did.
+func (vr *variantRun) newPrivateServer() *testserver.Server {
+	vr.t.Helper()
+	require.NotNil(vr.t, vr.server, "a private server needs the fake server")
+	require.Empty(vr.t, vr.runner.cliPath, "a private in-memory server is only reachable by the in-process CLI")
+	return internal.NewDefaultInMemoryServer(vr.t, vr.runner.rootCfg.Server, LogRequests)
+}
+
+func (vr *variantRun) useServer(server *testserver.Server, token string) {
+	vr.server = server
+	vr.ctx = httptransport.WithTransport(vr.ctx, server.RoundTripper())
+	vr.token = token
+	vr.SetEnv("DATABRICKS_TOKEN", token)
+}
+
+// TestRunCLIPlansBeforeDeploy checks that runCLI plans before a deploy that applies no saved plan,
+// but not over a WAL, which that plan would recover before the deploy under test.
+func TestRunCLIPlansBeforeDeploy(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake CLI is a shell script")
+	}
+	for _, tc := range []struct {
+		name      string
+		wal       bool
+		wantCalls string
+	}{
+		{name: "no WAL", wantCalls: "bundle plan -o json\nbundle deploy --auto-approve\n"},
+		{name: "WAL", wal: true, wantCalls: "bundle deploy --auto-approve\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			// A CLI binary that records its arguments in tmpDir and prints an empty plan.
+			cli := filepath.Join(t.TempDir(), "databricks")
+			script := "#!/bin/sh\necho \"$*\" >> calls.txt\necho '{\"plan\":{}}'\n"
+			require.NoError(t, os.WriteFile(cli, []byte(script), 0o755))
+
+			store := dstate.NewMemoryWALStore()
+			if tc.wal {
+				require.NoError(t, store.WriteFile(filepath.ToSlash(filepath.Join(tmpDir, ".databricks", "bundle", "default", "resources.json.wal")), []byte("x")))
+			}
+			vr := &variantRun{
+				t:           t,
+				runner:      &invariantRunner{cliPath: cli, coverage: invariant.NewCoverage()},
+				ctx:         dstate.WithWALStore(t.Context(), store),
+				tmpDir:      tmpDir,
+				inputConfig: "test.yml.tmpl",
+				suiteName:   "test",
+			}
+			_, _, err := vr.runCLI(nil, "bundle", "deploy", "--auto-approve")
+			require.NoError(t, err)
+			calls, err := os.ReadFile(filepath.Join(tmpDir, "calls.txt"))
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantCalls, string(calls))
+		})
+	}
 }

@@ -115,6 +115,9 @@ type Request struct {
 	// InjectedFault is the kind of fault this request gets, from the fault set with
 	// RequestFaults.Set or from the RequestInterceptor set instead, or "".
 	InjectedFault string
+
+	// bodyErr is why the body couldn't be read in full, such as a client killed mid-upload.
+	bodyErr error
 }
 
 type Response struct {
@@ -143,6 +146,7 @@ func NewRequest(t testing.TB, r *http.Request, fakeWorkspace *FakeWorkspace) Req
 		Workspace: fakeWorkspace,
 		Context:   r.Context(),
 		Token:     getToken(r),
+		bodyErr:   err,
 	}
 }
 
@@ -730,6 +734,12 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 	fakeWorkspace := s.getWorkspaceForToken(token)
 
 	request := NewRequest(s.t, r, fakeWorkspace)
+	if request.bodyErr != nil {
+		// A backend never sees a request whose body was cut off, so it can't store the part that
+		// arrived, as a file import handler would.
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
 	request.Vars = vars
 	// A presigned URL carries no bearer token; its path names the token instead.
 	request.Token = token

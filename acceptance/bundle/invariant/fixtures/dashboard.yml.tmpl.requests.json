@@ -48,7 +48,7 @@
     "method": "POST",
     "path": "/api/2.0/lakeview/dashboards/77d9d6ed0e90f2172a017254e91c8740/published",
     "body": {
-      "embed_credentials": false,
+      "embed_credentials": true,
       "warehouse_id": "8ec9edc1-db0c-40df-af8d-7580020fe61e"
     }
   },

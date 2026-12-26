@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"math"
 	"reflect"
 	"testing"
 
@@ -394,4 +395,26 @@ func TestLoadFromBytesKeepsDuplicateKeyWarningOnError(t *testing.T) {
 			assert.Contains(t, ids, diag.YAMLDuplicateKey)
 		})
 	}
+}
+
+func TestNonFiniteFloatErrors(t *testing.T) {
+	v := dyn.V(map[string]dyn.Value{
+		"ok":     dyn.V(1.5),
+		"inf":    dyn.V(math.Inf(1)),
+		"string": dyn.V("+Inf"),
+		"seq":    dyn.V([]dyn.Value{dyn.V(0.0), dyn.V(math.Inf(-1))}),
+		"map":    dyn.V(map[string]dyn.Value{"nan": dyn.V(math.NaN())}),
+	})
+
+	var got []string
+	for _, d := range NonFiniteFloatErrors(v) {
+		assert.Equal(t, diag.Error, d.Severity)
+		require.Len(t, d.Paths, 1)
+		got = append(got, d.Paths[0].String()+": "+d.Summary)
+	}
+	assert.ElementsMatch(t, []string{
+		"inf: +Inf is not supported: numbers must be finite",
+		"seq[1]: -Inf is not supported: numbers must be finite",
+		"map.nan: NaN is not supported: numbers must be finite",
+	}, got)
 }

@@ -1,0 +1,266 @@
+# Recording, replay and the in-memory WAL need the fake server and the in-process CLI.
+Cloud = false
+# A fault would fail the reference deploy.
+FaultInjection = false
+# Deployment history (DMS) is out of scope for crash tests for now.
+EnvMatrix.DMS = [""]
+
+# SUBTEST is <node>/<event>, the event before the crash. Each rule names the configs it fails in, so
+# it skips no cut that passes.
+
+# Bug: the process died after the backend applied a create and before its WAL line. The next deploy
+# doesn't know the resource and creates it again: a duplicate, or "already exists".
+EnvMatrixExclude.create_not_recorded_alerts = [
+  "INPUT_CONFIG=alert.yml.tmpl",
+  "SUBTEST=alerts.*/write-alerts",
+]
+EnvMatrixExclude.create_not_recorded_apps = [
+  "INPUT_CONFIG=app.yml.tmpl",
+  "INPUT_CONFIG=app_lifecycle_ref.yml.tmpl",
+  "INPUT_CONFIG=app_thumbnail.yml.tmpl",
+  "SUBTEST=apps.*/write-apps",
+]
+EnvMatrixExclude.create_not_recorded_catalogs = [
+  "INPUT_CONFIG=catalog.yml.tmpl",
+  "INPUT_CONFIG=catalog_optional_fields.yml.tmpl",
+  "INPUT_CONFIG=uc_trailing_slash.yml.tmpl",
+  "SUBTEST=catalogs.*/write-unity-catalog-catalogs",
+]
+EnvMatrixExclude.create_not_recorded_cluster_policies = [
+  "INPUT_CONFIG=cluster_policy.yml.tmpl",
+  "SUBTEST=cluster_policies.*/write-policies-clusters-create",
+]
+EnvMatrixExclude.create_not_recorded_clusters = [
+  "INPUT_CONFIG=cluster.yml.tmpl",
+  "INPUT_CONFIG=cluster_apply_policy_default_values.yml.tmpl",
+  "INPUT_CONFIG=cluster_libraries.yml.tmpl",
+  "SUBTEST=clusters.*/write-clusters-create",
+]
+EnvMatrixExclude.create_not_recorded_dashboards = [
+  "INPUT_CONFIG=dashboard.yml.tmpl",
+  "SUBTEST=dashboards.*/write-lakeview-dashboards",
+]
+EnvMatrixExclude.create_not_recorded_data_quality_monitors = [
+  "INPUT_CONFIG=data_quality_monitor.yml.tmpl",
+  "SUBTEST=data_quality_monitors.*/write-data-quality-monitors",
+]
+EnvMatrixExclude.create_not_recorded_database_catalogs = [
+  "INPUT_CONFIG=database_catalog.yml.tmpl",
+  "INPUT_CONFIG=synced_database_table.yml.tmpl",
+  "SUBTEST=database_catalogs.*/write-database-catalogs",
+]
+EnvMatrixExclude.create_not_recorded_database_instances = [
+  "INPUT_CONFIG=database_catalog.yml.tmpl",
+  "INPUT_CONFIG=database_instance.yml.tmpl",
+  "INPUT_CONFIG=synced_database_table.yml.tmpl",
+  "SUBTEST=database_instances.*/write-database-instances",
+]
+EnvMatrixExclude.create_not_recorded_experiments = [
+  "INPUT_CONFIG=experiment.yml.tmpl",
+  "SUBTEST=experiments.*/write-mlflow-experiments-create",
+]
+EnvMatrixExclude.create_not_recorded_external_locations = [
+  "INPUT_CONFIG=external_location.yml.tmpl",
+  "SUBTEST=external_locations.*/write-unity-catalog-external-locations",
+]
+EnvMatrixExclude.create_not_recorded_feature_specs = [
+  "INPUT_CONFIG=feature_spec.yml.tmpl",
+  "SUBTEST=feature_specs.*/write-feature-engineering-feature-specs",
+]
+EnvMatrixExclude.create_not_recorded_features = [
+  "INPUT_CONFIG=feature.yml.tmpl",
+  "INPUT_CONFIG=materialization_set.yml.tmpl",
+  "SUBTEST=features.*/write-feature-engineering-features",
+]
+EnvMatrixExclude.create_not_recorded_genie_agents = [
+  "INPUT_CONFIG=genie_agent.yml.tmpl",
+  "SUBTEST=genie_agents.*/write-genie-agents-post",
+]
+EnvMatrixExclude.create_not_recorded_genie_spaces = [
+  "INPUT_CONFIG=genie_space.yml.tmpl",
+  "SUBTEST=genie_spaces.*/write-genie-spaces",
+]
+EnvMatrixExclude.create_not_recorded_instance_pools = [
+  "INPUT_CONFIG=instance_pool.yml.tmpl",
+  "SUBTEST=instance_pools.*/write-instance-pools-create",
+]
+# job_runs: the next deploy starts a second run.
+EnvMatrixExclude.create_not_recorded_job_runs = [
+  "INPUT_CONFIG=job_run.yml.tmpl",
+  "SUBTEST=job_runs.*/write-jobs-run-now",
+]
+EnvMatrixExclude.create_not_recorded_jobs = [
+  "INPUT_CONFIG=job.yml.tmpl",
+  "INPUT_CONFIG=job_apply_policy_default_values_for_each_task.yml.tmpl",
+  "INPUT_CONFIG=job_apply_policy_default_values_job_cluster.yml.tmpl",
+  "INPUT_CONFIG=job_apply_policy_default_values_task_cluster.yml.tmpl",
+  "INPUT_CONFIG=job_cross_resource_ref.yml.tmpl",
+  "INPUT_CONFIG=job_escaped_refs.yml.tmpl",
+  "INPUT_CONFIG=job_extra_permission.yml.tmpl",
+  "INPUT_CONFIG=job_permission_ref.yml.tmpl",
+  "INPUT_CONFIG=job_pydabs_10_tasks.yml.tmpl",
+  "INPUT_CONFIG=job_run.yml.tmpl",
+  "INPUT_CONFIG=job_run_job_ref.yml.tmpl",
+  "INPUT_CONFIG=job_table_update_trigger.yml.tmpl",
+  "INPUT_CONFIG=job_with_depends_on.yml.tmpl",
+  "INPUT_CONFIG=job_with_task.yml.tmpl",
+  "INPUT_CONFIG=volume_path_job_ref.yml.tmpl",
+  "INPUT_CONFIG=zero_ops_agent.yml.tmpl",
+  "SUBTEST=jobs.*/write-jobs-create",
+]
+EnvMatrixExclude.create_not_recorded_materialization_sets = [
+  "INPUT_CONFIG=materialization_set.yml.tmpl",
+  "SUBTEST=materialization_sets.*/write-feature-engineering-materialization-sets",
+]
+EnvMatrixExclude.create_not_recorded_mcp_services = [
+  "INPUT_CONFIG=mcp_service.yml.tmpl",
+  "SUBTEST=mcp_services.*/write-unity-catalog-mcp-services",
+]
+EnvMatrixExclude.create_not_recorded_model_provider_services = [
+  "INPUT_CONFIG=model_provider_service.yml.tmpl",
+  "SUBTEST=model_provider_services.*/write-unity-catalog-model-provider-services",
+]
+EnvMatrixExclude.create_not_recorded_model_services = [
+  "INPUT_CONFIG=model_service.yml.tmpl",
+  "SUBTEST=model_services.*/write-unity-catalog-model-services",
+]
+EnvMatrixExclude.create_not_recorded_model_serving_endpoints = [
+  "INPUT_CONFIG=model_serving_endpoint.yml.tmpl",
+  "INPUT_CONFIG=model_serving_endpoint_tags.yml.tmpl",
+  "INPUT_CONFIG=model_serving_endpoint_telemetry.yml.tmpl",
+  "SUBTEST=model_serving_endpoints.*/write-serving-endpoints",
+]
+EnvMatrixExclude.create_not_recorded_models = [
+  "INPUT_CONFIG=model.yml.tmpl",
+  "INPUT_CONFIG=model_with_permissions.yml.tmpl",
+  "SUBTEST=models.*/write-mlflow-registered-models-create",
+]
+EnvMatrixExclude.create_not_recorded_pipelines = [
+  "INPUT_CONFIG=pipeline.yml.tmpl",
+  "INPUT_CONFIG=pipeline_allow_duplicate_names.yml.tmpl",
+  "INPUT_CONFIG=pipeline_apply_policy_default_values.yml.tmpl",
+  "INPUT_CONFIG=pipeline_config_dots.yml.tmpl",
+  "INPUT_CONFIG=pipeline_normalize_case.yml.tmpl",
+  "SUBTEST=pipelines.*/write-pipelines",
+]
+EnvMatrixExclude.create_not_recorded_postgres_branches = [
+  "INPUT_CONFIG=postgres_branch.yml.tmpl",
+  "INPUT_CONFIG=postgres_database.yml.tmpl",
+  "INPUT_CONFIG=postgres_endpoint.yml.tmpl",
+  "INPUT_CONFIG=postgres_role.yml.tmpl",
+  "SUBTEST=postgres_branches.*/write-postgres-projects-branches",
+]
+EnvMatrixExclude.create_not_recorded_postgres_catalogs = [
+  "INPUT_CONFIG=postgres_catalog.yml.tmpl",
+  "SUBTEST=postgres_catalogs.*/write-postgres-catalogs",
+]
+EnvMatrixExclude.create_not_recorded_postgres_data_apis = [
+  "INPUT_CONFIG=postgres_data_api.yml.tmpl",
+  "SUBTEST=postgres_data_apis.*/write-postgres-projects-branches-production-databases-data-api",
+]
+EnvMatrixExclude.create_not_recorded_postgres_databases = [
+  "INPUT_CONFIG=postgres_data_api.yml.tmpl",
+  "INPUT_CONFIG=postgres_database.yml.tmpl",
+  "SUBTEST=postgres_databases.*/write-postgres-projects-branches-databases",
+  "SUBTEST=postgres_databases.*/write-postgres-projects-branches-production-databases",
+]
+EnvMatrixExclude.create_not_recorded_postgres_endpoints = [
+  "INPUT_CONFIG=postgres_endpoint.yml.tmpl",
+  "SUBTEST=postgres_endpoints.*/write-postgres-projects-branches-endpoints",
+]
+EnvMatrixExclude.create_not_recorded_postgres_projects = [
+  "INPUT_CONFIG=postgres_branch.yml.tmpl",
+  "INPUT_CONFIG=postgres_catalog.yml.tmpl",
+  "INPUT_CONFIG=postgres_data_api.yml.tmpl",
+  "INPUT_CONFIG=postgres_database.yml.tmpl",
+  "INPUT_CONFIG=postgres_endpoint.yml.tmpl",
+  "INPUT_CONFIG=postgres_project.yml.tmpl",
+  "INPUT_CONFIG=postgres_role.yml.tmpl",
+  "INPUT_CONFIG=postgres_snapshot_schedule.yml.tmpl",
+  "SUBTEST=postgres_projects.*/write-postgres-projects",
+]
+EnvMatrixExclude.create_not_recorded_postgres_roles = [
+  "INPUT_CONFIG=postgres_data_api.yml.tmpl",
+  "INPUT_CONFIG=postgres_database.yml.tmpl",
+  "INPUT_CONFIG=postgres_role.yml.tmpl",
+  "SUBTEST=postgres_roles.*/write-postgres-projects-branches-production-roles",
+  "SUBTEST=postgres_roles.*/write-postgres-projects-branches-roles",
+]
+EnvMatrixExclude.create_not_recorded_postgres_synced_tables = [
+  "INPUT_CONFIG=postgres_synced_table.yml.tmpl",
+  "SUBTEST=postgres_synced_tables.*/write-postgres-synced_tables",
+]
+EnvMatrixExclude.create_not_recorded_registered_models = [
+  "INPUT_CONFIG=registered_model.yml.tmpl",
+  "SUBTEST=registered_models.*/write-unity-catalog-models",
+]
+EnvMatrixExclude.create_not_recorded_schemas = [
+  "INPUT_CONFIG=data_quality_monitor.yml.tmpl",
+  "INPUT_CONFIG=pipeline_config_dots.yml.tmpl",
+  "INPUT_CONFIG=schema.yml.tmpl",
+  "INPUT_CONFIG=schema_empty_grants.yml.tmpl",
+  "INPUT_CONFIG=schema_grant_ref.yml.tmpl",
+  "INPUT_CONFIG=schema_tf_compat.yml.tmpl",
+  "INPUT_CONFIG=schema_uppercase_name.yml.tmpl",
+  "INPUT_CONFIG=uc_trailing_slash.yml.tmpl",
+  "INPUT_CONFIG=volume_uppercase_name.yml.tmpl",
+  "SUBTEST=schemas.*/write-unity-catalog-schemas",
+]
+EnvMatrixExclude.create_not_recorded_secret_scopes = [
+  "INPUT_CONFIG=secret_scope.yml.tmpl",
+  "INPUT_CONFIG=secret_scope_default_backend_type.yml.tmpl",
+  "SUBTEST=secret_scopes.*/write-secrets-scopes-create",
+]
+EnvMatrixExclude.create_not_recorded_secrets = [
+  "INPUT_CONFIG=secret.yml.tmpl",
+  "SUBTEST=secrets.*/write-unity-catalog-secrets",
+]
+EnvMatrixExclude.create_not_recorded_sql_warehouses = [
+  "INPUT_CONFIG=sql_warehouse.yml.tmpl",
+  "SUBTEST=sql_warehouses.*/write-sql-warehouses",
+]
+EnvMatrixExclude.create_not_recorded_vector_search_endpoints = [
+  "INPUT_CONFIG=vector_search_endpoint.yml.tmpl",
+  "INPUT_CONFIG=vector_search_index.yml.tmpl",
+  "SUBTEST=vector_search_endpoints.*/write-vector-search-endpoints",
+]
+EnvMatrixExclude.create_not_recorded_vector_search_indexes = [
+  "INPUT_CONFIG=vector_search_index.yml.tmpl",
+  "SUBTEST=vector_search_indexes.*/write-vector-search-indexes",
+]
+EnvMatrixExclude.create_not_recorded_volumes = [
+  "INPUT_CONFIG=uc_trailing_slash.yml.tmpl",
+  "INPUT_CONFIG=volume.yml.tmpl",
+  "INPUT_CONFIG=volume_external.yml.tmpl",
+  "INPUT_CONFIG=volume_path_job_ref.yml.tmpl",
+  "INPUT_CONFIG=volume_uppercase_name.yml.tmpl",
+  "SUBTEST=volumes.*/write-unity-catalog-volumes",
+]
+EnvMatrixExclude.create_not_recorded_zero_ops_agents = [
+  "INPUT_CONFIG=zero_ops_agent.yml.tmpl",
+  "INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl",
+  "SUBTEST=zero_ops_agents.*/write-zero-ops-agents",
+]
+
+# Bug: the WAL recorded the create, then a request that finishes it (an update, a publish, a
+# subscription) applied before the process died. The remote already matches the config, so the
+# plan skips the resource and the state never gets the fields that request set.
+EnvMatrixExclude.follow_up_lost_catalogs = [
+  "INPUT_CONFIG=catalog_optional_fields.yml.tmpl",
+  "SUBTEST=catalogs.*/write-unity-catalog-catalogs-patch",
+]
+EnvMatrixExclude.follow_up_lost_dashboards = [
+  "INPUT_CONFIG=dashboard.yml.tmpl",
+  "SUBTEST=dashboards.*/write-lakeview-dashboards-published",
+]
+EnvMatrixExclude.follow_up_lost_zero_ops_agents = [
+  "INPUT_CONFIG=zero_ops_agent_notifications.yml.tmpl",
+  "SUBTEST=zero_ops_agents.*/write-zero-ops-agents-notificationSubscription",
+]
+
+# For speed, not a gap: job_run's deploy waits for the run. Drops its cuts after the deploy's own
+# events, which the other configs cover, including the cut just before its first node event.
+EnvMatrixExclude.slow_deploy_cuts_job_run = [
+  "INPUT_CONFIG=job_run.yml.tmpl",
+  "SUBTEST=deploy/*",
+]

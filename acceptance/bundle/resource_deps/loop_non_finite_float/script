@@ -1,2 +1,0 @@
-musterr $CLI bundle validate
-musterr $CLI bundle plan &> out.plan.txt

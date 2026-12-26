@@ -8,6 +8,11 @@ EnvMatrix.DMS = ["", "true"]
 # The DMS run asserts the same golden files as the plain run.
 EnvRepl.DMS = false
 
+# With recording on, the CLI sends a heartbeat after 30s without a state write, so a slow cloud
+# deploy (for example one whose uploads are retried) would record one at a random point. 1h never
+# fires within a test; bundle/dms_fault/heartbeat sets its own interval to exercise it.
+Env.DATABRICKS_BUNDLE_DMS_HEARTBEAT_INTERVAL_MS = "3600000"
+
 Ignore = ["databricks.yml"]
 
 # The lowest Python version we support. Alternative to "uv run --python 3.10"

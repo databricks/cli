@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/direct"
+	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -117,6 +118,8 @@ func runInterruptedSuite(v Variant, change configChange) {
 	faults := v.RequestFaults()
 	require.NotNil(t, faults, "the interrupted suites need the fake server")
 	v.SetEnv(direct.ResourceHeaderEnv, "1")
+	// One resource at a time, so every run sends the reference deploy's requests in the same order.
+	v.SetEnv(bundleenv.EngineParallelismVariable, "1")
 
 	reference := newEnd()
 	change.prepare(v, reference)
@@ -185,7 +188,7 @@ func runInterrupted(v Variant, change configChange, referencePlan interruptedPla
 	planJSON := v.MustCLI("bundle", "plan", "-o", "json")
 	if err == nil {
 		require.Falsef(t, fault.appliedNothing(), "the deploy succeeded although %s:\n%s%s", fault, stdout, stderr)
-		verifyNoDriftJSON(t, planJSON)
+		verifyNoDriftJSON(t, planJSON, "detected")
 	} else {
 		plan := decodeInterruptedPlan(t, planJSON)
 		// Only an update has a state to compare: v1's deploy wrote it.
@@ -229,6 +232,12 @@ func destroy(v Variant) {
 // RenderConfig rewrites it.
 func useNewBundle(v Variant) {
 	v.UseNewWorkspace()
+	clearBundleDir(v)
+	v.RenderConfig()
+}
+
+// clearBundleDir removes everything from the bundle dir but databricks.yml.
+func clearBundleDir(v Variant) {
 	entries, err := os.ReadDir(v.TmpDir())
 	require.NoError(v.T(), err)
 	for _, entry := range entries {
@@ -236,7 +245,6 @@ func useNewBundle(v Variant) {
 			require.NoError(v.T(), os.RemoveAll(filepath.Join(v.TmpDir(), entry.Name())))
 		}
 	}
-	v.RenderConfig()
 }
 
 type interruptedPlan struct {

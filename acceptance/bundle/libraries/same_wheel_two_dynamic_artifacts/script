@@ -1,0 +1,25 @@
+trap "rm -fr dist" EXIT
+
+mkdir dist
+cp $TESTDIR/../../artifacts/whl_prebuilt_multiple/dist/my_test_code-0.0.1-py3-none-any.whl dist/
+# A fixed mtime keeps the patched name stable.
+setmtime.py "2020-01-01 00:00:00.0" dist/*.whl
+
+trace $CLI bundle deploy
+
+title "The task references the patched wheel"
+trace print_requests.py --keep //api/2.2/jobs/create | jq '.body.tasks[].libraries[].whl'
+
+title "Both artifacts upload it under one name"
+trace print_requests.py --sort //.internal/ | jq .path
+
+title "The two patched copies are the same file"
+trace cmp .databricks/bundle/default/patched_wheels/first_my_test_code/*.whl .databricks/bundle/default/patched_wheels/second_my_test_code/*.whl
+
+title "A saved plan accepts them too"
+$CLI bundle plan -o json > tmp.plan.json
+trace $CLI bundle deploy --plan tmp.plan.json
+
+title "The patched wheel is uploaded again"
+trace print_requests.py --sort //.internal/ | jq .path
+rm tmp.plan.json
