@@ -7,6 +7,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -34,7 +35,26 @@ func (m *validateVolumePath) Apply(ctx context.Context, b *bundle.Bundle) diag.D
 
 	// Check each path
 	for _, check := range pathChecks {
-		if check.path != "" && strings.HasPrefix(check.path, "/Volumes/") {
+		// The workspace API rejects a path that does not start with "/", so fail here
+		// instead of at the first request. A reference is left for later resolution: in an
+		// immutable deployment, file_path points into the snapshot resource.
+		if check.path != "" && !strings.HasPrefix(check.path, "/") && !dynvar.ContainsVariableReference(check.path) {
+			diags = diags.Append(diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   fmt.Sprintf("%s %s is not an absolute path: it must start with /", check.configName, check.path),
+				Detail:    "For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace",
+				Locations: b.Config.GetLocationsOf(check.configPath),
+				Paths:     []*structpath.PathNode{check.configPath},
+			})
+
+			// The other paths default to paths under root_path, so report only root_path.
+			if check.configName == "workspace.root_path" {
+				return diags
+			}
+			continue
+		}
+
+		if strings.HasPrefix(check.path, "/Volumes/") {
 			diags = diags.Append(diag.Diagnostic{
 				Severity:  diag.Error,
 				Summary:   fmt.Sprintf("%s %s starts with /Volumes. /Volumes can only be used with workspace.artifact_path.", check.configName, check.path),

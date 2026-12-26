@@ -1,0 +1,29 @@
+bundle:
+  name: test-bundle
+
+variables:
+  home_root:
+    default: ~/root
+  absolute_root:
+    default: /Workspace/Users/someone@example.com/root
+
+targets:
+  relative_root:
+    workspace:
+      root_path: relative/root
+  # "~/" is expanded only in a root_path written as is, before variables are resolved.
+  home_root_from_variable:
+    workspace:
+      root_path: ${var.home_root}
+  absolute_root_from_variable:
+    workspace:
+      root_path: ${var.absolute_root}
+  relative_file:
+    workspace:
+      file_path: relative/files
+  relative_state:
+    workspace:
+      state_path: relative/state
+  relative_resource:
+    workspace:
+      resource_path: relative/resources
