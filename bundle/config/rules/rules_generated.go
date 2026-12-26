@@ -12,12 +12,8 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
-// Interpolation runs the rules of interpolation.go.
-func Interpolation() bundle.Mutator {
-	return &rulesMutator{name: "rules.Interpolation", apply: applyInterpolation}
-}
-
-func applyInterpolation(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+// Interpolation applies the rules of interpolation.go, each after the values it reads.
+func Interpolation(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
 	rawWorkspaceAccountId := r.Workspace.AccountID
@@ -35,331 +31,254 @@ func applyInterpolation(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 	rawWorkspaceWorkspaceId := r.Workspace.WorkspaceID
 
 	// check workspace.host: noInterpolationInAuthField
-	{
-		if d := noInterpolationInAuthField(rawWorkspaceHost, structpath.NewPath(nil, "workspace", "host")); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "host"), d))
-		}
+	if d := noInterpolationInAuthField(rawWorkspaceHost, structpath.NewPath(nil, "workspace", "host")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "host"), d))
 	}
 
 	// check workspace.profile: noInterpolationInAuthField
-	{
-		if d := noInterpolationInAuthField(rawWorkspaceProfile, structpath.NewPath(nil, "workspace", "profile")); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "profile"), d))
-		}
+	if d := noInterpolationInAuthField(rawWorkspaceProfile, structpath.NewPath(nil, "workspace", "profile")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "profile"), d))
 	}
 
 	// check workspace.auth_type: noInterpolationInAuthField
-	{
-		if d := noInterpolationInAuthField(rawWorkspaceAuthType, structpath.NewPath(nil, "workspace", "auth_type")); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "auth_type"), d))
-		}
+	if d := noInterpolationInAuthField(rawWorkspaceAuthType, structpath.NewPath(nil, "workspace", "auth_type")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "auth_type"), d))
 	}
 
 	// check workspace.metadata_service_url: noInterpolationInAuthField
-	{
-		if d := noInterpolationInAuthField(rawWorkspaceMetadataServiceUrl, structpath.NewPath(nil, "workspace", "metadata_service_url")); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "metadata_service_url"), d))
-		}
+	if d := noInterpolationInAuthField(rawWorkspaceMetadataServiceUrl, structpath.NewPath(nil, "workspace", "metadata_service_url")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "metadata_service_url"), d))
 	}
 
 	// check workspace.client_id: noInterpolationInAuthField
-	{
-		if d := noInterpolationInAuthField(rawWorkspaceClientId, structpath.NewPath(nil, "workspace", "client_id")); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "client_id"), d))
-		}
+	if d := noInterpolationInAuthField(rawWorkspaceClientId, structpath.NewPath(nil, "workspace", "client_id")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "client_id"), d))
 	}
 
 	// check workspace.google_service_account: noInterpolationInAuthField
-	{
-		if d := noInterpolationInAuthField(rawWorkspaceGoogleServiceAccount, structpath.NewPath(nil, "workspace", "google_service_account")); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "google_service_account"), d))
-		}
+	if d := noInterpolationInAuthField(rawWorkspaceGoogleServiceAccount, structpath.NewPath(nil, "workspace", "google_service_account")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "google_service_account"), d))
 	}
 
 	// check workspace.azure_use_msi: noInterpolationInAuthField
-	{
-		if d := noInterpolationInAuthField(rawWorkspaceAzureUseMsiRef, structpath.NewPath(nil, "workspace", "azure_use_msi")); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_use_msi"), d))
-		}
+	if d := noInterpolationInAuthField(rawWorkspaceAzureUseMsiRef, structpath.NewPath(nil, "workspace", "azure_use_msi")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_use_msi"), d))
 	}
 
 	// check workspace.azure_client_id: noInterpolationInAuthField
-	{
-		if d := noInterpolationInAuthField(rawWorkspaceAzureClientId, structpath.NewPath(nil, "workspace", "azure_client_id")); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_client_id"), d))
-		}
+	if d := noInterpolationInAuthField(rawWorkspaceAzureClientId, structpath.NewPath(nil, "workspace", "azure_client_id")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_client_id"), d))
 	}
 
 	// check workspace.azure_tenant_id: noInterpolationInAuthField
-	{
-		if d := noInterpolationInAuthField(rawWorkspaceAzureTenantId, structpath.NewPath(nil, "workspace", "azure_tenant_id")); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_tenant_id"), d))
-		}
+	if d := noInterpolationInAuthField(rawWorkspaceAzureTenantId, structpath.NewPath(nil, "workspace", "azure_tenant_id")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_tenant_id"), d))
 	}
 
 	// check workspace.azure_environment: noInterpolationInAuthField
-	{
-		if d := noInterpolationInAuthField(rawWorkspaceAzureEnvironment, structpath.NewPath(nil, "workspace", "azure_environment")); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_environment"), d))
-		}
+	if d := noInterpolationInAuthField(rawWorkspaceAzureEnvironment, structpath.NewPath(nil, "workspace", "azure_environment")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_environment"), d))
 	}
 
 	// check workspace.azure_login_app_id: noInterpolationInAuthField
-	{
-		if d := noInterpolationInAuthField(rawWorkspaceAzureLoginAppId, structpath.NewPath(nil, "workspace", "azure_login_app_id")); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_login_app_id"), d))
-		}
+	if d := noInterpolationInAuthField(rawWorkspaceAzureLoginAppId, structpath.NewPath(nil, "workspace", "azure_login_app_id")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "azure_login_app_id"), d))
 	}
 
 	// check workspace.account_id: noInterpolationInAuthField
-	{
-		if d := noInterpolationInAuthField(rawWorkspaceAccountId, structpath.NewPath(nil, "workspace", "account_id")); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "account_id"), d))
-		}
+	if d := noInterpolationInAuthField(rawWorkspaceAccountId, structpath.NewPath(nil, "workspace", "account_id")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "account_id"), d))
 	}
 
 	// check workspace.workspace_id: noInterpolationInAuthField
-	{
-		if d := noInterpolationInAuthField(rawWorkspaceWorkspaceId, structpath.NewPath(nil, "workspace", "workspace_id")); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "workspace_id"), d))
-		}
+	if d := noInterpolationInAuthField(rawWorkspaceWorkspaceId, structpath.NewPath(nil, "workspace", "workspace_id")); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "workspace", "workspace_id"), d))
 	}
-
 	if diags.HasError() {
 		return diags
 	}
 
 	// check bundle.name: noInterpolationInBundleName
-	{
-		if d := noInterpolationInBundleName(r.Bundle.Name); len(d) > 0 {
-			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "name"), d))
-		}
+	if d := noInterpolationInBundleName(r.Bundle.Name); len(d) > 0 {
+		diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "bundle", "name"), d))
 	}
-
 	return diags
 }
 
-// ManagedFields runs the rules of managed_fields.go.
-func ManagedFields() bundle.Mutator {
-	return &rulesMutator{name: "rules.ManagedFields", apply: applyManagedFields}
-}
-
-func applyManagedFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+// ManagedFields applies the rules of managed_fields.go, each after the values it reads.
+func ManagedFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
 
 	// check resources.dashboards.*: noDashboardEtag
-	{
-		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
-			e0 := r.Resources.Dashboards[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := noDashboardEtag(e0.DashboardConfig.Etag, e0.DashboardConfig.DisplayName); len(d) > 0 {
-				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "dashboards", k0), d))
-			}
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Dashboards)) {
+		e0 := r.Resources.Dashboards[k0]
+		if e0 == nil {
+			continue
+		}
+		if d := noDashboardEtag(e0.DashboardConfig.Etag, e0.DashboardConfig.DisplayName); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "dashboards", k0), d))
 		}
 	}
-
 	if diags.HasError() {
 		return diags
 	}
 
 	// check resources.genie_spaces.*: noGenieSpaceEtag
-	{
-		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
-			e0 := r.Resources.GenieSpaces[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := noGenieSpaceEtag(e0.GenieSpaceConfig.Etag, e0.GenieSpaceConfig.Title); len(d) > 0 {
-				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "genie_spaces", k0), d))
-			}
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.GenieSpaces)) {
+		e0 := r.Resources.GenieSpaces[k0]
+		if e0 == nil {
+			continue
+		}
+		if d := noGenieSpaceEtag(e0.GenieSpaceConfig.Etag, e0.GenieSpaceConfig.Title); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "genie_spaces", k0), d))
 		}
 	}
-
 	if diags.HasError() {
 		return diags
 	}
 
 	// check resources.jobs.*.deployment: noDeploymentIDs
-	{
-		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
-			e0 := r.Resources.Jobs[k0]
-			if e0 == nil {
-				continue
-			}
-			var a4000_1 string
-			if e0.JobSettings.Deployment != nil {
-				a4000_1 = e0.JobSettings.Deployment.DeploymentId
-			}
-			var a4000_2 string
-			if e0.JobSettings.Deployment != nil {
-				a4000_2 = e0.JobSettings.Deployment.VersionId
-			}
-			if d := noDeploymentIDs(structpath.NewPath(nil, "resources", "jobs", k0, "deployment"), a4000_1, a4000_2); len(d) > 0 {
-				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "jobs", k0, "deployment"), d))
-			}
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Jobs)) {
+		e0 := r.Resources.Jobs[k0]
+		if e0 == nil {
+			continue
+		}
+		var argDeploymentID string
+		if e0.JobSettings.Deployment != nil {
+			argDeploymentID = e0.JobSettings.Deployment.DeploymentId
+		}
+		var argVersionID string
+		if e0.JobSettings.Deployment != nil {
+			argVersionID = e0.JobSettings.Deployment.VersionId
+		}
+		if d := noDeploymentIDs(structpath.NewPath(nil, "resources", "jobs", k0, "deployment"), argDeploymentID, argVersionID); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "jobs", k0, "deployment"), d))
 		}
 	}
 
 	// check resources.pipelines.*.deployment: noDeploymentIDs
-	{
-		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
-			e0 := r.Resources.Pipelines[k0]
-			if e0 == nil {
-				continue
-			}
-			var a4001_1 string
-			if e0.CreatePipeline.Deployment != nil {
-				a4001_1 = e0.CreatePipeline.Deployment.DeploymentId
-			}
-			var a4001_2 string
-			if e0.CreatePipeline.Deployment != nil {
-				a4001_2 = e0.CreatePipeline.Deployment.VersionId
-			}
-			if d := noDeploymentIDs(structpath.NewPath(nil, "resources", "pipelines", k0, "deployment"), a4001_1, a4001_2); len(d) > 0 {
-				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "deployment"), d))
-			}
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.Pipelines)) {
+		e0 := r.Resources.Pipelines[k0]
+		if e0 == nil {
+			continue
+		}
+		var argDeploymentID string
+		if e0.CreatePipeline.Deployment != nil {
+			argDeploymentID = e0.CreatePipeline.Deployment.DeploymentId
+		}
+		var argVersionID string
+		if e0.CreatePipeline.Deployment != nil {
+			argVersionID = e0.CreatePipeline.Deployment.VersionId
+		}
+		if d := noDeploymentIDs(structpath.NewPath(nil, "resources", "pipelines", k0, "deployment"), argDeploymentID, argVersionID); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "pipelines", k0, "deployment"), d))
 		}
 	}
-
 	if diags.HasError() {
 		return diags
 	}
 
 	// check resources.job_runs.*.idempotency_token: noIdempotencyToken
-	{
-		for _, k0 := range slices.Sorted(maps.Keys(r.Resources.JobRuns)) {
-			e0 := r.Resources.JobRuns[k0]
-			if e0 == nil {
-				continue
-			}
-			if d := noIdempotencyToken(e0.RunNow.IdempotencyToken); len(d) > 0 {
-				diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "job_runs", k0, "idempotency_token"), d))
-			}
+	for _, k0 := range slices.Sorted(maps.Keys(r.Resources.JobRuns)) {
+		e0 := r.Resources.JobRuns[k0]
+		if e0 == nil {
+			continue
+		}
+		if d := noIdempotencyToken(e0.RunNow.IdempotencyToken); len(d) > 0 {
+			diags = diags.Extend(placeAt(r, structpath.NewPath(nil, "resources", "job_runs", k0, "idempotency_token"), d))
 		}
 	}
-
 	return diags
 }
 
-// Workspace runs the rules of workspace.go.
-func Workspace() bundle.Mutator {
-	return &rulesMutator{name: "rules.Workspace", apply: applyWorkspace}
-}
-
-func applyWorkspace(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+// Workspace applies the rules of workspace.go, each after the values it reads.
+func Workspace(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 	r := &b.Config
 	rawWorkspaceRootPath := r.Workspace.RootPath
 
 	// rewrite workspace.sync_mode: syncModeForTests
-	{
-		if v, ok := syncModeForTests(ctx, r.Workspace.SyncMode, r.Workspace.SyncMode != ""); ok {
-			r.Workspace.SyncMode = v
-		} else {
-			r.Workspace.SyncMode = ""
-		}
+	if v, ok := syncModeForTests(ctx, r.Workspace.SyncMode, r.Workspace.SyncMode != ""); ok {
+		r.Workspace.SyncMode = v
+	} else {
+		r.Workspace.SyncMode = ""
 	}
 
 	// let immutableFolder
-	var a7000_1 *bool
+	var immutableFolderExperimentalImmutableFolder *bool
 	if r.Experimental != nil {
-		a7000_1 = r.Experimental.ImmutableFolder
+		immutableFolderExperimentalImmutableFolder = r.Experimental.ImmutableFolder
 	}
-	letImmutableFolder := immutableFolder(r.Workspace.SyncMode, a7000_1, r.Presets.SourceLinkedDeployment)
+	letImmutableFolder := immutableFolder(r.Workspace.SyncMode, immutableFolderExperimentalImmutableFolder, r.Presets.SourceLinkedDeployment)
 
 	// default workspace.root_path: defaultRootPath
-	{
-		if r.Workspace.RootPath == "" {
-			v, d := defaultRootPath(r.Bundle.Name, r.Bundle.Target)
-			diags = diags.Extend(d)
-			if d.HasError() {
-				return diags
-			}
-			r.Workspace.RootPath = v
+	if r.Workspace.RootPath == "" {
+		v, d := defaultRootPath(r.Bundle.Name, r.Bundle.Target)
+		diags = diags.Extend(d)
+		if d.HasError() {
+			return diags
 		}
+		r.Workspace.RootPath = v
 	}
 
 	// let expandedRootPath
-	var a9000_1 string
+	var expandedRootPathUserName string
 	if r.Workspace.CurrentUser != nil && r.Workspace.CurrentUser.User != nil {
-		a9000_1 = r.Workspace.CurrentUser.User.UserName
+		expandedRootPathUserName = r.Workspace.CurrentUser.User.UserName
 	}
-	letExpandedRootPath, d := expandedRootPath(r.Workspace.RootPath, a9000_1)
+	letExpandedRootPath, d := expandedRootPath(r.Workspace.RootPath, expandedRootPathUserName)
 	diags = diags.Extend(d)
 	if d.HasError() {
 		return diags
 	}
 
 	// rewrite workspace.root_path: rootPath
-	{
-		if r.Workspace.RootPath != "" {
-			r.Workspace.RootPath = rootPath(letExpandedRootPath)
-		}
+	if r.Workspace.RootPath != "" {
+		r.Workspace.RootPath = rootPath(letExpandedRootPath)
 	}
 
 	// output RootPathIsNameTargetScoped
-	{
-		b.RootPathIsNameTargetScoped = rootPathIsNameTargetScoped(rawWorkspaceRootPath)
-	}
+	b.RootPathIsNameTargetScoped = rootPathIsNameTargetScoped(rawWorkspaceRootPath)
 
 	// default workspace.file_path: defaultFilePath
-	{
-		if r.Workspace.FilePath == "" {
-			r.Workspace.FilePath = defaultFilePath(letExpandedRootPath, letImmutableFolder)
-		}
+	if r.Workspace.FilePath == "" {
+		r.Workspace.FilePath = defaultFilePath(letExpandedRootPath, letImmutableFolder)
 	}
 
 	// default workspace.artifact_path: defaultArtifactPath
-	{
-		if r.Workspace.ArtifactPath == "" {
-			r.Workspace.ArtifactPath = defaultArtifactPath(letExpandedRootPath, letImmutableFolder)
-		}
+	if r.Workspace.ArtifactPath == "" {
+		r.Workspace.ArtifactPath = defaultArtifactPath(letExpandedRootPath, letImmutableFolder)
 	}
 
 	// default workspace.resource_path: defaultResourcePath
-	{
-		if r.Workspace.ResourcePath == "" {
-			r.Workspace.ResourcePath = defaultResourcePath(letExpandedRootPath)
-		}
+	if r.Workspace.ResourcePath == "" {
+		r.Workspace.ResourcePath = defaultResourcePath(letExpandedRootPath)
 	}
 
 	// default workspace.state_path: defaultStatePath
-	{
-		if r.Workspace.StatePath == "" {
-			r.Workspace.StatePath = defaultStatePath(letExpandedRootPath)
-		}
+	if r.Workspace.StatePath == "" {
+		r.Workspace.StatePath = defaultStatePath(letExpandedRootPath)
 	}
 
 	// rewrite workspace.file_path: workspacePath
-	{
-		if r.Workspace.FilePath != "" {
-			r.Workspace.FilePath = workspacePath(r.Workspace.FilePath)
-		}
+	if r.Workspace.FilePath != "" {
+		r.Workspace.FilePath = workspacePath(r.Workspace.FilePath)
 	}
 
 	// rewrite workspace.artifact_path: workspacePath
-	{
-		if r.Workspace.ArtifactPath != "" {
-			r.Workspace.ArtifactPath = workspacePath(r.Workspace.ArtifactPath)
-		}
+	if r.Workspace.ArtifactPath != "" {
+		r.Workspace.ArtifactPath = workspacePath(r.Workspace.ArtifactPath)
 	}
 
 	// rewrite workspace.resource_path: workspacePath
-	{
-		if r.Workspace.ResourcePath != "" {
-			r.Workspace.ResourcePath = workspacePath(r.Workspace.ResourcePath)
-		}
+	if r.Workspace.ResourcePath != "" {
+		r.Workspace.ResourcePath = workspacePath(r.Workspace.ResourcePath)
 	}
 
 	// rewrite workspace.state_path: workspacePath
-	{
-		if r.Workspace.StatePath != "" {
-			r.Workspace.StatePath = workspacePath(r.Workspace.StatePath)
-		}
+	if r.Workspace.StatePath != "" {
+		r.Workspace.StatePath = workspacePath(r.Workspace.StatePath)
 	}
-
 	return diags
 }

@@ -11,9 +11,10 @@ configuration, on an argument it cannot bind, and on a cycle.
 func defaultRootPath(bundleName, bundleTarget string) (string, diag.Diagnostics)
 ```
 
-The rules of one file run together as one mutator, named after the file (`workspace.go` is
-`rules.Workspace()`); initialize calls it where the mutators it replaces ran. A rule cannot read a
-field that the rules of another file write.
+The rules of one file run together, as one generated function named after the file
+(`workspace.go` gives `rules.Workspace(ctx, b)`); initialize calls it where the mutators it replaces
+ran. A rule cannot read a field that the rules of another file write. Lets are shared: `lets.go`
+holds them, and each file's function computes the ones its rules use.
 
 ## Kinds
 

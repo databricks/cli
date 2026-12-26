@@ -35,7 +35,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Checks that none of resources.<type>.<key> is nil. Raises error otherwise.
 		validate.AllResourcesHaveValues(),
 		// No ${...} in the fields that configure authentication and in the bundle name.
-		rules.Interpolation(),
+		rulesStep{"rules.Interpolation", rules.Interpolation},
 		validate.ValidateEngine(),
 		validate.Scripts(),
 		mutator.ValidateSecretValueIsVariable(),
@@ -83,7 +83,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// The rules of bundle/config/rules: the workspace root and the paths below it, with "~" expanded
 		// and the /Workspace prefix. They run before variable interpolation: references in the paths
 		// are resolved later.
-		rules.Workspace(),
+		rulesStep{"rules.Workspace", rules.Workspace},
 
 		// Reads (dynamic): * (strings) (searches for strings with workspace path variables prefixed with "/Workspace")
 		// Updates (dynamic): * (strings) (removes "/Workspace" prefix from workspace path variables)
@@ -209,7 +209,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 
 		// Reject the fields the CLI sets itself: dashboard and genie space etags, the deployment ids
 		// of jobs and pipelines, and job_runs.idempotency_token.
-		rules.ManagedFields(),
+		rulesStep{"rules.ManagedFields", rules.ManagedFields},
 
 		// Reads (dynamic): resources.*.*
 		// Rejects resource keys containing "*"; they can't be referenced and --select treats "*" as a pattern.
