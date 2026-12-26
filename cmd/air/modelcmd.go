@@ -157,8 +157,10 @@ func newWaitDisplay(ctx context.Context, spinner bool, waiting string) waitDispl
 		return waitDisplay{
 			update:   func(s string) { state = s; show() },
 			annotate: func(d string, _ time.Time) { detail = d; show() },
-			note:     note,
-			done:     sp.Close,
+			// A note written past the spinner would land after its text, and its
+			// next frame would draw over the note.
+			note: sp.Println,
+			done: sp.Close,
 		}
 	}
 	var mu sync.Mutex
