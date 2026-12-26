@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // A config line can carry one field-op marker in its comment, which the field_ops suite applies
@@ -35,11 +36,15 @@ type Marker struct {
 }
 
 var (
-	markerRe = regexp.MustCompile(`\s#\s*(?:\(([^)]+)\))?(CHANGE_TO|ADD)(?:\[([\w-]+)\])?:\s?(.*)$`)
+	markerRe = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`\s#\s*(?:\(([^)]+)\))?(CHANGE_TO|ADD)(?:\[([\w-]+)\])?:\s?(.*)$`)
+	})
 	// markerTokenRe finds what looks like a marker, to reject one markerRe can't parse.
 	// It also matches a marker after other comment text (`# CAN_REMOVE CHANGE_TO: v2`), which
 	// markerRe can't parse because the marker doesn't follow a "#".
-	markerTokenRe = regexp.MustCompile(`#\s*(\([^)]*\))?\s*(CHANGE_TO|ADD)\b|#.*\b(CHANGE_TO|ADD)(\[[^\]]*\])?:`)
+	markerTokenRe = sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(`#\s*(\([^)]*\))?\s*(CHANGE_TO|ADD)\b|#.*\b(CHANGE_TO|ADD)(\[[^\]]*\])?:`)
+	})
 )
 
 // ParseMarkers returns the markers of config in line order. A line that looks like it has a
@@ -47,14 +52,14 @@ var (
 func ParseMarkers(config string) ([]Marker, error) {
 	var markers []Marker
 	for i, line := range strings.Split(config, "\n") {
-		m := markerRe.FindStringSubmatch(line)
+		m := markerRe().FindStringSubmatch(line)
 		if m == nil {
-			if markerTokenRe.MatchString(line) {
+			if markerTokenRe().MatchString(line) {
 				return nil, fmt.Errorf("line %d: malformed marker, want \" # CHANGE_TO: v\", \" # ADD: line\" or \" # (reason)CHANGE_TO: v\": %s", i+1, line)
 			}
 			continue
 		}
-		if markerTokenRe.MatchString(m[4]) {
+		if markerTokenRe().MatchString(m[4]) {
 			return nil, fmt.Errorf("line %d: two markers on one line: %s", i+1, line)
 		}
 		markers = append(markers, Marker{Line: i + 1, Kind: m[2], Group: m[3], Value: strings.TrimRight(m[4], " "), Disabled: m[1]})
@@ -84,7 +89,7 @@ func MarkerSteps(markers []Marker) [][]Marker {
 
 // valueRe matches what precedes a line's value: "key: " (a YAML key followed by a space or the
 // line's end) or a list item's "- ".
-var valueRe = regexp.MustCompile(`^(\s*(?:- )?[A-Za-z_][\w.-]*:(?:\s|$)|\s*- )`)
+var valueRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^(\s*(?:- )?[A-Za-z_][\w.-]*:(?:\s|$)|\s*- )`) })
 
 // ApplyMarkers returns config with markers applied. Each marker's comment is dropped from its line.
 func ApplyMarkers(config string, markers []Marker) (string, error) {
@@ -100,14 +105,14 @@ func ApplyMarkers(config string, markers []Marker) (string, error) {
 			out = append(out, line)
 			continue
 		}
-		loc := markerRe.FindStringIndex(line)
+		loc := markerRe().FindStringIndex(line)
 		if loc == nil {
 			return "", fmt.Errorf("line %d has no marker: %s", i+1, line)
 		}
 		base := strings.TrimRight(line[:loc[0]], " ")
 		switch m.Kind {
 		case "CHANGE_TO":
-			prefix := valueRe.FindString(base)
+			prefix := valueRe().FindString(base)
 			if prefix == "" {
 				return "", fmt.Errorf("line %d: CHANGE_TO needs a \"key: value\" or \"- value\" line: %s", i+1, line)
 			}
