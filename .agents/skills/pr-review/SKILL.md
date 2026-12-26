@@ -124,7 +124,10 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    write down what bounds the number live at once and what each allocates;
    if the change ships a benchmark, run it with `-benchmem`. For bundle
    config changes, run the edge inputs through `bundle validate` in a
-   scratch directory and quote the real output in the comment.
+   scratch directory and quote the real output in the comment. When a fix
+   lets an invalid input pass, check whether `bundle validate` or the
+   deploy code still rejects it before the run (an API rejection at deploy
+   time is a pass 9 claim), and flag the fix if nothing does.
    For a race, write down its preconditions: which fault (a timeout, a
    lost response, a 5xx), which second actor, and how wide the window is.
    Then check what BASE does under the same interleaving. When BASE fails
@@ -226,6 +229,27 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    should say what is decided, from which input, and where the result comes
    from. Flag comments that are wrong, that blur similar nouns, or that
    describe the mechanism but not the intent. Offer the sharper sentence.
+   Check how a local tool behaves (a shell, a terminal) by running it, not
+   by reading only the Go code; your shell has no TTY, so run terminal
+   behavior under a pty. Run the CLI's own prompts, pickers, spinners,
+   pagers and color as a ptytest tape in a scratch acceptance directory:
+   `script` does not answer the terminal queries some of them wait on, and
+   it passes the agent variables on. The tape's text report drops colors
+   and styles; check a claim about them with `--svg` or `--raw FILE`.
+   For other tools, prefix both forms with
+   `env -u CI -u NO_COLOR TERM=xterm-256color`: `TERM=dumb` turns color off
+   for grep and ls, and tools built on termenv also turn it off for
+   `NO_COLOR` and for the `CI=true` that GitHub Actions sets:
+   `env -u CI -u NO_COLOR TERM=xterm-256color script -qec '<cmd>' /dev/null`
+   on Linux, or on macOS
+   `env -u CI -u NO_COLOR TERM=xterm-256color script -q /dev/null <cmd>`.
+   Without `-e`, Linux `script` exits 0 when `<cmd>` fails, and without the
+   file argument, `script` writes a `typescript` file into the checkout.
+   Leave API claims to pass 9 (the Integration Tests run or the author)
+   instead of calling a real workspace. An example a comment cites as its
+   reason must exist at `TARGET`, or, for a comment that justifies
+   compatibility with what older versions wrote, in a released version
+   instead.
    Also look for code that works around surprising behavior of an API or
    tool (adds a suffix, strips a prefix, retries a specific error) without
    a comment saying why; ask why it happens. When a new comment states such
@@ -423,11 +447,14 @@ on code the change adds or modifies, not on pre-existing issues next to it.
     change makes them wrong. When the change is user-visible and adds no
     `.nextchanges/` fragment, ask for one.
 11. **The PR description.** Check it against the diff at `TARGET` with the
-    rules in `.agents/skills/pr-checklist/SKILL.md` ("PR description"). A
-    claim the code no longer matches, or a user-visible change it doesn't
-    mention, is a finding. If it is too long by that file's measure (over
-    3,000 characters, or one of the patterns it lists), write the
-    replacement in the review body: the template's sections, every linked
+    rules in `.agents/skills/pr-checklist/SKILL.md` ("PR description"). Check
+    its factual claims as you would a doc comment. A claim about an input must
+    hold for the value the code sees, after the mutators that run before it,
+    and a "behaves as before" claim must hold on every caller path, not only
+    the common one. A claim the code no longer matches, or a user-visible
+    change it doesn't mention, is a finding. If it is too long by that file's
+    measure (over 3,000 characters, or one of the patterns it lists), write
+    the replacement in the review body: the template's sections, every linked
     issue and URL kept, nothing the diff doesn't support.
 
 Skip formatting, naming of internal identifiers, anything a linter catches,
