@@ -42,3 +42,37 @@ func TestValidateVolumePathRelativeFilePathIgnoredWhenSourceLinked(t *testing.T)
 		})
 	}
 }
+
+// An immutable deployment uploads artifacts into the snapshot, so a written artifact_path
+// is never sent and a relative one is not an error there.
+func TestValidateVolumePathRelativeArtifactPathIgnoredWhenImmutable(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		syncMode config.SyncMode
+		errors   int
+	}{
+		{
+			name:     "immutable",
+			syncMode: config.SyncModeImmutable,
+		},
+		{
+			name:     "overwrite",
+			syncMode: config.SyncModeOverwrite,
+			errors:   1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &bundle.Bundle{
+				Config: config.Root{
+					Workspace: config.Workspace{
+						RootPath:     "/Workspace/Users/someone@example.com/root",
+						ArtifactPath: "relative/artifacts",
+						SyncMode:     tc.syncMode,
+					},
+				},
+			}
+			diags := ValidateVolumePath().Apply(t.Context(), b)
+			assert.Len(t, diags, tc.errors)
+		})
+	}
+}

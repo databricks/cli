@@ -41,8 +41,10 @@ func (m *validateVolumePath) Apply(ctx context.Context, b *bundle.Bundle) diag.D
 		// instead of at the first request. A path that starts with a reference is left for
 		// later resolution: in an immutable deployment, file_path points into the snapshot
 		// resource.
-		// A source-linked deployment ignores file_path (with a warning) and never sends it.
-		ignored := check.configName == "workspace.file_path" && b.IsSourceLinkedDeployment()
+		// A source-linked deployment ignores file_path (with a warning) and never sends it, and
+		// an immutable one uploads artifacts into the snapshot whatever artifact_path says.
+		ignored := (check.configName == "workspace.file_path" && b.IsSourceLinkedDeployment()) ||
+			(check.configName == "workspace.artifact_path" && b.IsImmutableFolder())
 		if check.path != "" && !ignored && !strings.HasPrefix(check.path, "/") && !strings.HasPrefix(check.path, "${") {
 			detail := "For more information, see https://docs.databricks.com/aws/en/dev-tools/bundles/settings#workspace"
 			if check.configName == "workspace.root_path" && strings.HasPrefix(check.path, "~/") {
